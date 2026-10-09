@@ -1,0 +1,46 @@
+{
+  "name": "limea",
+  "version": "0.1.0",
+  "description": "LimeA local desktop agent",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "./out/main/index.cjs",
+  "packageManager": "pnpm@12.10.1",
+  "engines": {
+    "node": ">=24.0.0 <25"
+  },
+  "scripts": {
+    "postinstall": "install-electron",
+    "dev": "electron-vite dev --watch",
+    "start": "electron-vite preview",
+    "typecheck:main": "tsc --noEmit -p tsconfig.main.json",
+    "typecheck:preload": "tsc --noEmit -p tsconfig.preload.json",
+    "typecheck:renderer": "tsc --noEmit -p tsconfig.renderer.json",
+    "typecheck:config": "tsc --noEmit -p tsconfig.config.json",
+    "typecheck": "pnpm typecheck:main && pnpm typecheck:preload && pnpm typecheck:renderer && pnpm typecheck:config",
+    "build": "pnpm typecheck && electron-vite build",
+    "test:smoke": "pnpm build && node --test tests/ui-host.test.mjs tests/lifecycle.test.mjs tests/startup.test.mjs",
+    "test": "pnpm test:smoke"
+  },
+  "dependencies": {
+    "@deepseek-ai/cordis": "4.0.4",
+    "electron-log": "5.4.4",
+    "i18next": "26.4.2",
+    "i18next-browser-languagedetector": "8.2.1",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-i18next": "17.0.16"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.1",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.1.2",
+    "electron": "44.7.0",
+    "electron-vite": "6.0.0-beta.7",
+    "playwright": "1.64.0",
+    "typescript": "7.0.2",
+    "vite": "8.3.4"
+  }
+}

@@ -1,0 +1,17 @@
+# 内部开发文档
+/internal-docs
+
+# 本机专用的 Codex 补充指令
+/.Local.AGENT.md
+
+# 依赖、构建及验证产物
+/node_modules/
+/out/
+/dist/
+/artifacts/
+*.tsbuildinfo
+
+# 本机环境与密钥
+.env
+.env.*
+!.env.example

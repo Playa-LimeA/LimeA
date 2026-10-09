@@ -1,0 +1,93 @@
+# 开发说明
+
+## 环境与依赖
+
+当前基线为 Node.js（JavaScript 运行环境）24、pnpm（包管理工具）12.10.1、Electron（桌面应用框架）44.7.0、TypeScript（带类型检查的开发语言）7.0.2、Vite（前端构建工具）8.3.4 和 electron-vite（Electron 构建与开发工具）6.0.0-beta.7。electron-vite 使用测试版以配套 Vite 8；其开发与构建路径已在 Windows 上验证，安装包验证留待交付阶段。
+
+应用依赖还包括 React（界面开发库）19.3.0、Cordis（插件运行框架）4.0.4、electron-log（桌面日志库），以及[国际化依赖](i18n.md)。Playwright（浏览器控制与测试工具）通过 Electron 适配器测试真实窗口，无需额外下载测试浏览器。
+
+精确版本记录在 `package.json` 与 `pnpm-lock.yaml`。当前只引入启动基础实际需要的依赖；正文渲染、完整组件库、模型包与数据库访问层在对应阶段接入。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+`.npmrc` 为当前国内开发环境设置了 npm 镜像。如果首次安装 pnpm 或 Electron 时遇到网络问题，在 PowerShell（Windows 命令环境）中使用：
+
+```powershell
+$env:COREPACK_NPM_REGISTRY = 'https://registry.npmmirror.com/'
+npm install --global pnpm@12.10.1 --registry=https://registry.npmmirror.com/
+$env:PNPM_CONFIG_REGISTRY = 'https://registry.npmmirror.com/'
+$env:ELECTRON_MIRROR = 'https://npmmirror.com/mirrors/electron/'
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+pnpm 自身的版本下载使用用户或命令行指定的仓库，不能仅依靠项目 `.npmrc`；对应配置见 [pnpm 官方设置](https://pnpm.io/settings)。正常网络可以将项目仓库设置改为官方仓库。不要通过关闭证书验证解决下载问题。
+
+Electron 44.7.0 的 npm 包提供 `install-electron` 命令；项目 `postinstall` 调用它完成运行时安装，保留下载校验。跳过安装脚本时，启动前执行 `pnpm exec install-electron`。
+
+## 启动模块
+
+| 模块 | 当前职责 |
+| --- | --- |
+| `src/main/index.ts` | 调用启动流程和失败处理，保持薄入口 |
+| `src/main/bootstrap/early-startup.ts` | 应用名称、开发数据目录、单实例资格与早期激活请求 |
+| `src/main/bootstrap/start-main.ts` | 等待应用就绪，装配宿主，打开窗口，放行激活 |
+| `src/main/bootstrap/compose-host.ts` | 创建窗口、登记 IPC（进程间通信）与生命周期，提供统一清理入口 |
+| `src/main/windows/window-manager.ts` | 创建、装载、显示、聚焦和销毁主窗口 |
+| `src/main/lifecycle/app-lifecycle.ts` | 应用激活、关闭策略与两段式异步退出 |
+| `src/main/lifecycle/startup-state.ts` | 宿主启动状态、状态修订号及订阅；退出保持为终态 |
+| `src/main/ipc/desktop-ipc.ts` | 接收主界面请求，返回真实应用及运行时版本 |
+| `src/preload` | 通过 Electron 内置桥接暴露应用信息、启动状态快照和状态订阅 |
+| `src/renderer` | 创建服务客户端和翻译实例，挂载界面，提供加载失败恢复页 |
+| `src/plugins/renderer` | 界面契约与 Cordis 挂载、替换、卸载适配 |
+| `src/ui/default` | 官方启动验证页；通过注入的服务读取数据 |
+| `src/shared` | 跨进程契约、通信频道和基础翻译资源 |
+
+主进程不导入默认界面，也不在窗口模块启动业务核心。默认界面不导入 Electron，通过宿主注入的服务工作。用户界面将使用同一挂载契约；当前尚未实现外部插件安装、选择与分发。
+
+默认界面通过 `createUiHost().replace()` 装载。替换前等待旧插件清理；挂载失败后清理其资源，允许重新挂载可用界面。Cordis 负责插件生命周期，LimeA 只维护界面容器和公开接口适配。
+
+当前仅验证桌面宿主就绪。后台辅助进程、Harness（智能体运行与编排内核）与 SQLite（嵌入式关系数据库）尚未进入实现范围；后续加入时单独管理初始化与失败状态。
+
+## 启动状态与异步退出
+
+当前宿主状态为 `starting`（正在启动）、`shell-ready`（桌面宿主就绪）、`failed`（启动失败）和 `quitting`（正在退出）。主进程维护事实，界面通过 `getStartupState()` 和 `onStartupStateChanged()` 读取与订阅；修订号避免迟到的快照覆盖新状态。桌面就绪不会被当作后台就绪，后台接入时再扩展实际阶段。
+
+宿主、窗口、IPC 和早期启动清理的 `dispose()` 契约为 `Promise<void>`（无返回值的异步完成结果）。调用者必须等待完成；重复调用复用同一个清理结果。纯粹撤销事件监听的函数仍是同步操作。
+
+正常退出直接复用 Electron 的事件和退出方法：
+
+1. `before-quit`（退出前事件）同步执行 `preventDefault()`（阻止默认行为），标记正在退出，发起一次共享清理。
+2. 等待宿主 `dispose()`。清理期间保留退出拦截器，重复退出请求不会跳过等待；激活请求也不会重新打开窗口。
+3. 清理成功后放行最终 `app.quit()`，在 `will-quit`（最终退出前事件）撤销生命周期监听。
+
+Windows 与 Linux 的窗口关闭会先进入上述流程，窗口保留到资源清理结束。macOS 的普通窗口关闭仍保留应用宿主；主动退出应用使用同一异步流程。
+
+组合根先撤销早期激活入口，最后撤销 IPC 并销毁窗口。后续后台、存储和插件清理应插入 IPC 撤销之前，保留清理期间的通信与窗口。发布退出状态不等于界面已经绘制；当前清理几乎即时完成，不保证能看见退出提示。真正需要等待的异步清理接入后，界面才有持续显示该状态的时间，不为提示额外延迟退出。
+
+单个清理失败不会跳过其余步骤；宿主汇总错误，退出适配记录失败，以非零退出码结束。启动失败也等待已创建宿主的清理后再报告错误。所有后台、存储和插件清理应登记在窗口销毁之前；具体模块接入时需定义自己的取消和关闭等待期限，当前不增加空壳服务或全局超时策略。
+
+该流程处理正常退出。系统强制结束与 Windows 系统关机不保证执行退出事件，关键业务事实仍需在运行时持久保存。事件行为见 [Electron 官方应用文档](https://www.electronjs.org/docs/latest/api/app#event-before-quit)。
+
+## 开发、构建与验证
+
+| 命令 | 作用 |
+| --- | --- |
+| `pnpm dev` | 启动开发服务器和桌面窗口；界面热更新，主进程变更重启，预加载变更重载页面 |
+| `pnpm typecheck` | 分别检查主进程、预加载、渲染与构建配置 |
+| `pnpm build` | 类型检查后生成 `out/main`、`out/preload` 和 `out/renderer` |
+| `pnpm start` | 运行现有构建产物 |
+| `pnpm test` | 构建后运行真实窗口及界面插件生命周期测试 |
+
+构建复用 electron-vite；主进程和预加载输出为 CommonJS（Node 模块格式），预加载的应用代码打进单个文件，以适配 Electron 沙箱。渲染产物使用相对资源路径，直接从本地文件装载。开发模式按需要允许热更新脚本与本地连接，构建产物使用独立的 CSP（内容安全策略）。
+
+启动测试覆盖真实版本桥接、主界面隔离、页面重载、重复激活、单实例、正常退出与重启，以及语言切换、重载和重启后的偏好恢复；真实窗口同时核对两次退出事件的拦截与放行、退出状态发布和窗口关闭路径。生命周期测试覆盖异步等待、重复请求、退出期间激活、迟到就绪回调与清理失败。插件测试覆盖替换顺序、卸载、失败后恢复与重复清理。截图保存在被忽略的 `artifacts/startup.png`。
+
+当前关闭策略：Windows 与 Linux 关闭最后一个窗口后退出；macOS 保持宿主，激活时重新打开窗口。当前只完成 Windows 验证。
+
+开发与测试可以用绝对路径 `LIMEA_USER_DATA_DIR` 隔离数据目录。发布模式忽略此变量，使用 Electron 的标准数据目录。自动测试只清理自己创建的临时目录。
+
+下一阶段先定义最小项目、会话和运行事件契约，再用明确的模拟服务构建可交互的工作界面。

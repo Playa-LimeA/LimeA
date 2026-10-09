@@ -1,0 +1,25 @@
+.startup-page {
+  font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+  color: #e8e8e8;
+  background: #141414;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  color-scheme: dark;
+}
+
+.startup-page, .startup-page * { box-sizing: border-box; }
+.startup-page button { font: inherit; cursor: pointer; padding: 8px 14px; }
+.startup-page button:focus-visible { outline: 2px solid #91c8a1; outline-offset: 3px; }
+.startup-page { min-height: 100vh; padding: 28px 36px; }
+.startup-brand { font-size: 16px; font-weight: 600; letter-spacing: 0.04em; }
+.startup-header { display: flex; align-items: center; justify-content: space-between; }
+.startup-header select { font: inherit; font-size: 12px; color: #aaa; background: #202020; border: 1px solid #333; border-radius: 5px; padding: 6px 9px; }
+.startup-content { max-width: 720px; margin: 18vh auto 0; }
+.startup-eyebrow { font-size: 13px; color: #91c8a1; }
+.startup-content h1 { font-size: 32px; line-height: 1.4; font-weight: 500; margin: 16px 0; }
+.startup-description { color: #aaa; font-size: 15px; line-height: 1.8; }
+.startup-versions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; padding: 28px 0; margin: 30px 0 0; border-top: 1px solid #303030; }
+.startup-versions dt { color: #888; font-size: 12px; margin-bottom: 7px; }
+.startup-versions dd { margin: 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.startup-footnote { color: #888; font-size: 12px; margin-top: 28px; }
