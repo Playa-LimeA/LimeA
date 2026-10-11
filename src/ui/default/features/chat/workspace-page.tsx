@@ -1,0 +1,197 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Group, Panel, Separator, useDefaultLayout, usePanelRef } from 'react-resizable-panels';
+import { Columns2, PanelRight, Sparkles } from 'lucide-react';
+import type { DesktopApi } from '../../../../shared/contracts/app';
+import type { ModelSettingsView } from '../../../../shared/contracts/chat';
+import { Button } from '../../components/ui/button';
+import { TooltipProvider } from '../../components/ui/tooltip';
+import { useChatWorkspace } from './use-chat-workspace';
+import { WorkspaceSidebar } from './workspace-sidebar';
+import { WorkspaceTitlebar } from './workspace-titlebar';
+import type { ConversationMode } from './mode-switch';
+import { MessageList } from './message-list';
+import { ChatComposer } from './chat-composer';
+import { RightWorkspacePanel } from './right-workspace-panel';
+import { ModelSettingsPage } from '../settings/model-settings-page';
+import { SettingsSidebar } from '../settings/settings-sidebar';
+
+type ActiveView = 'workspace' | 'settings';
+
+export function WorkspacePage({ services }: { services: DesktopApi }) {
+  const { t } = useTranslation('shell');
+  const chat = useChatWorkspace(services);
+  const selectedModel = chat.modelOptions.find((option) => option.offeringId === chat.modelSettings.offeringId);
+  const [activeView, setActiveView] = useState<ActiveView>('workspace');
+  const [hasOpenedSettings, setHasOpenedSettings] = useState(false);
+  const [settingsOpenRevision, setSettingsOpenRevision] = useState(0);
+  const [isSavingModelSettings, setIsSavingModelSettings] = useState(false);
+  const modelSavePending = useRef(false);
+  const [conversationMode, setConversationMode] = useState<ConversationMode>('work');
+  const [detailsVisible, setDetailsVisible] = useState(true);
+  const detailsPanelRef = usePanelRef();
+  const shellLayout = useDefaultLayout({
+    id: 'limea-shell-v2',
+    panelIds: ['sidebar', 'main'],
+    storage: localStorage,
+  });
+  const workspaceLayout = useDefaultLayout({
+    id: 'limea-workspace-v2',
+    panelIds: ['chat', 'details'],
+    storage: localStorage,
+  });
+  const isWelcome = chat.messages.length === 0 && !chat.isLoadingMessages;
+
+  const openSettings = useCallback(() => {
+    setHasOpenedSettings(true);
+    setSettingsOpenRevision((revision) => revision + 1);
+    setActiveView('settings');
+  }, []);
+
+  const startNewSession = useCallback(() => {
+    if (modelSavePending.current) return;
+    setActiveView('workspace');
+    chat.startNewSession();
+  }, [chat.startNewSession]);
+
+  const selectSession = useCallback((sessionId: string) => {
+    setActiveView('workspace');
+    void chat.selectSession(sessionId);
+  }, [chat.selectSession]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'n') return;
+      event.preventDefault();
+      startNewSession();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [startNewSession]);
+
+  const toggleDetails = useCallback(() => {
+    const panel = detailsPanelRef.current;
+    if (panel?.isCollapsed()) {
+      panel.expand();
+      setDetailsVisible(true);
+    } else {
+      panel?.collapse();
+      setDetailsVisible(false);
+    }
+  }, [detailsPanelRef]);
+
+  const mutateModelSettings = useCallback(async (action: () => Promise<ModelSettingsView>) => {
+    if (modelSavePending.current) throw new Error('model-settings-save-pending');
+    modelSavePending.current = true;
+    setIsSavingModelSettings(true);
+    try {
+      const settings = await action();
+      chat.updateModelSettings(settings);
+    } finally {
+      modelSavePending.current = false;
+      setIsSavingModelSettings(false);
+    }
+  }, [chat.updateModelSettings]);
+
+  const messageList = (
+    <MessageList
+      error={chat.error}
+      hasOlder={Boolean(chat.olderCursor)}
+      isLoading={chat.isLoadingMessages}
+      isLoadingOlder={chat.isLoadingOlder}
+      isRunning={chat.isRunning}
+      messages={chat.messages}
+      onClearError={chat.clearError}
+      onLoadOlder={() => { void chat.loadOlderMessages(); }}
+    />
+  );
+  const composer = (
+    <ChatComposer
+      centered={isWelcome}
+      isRunning={chat.isRunning}
+      isSending={chat.isSending}
+      modelSettings={chat.modelSettings}
+      vendors={chat.modelServices}
+      isSelectingModel={isSavingModelSettings}
+      onSelectModel={(profileId, offeringId) => mutateModelSettings(() => services.selectModelProfile(profileId, offeringId))}
+      selectedModel={selectedModel}
+      onConfigureModel={openSettings}
+      onSend={chat.sendMessage}
+      onStop={chat.stopRun}
+    />
+  );
+
+  return (
+    <TooltipProvider>
+      <main className="workspace-root">
+        <WorkspaceTitlebar mode={conversationMode} onModeChange={setConversationMode} services={services} showModes={activeView === 'workspace'} />
+        <Group className="workspace-layout" defaultLayout={shellLayout.defaultLayout ?? { sidebar: 17, main: 83 }} id="limea-shell-v2" onLayoutChanged={shellLayout.onLayoutChanged} orientation="horizontal">
+          <Panel className="workspace-panel" defaultSize="17%" id="sidebar" maxSize="28%" minSize="180px">
+            {activeView === 'settings' ? <SettingsSidebar isSaving={isSavingModelSettings} onBack={() => setActiveView('workspace')} /> : <WorkspaceSidebar
+              activeSessionId={chat.activeSessionId}
+              isLoading={chat.isLoading}
+              onNewSession={startNewSession}
+              onOpenSettings={openSettings}
+              onSelectSession={selectSession}
+              sessions={chat.sessions}
+            />}
+          </Panel>
+          <Separator className="workspace-separator" />
+          <Panel className="workspace-panel workspace-main-panel" defaultSize="83%" id="main" minSize="540px">
+            <div className="workspace-panes">
+              {hasOpenedSettings && (
+                <div className="workspace-single-surface" data-inactive={activeView !== 'settings'} inert={activeView !== 'settings'}>
+                  <ModelSettingsPage
+                    isLoading={chat.isLoading}
+                    isSaving={isSavingModelSettings}
+                    onSave={(input) => mutateModelSettings(() => services.saveModelSettings(input))}
+                    onSelect={(profileId, offeringId) => mutateModelSettings(() => services.selectModelProfile(profileId, offeringId))}
+                    onRemove={(profileId) => mutateModelSettings(() => services.removeModelProfile(profileId))}
+                    vendors={chat.modelServices}
+                    openRevision={settingsOpenRevision}
+                    settings={chat.modelSettings}
+                  />
+                </div>
+              )}
+              <div className="workspace-workbench" data-inactive={activeView === 'settings'} inert={activeView === 'settings'}>
+                <Group className="workspace-content-layout" defaultLayout={workspaceLayout.defaultLayout ?? { chat: 70, details: 30 }} id="limea-workspace-v2" onLayoutChanged={workspaceLayout.onLayoutChanged} orientation="horizontal">
+                  <Panel className="workspace-panel workspace-chat-slot" defaultSize="70%" id="chat" minSize="360px">
+                    <section aria-label={t('chat.workspace')} className="workspace-chat">
+                      {isWelcome ? (
+                        <div className="chat-welcome">
+                          {messageList}
+                          {composer}
+                        </div>
+                      ) : (
+                        <>
+                          <header className="chat-header">
+                            <div className="chat-header-title">
+                              <Sparkles aria-hidden="true" className="chat-title-icon" size={15} />
+                              <span>{chat.activeSession?.title ?? t('chat.newSession')}</span>
+                            </div>
+                            <div className="chat-header-actions">
+                              <span className="chat-header-model">{selectedModel?.modelName ?? t('chat.configureModel')}</span>
+                              <Button aria-label={t('chat.toggleDetails')} aria-pressed={detailsVisible} onClick={toggleDetails} size="icon-sm" variant="ghost">
+                                {detailsVisible ? <Columns2 aria-hidden="true" /> : <PanelRight aria-hidden="true" />}
+                              </Button>
+                            </div>
+                          </header>
+                          {messageList}
+                          {composer}
+                        </>
+                      )}
+                    </section>
+                  </Panel>
+                  <Separator className="workspace-separator" />
+                  <Panel className="workspace-panel workspace-details-slot" collapsible collapsedSize="0px" defaultSize="30%" id="details" maxSize="46%" minSize="220px" panelRef={detailsPanelRef}>
+                    <RightWorkspacePanel onClose={toggleDetails} />
+                  </Panel>
+                </Group>
+              </div>
+            </div>
+          </Panel>
+        </Group>
+      </main>
+    </TooltipProvider>
+  );
+}

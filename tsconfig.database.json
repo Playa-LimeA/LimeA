@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "rootDir": "src",
+    "outDir": "out/storage",
+    "lib": ["ES2024"],
+    "types": ["node"],
+    "rewriteRelativeImportExtensions": true
+  },
+  "include": ["src/infrastructure/database/**/*.ts", "src/application/ports/**/*.ts", "src/shared/contracts/database.ts"]
+}

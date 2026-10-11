@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "rootDir": "scripts/sqlite-probe",
+    "outDir": "out/probes/sqlite",
+    "lib": ["ES2023"],
+    "types": ["node", "electron"],
+    "rewriteRelativeImportExtensions": true
+  },
+  "include": ["scripts/sqlite-probe/**/*.mts"]
+}

@@ -1,0 +1,164 @@
+import { createOpenAICompatible, type OpenAICompatibleProviderSettings } from '@ai-sdk/openai-compatible';
+import {
+  CAPABILITY_PATHS,
+  getModel,
+  getOffering,
+  getProvider,
+  readCapability,
+  resolveModel,
+  type AdapterCapabilities,
+  type CapabilityPath,
+  type ResolvedModel,
+} from '@playa0v0/model-catalog';
+import type { CallSettings, LanguageModel } from 'ai';
+import { z } from 'zod';
+import { isChatProviderImplemented, MODEL_API_PROTOCOLS, type ModelApiProtocol } from './supported-providers.ts';
+
+export type ModelCallSettings = Pick<CallSettings, 'maxOutputTokens' | 'temperature'>;
+
+export interface ModelConnection {
+  offeringId: string;
+  apiKey: string;
+  /** 旧连接缺省使用 Chat Completions；不能按渠道猜测后切换协议。 */
+  protocol?: ModelApiProtocol;
+  baseURL?: string;
+  settings?: ModelCallSettings;
+  userDisabled?: readonly CapabilityPath[];
+}
+
+export interface ModelFactoryDependencies {
+  fetch?: OpenAICompatibleProviderSettings['fetch'];
+}
+
+export interface ModelBinding {
+  model: LanguageModel;
+  resolved: ResolvedModel;
+  settings: ModelCallSettings;
+  protocol: 'openai-chat-completions';
+}
+
+export type ModelConfigurationErrorCode =
+  | 'invalid-config'
+  | 'unknown-offering'
+  | 'unavailable-provider'
+  | 'unavailable-protocol'
+  | 'unavailable-model'
+  | 'output-limit-exceeded';
+
+export class ModelConfigurationError extends Error {
+  constructor(
+    readonly code: ModelConfigurationErrorCode,
+    message: string,
+    readonly fields: readonly string[],
+  ) {
+    super(message);
+    this.name = 'ModelConfigurationError';
+  }
+}
+
+const connectionSchema = z.object({
+  offeringId: z.string().trim().min(1),
+  apiKey: z.string().trim().min(1).regex(/^[\x21-\x7e]+$/),
+  protocol: z.enum(MODEL_API_PROTOCOLS).default('chat-completions'),
+  baseURL: z.string().trim().url().optional(),
+  settings: z.object({
+    maxOutputTokens: z.number().int().positive().optional(),
+    temperature: z.number().min(0).max(2).optional(),
+  }).strict().optional(),
+  userDisabled: z.array(z.enum(CAPABILITY_PATHS)).optional(),
+}).strict();
+
+// 只声明当前接通的协议能力；其他路径由目录解析器保持为 unknown。
+// 结构化模式与厂商托管工具尚未开放，不因目录声明支持而自动启用。
+const adapterCapabilities = {
+  streaming: 'supported',
+  'tools.calling': 'supported',
+  'tools.choice.auto': 'supported',
+  'tools.choice.required': 'supported',
+  'tools.choice.none': 'supported',
+  'tools.choice.specific': 'supported',
+  'structuredOutput.jsonSchema': 'unsupported',
+  'hostedTools.webSearch': 'unsupported',
+  'hostedTools.codeExecution': 'unsupported',
+} as const satisfies AdapterCapabilities;
+
+function normalizeBaseURL(value: string | undefined): string {
+  if (value === undefined) {
+    throw new ModelConfigurationError('invalid-config', '当前渠道缺少接口地址', ['baseURL']);
+  }
+  const url = new URL(value);
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+    throw new ModelConfigurationError(
+      'invalid-config',
+      '接口地址需为 HTTP 或 HTTPS 根路径，凭据通过密钥字段传入',
+      ['baseURL'],
+    );
+  }
+  return url.href.replace(/\/+$/, '');
+}
+
+/** 创建单渠道模型及有效能力；配置由调用方注入，创建过程不发送请求。 */
+export function createModelBinding(
+  input: ModelConnection,
+  dependencies: ModelFactoryDependencies = {},
+): ModelBinding {
+  const parsed = connectionSchema.safeParse(input);
+  if (!parsed.success) {
+    // 只报告字段路径，避免校验错误携带密钥、地址或整个配置对象。
+    const fields = [...new Set(parsed.error.issues.map((issue) => issue.path.join('.') || 'config'))];
+    throw new ModelConfigurationError('invalid-config', '模型配置无效，请检查对应字段', fields);
+  }
+  const config = parsed.data;
+  const offering = getOffering(config.offeringId);
+  if (!offering) {
+    throw new ModelConfigurationError('unknown-offering', '模型目录中没有对应调用记录', ['offeringId']);
+  }
+  const channel = getProvider(offering.providerId);
+  if (!channel) {
+    throw new ModelConfigurationError('unavailable-provider', '当前渠道尚未接通模型工厂', ['offeringId']);
+  }
+  if (!isChatProviderImplemented(channel.id, channel.sdkPackage, config.protocol)) {
+    if (config.protocol !== 'chat-completions') {
+      throw new ModelConfigurationError('unavailable-protocol', '当前渠道尚未接通所选接口协议', ['protocol']);
+    }
+    throw new ModelConfigurationError('unavailable-provider', '当前渠道尚未接通模型工厂', ['offeringId']);
+  }
+  const definition = getModel(offering.modelId);
+  if (definition?.kind !== 'language' || offering.lifecycle === 'retired') {
+    throw new ModelConfigurationError('unavailable-model', '当前调用记录不可用于语言模型', ['offeringId']);
+  }
+  const settings: ModelCallSettings = {};
+  if (config.settings?.temperature !== undefined) settings.temperature = config.settings.temperature;
+  if (config.settings?.maxOutputTokens !== undefined) {
+    const limit = offering.limits.maxOutputTokens;
+    if (limit !== null && config.settings.maxOutputTokens > limit) {
+      throw new ModelConfigurationError(
+        'output-limit-exceeded', '输出预算超过当前渠道记录的模型上限', ['settings.maxOutputTokens'],
+      );
+    }
+    settings.maxOutputTokens = config.settings.maxOutputTokens;
+  }
+  const baseURL = normalizeBaseURL(config.baseURL ?? channel.apiBase);
+  const provider = createOpenAICompatible({
+    name: channel.id,
+    baseURL,
+    apiKey: config.apiKey,
+    includeUsage: true,
+    supportsStructuredOutputs: false,
+    ...(dependencies.fetch === undefined ? {} : { fetch: dependencies.fetch }),
+  });
+  const resolved = resolveModel({
+    offeringId: offering.id,
+    adapter: adapterCapabilities,
+    ...(config.userDisabled === undefined ? {} : { userDisabled: config.userDisabled }),
+  });
+  // 适配器能编码某个参数，不足以证明渠道支持它；保留渠道侧的未知结论。
+  for (const capability of CAPABILITY_PATHS) {
+    const conclusion = resolved.capabilities[capability];
+    if (conclusion.status === 'supported' && readCapability(offering.capabilities, capability) === 'unknown') {
+      conclusion.status = 'unknown';
+      conclusion.reason = '适配器已实现，但当前渠道缺少该能力的可核验依据';
+    }
+  }
+  return { model: provider.chatModel(offering.apiModelId), resolved, settings, protocol: 'openai-chat-completions' };
+}

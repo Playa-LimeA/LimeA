@@ -1,0 +1,57 @@
+import { useEffect, useState } from 'react';
+import { Copy, Minus, Square, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import type { DesktopApi } from '../../../../shared/contracts/app';
+import { Button } from '../../components/ui/button';
+import { ModeSwitch, type ConversationMode } from './mode-switch';
+
+interface WorkspaceTitlebarProps {
+  services: DesktopApi;
+  mode: ConversationMode;
+  onModeChange: (mode: ConversationMode) => void;
+  showModes: boolean;
+}
+
+export function WorkspaceTitlebar({ services, mode, onModeChange, showModes }: WorkspaceTitlebarProps) {
+  const { t } = useTranslation('shell');
+  const [isMaximized, setIsMaximized] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    const unsubscribe = services.onWindowStateChanged((state) => setIsMaximized(state.isMaximized));
+    void services.getWindowState().then((state) => {
+      if (mounted) setIsMaximized(state.isMaximized);
+    }).catch(() => undefined);
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
+  }, [services]);
+
+  const toggleMaximize = (): void => {
+    void services.toggleMaximizeWindow().then((state) => setIsMaximized(state.isMaximized)).catch(() => undefined);
+  };
+
+  return (
+    <header className="app-titlebar">
+      <div className="app-titlebar-brand">
+        <span aria-hidden="true" className="app-titlebar-brand-mark">L</span>
+        <span>LimeA</span>
+      </div>
+      <div className="app-titlebar-mode">
+        {showModes && <ModeSwitch onChange={onModeChange} value={mode} />}
+      </div>
+      <div aria-label={t('windowControls.label')} className="app-titlebar-controls" role="group">
+        <Button aria-label={t('windowControls.minimize')} className="app-window-control" onClick={() => { void services.minimizeWindow().catch(() => undefined); }} title={t('windowControls.minimize')} variant="ghost">
+          <Minus aria-hidden="true" size={15} strokeWidth={1.6} />
+        </Button>
+        <Button aria-label={t(isMaximized ? 'windowControls.restore' : 'windowControls.maximize')} aria-pressed={isMaximized} className="app-window-control" onClick={toggleMaximize} title={t(isMaximized ? 'windowControls.restore' : 'windowControls.maximize')} variant="ghost">
+          {isMaximized ? <Copy aria-hidden="true" size={13} strokeWidth={1.6} /> : <Square aria-hidden="true" size={13} strokeWidth={1.6} />}
+        </Button>
+        <Button aria-label={t('windowControls.close')} className="app-window-control app-window-control-close" onClick={() => { void services.closeWindow().catch(() => undefined); }} title={t('windowControls.close')} variant="ghost">
+          <X aria-hidden="true" size={15} strokeWidth={1.6} />
+        </Button>
+      </div>
+    </header>
+  );
+}

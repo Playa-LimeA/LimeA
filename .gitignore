@@ -4,6 +4,9 @@
 # 本机专用的 Codex 补充指令
 /.Local.AGENT.md
 
+# 本机专用的界面设计上下文
+/PRODUCT.md
+
 # 依赖、构建及验证产物
 /node_modules/
 /out/

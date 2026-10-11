@@ -5,8 +5,16 @@ import { DESKTOP_IPC } from '../../shared/protocol/desktop-ipc';
 import type { WindowManager } from '../windows/window-manager';
 import { tHost } from '../i18n/host-i18n';
 import type { StartupStateStore } from '../lifecycle/startup-state';
+import type { createBackendHost } from '../backend/backend-host';
+import type { createModelSettingsStore } from '../settings/model-settings-store';
+import type { ChatMessage, ChatMessageCursor, ChatPage, ChatSession, ChatSessionCursor, ChatModelOption, ModelServiceVendor, SaveModelSettingsInput, StartChatRunInput, StartChatRunResult } from '../../shared/contracts/chat';
 
-export function registerDesktopIpc(windows: WindowManager, startup: StartupStateStore): () => Promise<void> {
+export function registerDesktopIpc(
+  windows: WindowManager,
+  startup: StartupStateStore,
+  backend: ReturnType<typeof createBackendHost>,
+  modelSettings: ReturnType<typeof createModelSettingsStore>,
+): () => Promise<void> {
   const assertMainFrame = (event: IpcMainInvokeEvent): void => {
     const window = windows.getMainWindow();
     if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) {
@@ -32,16 +40,128 @@ export function registerDesktopIpc(windows: WindowManager, startup: StartupState
     assertMainFrame(event);
     return startup.getSnapshot();
   });
+  ipcMain.handle(DESKTOP_IPC.windowGetState, (event) => {
+    assertMainFrame(event);
+    return windows.getWindowState();
+  });
+  ipcMain.handle(DESKTOP_IPC.windowMinimize, (event) => {
+    assertMainFrame(event);
+    windows.minimize();
+  });
+  ipcMain.handle(DESKTOP_IPC.windowToggleMaximize, (event) => {
+    assertMainFrame(event);
+    return windows.toggleMaximize();
+  });
+  ipcMain.handle(DESKTOP_IPC.windowClose, (event) => {
+    assertMainFrame(event);
+    windows.close();
+  });
+  ipcMain.handle(DESKTOP_IPC.chatListSessions, (event, input?: { limit?: number; before?: ChatSessionCursor }) => {
+    assertMainFrame(event);
+    return backend.request<ChatPage<ChatSession, ChatSessionCursor>>({ type: 'list-sessions', ...(input === undefined ? {} : { input }) });
+  });
+  ipcMain.handle(DESKTOP_IPC.chatListMessages, (event, input: { sessionId: string; limit?: number; before?: ChatMessageCursor }) => {
+    assertMainFrame(event);
+    return backend.request<ChatPage<ChatMessage, ChatMessageCursor>>({ type: 'list-messages', input });
+  });
+  ipcMain.handle(DESKTOP_IPC.chatListModels, (event) => {
+    assertMainFrame(event);
+    return backend.request<ChatModelOption[]>({ type: 'list-chat-models' });
+  });
+  ipcMain.handle(DESKTOP_IPC.chatGetModelSettings, (event) => {
+    assertMainFrame(event);
+    return modelSettings.getView();
+  });
+  const listModelServices = () => backend.request<ModelServiceVendor[]>({ type: 'list-model-services' });
+  ipcMain.handle(DESKTOP_IPC.modelListServices, (event) => {
+    assertMainFrame(event);
+    return listModelServices();
+  });
+  ipcMain.handle(DESKTOP_IPC.chatSaveModelSettings, async (event, input: SaveModelSettingsInput) => {
+    assertMainFrame(event);
+    const catalog = await listModelServices();
+    const channel = catalog.flatMap((vendor) => vendor.channels).find((candidate) => candidate.providerId === input?.providerId);
+    if (!channel) throw new Error('当前服务商不在模型目录中');
+    const protocol = input.protocol === undefined ? 'chat-completions' : input.protocol;
+    const runnable = channel.runnableProtocols.includes(protocol);
+    const current = await modelSettings.getView();
+    const makeActive = input.makeActive ?? (runnable && !current.activeProfileId);
+    return modelSettings.save({ ...input, protocol, name: input.name ?? channel.name, makeActive }, (latest) => {
+      const previous = latest.profiles.find((profile) => profile.profileId === input.profileId?.trim());
+      if (!Array.isArray(input.models) || input.models.some((selected) => !channel.models.some((model) => model.offeringId === selected.offeringId))) {
+        throw new Error('模型必须属于当前服务商的模型目录');
+      }
+      if (input.models.some((selected) => {
+        const model = channel.models.find((candidate) => candidate.offeringId === selected.offeringId);
+        return selected.settings.maxOutputTokens !== undefined && model?.maxOutputTokens != null && selected.settings.maxOutputTokens > model.maxOutputTokens;
+      })) {
+        throw new Error('模型输出预算超过当前渠道的目录上限');
+      }
+      const deactivatingProtocolChange = !makeActive && previous?.profileId === latest.activeProfileId && previous?.protocol !== protocol;
+      if ((makeActive || previous?.profileId === latest.activeProfileId) && !runnable && !deactivatingProtocolChange) {
+        throw new Error('这个模型渠道尚未接通所选接口协议');
+      }
+      if (previous && !input.apiKey?.trim() && previous.providerId !== channel.providerId) {
+        throw new Error('切换模型渠道需要填写对应的密钥');
+      }
+    });
+  });
+  ipcMain.handle(DESKTOP_IPC.modelSelectProfile, async (event, profileId: string, offeringId?: string) => {
+    assertMainFrame(event);
+    const catalog = await listModelServices();
+    return modelSettings.selectProfile(profileId, offeringId, (latest) => {
+      const profile = latest.profiles.find((candidate) => candidate.profileId === profileId.trim());
+      if (!profile) throw new Error('模型配置不存在');
+      const selectedOfferingId = offeringId?.trim() ?? profile.defaultOfferingId;
+      if (!catalog.some((vendor) => vendor.channels.some((channel) => channel.providerId === profile.providerId && channel.runnableProtocols.includes(profile.protocol) && channel.models.some((model) => model.offeringId === selectedOfferingId)))) {
+        throw new Error('这个模型渠道尚未接通所选接口协议');
+      }
+    });
+  });
+  ipcMain.handle(DESKTOP_IPC.modelRemoveProfile, (event, profileId: string) => {
+    assertMainFrame(event);
+    return modelSettings.removeProfile(profileId);
+  });
+  ipcMain.handle(DESKTOP_IPC.chatStartRun, async (event, input: StartChatRunInput) => {
+    assertMainFrame(event);
+    const connection = await modelSettings.getConnection();
+    return backend.request<StartChatRunResult>({ type: 'start-run', input, connection });
+  });
+  ipcMain.handle(DESKTOP_IPC.chatCancelRun, (event, runId: string) => {
+    assertMainFrame(event);
+    return backend.request<void>({ type: 'cancel-run', runId });
+  });
   const unsubscribe = startup.onChanged((state) => {
     const window = windows.getMainWindow();
     if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
       window.webContents.send(DESKTOP_IPC.startupStateChanged, state);
     }
   });
+  const unsubscribeWindowState = windows.onWindowStateChanged((state) => {
+    const window = windows.getMainWindow();
+    if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
+      window.webContents.send(DESKTOP_IPC.windowStateChanged, state);
+    }
+  });
 
   return async () => {
     unsubscribe();
+    unsubscribeWindowState();
     ipcMain.removeHandler(DESKTOP_IPC.getAppInfo);
     ipcMain.removeHandler(DESKTOP_IPC.getStartupState);
+    ipcMain.removeHandler(DESKTOP_IPC.windowGetState);
+    ipcMain.removeHandler(DESKTOP_IPC.windowMinimize);
+    ipcMain.removeHandler(DESKTOP_IPC.windowToggleMaximize);
+    ipcMain.removeHandler(DESKTOP_IPC.windowClose);
+    ipcMain.removeHandler(DESKTOP_IPC.chatListSessions);
+    ipcMain.removeHandler(DESKTOP_IPC.chatListMessages);
+    ipcMain.removeHandler(DESKTOP_IPC.chatListModels);
+    ipcMain.removeHandler(DESKTOP_IPC.modelListServices);
+    ipcMain.removeHandler(DESKTOP_IPC.modelSelectProfile);
+    ipcMain.removeHandler(DESKTOP_IPC.modelRemoveProfile);
+    ipcMain.removeHandler(DESKTOP_IPC.chatGetModelSettings);
+    ipcMain.removeHandler(DESKTOP_IPC.chatSaveModelSettings);
+    ipcMain.removeHandler(DESKTOP_IPC.chatStartRun);
+    ipcMain.removeHandler(DESKTOP_IPC.chatCancelRun);
   };
 }

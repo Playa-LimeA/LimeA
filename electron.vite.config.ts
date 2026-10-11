@@ -1,13 +1,30 @@
 import { resolve } from 'node:path';
 import { defineConfig } from 'electron-vite';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
+import { readFileSync, readdirSync } from 'node:fs';
 
 export default defineConfig({
   main: {
+    plugins: [{
+      name: 'limea-database-migrations',
+      generateBundle() {
+        const directory = resolve('src/infrastructure/database/migrations');
+        for (const file of readdirSync(directory)) {
+          this.emitFile({ type: 'asset', fileName: `database-migrations/${file}`, source: readFileSync(resolve(directory, file)) });
+        }
+      },
+    }],
     build: {
+      // 数据库线程需要从 ASAR 独立启动；其迁移调度依赖一同打包。
+      externalizeDeps: { exclude: ['umzug', 'zod', '@playa0v0/model-catalog'] },
       rolldownOptions: {
-        input: resolve('src/main/index.ts'),
-        output: { format: 'cjs', entryFileNames: 'index.cjs' },
+        input: {
+          index: resolve('src/main/index.ts'),
+          backend: resolve('src/backend/index.ts'),
+          'database-worker': resolve('src/infrastructure/database/worker.ts'),
+        },
+        output: { format: 'cjs', entryFileNames: '[name].cjs', chunkFileNames: 'chunks/[name]-[hash].cjs' },
       },
     },
   },
@@ -23,8 +40,12 @@ export default defineConfig({
   },
   renderer: {
     root: resolve('src/renderer'),
+    // Electron loads the renderer from file:// in packaged builds; keep chunks and icon URLs relative.
+    base: './',
+    resolve: { alias: { '@': resolve('src') } },
     plugins: [
       react(),
+      tailwindcss(),
       {
         name: 'limea-content-security-policy',
         transformIndexHtml(_html, context) {

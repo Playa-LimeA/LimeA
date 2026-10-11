@@ -20,12 +20,14 @@ pnpm test
 pnpm start
 ```
 
-`pnpm start` 运行已有构建产物。当前窗口是启动验证页；项目会话、模型、数据库、工具和正式工作界面将在后续阶段接入。
+`pnpm start` 运行已有构建产物。当前窗口是启动验证页；正式数据库后台、迁移和最小会话仓储已接入启动与退出。模型目录、DeepSeek（深度求索）模型工厂与单次流式调用提供独立开发入口，后续连接持久模型运行、聊天界面和工具。
 
 ## 文档
 
 - [开发说明与启动模块](docs/development.md)
 - [国际化约定](docs/i18n.md)
+- [模型目录与单次调用](docs/models.md)
+- [数据库访问方案与验证](docs/database.md)
 - [第三方来源声明](NOTICE)
 
 MIT（宽松开源许可证）许可，见 [LICENSE](LICENSE)。

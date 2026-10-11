@@ -1,0 +1,116 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
+import { Umzug } from 'umzug';
+import { z } from 'zod';
+import type { DatabaseProgress } from '../../shared/contracts/database.ts';
+import { StorageError, fail } from './errors.ts';
+
+export const APPLICATION_ID = 0x4c494d41;
+export interface Migration { id: string; checksum: string; sql: string }
+const manifestSchema = z.array(z.object({
+  id: z.string().regex(/^\d{4}_[a-z0-9_]+$/),
+  file: z.string().regex(/^\d{4}_[a-z0-9_]+\.sql$/),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+}).strict()).min(1);
+
+export function loadMigrations(directory: string): Migration[] {
+  const manifest = manifestSchema.parse(JSON.parse(readFileSync(join(directory, 'manifest.json'), 'utf8')));
+  let previous = '';
+  return manifest.map((entry) => {
+    if (entry.id <= previous || entry.file !== `${entry.id}.sql`) {
+      fail('migration-manifest', `迁移清单顺序或文件名不兼容：${entry.id}`);
+    }
+    previous = entry.id;
+    const sql = readFileSync(join(directory, entry.file), 'utf8').replace(/\r\n/g, '\n');
+    const checksum = createHash('sha256').update(sql).digest('hex');
+    if (checksum !== entry.sha256) {
+      throw new StorageError({ code: 'migration-resource-changed', message: `迁移发布内容校验失败：${entry.id}`, stage: 'checking', migrationId: entry.id });
+    }
+    return { id: entry.id, sql, checksum };
+  });
+}
+
+export function assertOwnership(db: DatabaseSync): void {
+  const identity = db.prepare('PRAGMA application_id').get()!['application_id'];
+  if (identity === APPLICATION_ID) return;
+  const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all();
+  if (identity !== 0 || tables.length !== 0) fail('wrong-database', '此文件不是兼容的 LimeA 数据库');
+}
+
+interface LedgerRow { id: string; checksum: string }
+export function checkLedger(db: DatabaseSync, migrations: Migration[]): LedgerRow[] {
+  const rows = db.prepare('SELECT id, checksum FROM _limea_migrations ORDER BY id').all() as unknown as LedgerRow[];
+  for (const [index, row] of rows.entries()) {
+    const expected = migrations[index];
+    if (!expected || expected.id !== row.id || expected.checksum !== row.checksum) {
+      throw new StorageError({ code: 'migration-history-incompatible', message: `迁移历史不兼容或内容被修改：${row.id}`, stage: 'checking', migrationId: row.id });
+    }
+  }
+  return rows;
+}
+
+export async function migrateDatabase(db: DatabaseSync, migrations: Migration[], report: (value: DatabaseProgress) => void, backupBeforeUpgrade: (from: string, to: string) => Promise<void>): Promise<void> {
+  let progress: DatabaseProgress = { phase: 'waiting-for-lock', total: migrations.length, executed: 0, committed: 0 };
+  const update = (patch: Partial<DatabaseProgress>): void => { progress = { ...progress, ...patch }; report(progress); };
+  try {
+    update({ phase: 'waiting-for-lock' });
+    // 写锁先于账本检查。整个升级批次和账本在一个事务内提交。
+    db.exec('BEGIN IMMEDIATE');
+    update({ phase: 'checking' });
+    assertOwnership(db);
+    db.exec(`PRAGMA application_id = ${APPLICATION_ID};
+      CREATE TABLE IF NOT EXISTS _limea_migrations (
+        id TEXT PRIMARY KEY,
+        checksum TEXT NOT NULL CHECK (length(checksum) = 64),
+        applied_at INTEGER NOT NULL,
+        execution_ms INTEGER NOT NULL CHECK (execution_ms >= 0)
+      ) STRICT;`);
+    const history = checkLedger(db, migrations);
+    update({ committed: history.length });
+    if (history.length > 0 && history.length < migrations.length) {
+      update({ phase: 'backing-up', migrationId: migrations[history.length]!.id });
+      await backupBeforeUpgrade(history.at(-1)!.id, migrations.at(-1)!.id);
+    }
+    const timings = new Map<string, number>();
+    const byId = new Map(migrations.map((item) => [item.id, item]));
+    const migrator = new Umzug<DatabaseSync>({
+      context: db,
+      logger: undefined,
+      migrations: migrations.map((migration) => ({
+        name: migration.id,
+        async up({ context }) {
+          update({ phase: 'migrating', migrationId: migration.id });
+          const start = performance.now();
+          context.exec(migration.sql);
+          timings.set(migration.id, Math.round(performance.now() - start));
+        },
+      })),
+      storage: {
+        async executed() { return checkLedger(db, migrations).map((item) => item.id); },
+        async logMigration({ name }) {
+          db.prepare('INSERT INTO _limea_migrations(id, checksum, applied_at, execution_ms) VALUES (?, ?, ?, ?)')
+            .run(name, byId.get(name)!.checksum, Date.now(), timings.get(name)!);
+          update({ executed: progress.executed + 1 });
+        },
+        async unlogMigration() { fail('migration-down-disabled', '数据降级使用经过校验的备份恢复，不自动执行反向迁移'); },
+      },
+    });
+    await migrator.up();
+    update({ phase: 'committing' });
+    db.exec('COMMIT');
+    update({ committed: migrations.length });
+  } catch (cause) {
+    const secondaryErrors: string[] = [];
+    if (db.isTransaction) {
+      try { db.exec('ROLLBACK'); }
+      catch (error) { secondaryErrors.push(String(error)); }
+    }
+    const detail = cause instanceof StorageError ? cause.detail : {
+      code: 'migration-failed', message: cause instanceof Error ? cause.message : String(cause),
+      stage: progress.phase, ...(progress.migrationId ? { migrationId: progress.migrationId } : {}),
+    };
+    throw new StorageError({ ...detail, ...(secondaryErrors.length ? { secondaryErrors } : {}) }, cause);
+  }
+}

@@ -1,8 +1,12 @@
+import type { DatabaseProgress } from './database';
+import type { ChatApi } from './chat';
+
 export type StartupPhase = 'starting' | 'shell-ready' | 'failed' | 'quitting';
 
 export interface StartupState {
   phase: StartupPhase;
   revision: number;
+  database?: DatabaseProgress;
 }
 
 export interface AppInfo {
@@ -16,8 +20,17 @@ export interface AppInfo {
   };
 }
 
-export interface DesktopApi {
+export interface WindowState {
+  isMaximized: boolean;
+}
+
+export interface DesktopApi extends ChatApi {
   getAppInfo(): Promise<AppInfo>;
   getStartupState(): Promise<StartupState>;
   onStartupStateChanged(listener: (state: StartupState) => void): () => void;
+  getWindowState(): Promise<WindowState>;
+  minimizeWindow(): Promise<void>;
+  toggleMaximizeWindow(): Promise<WindowState>;
+  closeWindow(): Promise<void>;
+  onWindowStateChanged(listener: (state: WindowState) => void): () => void;
 }

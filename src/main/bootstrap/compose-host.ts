@@ -1,23 +1,44 @@
-import { app } from 'electron';
+import { app, safeStorage } from 'electron';
 import log from 'electron-log/main';
 import { createWindowManager } from '../windows/window-manager';
 import { registerDesktopIpc } from '../ipc/desktop-ipc';
 import { registerLifecycle } from '../lifecycle/app-lifecycle';
 import { handleStartupFailure } from './startup-failure';
 import { createStartupState } from '../lifecycle/startup-state';
+import { join } from 'node:path';
+import { createBackendHost } from '../backend/backend-host';
+import { createModelSettingsStore } from '../settings/model-settings-store';
+import type { ChatEvent } from '../../shared/contracts/chat';
+import { DESKTOP_IPC } from '../../shared/protocol/desktop-ipc';
+import { getOffering } from '../../integrations/models/catalog';
 
 export function composeHost(disposeEarlyStartup: () => Promise<void>) {
   const startup = createStartupState();
   const windows = createWindowManager(() => startup.getSnapshot().phase === 'quitting');
-  const disposeIpc = registerDesktopIpc(windows, startup);
   let disposal: Promise<void> | undefined;
+  let failure: Promise<void> | undefined;
+  const modelSettings = createModelSettingsStore({
+    filePath: join(app.getPath('userData'), 'settings', 'model-profile.json'),
+    storage: safeStorage,
+    resolveProviderId: (offeringId) => getOffering(offeringId)?.providerId,
+  });
+  const backend = createBackendHost({
+    dataDirectory: join(app.getPath('userData'), 'storage'),
+    onProgress: (value) => startup.setDatabase(value),
+    onChatEvent: (event: ChatEvent) => {
+      const window = windows.getMainWindow();
+      if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send(DESKTOP_IPC.chatEvent, event);
+    },
+    onFailure: (error) => { void fail(error); },
+  });
+  const disposeIpc = registerDesktopIpc(windows, startup, backend, modelSettings);
 
   const dispose = (): Promise<void> => {
     if (disposal) return disposal;
     disposal = Promise.resolve().then(async () => {
       const errors: unknown[] = [];
       // 后续后台、存储和插件清理放在 IPC 撤销之前；每步等待完成，窗口最后销毁。
-      for (const cleanup of [disposeEarlyStartup, disposeIpc, windows.dispose]) {
+      for (const cleanup of [disposeEarlyStartup, backend.dispose, modelSettings.dispose, disposeIpc, windows.dispose]) {
         try { await cleanup(); }
         catch (error) { errors.push(error); }
       }
@@ -27,13 +48,17 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
     return disposal;
   };
 
-  const fail = async (error: unknown): Promise<void> => {
-    if (startup.getSnapshot().phase === 'quitting') return;
+  const fail = (error: unknown): Promise<void> => {
+    if (failure) return failure;
+    if (startup.getSnapshot().phase === 'quitting') return Promise.resolve();
     startup.setPhase('failed');
-    try { await dispose(); }
-    catch (cleanupError) { log.error('启动失败后的清理失败', cleanupError); }
-    disposeLifecycle();
-    handleStartupFailure(error);
+    failure = (async () => {
+      try { await dispose(); }
+      catch (cleanupError) { log.error('启动失败后的清理失败', cleanupError); }
+      disposeLifecycle();
+      handleStartupFailure(error);
+    })();
+    return failure;
   };
 
   const disposeLifecycle = registerLifecycle({
@@ -50,5 +75,5 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
     },
   });
 
-  return { windows, startup, dispose, fail };
+  return { windows, startup, backend, dispose, fail };
 }

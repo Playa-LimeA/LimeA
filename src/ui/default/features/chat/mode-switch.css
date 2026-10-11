@@ -1,0 +1,28 @@
+.cy-mode-switch {
+  --sc-radius: 12px;
+  --sc-padding: 0 10px;
+  --sc-font-size: 12px;
+  --sc-color: #ff5b8a;
+  --sc-label-color: #24151b;
+  height: 38px;
+  padding: 3px;
+  gap: 1px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 4px 18px rgb(0 0 0 / 18%);
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
+
+.cy-mode-switch__indicator { border-radius: 9px; background: #ff5b8a; box-shadow: 0 2px 8px rgb(255 91 138 / 25%); }
+.cy-mode-switch__label { display: flex; min-height: 28px; align-items: center; justify-content: center; padding: 0 10px; color: var(--muted-foreground); font: 500 12px/1 var(--font-ui); transition: color 180ms ease; }
+.cy-mode-switch__label[data-active] { color: #24151b; }
+.cy-mode-switch__label:not([data-active]):hover { color: var(--foreground); }
+.cy-mode-switch__input:focus-visible + .cy-mode-switch__label { outline: 2px solid var(--ring); outline-offset: -2px; }
+.cy-mode-switch__content { display: inline-flex; align-items: center; justify-content: center; gap: 6px; line-height: 1; }
+.cy-mode-switch__content svg { display: block; flex: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cy-mode-switch__indicator, .cy-mode-switch__label { transition: none; }
+}

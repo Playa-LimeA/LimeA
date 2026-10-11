@@ -26,6 +26,13 @@ export function StartupPage({ services }: { services: DesktopApi }) {
   }, [services]);
 
   const quitting = startup?.phase === 'quitting';
+  const databaseLabels = {
+    opening: t('startup.databaseOpening'), 'waiting-for-lock': t('startup.databaseWaiting'),
+    checking: t('startup.databaseChecking'), 'backing-up': t('startup.databaseBackingUp'), migrating: t('startup.databaseMigrating'),
+    committing: t('startup.databaseCommitting'), recovering: t('startup.databaseRecovering'),
+    ready: t('startup.description'), failed: t('startup.connectionFailed'),
+  };
+  const databaseDescription = startup?.phase === 'starting' && startup.database ? databaseLabels[startup.database.phase] : undefined;
   const heading = quitting ? t('startup.quitting')
     : error || startup?.phase === 'failed' ? t('startup.connectionFailed')
     : info && startup?.phase === 'shell-ready' ? t('startup.ready') : t('startup.connecting');
@@ -42,7 +49,7 @@ export function StartupPage({ services }: { services: DesktopApi }) {
       <section className="startup-content" aria-labelledby="startup-title">
         <p className="startup-eyebrow">{t('startup.stage')}</p>
         <h1 id="startup-title">{heading}</h1>
-        <p className="startup-description">{quitting ? t('startup.quittingDescription') : error ?? t('startup.description')}</p>
+        <p className="startup-description" aria-live="polite">{quitting ? t('startup.quittingDescription') : error ?? databaseDescription ?? t('startup.description')}</p>
         {error && !quitting && <button onClick={() => window.location.reload()}>{t('recovery.reload')}</button>}
         {info && (
           <dl className="startup-versions">

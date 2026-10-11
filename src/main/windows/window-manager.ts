@@ -3,8 +3,17 @@ import { app, BrowserWindow } from 'electron';
 
 export interface WindowManager {
   getMainWindow(): BrowserWindow | undefined;
+  getWindowState(): WindowState;
+  minimize(): void;
+  toggleMaximize(): WindowState;
+  close(): void;
+  onWindowStateChanged(listener: (state: WindowState) => void): () => void;
   openOrFocus(): Promise<void>;
   dispose(): Promise<void>;
+}
+
+export interface WindowState {
+  isMaximized: boolean;
 }
 
 export function createWindowManager(isQuitting: () => boolean): WindowManager {
@@ -12,9 +21,35 @@ export function createWindowManager(isQuitting: () => boolean): WindowManager {
   let opening: Promise<void> | undefined;
   let disposed = false;
   let disposal: Promise<void> | undefined;
+  const stateListeners = new Set<(state: WindowState) => void>();
+  const getWindowState = (): WindowState => ({
+    isMaximized: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isMaximized()),
+  });
+  const publishWindowState = (): void => {
+    const state = getWindowState();
+    for (const listener of stateListeners) listener(state);
+  };
 
   return {
     getMainWindow: () => mainWindow,
+    getWindowState,
+    minimize() {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.minimize();
+    },
+    toggleMaximize() {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMaximized()) mainWindow.unmaximize();
+        else mainWindow.maximize();
+      }
+      return getWindowState();
+    },
+    close() {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
+    },
+    onWindowStateChanged(listener) {
+      stateListeners.add(listener);
+      return () => stateListeners.delete(listener);
+    },
     async openOrFocus() {
       if (disposed || isQuitting()) return;
       if (opening) await opening;
@@ -33,6 +68,7 @@ export function createWindowManager(isQuitting: () => boolean): WindowManager {
         minWidth: 840,
         minHeight: 560,
         show: false,
+        frame: false,
         backgroundColor: '#141414',
         autoHideMenuBar: true,
         webPreferences: {
@@ -43,6 +79,9 @@ export function createWindowManager(isQuitting: () => boolean): WindowManager {
         },
       });
       mainWindow = window;
+      window.on('maximize', publishWindowState);
+      window.on('unmaximize', publishWindowState);
+      window.on('restore', publishWindowState);
 
       window.once('ready-to-show', () => {
         if (!disposed && !isQuitting() && !window.isDestroyed()) window.show();

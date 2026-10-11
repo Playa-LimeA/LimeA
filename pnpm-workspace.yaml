@@ -1,5 +1,14 @@
 packages:
   - .
 
+allowBuilds:
+  '@playa0v0/model-catalog@https://codeload.github.com/Playa-0v0/model-catalog/tar.gz/1ee69ac32385f04a44de1e285f7a6cdfa2ffe8e2': true
+
+minimumReleaseAgeExclude:
+  - '@ai-sdk/gateway@4.0.110'
+  - '@ai-sdk/openai-compatible@3.0.67'
+  - '@ai-sdk/provider-utils@5.0.58'
+  - '@ai-sdk/provider@4.0.26'
+  - ai@7.0.137
 saveExact: true
 strictPeerDependencies: true

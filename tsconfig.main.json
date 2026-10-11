@@ -2,8 +2,8 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "composite": true,
-    "lib": ["ES2023"],
+    "lib": ["ES2024"],
     "types": ["node"]
   },
-  "include": ["src/main/**/*.ts", "src/shared/**/*.ts"]
+  "include": ["src/main/**/*.ts", "src/shared/**/*.ts", "src/backend/**/*.ts", "src/infrastructure/database/**/*.ts", "src/application/**/*.ts", "src/integrations/models/**/*.ts"]
 }

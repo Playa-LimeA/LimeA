@@ -1,0 +1,19 @@
+import type { ChatEvent, ChatMessageCursor, ChatSessionCursor, StartChatRunInput } from '../contracts/chat';
+import type { DatabaseProgress, StorageFailure } from '../contracts/database';
+
+export type BackendOperation =
+  | { type: 'list-sessions'; input?: { limit?: number; before?: ChatSessionCursor } }
+  | { type: 'list-messages'; input: { sessionId: string; limit?: number; before?: ChatMessageCursor } }
+  | { type: 'list-chat-models' }
+  | { type: 'list-model-services' }
+  | { type: 'start-run'; input: StartChatRunInput; connection: { offeringId: string; apiKey: string; baseURL?: string; settings?: { maxOutputTokens?: number; temperature?: number } } }
+  | { type: 'cancel-run'; runId: string };
+
+export type BackendCommand = { type: 'shutdown' } | { type: 'finish' }
+  | { type: 'request'; id: number; operation: BackendOperation };
+export type BackendEvent = { type: 'database-progress'; value: DatabaseProgress }
+  | { type: 'ready' }
+  | { type: 'fatal'; error: StorageFailure }
+  | { type: 'closed'; error?: StorageFailure }
+  | { type: 'reply'; id: number; value?: unknown; error?: StorageFailure }
+  | { type: 'chat-event'; value: ChatEvent };

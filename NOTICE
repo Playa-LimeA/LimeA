@@ -10,10 +10,9 @@ MIT 许可不要求保留 NOTICE 文件；本文件用于满足各上游作品�
 ================================================================================
 许可 / License:   MIT License
 版权 / Copyright: Copyright (c) 2026 Playa
-引入范围:         packages/model-adapter 的抽包来源：厂商注册表、模型目录、能力判断、
-                  推理与采样参数策略、AI SDK 桥接。
-改动说明:         拆包时改为按实例注入配置以隔离多会话设置，并将厂商参数策略从
-                  旧请求构建函数中独立；保留原有厂商顺序表与兜底对象的行为契约。
+参考范围:         桌面启动阶段、退出协调、工具与浏览器能力的实现参照；聊天输入框复用 Sender 与分层样式。
+改动文件:         src/ui/default/features/chat/chat-composer.tsx、src/ui/default/theme/workspace.css。
+说明:             当前模型目录改用独立 model-catalog 包，不包含原计划的模型适配拆包；输入框仅适配 LimeA 自有发送接口。
 完整声明:         LICENSES/Cyrene-LICENSE.txt
 署名要求:         抽包保留原始版权声明与许可全文即可；许可类型与本项目一致，无额外冲突。
 
@@ -28,10 +27,61 @@ MIT 许可不要求保留 NOTICE 文件；本文件用于满足各上游作品�
 说明:             设计参照不产生源码复制；如后续实际复用其源码，需在此补充具体文件范围。
 
 ================================================================================
-3. 其他第三方组件
+3. @playa0v0/model-catalog
 ================================================================================
-本项目使用 npm 生态的第三方包（Electron、React、Vite、Tailwind CSS、Vercel AI SDK、
-Drizzle ORM、better-sqlite3、electron-builder 等），各依其自身许可分发。
+许可 / License:   MIT License
+版权 / Copyright: Copyright (c) 2026 model-catalog contributors
+引入范围:         通过固定 Git 提交安装，作为离线模型目录和能力解析依赖。
+源码:             https://github.com/Playa-0v0/model-catalog
+完整声明:         安装后位于 node_modules/@playa0v0/model-catalog/LICENSE
+说明:             使用独立包的公开接口，未修改其查询或能力解析源码；来源、依赖与更新见 docs/models.md。
+
+================================================================================
+4. Umzug
+================================================================================
+许可 / License:   MIT License
+版权 / Copyright: Copyright (c) 2014-2017 Sequelize contributors
+引入范围:         作为迁移调度依赖，随数据库线程打包；使用其自定义账本接口。
+完整声明:         LICENSES/Umzug-LICENSE.txt
+源码:             https://github.com/sequelize/umzug
+
+================================================================================
+5. Material Icon Theme
+================================================================================
+许可 / License:   MIT License
+版权 / Copyright: Copyright (c) 2025 Material Extensions
+引入范围:         1,146 个静态文件图标，随默认界面打包。
+来源:             E:\ZCode\packages\desktop\src\renderer\public\material-icons
+上游版本:         cb1dfb6d9cb73b15681a93939983d75dbba7bf5b
+完整声明:         LICENSES/Material-Icon-Theme-LICENSE.txt
+匹配参照:         E:\ZCode\packages\ui\src\lib\fileDisplayHelpers.ts
+
+================================================================================
+6. Lobe Icons
+================================================================================
+许可 / License:   MIT License
+版权 / Copyright: Copyright (c) 2023 LobeHub
+引入范围:         20 个官方静态厂商及模型品牌 SVG，随默认界面打包；未引入 LobeHub 界面组件。
+资源目录:         src/ui/default/assets/model-vendors
+组件:             src/ui/default/components/model-vendor-icon.tsx、model-icon.tsx
+来源包:           @lobehub/icons-static-svg 1.95.1
+上游提交:         49a2130df7bfa5eb1b088261bff20a37e2967789
+源码:             https://github.com/lobehub/lobe-icons
+包校验:           sha512-Hw7EPPgVnC4NZLXBfTNJG6hyQgqECfUPC11VVXodPSr1aebKcFxDZlSpxhWwYNdCc6bhxps/x5TtXoPmfKH2ag==
+完整声明:         LICENSES/Lobe-Icons-LICENSE.txt
+说明:             保留 SVG 原始内容；GLM 和智谱统一使用 Z.ai 标识，小米使用 XiaomiMiMo 标识。
+                  阿里云百炼使用 alibabacloud-color.svg，火山方舟使用 volcengine-color.svg，
+                  模型使用 Claude、Qwen、Doubao、Gemma、Grok、Meta、Mistral、Cohere、Yi 的独立标识。
+                  20 个资源均取自上述固定版本，包校验不变。
+                  单色 SVG 通过遮罩继承界面文字颜色，彩色 SVG 保留上游配色。
+                  model-brand.ts 参考同一上游提交 src/features/modelConfig.ts 的家族别名，
+                  加入 canonical ID 和目录家族优先、名称边界与未知回退，GLM 全系列按产品要求使用 Z.ai。
+
+================================================================================
+7. 其他第三方组件
+================================================================================
+本项目使用 Electron、React、Vite、Tailwind CSS、shadcn/ui、Ant Design X、Ant Design、
+Streamdown、Lucide、TanStack Virtual、react-resizable-panels、Vercel AI SDK 等 npm 生态组件，各依其自身许可分发。
 完整清单在打包流程中生成，输出到 THIRD-PARTY-NOTICES.md。
 
 首次公开分发前需要逐项落实（当前状态：立项阶段，尚未建立应用工程）

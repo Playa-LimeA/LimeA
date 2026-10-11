@@ -17,6 +17,8 @@ export async function startMain(): Promise<void> {
     const desktop = host;
     await host.windows.openOrFocus();
     if (host.startup.getSnapshot().phase === 'quitting') return;
+    await host.backend.start();
+    if (host.startup.getSnapshot().phase === 'quitting') return;
     host.startup.setPhase('shell-ready');
     early.setActivationHandler(() => {
       if (desktop.startup.getSnapshot().phase === 'quitting') return;
