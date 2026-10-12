@@ -12,61 +12,85 @@ import electronPath from 'electron';
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-test('生产后台和数据库线程在 ASAR 中建库、再次启动、启动期间退出及资源缺失', { timeout: 90_000 }, async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'limea-database-electron-'));
-  try {
-    const staging = join(directory, 'archive-source');
-    await mkdir(staging);
-    await cp(join(project, 'out/main'), join(staging, 'main'), { recursive: true });
-    await cp(join(project, 'tests/fixtures/database-electron.cjs'), join(staging, 'index.cjs'));
-    await writeFile(join(staging, 'package.json'), JSON.stringify({ name: 'limea-database-test', main: 'index.cjs' }));
-    const archive = join(directory, 'application.asar');
-    await createPackage(staging, archive);
-    const missingArchive = join(directory, 'missing.asar');
-    await unlink(join(staging, 'main/database-migrations/manifest.json'));
-    await createPackage(staging, missingArchive);
-    assert.ok(resolve(staging).startsWith(resolve(directory) + '\\') || resolve(staging).startsWith(resolve(directory) + '/'));
-    await rm(staging, { recursive: true, force: true });
+test(
+  '生产后台和数据库线程在 ASAR 中建库、再次启动、启动期间退出及资源缺失',
+  { timeout: 90_000 },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'limea-database-electron-'));
+    try {
+      const staging = join(directory, 'archive-source');
+      await mkdir(staging);
+      await cp(join(project, 'out/main'), join(staging, 'main'), { recursive: true });
+      await cp(join(project, 'tests/fixtures/database-electron.cjs'), join(staging, 'index.cjs'));
+      await writeFile(
+        join(staging, 'package.json'),
+        JSON.stringify({ name: 'limea-database-test', main: 'index.cjs' }),
+      );
+      const archive = join(directory, 'application.asar');
+      await createPackage(staging, archive);
+      const missingArchive = join(directory, 'missing.asar');
+      await unlink(join(staging, 'main/database-migrations/manifest.json'));
+      await createPackage(staging, missingArchive);
+      assert.ok(
+        resolve(staging).startsWith(resolve(directory) + '\\') ||
+          resolve(staging).startsWith(resolve(directory) + '/'),
+      );
+      await rm(staging, { recursive: true, force: true });
 
-    async function run(entry, dataDirectory, scenario) {
-      await mkdir(dataDirectory, { recursive: true });
-      const env = { ...process.env, LIMEA_DATABASE_TEST_DIR: dataDirectory, LIMEA_DATABASE_TEST_SCENARIO: scenario };
-      delete env.ELECTRON_RUN_AS_NODE;
-      const child = spawn(electronPath, [entry], { env, stdio: ['ignore', 'pipe', 'pipe'] });
-      let diagnostics = '';
-      child.stderr.on('data', (chunk) => { diagnostics = (diagnostics + chunk).slice(-8192); });
-      child.stdout.on('data', (chunk) => { diagnostics = (diagnostics + chunk).slice(-8192); });
-      const watchdog = setTimeout(() => child.kill(), 25_000);
+      async function run(entry, dataDirectory, scenario) {
+        await mkdir(dataDirectory, { recursive: true });
+        const env = {
+          ...process.env,
+          LIMEA_DATABASE_TEST_DIR: dataDirectory,
+          LIMEA_DATABASE_TEST_SCENARIO: scenario,
+        };
+        delete env.ELECTRON_RUN_AS_NODE;
+        const child = spawn(electronPath, [entry], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+        let diagnostics = '';
+        child.stderr.on('data', (chunk) => {
+          diagnostics = (diagnostics + chunk).slice(-8192);
+        });
+        child.stdout.on('data', (chunk) => {
+          diagnostics = (diagnostics + chunk).slice(-8192);
+        });
+        const watchdog = setTimeout(() => child.kill(), 25_000);
+        try {
+          const [code] = await once(child, 'exit');
+          assert.equal(code, 0, diagnostics);
+          return JSON.parse(await readFile(join(dataDirectory, 'electron-report.json'), 'utf8'));
+        } finally {
+          clearTimeout(watchdog);
+          if (child.exitCode === null) child.kill();
+        }
+      }
+
+      const data = join(directory, 'user-data');
+      const initial = await run(archive, data, 'normal');
+      assert.equal(initial.ready, true);
+      assert.equal(initial.acknowledged, true);
+      assert.equal(initial.code, 0);
+      assert.equal(initial.progress.at(-1).phase, 'ready');
+      assert.equal(initial.progress.at(-1).committed, 1);
+      const repeated = await run(archive, data, 'normal');
+      assert.equal(repeated.progress.at(-1).executed, 0);
+      const database = new DatabaseSync(join(data, 'limea.sqlite'));
       try {
-        const [code] = await once(child, 'exit');
-        assert.equal(code, 0, diagnostics);
-        return JSON.parse(await readFile(join(dataDirectory, 'electron-report.json'), 'utf8'));
-      } finally { clearTimeout(watchdog); if (child.exitCode === null) child.kill(); }
+        assert.equal(database.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n, 1);
+      } finally {
+        database.close();
+      }
+      const early = await run(archive, join(directory, 'early-data'), 'early-stop');
+      assert.equal(early.acknowledged, true);
+      assert.equal(early.code, 0);
+      const missing = await run(missingArchive, join(directory, 'missing-data'), 'normal');
+      assert.ok(missing.fatal);
+      assert.equal(missing.ready, false);
+      assert.equal(missing.stopped, true);
+      assert.equal(missing.acknowledged, false);
+      assert.equal(missing.code, 1);
+    } finally {
+      assert.ok(resolve(directory).startsWith(resolve(join(tmpdir(), 'limea-database-electron-'))));
+      await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
-
-    const data = join(directory, 'user-data');
-    const initial = await run(archive, data, 'normal');
-    assert.equal(initial.ready, true);
-    assert.equal(initial.acknowledged, true);
-    assert.equal(initial.code, 0);
-    assert.equal(initial.progress.at(-1).phase, 'ready');
-    assert.equal(initial.progress.at(-1).committed, 1);
-    const repeated = await run(archive, data, 'normal');
-    assert.equal(repeated.progress.at(-1).executed, 0);
-    const database = new DatabaseSync(join(data, 'limea.sqlite'));
-    try { assert.equal(database.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n, 1); }
-    finally { database.close(); }
-    const early = await run(archive, join(directory, 'early-data'), 'early-stop');
-    assert.equal(early.acknowledged, true);
-    assert.equal(early.code, 0);
-    const missing = await run(missingArchive, join(directory, 'missing-data'), 'normal');
-    assert.ok(missing.fatal);
-    assert.equal(missing.ready, false);
-    assert.equal(missing.stopped, true);
-    assert.equal(missing.acknowledged, false);
-    assert.equal(missing.code, 1);
-  } finally {
-    assert.ok(resolve(directory).startsWith(resolve(join(tmpdir(), 'limea-database-electron-'))));
-    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-  }
-});
+  },
+);

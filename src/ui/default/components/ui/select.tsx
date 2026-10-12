@@ -42,7 +42,11 @@ export function Select<Value extends string>({
   contentClassName,
 }: SelectProps<Value>) {
   return (
-    <SelectPrimitive.Root {...(value ? { value } : {})} disabled={disabled} onValueChange={(nextValue) => onValueChange(nextValue as Value)}>
+    <SelectPrimitive.Root
+      {...(value ? { value } : {})}
+      disabled={disabled}
+      onValueChange={(nextValue) => onValueChange(nextValue as Value)}
+    >
       <SelectPrimitive.Trigger
         aria-describedby={ariaDescribedBy}
         aria-invalid={ariaInvalid}

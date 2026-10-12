@@ -2,17 +2,28 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createModelBinding, getOfferingsOfProvider, streamModelText } from '../out/integrations/models/index.js';
+import {
+  createModelBinding,
+  getOfferingsOfProvider,
+  streamModelText,
+} from '../out/integrations/models/index.js';
 
 const offering = getOfferingsOfProvider('deepseek').find((record) => record.lifecycle === 'active');
 assert.ok(offering);
-const connection = { offeringId: offering.id, apiKey: 'test-only-key', settings: { maxOutputTokens: 128 } };
+const connection = {
+  offeringId: offering.id,
+  apiKey: 'test-only-key',
+  settings: { maxOutputTokens: 128 },
+};
 const messages = [{ role: 'user', content: '流式测试' }];
 const encoder = new TextEncoder();
 
 function frame(delta, finishReason = null, usage) {
   return `data: ${JSON.stringify({
-    id: 'test-stream', object: 'chat.completion.chunk', created: 1, model: offering.apiModelId,
+    id: 'test-stream',
+    object: 'chat.completion.chunk',
+    created: 1,
+    model: offering.apiModelId,
     choices: delta === null ? [] : [{ index: 0, delta, finish_reason: finishReason }],
     ...(usage === undefined ? {} : { usage }),
   })}\n\n`;
@@ -23,27 +34,32 @@ function response(text, { fragmentSize = 7, stalled = false, signal } = {}) {
   const bytes = encoder.encode(text);
   let offset = 0;
   let removeAbort = () => {};
-  return new Response(new ReadableStream({
-    start(controller) {
-      if (!signal) return;
-      const onAbort = () => controller.error(signal.reason);
-      if (signal.aborted) onAbort();
-      else {
-        signal.addEventListener('abort', onAbort, { once: true });
-        removeAbort = () => signal.removeEventListener('abort', onAbort);
-      }
-    },
-    pull(controller) {
-      if (offset < bytes.length) {
-        controller.enqueue(bytes.slice(offset, offset + fragmentSize));
-        offset += fragmentSize;
-      } else if (!stalled) {
+  return new Response(
+    new ReadableStream({
+      start(controller) {
+        if (!signal) return;
+        const onAbort = () => controller.error(signal.reason);
+        if (signal.aborted) onAbort();
+        else {
+          signal.addEventListener('abort', onAbort, { once: true });
+          removeAbort = () => signal.removeEventListener('abort', onAbort);
+        }
+      },
+      pull(controller) {
+        if (offset < bytes.length) {
+          controller.enqueue(bytes.slice(offset, offset + fragmentSize));
+          offset += fragmentSize;
+        } else if (!stalled) {
+          removeAbort();
+          controller.close();
+        }
+      },
+      cancel() {
         removeAbort();
-        controller.close();
-      }
-    },
-    cancel() { removeAbort(); },
-  }), { headers: { 'content-type': 'text/event-stream' } });
+      },
+    }),
+    { headers: { 'content-type': 'text/event-stream' } },
+  );
 }
 
 async function collect(request) {
@@ -51,7 +67,9 @@ async function collect(request) {
   try {
     return await Promise.race([
       Array.fromAsync(streamModelText(request)),
-      new Promise((_, reject) => { watchdog = setTimeout(() => reject(new Error('调用未按时结束')), 2_000); }),
+      new Promise((_, reject) => {
+        watchdog = setTimeout(() => reject(new Error('调用未按时结束')), 2_000);
+      }),
     ]);
   } finally {
     clearTimeout(watchdog);
@@ -67,15 +85,26 @@ function assertTerminal(events, expected) {
 test('分段协议与中文字符由 SDK 解析，正文、推理和最终用量只报告一次', async () => {
   let request;
   const usage = {
-    prompt_tokens: 10, completion_tokens: 8, total_tokens: 18,
-    prompt_tokens_details: { cached_tokens: 4 }, completion_tokens_details: { reasoning_tokens: 5 },
+    prompt_tokens: 10,
+    completion_tokens: 8,
+    total_tokens: 18,
+    prompt_tokens_details: { cached_tokens: 4 },
+    completion_tokens_details: { reasoning_tokens: 5 },
   };
-  const binding = createModelBinding(connection, { fetch: async (_url, init) => {
-    request = JSON.parse(init.body);
-    return response(frame({ role: 'assistant', reasoning_content: '先想一想' })
-      + frame({ content: '你' }) + frame({ content: '好🌱' })
-      + frame({}, 'stop') + frame(null, null, usage) + 'data: [DONE]\n\n', { fragmentSize: 1 });
-  } });
+  const binding = createModelBinding(connection, {
+    fetch: async (_url, init) => {
+      request = JSON.parse(init.body);
+      return response(
+        frame({ role: 'assistant', reasoning_content: '先想一想' }) +
+          frame({ content: '你' }) +
+          frame({ content: '好🌱' }) +
+          frame({}, 'stop') +
+          frame(null, null, usage) +
+          'data: [DONE]\n\n',
+        { fragmentSize: 1 },
+      );
+    },
+  });
   const events = await collect({ binding, messages, instructions: '测试指令' });
   assert.equal(request.model, offering.apiModelId);
   assert.equal(request.stream, true);
@@ -83,26 +112,54 @@ test('分段协议与中文字符由 SDK 解析，正文、推理和最终用量
   assert.equal(request.max_tokens, 128);
   assert.deepEqual(request.messages, [{ role: 'system', content: '测试指令' }, ...messages]);
   assert.equal(events[0].type, 'start');
-  assert.deepEqual(events.filter((event) => event.type === 'text-delta').map((event) => event.delta), ['你', '好🌱']);
-  assert.deepEqual(events.filter((event) => event.type === 'reasoning-delta').map((event) => event.delta), ['先想一想']);
+  assert.deepEqual(
+    events.filter((event) => event.type === 'text-delta').map((event) => event.delta),
+    ['你', '好🌱'],
+  );
+  assert.deepEqual(
+    events.filter((event) => event.type === 'reasoning-delta').map((event) => event.delta),
+    ['先想一想'],
+  );
   for (const kind of ['text', 'reasoning']) {
     const start = events.find((event) => event.type === `${kind}-start`);
     assert.ok(start);
     assert.equal(events.find((event) => event.type === `${kind}-end`).id, start.id);
-    assert.ok(events.filter((event) => event.type === `${kind}-delta`).every((event) => event.id === start.id));
+    assert.ok(
+      events
+        .filter((event) => event.type === `${kind}-delta`)
+        .every((event) => event.id === start.id),
+    );
   }
   assertTerminal(events, {
-    type: 'finish', finishReason: 'stop',
-    usage: { inputTokens: 10, outputTokens: 8, totalTokens: 18, reasoningTokens: 5, cacheReadTokens: 4, cacheWriteTokens: null },
+    type: 'finish',
+    finishReason: 'stop',
+    usage: {
+      inputTokens: 10,
+      outputTokens: 8,
+      totalTokens: 18,
+      reasoningTokens: 5,
+      cacheReadTokens: 4,
+      cacheWriteTokens: null,
+    },
   });
 });
 
 test('输出预算耗尽保留 length 原因，供应商缺失用量保持未知', async () => {
-  const binding = createModelBinding(connection, { fetch: async () => response(frame({ content: '未完' }) + frame({}, 'length')) });
+  const binding = createModelBinding(connection, {
+    fetch: async () => response(frame({ content: '未完' }) + frame({}, 'length')),
+  });
   const events = await collect({ binding, messages });
   assertTerminal(events, {
-    type: 'finish', finishReason: 'length',
-    usage: { inputTokens: null, outputTokens: null, totalTokens: null, reasoningTokens: null, cacheReadTokens: null, cacheWriteTokens: null },
+    type: 'finish',
+    finishReason: 'length',
+    usage: {
+      inputTokens: null,
+      outputTokens: null,
+      totalTokens: null,
+      reasoningTokens: null,
+      cacheReadTokens: null,
+      cacheWriteTokens: null,
+    },
   });
 });
 
@@ -110,10 +167,12 @@ test('认证或服务失败只请求一次，错误事件不带密钥和供应�
   const secret = 'test-secret-do-not-echo';
   for (const status of [401, 503]) {
     let requests = 0;
-    const binding = createModelBinding(connection, { fetch: async () => {
-      requests += 1;
-      return Response.json({ error: { message: secret, type: 'test' } }, { status });
-    } });
+    const binding = createModelBinding(connection, {
+      fetch: async () => {
+        requests += 1;
+        return Response.json({ error: { message: secret, type: 'test' } }, { status });
+      },
+    });
     const events = await collect({ binding, messages });
     assert.equal(requests, 1);
     assertTerminal(events, { type: 'error', code: 'api-error', statusCode: status });
@@ -124,19 +183,28 @@ test('认证或服务失败只请求一次，错误事件不带密钥和供应�
 
 test('流内错误保留已收到的正文，不重试也不报告完成', async () => {
   let requests = 0;
-  const binding = createModelBinding(connection, { fetch: async () => {
-    requests += 1;
-    return response(frame({ content: '已收到' }) + 'data: {"error":{"message":"test-secret-do-not-echo"}}\n\n');
-  } });
+  const binding = createModelBinding(connection, {
+    fetch: async () => {
+      requests += 1;
+      return response(
+        frame({ content: '已收到' }) + 'data: {"error":{"message":"test-secret-do-not-echo"}}\n\n',
+      );
+    },
+  });
   const events = await collect({ binding, messages });
   assert.equal(requests, 1);
-  assert.deepEqual(events.filter((event) => event.type === 'text-delta').map((event) => event.delta), ['已收到']);
+  assert.deepEqual(
+    events.filter((event) => event.type === 'text-delta').map((event) => event.delta),
+    ['已收到'],
+  );
   assertTerminal(events, { type: 'error', code: 'request-failed' });
   assert.ok(!JSON.stringify(events).includes('test-secret-do-not-echo'));
 });
 
 test('连接被截断而没有结束原因时不能把部分正文当作完成', async () => {
-  const binding = createModelBinding(connection, { fetch: async () => response(frame({ content: '只有一半' })) });
+  const binding = createModelBinding(connection, {
+    fetch: async () => response(frame({ content: '只有一半' })),
+  });
   const events = await collect({ binding, messages });
   assert.ok(events.some((event) => event.type === 'text-delta' && event.delta === '只有一半'));
   assertTerminal(events, { type: 'error', code: 'invalid-response' });
@@ -145,10 +213,12 @@ test('连接被截断而没有结束原因时不能把部分正文当作完成',
 test('用户取消会中断正在读取的响应，保留此前的正文', { timeout: 5_000 }, async () => {
   const controller = new AbortController();
   let fetchSignal;
-  const binding = createModelBinding(connection, { fetch: async (_url, init) => {
-    fetchSignal = init.signal;
-    return response(frame({ content: '已收到' }), { stalled: true, signal: init.signal });
-  } });
+  const binding = createModelBinding(connection, {
+    fetch: async (_url, init) => {
+      fetchSignal = init.signal;
+      return response(frame({ content: '已收到' }), { stalled: true, signal: init.signal });
+    },
+  });
   const events = [];
   for await (const event of streamModelText({ binding, messages, signal: controller.signal })) {
     events.push(event);
@@ -161,10 +231,12 @@ test('用户取消会中断正在读取的响应，保留此前的正文', { tim
 
 test('总时限包含等待正文，超时会中断网络流', async () => {
   let fetchSignal;
-  const binding = createModelBinding(connection, { fetch: async (_url, init) => {
-    fetchSignal = init.signal;
-    return response('', { stalled: true, signal: init.signal });
-  } });
+  const binding = createModelBinding(connection, {
+    fetch: async (_url, init) => {
+      fetchSignal = init.signal;
+      return response('', { stalled: true, signal: init.signal });
+    },
+  });
   const events = await collect({ binding, messages, timeoutMs: 30 });
   assert.equal(fetchSignal.aborted, true);
   assertTerminal(events, { type: 'aborted', reason: 'timeout' });
@@ -172,19 +244,30 @@ test('总时限包含等待正文，超时会中断网络流', async () => {
 
 test('连接前已经取消或关闭流式能力时不会发送请求', async () => {
   let requests = 0;
-  const binding = createModelBinding(connection, { fetch: async () => { requests += 1; throw new Error('不应请求'); } });
-  assert.deepEqual(await collect({ binding, messages, signal: AbortSignal.abort('不传播原因') }), [{ type: 'aborted', reason: 'cancelled' }]);
+  const binding = createModelBinding(connection, {
+    fetch: async () => {
+      requests += 1;
+      throw new Error('不应请求');
+    },
+  });
+  assert.deepEqual(await collect({ binding, messages, signal: AbortSignal.abort('不传播原因') }), [
+    { type: 'aborted', reason: 'cancelled' },
+  ]);
   const disabled = createModelBinding({ ...connection, userDisabled: ['streaming'] });
-  assert.deepEqual(await collect({ binding: disabled, messages }), [{ type: 'error', code: 'streaming-unavailable' }]);
+  assert.deepEqual(await collect({ binding: disabled, messages }), [
+    { type: 'error', code: 'streaming-unavailable' },
+  ]);
   assert.equal(requests, 0);
 });
 
 test('消费方提前退出迭代也会取消底层请求', { timeout: 5_000 }, async () => {
   let fetchSignal;
-  const binding = createModelBinding(connection, { fetch: async (_url, init) => {
-    fetchSignal = init.signal;
-    return response(frame({ content: '已收到' }), { stalled: true, signal: init.signal });
-  } });
+  const binding = createModelBinding(connection, {
+    fetch: async (_url, init) => {
+      fetchSignal = init.signal;
+      return response(frame({ content: '已收到' }), { stalled: true, signal: init.signal });
+    },
+  });
   for await (const event of streamModelText({ binding, messages })) {
     if (event.type === 'text-delta') break;
   }
@@ -192,9 +275,21 @@ test('消费方提前退出迭代也会取消底层请求', { timeout: 5_000 }, 
 });
 
 test('模型意外返回工具调用时明确失败，不执行或吞掉工具', async () => {
-  const binding = createModelBinding(connection, { fetch: async () => response(frame({
-    tool_calls: [{ index: 0, id: 'call-1', type: 'function', function: { name: 'write_file', arguments: '{"path":"a.txt"}' } }],
-  }) + frame({}, 'tool_calls')) });
+  const binding = createModelBinding(connection, {
+    fetch: async () =>
+      response(
+        frame({
+          tool_calls: [
+            {
+              index: 0,
+              id: 'call-1',
+              type: 'function',
+              function: { name: 'write_file', arguments: '{"path":"a.txt"}' },
+            },
+          ],
+        }) + frame({}, 'tool_calls'),
+      ),
+  });
   const events = await collect({ binding, messages });
   assertTerminal(events, { type: 'error', code: 'unexpected-output' });
 });
@@ -204,9 +299,12 @@ test('真实请求入口可离线列目录，缺少凭据时明确退出且不�
   delete env.DEEPSEEK_API_KEY;
   delete env.DEEPSEEK_MODEL;
   const script = new URL('../scripts/smoke-model-stream.mjs', import.meta.url);
-  const run = (args) => spawnSync(process.execPath, [fileURLToPath(script), ...args], {
-    env, encoding: 'utf8', timeout: 5_000,
-  });
+  const run = (args) =>
+    spawnSync(process.execPath, [fileURLToPath(script), ...args], {
+      env,
+      encoding: 'utf8',
+      timeout: 5_000,
+    });
   const listed = run(['--list']);
   assert.equal(listed.status, 0, listed.stderr);
   assert.ok(listed.stdout.includes(offering.apiModelId));
@@ -221,15 +319,20 @@ test('真实请求入口可离线列目录，缺少凭据时明确退出且不�
 test('收到正文后网络读取失败时保留部分结果，不重发请求', { timeout: 5_000 }, async () => {
   let fail;
   let requests = 0;
-  const binding = createModelBinding(connection, { fetch: async () => {
-    requests += 1;
-    return new Response(new ReadableStream({
-      start(controller) {
-        controller.enqueue(encoder.encode(frame({ content: '已收到' })));
-        fail = () => controller.error(new TypeError('test-secret-network-error'));
-      },
-    }), { headers: { 'content-type': 'text/event-stream' } });
-  } });
+  const binding = createModelBinding(connection, {
+    fetch: async () => {
+      requests += 1;
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(encoder.encode(frame({ content: '已收到' })));
+            fail = () => controller.error(new TypeError('test-secret-network-error'));
+          },
+        }),
+        { headers: { 'content-type': 'text/event-stream' } },
+      );
+    },
+  });
   const events = [];
   for await (const event of streamModelText({ binding, messages })) {
     events.push(event);

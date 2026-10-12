@@ -32,10 +32,12 @@ export function registerLifecycle(options: LifecycleOptions): () => void {
     // 先保存共享 Promise，再调用清理；重入或连续退出请求不会重复执行。
     cleanup = Promise.resolve().then(disposeHost);
     startup.setPhase('quitting');
-    void cleanup.then(() => {
-      finalQuitAllowed = true;
-      app.quit();
-    }).catch(onShutdownFailure);
+    void cleanup
+      .then(() => {
+        finalQuitAllowed = true;
+        app.quit();
+      })
+      .catch(onShutdownFailure);
   };
 
   app.on('activate', onActivate);

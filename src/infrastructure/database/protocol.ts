@@ -2,14 +2,31 @@ import type { ConversationStore } from '../../application/ports/conversation-sto
 import type { DatabaseProgress, StorageFailure } from '../../shared/contracts/database.ts';
 
 export type StoreMethod = keyof ConversationStore;
-export const STORE_METHODS: StoreMethod[] = ['createSession', 'getSession', 'listSessions', 'beginRun', 'getRun', 'saveOutput', 'finishRun', 'listMessages', 'getMessage'];
+export const STORE_METHODS: StoreMethod[] = [
+  'createSession',
+  'getSession',
+  'listSessions',
+  'beginRun',
+  'getRun',
+  'saveOutput',
+  'finishRun',
+  'listMessages',
+  'getMessage',
+];
 export interface DatabaseMethods extends ConversationStore {
   backup(path: string): Promise<void>;
 }
-export type DatabaseRequest = {
-  [Key in keyof DatabaseMethods]: { id: number; method: Key; args: Parameters<DatabaseMethods[Key]> }
-}[keyof DatabaseMethods] | { id: number; method: 'close'; args: [] };
-export type DatabaseEvent = { type: 'progress'; value: DatabaseProgress }
+export type DatabaseRequest =
+  | {
+      [Key in keyof DatabaseMethods]: {
+        id: number;
+        method: Key;
+        args: Parameters<DatabaseMethods[Key]>;
+      };
+    }[keyof DatabaseMethods]
+  | { id: number; method: 'close'; args: [] };
+export type DatabaseEvent =
+  | { type: 'progress'; value: DatabaseProgress }
   | { type: 'ready' }
   | { type: 'fatal'; error: StorageFailure }
   | { type: 'reply'; id: number; value?: unknown; error?: StorageFailure };

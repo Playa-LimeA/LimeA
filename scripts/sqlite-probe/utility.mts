@@ -10,7 +10,10 @@ const worker = new Worker(new URL('./database-worker.mjs', import.meta.url), {
 let sequence = 0;
 let closing = false;
 let workerEnded = false;
-const pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
+const pending = new Map<
+  number,
+  { resolve: (value: unknown) => void; reject: (error: Error) => void }
+>();
 const exited = new Promise<number>((resolve) => worker.once('exit', resolve));
 
 function request(operation: Operation, value?: number): Promise<unknown> {
@@ -44,7 +47,11 @@ worker.on('exit', () => {
 });
 
 port.on('message', (event) => {
-  const command = event.data as { id: number; operation: Operation | 'ping' | 'shutdown' | 'finish'; value?: number };
+  const command = event.data as {
+    id: number;
+    operation: Operation | 'ping' | 'shutdown' | 'finish';
+    value?: number;
+  };
   const operation = command.operation;
   if (operation === 'finish') {
     process.exit(0);

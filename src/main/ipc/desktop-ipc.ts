@@ -7,7 +7,18 @@ import { tHost } from '../i18n/host-i18n';
 import type { StartupStateStore } from '../lifecycle/startup-state';
 import type { createBackendHost } from '../backend/backend-host';
 import type { createModelSettingsStore } from '../settings/model-settings-store';
-import type { ChatMessage, ChatMessageCursor, ChatPage, ChatSession, ChatSessionCursor, ChatModelOption, ModelServiceVendor, SaveModelSettingsInput, StartChatRunInput, StartChatRunResult } from '../../shared/contracts/chat';
+import type {
+  ChatMessage,
+  ChatMessageCursor,
+  ChatPage,
+  ChatSession,
+  ChatSessionCursor,
+  ChatModelOption,
+  ModelServiceVendor,
+  SaveModelSettingsInput,
+  StartChatRunInput,
+  StartChatRunResult,
+} from '../../shared/contracts/chat';
 
 export function registerDesktopIpc(
   windows: WindowManager,
@@ -17,7 +28,11 @@ export function registerDesktopIpc(
 ): () => Promise<void> {
   const assertMainFrame = (event: IpcMainInvokeEvent): void => {
     const window = windows.getMainWindow();
-    if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) {
+    if (
+      !window ||
+      event.sender !== window.webContents ||
+      event.senderFrame !== window.webContents.mainFrame
+    ) {
       throw new Error(tHost('errors.requestSource'));
     }
   };
@@ -56,14 +71,26 @@ export function registerDesktopIpc(
     assertMainFrame(event);
     windows.close();
   });
-  ipcMain.handle(DESKTOP_IPC.chatListSessions, (event, input?: { limit?: number; before?: ChatSessionCursor }) => {
-    assertMainFrame(event);
-    return backend.request<ChatPage<ChatSession, ChatSessionCursor>>({ type: 'list-sessions', ...(input === undefined ? {} : { input }) });
-  });
-  ipcMain.handle(DESKTOP_IPC.chatListMessages, (event, input: { sessionId: string; limit?: number; before?: ChatMessageCursor }) => {
-    assertMainFrame(event);
-    return backend.request<ChatPage<ChatMessage, ChatMessageCursor>>({ type: 'list-messages', input });
-  });
+  ipcMain.handle(
+    DESKTOP_IPC.chatListSessions,
+    (event, input?: { limit?: number; before?: ChatSessionCursor }) => {
+      assertMainFrame(event);
+      return backend.request<ChatPage<ChatSession, ChatSessionCursor>>({
+        type: 'list-sessions',
+        ...(input === undefined ? {} : { input }),
+      });
+    },
+  );
+  ipcMain.handle(
+    DESKTOP_IPC.chatListMessages,
+    (event, input: { sessionId: string; limit?: number; before?: ChatMessageCursor }) => {
+      assertMainFrame(event);
+      return backend.request<ChatPage<ChatMessage, ChatMessageCursor>>({
+        type: 'list-messages',
+        input,
+      });
+    },
+  );
   ipcMain.handle(DESKTOP_IPC.chatListModels, (event) => {
     assertMainFrame(event);
     return backend.request<ChatModelOption[]>({ type: 'list-chat-models' });
@@ -72,52 +99,98 @@ export function registerDesktopIpc(
     assertMainFrame(event);
     return modelSettings.getView();
   });
-  const listModelServices = () => backend.request<ModelServiceVendor[]>({ type: 'list-model-services' });
+  const listModelServices = () =>
+    backend.request<ModelServiceVendor[]>({ type: 'list-model-services' });
   ipcMain.handle(DESKTOP_IPC.modelListServices, (event) => {
     assertMainFrame(event);
     return listModelServices();
   });
-  ipcMain.handle(DESKTOP_IPC.chatSaveModelSettings, async (event, input: SaveModelSettingsInput) => {
-    assertMainFrame(event);
-    const catalog = await listModelServices();
-    const channel = catalog.flatMap((vendor) => vendor.channels).find((candidate) => candidate.providerId === input?.providerId);
-    if (!channel) throw new Error('当前服务商不在模型目录中');
-    const protocol = input.protocol === undefined ? 'chat-completions' : input.protocol;
-    const runnable = channel.runnableProtocols.includes(protocol);
-    const current = await modelSettings.getView();
-    const makeActive = input.makeActive ?? (runnable && !current.activeProfileId);
-    return modelSettings.save({ ...input, protocol, name: input.name ?? channel.name, makeActive }, (latest) => {
-      const previous = latest.profiles.find((profile) => profile.profileId === input.profileId?.trim());
-      if (!Array.isArray(input.models) || input.models.some((selected) => !channel.models.some((model) => model.offeringId === selected.offeringId))) {
-        throw new Error('模型必须属于当前服务商的模型目录');
-      }
-      if (input.models.some((selected) => {
-        const model = channel.models.find((candidate) => candidate.offeringId === selected.offeringId);
-        return selected.settings.maxOutputTokens !== undefined && model?.maxOutputTokens != null && selected.settings.maxOutputTokens > model.maxOutputTokens;
-      })) {
-        throw new Error('模型输出预算超过当前渠道的目录上限');
-      }
-      const deactivatingProtocolChange = !makeActive && previous?.profileId === latest.activeProfileId && previous?.protocol !== protocol;
-      if ((makeActive || previous?.profileId === latest.activeProfileId) && !runnable && !deactivatingProtocolChange) {
-        throw new Error('这个模型渠道尚未接通所选接口协议');
-      }
-      if (previous && !input.apiKey?.trim() && previous.providerId !== channel.providerId) {
-        throw new Error('切换模型渠道需要填写对应的密钥');
-      }
-    });
-  });
-  ipcMain.handle(DESKTOP_IPC.modelSelectProfile, async (event, profileId: string, offeringId?: string) => {
-    assertMainFrame(event);
-    const catalog = await listModelServices();
-    return modelSettings.selectProfile(profileId, offeringId, (latest) => {
-      const profile = latest.profiles.find((candidate) => candidate.profileId === profileId.trim());
-      if (!profile) throw new Error('模型配置不存在');
-      const selectedOfferingId = offeringId?.trim() ?? profile.defaultOfferingId;
-      if (!catalog.some((vendor) => vendor.channels.some((channel) => channel.providerId === profile.providerId && channel.runnableProtocols.includes(profile.protocol) && channel.models.some((model) => model.offeringId === selectedOfferingId)))) {
-        throw new Error('这个模型渠道尚未接通所选接口协议');
-      }
-    });
-  });
+  ipcMain.handle(
+    DESKTOP_IPC.chatSaveModelSettings,
+    async (event, input: SaveModelSettingsInput) => {
+      assertMainFrame(event);
+      const catalog = await listModelServices();
+      const channel = catalog
+        .flatMap((vendor) => vendor.channels)
+        .find((candidate) => candidate.providerId === input?.providerId);
+      if (!channel) throw new Error('当前服务商不在模型目录中');
+      const protocol = input.protocol === undefined ? 'chat-completions' : input.protocol;
+      const runnable = channel.runnableProtocols.includes(protocol);
+      const current = await modelSettings.getView();
+      const makeActive = input.makeActive ?? (runnable && !current.activeProfileId);
+      return modelSettings.save(
+        { ...input, protocol, name: input.name ?? channel.name, makeActive },
+        (latest) => {
+          const previous = latest.profiles.find(
+            (profile) => profile.profileId === input.profileId?.trim(),
+          );
+          if (
+            !Array.isArray(input.models) ||
+            input.models.some(
+              (selected) =>
+                !channel.models.some((model) => model.offeringId === selected.offeringId),
+            )
+          ) {
+            throw new Error('模型必须属于当前服务商的模型目录');
+          }
+          if (
+            input.models.some((selected) => {
+              const model = channel.models.find(
+                (candidate) => candidate.offeringId === selected.offeringId,
+              );
+              return (
+                selected.settings.maxOutputTokens !== undefined &&
+                model?.maxOutputTokens != null &&
+                selected.settings.maxOutputTokens > model.maxOutputTokens
+              );
+            })
+          ) {
+            throw new Error('模型输出预算超过当前渠道的目录上限');
+          }
+          const deactivatingProtocolChange =
+            !makeActive &&
+            previous?.profileId === latest.activeProfileId &&
+            previous?.protocol !== protocol;
+          if (
+            (makeActive || previous?.profileId === latest.activeProfileId) &&
+            !runnable &&
+            !deactivatingProtocolChange
+          ) {
+            throw new Error('这个模型渠道尚未接通所选接口协议');
+          }
+          if (previous && !input.apiKey?.trim() && previous.providerId !== channel.providerId) {
+            throw new Error('切换模型渠道需要填写对应的密钥');
+          }
+        },
+      );
+    },
+  );
+  ipcMain.handle(
+    DESKTOP_IPC.modelSelectProfile,
+    async (event, profileId: string, offeringId?: string) => {
+      assertMainFrame(event);
+      const catalog = await listModelServices();
+      return modelSettings.selectProfile(profileId, offeringId, (latest) => {
+        const profile = latest.profiles.find(
+          (candidate) => candidate.profileId === profileId.trim(),
+        );
+        if (!profile) throw new Error('模型配置不存在');
+        const selectedOfferingId = offeringId?.trim() ?? profile.defaultOfferingId;
+        if (
+          !catalog.some((vendor) =>
+            vendor.channels.some(
+              (channel) =>
+                channel.providerId === profile.providerId &&
+                channel.runnableProtocols.includes(profile.protocol) &&
+                channel.models.some((model) => model.offeringId === selectedOfferingId),
+            ),
+          )
+        ) {
+          throw new Error('这个模型渠道尚未接通所选接口协议');
+        }
+      });
+    },
+  );
   ipcMain.handle(DESKTOP_IPC.modelRemoveProfile, (event, profileId: string) => {
     assertMainFrame(event);
     return modelSettings.removeProfile(profileId);

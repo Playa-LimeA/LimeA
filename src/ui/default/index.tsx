@@ -10,7 +10,15 @@ export const defaultUi: UiPlugin = {
   id: 'limea.default-ui',
   mount({ container, services, i18n }) {
     const root = createRoot(container);
-    root.render(<StrictMode><I18nextProvider i18n={i18n}><MantineProvider forceColorScheme="dark"><WorkspacePage services={services} /></MantineProvider></I18nextProvider></StrictMode>);
+    root.render(
+      <StrictMode>
+        <I18nextProvider i18n={i18n}>
+          <MantineProvider forceColorScheme="dark">
+            <WorkspacePage services={services} />
+          </MantineProvider>
+        </I18nextProvider>
+      </StrictMode>,
+    );
     return () => root.unmount();
   },
 };

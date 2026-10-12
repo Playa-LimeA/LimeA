@@ -4,7 +4,11 @@ import { createUiHost } from '../src/plugins/renderer/ui-host.ts';
 
 test('替换界面先卸载旧插件，挂载失败后可以恢复', async () => {
   const events = [];
-  const container = { replaceChildren() { events.push('clear'); } };
+  const container = {
+    replaceChildren() {
+      events.push('clear');
+    },
+  };
   const services = { getAppInfo: async () => ({ name: 'LimeA' }) };
   const i18n = { t: (key) => key };
   const host = createUiHost(container, services, i18n);
@@ -15,7 +19,9 @@ test('替换界面先卸载旧插件，挂载失败后可以恢复', async () =>
       assert.equal(options.container, container);
       assert.equal(options.i18n, i18n);
       events.push(`mount:${id}`);
-      return () => { events.push(`unmount:${id}`); };
+      return () => {
+        events.push(`unmount:${id}`);
+      };
     },
   });
 
@@ -24,10 +30,15 @@ test('替换界面先卸载旧插件，挂载失败后可以恢复', async () =>
     await host.replace(plugin('second'));
     assert.deepEqual(events, ['clear', 'mount:first', 'unmount:first', 'clear', 'mount:second']);
 
-    await assert.rejects(host.replace({
-      id: 'broken',
-      mount() { throw new Error('mount failed'); },
-    }), /mount failed/);
+    await assert.rejects(
+      host.replace({
+        id: 'broken',
+        mount() {
+          throw new Error('mount failed');
+        },
+      }),
+      /mount failed/,
+    );
     await host.replace(plugin('recovered'));
   } finally {
     await host.dispose();
@@ -40,12 +51,18 @@ test('替换界面先卸载旧插件，挂载失败后可以恢复', async () =>
 
 test('并发的界面替换按顺序执行，重复清理不重复卸载', async () => {
   const events = [];
-  const host = createUiHost({ replaceChildren() {} }, { getAppInfo: async () => ({}) }, { t: (key) => key });
+  const host = createUiHost(
+    { replaceChildren() {} },
+    { getAppInfo: async () => ({}) },
+    { t: (key) => key },
+  );
   const plugin = (id) => ({
     id,
     mount() {
       events.push(`mount:${id}`);
-      return () => { events.push(`unmount:${id}`); };
+      return () => {
+        events.push(`unmount:${id}`);
+      };
     },
   });
 

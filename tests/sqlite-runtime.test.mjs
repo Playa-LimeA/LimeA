@@ -37,13 +37,24 @@ function assertState(state, count) {
 }
 
 async function runElectron(entry, directory, scenario) {
-  const environment = { ...process.env, LIMEA_SQLITE_PROBE_DIR: directory, LIMEA_SQLITE_PROBE_SCENARIO: scenario };
+  const environment = {
+    ...process.env,
+    LIMEA_SQLITE_PROBE_DIR: directory,
+    LIMEA_SQLITE_PROBE_SCENARIO: scenario,
+  };
   delete environment.ELECTRON_RUN_AS_NODE;
   delete environment.ELECTRON_RENDERER_URL;
-  const child = spawn(electronPath, [entry], { env: environment, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(electronPath, [entry], {
+    env: environment,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
   let diagnostics = '';
-  child.stdout.on('data', (data) => { diagnostics = (diagnostics + data).slice(-16_384); });
-  child.stderr.on('data', (data) => { diagnostics = (diagnostics + data).slice(-16_384); });
+  child.stdout.on('data', (data) => {
+    diagnostics = (diagnostics + data).slice(-16_384);
+  });
+  child.stderr.on('data', (data) => {
+    diagnostics = (diagnostics + data).slice(-16_384);
+  });
   const watchdog = setTimeout(() => child.kill(), 25_000);
   try {
     const [code] = await once(child, 'exit');
@@ -92,10 +103,18 @@ for (const layout of ['files', 'asar']) {
       if (layout === 'asar') {
         const staging = join(directory, 'archive-source');
         await mkdir(staging);
-        for (const name of ['electron-main.mjs', 'utility.mjs', 'database-worker.mjs', 'contracts.mjs']) {
+        for (const name of [
+          'electron-main.mjs',
+          'utility.mjs',
+          'database-worker.mjs',
+          'contracts.mjs',
+        ]) {
           await copyFile(join(probeDirectory, name), join(staging, name));
         }
-        await writeFile(join(staging, 'package.json'), JSON.stringify({ name: 'limea-sqlite-probe', type: 'module', main: 'electron-main.mjs' }));
+        await writeFile(
+          join(staging, 'package.json'),
+          JSON.stringify({ name: 'limea-sqlite-probe', type: 'module', main: 'electron-main.mjs' }),
+        );
         const archive = join(directory, 'probe.asar');
         await createPackage(staging, archive);
         // 去除散文件，防止归档验证误加载原始入口。
@@ -145,7 +164,17 @@ for (const layout of ['files', 'asar']) {
 
 test.after(async () => {
   await mkdir(join(project, 'artifacts'), { recursive: true });
-  await writeFile(join(project, 'artifacts/sqlite-probe-results.json'), JSON.stringify({
-    verifiedAt: new Date().toISOString(), platform: process.platform, arch: process.arch, results,
-  }, null, 2));
+  await writeFile(
+    join(project, 'artifacts/sqlite-probe-results.json'),
+    JSON.stringify(
+      {
+        verifiedAt: new Date().toISOString(),
+        platform: process.platform,
+        arch: process.arch,
+        results,
+      },
+      null,
+      2,
+    ),
+  );
 });

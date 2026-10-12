@@ -8,7 +8,13 @@ export {
   getProvider,
   listProviders,
 } from '@playa0v0/model-catalog';
-export type { CapabilityPath, ModelOffering, ProviderDefinition, ResolvedModel, Support } from '@playa0v0/model-catalog';
+export type {
+  CapabilityPath,
+  ModelOffering,
+  ProviderDefinition,
+  ResolvedModel,
+  Support,
+} from '@playa0v0/model-catalog';
 export { createModelBinding, ModelConfigurationError } from './model-factory.ts';
 export type {
   ModelBinding,

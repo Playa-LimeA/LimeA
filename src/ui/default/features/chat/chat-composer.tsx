@@ -1,9 +1,21 @@
 import { useState } from 'react';
 import { Sender } from '@ant-design/x';
 import { ConfigProvider, theme as antdTheme } from 'antd';
-import { BrainCircuit, Bot, FolderOpen, Plus, ScanLine, Settings2, ShieldCheck } from 'lucide-react';
+import {
+  BrainCircuit,
+  Bot,
+  FolderOpen,
+  Plus,
+  ScanLine,
+  Settings2,
+  ShieldCheck,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { ChatModelOption, ModelServiceVendor, ModelSettingsView } from '../../../../shared/contracts/chat';
+import type {
+  ChatModelOption,
+  ModelServiceVendor,
+  ModelSettingsView,
+} from '../../../../shared/contracts/chat';
 import { ModelProfileSelector } from './model-profile-selector';
 
 interface ChatComposerProps {
@@ -54,31 +66,38 @@ export function ChatComposer({
   const [value, setValue] = useState('');
   const placeholderTitle = t('chat.comingSoon');
   const modelLabel = modelSettings.configured
-    ? selectedModel ? `${selectedModel.providerName} / ${selectedModel.modelName}` : t('chat.modelOfferingUnavailable')
+    ? selectedModel
+      ? `${selectedModel.providerName} / ${selectedModel.modelName}`
+      : t('chat.modelOfferingUnavailable')
     : t('chat.configureModel');
 
   const submit = async (content: string) => {
-    if (!content.trim() || !modelSettings.configured || isSending || isRunning || isSelectingModel) return;
+    if (!content.trim() || !modelSettings.configured || isSending || isRunning || isSelectingModel)
+      return;
     setValue('');
-    if (!await onSend(content)) setValue(content);
+    if (!(await onSend(content))) setValue(content);
   };
 
   return (
     <div className="chat-composer-area" data-centered={centered}>
-      <ConfigProvider
-        theme={composerTheme}
-      >
+      <ConfigProvider theme={composerTheme}>
         <div className={`cy-composer-stack${centered ? ' is-centered' : ' is-docked'}`}>
           <div className="cy-composer-shell">
             <Sender
               autoSize={{ minRows: 3, maxRows: 7 }}
               disabled={!modelSettings.configured || isSending || isSelectingModel}
               loading={isRunning}
-              onCancel={() => { void onStop(); }}
+              onCancel={() => {
+                void onStop();
+              }}
               onChange={setValue}
-              onSubmit={(content) => { void submit(content); }}
-              placeholder={modelSettings.configured ? t('chat.messagePlaceholder') : t('chat.setupPlaceholder')}
-              prefix={(
+              onSubmit={(content) => {
+                void submit(content);
+              }}
+              placeholder={
+                modelSettings.configured ? t('chat.messagePlaceholder') : t('chat.setupPlaceholder')
+              }
+              prefix={
                 <div className="cy-composer__prefix-actions">
                   <button
                     aria-label={t('chat.attachmentsPlaceholder')}
@@ -99,12 +118,16 @@ export function ChatComposer({
                     <ScanLine aria-hidden="true" className="size-icon-lg" />
                   </button>
                 </div>
-              )}
+              }
               readOnly={isRunning}
               rootClassName="cy-composer"
-              suffix={(_actionNode, { components }) => isRunning
-                ? <components.LoadingButton aria-label={t('chat.stop')} title={t('chat.stop')} />
-                : <components.SendButton aria-label={t('chat.send')} title={t('chat.send')} />}
+              suffix={(_actionNode, { components }) =>
+                isRunning ? (
+                  <components.LoadingButton aria-label={t('chat.stop')} title={t('chat.stop')} />
+                ) : (
+                  <components.SendButton aria-label={t('chat.send')} title={t('chat.send')} />
+                )
+              }
               value={value}
             />
 
@@ -117,7 +140,9 @@ export function ChatComposer({
                 type="button"
               >
                 <FolderOpen aria-hidden="true" />
-                <span className="cy-composer__footer-button-label">{t('chat.workspacePlaceholder')}</span>
+                <span className="cy-composer__footer-button-label">
+                  {t('chat.workspacePlaceholder')}
+                </span>
                 <small>{t('chat.notConnected')}</small>
               </button>
               <button
@@ -128,11 +153,20 @@ export function ChatComposer({
                 type="button"
               >
                 <ShieldCheck aria-hidden="true" />
-                <span className="cy-composer__footer-button-label">{t('chat.permissionPlaceholder')}</span>
+                <span className="cy-composer__footer-button-label">
+                  {t('chat.permissionPlaceholder')}
+                </span>
                 <small>{t('chat.notConnected')}</small>
               </button>
 
-              {modelSettings.profiles.length > 0 && <ModelProfileSelector disabled={isSelectingModel || isSending || isRunning} onSelect={onSelectModel} settings={modelSettings} vendors={vendors} />}
+              {modelSettings.profiles.length > 0 && (
+                <ModelProfileSelector
+                  disabled={isSelectingModel || isSending || isRunning}
+                  onSelect={onSelectModel}
+                  settings={modelSettings}
+                  vendors={vendors}
+                />
+              )}
 
               <button
                 aria-label={t('chat.configureModel')}
@@ -141,13 +175,24 @@ export function ChatComposer({
                 title={modelLabel}
                 type="button"
               >
-                {modelSettings.profiles.length === 0 && <><Bot aria-hidden="true" /><span className="cy-composer__footer-button-label chat-composer-model-label">{modelLabel}</span></>}
+                {modelSettings.profiles.length === 0 && (
+                  <>
+                    <Bot aria-hidden="true" />
+                    <span className="cy-composer__footer-button-label chat-composer-model-label">
+                      {modelLabel}
+                    </span>
+                  </>
+                )}
                 <Settings2 aria-hidden="true" className="chat-composer-model-settings" />
               </button>
 
               <span aria-hidden="true" className="cy-composer__footer-spacer" />
 
-              <span aria-disabled="true" className="cy-composer__footer-button cy-composer__footer-button--placeholder cy-composer__thinking" title={placeholderTitle}>
+              <span
+                aria-disabled="true"
+                className="cy-composer__footer-button cy-composer__footer-button--placeholder cy-composer__thinking"
+                title={placeholderTitle}
+              >
                 <BrainCircuit aria-hidden="true" />
                 <span className="cy-composer__footer-button-label">{t('chat.thinkingAuto')}</span>
                 <small>{t('chat.notConnected')}</small>

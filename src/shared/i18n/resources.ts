@@ -9,6 +9,6 @@ export const resources = {
 export const supportedLanguages = ['zh-CN', 'en-US'] as const;
 export const fallbackLanguage = 'en-US';
 
-export function resolveLanguage(language: string): typeof supportedLanguages[number] {
+export function resolveLanguage(language: string): (typeof supportedLanguages)[number] {
   return language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en-US';
 }

@@ -5,7 +5,9 @@ import { useTranslation } from 'react-i18next';
 import type { ChatMessage } from '../../../../shared/contracts/chat';
 import { Skeleton } from '../../components/ui/skeleton';
 
-const AssistantMarkdown = lazy(() => import('./assistant-markdown').then((module) => ({ default: module.AssistantMarkdown })));
+const AssistantMarkdown = lazy(() =>
+  import('./assistant-markdown').then((module) => ({ default: module.AssistantMarkdown })),
+);
 
 interface MessageListProps {
   messages: ChatMessage[];
@@ -44,7 +46,7 @@ export function MessageList({
   const virtualizer = useVirtualizer({
     count: messages.length,
     getScrollElement: () => scrollElementRef.current,
-    estimateSize: (index) => messages[index]?.role === 'user' ? 76 : 112,
+    estimateSize: (index) => (messages[index]?.role === 'user' ? 76 : 112),
     getItemKey: (index) => messages[index]?.messageId ?? index,
     overscan: 8,
     measureElement: (element) => element.getBoundingClientRect().height,
@@ -85,8 +87,20 @@ export function MessageList({
       <div className="chat-scroll" onScroll={onScroll} ref={scrollElementRef}>
         <div className="chat-virtual-space" style={{ height: `${virtualizer.getTotalSize()}px` }}>
           {hasOlder && messages.length > 0 && virtualItems[0]?.index === 0 && (
-            <div className="chat-load-older" style={{ transform: `translateY(${virtualItems[0]?.start ?? 0}px)` }}>
-              <button disabled={isLoadingOlder} onClick={() => { if (loadOlderLocked.current) return; loadOlderLocked.current = true; preservedScroll.current = scrollElementRef.current?.scrollHeight ?? null; onLoadOlder(); }} type="button">
+            <div
+              className="chat-load-older"
+              style={{ transform: `translateY(${virtualItems[0]?.start ?? 0}px)` }}
+            >
+              <button
+                disabled={isLoadingOlder}
+                onClick={() => {
+                  if (loadOlderLocked.current) return;
+                  loadOlderLocked.current = true;
+                  preservedScroll.current = scrollElementRef.current?.scrollHeight ?? null;
+                  onLoadOlder();
+                }}
+                type="button"
+              >
                 {isLoadingOlder ? t('chat.messagesLoading') : t('chat.loadOlder')}
               </button>
             </div>
@@ -99,50 +113,78 @@ export function MessageList({
             </div>
           ) : messages.length === 0 ? (
             <div className="chat-empty">
-              <span aria-hidden="true" className="chat-empty-mark"><Bot className="size-icon-lg" strokeWidth={1.5} /></span>
+              <span aria-hidden="true" className="chat-empty-mark">
+                <Bot className="size-icon-lg" strokeWidth={1.5} />
+              </span>
               <h1>{t('chat.emptyTitle')}</h1>
               <p>{t('chat.emptyDescription')}</p>
             </div>
-          ) : virtualItems.map((item) => {
-            const message = messages[item.index];
-            if (!message) return null;
-            const isAssistant = message.role === 'assistant';
-            const isStreaming = isAssistant && isRunning && message.status === 'partial';
-            return (
-              <article
-                aria-label={isAssistant ? t('chat.assistant') : t('chat.you')}
-                className="chat-message-row"
-                data-index={item.index}
-                data-role={message.role}
-                key={item.key}
-                ref={virtualizer.measureElement}
-                style={{ transform: `translateY(${item.start}px)` }}
-              >
-                {isAssistant ? (
-                  <>
-                    <div className="chat-message-meta"><Bot aria-hidden="true" className="chat-message-meta-icon size-icon-sm" /><span>{t('chat.assistant')}</span></div>
-                    <div className="chat-assistant-content">
-                      {message.content ? (
-                        <Suspense fallback={<span aria-hidden="true" className="chat-markdown-loading">…</span>}>
-                          <AssistantMarkdown content={message.content} streaming={isStreaming} />
-                        </Suspense>
-                      ) : isStreaming ? <span className="chat-thinking"><span className="chat-thinking-dot" />{t('chat.thinking')}</span> : null}
-                    </div>
-                    {message.status === 'interrupted' && <div className="chat-message-interrupted">{t('chat.runInterrupted')}</div>}
-                  </>
-                ) : (
-                  <div className="chat-message-bubble">{message.content}</div>
-                )}
-              </article>
-            );
-          })}
+          ) : (
+            virtualItems.map((item) => {
+              const message = messages[item.index];
+              if (!message) return null;
+              const isAssistant = message.role === 'assistant';
+              const isStreaming = isAssistant && isRunning && message.status === 'partial';
+              return (
+                <article
+                  aria-label={isAssistant ? t('chat.assistant') : t('chat.you')}
+                  className="chat-message-row"
+                  data-index={item.index}
+                  data-role={message.role}
+                  key={item.key}
+                  ref={virtualizer.measureElement}
+                  style={{ transform: `translateY(${item.start}px)` }}
+                >
+                  {isAssistant ? (
+                    <>
+                      <div className="chat-message-meta">
+                        <Bot aria-hidden="true" className="chat-message-meta-icon size-icon-sm" />
+                        <span>{t('chat.assistant')}</span>
+                      </div>
+                      <div className="chat-assistant-content">
+                        {message.content ? (
+                          <Suspense
+                            fallback={
+                              <span aria-hidden="true" className="chat-markdown-loading">
+                                …
+                              </span>
+                            }
+                          >
+                            <AssistantMarkdown content={message.content} streaming={isStreaming} />
+                          </Suspense>
+                        ) : isStreaming ? (
+                          <span className="chat-thinking">
+                            <span className="chat-thinking-dot" />
+                            {t('chat.thinking')}
+                          </span>
+                        ) : null}
+                      </div>
+                      {message.status === 'interrupted' && (
+                        <div className="chat-message-interrupted">{t('chat.runInterrupted')}</div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="chat-message-bubble">{message.content}</div>
+                  )}
+                </article>
+              );
+            })
+          )}
         </div>
       </div>
       {error && (
         <div className="chat-error" role="alert">
           <CircleAlert aria-hidden="true" className="size-icon-sm" />
-          <span>{t(error in chatErrorKeys ? chatErrorKeys[error as keyof typeof chatErrorKeys] : 'chat.requestFailed')}</span>
-          <button aria-label={t('chat.dismissError')} onClick={onClearError} type="button">×</button>
+          <span>
+            {t(
+              error in chatErrorKeys
+                ? chatErrorKeys[error as keyof typeof chatErrorKeys]
+                : 'chat.requestFailed',
+            )}
+          </span>
+          <button aria-label={t('chat.dismissError')} onClick={onClearError} type="button">
+            ×
+          </button>
         </div>
       )}
     </section>

@@ -19,8 +19,10 @@ export interface WindowPlacement {
 }
 
 function intersectionArea(left: WindowBounds, right: WindowBounds): number {
-  return Math.max(0, Math.min(left.x + left.width, right.x + right.width) - Math.max(left.x, right.x))
-    * Math.max(0, Math.min(left.y + left.height, right.y + right.height) - Math.max(left.y, right.y));
+  return (
+    Math.max(0, Math.min(left.x + left.width, right.x + right.width) - Math.max(left.x, right.x)) *
+    Math.max(0, Math.min(left.y + left.height, right.y + right.height) - Math.max(left.y, right.y))
+  );
 }
 
 export function resolveWindowPlacement(
@@ -46,14 +48,24 @@ export function resolveWindowPlacement(
   const availableHeight = Math.max(1, Math.floor(workArea.height - margin * 2));
   const minWidth = Math.min(840, Math.max(1, Math.floor(workArea.width - 32)));
   const minHeight = Math.min(560, Math.max(1, Math.floor(workArea.height - 32)));
-  const width = Math.round(Math.min(availableWidth, Math.max(minWidth,
-    saved ? saved.bounds.width : Math.min(2000, workArea.width * 0.88))));
-  const height = Math.round(Math.min(availableHeight, Math.max(minHeight,
-    saved ? saved.bounds.height : Math.min(1200, workArea.height * 0.9))));
+  const width = Math.round(
+    Math.min(
+      availableWidth,
+      Math.max(minWidth, saved ? saved.bounds.width : Math.min(2000, workArea.width * 0.88)),
+    ),
+  );
+  const height = Math.round(
+    Math.min(
+      availableHeight,
+      Math.max(minHeight, saved ? saved.bounds.height : Math.min(1200, workArea.height * 0.9)),
+    ),
+  );
   const center = !saved || visibleArea === 0;
-  const x = center ? workArea.x + (workArea.width - width) / 2
+  const x = center
+    ? workArea.x + (workArea.width - width) / 2
     : Math.min(workArea.x + workArea.width - width, Math.max(workArea.x, saved.bounds.x));
-  const y = center ? workArea.y + (workArea.height - height) / 2
+  const y = center
+    ? workArea.y + (workArea.height - height) / 2
     : Math.min(workArea.y + workArea.height - height, Math.max(workArea.y, saved.bounds.y));
 
   return {

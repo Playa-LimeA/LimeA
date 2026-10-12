@@ -1,14 +1,14 @@
-@import "tailwindcss";
-@import "@mantine/core/styles/SegmentedControl.css";
-@import "@mantine/core/styles/FloatingIndicator.css";
-@import "tw-animate-css";
-@import "streamdown/styles.css";
-@import "./tokens.css";
-@import "./workspace.css";
-@import "./settings.css";
-@import "./select.css";
-@import "../features/chat/mode-switch.css";
-@import "../features/chat/sidebar-toggle.css";
+@import 'tailwindcss';
+@import '@mantine/core/styles/SegmentedControl.css';
+@import '@mantine/core/styles/FloatingIndicator.css';
+@import 'tw-animate-css';
+@import 'streamdown/styles.css';
+@import './tokens.css';
+@import './workspace.css';
+@import './settings.css';
+@import './select.css';
+@import '../features/chat/mode-switch.css';
+@import '../features/chat/sidebar-toggle.css';
 @source "../components/**/*.tsx";
 @source "../features/**/*.tsx";
 @source "../../../../node_modules/streamdown/dist/*.js";
@@ -23,10 +23,24 @@
   color: var(--foreground);
 }
 
-* { box-sizing: border-box; }
-html, body, #app { width: 100%; min-width: 0; height: 100%; min-height: 100%; margin: 0; }
-body { font-size: var(--ui-text-base); font-weight: var(--ui-weight-normal); line-height: var(--ui-leading-control); }
-[data-slot="switch"] {
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#app {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 100%;
+  margin: 0;
+}
+body {
+  font-size: var(--ui-text-base);
+  font-weight: var(--ui-weight-normal);
+  line-height: var(--ui-leading-control);
+}
+[data-slot='switch'] {
   --switch-width: var(--ui-switch-width);
   --switch-height: var(--ui-switch-height);
   --switch-thumb: var(--ui-switch-thumb);
@@ -34,17 +48,37 @@ body { font-size: var(--ui-text-base); font-weight: var(--ui-weight-normal); lin
   height: var(--switch-height);
   padding-inline: var(--ui-switch-inset);
 }
-[data-slot="switch"][data-size="sm"] {
+[data-slot='switch'][data-size='sm'] {
   --switch-width: var(--ui-switch-width-sm);
   --switch-height: var(--ui-switch-height-sm);
   --switch-thumb: var(--ui-switch-thumb-sm);
 }
-[data-slot="switch-thumb"] { width: var(--switch-thumb); height: var(--switch-thumb); transform: translateX(0); }
-[data-slot="switch-thumb"][data-state="checked"] { transform: translateX(calc(var(--switch-width) - var(--switch-thumb) - 2px - var(--ui-switch-inset) * 2)); }
-button, input, textarea, select { font: inherit; }
-button { color: inherit; }
-button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+[data-slot='switch-thumb'] {
+  width: var(--switch-thumb);
+  height: var(--switch-thumb);
+  transform: translateX(0);
+}
+[data-slot='switch-thumb'][data-state='checked'] {
+  transform: translateX(
+    calc(var(--switch-width) - var(--switch-thumb) - 2px - var(--ui-switch-inset) * 2)
+  );
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+button {
+  color: inherit;
+}
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
-::selection { background: color-mix(in oklch, var(--primary) 35%, transparent); }
+::selection {
+  background: color-mix(in oklch, var(--primary) 35%, transparent);
+}

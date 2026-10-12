@@ -7,5 +7,11 @@
     "types": ["vite/client"],
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src/renderer/**/*.ts", "src/ui/**/*.ts", "src/ui/**/*.tsx", "src/plugins/renderer/**/*.ts", "src/shared/**/*.ts"]
+  "include": [
+    "src/renderer/**/*.ts",
+    "src/ui/**/*.ts",
+    "src/ui/**/*.tsx",
+    "src/plugins/renderer/**/*.ts",
+    "src/shared/**/*.ts"
+  ]
 }

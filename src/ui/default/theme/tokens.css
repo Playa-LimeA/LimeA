@@ -139,8 +139,8 @@
   --ui-composer-send-size: 38px;
   --ui-composer-footer-height: 55px;
 
-  --font-ui: "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
-  --font-code: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  --font-ui: 'Segoe UI', 'Microsoft YaHei UI', system-ui, sans-serif;
+  --font-code: 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
 
   /* 界面文字统一从此基准派生；保留根字号，避免 rem 图标、间距和圆角一起缩放。 */
   --ui-font-size: 14px;

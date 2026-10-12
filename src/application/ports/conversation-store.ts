@@ -36,11 +36,25 @@ export interface MessageSummary {
   updatedAt: number;
 }
 
-export interface MessageRecord extends MessageSummary { content: string }
-export interface Page<T, Cursor> { items: T[]; nextCursor: Cursor | null }
-export interface SessionCursor { updatedAt: number; sessionId: string }
-export interface MessageCursor { sequence: number; messageId: string }
-export interface CreateSession { sessionId: string; title: string }
+export interface MessageRecord extends MessageSummary {
+  content: string;
+}
+export interface Page<T, Cursor> {
+  items: T[];
+  nextCursor: Cursor | null;
+}
+export interface SessionCursor {
+  updatedAt: number;
+  sessionId: string;
+}
+export interface MessageCursor {
+  sequence: number;
+  messageId: string;
+}
+export interface CreateSession {
+  sessionId: string;
+  title: string;
+}
 export interface BeginRun {
   sessionId: string;
   runId: string;
@@ -50,7 +64,11 @@ export interface BeginRun {
   content: string;
   modelRef?: string;
 }
-export interface SaveOutput { runId: string; revision: number; content: string }
+export interface SaveOutput {
+  runId: string;
+  revision: number;
+  content: string;
+}
 export interface FinishRun extends SaveOutput {
   status: 'completed' | 'cancelled' | 'failed';
   errorCode?: string;
@@ -60,15 +78,24 @@ export interface FinishRun extends SaveOutput {
 export interface ConversationStore {
   createSession(input: CreateSession): Promise<SessionSummary>;
   getSession(sessionId: string): Promise<SessionSummary | null>;
-  listSessions(input: { limit?: number; before?: SessionCursor }): Promise<Page<SessionSummary, SessionCursor>>;
+  listSessions(input: {
+    limit?: number;
+    before?: SessionCursor;
+  }): Promise<Page<SessionSummary, SessionCursor>>;
   beginRun(input: BeginRun): Promise<RunRecord>;
   getRun(runId: string): Promise<RunRecord | null>;
   saveOutput(input: SaveOutput): Promise<MessageSummary>;
   finishRun(input: FinishRun): Promise<RunRecord>;
-  listMessages(input: { sessionId: string; limit?: number; before?: MessageCursor }): Promise<Page<MessageSummary, MessageCursor>>;
+  listMessages(input: {
+    sessionId: string;
+    limit?: number;
+    before?: MessageCursor;
+  }): Promise<Page<MessageSummary, MessageCursor>>;
   getMessage(messageId: string): Promise<MessageRecord | null>;
 }
 
 export type SyncConversationStore = {
-  [Key in keyof ConversationStore]: (...args: Parameters<ConversationStore[Key]>) => Awaited<ReturnType<ConversationStore[Key]>>;
+  [Key in keyof ConversationStore]: (
+    ...args: Parameters<ConversationStore[Key]>
+  ) => Awaited<ReturnType<ConversationStore[Key]>>;
 };

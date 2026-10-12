@@ -4,7 +4,13 @@ import { createChatService } from '../../application/conversations/chat-service'
 import type { DatabaseProgress } from '../../shared/contracts/database';
 import type { ChatEvent } from '../../shared/contracts/chat';
 
-export function composeServices(options: { dataDirectory: string; entryDirectory: string; onProgress: (value: DatabaseProgress) => void; onFailure: (error: Error) => void; onChatEvent: (event: ChatEvent) => void }) {
+export function composeServices(options: {
+  dataDirectory: string;
+  entryDirectory: string;
+  onProgress: (value: DatabaseProgress) => void;
+  onFailure: (error: Error) => void;
+  onChatEvent: (event: ChatEvent) => void;
+}) {
   const database = createDatabaseClient({
     databasePath: join(options.dataDirectory, 'limea.sqlite'),
     migrationsDirectory: join(options.entryDirectory, 'database-migrations'),
@@ -19,8 +25,16 @@ export function composeServices(options: { dataDirectory: string; entryDirectory
     chat,
     async dispose() {
       let failure: unknown;
-      try { await chat.dispose(); } catch (error) { failure = error; }
-      try { await database.close(); } catch (error) { failure ??= error; }
+      try {
+        await chat.dispose();
+      } catch (error) {
+        failure = error;
+      }
+      try {
+        await database.close();
+      } catch (error) {
+        failure ??= error;
+      }
       if (failure) throw failure;
     },
   };

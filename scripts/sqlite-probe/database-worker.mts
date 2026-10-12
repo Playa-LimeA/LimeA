@@ -34,7 +34,9 @@ function inspect() {
     busyTimeout: database.prepare('PRAGMA busy_timeout').get()?.timeout,
     userVersion: database.prepare('PRAGMA user_version').get()?.user_version,
     count: database.prepare('SELECT COUNT(*) AS count FROM probe_records').get()?.count,
-    uncommitted: database.prepare('SELECT COUNT(*) AS count FROM probe_records WHERE id = 999999').get()?.count,
+    uncommitted: database
+      .prepare('SELECT COUNT(*) AS count FROM probe_records WHERE id = 999999')
+      .get()?.count,
     integrity: database.prepare('PRAGMA integrity_check').get()?.integrity_check,
   };
 }
@@ -67,13 +69,23 @@ async function validate() {
   // 迁移失败时，新增列和版本号要一起回滚。
   database.exec('BEGIN IMMEDIATE');
   try {
-    database.exec('ALTER TABLE probe_records ADD COLUMN failed_migration TEXT; PRAGMA user_version = 2;');
-    assert.throws(() => database.exec('INSERT INTO missing_probe_table VALUES (1)'), /no such table/);
+    database.exec(
+      'ALTER TABLE probe_records ADD COLUMN failed_migration TEXT; PRAGMA user_version = 2;',
+    );
+    assert.throws(
+      () => database.exec('INSERT INTO missing_probe_table VALUES (1)'),
+      /no such table/,
+    );
   } finally {
     database.exec('ROLLBACK');
   }
   assert.equal(database.prepare('PRAGMA user_version').get()?.user_version, 1);
-  assert.ok(!database.prepare('PRAGMA table_info(probe_records)').all().some((column) => column.name === 'failed_migration'));
+  assert.ok(
+    !database
+      .prepare('PRAGMA table_info(probe_records)')
+      .all()
+      .some((column) => column.name === 'failed_migration'),
+  );
 
   const reader = new DatabaseSync(options.databasePath, { readOnly: true });
   try {
@@ -92,7 +104,10 @@ async function validate() {
   database.exec('BEGIN IMMEDIATE');
   try {
     const lockStarted = performance.now();
-    assert.throws(() => contender.prepare('INSERT INTO probe_records VALUES (?, ?, ?)').run(3, '锁冲突', null), /locked/);
+    assert.throws(
+      () => contender.prepare('INSERT INTO probe_records VALUES (?, ?, ?)').run(3, '锁冲突', null),
+      /locked/,
+    );
     lockWaitMs = performance.now() - lockStarted;
     assert.ok(lockWaitMs < 2_000);
   } finally {
@@ -104,7 +119,9 @@ async function validate() {
   for (let id = 3; id <= 102; id += 1) insert.run(id, `分页-${id}`, null);
   insert.run(103, '大输出-'.repeat(200_000), null);
   database.exec('COMMIT');
-  const page = database.prepare('SELECT id, length(body) AS size FROM probe_records WHERE id > ? ORDER BY id LIMIT ?');
+  const page = database.prepare(
+    'SELECT id, length(body) AS size FROM probe_records WHERE id > ? ORDER BY id LIMIT ?',
+  );
   const seen: number[] = [];
   let cursor = 0;
   while (true) {
@@ -114,7 +131,10 @@ async function validate() {
     for (const record of rows) seen.push(record.id as number);
     cursor = seen.at(-1)!;
   }
-  assert.deepEqual(seen, Array.from({ length: 103 }, (_, index) => index + 1));
+  assert.deepEqual(
+    seen,
+    Array.from({ length: 103 }, (_, index) => index + 1),
+  );
   const boundedPage = page.all(102, 16);
   assert.equal(boundedPage[0]?.size, 800_000);
   assert.ok(JSON.stringify(boundedPage).length < 100);
@@ -128,7 +148,16 @@ async function validate() {
     restored.close();
   }
   return {
-    checks: ['参数绑定与中文/BLOB', '外键', '事务回滚', '迁移回滚', 'WAL 可见性', '有限写锁等待', '有界分页', '备份读回'],
+    checks: [
+      '参数绑定与中文/BLOB',
+      '外键',
+      '事务回滚',
+      '迁移回滚',
+      'WAL 可见性',
+      '有限写锁等待',
+      '有界分页',
+      '备份读回',
+    ],
     elapsedMs: performance.now() - started,
     lockWaitMs,
     heapDeltaBytes: process.memoryUsage().heapUsed - before.heapUsed,
@@ -140,10 +169,14 @@ async function validate() {
 
 async function handle(request: Request): Promise<unknown> {
   switch (request.operation) {
-    case 'inspect': return inspect();
-    case 'validate': return validate();
+    case 'inspect':
+      return inspect();
+    case 'validate':
+      return validate();
     case 'append':
-      return database.prepare('INSERT INTO probe_records VALUES (?, ?, ?)').run(request.value!, `排队-${request.value}`, null);
+      return database
+        .prepare('INSERT INTO probe_records VALUES (?, ?, ?)')
+        .run(request.value!, `排队-${request.value}`, null);
     case 'slow': {
       const shared = new Int32Array(new SharedArrayBuffer(4));
       database.function('probe_pause', () => {
@@ -155,7 +188,9 @@ async function handle(request: Request): Promise<unknown> {
     }
     case 'uncommitted':
       database.exec('BEGIN IMMEDIATE');
-      database.prepare('INSERT INTO probe_records VALUES (?, ?, ?)').run(999999, '未提交写入', null);
+      database
+        .prepare('INSERT INTO probe_records VALUES (?, ?, ?)')
+        .run(999999, '未提交写入', null);
       return { readyToTerminate: true };
     case 'close':
       database.close();

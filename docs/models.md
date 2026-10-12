@@ -12,14 +12,14 @@
 
 调用方向 `createModelBinding` 显式传入以下配置：
 
-| 配置 | 用途 |
-| --- | --- |
-| `offeringId` | 从目录选出的渠道调用记录 ID，不使用模型本体 ID 代替 |
-| `apiKey` | 调用方提供的密钥；工厂不读环境变量、不保存密钥 |
-| `baseURL` | 可选接口根地址，默认使用目录中的渠道地址；保留自定义路径，支持本地 HTTP（超文本传输协议）入口 |
-| `protocol` | 可选调用协议：`chat-completions`、`anthropic`、`responses`；省略时兼容旧聊天补全配置，未接通的组合明确拒绝 |
-| `settings` | 可选 `temperature` 和 `maxOutputTokens`，独立作为调用设置返回；已知输出上限会参与校验 |
-| `userDisabled` | 用户关闭的能力，只影响当前绑定，不修改目录或其他实例 |
+| 配置           | 用途                                                                                                       |
+| -------------- | ---------------------------------------------------------------------------------------------------------- |
+| `offeringId`   | 从目录选出的渠道调用记录 ID，不使用模型本体 ID 代替                                                        |
+| `apiKey`       | 调用方提供的密钥；工厂不读环境变量、不保存密钥                                                             |
+| `baseURL`      | 可选接口根地址，默认使用目录中的渠道地址；保留自定义路径，支持本地 HTTP（超文本传输协议）入口              |
+| `protocol`     | 可选调用协议：`chat-completions`、`anthropic`、`responses`；省略时兼容旧聊天补全配置，未接通的组合明确拒绝 |
+| `settings`     | 可选 `temperature` 和 `maxOutputTokens`，独立作为调用设置返回；已知输出上限会参与校验                      |
+| `userDisabled` | 用户关闭的能力，只影响当前绑定，不修改目录或其他实例                                                       |
 
 工厂返回 AI SDK 模型、有效能力、协议标识及调用设置。模型创建不发请求，调用设置需由后续执行驱动传入 AI SDK。模型对象留在后台接入层，不进入界面或进程通信契约。每个绑定独立捕获地址与凭据，不维护全局可变配置。
 
@@ -35,14 +35,14 @@
 
 `streamModelText({ binding, messages, instructions?, signal?, timeoutMs? })` 使用 AI SDK 的 `streamText` 与 `result.stream`，返回异步事件迭代器。消息复用 SDK 的 `ModelMessage`，协议与 UTF-8（字符编码）分片解析交给供应商包；LimeA 只转换需要的事件。接口来自后台接入模块，尚未成为界面或跨进程契约。[AI SDK 文本生成说明](https://ai-sdk.dev/docs/ai-sdk-core/generating-text)
 
-| 事件 | 含义 |
-| --- | --- |
-| `start` | 调用开始，不表示供应商已接受请求 |
-| `text-start`、`text-delta`、`text-end` | 正文边界、增量 `delta`；`id` 关联同一块内容 |
-| `reasoning-start`、`reasoning-delta`、`reasoning-end` | 供应商实际返回的推理文字；不启用或假定模型的推理模式 |
-| `finish` | 正常终止，保留 `stop`、`length`、`content-filter` 结束原因和规范用量 |
-| `aborted` | 用户取消 `cancelled` 或总时限到期 `timeout` |
-| `error` | 配置、请求、响应或未开放输出失败，使用固定错误码 |
+| 事件                                                  | 含义                                                                 |
+| ----------------------------------------------------- | -------------------------------------------------------------------- |
+| `start`                                               | 调用开始，不表示供应商已接受请求                                     |
+| `text-start`、`text-delta`、`text-end`                | 正文边界、增量 `delta`；`id` 关联同一块内容                          |
+| `reasoning-start`、`reasoning-delta`、`reasoning-end` | 供应商实际返回的推理文字；不启用或假定模型的推理模式                 |
+| `finish`                                              | 正常终止，保留 `stop`、`length`、`content-filter` 结束原因和规范用量 |
+| `aborted`                                             | 用户取消 `cancelled` 或总时限到期 `timeout`                          |
+| `error`                                               | 配置、请求、响应或未开放输出失败，使用固定错误码                     |
 
 完整消费时只返回一个终态；已收到的增量随后可以以失败或取消结束，不因此丢弃，也不将部分输出标成完成。用量缺失保持 `null`，不当作零用量；具体明细采用 SDK 的规范结果。内容块 ID 只用于这次请求，不代替业务运行 ID。
 

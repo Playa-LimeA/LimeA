@@ -6,15 +6,21 @@ import { FileIcon } from '../../components/file-icon';
 const markdownComponents: Components = {
   inlineCode: ({ children, className, ...props }) => {
     const path = typeof children === 'string' ? children.trim() : '';
-    const looksLikeFile = path.length > 0 && path.length < 180 && !/[\s`]/.test(path) && (
-      path.includes('/') || path.includes('\\') || /\.[a-z0-9]{1,12}$/i.test(path)
-    );
+    const looksLikeFile =
+      path.length > 0 &&
+      path.length < 180 &&
+      !/[\s`]/.test(path) &&
+      (path.includes('/') || path.includes('\\') || /\.[a-z0-9]{1,12}$/i.test(path));
     return looksLikeFile ? (
       <code {...props} className={`${className ?? ''} chat-file-token`}>
         <FileIcon path={path} size="var(--ui-icon-sm)" />
         <span>{children}</span>
       </code>
-    ) : <code {...props} className={className}>{children}</code>;
+    ) : (
+      <code {...props} className={className}>
+        {children}
+      </code>
+    );
   },
 };
 
@@ -24,10 +30,14 @@ export function AssistantMarkdown({ content, streaming }: { content: string; str
   useEffect(() => {
     if (!needsCodeHighlighter || highlighter) return;
     let active = true;
-    void import('@streamdown/code').then(({ code }) => {
-      if (active) setHighlighter(code);
-    }).catch(() => {});
-    return () => { active = false; };
+    void import('@streamdown/code')
+      .then(({ code }) => {
+        if (active) setHighlighter(code);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [highlighter, needsCodeHighlighter]);
 
   return (

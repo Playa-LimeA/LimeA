@@ -5,11 +5,15 @@ import type { SavedWindowState } from './window-placement.ts';
 
 const coordinate = z.number().int().min(-1_000_000).max(1_000_000);
 const dimension = z.number().int().positive().max(1_000_000);
-const savedWindowStateSchema = z.object({
-  version: z.literal(1),
-  bounds: z.object({ x: coordinate, y: coordinate, width: dimension, height: dimension }).strict(),
-  isMaximized: z.boolean(),
-}).strict();
+const savedWindowStateSchema = z
+  .object({
+    version: z.literal(1),
+    bounds: z
+      .object({ x: coordinate, y: coordinate, width: dimension, height: dimension })
+      .strict(),
+    isMaximized: z.boolean(),
+  })
+  .strict();
 
 export function createWindowStateStore(filePath: string, onError: (error: unknown) => void) {
   let latest: SavedWindowState | undefined;
@@ -27,7 +31,10 @@ export function createWindowStateStore(filePath: string, onError: (error: unknow
         const temporaryPath = `${filePath}.tmp`;
         try {
           await mkdir(dirname(filePath), { recursive: true });
-          await writeFile(temporaryPath, `${JSON.stringify(value)}\n`, { encoding: 'utf8', flush: true });
+          await writeFile(temporaryPath, `${JSON.stringify(value)}\n`, {
+            encoding: 'utf8',
+            flush: true,
+          });
           await rename(temporaryPath, filePath);
         } catch (error) {
           onError(error);
@@ -54,7 +61,9 @@ export function createWindowStateStore(filePath: string, onError: (error: unknow
       if (disposal) return;
       latest = { ...state, bounds: { ...state.bounds } };
       if (timer) clearTimeout(timer);
-      timer = setTimeout(() => { void flush(); }, 250);
+      timer = setTimeout(() => {
+        void flush();
+      }, 250);
       timer.unref();
     },
     flush,

@@ -15,20 +15,54 @@
   cursor: pointer;
   app-region: no-drag;
   -webkit-app-region: no-drag;
-  transition: background var(--ui-sidebar-toggle-transition-duration) ease, color var(--ui-sidebar-toggle-transition-duration) ease;
+  transition:
+    background var(--ui-sidebar-toggle-transition-duration) ease,
+    color var(--ui-sidebar-toggle-transition-duration) ease;
 }
 
-.cy-sidebar-toggle:is(:hover, :focus-visible) { background: var(--surface-hover); color: var(--foreground); }
-.cy-sidebar-toggle:active { background: var(--surface-raised); }
-.cy-sidebar-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.cy-sidebar-toggle > svg { width: var(--ui-sidebar-toggle-icon-size); height: var(--ui-sidebar-toggle-icon-size); transform: scaleY(0.88); }
-.cy-sidebar-toggle[data-side="right"] > svg { transform: scale(-1, 0.88); }
-.cy-sidebar-line { transition: d var(--ui-sidebar-toggle-transition-duration) ease; }
-.cy-sidebar-toggle:is(:hover, :focus-visible) .cy-sidebar-line { d: path("M16.8 14V34"); }
-.cy-sidebar-chevron { opacity: 0; transform-origin: 30px 24px; transition: opacity var(--ui-sidebar-toggle-transition-duration) ease, transform var(--ui-sidebar-toggle-transition-duration) ease; }
-.cy-sidebar-toggle:is(:hover, :focus-visible) .cy-sidebar-chevron { opacity: 1; }
-.cy-sidebar-toggle[data-collapsed="true"] .cy-sidebar-chevron { transform: scaleX(-1); }
+.cy-sidebar-toggle:is(:hover, :focus-visible) {
+  background: var(--surface-hover);
+  color: var(--foreground);
+}
+.cy-sidebar-toggle:active {
+  background: var(--surface-raised);
+}
+.cy-sidebar-toggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.cy-sidebar-toggle > svg {
+  width: var(--ui-sidebar-toggle-icon-size);
+  height: var(--ui-sidebar-toggle-icon-size);
+  transform: scaleY(0.88);
+}
+.cy-sidebar-toggle[data-side='right'] > svg {
+  transform: scale(-1, 0.88);
+}
+.cy-sidebar-line {
+  transition: d var(--ui-sidebar-toggle-transition-duration) ease;
+}
+.cy-sidebar-toggle:is(:hover, :focus-visible) .cy-sidebar-line {
+  d: path('M16.8 14V34');
+}
+.cy-sidebar-chevron {
+  opacity: 0;
+  transform-origin: 30px 24px;
+  transition:
+    opacity var(--ui-sidebar-toggle-transition-duration) ease,
+    transform var(--ui-sidebar-toggle-transition-duration) ease;
+}
+.cy-sidebar-toggle:is(:hover, :focus-visible) .cy-sidebar-chevron {
+  opacity: 1;
+}
+.cy-sidebar-toggle[data-collapsed='true'] .cy-sidebar-chevron {
+  transform: scaleX(-1);
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .cy-sidebar-toggle, .cy-sidebar-line, .cy-sidebar-chevron { transition: none; }
+  .cy-sidebar-toggle,
+  .cy-sidebar-line,
+  .cy-sidebar-chevron {
+    transition: none;
+  }
 }

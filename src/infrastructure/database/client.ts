@@ -4,13 +4,27 @@ import type { DatabaseProgress } from '../../shared/contracts/database.ts';
 import type { DatabaseEvent, DatabaseMethods, DatabaseRequest } from './protocol.ts';
 import { StorageError } from './errors.ts';
 
-export function createDatabaseClient(options: { workerPath: string; databasePath: string; migrationsDirectory: string; onProgress?: (progress: DatabaseProgress) => void; onFailure?: (error: Error) => void }) {
-  const worker = new Worker(options.workerPath, { workerData: { databasePath: options.databasePath, migrationsDirectory: options.migrationsDirectory } });
+export function createDatabaseClient(options: {
+  workerPath: string;
+  databasePath: string;
+  migrationsDirectory: string;
+  onProgress?: (progress: DatabaseProgress) => void;
+  onFailure?: (error: Error) => void;
+}) {
+  const worker = new Worker(options.workerPath, {
+    workerData: {
+      databasePath: options.databasePath,
+      migrationsDirectory: options.migrationsDirectory,
+    },
+  });
   const initialized = Promise.withResolvers<void>();
   // 防止退出发生于启动完成之前时产生无人处理的拒绝。
   void initialized.promise.catch(() => {});
   const ended = Promise.withResolvers<number>();
-  const pending = new Map<number, { resolve(value: unknown): void; reject(error: unknown): void }>();
+  const pending = new Map<
+    number,
+    { resolve(value: unknown): void; reject(error: unknown): void }
+  >();
   let sequence = 0;
   let ready = false;
   let closing = false;
@@ -27,9 +41,19 @@ export function createDatabaseClient(options: { workerPath: string; databasePath
     if (firstFailure && !closing) options.onFailure?.(error);
   };
   worker.on('message', (message: DatabaseEvent) => {
-    if (message.type === 'progress') { options.onProgress?.(message.value); return; }
-    if (message.type === 'ready') { ready = true; initialized.resolve(); return; }
-    if (message.type === 'fatal') { rejectAll(new StorageError(message.error)); return; }
+    if (message.type === 'progress') {
+      options.onProgress?.(message.value);
+      return;
+    }
+    if (message.type === 'ready') {
+      ready = true;
+      initialized.resolve();
+      return;
+    }
+    if (message.type === 'fatal') {
+      rejectAll(new StorageError(message.error));
+      return;
+    }
     const callback = pending.get(message.id);
     if (!callback) return;
     pending.delete(message.id);
@@ -39,32 +63,46 @@ export function createDatabaseClient(options: { workerPath: string; databasePath
   worker.on('error', rejectAll);
   worker.on('exit', (code) => {
     exited = true;
-    if (!acknowledged || code !== 0 || pending.size) rejectAll(new Error(`数据库线程异常退出：${code}`));
+    if (!acknowledged || code !== 0 || pending.size)
+      rejectAll(new Error(`数据库线程异常退出：${code}`));
     ended.resolve(code);
   });
 
   const request = (method: DatabaseRequest['method'], args: unknown[]): Promise<unknown> => {
     if (exited || failure) return Promise.reject(failure ?? new Error('数据库线程已退出'));
-    if (method !== 'close' && (!ready || closing)) return Promise.reject(new Error('数据库未就绪或正在关闭'));
-    if (pending.size >= 256 && method !== 'close') return Promise.reject(new Error('数据库请求队列已满'));
+    if (method !== 'close' && (!ready || closing))
+      return Promise.reject(new Error('数据库未就绪或正在关闭'));
+    if (pending.size >= 256 && method !== 'close')
+      return Promise.reject(new Error('数据库请求队列已满'));
     return new Promise((resolve, reject) => {
       const id = ++sequence;
       pending.set(id, { resolve, reject });
-      try { worker.postMessage({ id, method, args }); }
-      catch (error) { pending.delete(id); reject(error); }
+      try {
+        worker.postMessage({ id, method, args });
+      } catch (error) {
+        pending.delete(id);
+        reject(error);
+      }
     });
   };
-  const invoke = <Key extends keyof DatabaseMethods>(method: Key, ...args: Parameters<DatabaseMethods[Key]>): ReturnType<DatabaseMethods[Key]> =>
-    request(method, args) as ReturnType<DatabaseMethods[Key]>;
+  const invoke = <Key extends keyof DatabaseMethods>(
+    method: Key,
+    ...args: Parameters<DatabaseMethods[Key]>
+  ): ReturnType<DatabaseMethods[Key]> => request(method, args) as ReturnType<DatabaseMethods[Key]>;
   const store: ConversationStore = {
-    createSession: (input) => invoke('createSession', input), getSession: (id) => invoke('getSession', id),
-    listSessions: (input) => invoke('listSessions', input), beginRun: (input) => invoke('beginRun', input),
-    getRun: (id) => invoke('getRun', id), saveOutput: (input) => invoke('saveOutput', input),
-    finishRun: (input) => invoke('finishRun', input), listMessages: (input) => invoke('listMessages', input),
+    createSession: (input) => invoke('createSession', input),
+    getSession: (id) => invoke('getSession', id),
+    listSessions: (input) => invoke('listSessions', input),
+    beginRun: (input) => invoke('beginRun', input),
+    getRun: (id) => invoke('getRun', id),
+    saveOutput: (input) => invoke('saveOutput', input),
+    finishRun: (input) => invoke('finishRun', input),
+    listMessages: (input) => invoke('listMessages', input),
     getMessage: (id) => invoke('getMessage', id),
   };
   return {
-    ready: initialized.promise, store,
+    ready: initialized.promise,
+    store,
     backup: (path: string) => invoke('backup', path),
     close(): Promise<void> {
       if (disposal) return disposal;
@@ -75,7 +113,9 @@ export function createDatabaseClient(options: { workerPath: string; databasePath
           if (exited) throw failure ?? new Error('数据库线程未确认关闭');
           await request('close', []);
           acknowledged = true;
-        } catch (error) { closeFailure = error; }
+        } catch (error) {
+          closeFailure = error;
+        }
         // 等待失败后的线程退出，但不能用退出码覆盖原始关库错误。
         const code = await ended.promise;
         if (closeFailure) throw closeFailure;

@@ -6,9 +6,18 @@ export interface ChatSession {
   createdAt: number;
   updatedAt: number;
 }
-export interface ChatSessionCursor { updatedAt: number; sessionId: string }
-export interface ChatMessageCursor { sequence: number; messageId: string }
-export interface ChatPage<T, Cursor> { items: T[]; nextCursor: Cursor | null }
+export interface ChatSessionCursor {
+  updatedAt: number;
+  sessionId: string;
+}
+export interface ChatMessageCursor {
+  sequence: number;
+  messageId: string;
+}
+export interface ChatPage<T, Cursor> {
+  items: T[];
+  nextCursor: Cursor | null;
+}
 export interface ChatMessage {
   messageId: string;
   sessionId: string;
@@ -35,13 +44,18 @@ export interface ChatRun {
   finishedAt: number | null;
   errorCode: string | null;
 }
-export interface ChatModelSettings { maxOutputTokens?: number; temperature?: number }
+export interface ChatModelSettings {
+  maxOutputTokens?: number;
+  temperature?: number;
+}
 export type ModelApiProtocol = 'chat-completions' | 'anthropic' | 'responses';
 export type ModelInputModality = 'text' | 'image' | 'video' | 'audio' | 'pdf';
 export type ModelCapabilitySupport = 'supported' | 'unsupported' | 'unknown';
-export type ModelJsonValue = null | boolean | number | string | ModelJsonValue[] | { [key: string]: ModelJsonValue };
+export type ModelJsonValue =
+  null | boolean | number | string | ModelJsonValue[] | { [key: string]: ModelJsonValue };
 export type ModelJsonObject = { [key: string]: ModelJsonValue };
-export type ModelReasoningMapping = 'openai-effort' | 'anthropic-adaptive' | 'thinking-type' | 'enable-thinking' | 'custom';
+export type ModelReasoningMapping =
+  'openai-effort' | 'anthropic-adaptive' | 'thinking-type' | 'enable-thinking' | 'custom';
 
 /** 静态请求字段映射，绑定指定协议；不执行代码，也不直接进入当前运行请求。 */
 export interface ModelReasoningOverride {
@@ -163,8 +177,15 @@ export type ChatEvent =
     };
 
 export interface ChatApi {
-  listSessions(input?: { limit?: number; before?: ChatSessionCursor }): Promise<ChatPage<ChatSession, ChatSessionCursor>>;
-  listMessages(input: { sessionId: string; limit?: number; before?: ChatMessageCursor }): Promise<ChatPage<ChatMessage, ChatMessageCursor>>;
+  listSessions(input?: {
+    limit?: number;
+    before?: ChatSessionCursor;
+  }): Promise<ChatPage<ChatSession, ChatSessionCursor>>;
+  listMessages(input: {
+    sessionId: string;
+    limit?: number;
+    before?: ChatMessageCursor;
+  }): Promise<ChatPage<ChatMessage, ChatMessageCursor>>;
   listChatModels(): Promise<ChatModelOption[]>;
   listModelServices(): Promise<ModelServiceVendor[]>;
   getModelSettings(): Promise<ModelSettingsView>;

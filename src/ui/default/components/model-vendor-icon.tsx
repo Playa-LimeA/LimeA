@@ -50,11 +50,24 @@ export interface ModelVendorIconProps {
   className?: string;
 }
 
-export function ModelVendorIcon({ vendorId, size = 'var(--ui-icon-brand)', className }: ModelVendorIconProps) {
+export function ModelVendorIcon({
+  vendorId,
+  size = 'var(--ui-icon-brand)',
+  className,
+}: ModelVendorIconProps) {
   const icon = brandIcons[vendorId];
-  const style: CSSProperties = { display: 'inline-block', width: size, height: size, flexShrink: 0, verticalAlign: 'middle' };
+  const style: CSSProperties = {
+    display: 'inline-block',
+    width: size,
+    height: size,
+    flexShrink: 0,
+    verticalAlign: 'middle',
+  };
 
-  if (!icon) return <Box aria-hidden="true" className={className} size={size} strokeWidth={1.6} style={style} />;
+  if (!icon)
+    return (
+      <Box aria-hidden="true" className={className} size={size} strokeWidth={1.6} style={style} />
+    );
 
   // 外部 SVG 的 currentColor 不继承宿主颜色；使用原图轮廓作遮罩，让单色品牌适配现有主题。
   if (icon.monochrome) {
@@ -73,5 +86,14 @@ export function ModelVendorIcon({ vendorId, size = 'var(--ui-icon-brand)', class
     return <span aria-hidden="true" className={className} style={maskStyle} />;
   }
 
-  return <img alt="" aria-hidden="true" className={className} draggable={false} src={icon.src} style={{ ...style, objectFit: 'contain' }} />;
+  return (
+    <img
+      alt=""
+      aria-hidden="true"
+      className={className}
+      draggable={false}
+      src={icon.src}
+      style={{ ...style, objectFit: 'contain' }}
+    />
+  );
 }

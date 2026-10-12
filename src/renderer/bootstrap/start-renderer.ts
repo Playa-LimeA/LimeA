@@ -9,13 +9,19 @@ export function startRenderer(container: HTMLElement): () => void {
   let host: ReturnType<typeof createUiHost> | undefined;
   let disposed = false;
 
-  void localization.ready.then(async () => {
-    if (disposed) return;
-    host = createUiHost(container, createDesktopClient(localization.instance), localization.instance);
-    await host.replace(defaultUi);
-  }).catch((error: unknown) => {
-    if (!disposed) showRecovery(container, error, localization.instance);
-  });
+  void localization.ready
+    .then(async () => {
+      if (disposed) return;
+      host = createUiHost(
+        container,
+        createDesktopClient(localization.instance),
+        localization.instance,
+      );
+      await host.replace(defaultUi);
+    })
+    .catch((error: unknown) => {
+      if (!disposed) showRecovery(container, error, localization.instance);
+    });
 
   return () => {
     disposed = true;

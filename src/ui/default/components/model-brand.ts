@@ -1,6 +1,22 @@
 import type { ChatModelOption } from '../../../shared/contracts/chat.ts';
 
-export type ModelBrand = 'openai' | 'claude' | 'glm' | 'kimi' | 'deepseek' | 'doubao' | 'qwen' | 'xiaomi' | 'minimax' | 'google' | 'gemma' | 'grok' | 'meta' | 'mistral' | 'cohere' | 'yi';
+export type ModelBrand =
+  | 'openai'
+  | 'claude'
+  | 'glm'
+  | 'kimi'
+  | 'deepseek'
+  | 'doubao'
+  | 'qwen'
+  | 'xiaomi'
+  | 'minimax'
+  | 'google'
+  | 'gemma'
+  | 'grok'
+  | 'meta'
+  | 'mistral'
+  | 'cohere'
+  | 'yi';
 
 // 沿用 Lobe Icons modelConfig 的家族别名，收紧为名称开头匹配。
 // 不按服务商归属猜品牌：百炼、方舟等渠道同时托管多个开发商的模型。
@@ -18,7 +34,10 @@ const nameRules: readonly [ModelBrand, RegExp][] = [
   ['doubao', /^(?:doubao|seed|skylark)(?=$|[-_.\s\d])/i],
   ['qwen', /^(?:qwen|qwq|qvq|tongyi)(?=$|[-_.\s\d])/i],
   ['meta', /^(?:llama|meta[-_.\s]+llama)(?=$|[-_.\s\d])/i],
-  ['mistral', /^(?:mistral|mixtral|codestral|mathstral|pixtral|ministral|magistral|devstral|voxtral)(?=$|[-_.\s\d])/i],
+  [
+    'mistral',
+    /^(?:mistral|mixtral|codestral|mathstral|pixtral|ministral|magistral|devstral|voxtral)(?=$|[-_.\s\d])/i,
+  ],
   ['cohere', /^(?:command|cohere)(?=$|[-_.\s\d])/i],
   ['yi', /^(?:yi)(?=$|[-_.\s\d])/i],
 ];
@@ -33,12 +52,16 @@ function matchName(value: string): ModelBrand | null {
 }
 
 /** 只决定展示图标；不推断能力、接口协议或调用参数。 */
-export function resolveModelBrand(model: Pick<ChatModelOption, 'modelId' | 'apiModelId' | 'modelName' | 'modelFamily'>): ModelBrand | null {
+export function resolveModelBrand(
+  model: Pick<ChatModelOption, 'modelId' | 'apiModelId' | 'modelName' | 'modelFamily'>,
+): ModelBrand | null {
   // canonical ID 的首段也可能是聚合平台，取模型部分；蒸馏模型名称优先于基础家族。
   const separator = model.modelId.indexOf('/');
   const canonicalName = separator < 0 ? model.modelId : model.modelId.slice(separator + 1);
-  return matchName(canonicalName)
-    ?? matchName(model.modelFamily ?? '')
-    ?? matchName(model.modelName)
-    ?? matchName(model.apiModelId);
+  return (
+    matchName(canonicalName) ??
+    matchName(model.modelFamily ?? '') ??
+    matchName(model.modelName) ??
+    matchName(model.apiModelId)
+  );
 }

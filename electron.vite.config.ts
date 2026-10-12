@@ -6,15 +6,21 @@ import { readFileSync, readdirSync } from 'node:fs';
 
 export default defineConfig({
   main: {
-    plugins: [{
-      name: 'limea-database-migrations',
-      generateBundle() {
-        const directory = resolve('src/infrastructure/database/migrations');
-        for (const file of readdirSync(directory)) {
-          this.emitFile({ type: 'asset', fileName: `database-migrations/${file}`, source: readFileSync(resolve(directory, file)) });
-        }
+    plugins: [
+      {
+        name: 'limea-database-migrations',
+        generateBundle() {
+          const directory = resolve('src/infrastructure/database/migrations');
+          for (const file of readdirSync(directory)) {
+            this.emitFile({
+              type: 'asset',
+              fileName: `database-migrations/${file}`,
+              source: readFileSync(resolve(directory, file)),
+            });
+          }
+        },
       },
-    }],
+    ],
     build: {
       // 数据库线程需要从 ASAR 独立启动；其迁移调度依赖一同打包。
       externalizeDeps: { exclude: ['umzug', 'zod', '@playa0v0/model-catalog'] },
@@ -24,7 +30,11 @@ export default defineConfig({
           backend: resolve('src/backend/index.ts'),
           'database-worker': resolve('src/infrastructure/database/worker.ts'),
         },
-        output: { format: 'cjs', entryFileNames: '[name].cjs', chunkFileNames: 'chunks/[name]-[hash].cjs' },
+        output: {
+          format: 'cjs',
+          entryFileNames: '[name].cjs',
+          chunkFileNames: 'chunks/[name]-[hash].cjs',
+        },
       },
     },
   },
@@ -51,14 +61,16 @@ export default defineConfig({
         transformIndexHtml(_html, context) {
           const scripts = context.server ? "'self' 'unsafe-inline'" : "'self'";
           const connections = context.server ? "'self' ws://localhost:*" : "'self'";
-          return [{
-            tag: 'meta',
-            attrs: {
-              'http-equiv': 'Content-Security-Policy',
-              content: `default-src 'self'; script-src ${scripts}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ${connections}; object-src 'none'; base-uri 'self'`,
+          return [
+            {
+              tag: 'meta',
+              attrs: {
+                'http-equiv': 'Content-Security-Policy',
+                content: `default-src 'self'; script-src ${scripts}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ${connections}; object-src 'none'; base-uri 'self'`,
+              },
+              injectTo: 'head-prepend',
             },
-            injectTo: 'head-prepend',
-          }];
+          ];
         },
       },
     ],

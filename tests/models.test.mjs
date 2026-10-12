@@ -21,9 +21,14 @@ const offering = getOfferingsOfProvider('deepseek').find((record) => record.life
 assert.ok(offering, '目录需要收录一个可用的 DeepSeek 模型');
 const connection = { offeringId: offering.id, apiKey: 'test-only-key' };
 
-function completionResponse(message = { role: 'assistant', content: '模拟完成' }, finishReason = 'stop') {
+function completionResponse(
+  message = { role: 'assistant', content: '模拟完成' },
+  finishReason = 'stop',
+) {
   return Response.json({
-    id: 'test-completion', object: 'chat.completion', created: 1,
+    id: 'test-completion',
+    object: 'chat.completion',
+    created: 1,
     model: offering.apiModelId,
     choices: [{ index: 0, message, finish_reason: finishReason }],
     usage: { prompt_tokens: 10, completion_tokens: 3, total_tokens: 13 },
@@ -34,7 +39,12 @@ test('目录离线读取，创建模型无需网络；实际能力保留未知�
   assert.ok(CATALOG.snapshotVersion);
   assert.ok(listProviders().some((channel) => channel.id === 'deepseek'));
   let requests = 0;
-  const binding = createModelBinding(connection, { fetch: async () => { requests += 1; throw new Error('不应请求'); } });
+  const binding = createModelBinding(connection, {
+    fetch: async () => {
+      requests += 1;
+      throw new Error('不应请求');
+    },
+  });
   assert.equal(requests, 0);
   assert.equal(binding.model.modelId, offering.apiModelId);
   assert.equal(binding.model.specificationVersion, 'v4');
@@ -56,8 +66,14 @@ test('渠道协议默认值和实际可调用范围分开，模型摘要直接�
   let visionModels = 0;
   for (const channel of channels) {
     const provider = getProvider(channel.providerId);
-    assert.equal(channel.defaultProtocol, provider.sdkPackage === '@ai-sdk/anthropic' ? 'anthropic' : 'chat-completions');
-    assert.deepEqual(channel.runnableProtocols, provider.id === 'deepseek' ? ['chat-completions'] : []);
+    assert.equal(
+      channel.defaultProtocol,
+      provider.sdkPackage === '@ai-sdk/anthropic' ? 'anthropic' : 'chat-completions',
+    );
+    assert.deepEqual(
+      channel.runnableProtocols,
+      provider.id === 'deepseek' ? ['chat-completions'] : [],
+    );
     assert.equal(channel.runnable, channel.runnableProtocols.length > 0);
     for (const model of channel.models) {
       const source = getOffering(model.offeringId);
@@ -66,7 +82,11 @@ test('渠道协议默认值和实际可调用范围分开，模型摘要直接�
       assert.equal(model.maxOutputTokens, source.limits.maxOutputTokens);
       assert.equal(model.supportsVision, source.capabilities.input.includes('image'));
       assert.deepEqual(model.inputModalities, source.capabilities.input);
-      assert.notEqual(model.inputModalities, source.capabilities.input, '可编辑视图不能共享目录输入数组');
+      assert.notEqual(
+        model.inputModalities,
+        source.capabilities.input,
+        '可编辑视图不能共享目录输入数组',
+      );
       assert.equal(model.nativeWebSearch, source.capabilities.hostedTools.webSearch);
       assert.equal(model.structuredOutput, source.capabilities.structuredOutput.jsonSchema);
       assert.equal(model.reasoningSupport, source.capabilities.reasoning.supported);
@@ -84,16 +104,29 @@ test('模型图标按模型来源匹配，聚合渠道与蒸馏模型不会冒�
   const brands = new Set(volcano.models.map(resolveModelBrand));
   assert.deepEqual(brands, new Set(['deepseek', 'doubao', 'glm', 'kimi', 'minimax']));
   const alibaba = channels.find((channel) => channel.providerId === 'alibaba-cn');
-  const distill = alibaba.models.find((model) => model.apiModelId === 'deepseek-r1-distill-qwen-32b');
+  const distill = alibaba.models.find(
+    (model) => model.apiModelId === 'deepseek-r1-distill-qwen-32b',
+  );
   assert.equal(distill.modelFamily, 'qwen', '这个模型的上游基础家族为 Qwen');
   assert.equal(resolveModelBrand(distill), 'deepseek', '蒸馏模型应保留 DeepSeek 品牌');
   const tongyi = alibaba.models.find((model) => model.apiModelId === 'tongyi-intent-detect-v3');
   assert.equal(resolveModelBrand(tongyi), 'qwen', 'Tongyi 不能被家族字段里的 yi 误归为零一万物');
-  assert.ok(channels.flatMap((channel) => channel.models).every((model) => resolveModelBrand(model) !== null), '当前目录中的所有可选语言模型都应有对应图标');
+  assert.ok(
+    channels
+      .flatMap((channel) => channel.models)
+      .every((model) => resolveModelBrand(model) !== null),
+    '当前目录中的所有可选语言模型都应有对应图标',
+  );
 });
 
 test('模型图标识别聚合路径、大小写和家族信息，无法识别的别名使用通用图标', () => {
-  const model = (overrides = {}) => ({ modelId: 'aggregator/private-deployment', apiModelId: 'private-deployment', modelName: 'Private deployment', modelFamily: null, ...overrides });
+  const model = (overrides = {}) => ({
+    modelId: 'aggregator/private-deployment',
+    apiModelId: 'private-deployment',
+    modelName: 'Private deployment',
+    modelFamily: null,
+    ...overrides,
+  });
   for (const [apiModelId, brand] of [
     ['openrouter/anthropic/claude-sonnet-4', 'claude'],
     ['route/z-ai/GLM-5.3:free', 'glm'],
@@ -104,22 +137,44 @@ test('模型图标识别聚合路径、大小写和家族信息，无法识别�
     ['cohere/command-r-plus', 'cohere'],
     ['Qwen3.6-Plus', 'qwen'],
     ['o3', 'openai'],
-  ]) assert.equal(resolveModelBrand(model({ apiModelId })), brand, apiModelId);
+  ])
+    assert.equal(resolveModelBrand(model({ apiModelId })), brand, apiModelId);
   assert.equal(resolveModelBrand(model({ modelFamily: 'glm-flash', apiModelId: 'custom' })), 'glm');
-  assert.equal(resolveModelBrand(model({ modelFamily: 'gemini-pro', apiModelId: 'qwen-alias' })), 'google', '目录家族优先于调用别名');
+  assert.equal(
+    resolveModelBrand(model({ modelFamily: 'gemini-pro', apiModelId: 'qwen-alias' })),
+    'google',
+    '目录家族优先于调用别名',
+  );
   assert.equal(resolveModelBrand(model({ modelName: 'Xiaomi MiMo Pro' })), 'xiaomi');
-  for (const apiModelId of ['unknown-model', 'not-gpt-4', 'qwenish', 'myglm-5', 'ep-202610111234']) {
-    assert.equal(resolveModelBrand(model({ apiModelId })), null, '不能因任意子串或方舟端点 ID 猜品牌');
+  for (const apiModelId of [
+    'unknown-model',
+    'not-gpt-4',
+    'qwenish',
+    'myglm-5',
+    'ep-202610111234',
+  ]) {
+    assert.equal(
+      resolveModelBrand(model({ apiModelId })),
+      null,
+      '不能因任意子串或方舟端点 ID 猜品牌',
+    );
   }
 });
 
 test('渠道模型按发布日期从新到旧排列，日期相同或未知时保持目录原顺序', () => {
   let datedModels = 0;
   for (const channel of listModelServices().flatMap((vendor) => vendor.channels)) {
-    const source = getOfferingsOfProvider(channel.providerId).filter((offering) =>
-      !['retired', 'deprecated'].includes(offering.lifecycle) && getModel(offering.modelId)?.kind === 'language');
+    const source = getOfferingsOfProvider(channel.providerId).filter(
+      (offering) =>
+        !['retired', 'deprecated'].includes(offering.lifecycle) &&
+        getModel(offering.modelId)?.kind === 'language',
+    );
     const sourceOrder = new Map(source.map((offering, index) => [offering.id, index]));
-    assert.deepEqual(new Set(channel.models.map((model) => model.offeringId)), new Set(sourceOrder.keys()), '排序不能漏掉可选模型');
+    assert.deepEqual(
+      new Set(channel.models.map((model) => model.offeringId)),
+      new Set(sourceOrder.keys()),
+      '排序不能漏掉可选模型',
+    );
     let previousDate = Number.POSITIVE_INFINITY;
     let previousIndex = -1;
     for (const model of channel.models) {
@@ -127,8 +182,12 @@ test('渠道模型按发布日期从新到旧排列，日期相同或未知时�
       const timestamp = rawDate ? Date.parse(rawDate) : Number.NaN;
       const date = Number.isFinite(timestamp) ? timestamp : Number.NEGATIVE_INFINITY;
       const index = sourceOrder.get(model.offeringId);
-      assert.ok(date <= previousDate, `新模型应排在旧模型和未知日期之前：${channel.providerId}/${model.apiModelId}`);
-      if (date === previousDate) assert.ok(index > previousIndex, `相同日期应保持目录原顺序：${channel.providerId}`);
+      assert.ok(
+        date <= previousDate,
+        `新模型应排在旧模型和未知日期之前：${channel.providerId}/${model.apiModelId}`,
+      );
+      if (date === previousDate)
+        assert.ok(index > previousIndex, `相同日期应保持目录原顺序：${channel.providerId}`);
       if (Number.isFinite(timestamp)) datedModels += 1;
       previousDate = date;
       previousIndex = index;
@@ -140,21 +199,33 @@ test('渠道模型按发布日期从新到旧排列，日期相同或未知时�
 test('新档案默认选择发布时间最新的 active 模型', () => {
   const channels = listModelServices().flatMap((vendor) => vendor.channels);
   for (const channel of channels) {
-    const activeModels = channel.models.filter((model) => getOffering(model.offeringId)?.lifecycle === 'active');
+    const activeModels = channel.models.filter(
+      (model) => getOffering(model.offeringId)?.lifecycle === 'active',
+    );
     const eligible = channel.models.flatMap((model) => {
       const offering = getOffering(model.offeringId);
       const definition = getModel(model.modelId);
       const releasedAt = definition?.releasedAt ? Date.parse(definition.releasedAt) : Number.NaN;
-      return offering?.lifecycle === 'active' && Number.isFinite(releasedAt) ? [{ model, releasedAt }] : [];
+      return offering?.lifecycle === 'active' && Number.isFinite(releasedAt)
+        ? [{ model, releasedAt }]
+        : [];
     });
     if (eligible.length === 0) {
-      assert.equal(channel.defaultOfferingId, activeModels[0]?.offeringId ?? null, `缺少发布时间时按目录顺序回退，且不自动选 preview：${channel.providerId}`);
+      assert.equal(
+        channel.defaultOfferingId,
+        activeModels[0]?.offeringId ?? null,
+        `缺少发布时间时按目录顺序回退，且不自动选 preview：${channel.providerId}`,
+      );
       continue;
     }
     const newestRelease = Math.max(...eligible.map((candidate) => candidate.releasedAt));
     const selected = channel.models.find((model) => model.offeringId === channel.defaultOfferingId);
     assert.ok(selected, `渠道必须为新档案提供默认模型：${channel.providerId}`);
-    assert.equal(Date.parse(getModel(selected.modelId).releasedAt), newestRelease, `默认项应为该渠道最新 active 模型：${channel.providerId}`);
+    assert.equal(
+      Date.parse(getModel(selected.modelId).releasedAt),
+      newestRelease,
+      `默认项应为该渠道最新 active 模型：${channel.providerId}`,
+    );
   }
 });
 
@@ -163,18 +234,42 @@ test('各渠道只投影目录已收录且明确匹配协议的接口地址', ()
   for (const provider of listProviders()) {
     const channel = channels.find((candidate) => candidate.providerId === provider.id);
     assert.ok(channel, `渠道不能在协议地址投影中丢失：${provider.id}`);
-    assert.deepEqual(channel.protocolBaseURLs, provider.protocolBaseURLs ?? {}, 'LimeA 直接读取维护包按协议记录的端点');
-    assert.equal(channel.protocolBaseURLs.responses, provider.protocolBaseURLs?.responses, '未记录的 Responses 地址不能猜测');
+    assert.deepEqual(
+      channel.protocolBaseURLs,
+      provider.protocolBaseURLs ?? {},
+      'LimeA 直接读取维护包按协议记录的端点',
+    );
+    assert.equal(
+      channel.protocolBaseURLs.responses,
+      provider.protocolBaseURLs?.responses,
+      '未记录的 Responses 地址不能猜测',
+    );
     for (const model of channel.models) {
-      assert.equal(model.defaultBaseURL, provider.apiBase ?? null, '保留已有模型默认地址字段的目录投影');
+      assert.equal(
+        model.defaultBaseURL,
+        provider.apiBase ?? null,
+        '保留已有模型默认地址字段的目录投影',
+      );
     }
   }
-  assert.equal(channels.find((channel) => channel.providerId === 'openai').protocolBaseURLs.anthropic, undefined);
-  assert.equal(channels.find((channel) => channel.providerId === 'anthropic').protocolBaseURLs.responses, undefined);
+  assert.equal(
+    channels.find((channel) => channel.providerId === 'openai').protocolBaseURLs.anthropic,
+    undefined,
+  );
+  assert.equal(
+    channels.find((channel) => channel.providerId === 'anthropic').protocolBaseURLs.responses,
+    undefined,
+  );
   for (const protocol of ['anthropic', 'responses']) {
-    assert.equal(channels.find((channel) => channel.providerId === 'google').protocolBaseURLs[protocol], undefined);
+    assert.equal(
+      channels.find((channel) => channel.providerId === 'google').protocolBaseURLs[protocol],
+      undefined,
+    );
   }
-  assert.equal(channels.find((channel) => channel.providerId === 'xai').protocolBaseURLs.anthropic, undefined);
+  assert.equal(
+    channels.find((channel) => channel.providerId === 'xai').protocolBaseURLs.anthropic,
+    undefined,
+  );
 });
 
 test('按地区和套餐保留独立渠道的协议地址，不按厂商折叠预设', () => {
@@ -202,7 +297,11 @@ test('按地区和套餐保留独立渠道的协议地址，不按厂商折叠�
       assert.equal(endpoint, getProvider(providerId).apiBase);
       return endpoint;
     });
-    assert.equal(new Set(endpoints).size, providerIds.length, '不同地区或套餐的预设地址不能互相覆盖');
+    assert.equal(
+      new Set(endpoints).size,
+      providerIds.length,
+      '不同地区或套餐的预设地址不能互相覆盖',
+    );
   }
   const standard = channels.find((channel) => channel.providerId === 'minimax');
   const coding = channels.find((channel) => channel.providerId === 'minimax-coding-plan');
@@ -213,40 +312,66 @@ test('按地区和套餐保留独立渠道的协议地址，不按厂商折叠�
 
 test('未接通协议明确拒绝且不发送网络请求，不会降级到 Chat Completions', () => {
   let requests = 0;
-  const dependencies = { fetch: async () => { requests += 1; throw new Error('不应请求'); } };
-  const supported = createModelBinding({ ...connection, protocol: 'chat-completions' }, dependencies);
+  const dependencies = {
+    fetch: async () => {
+      requests += 1;
+      throw new Error('不应请求');
+    },
+  };
+  const supported = createModelBinding(
+    { ...connection, protocol: 'chat-completions' },
+    dependencies,
+  );
   assert.equal(supported.protocol, 'openai-chat-completions');
   const legacy = createModelBinding(connection, dependencies);
   assert.equal(legacy.protocol, supported.protocol);
   for (const protocol of ['anthropic', 'responses']) {
-    assert.throws(() => createModelBinding({ ...connection, protocol }, dependencies), (error) => {
-      assert.ok(error instanceof ModelConfigurationError);
-      assert.equal(error.code, 'unavailable-protocol');
-      assert.deepEqual(error.fields, ['protocol']);
-      return true;
-    });
+    assert.throws(
+      () => createModelBinding({ ...connection, protocol }, dependencies),
+      (error) => {
+        assert.ok(error instanceof ModelConfigurationError);
+        assert.equal(error.code, 'unavailable-protocol');
+        assert.deepEqual(error.fields, ['protocol']);
+        return true;
+      },
+    );
   }
-  assert.throws(() => createModelBinding({ ...connection, protocol: 'auto' }, dependencies), (error) => {
-    assert.equal(error.code, 'invalid-config');
-    assert.ok(error.fields.includes('protocol'));
-    return true;
-  });
+  assert.throws(
+    () => createModelBinding({ ...connection, protocol: 'auto' }, dependencies),
+    (error) => {
+      assert.equal(error.code, 'invalid-config');
+      assert.ok(error.fields.includes('protocol'));
+      return true;
+    },
+  );
   assert.equal(requests, 0);
 });
 
 test('现成供应商编码正确的端点、渠道调用名、凭据及请求参数', async () => {
   const requests = [];
-  const binding = createModelBinding({
-    ...connection,
-    baseURL: 'https://gateway.example.test/custom/v1/',
-    settings: { temperature: 0, maxOutputTokens: 128 },
-  }, {
-    fetch: async (url, init) => {
-      requests.push({ url: String(url), headers: new Headers(init.headers), body: JSON.parse(init.body) });
-      return completionResponse();
+  const binding = createModelBinding(
+    {
+      ...connection,
+      baseURL: 'https://gateway.example.test/custom/v1/',
+      settings: { temperature: 0, maxOutputTokens: 128 },
     },
+    {
+      fetch: async (url, init) => {
+        requests.push({
+          url: String(url),
+          headers: new Headers(init.headers),
+          body: JSON.parse(init.body),
+        });
+        return completionResponse();
+      },
+    },
+  );
+  const result = await generateText({
+    model: binding.model,
+    ...binding.settings,
+    prompt: '测试请求',
+    maxRetries: 0,
   });
-  const result = await generateText({ model: binding.model, ...binding.settings, prompt: '测试请求', maxRetries: 0 });
   assert.equal(requests.length, 1);
   assert.equal(requests[0].url, 'https://gateway.example.test/custom/v1/chat/completions');
   assert.equal(requests[0].headers.get('authorization'), 'Bearer test-only-key');
@@ -264,7 +389,8 @@ test('渠道能力未知时，适配器的编码能力不能把它升级为明�
   const conclusion = binding.resolved.capabilities['tools.choice.none'];
   assert.equal(conclusion.status, 'unknown');
   assert.deepEqual(conclusion.layers.slice(-2), [
-    { layer: 'offering', status: 'unknown' }, { layer: 'adapter', status: 'supported' },
+    { layer: 'offering', status: 'unknown' },
+    { layer: 'adapter', status: 'supported' },
   ]);
 });
 
@@ -275,7 +401,10 @@ test('默认端点来自目录，多个模型实例的地址与凭据互相隔�
     return completionResponse();
   };
   const first = createModelBinding(connection, { fetch });
-  const second = createModelBinding({ ...connection, apiKey: 'another-test-key', baseURL: 'http://localhost:8123/v1' }, { fetch });
+  const second = createModelBinding(
+    { ...connection, apiKey: 'another-test-key', baseURL: 'http://localhost:8123/v1' },
+    { fetch },
+  );
   await generateText({ model: first.model, prompt: '第一个', maxRetries: 0 });
   await generateText({ model: second.model, prompt: '第二个', maxRetries: 0 });
   await generateText({ model: first.model, prompt: '再用第一个', maxRetries: 0 });
@@ -289,21 +418,44 @@ test('默认端点来自目录，多个模型实例的地址与凭据互相隔�
 
 test('工具选择与工具参数沿用 SDK 协议，不执行本地工具', async () => {
   const choices = ['auto', 'required', 'none', { type: 'tool', toolName: 'read_file' }];
-  const expectedChoices = ['auto', 'required', 'none', { type: 'function', function: { name: 'read_file' } }];
-  const tools = { read_file: tool({ description: '读取文件', inputSchema: z.object({ path: z.string() }) }) };
+  const expectedChoices = [
+    'auto',
+    'required',
+    'none',
+    { type: 'function', function: { name: 'read_file' } },
+  ];
+  const tools = {
+    read_file: tool({ description: '读取文件', inputSchema: z.object({ path: z.string() }) }),
+  };
   for (let index = 0; index < choices.length; index += 1) {
     let request;
     const binding = createModelBinding(connection, {
       fetch: async (_url, init) => {
         request = JSON.parse(init.body);
         if (choices[index] === 'none') return completionResponse();
-        return completionResponse({
-          role: 'assistant', content: null,
-          tool_calls: [{ id: 'test-call', type: 'function', function: { name: 'read_file', arguments: '{"path":"README.md"}' } }],
-        }, 'tool_calls');
+        return completionResponse(
+          {
+            role: 'assistant',
+            content: null,
+            tool_calls: [
+              {
+                id: 'test-call',
+                type: 'function',
+                function: { name: 'read_file', arguments: '{"path":"README.md"}' },
+              },
+            ],
+          },
+          'tool_calls',
+        );
       },
     });
-    const result = await generateText({ model: binding.model, prompt: '查看文件', tools, toolChoice: choices[index], maxRetries: 0 });
+    const result = await generateText({
+      model: binding.model,
+      prompt: '查看文件',
+      tools,
+      toolChoice: choices[index],
+      maxRetries: 0,
+    });
     assert.deepEqual(request.tool_choice, expectedChoices[index]);
     assert.equal(request.tools[0].function.name, 'read_file');
     assert.equal(request.tools[0].function.parameters.properties.path.type, 'string');
@@ -319,32 +471,51 @@ test('工具选择与工具参数沿用 SDK 协议，不执行本地工具', asy
 
 test('无效配置、未知模型和未接通渠道能定位字段，错误不携带敏感值', () => {
   const secret = 'test-secret-do-not-echo';
-  const other = listProviders().find((channel) => channel.id !== 'deepseek' && getOfferingsOfProvider(channel.id).length > 0);
+  const other = listProviders().find(
+    (channel) => channel.id !== 'deepseek' && getOfferingsOfProvider(channel.id).length > 0,
+  );
   const otherOffering = getOfferingsOfProvider(other.id)[0];
   const cases = [
     [{ ...connection, apiKey: `${secret}\r\nsuffix` }, 'invalid-config', 'apiKey'],
     [{ ...connection, apiKey: '', baseURL: secret }, 'invalid-config', 'apiKey'],
     [{ ...connection, baseURL: `https://${secret}@example.test/v1` }, 'invalid-config', 'baseURL'],
-    [{ ...connection, baseURL: `https://example.test/v1?token=${secret}` }, 'invalid-config', 'baseURL'],
+    [
+      { ...connection, baseURL: `https://example.test/v1?token=${secret}` },
+      'invalid-config',
+      'baseURL',
+    ],
     [{ ...connection, baseURL: 'file:///tmp/model' }, 'invalid-config', 'baseURL'],
     [{ ...connection, settings: { temperature: 3 } }, 'invalid-config', 'settings.temperature'],
-    [{ ...connection, settings: { maxOutputTokens: 0 } }, 'invalid-config', 'settings.maxOutputTokens'],
+    [
+      { ...connection, settings: { maxOutputTokens: 0 } },
+      'invalid-config',
+      'settings.maxOutputTokens',
+    ],
     [{ ...connection, offeringId: 'not-in-catalog' }, 'unknown-offering', 'offeringId'],
     [{ ...connection, offeringId: otherOffering.id }, 'unavailable-provider', 'offeringId'],
   ];
   for (const [config, code, field] of cases) {
-    assert.throws(() => createModelBinding(config), (error) => {
-      assert.ok(error instanceof ModelConfigurationError);
-      assert.equal(error.code, code);
-      assert.ok(error.fields.includes(field));
-      assert.ok(!JSON.stringify(error).includes(secret));
-      assert.ok(!error.stack.includes(secret));
-      return true;
-    });
+    assert.throws(
+      () => createModelBinding(config),
+      (error) => {
+        assert.ok(error instanceof ModelConfigurationError);
+        assert.equal(error.code, code);
+        assert.ok(error.fields.includes(field));
+        assert.ok(!JSON.stringify(error).includes(secret));
+        assert.ok(!error.stack.includes(secret));
+        return true;
+      },
+    );
   }
   if (offering.limits.maxOutputTokens !== null) {
-    assert.throws(() => createModelBinding({ ...connection, settings: { maxOutputTokens: offering.limits.maxOutputTokens + 1 } }),
-      (error) => error.code === 'output-limit-exceeded');
+    assert.throws(
+      () =>
+        createModelBinding({
+          ...connection,
+          settings: { maxOutputTokens: offering.limits.maxOutputTokens + 1 },
+        }),
+      (error) => error.code === 'output-limit-exceeded',
+    );
   }
 });
 
@@ -357,7 +528,12 @@ test('编译后的 ESM 接入口能在 Electron 内置 Node 环境创建模型',
     process.stdout.write(JSON.stringify({ modelId: binding.model.modelId, protocol: binding.protocol }));
   `;
   const output = execFileSync(electronPath, ['--input-type=module', '-e', script], {
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8', timeout: 20_000,
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+    encoding: 'utf8',
+    timeout: 20_000,
   });
-  assert.deepEqual(JSON.parse(output), { modelId: offering.apiModelId, protocol: 'openai-chat-completions' });
+  assert.deepEqual(JSON.parse(output), {
+    modelId: offering.apiModelId,
+    protocol: 'openai-chat-completions',
+  });
 });

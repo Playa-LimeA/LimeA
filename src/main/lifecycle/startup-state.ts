@@ -14,7 +14,11 @@ export function createStartupState(): StartupStateStore {
   let phase: StartupPhase = 'starting';
   let revision = 0;
   let database: DatabaseProgress | undefined;
-  const getSnapshot = (): StartupState => ({ phase, revision, ...(database ? { database: { ...database } } : {}) });
+  const getSnapshot = (): StartupState => ({
+    phase,
+    revision,
+    ...(database ? { database: { ...database } } : {}),
+  });
 
   return {
     getSnapshot,
@@ -33,7 +37,9 @@ export function createStartupState(): StartupStateStore {
     },
     onChanged(listener) {
       events.on('changed', listener);
-      return () => { events.removeListener('changed', listener); };
+      return () => {
+        events.removeListener('changed', listener);
+      };
     },
   };
 }

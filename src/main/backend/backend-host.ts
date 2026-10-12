@@ -6,7 +6,12 @@ import type { DatabaseProgress } from '../../shared/contracts/database';
 import type { ChatEvent } from '../../shared/contracts/chat';
 import { StorageError } from '../../infrastructure/database/errors';
 
-export function createBackendHost(options: { dataDirectory: string; onProgress: (value: DatabaseProgress) => void; onChatEvent: (event: ChatEvent) => void; onFailure: (error: Error) => void }) {
+export function createBackendHost(options: {
+  dataDirectory: string;
+  onProgress: (value: DatabaseProgress) => void;
+  onChatEvent: (event: ChatEvent) => void;
+  onFailure: (error: Error) => void;
+}) {
   let child: UtilityProcess | undefined;
   let initialization: Promise<void> | undefined;
   let disposal: Promise<void> | undefined;
@@ -15,7 +20,10 @@ export function createBackendHost(options: { dataDirectory: string; onProgress: 
   let exited = false;
   let ready = false;
   let requestId = 0;
-  const pending = new Map<number, { resolve(value: unknown): void; reject(error: unknown): void }>();
+  const pending = new Map<
+    number,
+    { resolve(value: unknown): void; reject(error: unknown): void }
+  >();
   const initialized = Promise.withResolvers<void>();
   const closed = Promise.withResolvers<void>();
   const ended = Promise.withResolvers<number>();
@@ -26,25 +34,43 @@ export function createBackendHost(options: { dataDirectory: string; onProgress: 
     for (const request of pending.values()) request.reject(error);
     pending.clear();
   };
-  const send = (message: BackendCommand): void => { child!.postMessage(message); };
+  const send = (message: BackendCommand): void => {
+    child!.postMessage(message);
+  };
   return {
     start(): Promise<void> {
       if (initialization) return initialization;
       if (closing) return Promise.reject(new Error('后台正在退出'));
-      child = utilityProcess.fork(join(__dirname, 'backend.cjs'), [options.dataDirectory], { serviceName: 'LimeA Backend', stdio: 'pipe' });
+      child = utilityProcess.fork(join(__dirname, 'backend.cjs'), [options.dataDirectory], {
+        serviceName: 'LimeA Backend',
+        stdio: 'pipe',
+      });
       const timeout = setTimeout(() => initialized.reject(new Error('后台启动超时')), 30_000);
       child.on('message', (message: BackendEvent) => {
-        if (message.type === 'database-progress') { options.onProgress(message.value); return; }
-        if (message.type === 'chat-event') { options.onChatEvent(message.value); return; }
+        if (message.type === 'database-progress') {
+          options.onProgress(message.value);
+          return;
+        }
+        if (message.type === 'chat-event') {
+          options.onChatEvent(message.value);
+          return;
+        }
         if (message.type === 'reply') {
           const request = pending.get(message.id);
           if (!request) return;
           pending.delete(message.id);
-          if (message.error) request.reject(Object.assign(new Error(message.error.message), { code: message.error.code }));
+          if (message.error)
+            request.reject(
+              Object.assign(new Error(message.error.message), { code: message.error.code }),
+            );
           else request.resolve(message.value);
           return;
         }
-        if (message.type === 'ready') { ready = true; initialized.resolve(); return; }
+        if (message.type === 'ready') {
+          ready = true;
+          initialized.resolve();
+          return;
+        }
         if (message.type === 'fatal') {
           const error = new StorageError(message.error);
           initialized.reject(error);
@@ -70,12 +96,17 @@ export function createBackendHost(options: { dataDirectory: string; onProgress: 
       return initialization;
     },
     request<T>(operation: BackendOperation): Promise<T> {
-      if (!child || !ready || closing || exited) return Promise.reject(new Error('聊天后台未就绪或正在关闭'));
+      if (!child || !ready || closing || exited)
+        return Promise.reject(new Error('聊天后台未就绪或正在关闭'));
       const id = ++requestId;
       return new Promise<T>((resolve, reject) => {
         pending.set(id, { resolve: (value) => resolve(value as T), reject });
-        try { send({ type: 'request', id, operation }); }
-        catch (error) { pending.delete(id); reject(error); }
+        try {
+          send({ type: 'request', id, operation });
+        } catch (error) {
+          pending.delete(id);
+          reject(error);
+        }
       });
     },
     dispose(): Promise<void> {
@@ -92,11 +123,17 @@ export function createBackendHost(options: { dataDirectory: string; onProgress: 
         try {
           if (!exited) send({ type: 'shutdown' });
           let failure: unknown;
-          try { await closed.promise; } catch (error) { failure = error; }
+          try {
+            await closed.promise;
+          } catch (error) {
+            failure = error;
+          }
           const code = await ended.promise;
           if (failure) throw failure;
           if (code !== 0 || !acknowledged) throw new Error(`后台未成功关闭：${code}`);
-        } finally { clearTimeout(timeout); }
+        } finally {
+          clearTimeout(timeout);
+        }
       })();
       return disposal;
     },

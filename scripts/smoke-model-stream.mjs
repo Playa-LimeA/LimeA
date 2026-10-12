@@ -8,10 +8,12 @@ import {
 
 function readOptions() {
   try {
-    return parseArgs({ options: {
-      list: { type: 'boolean', default: false },
-      prompt: { type: 'string', default: '请只回复一个字：好' },
-    } }).values;
+    return parseArgs({
+      options: {
+        list: { type: 'boolean', default: false },
+        prompt: { type: 'string', default: '请只回复一个字：好' },
+      },
+    }).values;
   } catch {
     // 无效命令行也不回显原始参数，避免用户误把密钥当成参数。
     console.error('参数无效。用 --list 查看模型，或用 --prompt 指定测试消息。');
@@ -23,7 +25,9 @@ function readOptions() {
 async function main() {
   const options = readOptions();
   if (!options) return;
-  const offerings = getOfferingsOfProvider('deepseek').filter((record) => record.lifecycle === 'active');
+  const offerings = getOfferingsOfProvider('deepseek').filter(
+    (record) => record.lifecycle === 'active',
+  );
   if (options.list) {
     for (const offering of offerings) console.log(`${offering.apiModelId}\t${offering.id}`);
     return;
@@ -31,7 +35,9 @@ async function main() {
   const apiKey = process.env.DEEPSEEK_API_KEY;
   const modelId = process.env.DEEPSEEK_MODEL;
   if (!apiKey?.trim() || !modelId?.trim()) {
-    console.error('请在 .env.local 配置 DEEPSEEK_API_KEY 和 DEEPSEEK_MODEL；用 --list 查看目录中的调用模型名。');
+    console.error(
+      '请在 .env.local 配置 DEEPSEEK_API_KEY 和 DEEPSEEK_MODEL；用 --list 查看目录中的调用模型名。',
+    );
     process.exitCode = 1;
     return;
   }
@@ -54,7 +60,9 @@ async function main() {
     });
     let hasText = false;
     for await (const event of streamModelText({
-      binding, messages: [{ role: 'user', content: options.prompt }], signal: controller.signal,
+      binding,
+      messages: [{ role: 'user', content: options.prompt }],
+      signal: controller.signal,
     })) {
       if (event.type === 'text-delta') {
         process.stdout.write(event.delta);
@@ -68,7 +76,9 @@ async function main() {
         process.exitCode = event.reason === 'timeout' ? 1 : 130;
       } else if (event.type === 'error') {
         if (hasText) process.stdout.write('\n');
-        console.error(`调用失败：${event.code}${event.statusCode === undefined ? '' : `（HTTP ${event.statusCode}）`}`);
+        console.error(
+          `调用失败：${event.code}${event.statusCode === undefined ? '' : `（HTTP ${event.statusCode}）`}`,
+        );
         process.exitCode = 1;
       }
     }

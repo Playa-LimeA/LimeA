@@ -15,7 +15,8 @@ export const enUS = {
     databaseCommitting: 'Committing the data upgrade…',
     databaseRecovering: 'Checking interrupted runs…',
     connectionFailed: 'Desktop connection failed',
-    description: 'The window, process bridge, default interface, and local database are connected. Workspace UI and agent capabilities will be added next.',
+    description:
+      'The window, process bridge, default interface, and local database are connected. Workspace UI and agent capabilities will be added next.',
     footnote: 'This is a startup verification page. The workspace interface comes next.',
     application: 'Application',
   },
@@ -75,14 +76,17 @@ export const enUS = {
     sessionLoading: 'Loading conversations…',
     messagesLoading: 'Loading messages…',
     loadOlder: 'Load earlier messages',
-    modelNotConfigured: 'Configure a model endpoint before chatting. The system secure-storage feature encrypts the key on this device.',
+    modelNotConfigured:
+      'Configure a model endpoint before chatting. The system secure-storage feature encrypts the key on this device.',
     apiKeyRequired: 'Enter an API key.',
-    secureStorageUnavailable: 'System secure storage is unavailable, so the API key cannot be saved.',
+    secureStorageUnavailable:
+      'System secure storage is unavailable, so the API key cannot be saved.',
     noModelOptions: 'There are no available model offerings.',
     savingModelSettings: 'Saving…',
     configureModel: 'Configure model',
     modelSettings: 'Model settings',
-    modelSettingsDescription: 'Requests run in a local background process. The key is never returned through the interface read API.',
+    modelSettingsDescription:
+      'Requests run in a local background process. The key is never returned through the interface read API.',
     provider: 'Provider',
     model: 'Model offering',
     apiKey: 'API key',
@@ -107,8 +111,10 @@ export const enUS = {
     browserPending: 'The embedded browser will appear here when it is connected.',
     toggleDetails: 'Show or hide the right panel',
     errors: {
-      modelTimeout: 'The model response timed out. Generated text has been saved; you can try again.',
-      modelRequestFailed: 'The model request failed. Check the endpoint settings and network connection.',
+      modelTimeout:
+        'The model response timed out. Generated text has been saved; you can try again.',
+      modelRequestFailed:
+        'The model request failed. Check the endpoint settings and network connection.',
       storageFailed: 'The conversation could not be saved. Check local disk space and try again.',
       messagesLoadFailed: 'Could not load conversation messages.',
       serviceUnavailable: 'The chat service is unavailable. Try again shortly.',
@@ -160,7 +166,8 @@ export const enUS = {
     speechSynthesis: 'Speech synthesis',
     speechRecognition: 'Speech recognition',
     usage: 'Usage statistics',
-    modelsDescription: 'Choose a provider, configure its endpoint and key, then save to use it in chat.',
+    modelsDescription:
+      'Choose a provider, configure its endpoint and key, then save to use it in chat.',
     modelsLoading: 'Loading the model catalog…',
     providers: 'Model providers',
     searchProviders: 'Search providers',
@@ -170,18 +177,22 @@ export const enUS = {
     showKey: 'Show key',
     hideKey: 'Hide key',
     keyHint: 'Enter the API key for this provider.',
-    keyStorageHint: 'Your key is stored encrypted on this device. Saved keys are never displayed on this page.',
+    keyStorageHint:
+      'Your key is stored encrypted on this device. Saved keys are never displayed on this page.',
     addService: 'Add model provider',
     editService: 'Edit model service',
     editServiceAction: 'Edit',
     servicesDescription: 'Manage your configured model services and choose a connection for chat.',
-    addServiceDescription: 'Choose a vendor and plan from the model catalog, then configure the connection.',
+    addServiceDescription:
+      'Choose a vendor and plan from the model catalog, then configure the connection.',
     configuredServices: 'Configured model services',
     noServices: 'No model services configured',
-    noServicesDescription: 'Use “Add model provider” above to choose a vendor and plan and configure a connection.',
+    noServicesDescription:
+      'Use “Add model provider” above to choose a vendor and plan and configure a connection.',
     chooseVendor: 'Choose a vendor',
     chooseChannel: 'Choose a plan or endpoint',
-    channelsDescription: 'Configure API services, regional endpoints and plans separately with their own keys.',
+    channelsDescription:
+      'Configure API services, regional endpoints and plans separately with their own keys.',
     chooseVendorHint: 'Choose a vendor to see its plans and endpoints.',
     availableModels: '{{count}} models',
     backToServices: 'Back to model services',
@@ -191,7 +202,8 @@ export const enUS = {
     removeService: 'Delete',
     removeServiceQuestion: 'Delete this connection?',
     callingPending: 'Calls not connected',
-    callingPendingDescription: 'You can save this connection now. Model calls for this channel will be added later.',
+    callingPendingDescription:
+      'You can save this connection now. Model calls for this channel will be added later.',
     defaultEndpoint: 'Default endpoint',
     configuredProfiles: 'Configured model profiles',
     profilesDescription: 'Each profile connects to one provider and can contain multiple models.',
@@ -199,18 +211,22 @@ export const enUS = {
     noProfiles: 'No model profiles yet',
     editProfile: 'Edit model profile',
     profileSettings: 'Model profile settings',
-    profileEditorDescription: 'Edit this connection and save a model profile you can choose in chat.',
+    profileEditorDescription:
+      'Edit this connection and save a model profile you can choose in chat.',
     providerAndProfile: 'Provider and profile',
     providerAndProfileDescription: 'Name this connection for your selected provider or plan.',
     connectionDescription: 'Use the details supplied by your provider and select its API protocol.',
     apiProtocol: 'API protocol',
     protocolHint: 'Choose a protocol supported by your provider and endpoint.',
-    protocolCallingPending: 'Calls for this provider and protocol are not connected yet. You can save the profile.',
-    protocolChangeDeactivates: 'Calls for this protocol are not connected yet. Saving will deactivate this profile.',
+    protocolCallingPending:
+      'Calls for this provider and protocol are not connected yet. You can save the profile.',
+    protocolChangeDeactivates:
+      'Calls for this protocol are not connected yet. Saving will deactivate this profile.',
     resetBaseURL: 'Restore default endpoint',
     endpointPreview: 'Request endpoint preview',
     endpointInputPlaceholder: 'Enter the API base URL supplied by your provider',
-    endpointPresetMissing: 'No preset endpoint for this protocol. Enter the address supplied by your provider.',
+    endpointPresetMissing:
+      'No preset endpoint for this protocol. Enter the address supplied by your provider.',
     endpointNotConfigured: 'No endpoint configured',
     visionSupported: 'Configured image input support (runtime pending)',
     contextWindow: 'Context window',
@@ -219,9 +235,11 @@ export const enUS = {
     removeProfileQuestion: 'Delete this model profile?',
     sharedKeyHint: 'All models in this profile share this API key.',
     profileModels: 'Model list',
-    profileModelsHint: 'Choose a default, use the pencil to edit parameters in a dialog, and switch between models in chat.',
+    profileModelsHint:
+      'Choose a default, use the pencil to edit parameters in a dialog, and switch between models in chat.',
     addModels: 'Add models',
-    selectModelsDescription: 'Choose models from this provider’s catalog, then click Done to update the model list.',
+    selectModelsDescription:
+      'Choose models from this provider’s catalog, then click Done to update the model list.',
     selectedModelCount: 'Selected models: {{count}}',
     searchModels: 'Search model names or API identifiers',
     noModelsFound: 'No matching models',
@@ -230,7 +248,8 @@ export const enUS = {
     removeModel: 'Remove model',
     modelsRequired: 'Add at least one model and choose a default.',
     modelParameters: 'Model parameters',
-    modelParametersDescription: 'Changes affect only this model in this profile. Click Done to update the draft, then save the profile.',
+    modelParametersDescription:
+      'Changes affect only this model in this profile. Click Done to update the draft, then save the profile.',
     closeDialog: 'Close dialog',
     done: 'Done',
     outputTokens: 'Maximum output tokens',
@@ -247,7 +266,8 @@ export const enUS = {
     inputTypes: 'Input types',
     modelCapabilities: 'Model capabilities',
     metadataOnly: 'Configuration only',
-    capabilityConfigHint: 'Enabled by default when listed as supported in the catalog; unlisted capabilities start off. Changes apply only to this model.',
+    capabilityConfigHint:
+      'Enabled by default when listed as supported in the catalog; unlisted capabilities start off. Changes apply only to this model.',
     inheritCapability: 'Catalog · {{status}}',
     support_supported: 'Supported',
     support_unsupported: 'Unsupported',
@@ -264,11 +284,14 @@ export const enUS = {
     reasoningSettings: 'Advanced · Reasoning levels and mapping',
     catalogReasoning: 'Catalog reasoning: {{status}}; levels: {{levels}}',
     customReasoning: 'Custom reasoning configuration',
-    reasoningInherited: 'Use catalog reasoning capabilities and levels without storing a manual mapping.',
-    reasoningProtocolMismatch: 'This mapping belongs to {{protocol}}, which differs from this profile. It is retained but will not apply to the current protocol.',
+    reasoningInherited:
+      'Use catalog reasoning capabilities and levels without storing a manual mapping.',
+    reasoningProtocolMismatch:
+      'This mapping belongs to {{protocol}}, which differs from this profile. It is retained but will not apply to the current protocol.',
     resetForProtocol: 'Reconfigure for current protocol',
     reasoningLevels: 'Reasoning levels (lowest to highest)',
-    reasoningLevelsHint: 'Separate with commas, up to 16 levels. Use letters, numbers, underscores and hyphens. off is reserved for disabling reasoning.',
+    reasoningLevelsHint:
+      'Separate with commas, up to 16 levels. Use letters, numbers, underscores and hyphens. off is reserved for disabling reasoning.',
     reasoningDefault: 'Default level',
     selectReasoningLevel: 'Select a level',
     reasoningMapping: 'Request field format',
@@ -278,15 +301,21 @@ export const enUS = {
     'mapping_enable-thinking': 'enable_thinking (on / off only)',
     mapping_custom: 'Custom JSON mapping',
     reasoningAllowOff: 'Allow reasoning to be disabled',
-    reasoningToggleOnly: 'This format only controls on/off. Enabled levels produce identical parameters; use a custom mapping for distinct levels.',
+    reasoningToggleOnly:
+      'This format only controls on/off. Enabled levels produce identical parameters; use a custom mapping for distinct levels.',
     reasoningPatches: 'JSON parameters for each level',
-    reasoningPatchesHint: 'One JSON object per level; include off when disabling is allowed. Reasoning fields only, without keys, input, tools or output budgets.',
+    reasoningPatchesHint:
+      'One JSON object per level; include off when disabling is allowed. Reasoning fields only, without keys, input, tools or output budgets.',
     reasoningPreview: 'Preview level',
-    reasoningPreviewHint: 'Static reasoning fields only. No request is sent; support still depends on the model and endpoint.',
+    reasoningPreviewHint:
+      'Static reasoning fields only. No request is sent; support still depends on the model and endpoint.',
     reasoningPreviewUnavailable: 'Complete valid levels and mappings to preview.',
-    invalidContextWindow: 'Context window must be a positive integer. Leave blank to inherit the catalog.',
-    invalidReasoningLevels: 'Check level names, duplicates and whether the default belongs to the list.',
-    invalidReasoningPatch: 'Check the JSON mapping: one object per level, plus off when allowed; no reserved request fields. Maximum 8KB per level, 32KB total and 8 levels of nesting.',
+    invalidContextWindow:
+      'Context window must be a positive integer. Leave blank to inherit the catalog.',
+    invalidReasoningLevels:
+      'Check level names, duplicates and whether the default belongs to the list.',
+    invalidReasoningPatch:
+      'Check the JSON mapping: one object per level, plus off when allowed; no reserved request fields. Maximum 8KB per level, 32KB total and 8 levels of nesting.',
     invalidReasoningProtocol: 'The reasoning field format does not match its bound protocol.',
     resetModelOverrides: 'Restore inheritance and defaults',
     cancelParameters: 'Cancel',

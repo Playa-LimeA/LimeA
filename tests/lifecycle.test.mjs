@@ -10,7 +10,12 @@ class TestApp extends EventEmitter {
   finalQuits = 0;
 
   quit() {
-    const event = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+    const event = {
+      defaultPrevented: false,
+      preventDefault() {
+        this.defaultPrevented = true;
+      },
+    };
     this.emit('before-quit', event);
     this.attempts.push(event.defaultPrevented);
     if (!event.defaultPrevented) {
@@ -32,14 +37,22 @@ test('退出等待异步清理，重复请求共用一次清理，最终退出�
   const unregister = registerLifecycle({
     app,
     startup,
-    windows: { async openOrFocus() { activations += 1; } },
+    windows: {
+      async openOrFocus() {
+        activations += 1;
+      },
+    },
     async disposeHost() {
       cleanups += 1;
       entered.resolve();
       await release.promise;
     },
-    onActivationFailure: async (error) => { failures.push(error); },
-    onShutdownFailure: (error) => { failures.push(error); },
+    onActivationFailure: async (error) => {
+      failures.push(error);
+    },
+    onShutdownFailure: (error) => {
+      failures.push(error);
+    },
   });
 
   try {
@@ -88,7 +101,9 @@ test('同步抛错和异步清理失败均走失败处理，不放行成功退�
         return Promise.reject(expected);
       },
       onActivationFailure: async () => {},
-      onShutdownFailure: (error) => { failures.push(error); },
+      onShutdownFailure: (error) => {
+        failures.push(error);
+      },
     });
     try {
       app.quit();
@@ -97,6 +112,8 @@ test('同步抛错和异步清理失败均走失败处理，不放行成功退�
       assert.equal(app.finalQuits, 0);
       assert.equal(startup.getSnapshot().phase, 'quitting');
       assert.deepEqual(app.attempts, [true]);
-    } finally { unregister(); }
+    } finally {
+      unregister();
+    }
   }
 });

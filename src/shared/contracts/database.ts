@@ -1,4 +1,13 @@
-export type DatabasePhase = 'opening' | 'waiting-for-lock' | 'checking' | 'backing-up' | 'migrating' | 'committing' | 'recovering' | 'ready' | 'failed';
+export type DatabasePhase =
+  | 'opening'
+  | 'waiting-for-lock'
+  | 'checking'
+  | 'backing-up'
+  | 'migrating'
+  | 'committing'
+  | 'recovering'
+  | 'ready'
+  | 'failed';
 export interface DatabaseProgress {
   phase: DatabasePhase;
   total: number;

@@ -31,26 +31,68 @@ export function ModeSwitch({ value, onChange }: ModeSwitchProps) {
         innerLabel: 'cy-mode-switch__content',
       }}
       data={[
-        { value: 'work', label: <><Monitor {...iconProps} /><span className="cy-mode-switch__text">{t('chat.modeWork')}</span></> },
-        { value: 'chat', label: <><MessageCircle {...iconProps} /><span className="cy-mode-switch__text">{t('chat.modeChat')}</span></> },
-        { value: 'code', label: <><Code {...iconProps} /><span className="cy-mode-switch__text">{t('chat.modeCode')}</span></> },
-        { value: 'learn', label: <><BookOpen {...iconProps} /><span className="cy-mode-switch__text">{t('chat.modeLearn')}</span></> },
-        { value: 'craft', label: <><PencilSparkles {...iconProps} /><span className="cy-mode-switch__text">{t('chat.modeCraft')}</span></> },
+        {
+          value: 'work',
+          label: (
+            <>
+              <Monitor {...iconProps} />
+              <span className="cy-mode-switch__text">{t('chat.modeWork')}</span>
+            </>
+          ),
+        },
+        {
+          value: 'chat',
+          label: (
+            <>
+              <MessageCircle {...iconProps} />
+              <span className="cy-mode-switch__text">{t('chat.modeChat')}</span>
+            </>
+          ),
+        },
+        {
+          value: 'code',
+          label: (
+            <>
+              <Code {...iconProps} />
+              <span className="cy-mode-switch__text">{t('chat.modeCode')}</span>
+            </>
+          ),
+        },
+        {
+          value: 'learn',
+          label: (
+            <>
+              <BookOpen {...iconProps} />
+              <span className="cy-mode-switch__text">{t('chat.modeLearn')}</span>
+            </>
+          ),
+        },
+        {
+          value: 'craft',
+          label: (
+            <>
+              <PencilSparkles {...iconProps} />
+              <span className="cy-mode-switch__text">{t('chat.modeCraft')}</span>
+            </>
+          ),
+        },
       ]}
       name="conversation-mode"
       onChange={(mode) => onChange(mode as ConversationMode)}
       title={t('chat.modePlaceholder')}
       value={value}
-      vars={() => ({ root: {
-        '--sc-radius': 'var(--ui-mode-radius)',
-        '--sc-padding': '0 var(--ui-mode-padding-inline)',
-        '--sc-font-size': 'var(--ui-mode-font-size)',
-        '--sc-color': 'var(--ui-mode-selected-background)',
-        '--sc-label-color': 'var(--ui-mode-selected-foreground)',
-        '--sc-shadow': 'none',
-        '--sc-transition-duration': 'var(--ui-mode-transition-duration)',
-        '--sc-transition-timing-function': 'var(--ui-mode-transition-ease)',
-      } })}
+      vars={() => ({
+        root: {
+          '--sc-radius': 'var(--ui-mode-radius)',
+          '--sc-padding': '0 var(--ui-mode-padding-inline)',
+          '--sc-font-size': 'var(--ui-mode-font-size)',
+          '--sc-color': 'var(--ui-mode-selected-background)',
+          '--sc-label-color': 'var(--ui-mode-selected-foreground)',
+          '--sc-shadow': 'none',
+          '--sc-transition-duration': 'var(--ui-mode-transition-duration)',
+          '--sc-transition-timing-function': 'var(--ui-mode-transition-ease)',
+        },
+      })}
       withItemsBorders={false}
     />
   );

@@ -31,9 +31,12 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
     onProgress: (value) => startup.setDatabase(value),
     onChatEvent: (event: ChatEvent) => {
       const window = windows.getMainWindow();
-      if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send(DESKTOP_IPC.chatEvent, event);
+      if (window && !window.isDestroyed() && !window.webContents.isDestroyed())
+        window.webContents.send(DESKTOP_IPC.chatEvent, event);
     },
-    onFailure: (error) => { void fail(error); },
+    onFailure: (error) => {
+      void fail(error);
+    },
   });
   const disposeIpc = registerDesktopIpc(windows, startup, backend, modelSettings);
 
@@ -42,9 +45,18 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
     disposal = Promise.resolve().then(async () => {
       const errors: unknown[] = [];
       // 后续后台、存储和插件清理放在 IPC 撤销之前；每步等待完成，窗口最后销毁。
-      for (const cleanup of [disposeEarlyStartup, backend.dispose, modelSettings.dispose, disposeIpc, windows.dispose]) {
-        try { await cleanup(); }
-        catch (error) { errors.push(error); }
+      for (const cleanup of [
+        disposeEarlyStartup,
+        backend.dispose,
+        modelSettings.dispose,
+        disposeIpc,
+        windows.dispose,
+      ]) {
+        try {
+          await cleanup();
+        } catch (error) {
+          errors.push(error);
+        }
       }
       if (errors.length) throw new AggregateError(errors, '桌面宿主清理失败');
     });
@@ -57,8 +69,11 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
     if (startup.getSnapshot().phase === 'quitting') return Promise.resolve();
     startup.setPhase('failed');
     failure = (async () => {
-      try { await dispose(); }
-      catch (cleanupError) { log.error('启动失败后的清理失败', cleanupError); }
+      try {
+        await dispose();
+      } catch (cleanupError) {
+        log.error('启动失败后的清理失败', cleanupError);
+      }
       disposeLifecycle();
       handleStartupFailure(error);
     })();

@@ -11,7 +11,9 @@ export function createDesktopApi(): DesktopApi {
     onStartupStateChanged(listener) {
       const onChanged = (_event: IpcRendererEvent, state: StartupState): void => listener(state);
       ipcRenderer.on(DESKTOP_IPC.startupStateChanged, onChanged);
-      return () => { ipcRenderer.removeListener(DESKTOP_IPC.startupStateChanged, onChanged); };
+      return () => {
+        ipcRenderer.removeListener(DESKTOP_IPC.startupStateChanged, onChanged);
+      };
     },
     getWindowState: () => ipcRenderer.invoke(DESKTOP_IPC.windowGetState),
     minimizeWindow: () => ipcRenderer.invoke(DESKTOP_IPC.windowMinimize),
@@ -20,7 +22,9 @@ export function createDesktopApi(): DesktopApi {
     onWindowStateChanged(listener) {
       const onChanged = (_event: IpcRendererEvent, state: WindowState): void => listener(state);
       ipcRenderer.on(DESKTOP_IPC.windowStateChanged, onChanged);
-      return () => { ipcRenderer.removeListener(DESKTOP_IPC.windowStateChanged, onChanged); };
+      return () => {
+        ipcRenderer.removeListener(DESKTOP_IPC.windowStateChanged, onChanged);
+      };
     },
     listSessions: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatListSessions, input),
     listMessages: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatListMessages, input),
@@ -28,14 +32,18 @@ export function createDesktopApi(): DesktopApi {
     listModelServices: () => ipcRenderer.invoke(DESKTOP_IPC.modelListServices),
     getModelSettings: () => ipcRenderer.invoke(DESKTOP_IPC.chatGetModelSettings),
     saveModelSettings: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatSaveModelSettings, input),
-    selectModelProfile: (profileId, offeringId) => ipcRenderer.invoke(DESKTOP_IPC.modelSelectProfile, profileId, offeringId),
-    removeModelProfile: (profileId) => ipcRenderer.invoke(DESKTOP_IPC.modelRemoveProfile, profileId),
+    selectModelProfile: (profileId, offeringId) =>
+      ipcRenderer.invoke(DESKTOP_IPC.modelSelectProfile, profileId, offeringId),
+    removeModelProfile: (profileId) =>
+      ipcRenderer.invoke(DESKTOP_IPC.modelRemoveProfile, profileId),
     startRun: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatStartRun, input),
     cancelRun: (runId) => ipcRenderer.invoke(DESKTOP_IPC.chatCancelRun, runId),
     onChatEvent(listener) {
       const onEvent = (_event: IpcRendererEvent, value: ChatEvent): void => listener(value);
       ipcRenderer.on(DESKTOP_IPC.chatEvent, onEvent);
-      return () => { ipcRenderer.removeListener(DESKTOP_IPC.chatEvent, onEvent); };
+      return () => {
+        ipcRenderer.removeListener(DESKTOP_IPC.chatEvent, onEvent);
+      };
     },
   };
 }

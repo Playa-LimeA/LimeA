@@ -39,15 +39,56 @@ const fileNameAliases: Record<string, string> = {
 };
 
 const extensionAliases: Record<string, string> = {
-  backup: 'document', bash: 'console', cjs: 'javascript', cts: 'typescript', css: 'css',
-  doc: 'word', docx: 'word', flac: 'audio', go: 'go', html: 'html', java: 'java',
-  jpeg: 'image', jpg: 'image', js: 'javascript', jsx: 'react', json: 'json', jsonl: 'json',
-  m4a: 'audio', m4v: 'video', md: 'markdown', mjs: 'javascript', mov: 'video', mp3: 'audio',
-  mp4: 'video', mts: 'typescript', ogg: 'audio', opus: 'audio', pdf: 'pdf', php: 'php',
-  png: 'image', pptx: 'powerpoint', py: 'python', responses: 'json', rs: 'rust', sb: 'storybook',
-  sh: 'console', snap: 'snapcraft', sql: 'database', svg: 'svg', toml: 'toml', ts: 'typescript',
-  tsx: 'react_ts', txt: 'document', wav: 'audio', weba: 'audio', webm: 'video', xlsx: 'table',
-  yaml: 'yaml', yml: 'yaml', zsh: 'console',
+  backup: 'document',
+  bash: 'console',
+  cjs: 'javascript',
+  cts: 'typescript',
+  css: 'css',
+  doc: 'word',
+  docx: 'word',
+  flac: 'audio',
+  go: 'go',
+  html: 'html',
+  java: 'java',
+  jpeg: 'image',
+  jpg: 'image',
+  js: 'javascript',
+  jsx: 'react',
+  json: 'json',
+  jsonl: 'json',
+  m4a: 'audio',
+  m4v: 'video',
+  md: 'markdown',
+  mjs: 'javascript',
+  mov: 'video',
+  mp3: 'audio',
+  mp4: 'video',
+  mts: 'typescript',
+  ogg: 'audio',
+  opus: 'audio',
+  pdf: 'pdf',
+  php: 'php',
+  png: 'image',
+  pptx: 'powerpoint',
+  py: 'python',
+  responses: 'json',
+  rs: 'rust',
+  sb: 'storybook',
+  sh: 'console',
+  snap: 'snapcraft',
+  sql: 'database',
+  svg: 'svg',
+  toml: 'toml',
+  ts: 'typescript',
+  tsx: 'react_ts',
+  txt: 'document',
+  wav: 'audio',
+  weba: 'audio',
+  webm: 'video',
+  xlsx: 'table',
+  yaml: 'yaml',
+  yml: 'yaml',
+  zsh: 'console',
 };
 
 export function resolveFileIconName(filePath: string): string {
@@ -67,10 +108,34 @@ export function resolveFileIconName(filePath: string): string {
   return iconAssets[`../assets/material-icons/${iconName}.svg`] ? iconName : 'document';
 }
 
-export function FileIcon({ path, size = 'var(--ui-icon-md)', className }: { path: string; size?: number | string; className?: string }) {
+export function FileIcon({
+  path,
+  size = 'var(--ui-icon-md)',
+  className,
+}: {
+  path: string;
+  size?: number | string;
+  className?: string;
+}) {
   const [failed, setFailed] = useState(false);
   const iconName = resolveFileIconName(path);
   const src = iconAssets[`../assets/material-icons/${iconName}.svg`];
-  if (failed || !src) return <FileFallback aria-hidden="true" className={className} style={{ width: size, height: size }} strokeWidth={1.6} />;
-  return <img aria-hidden="true" className={className} style={{ width: size, height: size }} src={src} onError={() => setFailed(true)} />;
+  if (failed || !src)
+    return (
+      <FileFallback
+        aria-hidden="true"
+        className={className}
+        style={{ width: size, height: size }}
+        strokeWidth={1.6}
+      />
+    );
+  return (
+    <img
+      aria-hidden="true"
+      className={className}
+      style={{ width: size, height: size }}
+      src={src}
+      onError={() => setFailed(true)}
+    />
+  );
 }

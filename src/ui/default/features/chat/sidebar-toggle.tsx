@@ -10,9 +10,10 @@ interface SidebarToggleProps {
 
 export function SidebarToggle({ collapsed, onToggle, side = 'left' }: SidebarToggleProps) {
   const { t } = useTranslation('shell');
-  const label = side === 'left'
-    ? t(collapsed ? 'chat.expandSidebar' : 'chat.collapseSidebar')
-    : t(collapsed ? 'chat.expandDetails' : 'chat.collapseDetails');
+  const label =
+    side === 'left'
+      ? t(collapsed ? 'chat.expandSidebar' : 'chat.collapseSidebar')
+      : t(collapsed ? 'chat.expandDetails' : 'chat.collapseDetails');
 
   return (
     <button
@@ -27,11 +28,46 @@ export function SidebarToggle({ collapsed, onToggle, side = 'left' }: SidebarTog
       type="button"
     >
       <svg aria-hidden="true" focusable="false" viewBox="0 0 48 48" fill="none">
-        <rect x="6" y="6" width="36" height="36" rx="3" stroke="currentColor" strokeWidth="3.5" strokeLinejoin="round" />
-        <path className="cy-sidebar-line" d="M24 6V42" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M11 6H36" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M11 42H36" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
-        <path className="cy-sidebar-chevron" d="M32 20L28 24L32 28" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+        <rect
+          x="6"
+          y="6"
+          width="36"
+          height="36"
+          rx="3"
+          stroke="currentColor"
+          strokeWidth="3.5"
+          strokeLinejoin="round"
+        />
+        <path
+          className="cy-sidebar-line"
+          d="M24 6V42"
+          stroke="currentColor"
+          strokeWidth="3.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M11 6H36"
+          stroke="currentColor"
+          strokeWidth="3.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M11 42H36"
+          stroke="currentColor"
+          strokeWidth="3.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          className="cy-sidebar-chevron"
+          d="M32 20L28 24L32 28"
+          stroke="currentColor"
+          strokeWidth="3.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
       </svg>
     </button>
   );

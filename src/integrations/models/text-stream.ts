@@ -63,7 +63,8 @@ function failure(error: unknown): Extract<ModelTextEvent, { type: 'error' }> {
       : { type: 'error', code: 'request-failed' };
   }
   if (InvalidPromptError.isInstance(error)) return { type: 'error', code: 'invalid-request' };
-  if (InvalidResponseDataError.isInstance(error)) return { type: 'error', code: 'invalid-response' };
+  if (InvalidResponseDataError.isInstance(error))
+    return { type: 'error', code: 'invalid-response' };
   return { type: 'error', code: 'request-failed' };
 }
 
@@ -85,11 +86,13 @@ export async function* streamModelText(request: ModelTextRequest): AsyncGenerato
   const controller = new AbortController();
   const timeout = AbortSignal.timeout(timeoutMs);
   const signal = AbortSignal.any([
-    controller.signal, timeout,
+    controller.signal,
+    timeout,
     ...(request.signal === undefined ? [] : [request.signal]),
   ]);
   const aborted = (): Extract<ModelTextEvent, { type: 'aborted' }> => ({
-    type: 'aborted', reason: timeout.aborted && signal.reason === timeout.reason ? 'timeout' : 'cancelled',
+    type: 'aborted',
+    reason: timeout.aborted && signal.reason === timeout.reason ? 'timeout' : 'cancelled',
   });
 
   try {
@@ -129,7 +132,11 @@ export async function* streamModelText(request: ModelTextRequest): AsyncGenerato
           } else if (part.finishReason === 'tool-calls') {
             yield { type: 'error', code: 'unexpected-output' };
           } else {
-            yield { type: 'finish', finishReason: part.finishReason, usage: normalizeUsage(part.totalUsage) };
+            yield {
+              type: 'finish',
+              finishReason: part.finishReason,
+              usage: normalizeUsage(part.totalUsage),
+            };
           }
           return;
         case 'error':

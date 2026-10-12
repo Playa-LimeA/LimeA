@@ -13,7 +13,8 @@ export const zhCN = {
     databaseCommitting: '正在提交数据升级…',
     databaseRecovering: '正在核对中断的运行…',
     connectionFailed: '桌面连接失败',
-    description: '窗口、进程通信、默认界面和本地数据库已经连接。接下来逐步构建工作界面与智能体能力。',
+    description:
+      '窗口、进程通信、默认界面和本地数据库已经连接。接下来逐步构建工作界面与智能体能力。',
     footnote: '当前为启动验证页，正式工作界面将在下一阶段实现。',
     application: '应用',
   },
@@ -263,10 +264,12 @@ export const zhCN = {
     catalogReasoning: '目录推理能力：{{status}}；档位：{{levels}}',
     customReasoning: '自定义推理配置',
     reasoningInherited: '跟随目录的推理能力与档位；不保存手工映射。',
-    reasoningProtocolMismatch: '映射绑定 {{protocol}} 协议，与当前档案不同。原配置保留，当前协议不应用它。',
+    reasoningProtocolMismatch:
+      '映射绑定 {{protocol}} 协议，与当前档案不同。原配置保留，当前协议不应用它。',
     resetForProtocol: '按当前协议重新配置',
     reasoningLevels: '推理档位（从低到高）',
-    reasoningLevelsHint: '用英文逗号分隔，最多 16 档；名称可用字母、数字、下划线和短横线。off 保留给关闭选项。',
+    reasoningLevelsHint:
+      '用英文逗号分隔，最多 16 档；名称可用字母、数字、下划线和短横线。off 保留给关闭选项。',
     reasoningDefault: '默认档位',
     selectReasoningLevel: '选择档位',
     reasoningMapping: '请求字段格式',
@@ -278,13 +281,15 @@ export const zhCN = {
     reasoningAllowOff: '允许关闭推理',
     reasoningToggleOnly: '这个格式只控制开关，开启档位会生成相同参数；需要分档时改用自定义映射。',
     reasoningPatches: '各档位的 JSON 参数',
-    reasoningPatchesHint: '每个档位对应一个 JSON 对象；允许关闭时需提供 off。只填推理字段，不包含密钥、输入、工具或输出预算。',
+    reasoningPatchesHint:
+      '每个档位对应一个 JSON 对象；允许关闭时需提供 off。只填推理字段，不包含密钥、输入、工具或输出预算。',
     reasoningPreview: '预览档位',
     reasoningPreviewHint: '仅预览静态推理字段，不发送请求；能否使用仍取决于模型和接口。',
     reasoningPreviewUnavailable: '补齐有效档位和映射后可预览。',
     invalidContextWindow: '上下文窗口必须是正整数，留空则跟随目录。',
     invalidReasoningLevels: '检查推理档位：名称合法、无重复，默认档位必须在列表中。',
-    invalidReasoningPatch: '检查 JSON 映射：每档一个对象，允许关闭时需有 off；不能含请求保留字段，单档最多 8KB、总计最多 32KB、嵌套最多 8 层。',
+    invalidReasoningPatch:
+      '检查 JSON 映射：每档一个对象，允许关闭时需有 off；不能含请求保留字段，单档最多 8KB、总计最多 32KB、嵌套最多 8 层。',
     invalidReasoningProtocol: '推理字段格式与绑定的接口协议不匹配。',
     resetModelOverrides: '恢复继承与默认值',
     cancelParameters: '取消',

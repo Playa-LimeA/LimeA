@@ -7,7 +7,10 @@ import { composeServices } from './compose-services';
 
 function serializeOperationFailure(error: unknown) {
   if (error instanceof StorageError) return error.detail;
-  if (error instanceof ChatServiceError || (error instanceof Error && error.name === 'ModelConfigurationError' && 'code' in error)) {
+  if (
+    error instanceof ChatServiceError ||
+    (error instanceof Error && error.name === 'ModelConfigurationError' && 'code' in error)
+  ) {
     const codedError = error as Error & { code: string };
     return { code: codedError.code, message: codedError.message };
   }
@@ -17,8 +20,11 @@ function serializeOperationFailure(error: unknown) {
 export function startBackend(): void {
   const port = process.parentPort;
   const dataDirectory = process.argv[2];
-  if (!port || !dataDirectory || !isAbsolute(dataDirectory)) throw new Error('后台需要父进程通信和绝对数据目录');
-  const send = (message: BackendEvent): void => { port.postMessage(message); };
+  if (!port || !dataDirectory || !isAbsolute(dataDirectory))
+    throw new Error('后台需要父进程通信和绝对数据目录');
+  const send = (message: BackendEvent): void => {
+    port.postMessage(message);
+  };
   let fatalSent = false;
   let stopped = false;
   let disposal: Promise<void> | undefined;
@@ -28,19 +34,31 @@ export function startBackend(): void {
     send({ type: 'fatal', error: serializeFailure(error) });
   };
   const services = composeServices({
-    dataDirectory, entryDirectory: __dirname,
-    onProgress: (value) => send({ type: 'database-progress', value }), onFailure: notifyFailure,
+    dataDirectory,
+    entryDirectory: __dirname,
+    onProgress: (value) => send({ type: 'database-progress', value }),
+    onFailure: notifyFailure,
     onChatEvent: (value) => send({ type: 'chat-event', value }),
   });
-  void services.ready.then(() => { if (!disposal) send({ type: 'ready' }); }).catch(notifyFailure);
+  void services.ready
+    .then(() => {
+      if (!disposal) send({ type: 'ready' });
+    })
+    .catch(notifyFailure);
   const handleOperation = async (operation: BackendOperation): Promise<unknown> => {
     switch (operation.type) {
-      case 'list-sessions': return services.chat.listSessions(operation.input);
-      case 'list-messages': return services.chat.listMessages(operation.input);
-      case 'list-chat-models': return services.chat.listChatModels();
-      case 'list-model-services': return services.chat.listModelServices();
-      case 'start-run': return services.chat.startRun(operation.input, operation.connection);
-      case 'cancel-run': return services.chat.cancelRun(operation.runId);
+      case 'list-sessions':
+        return services.chat.listSessions(operation.input);
+      case 'list-messages':
+        return services.chat.listMessages(operation.input);
+      case 'list-chat-models':
+        return services.chat.listChatModels();
+      case 'list-model-services':
+        return services.chat.listModelServices();
+      case 'start-run':
+        return services.chat.startRun(operation.input, operation.connection);
+      case 'cancel-run':
+        return services.chat.cancelRun(operation.runId);
     }
   };
   port.on('message', ({ data }: { data: BackendCommand }) => {
@@ -49,20 +67,30 @@ export function startBackend(): void {
       return;
     }
     if (data.type === 'request') {
-      void services.ready.then(async () => {
-        try { send({ type: 'reply', id: data.id, value: await handleOperation(data.operation) }); }
-        catch (error) { send({ type: 'reply', id: data.id, error: serializeOperationFailure(error) }); }
-      }).catch((error: unknown) => send({ type: 'reply', id: data.id, error: serializeOperationFailure(error) }));
+      void services.ready
+        .then(async () => {
+          try {
+            send({ type: 'reply', id: data.id, value: await handleOperation(data.operation) });
+          } catch (error) {
+            send({ type: 'reply', id: data.id, error: serializeOperationFailure(error) });
+          }
+        })
+        .catch((error: unknown) =>
+          send({ type: 'reply', id: data.id, error: serializeOperationFailure(error) }),
+        );
       return;
     }
     if (data.type !== 'shutdown' || disposal) return;
-    disposal = services.dispose().then(() => {
-      stopped = true;
-      send({ type: 'closed' });
-    }).catch((error: unknown) => {
-      stopped = true;
-      process.exitCode = 1;
-      send({ type: 'closed', error: serializeFailure(error) });
-    });
+    disposal = services
+      .dispose()
+      .then(() => {
+        stopped = true;
+        send({ type: 'closed' });
+      })
+      .catch((error: unknown) => {
+        stopped = true;
+        process.exitCode = 1;
+        send({ type: 'closed', error: serializeFailure(error) });
+      });
   });
 }

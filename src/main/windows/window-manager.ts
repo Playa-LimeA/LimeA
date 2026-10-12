@@ -41,16 +41,21 @@ export function createWindowManager(options: {
     for (const listener of stateListeners) listener(state);
   };
 
-  const resolvePlacement = (saved: SavedWindowState | undefined) => resolveWindowPlacement(
-    saved,
-    screen.getAllDisplays().map((display) => display.workArea),
-    screen.getPrimaryDisplay().workArea,
-  );
+  const resolvePlacement = (saved: SavedWindowState | undefined) =>
+    resolveWindowPlacement(
+      saved,
+      screen.getAllDisplays().map((display) => display.workArea),
+      screen.getPrimaryDisplay().workArea,
+    );
   const rememberWindow = (): void => {
     if (!geometryReady || !mainWindow || mainWindow.isDestroyed()) return;
     // 最小化不改变上次的最大化状态；正常边界由 Electron 单独提供。
     if (!mainWindow.isMinimized()) lastMaximized = mainWindow.isMaximized();
-    const placement = resolvePlacement({ version: 1, bounds: mainWindow.getNormalBounds(), isMaximized: lastMaximized });
+    const placement = resolvePlacement({
+      version: 1,
+      bounds: mainWindow.getNormalBounds(),
+      isMaximized: lastMaximized,
+    });
     stateStore.save({ version: 1, bounds: placement.bounds, isMaximized: lastMaximized });
   };
   const fitWindowToDisplays = (): void => {
@@ -62,15 +67,23 @@ export function createWindowManager(options: {
       mainWindow.setMinimumSize(placement.minWidth, placement.minHeight);
     }
     // 最大化交给系统适应当前屏幕；还原时再修正正常窗口边界。
-    if (!mainWindow.isMaximized() && !mainWindow.isMinimized()
-      && (bounds.x !== placement.bounds.x || bounds.y !== placement.bounds.y
-        || bounds.width !== placement.bounds.width || bounds.height !== placement.bounds.height)) {
+    if (
+      !mainWindow.isMaximized() &&
+      !mainWindow.isMinimized() &&
+      (bounds.x !== placement.bounds.x ||
+        bounds.y !== placement.bounds.y ||
+        bounds.width !== placement.bounds.width ||
+        bounds.height !== placement.bounds.height)
+    ) {
       mainWindow.setBounds(placement.bounds);
     }
     rememberWindow();
   };
   const onDisplayMetricsChanged = (_event: unknown, _display: unknown, metrics: string[]): void => {
-    if (metrics.some((metric) => ['bounds', 'workArea', 'scaleFactor', 'rotation'].includes(metric))) fitWindowToDisplays();
+    if (
+      metrics.some((metric) => ['bounds', 'workArea', 'scaleFactor', 'rotation'].includes(metric))
+    )
+      fitWindowToDisplays();
   };
   screen.on('display-removed', fitWindowToDisplays);
   screen.on('display-metrics-changed', onDisplayMetricsChanged);
@@ -146,7 +159,8 @@ export function createWindowManager(options: {
 
     const rendererUrl = process.env['ELECTRON_RENDERER_URL'];
     try {
-      if (process.env['NODE_ENV'] === 'development' && rendererUrl) await window.loadURL(rendererUrl);
+      if (process.env['NODE_ENV'] === 'development' && rendererUrl)
+        await window.loadURL(rendererUrl);
       else await window.loadFile(join(__dirname, '../renderer/index.html'));
     } catch (error) {
       if (!window.isDestroyed()) window.destroy();
@@ -199,8 +213,9 @@ export function createWindowManager(options: {
         screen.off('display-removed', fitWindowToDisplays);
         screen.off('display-metrics-changed', onDisplayMetricsChanged);
         rememberWindow();
-        try { await stateStore.dispose(); }
-        finally {
+        try {
+          await stateStore.dispose();
+        } finally {
           if (mainWindow && !mainWindow.isDestroyed()) mainWindow.destroy();
           mainWindow = undefined;
           geometryReady = false;
