@@ -6,6 +6,7 @@ import { formatContextTokens, inputModalities, normalizeModelMetadata, normalize
 import { Button } from '../../components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
+import { Select } from '../../components/ui/select';
 import { Switch } from '../../components/ui/switch';
 
 type ErrorKey = 'invalidModelParameters' | 'outputLimitExceeded' | 'invalidContextWindow' | 'invalidReasoningLevels' | 'invalidReasoningPatch' | 'invalidReasoningProtocol';
@@ -19,7 +20,7 @@ function CapabilityChoice({ label, icon: Icon, inherited, value, disabled, onCha
   const id = useId();
   const checked = value ?? (inherited === 'supported');
   return <label className="settings-capability-choice" htmlFor={id} data-state={checked ? 'checked' : 'unchecked'} data-disabled={disabled} title={value === undefined ? t('settings.inheritCapability', { status: t(`settings.support_${inherited}`) }) : t(value ? 'settings.overrideSupported' : 'settings.overrideUnsupported')}>
-    <Icon aria-hidden="true" size={14} /><span>{label}</span>
+    <Icon aria-hidden="true" className="size-icon-sm" /><span>{label}</span>
     <Switch id={id} aria-label={label} aria-describedby="model-capabilities-hint" disabled={disabled} checked={checked} onCheckedChange={onChange} />
   </label>;
 }
@@ -99,7 +100,7 @@ export function ModelParametersDialog({ item, catalog, protocol, disabled, onApp
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
     <DialogContent className="settings-model-dialog settings-model-parameters-dialog" showCloseButton={false} onCloseAutoFocus={(event) => { event.preventDefault(); onReturnFocus(); }}>
       <DialogHeader><DialogTitle>{t('settings.modelParameters')} · {modelName}</DialogTitle><DialogDescription>{t('settings.modelParametersDescription')}</DialogDescription></DialogHeader>
-      <DialogClose asChild><Button aria-label={t('settings.closeDialog')} className="settings-model-dialog-close" size="icon-sm" type="button" variant="ghost"><X aria-hidden="true" size={16} /></Button></DialogClose>
+      <DialogClose asChild><Button aria-label={t('settings.closeDialog')} className="settings-model-dialog-close" size="icon-sm" type="button" variant="ghost"><X aria-hidden="true" className="size-icon-md" /></Button></DialogClose>
       <div className="settings-model-parameters-body"><fieldset disabled={disabled}>
         <section className="settings-parameter-section" aria-labelledby="model-budget-heading">
           <h3 id="model-budget-heading">{t('settings.budgetSettings')}</h3>
@@ -137,21 +138,19 @@ export function ModelParametersDialog({ item, catalog, protocol, disabled, onApp
             {protocolMismatch && <p className="settings-model-parameters-error">{t('settings.reasoningProtocolMismatch', { protocol: reasoning.protocol })}<Button type="button" size="sm" variant="outline" onClick={() => enableReasoning(true)}>{t('settings.resetForProtocol')}</Button></p>}
             <label htmlFor="model-reasoning-levels"><span id="model-levels-label">{t('settings.reasoningLevels')}</span><Input aria-labelledby="model-levels-label" aria-describedby="model-levels-hint" aria-invalid={error === 'invalidReasoningLevels'} id="model-reasoning-levels" maxLength={1040} value={levels} onChange={(event) => { changed(); setLevels(event.currentTarget.value); }} /><small id="model-levels-hint">{t('settings.reasoningLevelsHint')}</small></label>
             <div className="settings-model-parameter-fields">
-              <label htmlFor="model-reasoning-default"><span id="model-reasoning-default-label">{t('settings.reasoningDefault')}</span><select aria-labelledby="model-reasoning-default-label" id="model-reasoning-default" value={reasoning.defaultLevel} onChange={(event) => { changed(); setReasoning({ ...reasoning, defaultLevel: event.currentTarget.value }); setPreviewLevel(event.currentTarget.value); }}><option value="" disabled>{t('settings.selectReasoningLevel')}</option>{[...new Set(validLevels)].map((level) => <option key={level} value={level}>{level}</option>)}</select></label>
-              <label htmlFor="model-reasoning-mapping"><span id="model-reasoning-mapping-label">{t('settings.reasoningMapping')}</span><select aria-labelledby="model-reasoning-mapping-label" id="model-reasoning-mapping" value={reasoning.mapping} onChange={(event) => { changed(); const next = { ...reasoning, mapping: event.currentTarget.value as ModelReasoningOverride['mapping'] }; delete next.patches; setReasoning(next); }}>
-                {reasoningMappings.filter((mapping) => mapping === 'openai-effort' ? reasoning.protocol !== 'anthropic' : mapping === 'anthropic-adaptive' ? reasoning.protocol === 'anthropic' : true).map((mapping) => <option key={mapping} value={mapping}>{t(`settings.mapping_${mapping}`)}</option>)}
-              </select></label>
+              <label htmlFor="model-reasoning-default"><span id="model-reasoning-default-label">{t('settings.reasoningDefault')}</span><Select aria-labelledby="model-reasoning-default-label" id="model-reasoning-default" options={[...new Set(validLevels)].map((level) => ({ value: level, label: level }))} placeholder={t('settings.selectReasoningLevel')} value={reasoning.defaultLevel || undefined} onValueChange={(value) => { changed(); setReasoning({ ...reasoning, defaultLevel: value }); setPreviewLevel(value); }} /></label>
+              <label htmlFor="model-reasoning-mapping"><span id="model-reasoning-mapping-label">{t('settings.reasoningMapping')}</span><Select aria-labelledby="model-reasoning-mapping-label" id="model-reasoning-mapping" options={reasoningMappings.filter((mapping) => mapping === 'openai-effort' ? reasoning.protocol !== 'anthropic' : mapping === 'anthropic-adaptive' ? reasoning.protocol === 'anthropic' : true).map((mapping) => ({ value: mapping, label: t(`settings.mapping_${mapping}`) }))} value={reasoning.mapping} onValueChange={(value) => { changed(); const next = { ...reasoning, mapping: value as ModelReasoningOverride['mapping'] }; delete next.patches; setReasoning(next); }} /></label>
             </div>
             <label className="settings-reasoning-toggle" htmlFor="model-reasoning-allow-off"><span>{t('settings.reasoningAllowOff')}</span><Switch id="model-reasoning-allow-off" disabled={disabled} checked={reasoning.allowOff} onCheckedChange={(allowOff) => { changed(); setReasoning({ ...reasoning, allowOff }); }} /></label>
             {(reasoning.mapping === 'thinking-type' || reasoning.mapping === 'enable-thinking') && <p className="settings-parameter-note">{t('settings.reasoningToggleOnly')}</p>}
             {reasoning.mapping === 'custom' && <label htmlFor="model-reasoning-patches"><span id="model-patches-label">{t('settings.reasoningPatches')}</span><textarea aria-labelledby="model-patches-label" aria-describedby="model-patches-hint" aria-invalid={error === 'invalidReasoningPatch'} id="model-reasoning-patches" spellCheck={false} maxLength={32768} value={patchText} placeholder={'{\n  "low": { "reasoning_effort": "low" },\n  "high": { "reasoning_effort": "high" }\n}'} onChange={(event) => { changed(); setPatchText(event.currentTarget.value); }} /><small id="model-patches-hint">{t('settings.reasoningPatchesHint')}</small></label>}
-            <div className="settings-reasoning-preview"><label htmlFor="model-reasoning-preview"><span id="model-reasoning-preview-label">{t('settings.reasoningPreview')}</span><select aria-labelledby="model-reasoning-preview-label" id="model-reasoning-preview" value={previewLevel} onChange={(event) => setPreviewLevel(event.currentTarget.value)}><option value="" disabled>{t('settings.selectReasoningLevel')}</option>{[...new Set([...validLevels, ...(reasoning.allowOff ? ['off'] : [])])].map((level) => <option key={level} value={level}>{level}</option>)}</select></label><pre aria-live="polite">{preview ?? t('settings.reasoningPreviewUnavailable')}</pre><p className="settings-parameter-note">{t('settings.reasoningPreviewHint')}</p></div>
+            <div className="settings-reasoning-preview"><label htmlFor="model-reasoning-preview"><span id="model-reasoning-preview-label">{t('settings.reasoningPreview')}</span><Select aria-labelledby="model-reasoning-preview-label" id="model-reasoning-preview" options={[...new Set([...validLevels, ...(reasoning.allowOff ? ['off'] : [])])].map((level) => ({ value: level, label: level }))} placeholder={t('settings.selectReasoningLevel')} value={previewLevel || undefined} onValueChange={setPreviewLevel} /></label><pre aria-live="polite">{preview ?? t('settings.reasoningPreviewUnavailable')}</pre><p className="settings-parameter-note">{t('settings.reasoningPreviewHint')}</p></div>
           </div>}
         </details>
       </fieldset></div>
       {error && <p className="settings-model-parameters-error" role="alert">{t(`settings.${error}`)}</p>}
       <DialogFooter className="settings-model-dialog-footer settings-model-parameters-footer">
-        <Button className="settings-parameters-reset" disabled={disabled} onClick={reset} size="sm" type="button" variant="ghost"><RotateCcw aria-hidden="true" size={14} />{t('settings.resetModelOverrides')}</Button>
+        <Button className="settings-parameters-reset" disabled={disabled} onClick={reset} size="sm" type="button" variant="ghost"><RotateCcw aria-hidden="true" className="size-icon-sm" />{t('settings.resetModelOverrides')}</Button>
         <DialogClose asChild><Button type="button" variant="outline">{t('settings.cancelParameters')}</Button></DialogClose>
         <Button disabled={disabled} type="button" onClick={apply}>{t('settings.done')}</Button>
       </DialogFooter>

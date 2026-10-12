@@ -58,7 +58,7 @@ export function ModelSettingsPage({ vendors, settings, isLoading, isSaving, open
         {!showingEditor && <header className="settings-page-header">
           <div className="settings-model-heading-row">
             <h1 id="model-settings-heading">{view === 'list' ? t('chat.modelSettings') : editor?.profileId && view === 'edit' ? t('settings.editProfile') : t('settings.addService')}</h1>
-            {view === 'list' && <Button className="settings-add-service" disabled={isSaving || isLoading} onClick={openAdd} size="sm"><Plus aria-hidden="true" size={15} />{t('settings.addService')}</Button>}
+            {view === 'list' && <Button className="settings-add-service" disabled={isSaving || isLoading} onClick={openAdd} size="sm"><Plus aria-hidden="true" className="size-icon-md" />{t('settings.addService')}</Button>}
           </div>
           <p>{view === 'list' ? t('settings.profilesDescription') : view === 'choose' ? t('settings.addServiceDescription') : t('settings.profileDescription')}</p>
         </header>}
@@ -67,7 +67,7 @@ export function ModelSettingsPage({ vendors, settings, isLoading, isSaving, open
           <>
             <h2 className="settings-profile-list-heading">{t('settings.configuredProfiles')}<span>{settings.profiles.length}</span></h2>
             {settings.profiles.length === 0 ? (
-              <div className="settings-services-empty"><Plus aria-hidden="true" size={27} strokeWidth={1.3} /><h3>{t('settings.noProfiles')}</h3><p>{t('settings.noServicesDescription')}</p></div>
+              <div className="settings-services-empty"><Plus aria-hidden="true" className="size-icon-xl" strokeWidth={1.3} /><h3>{t('settings.noProfiles')}</h3><p>{t('settings.noServicesDescription')}</p></div>
             ) : (
               <div aria-label={t('settings.configuredProfiles')} className="settings-profiles" role="list">
                 {settings.profiles.map((profile) => {
@@ -79,7 +79,7 @@ export function ModelSettingsPage({ vendors, settings, isLoading, isSaving, open
                   const canSelect = channel?.runnableProtocols.includes(profile.protocol) && channel.models.some((candidate) => candidate.offeringId === profile.defaultOfferingId);
                   return (
                     <article className="settings-profile-card" key={profile.profileId} role="listitem">
-                      <div className="settings-profile-card-header"><ModelVendorIcon vendorId={vendor?.vendorId ?? ''} size={28} /><h3 title={profile.name}>{profile.name === profile.defaultOfferingId ? channel?.name ?? profile.name : profile.name}</h3><span className={`settings-status${isCurrent ? ' is-ready' : ''}`}>{isCurrent && <Check aria-hidden="true" size={12} />}{isCurrent ? t('settings.currentConnection') : canSelect ? t('settings.modelReady') : t('settings.callingPending')}</span></div>
+                      <div className="settings-profile-card-header"><ModelVendorIcon vendorId={vendor?.vendorId ?? ''} size="var(--ui-icon-xl)" /><h3 title={profile.name}>{profile.name === profile.defaultOfferingId ? channel?.name ?? profile.name : profile.name}</h3><span className={`settings-status${isCurrent ? ' is-ready' : ''}`}>{isCurrent && <Check aria-hidden="true" className="size-icon-xs" />}{isCurrent ? t('settings.currentConnection') : canSelect ? t('settings.modelReady') : t('settings.callingPending')}</span></div>
                       <p className="settings-profile-channel">{channel?.name ?? t('chat.modelOfferingUnavailable')}<span>{t('settings.availableModels', { count: profile.models.length })}</span></p>
                       <p className="settings-profile-model">{t('settings.defaultModel')}: {model?.modelName ?? profile.defaultOfferingId}</p>
                       <p className="settings-profile-endpoint" title={baseURL}>{baseURL ?? t('settings.endpointNotConfigured')}</p>
@@ -88,7 +88,7 @@ export function ModelSettingsPage({ vendors, settings, isLoading, isSaving, open
                         {pendingDelete === profile.profileId ? (
                           <><span>{t('settings.removeProfileQuestion')}</span><Button disabled={isSaving} onClick={() => void changeProfile(() => onRemove(profile.profileId))} size="xs" variant="destructive">{t('settings.removeService')}</Button><Button disabled={isSaving} onClick={() => setPendingDelete(null)} size="xs" variant="ghost">{t('chat.cancel')}</Button></>
                         ) : (
-                          <><Button disabled={isSaving || !channel} onClick={() => { if (channel) { setEditor({ profileId: profile.profileId, providerId: channel.providerId }); setView('edit'); setMessage(null); } }} size="xs" variant="outline"><Pencil aria-hidden="true" size={13} />{t('settings.editServiceAction')}</Button><Button disabled={isSaving || isCurrent || !canSelect} onClick={() => void changeProfile(() => onSelect(profile.profileId))} size="xs" variant="ghost">{t('settings.useService')}</Button><Button aria-label={`${t('settings.removeService')} ${profile.name}`} className="settings-remove-service" disabled={isSaving} onClick={() => setPendingDelete(profile.profileId)} size="icon-xs" variant="ghost"><Trash2 aria-hidden="true" size={13} /></Button></>
+                          <><Button disabled={isSaving || !channel} onClick={() => { if (channel) { setEditor({ profileId: profile.profileId, providerId: channel.providerId }); setView('edit'); setMessage(null); } }} size="xs" variant="outline"><Pencil aria-hidden="true" className="size-icon-sm" />{t('settings.editServiceAction')}</Button><Button disabled={isSaving || isCurrent || !canSelect} onClick={() => void changeProfile(() => onSelect(profile.profileId))} size="xs" variant="ghost">{t('settings.useService')}</Button><Button aria-label={`${t('settings.removeService')} ${profile.name}`} className="settings-remove-service" disabled={isSaving} onClick={() => setPendingDelete(profile.profileId)} size="icon-xs" variant="ghost"><Trash2 aria-hidden="true" className="size-icon-sm" /></Button></>
                         )}
                       </div>
                     </article>
@@ -103,13 +103,13 @@ export function ModelSettingsPage({ vendors, settings, isLoading, isSaving, open
             <div className="settings-service-picker">
               <h2>{t('settings.chooseVendor')}</h2>
               <div aria-label={t('settings.chooseVendor')} className="settings-vendor-grid" role="group">
-                {vendors.map((vendor) => <Button aria-pressed={vendor.vendorId === vendorId} className="settings-vendor-card" data-vendor-id={vendor.vendorId} key={vendor.vendorId} onClick={() => setVendorId(vendor.vendorId)} variant="outline"><ModelVendorIcon vendorId={vendor.vendorId} size={34} /><span>{vendor.name}</span><ChevronRight aria-hidden="true" className="settings-vendor-chevron" size={15} /></Button>)}
+                {vendors.map((vendor) => <Button aria-pressed={vendor.vendorId === vendorId} className="settings-vendor-card" data-vendor-id={vendor.vendorId} key={vendor.vendorId} onClick={() => setVendorId(vendor.vendorId)} variant="outline"><ModelVendorIcon vendorId={vendor.vendorId} size="var(--ui-icon-brand)" /><span>{vendor.name}</span><ChevronRight aria-hidden="true" className="settings-vendor-chevron size-icon-md" /></Button>)}
               </div>
               {selectedVendor ? (
                 <section className="settings-channel-picker">
                   <h2>{t('settings.chooseChannel')}</h2><p>{t('settings.channelsDescription')}</p>
                   <div aria-label={t('settings.chooseChannel')} className="settings-channel-grid" role="group">
-                    {selectedVendor.channels.map((channel) => <Button className="settings-channel-card" data-provider-id={channel.providerId} disabled={channel.models.length === 0} key={channel.providerId} onClick={() => { setEditor({ providerId: channel.providerId, profileId: null }); setView('edit'); }} variant="outline"><ModelVendorIcon vendorId={selectedVendor.vendorId} size={25} /><span className="settings-channel-card-copy"><span>{channel.name}</span><small>{t('settings.availableModels', { count: channel.models.length })}</small></span><ChevronRight aria-hidden="true" className="settings-vendor-chevron" size={15} /></Button>)}
+                    {selectedVendor.channels.map((channel) => <Button className="settings-channel-card" data-provider-id={channel.providerId} disabled={channel.models.length === 0} key={channel.providerId} onClick={() => { setEditor({ providerId: channel.providerId, profileId: null }); setView('edit'); }} variant="outline"><ModelVendorIcon vendorId={selectedVendor.vendorId} size="var(--ui-icon-xl)" /><span className="settings-channel-card-copy"><span>{channel.name}</span><small>{t('settings.availableModels', { count: channel.models.length })}</small></span><ChevronRight aria-hidden="true" className="settings-vendor-chevron size-icon-md" /></Button>)}
                   </div>
                 </section>
               ) : <p className="settings-select-vendor-hint">{t('settings.chooseVendorHint')}</p>}

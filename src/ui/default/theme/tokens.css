@@ -33,12 +33,129 @@
   --destructive: oklch(0.67 0.19 25);
   --destructive-foreground: oklch(0.98 0.004 25);
 
-  --radius: 0.5rem;
+  /* 间距沿用 Tailwind 的倍率尺度；文字与布局疏密分别调整。 */
+  --ui-space-unit: 4.25px;
+  --ui-space-0-5: calc(var(--ui-space-unit) * 0.5);
+  --ui-space-1: var(--ui-space-unit);
+  --ui-space-1-5: calc(var(--ui-space-unit) * 1.5);
+  --ui-space-2: calc(var(--ui-space-unit) * 2);
+  --ui-space-2-5: calc(var(--ui-space-unit) * 2.5);
+  --ui-space-3: calc(var(--ui-space-unit) * 3);
+  --ui-space-4: calc(var(--ui-space-unit) * 4);
+  --ui-space-5: calc(var(--ui-space-unit) * 5);
+  --ui-space-6: calc(var(--ui-space-unit) * 6);
+  --ui-space-7: calc(var(--ui-space-unit) * 7);
+  --ui-space-8: calc(var(--ui-space-unit) * 8);
+  --ui-space-9: calc(var(--ui-space-unit) * 9);
+  --ui-space-10: calc(var(--ui-space-unit) * 10);
+  --ui-space-12: calc(var(--ui-space-unit) * 12);
+  --ui-space-14: calc(var(--ui-space-unit) * 14);
+  --ui-space-16: calc(var(--ui-space-unit) * 16);
+
+  --ui-gap-icon: var(--ui-space-2);
+  --ui-gap-field: var(--ui-space-2);
+  --ui-gap-controls: var(--ui-space-2);
+  --ui-gap-nav: var(--ui-space-1);
+  --ui-gap-grid: var(--ui-space-4);
+  --ui-gap-section: var(--ui-space-6);
+  --ui-padding-control: var(--ui-space-3);
+  --ui-padding-section: var(--ui-space-5);
+  --ui-padding-dialog: var(--ui-space-5);
+
+  --ui-control-xs: var(--ui-space-6);
+  --ui-control-sm: var(--ui-space-8);
+  --ui-control-md: calc(var(--ui-space-unit) * 8.5);
+  --ui-control-lg: var(--ui-space-10);
+  --ui-control-nav: var(--ui-control-md);
+  --ui-switch-width: 32px;
+  --ui-switch-height: 20px;
+  --ui-switch-thumb: 16px;
+  --ui-switch-width-sm: 24px;
+  --ui-switch-height-sm: 16px;
+  --ui-switch-thumb-sm: 12px;
+  --ui-switch-inset: 1px;
+
+  --ui-icon-xs: 12px;
+  --ui-icon-sm: 14px;
+  --ui-icon-md: 16px;
+  --ui-icon-lg: 20px;
+  --ui-icon-xl: 24px;
+  --ui-icon-brand: 32px;
+  --ui-radius-xs: 4px;
+  --ui-radius-sm: 6px;
+  --ui-radius-md: 8px;
+  --ui-radius-input: 10px;
+  --ui-radius-lg: 12px;
+  --ui-radius-pill: 9999px;
+  --radius: var(--ui-radius-md);
+
+  /* 外壳比例与输入框叠层是布局参数，独立于通用间距尺度。 */
+  --ui-titlebar-height: 48px;
+  --ui-pane-header-height: 48px;
+  --ui-window-control-width: 46px;
+  --ui-workspace-inset-top: 8px;
+  --ui-workspace-inset-end: 6px;
+  --ui-workspace-inset-bottom: 6px;
+  --ui-pane-gap: 6px;
+  --ui-pane-radius: var(--ui-radius-sm);
+  --ui-chat-width: 770px;
+  --ui-message-width: 820px;
+  --ui-user-message-width: 680px;
+  --ui-settings-width: 940px;
+  --ui-profile-page-width: 760px;
+  --ui-profile-width: 660px;
+  --ui-dialog-width: 640px;
+  --ui-picker-width: 560px;
+  --ui-segment-inset: 3px;
+  --ui-composer-radius: 22px;
+  --ui-composer-overlap: 14px;
+  --ui-composer-input-height: 70px;
+  --ui-composer-content-height: 100px;
+  --ui-composer-send-size: 38px;
+  --ui-composer-footer-height: 55px;
+
   --font-ui: "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
   --font-code: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+
+  /* 界面文字统一从此基准派生；保留根字号，避免 rem 图标、间距和圆角一起缩放。 */
+  --ui-font-size: 14px;
+  --ui-text-xs: calc(var(--ui-font-size) - 3px);
+  --ui-text-sm: calc(var(--ui-font-size) - 2px);
+  --ui-text-caption: calc(var(--ui-font-size) - 1px);
+  --ui-text-base: var(--ui-font-size);
+  --ui-text-input: calc(var(--ui-font-size) + 1px);
+  --ui-text-lg: calc(var(--ui-font-size) + 2px);
+  --ui-text-xl: calc(var(--ui-font-size) + 6px);
+  --ui-text-title: calc(var(--ui-font-size) + 12px);
+  --code-font-size: 13px;
+
+  --ui-weight-normal: 400;
+  --ui-weight-medium: 500;
+  --ui-weight-semibold: 600;
+  --ui-weight-bold: 700;
+  --ui-leading-none: 1;
+  --ui-leading-tight: 1.3;
+  --ui-leading-label: 1.4;
+  --ui-leading-control: 1.5;
+  --ui-leading-description: 1.6;
+  --ui-leading-prose: 1.75;
+  --ui-tracking-heading: -0.02em;
+  --ui-tracking-prose: 0.025em;
+  --ui-tracking-badge: 0.04em;
 }
 
 @theme inline {
+  --spacing: var(--ui-space-unit);
+  --spacing-control-xs: var(--ui-control-xs);
+  --spacing-control-sm: var(--ui-control-sm);
+  --spacing-control-md: var(--ui-control-md);
+  --spacing-control-lg: var(--ui-control-lg);
+  --spacing-icon-xs: var(--ui-icon-xs);
+  --spacing-icon-sm: var(--ui-icon-sm);
+  --spacing-icon-md: var(--ui-icon-md);
+  --spacing-icon-lg: var(--ui-icon-lg);
+  --spacing-icon-xl: var(--ui-icon-xl);
+  --spacing-icon-brand: var(--ui-icon-brand);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-sidebar: var(--sidebar);
@@ -69,7 +186,21 @@
   --color-destructive-foreground: var(--destructive-foreground);
   --font-sans: var(--font-ui);
   --font-mono: var(--font-code);
-  --radius-sm: calc(var(--radius) - 0.25rem);
+  --text-ui-xs: var(--ui-text-xs);
+  --text-ui-sm: var(--ui-text-sm);
+  --text-ui-caption: var(--ui-text-caption);
+  --text-ui-base: var(--ui-text-base);
+  --text-ui-lg: var(--ui-text-lg);
+  --text-ui-xl: var(--ui-text-xl);
+  --text-ui-title: var(--ui-text-title);
+  --font-weight-normal: var(--ui-weight-normal);
+  --font-weight-medium: var(--ui-weight-medium);
+  --font-weight-semibold: var(--ui-weight-semibold);
+  --font-weight-bold: var(--ui-weight-bold);
+  --radius-xs: var(--ui-radius-xs);
+  --radius-sm: var(--ui-radius-sm);
   --radius-md: var(--radius);
-  --radius-lg: calc(var(--radius) + 0.25rem);
+  --radius-input: var(--ui-radius-input);
+  --radius-lg: var(--ui-radius-lg);
+  --radius-full: var(--ui-radius-pill);
 }

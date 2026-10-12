@@ -30,6 +30,44 @@ pnpm 自身的版本下载使用用户或命令行指定的仓库，不能仅依
 
 Electron 44.7.0 的 npm 包提供 `install-electron` 命令；项目 `postinstall` 调用它完成运行时安装，保留下载校验。跳过安装脚本时，启动前执行 `pnpm exec install-electron`。
 
+## 默认界面排版
+
+字体族、界面基准字号、字重、行高和字距统一在 `src/ui/default/theme/tokens.css` 定义。默认基准 `--ui-font-size: 14px`；改变它会同步调整侧栏、聊天、设置内容、表单、弹窗与模式切换的文字。尺寸与间距也从同一文件读取，独立于字号，不修改根字号或应用缩放。
+
+| 用途 | 变量 | 默认字号 |
+| --- | --- | --- |
+| 正文、导航、字段值和主要操作 | `--ui-text-base` | 14px |
+| 说明、辅助信息 | `--ui-text-caption` | 13px |
+| 小标签、分组标题 | `--ui-text-sm` | 12px |
+| 紧凑快捷键与占位标记 | `--ui-text-xs` | 11px |
+| 聊天输入文字 | `--ui-text-input` | 15px |
+| 分区与弹窗标题 | `--ui-text-lg` | 16px |
+| 档案标题 | `--ui-text-xl` | 20px |
+| 页面标题 | `--ui-text-title` | 26px |
+
+上述字号按基准的固定差值派生。代码块和推理映射编辑使用独立的 `--code-font-size: 13px`，字体族仍集中管理。新增样式按文字用途引用变量；基础组件使用 Tailwind 的 `text-ui-base`、`text-ui-caption`、`text-ui-sm` 等映射，避免局部固定字号与默认 `text-sm`、`text-base` 混用。
+
+## 默认界面尺寸与间距
+
+复用 Tailwind 的间距机制和现有 shadcn/ui 组件，统一消费 `tokens.css`。`--ui-space-unit: 4.25px` 是布局疏密基准，比原来的 4px 小幅放大 6.25%；它映射到 Tailwind 的 `--spacing`，因此 `gap-2`、`px-3` 等实用类和样式表中的间距变量一起调整。档位沿用 0.5、1、1.5、2、2.5、3、4、5、6、7、8、9、10、12、14、16 倍基准；同一用途使用命名变量，避免新增相邻但不一致的零散数值。
+
+| 用途 | 变量 | 默认值 |
+| --- | --- | --- |
+| 图标与文字、相邻操作、标签与字段 | `--ui-gap-icon`、`--ui-gap-controls`、`--ui-gap-field` | 8.5px |
+| 导航行间距 | `--ui-gap-nav` | 4.25px |
+| 表单网格、弹窗内容间距 | `--ui-gap-grid` | 17px |
+| 分区间距 | `--ui-gap-section` | 25.5px |
+| 分区、弹窗内边距 | `--ui-padding-section`、`--ui-padding-dialog` | 21.25px |
+| 紧凑、小号、常规、大号控件 | `--ui-control-xs/sm/md/lg` | 25.5 / 34 / 36.125 / 42.5px |
+| 导航行高度 | `--ui-control-nav` | 常规控件高度 |
+| 操作图标 | `--ui-icon-xs/sm/md/lg/xl` | 12 / 14 / 16 / 20 / 24px |
+| 厂商品牌图标 | `--ui-icon-brand` | 32px |
+| 小标签、导航、按钮、字段、大圆角 | `--ui-radius-xs/sm/md/input/lg` | 4 / 6 / 8 / 10 / 12px |
+
+基础组件使用 `h-control-md`、`size-control-sm`、`size-icon-md`、`rounded-input` 等映射。SVG（可缩放矢量图）与图片品牌组件都支持读取相同的图标变量。开关尺寸及滑块位移由同组开关变量计算，继续使用 Radix（无样式交互组件库）处理语义、焦点与键盘操作。
+
+外壳留边、分栏间隙、聊天/设置/弹窗最大宽度、顶部栏高度、输入框圆角与叠层参数也在此文件集中命名；它们保留已有视觉比例，独立于布局疏密基准。断点、拖动分栏的百分比与最小尺寸限制、虚拟列表的测量与估算仍由各自的响应式和交互逻辑管理；1px 边框、定位修正与正文内部相对行距保留其原本含义。
+
 ## 启动模块
 
 | 模块 | 当前职责 |

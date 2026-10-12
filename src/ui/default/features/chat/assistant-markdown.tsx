@@ -11,7 +11,7 @@ const markdownComponents: Components = {
     );
     return looksLikeFile ? (
       <code {...props} className={`${className ?? ''} chat-file-token`}>
-        <FileIcon path={path} size={14} />
+        <FileIcon path={path} size="var(--ui-icon-sm)" />
         <span>{children}</span>
       </code>
     ) : <code {...props} className={className}>{children}</code>;

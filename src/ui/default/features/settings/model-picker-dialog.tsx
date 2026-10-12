@@ -30,14 +30,14 @@ export function ModelPickerDialog({ models, selectedModels, disabled, onApply, o
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
     <DialogContent className="settings-model-dialog settings-model-picker-dialog" showCloseButton={false} onCloseAutoFocus={(event) => { event.preventDefault(); onReturnFocus(); }}>
       <DialogHeader><DialogTitle>{t('settings.addModels')}</DialogTitle><DialogDescription>{t('settings.selectModelsDescription')}</DialogDescription></DialogHeader>
-      <DialogClose asChild><Button aria-label={t('settings.closeDialog')} className="settings-model-dialog-close" size="icon-sm" type="button" variant="ghost"><X aria-hidden="true" size={16} /></Button></DialogClose>
-      <div className="settings-model-search"><Search aria-hidden="true" size={14} /><Input aria-label={t('settings.searchModels')} disabled={disabled} onChange={(event) => setSearch(event.currentTarget.value)} placeholder={t('settings.searchModels')} value={search} /></div>
+      <DialogClose asChild><Button aria-label={t('settings.closeDialog')} className="settings-model-dialog-close" size="icon-sm" type="button" variant="ghost"><X aria-hidden="true" className="size-icon-md" /></Button></DialogClose>
+      <div className="settings-model-search"><Search aria-hidden="true" className="size-icon-sm" /><Input aria-label={t('settings.searchModels')} disabled={disabled} onChange={(event) => setSearch(event.currentTarget.value)} placeholder={t('settings.searchModels')} value={search} /></div>
       <div className="settings-catalog-model-options" role="group" aria-label={t('settings.profileModels')}>
         {availableModels.length === 0 ? <p role="status">{t('settings.noModelsFound')}</p> : availableModels.map((model) => {
           const controlId = `${id}-${model.offeringId}`;
           const checked = selected.has(model.offeringId);
           return <label className="settings-catalog-model-option" data-selected={checked} data-disabled={disabled} htmlFor={controlId} key={model.offeringId}>
-            <ModelIcon model={model} size={22} />
+            <ModelIcon model={model} size="var(--ui-icon-lg)" />
             <span className="settings-catalog-model-copy"><span id={`${controlId}-name`} title={model.modelName}>{model.modelName}</span><small id={`${controlId}-api`} title={model.apiModelId}>{model.apiModelId}</small></span>
             <Switch aria-labelledby={`${controlId}-name`} aria-describedby={`${controlId}-api`} checked={checked} data-offering-id={model.offeringId} disabled={disabled} id={controlId} onCheckedChange={(next) => toggleModel(model.offeringId, next)} />
           </label>;

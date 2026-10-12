@@ -99,7 +99,7 @@ export function MessageList({
             </div>
           ) : messages.length === 0 ? (
             <div className="chat-empty">
-              <span aria-hidden="true" className="chat-empty-mark"><Bot size={20} strokeWidth={1.5} /></span>
+              <span aria-hidden="true" className="chat-empty-mark"><Bot className="size-icon-lg" strokeWidth={1.5} /></span>
               <h1>{t('chat.emptyTitle')}</h1>
               <p>{t('chat.emptyDescription')}</p>
             </div>
@@ -120,7 +120,7 @@ export function MessageList({
               >
                 {isAssistant ? (
                   <>
-                    <div className="chat-message-meta"><Bot aria-hidden="true" className="chat-message-meta-icon" size={13} /><span>{t('chat.assistant')}</span></div>
+                    <div className="chat-message-meta"><Bot aria-hidden="true" className="chat-message-meta-icon size-icon-sm" /><span>{t('chat.assistant')}</span></div>
                     <div className="chat-assistant-content">
                       {message.content ? (
                         <Suspense fallback={<span aria-hidden="true" className="chat-markdown-loading">…</span>}>
@@ -140,7 +140,7 @@ export function MessageList({
       </div>
       {error && (
         <div className="chat-error" role="alert">
-          <CircleAlert aria-hidden="true" size={14} />
+          <CircleAlert aria-hidden="true" className="size-icon-sm" />
           <span>{t(error in chatErrorKeys ? chatErrorKeys[error as keyof typeof chatErrorKeys] : 'chat.requestFailed')}</span>
           <button aria-label={t('chat.dismissError')} onClick={onClearError} type="button">×</button>
         </div>

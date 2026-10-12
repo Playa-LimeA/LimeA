@@ -10,7 +10,7 @@ interface ModeSwitchProps {
 }
 
 const iconProps = {
-  size: 15,
+  className: 'size-icon-md',
   strokeWidth: 1.8,
   'aria-hidden': true as const,
   focusable: false as const,

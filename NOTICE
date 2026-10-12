@@ -61,7 +61,7 @@ MIT 许可不要求保留 NOTICE 文件；本文件用于满足各上游作品�
 ================================================================================
 许可 / License:   MIT License
 版权 / Copyright: Copyright (c) 2023 LobeHub
-引入范围:         20 个官方静态厂商及模型品牌 SVG，随默认界面打包；未引入 LobeHub 界面组件。
+引入范围:         21 个官方静态厂商、模型及 ModelContextProtocol SVG，随默认界面打包；未引入 LobeHub 界面组件。
 资源目录:         src/ui/default/assets/model-vendors
 组件:             src/ui/default/components/model-vendor-icon.tsx、model-icon.tsx
 来源包:           @lobehub/icons-static-svg 1.95.1
@@ -72,7 +72,7 @@ MIT 许可不要求保留 NOTICE 文件；本文件用于满足各上游作品�
 说明:             保留 SVG 原始内容；GLM 和智谱统一使用 Z.ai 标识，小米使用 XiaomiMiMo 标识。
                   阿里云百炼使用 alibabacloud-color.svg，火山方舟使用 volcengine-color.svg，
                   模型使用 Claude、Qwen、Doubao、Gemma、Grok、Meta、Mistral、Cohere、Yi 的独立标识。
-                  20 个资源均取自上述固定版本，包校验不变。
+                  21 个资源均取自上述固定版本，包校验不变；MCP 导航使用 mcp.svg。
                   单色 SVG 通过遮罩继承界面文字颜色，彩色 SVG 保留上游配色。
                   model-brand.ts 参考同一上游提交 src/features/modelConfig.ts 的家族别名，
                   加入 canonical ID 和目录家族优先、名称边界与未知回退，GLM 全系列按产品要求使用 Z.ai。

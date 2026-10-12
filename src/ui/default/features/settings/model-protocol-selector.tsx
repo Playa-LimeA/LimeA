@@ -15,7 +15,7 @@ export function ModelProtocolSelector({ value, onChange }: { value: ModelApiProt
     <div aria-label={t('settings.apiProtocol')} className="settings-protocol-options" role="group">
       {protocols.map((protocol) => (
         <Button aria-label={protocol.name} aria-pressed={value === protocol.value} className="settings-protocol-option" data-protocol={protocol.value} key={protocol.value} onClick={() => onChange(protocol.value)} type="button" variant="ghost">
-          <ModelVendorIcon size={17} vendorId={protocol.vendorId} />
+          <ModelVendorIcon size="var(--ui-icon-md)" vendorId={protocol.vendorId} />
           <span>{protocol.label}</span>
         </Button>
       ))}

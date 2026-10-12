@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
-import { Bot, ChevronDown } from 'lucide-react';
+import { Bot } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ModelServiceVendor, ModelSettingsView } from '../../../../shared/contracts/chat';
 import { ModelVendorIcon } from '../../components/model-vendor-icon';
 import { ModelIcon } from '../../components/model-icon';
+import { Select } from '../../components/ui/select';
 
 interface ModelProfileSelectorProps {
   vendors: ModelServiceVendor[];
@@ -40,24 +41,34 @@ export function ModelProfileSelector({ vendors, settings, disabled, onSelect }: 
     <>
       <div className="chat-composer-model-selector">
         <label className="chat-composer-select chat-composer-profile-select">
-          {vendor ? <ModelVendorIcon size={16} vendorId={vendor.vendorId} /> : <Bot aria-hidden="true" size={16} />}
-          <select aria-label={t('chat.provider')} disabled={isDisabled} onChange={(event) => { void select(event.currentTarget.value); }} title={active?.name ?? t('chat.provider')} value={active?.profileId ?? ''}>
-            <option disabled value="">{t('chat.provider')}</option>
-            {settings.profiles.map((profile) => {
+          {vendor ? <ModelVendorIcon size="var(--ui-icon-md)" vendorId={vendor.vendorId} /> : <Bot aria-hidden="true" className="size-icon-md" />}
+          <Select
+            aria-label={t('chat.provider')}
+            className="chat-composer-select-trigger"
+            disabled={isDisabled}
+            onValueChange={(value) => { void select(value); }}
+            options={settings.profiles.map((profile) => {
               const profileChannel = channels.find((candidate) => candidate.providerId === profile.providerId);
               const available = profileChannel?.runnableProtocols.includes(profile.protocol) && profileChannel.models.some((model) => model.offeringId === profile.defaultOfferingId);
-              return <option disabled={!available} key={profile.profileId} value={profile.profileId}>{profile.name}{available ? '' : ` · ${t(profileChannel ? 'chat.modelUnavailable' : 'chat.modelOfferingUnavailable')}`}</option>;
+              return { value: profile.profileId, label: `${profile.name}${available ? '' : ` · ${t(profileChannel ? 'chat.modelUnavailable' : 'chat.modelOfferingUnavailable')}`}`, disabled: !available };
             })}
-          </select>
-          <ChevronDown aria-hidden="true" size={12} />
+            placeholder={t('chat.provider')}
+            title={active?.name ?? t('chat.provider')}
+            value={active?.profileId}
+          />
         </label>
         <label className="chat-composer-select chat-composer-offering-select">
-          {selected && <ModelIcon model={selected} size={16} />}
-          <select aria-label={t('chat.model')} disabled={isDisabled || !active || !channel?.runnableProtocols.includes(active.protocol) || models.length === 0} onChange={(event) => { if (active) void select(active.profileId, event.currentTarget.value); }} title={selected?.apiModelId ?? t('chat.model')} value={selected?.offeringId ?? ''}>
-            <option disabled value="">{active ? t('chat.modelOfferingUnavailable') : t('chat.model')}</option>
-            {models.map((model) => <option key={model.offeringId} value={model.offeringId}>{model.modelName}</option>)}
-          </select>
-          <ChevronDown aria-hidden="true" size={12} />
+          {selected && <ModelIcon model={selected} size="var(--ui-icon-md)" />}
+          <Select
+            aria-label={t('chat.model')}
+            className="chat-composer-select-trigger"
+            disabled={isDisabled || !active || !channel?.runnableProtocols.includes(active.protocol) || models.length === 0}
+            onValueChange={(value) => { if (active) void select(active.profileId, value); }}
+            options={models.map((model) => ({ value: model.offeringId, label: model.modelName }))}
+            placeholder={active ? t('chat.modelOfferingUnavailable') : t('chat.model')}
+            title={selected?.apiModelId ?? t('chat.model')}
+            value={selected?.offeringId}
+          />
         </label>
       </div>
       {failed && <span className="chat-composer-model-error" role="alert">{t('chat.modelSettingError')}</span>}

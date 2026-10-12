@@ -1,0 +1,92 @@
+.ui-select-trigger {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  height: var(--ui-control-md);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+  padding: 0 var(--ui-padding-control);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-input);
+  background: var(--background);
+  color: var(--foreground);
+  font: var(--ui-weight-normal) var(--ui-text-base)/var(--ui-leading-control) var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease-out, background-color 120ms ease-out;
+}
+.ui-select-trigger:hover:not(:disabled) { border-color: var(--muted-foreground); }
+.ui-select-trigger:disabled { cursor: not-allowed; opacity: .62; }
+.ui-select-trigger[data-placeholder] { color: var(--muted-foreground); }
+.ui-select-trigger[aria-invalid="true"] { border-color: var(--destructive); }
+.ui-select-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-select-chevron { width: var(--ui-icon-sm); height: var(--ui-icon-sm); flex: 0 0 auto; color: var(--muted-foreground); }
+.ui-select-content {
+  z-index: 50;
+  width: var(--radix-select-trigger-width);
+  min-width: min(180px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  max-height: var(--radix-select-content-available-height);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-md);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 28%);
+}
+.ui-select-viewport { max-height: var(--radix-select-content-available-height); overflow: auto; padding: var(--ui-space-1); overscroll-behavior: contain; }
+.ui-select-item {
+  position: relative;
+  display: flex;
+  min-height: var(--ui-control-sm);
+  align-items: center;
+  padding: var(--ui-space-1) calc(var(--ui-icon-sm) + var(--ui-space-4)) var(--ui-space-1) var(--ui-space-2);
+  border-radius: var(--ui-radius-sm);
+  color: var(--foreground);
+  font-size: var(--ui-text-base);
+  line-height: var(--ui-leading-control);
+  outline: none;
+  cursor: pointer;
+  user-select: none;
+}
+.ui-select-item[data-highlighted] { background: var(--surface-hover); color: var(--foreground); }
+.ui-select-item[data-disabled] { color: var(--subtle-foreground); cursor: not-allowed; opacity: .62; }
+.ui-select-item > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-select-item-indicator { position: absolute; right: var(--ui-space-2); display: inline-flex; align-items: center; color: var(--primary); }
+
+.settings-language .ui-select-trigger {
+  flex: 1;
+  height: var(--ui-control-sm);
+  padding-inline: var(--ui-space-1);
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--settings-sidebar-foreground);
+  font-size: var(--ui-text-caption);
+}
+.settings-language .ui-select-trigger:hover:not(:disabled) { border-color: transparent; background: var(--surface-hover); }
+.settings-language .ui-select-chevron { width: var(--ui-icon-xs); height: var(--ui-icon-xs); }
+.settings-language .ui-select-content { min-width: 160px; }
+
+.startup-language-select { width: 132px; flex: 0 0 auto; }
+.startup-language-select .ui-select-trigger { height: var(--ui-control-sm); }
+
+.chat-composer-select-trigger {
+  flex: 1;
+  height: var(--ui-control-sm);
+  padding: 0 var(--ui-space-4) 0 0;
+  border: 0;
+  border-radius: var(--ui-radius-xs);
+  background: transparent;
+  color: inherit;
+  font: var(--ui-weight-medium) var(--ui-text-base)/var(--ui-leading-none) var(--font-ui);
+}
+.chat-composer-select-trigger:hover:not(:disabled) { border-color: transparent; background: transparent; }
+.chat-composer-select-trigger:disabled { color: var(--subtle-foreground); opacity: 1; }
+.chat-composer-select-trigger .ui-select-chevron { width: var(--ui-icon-xs); height: var(--ui-icon-xs); }
+.chat-composer-select .ui-select-content { min-width: max(200px, var(--radix-select-trigger-width)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-select-trigger { transition: none; }
+}

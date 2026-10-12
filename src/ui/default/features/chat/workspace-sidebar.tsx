@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Archive, Blocks, ChevronDown, Folder, Hash, ListFilter, MessageSquare, Plus, Search, Settings, UserRound, Workflow } from 'lucide-react';
+import { Archive, Blocks, ChevronDown, ClockPlus, Folder, Hash, ListFilter, MessageCirclePlus, MessageSquare, Plus, Search, Settings, TreePalm, UserRound } from 'lucide-react';
 import type { ChatSession } from '../../../../shared/contracts/chat';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -45,13 +45,13 @@ export function WorkspaceSidebar({
     <aside className="workspace-sidebar" aria-label={t('chat.recentSessions')}>
       <nav aria-label={t('chat.primaryNavigation')} className="sidebar-actions">
         <Button className="sidebar-action sidebar-action-primary" onClick={onNewSession} variant="ghost" size="sm">
-          <Plus aria-hidden="true" />
+          <MessageCirclePlus aria-hidden="true" />
           <span>{t('chat.newSession')}</span>
           <kbd className="sidebar-shortcut">Ctrl+N</kbd>
         </Button>
 
         <div className="sidebar-search">
-          <Search aria-hidden="true" className="sidebar-search-icon" size={14} />
+          <Search aria-hidden="true" className="sidebar-search-icon size-icon-sm" />
           <Input
             ref={searchInputRef}
             aria-keyshortcuts="Control+K Meta+K"
@@ -64,8 +64,13 @@ export function WorkspaceSidebar({
         </div>
 
         <Button aria-disabled="true" className="sidebar-action sidebar-action-placeholder" disabled title={t('chat.comingSoon')} variant="ghost" size="sm">
-          <Workflow aria-hidden="true" />
+          <ClockPlus aria-hidden="true" />
           <span>{t('chat.automation')}</span>
+          <span className="sidebar-placeholder-note">{t('chat.notConnected')}</span>
+        </Button>
+        <Button aria-disabled="true" className="sidebar-action sidebar-action-placeholder" disabled title={t('chat.comingSoon')} variant="ghost" size="sm">
+          <TreePalm aria-hidden="true" />
+          <span>{t('chat.moments')}</span>
           <span className="sidebar-placeholder-note">{t('chat.notConnected')}</span>
         </Button>
         <Button aria-disabled="true" className="sidebar-action sidebar-action-placeholder" disabled title={t('chat.comingSoon')} variant="ghost" size="sm">
@@ -77,8 +82,8 @@ export function WorkspaceSidebar({
 
       <div aria-hidden="true" className="sidebar-view-toolbar">
         <div className="sidebar-view-switch">
-          <span className="sidebar-view-switch-item"><Hash size={12} />{t('chat.groupView')}</span>
-          <span className="sidebar-view-switch-item is-active"><Folder size={12} />{t('chat.projects')}</span>
+          <span className="sidebar-view-switch-item"><Hash className="size-icon-xs" />{t('chat.groupView')}</span>
+          <span className="sidebar-view-switch-item is-active"><Folder className="size-icon-xs" />{t('chat.projects')}</span>
         </div>
         <div className="sidebar-view-actions">
           <Button className="sidebar-toolbar-placeholder" disabled size="icon-xs" title={t('chat.comingSoon')} variant="ghost"><ListFilter aria-hidden="true" /></Button>
@@ -87,16 +92,16 @@ export function WorkspaceSidebar({
       </div>
 
       <div className="sidebar-project-heading">
-        <span><ChevronDown aria-hidden="true" size={13} />{t('chat.projects')}</span>
+        <span><ChevronDown aria-hidden="true" className="size-icon-sm" />{t('chat.projects')}</span>
         <Button aria-label={t('chat.addProjectPlaceholder')} className="sidebar-toolbar-placeholder" disabled size="icon-xs" title={t('chat.comingSoon')} variant="ghost"><Plus aria-hidden="true" /></Button>
       </div>
       <div className="sidebar-project-placeholder" title={t('chat.projectPlaceholder')}>
-        <Folder aria-hidden="true" size={14} />
+        <Folder aria-hidden="true" className="size-icon-sm" />
         <span>{t('chat.projectPlaceholder')}</span>
       </div>
 
       <div className="sidebar-list-heading">
-        <span className="sidebar-list-label"><MessageSquare aria-hidden="true" size={13} />{t('chat.recentSessions')}</span>
+        <span className="sidebar-list-label"><MessageSquare aria-hidden="true" className="size-icon-sm" />{t('chat.recentSessions')}</span>
         <span aria-label={`${sessions.length}`} className="sidebar-session-count">{sessions.length}</span>
       </div>
       <div className="sidebar-session-list" role="list">
@@ -115,7 +120,7 @@ export function WorkspaceSidebar({
             title={session.title}
             type="button"
           >
-            <MessageSquare aria-hidden="true" className="sidebar-session-icon" size={14} />
+            <MessageSquare aria-hidden="true" className="sidebar-session-icon size-icon-sm" />
             <span className="sidebar-session-copy">
               <span className="sidebar-session-title">{session.title}</span>
               <span className="sidebar-session-preview">{session.preview || ' '}</span>
@@ -126,11 +131,11 @@ export function WorkspaceSidebar({
 
       <div className="sidebar-footer">
         <Button aria-label={t('settings.open')} className="sidebar-profile" onClick={onOpenSettings} title={t('settings.open')} variant="ghost">
-          <span aria-hidden="true" className="sidebar-avatar"><UserRound size={16} strokeWidth={1.7} /></span>
+          <span aria-hidden="true" className="sidebar-avatar"><UserRound className="size-icon-md" strokeWidth={1.7} /></span>
           <span className="sidebar-profile-name">{t('settings.profileName')}</span>
         </Button>
         <Button aria-label={t('settings.open')} className="sidebar-settings" onClick={onOpenSettings} size="icon-sm" title={t('settings.open')} variant="ghost">
-          <Settings aria-hidden="true" size={16} strokeWidth={1.8} />
+          <Settings aria-hidden="true" className="size-icon-md" strokeWidth={1.8} />
         </Button>
       </div>
     </aside>

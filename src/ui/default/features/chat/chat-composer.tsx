@@ -29,8 +29,7 @@ const composerTheme = {
     colorBgBase: '#1b1b1b',
     colorBgContainer: '#242424',
     colorBorderSecondary: '#3c3c3c',
-    borderRadius: 18,
-    fontFamily: 'Segoe UI, Microsoft YaHei UI, system-ui, sans-serif',
+    fontFamily: 'var(--font-ui)',
   },
 };
 
@@ -88,7 +87,7 @@ export function ChatComposer({
                     title={placeholderTitle}
                     type="button"
                   >
-                    <Plus aria-hidden="true" size={20} />
+                    <Plus aria-hidden="true" className="size-icon-lg" />
                   </button>
                   <button
                     aria-label={t('chat.screenshotPlaceholder')}
@@ -97,7 +96,7 @@ export function ChatComposer({
                     title={placeholderTitle}
                     type="button"
                   >
-                    <ScanLine aria-hidden="true" size={20} />
+                    <ScanLine aria-hidden="true" className="size-icon-lg" />
                   </button>
                 </div>
               )}

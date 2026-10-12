@@ -46,11 +46,11 @@ const brandIcons: Record<string, { src: string; monochrome?: boolean }> = {
 
 export interface ModelVendorIconProps {
   vendorId: string;
-  size?: number;
+  size?: number | string;
   className?: string;
 }
 
-export function ModelVendorIcon({ vendorId, size = 32, className }: ModelVendorIconProps) {
+export function ModelVendorIcon({ vendorId, size = 'var(--ui-icon-brand)', className }: ModelVendorIconProps) {
   const icon = brandIcons[vendorId];
   const style: CSSProperties = { display: 'inline-block', width: size, height: size, flexShrink: 0, verticalAlign: 'middle' };
 
@@ -73,5 +73,5 @@ export function ModelVendorIcon({ vendorId, size = 32, className }: ModelVendorI
     return <span aria-hidden="true" className={className} style={maskStyle} />;
   }
 
-  return <img alt="" aria-hidden="true" className={className} draggable={false} height={size} src={icon.src} style={{ ...style, objectFit: 'contain' }} width={size} />;
+  return <img alt="" aria-hidden="true" className={className} draggable={false} src={icon.src} style={{ ...style, objectFit: 'contain' }} />;
 }

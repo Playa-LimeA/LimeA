@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AppInfo, DesktopApi, StartupState } from '../../../shared/contracts/app';
+import { Select } from './ui/select';
 
 export function StartupPage({ services }: { services: DesktopApi }) {
   const { t, i18n } = useTranslation('shell');
@@ -41,10 +42,15 @@ export function StartupPage({ services }: { services: DesktopApi }) {
     <main className="startup-page">
       <header className="startup-header">
         <div className="startup-brand">LimeA</div>
-        <select disabled={quitting} aria-label={t('language.label')} value={i18n.resolvedLanguage} onChange={(event) => { void i18n.changeLanguage(event.target.value); }}>
-          <option value="zh-CN">简体中文</option>
-          <option value="en-US">English</option>
-        </select>
+        <div className="startup-language-select">
+          <Select
+            aria-label={t('language.label')}
+            disabled={quitting}
+            onValueChange={(value) => { void i18n.changeLanguage(value); }}
+            options={[{ value: 'zh-CN', label: '简体中文' }, { value: 'en-US', label: 'English' }]}
+            value={i18n.resolvedLanguage ?? 'zh-CN'}
+          />
+        </div>
       </header>
       <section className="startup-content" aria-labelledby="startup-title">
         <p className="startup-eyebrow">{t('startup.stage')}</p>

@@ -67,10 +67,10 @@ export function resolveFileIconName(filePath: string): string {
   return iconAssets[`../assets/material-icons/${iconName}.svg`] ? iconName : 'document';
 }
 
-export function FileIcon({ path, size = 16, className }: { path: string; size?: number; className?: string }) {
+export function FileIcon({ path, size = 'var(--ui-icon-md)', className }: { path: string; size?: number | string; className?: string }) {
   const [failed, setFailed] = useState(false);
   const iconName = resolveFileIconName(path);
   const src = iconAssets[`../assets/material-icons/${iconName}.svg`];
-  if (failed || !src) return <FileFallback aria-hidden="true" className={className} size={size} strokeWidth={1.6} />;
-  return <img aria-hidden="true" className={className} height={size} width={size} src={src} onError={() => setFailed(true)} />;
+  if (failed || !src) return <FileFallback aria-hidden="true" className={className} style={{ width: size, height: size }} strokeWidth={1.6} />;
+  return <img aria-hidden="true" className={className} style={{ width: size, height: size }} src={src} onError={() => setFailed(true)} />;
 }

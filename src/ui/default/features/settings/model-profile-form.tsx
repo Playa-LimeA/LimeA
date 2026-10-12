@@ -78,21 +78,21 @@ export function ModelProfileForm({ channel, vendorId, profile, draft, isSaving, 
   return (
     <form aria-label={t('settings.profileSettings')} className="settings-model-detail" onChange={() => setFeedback(null)} onSubmit={(event) => { event.preventDefault(); void save(); }}>
       <header className="settings-model-detail-header">
-        <div className="settings-profile-title-icon"><ModelVendorIcon vendorId={vendorId} size={28} /></div>
+        <div className="settings-profile-title-icon"><ModelVendorIcon vendorId={vendorId} size="var(--ui-icon-xl)" /></div>
         <div className="settings-profile-title-copy"><h1 id="model-settings-heading">{draft.name.trim() || channel.name}</h1><p>{t('settings.profileEditorDescription')}</p></div>
         {isActive && canCall ? <span className="settings-profile-badge">{t('settings.currentConnection')}</span> : !canCall && <span className="settings-profile-pending-badge">{t('settings.callingPending')}</span>}
       </header>
       <fieldset className="model-form" disabled={isSaving}>
         <div className="settings-profile-sections">
           <section className="settings-profile-section" aria-labelledby="profile-identity-heading">
-            <header className="settings-profile-section-heading"><h3 id="profile-identity-heading"><Cpu aria-hidden="true" size={16} />{t('settings.providerAndProfile')}</h3><p>{t('settings.providerAndProfileDescription')}</p></header>
+            <header className="settings-profile-section-heading"><h3 id="profile-identity-heading"><Cpu aria-hidden="true" className="size-icon-md" />{t('settings.providerAndProfile')}</h3><p>{t('settings.providerAndProfileDescription')}</p></header>
             <div className="settings-profile-identity">
-              <div className="model-form-field"><span className="settings-field-label" id="profile-provider-label">{t('chat.provider')}</span><div aria-labelledby="profile-provider-label" className="settings-provider-value"><ModelVendorIcon vendorId={vendorId} size={20} /><span title={channel.name}>{channel.name}</span></div></div>
+              <div className="model-form-field"><span className="settings-field-label" id="profile-provider-label">{t('chat.provider')}</span><div aria-labelledby="profile-provider-label" className="settings-provider-value"><ModelVendorIcon vendorId={vendorId} size="var(--ui-icon-lg)" /><span title={channel.name}>{channel.name}</span></div></div>
               <div className="model-form-field"><label htmlFor="model-service-name">{t('settings.modelProfileName')}</label><Input id="model-service-name" maxLength={100} onChange={(event) => onDraftChange({ ...draft, name: event.currentTarget.value })} value={draft.name} /></div>
             </div>
           </section>
           <section className="settings-profile-section" aria-labelledby="profile-connection-heading">
-            <header className="settings-profile-section-heading"><h3 id="profile-connection-heading"><Wrench aria-hidden="true" size={16} />{t('settings.connectionSettings')}</h3><p>{t('settings.connectionDescription')}</p></header>
+            <header className="settings-profile-section-heading"><h3 id="profile-connection-heading"><Wrench aria-hidden="true" className="size-icon-md" />{t('settings.connectionSettings')}</h3><p>{t('settings.connectionDescription')}</p></header>
             <div className="settings-profile-fields">
               <div className="model-form-field">
                 <label htmlFor="model-api-key">{t('chat.apiKey')}</label>
@@ -101,14 +101,14 @@ export function ModelProfileForm({ channel, vendorId, profile, draft, isSaving, 
               </div>
               <div className="model-form-field">
                 <label htmlFor="model-base-url">{t('chat.baseURL')}</label>
-                <div className="settings-url-input"><Input aria-describedby="model-url-hint" autoComplete="url" id="model-base-url" maxLength={2048} onChange={(event) => onDraftChange({ ...draft, baseURL: event.currentTarget.value })} placeholder={presetBaseURL || t('settings.endpointInputPlaceholder')} type="url" value={draft.baseURL} /><Button aria-label={t('settings.resetBaseURL')} className="settings-url-reset" disabled={!presetBaseURL} onClick={() => onDraftChange({ ...draft, baseURL: presetBaseURL })} size="icon-sm" title={t('settings.resetBaseURL')} type="button" variant="ghost"><RotateCcw aria-hidden="true" size={14} /></Button></div>
+                <div className="settings-url-input"><Input aria-describedby="model-url-hint" autoComplete="url" id="model-base-url" maxLength={2048} onChange={(event) => onDraftChange({ ...draft, baseURL: event.currentTarget.value })} placeholder={presetBaseURL || t('settings.endpointInputPlaceholder')} type="url" value={draft.baseURL} /><Button aria-label={t('settings.resetBaseURL')} className="settings-url-reset" disabled={!presetBaseURL} onClick={() => onDraftChange({ ...draft, baseURL: presetBaseURL })} size="icon-sm" title={t('settings.resetBaseURL')} type="button" variant="ghost"><RotateCcw aria-hidden="true" className="size-icon-sm" /></Button></div>
                 <span className="model-form-hint settings-endpoint-preview" id="model-url-hint">{preview ? <>{t('settings.endpointPreview')}: <code>{preview}</code></> : t(presetBaseURL ? 'chat.baseURLPlaceholder' : 'settings.endpointPresetMissing')}</span>
               </div>
               <div className="model-form-field"><span className="settings-field-label">{t('settings.apiProtocol')}</span><ModelProtocolSelector onChange={selectProtocol} value={draft.protocol} /><span className="model-form-hint">{t('settings.protocolHint')}</span></div>
             </div>
           </section>
           <section className="settings-profile-section settings-profile-models" aria-labelledby="profile-models-heading">
-            <header className="settings-profile-section-heading"><h3 id="profile-models-heading"><List aria-hidden="true" size={16} />{t('settings.profileModels')}<span>{draft.models.length}</span></h3><p>{t('settings.profileModelsHint')}</p></header>
+            <header className="settings-profile-section-heading"><h3 id="profile-models-heading"><List aria-hidden="true" className="size-icon-md" />{t('settings.profileModels')}<span>{draft.models.length}</span></h3><p>{t('settings.profileModelsHint')}</p></header>
             <div className="settings-profile-model-list">
               {draft.models.length === 0 ? <p className="settings-select-vendor-hint">{t('settings.modelsRequired')}</p> : orderedModels.map((item) => {
                 const model = channel.models.find((candidate) => candidate.offeringId === item.offeringId);
@@ -119,22 +119,22 @@ export function ModelProfileForm({ channel, vendorId, profile, draft, isSaving, 
                 return (
                   <div className="settings-profile-model-row" data-default={isDefault} data-offering-id={item.offeringId} key={item.offeringId}>
                     <div className="settings-model-row-heading">
-                      <label className="settings-model-radio" title={model?.apiModelId ?? item.offeringId}><input aria-label={t('settings.setDefaultModel') + ' ' + modelName} checked={isDefault} name="profile-default-model" onChange={() => onDraftChange({ ...draft, defaultOfferingId: item.offeringId })} type="radio" /><ModelIcon model={model} size={17} /><span className="settings-model-name">{model?.apiModelId ?? item.offeringId}</span></label>
+                      <label className="settings-model-radio" title={model?.apiModelId ?? item.offeringId}><input aria-label={t('settings.setDefaultModel') + ' ' + modelName} checked={isDefault} name="profile-default-model" onChange={() => onDraftChange({ ...draft, defaultOfferingId: item.offeringId })} type="radio" /><ModelIcon model={model} size="var(--ui-icon-md)" /><span className="settings-model-name">{model?.apiModelId ?? item.offeringId}</span></label>
                       {isDefault && <span className="settings-model-default-tag">{t('settings.defaultModel')}</span>}
-                      {model && effectiveInputSupport(model, item.metadata, 'image') === 'supported' && <span aria-label={t('settings.visionSupported')} className="settings-model-vision" title={t('settings.visionSupported')}><Image aria-hidden="true" size={14} /></span>}
+                      {model && effectiveInputSupport(model, item.metadata, 'image') === 'supported' && <span aria-label={t('settings.visionSupported')} className="settings-model-vision" title={t('settings.visionSupported')}><Image aria-hidden="true" className="size-icon-sm" /></span>}
                       {contextWindow != null && <span className="settings-model-context" title={t('settings.contextWindow') + ': ' + new Intl.NumberFormat(i18n.resolvedLanguage).format(contextWindow)}>{formatContextTokens(contextWindow)}</span>}
-                      <Button aria-expanded={expanded} aria-haspopup="dialog" aria-label={t('settings.modelParameters') + ' ' + modelName} className="settings-model-edit" onClick={(event) => { editButton.current = event.currentTarget; setFeedback(null); setEditingModel(expanded ? null : item.offeringId); }} size="icon-xs" title={t('settings.modelParameters')} type="button" variant="ghost"><Pencil aria-hidden="true" size={13} /></Button>
-                      <Button aria-label={t('settings.removeModel') + ' ' + modelName} disabled={draft.models.length <= 1} onClick={() => changeModels(draft.models.filter((selected) => selected.offeringId !== item.offeringId))} size="icon-xs" title={t('settings.removeModel')} type="button" variant="ghost"><X aria-hidden="true" size={14} /></Button>
+                      <Button aria-expanded={expanded} aria-haspopup="dialog" aria-label={t('settings.modelParameters') + ' ' + modelName} className="settings-model-edit" onClick={(event) => { editButton.current = event.currentTarget; setFeedback(null); setEditingModel(expanded ? null : item.offeringId); }} size="icon-xs" title={t('settings.modelParameters')} type="button" variant="ghost"><Pencil aria-hidden="true" className="size-icon-sm" /></Button>
+                      <Button aria-label={t('settings.removeModel') + ' ' + modelName} disabled={draft.models.length <= 1} onClick={() => changeModels(draft.models.filter((selected) => selected.offeringId !== item.offeringId))} size="icon-xs" title={t('settings.removeModel')} type="button" variant="ghost"><X aria-hidden="true" className="size-icon-sm" /></Button>
                     </div>
                   </div>
                 );
               })}
-              <Button aria-expanded={addingModels} aria-haspopup="dialog" className="settings-model-list-add" onClick={() => setAddingModels(true)} ref={addModelsButton} size="sm" type="button" variant="ghost"><Plus aria-hidden="true" size={14} />{t('settings.addModels')}</Button>
+              <Button aria-expanded={addingModels} aria-haspopup="dialog" className="settings-model-list-add" onClick={() => setAddingModels(true)} ref={addModelsButton} size="sm" type="button" variant="ghost"><Plus aria-hidden="true" className="size-icon-sm" />{t('settings.addModels')}</Button>
             </div>
           </section>
           <footer className="settings-profile-section settings-profile-footer">
             {!canCall && <p className="settings-calling-pending" role="status">{t(isActive ? 'settings.protocolChangeDeactivates' : 'settings.protocolCallingPending')}</p>}
-            <div className="settings-key-note"><KeyRound aria-hidden="true" size={14} /><p>{t('settings.keyStorageHint')}</p></div>
+            <div className="settings-key-note"><KeyRound aria-hidden="true" className="size-icon-sm" /><p>{t('settings.keyStorageHint')}</p></div>
             {feedback && !parameterError && <div className="model-form-error" role="alert">{t(feedback === 'api-key-required' ? 'chat.apiKeyRequired' : feedback === 'models-required' ? 'settings.modelsRequired' : feedback === 'invalid-model-parameters' ? 'settings.invalidModelParameters' : feedback === 'output-limit-exceeded' ? 'settings.outputLimitExceeded' : feedback === 'secure-storage-unavailable' ? 'chat.secureStorageUnavailable' : 'chat.modelSettingError')}</div>}
             <div className="model-form-actions"><Button disabled={isSaving} type="submit">{isSaving ? t('chat.savingModelSettings') : t('chat.saveModelSettings')}</Button></div>
           </footer>

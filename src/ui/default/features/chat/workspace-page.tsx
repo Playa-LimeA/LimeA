@@ -166,7 +166,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
                         <>
                           <header className="chat-header">
                             <div className="chat-header-title">
-                              <Sparkles aria-hidden="true" className="chat-title-icon" size={15} />
+                              <Sparkles aria-hidden="true" className="chat-title-icon size-icon-md" />
                               <span>{chat.activeSession?.title ?? t('chat.newSession')}</span>
                             </div>
                             <div className="chat-header-actions">
