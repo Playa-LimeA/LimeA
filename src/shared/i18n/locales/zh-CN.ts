@@ -30,6 +30,7 @@ export const zhCN = {
     modeChat: 'Chat',
     modeCode: 'Code',
     modeLearn: 'Learn',
+    modeCraft: 'Craft',
     groupView: '分组',
     projects: '项目',
     projectPlaceholder: '项目空间接入后会显示在这里',

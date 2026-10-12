@@ -32,6 +32,7 @@ export const enUS = {
     modeChat: 'Chat',
     modeCode: 'Code',
     modeLearn: 'Learn',
+    modeCraft: 'Craft',
     groupView: 'Groups',
     projects: 'Projects',
     projectPlaceholder: 'Projects will appear here when connected',

@@ -1,8 +1,8 @@
 import { SegmentedControl } from '@mantine/core';
-import { BookOpen, FolderCode, MessageCircle, Monitor } from 'lucide-react';
+import { BookOpen, Code, MessageCircle, Monitor, PencilSparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-export type ConversationMode = 'work' | 'chat' | 'code' | 'learn';
+export type ConversationMode = 'work' | 'chat' | 'code' | 'learn' | 'craft';
 
 interface ModeSwitchProps {
   value: ConversationMode;
@@ -10,8 +10,7 @@ interface ModeSwitchProps {
 }
 
 const iconProps = {
-  className: 'size-icon-md',
-  strokeWidth: 1.8,
+  className: 'cy-mode-switch__icon',
   'aria-hidden': true as const,
   focusable: false as const,
 };
@@ -32,18 +31,26 @@ export function ModeSwitch({ value, onChange }: ModeSwitchProps) {
         innerLabel: 'cy-mode-switch__content',
       }}
       data={[
-        { value: 'work', label: <><Monitor {...iconProps} /><span>{t('chat.modeWork')}</span></> },
-        { value: 'chat', label: <><MessageCircle {...iconProps} /><span>{t('chat.modeChat')}</span></> },
-        { value: 'code', label: <><FolderCode {...iconProps} /><span>{t('chat.modeCode')}</span></> },
-        { value: 'learn', label: <><BookOpen {...iconProps} /><span>{t('chat.modeLearn')}</span></> },
+        { value: 'work', label: <><Monitor {...iconProps} /><span className="cy-mode-switch__text">{t('chat.modeWork')}</span></> },
+        { value: 'chat', label: <><MessageCircle {...iconProps} /><span className="cy-mode-switch__text">{t('chat.modeChat')}</span></> },
+        { value: 'code', label: <><Code {...iconProps} /><span className="cy-mode-switch__text">{t('chat.modeCode')}</span></> },
+        { value: 'learn', label: <><BookOpen {...iconProps} /><span className="cy-mode-switch__text">{t('chat.modeLearn')}</span></> },
+        { value: 'craft', label: <><PencilSparkles {...iconProps} /><span className="cy-mode-switch__text">{t('chat.modeCraft')}</span></> },
       ]}
       name="conversation-mode"
       onChange={(mode) => onChange(mode as ConversationMode)}
-      radius="md"
-      size="sm"
       title={t('chat.modePlaceholder')}
-      transitionDuration={180}
       value={value}
+      vars={() => ({ root: {
+        '--sc-radius': 'var(--ui-mode-radius)',
+        '--sc-padding': '0 var(--ui-mode-padding-inline)',
+        '--sc-font-size': 'var(--ui-mode-font-size)',
+        '--sc-color': 'var(--ui-mode-selected-background)',
+        '--sc-label-color': 'var(--ui-mode-selected-foreground)',
+        '--sc-shadow': 'none',
+        '--sc-transition-duration': 'var(--ui-mode-transition-duration)',
+        '--sc-transition-timing-function': 'var(--ui-mode-transition-ease)',
+      } })}
       withItemsBorders={false}
     />
   );

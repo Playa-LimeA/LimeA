@@ -25,10 +25,10 @@
 .workspace-content-layout > .workspace-separator:focus-visible { outline: none; }
 .workspace-content-layout > .workspace-separator:hover::after, .workspace-content-layout > .workspace-separator:focus-visible::after, .workspace-content-layout > .workspace-separator[data-separator="active"]::after { background: var(--primary); }
 
-.app-titlebar { position: relative; z-index: 5; display: grid; height: var(--ui-titlebar-height); flex: 0 0 var(--ui-titlebar-height); grid-template-columns: minmax(180px, 1fr) auto minmax(180px, 1fr); align-items: center; background: transparent; user-select: none; app-region: drag; -webkit-app-region: drag; }
+.app-titlebar { position: relative; z-index: 5; display: grid; height: var(--ui-titlebar-height); flex: 0 0 var(--ui-titlebar-height); grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; background: transparent; user-select: none; app-region: drag; -webkit-app-region: drag; }
 .app-titlebar-brand { display: inline-flex; width: fit-content; align-items: center; gap: var(--ui-space-2); padding: 0 var(--ui-space-3); color: var(--foreground); font-size: var(--ui-text-base); font-weight: var(--ui-weight-semibold); }
 .app-titlebar-brand-mark { display: grid; width: 22px; height: 22px; place-items: center; border-radius: var(--ui-radius-sm); background: var(--primary); color: var(--primary-foreground); font-size: var(--ui-text-sm); font-weight: var(--ui-weight-bold); }
-.app-titlebar-mode { justify-self: center; app-region: no-drag; -webkit-app-region: no-drag; }
+.app-titlebar-mode { display: flex; min-width: 0; height: 100%; align-items: center; justify-content: center; justify-self: center; app-region: no-drag; -webkit-app-region: no-drag; }
 .app-titlebar-controls { display: flex; height: 100%; align-items: stretch; justify-self: end; app-region: no-drag; -webkit-app-region: no-drag; }
 .app-window-control { height: 100%; padding: 0; border: 0; border-radius: 0; color: var(--muted-foreground); app-region: no-drag; -webkit-app-region: no-drag; width: var(--ui-window-control-width); }
 .app-window-control:hover { background: var(--surface-hover); color: var(--foreground); }
@@ -61,7 +61,7 @@
 .sidebar-list-label { display: inline-flex; min-width: 0; align-items: center; gap: var(--ui-space-2); }
 .sidebar-list-label svg { flex: 0 0 auto; color: var(--subtle-foreground); }
 .sidebar-session-count { min-width: 19px; padding: 1px var(--ui-space-1); border-radius: var(--ui-radius-md); background: color-mix(in oklch, var(--background) 45%, transparent); color: var(--subtle-foreground); font-size: var(--ui-text-sm); text-align: center; }
-.sidebar-session-list { flex: 1; min-height: 0; overflow: auto; padding: 0 var(--ui-space-2) var(--ui-space-2); }
+.sidebar-session-list { flex: 1; min-height: 0; overflow: auto; padding: 0 var(--ui-space-2) var(--ui-space-2); scrollbar-color: var(--ui-sidebar-scrollbar-thumb) var(--ui-sidebar-scrollbar-track); }
 .sidebar-session { width: 100%; min-height: 48px; display: flex; align-items: flex-start; gap: var(--ui-gap-icon); padding: var(--ui-space-2) var(--ui-space-2); overflow: hidden; border: 0; border-radius: var(--ui-radius-sm); background: transparent; color: var(--muted-foreground); text-align: left; cursor: pointer; }
 .sidebar-session:hover { background: color-mix(in oklch, var(--surface) 72%, transparent); color: var(--foreground); }
 .sidebar-session[data-selected="true"] { background: var(--surface-hover); color: var(--foreground); }

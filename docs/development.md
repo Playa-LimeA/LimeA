@@ -49,16 +49,16 @@ Electron 44.7.0 的 npm 包提供 `install-electron` 命令；项目 `postinstal
 
 ## 默认界面尺寸与间距
 
-复用 Tailwind 的间距机制和现有 shadcn/ui 组件，统一消费 `tokens.css`。`--ui-space-unit: 4.25px` 是布局疏密基准，比原来的 4px 小幅放大 6.25%；它映射到 Tailwind 的 `--spacing`，因此 `gap-2`、`px-3` 等实用类和样式表中的间距变量一起调整。档位沿用 0.5、1、1.5、2、2.5、3、4、5、6、7、8、9、10、12、14、16 倍基准；同一用途使用命名变量，避免新增相邻但不一致的零散数值。
+复用 Tailwind 的间距机制和现有 shadcn/ui 组件，统一消费 `tokens.css`。`--ui-space-unit: 4px` 是当前布局疏密基准；它映射到 Tailwind 的 `--spacing`，因此 `gap-2`、`px-3` 等实用类和样式表中的间距变量一起调整。档位沿用 0.5、1、1.5、2、2.5、3、4、5、6、7、8、9、10、12、14、16 倍基准；同一用途使用命名变量，避免新增相邻但不一致的零散数值。
 
 | 用途 | 变量 | 默认值 |
 | --- | --- | --- |
-| 图标与文字、相邻操作、标签与字段 | `--ui-gap-icon`、`--ui-gap-controls`、`--ui-gap-field` | 8.5px |
-| 导航行间距 | `--ui-gap-nav` | 4.25px |
-| 表单网格、弹窗内容间距 | `--ui-gap-grid` | 17px |
-| 分区间距 | `--ui-gap-section` | 25.5px |
-| 分区、弹窗内边距 | `--ui-padding-section`、`--ui-padding-dialog` | 21.25px |
-| 紧凑、小号、常规、大号控件 | `--ui-control-xs/sm/md/lg` | 25.5 / 34 / 36.125 / 42.5px |
+| 图标与文字、相邻操作、标签与字段 | `--ui-gap-icon`、`--ui-gap-controls`、`--ui-gap-field` | 8px |
+| 导航行间距 | `--ui-gap-nav` | 4px |
+| 表单网格、弹窗内容间距 | `--ui-gap-grid` | 16px |
+| 分区间距 | `--ui-gap-section` | 24px |
+| 分区、弹窗内边距 | `--ui-padding-section`、`--ui-padding-dialog` | 20px |
+| 紧凑、小号、常规、大号控件 | `--ui-control-xs/sm/md/lg` | 24 / 32 / 34 / 40px |
 | 导航行高度 | `--ui-control-nav` | 常规控件高度 |
 | 操作图标 | `--ui-icon-xs/sm/md/lg/xl` | 12 / 14 / 16 / 20 / 24px |
 | 厂商品牌图标 | `--ui-icon-brand` | 32px |
@@ -68,6 +68,10 @@ Electron 44.7.0 的 npm 包提供 `install-electron` 命令；项目 `postinstal
 
 外壳留边、分栏间隙、聊天/设置/弹窗最大宽度、顶部栏高度、输入框圆角与叠层参数也在此文件集中命名；它们保留已有视觉比例，独立于布局疏密基准。断点、拖动分栏的百分比与最小尺寸限制、虚拟列表的测量与估算仍由各自的响应式和交互逻辑管理；1px 边框、定位修正与正文内部相对行距保留其原本含义。
 
+标题栏的 Work、Chat、Code、Learn、Craft 五档复用 Mantine 的 `SegmentedControl`（分段选择控件），同时导入其 `FloatingIndicator`（浮动选中指示器）样式，保证选中底板和标签重合。模式当前只切换选中态，均保留功能占位。Work 使用 Lucide 的 `Monitor`，Code 使用 `Code`，Craft 使用 `PencilSparkles`。尺寸与颜色统一读取 `tokens.css` 的 `--ui-mode-*`：`height` 控制总高度，`inset` 控制内缩，`padding-inline` 控制每项左右留白，`icon-gap`、`icon-size`、`font-size` 控制图文比例，`radius`、`item-radius` 控制圆角。选中底色与文字色默认跟随 `--primary`、`--primary-foreground`，其余底色、边框、文字及焦点读取现有主题变量；动画时长也集中配置并支持减少动态效果。窄于 760px 时保留五个图标和可访问名称，收起可见文字以避免与窗口按钮重叠。
+
+设置导航和会话列表保留原生滚动条，颜色通过 `--ui-sidebar-scrollbar-track`（底槽，默认 `#414141`）和 `--ui-sidebar-scrollbar-thumb`（滑块，默认跟随 `--subtle-foreground`）统一控制。
+
 ## 启动模块
 
 | 模块 | 当前职责 |
@@ -76,7 +80,9 @@ Electron 44.7.0 的 npm 包提供 `install-electron` 命令；项目 `postinstal
 | `src/main/bootstrap/early-startup.ts` | 应用名称、开发数据目录、单实例资格与早期激活请求 |
 | `src/main/bootstrap/start-main.ts` | 等待应用就绪，装配宿主，打开窗口，等待后台存储就绪后放行激活 |
 | `src/main/bootstrap/compose-host.ts` | 创建窗口、登记 IPC（进程间通信）与生命周期，提供统一清理入口 |
-| `src/main/windows/window-manager.ts` | 创建、装载、显示、聚焦和销毁主窗口 |
+| `src/main/windows/window-manager.ts` | 创建、装载、显示、聚焦和销毁主窗口，保存窗口偏好并响应显示器变化 |
+| `src/main/windows/window-placement.ts` | 首次默认尺寸、目标显示器选择与可见边界修正 |
+| `src/main/windows/window-state-store.ts` | 校验、合并和原子保存正常窗口边界与最大化状态 |
 | `src/main/lifecycle/app-lifecycle.ts` | 应用激活、关闭策略与两段式异步退出 |
 | `src/main/lifecycle/startup-state.ts` | 宿主启动状态、状态修订号及订阅；退出保持为终态 |
 | `src/main/ipc/desktop-ipc.ts` | 接收主界面请求，返回真实应用及运行时版本 |
@@ -95,6 +101,14 @@ Electron 44.7.0 的 npm 包提供 `install-electron` 命令；项目 `postinstal
 默认界面通过 `createUiHost().replace()` 装载。替换前等待旧插件清理；挂载失败后清理其资源，允许重新挂载可用界面。Cordis 负责插件生命周期，LimeA 只维护界面容器和公开接口适配。
 
 正常启动会装配 SQLite（嵌入式关系数据库）后台，完成数据版本与历史摘要核对、必要升级和遗留运行恢复后再发布宿主就绪。主进程不持有连接，界面只看到启动状态；Harness（智能体运行与编排内核）后续使用后台注入的仓储。
+
+## 窗口尺寸与恢复
+
+没有已保存窗口偏好时，主窗口按主屏可用工作区的 88% 宽、90% 高居中打开，默认尺寸上限为 2000×1200；在屏幕边缘至少留 16 个设备无关像素。窗口通常最小为 840×560，小屏幕会收缩最小尺寸以保证窗口能放进工作区。可用工作区由 Electron 的 `screen` 提供，包含系统缩放后的坐标并避开任务栏，不自行换算物理分辨率。
+
+后续启动恢复用户上次正常窗口的位置、尺寸和最大化状态，不再按比例重新计算，也不限制用户已保存尺寸为首次打开的上限。屏幕断开、分辨率或任务栏变化时，将窗口边界修正到当前显示器的工作区；原位置完全不可见则在主屏居中。最大化的可见窗口交给系统适应当前屏幕，还原时修正正常边界。
+
+窗口偏好由主进程保存到 `userData/settings/window-state.json`，与模型配置分开。移动或缩放停顿 250ms 后合并写入，先写临时文件再重命名替换；正常退出等待最后一次保存完成。使用 `getNormalBounds()` 保留正常窗口边界，最小化不覆盖最大化状态。文件缺失、损坏或写失败只影响窗口偏好，不阻断启动或退出；异常退出可能丢失尚未合并写入的最新调整。
 
 ## 启动状态与异步退出
 
@@ -129,6 +143,8 @@ Windows 与 Linux 的窗口关闭会先进入上述流程，窗口保留到资�
 | `pnpm test:sqlite` | 编译数据库验证程序，验证开发 Node、真实 Electron 辅助进程、线程与归档路径 |
 | `pnpm test:database` | 验证正式迁移、最小仓储、重启、中断、事务、分页和备份恢复 |
 | `pnpm test:database:electron` | 构建并验证生产后台与数据库线程在真实 Electron 归档中的生命周期 |
+| `pnpm test:window-state` | 验证首次比例、小屏幕、多个显示器、边界修正、偏好校验与写入失败 |
+| `pnpm test:window-state:electron` | 构建并验证真实窗口重启恢复、最大化与最小化退出 |
 | `pnpm check:database-migrations [发行版引用]` | 检查实际 SQL 摘要和历史冻结内容，发布时指定上一发行版 |
 | `pnpm start` | 运行现有构建产物 |
 | `pnpm test` | 构建后运行真实窗口、界面插件、模型接入及数据库运行环境验证 |

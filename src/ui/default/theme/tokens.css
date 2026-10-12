@@ -24,6 +24,8 @@
   --border-subtle: oklch(0.29 0.002 270);
   --muted-foreground: oklch(0.75 0.006 270);
   --subtle-foreground: oklch(0.67 0.006 270);
+  --ui-sidebar-scrollbar-track: #414141;
+  --ui-sidebar-scrollbar-thumb: var(--subtle-foreground);
 
   --primary: oklch(0.54 0.16 270);
   --primary-foreground: oklch(0.98 0.004 270);
@@ -34,7 +36,7 @@
   --destructive-foreground: oklch(0.98 0.004 25);
 
   /* 间距沿用 Tailwind 的倍率尺度；文字与布局疏密分别调整。 */
-  --ui-space-unit: 4.25px;
+  --ui-space-unit: 4px;
   --ui-space-0-5: calc(var(--ui-space-unit) * 0.5);
   --ui-space-1: var(--ui-space-unit);
   --ui-space-1-5: calc(var(--ui-space-unit) * 1.5);
@@ -107,6 +109,26 @@
   --ui-dialog-width: 640px;
   --ui-picker-width: 560px;
   --ui-segment-inset: 3px;
+  /* 模式栏复用通用尺寸及主题颜色，可在这里单独微调。 */
+  --ui-mode-inset: var(--ui-segment-inset);
+  --ui-mode-height: calc(var(--ui-control-sm) + var(--ui-mode-inset) * 2);
+  --ui-mode-item-gap: 1px;
+  --ui-mode-padding-inline: var(--ui-padding-control);
+  --ui-mode-icon-gap: var(--ui-gap-icon);
+  --ui-mode-icon-size: var(--ui-icon-md);
+  --ui-mode-icon-stroke: 1.8;
+  --ui-mode-font-size: var(--ui-text-caption);
+  --ui-mode-radius: var(--ui-radius-lg);
+  --ui-mode-item-radius: var(--ui-radius-input);
+  --ui-mode-background: var(--surface);
+  --ui-mode-border: var(--border-subtle);
+  --ui-mode-foreground: var(--muted-foreground);
+  --ui-mode-hover-foreground: var(--foreground);
+  --ui-mode-selected-background: var(--primary);
+  --ui-mode-selected-foreground: var(--primary-foreground);
+  --ui-mode-focus-ring: var(--ring);
+  --ui-mode-transition-duration: 180ms;
+  --ui-mode-transition-ease: ease-out;
   --ui-composer-radius: 22px;
   --ui-composer-overlap: 14px;
   --ui-composer-input-height: 70px;

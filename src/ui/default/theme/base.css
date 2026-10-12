@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@mantine/core/styles/SegmentedControl.css";
+@import "@mantine/core/styles/FloatingIndicator.css";
 @import "tw-animate-css";
 @import "streamdown/styles.css";
 @import "./tokens.css";
