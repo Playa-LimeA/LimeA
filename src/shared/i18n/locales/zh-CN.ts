@@ -19,6 +19,10 @@ export const zhCN = {
   },
   chat: {
     primaryNavigation: '主导航',
+    expandSidebar: '展开左侧栏',
+    collapseSidebar: '收起左侧栏',
+    expandDetails: '展开右侧栏',
+    collapseDetails: '收起右侧栏',
     newSession: '新建会话',
     searchSessions: '搜索会话…',
     automation: '定时任务',

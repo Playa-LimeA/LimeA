@@ -72,6 +72,10 @@ Electron 44.7.0 的 npm 包提供 `install-electron` 命令；项目 `postinstal
 
 设置导航和会话列表保留原生滚动条，颜色通过 `--ui-sidebar-scrollbar-track`（底槽，默认 `#414141`）和 `--ui-sidebar-scrollbar-thumb`（滑块，默认跟随 `--subtle-foreground`）统一控制。
 
+标题栏左上角复用 Cyrene 的 `SidebarToggle`（侧栏开关）：悬停或键盘聚焦时竖线缩短、箭头浮现，收起后箭头反向。按钮尺寸、图标尺寸、动画时长在 `tokens.css` 的 `--ui-sidebar-toggle-*` 配置，颜色跟随现有主题，支持减少动态效果。工作区及设置页共用 `react-resizable-panels` 的可折叠侧栏；收起时内容不可聚焦，主区域扩展。现有 `limea-shell-v2` 布局记录保存收起状态，`limea-shell-expanded-v1` 保存最近展开布局，以便重启后恢复之前的侧栏宽度；它们都属于渲染进程的本地界面偏好。
+
+工作区右上角复用同一开关的水平镜像，空白首页和会话页面均可收起／展开右侧栏。右侧栏收起时隐藏并禁用分隔条，避免通过边缘拖出；展开时保留调宽功能。`limea-workspace-v2` 和 `limea-workspace-expanded-v1` 分别保存当前布局及最近展开布局，重启后同步按钮状态并恢复宽度。隐藏的右侧栏同样不可聚焦；设置页不会显示此入口。
+
 ## 启动模块
 
 | 模块 | 当前职责 |

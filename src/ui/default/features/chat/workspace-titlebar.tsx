@@ -4,15 +4,18 @@ import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import { Button } from '../../components/ui/button';
 import { ModeSwitch, type ConversationMode } from './mode-switch';
+import { SidebarToggle } from './sidebar-toggle';
 
 interface WorkspaceTitlebarProps {
   services: DesktopApi;
   mode: ConversationMode;
   onModeChange: (mode: ConversationMode) => void;
   showModes: boolean;
+  sidebarCollapsed: boolean;
+  onToggleSidebar: () => void;
 }
 
-export function WorkspaceTitlebar({ services, mode, onModeChange, showModes }: WorkspaceTitlebarProps) {
+export function WorkspaceTitlebar({ services, mode, onModeChange, showModes, sidebarCollapsed, onToggleSidebar }: WorkspaceTitlebarProps) {
   const { t } = useTranslation('shell');
   const [isMaximized, setIsMaximized] = useState(false);
 
@@ -35,7 +38,7 @@ export function WorkspaceTitlebar({ services, mode, onModeChange, showModes }: W
   return (
     <header className="app-titlebar">
       <div className="app-titlebar-brand">
-        <span aria-hidden="true" className="app-titlebar-brand-mark">L</span>
+        <SidebarToggle collapsed={sidebarCollapsed} onToggle={onToggleSidebar} />
         <span>LimeA</span>
       </div>
       <div className="app-titlebar-mode">

@@ -21,6 +21,10 @@ export const enUS = {
   },
   chat: {
     primaryNavigation: 'Primary navigation',
+    expandSidebar: 'Expand sidebar',
+    collapseSidebar: 'Collapse sidebar',
+    expandDetails: 'Expand right sidebar',
+    collapseDetails: 'Collapse right sidebar',
     newSession: 'New conversation',
     searchSessions: 'Search conversations…',
     automation: 'Scheduled tasks',

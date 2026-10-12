@@ -93,6 +93,9 @@
 
   /* 外壳比例与输入框叠层是布局参数，独立于通用间距尺度。 */
   --ui-titlebar-height: 48px;
+  --ui-sidebar-toggle-size: var(--ui-control-sm);
+  --ui-sidebar-toggle-icon-size: var(--ui-icon-lg);
+  --ui-sidebar-toggle-transition-duration: 250ms;
   --ui-pane-header-height: 48px;
   --ui-window-control-width: 46px;
   --ui-workspace-inset-top: 8px;

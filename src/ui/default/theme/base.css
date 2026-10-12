@@ -8,6 +8,7 @@
 @import "./settings.css";
 @import "./select.css";
 @import "../features/chat/mode-switch.css";
+@import "../features/chat/sidebar-toggle.css";
 @source "../components/**/*.tsx";
 @source "../features/**/*.tsx";
 @source "../../../../node_modules/streamdown/dist/*.js";
