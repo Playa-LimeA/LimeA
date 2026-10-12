@@ -30,20 +30,41 @@ pnpm 自身的版本下载使用用户或命令行指定的仓库，不能仅依
 
 Electron 44.7.0 的 npm 包提供 `install-electron` 命令；项目 `postinstall` 调用它完成运行时安装，保留下载校验。跳过安装脚本时，启动前执行 `pnpm exec install-electron`。
 
+## 代码检查与格式化
+
+开发检查使用 ESLint（静态代码检查工具）、typescript-eslint（TypeScript 解析与规则）、React Hooks（组件钩子）规则和 Prettier（代码格式化工具），均为固定版本的开发依赖。ESLint 负责代码质量，Prettier 负责排版；`eslint-config-prettier` 关闭冲突格式规则，不通过 ESLint 执行格式化。
+
+项目编译和类型检查继续使用 TypeScript 7.0.2。按[官方兼容方案](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0)，`@typescript/native` 是 `typescript@7.0.2` 的安装别名，提供原有 `tsc` 命令；`typescript` 指向 `@typescript/typescript6` 兼容包，向 ESLint 提供 TypeScript 6 的编译器 API（应用编程接口）及独立 `tsc6` 命令。具体解析版本在锁文件中固定。不要将 `tsc6` 用于应用构建，也不要仅更新其中一个别名。
+
+| 命令                | 用途                                                 |
+| ------------------- | ---------------------------------------------------- |
+| `pnpm lint`         | 检查源代码、测试和开发脚本，警告也会使检查失败       |
+| `pnpm lint:fix`     | 执行检查工具提供的自动修复                           |
+| `pnpm format`       | 按项目配置格式化受管理文件                           |
+| `pnpm format:check` | 只检查格式，不写入文件                               |
+| `pnpm check`        | 顺序执行代码、格式、冻结迁移和 TypeScript 7 类型检查 |
+| `pnpm test:tooling` | 验证异步、钩子、导入边界规则及排除范围确实生效       |
+
+配置入口为 `eslint.config.mjs` 和 `.prettierrc.json`。规则从现成推荐集起步，类型信息使用当前主进程、预加载、渲染和构建配置；开启未处理异步调用、误用异步回调及对非异步结果使用 `await` 的检查，渲染层启用钩子调用与依赖检查。源码采用各自平台全局变量；Electron 集成测试同时包含宿主和页面中的代码。
+
+导入边界复用 ESLint 的 `no-restricted-imports`（受限导入）和语法选择规则，同时覆盖静态及字符串字面量动态导入：渲染层通过 `shared` 契约和注入的服务访问业务；共享层不导入平台或业务实现；预加载只提供桥接；后台业务、数据库和模型接入不导入桌面界面及 Electron。当前应用层使用模型适配层的已有调用关系保留，后续 Harness 拆分按架构决策推进。静态检查不能替代主进程的受限能力入口与运行时校验。
+
+格式基准为两空格缩进、单引号、分号、尾逗号和 100 字符行宽。`.editorconfig` 同步编辑器基础习惯，`.gitattributes` 让项目自己维护的源码、配置及文档在各平台使用 LF（换行符）。构建产物、内部本机文档、第三方图标与许可、机器生成锁文件和冻结迁移由 `.prettierignore` 排除；冻结迁移仍由原有摘要检查保护。检查规则的例外必须局部注明理由；数据库聚合错误保留原始失败作为首因，后续回滚或关库错误仍保留在聚合列表中，不为满足规则覆盖首因。
+
 ## 默认界面排版
 
 字体族、界面基准字号、字重、行高和字距统一在 `src/ui/default/theme/tokens.css` 定义。默认基准 `--ui-font-size: 14px`；改变它会同步调整侧栏、聊天、设置内容、表单、弹窗与模式切换的文字。尺寸与间距也从同一文件读取，独立于字号，不修改根字号或应用缩放。
 
-| 用途 | 变量 | 默认字号 |
-| --- | --- | --- |
-| 正文、导航、字段值和主要操作 | `--ui-text-base` | 14px |
-| 说明、辅助信息 | `--ui-text-caption` | 13px |
-| 小标签、分组标题 | `--ui-text-sm` | 12px |
-| 紧凑快捷键与占位标记 | `--ui-text-xs` | 11px |
-| 聊天输入文字 | `--ui-text-input` | 15px |
-| 分区与弹窗标题 | `--ui-text-lg` | 16px |
-| 档案标题 | `--ui-text-xl` | 20px |
-| 页面标题 | `--ui-text-title` | 26px |
+| 用途                         | 变量                | 默认字号 |
+| ---------------------------- | ------------------- | -------- |
+| 正文、导航、字段值和主要操作 | `--ui-text-base`    | 14px     |
+| 说明、辅助信息               | `--ui-text-caption` | 13px     |
+| 小标签、分组标题             | `--ui-text-sm`      | 12px     |
+| 紧凑快捷键与占位标记         | `--ui-text-xs`      | 11px     |
+| 聊天输入文字                 | `--ui-text-input`   | 15px     |
+| 分区与弹窗标题               | `--ui-text-lg`      | 16px     |
+| 档案标题                     | `--ui-text-xl`      | 20px     |
+| 页面标题                     | `--ui-text-title`   | 26px     |
 
 上述字号按基准的固定差值派生。代码块和推理映射编辑使用独立的 `--code-font-size: 13px`，字体族仍集中管理。新增样式按文字用途引用变量；基础组件使用 Tailwind 的 `text-ui-base`、`text-ui-caption`、`text-ui-sm` 等映射，避免局部固定字号与默认 `text-sm`、`text-base` 混用。
 
@@ -51,18 +72,18 @@ Electron 44.7.0 的 npm 包提供 `install-electron` 命令；项目 `postinstal
 
 复用 Tailwind 的间距机制和现有 shadcn/ui 组件，统一消费 `tokens.css`。`--ui-space-unit: 4px` 是当前布局疏密基准；它映射到 Tailwind 的 `--spacing`，因此 `gap-2`、`px-3` 等实用类和样式表中的间距变量一起调整。档位沿用 0.5、1、1.5、2、2.5、3、4、5、6、7、8、9、10、12、14、16 倍基准；同一用途使用命名变量，避免新增相邻但不一致的零散数值。
 
-| 用途 | 变量 | 默认值 |
-| --- | --- | --- |
-| 图标与文字、相邻操作、标签与字段 | `--ui-gap-icon`、`--ui-gap-controls`、`--ui-gap-field` | 8px |
-| 导航行间距 | `--ui-gap-nav` | 4px |
-| 表单网格、弹窗内容间距 | `--ui-gap-grid` | 16px |
-| 分区间距 | `--ui-gap-section` | 24px |
-| 分区、弹窗内边距 | `--ui-padding-section`、`--ui-padding-dialog` | 20px |
-| 紧凑、小号、常规、大号控件 | `--ui-control-xs/sm/md/lg` | 24 / 32 / 34 / 40px |
-| 导航行高度 | `--ui-control-nav` | 常规控件高度 |
-| 操作图标 | `--ui-icon-xs/sm/md/lg/xl` | 12 / 14 / 16 / 20 / 24px |
-| 厂商品牌图标 | `--ui-icon-brand` | 32px |
-| 小标签、导航、按钮、字段、大圆角 | `--ui-radius-xs/sm/md/input/lg` | 4 / 6 / 8 / 10 / 12px |
+| 用途                             | 变量                                                   | 默认值                   |
+| -------------------------------- | ------------------------------------------------------ | ------------------------ |
+| 图标与文字、相邻操作、标签与字段 | `--ui-gap-icon`、`--ui-gap-controls`、`--ui-gap-field` | 8px                      |
+| 导航行间距                       | `--ui-gap-nav`                                         | 4px                      |
+| 表单网格、弹窗内容间距           | `--ui-gap-grid`                                        | 16px                     |
+| 分区间距                         | `--ui-gap-section`                                     | 24px                     |
+| 分区、弹窗内边距                 | `--ui-padding-section`、`--ui-padding-dialog`          | 20px                     |
+| 紧凑、小号、常规、大号控件       | `--ui-control-xs/sm/md/lg`                             | 24 / 32 / 34 / 40px      |
+| 导航行高度                       | `--ui-control-nav`                                     | 常规控件高度             |
+| 操作图标                         | `--ui-icon-xs/sm/md/lg/xl`                             | 12 / 14 / 16 / 20 / 24px |
+| 厂商品牌图标                     | `--ui-icon-brand`                                      | 32px                     |
+| 小标签、导航、按钮、字段、大圆角 | `--ui-radius-xs/sm/md/input/lg`                        | 4 / 6 / 8 / 10 / 12px    |
 
 基础组件使用 `h-control-md`、`size-control-sm`、`size-icon-md`、`rounded-input` 等映射。SVG（可缩放矢量图）与图片品牌组件都支持读取相同的图标变量。开关尺寸及滑块位移由同组开关变量计算，继续使用 Radix（无样式交互组件库）处理语义、焦点与键盘操作。
 
@@ -78,27 +99,27 @@ Electron 44.7.0 的 npm 包提供 `install-electron` 命令；项目 `postinstal
 
 ## 启动模块
 
-| 模块 | 当前职责 |
-| --- | --- |
-| `src/main/index.ts` | 调用启动流程和失败处理，保持薄入口 |
-| `src/main/bootstrap/early-startup.ts` | 应用名称、开发数据目录、单实例资格与早期激活请求 |
-| `src/main/bootstrap/start-main.ts` | 等待应用就绪，装配宿主，打开窗口，等待后台存储就绪后放行激活 |
-| `src/main/bootstrap/compose-host.ts` | 创建窗口、登记 IPC（进程间通信）与生命周期，提供统一清理入口 |
-| `src/main/windows/window-manager.ts` | 创建、装载、显示、聚焦和销毁主窗口，保存窗口偏好并响应显示器变化 |
-| `src/main/windows/window-placement.ts` | 首次默认尺寸、目标显示器选择与可见边界修正 |
-| `src/main/windows/window-state-store.ts` | 校验、合并和原子保存正常窗口边界与最大化状态 |
-| `src/main/lifecycle/app-lifecycle.ts` | 应用激活、关闭策略与两段式异步退出 |
-| `src/main/lifecycle/startup-state.ts` | 宿主启动状态、状态修订号及订阅；退出保持为终态 |
-| `src/main/ipc/desktop-ipc.ts` | 接收主界面请求，返回真实应用及运行时版本 |
-| `src/main/backend` | 启动、监控和等待后台，转发数据库启动阶段，退出时等待关闭确认 |
-| `src/backend` | 独立后台入口，装配数据库客户端并协调初始化与退出 |
-| `src/application/ports` | 无平台副作用的业务仓储接口 |
-| `src/infrastructure/database` | 独立数据库线程、冻结迁移、仓储实现、分页、备份和离线恢复 |
-| `src/preload` | 通过 Electron 内置桥接暴露应用信息、启动状态快照和状态订阅 |
-| `src/renderer` | 创建服务客户端和翻译实例，挂载界面，提供加载失败恢复页 |
-| `src/plugins/renderer` | 界面契约与 Cordis 挂载、替换、卸载适配 |
-| `src/ui/default` | 官方启动验证页；通过注入的服务读取数据 |
-| `src/shared` | 跨进程契约、通信频道和基础翻译资源 |
+| 模块                                     | 当前职责                                                         |
+| ---------------------------------------- | ---------------------------------------------------------------- |
+| `src/main/index.ts`                      | 调用启动流程和失败处理，保持薄入口                               |
+| `src/main/bootstrap/early-startup.ts`    | 应用名称、开发数据目录、单实例资格与早期激活请求                 |
+| `src/main/bootstrap/start-main.ts`       | 等待应用就绪，装配宿主，打开窗口，等待后台存储就绪后放行激活     |
+| `src/main/bootstrap/compose-host.ts`     | 创建窗口、登记 IPC（进程间通信）与生命周期，提供统一清理入口     |
+| `src/main/windows/window-manager.ts`     | 创建、装载、显示、聚焦和销毁主窗口，保存窗口偏好并响应显示器变化 |
+| `src/main/windows/window-placement.ts`   | 首次默认尺寸、目标显示器选择与可见边界修正                       |
+| `src/main/windows/window-state-store.ts` | 校验、合并和原子保存正常窗口边界与最大化状态                     |
+| `src/main/lifecycle/app-lifecycle.ts`    | 应用激活、关闭策略与两段式异步退出                               |
+| `src/main/lifecycle/startup-state.ts`    | 宿主启动状态、状态修订号及订阅；退出保持为终态                   |
+| `src/main/ipc/desktop-ipc.ts`            | 接收主界面请求，返回真实应用及运行时版本                         |
+| `src/main/backend`                       | 启动、监控和等待后台，转发数据库启动阶段，退出时等待关闭确认     |
+| `src/backend`                            | 独立后台入口，装配数据库客户端并协调初始化与退出                 |
+| `src/application/ports`                  | 无平台副作用的业务仓储接口                                       |
+| `src/infrastructure/database`            | 独立数据库线程、冻结迁移、仓储实现、分页、备份和离线恢复         |
+| `src/preload`                            | 通过 Electron 内置桥接暴露应用信息、启动状态快照和状态订阅       |
+| `src/renderer`                           | 创建服务客户端和翻译实例，挂载界面，提供加载失败恢复页           |
+| `src/plugins/renderer`                   | 界面契约与 Cordis 挂载、替换、卸载适配                           |
+| `src/ui/default`                         | 官方启动验证页；通过注入的服务读取数据                           |
+| `src/shared`                             | 跨进程契约、通信频道和基础翻译资源                               |
 
 主进程不导入默认界面，也不在窗口模块启动业务核心。默认界面不导入 Electron，通过宿主注入的服务工作。用户界面将使用同一挂载契约；当前尚未实现外部插件安装、选择与分发。
 
@@ -136,22 +157,22 @@ Windows 与 Linux 的窗口关闭会先进入上述流程，窗口保留到资�
 
 ## 开发、构建与验证
 
-| 命令 | 作用 |
-| --- | --- |
-| `pnpm dev` | 启动开发服务器和桌面窗口；界面热更新，主进程变更重启，预加载变更重载页面 |
-| `pnpm typecheck` | 分别检查主进程、预加载、渲染、构建配置、模型接入模块与数据库验证程序 |
-| `pnpm build` | 校验冻结迁移与类型后生成桌面产物、数据库迁移资源和独立模型接入产物 |
-| `pnpm test:models` | 编译模型接入模块，离线验证目录、模型工厂、供应商请求与流式生命周期 |
-| `pnpm smoke:models --list` | 离线列出当前接通渠道的可用调用模型名 |
-| `pnpm smoke:models` | 加载 `.env.local`，发送一次真实文本流式请求，详见模型接入说明 |
-| `pnpm test:sqlite` | 编译数据库验证程序，验证开发 Node、真实 Electron 辅助进程、线程与归档路径 |
-| `pnpm test:database` | 验证正式迁移、最小仓储、重启、中断、事务、分页和备份恢复 |
-| `pnpm test:database:electron` | 构建并验证生产后台与数据库线程在真实 Electron 归档中的生命周期 |
-| `pnpm test:window-state` | 验证首次比例、小屏幕、多个显示器、边界修正、偏好校验与写入失败 |
-| `pnpm test:window-state:electron` | 构建并验证真实窗口重启恢复、最大化与最小化退出 |
-| `pnpm check:database-migrations [发行版引用]` | 检查实际 SQL 摘要和历史冻结内容，发布时指定上一发行版 |
-| `pnpm start` | 运行现有构建产物 |
-| `pnpm test` | 构建后运行真实窗口、界面插件、模型接入及数据库运行环境验证 |
+| 命令                                          | 作用                                                                      |
+| --------------------------------------------- | ------------------------------------------------------------------------- |
+| `pnpm dev`                                    | 启动开发服务器和桌面窗口；界面热更新，主进程变更重启，预加载变更重载页面  |
+| `pnpm typecheck`                              | 分别检查主进程、预加载、渲染、构建配置、模型接入模块与数据库验证程序      |
+| `pnpm build`                                  | 校验冻结迁移与类型后生成桌面产物、数据库迁移资源和独立模型接入产物        |
+| `pnpm test:models`                            | 编译模型接入模块，离线验证目录、模型工厂、供应商请求与流式生命周期        |
+| `pnpm smoke:models --list`                    | 离线列出当前接通渠道的可用调用模型名                                      |
+| `pnpm smoke:models`                           | 加载 `.env.local`，发送一次真实文本流式请求，详见模型接入说明             |
+| `pnpm test:sqlite`                            | 编译数据库验证程序，验证开发 Node、真实 Electron 辅助进程、线程与归档路径 |
+| `pnpm test:database`                          | 验证正式迁移、最小仓储、重启、中断、事务、分页和备份恢复                  |
+| `pnpm test:database:electron`                 | 构建并验证生产后台与数据库线程在真实 Electron 归档中的生命周期            |
+| `pnpm test:window-state`                      | 验证首次比例、小屏幕、多个显示器、边界修正、偏好校验与写入失败            |
+| `pnpm test:window-state:electron`             | 构建并验证真实窗口重启恢复、最大化与最小化退出                            |
+| `pnpm check:database-migrations [发行版引用]` | 检查实际 SQL 摘要和历史冻结内容，发布时指定上一发行版                     |
+| `pnpm start`                                  | 运行现有构建产物                                                          |
+| `pnpm test`                                   | 构建后运行真实窗口、界面插件、模型接入及数据库运行环境验证                |
 
 构建复用 electron-vite；主进程和预加载输出为 CommonJS（Node 模块格式），预加载的应用代码打进单个文件，以适配 Electron 沙箱。渲染产物使用相对资源路径，直接从本地文件装载。开发模式按需要允许热更新脚本与本地连接，构建产物使用独立的 CSP（内容安全策略）。
 

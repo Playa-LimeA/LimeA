@@ -1,0 +1,16 @@
+node_modules/
+out/
+dist/
+artifacts/
+internal-docs/
+.Local.AGENT.md
+PRODUCT.md
+AGENTS.md
+.env*
+pnpm-lock.yaml
+LICENSE
+LICENSES/
+NOTICE
+src/ui/default/assets/
+src/infrastructure/database/migrations/
+*.tsbuildinfo

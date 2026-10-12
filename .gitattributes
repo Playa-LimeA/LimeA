@@ -1,0 +1,18 @@
+* text=auto
+
+# Authored source/configuration uses LF on every platform.
+# Third-party assets and frozen migrations retain the existing auto handling.
+/*.json text eol=lf
+/*.mjs text eol=lf
+/*.ts text eol=lf
+/*.md text eol=lf
+/*.yaml text eol=lf
+/*.yml text eol=lf
+/src/**/*.ts text eol=lf
+/src/**/*.tsx text eol=lf
+/src/ui/default/theme/*.css text eol=lf
+/src/ui/default/features/**/*.css text eol=lf
+/src/renderer/index.html text eol=lf
+/scripts/** text eol=lf
+/tests/** text eol=lf
+/docs/** text eol=lf
