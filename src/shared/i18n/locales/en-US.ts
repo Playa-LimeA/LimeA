@@ -116,6 +116,10 @@ export const enUS = {
       modelRequestFailed:
         'The model request failed. Check the endpoint settings and network connection.',
       storageFailed: 'The conversation could not be saved. Check local disk space and try again.',
+      runUnconfirmed:
+        'The response stopped, but its final state could not be confirmed in storage. Check local storage. Restarting will reconcile the run without resending the request.',
+      outputTooLarge:
+        'The response exceeded the local storage limit. Generation stopped and the content within the limit was kept.',
       messagesLoadFailed: 'Could not load conversation messages.',
       serviceUnavailable: 'The chat service is unavailable. Try again shortly.',
     },

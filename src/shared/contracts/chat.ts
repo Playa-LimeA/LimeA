@@ -166,7 +166,22 @@ export interface StartChatRunResult {
 }
 
 export type ChatEvent =
-  | { type: 'output-delta'; sessionId: string; runId: string; messageId: string; delta: string }
+  | {
+      type: 'output-delta';
+      sessionId: string;
+      runId: string;
+      messageId: string;
+      /** UTF-16 字符偏移，与已加载的 JS 正文长度一致，用于快照和增量去重。 */
+      offset: number;
+      delta: string;
+    }
+  | {
+      type: 'run-unconfirmed';
+      sessionId: string;
+      runId: string;
+      messageId: string;
+      errorCode: 'conversation-storage-failed';
+    }
   | {
       type: 'run-finished';
       sessionId: string;

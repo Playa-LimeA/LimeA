@@ -1,4 +1,11 @@
-export type RunStatus = 'running' | 'completed' | 'cancelled' | 'failed' | 'interrupted';
+import type { RunRecord, RunStore, SaveOutput } from '../../harness/ports/run-store.ts';
+export type {
+  BeginRun,
+  FinishRun,
+  RunRecord,
+  RunStatus,
+  SaveOutput,
+} from '../../harness/ports/run-store.ts';
 export type MessageStatus = 'partial' | 'complete' | 'interrupted';
 
 export interface SessionSummary {
@@ -7,19 +14,6 @@ export interface SessionSummary {
   preview: string;
   createdAt: number;
   updatedAt: number;
-}
-
-export interface RunRecord {
-  runId: string;
-  sessionId: string;
-  requestKey: string;
-  inputMessageId: string;
-  outputMessageId: string;
-  modelRef: string | null;
-  status: RunStatus;
-  startedAt: number;
-  finishedAt: number | null;
-  errorCode: string | null;
 }
 
 export interface MessageSummary {
@@ -55,37 +49,16 @@ export interface CreateSession {
   sessionId: string;
   title: string;
 }
-export interface BeginRun {
-  sessionId: string;
-  runId: string;
-  requestKey: string;
-  inputMessageId: string;
-  outputMessageId: string;
-  content: string;
-  modelRef?: string;
-}
-export interface SaveOutput {
-  runId: string;
-  revision: number;
-  content: string;
-}
-export interface FinishRun extends SaveOutput {
-  status: 'completed' | 'cancelled' | 'failed';
-  errorCode?: string;
-}
-
 // 业务只依赖此异步接口；连接、SQL、线程和迁移归基础设施所有。
-export interface ConversationStore {
+export interface ConversationStore extends RunStore {
   createSession(input: CreateSession): Promise<SessionSummary>;
   getSession(sessionId: string): Promise<SessionSummary | null>;
   listSessions(input: {
     limit?: number;
     before?: SessionCursor;
   }): Promise<Page<SessionSummary, SessionCursor>>;
-  beginRun(input: BeginRun): Promise<RunRecord>;
   getRun(runId: string): Promise<RunRecord | null>;
   saveOutput(input: SaveOutput): Promise<MessageSummary>;
-  finishRun(input: FinishRun): Promise<RunRecord>;
   listMessages(input: {
     sessionId: string;
     limit?: number;

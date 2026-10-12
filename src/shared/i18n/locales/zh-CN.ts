@@ -109,6 +109,9 @@ export const zhCN = {
       modelTimeout: '模型响应超时。已生成的内容已保存，可以重试。',
       modelRequestFailed: '模型请求失败，请检查接口配置和网络连接。',
       storageFailed: '会话内容保存失败。请检查本地磁盘空间后重试。',
+      runUnconfirmed:
+        '回答已停止，但结束状态未能确认保存。请检查本地存储；重启后会核对运行状态，不会自动重发请求。',
+      outputTooLarge: '回答超过本地保存上限，已停止并保留上限内的内容。',
       messagesLoadFailed: '无法载入会话消息。',
       serviceUnavailable: '聊天服务暂不可用，请稍后重试。',
     },

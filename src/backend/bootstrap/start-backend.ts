@@ -3,12 +3,14 @@ import type { BackendCommand, BackendEvent, BackendOperation } from '../../share
 import { serializeFailure } from '../../infrastructure/database/errors';
 import { StorageError } from '../../infrastructure/database/errors';
 import { ChatServiceError } from '../../application/conversations/chat-service';
+import { HarnessError } from '../../harness';
 import { composeServices } from './compose-services';
 
 function serializeOperationFailure(error: unknown) {
   if (error instanceof StorageError) return error.detail;
   if (
     error instanceof ChatServiceError ||
+    error instanceof HarnessError ||
     (error instanceof Error && error.name === 'ModelConfigurationError' && 'code' in error)
   ) {
     const codedError = error as Error & { code: string };

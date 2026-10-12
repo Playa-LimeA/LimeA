@@ -24,6 +24,8 @@ const chatErrorKeys = {
   'model-timeout': 'chat.errors.modelTimeout',
   'model-request-failed': 'chat.errors.modelRequestFailed',
   'conversation-storage-failed': 'chat.errors.storageFailed',
+  'run-state-unconfirmed': 'chat.errors.runUnconfirmed',
+  'model-output-too-large': 'chat.errors.outputTooLarge',
   'messages-load-failed': 'chat.errors.messagesLoadFailed',
   'chat-service-unavailable': 'chat.errors.serviceUnavailable',
 } as const;

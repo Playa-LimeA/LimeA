@@ -11,6 +11,7 @@
   "include": [
     "src/infrastructure/database/**/*.ts",
     "src/application/ports/**/*.ts",
-    "src/shared/contracts/database.ts"
+    "src/harness/ports/run-store.ts",
+    "src/shared/contracts/*.ts"
   ]
 }

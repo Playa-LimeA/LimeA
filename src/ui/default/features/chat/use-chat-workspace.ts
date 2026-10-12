@@ -9,6 +9,7 @@ import type {
   ModelServiceVendor,
   ModelSettingsView,
 } from '../../../../shared/contracts/chat';
+import { applyMessageEvent } from './message-events';
 
 const MESSAGE_PAGE_SIZE = 32;
 
@@ -53,37 +54,12 @@ export function useChatWorkspace(services: DesktopApi) {
     });
   }, []);
 
-  const applyKnownEvent = useCallback((event: ChatEvent, current: ChatMessage[]): ChatMessage[] => {
-    if (event.type === 'output-delta') {
-      return current.map((message) =>
-        message.messageId === event.messageId
-          ? {
-              ...message,
-              content: message.content + event.delta,
-              preview: (message.content + event.delta).slice(0, 160),
-              contentLength: message.contentLength + event.delta.length,
-              updatedAt: Date.now(),
-              status: 'partial',
-            }
-          : message,
-      );
-    }
-    return current.map((message) =>
-      message.messageId === event.messageId
-        ? {
-            ...message,
-            status: event.status === 'completed' ? 'complete' : 'interrupted',
-            updatedAt: Date.now(),
-          }
-        : message,
-    );
-  }, []);
-
   const applyEvent = useCallback(
     (event: ChatEvent): void => {
-      if (event.type === 'run-finished') {
+      if (event.type !== 'output-delta') {
         setRunning(event.sessionId, null);
-        if (event.status === 'failed') setError('model-response-failed');
+        if (event.type === 'run-unconfirmed') setError('run-state-unconfirmed');
+        else if (event.status === 'failed') setError(event.errorCode ?? 'model-response-failed');
         void refreshSessions().catch(() => {});
       }
       const current = messageCache.current.get(event.sessionId);
@@ -93,27 +69,24 @@ export function useChatWorkspace(services: DesktopApi) {
         pendingEvents.current.set(event.messageId, pending);
         return;
       }
-      const next = applyKnownEvent(event, current);
+      const next = applyMessageEvent(event, current);
       messageCache.current.set(event.sessionId, next);
       if (activeSessionRef.current === event.sessionId) setMessages(next);
     },
-    [applyKnownEvent, refreshSessions, setRunning],
+    [refreshSessions, setRunning],
   );
 
-  const drainPending = useCallback(
-    (sessionId: string, initial: ChatMessage[]): ChatMessage[] => {
-      let next = initial;
-      for (const message of initial) {
-        const pending = pendingEvents.current.get(message.messageId);
-        if (!pending) continue;
-        for (const event of pending) next = applyKnownEvent(event, next);
-        pendingEvents.current.delete(message.messageId);
-      }
-      messageCache.current.set(sessionId, next);
-      return next;
-    },
-    [applyKnownEvent],
-  );
+  const drainPending = useCallback((sessionId: string, initial: ChatMessage[]): ChatMessage[] => {
+    let next = initial;
+    for (const message of initial) {
+      const pending = pendingEvents.current.get(message.messageId);
+      if (!pending) continue;
+      for (const event of pending) next = applyMessageEvent(event, next);
+      pendingEvents.current.delete(message.messageId);
+    }
+    messageCache.current.set(sessionId, next);
+    return next;
+  }, []);
 
   useEffect(() => {
     let disposed = false;

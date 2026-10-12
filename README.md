@@ -24,13 +24,15 @@ pnpm start
 
 `pnpm check` 统一运行代码检查、格式检查、冻结迁移校验和类型检查。自动修复用 `pnpm lint:fix`，统一格式用 `pnpm format`；工具版本、兼容方案和排除范围见[开发说明](docs/development.md#代码检查与格式化)。
 
-`pnpm start` 运行已有构建产物。当前窗口是启动验证页；正式数据库后台、迁移和最小会话仓储已接入启动与退出。模型目录、DeepSeek（深度求索）模型工厂与单次流式调用提供独立开发入口，后续连接持久模型运行、聊天界面和工具。
+`pnpm start` 运行已有构建产物。工作界面已连接模型档案、会话仓储和单轮文本运行；Harness（智能体运行与编排内核）负责流式快照、取消、终态及退出等待。模型调用沿用现有适配层，工具和多步骤执行以后逐项接入。
 
 ## 文档
 
 - [开发说明与启动模块](docs/development.md)
 - [国际化约定](docs/i18n.md)
 - [模型目录与单次调用](docs/models.md)
+- [单轮运行内核](docs/harness.md)
+- [运行限制与默认值索引](docs/runtime-limits.md)
 - [数据库访问方案与验证](docs/database.md)
 - [第三方来源声明](NOTICE)
 

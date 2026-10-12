@@ -1,6 +1,8 @@
 import { join } from 'node:path';
 import { createDatabaseClient } from '../../infrastructure/database/client';
 import { createChatService } from '../../application/conversations/chat-service';
+import { createRunController } from '../../harness';
+import { createModelDriver } from './model-driver';
 import type { DatabaseProgress } from '../../shared/contracts/database';
 import type { ChatEvent } from '../../shared/contracts/chat';
 
@@ -18,7 +20,8 @@ export function composeServices(options: {
     onProgress: options.onProgress,
     onFailure: options.onFailure,
   });
-  const chat = createChatService({ conversations: database.store, emit: options.onChatEvent });
+  const runs = createRunController({ store: database.store, emit: options.onChatEvent });
+  const chat = createChatService({ conversations: database.store, runs, createModelDriver });
   return {
     ready: database.ready,
     conversations: database.store,

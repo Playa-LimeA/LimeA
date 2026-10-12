@@ -1,0 +1,113 @@
+# 运行限制与默认值索引
+
+核对日期：2026-10-12。本文汇总生产代码中的运行限制、超时、资源预算和主要调节值，帮助定位和评估修改影响。源码是当前行为的依据；文档用于导航，不作为运行时配置读取。
+
+“有名字的常量”“集中定义”“用户可配置”是三件事。部分限制目前直接写在校验或函数调用里，也收录在下表。测试看门狗、开发探针、协议标识和数据格式版本不属于生产运行策略，不列入本索引。字号、颜色、组件尺寸及间隔以[主题令牌](../src/ui/default/theme/tokens.css)为入口。
+
+## 是否需要集中配置
+
+按用途组织，避免建立一个所有模块都依赖的通用常量文件：
+
+- **运行策略**：单次模型请求超时、未来的重试次数和退避策略，适合在对应模块集中定义，通过参数注入。确实需要让用户调整时，再接设置存储和界面。
+- **数据及资源约束**：消息字节上限、字段长度、映射复杂度、请求队列上限，保留所属模块的强制校验。需要多层共用同一约束时，再提取共享契约，不随普通偏好配置放宽。
+- **模块调节值**：快照频率、界面分页大小、窗口保存防抖，先保留局部常量。出现实际调整需求或多个消费者时，再决定是否集中。
+- **模型自身能力**：上下文容量、最大输出 Token（模型计量单位）来自模型目录及档案设置，不维护另一份全局模型能力表。
+
+仅移动只读常量通常不会改变行为；变成可修改配置则必须明确校验、默认值和生效时机。后续运行策略可复用 TypeScript（带类型检查的开发语言）的只读类型和项目已有 Zod（运行时数据校验库），由后台装配注入，不需要新增配置框架。配置在一次运行开始时确定，后续修改作用于新运行；不要让执行中的请求读取共享可变对象。
+
+本次只建立索引，保留现有常量位置及数值，没有新增用户设置。重试策略实施时，再一起定义配置入口及运行语义。
+
+## 单轮执行与模型调用
+
+| 项目 / 源码标识       | 当前值与单位                                          | 定义或执行位置                                                                                                                                                                        | 用途、配置入口与调整影响                                                                                                                                                |
+| --------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PERSIST_INTERVAL_MS` | 250 毫秒                                              | [run-controller.ts](../src/harness/core/run-controller.ts)，`execute`                                                                                                                 | 输出快照的目标采样周期；目前局部固定。每个运行最多一个在途快照，慢写入时合并后续内容，实际间隔不保证恒为 250 毫秒。缩短会增加数据库写入；拉长会增大崩溃时可能丢失的尾部 |
+| `MAX_OUTPUT_BYTES`    | 1,048,576 字节，即 1 MiB（二进制容量单位）            | [run-controller.ts](../src/harness/core/run-controller.ts)，输出增量处理                                                                                                              | 限制助手正文的内存及保存规模；超限停止模型，保存上限内已接收的内容。它是文本字节数，不是 Token 数；修改需同步检查本节下方的消息保存约束                                 |
+| 快照并发              | 每个运行最多 1 个在途写入                             | [run-controller.ts](../src/harness/core/run-controller.ts)，`pendingWrite`                                                                                                            | 控制写入积压，末尾保存等待前一个快照结束。属于执行机制，不是用户开关                                                                                                    |
+| 同会话活动运行        | 每个会话最多 1 个 `running`（运行中）记录             | [repositories.ts](../src/infrastructure/database/repositories.ts)，`beginRun`                                                                                                         | 事务内判断忙碌和请求去重；不同会话可并行。不是内存计数，不能只修改内核的活动记录表来放宽                                                                                |
+| 单次模型调用总时限    | 默认 60,000 毫秒；允许正整数，最大 2,147,483,647 毫秒 | [text-stream.ts](../src/integrations/models/text-stream.ts)，`ModelTextRequest.timeoutMs` 与 `streamModelText`                                                                        | 覆盖连接与读取。调用接口已允许参数覆盖，当前后台驱动沿用默认值；设置页未提供此选项。这个数值校验上界不是推荐等待时间，也不是未来多步骤任务的总时限                      |
+| `maxRetries`          | 0 次                                                  | [text-stream.ts](../src/integrations/models/text-stream.ts)，`streamText` 参数                                                                                                        | AI SDK（模型调用开发工具包）的请求自动重试关闭。目前不可由用户调整；以后启用时要明确可重试错误、重复计费及已有输出的处理                                                |
+| `streamRetries`       | 0 次                                                  | [text-stream.ts](../src/integrations/models/text-stream.ts)，`streamText` 参数                                                                                                        | 流自动重试关闭，断流不自动重发。不能只调大次数就认为部分回答可以安全续接                                                                                                |
+| 后台输出预算兜底      | 4,096 Token                                           | [model-driver.ts](../src/backend/bootstrap/model-driver.ts)，`connection.settings ?? …`                                                                                               | **仅整个 `settings` 未提供时**注入该预算；已有空对象或只填写温度时，不逐字段补齐。不能把它理解为所有聊天请求默认发送 4,096                                              |
+| 模型最大输出          | 目录值，按渠道和模型不同                              | [model-factory.ts](../src/integrations/models/model-factory.ts)，`createModelBinding`；[desktop-ipc.ts](../src/main/ipc/desktop-ipc.ts)，保存设置校验                                 | 用户可以在模型档案配置请求预算；已知目录上限会参与校验，没有统一硬编码上限。空值沿用接口默认值，受上面整对象兜底条件影响                                                |
+| 温度                  | 0–2，含边界                                           | [model-settings-store.ts](../src/main/settings/model-settings-store.ts)，`modelParametersSchema`；[model-factory.ts](../src/integrations/models/model-factory.ts)，`connectionSchema` | 档案中可配置。修改应用接受范围要同时核对界面校验和实际协议，数值合法不代表厂商一定接受                                                                                  |
+
+**消息字节上限要联动核对三处**：内核 `MAX_OUTPUT_BYTES`、[聊天输入校验](../src/application/conversations/chat-service.ts)和[仓储 `content` 校验](../src/infrastructure/database/repositories.ts)。当前三处均为 1 MiB。只放宽输出上限会让仓储拒绝保存；只放宽仓储不会让内核接收更多正文。若后续抽取，适合成为共享消息约束，而不是模型重试策略的一个字段。
+
+未来重试继续复用 SDK 的适当能力，Harness（智能体运行与编排内核）负责决定何时允许调用及保存运行事实。供应商请求重试、流重试、工具重试和重启恢复不是同一种行为；不能让一个 `retryCount`（重试次数）同时控制它们。结果不明的副作用不因开启重试而自动重放。
+
+## 历史消息、字段及分页
+
+| 项目 / 源码标识                       | 当前值与单位                                                         | 定义或执行位置                                                                                                                                                                  | 用途、配置入口与调整影响                                                                                |
+| ------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `MAX_HISTORY_MESSAGES`                | 最多 64 条完整消息                                                   | [chat-service.ts](../src/application/conversations/chat-service.ts)，`readHistory`                                                                                              | 限制本次请求读取的历史条数；用户和助手消息分别计数，不是 64 轮。本次输入另行追加，目前不可配置          |
+| `MAX_HISTORY_BYTES`                   | 256,000 个 UTF-8（字符编码）字节                                     | [chat-service.ts](../src/application/conversations/chat-service.ts)，`readHistory`                                                                                              | 进一步限制历史正文；不是上下文 Token 预算，也不含本次追加的输入。修改要评估读取规模和模型实际上下文容量 |
+| 历史候选页                            | 最近最多 100 条消息摘要                                              | [chat-service.ts](../src/application/conversations/chat-service.ts)，`listMessages` 调用                                                                                        | 然后筛选完整消息并应用两项历史预算；不会为了凑满 64 条无限向前翻页。调大需同步检查仓储分页上限          |
+| 单条输入 / 保存正文                   | 最多 1,048,576 字节                                                  | [chat-service.ts](../src/application/conversations/chat-service.ts)，`startInputSchema`；[repositories.ts](../src/infrastructure/database/repositories.ts)，`content`           | 输入先在应用层校验，所有保存正文再经仓储校验；与助手输出上限联动，详见前节                              |
+| 会话、运行、消息 ID（标识符）及请求键 | 1–128 个字符串长度单位                                               | [repositories.ts](../src/infrastructure/database/repositories.ts)，`id`；[chat-service.ts](../src/application/conversations/chat-service.ts)，输入校验                          | 约束标识及去重键；字符串校验按 JavaScript（脚本语言）长度计数，不按 UTF-8 字节数                        |
+| 会话标题                              | 仓储最多 256；自动标题截取首行最多 72 个 Unicode（字符编码标准）码点 | [repositories.ts](../src/infrastructure/database/repositories.ts)，`sessionInput`；[chat-service.ts](../src/application/conversations/chat-service.ts)，`titleFrom`             | 保存校验与自动展示策略不同；不能把 72 当作仓储上限                                                      |
+| 运行模型引用 / 错误码                 | `modelRef` 最多 256；`errorCode` 最多 128                            | [repositories.ts](../src/infrastructure/database/repositories.ts)，`runInput` / `finishInput`                                                                                   | 限制运行记录元数据长度，不包含供应商异常正文                                                            |
+| 仓储分页 `pageSize`                   | 每页 1–100 条，缺省 50                                               | [repositories.ts](../src/infrastructure/database/repositories.ts)，`sessionPage` / `messagePage`                                                                                | 同时用于会话和消息查询；界面及历史读取必须落在范围内                                                    |
+| 消息 / 会话预览                       | 最多 160 个字符                                                      | [repositories.ts](../src/infrastructure/database/repositories.ts)，`MESSAGE` / `touchSession`；[message-events.ts](../src/ui/default/features/chat/message-events.ts)，实时预览 | 不截断保存正文。数据库字符串截取与界面字符串截取实现不同，不保证逐字相同；统一展示要求时要同时检查两层  |
+| 时间戳、消息序号、输出版本            | 不超过 `Number.MAX_SAFE_INTEGER`，即 9,007,199,254,740,991           | [repositories.ts](../src/infrastructure/database/repositories.ts)，相关数值校验                                                                                                 | 限制为 JavaScript 能精确表示的整数；还各自有非负或正整数校验。不是可调的业务额度                        |
+
+## 数据库与后台进程
+
+| 项目               | 当前值与单位                          | 定义或执行位置                                                                    | 用途、配置入口与调整影响                                                                         |
+| ------------------ | ------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| 数据库锁等待       | `busy_timeout = 5000`，即 5 秒        | [open-database.ts](../src/infrastructure/database/open-database.ts)，初始化连接   | 写锁忙碌时的等待时限；不是整项数据库操作或整次升级的总超时。目前固定在连接配置                   |
+| 数据库在途请求上限 | 256 个                                | [client.ts](../src/infrastructure/database/client.ts)，`request`                  | 待回执数达到上限时拒绝新普通请求，关闭请求例外。不是允许 256 个并行数据库写事务                  |
+| 升级备份保留       | 最新最多 5 个符合命名规则的升级前备份 | [open-database.ts](../src/infrastructure/database/open-database.ts)，升级备份清理 | 不等于所有用户备份只保留 5 个；不会用这条规则删除任意文件。调小会缩减回退历史                    |
+| 后台启动等待       | 30,000 毫秒                           | [backend-host.ts](../src/main/backend/backend-host.ts)，`start`                   | 等待辅助进程就绪；超时判启动失败。修改需评估数据库锁等待、升级和备份耗时                         |
+| 后台关闭等待       | 15,000 毫秒                           | [backend-host.ts](../src/main/backend/backend-host.ts)，`dispose`                 | 超时判关闭失败并回收进程，不能当作成功取消或成功关库。与模型调用的 60 秒超时分别负责不同生命周期 |
+
+## 模型档案与推理映射校验
+
+这些限制在保存入口或共享校验处生效；界面输入约束不能替代后台校验。
+
+| 项目 / 源码标识                      | 当前值与单位                                                             | 定义或执行位置                                                                                                                                                           | 用途、配置入口与调整影响                                                                                         |
+| ------------------------------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| 档案编号 / 名称 / 渠道及调用记录编号 | 档案编号最多 128；名称、`providerId`、`offeringId` 最多 256              | [model-settings-store.ts](../src/main/settings/model-settings-store.ts)，各字段校验                                                                                      | 修剪首尾空白后要求非空；持久格式也使用这些校验，修改要考虑已保存设置的兼容性                                     |
+| 接口密钥输入                         | 最多 4,096 个字符                                                        | [model-settings-store.ts](../src/main/settings/model-settings-store.ts)，`saveInputSchema.apiKey`                                                                        | 保存入口只接收规定的 ASCII（基础字符集）范围；这是输入长度校验，不是对加密后数据的相同长度限制                   |
+| 接口地址                             | 最多 2,048 个字符                                                        | [model-settings-store.ts](../src/main/settings/model-settings-store.ts)，`baseURL`                                                                                       | 保存输入及持久格式约束；另外仍须通过地址与凭据分离校验                                                           |
+| 上下文覆盖 / 请求输出预算            | 正整数，不超过 `Number.MAX_SAFE_INTEGER`                                 | [model-metadata.ts](../src/shared/models/model-metadata.ts)，`contextWindow`；[model-settings-store.ts](../src/main/settings/model-settings-store.ts)，`maxOutputTokens` | 用户可填写，但模型输出还受已知目录上限校验。上下文覆盖当前只保存配置，不因此改变历史组装预算                     |
+| 推理档位数量                         | 1–16 个                                                                  | [model-metadata.ts](../src/shared/models/model-metadata.ts)，`reasoningOverrideSchema.levels`                                                                            | 档位不得重复，默认档位必须属于清单；自定义映射还要覆盖对应档位                                                   |
+| 每个推理档位名称                     | 1–64 个字符                                                              | [model-metadata.ts](../src/shared/models/model-metadata.ts)，`levelSchema`                                                                                               | 有字符格式和保留名称约束，长度不是唯一校验条件                                                                   |
+| 自定义映射递归深度                   | 从根的 `depth = 0` 开始，`depth > 8` 拒绝                                | [model-metadata.ts](../src/shared/models/model-metadata.ts)，`isJson`                                                                                                    | 控制嵌套复杂度；数组和对象子项递归时深度增加。不要把“8”简单解释成可任意嵌套 8 层对象                             |
+| 每个数组 / 对象的宽度                | 每个数组最多 128 项，每个对象最多 128 个键值对                           | [model-metadata.ts](../src/shared/models/model-metadata.ts)，`isJson`                                                                                                    | 控制各节点展开规模，仍同时受深度和字节上限约束                                                                   |
+| 单档位映射 / 全部映射                | 单个对象序列化后最多 8,192 字节；整份 `patches` 序列化后最多 32,768 字节 | [model-metadata.ts](../src/shared/models/model-metadata.ts)，`patchSchema` / `reasoningOverrideSchema`                                                                   | 计入 JSON（数据交换格式）序列化结果的 UTF-8 字节数。只能描述允许的推理字段，增大容量不解除保留字段和原型安全校验 |
+| 档位输入框 / 映射编辑框              | `maxLength` 分别为 1,040 / 32,768 个字符串长度单位                       | [model-parameters-dialog.tsx](../src/ui/default/features/settings/model-parameters-dialog.tsx)，两个输入控件                                                             | 限制用户键入的文本长度；与解析后的数量及 JSON 字节上限不同。修改共享校验时要复查界面，不能把字符数当字节数       |
+
+## 界面读取与窗口策略
+
+以下是界面调节值，不代表模型或仓储允许的数据规模。
+
+| 项目 / 源码标识                       | 当前值与单位                                                                     | 定义或执行位置                                                                                             | 用途、配置入口与调整影响                                                                      |
+| ------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `MESSAGE_PAGE_SIZE`                   | 每次 32 条                                                                       | [use-chat-workspace.ts](../src/ui/default/features/chat/use-chat-workspace.ts)                             | 消息首次加载和向前分页；小于仓储的 100 条上限。调大增加单次正文读取量                         |
+| 最近会话读取                          | 最多 100 条                                                                      | [use-chat-workspace.ts](../src/ui/default/features/chat/use-chat-workspace.ts)，初始化 / `refreshSessions` | 当前会话列表读取范围，不是数据库保存会话数量上限                                              |
+| 虚拟列表 `overscan`（视口外预渲染量） | 8 项                                                                             | [message-list.tsx](../src/ui/default/features/chat/message-list.tsx)，`useVirtualizer`                     | 控制视口附近额外挂载量；不限制历史消息总量                                                    |
+| 列表滚动阈值                          | 距底部小于 96 像素时跟随；距顶部小于 96 像素时尝试加载更早消息                   | [message-list.tsx](../src/ui/default/features/chat/message-list.tsx)，`onScroll`                           | 两个方向虽同为 96，用途不同；修改后检查滚动锚点及加载时机                                     |
+| 上下文单位显示                        | 小于 1,000,000 除以 1,000 显示 K；从 1,000,000 起除以 1,000,000 显示 M，向下取整 | [model-metadata.ts](../src/shared/models/model-metadata.ts)，`formatContextTokens`                         | 仅格式化展示，实际配置整数不截断。小于 1,000 也按该函数的 K 分支处理                          |
+| 窗口偏好保存防抖                      | 250 毫秒                                                                         | [window-state-store.ts](../src/main/windows/window-state-store.ts)，`save`                                 | 合并移动、缩放事件产生的保存；退出会调用 `flush`（立即保存）。与运行快照的 250 毫秒是独立策略 |
+| 首次窗口尺寸                          | 可用工作区宽的 88%、高的 90%；首次尺寸分别封顶 2,000 / 1,200 个设备无关像素      | [window-placement.ts](../src/main/windows/window-placement.ts)，`resolveWindowPlacement`                   | 首次打开使用比例与上限；已保存的用户尺寸不套用首次比例和上限，但仍校正到可用工作区            |
+| 首次留边 / 最小尺寸                   | 单边留 16；名义最小宽高 840 / 560；小屏按工作区减 32 后收缩                      | [window-placement.ts](../src/main/windows/window-placement.ts)，`margin` / `minWidth` / `minHeight`        | 随屏幕条件计算，不是固定要求所有屏幕至少达到该尺寸                                            |
+| 保存的窗口坐标 / 尺寸校验             | 坐标 −1,000,000 到 1,000,000；尺寸为正整数且最多 1,000,000                       | [window-state-store.ts](../src/main/windows/window-state-store.ts)，`coordinate` / `dimension`             | 拒绝损坏的窗口偏好；真正窗口还会按当前屏幕边界修正，不是推荐窗口大小                          |
+
+## 当前没有设置的总上限
+
+- 内核没有应用级活动运行总数限制；已实现的是每会话一个运行，以及数据库请求队列限制。
+- 模型档案数量和每档案模型数量目前没有 `.max` 数量上限；每个档案的模型清单至少一项，并检查重复及引用完整性。
+- 60 秒是单次模型调用时限，当前没有多步骤任务总时限；工具调用、工具重试和循环步数预算尚未接入。
+
+以上是当前实现范围，不表示未来必须无限开放。加入新能力时，明确它的资源预算后再添加相应限制及索引记录。
+
+## 维护与修改规则
+
+1. 新增或调整生产限制时，同步更新本索引：写清值、单位、源码标识、归属模块、生效范围、可配置入口和联动位置。修改默认值时也注明它与强制上限的区别。
+2. 需要集中时优先按模块组织，业务从装配层获得已校验的配置；共享数据约束放公开契约所在层。不要让界面、仓储和内核相互导入实现文件。
+3. 对新配置沿用现有参数和设置入口；用户确实需要调整时才增加界面字段。缺省、非法值、旧版配置及运行中修改的行为必须明确。
+4. 重试不只涉及次数：先明确能否重发、是否已有输出或副作用、总耗时预算和停止条件，再接配置。仍无法确认是否完成的操作保留未知状态，不自动重放。
+5. 调整后运行涉及模块的已有行为测试。例如执行与取消用 `pnpm test:harness`，模型超时及流行为用 `pnpm test:models`，持久化限制用 `pnpm test:database`，档案校验用 `pnpm test:model-settings`，窗口策略用 `pnpm test:window-state`；跨进程变化再验证真实桌面路径。
+
+详细生命周期和接口说明分别见[运行内核](harness.md)、[模型接入](models.md)、[数据库](database.md)与[开发说明](development.md)。这些文档解释机制，本索引负责定位数值及联动关系。
