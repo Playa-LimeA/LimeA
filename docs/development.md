@@ -91,7 +91,7 @@ Electron 44.7.0 的 npm 包提供 `install-electron` 命令；项目 `postinstal
 
 标题栏的 Work、Chat、Code、Learn、Craft 五档复用 Mantine 的 `SegmentedControl`（分段选择控件），同时导入其 `FloatingIndicator`（浮动选中指示器）样式，保证选中底板和标签重合。模式当前只切换选中态，均保留功能占位。Work 使用 Lucide 的 `Monitor`，Code 使用 `Code`，Craft 使用 `PencilSparkles`。尺寸与颜色统一读取 `tokens.css` 的 `--ui-mode-*`：`height` 控制总高度，`inset` 控制内缩，`padding-inline` 控制每项左右留白，`icon-gap`、`icon-size`、`font-size` 控制图文比例，`radius`、`item-radius` 控制圆角。选中底色与文字色默认跟随 `--primary`、`--primary-foreground`，其余底色、边框、文字及焦点读取现有主题变量；动画时长也集中配置并支持减少动态效果。窄于 760px 时保留五个图标和可访问名称，收起可见文字以避免与窗口按钮重叠。
 
-设置导航和会话列表保留原生滚动条，颜色通过 `--ui-sidebar-scrollbar-track`（底槽，默认 `#414141`）和 `--ui-sidebar-scrollbar-thumb`（滑块，默认跟随 `--subtle-foreground`）统一控制。
+设置导航和会话列表保留原生滚动条，颜色通过 `--ui-sidebar-scrollbar-track`（底槽，默认透明）和 `--ui-sidebar-scrollbar-thumb`（滑块，默认 `#414141`）统一控制。
 
 标题栏左上角复用 Cyrene 的 `SidebarToggle`（侧栏开关）：悬停或键盘聚焦时竖线缩短、箭头浮现，收起后箭头反向。按钮尺寸、图标尺寸、动画时长在 `tokens.css` 的 `--ui-sidebar-toggle-*` 配置，颜色跟随现有主题，支持减少动态效果。工作区及设置页共用 `react-resizable-panels` 的可折叠侧栏；收起时内容不可聚焦，主区域扩展。现有 `limea-shell-v2` 布局记录保存收起状态，`limea-shell-expanded-v1` 保存最近展开布局，以便重启后恢复之前的侧栏宽度；它们都属于渲染进程的本地界面偏好。
 
