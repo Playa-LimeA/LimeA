@@ -30,10 +30,12 @@
     "test:database:electron": "pnpm build && node --test tests/database-electron.test.mjs",
     "test:models": "pnpm build:models && node --test tests/models.test.mjs tests/model-stream.test.mjs",
     "test:model-settings": "node --test tests/model-settings-store.test.mjs",
+    "test:window-state": "node --test tests/window-state.test.mjs",
+    "test:window-state:electron": "pnpm build && node --test tests/window-state-electron.test.mjs",
     "smoke:models": "pnpm build:models && node --env-file-if-exists=.env.local scripts/smoke-model-stream.mjs",
     "build:sqlite-probe": "tsc -p tsconfig.sqlite-probe.json --noEmit false",
     "test:sqlite": "pnpm build:sqlite-probe && node --test tests/sqlite-runtime.test.mjs",
-    "test:smoke": "pnpm build && pnpm build:database && pnpm build:sqlite-probe && node --test tests/ui-host.test.mjs tests/lifecycle.test.mjs tests/startup.test.mjs tests/models.test.mjs tests/model-stream.test.mjs tests/model-settings-store.test.mjs tests/sqlite-runtime.test.mjs tests/database.test.mjs tests/database-electron.test.mjs",
+    "test:smoke": "pnpm build && pnpm build:database && pnpm build:sqlite-probe && node --test tests/ui-host.test.mjs tests/lifecycle.test.mjs tests/startup.test.mjs tests/models.test.mjs tests/model-stream.test.mjs tests/model-settings-store.test.mjs tests/window-state.test.mjs tests/window-state-electron.test.mjs tests/sqlite-runtime.test.mjs tests/database.test.mjs tests/database-electron.test.mjs",
     "test": "pnpm test:smoke"
   },
   "dependencies": {

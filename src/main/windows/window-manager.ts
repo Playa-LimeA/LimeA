@@ -1,5 +1,8 @@
 import { join } from 'node:path';
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, screen } from 'electron';
+import { resolveWindowPlacement } from './window-placement.ts';
+import type { SavedWindowState } from './window-placement.ts';
+import { createWindowStateStore } from './window-state-store.ts';
 
 export interface WindowManager {
   getMainWindow(): BrowserWindow | undefined;
@@ -16,11 +19,19 @@ export interface WindowState {
   isMaximized: boolean;
 }
 
-export function createWindowManager(isQuitting: () => boolean): WindowManager {
+export function createWindowManager(options: {
+  isQuitting: () => boolean;
+  stateFilePath: string;
+  onStateError: (error: unknown) => void;
+}): WindowManager {
+  const { isQuitting } = options;
+  const stateStore = createWindowStateStore(options.stateFilePath, options.onStateError);
   let mainWindow: BrowserWindow | undefined;
   let opening: Promise<void> | undefined;
   let disposed = false;
   let disposal: Promise<void> | undefined;
+  let geometryReady = false;
+  let lastMaximized = false;
   const stateListeners = new Set<(state: WindowState) => void>();
   const getWindowState = (): WindowState => ({
     isMaximized: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isMaximized()),
@@ -28,6 +39,119 @@ export function createWindowManager(isQuitting: () => boolean): WindowManager {
   const publishWindowState = (): void => {
     const state = getWindowState();
     for (const listener of stateListeners) listener(state);
+  };
+
+  const resolvePlacement = (saved: SavedWindowState | undefined) => resolveWindowPlacement(
+    saved,
+    screen.getAllDisplays().map((display) => display.workArea),
+    screen.getPrimaryDisplay().workArea,
+  );
+  const rememberWindow = (): void => {
+    if (!geometryReady || !mainWindow || mainWindow.isDestroyed()) return;
+    // 最小化不改变上次的最大化状态；正常边界由 Electron 单独提供。
+    if (!mainWindow.isMinimized()) lastMaximized = mainWindow.isMaximized();
+    const placement = resolvePlacement({ version: 1, bounds: mainWindow.getNormalBounds(), isMaximized: lastMaximized });
+    stateStore.save({ version: 1, bounds: placement.bounds, isMaximized: lastMaximized });
+  };
+  const fitWindowToDisplays = (): void => {
+    if (!geometryReady || !mainWindow || mainWindow.isDestroyed()) return;
+    const bounds = mainWindow.getNormalBounds();
+    const placement = resolvePlacement({ version: 1, bounds, isMaximized: lastMaximized });
+    const minimum = mainWindow.getMinimumSize();
+    if (minimum[0] !== placement.minWidth || minimum[1] !== placement.minHeight) {
+      mainWindow.setMinimumSize(placement.minWidth, placement.minHeight);
+    }
+    // 最大化交给系统适应当前屏幕；还原时再修正正常窗口边界。
+    if (!mainWindow.isMaximized() && !mainWindow.isMinimized()
+      && (bounds.x !== placement.bounds.x || bounds.y !== placement.bounds.y
+        || bounds.width !== placement.bounds.width || bounds.height !== placement.bounds.height)) {
+      mainWindow.setBounds(placement.bounds);
+    }
+    rememberWindow();
+  };
+  const onDisplayMetricsChanged = (_event: unknown, _display: unknown, metrics: string[]): void => {
+    if (metrics.some((metric) => ['bounds', 'workArea', 'scaleFactor', 'rotation'].includes(metric))) fitWindowToDisplays();
+  };
+  screen.on('display-removed', fitWindowToDisplays);
+  screen.on('display-metrics-changed', onDisplayMetricsChanged);
+
+  const openNewWindow = async (): Promise<void> => {
+    const saved = await stateStore.read();
+    if (disposed || isQuitting()) return;
+    const placement = resolvePlacement(saved);
+    const window = new BrowserWindow({
+      title: 'LimeA',
+      ...placement.bounds,
+      minWidth: placement.minWidth,
+      minHeight: placement.minHeight,
+      show: false,
+      frame: false,
+      backgroundColor: '#141414',
+      autoHideMenuBar: true,
+      webPreferences: {
+        preload: join(__dirname, '../preload/index.cjs'),
+        nodeIntegration: false,
+        contextIsolation: true,
+        sandbox: true,
+      },
+    });
+    mainWindow = window;
+    geometryReady = false;
+    lastMaximized = placement.isMaximized;
+    window.on('move', rememberWindow);
+    window.on('resize', rememberWindow);
+    window.on('minimize', rememberWindow);
+    window.on('maximize', () => {
+      lastMaximized = true;
+      rememberWindow();
+      publishWindowState();
+    });
+    window.on('unmaximize', () => {
+      lastMaximized = false;
+      fitWindowToDisplays();
+      publishWindowState();
+    });
+    window.on('restore', () => {
+      fitWindowToDisplays();
+      publishWindowState();
+    });
+
+    window.once('ready-to-show', () => {
+      if (disposed || isQuitting() || window.isDestroyed()) return;
+      if (placement.isMaximized) window.maximize();
+      window.show();
+      geometryReady = true;
+      rememberWindow();
+    });
+    window.on('close', (event) => {
+      rememberWindow();
+      if (!disposed && (process.platform !== 'darwin' || isQuitting())) {
+        // 先进入退出协调，窗口由组合根在资源清理序列末尾销毁。
+        event.preventDefault();
+        app.quit();
+      }
+    });
+    window.once('closed', () => {
+      if (mainWindow === window) {
+        mainWindow = undefined;
+        geometryReady = false;
+      }
+      void stateStore.flush();
+    });
+    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    window.webContents.on('will-navigate', (event, url) => {
+      // 允许当前页面重载；Vite 更新预加载脚本时会触发这条路径。
+      if (url.split('#')[0] !== window.webContents.getURL().split('#')[0]) event.preventDefault();
+    });
+
+    const rendererUrl = process.env['ELECTRON_RENDERER_URL'];
+    try {
+      if (process.env['NODE_ENV'] === 'development' && rendererUrl) await window.loadURL(rendererUrl);
+      else await window.loadFile(join(__dirname, '../renderer/index.html'));
+    } catch (error) {
+      if (!window.isDestroyed()) window.destroy();
+      throw error;
+    }
   };
 
   return {
@@ -61,57 +185,9 @@ export function createWindowManager(isQuitting: () => boolean): WindowManager {
         return;
       }
 
-      const window = new BrowserWindow({
-        title: 'LimeA',
-        width: 1280,
-        height: 820,
-        minWidth: 840,
-        minHeight: 560,
-        show: false,
-        frame: false,
-        backgroundColor: '#141414',
-        autoHideMenuBar: true,
-        webPreferences: {
-          preload: join(__dirname, '../preload/index.cjs'),
-          nodeIntegration: false,
-          contextIsolation: true,
-          sandbox: true,
-        },
-      });
-      mainWindow = window;
-      window.on('maximize', publishWindowState);
-      window.on('unmaximize', publishWindowState);
-      window.on('restore', publishWindowState);
-
-      window.once('ready-to-show', () => {
-        if (!disposed && !isQuitting() && !window.isDestroyed()) window.show();
-      });
-      window.on('close', (event) => {
-        if (!disposed && (process.platform !== 'darwin' || isQuitting())) {
-          // 先进入退出协调，窗口由组合根在资源清理序列末尾销毁。
-          event.preventDefault();
-          app.quit();
-        }
-      });
-      window.once('closed', () => {
-        if (mainWindow === window) mainWindow = undefined;
-      });
-      window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-      window.webContents.on('will-navigate', (event, url) => {
-        // 允许当前页面重载；Vite 更新预加载脚本时会触发这条路径。
-        if (url.split('#')[0] !== window.webContents.getURL().split('#')[0]) event.preventDefault();
-      });
-
-      const rendererUrl = process.env['ELECTRON_RENDERER_URL'];
-      opening = process.env['NODE_ENV'] === 'development' && rendererUrl
-        ? window.loadURL(rendererUrl)
-        : window.loadFile(join(__dirname, '../renderer/index.html'));
-
+      opening = openNewWindow();
       try {
         await opening;
-      } catch (error) {
-        if (!window.isDestroyed()) window.destroy();
-        throw error;
       } finally {
         opening = undefined;
       }
@@ -119,9 +195,17 @@ export function createWindowManager(isQuitting: () => boolean): WindowManager {
     dispose() {
       if (disposal) return disposal;
       disposed = true;
-      disposal = Promise.resolve().then(() => {
-        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.destroy();
-        mainWindow = undefined;
+      disposal = Promise.resolve().then(async () => {
+        screen.off('display-removed', fitWindowToDisplays);
+        screen.off('display-metrics-changed', onDisplayMetricsChanged);
+        rememberWindow();
+        try { await stateStore.dispose(); }
+        finally {
+          if (mainWindow && !mainWindow.isDestroyed()) mainWindow.destroy();
+          mainWindow = undefined;
+          geometryReady = false;
+          stateListeners.clear();
+        }
       });
       return disposal;
     },

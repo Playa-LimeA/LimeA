@@ -14,7 +14,11 @@ import { getOffering } from '../../integrations/models/catalog';
 
 export function composeHost(disposeEarlyStartup: () => Promise<void>) {
   const startup = createStartupState();
-  const windows = createWindowManager(() => startup.getSnapshot().phase === 'quitting');
+  const windows = createWindowManager({
+    isQuitting: () => startup.getSnapshot().phase === 'quitting',
+    stateFilePath: join(app.getPath('userData'), 'settings', 'window-state.json'),
+    onStateError: (error) => log.warn('窗口偏好读写失败', error),
+  });
   let disposal: Promise<void> | undefined;
   let failure: Promise<void> | undefined;
   const modelSettings = createModelSettingsStore({
