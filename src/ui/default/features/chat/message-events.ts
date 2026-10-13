@@ -41,6 +41,29 @@ export function reasoningSummary(text: string): string {
     .slice(0, 160);
 }
 
+/** 尾部仍是工具、推理或截断内容时，较早的说明不作为最终答复。 */
+export function findFinalAnswerIndex(parts: readonly ChatMessagePart[]): number {
+  const index = parts.findLastIndex(
+    (part) => part.kind === 'tool' || part.text.trim() || part.state === 'truncated',
+  );
+  const part = parts[index];
+  return part?.kind === 'text' && part.text.trim() ? index : -1;
+}
+
+/** 整轮确认完成后才展示操作；助手时间取持久正文结束时刻，刷新不重新计时。 */
+export function completedMessageActions(
+  message: ChatMessage,
+): { content: string; completedAt: number } | null {
+  if (message.status !== 'complete') return null;
+  if (message.role === 'user')
+    return message.content.trim()
+      ? { content: message.content, completedAt: message.createdAt }
+      : null;
+  const answer = message.parts[findFinalAnswerIndex(message.parts)];
+  if (!answer || answer.state !== 'complete' || answer.endedAt === null) return null;
+  return { content: answer.text, completedAt: answer.endedAt };
+}
+
 export class ConversationViewError extends Error {
   constructor(readonly code: 'sequence-gap' | 'invalid-stream' | 'buffer-overflow' | 'closed') {
     super(code);

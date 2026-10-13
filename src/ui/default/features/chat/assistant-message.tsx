@@ -1,10 +1,11 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Collapsible } from 'radix-ui';
 import { ChevronRight, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ChatApi, ChatMessage, ChatMessagePart } from '../../../../shared/contracts/chat';
 import { ReasoningPart } from './reasoning-part';
 import { ToolPart } from './tool-part';
+import { findFinalAnswerIndex } from './message-events';
 
 const AssistantMarkdown = lazy(() =>
   import('../../components/ai-elements/content').then((module) => ({
@@ -24,7 +25,7 @@ interface AssistantMessageProps {
 }
 
 /** 只改变展示分组：后台持久顺序、消息正文及下一轮上下文保持由原契约负责。 */
-export function AssistantMessage({
+export const AssistantMessage = memo(function AssistantMessage({
   message,
   isStreaming,
   getToolResult,
@@ -37,12 +38,7 @@ export function AssistantMessage({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const focusWithinProcess = useRef(false);
   const tools = message.parts.filter((part) => part.kind === 'tool');
-  // 最后的非空正文才是最终答复；尾部仍是工具或推理时，不能把较早的说明冒充答复。
-  const lastVisibleIndex = message.parts.findLastIndex(
-    (part) => part.kind === 'tool' || part.text.trim() || part.state === 'truncated',
-  );
-  const lastPart = message.parts[lastVisibleIndex];
-  const answerIndex = lastPart?.kind === 'text' && lastPart.text.trim() ? lastVisibleIndex : -1;
+  const answerIndex = findFinalAnswerIndex(message.parts);
   const processParts =
     tools.length === 0 ? [] : answerIndex < 0 ? message.parts : message.parts.slice(0, answerIndex);
   const answerParts =
@@ -169,4 +165,4 @@ export function AssistantMessage({
       {answerParts.map(renderPart)}
     </>
   );
-}
+});

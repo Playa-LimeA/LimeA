@@ -16,6 +16,15 @@
   min-height: 0;
   flex: 1 1 auto;
 }
+.workspace-sidebar-panel {
+  flex: none;
+  width: var(--workspace-sidebar-width, 17%);
+  max-width: 28%;
+}
+.workspace-layout[data-sidebar-collapsed='true'] > .workspace-sidebar-panel {
+  flex-basis: 0;
+  width: 0;
+}
 .workspace-content-layout {
   height: 100%;
   flex: 1 1 auto;
@@ -37,10 +46,12 @@
   background: transparent;
 }
 .workspace-main-panel {
+  min-width: 0;
+  flex: 1 1 0%;
   padding: var(--ui-workspace-inset-top) var(--ui-workspace-inset-end)
     var(--ui-workspace-inset-bottom) 0;
 }
-.workspace-layout[data-sidebar-collapsed='true'] > [data-panel] > .workspace-main-panel {
+.workspace-layout[data-sidebar-collapsed='true'] > .workspace-main-panel {
   padding-left: var(--ui-workspace-inset-end);
 }
 .workspace-panes {
@@ -115,6 +126,7 @@
   width: 0;
   flex-basis: 0;
   background: transparent;
+  touch-action: none;
 }
 .workspace-layout > .workspace-separator:hover,
 .workspace-layout > .workspace-separator[data-separator='active'] {
@@ -122,6 +134,11 @@
 }
 .workspace-layout > .workspace-separator::after {
   inset: 0 -3px;
+}
+body[data-sidebar-resizing='true'],
+body[data-sidebar-resizing='true'] * {
+  cursor: col-resize !important;
+  user-select: none !important;
 }
 .workspace-content-layout > .workspace-separator {
   flex-basis: var(--ui-pane-gap);
@@ -366,7 +383,6 @@
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  justify-content: space-between;
   padding: var(--ui-space-2-5) var(--ui-space-3) var(--ui-space-1-5);
   color: var(--muted-foreground);
   font-size: var(--ui-text-caption);
@@ -381,15 +397,6 @@
 .sidebar-list-label svg {
   flex: 0 0 auto;
   color: var(--subtle-foreground);
-}
-.sidebar-session-count {
-  min-width: 19px;
-  padding: 1px var(--ui-space-1);
-  border-radius: var(--ui-radius-md);
-  background: color-mix(in oklch, var(--background) 45%, transparent);
-  color: var(--subtle-foreground);
-  font-size: var(--ui-text-sm);
-  text-align: center;
 }
 .sidebar-session-list {
   flex: 1;
@@ -646,21 +653,28 @@
 .chat-assistant-content :where(p, ul, ol, blockquote, pre, table) {
   margin-block: 0.8em;
 }
-.chat-assistant-content :where(h1, h2, h3, h4) {
+.chat-assistant-content :where(h1, h2, h3, h4, h5, h6) {
   margin: 1.15em 0 0.55em;
   font-weight: var(--ui-weight-semibold);
   line-height: var(--ui-leading-label);
   text-wrap: pretty;
 }
 .chat-assistant-content h1 {
-  font-size: var(--ui-text-xl);
+  font-size: var(--ui-message-heading-1-size);
 }
 .chat-assistant-content h2 {
-  font-size: var(--ui-text-lg);
+  font-size: var(--ui-message-heading-2-size);
 }
 .chat-assistant-content h3,
-.chat-assistant-content h4 {
-  font-size: var(--ui-text-base);
+.chat-assistant-content h4,
+.chat-assistant-content h5,
+.chat-assistant-content h6 {
+  font-size: var(--ui-message-heading-3-6-size);
+}
+/* 中文字体缺少原生斜体时，允许浏览器为正文的斜体标签合成倾斜。 */
+.chat-assistant-content :where(em, i) {
+  font-style: italic;
+  font-synthesis: style;
 }
 .chat-assistant-content :where(ul, ol) {
   padding-left: 1.5em;
@@ -1364,6 +1378,15 @@
 }
 .cy-composer .ant-sender-input::placeholder {
   color: var(--subtle-foreground);
+}
+@supports (field-sizing: content) {
+  .cy-composer textarea.ant-sender-input {
+    field-sizing: content;
+    height: auto;
+    min-height: max(var(--ui-composer-input-height), 3lh);
+    max-height: 7lh;
+    overflow-y: auto;
+  }
 }
 .cy-composer .ant-sender-actions-list {
   align-self: flex-end;

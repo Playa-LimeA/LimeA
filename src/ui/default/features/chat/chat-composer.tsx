@@ -39,6 +39,12 @@ interface ChatComposerProps {
   onSelectModel: (profileId: string, offeringId?: string) => Promise<void>;
 }
 
+// 浏览器原生内容高度避免每次分栏宽度变化都用隐藏输入框测量并多次更新状态。
+const composerAutoSize =
+  typeof CSS !== 'undefined' && CSS.supports('field-sizing', 'content')
+    ? false
+    : { minRows: 3, maxRows: 7 };
+
 const composerTheme = {
   algorithm: antdTheme.darkAlgorithm,
   token: {
@@ -156,7 +162,7 @@ export function ChatComposer({
         <div className={`cy-composer-stack${centered ? ' is-centered' : ' is-docked'}`}>
           <div className="cy-composer-shell">
             <Sender
-              autoSize={{ minRows: 3, maxRows: 7 }}
+              autoSize={composerAutoSize}
               disabled={
                 !modelSettings.configured || isSending || isSelectingModel || isChoosingWorkspace
               }

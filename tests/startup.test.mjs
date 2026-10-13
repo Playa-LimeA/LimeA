@@ -161,6 +161,148 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         if (run === 0) {
           await mkdir(join(project, 'artifacts'), { recursive: true });
           await page.screenshot({ path: join(project, 'artifacts/startup.png') });
+
+          // 旧百分比及折叠状态应一次迁移为像素布局，不丢失展开后的宽度。
+          await page.evaluate(() => {
+            localStorage.removeItem('limea:workspace-sidebar:v1');
+            localStorage.setItem(
+              'react-resizable-panels:limea-shell-v2:sidebar:main',
+              JSON.stringify({ sidebar: 0, main: 100 }),
+            );
+            localStorage.setItem(
+              'react-resizable-panels:limea-shell-expanded-v1:sidebar:main',
+              JSON.stringify({ sidebar: 21, main: 79 }),
+            );
+          });
+          await page.reload();
+          await waitForShellReady(page);
+          await page.waitForSelector('.workspace-layout[data-sidebar-collapsed="true"]');
+          await page.locator('.cy-sidebar-toggle[data-side="left"]').click();
+          await page.waitForSelector('.workspace-layout[data-sidebar-collapsed="false"]');
+
+          const sidebarSplitter = page.locator('.workspace-layout > .workspace-separator');
+          const sidebar = page.locator('.workspace-sidebar');
+          const beforeSidebar = await sidebar.boundingBox();
+          const beforeMain = await page.locator('.workspace-main-panel').boundingBox();
+          const leftHandle = await sidebarSplitter.boundingBox();
+          assert.ok(Math.abs(beforeSidebar.width - shellBounds.width * 0.21) < 1);
+          const storageBefore = await page.evaluate(() =>
+            localStorage.getItem('limea:workspace-sidebar:v1'),
+          );
+          const pointerX = leftHandle.x + leftHandle.width / 2;
+          const pointerY = leftHandle.y + leftHandle.height / 2;
+          await page.mouse.move(pointerX, pointerY);
+          await page.mouse.down();
+          await page.mouse.move(pointerX + 45, pointerY, { steps: 12 });
+          const duringSidebar = await sidebar.boundingBox();
+          const duringMain = await page.locator('.workspace-main-panel').boundingBox();
+          assert.ok(
+            duringSidebar.width > beforeSidebar.width + 30,
+            '拖动时侧边栏宽度应跟随指针实时变化',
+          );
+          assert.ok(duringMain.width < beforeMain.width - 30, '拖动时主区域应同步让出空间');
+          assert.ok(
+            duringMain.x + duringMain.width <= shellBounds.x + shellBounds.width + 1,
+            '拖动期间主区域右边缘不能越过窗口',
+          );
+          const duringDetails = await page.locator('.workspace-details').boundingBox();
+          assert.ok(
+            duringDetails.x + duringDetails.width <= shellBounds.x + shellBounds.width,
+            '右侧栏必须在窗口内完整保留',
+          );
+          assert.equal(await page.locator('.workspace-resize-preview').count(), 0);
+          assert.equal(
+            await page.evaluate(() => localStorage.getItem('limea:workspace-sidebar:v1')),
+            storageBefore,
+            '拖动期间不保存临时布局',
+          );
+          await page.mouse.up();
+          await page.waitForFunction(
+            (width) =>
+              document.querySelector('.workspace-sidebar').getBoundingClientRect().width >
+              width + 30,
+            beforeSidebar.width,
+          );
+          await page.waitForFunction(
+            (previous) => localStorage.getItem('limea:workspace-sidebar:v1') !== previous,
+            storageBefore,
+          );
+          const resizedWidth = (await sidebar.boundingBox()).width;
+          await sidebarSplitter.focus();
+          await page.keyboard.press('ArrowLeft');
+          assert.ok((await sidebar.boundingBox()).width < resizedWidth, '保留分隔线键盘调整');
+          const finalWidth = (await sidebar.boundingBox()).width;
+          const storedLayout = await page.evaluate(() =>
+            localStorage.getItem('limea:workspace-sidebar:v1'),
+          );
+          assert.ok(Math.abs(JSON.parse(storedLayout).widthPx - finalWidth) < 1);
+
+          // 取消已开始的真实拖动应恢复几何宽度，不能把临时值写入布局偏好。
+          const cancelHandle = await sidebarSplitter.boundingBox();
+          await sidebarSplitter.evaluate((element) => {
+            element.addEventListener(
+              'pointerdown',
+              (event) => {
+                element.dataset.testPointerId = String(event.pointerId);
+              },
+              { once: true },
+            );
+          });
+          await page.mouse.move(cancelHandle.x, pointerY);
+          await page.mouse.down();
+          await page.mouse.move(cancelHandle.x + 25, pointerY, { steps: 5 });
+          await sidebarSplitter.evaluate((element) =>
+            element.dispatchEvent(
+              new PointerEvent('pointercancel', {
+                bubbles: true,
+                pointerId: Number(element.dataset.testPointerId),
+              }),
+            ),
+          );
+          await page.mouse.up();
+          assert.ok(Math.abs((await sidebar.boundingBox()).width - finalWidth) < 1);
+          assert.equal(await page.locator('body[data-sidebar-resizing]').count(), 0);
+          assert.equal(
+            await page.evaluate(() => localStorage.getItem('limea:workspace-sidebar:v1')),
+            storedLayout,
+          );
+
+          const originalWindow = await app.evaluate(({ BrowserWindow }) =>
+            BrowserWindow.getAllWindows()[0].getBounds(),
+          );
+          await app.evaluate(
+            ({ BrowserWindow }, bounds) =>
+              BrowserWindow.getAllWindows()[0].setSize(bounds.width - 40, bounds.height),
+            originalWindow,
+          );
+          await page.waitForFunction((width) => window.innerWidth < width, shellBounds.width);
+          assert.ok(
+            Math.abs((await sidebar.boundingBox()).width - finalWidth) < 1,
+            '窗口尺寸变化不应把侧栏像素宽度当作百分比缩放',
+          );
+          assert.equal(
+            await page.evaluate(() => localStorage.getItem('limea:workspace-sidebar:v1')),
+            storedLayout,
+            '窗口缩放不写侧栏布局偏好',
+          );
+          await app.evaluate(
+            ({ BrowserWindow }, bounds) =>
+              BrowserWindow.getAllWindows()[0].setSize(bounds.width, bounds.height),
+            originalWindow,
+          );
+          await page.waitForFunction((width) => window.innerWidth === width, shellBounds.width);
+          await page.locator('.cy-sidebar-toggle[data-side="left"]').click();
+          await page.waitForSelector('.workspace-layout[data-sidebar-collapsed="true"]');
+          await page.locator('.cy-sidebar-toggle[data-side="left"]').click();
+          await page.waitForSelector('.workspace-layout[data-sidebar-collapsed="false"]');
+          assert.ok(Math.abs((await sidebar.boundingBox()).width - finalWidth) < 1);
+          await page.reload();
+          await waitForShellReady(page);
+          await sidebar.waitFor();
+          assert.ok(
+            Math.abs((await sidebar.boundingBox()).width - finalWidth) < 1,
+            '刷新恢复松手后保存的侧栏宽度',
+          );
         }
         const splitter = page.locator('.workspace-content-layout > .workspace-separator');
         const beforeDrag = await splitter.boundingBox();
@@ -1482,6 +1624,34 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         }
         await page.locator('.settings-back').click();
         const draftInput = page.locator('.cy-composer textarea');
+        const emptyInputHeight = (await draftInput.boundingBox()).height;
+        assert.equal(
+          await draftInput.evaluate((element) => getComputedStyle(element).fieldSizing),
+          'content',
+        );
+        await draftInput.fill(
+          Array.from({ length: 5 }, (_, index) => `第${index + 1}行`).join('\n'),
+        );
+        assert.ok(
+          (await draftInput.boundingBox()).height > emptyInputHeight,
+          '多行草稿应随内容扩展高度',
+        );
+        await draftInput.fill(
+          Array.from({ length: 20 }, (_, index) => `第${index + 1}行`).join('\n'),
+        );
+        const inputDimensions = await draftInput.evaluate((element) => ({
+          height: element.getBoundingClientRect().height,
+          lineHeight: Number.parseFloat(getComputedStyle(element).lineHeight),
+          scrollHeight: element.scrollHeight,
+          clientHeight: element.clientHeight,
+        }));
+        assert.ok(inputDimensions.height <= inputDimensions.lineHeight * 7 + 1);
+        assert.ok(
+          inputDimensions.scrollHeight > inputDimensions.clientHeight,
+          '超过七行后在输入框内部滚动',
+        );
+        await draftInput.fill('');
+        assert.ok(Math.abs((await draftInput.boundingBox()).height - emptyInputHeight) < 1);
         await draftInput.fill('进入设置前未发送的草稿');
         await page.locator('.sidebar-settings').click();
         await page.locator('.settings-page').waitFor();

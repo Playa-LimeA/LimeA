@@ -188,9 +188,6 @@ export function WorkspaceSidebar({
           <MessageSquare aria-hidden="true" className="size-icon-sm" />
           {t('chat.recentSessions')}
         </span>
-        <span aria-label={`${sessions.length}`} className="sidebar-session-count">
-          {sessions.length}
-        </span>
       </div>
       <div className="sidebar-session-list" role="list">
         {isLoading ? (

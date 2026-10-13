@@ -12,7 +12,7 @@ import { protocolStream } from './fixtures/model-protocol-stream.mjs';
 import { readProtocolStream } from './fixtures/read-protocol-stream.mjs';
 
 test(
-  '桌面工作区三协议执行过程自动折叠、手工偏好与工具详情、刷新及重启只读已保存结果',
+  '桌面三协议执行过程、最终正文复制和完成时间、刷新及重启读取已保存结果',
   { timeout: 60_000 },
   async () => {
     const directory = await mkdtemp(join(tmpdir(), 'limea-read-ui-'));
@@ -148,6 +148,7 @@ test(
         return values;
       }, `http://127.0.0.1:${server.address().port}/v1`);
       let lastSession;
+      let lastCompletedAt;
       for (const [index, profile] of profiles.entries()) {
         await page.evaluate((profileId) => window.limea.selectModelProfile(profileId), profile);
         await page.reload();
@@ -171,11 +172,21 @@ test(
         await page.waitForSelector('.chat-process .chat-tool[data-status="succeeded"]');
         await page.waitForFunction(() =>
           document
-            .querySelector('.chat-message-row[data-role="assistant"] > .chat-assistant-content')
+            .querySelector(
+              '.chat-message-row[data-role="assistant"] .chat-message-body > .chat-assistant-content',
+            )
             ?.textContent.includes('读取桌面文件完成😀'),
         );
         // 工具早已结束，正文也已到达，但整轮结束帧尚未到达，过程必须仍然展开。
         assert.equal(await processTrigger.getAttribute('aria-expanded'), 'true');
+        const actions = page.locator(
+          '.chat-message-row[data-role="assistant"] .chat-message-actions',
+        );
+        assert.equal(await actions.count(), 0);
+        assert.equal(
+          await page.locator('.chat-message-row[data-role="user"] .chat-message-actions').count(),
+          1,
+        );
         if (index === 0) {
           assert.match(
             await process.locator('.chat-process-content').innerText(),
@@ -191,15 +202,13 @@ test(
           assert.equal(await processTrigger.getAttribute('aria-expanded'), 'true');
         }
         replyGates[index].resolve();
-        await page.evaluate(async (sessionId) => {
+        const saved = await page.evaluate(async (sessionId) => {
           const deadline = Date.now() + 15_000;
           while (Date.now() < deadline) {
-            if (
-              (await window.limea.listMessages({ sessionId })).items.some(
-                (item) => item.role === 'assistant' && item.status === 'complete',
-              )
-            )
-              return;
+            const message = (await window.limea.listMessages({ sessionId })).items.find(
+              (item) => item.role === 'assistant' && item.status === 'complete',
+            );
+            if (message) return message;
             await new Promise((resolve) => setTimeout(resolve, 20));
           }
           throw new Error('读取续答未完成');
@@ -218,10 +227,31 @@ test(
           );
         assert.equal(
           await page
-            .locator('.chat-message-row[data-role="assistant"] > .chat-assistant-content')
+            .locator(
+              '.chat-message-row[data-role="assistant"] .chat-message-body > .chat-assistant-content',
+            )
             .isVisible(),
           true,
         );
+        await actions.waitFor({ state: 'visible' });
+        const final = saved.parts.findLast((item) => item.kind === 'text' && item.text.trim());
+        assert.equal(final.state, 'complete');
+        assert.equal(typeof final.endedAt, 'number');
+        lastCompletedAt = new Date(final.endedAt).toISOString();
+        assert.equal(await actions.locator('time').getAttribute('datetime'), lastCompletedAt);
+        await page.evaluate(() => {
+          window.copiedMessage = null;
+          Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: {
+              writeText: async (content) => {
+                window.copiedMessage = content;
+              },
+            },
+          });
+        });
+        await actions.locator('.chat-message-copy').click();
+        assert.equal(await page.evaluate(() => window.copiedMessage), '读取桌面文件完成😀');
         if (index === 2)
           await page.screenshot({ path: resolve('artifacts/read-process-collapsed.png') });
         if (index !== 1) {
@@ -271,13 +301,6 @@ test(
         assert.equal(await tool.locator('.chat-tool-details').count(), 0);
         await page.keyboard.press('Enter');
         await page.waitForSelector('.chat-tool-details pre[aria-label="读取结果"]');
-        const saved = await page.evaluate(
-          async (sessionId) =>
-            (await window.limea.listMessages({ sessionId })).items.find(
-              (item) => item.role === 'assistant',
-            ),
-          lastSession,
-        );
         assert.equal(saved.parts.find((item) => item.kind === 'tool').tool.status, 'succeeded');
         assert.equal(saved.content, `${index === 0 ? '我先读取这个文件。' : ''}读取桌面文件完成😀`);
         assert.equal(
@@ -292,6 +315,8 @@ test(
         await ready(page);
         await page.locator('.sidebar-session').first().click();
         await page.waitForSelector('.chat-process-trigger[aria-expanded="false"]');
+        await actions.waitFor({ state: 'visible' });
+        assert.equal(await actions.locator('time').getAttribute('datetime'), lastCompletedAt);
         assert.equal(await page.locator('.chat-tool').count(), 0);
         await page.locator('.chat-process-trigger').click();
         await page.waitForSelector('.chat-tool[data-status="succeeded"]');
@@ -311,6 +336,11 @@ test(
       await ready(page);
       await page.locator('.sidebar-session').first().click();
       await page.waitForSelector('.chat-process-trigger[aria-expanded="false"]');
+      const restoredActions = page.locator(
+        '.chat-message-row[data-role="assistant"] .chat-message-actions',
+      );
+      await restoredActions.waitFor({ state: 'visible' });
+      assert.equal(await restoredActions.locator('time').getAttribute('datetime'), lastCompletedAt);
       await page.locator('.chat-process-trigger').click();
       await page.waitForSelector('.chat-tool[data-status="succeeded"]');
       assert.equal(
@@ -350,11 +380,18 @@ test(
         await page.waitForSelector('.chat-process .chat-tool[data-status="succeeded"]');
         if (mode === 'cancelled')
           await page.getByRole('button', { name: '停止', exact: true }).click();
-        await page.waitForFunction(
-          async ({ sessionId, status }) =>
-            (await window.limea.listMessages({ sessionId })).items.find(
-              (item) => item.role === 'assistant',
-            )?.status === status,
+        await page.evaluate(
+          async ({ sessionId, status }) => {
+            const deadline = Date.now() + 15_000;
+            while (Date.now() < deadline) {
+              const message = (await window.limea.listMessages({ sessionId })).items.find(
+                (item) => item.role === 'assistant',
+              );
+              if (message?.status === status) return;
+              await new Promise((resolve) => setTimeout(resolve, 20));
+            }
+            throw new Error('读取边界场景未完成');
+          },
           { sessionId, status: mode === 'empty' ? 'complete' : 'interrupted' },
         );
         assert.equal(
@@ -364,7 +401,15 @@ test(
         assert.equal(await page.locator('.chat-process .chat-tool').isVisible(), true);
         assert.equal(
           await page
-            .locator('.chat-message-row[data-role="assistant"] > .chat-assistant-content')
+            .locator(
+              '.chat-message-row[data-role="assistant"] .chat-message-body > .chat-assistant-content',
+            )
+            .count(),
+          0,
+        );
+        assert.equal(
+          await page
+            .locator('.chat-message-row[data-role="assistant"] .chat-message-actions')
             .count(),
           0,
         );

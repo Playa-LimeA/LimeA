@@ -6,6 +6,7 @@ import {
   ConversationView,
   ConversationViewSubscription,
   REASONING_PREFERENCE_LIMIT,
+  completedMessageActions,
   reasoningSummary,
   setReasoningPreference,
 } from '../out/execution/ui/default/features/chat/message-events.js';
@@ -395,6 +396,78 @@ test('流式摘要取最新非空行且有界，保留中文文本', () => {
   assert.equal(reasoningSummary('第一行\n\n  最新的思考内容。  \n\n'), '最新的思考内容。');
   assert.equal(reasoningSummary('\n  \n'), '');
   assert.equal(reasoningSummary('很'.repeat(1_000)).length, 160);
+});
+
+test('生成中、单步结束及中断正文不展示消息操作', () => {
+  const message = {
+    ...snapshot().messages.items[0],
+    parts: [part('final', 'text', 0, '尚未确认的答复', 'complete')],
+  };
+  for (const status of ['partial', 'interrupted'])
+    assert.equal(completedMessageActions({ ...message, status }), null);
+  for (const state of ['streaming', 'cancelled', 'failed', 'truncated', 'interrupted'])
+    assert.equal(
+      completedMessageActions({
+        ...message,
+        status: 'complete',
+        parts: [part('final', 'text', 0, '未正常结束的正文', state)],
+      }),
+      null,
+    );
+  assert.equal(
+    completedMessageActions({
+      ...message,
+      status: 'complete',
+      parts: [{ ...message.parts[0], endedAt: null }],
+    }),
+    null,
+  );
+});
+
+test('复制只取最后正文，时间固定为正文结束时刻，后续快照更新不改变', () => {
+  const final = '  ## 最后答复\n\n读取完成😀\n';
+  const message = {
+    ...snapshot().messages.items[0],
+    status: 'complete',
+    content: '先检查文件。' + final,
+    updatedAt: 9_000,
+    parts: [
+      part('reasoning', 'reasoning', 0, '思考内容', 'complete'),
+      part('preamble', 'text', 1, '先检查文件。', 'complete'),
+      part('read', 'tool', 2, '', 'complete'),
+      { ...part('final', 'text', 3, final, 'complete'), endedAt: 6_000 },
+      part('empty', 'text', 4, '', 'complete'),
+    ],
+  };
+  const expected = { content: final, completedAt: 6_000 };
+  assert.deepEqual(completedMessageActions(message), expected);
+  assert.deepEqual(
+    completedMessageActions({ ...structuredClone(message), updatedAt: 15_000, revision: 99 }),
+    expected,
+  );
+  for (const tail of [
+    part('later-tool', 'tool', 5, '', 'complete'),
+    part('later-reasoning', 'reasoning', 5, '继续思考', 'complete'),
+    part('truncated', 'text', 5, '', 'truncated'),
+  ])
+    assert.equal(completedMessageActions({ ...message, parts: [...message.parts, tail] }), null);
+});
+
+test('用户消息发送完成即可复制全文，时间保持发送时刻', () => {
+  const message = {
+    ...snapshot().messages.items[0],
+    role: 'user',
+    status: 'complete',
+    content: '用户提交的完整正文',
+    createdAt: 100,
+    updatedAt: 900,
+  };
+  assert.deepEqual(completedMessageActions(message), {
+    content: message.content,
+    completedAt: 100,
+  });
+  assert.equal(completedMessageActions({ ...message, status: 'partial' }), null);
+  assert.equal(completedMessageActions({ ...message, content: '  ' }), null);
 });
 
 test('手动推理展开偏好有界保留，流式更新不改动选择，最近操作不会被提前淘汰', () => {

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import type { ChatMessage, ChatApi } from '../../../../shared/contracts/chat';
 import { Skeleton } from '../../components/ui/skeleton';
 import { AssistantMessage } from './assistant-message';
+import { completedMessageActions } from './message-events';
 
 interface MessageListProps {
   messages: ChatMessage[];
@@ -62,7 +63,8 @@ export function MessageList({
     estimateSize: (index) => (messages[index]?.role === 'user' ? 76 : 112),
     getItemKey: (index) => messages[index]?.messageId ?? index,
     overscan: 8,
-    measureElement: (element) => element.getBoundingClientRect().height,
+    // 行位置和占位高度交给库直接更新；可见范围不变时，分栏测高不重渲染消息树。
+    directDomUpdates: true,
   });
 
   const onScroll = useCallback(() => {
@@ -111,7 +113,7 @@ export function MessageList({
   return (
     <section aria-label={t('chat.conversation')} className="chat-conversation">
       <div className="chat-scroll" onScroll={onScroll} ref={scrollElementRef}>
-        <div className="chat-virtual-space" style={{ height: `${virtualizer.getTotalSize()}px` }}>
+        <div className="chat-virtual-space" ref={virtualizer.containerRef}>
           {hasOlder && messages.length > 0 && virtualItems[0]?.index === 0 && (
             <div
               className="chat-load-older"
@@ -156,6 +158,7 @@ export function MessageList({
               if (!message) return null;
               const isAssistant = message.role === 'assistant';
               const isStreaming = isAssistant && isRunning && message.status === 'partial';
+              const actions = completedMessageActions(message);
               return (
                 <article
                   aria-label={isAssistant ? t('chat.assistant') : t('chat.you')}
@@ -164,7 +167,6 @@ export function MessageList({
                   data-role={message.role}
                   key={item.key}
                   ref={virtualizer.measureElement}
-                  style={{ transform: `translateY(${item.start}px)` }}
                 >
                   <div className="chat-message-body">
                     {isAssistant ? (
@@ -203,7 +205,13 @@ export function MessageList({
                     ) : (
                       <div className="chat-message-bubble">{message.content}</div>
                     )}
-                    <MessageActions isUser={!isAssistant} message={message} />
+                    {actions && (
+                      <MessageActions
+                        isUser={!isAssistant}
+                        content={actions.content}
+                        completedAt={actions.completedAt}
+                      />
+                    )}
                   </div>
                 </article>
               );
@@ -230,11 +238,19 @@ export function MessageList({
   );
 }
 
-function MessageActions({ isUser, message }: { isUser: boolean; message: ChatMessage }) {
+function MessageActions({
+  isUser,
+  content,
+  completedAt,
+}: {
+  isUser: boolean;
+  content: string;
+  completedAt: number;
+}) {
   const { t, i18n } = useTranslation('shell');
   const [copied, setCopied] = useState(false);
   const copyResetTimeout = useRef<number | null>(null);
-  const date = new Date(message.createdAt);
+  const date = new Date(completedAt);
   const locale = i18n.resolvedLanguage ?? i18n.language;
   const time = new Intl.DateTimeFormat(locale, {
     hour: '2-digit',
@@ -254,9 +270,9 @@ function MessageActions({ isUser, message }: { isUser: boolean; message: ChatMes
   );
 
   const copyMessage = async () => {
-    if (!message.content.trim()) return;
+    if (!content.trim()) return;
     try {
-      await navigator.clipboard.writeText(message.content);
+      await navigator.clipboard.writeText(content);
       setCopied(true);
       if (copyResetTimeout.current !== null) window.clearTimeout(copyResetTimeout.current);
       copyResetTimeout.current = window.setTimeout(() => setCopied(false), 1_500);
@@ -270,7 +286,7 @@ function MessageActions({ isUser, message }: { isUser: boolean; message: ChatMes
       <button
         aria-label={t(copied ? 'chat.messageCopied' : 'chat.copyMessage')}
         className="chat-message-copy"
-        disabled={!message.content.trim()}
+        disabled={!content.trim()}
         onClick={() => void copyMessage()}
         title={t(copied ? 'chat.messageCopied' : 'chat.copyMessage')}
         type="button"

@@ -7,6 +7,7 @@ import type { ModelSettingsView } from '../../../../shared/contracts/chat';
 import { TooltipProvider } from '../../components/ui/tooltip';
 import { useChatWorkspace } from './use-chat-workspace';
 import { WorkspaceSidebar } from './workspace-sidebar';
+import { useWorkspaceSidebarLayout } from './use-workspace-sidebar-layout';
 import { WorkspaceTitlebar } from './workspace-titlebar';
 import { SidebarToggle } from './sidebar-toggle';
 import type { ConversationMode } from './mode-switch';
@@ -41,25 +42,8 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
     level: '__auto__',
   });
   const detailsPanelRef = usePanelRef();
-  const sidebarPanelRef = usePanelRef();
-  const shellLayout = useDefaultLayout({
-    id: 'limea-shell-v2',
-    panelIds: ['sidebar', 'main'],
-    storage: localStorage,
-  });
-  // The layout library remembers collapse state; retain an expanded layout as
-  // well so reopening after a restart restores the user's previous width.
-  const expandedShellLayout = useDefaultLayout({
-    id: 'limea-shell-expanded-v1',
-    panelIds: ['sidebar', 'main'],
-    storage: localStorage,
-  });
-  const lastSidebarSize = useRef(
-    shellLayout.defaultLayout?.sidebar || expandedShellLayout.defaultLayout?.sidebar || 17,
-  );
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(
-    shellLayout.defaultLayout?.sidebar === 0,
-  );
+  const sidebarLayout = useWorkspaceSidebarLayout();
+  const sidebarCollapsed = sidebarLayout.collapsed;
   const workspaceLayout = useDefaultLayout({
     id: 'limea-workspace-v2',
     panelIds: ['chat', 'details'],
@@ -117,15 +101,6 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
       panel?.collapse();
     }
   }, [detailsPanelRef]);
-
-  const toggleSidebar = useCallback(() => {
-    const panel = sidebarPanelRef.current;
-    if (panel?.isCollapsed()) {
-      panel.resize(`${lastSidebarSize.current}%`);
-    } else {
-      panel?.collapse();
-    }
-  }, [sidebarPanelRef]);
 
   const mutateModelSettings = useCallback(
     async (action: () => Promise<ModelSettingsView>) => {
@@ -188,38 +163,23 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
         <WorkspaceTitlebar
           mode={conversationMode}
           onModeChange={setConversationMode}
-          onToggleSidebar={toggleSidebar}
+          onToggleSidebar={sidebarLayout.toggleSidebar}
           services={services}
           showModes={activeView === 'workspace'}
           sidebarCollapsed={sidebarCollapsed}
         />
-        <Group
+        <div
           className="workspace-layout"
           data-sidebar-collapsed={sidebarCollapsed}
-          defaultLayout={shellLayout.defaultLayout ?? { sidebar: 17, main: 83 }}
-          id="limea-shell-v2"
-          onLayoutChanged={(layout, meta) => {
-            shellLayout.onLayoutChanged(layout, meta);
-            const sidebarSize = layout.sidebar;
-            if (sidebarSize !== undefined && sidebarSize > 0) {
-              lastSidebarSize.current = sidebarSize;
-              expandedShellLayout.onLayoutChanged(layout, meta);
-            }
-          }}
-          orientation="horizontal"
+          ref={sidebarLayout.containerRef}
         >
-          <Panel
+          <div
             aria-hidden={sidebarCollapsed}
-            className="workspace-panel"
-            collapsedSize="0px"
-            collapsible
-            defaultSize="17%"
-            id="sidebar"
+            className="workspace-panel workspace-sidebar-panel"
+            data-panel="sidebar"
             inert={sidebarCollapsed}
-            maxSize="28%"
-            minSize="180px"
-            onResize={(size) => setSidebarCollapsed(size.inPixels === 0)}
-            panelRef={sidebarPanelRef}
+            ref={sidebarLayout.panelRef}
+            style={sidebarLayout.panelStyle}
           >
             {activeView === 'settings' ? (
               <SettingsSidebar
@@ -236,14 +196,13 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
                 sessions={chat.sessions}
               />
             )}
-          </Panel>
-          <Separator className="workspace-separator" />
-          <Panel
-            className="workspace-panel workspace-main-panel"
-            defaultSize="83%"
-            id="main"
-            minSize="540px"
-          >
+          </div>
+          <div
+            {...sidebarLayout.separatorProps}
+            aria-label={t(sidebarCollapsed ? 'chat.expandSidebar' : 'chat.collapseSidebar')}
+            className="workspace-separator"
+          />
+          <div className="workspace-panel workspace-main-panel" data-panel="main">
             <div className="workspace-panes">
               {hasOpenedSettings && (
                 <div
@@ -332,7 +291,10 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
                     inert={detailsCollapsed}
                     maxSize="46%"
                     minSize="220px"
-                    onResize={(size) => setDetailsCollapsed(size.inPixels === 0)}
+                    onResize={(size, _id, previous) => {
+                      if (!previous || (size.inPixels === 0) !== (previous.inPixels === 0))
+                        setDetailsCollapsed(size.inPixels === 0);
+                    }}
                     panelRef={detailsPanelRef}
                   >
                     <RightWorkspacePanel />
@@ -341,8 +303,8 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
                 <SidebarToggle collapsed={detailsCollapsed} onToggle={toggleDetails} side="right" />
               </div>
             </div>
-          </Panel>
-        </Group>
+          </div>
+        </div>
       </main>
     </TooltipProvider>
   );
