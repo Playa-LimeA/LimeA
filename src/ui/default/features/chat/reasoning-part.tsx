@@ -21,7 +21,8 @@ export function ReasoningPart({
   const scrollRef = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const streaming = isRunning && part.state === 'streaming';
-  const seconds = Math.max(0, Math.floor(((part.endedAt ?? now) - part.startedAt) / 1_000));
+  const elapsedMs = Math.max(0, (part.endedAt ?? now) - part.startedAt);
+  const seconds = Math.max(1, Math.floor(elapsedMs / 1_000));
 
   useEffect(() => {
     if (!streaming) return;
