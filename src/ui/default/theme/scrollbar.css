@@ -1,0 +1,7 @@
+/* 全局滚动条：统一为无底色的细滑块，覆盖所有可滚动容器。
+   只用标准属性，不写 ::-webkit-scrollbar：一旦存在 WebKit 伪元素规则，
+   Chromium 会忽略 scrollbar-color / scrollbar-width，两套写法无法共存。 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-scrollbar-thumb) var(--ui-scrollbar-track);
+}

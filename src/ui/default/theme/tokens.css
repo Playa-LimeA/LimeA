@@ -24,8 +24,8 @@
   --border-subtle: oklch(0.29 0.002 270);
   --muted-foreground: oklch(0.75 0.006 270);
   --subtle-foreground: oklch(0.67 0.006 270);
-  --ui-sidebar-scrollbar-track: transparent;
-  --ui-sidebar-scrollbar-thumb: #414141;
+  --ui-scrollbar-track: transparent;
+  --ui-scrollbar-thumb: #414141;
 
   --primary: oklch(0.54 0.16 270);
   --primary-foreground: oklch(0.98 0.004 270);

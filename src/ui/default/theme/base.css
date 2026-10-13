@@ -4,6 +4,7 @@
 @import 'tw-animate-css';
 @import 'streamdown/styles.css';
 @import './tokens.css';
+@import './scrollbar.css';
 @import './workspace.css';
 @import './settings.css';
 @import './select.css';
