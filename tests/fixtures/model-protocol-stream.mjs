@@ -5,7 +5,7 @@ function event(type, value) {
 /** 模拟厂商线上的三种 SSE 格式，交给真实 SDK 解码。 */
 export function protocolStream(
   protocol,
-  { model = 'local-test', chunks = ['你', '好🌱'], finish = true } = {},
+  { model = 'local-test', chunks = ['你', '好🌱'], finish = true, reasoning } = {},
 ) {
   const text = chunks.join('');
   if (protocol === 'chat-completions') {
@@ -19,6 +19,7 @@ export function protocolStream(
       });
     return (
       frame({ role: 'assistant' }) +
+      (reasoning ? frame({ reasoning_content: reasoning }) : '') +
       chunks.map((content) => frame({ content })).join('') +
       (finish
         ? frame({}, 'stop') +
@@ -35,6 +36,7 @@ export function protocolStream(
     );
   }
   if (protocol === 'anthropic') {
+    const textIndex = reasoning ? 1 : 0;
     return (
       event('message_start', {
         type: 'message_start',
@@ -49,22 +51,40 @@ export function protocolStream(
           usage: { input_tokens: 10, output_tokens: 0 },
         },
       }) +
+      (reasoning
+        ? event('content_block_start', {
+            type: 'content_block_start',
+            index: 0,
+            content_block: { type: 'thinking', thinking: '' },
+          }) +
+          event('content_block_delta', {
+            type: 'content_block_delta',
+            index: 0,
+            delta: { type: 'thinking_delta', thinking: reasoning },
+          }) +
+          event('content_block_delta', {
+            type: 'content_block_delta',
+            index: 0,
+            delta: { type: 'signature_delta', signature: 'private-signature-test-only' },
+          }) +
+          event('content_block_stop', { type: 'content_block_stop', index: 0 })
+        : '') +
       event('content_block_start', {
         type: 'content_block_start',
-        index: 0,
+        index: textIndex,
         content_block: { type: 'text', text: '' },
       }) +
       chunks
         .map((chunk) =>
           event('content_block_delta', {
             type: 'content_block_delta',
-            index: 0,
+            index: textIndex,
             delta: { type: 'text_delta', text: chunk },
           }),
         )
         .join('') +
       (finish
-        ? event('content_block_stop', { type: 'content_block_stop', index: 0 }) +
+        ? event('content_block_stop', { type: 'content_block_stop', index: textIndex }) +
           event('message_delta', {
             type: 'message_delta',
             delta: { stop_reason: 'end_turn', stop_sequence: null },
@@ -75,6 +95,12 @@ export function protocolStream(
     );
   }
   if (protocol === 'responses') {
+    const textIndex = reasoning ? 1 : 0;
+    const reasoningItem = {
+      id: 'reasoning-local',
+      type: 'reasoning',
+      encrypted_content: 'private-encrypted-test-only',
+    };
     const item = {
       id: 'msg-local',
       type: 'message',
@@ -94,9 +120,40 @@ export function protocolStream(
           output: [],
         },
       }) +
+      (reasoning
+        ? event('response.output_item.added', {
+            type: 'response.output_item.added',
+            output_index: 0,
+            item: reasoningItem,
+          }) +
+          event('response.reasoning_summary_part.added', {
+            type: 'response.reasoning_summary_part.added',
+            item_id: reasoningItem.id,
+            output_index: 0,
+            summary_index: 0,
+          }) +
+          event('response.reasoning_summary_text.delta', {
+            type: 'response.reasoning_summary_text.delta',
+            item_id: reasoningItem.id,
+            output_index: 0,
+            summary_index: 0,
+            delta: reasoning,
+          }) +
+          event('response.reasoning_summary_part.done', {
+            type: 'response.reasoning_summary_part.done',
+            item_id: reasoningItem.id,
+            output_index: 0,
+            summary_index: 0,
+          }) +
+          event('response.output_item.done', {
+            type: 'response.output_item.done',
+            output_index: 0,
+            item: reasoningItem,
+          })
+        : '') +
       event('response.output_item.added', {
         type: 'response.output_item.added',
-        output_index: 0,
+        output_index: textIndex,
         item,
       }) +
       chunks
@@ -104,7 +161,7 @@ export function protocolStream(
           event('response.output_text.delta', {
             type: 'response.output_text.delta',
             item_id: item.id,
-            output_index: 0,
+            output_index: textIndex,
             content_index: 0,
             delta,
           }),
@@ -113,7 +170,7 @@ export function protocolStream(
       (finish
         ? event('response.output_item.done', {
             type: 'response.output_item.done',
-            output_index: 0,
+            output_index: textIndex,
             item: {
               ...item,
               status: 'completed',

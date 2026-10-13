@@ -6,10 +6,15 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setImmediate as tick } from 'node:timers/promises';
 import test from 'node:test';
+import { getOfferingsOfProvider } from '@limea/model-catalog';
 import { createRunController } from '../out/execution/harness/index.js';
 import { createChatService } from '../out/execution/application/conversations/chat-service.js';
+import { createModelDriver } from '../out/execution/backend/bootstrap/model-driver.js';
+import { createModelBinding } from '../out/execution/integrations/models/model-factory.js';
+import { streamModelText } from '../out/execution/integrations/models/text-stream.js';
 import { applyMessageEvent } from '../out/execution/ui/default/features/chat/message-events.js';
 import { openDatabase } from '../out/storage/infrastructure/database/open-database.js';
+import { protocolStream, textMessages } from './fixtures/model-protocol-stream.mjs';
 
 const resources = resolve('src/infrastructure/database/migrations');
 const defaults = {
@@ -95,6 +100,20 @@ function streaming(onStart = () => {}) {
     },
   };
   return { model, entered: entered.promise, finish: gate.resolve };
+}
+
+async function savedTurn(store, sessionId, index, content, answer, status = 'completed') {
+  const runId = `${sessionId}-${index}`;
+  await store.beginRun({
+    sessionId,
+    runId,
+    requestKey: runId,
+    inputMessageId: `${runId}-input`,
+    outputMessageId: `${runId}-output`,
+    content,
+    modelRef: 'test/model',
+  });
+  await store.finishRun({ runId, revision: 1, content: answer, status });
 }
 
 test('输入和运行先提交，完成事件发布前终态与正文已持久化', { timeout: 5000 }, async () => {
@@ -644,6 +663,220 @@ test('应用服务关闭等待尚在读取的请求，不在内核关闭后准�
     assert.equal(database.store.listMessages({ sessionId: 'session' }).items.length, 0);
   });
 });
+
+test('三种协议的内部思考不进入界面事件、持久正文或下一轮历史', { timeout: 10000 }, async () => {
+  const record = getOfferingsOfProvider('minimax-cn').find(
+    (entry) => entry.apiModelId === 'MiniMax-M3',
+  );
+  assert.ok(record);
+  const privateText = 'private-reasoning-test-only';
+  for (const protocol of ['chat-completions', 'anthropic', 'responses']) {
+    await fixture(async ({ create, store, database, events }) => {
+      const connection = {
+        offeringId: record.id,
+        protocol,
+        apiKey: 'test-only',
+        baseURL: 'http://127.0.0.1:8199/custom',
+        settings: { maxOutputTokens: 128 },
+      };
+      const response = () =>
+        new Response(
+          protocolStream(protocol, {
+            model: record.apiModelId,
+            chunks: ['公开回答'],
+            reasoning: privateText,
+          }),
+          { headers: { 'content-type': 'text/event-stream' } },
+        );
+      // 先确认真实适配器确实解码到了思考，防止上层过滤测试空过。
+      const decoded = await Array.fromAsync(
+        streamModelText({
+          binding: createModelBinding(connection, { fetch: async () => response() }),
+          messages: [{ role: 'user', content: '第一问' }],
+        }),
+      );
+      assert.ok(
+        decoded.some((event) => event.type === 'reasoning-delta' && event.delta === privateText),
+        protocol,
+      );
+      assert.equal(decoded.at(-1).type, 'finish');
+      const bodies = [];
+      const service = createChatService({
+        conversations: store,
+        runs: create(),
+        createModelDriver: (config, level) =>
+          createModelDriver(config, level, {
+            async fetch(_url, init) {
+              bodies.push(JSON.parse(init.body));
+              return response();
+            },
+          }),
+      });
+      try {
+        for (const [index, content] of ['第一问', '第二问'].entries()) {
+          const started = await service.startRun(
+            {
+              sessionId: 'session',
+              requestKey: `private-${index}`,
+              content,
+              reasoningLevel: 'on',
+            },
+            connection,
+          );
+          while (
+            !events.some(
+              (event) => event.type === 'run-finished' && event.runId === started.run.runId,
+            )
+          )
+            await tick();
+          assert.equal(database.store.getRun(started.run.runId).status, 'completed');
+          assert.equal(database.store.getMessage(started.run.outputMessageId).content, '公开回答');
+        }
+        assert.deepEqual(textMessages(bodies[1], protocol), [
+          { role: 'user', content: '第一问' },
+          { role: 'assistant', content: '公开回答' },
+          { role: 'user', content: '第二问' },
+        ]);
+        const displayed = await service.listMessages({ sessionId: 'session' });
+        for (const value of [events, displayed, bodies]) {
+          const serialized = JSON.stringify(value);
+          assert.ok(!serialized.includes(privateText));
+          assert.ok(!serialized.includes('private-signature-test-only'));
+          assert.ok(!serialized.includes('private-encrypted-test-only'));
+        }
+        assert.equal(bodies.length, 2);
+      } finally {
+        await service.dispose();
+      }
+    });
+  }
+});
+
+test('失败和取消的部分回答仍能查看，但不混入下一轮模型历史', { timeout: 5000 }, async () => {
+  await fixture(async ({ create, store, events }) => {
+    for (const status of ['failed', 'cancelled', 'completed']) {
+      await savedTurn(store, 'session', status, `${status}问题`, `${status}回答`, status);
+    }
+    const captured = [];
+    const service = createChatService({
+      conversations: store,
+      runs: create(),
+      createModelDriver: () => ({
+        async *stream({ messages }) {
+          captured.push(messages);
+          yield { type: 'finish' };
+        },
+      }),
+    });
+    try {
+      const before = await service.listMessages({ sessionId: 'session' });
+      assert.ok(
+        before.items.some(
+          (message) => message.content === 'failed回答' && message.status !== 'complete',
+        ),
+      );
+      assert.ok(
+        before.items.some(
+          (message) => message.content === 'cancelled回答' && message.status !== 'complete',
+        ),
+      );
+      const started = await service.startRun(
+        {
+          sessionId: 'session',
+          requestKey: 'next',
+          content: '继续',
+        },
+        { offeringId: 'test/model', apiKey: 'fake' },
+      );
+      while (
+        !events.some((event) => event.type === 'run-finished' && event.runId === started.run.runId)
+      )
+        await tick();
+      assert.deepEqual(captured, [
+        [
+          { role: 'user', content: 'failed问题' },
+          { role: 'user', content: 'cancelled问题' },
+          { role: 'user', content: 'completed问题' },
+          { role: 'assistant', content: 'completed回答' },
+          { role: 'user', content: '继续' },
+        ],
+      ]);
+    } finally {
+      await service.dispose();
+    }
+  });
+});
+
+test(
+  '历史保留最近 64 条完整消息，256000 字节边界按中文实际字节裁剪',
+  { timeout: 5000 },
+  async () => {
+    await fixture(async ({ create, store, events }) => {
+      await store.createSession({ sessionId: 'count', title: '数量上限' });
+      for (let index = 0; index < 40; index++) {
+        await savedTurn(store, 'count', index, `问${index}`, `答${index}`);
+      }
+      const expected = Array.from({ length: 32 }, (_, index) => [
+        { role: 'user', content: `问${index + 8}` },
+        { role: 'assistant', content: `答${index + 8}` },
+      ]).flat();
+      const contexts = [];
+      const service = createChatService({
+        conversations: store,
+        runs: create(),
+        createModelDriver: () => ({
+          async *stream({ messages }) {
+            contexts.push(messages);
+            yield { type: 'finish' };
+          },
+        }),
+      });
+      const run = async (sessionId) => {
+        const started = await service.startRun(
+          {
+            sessionId,
+            requestKey: 'bounded',
+            content: '当前输入',
+          },
+          { offeringId: 'test/model', apiKey: 'fake' },
+        );
+        while (
+          !events.some(
+            (event) => event.type === 'run-finished' && event.runId === started.run.runId,
+          )
+        )
+          await tick();
+        return contexts.at(-1);
+      };
+      try {
+        assert.deepEqual(await run('count'), [...expected, { role: 'user', content: '当前输入' }]);
+        for (const extra of [0, 1]) {
+          const sessionId = `bytes-${extra}`;
+          await store.createSession({ sessionId, title: '字节边界' });
+          await savedTurn(store, sessionId, 0, '较早问题', '较早回答');
+          const input = 'a'.repeat(100000);
+          const answer = '中'.repeat(52000 + extra);
+          await savedTurn(store, sessionId, 1, input, answer);
+          const history = (await run(sessionId)).slice(0, -1);
+          assert.deepEqual(history, [
+            ...(extra === 0 ? [{ role: 'user', content: input }] : []),
+            { role: 'assistant', content: answer },
+          ]);
+          assert.ok(
+            history.reduce(
+              (total, message) => total + Buffer.byteLength(message.content, 'utf8'),
+              0,
+            ) <= 256000,
+          );
+          const saved = await store.getMessage(`${sessionId}-1-output`);
+          assert.equal(saved.content, answer, '裁剪模型历史不能改写已保存的消息');
+        }
+      } finally {
+        await service.dispose();
+      }
+    });
+  },
+);
 
 test(
   '真实进程中断后重启保留已提交片段，标为中断且同请求不自动重放',

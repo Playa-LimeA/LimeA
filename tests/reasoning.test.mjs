@@ -433,3 +433,135 @@ test('非法推理选择不会创建会话或持久运行，失败后仍能接�
   await consume(await createModelDriver(input, undefined, capture.dependencies));
   assert.equal(capture.values.length, 1);
 });
+
+test(
+  '并发调用捕获各自档案快照，地址、密钥、预算与推理映射不会串用',
+  { timeout: 5000 },
+  async () => {
+    const record = offering('minimax-cn', 'MiniMax-M3');
+    for (const protocol of ['chat-completions', 'anthropic', 'responses']) {
+      const entered = Promise.withResolvers();
+      const release = Promise.withResolvers();
+      const captured = [];
+      const dependencies = {
+        async fetch(url, init) {
+          captured.push({
+            url: String(url),
+            headers: new Headers(init.headers),
+            body: JSON.parse(init.body),
+          });
+          if (captured.length === 2) entered.resolve();
+          await release.promise;
+          return new Response(protocolStream(protocol), {
+            headers: { 'content-type': 'text/event-stream' },
+          });
+        },
+      };
+      const inputs = ['left', 'right'].map((name, index) => ({
+        ...connection(protocol, record),
+        apiKey: `${name}-test-only`,
+        baseURL: `http://127.0.0.1:8199/${name}`,
+        settings: { maxOutputTokens: 128 * (index + 1) },
+        reasoningOverride: custom(protocol),
+      }));
+      const drivers = await Promise.all(
+        inputs.map((input, index) =>
+          createModelDriver(input, index === 0 ? 'brief' : 'deep', dependencies),
+        ),
+      );
+      for (const input of inputs) {
+        input.apiKey = 'changed-test-only';
+        input.baseURL = 'http://127.0.0.1:8199/changed';
+        input.settings.maxOutputTokens = 1;
+        input.reasoningOverride.patches.brief.thinking.budget_tokens = 1;
+        input.reasoningOverride.patches.deep.thinking.budget_tokens = 1;
+      }
+      const histories = ['左侧输入', '右侧输入'].map((content) => [{ role: 'user', content }]);
+      const running = drivers.map((driver, index) =>
+        Array.fromAsync(driver.stream({ messages: histories[index], signal: signal() })),
+      );
+      try {
+        await entered.promise;
+        assert.equal(captured.length, 2);
+        for (const [index, name] of ['left', 'right'].entries()) {
+          const request = captured.find(({ url }) => url.includes(`/${name}/`));
+          assert.ok(request);
+          assert.equal(
+            request.headers.get(protocol === 'anthropic' ? 'x-api-key' : 'authorization'),
+            protocol === 'anthropic' ? `${name}-test-only` : `Bearer ${name}-test-only`,
+          );
+          assert.equal(
+            request.body[protocol === 'responses' ? 'max_output_tokens' : 'max_tokens'],
+            128 * (index + 1),
+          );
+          assert.deepEqual(request.body.thinking, {
+            type: 'enabled',
+            budget_tokens: index === 0 ? 1024 : 4096,
+          });
+          assert.deepEqual(textMessages(request.body, protocol), histories[index]);
+          if (protocol === 'responses') assert.equal(request.body.store, false);
+        }
+      } finally {
+        release.resolve();
+        const completed = await Promise.all(running);
+        assert.ok(completed.every((events) => events.at(-1)?.type === 'finish'));
+      }
+    }
+  },
+);
+
+test('推理映射保留取消信号，取消后不重试，连接前取消不发送请求', { timeout: 5000 }, async () => {
+  const record = offering('minimax-cn', 'MiniMax-M3');
+  for (const protocol of ['chat-completions', 'anthropic', 'responses']) {
+    let calls = 0;
+    let fetchSignal;
+    const driver = await createModelDriver(
+      { ...connection(protocol, record), reasoningOverride: custom(protocol) },
+      'deep',
+      {
+        async fetch(_url, init) {
+          calls++;
+          fetchSignal = init.signal;
+          assert.deepEqual(JSON.parse(init.body).thinking, {
+            type: 'enabled',
+            budget_tokens: 4096,
+          });
+          let onAbort;
+          return new Response(
+            new ReadableStream({
+              start(controller) {
+                controller.enqueue(
+                  new TextEncoder().encode(
+                    protocolStream(protocol, { chunks: ['已收到正文'], finish: false }),
+                  ),
+                );
+                onAbort = () => controller.error(init.signal.reason);
+                init.signal.addEventListener('abort', onAbort, { once: true });
+              },
+              cancel() {
+                init.signal.removeEventListener('abort', onAbort);
+              },
+            }),
+            { headers: { 'content-type': 'text/event-stream' } },
+          );
+        },
+      },
+    );
+    const controller = new AbortController();
+    const events = [];
+    for await (const event of driver.stream({ messages: history, signal: controller.signal })) {
+      events.push(event);
+      if (event.type === 'text-delta') controller.abort(new Error('private-cancel-test-only'));
+    }
+    assert.deepEqual(events, [
+      { type: 'text-delta', delta: '已收到正文' },
+      { type: 'aborted', reason: 'cancelled' },
+    ]);
+    assert.equal(fetchSignal.aborted, true);
+    assert.deepEqual(
+      await Array.fromAsync(driver.stream({ messages: history, signal: AbortSignal.abort() })),
+      [{ type: 'aborted', reason: 'cancelled' }],
+    );
+    assert.equal(calls, 1);
+  }
+});
