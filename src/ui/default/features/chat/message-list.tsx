@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Bot, CircleAlert } from 'lucide-react';
+import { Bot, Check, CircleAlert, Copy } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ChatMessage, ChatApi } from '../../../../shared/contracts/chat';
 import { Skeleton } from '../../components/ui/skeleton';
@@ -166,38 +166,45 @@ export function MessageList({
                   ref={virtualizer.measureElement}
                   style={{ transform: `translateY(${item.start}px)` }}
                 >
-                  {isAssistant ? (
-                    <>
-                      <div className="chat-message-meta">
-                        <Bot aria-hidden="true" className="chat-message-meta-icon size-icon-sm" />
-                        <span>{t('chat.assistant')}</span>
-                      </div>
-                      <AssistantMessage
-                        key={message.messageId}
-                        message={message}
-                        isStreaming={isStreaming}
-                        getToolResult={getToolResult}
-                        reasoningPreferences={reasoningPreferences}
-                        toolPreferences={toolPreferences.current}
-                        processPreferences={processPreferences.current}
-                      />
-                      {isStreaming &&
-                        !message.parts.some((part) => part.kind === 'tool' || part.text.trim()) && (
-                          <div className="chat-assistant-content">
-                            <span className="chat-thinking">
-                              <span className="chat-thinking-dot" />
-                              {t('chat.generating')}
-                            </span>
-                          </div>
-                        )}
-                      {message.status === 'interrupted' &&
-                        !message.parts.some((part) => part.state === 'truncated') && (
-                          <div className="chat-message-interrupted">{t('chat.runInterrupted')}</div>
-                        )}
-                    </>
-                  ) : (
-                    <div className="chat-message-bubble">{message.content}</div>
-                  )}
+                  <div className="chat-message-body">
+                    {isAssistant ? (
+                      <>
+                        <div className="chat-message-meta">
+                          <Bot aria-hidden="true" className="chat-message-meta-icon size-icon-sm" />
+                          <span>{t('chat.assistant')}</span>
+                        </div>
+                        <AssistantMessage
+                          key={message.messageId}
+                          message={message}
+                          isStreaming={isStreaming}
+                          getToolResult={getToolResult}
+                          reasoningPreferences={reasoningPreferences}
+                          toolPreferences={toolPreferences.current}
+                          processPreferences={processPreferences.current}
+                        />
+                        {isStreaming &&
+                          !message.parts.some(
+                            (part) => part.kind === 'tool' || part.text.trim(),
+                          ) && (
+                            <div className="chat-assistant-content">
+                              <span className="chat-thinking">
+                                <span className="chat-thinking-dot" />
+                                {t('chat.generating')}
+                              </span>
+                            </div>
+                          )}
+                        {message.status === 'interrupted' &&
+                          !message.parts.some((part) => part.state === 'truncated') && (
+                            <div className="chat-message-interrupted">
+                              {t('chat.runInterrupted')}
+                            </div>
+                          )}
+                      </>
+                    ) : (
+                      <div className="chat-message-bubble">{message.content}</div>
+                    )}
+                    <MessageActions isUser={!isAssistant} message={message} />
+                  </div>
                 </article>
               );
             })
@@ -220,5 +227,63 @@ export function MessageList({
         </div>
       )}
     </section>
+  );
+}
+
+function MessageActions({ isUser, message }: { isUser: boolean; message: ChatMessage }) {
+  const { t, i18n } = useTranslation('shell');
+  const [copied, setCopied] = useState(false);
+  const copyResetTimeout = useRef<number | null>(null);
+  const date = new Date(message.createdAt);
+  const locale = i18n.resolvedLanguage ?? i18n.language;
+  const time = new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(date);
+  const fullDateTime = new Intl.DateTimeFormat(locale, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date);
+
+  useEffect(
+    () => () => {
+      if (copyResetTimeout.current !== null) window.clearTimeout(copyResetTimeout.current);
+    },
+    [],
+  );
+
+  const copyMessage = async () => {
+    if (!message.content.trim()) return;
+    try {
+      await navigator.clipboard.writeText(message.content);
+      setCopied(true);
+      if (copyResetTimeout.current !== null) window.clearTimeout(copyResetTimeout.current);
+      copyResetTimeout.current = window.setTimeout(() => setCopied(false), 1_500);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  return (
+    <div className={`chat-message-actions${isUser ? ' chat-message-actions--user' : ''}`}>
+      <button
+        aria-label={t(copied ? 'chat.messageCopied' : 'chat.copyMessage')}
+        className="chat-message-copy"
+        disabled={!message.content.trim()}
+        onClick={() => void copyMessage()}
+        title={t(copied ? 'chat.messageCopied' : 'chat.copyMessage')}
+        type="button"
+      >
+        {copied ? (
+          <Check aria-hidden="true" className="size-icon-sm" />
+        ) : (
+          <Copy aria-hidden="true" className="size-icon-sm" />
+        )}
+      </button>
+      <time dateTime={date.toISOString()} title={fullDateTime}>
+        {time}
+      </time>
+    </div>
   );
 }

@@ -1,15 +1,7 @@
 import { useState } from 'react';
 import { Sender } from '@ant-design/x';
 import { ConfigProvider, theme as antdTheme } from 'antd';
-import {
-  BrainCircuit,
-  Bot,
-  FolderOpen,
-  Plus,
-  ScanLine,
-  Settings2,
-  ShieldCheck,
-} from 'lucide-react';
+import { Brain, FolderOpen, Plus, ScanLine, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type {
   ChatModelOption,
@@ -43,7 +35,7 @@ interface ChatComposerProps {
   centered?: boolean;
   onSend: (content: string, reasoningLevel?: string) => Promise<boolean>;
   onStop: () => Promise<void>;
-  onConfigureModel: () => void;
+  onOpenSettings: () => void;
   onSelectModel: (profileId: string, offeringId?: string) => Promise<void>;
 }
 
@@ -79,7 +71,7 @@ export function ChatComposer({
   centered = false,
   onSend,
   onStop,
-  onConfigureModel,
+  onOpenSettings,
   onSelectModel,
 }: ChatComposerProps) {
   const { t } = useTranslation('shell');
@@ -137,11 +129,6 @@ export function ChatComposer({
           : t('chat.reasoningCatalog')
       : t(`chat.reasoning_${reasoning.status}`);
   const placeholderTitle = t('chat.comingSoon');
-  const modelLabel = modelSettings.configured
-    ? selectedModel
-      ? `${selectedModel.providerName} / ${selectedModel.modelName}`
-      : t('chat.modelOfferingUnavailable')
-    : t('chat.configureModel');
 
   const submit = async (content: string) => {
     if (
@@ -257,38 +244,19 @@ export function ChatComposer({
                 <small>{t('chat.notConnected')}</small>
               </button>
 
-              {modelSettings.profiles.length > 0 && (
-                <ModelProfileSelector
-                  disabled={isSelectingModel || isSending || isRunning}
-                  onSelect={onSelectModel}
-                  settings={modelSettings}
-                  vendors={vendors}
-                />
-              )}
-
-              <button
-                aria-label={t('chat.configureModel')}
-                className={`cy-composer__footer-button chat-composer-model-button${modelSettings.profiles.length > 0 ? ' chat-composer-model-button--icon' : ''}`}
-                onClick={onConfigureModel}
-                title={modelLabel}
-                type="button"
-              >
-                {modelSettings.profiles.length === 0 && (
-                  <>
-                    <Bot aria-hidden="true" />
-                    <span className="cy-composer__footer-button-label chat-composer-model-label">
-                      {modelLabel}
-                    </span>
-                  </>
-                )}
-                <Settings2 aria-hidden="true" className="chat-composer-model-settings" />
-              </button>
+              <ModelProfileSelector
+                disabled={isSelectingModel || isSending || isRunning}
+                onSelect={onSelectModel}
+                onOpenSettings={onOpenSettings}
+                settings={modelSettings}
+                vendors={vendors}
+              />
 
               <span aria-hidden="true" className="cy-composer__footer-spacer" />
 
               {showReasoning && (
                 <div className="chat-composer-select chat-composer-reasoning-select cy-composer__thinking">
-                  <BrainCircuit aria-hidden="true" className="size-icon-md" />
+                  <Brain aria-hidden="true" className="size-icon-md" />
                   <Select
                     aria-label={t('chat.reasoningStrength')}
                     className="chat-composer-select-trigger"

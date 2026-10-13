@@ -190,7 +190,8 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         await page.getByRole('button', { name: '还原' }).click();
         await page.getByRole('button', { name: '最大化' }).waitFor();
         assert.equal((await page.evaluate(() => window.limea.getWindowState())).isMaximized, false);
-        await page.locator('.chat-composer-model-button').click();
+        await page.locator('.chat-composer-model-trigger').click();
+        await page.getByRole('menuitem', { name: '添加模型', exact: true }).click();
         await page.locator('.settings-page').waitFor();
         await page.getByRole('button', { name: '添加模型服务商', exact: true }).waitFor();
         assert.equal(
@@ -1363,30 +1364,36 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           await page.screenshot({ path: join(project, 'artifacts/model-services.png') });
           await page.screenshot({ path: join(project, 'artifacts/model-settings.png') });
           await page.locator('.settings-back').click();
-          const profileSelect = page.locator('.chat-composer-profile-select [role="combobox"]');
-          const offeringSelect = page.locator('.chat-composer-offering-select [role="combobox"]');
-          assert.match(await profileSelect.textContent(), /本地 DeepSeek 测试/);
-          await profileSelect.click();
+          const modelSelector = page.locator('.chat-composer-model-trigger');
+          assert.equal(
+            await page.evaluate(async (profileId) => {
+              return (await window.limea.getModelSettings()).activeProfileId === profileId;
+            }, deepseekProfileId),
+            true,
+            '聊天栏应保持当前模型档案',
+          );
+          await modelSelector.click();
           assert.equal(
             await page
-              .getByRole('option')
-              .filter({ hasText: '火山 Agent Plan 测试' })
+              .locator(`.chat-model-menu-provider[data-profile-id="${volcanoProfile.profileId}"]`)
               .getAttribute('aria-disabled'),
             'true',
             '缺少协议地址的档案不能从聊天中选择',
           );
           await page.keyboard.press('Escape');
-          await offeringSelect.click();
+          await modelSelector.click();
+          await page
+            .locator(`.chat-model-menu-provider[data-profile-id="${deepseekProfileId}"]`)
+            .hover();
+          await page.locator('.chat-model-menu-item').first().waitFor();
           assert.equal(
-            await page.getByRole('option').count(),
+            await page.locator('.chat-model-menu-item').count(),
             2,
-            '第二级只能展示当前档案保存的模型',
+            '档案子菜单只能展示该档案保存的模型',
           );
-          const firstModelName = services
-            .flatMap((vendor) => vendor.channels)
-            .find((channel) => channel.providerId === 'deepseek')
-            .models.find((model) => model.offeringId === firstOfferingId).modelName;
-          await page.getByRole('option', { name: firstModelName, exact: true }).click();
+          await page
+            .locator(`.chat-model-menu-item[data-offering-id="${firstOfferingId}"]`)
+            .click();
           await page.waitForFunction(
             async (offeringId) => (await window.limea.getModelSettings()).offeringId === offeringId,
             firstOfferingId,

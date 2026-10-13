@@ -176,7 +176,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
         mutateModelSettings(() => services.selectModelProfile(profileId, offeringId))
       }
       selectedModel={selectedModel}
-      onConfigureModel={openSettings}
+      onOpenSettings={openSettings}
       onSend={chat.sendMessage}
       onStop={chat.stopRun}
     />

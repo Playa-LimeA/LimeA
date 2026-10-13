@@ -1,30 +1,150 @@
-import { useEffect, useState } from 'react';
+import {
+  Children,
+  isValidElement,
+  useEffect,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
+import { useTranslation } from 'react-i18next';
+import { WrapText } from 'lucide-react';
 import { cjk } from '@streamdown/cjk';
-import { Streamdown, type CodeHighlighterPlugin, type Components } from 'streamdown';
+import {
+  CodeBlock as StreamdownCodeBlock,
+  CodeBlockCopyButton,
+  Streamdown,
+  useIsCodeFenceIncomplete,
+  type CodeHighlighterPlugin,
+  type Components,
+  type ControlsConfig,
+} from 'streamdown';
 import { FileIcon } from '../file-icon';
 
 // 正文和工具代码共享一个延迟入口，复用 Streamdown，避免分包把共同依赖拉进主入口。
 export { CodeBlock } from 'streamdown';
 
+const codeIconExtensions: Record<string, string> = {
+  bash: 'sh',
+  javascript: 'js',
+  jsonc: 'json',
+  markdown: 'md',
+  plaintext: 'txt',
+  python: 'py',
+  rust: 'rs',
+  shell: 'sh',
+  text: 'txt',
+  typescript: 'ts',
+  yaml: 'yml',
+};
+
+function extractCodeText(children: ReactNode): string {
+  if (typeof children === 'string' || typeof children === 'number') return String(children);
+  if (Array.isArray(children)) return children.map(extractCodeText).join('');
+  if (isValidElement<{ children?: ReactNode }>(children))
+    return extractCodeText(children.props.children);
+  return '';
+}
+
+function resolveCodeLanguage(className?: string) {
+  const languageClass = className?.split(/\s+/).find((name) => name.startsWith('language-'));
+  return languageClass?.slice('language-'.length).toLowerCase() || 'text';
+}
+
+function MarkdownInlineCode({
+  children,
+  className,
+  node: _node,
+  ...props
+}: ComponentProps<'code'> & { node?: unknown }) {
+  const path = typeof children === 'string' ? children.trim() : '';
+  const looksLikeFile =
+    path.length > 0 &&
+    path.length < 180 &&
+    !/[\s`]/.test(path) &&
+    (path.includes('/') || path.includes('\\') || /\.[a-z0-9]{1,12}$/i.test(path));
+
+  return looksLikeFile ? (
+    <code {...props} className={`${className ?? ''} chat-file-token`}>
+      <FileIcon path={path} size="var(--ui-icon-sm)" />
+      <span>{children}</span>
+    </code>
+  ) : (
+    <code {...props} className={className}>
+      {children}
+    </code>
+  );
+}
+
+function MarkdownCodeBlock({ code, language }: { code: string; language: string }) {
+  const { t } = useTranslation('shell');
+  const isIncomplete = useIsCodeFenceIncomplete();
+  const [wrapLongLines, setWrapLongLines] = useState(false);
+  const iconExtension = codeIconExtensions[language] ?? language;
+
+  return (
+    <div className="chat-code-block" data-wrapped={wrapLongLines}>
+      <div className="chat-code-block-header">
+        <div className="chat-code-block-language">
+          <FileIcon path={`code.${iconExtension}`} size="var(--ui-icon-sm)" />
+          <span>{language}</span>
+        </div>
+        <div className="chat-code-block-actions">
+          <button
+            aria-label={t('chat.wrapCode')}
+            aria-pressed={wrapLongLines}
+            className="chat-code-block-button"
+            onClick={() => setWrapLongLines((current) => !current)}
+            title={t('chat.wrapCode')}
+            type="button"
+          >
+            <WrapText aria-hidden="true" size={16} strokeWidth={1.7} />
+          </button>
+          <CodeBlockCopyButton
+            aria-label={t('chat.copyCode')}
+            className="chat-code-block-button"
+            code={code}
+            title={t('chat.copyCode')}
+          />
+        </div>
+      </div>
+      <StreamdownCodeBlock
+        code={code}
+        isIncomplete={isIncomplete}
+        language={language}
+        lineNumbers={false}
+      />
+    </div>
+  );
+}
+
 const markdownComponents: Components = {
-  inlineCode: ({ children, className, ...props }) => {
-    const path = typeof children === 'string' ? children.trim() : '';
-    const looksLikeFile =
-      path.length > 0 &&
-      path.length < 180 &&
-      !/[\s`]/.test(path) &&
-      (path.includes('/') || path.includes('\\') || /\.[a-z0-9]{1,12}$/i.test(path));
-    return looksLikeFile ? (
-      <code {...props} className={`${className ?? ''} chat-file-token`}>
-        <FileIcon path={path} size="var(--ui-icon-sm)" />
-        <span>{children}</span>
-      </code>
-    ) : (
-      <code {...props} className={className}>
+  code: ({ children, className, ...props }) => {
+    if ('data-block' in props) {
+      return (
+        <MarkdownCodeBlock
+          code={extractCodeText(Children.toArray(children))}
+          language={resolveCodeLanguage(className)}
+        />
+      );
+    }
+    return (
+      <MarkdownInlineCode className={className} {...props}>
         {children}
-      </code>
+      </MarkdownInlineCode>
     );
   },
+  inlineCode: ({ children, className, ...props }) => (
+    <MarkdownInlineCode className={className} {...props}>
+      {children}
+    </MarkdownInlineCode>
+  ),
+};
+
+const markdownControls: ControlsConfig = {
+  code: true,
+  image: true,
+  mermaid: true,
+  table: { copy: true, download: true, fullscreen: false },
 };
 
 export function AssistantMarkdown({ content, streaming }: { content: string; streaming: boolean }) {
@@ -46,9 +166,12 @@ export function AssistantMarkdown({ content, streaming }: { content: string; str
   return (
     <Streamdown
       className="chat-markdown"
+      codeBlockMaxHeight="min(80vh, 720px)"
       components={markdownComponents}
+      controls={markdownControls}
       mode={streaming ? 'streaming' : 'static'}
       plugins={highlighter ? { code: highlighter, cjk } : { cjk }}
+      tableMaxHeight="65vh"
     >
       {content}
     </Streamdown>

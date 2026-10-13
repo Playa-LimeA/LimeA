@@ -11,6 +11,12 @@ import electronPath from 'electron';
 import { _electron as electron } from 'playwright';
 import { protocolStream, textMessages } from './fixtures/model-protocol-stream.mjs';
 
+async function selectComposerModel(page, profileId, offeringId) {
+  await page.locator('.chat-composer-model-trigger').click();
+  await page.locator(`.chat-model-menu-provider[data-profile-id="${profileId}"]`).hover();
+  await page.locator(`.chat-model-menu-item[data-offering-id="${offeringId}"]`).click();
+}
+
 test(
   '真实思考菜单按模型切换档位，自定义默认、关闭与协议绑定进入请求',
   { timeout: 90000 },
@@ -93,27 +99,30 @@ test(
         return saved;
       }, `http://127.0.0.1:${server.address().port}`);
       await page.reload();
-      await page.waitForFunction(() =>
-        document.querySelector('.chat-composer-profile-select [role="combobox"]'),
-      );
+      await page.waitForFunction(() => document.querySelector('.chat-composer-model-trigger'));
       await page.evaluate(() => {
         window.__reasoningEvents = [];
         window.limea.onChatEvent((event) => window.__reasoningEvents.push(event));
       });
       const chooseProfile = async (profile) => {
-        await page.locator('.chat-composer-profile-select [role="combobox"]').click();
-        await page.getByRole('option', { name: profile.name, exact: true }).click();
+        await selectComposerModel(
+          page,
+          profile.profileId,
+          profile.defaultOfferingId ?? profile.models[0].offeringId,
+        );
         await page.waitForFunction(
-          (profileId) =>
+          ({ profileId, offeringId }) =>
             window.limea
               .getModelSettings()
-              .then((settings) => settings.activeProfileId === profileId),
-          profile.profileId,
+              .then(
+                (settings) =>
+                  settings.activeProfileId === profileId && settings.offeringId === offeringId,
+              ),
+          {
+            profileId: profile.profileId,
+            offeringId: profile.defaultOfferingId ?? profile.models[0].offeringId,
+          },
         );
-        await page.waitForFunction((name) => {
-          const trigger = document.querySelector('.chat-composer-profile-select [role="combobox"]');
-          return trigger?.getAttribute('title') === name && !trigger.disabled;
-        }, profile.name);
       };
       const effort = page.getByRole('combobox', { name: '推理强度', exact: true });
       let answersInCurrentSession = 0;
@@ -129,21 +138,20 @@ test(
       await chooseProfile(profiles[0]);
       await effort.click();
       assert.deepEqual(await page.getByRole('option').allTextContents(), [
-        '思考 · 自动',
-        '思考 · low',
-        '思考 · high',
-        '思考 · max',
+        '自动',
+        'low',
+        'high',
+        'max',
       ]);
       await mkdir(resolve('artifacts'), { recursive: true });
       await page.screenshot({ path: resolve('artifacts/reasoning-menu.png') });
-      await page.getByRole('option', { name: '思考 · high', exact: true }).click();
+      await page.getByRole('option', { name: 'high', exact: true }).click();
       assert.equal((await send()).reasoning_effort, 'high');
       assert.match(await effort.textContent(), /high/, '首次发送后保持显式档位');
       assert.equal((await send()).reasoning_effort, 'high', '下一轮继续使用已选择的档位');
       assert.match(await effort.textContent(), /high/);
       const anotherModel = profiles[0].models[1].offeringId;
-      await page.locator('.chat-composer-offering-select [role="combobox"]').click();
-      await page.locator(`[role="option"][data-state="unchecked"]`).first().click();
+      await selectComposerModel(page, profiles[0].profileId, anotherModel);
       await page.waitForFunction(
         (offeringId) =>
           window.limea.getModelSettings().then((settings) => settings.offeringId === offeringId),
@@ -158,28 +166,25 @@ test(
       assert.equal(await effort.isDisabled(), false);
       assert.match(await effort.textContent(), /关闭/);
       await effort.click();
-      assert.deepEqual(await page.getByRole('option').allTextContents(), [
-        '思考 · 开启',
-        '思考 · 关闭',
-      ]);
+      assert.deepEqual(await page.getByRole('option').allTextContents(), ['开启', '关闭']);
       await page.screenshot({ path: resolve('artifacts/reasoning-toggle-menu.png') });
-      await page.getByRole('option', { name: '思考 · 开启', exact: true }).click();
+      await page.getByRole('option', { name: '开启', exact: true }).click();
       assert.deepEqual((await send()).thinking, { type: 'adaptive' });
       assert.match(await effort.textContent(), /开启/, '新会话首次发送后保持思考开启');
       assert.deepEqual((await send()).thinking, { type: 'adaptive' }, '后续对话保持相同思考参数');
       assert.match(await effort.textContent(), /开启/);
       await effort.click();
-      await page.getByRole('option', { name: '思考 · 关闭', exact: true }).click();
+      await page.getByRole('option', { name: '关闭', exact: true }).click();
       assert.deepEqual((await send()).thinking, { type: 'disabled' });
       assert.match(await effort.textContent(), /关闭/, '用户选择关闭后仍保持关闭');
       await chooseProfile(profiles[2]);
       assert.match(await effort.getAttribute('title'), /brief/);
       assert.deepEqual((await send()).thinking, { type: 'enabled', budget_tokens: 1024 });
       await effort.click();
-      await page.getByRole('option', { name: '思考 · deep', exact: true }).click();
+      await page.getByRole('option', { name: 'deep', exact: true }).click();
       assert.deepEqual((await send()).thinking, { type: 'enabled', budget_tokens: 4096 });
       await effort.click();
-      await page.getByRole('option', { name: '思考 · 关闭', exact: true }).click();
+      await page.getByRole('option', { name: '关闭', exact: true }).click();
       assert.deepEqual((await send()).thinking, { type: 'disabled' });
       await page.evaluate(async (profile) => {
         await window.limea.saveModelSettings({
@@ -604,7 +609,7 @@ test(
       const effort = page.getByRole('combobox', { name: '推理强度', exact: true });
       assert.match(await effort.textContent(), /关闭/, '新窗口的思考选择应使用模型默认值');
       await page.getByRole('combobox', { name: '推理强度', exact: true }).click();
-      await page.getByRole('option', { name: '思考 · 开启', exact: true }).click();
+      await page.getByRole('option', { name: '开启', exact: true }).click();
       await page.locator('.cy-composer textarea').fill('推理展示快照测试');
       await page.locator('.cy-composer textarea').press('Enter');
       await page.waitForFunction(() =>
@@ -780,28 +785,26 @@ test(
       }, `http://127.0.0.1:${server.address().port}/custom`);
       assert.equal(requests.length, 0, '保存和创建模型不能发起网络请求');
       await page.reload();
-      await page.waitForFunction(() =>
-        document.querySelector('.chat-composer-profile-select [role="combobox"]'),
-      );
+      await page.waitForFunction(() => document.querySelector('.chat-composer-model-trigger'));
       await page.evaluate(() => {
         window.__protocolEvents = [];
         window.limea.onChatEvent((event) => window.__protocolEvents.push(event));
       });
       const history = [];
       for (let index = 0; index < profiles.length; index += 1) {
-        await page.locator('.chat-composer-profile-select [role="combobox"]').click();
-        await page.getByRole('option', { name: profiles[index].name, exact: true }).click();
+        const offeringId =
+          profiles[index].defaultOfferingId ?? profiles[index].models[0].offeringId;
+        await selectComposerModel(page, profiles[index].profileId, offeringId);
         await page.waitForFunction(
-          (profileId) =>
+          ({ profileId, offeringId }) =>
             window.limea
               .getModelSettings()
-              .then((settings) => settings.activeProfileId === profileId),
-          profiles[index].profileId,
+              .then(
+                (settings) =>
+                  settings.activeProfileId === profileId && settings.offeringId === offeringId,
+              ),
+          { profileId: profiles[index].profileId, offeringId },
         );
-        await page.waitForFunction((name) => {
-          const trigger = document.querySelector('.chat-composer-profile-select [role="combobox"]');
-          return trigger?.getAttribute('title') === name && !trigger.disabled;
-        }, profiles[index].name);
         const prompt = `第${index + 1}问`;
         const input = page.locator('.cy-composer textarea');
         await input.fill(prompt);

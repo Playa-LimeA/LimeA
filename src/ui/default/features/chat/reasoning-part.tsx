@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Collapsible } from 'radix-ui';
-import { BrainCircuit, ChevronDown } from 'lucide-react';
+import { Brain, ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ChatMessagePart } from '../../../../shared/contracts/chat';
 import { reasoningSummary, setReasoningPreference } from './message-events';
@@ -66,7 +66,7 @@ export function ReasoningPart({
       open={open}
     >
       <Collapsible.Trigger className="chat-reasoning-trigger" type="button">
-        <BrainCircuit aria-hidden="true" className="chat-reasoning-icon" />
+        <Brain aria-hidden="true" className="chat-reasoning-icon" />
         <span className="chat-reasoning-label">{t(stateKey)}</span>
         <span className="chat-reasoning-duration" title={t('chat.reasoningDurationHint')}>
           {t('chat.reasoningDuration', { seconds })}

@@ -141,9 +141,7 @@ export function AssistantMessage({
           }}
         >
           <Collapsible.Trigger className="chat-process-trigger" type="button" ref={triggerRef}>
-            {working ? (
-              <LoaderCircle aria-hidden="true" className="chat-process-spinner" />
-            ) : null}
+            {working ? <LoaderCircle aria-hidden="true" className="chat-process-spinner" /> : null}
             <span className="chat-process-label">
               {t(
                 working
