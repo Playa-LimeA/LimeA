@@ -1,0 +1,412 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  CONVERSATION_FRAME_BUFFER_BYTES,
+  CONVERSATION_FRAME_BUFFER_LIMIT,
+  ConversationView,
+  ConversationViewSubscription,
+  REASONING_PREFERENCE_LIMIT,
+  reasoningSummary,
+  setReasoningPreference,
+} from '../out/execution/ui/default/features/chat/message-events.js';
+
+const timeout = 5_000;
+const part = (partId, kind, ordinal, text, state = 'streaming') => ({
+  partId,
+  kind,
+  ordinal,
+  text,
+  state,
+  startedAt: 100,
+  endedAt: state === 'streaming' ? null : 200,
+});
+const initialParts = [
+  part('stable:reasoning:7', 'reasoning', 0, '只展示可见推理。', 'complete'),
+  part('stable:text:19', 'text', 1, '前半段'),
+];
+function snapshot() {
+  return {
+    sessionId: 'session',
+    subscriptionId: 'subscription',
+    epoch: 'backend:one',
+    sequence: 8,
+    activeRun: { runId: 'run' },
+    messages: {
+      nextCursor: null,
+      items: [
+        {
+          messageId: 'message',
+          sessionId: 'session',
+          runId: 'run',
+          role: 'assistant',
+          sequence: 2,
+          revision: 3,
+          status: 'partial',
+          preview: '前半段',
+          content: '前半段',
+          contentLength: 3,
+          createdAt: 100,
+          updatedAt: 200,
+          parts: structuredClone(initialParts),
+        },
+      ],
+    },
+  };
+}
+function frame(chunks, parts = initialParts, patch = {}) {
+  return {
+    type: 'message-stream',
+    version: 1,
+    sessionId: 'session',
+    subscriptionId: 'subscription',
+    epoch: 'backend:one',
+    runId: 'run',
+    messageId: 'message',
+    fromSequence: 8,
+    toSequence: 9,
+    chunks,
+    parts: parts.map(({ text: _text, ...description }) => description),
+    status: 'partial',
+    ...patch,
+  };
+}
+function deferred() {
+  let resolve;
+  const promise = new Promise((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+async function waitFor(predicate) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (predicate()) return;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  assert.fail('projection did not settle');
+}
+
+test('SDK 重建快照后接续混合分块，身份和取消状态来自后台，正文不含推理', { timeout }, async () => {
+  const authoritative = snapshot();
+  const original = structuredClone(authoritative);
+  const view = new ConversationView(authoritative);
+  try {
+    await view.initialize();
+    const parts = [
+      initialParts[0],
+      { ...initialParts[1], state: 'complete', endedAt: 300 },
+      part('stable:reasoning:31', 'reasoning', 2, '', 'cancelled'),
+    ];
+    assert.equal(
+      await view.apply(
+        frame(
+          [
+            { type: 'text-delta', id: 'stable:text:19', delta: '，后半段。' },
+            { type: 'text-end', id: 'stable:text:19' },
+            { type: 'reasoning-start', id: 'stable:reasoning:31' },
+            { type: 'reasoning-delta', id: 'stable:reasoning:31', delta: '另一段公开思考' },
+            { type: 'reasoning-end', id: 'stable:reasoning:31' },
+            { type: 'abort', reason: 'cancelled' },
+          ],
+          parts,
+          { status: 'interrupted' },
+        ),
+      ),
+      true,
+    );
+    const message = view.getMessages()[0];
+    assert.deepEqual(
+      message.parts.map((content) => content.partId),
+      ['stable:reasoning:7', 'stable:text:19', 'stable:reasoning:31'],
+    );
+    assert.deepEqual(
+      message.parts.map((content) => content.kind),
+      ['reasoning', 'text', 'reasoning'],
+    );
+    assert.equal(message.parts[2].state, 'cancelled');
+    assert.equal(message.parts[2].text, '另一段公开思考');
+    assert.equal(message.status, 'interrupted');
+    assert.equal(message.content, '前半段，后半段。');
+    assert.equal(message.preview, message.content);
+    assert.ok(!JSON.stringify(message).includes('limeaBarrier'));
+    assert.deepEqual(authoritative, original);
+  } finally {
+    view.close();
+  }
+});
+
+test('重复已包含帧在 SDK 之前忽略，断档和实例变化停止拼接', { timeout }, async () => {
+  const view = new ConversationView(snapshot());
+  try {
+    await view.initialize();
+    const update = frame([{ type: 'text-delta', id: 'stable:text:19', delta: '新增' }]);
+    assert.equal(await view.apply(update), true);
+    assert.equal(await view.apply(update), false);
+    assert.equal(await view.apply({ ...update, fromSequence: 6, toSequence: 8 }), false);
+    assert.equal(view.getMessages()[0].content, '前半段新增');
+    await assert.rejects(
+      view.apply({ ...update, fromSequence: 10, toSequence: 11 }),
+      /sequence-gap/,
+    );
+    await assert.rejects(view.apply({ ...update, epoch: 'backend:two' }), /sequence-gap/);
+    assert.equal(view.getMessages()[0].content, '前半段新增');
+    assert.equal(await view.apply({ ...update, subscriptionId: 'obsolete' }), false);
+    assert.equal(await view.apply({ ...update, sessionId: 'different-session' }), false);
+  } finally {
+    view.close();
+  }
+});
+
+test('未知分块、缺失开始、身份变更和私有元数据不能越过公开内容适配', { timeout }, async () => {
+  for (const invalid of [
+    frame([{ type: 'text-delta', id: 'missing-start', delta: '不能拼接' }]),
+    frame([{ type: 'reasoning-delta', id: 'stable:text:19', delta: '不能改类型' }]),
+    frame([
+      { type: 'reasoning-start', id: 'new-part', providerMetadata: { signature: 'private' } },
+    ]),
+    frame([{ type: 'data-private-signature', data: 'private' }]),
+    frame([{ type: 'message-metadata', messageMetadata: { encryptedReasoning: 'private' } }]),
+    frame([{ type: 'tool-input-start', toolCallId: 'tool', toolName: 'shell' }]),
+    frame([], [initialParts[0], { ...initialParts[1], partId: 'replaced-id' }]),
+    frame([], initialParts, { runId: 'different-run' }),
+  ]) {
+    const view = new ConversationView(snapshot());
+    try {
+      await view.initialize();
+      await assert.rejects(view.apply(invalid));
+      assert.deepEqual(view.getMessages()[0].parts, initialParts);
+    } finally {
+      view.close();
+    }
+  }
+});
+
+test('预算截断和失败保持独立终态，不把 SDK done 当成成功', { timeout }, async () => {
+  for (const state of ['truncated', 'failed', 'interrupted']) {
+    const view = new ConversationView(snapshot());
+    try {
+      await view.initialize();
+      const parts = [initialParts[0], { ...initialParts[1], state, endedAt: 900 }];
+      await view.apply(
+        frame([{ type: 'text-end', id: 'stable:text:19' }], parts, {
+          status: 'interrupted',
+          errorCode: state === 'truncated' ? 'model-output-too-large' : 'model-request-failed',
+        }),
+      );
+      assert.equal(view.getMessages()[0].parts[1].state, state);
+      assert.equal(view.getMessages()[0].status, 'interrupted');
+      assert.equal(view.getMessages()[0].content, '前半段');
+    } finally {
+      view.close();
+    }
+  }
+});
+
+test('相同类型的新正文块也必须按后台身份顺序开始，不能静默互换内容', { timeout }, async () => {
+  const view = new ConversationView(snapshot());
+  try {
+    await view.initialize();
+    const parts = [
+      initialParts[0],
+      { ...initialParts[1], state: 'complete', endedAt: 300 },
+      part('stable:text:A', 'text', 2, ''),
+      part('stable:text:B', 'text', 3, ''),
+    ];
+    await assert.rejects(
+      view.apply(
+        frame(
+          [
+            { type: 'text-end', id: 'stable:text:19' },
+            { type: 'text-start', id: 'stable:text:B' },
+            { type: 'text-delta', id: 'stable:text:B', delta: 'B 的内容' },
+            { type: 'text-start', id: 'stable:text:A' },
+            { type: 'text-delta', id: 'stable:text:A', delta: 'A 的内容' },
+          ],
+          parts,
+        ),
+      ),
+      /invalid-stream/,
+    );
+    assert.deepEqual(view.getMessages()[0].parts, initialParts);
+  } finally {
+    view.close();
+  }
+});
+
+test('快照请求未回时暂存增量，整体替换后丢掉已覆盖帧并接续尾部', { timeout }, async () => {
+  const loaded = deferred();
+  const changes = [];
+  const invalid = [];
+  const subscription = new ConversationViewSubscription('session', 'subscription', {
+    onSnapshot: (_snapshot, messages) => changes.push(messages),
+    onChange: (messages) => changes.push(messages),
+    onInvalidate: (code) => invalid.push(code),
+  });
+  const load = subscription.load(loaded.promise);
+  const update = frame([{ type: 'text-delta', id: 'stable:text:19', delta: '接续' }]);
+  subscription.receive({ ...update, fromSequence: 6, toSequence: 8 });
+  subscription.receive(update);
+  assert.equal(changes.length, 0);
+  loaded.resolve(snapshot());
+  await load;
+  await waitFor(() => changes.length === 2);
+  assert.equal(changes[0][0].content, '前半段');
+  assert.equal(changes[1][0].content, '前半段接续');
+  assert.deepEqual(invalid, []);
+  subscription.close();
+});
+
+test('关闭旧订阅隔离迟到快照与帧，不取消或重放后台运行', { timeout }, async () => {
+  const pending = deferred();
+  const changes = [];
+  const invalid = [];
+  const subscription = new ConversationViewSubscription('session', 'subscription', {
+    onSnapshot: (_snapshot, messages) => changes.push(messages),
+    onChange: (messages) => changes.push(messages),
+    onInvalidate: (code) => invalid.push(code),
+  });
+  const load = subscription.load(pending.promise);
+  subscription.close();
+  subscription.receive(frame([{ type: 'text-delta', id: 'stable:text:19', delta: '迟到' }]));
+  pending.resolve(snapshot());
+  await load;
+  assert.deepEqual(changes, []);
+  assert.deepEqual(invalid, []);
+});
+
+test(
+  '重载快照保留结束状态未确认的错误事实，不能以无活跃运行推断保存成功',
+  { timeout },
+  async () => {
+    const initial = snapshot();
+    initial.errorCode = 'conversation-storage-failed';
+    initial.activeRun = null;
+    initial.messages.items[0].status = 'interrupted';
+    initial.messages.items[0].parts[1].state = 'failed';
+    initial.messages.items[0].parts[1].endedAt = 900;
+    const callbacks = [];
+    const subscription = new ConversationViewSubscription('session', 'subscription', {
+      onSnapshot: (loaded, messages) =>
+        callbacks.push({
+          errorCode: loaded.errorCode,
+          activeRun: loaded.activeRun,
+          messages,
+        }),
+      onChange: () => assert.fail('unexpected delta'),
+      onInvalidate: () => assert.fail('invalidated'),
+    });
+    await subscription.load(Promise.resolve(initial));
+    assert.equal(callbacks.length, 1);
+    assert.equal(callbacks[0].errorCode, 'conversation-storage-failed');
+    assert.equal(callbacks[0].activeRun, null);
+    assert.equal(callbacks[0].messages[0].status, 'interrupted');
+    assert.equal(callbacks[0].messages[0].parts[1].state, 'failed');
+    subscription.close();
+  },
+);
+
+test('断档和读取器错误使订阅只失效一次，后续帧不继续归并', { timeout }, async () => {
+  for (const invalidFrame of [
+    frame([{ type: 'text-delta', id: 'stable:text:19', delta: '断档' }], initialParts, {
+      fromSequence: 9,
+      toSequence: 10,
+    }),
+    frame([{ type: 'reasoning-delta', id: 'missing', delta: '缺开始' }]),
+  ]) {
+    const changes = [];
+    const invalid = [];
+    const subscription = new ConversationViewSubscription('session', 'subscription', {
+      onSnapshot: (_snapshot, messages) => changes.push(messages),
+      onChange: (messages) => changes.push(messages),
+      onInvalidate: (code) => invalid.push(code),
+    });
+    await subscription.load(Promise.resolve(snapshot()));
+    subscription.receive(invalidFrame);
+    await waitFor(() => invalid.length === 1);
+    subscription.receive(frame([{ type: 'text-delta', id: 'stable:text:19', delta: '不能继续' }]));
+    assert.equal(changes.length, 1);
+    assert.deepEqual(invalid, ['conversation-stream-resync']);
+    subscription.close();
+  }
+});
+
+test('订阅帧数量和字节超限均停止缓冲，迟到快照不能复活订阅', { timeout }, async () => {
+  for (const mode of ['count', 'bytes']) {
+    const pending = deferred();
+    const invalid = [];
+    let changed = 0;
+    const subscription = new ConversationViewSubscription('session', 'subscription', {
+      onSnapshot: () => {
+        changed++;
+      },
+      onChange: () => {
+        changed++;
+      },
+      onInvalidate: (code) => invalid.push(code),
+    });
+    const load = subscription.load(pending.promise);
+    const update = frame([
+      {
+        type: 'text-delta',
+        id: 'stable:text:19',
+        delta: mode === 'bytes' ? 'x'.repeat(CONVERSATION_FRAME_BUFFER_BYTES) : 'x',
+      },
+    ]);
+    for (
+      let index = 0;
+      index < (mode === 'bytes' ? 1 : CONVERSATION_FRAME_BUFFER_LIMIT + 1);
+      index++
+    )
+      subscription.receive(update);
+    assert.deepEqual(invalid, ['buffer-overflow']);
+    pending.resolve(snapshot());
+    await load;
+    assert.equal(changed, 0);
+    subscription.close();
+  }
+});
+
+test('历史分页只添加未知消息，不覆盖当前活跃消息与后续增量', { timeout }, async () => {
+  const changes = [];
+  const subscription = new ConversationViewSubscription('session', 'subscription', {
+    onSnapshot: (_snapshot, messages) => changes.push(messages),
+    onChange: (messages) => changes.push(messages),
+    onInvalidate: () => assert.fail('invalidated'),
+  });
+  await subscription.load(Promise.resolve(snapshot()));
+  const older = {
+    ...snapshot().messages.items[0],
+    messageId: 'older',
+    status: 'complete',
+    parts: [part('older:text', 'text', 0, '更早正文', 'complete')],
+  };
+  const paged = subscription.prepend([older, snapshot().messages.items[0]]);
+  assert.deepEqual(
+    paged.map((message) => message.messageId),
+    ['older', 'message'],
+  );
+  subscription.receive(frame([{ type: 'text-delta', id: 'stable:text:19', delta: '新内容' }]));
+  await waitFor(() => changes.length === 2);
+  assert.equal(changes[1][1].content, '前半段新内容');
+  assert.equal(changes[1][0].messageId, 'older');
+  subscription.close();
+});
+
+test('流式摘要取最新非空行且有界，保留中文文本', () => {
+  assert.equal(reasoningSummary('第一行\n\n  最新的思考内容。  \n\n'), '最新的思考内容。');
+  assert.equal(reasoningSummary('\n  \n'), '');
+  assert.equal(reasoningSummary('很'.repeat(1_000)).length, 160);
+});
+
+test('手动推理展开偏好有界保留，流式更新不改动选择，最近操作不会被提前淘汰', () => {
+  const preferences = new Map();
+  setReasoningPreference(preferences, 'first', true);
+  for (let index = 0; index < REASONING_PREFERENCE_LIMIT - 1; index++)
+    setReasoningPreference(preferences, `part:${index}`, false);
+  assert.equal(preferences.size, REASONING_PREFERENCE_LIMIT);
+  setReasoningPreference(preferences, 'first', false);
+  setReasoningPreference(preferences, 'newest', true);
+  assert.equal(preferences.size, REASONING_PREFERENCE_LIMIT);
+  assert.equal(preferences.get('first'), false);
+  assert.equal(preferences.get('newest'), true);
+  assert.equal(preferences.has('part:0'), false);
+});

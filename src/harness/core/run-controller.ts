@@ -1,11 +1,29 @@
 import { randomUUID } from 'node:crypto';
 import type { ModelMessage } from 'ai';
-import type { ChatEvent } from '../../shared/contracts/chat.ts';
+import type { ChatMessagePart, ChatMessagePartState } from '../../shared/contracts/chat.ts';
+import {
+  MAX_MESSAGE_OUTPUT_BYTES,
+  MAX_MESSAGE_PARTS,
+} from '../../shared/contracts/message-limits.ts';
 import type { ModelDriver } from '../ports/model-driver.ts';
+import type { RunEvent } from '../ports/run-events.ts';
 import type { FinishRun, RunRecord, RunStore } from '../ports/run-store.ts';
 
 const PERSIST_INTERVAL_MS = 250;
-const MAX_OUTPUT_BYTES = 1_048_576;
+
+/** 截断仅保留预算内的完整字符，不能保存半个 UTF-8 字符或代理对。 */
+function boundedPrefix(text: string, budget: number): string {
+  let bytes = 0;
+  let length = 0;
+  for (const character of text) {
+    const point = character.codePointAt(0)!;
+    const size = point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
+    if (bytes + size > budget) break;
+    bytes += size;
+    length += character.length;
+  }
+  return text.slice(0, length);
+}
 
 export class HarnessError extends Error {
   constructor(readonly code: 'harness-closed' | 'conversation-storage-failed') {
@@ -23,17 +41,14 @@ export interface StartRun {
   model: ModelDriver;
 }
 
-export function createRunController(options: {
-  store: RunStore;
-  emit: (event: ChatEvent) => void;
-}) {
+export function createRunController(options: { store: RunStore; emit: (event: RunEvent) => void }) {
   const active = new Map<string, { controller: AbortController; done: Promise<void> }>();
   const admissions = new Set<Promise<RunRecord>>();
   let closed = false;
   let disposal: Promise<void> | undefined;
   let unconfirmed = false;
 
-  const notify = (event: ChatEvent): void => {
+  const notify = (event: RunEvent): void => {
     try {
       options.emit(event);
     } catch {
@@ -48,7 +63,11 @@ export function createRunController(options: {
   ): Promise<void> => {
     let content = '';
     let outputBytes = 0;
-    let persistedContent = '';
+    const parts: ChatMessagePart[] = [];
+    const modelParts = new Map<string, ChatMessagePart>();
+    const trailingSurrogates = new Map<string, string>();
+    let changes = 0;
+    let persistedChanges = 0;
     let revision = 0;
     let attemptedRevision = 0;
     let persistFailed = false;
@@ -56,6 +75,37 @@ export function createRunController(options: {
     let status: FinishRun['status'] = 'failed';
     let errorCode: string | undefined = 'invalid-response';
     const encoder = new TextEncoder();
+    const identity = {
+      sessionId: record.sessionId,
+      runId: record.runId,
+      messageId: record.outputMessageId,
+    };
+    const startPart = (kind: ChatMessagePart['kind'], id: string): ChatMessagePart => {
+      const key = `${kind}:${id}`;
+      if (parts.some((part) => part.state === 'streaming') || parts.length >= MAX_MESSAGE_PARTS)
+        throw new Error('invalid-content-sequence');
+      const part: ChatMessagePart = {
+        partId: randomUUID(),
+        kind,
+        ordinal: parts.length,
+        text: '',
+        state: 'streaming',
+        startedAt: Date.now(),
+        endedAt: null,
+      };
+      parts.push(part);
+      modelParts.set(key, part);
+      changes++;
+      notify({ ...identity, type: 'part-started', part: { ...part } });
+      return part;
+    };
+    const endPart = (part: ChatMessagePart, state: ChatMessagePartState): void => {
+      if (part.state !== 'streaming') return;
+      part.state = state;
+      part.endedAt = Math.max(part.startedAt, Date.now());
+      changes++;
+      notify({ ...identity, type: 'part-ended', part: { ...part } });
+    };
     const notifyUnconfirmed = (): void => {
       unconfirmed = true;
       notify({
@@ -64,13 +114,47 @@ export function createRunController(options: {
         runId: record.runId,
         messageId: record.outputMessageId,
         errorCode: 'conversation-storage-failed',
+        parts: structuredClone(parts),
       });
+    };
+
+    const appendText = (part: ChatMessagePart, value: string): boolean => {
+      if (!value) return true;
+      const deltaBytes = encoder.encode(value).byteLength;
+      const truncated = outputBytes + deltaBytes > MAX_MESSAGE_OUTPUT_BYTES;
+      const delta = truncated
+        ? boundedPrefix(value, MAX_MESSAGE_OUTPUT_BYTES - outputBytes)
+        : value;
+      const partOffset = part.text.length;
+      part.text += delta;
+      outputBytes += encoder.encode(delta).byteLength;
+      changes++;
+      if (delta)
+        notify({ ...identity, type: 'part-delta', partId: part.partId, offset: partOffset, delta });
+      if (part.kind === 'text') {
+        const offset = content.length;
+        content += delta;
+        if (delta) notify({ ...identity, type: 'output-delta', offset, delta });
+      }
+      if (truncated) {
+        status = 'failed';
+        errorCode = 'model-output-too-large';
+        endPart(part, 'truncated');
+        return false;
+      }
+      return true;
+    };
+    const flushTrailing = (part: ChatMessagePart): boolean => {
+      const trailing = trailingSurrogates.get(part.partId);
+      trailingSurrogates.delete(part.partId);
+      return !trailing || appendText(part, trailing.toWellFormed());
     };
 
     const persist = (): Promise<void> => {
       if (pendingWrite) return pendingWrite;
-      if (persistFailed || content === persistedContent) return Promise.resolve();
-      const snapshot = content;
+      if (persistFailed || changes === persistedChanges) return Promise.resolve();
+      const snapshot = structuredClone(parts);
+      const snapshotChanges = changes;
       const nextRevision = revision + 1;
       attemptedRevision = nextRevision;
       pendingWrite = (async () => {
@@ -78,10 +162,10 @@ export function createRunController(options: {
           await options.store.saveOutput({
             runId: record.runId,
             revision: nextRevision,
-            content: snapshot,
+            parts: snapshot,
           });
           revision = nextRevision;
-          persistedContent = snapshot;
+          persistedChanges = snapshotChanges;
         } catch {
           persistFailed = true;
           controller.abort();
@@ -113,23 +197,36 @@ export function createRunController(options: {
         const messages: ModelMessage[] = [...history, { role: 'user', content: input.content }];
         for await (const event of input.model.stream({ messages, signal: controller.signal })) {
           if (controller.signal.aborted) break;
-          if (event.type === 'text-delta') {
-            const deltaBytes = encoder.encode(event.delta).byteLength;
-            if (outputBytes + deltaBytes > MAX_OUTPUT_BYTES) {
-              errorCode = 'model-output-too-large';
-              break;
+          if (event.type === 'text-start' || event.type === 'reasoning-start') {
+            startPart(event.type === 'text-start' ? 'text' : 'reasoning', event.id);
+            continue;
+          }
+          if (event.type === 'text-end' || event.type === 'reasoning-end') {
+            const kind = event.type === 'text-end' ? 'text' : 'reasoning';
+            const part = modelParts.get(`${kind}:${event.id}`);
+            if (!part || part.state !== 'streaming') throw new Error('invalid-content-sequence');
+            if (!flushTrailing(part)) break;
+            endPart(part, 'complete');
+            continue;
+          }
+          if (event.type === 'text-delta' || event.type === 'reasoning-delta') {
+            const kind = event.type === 'text-delta' ? 'text' : 'reasoning';
+            const key = `${kind}:${event.id ?? 'legacy-text'}`;
+            const part =
+              modelParts.get(key) ??
+              (event.type === 'text-delta' && event.id === undefined
+                ? startPart('text', 'legacy-text')
+                : undefined);
+            if (!part || part.state !== 'streaming') throw new Error('invalid-content-sequence');
+            // JSON 文本增量可能切在 UTF-16 代理对中间；半个字符不能发布或落库。
+            let delta = (trailingSurrogates.get(part.partId) ?? '') + event.delta;
+            trailingSurrogates.delete(part.partId);
+            const last = delta.charCodeAt(delta.length - 1);
+            if (last >= 0xd800 && last <= 0xdbff) {
+              trailingSurrogates.set(part.partId, delta.slice(-1));
+              delta = delta.slice(0, -1);
             }
-            const offset = content.length;
-            content += event.delta;
-            outputBytes += deltaBytes;
-            notify({
-              type: 'output-delta',
-              sessionId: record.sessionId,
-              runId: record.runId,
-              messageId: record.outputMessageId,
-              offset,
-              delta: event.delta,
-            });
+            if (!appendText(part, delta.toWellFormed())) break;
             continue;
           }
           if (event.type === 'finish') {
@@ -150,22 +247,29 @@ export function createRunController(options: {
     } finally {
       clearInterval(timer);
       await pendingWrite;
+      for (const part of parts) if (part.state === 'streaming') flushTrailing(part);
+      // 先确认最后收到的内容快照；终态事务失败时也能保留已接收的尾部。
       await persist();
       if (persistFailed) {
         status = 'failed';
         errorCode = 'conversation-storage-failed';
-      } else if (controller.signal.aborted) {
+      } else if (controller.signal.aborted && errorCode !== 'model-output-too-large') {
         status = 'cancelled';
         errorCode = undefined;
       }
+      for (const part of parts)
+        endPart(
+          part,
+          status === 'completed' ? 'complete' : status === 'cancelled' ? 'cancelled' : 'failed',
+        );
       controller.abort();
       // 失败回执不能证明快照未提交；用更高版本收尾，兼容已写入但回执丢失。
-      const finalRevision = persistFailed ? attemptedRevision + 1 : Math.max(1, revision);
+      const finalRevision = Math.max(revision, attemptedRevision) + 1;
       try {
         const finished = await options.store.finishRun({
           runId: record.runId,
           revision: finalRevision,
-          content,
+          parts: structuredClone(parts),
           status,
           ...(errorCode === undefined ? {} : { errorCode }),
         });
@@ -180,6 +284,7 @@ export function createRunController(options: {
             runId: record.runId,
             messageId: record.outputMessageId,
             status: finished.status,
+            parts: structuredClone(parts),
             ...(finished.errorCode === null ? {} : { errorCode: finished.errorCode }),
           });
         } else notifyUnconfirmed();
@@ -199,6 +304,7 @@ export function createRunController(options: {
       runId: requestedRunId,
       inputMessageId: randomUUID(),
       outputMessageId: randomUUID(),
+      ...(unconfirmed ? { onlyExisting: true } : {}),
     });
     // 复用已有记录仅返回状态。尤其不能重放一个没有活跃句柄的遗留 running。
     if (record.runId !== requestedRunId || record.status !== 'running') return record;

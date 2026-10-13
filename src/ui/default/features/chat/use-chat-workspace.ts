@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type {
-  ChatEvent,
   ChatMessage,
   ChatMessageCursor,
   ChatModelOption,
@@ -9,7 +8,7 @@ import type {
   ModelServiceVendor,
   ModelSettingsView,
 } from '../../../../shared/contracts/chat';
-import { applyMessageEvent } from './message-events';
+import { ConversationViewSubscription } from './message-events';
 
 const MESSAGE_PAGE_SIZE = 32;
 
@@ -34,15 +33,18 @@ export function useChatWorkspace(services: DesktopApi) {
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [runningBySession, setRunningBySession] = useState<Record<string, string>>({});
-  const activeSessionRef = useRef(activeSessionId);
-  const messageCache = useRef(new Map<string, ChatMessage[]>());
-  const cursorCache = useRef(new Map<string, ChatMessageCursor | null>());
-  const pendingEvents = useRef(new Map<string, ChatEvent[]>());
-  activeSessionRef.current = activeSessionId;
+  const activeSessionRef = useRef<string | null>(null);
+  const subscriptionRef = useRef<ConversationViewSubscription | null>(null);
+  const generation = useRef(0);
+  const mounted = useRef(true);
+  const sending = useRef(false);
+  const olderRequest = useRef<ConversationViewSubscription | null>(null);
+  const [reasoningPreferences] = useState(() => new Map<string, boolean>());
+  const recoverRef = useRef<(sessionId: string) => Promise<void>>(async () => {});
 
   const refreshSessions = useCallback(async () => {
     const page = await services.listSessions({ limit: 100 });
-    setSessions(page.items);
+    if (mounted.current) setSessions(page.items);
   }, [services]);
 
   const setRunning = useCallback((sessionId: string, runId: string | null) => {
@@ -54,41 +56,95 @@ export function useChatWorkspace(services: DesktopApi) {
     });
   }, []);
 
-  const applyEvent = useCallback(
-    (event: ChatEvent): void => {
-      if (event.type !== 'output-delta') {
-        setRunning(event.sessionId, null);
-        if (event.type === 'run-unconfirmed') setError('run-state-unconfirmed');
-        else if (event.status === 'failed') setError(event.errorCode ?? 'model-response-failed');
-        void refreshSessions().catch(() => {});
-      }
-      const current = messageCache.current.get(event.sessionId);
-      if (!current?.some((message) => message.messageId === event.messageId)) {
-        const pending = pendingEvents.current.get(event.messageId) ?? [];
-        pending.push(event);
-        pendingEvents.current.set(event.messageId, pending);
-        return;
-      }
-      const next = applyMessageEvent(event, current);
-      messageCache.current.set(event.sessionId, next);
-      if (activeSessionRef.current === event.sessionId) setMessages(next);
-    },
-    [refreshSessions, setRunning],
-  );
-
-  const drainPending = useCallback((sessionId: string, initial: ChatMessage[]): ChatMessage[] => {
-    let next = initial;
-    for (const message of initial) {
-      const pending = pendingEvents.current.get(message.messageId);
-      if (!pending) continue;
-      for (const event of pending) next = applyMessageEvent(event, next);
-      pendingEvents.current.delete(message.messageId);
+  const closeSubscription = useCallback(() => {
+    generation.current += 1;
+    const previous = subscriptionRef.current;
+    subscriptionRef.current = null;
+    olderRequest.current = null;
+    if (mounted.current) setIsLoadingOlder(false);
+    if (previous) {
+      previous.close();
+      void services.closeConversation(previous.subscriptionId).catch(() => {});
     }
-    messageCache.current.set(sessionId, next);
-    return next;
-  }, []);
+  }, [services]);
+
+  const openSession = useCallback(
+    async (sessionId: string, clear: boolean) => {
+      closeSubscription();
+      const currentGeneration = generation.current;
+      activeSessionRef.current = sessionId;
+      setActiveSessionId(sessionId);
+      setIsLoadingMessages(true);
+      setOlderCursor(null);
+      if (clear) setMessages([]);
+      const subscriptionId = crypto.randomUUID();
+      const isCurrent = (): boolean =>
+        mounted.current &&
+        generation.current === currentGeneration &&
+        activeSessionRef.current === sessionId;
+      const subscription = new ConversationViewSubscription(sessionId, subscriptionId, {
+        onSnapshot(snapshot, currentMessages) {
+          if (!isCurrent()) return;
+          setMessages(currentMessages);
+          setOlderCursor(snapshot.messages.nextCursor);
+          setRunning(sessionId, snapshot.activeRun?.runId ?? null);
+          if (snapshot.errorCode)
+            setError(
+              snapshot.errorCode === 'conversation-storage-failed'
+                ? 'run-state-unconfirmed'
+                : snapshot.errorCode,
+            );
+          setIsLoadingMessages(false);
+        },
+        onChange(currentMessages, frame) {
+          if (!isCurrent()) return;
+          setMessages(currentMessages);
+          if (frame.status !== 'partial') {
+            setRunning(sessionId, null);
+            if (frame.errorCode)
+              setError(
+                frame.errorCode === 'conversation-storage-failed'
+                  ? 'run-state-unconfirmed'
+                  : frame.errorCode,
+              );
+            void refreshSessions().catch(() => {});
+          }
+        },
+        onInvalidate(code) {
+          if (!isCurrent()) return;
+          if (code === 'messages-load-failed') {
+            subscriptionRef.current = null;
+            void services.closeConversation(subscriptionId).catch(() => {});
+            setIsLoadingMessages(false);
+            setError(code);
+            return;
+          }
+          // 恢复仅重开展示订阅，绝不开始或重放模型运行。
+          void recoverRef.current(sessionId);
+        },
+      });
+      subscriptionRef.current = subscription;
+      await subscription.load(
+        services.openConversation({
+          sessionId,
+          subscriptionId,
+          limit: MESSAGE_PAGE_SIZE,
+        }),
+      );
+      if (!isCurrent()) {
+        subscription.close();
+        // close 可能先于迟到的 open 回复；再次关闭清理刚登记的订阅。
+        void services.closeConversation(subscriptionId).catch(() => {});
+      }
+    },
+    [closeSubscription, refreshSessions, services, setRunning],
+  );
+  useEffect(() => {
+    recoverRef.current = (sessionId) => openSession(sessionId, false);
+  }, [openSession]);
 
   useEffect(() => {
+    mounted.current = true;
     let disposed = false;
     let loading = false;
     const loadWorkspace = (): void => {
@@ -109,9 +165,10 @@ export function useChatWorkspace(services: DesktopApi) {
           setIsLoading(false);
         })
         .catch(() => {
-          if (disposed) return;
-          setError('chat-service-unavailable');
-          setIsLoading(false);
+          if (!disposed) {
+            setError('chat-service-unavailable');
+            setIsLoading(false);
+          }
         })
         .finally(() => {
           loading = false;
@@ -122,9 +179,13 @@ export function useChatWorkspace(services: DesktopApi) {
       else if (state.phase === 'failed' || state.phase === 'quitting') {
         setError('chat-service-unavailable');
         setIsLoading(false);
+        closeSubscription();
       }
     };
-    const unsubscribeChat = services.onChatEvent(applyEvent);
+    // 先装事件监听，再通过 openConversation 原子获取订阅与快照。
+    const unsubscribeChat = services.onChatEvent((event) => {
+      if (event.type === 'message-stream') subscriptionRef.current?.receive(event);
+    });
     const unsubscribeStartup = services.onStartupStateChanged(onStartupState);
     void services
       .getStartupState()
@@ -137,122 +198,111 @@ export function useChatWorkspace(services: DesktopApi) {
       });
     return () => {
       disposed = true;
+      mounted.current = false;
+      closeSubscription();
       unsubscribeChat();
       unsubscribeStartup();
     };
-  }, [applyEvent, services]);
+  }, [closeSubscription, services]);
 
   const selectSession = useCallback(
     async (sessionId: string) => {
-      if (activeSessionRef.current === sessionId) return;
-      setActiveSessionId(sessionId);
+      if (activeSessionRef.current === sessionId && subscriptionRef.current) return;
       setError(null);
-      const cached = messageCache.current.get(sessionId);
-      if (cached) {
-        setMessages(cached);
-        setOlderCursor(cursorCache.current.get(sessionId) ?? null);
-        return;
-      }
-      setIsLoadingMessages(true);
-      setMessages([]);
-      try {
-        const page = await services.listMessages({ sessionId, limit: MESSAGE_PAGE_SIZE });
-        if (activeSessionRef.current !== sessionId) return;
-        const loaded = drainPending(sessionId, page.items);
-        setMessages(loaded);
-        setOlderCursor(page.nextCursor);
-        cursorCache.current.set(sessionId, page.nextCursor);
-      } catch {
-        if (activeSessionRef.current === sessionId) setError('messages-load-failed');
-      } finally {
-        if (activeSessionRef.current === sessionId) setIsLoadingMessages(false);
-      }
+      await openSession(sessionId, true);
     },
-    [drainPending, services],
+    [openSession],
   );
 
   const startNewSession = useCallback(() => {
+    closeSubscription();
+    activeSessionRef.current = null;
     setActiveSessionId(null);
     setMessages([]);
     setOlderCursor(null);
+    setIsLoadingMessages(false);
     setError(null);
-  }, []);
+  }, [closeSubscription]);
 
   const loadOlderMessages = useCallback(async () => {
-    if (!activeSessionId || !olderCursor || isLoadingOlder) return;
-    const sessionId = activeSessionId;
+    const subscription = subscriptionRef.current;
+    if (!subscription || !olderCursor || olderRequest.current) return;
+    olderRequest.current = subscription;
     setIsLoadingOlder(true);
     try {
       const page = await services.listMessages({
-        sessionId,
+        sessionId: subscription.sessionId,
         limit: MESSAGE_PAGE_SIZE,
         before: olderCursor,
       });
-      const current = messageCache.current.get(sessionId) ?? [];
-      const known = new Set(current.map((message) => message.messageId));
-      const older = page.items.filter((message) => !known.has(message.messageId));
-      const next = drainPending(sessionId, [...older, ...current]);
-      cursorCache.current.set(sessionId, page.nextCursor);
-      if (activeSessionRef.current === sessionId) {
-        setMessages(next);
-        setOlderCursor(page.nextCursor);
-      }
+      if (subscriptionRef.current !== subscription) return;
+      const next = subscription.prepend(page.items);
+      if (next) setMessages(next);
+      setOlderCursor(page.nextCursor);
     } catch {
-      setError('messages-load-failed');
+      if (subscriptionRef.current === subscription) setError('messages-load-failed');
     } finally {
-      setIsLoadingOlder(false);
+      if (olderRequest.current === subscription) {
+        olderRequest.current = null;
+        if (mounted.current) setIsLoadingOlder(false);
+      }
     }
-  }, [activeSessionId, drainPending, isLoadingOlder, olderCursor, services]);
+  }, [olderCursor, services]);
 
   const sendMessage = useCallback(
     async (content: string, reasoningLevel?: string) => {
       const text = content.trim();
-      if (!text || isSending || (activeSessionId && runningBySession[activeSessionId]))
+      const targetSession = activeSessionRef.current;
+      if (!text || sending.current || (targetSession && runningBySession[targetSession]))
         return false;
+      sending.current = true;
       setIsSending(true);
       setError(null);
+      closeSubscription();
+      const requestGeneration = generation.current;
       try {
         const result = await services.startRun({
-          sessionId: activeSessionId,
+          sessionId: targetSession,
           requestKey: crypto.randomUUID(),
           content: text,
           ...(reasoningLevel === undefined ? {} : { reasoningLevel }),
         });
-        setActiveSessionId(result.session.sessionId);
-        const current = messageCache.current.get(result.session.sessionId) ?? [];
-        const known = new Set(current.map((message) => message.messageId));
-        const initial = [
-          ...current,
-          ...(known.has(result.inputMessage.messageId) ? [] : [result.inputMessage]),
-          ...(known.has(result.outputMessage.messageId) ? [] : [result.outputMessage]),
-        ];
-        const next = drainPending(result.session.sessionId, initial);
-        setMessages(next);
-        setOlderCursor(cursorCache.current.get(result.session.sessionId) ?? null);
-        const output = next.find((message) => message.messageId === result.outputMessage.messageId);
-        setRunning(
-          result.session.sessionId,
-          result.run.status === 'running' && output?.status === 'partial' ? result.run.runId : null,
-        );
+        if (!mounted.current) return true;
         setSessions((previous) => [
           result.session,
           ...previous.filter((session) => session.sessionId !== result.session.sessionId),
         ]);
+        setRunning(
+          result.session.sessionId,
+          result.run.status === 'running' ? result.run.runId : null,
+        );
+        // 用户可能在请求期间切换会话；迟到回复不把界面拉回旧会话。
+        if (generation.current !== requestGeneration) return true;
+        setMessages((previous) => [
+          ...previous.filter((message) => message.sessionId === result.session.sessionId),
+          result.inputMessage,
+          result.outputMessage,
+        ]);
+        await openSession(result.session.sessionId, false);
         return true;
       } catch (cause) {
-        const code =
-          cause && typeof cause === 'object' && 'code' in cause && typeof cause.code === 'string'
-            ? cause.code
-            : cause instanceof Error
-              ? cause.message
-              : 'chat-request-failed';
-        setError(code);
+        if (mounted.current && generation.current === requestGeneration) {
+          const code =
+            cause && typeof cause === 'object' && 'code' in cause && typeof cause.code === 'string'
+              ? cause.code
+              : cause instanceof Error
+                ? cause.message
+                : 'chat-request-failed';
+          setError(code);
+          if (targetSession) await openSession(targetSession, false);
+        }
         return false;
       } finally {
-        setIsSending(false);
+        sending.current = false;
+        if (mounted.current) setIsSending(false);
       }
     },
-    [activeSessionId, drainPending, isSending, runningBySession, services, setRunning],
+    [closeSubscription, openSession, runningBySession, services, setRunning],
   );
 
   const stopRun = useCallback(async () => {
@@ -276,6 +326,7 @@ export function useChatWorkspace(services: DesktopApi) {
     activeSessionId,
     activeSession: sessions.find((session) => session.sessionId === activeSessionId) ?? null,
     messages,
+    reasoningPreferences,
     modelOptions,
     modelServices,
     modelSettings,

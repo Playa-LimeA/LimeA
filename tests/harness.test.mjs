@@ -41,6 +41,7 @@ async function fixture(action) {
         'listSessions',
         'beginRun',
         'getRun',
+        'getActiveRun',
         'saveOutput',
         'finishRun',
         'listMessages',
@@ -54,7 +55,7 @@ async function fixture(action) {
         store,
         emit(event) {
           events.push(event);
-          if (event.type !== 'output-delta')
+          if (event.type === 'run-finished' || event.type === 'run-unconfirmed')
             for (const waiter of terminals.splice(0)) waiter.resolve(event);
         },
         ...overrides,
@@ -68,7 +69,9 @@ async function fixture(action) {
       events,
       create,
       terminal: () => {
-        const existing = events.findLast((event) => event.type !== 'output-delta');
+        const existing = events.findLast(
+          (event) => event.type === 'run-finished' || event.type === 'run-unconfirmed',
+        );
         if (existing) return Promise.resolve(existing);
         const pending = Promise.withResolvers();
         terminals.push(pending);
@@ -389,6 +392,55 @@ test('终态已提交但回执失败仍报告未确认，重试只返回已保�
   });
 });
 
+for (const committed of [false, true]) {
+  test(
+    `终态${committed ? '已提交但回执失败' : '未提交'}后只核对旧请求，拒绝新请求且不重跑模型`,
+    { timeout: 5000 },
+    async () => {
+      await fixture(async ({ create, terminal, database, store }) => {
+        database.store.createSession({ sessionId: 'other', title: '无未确认状态的另一会话' });
+        let calls = 0;
+        const input = {
+          ...defaults,
+          model: {
+            async *stream() {
+              calls++;
+              yield { type: 'text-delta', delta: '已持久正文' };
+              yield { type: 'finish' };
+            },
+          },
+        };
+        const runs = create({
+          store: {
+            ...store,
+            async finishRun(value) {
+              if (committed) await store.finishRun(value);
+              throw new Error('终态存储回执不可确认');
+            },
+          },
+        });
+        const started = await runs.start(input);
+        assert.equal((await terminal()).type, 'run-unconfirmed');
+        assert.equal(database.store.getMessage(started.outputMessageId).content, '已持久正文');
+        for (const sessionId of ['session', 'other']) {
+          await assert.rejects(
+            runs.start({ ...input, sessionId, requestKey: `new-${sessionId}` }),
+            (error) => (error.code ?? error.detail?.code) === 'conversation-storage-failed',
+          );
+        }
+        assert.equal(database.store.listMessages({ sessionId: 'session' }).items.length, 2);
+        assert.equal(database.store.listMessages({ sessionId: 'other' }).items.length, 0);
+        assert.equal(database.store.getActiveRun('other'), null);
+        const repeated = await runs.start(input);
+        assert.equal(repeated.runId, started.runId);
+        assert.equal(repeated.status, committed ? 'completed' : 'running');
+        assert.equal(calls, 1, '只核对已有事实；未确认运行或新请求均不能自动发模型');
+        await assert.rejects(runs.dispose(), { code: 'conversation-storage-failed' });
+      });
+    },
+  );
+}
+
 test('慢存储最多一个在途快照，结束等待它落库并保存最新完整内容', { timeout: 5000 }, async () => {
   await fixture(async ({ create, terminal, store, database }) => {
     const written = Promise.withResolvers();
@@ -664,93 +716,520 @@ test('应用服务关闭等待尚在读取的请求，不在内核关闭后准�
   });
 });
 
-test('三种协议的内部思考不进入界面事件、持久正文或下一轮历史', { timeout: 10000 }, async () => {
-  const record = getOfferingsOfProvider('minimax-cn').find(
-    (entry) => entry.apiModelId === 'MiniMax-M3',
-  );
-  assert.ok(record);
-  const privateText = 'private-reasoning-test-only';
-  for (const protocol of ['chat-completions', 'anthropic', 'responses']) {
-    await fixture(async ({ create, store, database, events }) => {
-      const connection = {
-        offeringId: record.id,
-        protocol,
-        apiKey: 'test-only',
-        baseURL: 'http://127.0.0.1:8199/custom',
-        settings: { maxOutputTokens: 128 },
-      };
-      const response = () =>
-        new Response(
-          protocolStream(protocol, {
-            model: record.apiModelId,
-            chunks: ['公开回答'],
-            reasoning: privateText,
-          }),
-          { headers: { 'content-type': 'text/event-stream' } },
+for (const [name, tail, state, code] of [
+  ['供应商错误', { type: 'error', code: 'api-error' }, 'failed', 'api-error'],
+  ['取消', { type: 'aborted', reason: 'cancelled' }, 'cancelled', undefined],
+  ['断流', null, 'failed', 'invalid-response'],
+]) {
+  test(
+    `推理未结束时${name}，已完成正文与部分推理保留独立身份和终态`,
+    { timeout: 5000 },
+    async () => {
+      await fixture(async ({ create, terminal, database, events }) => {
+        const runs = create();
+        const run = await runs.start({
+          ...defaults,
+          model: {
+            async *stream() {
+              yield { type: 'text-start', id: 'text' };
+              yield { type: 'text-delta', id: 'text', delta: '已收到正文' };
+              yield { type: 'text-end', id: 'text' };
+              yield { type: 'reasoning-start', id: 'reasoning' };
+              yield { type: 'reasoning-delta', id: 'reasoning', delta: '正在核实🌱' };
+              if (tail) yield tail;
+            },
+          },
+        });
+        const ended = await terminal();
+        assert.equal(ended.status, state === 'cancelled' ? 'cancelled' : 'failed');
+        assert.equal(ended.errorCode, code);
+        const message = database.store.getMessage(run.outputMessageId);
+        assert.equal(message.status, 'interrupted');
+        assert.equal(message.content, '已收到正文');
+        assert.deepEqual(
+          message.parts.map(({ kind, text, state: savedState }) => [kind, text, savedState]),
+          [
+            ['text', '已收到正文', 'complete'],
+            ['reasoning', '正在核实🌱', state],
+          ],
         );
-      // 先确认真实适配器确实解码到了思考，防止上层过滤测试空过。
-      const decoded = await Array.fromAsync(
-        streamModelText({
-          binding: createModelBinding(connection, { fetch: async () => response() }),
-          messages: [{ role: 'user', content: '第一问' }],
-        }),
-      );
-      assert.ok(
-        decoded.some((event) => event.type === 'reasoning-delta' && event.delta === privateText),
-        protocol,
-      );
-      assert.equal(decoded.at(-1).type, 'finish');
-      const bodies = [];
-      const service = createChatService({
-        conversations: store,
-        runs: create(),
-        createModelDriver: (config, level) =>
-          createModelDriver(config, level, {
-            async fetch(_url, init) {
-              bodies.push(JSON.parse(init.body));
-              return response();
-            },
-          }),
+        assert.deepEqual(ended.parts, message.parts);
+        assert.deepEqual(
+          events.filter((event) => event.type === 'part-ended').map(({ part }) => part.partId),
+          message.parts.map(({ partId }) => partId),
+        );
+        assert.ok(message.parts.every(({ startedAt, endedAt }) => endedAt >= startedAt));
       });
-      try {
-        for (const [index, content] of ['第一问', '第二问'].entries()) {
-          const started = await service.startRun(
-            {
-              sessionId: 'session',
-              requestKey: `private-${index}`,
-              content,
-              reasoningLevel: 'on',
-            },
-            connection,
-          );
-          while (
-            !events.some(
-              (event) => event.type === 'run-finished' && event.runId === started.run.runId,
-            )
-          )
-            await tick();
-          assert.equal(database.store.getRun(started.run.runId).status, 'completed');
-          assert.equal(database.store.getMessage(started.run.outputMessageId).content, '公开回答');
-        }
-        assert.deepEqual(textMessages(bodies[1], protocol), [
-          { role: 'user', content: '第一问' },
-          { role: 'assistant', content: '公开回答' },
-          { role: 'user', content: '第二问' },
-        ]);
-        const displayed = await service.listMessages({ sessionId: 'session' });
-        for (const value of [events, displayed, bodies]) {
-          const serialized = JSON.stringify(value);
-          assert.ok(!serialized.includes(privateText));
-          assert.ok(!serialized.includes('private-signature-test-only'));
-          assert.ok(!serialized.includes('private-encrypted-test-only'));
-        }
-        assert.equal(bodies.length, 2);
-      } finally {
-        await service.dispose();
-      }
+    },
+  );
+}
+
+test(
+  '非法并行分块在写快照前安全失败，保留已收到的推理且不发布后续正文',
+  { timeout: 5000 },
+  async () => {
+    await fixture(async ({ create, terminal, database, events }) => {
+      let modelSignal;
+      const runs = create();
+      const run = await runs.start({
+        ...defaults,
+        model: {
+          async *stream({ signal }) {
+            modelSignal = signal;
+            yield { type: 'reasoning-start', id: 'vendor-private-reason-id' };
+            yield { type: 'reasoning-delta', id: 'vendor-private-reason-id', delta: '已收到推理' };
+            yield { type: 'text-start', id: 'vendor-private-text-id' };
+            assert.fail('未结束推理时的新分块必须被拒绝');
+          },
+        },
+      });
+      const ended = await terminal();
+      assert.equal(ended.status, 'failed');
+      assert.equal(modelSignal.aborted, true);
+      const saved = database.store.getMessage(run.outputMessageId);
+      assert.equal(saved.content, '');
+      assert.deepEqual(
+        saved.parts.map(({ kind, text, state }) => [kind, text, state]),
+        [['reasoning', '已收到推理', 'failed']],
+      );
+      assert.equal(events.filter((event) => event.type === 'part-started').length, 1);
+      assert.equal(
+        events.some((event) => event.type === 'output-delta'),
+        false,
+      );
+      assert.ok(!JSON.stringify(events).includes('vendor-private-reason-id'));
+      assert.ok(!JSON.stringify(events).includes('vendor-private-text-id'));
     });
-  }
+  },
+);
+
+test('推理与正文共用 UTF-8 预算，超限分块显式截断且不伪报完成', { timeout: 5000 }, async () => {
+  await fixture(async ({ create, terminal, database, events }) => {
+    const reason = '中'.repeat(300000);
+    const answer = 'a'.repeat(148570);
+    const expected = `${answer}🌱`;
+    const runs = create();
+    const run = await runs.start({
+      ...defaults,
+      model: {
+        async *stream() {
+          yield { type: 'reasoning-start', id: 'reason' };
+          yield { type: 'reasoning-delta', id: 'reason', delta: reason };
+          yield { type: 'reasoning-end', id: 'reason' };
+          yield { type: 'text-start', id: 'answer' };
+          yield { type: 'text-delta', id: 'answer', delta: answer };
+          yield { type: 'text-delta', id: 'answer', delta: '🌱中尾' };
+          assert.fail('预算截断后不能继续消费模型');
+        },
+      },
+    });
+    const ended = await terminal();
+    assert.equal(ended.status, 'failed');
+    assert.equal(ended.errorCode, 'model-output-too-large');
+    const saved = database.store.getMessage(run.outputMessageId);
+    assert.equal(saved.content, expected);
+    assert.deepEqual(
+      saved.parts.map(({ kind, text, state }) => [kind, text, state]),
+      [
+        ['reasoning', reason, 'complete'],
+        ['text', expected, 'truncated'],
+      ],
+    );
+    assert.equal(
+      saved.parts.reduce((total, { text }) => total + Buffer.byteLength(text, 'utf8'), 0),
+      1048574,
+    );
+    assert.equal(saved.parts[1].text.endsWith('🌱'), true, '保留预算内完整的多字节字符');
+    assert.ok(!JSON.stringify(events).includes('尾'), '超出预算的后缀不进入投影事件');
+    assert.equal(saved.content.includes('\uFFFD'), false, '不截断 UTF-8 字符产生替换符');
+    assert.deepEqual(ended.parts, saved.parts);
+    assert.ok(saved.parts[1].endedAt >= saved.parts[1].startedAt);
+  });
 });
+
+test(
+  '推理和正文跨增量代理项在周期快照后仍组合为完整字符，不丢字或保存半字符',
+  { timeout: 5000 },
+  async () => {
+    await fixture(async ({ create, terminal, store, database, events }) => {
+      const reasonSaved = Promise.withResolvers();
+      const textSaved = Promise.withResolvers();
+      const continueReason = Promise.withResolvers();
+      const continueText = Promise.withResolvers();
+      const snapshots = [];
+      const runs = create({
+        store: {
+          ...store,
+          async saveOutput(input) {
+            const result = await store.saveOutput(input);
+            const message = await store.getMessage(result.messageId);
+            snapshots.push(message);
+            const tail = message.parts.at(-1);
+            if (tail.kind === 'reasoning' && tail.text === '推理前缀') reasonSaved.resolve(message);
+            if (tail.kind === 'text' && tail.text === '正文前缀') textSaved.resolve(message);
+            return result;
+          },
+        },
+      });
+      const run = await runs.start({
+        ...defaults,
+        model: {
+          async *stream() {
+            yield { type: 'reasoning-start', id: 'reason' };
+            yield { type: 'reasoning-delta', id: 'reason', delta: '推理前缀' };
+            yield { type: 'reasoning-delta', id: 'reason', delta: '\ud83c' };
+            await continueReason.promise;
+            yield { type: 'reasoning-delta', id: 'reason', delta: '\udf31' };
+            yield { type: 'reasoning-end', id: 'reason' };
+            yield { type: 'text-start', id: 'text' };
+            yield { type: 'text-delta', id: 'text', delta: '正文前缀' };
+            yield { type: 'text-delta', id: 'text', delta: '\ud83c' };
+            await continueText.promise;
+            yield { type: 'text-delta', id: 'text', delta: '\udf31' };
+            yield { type: 'text-end', id: 'text' };
+            yield { type: 'finish' };
+          },
+        },
+      });
+      const first = await reasonSaved.promise;
+      assert.equal(first.content, '');
+      assert.equal(first.parts[0].text, '推理前缀');
+      assert.equal(first.parts[0].state, 'streaming');
+      continueReason.resolve();
+      const second = await textSaved.promise;
+      assert.equal(second.content, '正文前缀');
+      assert.equal(second.parts[0].text, '推理前缀🌱');
+      assert.equal(second.parts[1].text, '正文前缀');
+      continueText.resolve();
+      assert.equal((await terminal()).status, 'completed');
+      const saved = database.store.getMessage(run.outputMessageId);
+      assert.deepEqual(
+        saved.parts.map(({ kind, text, state }) => [kind, text, state]),
+        [
+          ['reasoning', '推理前缀🌱', 'complete'],
+          ['text', '正文前缀🌱', 'complete'],
+        ],
+      );
+      assert.equal(saved.content, '正文前缀🌱');
+      for (const message of [...snapshots, saved]) {
+        assert.ok(message.parts.every(({ text }) => text.isWellFormed()));
+        assert.equal(JSON.stringify(message).includes('�'), false);
+      }
+      assert.ok(
+        events
+          .filter((event) => event.type === 'part-delta' || event.type === 'output-delta')
+          .every(({ delta }) => delta.isWellFormed()),
+      );
+    });
+  },
+);
+
+test(
+  '预算只剩三字节时跨增量四字节字符整体拒绝，周期快照不保留半字符',
+  { timeout: 5000 },
+  async () => {
+    await fixture(async ({ create, terminal, store, database, events }) => {
+      const prefix = 'a'.repeat(1048576 - 3);
+      const savedPrefix = Promise.withResolvers();
+      const continueStream = Promise.withResolvers();
+      const runs = create({
+        store: {
+          ...store,
+          async saveOutput(input) {
+            const result = await store.saveOutput(input);
+            savedPrefix.resolve(await store.getMessage(result.messageId));
+            return result;
+          },
+        },
+      });
+      const run = await runs.start({
+        ...defaults,
+        model: {
+          async *stream() {
+            yield { type: 'text-start', id: 'text' };
+            yield { type: 'text-delta', id: 'text', delta: prefix };
+            yield { type: 'text-delta', id: 'text', delta: '\ud83c' };
+            await continueStream.promise;
+            yield { type: 'text-delta', id: 'text', delta: '\udf31' };
+            assert.fail('完整字符超限后不能继续模型流');
+          },
+        },
+      });
+      const partial = await savedPrefix.promise;
+      assert.equal(partial.content, prefix);
+      assert.equal(partial.parts[0].state, 'streaming');
+      assert.equal(partial.content.isWellFormed(), true);
+      continueStream.resolve();
+      const ended = await terminal();
+      assert.equal(ended.status, 'failed');
+      assert.equal(ended.errorCode, 'model-output-too-large');
+      const saved = database.store.getMessage(run.outputMessageId);
+      assert.equal(saved.content, prefix);
+      assert.equal(Buffer.byteLength(saved.content), 1048573);
+      assert.equal(saved.parts[0].state, 'truncated');
+      assert.equal(saved.content.includes('�'), false);
+      assert.ok(
+        events
+          .filter((event) => event.type === 'part-delta' || event.type === 'output-delta')
+          .every(({ delta }) => delta.isWellFormed()),
+      );
+    });
+  },
+);
+
+test(
+  '取消时孤立高代理项归一化超出剩余预算，保留截断失败且不被取消覆盖',
+  { timeout: 5000 },
+  async () => {
+    await fixture(async ({ create, terminal, database }) => {
+      const prefix = 'a'.repeat(1048576 - 2);
+      const waiting = Promise.withResolvers();
+      const runs = create();
+      const run = await runs.start({
+        ...defaults,
+        model: {
+          async *stream({ signal }) {
+            yield { type: 'text-start', id: 'text' };
+            yield { type: 'text-delta', id: 'text', delta: prefix };
+            yield { type: 'text-delta', id: 'text', delta: '\ud83c' };
+            waiting.resolve();
+            if (!signal.aborted) await once(signal, 'abort');
+            yield { type: 'aborted', reason: 'cancelled' };
+          },
+        },
+      });
+      await waiting.promise;
+      assert.equal(runs.cancel(run.runId), true);
+      const ended = await terminal();
+      assert.equal(ended.status, 'failed');
+      assert.equal(ended.errorCode, 'model-output-too-large');
+      const storedRun = database.store.getRun(run.runId);
+      assert.equal(storedRun.status, 'failed');
+      assert.equal(storedRun.errorCode, 'model-output-too-large');
+      const saved = database.store.getMessage(run.outputMessageId);
+      assert.equal(saved.status, 'interrupted');
+      assert.equal(saved.content, prefix);
+      assert.equal(saved.parts[0].state, 'truncated');
+      assert.equal(Buffer.byteLength(saved.content), 1048574);
+      assert.equal(saved.content.isWellFormed(), true);
+      assert.equal(saved.content.includes('�'), false);
+      assert.deepEqual(ended.parts, saved.parts);
+    });
+  },
+);
+
+test('孤立代理项在分块或运行结束时转为替换符，不能跨分块拼接字符', { timeout: 5000 }, async () => {
+  for (const explicitEnd of [true, false])
+    await fixture(async ({ create, terminal, database }) => {
+      const runs = create();
+      const run = await runs.start({
+        ...defaults,
+        model: {
+          async *stream() {
+            yield { type: 'reasoning-start', id: 'reason' };
+            yield { type: 'reasoning-delta', id: 'reason', delta: '推理\ud83c' };
+            if (explicitEnd) {
+              yield { type: 'reasoning-end', id: 'reason' };
+              yield { type: 'text-start', id: 'text' };
+              yield { type: 'text-delta', id: 'text', delta: '\udf31正文' };
+              yield { type: 'text-end', id: 'text' };
+            }
+            yield { type: 'finish' };
+          },
+        },
+      });
+      assert.equal((await terminal()).status, 'completed');
+      const saved = database.store.getMessage(run.outputMessageId);
+      assert.deepEqual(
+        saved.parts.map(({ kind, text }) => [kind, text]),
+        [['reasoning', '推理�'], ...(explicitEnd ? [['text', '�正文']] : [])],
+      );
+      assert.equal(saved.content, explicitEnd ? '�正文' : '');
+      assert.ok(saved.parts.every(({ state }) => state === 'complete'));
+      assert.ok(saved.parts.every(({ text }) => text.isWellFormed()));
+      assert.equal(JSON.stringify(saved).includes('🌱'), false);
+    });
+});
+
+test('慢存储保存冻结的分块快照，终态等待持久回执且保留最新推理', { timeout: 5000 }, async () => {
+  await fixture(async ({ create, terminal, store, database, events }) => {
+    const entered = Promise.withResolvers();
+    const continueStream = Promise.withResolvers();
+    const releaseStorage = Promise.withResolvers();
+    let inFlight = 0;
+    let captured;
+    const runs = create({
+      store: {
+        ...store,
+        async saveOutput(input) {
+          assert.equal(++inFlight, 1);
+          if (!captured) {
+            captured = input;
+            entered.resolve();
+            await releaseStorage.promise;
+          }
+          const saved = await store.saveOutput(input);
+          inFlight--;
+          return saved;
+        },
+      },
+    });
+    const run = await runs.start({
+      ...defaults,
+      model: {
+        async *stream() {
+          yield { type: 'reasoning-start', id: 'reason' };
+          yield { type: 'reasoning-delta', id: 'reason', delta: '第一段' };
+          await continueStream.promise;
+          yield { type: 'reasoning-delta', id: 'reason', delta: '第二段' };
+          yield { type: 'reasoning-end', id: 'reason' };
+          yield { type: 'text-start', id: 'answer' };
+          yield { type: 'text-delta', id: 'answer', delta: '正文' };
+          yield { type: 'text-end', id: 'answer' };
+          yield { type: 'finish' };
+        },
+      },
+    });
+    await entered.promise;
+    continueStream.resolve();
+    while (!events.some((event) => event.type === 'part-ended' && event.part.kind === 'text'))
+      await tick();
+    assert.equal(captured.parts.length, 1);
+    assert.equal(captured.parts[0].text, '第一段');
+    assert.equal(captured.parts[0].state, 'streaming');
+    assert.equal(captured.content, undefined, '正文只能由单写入口从分块派生');
+    assert.equal(database.store.getRun(run.runId).status, 'running');
+    assert.equal(
+      events.some((event) => event.type === 'run-finished'),
+      false,
+    );
+    releaseStorage.resolve();
+    const ended = await terminal();
+    const saved = database.store.getMessage(run.outputMessageId);
+    assert.equal(ended.status, 'completed');
+    assert.deepEqual(
+      saved.parts.map(({ text, state }) => [text, state]),
+      [
+        ['第一段第二段', 'complete'],
+        ['正文', 'complete'],
+      ],
+    );
+    assert.equal(saved.parts[0].partId, captured.parts[0].partId);
+    assert.equal(saved.content, '正文');
+    assert.deepEqual(ended.parts, saved.parts);
+  });
+});
+
+test(
+  '三种协议可见推理独立持久化，私有元数据与推理不进入正文或下一轮历史',
+  { timeout: 10000 },
+  async () => {
+    const record = getOfferingsOfProvider('minimax-cn').find(
+      (entry) => entry.apiModelId === 'MiniMax-M3',
+    );
+    assert.ok(record);
+    const visibleReasoning = '可见推理摘要🌱';
+    for (const protocol of ['chat-completions', 'anthropic', 'responses']) {
+      await fixture(async ({ create, store, database, events }) => {
+        const connection = {
+          offeringId: record.id,
+          protocol,
+          apiKey: 'test-only',
+          baseURL: 'http://127.0.0.1:8199/custom',
+          settings: { maxOutputTokens: 128 },
+        };
+        const response = () =>
+          new Response(
+            protocolStream(protocol, {
+              model: record.apiModelId,
+              chunks: ['公开回答'],
+              reasoning: visibleReasoning,
+            }),
+            { headers: { 'content-type': 'text/event-stream' } },
+          );
+        // 先确认真实适配器确实解码到了思考，防止上层过滤测试空过。
+        const decoded = await Array.fromAsync(
+          streamModelText({
+            binding: createModelBinding(connection, { fetch: async () => response() }),
+            messages: [{ role: 'user', content: '第一问' }],
+          }),
+        );
+        assert.ok(
+          decoded.some(
+            (event) => event.type === 'reasoning-delta' && event.delta === visibleReasoning,
+          ),
+          protocol,
+        );
+        assert.equal(decoded.at(-1).type, 'finish');
+        const bodies = [];
+        const service = createChatService({
+          conversations: store,
+          runs: create(),
+          createModelDriver: (config, level) =>
+            createModelDriver(config, level, {
+              async fetch(_url, init) {
+                bodies.push(JSON.parse(init.body));
+                return response();
+              },
+            }),
+        });
+        try {
+          for (const [index, content] of ['第一问', '第二问'].entries()) {
+            const started = await service.startRun(
+              {
+                sessionId: 'session',
+                requestKey: `private-${index}`,
+                content,
+                reasoningLevel: 'on',
+              },
+              connection,
+            );
+            while (
+              !events.some(
+                (event) => event.type === 'run-finished' && event.runId === started.run.runId,
+              )
+            )
+              await tick();
+            assert.equal(database.store.getRun(started.run.runId).status, 'completed');
+            const saved = database.store.getMessage(started.run.outputMessageId);
+            assert.equal(saved.content, '公开回答');
+            assert.deepEqual(
+              saved.parts.map(({ kind, text, state, ordinal }) => ({ kind, text, state, ordinal })),
+              [
+                { kind: 'reasoning', text: visibleReasoning, state: 'complete', ordinal: 0 },
+                { kind: 'text', text: '公开回答', state: 'complete', ordinal: 1 },
+              ],
+            );
+            assert.equal(new Set(saved.parts.map(({ partId }) => partId)).size, 2);
+            assert.ok(saved.parts.every(({ startedAt, endedAt }) => endedAt >= startedAt));
+          }
+          assert.deepEqual(textMessages(bodies[1], protocol), [
+            { role: 'user', content: '第一问' },
+            { role: 'assistant', content: '公开回答' },
+            { role: 'user', content: '第二问' },
+          ]);
+          const displayed = await service.listMessages({ sessionId: 'session' });
+          for (const value of [events, displayed, bodies]) {
+            const serialized = JSON.stringify(value);
+            assert.ok(!serialized.includes('private-signature-test-only'));
+            assert.ok(!serialized.includes('private-encrypted-test-only'));
+          }
+          assert.ok(JSON.stringify(events).includes(visibleReasoning));
+          assert.ok(JSON.stringify(displayed).includes(visibleReasoning));
+          assert.ok(!JSON.stringify(bodies).includes(visibleReasoning));
+          assert.deepEqual(
+            events.filter((event) => event.type === 'output-delta').map(({ delta }) => delta),
+            ['公开回答', '公开回答'],
+            '兼容正文增量不能混入推理',
+          );
+          assert.equal(bodies.length, 2);
+        } finally {
+          await service.dispose();
+        }
+      });
+    }
+  },
+);
 
 test('失败和取消的部分回答仍能查看，但不混入下一轮模型历史', { timeout: 5000 }, async () => {
   await fixture(async ({ create, store, events }) => {
@@ -931,6 +1410,88 @@ test(
       assert.equal(repeated.runId, saved.runId);
       assert.equal(repeated.status, 'interrupted');
       await runs.dispose();
+      assert.equal(calls, 0);
+    } finally {
+      if (child && child.exitCode === null && child.signalCode === null) {
+        const exited = once(child, 'exit');
+        child.kill('SIGKILL');
+        await exited;
+      }
+      await runs?.dispose();
+      database?.close();
+      assert.ok(resolve(directory).startsWith(resolve(join(tmpdir(), 'limea-harness-'))));
+      await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+  },
+);
+
+test(
+  '真实进程中断后推理与正文共同恢复，分块身份保留且旧请求不重放',
+  { timeout: 15000 },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'limea-harness-'));
+    const databasePath = join(directory, 'limea.sqlite');
+    let child;
+    let database;
+    let runs;
+    try {
+      child = spawn(
+        process.execPath,
+        ['tests/fixtures/reasoning-interrupt.mjs', databasePath, resources],
+        { stdio: ['ignore', 'ignore', 'pipe', 'ipc'], windowsHide: true },
+      );
+      let stderr = '';
+      child.stderr.on('data', (data) => {
+        stderr += data;
+      });
+      const exited = once(child, 'exit');
+      const [saved] = await Promise.race([
+        once(child, 'message'),
+        exited.then(() => {
+          throw new Error(stderr || '子进程未保存即退出');
+        }),
+      ]);
+      child.kill('SIGKILL');
+      await exited;
+      database = await openDatabase({ databasePath, migrationsDirectory: resources });
+      const message = database.store.getMessage(saved.messageId);
+      assert.equal(database.store.getRun(saved.runId).status, 'interrupted');
+      assert.equal(database.store.getRun(saved.runId).errorCode, 'process-interrupted');
+      assert.equal(message.content, '崩溃前正文');
+      assert.deepEqual(
+        message.parts.map(({ partId }) => partId),
+        saved.partIds,
+      );
+      assert.deepEqual(
+        message.parts.map(({ kind, text, state }) => [kind, text, state]),
+        [
+          ['text', '崩溃前正文', 'complete'],
+          ['reasoning', '崩溃前可见推理🌱', 'interrupted'],
+        ],
+      );
+      assert.ok(message.parts.every(({ startedAt, endedAt }) => endedAt >= startedAt));
+      let calls = 0;
+      runs = createRunController({
+        store: {
+          beginRun: async (input) => database.store.beginRun(input),
+          saveOutput: async (input) => database.store.saveOutput(input),
+          finishRun: async (input) => database.store.finishRun(input),
+        },
+        emit() {},
+      });
+      const repeated = await runs.start({
+        ...defaults,
+        requestKey: 'reasoning-interrupted',
+        content: '崩溃前输入',
+        model: {
+          async *stream() {
+            calls++;
+            yield { type: 'finish' };
+          },
+        },
+      });
+      assert.equal(repeated.runId, saved.runId);
+      assert.equal(repeated.status, 'interrupted');
       assert.equal(calls, 0);
     } finally {
       if (child && child.exitCode === null && child.signalCode === null) {

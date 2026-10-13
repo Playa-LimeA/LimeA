@@ -9,6 +9,11 @@ import type {
 import type { DatabaseProgress, StorageFailure } from '../contracts/database';
 
 export type BackendOperation =
+  | {
+      type: 'open-conversation';
+      input: { sessionId: string; subscriptionId: string; limit?: number };
+    }
+  | { type: 'close-conversation'; subscriptionId: string }
   | { type: 'list-sessions'; input?: { limit?: number; before?: ChatSessionCursor } }
   | {
       type: 'list-messages';

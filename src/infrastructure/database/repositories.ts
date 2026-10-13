@@ -6,14 +6,26 @@ import type {
   RunRecord,
   SessionSummary,
   SyncConversationStore,
+  SaveOutput,
 } from '../../application/ports/conversation-store.ts';
+import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
+import { MAX_MESSAGE_OUTPUT_BYTES } from '../../shared/contracts/message-limits.ts';
 import { fail } from './errors.ts';
+import {
+  messagePartsSchema,
+  readMessageParts,
+  sameMessageParts,
+  writeMessageParts,
+} from './message-parts.ts';
 
 const id = z.string().min(1).max(128);
 const timestamp = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const content = z
   .string()
-  .refine((text) => Buffer.byteLength(text, 'utf8') <= 1_048_576, '单条消息超过 1 MiB');
+  .refine(
+    (text) => Buffer.byteLength(text, 'utf8') <= MAX_MESSAGE_OUTPUT_BYTES,
+    '单条消息超过 1 MiB',
+  );
 const pageSize = z.number().int().min(1).max(100).default(50);
 const sessionInput = z.object({ sessionId: id, title: z.string().max(256) }).strict();
 const runInput = z
@@ -25,19 +37,25 @@ const runInput = z
     outputMessageId: id,
     content,
     modelRef: z.string().min(1).max(256).optional(),
+    onlyExisting: z.boolean().optional(),
   })
   .strict();
-const outputInput = z
-  .object({
-    runId: id,
-    revision: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-    content,
-  })
-  .strict();
-const finishInput = outputInput.extend({
+const outputFields = {
+  runId: id,
+  revision: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+};
+const outputInput = z.union([
+  z.object({ ...outputFields, parts: messagePartsSchema }).strict(),
+  z.object({ ...outputFields, content }).strict(),
+]);
+const finishFields = {
   status: z.enum(['completed', 'cancelled', 'failed']),
   errorCode: z.string().min(1).max(128).optional(),
-});
+};
+const finishInput = z.union([
+  z.object({ ...outputFields, ...finishFields, parts: messagePartsSchema }).strict(),
+  z.object({ ...outputFields, ...finishFields, content }).strict(),
+]);
 const sessionPage = z
   .object({
     limit: pageSize,
@@ -89,8 +107,13 @@ export function createRepositories(
     one(`SELECT ${SESSION} FROM sessions WHERE session_id = ?`, id.parse(sessionId));
   const getRun = (runId: string): RunRecord | null =>
     one(`SELECT ${RUN} FROM runs WHERE run_id = ?`, id.parse(runId));
-  const getMessage = (messageId: string): MessageRecord | null =>
-    one(`SELECT ${MESSAGE}, content FROM messages WHERE message_id = ?`, id.parse(messageId));
+  const getMessage = (messageId: string): MessageRecord | null => {
+    const message = one<Omit<MessageRecord, 'parts'>>(
+      `SELECT ${MESSAGE}, content FROM messages WHERE message_id = ?`,
+      id.parse(messageId),
+    );
+    return message ? { ...message, parts: readMessageParts(db, messageId) } : null;
+  };
   const requireRun = (runId: string): RunRecord =>
     getRun(runId) ?? fail('run-missing', '运行不存在');
   const touchSession = (sessionId: string, preview: string, now: number): void => {
@@ -99,22 +122,38 @@ export function createRepositories(
     ).run(preview.slice(0, 160), now, sessionId);
   };
 
-  const save = (run: RunRecord, revision: number, text: string): void => {
-    const previous = getMessage(run.outputMessageId)!;
-    if (
-      revision < previous.revision ||
-      (revision === previous.revision && text !== previous.content)
-    )
-      fail('output-revision-conflict', '输出版本过期或重复版本内容不一致');
-    if (revision === previous.revision) return;
-    db.prepare(
-      'UPDATE messages SET content = ?, revision = ?, updated_at = ? WHERE message_id = ?',
-    ).run(text, revision, Date.now(), run.outputMessageId);
+  const resolveParts = (
+    previous: MessageRecord,
+    input: SaveOutput,
+    state: ChatMessagePart['state'] = 'streaming',
+  ): ChatMessagePart[] => {
+    if (input.parts) return input.parts;
+    if (previous.parts.some((part) => part.kind !== 'text') || previous.parts.length > 1)
+      fail('legacy-output-conflict', '旧正文调用不能覆盖已保存的有序正文或推理分块');
+    if (!input.content && !previous.parts.length) return [];
+    const existing = previous.parts[0];
+    return [
+      {
+        partId: existing?.partId ?? `${previous.messageId}:text:0`,
+        kind: 'text',
+        ordinal: 0,
+        text: input.content!,
+        state,
+        startedAt: existing?.startedAt ?? previous.createdAt,
+        endedAt: state === 'streaming' ? null : (existing?.endedAt ?? Date.now()),
+      },
+    ];
   };
 
   return {
     getSession,
     getRun,
+    getActiveRun(sessionId) {
+      return one(
+        `SELECT ${RUN} FROM runs WHERE session_id = ? AND status = 'running'`,
+        id.parse(sessionId),
+      );
+    },
     getMessage,
     createSession(value) {
       const input = sessionInput.parse(value);
@@ -168,6 +207,8 @@ export function createRepositories(
             fail('request-key-conflict', '重复请求的内容或模型选择不一致');
           return previous;
         }
+        if (input.onlyExisting)
+          fail('conversation-storage-failed', '运行终态尚未确认，请重启后核对');
         const session = db
           .prepare('SELECT next_sequence FROM sessions WHERE session_id = ?')
           .get(input.sessionId);
@@ -207,6 +248,25 @@ export function createRepositories(
           now,
           now,
         );
+        writeMessageParts(
+          db,
+          input.inputMessageId,
+          0,
+          input.content
+            ? [
+                {
+                  partId: `${input.inputMessageId}:text:0`,
+                  kind: 'text',
+                  ordinal: 0,
+                  text: input.content,
+                  state: 'complete',
+                  startedAt: now,
+                  endedAt: now,
+                },
+              ]
+            : [],
+          { initialize: true },
+        );
         insert.run(
           input.outputMessageId,
           input.sessionId,
@@ -230,10 +290,13 @@ export function createRepositories(
       return transaction(db, () => {
         const run = requireRun(input.runId);
         if (run.status !== 'running') fail('run-finished', '运行已结束');
-        save(run, input.revision, input.content);
+        const previous = getMessage(run.outputMessageId)!;
+        writeMessageParts(db, run.outputMessageId, input.revision, resolveParts(previous, input), {
+          legacyTextReplacement: 'content' in input,
+        });
         const message = getMessage(run.outputMessageId)!;
-        touchSession(run.sessionId, input.content, message.updatedAt);
-        const { content: _body, ...summary } = message;
+        touchSession(run.sessionId, message.content, message.updatedAt);
+        const { content: _body, parts: _parts, ...summary } = message;
         return summary;
       });
     },
@@ -242,17 +305,34 @@ export function createRepositories(
       return transaction(db, () => {
         const run = requireRun(input.runId);
         const previous = getMessage(run.outputMessageId)!;
+        const parts = resolveParts(
+          previous,
+          input,
+          input.errorCode === 'model-output-too-large'
+            ? 'truncated'
+            : input.status === 'completed'
+              ? 'complete'
+              : input.status === 'cancelled'
+                ? 'cancelled'
+                : 'failed',
+        );
+        if (parts.some((part) => part.state === 'streaming'))
+          fail('output-part-unfinished', '运行收尾必须提交已结束的分块');
+        if (input.status === 'completed' && parts.some((part) => part.state !== 'complete'))
+          fail('output-part-status-conflict', '未正常完成的分块不能投影为成功运行');
         if (run.status !== 'running') {
           if (
             run.status === input.status &&
             previous.revision === input.revision &&
-            previous.content === input.content &&
+            sameMessageParts(previous.parts, parts) &&
             run.errorCode === (input.errorCode ?? null)
           )
             return run;
           fail('run-finished', '运行已结束，不能改写终态');
         }
-        save(run, input.revision, input.content);
+        writeMessageParts(db, run.outputMessageId, input.revision, parts, {
+          legacyTextReplacement: 'content' in input,
+        });
         const now = Date.now();
         db.prepare('UPDATE messages SET status = ?, updated_at = ? WHERE message_id = ?').run(
           input.status === 'completed' ? 'complete' : 'interrupted',
@@ -262,7 +342,7 @@ export function createRepositories(
         db.prepare(
           'UPDATE runs SET status = ?, finished_at = ?, error_code = ? WHERE run_id = ?',
         ).run(input.status, now, input.errorCode ?? null, input.runId);
-        touchSession(run.sessionId, input.content, now);
+        touchSession(run.sessionId, getMessage(run.outputMessageId)!.content, now);
         return requireRun(input.runId);
       });
     },
@@ -289,6 +369,19 @@ export function createRepositories(
     interruptRuns(reason) {
       return transaction(db, () => {
         const now = Date.now();
+        const running = db
+          .prepare(`SELECT ${RUN} FROM runs WHERE status = 'running'`)
+          .all() as unknown as RunRecord[];
+        for (const run of running) {
+          const message = getMessage(run.outputMessageId)!;
+          const parts = message.parts.map((part) =>
+            part.state === 'streaming'
+              ? { ...part, state: 'interrupted' as const, endedAt: Math.max(part.startedAt, now) }
+              : part,
+          );
+          if (!sameMessageParts(message.parts, parts))
+            writeMessageParts(db, run.outputMessageId, message.revision + 1, parts);
+        }
         db.prepare(
           "UPDATE messages SET status = 'interrupted', updated_at = ? WHERE message_id IN (SELECT output_message_id FROM runs WHERE status = 'running')",
         ).run(now);

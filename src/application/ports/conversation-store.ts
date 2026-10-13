@@ -1,4 +1,5 @@
 import type { RunRecord, RunStore, SaveOutput } from '../../harness/ports/run-store.ts';
+import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
 export type {
   BeginRun,
   FinishRun,
@@ -32,6 +33,7 @@ export interface MessageSummary {
 
 export interface MessageRecord extends MessageSummary {
   content: string;
+  parts: ChatMessagePart[];
 }
 export interface Page<T, Cursor> {
   items: T[];
@@ -58,6 +60,7 @@ export interface ConversationStore extends RunStore {
     before?: SessionCursor;
   }): Promise<Page<SessionSummary, SessionCursor>>;
   getRun(runId: string): Promise<RunRecord | null>;
+  getActiveRun(sessionId: string): Promise<RunRecord | null>;
   saveOutput(input: SaveOutput): Promise<MessageSummary>;
   listMessages(input: {
     sessionId: string;

@@ -16,6 +16,15 @@ import { createDatabaseClient } from '../out/storage/infrastructure/database/cli
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const resources = join(project, 'src/infrastructure/database/migrations');
 const workerPath = join(project, 'out/storage/infrastructure/database/worker.js');
+const part = (partId, kind, ordinal, text, state = 'streaming') => ({
+  partId,
+  kind,
+  ordinal,
+  text,
+  state,
+  startedAt: 10 + ordinal,
+  endedAt: state === 'streaming' ? null : 100 + ordinal,
+});
 const runInput = (index = 1) => ({
   sessionId: 'session',
   runId: `run-${index}`,
@@ -102,7 +111,7 @@ test('首建、输入去重、输出版本、终态和序号在整个数据库�
       );
       assert.ok(page.items.every((item) => !('content' in item)));
       inspect(databasePath, (db) =>
-        assert.equal(db.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n, 1),
+        assert.equal(db.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n, 2),
       );
     } finally {
       database.close();
@@ -247,7 +256,14 @@ test('数据库线程异常结束后，重启保留部分输出并标记中断�
     try {
       await request('createSession', { sessionId: 'session', title: '异常恢复' });
       await request('beginRun', runInput());
-      await request('saveOutput', { runId: 'run-1', revision: 1, content: '崩溃前已保存' });
+      await request('saveOutput', {
+        runId: 'run-1',
+        revision: 1,
+        parts: [
+          part('reasoning-1', 'reasoning', 0, '崩溃前可见推理', 'complete'),
+          part('text-1', 'text', 1, '崩溃前已保存'),
+        ],
+      });
     } finally {
       await worker.terminate();
     }
@@ -262,6 +278,13 @@ test('数据库线程异常结束后，重启保留部分输出并标记中断�
       assert.equal((await client.store.getRun('run-1')).errorCode, 'process-interrupted');
       assert.equal((await client.store.getMessage('assistant-1')).content, '崩溃前已保存');
       assert.equal((await client.store.getMessage('assistant-1')).status, 'interrupted');
+      const message = await client.store.getMessage('assistant-1');
+      assert.equal(message.revision, 2);
+      assert.equal(message.parts[0].state, 'complete');
+      assert.equal(message.parts[0].text, '崩溃前可见推理');
+      assert.equal(message.parts[1].state, 'interrupted');
+      assert.ok(message.parts[1].endedAt >= message.parts[1].startedAt);
+      assert.equal(await client.store.getActiveRun('session'), null);
     } finally {
       await client.close();
     }
@@ -302,24 +325,24 @@ test('冻结基线连续升级，历史被改、缺失和未来数据库版本�
     database.store.createSession({ sessionId: 'session', title: '旧数据' });
     database.close();
     const migrationsDirectory = await migrationFixture(directory, [
-      ['0002_note', "ALTER TABLE sessions ADD COLUMN note TEXT NOT NULL DEFAULT '';"],
-      ['0003_backfill', "UPDATE sessions SET note = title || ' migrated';"],
+      ['0003_note', "ALTER TABLE sessions ADD COLUMN note TEXT NOT NULL DEFAULT '';"],
+      ['0004_backfill', "UPDATE sessions SET note = title || ' migrated';"],
     ]);
     database = await openDatabase({ databasePath, migrationsDirectory });
     database.close();
     inspect(databasePath, (db) => {
       assert.equal(db.prepare('SELECT note FROM sessions').get().note, '旧数据 migrated');
-      assert.equal(db.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n, 3);
+      assert.equal(db.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n, 4);
     });
     const snapshots = await readdir(join(directory, 'backups'));
     assert.equal(snapshots.length, 1);
     inspect(join(directory, 'backups', snapshots[0]), (db) => {
-      assert.equal(db.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n, 1);
+      assert.equal(db.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n, 2);
       assert.equal(db.prepare('SELECT title FROM sessions').get().title, '旧数据');
     });
     await assert.rejects(
       openDatabase({ databasePath, migrationsDirectory: resources }),
-      (error) => error.detail.migrationId === '0002_note',
+      (error) => error.detail.migrationId === '0003_note',
     );
     const manifestFile = join(migrationsDirectory, 'manifest.json');
     const manifest = JSON.parse(await readFile(manifestFile, 'utf8'));
@@ -348,7 +371,7 @@ test('转换失败及账本写入失败均回滚数据，保留阶段和迁移�
       const database = await openDatabase({ databasePath, migrationsDirectory: resources });
       database.close();
       const sql = `CREATE TABLE rollback_probe(value TEXT); ${ledgerFailure ? "INSERT INTO rollback_probe VALUES ('not committed');" : 'INSERT INTO missing_table VALUES (1);'}`;
-      const migrationsDirectory = await migrationFixture(directory, [['0002_failure', sql]]);
+      const migrationsDirectory = await migrationFixture(directory, [['0003_failure', sql]]);
       if (ledgerFailure)
         inspect(databasePath, (db) =>
           db.exec(
@@ -358,7 +381,7 @@ test('转换失败及账本写入失败均回滚数据，保留阶段和迁移�
       await assert.rejects(
         openDatabase({ databasePath, migrationsDirectory }),
         (error) =>
-          error.detail.migrationId === '0002_failure' && error.detail.stage === 'migrating',
+          error.detail.migrationId === '0003_failure' && error.detail.stage === 'migrating',
       );
       inspect(databasePath, (db) => {
         assert.equal(
@@ -366,7 +389,7 @@ test('转换失败及账本写入失败均回滚数据，保留阶段和迁移�
             .n,
           0,
         );
-        assert.equal(db.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n, 1);
+        assert.equal(db.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n, 2);
       });
     });
   }
@@ -377,7 +400,7 @@ test('升级前备份失败会阻止迁移，旧结构和账本保持原状', as
     const database = await openDatabase({ databasePath, migrationsDirectory: resources });
     database.close();
     const migrationsDirectory = await migrationFixture(directory, [
-      ['0002_backup_required', 'CREATE TABLE should_not_exist(value TEXT);'],
+      ['0003_backup_required', 'CREATE TABLE should_not_exist(value TEXT);'],
     ]);
     await writeFile(join(directory, 'backups'), '阻止创建备份目录');
     await assert.rejects(
@@ -385,7 +408,7 @@ test('升级前备份失败会阻止迁移，旧结构和账本保持原状', as
       (error) => error.detail.stage === 'backing-up',
     );
     inspect(databasePath, (db) => {
-      assert.equal(db.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n, 1);
+      assert.equal(db.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n, 2);
       assert.equal(
         db.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE name = 'should_not_exist'").get()
           .n,
@@ -400,7 +423,7 @@ test('锁等待可见，释放后锁内复查；两个初始化者只应用一�
     const database = await openDatabase({ databasePath, migrationsDirectory: resources });
     database.close();
     const migrationsDirectory = await migrationFixture(directory, [
-      ['0002_once', 'CREATE TABLE applied_once(value TEXT);'],
+      ['0003_once', 'CREATE TABLE applied_once(value TEXT);'],
     ]);
     const blocker = new DatabaseSync(databasePath);
     blocker.exec('BEGIN IMMEDIATE');
@@ -421,7 +444,7 @@ test('锁等待可见，释放后锁内复查；两个初始化者只应用一�
           databasePath,
           (db) => db.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n,
         ),
-        1,
+        2,
       );
       blocker.exec('ROLLBACK');
       await Promise.all([first.ready, second.ready]);
@@ -430,7 +453,7 @@ test('锁等待可见，释放后锁内复查；两个初始化者只应用一�
           databasePath,
           (db) => db.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n,
         ),
-        2,
+        3,
       );
     } finally {
       if (blocker.isTransaction) blocker.exec('ROLLBACK');
@@ -447,7 +470,7 @@ test('提交前进程结束会回滚，提交后结束重启不重复应用数�
       database.store.createSession({ sessionId: 'session', title: '旧标题' });
       database.close();
       const migrationsDirectory = await migrationFixture(directory, [
-        ['0002_title', "UPDATE sessions SET title = title || '升级';"],
+        ['0003_title', "UPDATE sessions SET title = title || '升级';"],
       ]);
       const child = spawn(
         process.execPath,
@@ -585,5 +608,443 @@ test('错误数据库、资源缺失及线程启动失败不进入可写就绪�
     });
     await assert.rejects(client.ready);
     await assert.rejects(client.close());
+  });
+});
+
+test('0001 用户旧库升级回填正文分块，保留原标识顺序与旧版可恢复备份', async () => {
+  await temporary(async (directory, databasePath) => {
+    const legacyResources = join(directory, 'legacy-migrations');
+    await mkdir(legacyResources);
+    await cp(join(resources, '0001_initial.sql'), join(legacyResources, '0001_initial.sql'));
+    const manifest = JSON.parse(await readFile(join(resources, 'manifest.json'), 'utf8'));
+    await writeFile(join(legacyResources, 'manifest.json'), JSON.stringify(manifest.slice(0, 1)));
+    const legacy = await openDatabase({ databasePath, migrationsDirectory: legacyResources });
+    legacy.store.createSession({ sessionId: 'session', title: '旧正文档案' });
+    legacy.close();
+    inspect(databasePath, (db) => {
+      db.exec('PRAGMA foreign_keys = ON; BEGIN IMMEDIATE;');
+      const insertRun = db.prepare(
+        'INSERT INTO runs(run_id, session_id, request_key, input_message_id, output_message_id, status, started_at, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      );
+      const insertMessage = db.prepare(
+        'INSERT INTO messages(message_id, session_id, run_id, sequence, role, status, revision, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      );
+      for (const [index, status] of ['completed', 'cancelled', 'running'].entries()) {
+        const run = runInput(index);
+        insertRun.run(
+          run.runId,
+          run.sessionId,
+          run.requestKey,
+          run.inputMessageId,
+          run.outputMessageId,
+          status,
+          10,
+          status === 'running' ? null : 20,
+        );
+        insertMessage.run(
+          run.inputMessageId,
+          'session',
+          run.runId,
+          index * 2 + 1,
+          'user',
+          'complete',
+          0,
+          run.content,
+          10,
+          10,
+        );
+        insertMessage.run(
+          run.outputMessageId,
+          'session',
+          run.runId,
+          index * 2 + 2,
+          'assistant',
+          status === 'completed' ? 'complete' : status === 'running' ? 'partial' : 'interrupted',
+          4,
+          `原文 ${index} 😀`,
+          10,
+          20,
+        );
+      }
+      db.exec('UPDATE sessions SET next_sequence = 7; COMMIT;');
+    });
+    const upgraded = await openDatabase({ databasePath, migrationsDirectory: resources });
+    try {
+      for (const [index, state] of ['complete', 'cancelled', 'interrupted'].entries()) {
+        const message = upgraded.store.getMessage(`assistant-${index}`);
+        assert.equal(message.content, `原文 ${index} 😀`);
+        assert.equal(message.sequence, index * 2 + 2);
+        assert.equal(message.revision, index === 2 ? 5 : 4);
+        assert.equal(message.parts.length, 1);
+        assert.equal(message.parts[0].partId, `assistant-${index}:text:0`);
+        assert.equal(message.parts[0].kind, 'text');
+        assert.equal(message.parts[0].text, message.content);
+        assert.equal(message.parts[0].state, state);
+        assert.equal(upgraded.store.getMessage(`user-${index}`).parts[0].state, 'complete');
+      }
+      assert.equal(upgraded.store.getRun('run-2').status, 'interrupted');
+      assert.equal(upgraded.store.getActiveRun('session'), null);
+      const snapshots = await readdir(join(directory, 'backups'));
+      assert.equal(snapshots.length, 1);
+      inspect(join(directory, 'backups', snapshots[0]), (db) => {
+        assert.equal(
+          db.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE name = 'message_parts'").get()
+            .n,
+          0,
+        );
+        assert.equal(
+          db.prepare("SELECT content FROM messages WHERE message_id = 'assistant-2'").get().content,
+          '原文 2 😀',
+        );
+      });
+    } finally {
+      upgraded.close();
+    }
+  });
+});
+
+test('有序正文与推理同事务保存，兼容正文只拼正文，重复终态与重启不改变分块', async () => {
+  await temporary(async (_directory, databasePath) => {
+    let database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    try {
+      const { store } = database;
+      store.createSession({ sessionId: 'session', title: '分块顺序' });
+      store.beginRun(runInput());
+      assert.equal(store.getActiveRun('session').runId, 'run-1');
+      const first = [
+        part('r-1', 'reasoning', 0, '可见推理一', 'complete'),
+        part('t-1', 'text', 1, '正文一', 'complete'),
+        part('r-2', 'reasoning', 2, '可见推理二'),
+      ];
+      const summary = store.saveOutput({ runId: 'run-1', revision: 1, parts: first });
+      assert.equal(summary.preview, '正文一');
+      assert.ok(!('parts' in summary));
+      assert.equal(store.getMessage('assistant-1').content, '正文一');
+      assert.deepEqual(store.getMessage('assistant-1').parts, first);
+      const parts = [
+        ...first.slice(0, 2),
+        { ...first[2], text: '可见推理二继续', state: 'complete', endedAt: 120 },
+        part('t-2', 'text', 3, '正文二', 'complete'),
+      ];
+      const finish = { runId: 'run-1', revision: 2, parts, status: 'completed' };
+      const run = store.finishRun(finish);
+      assert.deepEqual(store.finishRun(finish), run);
+      assert.equal(store.getMessage('assistant-1').content, '正文一正文二');
+      assert.equal(store.getSession('session').preview, '正文一正文二');
+      assert.equal(store.getActiveRun('session'), null);
+      assert.ok(
+        store.listMessages({ sessionId: 'session' }).items.every((item) => !('parts' in item)),
+      );
+      database.close();
+      database = await openDatabase({ databasePath, migrationsDirectory: resources });
+      assert.deepEqual(database.store.getMessage('assistant-1').parts, parts);
+      assert.equal(database.store.getMessage('assistant-1').content, '正文一正文二');
+    } finally {
+      database.close();
+    }
+  });
+});
+
+test('分块快照拒绝身份重写、终态重写、乱序、删除和回退版本，旧快照不变', async () => {
+  await temporary(async (_directory, databasePath) => {
+    const database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    try {
+      const { store } = database;
+      store.createSession({ sessionId: 'session', title: '分块校验' });
+      store.beginRun(runInput());
+      const parts = [
+        part('r-1', 'reasoning', 0, '已完成推理', 'complete'),
+        part('t-1', 'text', 1, '回答'),
+      ];
+      store.saveOutput({ runId: 'run-1', revision: 2, parts });
+      const before = store.getMessage('assistant-1');
+      const invalid = [
+        [{ ...parts[0], partId: 'another' }, parts[1]],
+        [{ ...parts[0], kind: 'text' }, parts[1]],
+        [{ ...parts[0], startedAt: 9 }, parts[1]],
+        [{ ...parts[0], text: '篡改已结束内容' }, parts[1]],
+        [{ ...parts[0], state: 'cancelled' }, parts[1]],
+        [{ ...parts[0], endedAt: 101 }, parts[1]],
+        [parts[0], { ...parts[1], text: '替换而非追加' }],
+        [parts[0]],
+        [
+          { ...parts[1], ordinal: 0 },
+          { ...parts[0], ordinal: 1 },
+        ],
+        [parts[0], { ...parts[1], ordinal: 4 }],
+        [parts[0], { ...parts[1], partId: 'r-1' }],
+        [parts[0], { ...parts[1], state: 'complete', endedAt: null }],
+        [parts[0], { ...parts[1], endedAt: 200 }],
+        [parts[0], { ...parts[1], state: 'complete', endedAt: 1 }],
+        [parts[0], { ...parts[1], providerMetadata: { signature: 'private' } }],
+      ];
+      for (const snapshot of invalid) {
+        assert.throws(() => store.saveOutput({ runId: 'run-1', revision: 3, parts: snapshot }));
+        assert.deepEqual(store.getMessage('assistant-1'), before);
+      }
+      assert.throws(() => store.saveOutput({ runId: 'run-1', revision: 1, parts }), /版本/);
+      assert.throws(
+        () =>
+          store.saveOutput({
+            runId: 'run-1',
+            revision: 2,
+            parts: [parts[0], { ...parts[1], text: '回答追加' }],
+          }),
+        /版本/,
+      );
+      assert.deepEqual(
+        store.saveOutput({ runId: 'run-1', revision: 2, parts }).preview,
+        before.preview,
+      );
+      assert.throws(
+        () => store.finishRun({ runId: 'run-1', revision: 3, parts, status: 'completed' }),
+        /已结束/,
+      );
+      assert.throws(
+        () =>
+          store.finishRun({
+            runId: 'run-1',
+            revision: 3,
+            parts: [parts[0], { ...parts[1], state: 'truncated', endedAt: 200 }],
+            status: 'completed',
+          }),
+        /成功/,
+      );
+      assert.deepEqual(store.getMessage('assistant-1'), before);
+    } finally {
+      database.close();
+    }
+  });
+});
+
+test('分块插入后正文投影或运行提交失败，整个事务回滚后可以重试同一版本', async () => {
+  await temporary(async (_directory, databasePath) => {
+    const database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    try {
+      const { store } = database;
+      store.createSession({ sessionId: 'session', title: '分块事务故障' });
+      store.beginRun(runInput());
+      const previous = [
+        part('r-1', 'reasoning', 0, '推理', 'complete'),
+        part('t-1', 'text', 1, '正文'),
+      ];
+      store.saveOutput({ runId: 'run-1', revision: 1, parts: previous });
+      const before = store.getMessage('assistant-1');
+      inspect(databasePath, (db) =>
+        db.exec(
+          "CREATE TRIGGER reject_projection BEFORE UPDATE OF content ON messages WHEN NEW.message_id = 'assistant-1' BEGIN SELECT RAISE(ABORT, 'projection failed'); END;",
+        ),
+      );
+      const next = [
+        ...previous.slice(0, 1),
+        { ...previous[1], text: '正文新增', state: 'complete', endedAt: 120 },
+        part('r-2', 'reasoning', 2, '后续推理', 'complete'),
+      ];
+      assert.throws(
+        () => store.saveOutput({ runId: 'run-1', revision: 2, parts: next }),
+        /projection failed/,
+      );
+      assert.deepEqual(store.getMessage('assistant-1'), before);
+      inspect(databasePath, (db) => {
+        db.exec(
+          "DROP TRIGGER reject_projection; CREATE TRIGGER reject_run BEFORE UPDATE OF status ON runs WHEN NEW.status = 'completed' BEGIN SELECT RAISE(ABORT, 'run failed'); END;",
+        );
+      });
+      const finish = { runId: 'run-1', revision: 2, parts: next, status: 'completed' };
+      assert.throws(() => store.finishRun(finish), /run failed/);
+      assert.deepEqual(store.getMessage('assistant-1'), before);
+      assert.equal(store.getRun('run-1').status, 'running');
+      inspect(databasePath, (db) => db.exec('DROP TRIGGER reject_run;'));
+      store.finishRun(finish);
+      assert.deepEqual(store.getMessage('assistant-1').parts, next);
+      assert.equal(store.getMessage('assistant-1').content, '正文新增');
+    } finally {
+      database.close();
+    }
+  });
+});
+
+test('正文与推理共用 UTF-8 预算，超限整体拒绝，截断终态重启后保留', async () => {
+  await temporary(async (_directory, databasePath) => {
+    let database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    try {
+      const { store } = database;
+      store.createSession({ sessionId: 'session', title: '合计预算' });
+      store.beginRun(runInput());
+      const reasoning = '😀'.repeat(262_144);
+      assert.equal(Buffer.byteLength(reasoning), 1_048_576);
+      const atLimit = [part('r-1', 'reasoning', 0, reasoning)];
+      store.saveOutput({ runId: 'run-1', revision: 1, parts: atLimit });
+      const tooLarge = [
+        { ...atLimit[0], state: 'complete', endedAt: 120 },
+        part('t-1', 'text', 1, 'a'),
+      ];
+      assert.throws(
+        () => store.saveOutput({ runId: 'run-1', revision: 2, parts: tooLarge }),
+        /合计超过/,
+      );
+      assert.equal(store.getMessage('assistant-1').revision, 1);
+      assert.equal(store.getMessage('assistant-1').content, '');
+      assert.throws(() =>
+        store.saveOutput({
+          runId: 'run-1',
+          revision: 2,
+          parts: Array.from({ length: 257 }, (_, index) =>
+            part(`r-${index}`, 'reasoning', index, '', 'complete'),
+          ),
+        }),
+      );
+      const truncated = [{ ...atLimit[0], state: 'truncated', endedAt: 120 }];
+      store.finishRun({
+        runId: 'run-1',
+        revision: 2,
+        parts: truncated,
+        status: 'failed',
+        errorCode: 'model-output-too-large',
+      });
+      database.close();
+      database = await openDatabase({ databasePath, migrationsDirectory: resources });
+      const message = database.store.getMessage('assistant-1');
+      assert.equal(message.parts[0].state, 'truncated');
+      assert.equal(message.parts[0].text, reasoning);
+      assert.equal(message.content, '');
+      assert.equal(message.status, 'interrupted');
+      assert.equal(database.store.getRun('run-1').errorCode, 'model-output-too-large');
+    } finally {
+      database.close();
+    }
+  });
+});
+
+test('旧正文写入口仍生成稳定分块，但不能覆盖推理或多段正文', async () => {
+  await temporary(async (_directory, databasePath) => {
+    const database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    try {
+      const { store } = database;
+      store.createSession({ sessionId: 'session', title: '兼容保护' });
+      store.beginRun(runInput());
+      store.saveOutput({ runId: 'run-1', revision: 1, content: '第一段旧正文' });
+      const first = store.getMessage('assistant-1').parts[0];
+      store.finishRun({ runId: 'run-1', revision: 2, content: '最终旧正文', status: 'completed' });
+      const finished = store.getMessage('assistant-1');
+      assert.equal(finished.parts[0].partId, first.partId);
+      assert.equal(finished.parts[0].text, finished.content);
+      assert.equal(finished.parts[0].state, 'complete');
+      store.beginRun(runInput(2));
+      const parts = [
+        part('r-2', 'reasoning', 0, '不能丢失的推理', 'complete'),
+        part('t-2', 'text', 1, '实际正文'),
+      ];
+      store.saveOutput({ runId: 'run-2', revision: 1, parts });
+      assert.throws(
+        () => store.saveOutput({ runId: 'run-2', revision: 2, content: '覆盖' }),
+        /不能覆盖/,
+      );
+      assert.throws(
+        () =>
+          store.finishRun({ runId: 'run-2', revision: 2, content: '覆盖', status: 'completed' }),
+        /不能覆盖/,
+      );
+      assert.deepEqual(store.getMessage('assistant-2').parts, parts);
+      assert.equal(store.getRun('run-2').status, 'running');
+      const completed = [...parts.slice(0, 1), { ...parts[1], state: 'complete', endedAt: 150 }];
+      store.finishRun({ runId: 'run-2', revision: 2, parts: completed, status: 'completed' });
+    } finally {
+      database.close();
+    }
+  });
+});
+
+test('正常关闭只结束接收中的分块，保留已完成推理与部分正文且不伪报完成', async () => {
+  await temporary(async (_directory, databasePath) => {
+    let database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    database.store.createSession({ sessionId: 'session', title: '关闭状态' });
+    database.store.beginRun(runInput());
+    const parts = [
+      part('r-1', 'reasoning', 0, '已接收推理', 'complete'),
+      part('t-1', 'text', 1, '仍在接收的正文'),
+    ];
+    database.store.saveOutput({ runId: 'run-1', revision: 1, parts });
+    database.close();
+    database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    try {
+      const message = database.store.getMessage('assistant-1');
+      assert.deepEqual(message.parts[0], parts[0]);
+      assert.equal(message.parts[1].text, parts[1].text);
+      assert.equal(message.parts[1].state, 'interrupted');
+      assert.equal(message.revision, 2);
+      assert.equal(message.status, 'interrupted');
+      assert.equal(database.store.getRun('run-1').status, 'interrupted');
+      assert.equal(database.store.getRun('run-1').errorCode, 'app-shutdown');
+      assert.equal(database.store.getActiveRun('session'), null);
+    } finally {
+      database.close();
+    }
+  });
+});
+
+test('未确认后的仅核对准入保留旧请求幂等性，拒绝新请求且不产生占位或序号', async () => {
+  await temporary(async (_directory, databasePath) => {
+    const database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    try {
+      const { store } = database;
+      store.createSession({ sessionId: 'session', title: '未确认核对' });
+      const original = store.beginRun(runInput());
+      store.finishRun({
+        runId: original.runId,
+        revision: 1,
+        content: '持久终态',
+        status: 'completed',
+      });
+      const completed = store.getRun(original.runId);
+      assert.deepEqual(
+        store.beginRun({
+          ...runInput(),
+          runId: 'retry-id',
+          inputMessageId: 'retry-user',
+          outputMessageId: 'retry-assistant',
+          onlyExisting: true,
+        }),
+        completed,
+      );
+      assert.throws(
+        () => store.beginRun({ ...runInput(), onlyExisting: true, content: '不能借旧键换内容' }),
+        /重复请求/,
+      );
+      assert.throws(
+        () => store.beginRun({ ...runInput(), onlyExisting: true, modelRef: 'changed/model' }),
+        /重复请求/,
+      );
+      const before = store.listMessages({ sessionId: 'session' });
+      assert.throws(
+        () => store.beginRun({ ...runInput(2), onlyExisting: true }),
+        (error) => error.detail.code === 'conversation-storage-failed',
+      );
+      assert.equal(store.getRun('run-2'), null);
+      assert.equal(store.getMessage('user-2'), null);
+      assert.equal(store.getMessage('assistant-2'), null);
+      assert.deepEqual(store.listMessages({ sessionId: 'session' }), before);
+      assert.equal(store.getActiveRun('session'), null);
+      const admitted = store.beginRun(runInput(2));
+      assert.equal(store.getMessage(admitted.inputMessageId).sequence, 3);
+      assert.equal(store.getMessage(admitted.outputMessageId).sequence, 4);
+      assert.deepEqual(
+        store.beginRun({
+          ...runInput(2),
+          runId: 'running-retry',
+          inputMessageId: 'running-retry-user',
+          outputMessageId: 'running-retry-assistant',
+          onlyExisting: true,
+        }),
+        admitted,
+      );
+      assert.throws(
+        () => store.beginRun({ ...runInput(3), onlyExisting: true }),
+        (error) => error.detail.code === 'conversation-storage-failed',
+      );
+      assert.equal(store.getRun('run-3'), null);
+    } finally {
+      database.close();
+    }
   });
 });

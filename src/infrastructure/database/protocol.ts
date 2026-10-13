@@ -8,6 +8,7 @@ export const STORE_METHODS: StoreMethod[] = [
   'listSessions',
   'beginRun',
   'getRun',
+  'getActiveRun',
   'saveOutput',
   'finishRun',
   'listMessages',

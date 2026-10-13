@@ -1,3 +1,19 @@
+import type { UIMessageChunk } from 'ai';
+
+export type ChatMessagePartState =
+  'streaming' | 'complete' | 'cancelled' | 'failed' | 'truncated' | 'interrupted';
+
+/** 后台持久分块；身份与结束原因独立于 SDK 的界面分块。 */
+export interface ChatMessagePart {
+  partId: string;
+  kind: 'text' | 'reasoning';
+  ordinal: number;
+  text: string;
+  state: ChatMessagePartState;
+  startedAt: number;
+  endedAt: number | null;
+}
+
 export type ChatMessageStatus = 'partial' | 'complete' | 'interrupted';
 export interface ChatSession {
   sessionId: string;
@@ -31,6 +47,7 @@ export interface ChatMessage {
   createdAt: number;
   updatedAt: number;
   content: string;
+  parts: ChatMessagePart[];
 }
 export interface ChatRun {
   runId: string;
@@ -182,7 +199,36 @@ export interface StartChatRunResult {
   outputMessage: ChatMessage;
 }
 
+export interface ChatConversationSnapshot {
+  sessionId: string;
+  subscriptionId: string;
+  epoch: string;
+  sequence: number;
+  messages: ChatPage<ChatMessage, ChatMessageCursor>;
+  activeRun: ChatRun | null;
+  /** 后台未确认结束时重载仍需显示核对提示，不把遗留 running 当成活跃句柄。 */
+  errorCode?: string;
+}
+
+export interface ChatStreamFrame {
+  type: 'message-stream';
+  version: 1;
+  epoch: string;
+  subscriptionId: string;
+  sessionId: string;
+  runId: string;
+  messageId: string;
+  fromSequence: number;
+  toSequence: number;
+  chunks: UIMessageChunk[];
+  /** 后台稳定身份与最终状态；组件不从 SDK 正文下标生成身份。 */
+  parts: Omit<ChatMessagePart, 'text'>[];
+  status: ChatMessageStatus;
+  errorCode?: string;
+}
+
 export type ChatEvent =
+  | ChatStreamFrame
   | {
       type: 'output-delta';
       sessionId: string;
@@ -209,6 +255,12 @@ export type ChatEvent =
     };
 
 export interface ChatApi {
+  openConversation(input: {
+    sessionId: string;
+    subscriptionId: string;
+    limit?: number;
+  }): Promise<ChatConversationSnapshot>;
+  closeConversation(subscriptionId: string): Promise<void>;
   listSessions(input?: {
     limit?: number;
     before?: ChatSessionCursor;

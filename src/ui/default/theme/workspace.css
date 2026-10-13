@@ -683,6 +683,89 @@
   color: var(--warning);
   font-size: var(--ui-text-caption);
 }
+.chat-reasoning {
+  max-width: var(--ui-message-width);
+  margin-block: var(--ui-space-2) var(--ui-space-3);
+  color: var(--muted-foreground);
+  font-size: var(--ui-reasoning-text);
+}
+.chat-reasoning-trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-reasoning-gap);
+  max-width: 100%;
+  min-height: var(--ui-control-sm);
+  padding: var(--ui-space-1) var(--ui-space-1-5);
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.chat-reasoning-trigger:hover {
+  background: var(--surface-hover);
+  color: var(--foreground);
+}
+.chat-reasoning-trigger:focus-visible,
+.chat-reasoning-content:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.chat-reasoning-icon,
+.chat-reasoning-chevron {
+  width: var(--ui-reasoning-icon-size);
+  height: var(--ui-reasoning-icon-size);
+  flex-shrink: 0;
+}
+.chat-reasoning-label {
+  font-weight: var(--ui-weight-medium);
+}
+.chat-reasoning-duration {
+  color: var(--subtle-foreground);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.chat-reasoning-chevron {
+  transition: transform var(--ui-reasoning-transition) ease-out;
+}
+.chat-reasoning-trigger[data-state='open'] .chat-reasoning-chevron {
+  transform: rotate(180deg);
+}
+.chat-reasoning-summary {
+  margin-inline-start: calc(
+    var(--ui-reasoning-icon-size) + var(--ui-reasoning-gap) + var(--ui-space-1-5)
+  );
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--subtle-foreground);
+  line-height: var(--ui-leading-description);
+}
+.chat-reasoning-content {
+  max-height: var(--ui-reasoning-height);
+  margin-block-start: var(--ui-space-1);
+  padding: var(--ui-reasoning-inset);
+  border-inline-start: 1px solid var(--border);
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-sidebar-scrollbar-thumb) var(--ui-sidebar-scrollbar-track);
+  overscroll-behavior: contain;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: var(--ui-leading-prose);
+}
+.chat-part-truncated {
+  margin-block-start: var(--ui-space-2);
+  color: var(--warning);
+  font-size: var(--ui-text-caption);
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-reasoning-chevron {
+    transition: none;
+  }
+}
 .chat-thinking {
   display: inline-flex;
   align-items: center;

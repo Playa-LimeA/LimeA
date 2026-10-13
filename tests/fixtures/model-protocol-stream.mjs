@@ -8,6 +8,8 @@ export function protocolStream(
   { model = 'local-test', chunks = ['你', '好🌱'], finish = true, reasoning } = {},
 ) {
   const text = chunks.join('');
+  const reasoningChunks = Array.isArray(reasoning) ? reasoning : reasoning ? [reasoning] : [];
+  const hasReasoning = reasoningChunks.length > 0;
   if (protocol === 'chat-completions') {
     const frame = (delta, finishReason = null) =>
       event(null, {
@@ -19,7 +21,7 @@ export function protocolStream(
       });
     return (
       frame({ role: 'assistant' }) +
-      (reasoning ? frame({ reasoning_content: reasoning }) : '') +
+      reasoningChunks.map((content) => frame({ reasoning_content: content })).join('') +
       chunks.map((content) => frame({ content })).join('') +
       (finish
         ? frame({}, 'stop') +
@@ -36,7 +38,7 @@ export function protocolStream(
     );
   }
   if (protocol === 'anthropic') {
-    const textIndex = reasoning ? 1 : 0;
+    const textIndex = hasReasoning ? 1 : 0;
     return (
       event('message_start', {
         type: 'message_start',
@@ -51,17 +53,21 @@ export function protocolStream(
           usage: { input_tokens: 10, output_tokens: 0 },
         },
       }) +
-      (reasoning
+      (hasReasoning
         ? event('content_block_start', {
             type: 'content_block_start',
             index: 0,
             content_block: { type: 'thinking', thinking: '' },
           }) +
-          event('content_block_delta', {
-            type: 'content_block_delta',
-            index: 0,
-            delta: { type: 'thinking_delta', thinking: reasoning },
-          }) +
+          reasoningChunks
+            .map((chunk) =>
+              event('content_block_delta', {
+                type: 'content_block_delta',
+                index: 0,
+                delta: { type: 'thinking_delta', thinking: chunk },
+              }),
+            )
+            .join('') +
           event('content_block_delta', {
             type: 'content_block_delta',
             index: 0,
@@ -95,7 +101,7 @@ export function protocolStream(
     );
   }
   if (protocol === 'responses') {
-    const textIndex = reasoning ? 1 : 0;
+    const textIndex = hasReasoning ? 1 : 0;
     const reasoningItem = {
       id: 'reasoning-local',
       type: 'reasoning',
@@ -120,7 +126,7 @@ export function protocolStream(
           output: [],
         },
       }) +
-      (reasoning
+      (hasReasoning
         ? event('response.output_item.added', {
             type: 'response.output_item.added',
             output_index: 0,
@@ -132,13 +138,17 @@ export function protocolStream(
             output_index: 0,
             summary_index: 0,
           }) +
-          event('response.reasoning_summary_text.delta', {
-            type: 'response.reasoning_summary_text.delta',
-            item_id: reasoningItem.id,
-            output_index: 0,
-            summary_index: 0,
-            delta: reasoning,
-          }) +
+          reasoningChunks
+            .map((chunk) =>
+              event('response.reasoning_summary_text.delta', {
+                type: 'response.reasoning_summary_text.delta',
+                item_id: reasoningItem.id,
+                output_index: 0,
+                summary_index: 0,
+                delta: chunk,
+              }),
+            )
+            .join('') +
           event('response.reasoning_summary_part.done', {
             type: 'response.reasoning_summary_part.done',
             item_id: reasoningItem.id,

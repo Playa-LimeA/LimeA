@@ -11,7 +11,7 @@ import { WorkspaceTitlebar } from './workspace-titlebar';
 import { SidebarToggle } from './sidebar-toggle';
 import type { ConversationMode } from './mode-switch';
 import { MessageList } from './message-list';
-import { ChatComposer } from './chat-composer';
+import { ChatComposer, type ComposerReasoningSelection } from './chat-composer';
 import { RightWorkspacePanel } from './right-workspace-panel';
 import { ModelSettingsPage } from '../settings/model-settings-page';
 import { SettingsSidebar } from '../settings/settings-sidebar';
@@ -35,6 +35,11 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
   const [isSavingModelSettings, setIsSavingModelSettings] = useState(false);
   const modelSavePending = useRef(false);
   const [conversationMode, setConversationMode] = useState<ConversationMode>('work');
+  // 欢迎页与对话页会重挂输入框，临时思考选择由稳定的工作区持有。
+  const [reasoningSelection, setReasoningSelection] = useState<ComposerReasoningSelection>({
+    key: '',
+    level: '__auto__',
+  });
   const detailsPanelRef = usePanelRef();
   const sidebarPanelRef = usePanelRef();
   const shellLayout = useDefaultLayout({
@@ -146,6 +151,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
       isLoadingOlder={chat.isLoadingOlder}
       isRunning={chat.isRunning}
       messages={chat.messages}
+      reasoningPreferences={chat.reasoningPreferences}
       onClearError={chat.clearError}
       onLoadOlder={() => {
         void chat.loadOlderMessages();
@@ -157,6 +163,8 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
       centered={isWelcome}
       isRunning={chat.isRunning}
       isSending={chat.isSending}
+      reasoningSelection={reasoningSelection}
+      onReasoningSelectionChange={setReasoningSelection}
       modelSettings={chat.modelSettings}
       vendors={chat.modelServices}
       isSelectingModel={isSavingModelSettings}

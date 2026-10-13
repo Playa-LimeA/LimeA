@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import electronPath from 'electron';
 import { _electron as electron } from 'playwright';
 import { protocolStream, textMessages } from './fixtures/model-protocol-stream.mjs';
@@ -115,17 +116,12 @@ test(
         }, profile.name);
       };
       const effort = page.getByRole('combobox', { name: '推理强度', exact: true });
+      let answersInCurrentSession = 0;
       const send = async () => {
         const count = requests.length + 1;
         await page.locator('.cy-composer textarea').fill(`推理请求${count}`);
         await page.locator('.cy-composer textarea').press('Enter');
-        await page.waitForFunction(
-          (count) =>
-            window.__reasoningEvents.filter(
-              (event) => event.type === 'run-finished' && event.status === 'completed',
-            ).length === count,
-          count,
-        );
+        await waitForSavedAnswers(page, ++answersInCurrentSession);
         assert.equal(requests.length, count);
         await page.waitForFunction(() => !document.querySelector('.cy-composer textarea').readOnly);
         return requests.at(-1).body;
@@ -142,6 +138,9 @@ test(
       await page.screenshot({ path: resolve('artifacts/reasoning-menu.png') });
       await page.getByRole('option', { name: '思考 · high', exact: true }).click();
       assert.equal((await send()).reasoning_effort, 'high');
+      assert.match(await effort.textContent(), /high/, '首次发送后保持显式档位');
+      assert.equal((await send()).reasoning_effort, 'high', '下一轮继续使用已选择的档位');
+      assert.match(await effort.textContent(), /high/);
       const anotherModel = profiles[0].models[1].offeringId;
       await page.locator('.chat-composer-offering-select [role="combobox"]').click();
       await page.locator(`[role="option"][data-state="unchecked"]`).first().click();
@@ -153,6 +152,9 @@ test(
       assert.match(await effort.textContent(), /自动/);
       assert.equal((await send()).reasoning_effort, undefined);
       await chooseProfile(profiles[1]);
+      await page.locator('.sidebar-action-primary').click();
+      await page.locator('.chat-empty').waitFor();
+      answersInCurrentSession = 0;
       assert.equal(await effort.isDisabled(), false);
       assert.match(await effort.textContent(), /关闭/);
       await effort.click();
@@ -163,9 +165,13 @@ test(
       await page.screenshot({ path: resolve('artifacts/reasoning-toggle-menu.png') });
       await page.getByRole('option', { name: '思考 · 开启', exact: true }).click();
       assert.deepEqual((await send()).thinking, { type: 'adaptive' });
+      assert.match(await effort.textContent(), /开启/, '新会话首次发送后保持思考开启');
+      assert.deepEqual((await send()).thinking, { type: 'adaptive' }, '后续对话保持相同思考参数');
+      assert.match(await effort.textContent(), /开启/);
       await effort.click();
       await page.getByRole('option', { name: '思考 · 关闭', exact: true }).click();
       assert.deepEqual((await send()).thinking, { type: 'disabled' });
+      assert.match(await effort.textContent(), /关闭/, '用户选择关闭后仍保持关闭');
       await chooseProfile(profiles[2]);
       assert.match(await effort.getAttribute('title'), /brief/);
       assert.deepEqual((await send()).thinking, { type: 'enabled', budget_tokens: 1024 });
@@ -211,7 +217,7 @@ test(
         }
       });
       assert.deepEqual(result, { rejected: true, unchanged: true });
-      assert.equal(requests.length, 7);
+      assert.equal(requests.length, 9);
       const hiddenProfiles = await page.evaluate(async (baseURL) => {
         const channel = (await window.limea.listModelServices())
           .flatMap((vendor) => vendor.channels)
@@ -284,7 +290,7 @@ test(
       assert.match(await parameters.textContent(), /控制方式：档位；关闭思考：未知/);
       await page.screenshot({ path: resolve('artifacts/catalog-parameters.png') });
       await parameters.getByRole('button', { name: '取消', exact: true }).click();
-      assert.equal(requests.length, 7);
+      assert.equal(requests.length, 9);
     } finally {
       server.closeAllConnections();
       await application?.close();
@@ -319,6 +325,26 @@ async function waitForReady(page) {
       unsubscribe();
     }
   });
+}
+
+async function waitForSavedAnswers(page, count) {
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    // 跨桥接读取在 Node 一侧等待 Promise 完成；快照可能比帧订阅先看到终态。
+    const saved = await page.evaluate(async (count) => {
+      const sessions = await window.limea.listSessions();
+      if (!sessions.items[0]) return false;
+      const messages = await window.limea.listMessages({ sessionId: sessions.items[0].sessionId });
+      return (
+        messages.items.filter(
+          (message) => message.role === 'assistant' && message.status === 'complete',
+        ).length === count
+      );
+    }, count);
+    if (saved) return;
+    await delay(50);
+  }
+  assert.fail(`完成回答未在时限内持久化：${count}`);
 }
 
 test(
@@ -385,11 +411,7 @@ test(
       const input = page.locator('.cy-composer textarea');
       await input.fill('第一问');
       await input.press('Enter');
-      await page.waitForFunction(() =>
-        window.__harnessEvents.some(
-          (event) => event.type === 'run-finished' && event.status === 'completed',
-        ),
-      );
+      await waitForSavedAnswers(page, 1);
       await page.waitForFunction(
         () =>
           document.querySelector('.chat-assistant-content')?.textContent?.trim() === '第一轮回答',
@@ -402,9 +424,14 @@ test(
       assert.equal(requests[0].path, '/chat/completions');
       assert.equal(requests[0].body.max_tokens, 128);
       assert.deepEqual(requests[0].body.messages, [{ role: 'user', content: '第一问' }]);
-      const completed = await page.evaluate(() =>
-        window.__harnessEvents.find((event) => event.type === 'run-finished'),
-      );
+      const completed = await page.evaluate(async () => {
+        const sessions = await window.limea.listSessions();
+        const messages = await window.limea.listMessages({
+          sessionId: sessions.items[0].sessionId,
+        });
+        const message = messages.items.find((message) => message.role === 'assistant');
+        return { sessionId: message.sessionId, runId: message.runId, messageId: message.messageId };
+      });
       const db = new DatabaseSync(join(directory, 'storage/limea.sqlite'), { readOnly: true });
       let requestKey;
       try {
@@ -425,17 +452,34 @@ test(
       await input.fill('取消演示');
       await input.press('Enter');
       await page.waitForFunction(() =>
-        window.__harnessEvents.some(
-          (event) => event.type === 'output-delta' && event.delta === '取消前片段',
+        [...document.querySelectorAll('.chat-assistant-content')].some(
+          (element) => element.textContent?.trim() === '取消前片段',
         ),
       );
       await page.getByRole('button', { name: /^(停止|Stop)$/ }).click();
       await page.waitForFunction(() =>
         window.__harnessEvents.some(
-          (event) => event.type === 'run-finished' && event.status === 'cancelled',
+          (event) => event.type === 'message-stream' && event.status === 'interrupted',
         ),
       );
       await cancelledConnection.promise;
+      const cancelled = await page.evaluate(() =>
+        window.__harnessEvents.find(
+          (event) => event.type === 'message-stream' && event.status === 'interrupted',
+        ),
+      );
+      const cancelledDatabase = new DatabaseSync(join(directory, 'storage/limea.sqlite'), {
+        readOnly: true,
+      });
+      try {
+        assert.equal(
+          cancelledDatabase.prepare('SELECT status FROM runs WHERE run_id = ?').get(cancelled.runId)
+            .status,
+          'cancelled',
+        );
+      } finally {
+        cancelledDatabase.close();
+      }
       assert.equal(requests.length, 2);
       assert.deepEqual(requests[1].body.messages, [
         { role: 'user', content: '第一问' },
@@ -486,159 +530,397 @@ test(
   },
 );
 
-test('桌面在同一会话切换三个协议，保存完整历史并在重启后读回', { timeout: 90000 }, async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'limea-harness-protocol-'));
-  const requests = [];
-  const server = createServer(async (request, response) => {
-    const body = JSON.parse(Buffer.concat(await Array.fromAsync(request)).toString('utf8'));
-    const protocol = request.url.endsWith('/messages')
-      ? 'anthropic'
-      : request.url.endsWith('/responses')
-        ? 'responses'
-        : 'chat-completions';
-    requests.push({
-      protocol,
-      path: request.url,
-      body,
-      authorization: request.headers.authorization,
-      apiKey: request.headers['x-api-key'],
+test(
+  '推理流切会话和刷新不中断模型，快照接续增量不丢字且尊重手动展开',
+  { timeout: 90000 },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'limea-reasoning-view-'));
+    const nextReasoning = Promise.withResolvers();
+    const finish = Promise.withResolvers();
+    const requests = [];
+    const initialReasoning = `${Array.from({ length: 48 }, (_, index) => `核实步骤 ${index + 1}`).join('\n')}\n核实最早上下文`;
+    let closedEarly = false;
+    let completed = false;
+    const server = createServer(async (request, response) => {
+      const body = JSON.parse(Buffer.concat(await Array.fromAsync(request)).toString('utf8'));
+      requests.push(body);
+      assert.deepEqual(body.thinking, { type: 'adaptive' });
+      response.on('close', () => {
+        if (!completed) closedEarly = true;
+      });
+      const wire = protocolStream('anthropic', {
+        model: body.model,
+        reasoning: [initialReasoning, '\n第二段推理🌱'],
+        chunks: ['已核实回答'],
+      });
+      const after = (marker) => wire.indexOf('\n\n', wire.indexOf(marker)) + 2;
+      const firstEnd = after('核实最早上下文');
+      const secondEnd = after('第二段推理');
+      assert.ok(firstEnd > 0 && secondEnd > firstEnd);
+      response.writeHead(200, { 'content-type': 'text/event-stream' });
+      response.write(wire.slice(0, firstEnd));
+      await nextReasoning.promise;
+      response.write(wire.slice(firstEnd, secondEnd));
+      await finish.promise;
+      completed = true;
+      response.end(wire.slice(secondEnd));
     });
-    response.writeHead(200, { 'content-type': 'text/event-stream' });
-    response.end(
-      protocolStream(protocol, { model: body.model, chunks: [`第${requests.length}轮回答🌱`] }),
-    );
-  });
-  let application;
-  try {
-    server.listen(0, '127.0.0.1');
-    await once(server, 'listening');
-    const environment = { ...process.env, LIMEA_USER_DATA_DIR: directory };
-    delete environment.ELECTRON_RUN_AS_NODE;
-    delete environment.ELECTRON_RENDERER_URL;
-    application = await electron.launch({
-      executablePath: electronPath,
-      args: [resolve('.')],
-      env: environment,
-    });
-    const page = await application.firstWindow();
-    await waitForReady(page);
-    const profiles = await page.evaluate(async (baseURL) => {
-      const channels = (await window.limea.listModelServices()).flatMap(
-        (vendor) => vendor.channels,
-      );
-      const inputs = [
-        { providerId: 'deepseek', protocol: 'chat-completions', name: '聊天补全测试' },
-        { providerId: 'minimax-cn', protocol: 'anthropic', name: '消息协议测试' },
-        { providerId: 'moonshotai', protocol: 'responses', name: '响应协议测试' },
-      ];
-      const profiles = [];
-      for (const input of inputs) {
-        const channel = channels.find((value) => value.providerId === input.providerId);
-        const offeringId = channel.defaultOfferingId;
-        const settings = await window.limea.saveModelSettings({
-          ...input,
+    let application;
+    try {
+      server.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      const environment = { ...process.env, LIMEA_USER_DATA_DIR: directory };
+      delete environment.ELECTRON_RUN_AS_NODE;
+      delete environment.ELECTRON_RENDERER_URL;
+      application = await electron.launch({
+        executablePath: electronPath,
+        args: [resolve('.')],
+        env: environment,
+      });
+      const page = await application.firstWindow();
+      await waitForReady(page);
+      await page.evaluate(async (baseURL) => {
+        const channel = (await window.limea.listModelServices())
+          .flatMap((vendor) => vendor.channels)
+          .find(({ providerId }) => providerId === 'minimax-cn');
+        const offeringId = channel.models.find(
+          ({ apiModelId }) => apiModelId === 'MiniMax-M3',
+        ).offeringId;
+        await window.limea.saveModelSettings({
+          name: '推理展示离线测试',
+          providerId: 'minimax-cn',
+          protocol: 'anthropic',
           baseURL,
-          makeActive: false,
           defaultOfferingId: offeringId,
           models: [{ offeringId, settings: { maxOutputTokens: 128 } }],
-          apiKey: `local-${input.protocol}`,
+          apiKey: 'reasoning-view-test-only',
         });
-        profiles.push(settings.profiles.find((profile) => profile.name === input.name));
-      }
-      return profiles;
-    }, `http://127.0.0.1:${server.address().port}/custom`);
-    assert.equal(requests.length, 0, '保存和创建模型不能发起网络请求');
-    await page.reload();
-    await page.waitForFunction(() =>
-      document.querySelector('.chat-composer-profile-select [role="combobox"]'),
-    );
-    await page.evaluate(() => {
-      window.__protocolEvents = [];
-      window.limea.onChatEvent((event) => window.__protocolEvents.push(event));
-    });
-    const history = [];
-    for (let index = 0; index < profiles.length; index += 1) {
-      await page.locator('.chat-composer-profile-select [role="combobox"]').click();
-      await page.getByRole('option', { name: profiles[index].name, exact: true }).click();
+      }, `http://127.0.0.1:${server.address().port}/custom`);
+      await page.reload();
+      await waitForReady(page);
       await page.waitForFunction(
-        (profileId) =>
-          window.limea
-            .getModelSettings()
-            .then((settings) => settings.activeProfileId === profileId),
-        profiles[index].profileId,
+        () => document.querySelector('.cy-composer textarea')?.disabled === false,
       );
-      const prompt = `第${index + 1}问`;
-      const input = page.locator('.cy-composer textarea');
-      await input.fill(prompt);
-      await input.press('Enter');
-      await page.waitForFunction(
-        (count) =>
-          window.__protocolEvents.filter(
-            (event) => event.type === 'run-finished' && event.status === 'completed',
-          ).length === count,
-        index + 1,
+      const effort = page.getByRole('combobox', { name: '推理强度', exact: true });
+      assert.match(await effort.textContent(), /关闭/, '新窗口的思考选择应使用模型默认值');
+      await page.getByRole('combobox', { name: '推理强度', exact: true }).click();
+      await page.getByRole('option', { name: '思考 · 开启', exact: true }).click();
+      await page.locator('.cy-composer textarea').fill('推理展示快照测试');
+      await page.locator('.cy-composer textarea').press('Enter');
+      await page.waitForFunction(() =>
+        document.querySelector('.chat-reasoning-summary')?.textContent?.includes('核实最早上下文'),
       );
-      assert.equal(requests.length, index + 1);
-      const request = requests[index];
-      assert.equal(request.protocol, profiles[index].protocol);
-      const expectedPath =
-        request.protocol === 'anthropic'
-          ? 'messages'
-          : request.protocol === 'responses'
-            ? 'responses'
-            : 'chat/completions';
-      assert.equal(request.path, `/custom/${expectedPath}`);
+      assert.match(await effort.textContent(), /开启/, '首次发送切换布局时不能丢失思考选择');
+      const reasoning = page.locator('.chat-reasoning');
+      const trigger = reasoning.locator('.chat-reasoning-trigger');
+      assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+      assert.equal(await reasoning.getAttribute('data-state'), 'streaming');
+      const partId = await reasoning.getAttribute('data-part-id');
+      assert.ok(partId);
+      await mkdir(resolve('artifacts'), { recursive: true });
+      await page.screenshot({ path: resolve('artifacts/reasoning-view-collapsed.png') });
+      await trigger.click();
+      assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
+      const readingPosition = await reasoning
+        .locator('.chat-reasoning-content')
+        .evaluate((element) => {
+          if (element.scrollHeight <= element.clientHeight) throw new Error('长推理未形成内部滚动');
+          element.scrollTop = 20;
+          element.dispatchEvent(new Event('scroll', { bubbles: true }));
+          return element.scrollTop;
+        });
+      nextReasoning.resolve();
+      await page.waitForFunction(() =>
+        document.querySelector('.chat-reasoning-content')?.textContent?.includes('第二段推理🌱'),
+      );
+      assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
       assert.equal(
-        request.protocol === 'anthropic' ? request.apiKey : request.authorization,
-        request.protocol === 'anthropic' ? 'local-anthropic' : `Bearer local-${request.protocol}`,
+        await reasoning.locator('.chat-reasoning-content').evaluate((element) => element.scrollTop),
+        readingPosition,
+        '用户阅读较早推理时，新增量不能把内部滚动强行拉回底部',
       );
-      history.push({ role: 'user', content: prompt });
-      assert.deepEqual(textMessages(request.body, request.protocol), history);
-      history.push({ role: 'assistant', content: `第${index + 1}轮回答🌱` });
+      await page.screenshot({ path: resolve('artifacts/reasoning-view-expanded.png') });
+      await page.locator('.sidebar-action-primary').click();
+      await page.waitForFunction(() => !document.querySelector('.chat-reasoning'));
+      assert.equal(closedEarly, false);
+      const session = page.locator('.sidebar-session[title="推理展示快照测试"]');
+      await session.click();
+      await page.waitForFunction(() =>
+        document.querySelector('.chat-reasoning-content')?.textContent?.includes('第二段推理🌱'),
+      );
+      assert.equal(await reasoning.getAttribute('data-part-id'), partId);
+      assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
+      assert.equal(requests.length, 1);
+      await page.reload();
+      await waitForReady(page);
+      await session.click();
+      await page.waitForFunction(() =>
+        document.querySelector('.chat-reasoning-summary')?.textContent?.includes('第二段推理🌱'),
+      );
+      assert.equal(await reasoning.getAttribute('data-part-id'), partId);
+      assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+      await trigger.click();
+      assert.match(
+        await reasoning.locator('.chat-reasoning-content').textContent(),
+        /核实最早上下文/,
+      );
+      assert.match(
+        await reasoning.locator('.chat-reasoning-content').textContent(),
+        /第二段推理🌱/,
+      );
+      assert.equal(await page.getByRole('button', { name: /^(停止|Stop)$/ }).count(), 1);
+      assert.equal(closedEarly, false, '展示订阅关闭不得取消运行中的模型请求');
+      assert.equal(requests.length, 1);
+      finish.resolve();
       await page.waitForFunction(
-        (text) =>
-          [...document.querySelectorAll('.chat-assistant-content')].some(
-            (element) => element.textContent.trim() === text,
-          ),
-        history.at(-1).content,
+        () => document.querySelector('.chat-reasoning')?.getAttribute('data-state') === 'complete',
       );
+      await page.waitForFunction(
+        () =>
+          document.querySelector('.chat-assistant-content')?.textContent?.trim() === '已核实回答',
+      );
+      assert.equal(await trigger.getAttribute('aria-expanded'), 'true', '完成不能覆盖用户手动展开');
+      const stored = await page.evaluate(async () => {
+        const sessions = await window.limea.listSessions();
+        return (await window.limea.listMessages({ sessionId: sessions.items[0].sessionId })).items;
+      });
+      const answer = stored.find(({ role }) => role === 'assistant');
+      assert.equal(answer.content, '已核实回答');
+      assert.deepEqual(
+        answer.parts.map(({ kind, text, state }) => [kind, text, state]),
+        [
+          ['reasoning', `${initialReasoning}\n第二段推理🌱`, 'complete'],
+          ['text', '已核实回答', 'complete'],
+        ],
+      );
+      assert.equal(answer.parts[0].partId, partId);
+      assert.ok(!JSON.stringify(stored).includes('private-signature-test-only'));
+      assert.equal(requests.length, 1);
+      await mkdir(resolve('artifacts'), { recursive: true });
+      await page.screenshot({ path: resolve('artifacts/reasoning-view-complete.png') });
+    } finally {
+      nextReasoning.resolve();
+      finish.resolve();
+      server.closeAllConnections();
+      await application?.close();
+      await new Promise((resolve) => server.close(resolve));
+      assert.ok(resolve(directory).startsWith(resolve(join(tmpdir(), 'limea-reasoning-view-'))));
+      await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
-    const sessionId = await page.evaluate(
-      () => window.__protocolEvents.find((event) => event.type === 'run-finished').sessionId,
-    );
-    const before = await page.evaluate(
-      async (sessionId) => (await window.limea.listMessages({ sessionId })).items,
-      sessionId,
-    );
-    assert.deepEqual(
-      before.map(({ role, content }) => ({ role, content })),
-      history,
-    );
-    const processExit = once(application.process(), 'exit');
-    await application.evaluate(({ app }) => app.quit());
-    assert.equal((await processExit)[0], 0);
-    await application.close();
-    application = await electron.launch({
-      executablePath: electronPath,
-      args: [resolve('.')],
-      env: environment,
+  },
+);
+
+test(
+  '桌面在同一会话切换三个协议，独立展示推理、保存正文历史并在重启后读回',
+  { timeout: 90000 },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'limea-harness-protocol-'));
+    const requests = [];
+    const server = createServer(async (request, response) => {
+      const body = JSON.parse(Buffer.concat(await Array.fromAsync(request)).toString('utf8'));
+      const protocol = request.url.endsWith('/messages')
+        ? 'anthropic'
+        : request.url.endsWith('/responses')
+          ? 'responses'
+          : 'chat-completions';
+      requests.push({
+        protocol,
+        path: request.url,
+        body,
+        authorization: request.headers.authorization,
+        apiKey: request.headers['x-api-key'],
+      });
+      response.writeHead(200, { 'content-type': 'text/event-stream' });
+      response.end(
+        protocolStream(protocol, {
+          model: body.model,
+          chunks: [`第${requests.length}轮回答🌱`],
+          reasoning: [`第${requests.length}轮可见推理`, '\n完成核实🌱'],
+        }),
+      );
     });
-    const reopened = await application.firstWindow();
-    await waitForReady(reopened);
-    const after = await reopened.evaluate(
-      async (sessionId) => (await window.limea.listMessages({ sessionId })).items,
-      sessionId,
-    );
-    assert.deepEqual(
-      after.map(({ messageId, content, status }) => ({ messageId, content, status })),
-      before.map(({ messageId, content, status }) => ({ messageId, content, status })),
-    );
-    assert.equal(requests.length, 3);
-  } finally {
-    server.closeAllConnections();
-    await application?.close();
-    await new Promise((resolve) => server.close(resolve));
-    assert.ok(resolve(directory).startsWith(resolve(join(tmpdir(), 'limea-harness-protocol-'))));
-    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-  }
-});
+    let application;
+    try {
+      server.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      const environment = { ...process.env, LIMEA_USER_DATA_DIR: directory };
+      delete environment.ELECTRON_RUN_AS_NODE;
+      delete environment.ELECTRON_RENDERER_URL;
+      application = await electron.launch({
+        executablePath: electronPath,
+        args: [resolve('.')],
+        env: environment,
+      });
+      const page = await application.firstWindow();
+      await waitForReady(page);
+      const profiles = await page.evaluate(async (baseURL) => {
+        const channels = (await window.limea.listModelServices()).flatMap(
+          (vendor) => vendor.channels,
+        );
+        const inputs = [
+          { providerId: 'deepseek', protocol: 'chat-completions', name: '聊天补全测试' },
+          { providerId: 'minimax-cn', protocol: 'anthropic', name: '消息协议测试' },
+          { providerId: 'moonshotai', protocol: 'responses', name: '响应协议测试' },
+        ];
+        const profiles = [];
+        for (const input of inputs) {
+          const channel = channels.find((value) => value.providerId === input.providerId);
+          const offeringId = channel.defaultOfferingId;
+          const settings = await window.limea.saveModelSettings({
+            ...input,
+            baseURL,
+            makeActive: false,
+            defaultOfferingId: offeringId,
+            models: [{ offeringId, settings: { maxOutputTokens: 128 } }],
+            apiKey: `local-${input.protocol}`,
+          });
+          profiles.push(settings.profiles.find((profile) => profile.name === input.name));
+        }
+        return profiles;
+      }, `http://127.0.0.1:${server.address().port}/custom`);
+      assert.equal(requests.length, 0, '保存和创建模型不能发起网络请求');
+      await page.reload();
+      await page.waitForFunction(() =>
+        document.querySelector('.chat-composer-profile-select [role="combobox"]'),
+      );
+      await page.evaluate(() => {
+        window.__protocolEvents = [];
+        window.limea.onChatEvent((event) => window.__protocolEvents.push(event));
+      });
+      const history = [];
+      for (let index = 0; index < profiles.length; index += 1) {
+        await page.locator('.chat-composer-profile-select [role="combobox"]').click();
+        await page.getByRole('option', { name: profiles[index].name, exact: true }).click();
+        await page.waitForFunction(
+          (profileId) =>
+            window.limea
+              .getModelSettings()
+              .then((settings) => settings.activeProfileId === profileId),
+          profiles[index].profileId,
+        );
+        await page.waitForFunction((name) => {
+          const trigger = document.querySelector('.chat-composer-profile-select [role="combobox"]');
+          return trigger?.getAttribute('title') === name && !trigger.disabled;
+        }, profiles[index].name);
+        const prompt = `第${index + 1}问`;
+        const input = page.locator('.cy-composer textarea');
+        await input.fill(prompt);
+        await input.press('Enter');
+        await waitForSavedAnswers(page, index + 1);
+        assert.equal(requests.length, index + 1);
+        const request = requests[index];
+        assert.equal(request.protocol, profiles[index].protocol);
+        const expectedPath =
+          request.protocol === 'anthropic'
+            ? 'messages'
+            : request.protocol === 'responses'
+              ? 'responses'
+              : 'chat/completions';
+        assert.equal(request.path, `/custom/${expectedPath}`);
+        assert.equal(
+          request.protocol === 'anthropic' ? request.apiKey : request.authorization,
+          request.protocol === 'anthropic' ? 'local-anthropic' : `Bearer local-${request.protocol}`,
+        );
+        history.push({ role: 'user', content: prompt });
+        assert.deepEqual(textMessages(request.body, request.protocol), history);
+        history.push({ role: 'assistant', content: `第${index + 1}轮回答🌱` });
+        await page.waitForFunction(
+          (text) =>
+            [...document.querySelectorAll('.chat-assistant-content')].some(
+              (element) => element.textContent.trim() === text,
+            ),
+          history.at(-1).content,
+        );
+        const reasoning = page.locator('.chat-reasoning').nth(index);
+        assert.equal(
+          await reasoning.locator('.chat-reasoning-trigger').getAttribute('aria-expanded'),
+          'false',
+        );
+        assert.equal(await reasoning.locator('.chat-reasoning-content').count(), 0);
+        await reasoning.locator('.chat-reasoning-trigger').click();
+        assert.equal(
+          await reasoning.locator('.chat-reasoning-trigger').getAttribute('aria-expanded'),
+          'true',
+        );
+        assert.match(
+          await reasoning.locator('.chat-reasoning-content').textContent(),
+          new RegExp(`第${index + 1}轮可见推理`),
+        );
+        assert.match(
+          await reasoning.locator('.chat-reasoning-content').textContent(),
+          /完成核实🌱/,
+        );
+        const html = await page.locator('body').textContent();
+        assert.ok(!html.includes('private-signature-test-only'));
+        assert.ok(!html.includes('private-encrypted-test-only'));
+      }
+      const sessionId = await page.evaluate(
+        async () => (await window.limea.listSessions()).items[0].sessionId,
+      );
+      const before = await page.evaluate(
+        async (sessionId) => (await window.limea.listMessages({ sessionId })).items,
+        sessionId,
+      );
+      assert.deepEqual(
+        before.map(({ role, content }) => ({ role, content })),
+        history,
+      );
+      for (const [index, message] of before.filter(({ role }) => role === 'assistant').entries()) {
+        assert.deepEqual(
+          message.parts.map(({ kind, text, state }) => [kind, text, state]),
+          [
+            ['reasoning', `第${index + 1}轮可见推理\n完成核实🌱`, 'complete'],
+            ['text', `第${index + 1}轮回答🌱`, 'complete'],
+          ],
+        );
+      }
+      const processExit = once(application.process(), 'exit');
+      await application.evaluate(({ app }) => app.quit());
+      assert.equal((await processExit)[0], 0);
+      await application.close();
+      application = await electron.launch({
+        executablePath: electronPath,
+        args: [resolve('.')],
+        env: environment,
+      });
+      const reopened = await application.firstWindow();
+      await waitForReady(reopened);
+      const after = await reopened.evaluate(
+        async (sessionId) => (await window.limea.listMessages({ sessionId })).items,
+        sessionId,
+      );
+      assert.deepEqual(
+        after.map(({ messageId, content, status, parts }) => ({
+          messageId,
+          content,
+          status,
+          parts,
+        })),
+        before.map(({ messageId, content, status, parts }) => ({
+          messageId,
+          content,
+          status,
+          parts,
+        })),
+      );
+      await reopened
+        .locator('.sidebar-session')
+        .filter({ has: reopened.locator('.sidebar-session-title', { hasText: '第1问' }) })
+        .click();
+      await reopened.waitForFunction(
+        () => document.querySelectorAll('.chat-reasoning').length === 3,
+      );
+      assert.equal(
+        await reopened.locator('.chat-reasoning-trigger[aria-expanded="true"]').count(),
+        0,
+      );
+      assert.equal(requests.length, 3);
+    } finally {
+      server.closeAllConnections();
+      await application?.close();
+      await new Promise((resolve) => server.close(resolve));
+      assert.ok(resolve(directory).startsWith(resolve(join(tmpdir(), 'limea-harness-protocol-'))));
+      await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+  },
+);

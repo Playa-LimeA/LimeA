@@ -4,6 +4,7 @@ import { Bot, CircleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ChatMessage } from '../../../../shared/contracts/chat';
 import { Skeleton } from '../../components/ui/skeleton';
+import { ReasoningPart } from './reasoning-part';
 
 const AssistantMarkdown = lazy(() =>
   import('./assistant-markdown').then((module) => ({ default: module.AssistantMarkdown })),
@@ -11,6 +12,7 @@ const AssistantMarkdown = lazy(() =>
 
 interface MessageListProps {
   messages: ChatMessage[];
+  reasoningPreferences: Map<string, boolean>;
   isLoading: boolean;
   isLoadingOlder: boolean;
   hasOlder: boolean;
@@ -33,6 +35,7 @@ const chatErrorKeys = {
 
 export function MessageList({
   messages,
+  reasoningPreferences,
   isLoading,
   isLoadingOlder,
   hasOlder,
@@ -44,8 +47,9 @@ export function MessageList({
   const { t } = useTranslation('shell');
   const scrollElementRef = useRef<HTMLDivElement>(null);
   const shouldStickToBottom = useRef(true);
-  const preservedScroll = useRef<number | null>(null);
+  const preservedScroll = useRef<{ messageId: string; scrollTop: number } | null>(null);
   const loadOlderLocked = useRef(false);
+  const scrollSession = useRef<string | null>(null);
   const virtualizer = useVirtualizer({
     count: messages.length,
     getScrollElement: () => scrollElementRef.current,
@@ -62,10 +66,12 @@ export function MessageList({
     shouldStickToBottom.current = distanceToBottom < 96;
     if (element.scrollTop < 96 && hasOlder && !isLoadingOlder && !loadOlderLocked.current) {
       loadOlderLocked.current = true;
-      preservedScroll.current = element.scrollHeight;
+      const first = messages[0];
+      if (first)
+        preservedScroll.current = { messageId: first.messageId, scrollTop: element.scrollTop };
       onLoadOlder();
     }
-  }, [hasOlder, isLoadingOlder, onLoadOlder]);
+  }, [hasOlder, isLoadingOlder, messages, onLoadOlder]);
 
   useEffect(() => {
     if (!isLoadingOlder) loadOlderLocked.current = false;
@@ -74,14 +80,25 @@ export function MessageList({
   useLayoutEffect(() => {
     const element = scrollElementRef.current;
     if (!element) return;
-    if (preservedScroll.current !== null) {
-      const delta = element.scrollHeight - preservedScroll.current;
-      if (delta > 0) element.scrollTop += delta;
+    const sessionId = messages[0]?.sessionId ?? null;
+    if (scrollSession.current !== sessionId) {
+      scrollSession.current = sessionId;
       preservedScroll.current = null;
+      loadOlderLocked.current = false;
+      shouldStickToBottom.current = true;
+    }
+    if (preservedScroll.current !== null) {
+      const anchor = preservedScroll.current;
+      const index = messages.findIndex((message) => message.messageId === anchor.messageId);
+      if (index > 0) {
+        const offset = virtualizer.getOffsetForIndex(index, 'start')?.[0] ?? 0;
+        element.scrollTop = anchor.scrollTop + offset;
+        preservedScroll.current = null;
+      } else if (!isLoadingOlder) preservedScroll.current = null;
     } else if (shouldStickToBottom.current && messages.length > 0) {
       virtualizer.scrollToIndex(messages.length - 1, { align: 'end' });
     }
-  }, [messages, virtualizer]);
+  }, [isLoadingOlder, messages, virtualizer]);
 
   const virtualItems = virtualizer.getVirtualItems();
 
@@ -99,7 +116,12 @@ export function MessageList({
                 onClick={() => {
                   if (loadOlderLocked.current) return;
                   loadOlderLocked.current = true;
-                  preservedScroll.current = scrollElementRef.current?.scrollHeight ?? null;
+                  const first = messages[0];
+                  if (first)
+                    preservedScroll.current = {
+                      messageId: first.messageId,
+                      scrollTop: scrollElementRef.current?.scrollTop ?? 0,
+                    };
                   onLoadOlder();
                 }}
                 type="button"
@@ -144,27 +166,52 @@ export function MessageList({
                         <Bot aria-hidden="true" className="chat-message-meta-icon size-icon-sm" />
                         <span>{t('chat.assistant')}</span>
                       </div>
-                      <div className="chat-assistant-content">
-                        {message.content ? (
-                          <Suspense
-                            fallback={
-                              <span aria-hidden="true" className="chat-markdown-loading">
-                                …
-                              </span>
-                            }
+                      {message.parts.map((part) =>
+                        part.kind === 'reasoning' ? (
+                          <ReasoningPart
+                            isRunning={isRunning}
+                            key={part.partId}
+                            part={part}
+                            preferences={reasoningPreferences}
+                          />
+                        ) : part.text || part.state === 'truncated' ? (
+                          <div
+                            className="chat-assistant-content"
+                            data-part-id={part.partId}
+                            key={part.partId}
                           >
-                            <AssistantMarkdown content={message.content} streaming={isStreaming} />
-                          </Suspense>
-                        ) : isStreaming ? (
+                            {part.text && (
+                              <Suspense
+                                fallback={
+                                  <span aria-hidden="true" className="chat-markdown-loading">
+                                    …
+                                  </span>
+                                }
+                              >
+                                <AssistantMarkdown
+                                  content={part.text}
+                                  streaming={isStreaming && part.state === 'streaming'}
+                                />
+                              </Suspense>
+                            )}
+                            {part.state === 'truncated' && (
+                              <div className="chat-part-truncated">{t('chat.outputTruncated')}</div>
+                            )}
+                          </div>
+                        ) : null,
+                      )}
+                      {isStreaming && !message.parts.some((part) => part.text.trim()) && (
+                        <div className="chat-assistant-content">
                           <span className="chat-thinking">
                             <span className="chat-thinking-dot" />
-                            {t('chat.thinking')}
+                            {t('chat.generating')}
                           </span>
-                        ) : null}
-                      </div>
-                      {message.status === 'interrupted' && (
-                        <div className="chat-message-interrupted">{t('chat.runInterrupted')}</div>
+                        </div>
                       )}
+                      {message.status === 'interrupted' &&
+                        !message.parts.some((part) => part.state === 'truncated') && (
+                          <div className="chat-message-interrupted">{t('chat.runInterrupted')}</div>
+                        )}
                     </>
                   ) : (
                     <div className="chat-message-bubble">{message.content}</div>

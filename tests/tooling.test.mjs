@@ -101,3 +101,50 @@ test('检查与格式化排除第三方资源、生成产物和冻结迁移', as
     false,
   );
 });
+
+test('界面只开放公共消息读取器，仍拒绝模型调用、内部路径和动态SDK导入', async () => {
+  const filePath = 'src/ui/default/features/chat/message-events.ts';
+  const allowed = await ruleIds(
+    'import { readUIMessageStream, type UIMessage, type UIMessageChunk } from "ai"; export { readUIMessageStream }; export type Message = UIMessage; export type Chunk = UIMessageChunk;',
+    filePath,
+  );
+  assert.deepEqual(allowed, []);
+  for (const [code, expected] of [
+    ['import { streamText } from "ai"; export { streamText };', 'no-restricted-imports'],
+    ['import * as sdk from "ai"; export { sdk };', 'no-restricted-imports'],
+    [
+      'import { readUIMessageStream } from "ai/internal"; export { readUIMessageStream };',
+      'no-restricted-imports',
+    ],
+    [
+      'import { createOpenAI } from "@ai-sdk/openai"; export { createOpenAI };',
+      'no-restricted-imports',
+    ],
+    ['void import("ai");', 'no-restricted-syntax'],
+    ['import fs from "node:fs"; export { fs };', 'no-restricted-imports'],
+  ])
+    assert.ok((await ruleIds(code, filePath)).includes(expected), code);
+  assert.ok(
+    (
+      await ruleIds(
+        'import { readUIMessageStream } from "ai"; export { readUIMessageStream };',
+        'src/ui/default/features/chat/message-list.tsx',
+      )
+    ).includes('no-restricted-imports'),
+  );
+  assert.deepEqual(
+    await ruleIds(
+      'import type { UIMessageChunk } from "ai"; export type Chunk = UIMessageChunk;',
+      'src/shared/contracts/chat.ts',
+    ),
+    [],
+  );
+  assert.ok(
+    (
+      await ruleIds(
+        'import { streamText } from "ai"; export { streamText };',
+        'src/shared/contracts/chat.ts',
+      )
+    ).includes('no-restricted-imports'),
+  );
+});

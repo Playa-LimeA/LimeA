@@ -9,7 +9,12 @@ export type ModelFailureCode =
   | 'request-failed';
 
 export type ModelEvent =
-  | { type: 'text-delta'; delta: string }
+  | { type: 'text-start'; id: string }
+  | { type: 'reasoning-start'; id: string }
+  | { type: 'text-end'; id: string }
+  | { type: 'reasoning-end'; id: string }
+  | { type: 'text-delta'; delta: string; id?: string }
+  | { type: 'reasoning-delta'; delta: string; id: string }
   | { type: 'finish' }
   | { type: 'aborted'; reason: 'cancelled' | 'timeout' }
   | { type: 'error'; code: ModelFailureCode };

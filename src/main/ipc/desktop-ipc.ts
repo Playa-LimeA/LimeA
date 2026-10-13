@@ -1,6 +1,7 @@
 import { app, ipcMain } from 'electron';
-import type { IpcMainInvokeEvent } from 'electron';
+import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import type { AppInfo } from '../../shared/contracts/app';
+import { MAX_CONVERSATION_SUBSCRIPTIONS } from '../../shared/contracts/message-limits';
 import { DESKTOP_IPC } from '../../shared/protocol/desktop-ipc';
 import type { WindowManager } from '../windows/window-manager';
 import { tHost } from '../i18n/host-i18n';
@@ -10,6 +11,7 @@ import type { createBackendHost } from '../backend/backend-host';
 import type { createModelSettingsStore } from '../settings/model-settings-store';
 import type {
   ChatMessage,
+  ChatConversationSnapshot,
   ChatMessageCursor,
   ChatPage,
   ChatSession,
@@ -27,6 +29,45 @@ export function registerDesktopIpc(
   backend: ReturnType<typeof createBackendHost>,
   modelSettings: ReturnType<typeof createModelSettingsStore>,
 ): () => Promise<void> {
+  const subscriptions = new Map<string, object>();
+  let subscriptionOwner: WebContents | undefined;
+  let ownerGeneration = 0;
+  const clearSubscriptions = (): Promise<void> => {
+    ownerGeneration++;
+    const owned = [...subscriptions.keys()];
+    subscriptions.clear();
+    return Promise.allSettled(
+      owned.map((subscriptionId) =>
+        backend.request<void>({ type: 'close-conversation', subscriptionId }),
+      ),
+    ).then(() => undefined);
+  };
+  const onOwnerGone = (): void => {
+    void clearSubscriptions();
+  };
+  const onNavigation = (
+    _event: Electron.Event,
+    _url: string,
+    inPlace: boolean,
+    isMainFrame: boolean,
+  ): void => {
+    if (isMainFrame && !inPlace) onOwnerGone();
+  };
+  const unbindOwner = (): void => {
+    subscriptionOwner?.off('did-start-navigation', onNavigation);
+    subscriptionOwner?.off('render-process-gone', onOwnerGone);
+    subscriptionOwner?.off('destroyed', onOwnerGone);
+    subscriptionOwner = undefined;
+  };
+  const bindOwner = (sender: WebContents): void => {
+    if (subscriptionOwner === sender) return;
+    onOwnerGone();
+    unbindOwner();
+    subscriptionOwner = sender;
+    sender.on('did-start-navigation', onNavigation);
+    sender.on('render-process-gone', onOwnerGone);
+    sender.on('destroyed', onOwnerGone);
+  };
   const assertMainFrame = (event: IpcMainInvokeEvent): void => {
     const window = windows.getMainWindow();
     if (
@@ -71,6 +112,51 @@ export function registerDesktopIpc(
   ipcMain.handle(DESKTOP_IPC.windowClose, (event) => {
     assertMainFrame(event);
     windows.close();
+  });
+  ipcMain.handle(
+    DESKTOP_IPC.chatOpenConversation,
+    async (event, input: { sessionId: string; subscriptionId: string; limit?: number }) => {
+      assertMainFrame(event);
+      if (
+        typeof input?.subscriptionId !== 'string' ||
+        !input.subscriptionId ||
+        input.subscriptionId.length > 128
+      )
+        throw new Error('会话订阅参数无效');
+      bindOwner(event.sender);
+      const generation = ownerGeneration;
+      const token = {};
+      if (subscriptions.has(input.subscriptionId)) throw new Error('会话订阅标识已使用');
+      if (subscriptions.size >= MAX_CONVERSATION_SUBSCRIPTIONS)
+        throw new Error('会话订阅数量超过上限');
+      subscriptions.set(input.subscriptionId, token);
+      try {
+        const snapshot = await backend.request<ChatConversationSnapshot>({
+          type: 'open-conversation',
+          input,
+        });
+        if (generation !== ownerGeneration || subscriptions.get(input.subscriptionId) !== token) {
+          if (!subscriptions.has(input.subscriptionId))
+            await backend.request<void>({
+              type: 'close-conversation',
+              subscriptionId: input.subscriptionId,
+            });
+          throw new Error('会话订阅已关闭');
+        }
+        return snapshot;
+      } catch (error) {
+        if (subscriptions.get(input.subscriptionId) === token)
+          subscriptions.delete(input.subscriptionId);
+        throw error;
+      }
+    },
+  );
+  ipcMain.handle(DESKTOP_IPC.chatCloseConversation, (event, subscriptionId: string) => {
+    assertMainFrame(event);
+    if (typeof subscriptionId !== 'string' || subscriptionId.length > 128)
+      throw new Error('会话订阅参数无效');
+    subscriptions.delete(subscriptionId);
+    return backend.request<void>({ type: 'close-conversation', subscriptionId });
   });
   ipcMain.handle(
     DESKTOP_IPC.chatListSessions,
@@ -214,6 +300,8 @@ export function registerDesktopIpc(
   });
 
   return async () => {
+    unbindOwner();
+    await clearSubscriptions();
     unsubscribe();
     unsubscribeWindowState();
     ipcMain.removeHandler(DESKTOP_IPC.getAppInfo);
@@ -224,6 +312,8 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.windowClose);
     ipcMain.removeHandler(DESKTOP_IPC.chatListSessions);
     ipcMain.removeHandler(DESKTOP_IPC.chatListMessages);
+    ipcMain.removeHandler(DESKTOP_IPC.chatOpenConversation);
+    ipcMain.removeHandler(DESKTOP_IPC.chatCloseConversation);
     ipcMain.removeHandler(DESKTOP_IPC.chatListModels);
     ipcMain.removeHandler(DESKTOP_IPC.modelListServices);
     ipcMain.removeHandler(DESKTOP_IPC.modelSelectProfile);

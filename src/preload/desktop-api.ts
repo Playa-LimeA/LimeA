@@ -27,6 +27,9 @@ export function createDesktopApi(): DesktopApi {
       };
     },
     listSessions: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatListSessions, input),
+    openConversation: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatOpenConversation, input),
+    closeConversation: (subscriptionId) =>
+      ipcRenderer.invoke(DESKTOP_IPC.chatCloseConversation, subscriptionId),
     listMessages: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatListMessages, input),
     listChatModels: () => ipcRenderer.invoke(DESKTOP_IPC.chatListModels),
     listModelServices: () => ipcRenderer.invoke(DESKTOP_IPC.modelListServices),

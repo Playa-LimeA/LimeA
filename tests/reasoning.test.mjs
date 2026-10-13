@@ -553,10 +553,15 @@ test('推理映射保留取消信号，取消后不重试，连接前取消不�
       events.push(event);
       if (event.type === 'text-delta') controller.abort(new Error('private-cancel-test-only'));
     }
-    assert.deepEqual(events, [
-      { type: 'text-delta', delta: '已收到正文' },
-      { type: 'aborted', reason: 'cancelled' },
-    ]);
+    assert.equal(events[0].type, 'text-start');
+    assert.equal(typeof events[0].id, 'string');
+    assert.deepEqual(events[1], {
+      type: 'text-delta',
+      id: events[0].id,
+      delta: '已收到正文',
+    });
+    assert.deepEqual(events.at(-1), { type: 'aborted', reason: 'cancelled' });
+    assert.equal(events.length, 3, '取消后不能继续发布内容结束或新增量');
     assert.equal(fetchSignal.aborted, true);
     assert.deepEqual(
       await Array.fromAsync(driver.stream({ messages: history, signal: AbortSignal.abort() })),

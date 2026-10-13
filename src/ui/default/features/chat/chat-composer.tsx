@@ -23,6 +23,11 @@ import {
 import { Select } from '../../components/ui/select';
 import { ModelProfileSelector } from './model-profile-selector';
 
+export interface ComposerReasoningSelection {
+  key: string;
+  level: string;
+}
+
 interface ChatComposerProps {
   modelSettings: ModelSettingsView;
   selectedModel: ChatModelOption | undefined;
@@ -30,6 +35,8 @@ interface ChatComposerProps {
   isSelectingModel: boolean;
   isSending: boolean;
   isRunning: boolean;
+  reasoningSelection: ComposerReasoningSelection;
+  onReasoningSelectionChange: (selection: ComposerReasoningSelection) => void;
   centered?: boolean;
   onSend: (content: string, reasoningLevel?: string) => Promise<boolean>;
   onStop: () => Promise<void>;
@@ -61,6 +68,8 @@ export function ChatComposer({
   isSelectingModel,
   isSending,
   isRunning,
+  reasoningSelection,
+  onReasoningSelectionChange,
   centered = false,
   onSend,
   onStop,
@@ -69,10 +78,6 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const { t } = useTranslation('shell');
   const [value, setValue] = useState('');
-  const [reasoningSelection, setReasoningSelection] = useState<{ key: string; level: string }>({
-    key: '',
-    level: '__auto__',
-  });
   const activeProfile = modelSettings.profiles.find(
     (profile) => profile.profileId === modelSettings.activeProfileId,
   );
@@ -277,7 +282,9 @@ export function ChatComposer({
                     }))}
                     value={reasoningLevel}
                     title={reasoningHint}
-                    onValueChange={(level) => setReasoningSelection({ key: reasoningKey, level })}
+                    onValueChange={(level) =>
+                      onReasoningSelectionChange({ key: reasoningKey, level })
+                    }
                   />
                 </div>
               )}

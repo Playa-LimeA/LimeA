@@ -105,6 +105,12 @@
   --ui-pane-radius: var(--ui-radius-sm);
   --ui-chat-width: 770px;
   --ui-message-width: 820px;
+  --ui-reasoning-height: 240px;
+  --ui-reasoning-icon-size: var(--ui-icon-md);
+  --ui-reasoning-gap: var(--ui-space-2);
+  --ui-reasoning-inset: var(--ui-space-3);
+  --ui-reasoning-text: var(--ui-text-caption);
+  --ui-reasoning-transition: 180ms;
   --ui-user-message-width: 680px;
   --ui-settings-width: 940px;
   --ui-profile-page-width: 760px;

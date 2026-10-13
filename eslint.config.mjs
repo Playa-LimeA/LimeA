@@ -21,12 +21,19 @@ const nodeModules = [...new Set(builtinModules.map((name) => name.replace(/^node
 
 // Use ESLint's existing import/AST rules; only the LimeA layer boundaries live here.
 // Hex-escaped slashes also work in esquery's regular-expression selectors.
-function layerRestrictions({ layers, packages = [], denyNode = false }) {
+function layerRestrictions({ layers, packages = [], denyNode = false, publicImports = {} }) {
   const layerPattern = `^(?:@/|(?:\\.\\.?/)+(?:src/)?)(?:${layers.join('|')})(?:/|$)`;
   const packagePattern = packages.length > 0 ? `^(?:${packages.join('|')})(?:/|$)` : null;
   const message = '保持模块边界：通过 shared 公开契约及注入的服务调用实现';
   const patterns = [{ regex: layerPattern, message }];
-  if (packagePattern) patterns.push({ regex: packagePattern, message });
+  for (const name of packages) {
+    if (publicImports[name]) patterns.push({ regex: `^${name}/`, message });
+    patterns.push({
+      regex: publicImports[name] ? `^${name}$` : `^${name}(?:/|$)`,
+      message,
+      ...(publicImports[name] ? { allowImportNames: publicImports[name] } : {}),
+    });
+  }
   if (denyNode)
     patterns.push({
       group: ['node:*', ...nodeModules, ...nodeModules.map((name) => `${name}/*`)],
@@ -128,6 +135,24 @@ export default defineConfig(
     },
   },
   {
+    files: ['src/ui/default/features/chat/message-events.ts'],
+    rules: layerRestrictions({
+      layers: [
+        'main',
+        'backend',
+        'preload',
+        'application',
+        'infrastructure',
+        'integrations',
+        'harness',
+        'plugins/backend',
+      ],
+      packages: ['electron', 'ai', '@ai-sdk'],
+      denyNode: true,
+      publicImports: { ai: ['readUIMessageStream', 'UIMessage', 'UIMessageChunk'] },
+    }),
+  },
+  {
     files: ['src/shared/**/*.ts'],
     rules: layerRestrictions({
       layers: [
@@ -144,6 +169,26 @@ export default defineConfig(
       ],
       packages: ['electron', 'react', 'react-dom', 'ai', '@ai-sdk'],
       denyNode: true,
+    }),
+  },
+  {
+    files: ['src/shared/contracts/chat.ts'],
+    rules: layerRestrictions({
+      layers: [
+        'main',
+        'backend',
+        'preload',
+        'renderer',
+        'ui',
+        'application',
+        'infrastructure',
+        'integrations',
+        'harness',
+        'plugins',
+      ],
+      packages: ['electron', 'react', 'react-dom', 'ai', '@ai-sdk'],
+      denyNode: true,
+      publicImports: { ai: ['UIMessageChunk'] },
     }),
   },
   {

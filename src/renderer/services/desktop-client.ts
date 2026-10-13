@@ -14,6 +14,8 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     toggleMaximizeWindow: () => bridge.toggleMaximizeWindow(),
     closeWindow: () => bridge.closeWindow(),
     onWindowStateChanged: (listener) => bridge.onWindowStateChanged(listener),
+    openConversation: (input) => bridge.openConversation(input),
+    closeConversation: (subscriptionId) => bridge.closeConversation(subscriptionId),
     listSessions: (input) => bridge.listSessions(input),
     listMessages: (input) => bridge.listMessages(input),
     listChatModels: () => bridge.listChatModels(),

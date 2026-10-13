@@ -95,6 +95,7 @@ export function createDatabaseClient(options: {
     listSessions: (input) => invoke('listSessions', input),
     beginRun: (input) => invoke('beginRun', input),
     getRun: (id) => invoke('getRun', id),
+    getActiveRun: (id) => invoke('getActiveRun', id),
     saveOutput: (input) => invoke('saveOutput', input),
     finishRun: (input) => invoke('finishRun', input),
     listMessages: (input) => invoke('listMessages', input),

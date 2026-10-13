@@ -1494,6 +1494,8 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           'closeWindow',
           'onWindowStateChanged',
           'listSessions',
+          'openConversation',
+          'closeConversation',
           'listMessages',
           'listChatModels',
           'listModelServices',
@@ -1507,7 +1509,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         ]);
         assert.equal(startupState.phase, 'shell-ready');
         assert.equal(startupState.database.phase, 'ready');
-        assert.equal(startupState.database.committed, 1);
+        assert.equal(startupState.database.committed, 2);
         const database = new DatabaseSync(join(userData, 'storage/limea.sqlite'));
         try {
           if (run === 0)

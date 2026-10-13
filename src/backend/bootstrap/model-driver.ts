@@ -69,7 +69,15 @@ export async function createModelDriver(
   return {
     async *stream(input) {
       for await (const event of streamModelText({ binding, ...input })) {
-        if (event.type === 'text-delta') yield { type: 'text-delta', delta: event.delta };
+        if (event.type === 'text-delta' || event.type === 'reasoning-delta')
+          yield { type: event.type, id: event.id, delta: event.delta };
+        else if (
+          event.type === 'text-start' ||
+          event.type === 'text-end' ||
+          event.type === 'reasoning-start' ||
+          event.type === 'reasoning-end'
+        )
+          yield { type: event.type, id: event.id };
         else if (event.type === 'finish') yield { type: 'finish' };
         else if (event.type === 'aborted') yield event;
         else if (event.type === 'error') yield { type: 'error', code: event.code };

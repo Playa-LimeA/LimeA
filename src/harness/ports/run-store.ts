@@ -1,4 +1,4 @@
-import type { ChatRun } from '../../shared/contracts/chat.ts';
+import type { ChatRun, ChatMessagePart } from '../../shared/contracts/chat.ts';
 
 export type RunRecord = ChatRun;
 export type RunStatus = RunRecord['status'];
@@ -11,18 +11,22 @@ export interface BeginRun {
   outputMessageId: string;
   content: string;
   modelRef?: string;
+  /** 存储终态未确认时只核对已存在的请求，不再创建新的运行意图。 */
+  onlyExisting?: boolean;
 }
 
-export interface SaveOutput {
+type ContentSnapshot =
+  { parts: ChatMessagePart[]; content?: never } | { content: string; parts?: never };
+
+export type SaveOutput = ContentSnapshot & {
   runId: string;
   revision: number;
-  content: string;
-}
+};
 
-export interface FinishRun extends SaveOutput {
+export type FinishRun = SaveOutput & {
   status: 'completed' | 'cancelled' | 'failed';
   errorCode?: string;
-}
+};
 
 /** 返回值只能表示已提交的事实；beginRun 原子处理同会话忙碌和请求去重。 */
 export interface RunStore {

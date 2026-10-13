@@ -8,6 +8,8 @@ export const DESKTOP_IPC = {
   windowClose: 'limea:window:close',
   windowStateChanged: 'limea:window:state-changed',
   chatListSessions: 'limea:chat:list-sessions',
+  chatOpenConversation: 'limea:chat:open-conversation',
+  chatCloseConversation: 'limea:chat:close-conversation',
   chatListMessages: 'limea:chat:list-messages',
   chatListModels: 'limea:chat:list-models',
   modelListServices: 'limea:models:list-services',

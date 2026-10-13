@@ -11,6 +11,7 @@ import type {
 } from '../../shared/contracts/chat.ts';
 import type { ModelConnection } from '../../integrations/models/model-factory.ts';
 import { listModelServices } from '../models/model-service-catalog.ts';
+import type { ConversationStream } from './conversation-stream.ts';
 
 const MAX_HISTORY_MESSAGES = 64;
 const MAX_HISTORY_BYTES = 256_000;
@@ -56,6 +57,7 @@ export function createChatService(options: {
     connection: ChatModelConnection,
     reasoningLevel?: string,
   ) => ModelDriver | Promise<ModelDriver>;
+  stream?: ConversationStream;
 }) {
   const pendingStarts = new Set<Promise<StartChatRunResult>>();
   let disposed = false;
@@ -132,6 +134,14 @@ export function createChatService(options: {
   };
 
   return {
+    openConversation(input: { sessionId: string; subscriptionId: string; limit?: number }) {
+      if (disposed || !options.stream)
+        return Promise.reject(new ChatServiceError('chat-service-closed', '会话订阅不可用'));
+      return options.stream.open(input);
+    },
+    closeConversation(subscriptionId: string): void {
+      options.stream?.close(subscriptionId);
+    },
     async listSessions(input?: {
       limit?: number;
       before?: { updatedAt: number; sessionId: string };
@@ -179,6 +189,7 @@ export function createChatService(options: {
       const stopping = options.runs.dispose();
       disposal = (async () => {
         const [result] = await Promise.allSettled([stopping, ...pendingStarts]);
+        options.stream?.dispose();
         if (result?.status === 'rejected') throw result.reason;
       })();
       return disposal;

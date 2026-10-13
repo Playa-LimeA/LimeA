@@ -49,6 +49,10 @@ export function startBackend(): void {
     .catch(notifyFailure);
   const handleOperation = async (operation: BackendOperation): Promise<unknown> => {
     switch (operation.type) {
+      case 'open-conversation':
+        return services.chat.openConversation(operation.input);
+      case 'close-conversation':
+        return services.chat.closeConversation(operation.subscriptionId);
       case 'list-sessions':
         return services.chat.listSessions(operation.input);
       case 'list-messages':
