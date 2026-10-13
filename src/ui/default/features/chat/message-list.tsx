@@ -1,18 +1,10 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Bot, CircleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ChatMessage, ChatApi } from '../../../../shared/contracts/chat';
 import { Skeleton } from '../../components/ui/skeleton';
-import { ReasoningPart } from './reasoning-part';
-
-const AssistantMarkdown = lazy(() =>
-  import('../../components/ai-elements/content').then((module) => ({
-    default: module.AssistantMarkdown,
-  })),
-);
-
-import { ToolPart } from './tool-part';
+import { AssistantMessage } from './assistant-message';
 
 interface MessageListProps {
   messages: ChatMessage[];
@@ -62,6 +54,7 @@ export function MessageList({
   const preservedScroll = useRef<{ messageId: string; scrollTop: number } | null>(null);
   const loadOlderLocked = useRef(false);
   const toolPreferences = useRef(new Map<string, boolean>());
+  const processPreferences = useRef(new Map<string, boolean>());
   const scrollSession = useRef<string | null>(null);
   const virtualizer = useVirtualizer({
     count: messages.length,
@@ -179,48 +172,15 @@ export function MessageList({
                         <Bot aria-hidden="true" className="chat-message-meta-icon size-icon-sm" />
                         <span>{t('chat.assistant')}</span>
                       </div>
-                      {message.parts.map((part) =>
-                        part.kind === 'tool' ? (
-                          <ToolPart
-                            key={part.partId}
-                            part={part}
-                            sessionId={message.sessionId}
-                            getToolResult={getToolResult}
-                            preferences={toolPreferences.current}
-                          />
-                        ) : part.kind === 'reasoning' ? (
-                          <ReasoningPart
-                            isRunning={isRunning}
-                            key={part.partId}
-                            part={part}
-                            preferences={reasoningPreferences}
-                          />
-                        ) : part.text || part.state === 'truncated' ? (
-                          <div
-                            className="chat-assistant-content"
-                            data-part-id={part.partId}
-                            key={part.partId}
-                          >
-                            {part.text && (
-                              <Suspense
-                                fallback={
-                                  <span aria-hidden="true" className="chat-markdown-loading">
-                                    …
-                                  </span>
-                                }
-                              >
-                                <AssistantMarkdown
-                                  content={part.text}
-                                  streaming={isStreaming && part.state === 'streaming'}
-                                />
-                              </Suspense>
-                            )}
-                            {part.state === 'truncated' && (
-                              <div className="chat-part-truncated">{t('chat.outputTruncated')}</div>
-                            )}
-                          </div>
-                        ) : null,
-                      )}
+                      <AssistantMessage
+                        key={message.messageId}
+                        message={message}
+                        isStreaming={isStreaming}
+                        getToolResult={getToolResult}
+                        reasoningPreferences={reasoningPreferences}
+                        toolPreferences={toolPreferences.current}
+                        processPreferences={processPreferences.current}
+                      />
                       {isStreaming &&
                         !message.parts.some((part) => part.kind === 'tool' || part.text.trim()) && (
                           <div className="chat-assistant-content">

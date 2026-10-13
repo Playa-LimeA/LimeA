@@ -12,7 +12,7 @@ import { protocolStream } from './fixtures/model-protocol-stream.mjs';
 import { readProtocolStream } from './fixtures/read-protocol-stream.mjs';
 
 test(
-  '桌面工作区原生选择、三协议紧凑工具行与详情、刷新及重启只读已保存结果',
+  '桌面工作区三协议执行过程自动折叠、手工偏好与工具详情、刷新及重启只读已保存结果',
   { timeout: 60_000 },
   async () => {
     const directory = await mkdtemp(join(tmpdir(), 'limea-read-ui-'));
@@ -24,6 +24,8 @@ test(
       '第1行：桌面读取\n<script>window.readUnsafe=true</script>\n第3行😀\n',
     );
     const requests = [];
+    const replyGates = [];
+    let continuationMode = 'normal';
     let application;
     const environment = { ...process.env, LIMEA_USER_DATA_DIR: directory };
     delete environment.ELECTRON_RUN_AS_NODE;
@@ -59,12 +61,40 @@ test(
           db.close();
         }
       }
+      if (result && continuationMode === 'failed') {
+        response.writeHead(500, { 'content-type': 'application/json' });
+        response.end(JSON.stringify({ error: { message: 'test continuation failure' } }));
+        return;
+      }
       response.writeHead(200, { 'content-type': 'text/event-stream' });
-      response.end(
-        result
-          ? protocolStream(protocol, { chunks: ['读取桌面文件完成😀'] })
-          : readProtocolStream(protocol, { file_path: 'src/notes.txt' }),
-      );
+      if (result) {
+        const options = { chunks: continuationMode === 'normal' ? ['读取桌面文件完成😀'] : [] };
+        if (continuationMode === 'empty') {
+          response.end(protocolStream(protocol, options));
+          return;
+        }
+        const partial = protocolStream(protocol, { ...options, finish: false });
+        const gate = Promise.withResolvers();
+        replyGates.push(gate);
+        response.write(partial);
+        await gate.promise;
+        response.end(protocolStream(protocol, options).slice(partial.length));
+      } else {
+        // 在真实兼容协议里先发中间正文，再发工具请求，验证两者会一起收进过程。
+        const preamble =
+          protocol === 'chat-completions'
+            ? `data: ${JSON.stringify({
+                id: 'read-response',
+                object: 'chat.completion.chunk',
+                created: 1,
+                model: 'test',
+                choices: [
+                  { index: 0, delta: { content: '我先读取这个文件。' }, finish_reason: null },
+                ],
+              })}\n\n`
+            : '';
+        response.end(preamble + readProtocolStream(protocol, { file_path: 'src/notes.txt' }));
+      }
     });
     const ready = async (page) => {
       await page.evaluate(async () => {
@@ -136,6 +166,31 @@ test(
         );
         await page.locator('.cy-composer textarea').fill(`读文件 ${index}`);
         await page.locator('.cy-composer textarea').press('Enter');
+        const process = page.locator('.chat-process');
+        const processTrigger = process.locator('.chat-process-trigger');
+        await page.waitForSelector('.chat-process .chat-tool[data-status="succeeded"]');
+        await page.waitForFunction(() =>
+          document
+            .querySelector('.chat-message-row[data-role="assistant"] > .chat-assistant-content')
+            ?.textContent.includes('读取桌面文件完成😀'),
+        );
+        // 工具早已结束，正文也已到达，但整轮结束帧尚未到达，过程必须仍然展开。
+        assert.equal(await processTrigger.getAttribute('aria-expanded'), 'true');
+        if (index === 0) {
+          assert.match(
+            await process.locator('.chat-process-content').innerText(),
+            /我先读取这个文件/,
+          );
+          await process.locator('.chat-tool-trigger').focus();
+        }
+        if (index === 1) {
+          await processTrigger.focus();
+          await page.keyboard.press('Enter');
+          assert.equal(await processTrigger.getAttribute('aria-expanded'), 'false');
+          await page.keyboard.press('Space');
+          assert.equal(await processTrigger.getAttribute('aria-expanded'), 'true');
+        }
+        replyGates[index].resolve();
         await page.evaluate(async (sessionId) => {
           const deadline = Date.now() + 15_000;
           while (Date.now() < deadline) {
@@ -149,12 +204,31 @@ test(
           }
           throw new Error('读取续答未完成');
         }, lastSession);
-        await page.waitForSelector('.chat-tool[data-status="succeeded"]');
-        await page.waitForFunction(() =>
-          document
-            .querySelector('.chat-assistant-content')
-            ?.textContent.includes('读取桌面文件完成😀'),
+        await page.waitForFunction(
+          (expectedOpen) =>
+            document.querySelector('.chat-process-trigger')?.getAttribute('aria-expanded') ===
+            expectedOpen,
+          index === 1 ? 'true' : 'false',
         );
+        assert.equal(await process.locator('.chat-tool').count(), index === 1 ? 1 : 0);
+        if (index === 0)
+          assert.equal(
+            await processTrigger.evaluate((element) => document.activeElement === element),
+            true,
+          );
+        assert.equal(
+          await page
+            .locator('.chat-message-row[data-role="assistant"] > .chat-assistant-content')
+            .isVisible(),
+          true,
+        );
+        if (index === 2)
+          await page.screenshot({ path: resolve('artifacts/read-process-collapsed.png') });
+        if (index !== 1) {
+          await processTrigger.focus();
+          await page.keyboard.press('Enter');
+        }
+        await page.waitForSelector('.chat-tool[data-status="succeeded"]');
         assert.equal(requests.length, (index + 1) * 2);
         const tool = page.locator('.chat-tool[data-renderer="read"]');
         const trigger = tool.locator('.chat-tool-trigger');
@@ -205,7 +279,7 @@ test(
           lastSession,
         );
         assert.equal(saved.parts.find((item) => item.kind === 'tool').tool.status, 'succeeded');
-        assert.equal(saved.content, '读取桌面文件完成😀');
+        assert.equal(saved.content, `${index === 0 ? '我先读取这个文件。' : ''}读取桌面文件完成😀`);
         assert.equal(
           'content' in saved.parts.find((item) => item.kind === 'tool').tool.result,
           false,
@@ -217,6 +291,9 @@ test(
         await page.reload();
         await ready(page);
         await page.locator('.sidebar-session').first().click();
+        await page.waitForSelector('.chat-process-trigger[aria-expanded="false"]');
+        assert.equal(await page.locator('.chat-tool').count(), 0);
+        await page.locator('.chat-process-trigger').click();
         await page.waitForSelector('.chat-tool[data-status="succeeded"]');
         assert.equal(requests.length, (index + 1) * 2);
       }
@@ -233,6 +310,8 @@ test(
       page = await application.firstWindow();
       await ready(page);
       await page.locator('.sidebar-session').first().click();
+      await page.waitForSelector('.chat-process-trigger[aria-expanded="false"]');
+      await page.locator('.chat-process-trigger').click();
       await page.waitForSelector('.chat-tool[data-status="succeeded"]');
       assert.equal(
         await page.evaluate(
@@ -251,7 +330,48 @@ test(
       );
       assert.equal(requests.length, oldCount);
       await assert.rejects(page.evaluate(() => window.limea.chooseWorkspace({ path: 'C:\\' })));
+      for (const mode of ['empty', 'cancelled', 'failed']) {
+        continuationMode = mode;
+        await page.getByRole('button', { name: /^新建会话/ }).click();
+        await application.evaluate(({ dialog }, path) => {
+          dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+        }, root);
+        await page.getByRole('button', { name: '工作区', exact: true }).click();
+        await page.waitForFunction(
+          (path) =>
+            document.querySelector('.chat-workspace-button')?.getAttribute('title') === path,
+          root,
+        );
+        const sessionId = await page.evaluate(
+          async () => (await window.limea.listSessions()).items[0].sessionId,
+        );
+        await page.locator('.cy-composer textarea').fill(`过程边界 ${mode}`);
+        await page.locator('.cy-composer textarea').press('Enter');
+        await page.waitForSelector('.chat-process .chat-tool[data-status="succeeded"]');
+        if (mode === 'cancelled')
+          await page.getByRole('button', { name: '停止', exact: true }).click();
+        await page.waitForFunction(
+          async ({ sessionId, status }) =>
+            (await window.limea.listMessages({ sessionId })).items.find(
+              (item) => item.role === 'assistant',
+            )?.status === status,
+          { sessionId, status: mode === 'empty' ? 'complete' : 'interrupted' },
+        );
+        assert.equal(
+          await page.locator('.chat-process-trigger').getAttribute('aria-expanded'),
+          'true',
+        );
+        assert.equal(await page.locator('.chat-process .chat-tool').isVisible(), true);
+        assert.equal(
+          await page
+            .locator('.chat-message-row[data-role="assistant"] > .chat-assistant-content')
+            .count(),
+          0,
+        );
+        for (const gate of replyGates) gate.resolve();
+      }
     } finally {
+      for (const gate of replyGates) gate.resolve();
       await application?.close();
       await new Promise((resolve) => server.close(resolve));
       assert.ok(resolve(directory).startsWith(resolve(join(tmpdir(), 'limea-read-ui-'))));

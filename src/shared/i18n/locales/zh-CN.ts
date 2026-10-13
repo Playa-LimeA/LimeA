@@ -91,6 +91,11 @@ export const zhCN = {
     reasoningDuration: '{{seconds}} 秒',
     reasoningDurationHint: '后台记录的接收耗时，不代表精确模型计算时间',
     reasoningContent: '可见思考内容',
+    process: {
+      working: '工作中 {{seconds}} 秒',
+      worked: '已工作 {{seconds}} 秒',
+      interrupted: '工作已中断 · {{seconds}} 秒',
+    },
     selectWorkspace: '选择目录',
     choosingWorkspace: '选择中…',
     tools: {

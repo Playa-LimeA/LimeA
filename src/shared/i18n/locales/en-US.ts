@@ -96,6 +96,11 @@ export const enUS = {
     reasoningDuration: '{{seconds}}s',
     reasoningDurationHint: 'Time receiving content, not exact model computation time',
     reasoningContent: 'Visible reasoning',
+    process: {
+      working: 'Working for {{seconds}}s',
+      worked: 'Worked for {{seconds}}s',
+      interrupted: 'Interrupted after {{seconds}}s',
+    },
     selectWorkspace: 'Select folder',
     choosingWorkspace: 'Selecting…',
     tools: {

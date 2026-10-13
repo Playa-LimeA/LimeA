@@ -1,0 +1,174 @@
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Collapsible } from 'radix-ui';
+import { ChevronRight, LoaderCircle } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import type { ChatApi, ChatMessage, ChatMessagePart } from '../../../../shared/contracts/chat';
+import { ReasoningPart } from './reasoning-part';
+import { ToolPart } from './tool-part';
+
+const AssistantMarkdown = lazy(() =>
+  import('../../components/ai-elements/content').then((module) => ({
+    default: module.AssistantMarkdown,
+  })),
+);
+
+const PROCESS_PREFERENCE_LIMIT = 256;
+
+interface AssistantMessageProps {
+  message: ChatMessage;
+  isStreaming: boolean;
+  getToolResult: ChatApi['getToolResult'];
+  reasoningPreferences: Map<string, boolean>;
+  toolPreferences: Map<string, boolean>;
+  processPreferences: Map<string, boolean>;
+}
+
+/** 只改变展示分组：后台持久顺序、消息正文及下一轮上下文保持由原契约负责。 */
+export function AssistantMessage({
+  message,
+  isStreaming,
+  getToolResult,
+  reasoningPreferences,
+  toolPreferences,
+  processPreferences,
+}: AssistantMessageProps) {
+  const { t } = useTranslation('shell');
+  const [manualOpen, setManualOpen] = useState(() => processPreferences.get(message.messageId));
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const focusWithinProcess = useRef(false);
+  const tools = message.parts.filter((part) => part.kind === 'tool');
+  // 最后的非空正文才是最终答复；尾部仍是工具或推理时，不能把较早的说明冒充答复。
+  const lastVisibleIndex = message.parts.findLastIndex(
+    (part) => part.kind === 'tool' || part.text.trim() || part.state === 'truncated',
+  );
+  const lastPart = message.parts[lastVisibleIndex];
+  const answerIndex = lastPart?.kind === 'text' && lastPart.text.trim() ? lastVisibleIndex : -1;
+  const processParts =
+    tools.length === 0 ? [] : answerIndex < 0 ? message.parts : message.parts.slice(0, answerIndex);
+  const answerParts =
+    tools.length === 0 ? message.parts : answerIndex < 0 ? [] : message.parts.slice(answerIndex);
+  // complete 来自已确认的整轮完成事件；单步结束、无新工具、失败或取消都不触发自动收起。
+  const autoCollapse = message.status === 'complete' && answerIndex >= 0;
+  const open = manualOpen ?? !autoCollapse;
+  const working = message.status === 'partial' && isStreaming;
+  const startedAt =
+    processParts.reduce<number | null>(
+      (earliest, part) => (earliest === null ? part.startedAt : Math.min(earliest, part.startedAt)),
+      null,
+    ) ?? message.createdAt;
+  const finishedAt = message.parts.reduce<number | null>(
+    (latest, part) =>
+      part.endedAt === null
+        ? latest
+        : latest === null
+          ? part.endedAt
+          : Math.max(latest, part.endedAt),
+    null,
+  );
+  const [now, setNow] = useState(() => Date.now());
+  const elapsedSeconds = Math.max(
+    1,
+    Math.floor(
+      (Math.max(startedAt, working ? now : (finishedAt ?? message.updatedAt)) - startedAt) / 1_000,
+    ),
+  );
+
+  useEffect(() => {
+    if (!working) return;
+    const interval = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(interval);
+  }, [working]);
+
+  useLayoutEffect(() => {
+    // 自动收起移除详情时，把其中的键盘焦点交还摘要，避免丢到页面根节点。
+    if (!open && focusWithinProcess.current) {
+      triggerRef.current?.focus();
+      focusWithinProcess.current = false;
+    }
+  }, [open]);
+
+  const renderPart = (part: ChatMessagePart) =>
+    part.kind === 'tool' ? (
+      <ToolPart
+        key={part.partId}
+        part={part}
+        sessionId={message.sessionId}
+        getToolResult={getToolResult}
+        preferences={toolPreferences}
+      />
+    ) : part.kind === 'reasoning' ? (
+      <ReasoningPart
+        isRunning={isStreaming}
+        key={part.partId}
+        part={part}
+        preferences={reasoningPreferences}
+      />
+    ) : part.text || part.state === 'truncated' ? (
+      <div className="chat-assistant-content" data-part-id={part.partId} key={part.partId}>
+        {part.text && (
+          <Suspense
+            fallback={
+              <span aria-hidden="true" className="chat-markdown-loading">
+                …
+              </span>
+            }
+          >
+            <AssistantMarkdown
+              content={part.text}
+              streaming={isStreaming && part.state === 'streaming'}
+            />
+          </Suspense>
+        )}
+        {part.state === 'truncated' && (
+          <div className="chat-part-truncated">{t('chat.outputTruncated')}</div>
+        )}
+      </div>
+    ) : null;
+
+  return (
+    <>
+      {processParts.length > 0 && (
+        <Collapsible.Root
+          className="chat-process"
+          data-message-id={message.messageId}
+          open={open}
+          onOpenChange={(next) => {
+            processPreferences.delete(message.messageId);
+            processPreferences.set(message.messageId, next);
+            while (processPreferences.size > PROCESS_PREFERENCE_LIMIT)
+              processPreferences.delete(processPreferences.keys().next().value!);
+            setManualOpen(next);
+          }}
+        >
+          <Collapsible.Trigger className="chat-process-trigger" type="button" ref={triggerRef}>
+            {working ? (
+              <LoaderCircle aria-hidden="true" className="chat-process-spinner" />
+            ) : null}
+            <span className="chat-process-label">
+              {t(
+                working
+                  ? 'chat.process.working'
+                  : message.status === 'complete'
+                    ? 'chat.process.worked'
+                    : 'chat.process.interrupted',
+                { seconds: elapsedSeconds },
+              )}
+            </span>
+            <ChevronRight aria-hidden="true" className="chat-process-chevron" />
+          </Collapsible.Trigger>
+          <Collapsible.Content
+            onFocusCapture={() => {
+              focusWithinProcess.current = true;
+            }}
+            onBlurCapture={(event) => {
+              focusWithinProcess.current = event.currentTarget.contains(event.relatedTarget);
+            }}
+          >
+            <div className="chat-process-content">{processParts.map(renderPart)}</div>
+          </Collapsible.Content>
+        </Collapsible.Root>
+      )}
+      {answerParts.map(renderPart)}
+    </>
+  );
+}
