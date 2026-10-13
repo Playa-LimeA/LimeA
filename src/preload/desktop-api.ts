@@ -26,6 +26,8 @@ export function createDesktopApi(): DesktopApi {
         ipcRenderer.removeListener(DESKTOP_IPC.windowStateChanged, onChanged);
       };
     },
+    chooseWorkspace: (sessionId) => ipcRenderer.invoke(DESKTOP_IPC.chatChooseWorkspace, sessionId),
+    getToolResult: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatGetToolResult, input),
     listSessions: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatListSessions, input),
     openConversation: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatOpenConversation, input),
     closeConversation: (subscriptionId) =>

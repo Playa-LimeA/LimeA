@@ -90,6 +90,14 @@ export function createDatabaseClient(options: {
     ...args: Parameters<DatabaseMethods[Key]>
   ): ReturnType<DatabaseMethods[Key]> => request(method, args) as ReturnType<DatabaseMethods[Key]>;
   const store: ConversationStore = {
+    setSessionWorkspace: (input) => invoke('setSessionWorkspace', input),
+    beginModelStep: (input) => invoke('beginModelStep', input),
+    finishModelStep: (input) => invoke('finishModelStep', input),
+    beginTool: (input) => invoke('beginTool', input),
+    queueTool: (input) => invoke('queueTool', input),
+    claimTool: (input) => invoke('claimTool', input),
+    finishTool: (input) => invoke('finishTool', input),
+    getToolExecution: (input) => invoke('getToolExecution', input),
     createSession: (input) => invoke('createSession', input),
     getSession: (id) => invoke('getSession', id),
     listSessions: (input) => invoke('listSessions', input),

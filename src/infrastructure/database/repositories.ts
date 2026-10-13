@@ -18,6 +18,9 @@ import {
   writeMessageParts,
 } from './message-parts.ts';
 
+import { createToolRepositories } from './tool-executions.ts';
+import { settleToolRecords } from './tool-record.ts';
+
 const id = z.string().min(1).max(128);
 const timestamp = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const content = z
@@ -37,6 +40,8 @@ const runInput = z
     outputMessageId: id,
     content,
     modelRef: z.string().min(1).max(256).optional(),
+    title: z.string().min(1).max(256).optional(),
+    workspaceRoot: z.string().min(1).max(4096).optional(),
     onlyExisting: z.boolean().optional(),
   })
   .strict();
@@ -73,10 +78,10 @@ const messagePage = z
   })
   .strict();
 
-const SESSION =
-  'session_id AS sessionId, title, preview, created_at AS createdAt, updated_at AS updatedAt';
-const RUN =
-  'run_id AS runId, session_id AS sessionId, request_key AS requestKey, input_message_id AS inputMessageId, output_message_id AS outputMessageId, model_ref AS modelRef, status, started_at AS startedAt, finished_at AS finishedAt, error_code AS errorCode';
+const SESSION_COLUMNS =
+  'session_id AS sessionId, workspace_root AS workspaceRoot, title, preview, created_at AS createdAt, updated_at AS updatedAt';
+const RUN_COLUMNS =
+  'run_id AS runId, workspace_root AS workspaceRoot, session_id AS sessionId, request_key AS requestKey, input_message_id AS inputMessageId, output_message_id AS outputMessageId, model_ref AS modelRef, status, started_at AS startedAt, finished_at AS finishedAt, error_code AS errorCode';
 const MESSAGE =
   'message_id AS messageId, session_id AS sessionId, run_id AS runId, sequence, role, status, revision, substr(content, 1, 160) AS preview, length(content) AS contentLength, created_at AS createdAt, updated_at AS updatedAt';
 
@@ -101,6 +106,18 @@ export function transaction<T>(db: DatabaseSync, action: () => T): T {
 export function createRepositories(
   db: DatabaseSync,
 ): SyncConversationStore & { interruptRuns(reason: string): number } {
+  const columns = db.prepare('PRAGMA table_info(sessions)').all();
+  const workspaceAvailable = columns.some((column) => column['name'] === 'workspace_root');
+  const SESSION = workspaceAvailable
+    ? SESSION_COLUMNS
+    : SESSION_COLUMNS.replace('workspace_root', 'NULL');
+  const RUN = workspaceAvailable ? RUN_COLUMNS : RUN_COLUMNS.replace('workspace_root', 'NULL');
+  const partsAvailable = Boolean(
+    db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'message_parts'").get(),
+  );
+  const toolsAvailable = Boolean(
+    db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'tool_executions'").get(),
+  );
   const one = <T>(sql: string, ...args: SQLInputValue[]): T | null =>
     (db.prepare(sql).get(...args) as unknown as T | undefined) ?? null;
   const getSession = (sessionId: string): SessionSummary | null =>
@@ -146,6 +163,27 @@ export function createRepositories(
   };
 
   return {
+    ...createToolRepositories(db, (action) => transaction(db, action)),
+    setSessionWorkspace(value) {
+      const input = z
+        .object({ sessionId: id, workspaceRoot: z.string().min(1).max(4096) })
+        .strict()
+        .parse(value);
+      return transaction(db, () => {
+        if (!getSession(input.sessionId)) fail('session-missing', '会话不存在');
+        if (
+          db
+            .prepare("SELECT 1 FROM runs WHERE session_id = ? AND status = 'running'")
+            .get(input.sessionId)
+        )
+          fail('session-busy', '运行中不能更改工作区');
+        db.prepare('UPDATE sessions SET workspace_root = ? WHERE session_id = ?').run(
+          input.workspaceRoot,
+          input.sessionId,
+        );
+        return getSession(input.sessionId)!;
+      });
+    },
     getSession,
     getRun,
     getActiveRun(sessionId) {
@@ -202,7 +240,8 @@ export function createRepositories(
         if (previous) {
           if (
             getMessage(previous.inputMessageId)!.content !== input.content ||
-            previous.modelRef !== (input.modelRef ?? null)
+            previous.modelRef !== (input.modelRef ?? null) ||
+            previous.workspaceRoot !== (input.workspaceRoot ?? null)
           )
             fail('request-key-conflict', '重复请求的内容或模型选择不一致');
           return previous;
@@ -214,6 +253,11 @@ export function createRepositories(
           .get(input.sessionId);
         if (!session) fail('session-missing', '会话不存在');
         const sequence = Number(session['next_sequence']);
+        if (sequence === 1 && input.title && getSession(input.sessionId)?.title === '新会话')
+          db.prepare('UPDATE sessions SET title = ? WHERE session_id = ?').run(
+            input.title,
+            input.sessionId,
+          );
         if (!Number.isSafeInteger(sequence + 2)) fail('sequence-exhausted', '会话序号超出安全范围');
         if (
           db
@@ -234,6 +278,11 @@ export function createRepositories(
           'running',
           now,
         );
+        if (workspaceAvailable)
+          db.prepare('UPDATE runs SET workspace_root = ? WHERE run_id = ?').run(
+            input.workspaceRoot ?? null,
+            input.runId,
+          );
         const insert = db.prepare(
           'INSERT INTO messages(message_id, session_id, run_id, sequence, role, status, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
         );
@@ -333,6 +382,7 @@ export function createRepositories(
         writeMessageParts(db, run.outputMessageId, input.revision, parts, {
           legacyTextReplacement: 'content' in input,
         });
+        if (toolsAvailable) settleToolRecords(db, input.runId);
         const now = Date.now();
         db.prepare('UPDATE messages SET status = ?, updated_at = ? WHERE message_id = ?').run(
           input.status === 'completed' ? 'complete' : 'interrupted',
@@ -373,6 +423,8 @@ export function createRepositories(
           .prepare(`SELECT ${RUN} FROM runs WHERE status = 'running'`)
           .all() as unknown as RunRecord[];
         for (const run of running) {
+          if (toolsAvailable) settleToolRecords(db, run.runId);
+          if (!partsAvailable) continue;
           const message = getMessage(run.outputMessageId)!;
           const parts = message.parts.map((part) =>
             part.state === 'streaming'

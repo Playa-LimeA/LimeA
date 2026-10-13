@@ -151,6 +151,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
       isLoadingOlder={chat.isLoadingOlder}
       isRunning={chat.isRunning}
       messages={chat.messages}
+      getToolResult={services.getToolResult}
       reasoningPreferences={chat.reasoningPreferences}
       onClearError={chat.clearError}
       onLoadOlder={() => {
@@ -166,6 +167,9 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
       reasoningSelection={reasoningSelection}
       onReasoningSelectionChange={setReasoningSelection}
       modelSettings={chat.modelSettings}
+      workspaceRoot={chat.activeSession?.workspaceRoot ?? null}
+      isChoosingWorkspace={chat.isChoosingWorkspace}
+      onChooseWorkspace={chat.chooseWorkspace}
       vendors={chat.modelServices}
       isSelectingModel={isSavingModelSettings}
       onSelectModel={(profileId, offeringId) =>

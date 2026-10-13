@@ -12,6 +12,8 @@ import type {
 import { ChatServiceError } from './chat-service.ts';
 import { MAX_CONVERSATION_SUBSCRIPTIONS } from '../../shared/contracts/message-limits.ts';
 
+import { toolUpdateChunks } from './tool-view.ts';
+
 const FRAME_INTERVAL_MS = 16;
 const FRAME_TEXT_BYTES = 65_536;
 const SNAPSHOT_ATTEMPTS = 4;
@@ -173,29 +175,61 @@ export function createConversationStream(options: {
       const fromSequence = state.sequence;
       if (event.type === 'part-started') {
         live.parts.push({ ...event.part });
-        chunks.push({
-          type: event.part.kind === 'text' ? 'text-start' : 'reasoning-start',
-          id: event.part.partId,
-        });
+        if (event.part.kind === 'tool')
+          chunks.push({
+            type: 'tool-input-start',
+            toolCallId: event.part.partId,
+            toolName: 'Read',
+            dynamic: true,
+          });
+        else
+          chunks.push({
+            type: event.part.kind === 'text' ? 'text-start' : 'reasoning-start',
+            id: event.part.partId,
+          });
       } else if (event.type === 'part-delta') {
         const part = live.parts.find((value) => value.partId === event.partId);
         if (!part || part.state !== 'streaming' || part.text.length !== event.offset)
           throw new Error('invalid-conversation-projection');
         part.text += event.delta;
-        chunks.push({
-          type: part.kind === 'text' ? 'text-delta' : 'reasoning-delta',
-          id: part.partId,
-          delta: event.delta,
-        });
+        if (part.tool) part.tool.inputText = part.text;
+        if (part.kind === 'tool')
+          chunks.push({
+            type: 'tool-input-delta',
+            toolCallId: part.partId,
+            inputTextDelta: event.delta,
+          });
+        else
+          chunks.push({
+            type: part.kind === 'text' ? 'text-delta' : 'reasoning-delta',
+            id: part.partId,
+            delta: event.delta,
+          });
       } else if (event.type === 'part-ended') {
         const index = live.parts.findIndex((value) => value.partId === event.part.partId);
         if (index < 0) throw new Error('invalid-conversation-projection');
         live.parts[index] = { ...event.part };
-        chunks.push({
-          type: event.part.kind === 'text' ? 'text-end' : 'reasoning-end',
-          id: event.part.partId,
-        });
+        if (event.part.kind !== 'tool')
+          chunks.push({
+            type: event.part.kind === 'text' ? 'text-end' : 'reasoning-end',
+            id: event.part.partId,
+          });
+      } else if (event.type === 'tool-updated') {
+        const index = live.parts.findIndex((part) => part.partId === event.part.partId);
+        const previous = live.parts[index];
+        if (!previous || previous.tool?.executionId !== event.part.tool?.executionId)
+          throw new Error('invalid-tool-projection');
+        chunks.push(...toolUpdateChunks(event.part, previous));
+        live.parts[index] = structuredClone(event.part);
       } else {
+        for (const part of event.parts)
+          if (part.kind === 'tool')
+            chunks.push(
+              ...toolUpdateChunks(
+                part,
+                live.parts.find((value) => value.partId === part.partId),
+              ),
+            );
         live.parts = structuredClone(event.parts);
         live.unconfirmed = event.type === 'run-unconfirmed';
         live.status =

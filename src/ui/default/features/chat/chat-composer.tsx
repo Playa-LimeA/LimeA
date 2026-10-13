@@ -30,6 +30,9 @@ export interface ComposerReasoningSelection {
 
 interface ChatComposerProps {
   modelSettings: ModelSettingsView;
+  workspaceRoot: string | null;
+  isChoosingWorkspace: boolean;
+  onChooseWorkspace: () => Promise<void>;
   selectedModel: ChatModelOption | undefined;
   vendors: ModelServiceVendor[];
   isSelectingModel: boolean;
@@ -63,6 +66,9 @@ const composerTheme = {
  */
 export function ChatComposer({
   modelSettings,
+  workspaceRoot,
+  isChoosingWorkspace,
+  onChooseWorkspace,
   selectedModel,
   vendors,
   isSelectingModel,
@@ -138,7 +144,14 @@ export function ChatComposer({
     : t('chat.configureModel');
 
   const submit = async (content: string) => {
-    if (!content.trim() || !modelSettings.configured || isSending || isRunning || isSelectingModel)
+    if (
+      !content.trim() ||
+      !modelSettings.configured ||
+      isSending ||
+      isRunning ||
+      isSelectingModel ||
+      isChoosingWorkspace
+    )
       return;
     setValue('');
     if (
@@ -157,7 +170,9 @@ export function ChatComposer({
           <div className="cy-composer-shell">
             <Sender
               autoSize={{ minRows: 3, maxRows: 7 }}
-              disabled={!modelSettings.configured || isSending || isSelectingModel}
+              disabled={
+                !modelSettings.configured || isSending || isSelectingModel || isChoosingWorkspace
+              }
               loading={isRunning}
               onCancel={() => {
                 void onStop();
@@ -206,16 +221,27 @@ export function ChatComposer({
             <div aria-label={t('chat.composerTools')} className="cy-composer__footer" role="group">
               <button
                 aria-label={t('chat.workspacePlaceholder')}
-                className="cy-composer__footer-button cy-composer__footer-button--placeholder"
-                disabled
-                title={placeholderTitle}
+                className="cy-composer__footer-button chat-workspace-button"
+                disabled={isSending || isRunning || isChoosingWorkspace}
+                onClick={() => {
+                  void onChooseWorkspace();
+                }}
+                title={workspaceRoot ?? t('chat.selectWorkspace')}
                 type="button"
               >
                 <FolderOpen aria-hidden="true" />
                 <span className="cy-composer__footer-button-label">
-                  {t('chat.workspacePlaceholder')}
+                  {workspaceRoot
+                    ? workspaceRoot.split(/[\\/]/).filter(Boolean).at(-1) || workspaceRoot
+                    : t('chat.workspacePlaceholder')}
                 </span>
-                <small>{t('chat.notConnected')}</small>
+                <small>
+                  {isChoosingWorkspace
+                    ? t('chat.choosingWorkspace')
+                    : workspaceRoot
+                      ? 'Read'
+                      : t('chat.selectWorkspace')}
+                </small>
               </button>
               <button
                 aria-label={t('chat.permissionPlaceholder')}

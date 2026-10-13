@@ -111,7 +111,7 @@ test('首建、输入去重、输出版本、终态和序号在整个数据库�
       );
       assert.ok(page.items.every((item) => !('content' in item)));
       inspect(databasePath, (db) =>
-        assert.equal(db.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n, 2),
+        assert.equal(db.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n, 3),
       );
     } finally {
       database.close();
@@ -325,24 +325,24 @@ test('冻结基线连续升级，历史被改、缺失和未来数据库版本�
     database.store.createSession({ sessionId: 'session', title: '旧数据' });
     database.close();
     const migrationsDirectory = await migrationFixture(directory, [
-      ['0003_note', "ALTER TABLE sessions ADD COLUMN note TEXT NOT NULL DEFAULT '';"],
-      ['0004_backfill', "UPDATE sessions SET note = title || ' migrated';"],
+      ['0004_note', "ALTER TABLE sessions ADD COLUMN note TEXT NOT NULL DEFAULT '';"],
+      ['0005_backfill', "UPDATE sessions SET note = title || ' migrated';"],
     ]);
     database = await openDatabase({ databasePath, migrationsDirectory });
     database.close();
     inspect(databasePath, (db) => {
       assert.equal(db.prepare('SELECT note FROM sessions').get().note, '旧数据 migrated');
-      assert.equal(db.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n, 4);
+      assert.equal(db.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n, 5);
     });
     const snapshots = await readdir(join(directory, 'backups'));
     assert.equal(snapshots.length, 1);
     inspect(join(directory, 'backups', snapshots[0]), (db) => {
-      assert.equal(db.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n, 2);
+      assert.equal(db.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n, 3);
       assert.equal(db.prepare('SELECT title FROM sessions').get().title, '旧数据');
     });
     await assert.rejects(
       openDatabase({ databasePath, migrationsDirectory: resources }),
-      (error) => error.detail.migrationId === '0003_note',
+      (error) => error.detail.migrationId === '0004_note',
     );
     const manifestFile = join(migrationsDirectory, 'manifest.json');
     const manifest = JSON.parse(await readFile(manifestFile, 'utf8'));
@@ -371,7 +371,7 @@ test('转换失败及账本写入失败均回滚数据，保留阶段和迁移�
       const database = await openDatabase({ databasePath, migrationsDirectory: resources });
       database.close();
       const sql = `CREATE TABLE rollback_probe(value TEXT); ${ledgerFailure ? "INSERT INTO rollback_probe VALUES ('not committed');" : 'INSERT INTO missing_table VALUES (1);'}`;
-      const migrationsDirectory = await migrationFixture(directory, [['0003_failure', sql]]);
+      const migrationsDirectory = await migrationFixture(directory, [['0004_failure', sql]]);
       if (ledgerFailure)
         inspect(databasePath, (db) =>
           db.exec(
@@ -381,7 +381,7 @@ test('转换失败及账本写入失败均回滚数据，保留阶段和迁移�
       await assert.rejects(
         openDatabase({ databasePath, migrationsDirectory }),
         (error) =>
-          error.detail.migrationId === '0003_failure' && error.detail.stage === 'migrating',
+          error.detail.migrationId === '0004_failure' && error.detail.stage === 'migrating',
       );
       inspect(databasePath, (db) => {
         assert.equal(
@@ -389,7 +389,7 @@ test('转换失败及账本写入失败均回滚数据，保留阶段和迁移�
             .n,
           0,
         );
-        assert.equal(db.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n, 2);
+        assert.equal(db.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n, 3);
       });
     });
   }
@@ -400,7 +400,7 @@ test('升级前备份失败会阻止迁移，旧结构和账本保持原状', as
     const database = await openDatabase({ databasePath, migrationsDirectory: resources });
     database.close();
     const migrationsDirectory = await migrationFixture(directory, [
-      ['0003_backup_required', 'CREATE TABLE should_not_exist(value TEXT);'],
+      ['0004_backup_required', 'CREATE TABLE should_not_exist(value TEXT);'],
     ]);
     await writeFile(join(directory, 'backups'), '阻止创建备份目录');
     await assert.rejects(
@@ -408,7 +408,7 @@ test('升级前备份失败会阻止迁移，旧结构和账本保持原状', as
       (error) => error.detail.stage === 'backing-up',
     );
     inspect(databasePath, (db) => {
-      assert.equal(db.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n, 2);
+      assert.equal(db.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n, 3);
       assert.equal(
         db.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE name = 'should_not_exist'").get()
           .n,
@@ -423,7 +423,7 @@ test('锁等待可见，释放后锁内复查；两个初始化者只应用一�
     const database = await openDatabase({ databasePath, migrationsDirectory: resources });
     database.close();
     const migrationsDirectory = await migrationFixture(directory, [
-      ['0003_once', 'CREATE TABLE applied_once(value TEXT);'],
+      ['0004_once', 'CREATE TABLE applied_once(value TEXT);'],
     ]);
     const blocker = new DatabaseSync(databasePath);
     blocker.exec('BEGIN IMMEDIATE');
@@ -444,7 +444,7 @@ test('锁等待可见，释放后锁内复查；两个初始化者只应用一�
           databasePath,
           (db) => db.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n,
         ),
-        2,
+        3,
       );
       blocker.exec('ROLLBACK');
       await Promise.all([first.ready, second.ready]);
@@ -453,7 +453,7 @@ test('锁等待可见，释放后锁内复查；两个初始化者只应用一�
           databasePath,
           (db) => db.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n,
         ),
-        3,
+        4,
       );
     } finally {
       if (blocker.isTransaction) blocker.exec('ROLLBACK');
@@ -470,7 +470,7 @@ test('提交前进程结束会回滚，提交后结束重启不重复应用数�
       database.store.createSession({ sessionId: 'session', title: '旧标题' });
       database.close();
       const migrationsDirectory = await migrationFixture(directory, [
-        ['0003_title', "UPDATE sessions SET title = title || '升级';"],
+        ['0004_title', "UPDATE sessions SET title = title || '升级';"],
       ]);
       const child = spawn(
         process.execPath,

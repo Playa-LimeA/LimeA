@@ -7,6 +7,12 @@ import type {
   ChatStreamFrame,
 } from '../../../../shared/contracts/chat.ts';
 
+import {
+  TOOL_MAX_INPUT_BYTES,
+  readInputSchema,
+  readResultSchema,
+} from '../../../../shared/contracts/tools/read.ts';
+
 /** 只缓存当前展示订阅；溢出后重取快照，不丢弃一部分后继续拼接。 */
 export const CONVERSATION_FRAME_BUFFER_LIMIT = 64;
 export const CONVERSATION_FRAME_BUFFER_BYTES = 1_048_576;
@@ -117,12 +123,42 @@ function validateParts(parts: Omit<ChatMessagePart, 'text'>[]): void {
       !part.partId ||
       ids.has(part.partId) ||
       part.ordinal !== index ||
-      (part.kind !== 'text' && part.kind !== 'reasoning') ||
+      (part.kind !== 'text' && part.kind !== 'reasoning' && part.kind !== 'tool') ||
       !['streaming', 'complete', 'cancelled', 'failed', 'truncated', 'interrupted'].includes(
         part.state,
       )
     )
       throw new ConversationViewError('invalid-stream');
+    if (part.kind === 'tool') {
+      const tool = part.tool;
+      if (
+        !tool ||
+        tool.name !== 'Read' ||
+        !tool.executionId ||
+        !tool.callId ||
+        !tool.stepId ||
+        ![
+          'input-streaming',
+          'queued',
+          'running',
+          'succeeded',
+          'failed',
+          'cancelled',
+          'unknown',
+        ].includes(tool.status) ||
+        typeof tool.inputText !== 'string' ||
+        new TextEncoder().encode(tool.inputText).byteLength > TOOL_MAX_INPUT_BYTES
+      )
+        throw new ConversationViewError('invalid-stream');
+      if (tool.input && !readInputSchema.safeParse(tool.input).success)
+        throw new ConversationViewError('invalid-stream');
+      if (
+        tool.result &&
+        (tool.status !== 'succeeded' ||
+          !readResultSchema.safeParse({ ...tool.result, content: '', mtimeMs: 0 }).success)
+      )
+        throw new ConversationViewError('invalid-stream');
+    } else if (part.tool) throw new ConversationViewError('invalid-stream');
     ids.add(part.partId);
   }
 }
@@ -131,6 +167,53 @@ function rebuildChunks(message: ChatMessage): UIMessageChunk[] {
   validateParts(message.parts);
   const chunks: UIMessageChunk[] = [{ type: 'start', messageId: message.messageId }];
   for (const part of message.parts) {
+    if (part.kind === 'tool') {
+      const view = part.tool!;
+      chunks.push({
+        type: 'tool-input-start',
+        toolCallId: part.partId,
+        toolName: 'Read',
+        dynamic: true,
+      });
+      if (part.text)
+        chunks.push({
+          type: 'tool-input-delta',
+          toolCallId: part.partId,
+          inputTextDelta: part.text,
+        });
+      if (view.input)
+        chunks.push({
+          type: 'tool-input-available',
+          toolCallId: part.partId,
+          toolName: 'Read',
+          input: view.input,
+          dynamic: true,
+        });
+      if (view.status === 'succeeded')
+        chunks.push({
+          type: 'tool-output-available',
+          toolCallId: part.partId,
+          output: view.result,
+          dynamic: true,
+        });
+      else if (['failed', 'cancelled', 'unknown'].includes(view.status) && view.input)
+        chunks.push({
+          type: 'tool-output-error',
+          toolCallId: part.partId,
+          errorText: view.errorCode ?? 'read-io-failed',
+          dynamic: true,
+        });
+      else if (view.status === 'failed')
+        chunks.push({
+          type: 'tool-input-error',
+          toolCallId: part.partId,
+          toolName: 'Read',
+          input: part.text,
+          errorText: view.errorCode ?? 'read-invalid-input',
+          dynamic: true,
+        });
+      continue;
+    }
     chunks.push({ type: `${part.kind}-start`, id: part.partId });
     if (part.text) chunks.push({ type: `${part.kind}-delta`, id: part.partId, delta: part.text });
     if (part.state !== 'streaming') chunks.push({ type: `${part.kind}-end`, id: part.partId });
@@ -150,6 +233,12 @@ function validateChunks(chunks: UIMessageChunk[], messageId: string): void {
       case 'reasoning-start':
       case 'reasoning-delta':
       case 'reasoning-end':
+      case 'tool-input-start':
+      case 'tool-input-delta':
+      case 'tool-input-available':
+      case 'tool-input-error':
+      case 'tool-output-available':
+      case 'tool-output-error':
       case 'finish':
       case 'abort':
         break;
@@ -157,7 +246,12 @@ function validateChunks(chunks: UIMessageChunk[], messageId: string): void {
         // 第一阶段只接公开正文和可见推理；元数据、签名、工具不能进入读取器。
         throw new ConversationViewError('invalid-stream');
     }
-    if ('providerMetadata' in chunk || 'messageMetadata' in chunk)
+    if (
+      'providerMetadata' in chunk ||
+      'messageMetadata' in chunk ||
+      'providerExecuted' in chunk ||
+      'toolMetadata' in chunk
+    )
       throw new ConversationViewError('invalid-stream');
   }
 }
@@ -173,6 +267,16 @@ function projectMessage(
     throw new ConversationViewError('invalid-stream');
   const parts = descriptions.map((description, index): ChatMessagePart => {
     const content = sdk.parts[index];
+    if (description.kind === 'tool') {
+      if (
+        !content ||
+        content.type !== 'dynamic-tool' ||
+        content.toolCallId !== description.partId ||
+        content.toolName !== 'Read'
+      )
+        throw new ConversationViewError('invalid-stream');
+      return { ...description, text: description.tool!.inputText };
+    }
     if (!content || content.type !== description.kind || !('text' in content))
       throw new ConversationViewError('invalid-stream');
     if (content.type === 'reasoning' && content.id !== description.partId)
@@ -258,19 +362,44 @@ export class ConversationView {
       throw new ConversationViewError('invalid-stream');
     for (const [index, previous] of message.parts.entries()) {
       const next = frame.parts[index];
-      if (next?.partId !== previous.partId || next.kind !== previous.kind)
+      if (
+        next?.partId !== previous.partId ||
+        next.kind !== previous.kind ||
+        next.tool?.executionId !== previous.tool?.executionId ||
+        next.tool?.callId !== previous.tool?.callId ||
+        next.tool?.stepId !== previous.tool?.stepId
+      )
         throw new ConversationViewError('invalid-stream');
     }
     const added = frame.parts.slice(message.parts.length);
     const starts = frame.chunks.filter(
-      (chunk) => chunk.type === 'text-start' || chunk.type === 'reasoning-start',
+      (chunk) =>
+        chunk.type === 'text-start' ||
+        chunk.type === 'reasoning-start' ||
+        chunk.type === 'tool-input-start',
     );
     if (starts.length !== added.length) throw new ConversationViewError('invalid-stream');
     for (const [index, start] of starts.entries()) {
       const description = added[index];
-      if (start.id !== description?.partId || start.type !== `${description.kind}-start`)
+      if (
+        start.type === 'tool-input-start'
+          ? start.toolCallId !== description?.partId ||
+            description.kind !== 'tool' ||
+            start.toolName !== 'Read'
+          : start.id !== description?.partId || start.type !== `${description.kind}-start`
+      )
         throw new ConversationViewError('invalid-stream');
     }
+    for (const part of frame.parts)
+      if (part.kind === 'tool') {
+        const previous = message.parts.find((item) => item.partId === part.partId);
+        const delta = frame.chunks
+          .filter((chunk) => chunk.type === 'tool-input-delta' && chunk.toolCallId === part.partId)
+          .map((chunk) => (chunk.type === 'tool-input-delta' ? chunk.inputTextDelta : ''))
+          .join('');
+        if (part.tool!.inputText !== (previous?.text ?? '') + delta)
+          throw new ConversationViewError('invalid-stream');
+      }
     let reader = this.readers.get(message.messageId);
     if (!reader) {
       reader = new ContentReader();

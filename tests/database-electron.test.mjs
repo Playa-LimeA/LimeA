@@ -70,12 +70,12 @@ test(
       assert.equal(initial.acknowledged, true);
       assert.equal(initial.code, 0);
       assert.equal(initial.progress.at(-1).phase, 'ready');
-      assert.equal(initial.progress.at(-1).committed, 2);
+      assert.equal(initial.progress.at(-1).committed, 3);
       const repeated = await run(archive, data, 'normal');
       assert.equal(repeated.progress.at(-1).executed, 0);
       const database = new DatabaseSync(join(data, 'limea.sqlite'));
       try {
-        assert.equal(database.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n, 2);
+        assert.equal(database.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n, 3);
       } finally {
         database.close();
       }

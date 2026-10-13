@@ -6,11 +6,14 @@ import {
   type FinishReason,
   type LanguageModelUsage,
   type ModelMessage,
+  type ToolSet,
 } from 'ai';
 import type { ModelBinding } from './model-factory.ts';
 
 export interface ModelTextRequest {
   binding: ModelBinding;
+  tools?: ToolSet;
+  allowToolCalls?: boolean;
   messages: readonly ModelMessage[];
   instructions?: string;
   signal?: AbortSignal;
@@ -33,13 +36,23 @@ export type ModelStreamErrorCode =
   | 'api-error'
   | 'invalid-response'
   | 'unexpected-output'
-  | 'request-failed';
+  | 'request-failed'
+  | 'tools-unavailable';
 
 export type ModelTextEvent =
   | { type: 'start' }
   | { type: 'text-start' | 'text-end' | 'reasoning-start' | 'reasoning-end'; id: string }
   | { type: 'text-delta' | 'reasoning-delta'; id: string; delta: string }
-  | { type: 'finish'; finishReason: FinishReason; usage: ModelTokenUsage }
+  | { type: 'tool-input-start'; id: string; name: string }
+  | { type: 'tool-input-delta'; id: string; delta: string }
+  | { type: 'tool-input-end'; id: string }
+  | { type: 'tool-call'; id: string; name: string; input: unknown; invalid?: boolean }
+  | {
+      type: 'finish';
+      finishReason: FinishReason;
+      usage: ModelTokenUsage;
+      responseMessages?: ModelMessage[];
+    }
   | { type: 'aborted'; reason: 'cancelled' | 'timeout' }
   | { type: 'error'; code: ModelStreamErrorCode; statusCode?: number };
 
@@ -83,6 +96,13 @@ export async function* streamModelText(request: ModelTextRequest): AsyncGenerato
     yield { type: 'error', code: 'streaming-unavailable' };
     return;
   }
+  if (
+    request.tools &&
+    request.binding.resolved.capabilities['tools.calling'].status !== 'supported'
+  ) {
+    yield { type: 'error', code: 'tools-unavailable' };
+    return;
+  }
   const controller = new AbortController();
   const timeout = AbortSignal.timeout(timeoutMs);
   const signal = AbortSignal.any([
@@ -95,6 +115,7 @@ export async function* streamModelText(request: ModelTextRequest): AsyncGenerato
     reason: timeout.aborted && signal.reason === timeout.reason ? 'timeout' : 'cancelled',
   });
 
+  const invalidToolCalls = new Set<string>();
   try {
     const result = streamText({
       model: request.binding.model,
@@ -105,6 +126,12 @@ export async function* streamModelText(request: ModelTextRequest): AsyncGenerato
       messages: [...request.messages],
       ...(request.instructions === undefined ? {} : { instructions: request.instructions }),
       abortSignal: signal,
+      ...(request.tools
+        ? {
+            tools: request.tools,
+            toolChoice: request.allowToolCalls === false ? ('none' as const) : ('auto' as const),
+          }
+        : {}),
       maxRetries: 0,
       streamRetries: 0,
       // SDK 默认打印原始错误；这里只从事件通道报告固定错误码。
@@ -129,16 +156,63 @@ export async function* streamModelText(request: ModelTextRequest): AsyncGenerato
         case 'reasoning-delta':
           yield { type: part.type, id: part.id, delta: part.text };
           break;
+        case 'tool-input-start':
+          if (!request.tools || part.providerExecuted) {
+            yield { type: 'error', code: 'unexpected-output' };
+            return;
+          }
+          yield { type: 'tool-input-start', id: part.id, name: part.toolName };
+          break;
+        case 'tool-input-delta':
+          if (!request.tools) {
+            yield { type: 'error', code: 'unexpected-output' };
+            return;
+          }
+          yield { type: 'tool-input-delta', id: part.id, delta: part.delta };
+          break;
+        case 'tool-input-end':
+          if (!request.tools) {
+            yield { type: 'error', code: 'unexpected-output' };
+            return;
+          }
+          yield { type: 'tool-input-end', id: part.id };
+          break;
+        case 'tool-call':
+          if (!request.tools || part.providerExecuted) {
+            yield { type: 'error', code: 'unexpected-output' };
+            return;
+          }
+          if (part.invalid) invalidToolCalls.add(part.toolCallId);
+          yield {
+            type: 'tool-call',
+            id: part.toolCallId,
+            name: part.toolName,
+            input: part.input,
+            ...(part.invalid ? { invalid: true } : {}),
+          };
+          break;
+        case 'tool-error':
+          if (request.tools && !part.providerExecuted && invalidToolCalls.has(part.toolCallId))
+            break;
+          yield { type: 'error', code: 'unexpected-output' };
+          return;
         case 'finish':
           if (part.finishReason === 'error' || part.finishReason === 'other') {
             yield { type: 'error', code: 'invalid-response' };
-          } else if (part.finishReason === 'tool-calls') {
+          } else if (part.finishReason === 'tool-calls' && !request.tools) {
             yield { type: 'error', code: 'unexpected-output' };
           } else {
             yield {
               type: 'finish',
               finishReason: part.finishReason,
               usage: normalizeUsage(part.totalUsage),
+              ...(request.tools
+                ? {
+                    responseMessages: (await result.response).messages.filter(
+                      (message) => message.role === 'assistant',
+                    ),
+                  }
+                : {}),
             };
           }
           return;
@@ -150,7 +224,7 @@ export async function* streamModelText(request: ModelTextRequest): AsyncGenerato
           return;
         case 'start-step':
         case 'finish-step':
-          // 本驱动只接单次文本调用，不转发 SDK 请求/响应元数据。
+          // 每次只消费一个模型步骤；步骤保存由内核负责，不转发请求/响应元数据。
           break;
         case 'custom':
           // Anthropic SDK 的消息开始通知仅携带传输元数据，不是新输出或工具。
@@ -162,7 +236,7 @@ export async function* streamModelText(request: ModelTextRequest): AsyncGenerato
           yield { type: 'error', code: 'unexpected-output' };
           return;
         default:
-          // 当前未开放工具或其他输出；不能吞掉工具调用后宣称已完成。
+          // 未声明的工具执行、媒体及其他输出不能被吞掉后宣称完成。
           yield { type: 'error', code: 'unexpected-output' };
           return;
       }

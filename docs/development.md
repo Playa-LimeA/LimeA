@@ -197,3 +197,12 @@ Windows 与 Linux 的窗口关闭会先进入上述流程，窗口保留到资�
 开发与测试可以用绝对路径 `LIMEA_USER_DATA_DIR` 隔离数据目录。发布模式忽略此变量，使用 Electron 的标准数据目录。自动测试只清理自己创建的临时目录。
 
 单轮文本执行已迁入 `src/harness`，由后台注入模型驱动和运行仓储，聊天服务保留会话查询与历史组装。运行、取消、写入失败和关闭边界见[单轮运行内核](harness.md)，专项验证使用 `pnpm test:harness`。
+
+## 首个只读工具
+
+Read 复用现成 AI SDK 工具参数格式、Zod 校验和 Node.js 文件能力，执行生命周期归 Harness，SQLite 保存步骤及工具事实。使用输入框工作区按钮绑定目录；工具以无外框紧凑行呈现，公共外壳与展示注册表分别管理共性和工具差异，完整结果只在展开详情时按标识读取。首版文本范围及架构见[Read 工具说明](read-tool.md)。
+
+- `pnpm test:read-tools`：离线工具、真实临时数据库、三协议 SDK、迁移及进程中断恢复。
+- `pnpm test:read-tools:electron`：真实桌面、本机三协议端点、工作区选择、卡片详情、刷新及重启。
+
+这两组同时纳入 `pnpm test`；离线组还纳入 `pnpm test:harness`。新迁移只追加，不改历史 SQL 或摘要。

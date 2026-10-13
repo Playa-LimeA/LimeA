@@ -1,4 +1,5 @@
 import type { RunRecord, RunStore, SaveOutput } from '../../harness/ports/run-store.ts';
+import type { ToolStore } from '../../harness/ports/tool-store.ts';
 import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
 export type {
   BeginRun,
@@ -11,6 +12,7 @@ export type MessageStatus = 'partial' | 'complete' | 'interrupted';
 
 export interface SessionSummary {
   sessionId: string;
+  workspaceRoot?: string | null;
   title: string;
   preview: string;
   createdAt: number;
@@ -52,7 +54,8 @@ export interface CreateSession {
   title: string;
 }
 // 业务只依赖此异步接口；连接、SQL、线程和迁移归基础设施所有。
-export interface ConversationStore extends RunStore {
+export interface ConversationStore extends RunStore, ToolStore {
+  setSessionWorkspace(input: { sessionId: string; workspaceRoot: string }): Promise<SessionSummary>;
   createSession(input: CreateSession): Promise<SessionSummary>;
   getSession(sessionId: string): Promise<SessionSummary | null>;
   listSessions(input: {

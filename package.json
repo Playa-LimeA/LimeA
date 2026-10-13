@@ -33,7 +33,7 @@
     "build": "pnpm check:database-migrations && pnpm typecheck && pnpm build:models && electron-vite build",
     "build:database": "tsc -p tsconfig.database.json --noEmit false",
     "build:harness": "tsc -p tsconfig.harness.json --noEmit false",
-    "test:harness": "pnpm build:harness && pnpm build:database && node --test tests/harness.test.mjs tests/reasoning.test.mjs tests/conversation-stream-backend.test.mjs tests/conversation-view.test.mjs",
+    "test:harness": "pnpm build:harness && pnpm build:database && node --test tests/harness.test.mjs tests/reasoning.test.mjs tests/conversation-stream-backend.test.mjs tests/conversation-view.test.mjs tests/read-tool.test.mjs",
     "test:harness:electron": "pnpm build && node --test tests/harness-electron.test.mjs",
     "test:database": "pnpm build:database && node --test tests/database.test.mjs",
     "test:database:electron": "pnpm build && node --test tests/database-electron.test.mjs",
@@ -45,8 +45,10 @@
     "smoke:models": "pnpm build:models && node --env-file-if-exists=.env.local scripts/smoke-model-stream.mjs",
     "build:sqlite-probe": "tsc -p tsconfig.sqlite-probe.json --noEmit false",
     "test:sqlite": "pnpm build:sqlite-probe && node --test tests/sqlite-runtime.test.mjs",
-    "test:smoke": "pnpm build && pnpm build:database && pnpm build:harness && pnpm build:sqlite-probe && node --test tests/ui-host.test.mjs tests/lifecycle.test.mjs tests/startup.test.mjs tests/models.test.mjs tests/model-stream.test.mjs tests/model-settings-store.test.mjs tests/window-state.test.mjs tests/window-state-electron.test.mjs tests/sqlite-runtime.test.mjs tests/database.test.mjs tests/database-electron.test.mjs tests/tooling.test.mjs tests/harness.test.mjs tests/harness-electron.test.mjs tests/reasoning.test.mjs tests/ui-message-stream.test.mjs tests/conversation-stream-backend.test.mjs tests/conversation-view.test.mjs",
-    "test": "pnpm test:smoke"
+    "test:smoke": "pnpm build && pnpm build:database && pnpm build:harness && pnpm build:sqlite-probe && node --test tests/ui-host.test.mjs tests/lifecycle.test.mjs tests/startup.test.mjs tests/models.test.mjs tests/model-stream.test.mjs tests/model-settings-store.test.mjs tests/window-state.test.mjs tests/window-state-electron.test.mjs tests/sqlite-runtime.test.mjs tests/database.test.mjs tests/database-electron.test.mjs tests/tooling.test.mjs tests/harness.test.mjs tests/harness-electron.test.mjs tests/reasoning.test.mjs tests/ui-message-stream.test.mjs tests/conversation-stream-backend.test.mjs tests/conversation-view.test.mjs tests/read-tool.test.mjs tests/read-tool-electron.test.mjs",
+    "test": "pnpm test:smoke",
+    "test:read-tools": "pnpm build:harness && pnpm build:database && node --test tests/read-tool.test.mjs",
+    "test:read-tools:electron": "pnpm build && node --test tests/read-tool-electron.test.mjs"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.78",

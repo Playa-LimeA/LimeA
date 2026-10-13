@@ -9,6 +9,7 @@
   },
   "include": [
     "src/harness/**/*.ts",
+    "src/infrastructure/filesystem/**/*.ts",
     "src/application/**/*.ts",
     "src/integrations/models/**/*.ts",
     "src/backend/bootstrap/model-driver.ts",

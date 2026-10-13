@@ -13,6 +13,8 @@ import type { ModelConnection } from '../../integrations/models/model-factory.ts
 import { listModelServices } from '../models/model-service-catalog.ts';
 import type { ConversationStream } from './conversation-stream.ts';
 
+import { createSessionWorkspace } from '../projects/session-workspace.ts';
+
 const MAX_HISTORY_MESSAGES = 64;
 const MAX_HISTORY_BYTES = 256_000;
 const startInputSchema = z
@@ -29,15 +31,8 @@ const startInputSchema = z
   })
   .strict();
 
-export class ChatServiceError extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'ChatServiceError';
-  }
-}
+import { ChatServiceError } from './errors.ts';
+export { ChatServiceError } from './errors.ts';
 
 export type ChatModelConnection = ModelConnection & { reasoningOverride?: ModelReasoningOverride };
 
@@ -58,7 +53,11 @@ export function createChatService(options: {
     reasoningLevel?: string,
   ) => ModelDriver | Promise<ModelDriver>;
   stream?: ConversationStream;
+  canonicalWorkspace?: (path: string) => Promise<string>;
 }) {
+  const pendingWorkspaces = new Set<
+    Promise<import('../../shared/contracts/chat.ts').ChatSession>
+  >();
   const pendingStarts = new Set<Promise<StartChatRunResult>>();
   let disposed = false;
   let disposal: Promise<void> | undefined;
@@ -88,16 +87,63 @@ export function createChatService(options: {
       totalLength += message.contentLength;
     }
     const loaded = await Promise.all(selected.map(({ messageId }) => loadMessage(messageId)));
-    const history: ModelMessage[] = [];
+    const history: ModelMessage[][] = [];
     let totalBytes = 0;
     for (const message of loaded) {
-      const length = bytes(message.content);
+      const group: ModelMessage[] = [];
+      if (message.role === 'user' || !message.parts.some((part) => part.kind === 'tool')) {
+        if (message.content) group.push({ role: message.role, content: message.content });
+      } else {
+        let text = '';
+        for (const part of message.parts) {
+          if (part.kind === 'text') text += part.text;
+          if (part.kind !== 'tool' || !part.tool) continue;
+          const record = await options.conversations.getToolExecution(part.tool.executionId);
+          if (!record || !['succeeded', 'failed'].includes(record.status)) continue;
+          let input: unknown = record.input;
+          if (!input) {
+            try {
+              input = JSON.parse(part.text);
+            } catch {
+              input = {};
+            }
+          }
+          group.push({
+            role: 'assistant',
+            content: [
+              ...(text ? [{ type: 'text' as const, text }] : []),
+              { type: 'tool-call', toolCallId: record.callId, toolName: 'Read', input },
+            ],
+          });
+          text = '';
+          group.push({
+            role: 'tool',
+            content: [
+              {
+                type: 'tool-result',
+                toolCallId: record.callId,
+                toolName: 'Read',
+                output: record.result
+                  ? { type: 'text', value: JSON.stringify(record.result) }
+                  : { type: 'error-text', value: record.errorCode ?? 'read-io-failed' },
+              },
+            ],
+          });
+        }
+        if (text) group.push({ role: 'assistant', content: text });
+      }
+      const length = group.reduce(
+        (sum, item) =>
+          sum +
+          bytes(typeof item.content === 'string' ? item.content : JSON.stringify(item.content)),
+        0,
+      );
+      // 作为一组保留调用及结果；超过历史预算时不能只留下半个配对。
       if (totalBytes + length > MAX_HISTORY_BYTES) break;
       totalBytes += length;
-      if (message.content.length > 0)
-        history.push({ role: message.role, content: message.content });
+      history.push(group);
     }
-    return history.reverse();
+    return history.reverse().flat();
   };
 
   const start = async (
@@ -121,8 +167,10 @@ export function createChatService(options: {
       requestKey: input.requestKey,
       content: input.content,
       modelRef: connection.offeringId,
+      title: titleFrom(input.content),
       loadHistory: (inputMessageId) => readHistory(sessionId, inputMessageId),
       model,
+      ...(session.workspaceRoot ? { workspaceRoot: session.workspaceRoot } : {}),
     });
     const [inputMessage, outputMessage, currentSession] = await Promise.all([
       loadMessage(run.inputMessageId),
@@ -134,6 +182,31 @@ export function createChatService(options: {
   };
 
   return {
+    async bindWorkspace(sessionId: string | null, path: string) {
+      if (disposed || !options.canonicalWorkspace)
+        throw new ChatServiceError('workspace-invalid', '工作区选择不可用');
+      const request = createSessionWorkspace(options.conversations, options.canonicalWorkspace)(
+        sessionId,
+        path,
+      );
+      pendingWorkspaces.add(request);
+      void request.then(
+        () => pendingWorkspaces.delete(request),
+        () => pendingWorkspaces.delete(request),
+      );
+      return request;
+    },
+    async getToolResult(value: { sessionId: string; executionId: string }) {
+      const input = z
+        .object({ sessionId: z.string().min(1).max(128), executionId: z.string().min(1).max(192) })
+        .strict()
+        .parse(value);
+      const record = await options.conversations.getToolExecution(input.executionId);
+      const run = record ? await options.conversations.getRun(record.runId) : null;
+      if (!record || run?.sessionId !== input.sessionId)
+        throw new ChatServiceError('tool-missing', '工具记录不存在');
+      return record.result;
+    },
     openConversation(input: { sessionId: string; subscriptionId: string; limit?: number }) {
       if (disposed || !options.stream)
         return Promise.reject(new ChatServiceError('chat-service-closed', '会话订阅不可用'));
@@ -188,7 +261,11 @@ export function createChatService(options: {
       // 立即关闭内核准入，再等待应用层已接受的请求，最后才允许装配层关闭数据库。
       const stopping = options.runs.dispose();
       disposal = (async () => {
-        const [result] = await Promise.allSettled([stopping, ...pendingStarts]);
+        const [result] = await Promise.allSettled([
+          stopping,
+          ...pendingStarts,
+          ...pendingWorkspaces,
+        ]);
         options.stream?.dispose();
         if (result?.status === 'rejected') throw result.reason;
       })();

@@ -1,4 +1,5 @@
 import type { UIMessageChunk } from 'ai';
+import type { ChatToolView, ReadResult } from './tools/read.ts';
 
 export type ChatMessagePartState =
   'streaming' | 'complete' | 'cancelled' | 'failed' | 'truncated' | 'interrupted';
@@ -6,17 +7,19 @@ export type ChatMessagePartState =
 /** 后台持久分块；身份与结束原因独立于 SDK 的界面分块。 */
 export interface ChatMessagePart {
   partId: string;
-  kind: 'text' | 'reasoning';
+  kind: 'text' | 'reasoning' | 'tool';
   ordinal: number;
   text: string;
   state: ChatMessagePartState;
   startedAt: number;
   endedAt: number | null;
+  tool?: ChatToolView | undefined;
 }
 
 export type ChatMessageStatus = 'partial' | 'complete' | 'interrupted';
 export interface ChatSession {
   sessionId: string;
+  workspaceRoot?: string | null;
   title: string;
   preview: string;
   createdAt: number;
@@ -51,6 +54,7 @@ export interface ChatMessage {
 }
 export interface ChatRun {
   runId: string;
+  workspaceRoot?: string | null;
   sessionId: string;
   requestKey: string;
   inputMessageId: string;
@@ -255,6 +259,8 @@ export type ChatEvent =
     };
 
 export interface ChatApi {
+  chooseWorkspace(sessionId: string | null): Promise<ChatSession | null>;
+  getToolResult(input: { sessionId: string; executionId: string }): Promise<ReadResult | null>;
   openConversation(input: {
     sessionId: string;
     subscriptionId: string;

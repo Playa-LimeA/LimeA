@@ -30,6 +30,8 @@ export function useChatWorkspace(services: DesktopApi) {
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [isLoadingOlder, setIsLoadingOlder] = useState(false);
+  const [isChoosingWorkspace, setIsChoosingWorkspace] = useState(false);
+  const choosingWorkspace = useRef(false);
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [runningBySession, setRunningBySession] = useState<Record<string, string>>({});
@@ -224,6 +226,34 @@ export function useChatWorkspace(services: DesktopApi) {
     setError(null);
   }, [closeSubscription]);
 
+  const chooseWorkspace = useCallback(async () => {
+    const target = activeSessionRef.current;
+    if (choosingWorkspace.current || sending.current || (target && runningBySession[target]))
+      return;
+    choosingWorkspace.current = true;
+    setIsChoosingWorkspace(true);
+    const captured = generation.current;
+    try {
+      const session = await services.chooseWorkspace(target);
+      if (!session || !mounted.current) return;
+      setSessions((previous) => [
+        session,
+        ...previous.filter((item) => item.sessionId !== session.sessionId),
+      ]);
+      if (generation.current === captured && !target) await openSession(session.sessionId, true);
+    } catch (cause) {
+      if (mounted.current && generation.current === captured)
+        setError(
+          cause && typeof cause === 'object' && 'code' in cause && typeof cause.code === 'string'
+            ? cause.code
+            : 'workspace-invalid',
+        );
+    } finally {
+      choosingWorkspace.current = false;
+      if (mounted.current) setIsChoosingWorkspace(false);
+    }
+  }, [services, openSession, runningBySession]);
+
   const loadOlderMessages = useCallback(async () => {
     const subscription = subscriptionRef.current;
     if (!subscription || !olderCursor || olderRequest.current) return;
@@ -253,7 +283,12 @@ export function useChatWorkspace(services: DesktopApi) {
     async (content: string, reasoningLevel?: string) => {
       const text = content.trim();
       const targetSession = activeSessionRef.current;
-      if (!text || sending.current || (targetSession && runningBySession[targetSession]))
+      if (
+        !text ||
+        choosingWorkspace.current ||
+        sending.current ||
+        (targetSession && runningBySession[targetSession])
+      )
         return false;
       sending.current = true;
       setIsSending(true);
@@ -335,6 +370,8 @@ export function useChatWorkspace(services: DesktopApi) {
     isLoadingMessages,
     isLoadingOlder,
     isSending,
+    isChoosingWorkspace,
+    chooseWorkspace,
     isRunning: activeSessionId ? Boolean(runningBySession[activeSessionId]) : false,
     activeRunId: activeSessionId ? (runningBySession[activeSessionId] ?? null) : null,
     error,

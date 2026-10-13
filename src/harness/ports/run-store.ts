@@ -5,6 +5,8 @@ export type RunStatus = RunRecord['status'];
 
 export interface BeginRun {
   sessionId: string;
+  title?: string;
+  workspaceRoot?: string;
   runId: string;
   requestKey: string;
   inputMessageId: string;

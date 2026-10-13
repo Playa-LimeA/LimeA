@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { cjk } from '@streamdown/cjk';
 import { Streamdown, type CodeHighlighterPlugin, type Components } from 'streamdown';
-import { FileIcon } from '../../components/file-icon';
+import { FileIcon } from '../file-icon';
+
+// 正文和工具代码共享一个延迟入口，复用 Streamdown，避免分包把共同依赖拉进主入口。
+export { CodeBlock } from 'streamdown';
 
 const markdownComponents: Components = {
   inlineCode: ({ children, className, ...props }) => {

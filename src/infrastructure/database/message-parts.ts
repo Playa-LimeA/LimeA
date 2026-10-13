@@ -8,13 +8,26 @@ import {
 } from '../../shared/contracts/message-limits.ts';
 import { fail } from './errors.ts';
 
+import { readToolExecution, toolView } from './tool-record.ts';
+import { TOOL_MAX_INPUT_BYTES } from '../../shared/contracts/tools/read.ts';
+
 const timestamp = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 export const messagePartsSchema = z
   .array(
     z
       .object({
         partId: z.string().min(1).max(MAX_MESSAGE_PART_ID_LENGTH),
-        kind: z.enum(['text', 'reasoning']),
+        kind: z.enum(['text', 'reasoning', 'tool']),
+        tool: z
+          .custom<ChatMessagePart['tool']>(
+            (value) =>
+              value === undefined ||
+              (typeof value === 'object' &&
+                value !== null &&
+                'executionId' in value &&
+                typeof value.executionId === 'string'),
+          )
+          .optional(),
         ordinal: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
         text: z.string(),
         state: z.enum(['streaming', 'complete', 'cancelled', 'failed', 'truncated', 'interrupted']),
@@ -28,7 +41,11 @@ export const messagePartsSchema = z
     let bytes = 0;
     const identifiers = new Set<string>();
     for (const [index, part] of parts.entries()) {
-      bytes += Buffer.byteLength(part.text, 'utf8');
+      if (part.kind !== 'tool') bytes += Buffer.byteLength(part.text, 'utf8');
+      else if (!part.tool || Buffer.byteLength(part.text, 'utf8') > TOOL_MAX_INPUT_BYTES)
+        context.addIssue({ code: 'custom', message: '工具标识或参数容量无效' });
+      if (part.kind !== 'tool' && part.tool)
+        context.addIssue({ code: 'custom', message: '正文不能引用工具' });
       if (part.ordinal !== index || identifiers.has(part.partId))
         context.addIssue({ code: 'custom', message: '分块标识必须唯一，顺序必须从零连续' });
       identifiers.add(part.partId);
@@ -37,7 +54,11 @@ export const messagePartsSchema = z
         (part.endedAt !== null && part.endedAt < part.startedAt)
       )
         context.addIssue({ code: 'custom', message: '分块终态与结束时间不一致' });
-      if (part.state === 'streaming' && index !== parts.length - 1)
+      if (
+        part.state === 'streaming' &&
+        part.kind !== 'tool' &&
+        parts.slice(index + 1).some((value) => value.kind !== 'tool')
+      )
         context.addIssue({ code: 'custom', message: '接收中的分块必须位于消息末尾' });
     }
     if (bytes > MAX_MESSAGE_OUTPUT_BYTES)
@@ -45,12 +66,23 @@ export const messagePartsSchema = z
   });
 
 export function readMessageParts(db: DatabaseSync, messageId: string): ChatMessagePart[] {
+  const hasToolColumn = db
+    .prepare('PRAGMA table_info(message_parts)')
+    .all()
+    .some((column) => column['name'] === 'tool_execution_id');
   const rows = db
     .prepare(
-      'SELECT part_id AS partId, kind, ordinal, content AS text, state, started_at AS startedAt, ended_at AS endedAt FROM message_parts WHERE message_id = ? ORDER BY ordinal',
+      `SELECT part_id AS partId, kind, ordinal, content AS text, state, started_at AS startedAt, ended_at AS endedAt, ${hasToolColumn ? 'tool_execution_id' : 'NULL'} AS executionId FROM message_parts WHERE message_id = ? ORDER BY ordinal`,
     )
     .all(messageId) as unknown as ChatMessagePart[];
-  return rows.map((part) => ({ ...part }));
+  return rows.map((row) => {
+    const { executionId, ...part } = row as ChatMessagePart & { executionId: string | null };
+    if (!executionId) return part;
+    const record = readToolExecution(db, executionId);
+    if (!record || record.messageId !== messageId)
+      fail('tool-identity-conflict', '工具分块关联无效');
+    return { ...part, tool: toolView(record, part.text) };
+  });
 }
 
 export function sameMessageParts(left: ChatMessagePart[], right: ChatMessagePart[]): boolean {
@@ -61,6 +93,7 @@ export function sameMessageParts(left: ChatMessagePart[], right: ChatMessagePart
       return (
         part.partId === other.partId &&
         part.kind === other.kind &&
+        part.tool?.executionId === other.tool?.executionId &&
         part.ordinal === other.ordinal &&
         part.text === other.text &&
         part.state === other.state &&
@@ -97,6 +130,7 @@ export function writeMessageParts(
       before.partId !== after.partId ||
       before.ordinal !== after.ordinal ||
       before.kind !== after.kind ||
+      before.tool?.executionId !== after.tool?.executionId ||
       before.startedAt !== after.startedAt
     )
       fail('output-parts-conflict', '已保存的分块身份与顺序不能改写');
@@ -107,10 +141,25 @@ export function writeMessageParts(
       fail('output-parts-conflict', '接收中的分块内容只能追加');
     }
   }
+  const hasToolColumn = db
+    .prepare('PRAGMA table_info(message_parts)')
+    .all()
+    .some((column) => column['name'] === 'tool_execution_id');
   const insert = db.prepare(
-    'INSERT INTO message_parts(message_id, part_id, ordinal, kind, content, state, started_at, ended_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (message_id, part_id) DO UPDATE SET content = excluded.content, state = excluded.state, ended_at = excluded.ended_at',
+    `INSERT INTO message_parts(message_id, part_id, ordinal, kind, content, state, started_at, ended_at${hasToolColumn ? ', tool_execution_id' : ''}) VALUES (?, ?, ?, ?, ?, ?, ?, ?${hasToolColumn ? ', ?' : ''}) ON CONFLICT (message_id, part_id) DO UPDATE SET content = excluded.content, state = excluded.state, ended_at = excluded.ended_at`,
   );
-  for (const part of parts)
+  for (const part of parts) {
+    if (part.tool) {
+      const record = readToolExecution(db, part.tool.executionId);
+      if (
+        !record ||
+        record.messageId !== messageId ||
+        db
+          .prepare('SELECT part_id AS partId FROM tool_executions WHERE execution_id = ?')
+          .get(part.tool.executionId)?.['partId'] !== part.partId
+      )
+        fail('tool-identity-conflict', '工具不属于此消息分块');
+    }
     insert.run(
       messageId,
       part.partId,
@@ -120,7 +169,9 @@ export function writeMessageParts(
       part.state,
       part.startedAt,
       part.endedAt,
+      ...(hasToolColumn ? [part.tool?.executionId ?? null] : []),
     );
+  }
   const body = parts
     .filter((part) => part.kind === 'text')
     .map((part) => part.text)

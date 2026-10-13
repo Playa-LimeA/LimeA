@@ -1,0 +1,102 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { Collapsible } from 'radix-ui';
+import { ChevronRight } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import type { ToolRendererProps } from './types';
+
+export const TOOL_PREFERENCE_LIMIT = 256;
+
+interface ToolLayoutProps {
+  partId: string;
+  view: ToolRendererProps['view'];
+  preferences: Map<string, boolean>;
+  icon: ReactNode;
+  kindLabel: string;
+  primaryText: ReactNode;
+  secondaryText?: ReactNode;
+  title?: string | undefined;
+  renderer: string;
+  renderContent: () => ReactNode;
+}
+
+/** 参考 ZCode 的摘要分层，折叠、图标及耗时在此统一；执行状态完全来自后台。 */
+export function ToolLayout({
+  partId,
+  view,
+  preferences,
+  icon,
+  kindLabel,
+  primaryText,
+  secondaryText,
+  title,
+  renderer,
+  renderContent,
+}: ToolLayoutProps) {
+  const { t } = useTranslation('shell');
+  const [open, setOpen] = useState(() => preferences.get(view.executionId) ?? false);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (view.status !== 'running' || view.startedAt === null) return;
+    const interval = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(interval);
+  }, [view.startedAt, view.status]);
+  const elapsed =
+    view.startedAt === null ? null : Math.max(0, (view.finishedAt ?? now) - view.startedAt);
+  const duration =
+    elapsed === null
+      ? null
+      : elapsed < 1_000
+        ? t('chat.tools.durationShort')
+        : t('chat.tools.duration', { seconds: Math.floor(elapsed / 1_000) });
+
+  return (
+    <Collapsible.Root
+      className="chat-tool"
+      data-part-id={partId}
+      data-status={view.status}
+      data-renderer={renderer}
+      open={open}
+      onOpenChange={(next) => {
+        // 跟随虚拟列表卸载仍保留手工选择，缓存有界，运行完成不覆盖选择。
+        preferences.delete(view.executionId);
+        preferences.set(view.executionId, next);
+        while (preferences.size > TOOL_PREFERENCE_LIMIT)
+          preferences.delete(preferences.keys().next().value!);
+        setOpen(next);
+      }}
+    >
+      <Collapsible.Trigger
+        className="chat-tool-trigger"
+        aria-label={t(open ? 'chat.tools.collapse' : 'chat.tools.expand', {
+          name: title ? `${view.name} ${title}` : view.name,
+        })}
+        aria-describedby={`tool-status-${partId}`}
+        title={title}
+        type="button"
+      >
+        <span className="chat-tool-icon" aria-hidden="true">
+          {icon}
+        </span>
+        <span className="chat-tool-kind">{kindLabel}</span>
+        <span className="chat-tool-name">{primaryText}</span>
+        {secondaryText && <span className="chat-tool-secondary">{secondaryText}</span>}
+        <span
+          id={`tool-status-${partId}`}
+          className={view.status === 'succeeded' ? 'sr-only' : 'chat-tool-status'}
+          aria-live="polite"
+        >
+          {t(`chat.tools.status_${view.status}`)}
+        </span>
+        {duration && (
+          <span className="chat-tool-duration" title={t('chat.tools.durationHint')}>
+            {duration}
+          </span>
+        )}
+        <ChevronRight aria-hidden="true" className="chat-tool-chevron" />
+      </Collapsible.Trigger>
+      <Collapsible.Content>
+        {open && <div className="chat-tool-details">{renderContent()}</div>}
+      </Collapsible.Content>
+    </Collapsible.Root>
+  );
+}

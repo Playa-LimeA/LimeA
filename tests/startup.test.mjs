@@ -144,7 +144,10 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         assert.equal(await page.locator('.chat-empty h1').textContent(), '从这里开始');
         assert.equal(await page.locator('.cy-composer.ant-sender').count(), 1);
         assert.equal(await page.getByRole('group', { name: '输入工具栏' }).count(), 1);
-        assert.equal(await page.locator('.cy-composer__footer-button--placeholder').count(), 2);
+        assert.equal(
+          await page.getByRole('button', { name: '工作区', exact: true }).isEnabled(),
+          true,
+        );
         if (run === 0)
           assert.equal(
             await page.getByRole('combobox', { name: '推理强度', exact: true }).count(),
@@ -152,8 +155,8 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           );
         assert.equal(await page.locator('.cy-composer__icon-button:disabled').count(), 2);
         assert.equal(
-          await page.locator('.cy-composer__footer-button--placeholder:disabled').count(),
-          2,
+          await page.getByRole('button', { name: '权限', exact: true }).isDisabled(),
+          true,
         );
         if (run === 0) {
           await mkdir(join(project, 'artifacts'), { recursive: true });
@@ -1493,6 +1496,8 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           'toggleMaximizeWindow',
           'closeWindow',
           'onWindowStateChanged',
+          'chooseWorkspace',
+          'getToolResult',
           'listSessions',
           'openConversation',
           'closeConversation',
@@ -1509,7 +1514,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         ]);
         assert.equal(startupState.phase, 'shell-ready');
         assert.equal(startupState.database.phase, 'ready');
-        assert.equal(startupState.database.committed, 2);
+        assert.equal(startupState.database.committed, 3);
         const database = new DatabaseSync(join(userData, 'storage/limea.sqlite'));
         try {
           if (run === 0)

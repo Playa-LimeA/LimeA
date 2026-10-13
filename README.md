@@ -36,4 +36,4 @@ pnpm start
 - [数据库访问方案与验证](docs/database.md)
 - [第三方来源声明](NOTICE)
 
-MIT（宽松开源许可证）许可，见 [LICENSE](LICENSE)。
+LimeA 自有代码使用 MIT（宽松开源许可证）许可，见 [LICENSE](LICENSE)。AI Elements 参数与结果组件的衍生文件使用 Apache-2.0（Apache 开源许可证），来源与修改见 [NOTICE](NOTICE)，完整条款见 [LICENSES/AI-Elements-LICENSE.txt](LICENSES/AI-Elements-LICENSE.txt)。

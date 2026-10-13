@@ -9,6 +9,17 @@ import type { ModelDriver } from '../ports/model-driver.ts';
 import type { RunEvent } from '../ports/run-events.ts';
 import type { FinishRun, RunRecord, RunStore } from '../ports/run-store.ts';
 
+import type { ToolDefinition } from '../ports/tool.ts';
+import type { ToolExecution, ToolStore } from '../ports/tool-store.ts';
+import { TOOL_MAX_INPUT_BYTES } from '../../shared/contracts/tools/read.ts';
+import {
+  dispatchTool,
+  confirmToolWrite,
+  ToolStorageError,
+  MAX_RUN_TOOL_CALLS,
+  MAX_RUN_MODEL_STEPS,
+} from '../tools/dispatcher.ts';
+
 const PERSIST_INTERVAL_MS = 250;
 
 /** 截断仅保留预算内的完整字符，不能保存半个 UTF-8 字符或代理对。 */
@@ -34,14 +45,20 @@ export class HarnessError extends Error {
 
 export interface StartRun {
   sessionId: string;
+  title?: string;
   requestKey: string;
   content: string;
   modelRef: string;
   loadHistory: (inputMessageId: string) => Promise<readonly ModelMessage[]>;
   model: ModelDriver;
+  workspaceRoot?: string;
 }
 
-export function createRunController(options: { store: RunStore; emit: (event: RunEvent) => void }) {
+export function createRunController(options: {
+  store: RunStore;
+  emit: (event: RunEvent) => void;
+  tools?: { definitions: readonly ToolDefinition[]; store: ToolStore };
+}) {
   const active = new Map<string, { controller: AbortController; done: Promise<void> }>();
   const admissions = new Set<Promise<RunRecord>>();
   let closed = false;
@@ -73,6 +90,7 @@ export function createRunController(options: { store: RunStore; emit: (event: Ru
     let persistFailed = false;
     let pendingWrite: Promise<void> | undefined;
     let status: FinishRun['status'] = 'failed';
+    let boundaryError: string | undefined;
     let errorCode: string | undefined = 'invalid-response';
     const encoder = new TextEncoder();
     const identity = {
@@ -82,7 +100,10 @@ export function createRunController(options: { store: RunStore; emit: (event: Ru
     };
     const startPart = (kind: ChatMessagePart['kind'], id: string): ChatMessagePart => {
       const key = `${kind}:${id}`;
-      if (parts.some((part) => part.state === 'streaming') || parts.length >= MAX_MESSAGE_PARTS)
+      if (
+        parts.some((part) => part.kind !== 'tool' && part.state === 'streaming') ||
+        parts.length >= MAX_MESSAGE_PARTS
+      )
         throw new Error('invalid-content-sequence');
       const part: ChatMessagePart = {
         partId: randomUUID(),
@@ -121,13 +142,15 @@ export function createRunController(options: { store: RunStore; emit: (event: Ru
     const appendText = (part: ChatMessagePart, value: string): boolean => {
       if (!value) return true;
       const deltaBytes = encoder.encode(value).byteLength;
-      const truncated = outputBytes + deltaBytes > MAX_MESSAGE_OUTPUT_BYTES;
-      const delta = truncated
-        ? boundedPrefix(value, MAX_MESSAGE_OUTPUT_BYTES - outputBytes)
-        : value;
+      const toolInput = part.kind === 'tool';
+      const used = toolInput ? encoder.encode(part.text).byteLength : outputBytes;
+      const maximum = toolInput ? TOOL_MAX_INPUT_BYTES : MAX_MESSAGE_OUTPUT_BYTES;
+      const truncated = used + deltaBytes > maximum;
+      const delta = truncated ? boundedPrefix(value, maximum - used) : value;
       const partOffset = part.text.length;
       part.text += delta;
-      outputBytes += encoder.encode(delta).byteLength;
+      if (!toolInput) outputBytes += encoder.encode(delta).byteLength;
+      if (part.tool) part.tool.inputText = part.text;
       changes++;
       if (delta)
         notify({ ...identity, type: 'part-delta', partId: part.partId, offset: partOffset, delta });
@@ -138,7 +161,8 @@ export function createRunController(options: { store: RunStore; emit: (event: Ru
       }
       if (truncated) {
         status = 'failed';
-        errorCode = 'model-output-too-large';
+        errorCode = toolInput ? 'tool-input-too-large' : 'model-output-too-large';
+        boundaryError = errorCode;
         endPart(part, 'truncated');
         return false;
       }
@@ -195,55 +219,322 @@ export function createRunController(options: { store: RunStore; emit: (event: Ru
         }
         if (controller.signal.aborted) return;
         const messages: ModelMessage[] = [...history, { role: 'user', content: input.content }];
-        for await (const event of input.model.stream({ messages, signal: controller.signal })) {
-          if (controller.signal.aborted) break;
-          if (event.type === 'text-start' || event.type === 'reasoning-start') {
-            startPart(event.type === 'text-start' ? 'text' : 'reasoning', event.id);
-            continue;
-          }
-          if (event.type === 'text-end' || event.type === 'reasoning-end') {
-            const kind = event.type === 'text-end' ? 'text' : 'reasoning';
-            const part = modelParts.get(`${kind}:${event.id}`);
-            if (!part || part.state !== 'streaming') throw new Error('invalid-content-sequence');
-            if (!flushTrailing(part)) break;
-            endPart(part, 'complete');
-            continue;
-          }
-          if (event.type === 'text-delta' || event.type === 'reasoning-delta') {
-            const kind = event.type === 'text-delta' ? 'text' : 'reasoning';
-            const key = `${kind}:${event.id ?? 'legacy-text'}`;
-            const part =
-              modelParts.get(key) ??
-              (event.type === 'text-delta' && event.id === undefined
-                ? startPart('text', 'legacy-text')
-                : undefined);
-            if (!part || part.state !== 'streaming') throw new Error('invalid-content-sequence');
-            // JSON 文本增量可能切在 UTF-16 代理对中间；半个字符不能发布或落库。
-            let delta = (trailingSurrogates.get(part.partId) ?? '') + event.delta;
-            trailingSurrogates.delete(part.partId);
-            const last = delta.charCodeAt(delta.length - 1);
-            if (last >= 0xd800 && last <= 0xdbff) {
-              trailingSurrogates.set(part.partId, delta.slice(-1));
-              delta = delta.slice(0, -1);
+        const enabledTools =
+          input.workspaceRoot && input.model.toolsSupported && options.tools
+            ? options.tools
+            : undefined;
+        let callCount = 0;
+        const maximumSteps = enabledTools ? MAX_RUN_MODEL_STEPS : 1;
+        for (let stepOrdinal = 0; stepOrdinal < maximumSteps; stepOrdinal++) {
+          status = 'failed';
+          errorCode = 'invalid-response';
+          modelParts.clear();
+          const stepId = randomUUID();
+          const stepStart = parts.length;
+          const calls = new Map<
+            string,
+            {
+              part: ChatMessagePart;
+              record: ToolExecution;
+              input: unknown;
+              invalid: boolean;
+              ready: boolean;
             }
-            if (!appendText(part, delta.toWellFormed())) break;
-            continue;
+          >();
+          let finished = false;
+          let responseMessages: ModelMessage[] | undefined;
+          if (enabledTools)
+            await confirmToolWrite(() =>
+              enabledTools.store.beginModelStep({
+                runId: record.runId,
+                stepId,
+                ordinal: stepOrdinal,
+              }),
+            );
+          const checkpoint = async () => {
+            await pendingWrite;
+            await persist();
+            if (persistFailed) throw new ToolStorageError();
+          };
+          const beginCall = async (id: string, name: string) => {
+            const existing = calls.get(id);
+            if (existing) {
+              if (name !== existing.part.tool?.name) {
+                boundaryError = 'tool-unavailable';
+                throw new Error(boundaryError);
+              }
+              return existing;
+            }
+            if (
+              !enabledTools ||
+              name !== 'Read' ||
+              !id ||
+              id.length > 192 ||
+              callCount >= MAX_RUN_TOOL_CALLS ||
+              stepOrdinal === MAX_RUN_MODEL_STEPS - 1
+            ) {
+              boundaryError =
+                callCount >= MAX_RUN_TOOL_CALLS ? 'tool-call-limit' : 'tool-unavailable';
+              throw new Error(boundaryError);
+            }
+            if (parts.length >= MAX_MESSAGE_PARTS) throw new Error('invalid-content-sequence');
+            await checkpoint();
+            const executionId = randomUUID();
+            const part: ChatMessagePart = {
+              partId: randomUUID(),
+              kind: 'tool',
+              ordinal: parts.length,
+              text: '',
+              state: 'streaming',
+              startedAt: Date.now(),
+              endedAt: null,
+              tool: {
+                executionId,
+                stepId,
+                callId: id,
+                name: 'Read',
+                status: 'input-streaming',
+                inputText: '',
+                startedAt: null,
+                finishedAt: null,
+              },
+            };
+            parts.push(part);
+            changes++;
+            callCount++;
+            const snapshotChanges = changes;
+            const nextRevision = revision + 1;
+            attemptedRevision = nextRevision;
+            let saved: ToolExecution | undefined;
+            pendingWrite = (async () => {
+              try {
+                saved = await enabledTools.store.beginTool({
+                  executionId,
+                  runId: record.runId,
+                  stepId,
+                  callId: id,
+                  messageId: record.outputMessageId,
+                  partId: part.partId,
+                  ordinal: part.ordinal,
+                  revision: nextRevision,
+                  parts: structuredClone(parts),
+                });
+                revision = nextRevision;
+                persistedChanges = snapshotChanges;
+              } catch {
+                persistFailed = true;
+                controller.abort();
+              }
+            })().finally(() => {
+              pendingWrite = undefined;
+            });
+            await pendingWrite;
+            if (!saved || persistFailed) throw new ToolStorageError();
+            const entry = {
+              part,
+              record: saved,
+              input: undefined as unknown,
+              invalid: false,
+              ready: false,
+            };
+            calls.set(id, entry);
+            notify({ ...identity, type: 'part-started', part: structuredClone(part) });
+            return entry;
+          };
+          for await (const event of input.model.stream({
+            messages,
+            signal: controller.signal,
+            ...(enabledTools
+              ? {
+                  tools: enabledTools.definitions,
+                  allowToolCalls:
+                    callCount < MAX_RUN_TOOL_CALLS && stepOrdinal < MAX_RUN_MODEL_STEPS - 1,
+                  workspaceRoot: input.workspaceRoot!,
+                }
+              : {}),
+          })) {
+            if (controller.signal.aborted) break;
+            if (event.type === 'tool-input-start') {
+              await beginCall(event.id, event.name);
+              continue;
+            }
+            if (event.type === 'tool-input-delta') {
+              const entry = calls.get(event.id);
+              if (!entry || entry.part.state !== 'streaming')
+                throw new Error('invalid-tool-sequence');
+              let delta = (trailingSurrogates.get(entry.part.partId) ?? '') + event.delta;
+              trailingSurrogates.delete(entry.part.partId);
+              const last = delta.charCodeAt(delta.length - 1);
+              if (last >= 0xd800 && last <= 0xdbff) {
+                trailingSurrogates.set(entry.part.partId, delta.slice(-1));
+                delta = delta.slice(0, -1);
+              }
+              if (!appendText(entry.part, delta.toWellFormed())) break;
+              continue;
+            }
+            if (event.type === 'tool-input-end') {
+              const entry = calls.get(event.id);
+              if (!entry) throw new Error('invalid-tool-sequence');
+              if (!flushTrailing(entry.part)) break;
+              endPart(entry.part, 'complete');
+              continue;
+            }
+            if (event.type === 'tool-call') {
+              const entry = await beginCall(event.id, event.name);
+              if (entry.ready) {
+                if (JSON.stringify(entry.input) !== JSON.stringify(event.input))
+                  throw new Error('duplicate-tool-conflict');
+                continue;
+              }
+              if (!entry.part.text && entry.part.state === 'streaming') {
+                if (!appendText(entry.part, JSON.stringify(event.input) ?? 'null')) break;
+              }
+              if (!flushTrailing(entry.part)) break;
+              endPart(entry.part, 'complete');
+              entry.input = event.input;
+              entry.invalid = event.invalid ?? false;
+              entry.ready = true;
+              continue;
+            }
+            if (event.type === 'text-start' || event.type === 'reasoning-start') {
+              startPart(event.type === 'text-start' ? 'text' : 'reasoning', event.id);
+              continue;
+            }
+            if (event.type === 'text-end' || event.type === 'reasoning-end') {
+              const kind = event.type === 'text-end' ? 'text' : 'reasoning';
+              const part = modelParts.get(`${kind}:${event.id}`);
+              if (!part || part.state !== 'streaming') throw new Error('invalid-content-sequence');
+              if (!flushTrailing(part)) break;
+              endPart(part, 'complete');
+              continue;
+            }
+            if (event.type === 'text-delta' || event.type === 'reasoning-delta') {
+              const kind = event.type === 'text-delta' ? 'text' : 'reasoning';
+              const key = `${kind}:${event.id ?? 'legacy-text'}`;
+              const part =
+                modelParts.get(key) ??
+                (event.type === 'text-delta' && event.id === undefined
+                  ? startPart('text', 'legacy-text')
+                  : undefined);
+              if (!part || part.state !== 'streaming') throw new Error('invalid-content-sequence');
+              // JSON 文本增量可能切在 UTF-16 代理对中间；半个字符不能发布或落库。
+              let delta = (trailingSurrogates.get(part.partId) ?? '') + event.delta;
+              trailingSurrogates.delete(part.partId);
+              const last = delta.charCodeAt(delta.length - 1);
+              if (last >= 0xd800 && last <= 0xdbff) {
+                trailingSurrogates.set(part.partId, delta.slice(-1));
+                delta = delta.slice(0, -1);
+              }
+              if (!appendText(part, delta.toWellFormed())) break;
+              continue;
+            }
+            if (event.type === 'finish') {
+              status = 'completed';
+              errorCode = undefined;
+              finished = true;
+              responseMessages = event.responseMessages;
+              if (event.toolCalls && !calls.size) {
+                status = 'failed';
+                errorCode = 'invalid-response';
+              }
+            } else if (event.type === 'aborted') {
+              status = event.reason === 'cancelled' ? 'cancelled' : 'failed';
+              errorCode = event.reason === 'timeout' ? 'model-timeout' : undefined;
+            } else {
+              errorCode = event.code;
+            }
+            break;
           }
-          if (event.type === 'finish') {
-            status = 'completed';
-            errorCode = undefined;
-          } else if (event.type === 'aborted') {
-            status = event.reason === 'cancelled' ? 'cancelled' : 'failed';
-            errorCode = event.reason === 'timeout' ? 'model-timeout' : undefined;
-          } else {
-            errorCode = event.code;
+          if (!finished || status !== 'completed' || controller.signal.aborted) break;
+          if ([...calls.values()].some((entry) => !entry.ready)) {
+            status = 'failed';
+            errorCode = 'invalid-tool-input';
+            break;
           }
-          break;
+          for (const part of parts.slice(stepStart))
+            if (part.state === 'streaming') {
+              if (!flushTrailing(part)) break;
+              endPart(part, 'complete');
+            }
+          if (boundaryError) {
+            status = 'failed';
+            errorCode = boundaryError;
+            break;
+          }
+          await checkpoint();
+          if (enabledTools)
+            await confirmToolWrite(() => enabledTools.store.finishModelStep(stepId));
+          if (!calls.size) break;
+          const results: ModelMessage[] = [];
+          for (const entry of calls.values()) {
+            if (controller.signal.aborted) break;
+            const updated = await dispatchTool({
+              record: entry.record,
+              input: entry.input,
+              invalid: entry.invalid,
+              definition: enabledTools!.definitions[0]!,
+              store: enabledTools!.store,
+              workspaceRoot: input.workspaceRoot!,
+              signal: controller.signal,
+              publish(value) {
+                const { result, runId: _run, messageId: _message, ...view } = value;
+                const summary = result
+                  ? (({ content: _content, mtimeMs: _mtime, ...rest }) => rest)(result)
+                  : undefined;
+                entry.part.tool = {
+                  ...view,
+                  inputText: entry.part.text,
+                  ...(summary ? { result: summary } : {}),
+                };
+                entry.record = value;
+                notify({ ...identity, type: 'tool-updated', part: structuredClone(entry.part) });
+              },
+            });
+            if (updated.status === 'cancelled' || updated.status === 'queued') break;
+            results.push({
+              role: 'tool',
+              content: [
+                {
+                  type: 'tool-result',
+                  toolCallId: updated.callId,
+                  toolName: 'Read',
+                  output: updated.result
+                    ? { type: 'text', value: JSON.stringify(updated.result) }
+                    : { type: 'error-text', value: updated.errorCode ?? 'read-io-failed' },
+                },
+              ],
+            });
+          }
+          if (controller.signal.aborted) break;
+          // 同一次运行的厂商签名仅沿后台 SDK 消息续传；不进入数据库或界面。
+          messages.push(
+            ...(responseMessages ?? [
+              {
+                role: 'assistant' as const,
+                content: [
+                  ...parts
+                    .slice(stepStart)
+                    .filter((part) => part.kind === 'text')
+                    .map((part) => ({ type: 'text' as const, text: part.text })),
+                  ...[...calls.values()].map((entry) => ({
+                    type: 'tool-call' as const,
+                    toolCallId: entry.record.callId,
+                    toolName: 'Read',
+                    input: entry.input,
+                  })),
+                ],
+              },
+            ]),
+            ...results,
+          );
         }
       }
-    } catch {
+    } catch (error) {
       // 不把供应商异常正文、用户输入或凭据转成界面错误。
-      errorCode = 'request-failed';
+      if (error instanceof ToolStorageError) {
+        persistFailed = true;
+        errorCode = 'conversation-storage-failed';
+      } else errorCode = boundaryError ?? 'request-failed';
     } finally {
       clearInterval(timer);
       await pendingWrite;
@@ -253,7 +544,11 @@ export function createRunController(options: { store: RunStore; emit: (event: Ru
       if (persistFailed) {
         status = 'failed';
         errorCode = 'conversation-storage-failed';
-      } else if (controller.signal.aborted && errorCode !== 'model-output-too-large') {
+      } else if (
+        controller.signal.aborted &&
+        errorCode !== 'model-output-too-large' &&
+        errorCode !== 'tool-input-too-large'
+      ) {
         status = 'cancelled';
         errorCode = undefined;
       }
@@ -262,6 +557,16 @@ export function createRunController(options: { store: RunStore; emit: (event: Ru
           part,
           status === 'completed' ? 'complete' : status === 'cancelled' ? 'cancelled' : 'failed',
         );
+      for (const part of parts)
+        if (part.tool && ['input-streaming', 'queued', 'running'].includes(part.tool.status)) {
+          const unknown = part.tool.status === 'running';
+          part.tool = {
+            ...part.tool,
+            status: unknown ? 'unknown' : 'cancelled',
+            errorCode: unknown ? 'tool-result-unknown' : 'read-cancelled',
+            finishedAt: Date.now(),
+          };
+        }
       controller.abort();
       // 失败回执不能证明快照未提交；用更高版本收尾，兼容已写入但回执丢失。
       const finalRevision = Math.max(revision, attemptedRevision) + 1;
@@ -278,6 +583,25 @@ export function createRunController(options: { store: RunStore; emit: (event: Ru
           finished.status === 'cancelled' ||
           finished.status === 'failed'
         ) {
+          // 收尾事务后核对工具事实，修正“结果已提交但回执丢失”的展示副本。
+          for (const part of parts)
+            if (part.tool && options.tools) {
+              const executionId = part.tool.executionId;
+              const saved = await confirmToolWrite(async () => {
+                const value = await options.tools!.store.getToolExecution(executionId);
+                if (!value) throw new ToolStorageError();
+                return value;
+              });
+              const { result, runId: _run, messageId: _message, ...view } = saved;
+              const summary = result
+                ? (({ content: _content, mtimeMs: _mtime, ...rest }) => rest)(result)
+                : undefined;
+              part.tool = {
+                ...view,
+                inputText: part.text,
+                ...(summary ? { result: summary } : {}),
+              };
+            }
           notify({
             type: 'run-finished',
             sessionId: record.sessionId,
@@ -301,6 +625,8 @@ export function createRunController(options: { store: RunStore; emit: (event: Ru
       requestKey: input.requestKey,
       content: input.content,
       modelRef: input.modelRef,
+      ...(input.title ? { title: input.title } : {}),
+      ...(input.workspaceRoot ? { workspaceRoot: input.workspaceRoot } : {}),
       runId: requestedRunId,
       inputMessageId: randomUUID(),
       outputMessageId: randomUUID(),

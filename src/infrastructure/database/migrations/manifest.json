@@ -8,5 +8,10 @@
     "id": "0002_message_parts",
     "file": "0002_message_parts.sql",
     "sha256": "914d01547a46de2c88a7d96957ba347e26d776e316f4ce81152cf55f365e5219"
+  },
+  {
+    "id": "0003_read_tools",
+    "file": "0003_read_tools.sql",
+    "sha256": "7edc4f2dc0deca2c4e98fbce3f889f7965f1efe59f927c9cd65bcd796884aecf"
   }
 ]

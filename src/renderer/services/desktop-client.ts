@@ -16,6 +16,8 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     onWindowStateChanged: (listener) => bridge.onWindowStateChanged(listener),
     openConversation: (input) => bridge.openConversation(input),
     closeConversation: (subscriptionId) => bridge.closeConversation(subscriptionId),
+    chooseWorkspace: (sessionId) => bridge.chooseWorkspace(sessionId),
+    getToolResult: (input) => bridge.getToolResult(input),
     listSessions: (input) => bridge.listSessions(input),
     listMessages: (input) => bridge.listMessages(input),
     listChatModels: () => bridge.listChatModels(),

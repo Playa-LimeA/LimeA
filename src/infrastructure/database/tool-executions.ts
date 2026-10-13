@@ -1,0 +1,168 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { z } from 'zod';
+import type { ToolStore } from '../../harness/ports/tool-store.ts';
+import { MAX_RUN_TOOL_CALLS, MAX_RUN_MODEL_STEPS } from '../../harness/ports/tool-store.ts';
+import { readInputSchema, readResultSchema } from '../../shared/contracts/tools/read.ts';
+import { readToolExecution } from './tool-record.ts';
+import { writeMessageParts } from './message-parts.ts';
+import { fail } from './errors.ts';
+
+const id = z.string().min(1).max(192);
+/** 所有执行状态都在短事务内提交；网络和磁盘读取不持有事务。 */
+export function createToolRepositories(
+  db: DatabaseSync,
+  transact: <T>(action: () => T) => T,
+): {
+  [K in keyof ToolStore]: (...args: Parameters<ToolStore[K]>) => Awaited<ReturnType<ToolStore[K]>>;
+} {
+  const get = (key: string) => readToolExecution(db, id.parse(key));
+  const required = (key: string) => get(key) ?? fail('tool-missing', '工具记录不存在');
+  const active = (runId: string) => {
+    if (db.prepare('SELECT status FROM runs WHERE run_id = ?').get(runId)?.['status'] !== 'running')
+      fail('run-finished', '运行已结束');
+  };
+  return {
+    getToolExecution: get,
+    beginModelStep(value) {
+      const input = z
+        .object({
+          runId: id,
+          stepId: id,
+          ordinal: z
+            .number()
+            .int()
+            .min(0)
+            .max(MAX_RUN_MODEL_STEPS - 1),
+        })
+        .strict()
+        .parse(value);
+      transact(() => {
+        active(input.runId);
+        db.prepare(
+          "INSERT INTO model_steps(step_id,run_id,ordinal,status,started_at) VALUES (?,?,?,'streaming',?)",
+        ).run(input.stepId, input.runId, input.ordinal, Date.now());
+      });
+    },
+    finishModelStep(stepId) {
+      transact(() => {
+        const row = db
+          .prepare('SELECT run_id AS runId,status FROM model_steps WHERE step_id = ?')
+          .get(id.parse(stepId));
+        if (!row) fail('step-missing', '模型步骤不存在');
+        active(String(row['runId']));
+        if (row['status'] === 'complete') return;
+        if (row['status'] !== 'streaming') fail('step-finished', '模型步骤已中断');
+        db.prepare(
+          "UPDATE model_steps SET status = 'complete',finished_at = ? WHERE step_id = ?",
+        ).run(Date.now(), stepId);
+      });
+    },
+    beginTool(input) {
+      id.parse(input.executionId);
+      id.parse(input.callId);
+      return transact(() => {
+        active(input.runId);
+        const existing = db
+          .prepare(
+            'SELECT execution_id AS executionId FROM tool_executions WHERE run_id = ? AND step_id = ? AND call_id = ?',
+          )
+          .get(input.runId, input.stepId, input.callId);
+        if (existing) return required(String(existing['executionId']));
+        const run = db
+          .prepare('SELECT output_message_id AS messageId FROM runs WHERE run_id = ?')
+          .get(input.runId);
+        if (
+          run?.['messageId'] !== input.messageId ||
+          db
+            .prepare('SELECT status FROM model_steps WHERE step_id = ? AND run_id = ?')
+            .get(input.stepId, input.runId)?.['status'] !== 'streaming'
+        )
+          fail('tool-identity-conflict', '工具不属于当前模型步骤');
+        if (
+          Number(
+            db
+              .prepare('SELECT count(*) AS n FROM tool_executions WHERE run_id = ?')
+              .get(input.runId)!['n'],
+          ) >= MAX_RUN_TOOL_CALLS
+        )
+          fail('tool-call-limit', '工具调用达到上限');
+        db.prepare(
+          "INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,created_at) VALUES (?,?,?,?,?,?,?,'Read','input-streaming',?)",
+        ).run(
+          input.executionId,
+          input.runId,
+          input.stepId,
+          input.callId,
+          input.messageId,
+          input.partId,
+          input.ordinal,
+          Date.now(),
+        );
+        writeMessageParts(db, input.messageId, input.revision, input.parts);
+        return required(input.executionId);
+      });
+    },
+    queueTool(input) {
+      return transact(() => {
+        const record = required(input.executionId);
+        active(record.runId);
+        if (
+          db.prepare('SELECT status FROM model_steps WHERE step_id = ?').get(record.stepId)?.[
+            'status'
+          ] !== 'complete'
+        )
+          fail('step-incomplete', '不完整模型步骤不能执行工具');
+        const json = input.input ? JSON.stringify(readInputSchema.parse(input.input)) : null;
+        if (!json && !input.errorCode) fail('invalid-tool-input', '工具参数无效');
+        if (record.status !== 'input-streaming') {
+          if (JSON.stringify(record.input ?? null) !== (json ?? 'null'))
+            fail('tool-input-conflict', '重复工具参数不一致');
+          return record;
+        }
+        db.prepare(
+          'UPDATE tool_executions SET status = ?,input_json = ?,error_code = ?,finished_at = ? WHERE execution_id = ?',
+        ).run(
+          input.errorCode ? 'failed' : 'queued',
+          json,
+          input.errorCode ?? null,
+          input.errorCode ? Date.now() : null,
+          input.executionId,
+        );
+        return required(input.executionId);
+      });
+    },
+    claimTool(executionId) {
+      return transact(() => {
+        const record = required(executionId);
+        if (record.status !== 'queued') return { claimed: false, record };
+        active(record.runId);
+        const claimed =
+          db
+            .prepare(
+              "UPDATE tool_executions SET status = 'running',started_at = ? WHERE execution_id = ? AND status = 'queued'",
+            )
+            .run(Date.now(), executionId).changes > 0;
+        return { claimed, record: required(executionId) };
+      });
+    },
+    finishTool(input) {
+      return transact(() => {
+        const record = required(input.executionId);
+        const result = input.status === 'succeeded' ? readResultSchema.parse(input.result) : null;
+        const json = result ? JSON.stringify(result) : null;
+        if (
+          record.status === input.status &&
+          JSON.stringify(record.result) === (json ?? 'null') &&
+          record.errorCode === input.errorCode
+        )
+          return record;
+        active(record.runId);
+        if (record.status !== 'running') fail('tool-finished', '工具不能改写终态');
+        db.prepare(
+          'UPDATE tool_executions SET status = ?,result_json = ?,error_code = ?,finished_at = ? WHERE execution_id = ?',
+        ).run(input.status, json, input.errorCode ?? null, Date.now(), input.executionId);
+        return required(input.executionId);
+      });
+    },
+  };
+}

@@ -1,0 +1,39 @@
+import type { DatabaseSync } from 'node:sqlite';
+import type { ToolExecution } from '../../harness/ports/tool-store.ts';
+import {
+  readInputSchema,
+  readResultSchema,
+  type ChatToolView,
+} from '../../shared/contracts/tools/read.ts';
+
+export function readToolExecution(db: DatabaseSync, executionId: string): ToolExecution | null {
+  const row = db
+    .prepare(
+      'SELECT execution_id AS executionId, run_id AS runId, message_id AS messageId, step_id AS stepId, call_id AS callId, name, status, input_json AS inputJson, result_json AS resultJson, error_code AS errorCode, started_at AS startedAt, finished_at AS finishedAt FROM tool_executions WHERE execution_id = ?',
+    )
+    .get(executionId);
+  if (!row) return null;
+  const { inputJson, resultJson, errorCode, ...record } = row;
+  return {
+    ...record,
+    ...(inputJson ? { input: readInputSchema.parse(JSON.parse(String(inputJson))) } : {}),
+    result: resultJson ? readResultSchema.parse(JSON.parse(String(resultJson))) : null,
+    ...(errorCode ? { errorCode: String(errorCode) } : {}),
+  } as unknown as ToolExecution;
+}
+export function toolView(record: ToolExecution, inputText = ''): ChatToolView {
+  const { runId: _run, messageId: _message, result, ...view } = record;
+  const summary = result
+    ? (({ content: _content, mtimeMs: _mtime, ...rest }) => rest)(result)
+    : undefined;
+  return { ...view, inputText, ...(summary ? { result: summary } : {}) };
+}
+export function settleToolRecords(db: DatabaseSync, runId: string): void {
+  const now = Date.now();
+  db.prepare(
+    "UPDATE model_steps SET status = 'interrupted', finished_at = ? WHERE run_id = ? AND status = 'streaming'",
+  ).run(now, runId);
+  db.prepare(
+    "UPDATE tool_executions SET status = CASE WHEN status = 'running' THEN 'unknown' ELSE 'cancelled' END, error_code = CASE WHEN status = 'running' THEN 'tool-result-unknown' ELSE 'read-cancelled' END, finished_at = ? WHERE run_id = ? AND status IN ('input-streaming','queued','running')",
+  ).run(now, runId);
+}

@@ -1,4 +1,4 @@
-import { app, ipcMain } from 'electron';
+import { app, ipcMain, dialog } from 'electron';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import type { AppInfo } from '../../shared/contracts/app';
 import { MAX_CONVERSATION_SUBSCRIPTIONS } from '../../shared/contracts/message-limits';
@@ -79,6 +79,33 @@ export function registerDesktopIpc(
     }
   };
 
+  ipcMain.handle(DESKTOP_IPC.chatChooseWorkspace, async (event, sessionId: string | null) => {
+    assertMainFrame(event);
+    if (
+      sessionId !== null &&
+      (typeof sessionId !== 'string' || !sessionId || sessionId.length > 128)
+    )
+      throw new Error('会话参数无效');
+    bindOwner(event.sender);
+    const generation = ownerGeneration;
+    const selected = await dialog.showOpenDialog(windows.getMainWindow()!, {
+      properties: ['openDirectory'],
+    });
+    assertMainFrame(event);
+    if (generation !== ownerGeneration || selected.canceled || !selected.filePaths[0]) return null;
+    return backend.request<ChatSession>({
+      type: 'bind-workspace',
+      sessionId,
+      path: selected.filePaths[0],
+    });
+  });
+  ipcMain.handle(
+    DESKTOP_IPC.chatGetToolResult,
+    (event, input: { sessionId: string; executionId: string }) => {
+      assertMainFrame(event);
+      return backend.request({ type: 'get-tool-result', input });
+    },
+  );
   ipcMain.handle(DESKTOP_IPC.getAppInfo, (event): AppInfo => {
     assertMainFrame(event);
 
@@ -304,6 +331,8 @@ export function registerDesktopIpc(
     await clearSubscriptions();
     unsubscribe();
     unsubscribeWindowState();
+    ipcMain.removeHandler(DESKTOP_IPC.chatChooseWorkspace);
+    ipcMain.removeHandler(DESKTOP_IPC.chatGetToolResult);
     ipcMain.removeHandler(DESKTOP_IPC.getAppInfo);
     ipcMain.removeHandler(DESKTOP_IPC.getStartupState);
     ipcMain.removeHandler(DESKTOP_IPC.windowGetState);

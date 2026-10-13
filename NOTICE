@@ -92,3 +92,18 @@ Streamdown、Lucide、TanStack Virtual、react-resizable-panels、Vercel AI SDK 
 [ ] 若将来取用 ZCode（Apache-2.0）源码：被提取的文件必须保留 Apache-2.0 条款与
     Z.AI Co., Ltd 的版权声明、逐文件标注「已修改」，并遵守其第 6 条商标限制。
     届时本项目成为「MIT 为主 + 个别文件 Apache-2.0」，需在 README 与本节写明。
+
+================================================================================
+8. Vercel AI Elements
+================================================================================
+许可 / License:   Apache License 2.0
+版权 / Copyright: Copyright 2023 Vercel, Inc.
+源码:             https://github.com/vercel/ai-elements
+上游提交:         1310612d305d6c2694a920ff87e38a74ec859e61
+复用范围:         packages/elements/src/tool.tsx 中的 ToolInput 和 ToolOutput 片段
+本地文件:         src/ui/default/components/ai-elements/tool.tsx
+修改:             仅保留参数与结果零件；本地化标签，使用主题变量、已安装 Streamdown CodeBlock，
+                  支持未完成参数纯文本，错误时只显示错误；未复制整套工具卡片或其他组件。
+完整许可:         LICENSES/AI-Elements-LICENSE.txt
+说明:             LimeA 自有代码保持 MIT；该衍生文件按 Apache-2.0 分发。
+                  ToolLayout 和工具行只参考 ZCode 的分层与交互，没有复制 ZCode 源码。

@@ -7,6 +7,9 @@ import { createConversationStream } from '../../application/conversations/conver
 import type { DatabaseProgress } from '../../shared/contracts/database';
 import type { ChatEvent } from '../../shared/contracts/chat';
 
+import { createBuiltinTools } from './builtin-tools';
+import { canonicalWorkspace } from '../../infrastructure/filesystem/workspace-path';
+
 export function composeServices(options: {
   dataDirectory: string;
   entryDirectory: string;
@@ -22,11 +25,16 @@ export function composeServices(options: {
     onFailure: options.onFailure,
   });
   const stream = createConversationStream({ store: database.store, emit: options.onChatEvent });
-  const runs = createRunController({ store: database.store, emit: (event) => stream.apply(event) });
+  const runs = createRunController({
+    store: database.store,
+    emit: (event) => stream.apply(event),
+    tools: { definitions: createBuiltinTools(), store: database.store },
+  });
   const chat = createChatService({
     conversations: database.store,
     runs,
     createModelDriver,
+    canonicalWorkspace,
     stream,
   });
   return {

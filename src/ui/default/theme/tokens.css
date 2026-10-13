@@ -36,6 +36,7 @@
   --destructive-foreground: oklch(0.98 0.004 25);
 
   /* 间距沿用 Tailwind 的倍率尺度；文字与布局疏密分别调整。 */
+  --ui-tool-detail-max-height: 320px;
   --ui-space-unit: 4px;
   --ui-space-0-5: calc(var(--ui-space-unit) * 0.5);
   --ui-space-1: var(--ui-space-unit);
@@ -68,6 +69,12 @@
   --ui-control-sm: var(--ui-space-8);
   --ui-control-md: calc(var(--ui-space-unit) * 8.5);
   --ui-control-lg: var(--ui-space-10);
+  --ui-tool-row-height: var(--ui-control-sm);
+  --ui-tool-row-gap: var(--ui-space-1);
+  --ui-tool-icon-size: var(--ui-icon-md);
+  --ui-tool-gap: var(--ui-gap-icon);
+  --ui-tool-detail-inset: var(--ui-space-3);
+  --ui-tool-transition: 180ms;
   --ui-control-nav: var(--ui-control-md);
   --ui-switch-width: 32px;
   --ui-switch-height: 20px;

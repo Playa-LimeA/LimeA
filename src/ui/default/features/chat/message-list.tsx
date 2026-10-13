@@ -2,16 +2,21 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef } from 
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Bot, CircleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { ChatMessage } from '../../../../shared/contracts/chat';
+import type { ChatMessage, ChatApi } from '../../../../shared/contracts/chat';
 import { Skeleton } from '../../components/ui/skeleton';
 import { ReasoningPart } from './reasoning-part';
 
 const AssistantMarkdown = lazy(() =>
-  import('./assistant-markdown').then((module) => ({ default: module.AssistantMarkdown })),
+  import('../../components/ai-elements/content').then((module) => ({
+    default: module.AssistantMarkdown,
+  })),
 );
+
+import { ToolPart } from './tool-part';
 
 interface MessageListProps {
   messages: ChatMessage[];
+  getToolResult: ChatApi['getToolResult'];
   reasoningPreferences: Map<string, boolean>;
   isLoading: boolean;
   isLoadingOlder: boolean;
@@ -24,6 +29,12 @@ interface MessageListProps {
 
 const chatErrorKeys = {
   'invalid-reasoning-selection': 'chat.errors.invalidReasoning',
+  'workspace-invalid': 'chat.errors.workspaceInvalid',
+  'session-busy': 'chat.errors.sessionBusy',
+  'tool-call-limit': 'chat.errors.toolLimit',
+  'tool-unavailable': 'chat.errors.toolUnavailable',
+  'tools-unavailable': 'chat.errors.toolUnavailable',
+  'tool-input-too-large': 'chat.errors.toolInputTooLarge',
   'model-timeout': 'chat.errors.modelTimeout',
   'model-request-failed': 'chat.errors.modelRequestFailed',
   'conversation-storage-failed': 'chat.errors.storageFailed',
@@ -35,6 +46,7 @@ const chatErrorKeys = {
 
 export function MessageList({
   messages,
+  getToolResult,
   reasoningPreferences,
   isLoading,
   isLoadingOlder,
@@ -49,6 +61,7 @@ export function MessageList({
   const shouldStickToBottom = useRef(true);
   const preservedScroll = useRef<{ messageId: string; scrollTop: number } | null>(null);
   const loadOlderLocked = useRef(false);
+  const toolPreferences = useRef(new Map<string, boolean>());
   const scrollSession = useRef<string | null>(null);
   const virtualizer = useVirtualizer({
     count: messages.length,
@@ -167,7 +180,15 @@ export function MessageList({
                         <span>{t('chat.assistant')}</span>
                       </div>
                       {message.parts.map((part) =>
-                        part.kind === 'reasoning' ? (
+                        part.kind === 'tool' ? (
+                          <ToolPart
+                            key={part.partId}
+                            part={part}
+                            sessionId={message.sessionId}
+                            getToolResult={getToolResult}
+                            preferences={toolPreferences.current}
+                          />
+                        ) : part.kind === 'reasoning' ? (
                           <ReasoningPart
                             isRunning={isRunning}
                             key={part.partId}
@@ -200,14 +221,15 @@ export function MessageList({
                           </div>
                         ) : null,
                       )}
-                      {isStreaming && !message.parts.some((part) => part.text.trim()) && (
-                        <div className="chat-assistant-content">
-                          <span className="chat-thinking">
-                            <span className="chat-thinking-dot" />
-                            {t('chat.generating')}
-                          </span>
-                        </div>
-                      )}
+                      {isStreaming &&
+                        !message.parts.some((part) => part.kind === 'tool' || part.text.trim()) && (
+                          <div className="chat-assistant-content">
+                            <span className="chat-thinking">
+                              <span className="chat-thinking-dot" />
+                              {t('chat.generating')}
+                            </span>
+                          </div>
+                        )}
                       {message.status === 'interrupted' &&
                         !message.parts.some((part) => part.state === 'truncated') && (
                           <div className="chat-message-interrupted">{t('chat.runInterrupted')}</div>

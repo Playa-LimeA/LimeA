@@ -12,6 +12,8 @@
     "src/infrastructure/database/**/*.ts",
     "src/application/ports/**/*.ts",
     "src/harness/ports/run-store.ts",
+    "src/harness/ports/tool-store.ts",
+    "src/shared/contracts/tools/*.ts",
     "src/shared/contracts/*.ts"
   ]
 }

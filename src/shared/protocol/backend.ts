@@ -9,6 +9,8 @@ import type {
 import type { DatabaseProgress, StorageFailure } from '../contracts/database';
 
 export type BackendOperation =
+  | { type: 'bind-workspace'; sessionId: string | null; path: string }
+  | { type: 'get-tool-result'; input: { sessionId: string; executionId: string } }
   | {
       type: 'open-conversation';
       input: { sessionId: string; subscriptionId: string; limit?: number };
