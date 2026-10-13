@@ -48,6 +48,16 @@ const envelopeKeys = new Set([
   'temperature',
   'response_format',
 ]);
+// 映射开始参与实际请求后，只接受推理字段，不能绕过 SDK 的会话与工具边界。
+const reasoningKeys = new Set([
+  'reasoning_effort',
+  'reasoning',
+  'thinking',
+  'enable_thinking',
+  'thinking_budget',
+  'output_config',
+  'chat_template_kwargs',
+]);
 const byteLength = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).byteLength;
 
 function isJson(value: unknown, depth = 0): boolean {
@@ -67,6 +77,24 @@ const patchSchema = z.custom<ModelJsonObject>((value) => {
   if (!value || typeof value !== 'object' || Array.isArray(value) || !isJson(value)) return false;
   return Object.keys(value).every((key) => !envelopeKeys.has(key)) && byteLength(value) <= 8192;
 }, 'invalid-reasoning-patch');
+
+/** 运行边界比旧配置保存格式更严格；旧档案仍能读取和编辑，不自动改写。 */
+export function isReasoningRequestPatch(patch: ModelJsonObject): boolean {
+  return (
+    Object.keys(patch).every((key) => reasoningKeys.has(key)) &&
+    (!Object.hasOwn(patch, 'chat_template_kwargs') ||
+      (patch.chat_template_kwargs !== null &&
+        typeof patch.chat_template_kwargs === 'object' &&
+        !Array.isArray(patch.chat_template_kwargs) &&
+        Object.keys(patch.chat_template_kwargs).every((key) => key === 'enable_thinking') &&
+        typeof patch.chat_template_kwargs.enable_thinking === 'boolean')) &&
+    (!Object.hasOwn(patch, 'output_config') ||
+      (patch.output_config !== null &&
+        typeof patch.output_config === 'object' &&
+        !Array.isArray(patch.output_config) &&
+        Object.keys(patch.output_config).every((key) => key === 'effort')))
+  );
+}
 
 export const reasoningOverrideSchema = z
   .object({

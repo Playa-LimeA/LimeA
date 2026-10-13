@@ -1,39 +1,45 @@
 # 模型目录与单次调用
 
-模型目录来自独立仓库的 `@playa0v0/model-catalog@0.1.0` 包。应用通过包名引用公开入口，使用 Git（版本管理工具）依赖固定完整提交编号，依赖地址和解析结果记录在 `package.json` 与 `pnpm-lock.yaml`。规则、生成脚本和目录测试在 [model-catalog 仓库](https://github.com/Playa-0v0/model-catalog)维护，LimeA 不保存第二份源码，也不要求发布 npm（依赖包发布平台）。
+模型目录来自独立仓库的 `@limea/model-catalog@0.1.0` 包。应用通过包名引用公开入口，使用 Git（版本管理工具）依赖固定完整提交编号，依赖地址和解析结果记录在 `package.json` 与 `pnpm-lock.yaml`。规则、生成脚本和目录测试在 [limea-model-catalog 仓库](https://github.com/Playa-0v0/limea-model-catalog)维护，LimeA 不保存第二份源码，也不要求发布 npm（依赖包发布平台）。
 
-当前采用提交为 `1ee69ac32385f04a44de1e285f7a6cdfa2ffe8e2`。此版本补齐各渠道按协议记录的接口根地址，字段表示原样交给对应 AI SDK 适配器的 baseURL，不自行追加协议路径；包安装时通过 `prepare`（安装准备脚本）编译已提交快照，生成运行入口和类型声明，这个阶段不刷新 models.dev（模型元数据来源）。pnpm（包管理工具）的构建许可仅覆盖同一固定提交的 Git 来源和 GitHub 源码归档来源；升级时同步更新两条许可、依赖和锁文件。
+当前采用提交为 `b47e0f4f27fd1b2b93b838ca0b85c589276a2745`，快照为 `2026-10-12+a4d28d05`。此版本更名包和仓库，新增推理控制形态、关闭思考结论及温度支持，移除四条阿里 Qwen VL 调用记录。各渠道的协议根地址仍表示原样交给对应 AI SDK 适配器的 baseURL，不自行追加协议路径；包安装时通过 `prepare`（安装准备脚本）编译已提交快照，生成运行入口和类型声明，这个阶段不刷新 models.dev（模型元数据来源）。pnpm（包管理工具）的构建许可仅覆盖同一固定提交的 Git 来源和 GitHub 源码归档来源；升级时同步更新两条许可、依赖和锁文件。
 
-`src/integrations/models/index.ts` 提供目录查询和模型工厂入口。目录覆盖多个渠道，当前工厂只接通 DeepSeek（深度求索）的 OpenAI Chat Completions（聊天补全兼容协议）；目录中其他渠道仍可查询，创建模型时会明确返回尚未接通。
+生成物含 30 个渠道、390 个模型、515 条渠道调用记录；应用过滤非语言模型、deprecated（弃用）和 retired（退役）记录后，当前可选项为 434 条。上游文档的人工清单为 393 条，尚未作为独立白名单导出，LimeA 只消费生成数据。被移除的旧档案项保留其参数和凭据，仍可读取、移除或替换；不会自动选用其他模型，目录已不存在的调用不能发送。
 
-请求编码与响应解析复用 `@ai-sdk/openai-compatible`，调用接口采用 AI SDK（模型调用开发工具包）`ai`；配置校验使用 Zod（运行时数据校验库）。应用不实现供应商协议或流解析器。供应商能力和可注入的请求函数见 [AI SDK 兼容供应商说明](https://ai-sdk.dev/providers/openai-compatible-providers)，DeepSeek 的默认根地址与调用方式见 [官方接入文档](https://api-docs.deepseek.com/)。
+`src/integrations/models/index.ts` 提供目录查询和模型工厂入口。工厂统一接通 Chat Completions（聊天补全协议）、Anthropic Messages（Anthropic 消息协议）和 Responses（响应协议）。按档案保存的协议选择适配器，不以厂商编号或目录默认 SDK 包名设置调用白名单；标准兼容的渠道共用协议适配器。
+
+请求编码与响应解析复用 AI SDK（模型调用开发工具包）的供应商适配包，配置校验使用 Zod（运行时数据校验库）。Chat Completions 使用 [`@ai-sdk/openai-compatible`](https://ai-sdk.dev/providers/openai-compatible-providers)，Anthropic Messages 使用 [`@ai-sdk/anthropic`](https://ai-sdk.dev/providers/ai-sdk-providers/anthropic)，Responses 使用 [`@ai-sdk/openai` 的 `.responses()`](https://ai-sdk.dev/providers/ai-sdk-providers/openai)。这些是 AI SDK 项目的适配包；OpenAI 的 `openai` 和 Anthropic 的 `@anthropic-ai/sdk` 保留为未来原生能力选项，当前未安装。
 
 ## 使用边界
 
 调用方向 `createModelBinding` 显式传入以下配置：
 
-| 配置           | 用途                                                                                                       |
-| -------------- | ---------------------------------------------------------------------------------------------------------- |
-| `offeringId`   | 从目录选出的渠道调用记录 ID，不使用模型本体 ID 代替                                                        |
-| `apiKey`       | 调用方提供的密钥；工厂不读环境变量、不保存密钥                                                             |
-| `baseURL`      | 可选接口根地址，默认使用目录中的渠道地址；保留自定义路径，支持本地 HTTP（超文本传输协议）入口              |
-| `protocol`     | 可选调用协议：`chat-completions`、`anthropic`、`responses`；省略时兼容旧聊天补全配置，未接通的组合明确拒绝 |
-| `settings`     | 可选 `temperature` 和 `maxOutputTokens`，独立作为调用设置返回；已知输出上限会参与校验                      |
-| `userDisabled` | 用户关闭的能力，只影响当前绑定，不修改目录或其他实例                                                       |
+| 配置           | 用途                                                                                                         |
+| -------------- | ------------------------------------------------------------------------------------------------------------ |
+| `offeringId`   | 从目录选出的渠道调用记录 ID，不使用模型本体 ID 代替                                                          |
+| `apiKey`       | 调用方提供的密钥；工厂不读环境变量、不保存密钥                                                               |
+| `baseURL`      | 可选接口根地址，缺省只取目录同协议的 `protocolBaseURLs`；保留自定义路径，支持本地 HTTP（超文本传输协议）入口 |
+| `protocol`     | 调用协议：`chat-completions`、`anthropic`、`responses`；省略时兼容旧聊天补全配置，不自动降级或切换协议       |
+| `settings`     | 可选 `temperature` 和 `maxOutputTokens`；已知输出上限参与校验，明确不支持温度时省略该参数                    |
+| `userDisabled` | 用户关闭的能力，只影响当前绑定，不修改目录或其他实例                                                         |
 
-工厂返回 AI SDK 模型、有效能力、协议标识及调用设置。模型创建不发请求，调用设置需由后续执行驱动传入 AI SDK。模型对象留在后台接入层，不进入界面或进程通信契约。每个绑定独立捕获地址与凭据，不维护全局可变配置。
+工厂返回 AI SDK 模型、有效能力、协议标识及调用设置。模型创建不发请求，调用设置由流式驱动传入 AI SDK。模型对象留在后台接入层，不进入界面或进程通信契约。每个绑定独立捕获地址与凭据，不维护全局可变配置。
+
+接口地址优先使用档案自定义值，再读取目录中所选协议的根地址；缺省时返回定位到 `baseURL` 的配置错误，不回退到其他协议的 `apiBase`。三个协议的后缀交给适配器追加；Anthropic 根地址按维护包约定包含所需版本路径，SDK 仅追加 `/messages`，界面预览遵循同一规则。
+
+聊天历史从本地仓储组装成 `ModelMessage`（统一模型消息格式），三个适配器分别编码为目标协议，输出统一交给 `streamModelText` 和运行内核。普通角色与正文可以切换协议继续对话；厂商专属推理签名、缓存标记等数据后续按目标协议处理。Responses 固定 `store: false`，每次发送本地历史，不依赖供应商保存的会话或上一响应编号。
 
 接口根地址不能携带用户名、密码、查询参数或片段，凭据经独立字段注入。配置错误使用 `ModelConfigurationError` 的 `code` 与 `fields` 定位，不携带原始值。流式调用只传固定错误码和可选 HTTP 状态，不转发原始异常、响应正文、请求体或供应商元数据；后续界面按错误码提供翻译。
 
 ## 能力声明
 
-目录的“支持”与当前适配器实现分别记录，由目录解析器合并；工厂进一步保持渠道的未知结论，适配器可以表达某个参数不等于实际渠道支持。工厂目前声明文本流式协议、工具调用及四种工具选择的编码能力，包括 `auto`（自动选择）、`required`（必须调用）、`none`（禁止调用）与指定工具；工具参数编码与解析通过模拟请求验证。DeepSeek 渠道的 `none` 结论仍为 `unknown`（未知），不会因编码测试通过而提升为已支持。尚未声明的并行工具、工具参数流式、推理等能力同样保持未知。结构化模式和厂商托管工具当前标记为尚未开放。
+目录的“支持”与当前适配器实现分别记录，由目录解析器合并；工厂进一步保持渠道的未知结论，适配器可以表达某个参数不等于实际渠道支持。工厂目前声明文本流式、推理选项、工具调用及四种工具选择的编码能力，包括 `auto`（自动选择）、`required`（必须调用）、`none`（禁止调用）与指定工具；参数编码与解析通过模拟请求验证。DeepSeek 渠道的工具 `none` 结论仍为 `unknown`（未知），不会因编码测试通过而提升为已支持。尚未声明的并行工具、工具参数流式等能力同样保持未知。结构化模式和厂商托管工具当前标记为尚未开放。
 
-有效能力用于执行驱动选择请求方式，不授予工具权限，也不自动移除请求中的工具。后续 Harness（智能体执行内核）需消费有效能力并调度工具；当前模型工厂不包含循环、工具执行、会话保存或中断恢复。
+有效能力用于执行驱动选择请求方式，不授予工具权限，也不自动移除请求中的工具。当前 Harness（智能体执行内核）通过流式驱动消费文本调用能力，工具调度留待后续接入；模型工厂不包含循环、工具执行、会话保存或中断恢复。
 
 ## 单次流式调用
 
-`streamModelText({ binding, messages, instructions?, signal?, timeoutMs? })` 使用 AI SDK 的 `streamText` 与 `result.stream`，返回异步事件迭代器。消息复用 SDK 的 `ModelMessage`，协议与 UTF-8（字符编码）分片解析交给供应商包；LimeA 只转换需要的事件。接口来自后台接入模块，尚未成为界面或跨进程契约。[AI SDK 文本生成说明](https://ai-sdk.dev/docs/ai-sdk-core/generating-text)
+`streamModelText({ binding, messages, instructions?, signal?, timeoutMs? })` 使用 AI SDK 的 `streamText` 与 `result.stream`，返回异步事件迭代器。消息复用 SDK 的 `ModelMessage`，协议与 UTF-8（字符编码）分片解析交给供应商包；LimeA 只转换需要的事件。该接口由后台驱动消费，运行内核再通过受限桥接发送业务事件给界面。[AI SDK 文本生成说明](https://ai-sdk.dev/docs/ai-sdk-core/generating-text)
 
 | 事件                                                  | 含义                                                                 |
 | ----------------------------------------------------- | -------------------------------------------------------------------- |
@@ -48,15 +54,17 @@
 
 默认总时限为 60 秒，覆盖连接和读取。调用方可传取消信号；开始前已取消不发请求，提前退出迭代也会终止网络请求。请求重试与流重试均设为零；当前不发送工具定义，意外的工具或其他输出明确报错。没有结束原因的断流由 SDK 判为异常。单轮上下文、业务运行状态和持久化现已接入[运行内核](harness.md)；工具循环留待后续实现。
 
+新版 Anthropic 适配器的 `anthropic.message_start` 是已知传输元数据通知，驱动略过此通知，正文和终态仍走统一事件。其余未知自定义输出继续明确失败，不隐式执行工具或开放新能力。
+
 ## 真实接口验证入口
 
 桌面界面通过左下角头像或设置按钮进入独立设置页，输入框中的“配置模型”也会打开同一页面。设置导航替换会话侧栏，模型设置首页以双列卡片展示已保存的模型档案（窄窗口改为单列），顶部“添加模型服务商”进入双列厂商卡片，使用 Lobe Icons（模型品牌图标库）官方静态 SVG（矢量图）标识。选择套餐或渠道后创建档案，填写共享的密钥和可选接口地址，在档案内添加多个模型、设置默认模型及各自的输出预算和温度参数，最后显式保存。其余设置分类暂为禁用占位。
 
-档案编辑区参考 Cyrene 的分区布局：图标与档案标题位于表单上方，服务商和档案名称并排，连接区包含密钥显隐、默认地址恢复、请求地址预览及三个协议按钮。协议按钮使用 OpenAI 和 Anthropic 的静态品牌标识，可以直接选择；切换协议保留自定义地址，选择随档案保存。当前仅 DeepSeek 的 `chat-completions` 接通调用，其他组合显示“调用待接入”。当前活动档案改为未接通协议时，保存前提示将停用，保存后清除活动档案与模型选择，不能静默用其他协议发请求。
+档案编辑区参考 Cyrene 的分区布局：图标与档案标题位于表单上方，服务商和档案名称并排，连接区包含密钥显隐、默认地址恢复、请求地址预览及三个协议按钮。协议按钮使用 OpenAI 和 Anthropic 的静态品牌标识，可以直接选择；切换协议保留自定义地址，选择随档案保存。三种协议都已适配；所选协议缺少预设或自定义地址时显示“需要填写接口地址”，可保存非活动档案，填写地址后才可选用。当前档案切换为缺少地址的协议时会明确停用；模型已不可用或缺少地址的档案不能从聊天选择器选用。
 
 接口地址预设直接读取维护包的 `protocolBaseURLs`。包的 `apiBase` 保留上游提供的默认根地址；人工核验的协议端点由厂商规则单独记录，并可覆盖同一渠道多个协议的差异。当前 DeepSeek 的 Chat Completions 与 Responses 共用 `https://api.deepseek.com`，Anthropic 使用 `https://api.deepseek.com/anthropic/v1`；其余渠道只显示维护包明确记录的地址，不由界面猜测或借用同厂商其他地区、套餐的地址。
 
-新建档案和编辑未保存地址的旧档案时，有预设的当前协议直接填入输入值。点选协议时，空地址或目录预设地址随协议更新；新协议没有预设时清空旧预设并显示填写提示，手动填写的自定义地址保留。恢复按钮填回当前协议的目录地址，无预设时禁用；档案卡片也按已保存协议展示地址，不跨协议回退。DeepSeek 的三个地址分别来自[官方接入说明](https://api-docs.deepseek.com/guides/codex)和[Responses API 文档](https://api-docs.deepseek.com/guides/responses_api)。地址预填不发请求，不等于已经接通或验证供应商。
+新建档案和编辑未保存地址的旧档案时，有预设的当前协议直接填入输入值。点选协议时，空地址或目录预设地址随协议更新；新协议没有预设时清空旧预设并显示填写提示，手动填写的自定义地址保留。恢复按钮填回当前协议的目录地址，无预设时禁用；档案卡片也按已保存协议展示地址，不跨协议回退。DeepSeek 的三个地址分别来自[官方接入说明](https://api-docs.deepseek.com/guides/codex)和[Responses API 文档](https://api-docs.deepseek.com/guides/responses_api)。地址预填和本地配置校验不发请求，不等于已经验证供应商。
 
 模型清单使用紧凑单选行设置默认模型，铅笔按钮打开该模型的独立编辑弹窗。可设置上下文窗口、输出预算、温度、输入类型、模型能力和推理映射。弹窗“完成”只更新档案草稿，取消或关闭丢弃本次编辑；“保存设置”才会落盘。“添加模型”打开独立 shadcn Dialog，支持搜索模型名称或调用标识，清单使用 Switch 开关选择多个模型。选择暂存在弹窗中，搜索不会丢失选择；完成后应用到档案草稿，取消、关闭或 Escape 丢弃本次选择并返回添加按钮焦点。弹窗列表在内部滚动，搜索和操作区保持可见。重新开启已有模型保留其参数与能力覆盖，默认模型仍在清单时不变；移除默认模型时选用剩余清单首项。最后一个模型不能直接移除，选择为空时不能完成，保存时仍校验非空清单与默认模型归属。设置正文保留原生滚动，滚动条位于工作区内部且轨道透明。
 
@@ -64,9 +72,39 @@
 
 推理配置支持有序档位、默认档位、允许关闭、预设字段格式与逐档静态 JSON 参数映射。映射绑定配置时的协议，改协议不会静默改写它；本地预览只显示该档位的字段，不发网络请求。OpenAI 预设区分 Chat 的 `reasoning_effort` 和 Responses 的 `reasoning.effort`；Anthropic 预设使用 adaptive thinking（自适应推理）。开关格式不区分开启档位，需分档时用自定义映射。格式存在不表示任意模型支持该档位或关闭；具体由模型和接口决定。[OpenAI 推理说明](https://developers.openai.com/api/docs/guides/reasoning)、[Anthropic 推理说明](https://platform.claude.com/docs/en/build-with-claude/adaptive-thinking)
 
-能力和推理区标记“仅保存配置”。当前运行请求仍只接收输出预算与温度，附件、原生搜索、结构化输出及手工推理配置尚未接到 Harness。后续消费时必须结合协议与实际适配器能力，不能把手工开启当作运行支持。自定义映射只允许静态 JSON 对象，不执行代码；前后端共同拒绝连接、输入、工具、输出预算等请求保留字段，校验档位覆盖完整性、嵌套深度和字节上限。
+输入类型和模型能力区仍标记“仅保存配置”；附件、原生搜索和结构化输出尚未接到 Harness。推理区已接到输入框的“思考”菜单与实际请求。自定义映射只允许静态 JSON 对象，不执行代码；保存时共同校验请求保留字段、档位覆盖、嵌套深度和字节上限，运行时只允许推理字段。手工开启不能绕过真实模型或接口的支持范围。
 
-厂商、渠道名称及可选模型来自固定版本的模型目录，当前包含 11 个厂商、30 个渠道，包括普通接口、地区入口和套餐。同一厂商的不同渠道分别配置，也可以保存同一渠道的多套连接。当前仅 DeepSeek 渠道接通实际调用，其余渠道可以先保存配置，卡片会显示“调用待接入”，且不能设为当前聊天连接；模型目录中的支持声明不等于应用已实现调用。
+### 聊天推理强度
+
+“思考”使用现有 Radix Select。目录提供 `reasoning.supported`、可选 `reasoning.efforts`、控制形态 `reasoning.forms` 与关闭结论 `reasoning.canDisable`。用户在 2026-10-13 确认由 LimeA 的 [reasoning-toggles.ts](../src/integrations/models/reasoning-toggles.ts) 维护必要的开关映射，按当前渠道、模型和协议投影成 `reasoningToggles`，界面和后台共用同一结论。开关式只显示开启/关闭两项，无自动项；切换模型或协议后使用对应默认值。目录不支持推理、不能关闭，或当前协议没有可用控制方式时，输入框不渲染思考控件及其容器。
+
+已核实映射：
+
+| 渠道                       | Chat Completions                                              | Anthropic Messages                          | Responses                                            |
+| -------------------------- | ------------------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------- |
+| MiniMax-M3 四个直供入口    | `thinking.type=adaptive/disabled`，默认开启                   | `thinking.type=adaptive/disabled`，默认关闭 | `reasoning.effort=high/none`，默认关闭               |
+| GLM、Kimi、MiMo 开关式模型 | `thinking.type=enabled/disabled`                              | `thinking.type=enabled/disabled`            | `reasoning.effort=high/none`                         |
+| 百炼可关闭模型             | `enable_thinking=true/false`                                  | `thinking.type=enabled/disabled`            | `reasoning.effort=high/none`，仅目录提供该端点时开放 |
+| 火山可关闭模型             | `thinking.type=enabled/disabled`；托管 MiniMax-M3 用 adaptive | 同左                                        | `reasoning.effort=high/minimal`                      |
+| Gemma 4 自托管兼容入口     | `chat_template_kwargs.enable_thinking=true/false`             | 未开放                                      | 未开放                                               |
+
+Gemma 的模板开关只在明确配置了自定义兼容地址时开放，不能套到 Google 默认地址。开关请求只追加上述推理字段，消息、凭据、输出预算及 Responses 的 `store: false` 保持由原适配器管理。预算式模型的具体预算仍由手工映射配置，此次不自动编造预算。
+
+参数核对来源：[MiniMax Chat](https://platform.minimax.io/docs/api-reference/text-openai-api)、[MiniMax Messages](https://platform.minimax.io/docs/api-reference/text-chat-anthropic)、[MiniMax Responses](https://platform.minimax.io/docs/api-reference/responses-create)、[MiMo Responses](https://mimo.mi.com/docs/en-US/api/chat/responses)、[MiMo Messages](https://mimo.mi.com/docs/en-US/api/chat/anthropic-api)、[百炼 Chat](https://www.alibabacloud.com/help/tc/model-studio/qwen-api-via-openai-chat-completions)、[百炼 Messages](https://help.aliyun.com/en/model-studio/anthropic-api-messages)、[GLM Chat](https://docs.z.ai/api-reference/llm/chat-completion)，其余渠道结合固定目录包的维护说明。映射不等于所有渠道都完成真实接口测试。
+
+MiniMax 官方明确 M2 系列无法关闭，M3.1-Flash-Preview 始终思考，因此应用将这些直供型号的关闭结论收紧为 no；未改写上游目录。不能关闭或没有思考能力时，旧自定义覆盖仍保存，但不应用到请求；显式选择在创建会话前拒绝。
+
+`sampling.temperature` 随调用记录投影到参数弹窗。明确 unsupported（不支持）时输入禁用，已保存的温度保留供读取，模型工厂在三个协议的请求中均省略它；supported（支持）与 unknown（未知）维持原有显式设置行为，未知不会自动变成支持。
+
+可调模型的有效自定义映射优先于内置开关和目录档位，只用于绑定的协议；自动使用其默认档位，关闭项必须由 `allowOff` 明确声明。无自定义映射时，档位式自动不额外发送推理字段，显式档位来自当前渠道调用记录；开关式按上表默认值发送对应字段。Anthropic 的原始档位还需要能被已安装适配器的 effort 枚举编码，其余两个适配器保留厂商原始字符串。切换档案、模型、协议、地址或映射后重置临时选择，不携带上个模型的档位或开关状态。选择是当前输入框的状态，重启不保存这次临时选择；保存的默认档位与映射继续从档案恢复。
+
+发送时通过 `StartChatRunInput.reasoningLevel` 传递显式选择，包括开关式的 on/off。主进程只投影当前模型的推理映射和连接到后台，后台再次校验后创建捕获配置的驱动；非法选择在创建会话和运行记录之前拒绝，不发网络请求。协议不匹配的旧映射仍保留，当前协议有内置开关时使用它，否则使用接口默认；旧映射档位不能套到新协议。
+
+目录档位复用供应商选项：Chat Completions 的 `reasoningEffort` 编码为 `reasoning_effort`；Anthropic 的 `effort` 编码为 `output_config.effort`，不自动补 adaptive 或预算；Responses 编码为 `reasoning.effort`。Responses 使用 `forceReasoning` 避免兼容模型因名称不被识别而丢失档位，同时保留 `store: false`，不额外请求推理摘要。[兼容适配器选项](https://ai-sdk.dev/providers/openai-compatible-providers#chat-model-options)、[Anthropic 推理选项](https://ai-sdk.dev/providers/ai-sdk-providers/anthropic#reasoning)、[Responses 适配器选项](https://ai-sdk.dev/providers/ai-sdk-providers/openai)
+
+手工映射使用预览中的原始请求字段，由 SDK 的自定义请求函数补到编码后的正文，认证、消息、流解析和取消仍由 SDK 管理。运行边界只允许 `reasoning_effort`、`reasoning`、`thinking`、`enable_thinking`、`thinking_budget`、只含 effort 的 `output_config`，以及只含布尔值 enable_thinking 的 `chat_template_kwargs`，不能接管消息、工具、输出预算、`store` 或供应商会话。旧配置格式保持可读取、可编辑，不静默改写；包含其他字段的映射需修改后再运行。自定义预算与格式需要对应模型和端点支持，不能把静态配置校验等同于真实调用验证。
+
+厂商、渠道名称及可选模型来自固定版本的模型目录，当前包含 11 个厂商、30 个渠道，包括普通接口、地区入口和套餐。同一厂商的不同渠道分别配置，也可以保存同一渠道的多套连接。`sdkPackage` 只提示新档案的默认协议，`runnableProtocols` 表示应用已安装的三个适配器，不宣称每个渠道都提供三个端点。档案存在有效模型与所选协议地址时允许选用；地址来自目录或用户明确配置，实际连通仍由模型请求验证。
 
 可选模型按目录的 `releasedAt`（模型发布日期）从新到旧稳定排序，缺失或无效日期排到末尾，同一日期保留目录原顺序。添加模型弹窗、档案内模型清单与聊天模型选择使用统一目录顺序；展示排序不修改已有默认模型、参数或持久化清单顺序。
 
@@ -102,9 +140,17 @@ pnpm test:models
 pnpm test:model-settings
 ```
 
-类型检查与编译复用 TypeScript（带类型检查的开发语言）。接入模块独立输出到 `out/integrations/models`，使用 ESM（标准模块格式），测试加载编译后的公开入口，并在 Electron（桌面应用框架）的内置 Node.js（JavaScript 运行时）环境验证导入与模型创建。后续实际后台入口仍需验证辅助进程启动、通信和安装包路径。
+类型检查与编译复用 TypeScript（带类型检查的开发语言）。接入模块独立输出到 `out/integrations/models`，使用 ESM（标准模块格式），测试加载编译后的公开入口，并在 Electron（桌面应用框架）的内置 Node.js（JavaScript 运行时）环境验证导入与模型创建。桌面测试已验证辅助进程启动、模型运行通信与开发构建路径；正式安装包中的模型路径仍需在打包阶段验证。
 
 测试注入模拟请求函数，验证端点、渠道调用名、认证、参数、工具选择、配置错误及实例隔离；流式测试通过真实 SSE（服务端事件流）响应验证跨字节中文、正文与推理、最终用量、输出截断、HTTP 与流内错误、网络读取失败、取消、超时及提前停止读取。测试不读取真实密钥，不访问真实模型接口。`pnpm test` 包含这些测试与原有桌面启动、界面插件及退出测试。
+
+三协议专项通过真实适配器验证同一份历史的协议编码、认证头、预算、中文分片、终态、错误脱敏、取消、超时及不完整断流。桌面测试在隔离数据目录与本机模拟端点上，通过真实聊天选择器从聊天补全切到 Anthropic 再切到 Responses，检查同会话历史、正文落库及重启读回；保存配置和重启均不会重放请求。
+
+推理专项复用真实 SDK 检查三个协议的强度编码、自动模式、自定义默认/关闭、配置快照及映射隔离；非法选择不会发请求或创建会话。桌面测试通过实际思考菜单验证目录档位、切换模型重置、没有枚举时的自动项、自定义映射与协议绑定。专项包含在 `pnpm test:harness` 和完整测试中，不读取真实密钥。
+
+2026-10-13 的 `b47e0f4` 升级通过静态检查、桌面构建与 139 项回归。新增验证覆盖目录移除项不能调用但旧档案仍可读回、控制形态优先于残留档位、不能关闭时的菜单收紧、三个协议省略不支持的温度，以及真实参数弹窗的禁用提示和保留旧值。模型请求使用模拟接口验证。
+
+同日按用户要求接入硬编码开关后，检查、构建与 142 项回归全部通过。新增验证覆盖各厂商的三协议开关编码、四个 MiniMax M3 入口、不能关闭/没有思考能力时隐藏且拒绝旧关闭映射、协议切换不携带旧值，以及 Gemma 默认地址与自定义兼容入口的隔离。真实桌面验证 M3 菜单只有开启/关闭两项，隐藏后没有占位容器；请求仍使用模拟接口。
 
 ## 维护与升级
 

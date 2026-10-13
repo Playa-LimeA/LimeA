@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Bot } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ModelServiceVendor, ModelSettingsView } from '../../../../shared/contracts/chat';
+import { canCallModelProfile } from '../../../../shared/models/model-endpoint';
 import { ModelVendorIcon } from '../../components/model-vendor-icon';
 import { ModelIcon } from '../../components/model-icon';
 import { Select } from '../../components/ui/select';
@@ -71,11 +72,7 @@ export function ModelProfileSelector({
               const profileChannel = channels.find(
                 (candidate) => candidate.providerId === profile.providerId,
               );
-              const available =
-                profileChannel?.runnableProtocols.includes(profile.protocol) &&
-                profileChannel.models.some(
-                  (model) => model.offeringId === profile.defaultOfferingId,
-                );
+              const available = canCallModelProfile(profile, profileChannel);
               return {
                 value: profile.profileId,
                 label: `${profile.name}${available ? '' : ` · ${t(profileChannel ? 'chat.modelUnavailable' : 'chat.modelOfferingUnavailable')}`}`,
@@ -95,7 +92,7 @@ export function ModelProfileSelector({
             disabled={
               isDisabled ||
               !active ||
-              !channel?.runnableProtocols.includes(active.protocol) ||
+              !canCallModelProfile(active, channel, selected?.offeringId) ||
               models.length === 0
             }
             onValueChange={(value) => {

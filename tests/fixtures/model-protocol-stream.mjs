@@ -1,0 +1,153 @@
+function event(type, value) {
+  return `${type ? `event: ${type}\n` : ''}data: ${JSON.stringify(value)}\n\n`;
+}
+
+/** 模拟厂商线上的三种 SSE 格式，交给真实 SDK 解码。 */
+export function protocolStream(
+  protocol,
+  { model = 'local-test', chunks = ['你', '好🌱'], finish = true } = {},
+) {
+  const text = chunks.join('');
+  if (protocol === 'chat-completions') {
+    const frame = (delta, finishReason = null) =>
+      event(null, {
+        id: 'local',
+        object: 'chat.completion.chunk',
+        created: 1,
+        model,
+        choices: [{ index: 0, delta, finish_reason: finishReason }],
+      });
+    return (
+      frame({ role: 'assistant' }) +
+      chunks.map((content) => frame({ content })).join('') +
+      (finish
+        ? frame({}, 'stop') +
+          event(null, {
+            id: 'local',
+            object: 'chat.completion.chunk',
+            created: 1,
+            model,
+            choices: [],
+            usage: { prompt_tokens: 10, completion_tokens: 3, total_tokens: 13 },
+          }) +
+          'data: [DONE]\n\n'
+        : '')
+    );
+  }
+  if (protocol === 'anthropic') {
+    return (
+      event('message_start', {
+        type: 'message_start',
+        message: {
+          id: 'local',
+          type: 'message',
+          role: 'assistant',
+          model,
+          content: [],
+          stop_reason: null,
+          stop_sequence: null,
+          usage: { input_tokens: 10, output_tokens: 0 },
+        },
+      }) +
+      event('content_block_start', {
+        type: 'content_block_start',
+        index: 0,
+        content_block: { type: 'text', text: '' },
+      }) +
+      chunks
+        .map((chunk) =>
+          event('content_block_delta', {
+            type: 'content_block_delta',
+            index: 0,
+            delta: { type: 'text_delta', text: chunk },
+          }),
+        )
+        .join('') +
+      (finish
+        ? event('content_block_stop', { type: 'content_block_stop', index: 0 }) +
+          event('message_delta', {
+            type: 'message_delta',
+            delta: { stop_reason: 'end_turn', stop_sequence: null },
+            usage: { output_tokens: 3 },
+          }) +
+          event('message_stop', { type: 'message_stop' })
+        : '')
+    );
+  }
+  if (protocol === 'responses') {
+    const item = {
+      id: 'msg-local',
+      type: 'message',
+      role: 'assistant',
+      status: 'in_progress',
+      content: [],
+    };
+    return (
+      event('response.created', {
+        type: 'response.created',
+        response: {
+          id: 'local',
+          object: 'response',
+          created_at: 1,
+          model,
+          status: 'in_progress',
+          output: [],
+        },
+      }) +
+      event('response.output_item.added', {
+        type: 'response.output_item.added',
+        output_index: 0,
+        item,
+      }) +
+      chunks
+        .map((delta) =>
+          event('response.output_text.delta', {
+            type: 'response.output_text.delta',
+            item_id: item.id,
+            output_index: 0,
+            content_index: 0,
+            delta,
+          }),
+        )
+        .join('') +
+      (finish
+        ? event('response.output_item.done', {
+            type: 'response.output_item.done',
+            output_index: 0,
+            item: {
+              ...item,
+              status: 'completed',
+              content: [{ type: 'output_text', text, annotations: [] }],
+            },
+          }) +
+          event('response.completed', {
+            type: 'response.completed',
+            response: {
+              id: 'local',
+              object: 'response',
+              created_at: 1,
+              model,
+              status: 'completed',
+              incomplete_details: null,
+              usage: {
+                input_tokens: 10,
+                output_tokens: 3,
+                total_tokens: 13,
+                input_tokens_details: { cached_tokens: 0 },
+                output_tokens_details: { reasoning_tokens: 0 },
+              },
+            },
+          })
+        : '')
+    );
+  }
+  throw new Error(`测试未定义协议 ${protocol}`);
+}
+
+export function textMessages(body, protocol) {
+  return (protocol === 'responses' ? body.input : body.messages).map(({ role, content }) => ({
+    role,
+    content:
+      typeof content === 'string' ? content : content.map((part) => part.text ?? '').join(''),
+  }));
+}

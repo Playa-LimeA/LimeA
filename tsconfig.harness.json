@@ -11,6 +11,7 @@
     "src/harness/**/*.ts",
     "src/application/**/*.ts",
     "src/integrations/models/**/*.ts",
+    "src/backend/bootstrap/model-driver.ts",
     "src/shared/**/*.ts",
     "src/ui/default/features/chat/message-events.ts"
   ]

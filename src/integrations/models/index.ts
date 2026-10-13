@@ -7,14 +7,14 @@ export {
   getOfferingsOfProvider,
   getProvider,
   listProviders,
-} from '@playa0v0/model-catalog';
+} from '@limea/model-catalog';
 export type {
   CapabilityPath,
   ModelOffering,
   ProviderDefinition,
   ResolvedModel,
   Support,
-} from '@playa0v0/model-catalog';
+} from '@limea/model-catalog';
 export { createModelBinding, ModelConfigurationError } from './model-factory.ts';
 export type {
   ModelBinding,

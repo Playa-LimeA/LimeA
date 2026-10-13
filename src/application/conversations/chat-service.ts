@@ -5,6 +5,7 @@ import type { ModelDriver, RunController } from '../../harness/index.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 import type {
   ChatMessage,
+  ModelReasoningOverride,
   StartChatRunInput,
   StartChatRunResult,
 } from '../../shared/contracts/chat.ts';
@@ -18,6 +19,12 @@ const startInputSchema = z
     sessionId: z.string().min(1).max(128).nullable(),
     requestKey: z.string().min(1).max(128),
     content: z.string().refine((value) => value.trim().length > 0 && bytes(value) <= 1_048_576),
+    reasoningLevel: z
+      .string()
+      .min(1)
+      .max(64)
+      .regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/)
+      .optional(),
   })
   .strict();
 
@@ -31,6 +38,8 @@ export class ChatServiceError extends Error {
   }
 }
 
+export type ChatModelConnection = ModelConnection & { reasoningOverride?: ModelReasoningOverride };
+
 function titleFrom(content: string): string {
   const firstLine = content.split(/\r?\n/, 1)[0]?.trim() ?? '';
   return [...firstLine].slice(0, 72).join('') || '新会话';
@@ -43,7 +52,10 @@ function bytes(value: string): number {
 export function createChatService(options: {
   conversations: ConversationStore;
   runs: RunController;
-  createModelDriver: (connection: ModelConnection) => ModelDriver | Promise<ModelDriver>;
+  createModelDriver: (
+    connection: ChatModelConnection,
+    reasoningLevel?: string,
+  ) => ModelDriver | Promise<ModelDriver>;
 }) {
   const pendingStarts = new Set<Promise<StartChatRunResult>>();
   let disposed = false;
@@ -88,14 +100,14 @@ export function createChatService(options: {
 
   const start = async (
     input: StartChatRunInput,
-    connection: ModelConnection,
+    connection: ChatModelConnection,
   ): Promise<StartChatRunResult> => {
     const parsed = startInputSchema.safeParse(input);
     if (!parsed.success)
       throw new ChatServiceError('invalid-chat-input', '消息不能为空或超过 1 MiB');
     input = parsed.data;
     // 工厂只校验和创建适配器；网络请求由内核在运行记录提交后发起。
-    const model = await options.createModelDriver(connection);
+    const model = await options.createModelDriver(connection, input.reasoningLevel);
     if (disposed) throw new ChatServiceError('chat-service-closed', '聊天服务正在关闭');
     const sessionId = input.sessionId ?? randomUUID();
     if (!input.sessionId)
@@ -142,7 +154,10 @@ export function createChatService(options: {
         .flatMap((channel) => channel.models);
     },
     listModelServices,
-    startRun(input: StartChatRunInput, connection: ModelConnection): Promise<StartChatRunResult> {
+    startRun(
+      input: StartChatRunInput,
+      connection: ChatModelConnection,
+    ): Promise<StartChatRunResult> {
       if (disposed)
         return Promise.reject(new ChatServiceError('chat-service-closed', '聊天服务正在关闭'));
       const request = start(input, connection);

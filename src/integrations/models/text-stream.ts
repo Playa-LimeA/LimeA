@@ -99,6 +99,9 @@ export async function* streamModelText(request: ModelTextRequest): AsyncGenerato
     const result = streamText({
       model: request.binding.model,
       ...request.binding.settings,
+      ...(request.binding.providerOptions === undefined
+        ? {}
+        : { providerOptions: request.binding.providerOptions }),
       messages: [...request.messages],
       ...(request.instructions === undefined ? {} : { instructions: request.instructions }),
       abortSignal: signal,
@@ -149,6 +152,15 @@ export async function* streamModelText(request: ModelTextRequest): AsyncGenerato
         case 'finish-step':
           // 本驱动只接单次文本调用，不转发 SDK 请求/响应元数据。
           break;
+        case 'custom':
+          // Anthropic SDK 的消息开始通知仅携带传输元数据，不是新输出或工具。
+          if (
+            request.binding.protocol === 'anthropic-messages' &&
+            part.kind === 'anthropic.message_start'
+          )
+            break;
+          yield { type: 'error', code: 'unexpected-output' };
+          return;
         default:
           // 当前未开放工具或其他输出；不能吞掉工具调用后宣称已完成。
           yield { type: 'error', code: 'unexpected-output' };

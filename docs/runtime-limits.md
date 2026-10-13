@@ -65,6 +65,12 @@
 
 这些限制在保存入口或共享校验处生效；界面输入约束不能替代后台校验。
 
+聊天请求的显式 `reasoningLevel` 还在 [chat-service.ts](../src/application/conversations/chat-service.ts) 校验为最多 64 字符的档位标识，并由 [model-driver.ts](../src/backend/bootstrap/model-driver.ts) 对照当前渠道目录或有效自定义映射校验。运行时可用字段由 [model-metadata.ts](../src/shared/models/model-metadata.ts) 的 `isReasoningRequestPatch` 限制为推理字段；不允许映射修改连接、消息、工具、输出预算与 Responses 会话策略。旧配置保存格式不变。
+
+目录的 `reasoning.forms` 限定可调控制形态，`reasoning.canDisable` 限定关闭结论；没有协议字段映射时不能由形态推导请求参数。`sampling.temperature` 明确不支持时，[model-factory.ts](../src/integrations/models/model-factory.ts) 省略已保存温度，参数弹窗禁用输入；已保存的数值仍保留，温度数值校验范围保持 0–2。
+
+用户授权的硬编码开关及已核实不可关闭例外集中在 [reasoning-toggles.ts](../src/integrations/models/reasoning-toggles.ts)：MiniMax M3 的协议默认值、各厂商开启/关闭字段、Gemma 的自定义兼容地址要求。输入框显隐与后台准入共用 [model-reasoning.ts](../src/shared/models/model-reasoning.ts)，不支持推理或不能关闭时不应用旧推理覆盖；默认值与临时选择不写入模型档案。具体映射见[模型说明](models.md#聊天推理强度)。
+
 | 项目 / 源码标识                      | 当前值与单位                                                             | 定义或执行位置                                                                                                                                                           | 用途、配置入口与调整影响                                                                                         |
 | ------------------------------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
 | 档案编号 / 名称 / 渠道及调用记录编号 | 档案编号最多 128；名称、`providerId`、`offeringId` 最多 256              | [model-settings-store.ts](../src/main/settings/model-settings-store.ts)，各字段校验                                                                                      | 修剪首尾空白后要求非空；持久格式也使用这些校验，修改要考虑已保存设置的兼容性                                     |

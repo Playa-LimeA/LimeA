@@ -65,6 +65,24 @@ export const enUS = {
     workspacePlaceholder: 'Workspace',
     permissionPlaceholder: 'Permissions',
     thinkingAuto: 'Thinking · Auto',
+    reasoningStrength: 'Reasoning effort',
+    reasoningValue: 'Thinking · {{level}}',
+    reasoningAuto: 'Auto',
+    reasoningOff: 'Off',
+    reasoningOn: 'On',
+    reasoningToggle:
+      'Enable or disable thinking for this model; model or protocol changes restore its default',
+    reasoningDefault: 'Auto uses the custom mapping default: {{level}}',
+    reasoningCatalog: 'Use this channel model’s catalog levels; Auto uses the endpoint default',
+    reasoning_unknown: 'No usable reasoning levels are recorded; using the endpoint default',
+    reasoning_unsupported: 'The catalog marks this model as not supporting reasoning',
+    reasoning_fixed: 'No adjustable reasoning controls are declared; using the endpoint default',
+    'reasoning_mapping-required':
+      'Toggle or budget controls are recorded without protocol mappings; using the endpoint default. Configure a custom mapping in model parameters.',
+    'reasoning_protocol-mismatch':
+      'The custom mapping belongs to another protocol; using the endpoint default until it is edited',
+    reasoning_invalid:
+      'The reasoning mapping contains fields that cannot be sent; edit the model parameters',
     assistant: 'LimeA',
     you: 'You',
     thinking: 'Thinking…',
@@ -99,7 +117,7 @@ export const enUS = {
     settingsSaved: 'Model settings saved',
     modelSettingError: 'Could not save model settings',
     modelConfigured: 'Connected',
-    modelUnavailable: 'This model provider is not connected in this version',
+    modelUnavailable: 'The model is unavailable or the selected protocol needs an endpoint',
     fileTab: 'Files',
     subagentTab: 'Subagents',
     browserTab: 'Browser',
@@ -111,6 +129,8 @@ export const enUS = {
     browserPending: 'The embedded browser will appear here when it is connected.',
     toggleDetails: 'Show or hide the right panel',
     errors: {
+      invalidReasoning:
+        'This reasoning level or mapping cannot be used with the current model and protocol. Check the model parameters.',
       modelTimeout:
         'The model response timed out. Generated text has been saved; you can try again.',
       modelRequestFailed:
@@ -222,10 +242,11 @@ export const enUS = {
     connectionDescription: 'Use the details supplied by your provider and select its API protocol.',
     apiProtocol: 'API protocol',
     protocolHint: 'Choose a protocol supported by your provider and endpoint.',
+    endpointRequired: 'Endpoint required',
     protocolCallingPending:
-      'Calls for this provider and protocol are not connected yet. You can save the profile.',
+      'This protocol needs an endpoint. You can save the profile and add an endpoint before selecting it.',
     protocolChangeDeactivates:
-      'Calls for this protocol are not connected yet. Saving will deactivate this profile.',
+      'This protocol needs an endpoint. Saving will deactivate this profile.',
     resetBaseURL: 'Restore default endpoint',
     endpointPreview: 'Request endpoint preview',
     endpointInputPlaceholder: 'Enter the API base URL supplied by your provider',
@@ -258,6 +279,9 @@ export const enUS = {
     done: 'Done',
     outputTokens: 'Maximum output tokens',
     temperature: 'Temperature',
+    catalogTemperature: 'Catalog temperature support: {{status}}',
+    temperatureUnsupported:
+      'The catalog marks temperature as unsupported. Saved values are retained but omitted from requests.',
     parameterDefault: 'Use API defaults',
     invalidModelParameters: 'Invalid model parameters. Check the output budget and temperature.',
     outputLimitExceeded: 'An output budget exceeds the catalog limit. Adjust it before saving.',
@@ -286,7 +310,16 @@ export const enUS = {
     nativeWebSearch: 'Native web search',
     structuredOutput: 'Structured output (JSON Schema)',
     reasoningSettings: 'Advanced · Reasoning levels and mapping',
+    reasoningConnected: 'Used by the thinking menu',
     catalogReasoning: 'Catalog reasoning: {{status}}; levels: {{levels}}',
+    catalogReasoningControls: 'Controls: {{forms}}; disable thinking: {{canDisable}}',
+    reasoningForm_effort: 'Effort levels',
+    reasoningForm_toggle: 'Toggle',
+    reasoningForm_budget_tokens: 'Thinking budget',
+    reasoningFormNone: 'No adjustable controls',
+    reasoningCanDisable_yes: 'Supported',
+    reasoningCanDisable_no: 'Unsupported',
+    reasoningCanDisable_unknown: 'Unknown',
     customReasoning: 'Custom reasoning configuration',
     reasoningInherited:
       'Use catalog reasoning capabilities and levels without storing a manual mapping.',

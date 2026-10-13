@@ -144,7 +144,12 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         assert.equal(await page.locator('.chat-empty h1').textContent(), '从这里开始');
         assert.equal(await page.locator('.cy-composer.ant-sender').count(), 1);
         assert.equal(await page.getByRole('group', { name: '输入工具栏' }).count(), 1);
-        assert.equal(await page.locator('.cy-composer__footer-button--placeholder').count(), 3);
+        assert.equal(await page.locator('.cy-composer__footer-button--placeholder').count(), 2);
+        if (run === 0)
+          assert.equal(
+            await page.getByRole('combobox', { name: '推理强度', exact: true }).count(),
+            0,
+          );
         assert.equal(await page.locator('.cy-composer__icon-button:disabled').count(), 2);
         assert.equal(
           await page.locator('.cy-composer__footer-button--placeholder:disabled').count(),
@@ -1021,6 +1026,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
             await page.locator('#model-base-url').inputValue(),
             'http://127.0.0.1:45998/v1',
           );
+          await page.locator('#model-base-url').fill('');
           await page.getByRole('button', { name: '保存设置', exact: true }).click();
           await waitForModelProfileCount(page, 2);
           const multipleSettings = await page.evaluate(() => window.limea.getModelSettings());
@@ -1041,9 +1047,9 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           assert.equal(
             await volcanoCard.getByRole('button', { name: '设为当前', exact: true }).isDisabled(),
             true,
-            '待接入套餐不能设为当前',
+            '当前协议没有预设或自定义地址时不能设为当前',
           );
-          assert.match(await volcanoCard.textContent(), /调用待接入/);
+          assert.match(await volcanoCard.textContent(), /需要填写接口地址/);
           const cards = await page.locator('.settings-profile-card').all();
           const firstCardBounds = await cards[0].boundingBox();
           const secondCardBounds = await cards[1].boundingBox();
@@ -1094,7 +1100,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           const volcanoProfile = multipleSettings.profiles.find(
             (profile) => profile.profileId !== deepseekProfileId,
           );
-          assert.equal(volcanoProfile.protocol, 'responses', '未接通协议也应可以保存为非活动档案');
+          assert.equal(volcanoProfile.protocol, 'responses', '缺少端点的协议可以保存为非活动档案');
           await volcanoCard.getByRole('button', { name: '编辑', exact: true }).click();
           assert.equal(
             await page
@@ -1106,7 +1112,8 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           assert.equal(await page.locator('#model-api-key').inputValue(), '');
           assert.equal(
             await page.locator('#model-base-url').inputValue(),
-            'http://127.0.0.1:45998/v1',
+            '',
+            '缺省的协议地址不能借用其他协议预设',
           );
           const pickerWindowSize = await app.evaluate(({ BrowserWindow }) =>
             BrowserWindow.getAllWindows()[0].getSize(),
@@ -1238,7 +1245,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
             },
           );
           assert.equal(crossChannelRejected, true, '非活动配置跨厂商切换时不能用空密钥复用原密钥');
-          const activeProtocolRejected = await page.evaluate(
+          const missingEndpointRejected = await page.evaluate(
             async (input) => {
               try {
                 await window.limea.saveModelSettings(input);
@@ -1248,16 +1255,16 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
               }
             },
             {
-              profileId: deepseekProfileId,
-              providerId: 'deepseek',
+              profileId: volcanoProfile.profileId,
+              providerId: volcanoProfile.providerId,
               protocol: 'responses',
-              defaultOfferingId: savedSettings.profiles[0].defaultOfferingId,
-              models: savedSettings.profiles[0].models,
+              defaultOfferingId: volcanoProfile.defaultOfferingId,
+              models: volcanoProfile.models,
               apiKey: '',
               makeActive: true,
             },
           );
-          assert.equal(activeProtocolRejected, true, '未接通的接口协议不能被显式设为活动档案');
+          assert.equal(missingEndpointRejected, true, '缺少协议地址的档案不能被显式设为活动档案');
           const foreignModelRejected = await page.evaluate(
             async (input) => {
               try {
@@ -1363,7 +1370,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
               .filter({ hasText: '火山 Agent Plan 测试' })
               .getAttribute('aria-disabled'),
             'true',
-            '待接入档案不能从聊天中选择',
+            '缺少协议地址的档案不能从聊天中选择',
           );
           await page.keyboard.press('Escape');
           await offeringSelect.click();
@@ -1429,7 +1436,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
             restoredSettings.profiles.find((profile) => profile.profileId !== expectedProfileId)
               .protocol,
             'responses',
-            '未接通协议的非活动档案也应在重启后保留',
+            '缺少协议地址的非活动档案也应在重启后保留',
           );
           const restoredDeepseek = page
             .locator('.settings-profile-card')

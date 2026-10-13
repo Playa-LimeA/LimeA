@@ -51,13 +51,22 @@ export interface ChatModelSettings {
 export type ModelApiProtocol = 'chat-completions' | 'anthropic' | 'responses';
 export type ModelInputModality = 'text' | 'image' | 'video' | 'audio' | 'pdf';
 export type ModelCapabilitySupport = 'supported' | 'unsupported' | 'unknown';
+export type ModelReasoningForm = 'effort' | 'toggle' | 'budget_tokens';
+export type ModelReasoningCanDisable = 'yes' | 'no' | 'unknown';
 export type ModelJsonValue =
   null | boolean | number | string | ModelJsonValue[] | { [key: string]: ModelJsonValue };
 export type ModelJsonObject = { [key: string]: ModelJsonValue };
+export interface ModelReasoningToggle {
+  defaultLevel: 'on' | 'off';
+  on: ModelJsonObject;
+  off: ModelJsonObject;
+  /** 模板开关仅适用于自定义兼容服务；该目录地址不能套用模板参数。 */
+  customEndpointRequired?: string;
+}
 export type ModelReasoningMapping =
   'openai-effort' | 'anthropic-adaptive' | 'thinking-type' | 'enable-thinking' | 'custom';
 
-/** 静态请求字段映射，绑定指定协议；不执行代码，也不直接进入当前运行请求。 */
+/** 静态推理字段映射，绑定指定协议；不执行代码，由后台校验后用于实际请求。 */
 export interface ModelReasoningOverride {
   protocol: ModelApiProtocol;
   levels: string[];
@@ -93,6 +102,11 @@ export interface ChatModelOption {
   structuredOutput: ModelCapabilitySupport;
   reasoningSupport: ModelCapabilitySupport;
   reasoningEfforts: string[];
+  reasoningForms: ModelReasoningForm[];
+  reasoningCanDisable: ModelReasoningCanDisable;
+  /** 接入层核实的当前渠道模型开关映射；不代表其他协议或任意网关支持相同字段。 */
+  reasoningToggles: Partial<Record<ModelApiProtocol, ModelReasoningToggle>>;
+  temperatureSupport: ModelCapabilitySupport;
 }
 
 export interface ModelSettingsView {
@@ -127,6 +141,7 @@ export interface ModelServiceChannel {
   /** 新建模型档案时的初始项：优先选择发布时间最新且状态为 active（可用）的模型。 */
   defaultOfferingId: string | null;
   defaultProtocol: ModelApiProtocol;
+  /** 应用已支持的协议适配器；不表示渠道服务已提供或验证对应端点。 */
   runnableProtocols: ModelApiProtocol[];
   /** 仅包含目录已收录且协议明确匹配的地址；缺省项不可推导为支持该协议。 */
   protocolBaseURLs: Partial<Record<ModelApiProtocol, string>>;
@@ -156,6 +171,8 @@ export interface StartChatRunInput {
   sessionId: string | null;
   requestKey: string;
   content: string;
+  /** 缺省使用映射默认档位或接口默认；显式值由后台对当前模型再次校验。 */
+  reasoningLevel?: string | undefined;
 }
 
 export interface StartChatRunResult {

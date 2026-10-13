@@ -23,7 +23,7 @@ export default defineConfig({
     ],
     build: {
       // 数据库线程需要从 ASAR 独立启动；其迁移调度依赖一同打包。
-      externalizeDeps: { exclude: ['umzug', 'zod', '@playa0v0/model-catalog'] },
+      externalizeDeps: { exclude: ['umzug', 'zod', '@limea/model-catalog'] },
       rolldownOptions: {
         input: {
           index: resolve('src/main/index.ts'),

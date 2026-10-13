@@ -7,6 +7,7 @@ import type {
   ModelSettingsView,
   SaveModelSettingsInput,
 } from '../../../../shared/contracts/chat';
+import { canCallModelProfile, getModelEndpoint } from '../../../../shared/models/model-endpoint';
 import { Button } from '../../components/ui/button';
 import { ModelVendorIcon } from '../../components/model-vendor-icon';
 import { ModelProfileForm } from './model-profile-form';
@@ -173,13 +174,9 @@ export function ModelSettingsPage({
                   const model = channel?.models.find(
                     (candidate) => candidate.offeringId === profile.defaultOfferingId,
                   );
-                  const baseURL = profile.baseURL ?? channel?.protocolBaseURLs[profile.protocol];
+                  const baseURL = getModelEndpoint(profile, channel);
                   const isCurrent = settings.activeProfileId === profile.profileId;
-                  const canSelect =
-                    channel?.runnableProtocols.includes(profile.protocol) &&
-                    channel.models.some(
-                      (candidate) => candidate.offeringId === profile.defaultOfferingId,
-                    );
+                  const canSelect = canCallModelProfile(profile, channel);
                   return (
                     <article
                       className="settings-profile-card"
@@ -202,7 +199,11 @@ export function ModelSettingsPage({
                             ? t('settings.currentConnection')
                             : canSelect
                               ? t('settings.modelReady')
-                              : t('settings.callingPending')}
+                              : t(
+                                  baseURL
+                                    ? 'chat.modelOfferingUnavailable'
+                                    : 'settings.endpointRequired',
+                                )}
                         </span>
                       </div>
                       <p className="settings-profile-channel">

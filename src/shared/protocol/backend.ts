@@ -2,6 +2,8 @@ import type {
   ChatEvent,
   ChatMessageCursor,
   ChatSessionCursor,
+  ModelApiProtocol,
+  ModelReasoningOverride,
   StartChatRunInput,
 } from '../contracts/chat';
 import type { DatabaseProgress, StorageFailure } from '../contracts/database';
@@ -20,6 +22,8 @@ export type BackendOperation =
       connection: {
         offeringId: string;
         apiKey: string;
+        protocol?: ModelApiProtocol;
+        reasoningOverride?: ModelReasoningOverride;
         baseURL?: string;
         settings?: { maxOutputTokens?: number; temperature?: number };
       };

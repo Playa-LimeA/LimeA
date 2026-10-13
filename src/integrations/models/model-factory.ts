@@ -2,6 +2,8 @@ import {
   createOpenAICompatible,
   type OpenAICompatibleProviderSettings,
 } from '@ai-sdk/openai-compatible';
+import { createAnthropic } from '@ai-sdk/anthropic';
+import { createOpenAI } from '@ai-sdk/openai';
 import {
   CAPABILITY_PATHS,
   getModel,
@@ -12,14 +14,10 @@ import {
   type AdapterCapabilities,
   type CapabilityPath,
   type ResolvedModel,
-} from '@playa0v0/model-catalog';
-import type { CallSettings, LanguageModel } from 'ai';
+} from '@limea/model-catalog';
+import type { CallSettings, LanguageModel, streamText } from 'ai';
 import { z } from 'zod';
-import {
-  isChatProviderImplemented,
-  MODEL_API_PROTOCOLS,
-  type ModelApiProtocol,
-} from './supported-providers.ts';
+import { MODEL_API_PROTOCOLS, type ModelApiProtocol } from './supported-providers.ts';
 
 export type ModelCallSettings = Pick<CallSettings, 'maxOutputTokens' | 'temperature'>;
 
@@ -41,7 +39,9 @@ export interface ModelBinding {
   model: LanguageModel;
   resolved: ResolvedModel;
   settings: ModelCallSettings;
-  protocol: 'openai-chat-completions';
+  protocol: 'openai-chat-completions' | 'anthropic-messages' | 'openai-responses';
+  /** 由接入层固定的运行策略，不来自用户参数映射。 */
+  providerOptions?: NonNullable<Parameters<typeof streamText>[0]['providerOptions']>;
 }
 
 export type ModelConfigurationErrorCode =
@@ -93,6 +93,7 @@ const adapterCapabilities = {
   'tools.choice.required': 'supported',
   'tools.choice.none': 'supported',
   'tools.choice.specific': 'supported',
+  'reasoning.supported': 'supported',
   'structuredOutput.jsonSchema': 'unsupported',
   'hostedTools.webSearch': 'unsupported',
   'hostedTools.codeExecution': 'unsupported',
@@ -145,24 +146,22 @@ export function createModelBinding(
       'offeringId',
     ]);
   }
-  if (!isChatProviderImplemented(channel.id, channel.sdkPackage, config.protocol)) {
-    if (config.protocol !== 'chat-completions') {
-      throw new ModelConfigurationError('unavailable-protocol', '当前渠道尚未接通所选接口协议', [
-        'protocol',
-      ]);
-    }
-    throw new ModelConfigurationError('unavailable-provider', '当前渠道尚未接通模型工厂', [
-      'offeringId',
-    ]);
-  }
   const definition = getModel(offering.modelId);
-  if (definition?.kind !== 'language' || offering.lifecycle === 'retired') {
+  if (
+    definition?.kind !== 'language' ||
+    offering.lifecycle === 'retired' ||
+    offering.lifecycle === 'deprecated'
+  ) {
     throw new ModelConfigurationError('unavailable-model', '当前调用记录不可用于语言模型', [
       'offeringId',
     ]);
   }
   const settings: ModelCallSettings = {};
-  if (config.settings?.temperature !== undefined)
+  if (
+    config.settings?.temperature !== undefined &&
+    offering.capabilities.sampling.temperature !== 'unsupported' &&
+    !config.userDisabled?.includes('sampling.temperature')
+  )
     settings.temperature = config.settings.temperature;
   if (config.settings?.maxOutputTokens !== undefined) {
     const limit = offering.limits.maxOutputTokens;
@@ -175,15 +174,37 @@ export function createModelBinding(
     }
     settings.maxOutputTokens = config.settings.maxOutputTokens;
   }
-  const baseURL = normalizeBaseURL(config.baseURL ?? channel.apiBase);
-  const provider = createOpenAICompatible({
-    name: channel.id,
-    baseURL,
-    apiKey: config.apiKey,
-    includeUsage: true,
-    supportsStructuredOutputs: false,
-    ...(dependencies.fetch === undefined ? {} : { fetch: dependencies.fetch }),
-  });
+  const baseURL = normalizeBaseURL(config.baseURL ?? channel.protocolBaseURLs?.[config.protocol]);
+  let model: LanguageModel;
+  let protocol: ModelBinding['protocol'];
+  if (config.protocol === 'anthropic') {
+    const provider = createAnthropic({
+      baseURL,
+      apiKey: config.apiKey,
+      ...(dependencies.fetch === undefined ? {} : { fetch: dependencies.fetch }),
+    });
+    model = provider.languageModel(offering.apiModelId);
+    protocol = 'anthropic-messages';
+  } else if (config.protocol === 'responses') {
+    const provider = createOpenAI({
+      baseURL,
+      apiKey: config.apiKey,
+      ...(dependencies.fetch === undefined ? {} : { fetch: dependencies.fetch }),
+    });
+    model = provider.responses(offering.apiModelId);
+    protocol = 'openai-responses';
+  } else {
+    const provider = createOpenAICompatible({
+      name: channel.id,
+      baseURL,
+      apiKey: config.apiKey,
+      includeUsage: true,
+      supportsStructuredOutputs: false,
+      ...(dependencies.fetch === undefined ? {} : { fetch: dependencies.fetch }),
+    });
+    model = provider.chatModel(offering.apiModelId);
+    protocol = 'openai-chat-completions';
+  }
   const resolved = resolveModel({
     offeringId: offering.id,
     adapter: adapterCapabilities,
@@ -201,9 +222,10 @@ export function createModelBinding(
     }
   }
   return {
-    model: provider.chatModel(offering.apiModelId),
+    model,
     resolved,
     settings,
-    protocol: 'openai-chat-completions',
+    protocol,
+    ...(config.protocol === 'responses' ? { providerOptions: { openai: { store: false } } } : {}),
   };
 }

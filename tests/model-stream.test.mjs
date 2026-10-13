@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { protocolStream, textMessages } from './fixtures/model-protocol-stream.mjs';
 import {
   createModelBinding,
   getOfferingsOfProvider,
@@ -80,6 +81,145 @@ function assertTerminal(events, expected) {
   const terminal = events.filter((event) => ['finish', 'error', 'aborted'].includes(event.type));
   assert.deepEqual(terminal, [expected]);
   assert.deepEqual(events.at(-1), expected);
+}
+
+for (const protocol of ['chat-completions', 'anthropic', 'responses']) {
+  test(`${protocol}：真实 SDK 编码历史、认证和预算，解码中文分片与终态`, async () => {
+    const record = getOfferingsOfProvider('minimax-cn').find(
+      (value) => value.apiModelId === 'MiniMax-M3',
+    );
+    assert.ok(record);
+    let request;
+    const binding = createModelBinding(
+      {
+        offeringId: record.id,
+        protocol,
+        apiKey: 'protocol-test-only',
+        baseURL: 'http://127.0.0.1:8181/custom/',
+        settings: { maxOutputTokens: 128 },
+      },
+      {
+        fetch: async (url, init) => {
+          request = {
+            url: String(url),
+            headers: new Headers(init.headers),
+            body: JSON.parse(init.body),
+          };
+          return response(protocolStream(protocol, { model: record.apiModelId }), {
+            fragmentSize: 1,
+          });
+        },
+      },
+    );
+    const history = [
+      { role: 'user', content: '第一问' },
+      { role: 'assistant', content: '前轮答案' },
+      { role: 'user', content: '继续' },
+    ];
+    const events = await collect({ binding, messages: history, instructions: '测试指令' });
+    assert.equal(
+      request.url,
+      `http://127.0.0.1:8181/custom/${protocol === 'anthropic' ? 'messages' : protocol === 'responses' ? 'responses' : 'chat/completions'}`,
+    );
+    assert.equal(
+      protocol === 'anthropic'
+        ? request.headers.get('x-api-key')
+        : request.headers.get('authorization'),
+      protocol === 'anthropic' ? 'protocol-test-only' : 'Bearer protocol-test-only',
+    );
+    assert.equal(request.body.model, record.apiModelId);
+    assert.equal(request.body.stream, true);
+    assert.equal(request.body[protocol === 'responses' ? 'max_output_tokens' : 'max_tokens'], 128);
+    assert.deepEqual(
+      textMessages(request.body, protocol),
+      protocol === 'anthropic' ? history : [{ role: 'system', content: '测试指令' }, ...history],
+    );
+    if (protocol === 'anthropic')
+      assert.equal(request.body.system.map((part) => part.text).join(''), '测试指令');
+    if (protocol === 'responses') {
+      assert.equal(request.body.store, false);
+      assert.equal(request.body.previous_response_id, undefined);
+      assert.equal(request.body.conversation, undefined);
+    }
+    assert.equal(
+      events
+        .filter((event) => event.type === 'text-delta')
+        .map((event) => event.delta)
+        .join(''),
+      '你好🌱',
+    );
+    assert.equal(events.at(-1).type, 'finish');
+    assert.equal(events.at(-1).finishReason, 'stop');
+    assert.equal(events.at(-1).usage.inputTokens, 10);
+    assert.equal(events.at(-1).usage.outputTokens, 3);
+    assert.equal(events.at(-1).usage.totalTokens, 13);
+    assert.equal(
+      events.filter((event) => ['finish', 'error', 'aborted'].includes(event.type)).length,
+      1,
+    );
+  });
+
+  test(`${protocol}：认证错误不重试或泄露正文，取消和超时保留片段`, async () => {
+    let calls = 0;
+    const config = { ...connection, protocol, baseURL: 'http://127.0.0.1:8181/v1' };
+    const failed = await collect({
+      binding: createModelBinding(config, {
+        fetch: async () => {
+          calls += 1;
+          return Response.json(
+            { error: { type: 'authentication_error', message: 'private-response-secret' } },
+            { status: 401 },
+          );
+        },
+      }),
+      messages,
+    });
+    assert.equal(calls, 1);
+    assertTerminal(failed, { type: 'error', code: 'api-error', statusCode: 401 });
+    assert.ok(!JSON.stringify(failed).includes('private-response-secret'));
+    for (const reason of ['cancelled', 'timeout']) {
+      const controller = new AbortController();
+      const binding = createModelBinding(config, {
+        fetch: async (_url, init) =>
+          response(protocolStream(protocol, { chunks: ['保留片段'], finish: false }), {
+            stalled: true,
+            signal: init.signal,
+          }),
+      });
+      const timer = reason === 'cancelled' ? setTimeout(() => controller.abort(), 40) : undefined;
+      try {
+        const events = await collect({
+          binding,
+          messages,
+          signal: controller.signal,
+          timeoutMs: reason === 'timeout' ? 40 : 1_000,
+        });
+        assert.ok(
+          events.some((event) => event.type === 'text-delta' && event.delta === '保留片段'),
+        );
+        assertTerminal(events, { type: 'aborted', reason });
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+  });
+
+  test(`${protocol}：缺少协议终态的断流不能把部分回答标为完成`, async () => {
+    const binding = createModelBinding(
+      { ...connection, protocol, baseURL: 'http://localhost:8123/v1' },
+      {
+        fetch: async () =>
+          response(protocolStream(protocol, { chunks: ['部分回答'], finish: false })),
+      },
+    );
+    const events = await collect({ binding, messages });
+    assert.ok(events.some((event) => event.type === 'text-delta' && event.delta === '部分回答'));
+    assert.equal(events.at(-1).type, 'error');
+    assert.equal(
+      events.some((event) => event.type === 'finish'),
+      false,
+    );
+  });
 }
 
 test('分段协议与中文字符由 SDK 解析，正文、推理和最终用量只报告一次', async () => {

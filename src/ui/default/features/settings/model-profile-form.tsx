@@ -25,6 +25,7 @@ import {
   formatContextTokens,
   modelMetadataSchema,
 } from '../../../../shared/models/model-metadata';
+import { getModelEndpoint } from '../../../../shared/models/model-endpoint';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { ModelVendorIcon } from '../../components/model-vendor-icon';
@@ -57,9 +58,7 @@ function endpointPreview(baseURL: string, protocol: ModelApiProtocol): string {
     const base = url.href.replace(/\/+$/, '');
     const path =
       protocol === 'anthropic'
-        ? /\/v1$/.test(base)
-          ? '/messages'
-          : '/v1/messages'
+        ? '/messages'
         : protocol === 'responses'
           ? '/responses'
           : '/chat/completions';
@@ -114,7 +113,8 @@ export function ModelProfileForm({
       (modelOrder.get(left.offeringId) ?? channel.models.length) -
       (modelOrder.get(right.offeringId) ?? channel.models.length),
   );
-  const canCall = channel.runnableProtocols.includes(draft.protocol);
+  const canCall =
+    channel.runnableProtocols.includes(draft.protocol) && Boolean(getModelEndpoint(draft, channel));
   const preview = endpointPreview(draft.baseURL.trim() || presetBaseURL, draft.protocol);
   const selectProtocol = (protocol: ModelApiProtocol) => {
     const currentURL = draft.baseURL.trim().replace(/\/+$/, '');
@@ -232,7 +232,7 @@ export function ModelProfileForm({
           <span className="settings-profile-badge">{t('settings.currentConnection')}</span>
         ) : (
           !canCall && (
-            <span className="settings-profile-pending-badge">{t('settings.callingPending')}</span>
+            <span className="settings-profile-pending-badge">{t('settings.endpointRequired')}</span>
           )
         )}
       </header>

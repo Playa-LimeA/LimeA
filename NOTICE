@@ -28,13 +28,13 @@ MIT 许可不要求保留 NOTICE 文件；本文件用于满足各上游作品�
 说明:             设计参照不产生源码复制；如后续实际复用其源码，需在此补充具体文件范围。
 
 ================================================================================
-3. @playa0v0/model-catalog
+3. @limea/model-catalog
 ================================================================================
 许可 / License:   MIT License
 版权 / Copyright: Copyright (c) 2026 model-catalog contributors
 引入范围:         通过固定 Git 提交安装，作为离线模型目录和能力解析依赖。
-源码:             https://github.com/Playa-0v0/model-catalog
-完整声明:         安装后位于 node_modules/@playa0v0/model-catalog/LICENSE
+源码:             https://github.com/Playa-0v0/limea-model-catalog
+完整声明:         安装后位于 node_modules/@limea/model-catalog/LICENSE
 说明:             使用独立包的公开接口，未修改其查询或能力解析源码；来源、依赖与更新见 docs/models.md。
 
 ================================================================================

@@ -1008,6 +1008,10 @@
   max-width: 210px;
   flex: 0 1 auto;
 }
+.chat-composer-reasoning-select {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
 .chat-composer-model-error {
   flex-basis: 100%;
   order: 1;

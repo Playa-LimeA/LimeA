@@ -2,7 +2,8 @@ packages:
   - .
 
 allowBuilds:
-  '@playa0v0/model-catalog@https://codeload.github.com/Playa-0v0/model-catalog/tar.gz/1ee69ac32385f04a44de1e285f7a6cdfa2ffe8e2': true
+  '@limea/model-catalog@git+https://github.com/Playa-0v0/limea-model-catalog.git#b47e0f4f27fd1b2b93b838ca0b85c589276a2745': true
+  '@limea/model-catalog@https://codeload.github.com/Playa-0v0/limea-model-catalog/tar.gz/b47e0f4f27fd1b2b93b838ca0b85c589276a2745': true
 
 minimumReleaseAgeExclude:
   - '@ai-sdk/gateway@4.0.110'

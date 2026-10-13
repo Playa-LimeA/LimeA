@@ -161,10 +161,10 @@ export function ModelParametersDialog({
       setReasoning(undefined);
       return;
     }
-    const initialLevels = catalog?.reasoningEfforts.length
+    const catalogLevels = catalog?.reasoningForms.includes('effort')
       ? catalog.reasoningEfforts.filter((level) => level !== 'off')
-      : ['low', 'medium', 'high'];
-    if (!initialLevels.length) initialLevels.push('on');
+      : [];
+    const initialLevels = catalogLevels.length ? catalogLevels : ['on'];
     const defaultLevel = initialLevels.includes('medium') ? 'medium' : initialLevels[0]!;
     setLevels(initialLevels.join(', '));
     setPreviewLevel(defaultLevel);
@@ -174,7 +174,12 @@ export function ModelParametersDialog({
       levels: initialLevels,
       defaultLevel,
       allowOff: false,
-      mapping: protocol === 'anthropic' ? 'anthropic-adaptive' : 'openai-effort',
+      // 开关和预算的字段由用户明确填写，形态本身不足以推导厂商参数。
+      mapping: catalogLevels.length
+        ? protocol === 'anthropic'
+          ? 'anthropic-adaptive'
+          : 'openai-effort'
+        : 'custom',
     });
   };
   const reasoningDraft = (): ModelReasoningOverride | undefined => {
@@ -367,10 +372,13 @@ export function ModelParametersDialog({
                   </small>
                 </label>
                 <label htmlFor="model-parameter-temperature">
-                  {t('settings.temperature')}
+                  <span id="model-temperature-label">{t('settings.temperature')}</span>
                   <Input
                     aria-invalid={error === 'invalidModelParameters'}
                     id="model-parameter-temperature"
+                    aria-labelledby="model-temperature-label"
+                    aria-describedby="model-temperature-hint"
+                    disabled={catalog?.temperatureSupport === 'unsupported'}
                     min={0}
                     max={2}
                     step="any"
@@ -382,6 +390,13 @@ export function ModelParametersDialog({
                       setTemperature(event.currentTarget.value);
                     }}
                   />
+                  <small id="model-temperature-hint">
+                    {catalog?.temperatureSupport === 'unsupported'
+                      ? t('settings.temperatureUnsupported')
+                      : t('settings.catalogTemperature', {
+                          status: t(`settings.support_${catalog?.temperatureSupport ?? 'unknown'}`),
+                        })}
+                  </small>
                 </label>
               </div>
             </section>
@@ -456,12 +471,28 @@ export function ModelParametersDialog({
             >
               <summary>
                 {t('settings.reasoningSettings')}
-                <span className="settings-capability-pending">{t('settings.metadataOnly')}</span>
+                <span className="settings-capability-pending">
+                  {t('settings.reasoningConnected')}
+                </span>
               </summary>
               <p className="settings-parameter-note">
                 {t('settings.catalogReasoning', {
                   status: t(`settings.support_${catalog?.reasoningSupport ?? 'unknown'}`),
                   levels: catalog?.reasoningEfforts.join(', ') || t('settings.catalogUnknown'),
+                })}
+              </p>
+              <p className="settings-parameter-note">
+                {t('settings.catalogReasoningControls', {
+                  forms: catalog
+                    ? catalog.reasoningForms.length
+                      ? catalog.reasoningForms
+                          .map((form) => t(`settings.reasoningForm_${form}`))
+                          .join(' / ')
+                      : t('settings.reasoningFormNone')
+                    : t('settings.catalogUnknown'),
+                  canDisable: t(
+                    `settings.reasoningCanDisable_${catalog?.reasoningCanDisable ?? 'unknown'}`,
+                  ),
                 })}
               </p>
               <label className="settings-reasoning-toggle" htmlFor="model-reasoning-enabled">

@@ -70,11 +70,11 @@ test('渠道协议默认值和实际可调用范围分开，模型摘要直接�
       channel.defaultProtocol,
       provider.sdkPackage === '@ai-sdk/anthropic' ? 'anthropic' : 'chat-completions',
     );
-    assert.deepEqual(
-      channel.runnableProtocols,
-      provider.id === 'deepseek' ? ['chat-completions'] : [],
+    assert.deepEqual(channel.runnableProtocols, ['chat-completions', 'anthropic', 'responses']);
+    assert.equal(
+      channel.runnable,
+      channel.models.length > 0 && channel.runnableProtocols.length > 0,
     );
-    assert.equal(channel.runnable, channel.runnableProtocols.length > 0);
     for (const model of channel.models) {
       const source = getOffering(model.offeringId);
       assert.equal(model.modelFamily, getModel(source.modelId).family);
@@ -91,6 +91,13 @@ test('渠道协议默认值和实际可调用范围分开，模型摘要直接�
       assert.equal(model.structuredOutput, source.capabilities.structuredOutput.jsonSchema);
       assert.equal(model.reasoningSupport, source.capabilities.reasoning.supported);
       assert.deepEqual(model.reasoningEfforts, source.capabilities.reasoning.efforts ?? []);
+      assert.deepEqual(model.reasoningForms, source.capabilities.reasoning.forms);
+      assert.notEqual(model.reasoningForms, source.capabilities.reasoning.forms);
+      if (model.reasoningCanDisable !== source.capabilities.reasoning.canDisable) {
+        assert.equal(provider.vendor, 'minimax');
+        assert.equal(model.reasoningCanDisable, 'no', '接入层只允许收紧已核实的关闭能力');
+      }
+      assert.equal(model.temperatureSupport, source.capabilities.sampling.temperature);
       if (model.supportsVision) visionModels += 1;
     }
   }
@@ -117,6 +124,59 @@ test('模型图标按模型来源匹配，聚合渠道与蒸馏模型不会冒�
       .every((model) => resolveModelBrand(model) !== null),
     '当前目录中的所有可选语言模型都应有对应图标',
   );
+});
+
+test('新目录已排除的调用无法选用或创建请求，不按模型名回退到其他渠道', () => {
+  const available = listModelServices()
+    .flatMap((vendor) => vendor.channels)
+    .flatMap((channel) => channel.models);
+  for (const id of [
+    'alibaba/qwen3-vl-235b-a22b',
+    'alibaba/qwen3-vl-30b-a3b',
+    'alibaba-cn/qwen3-vl-235b-a22b',
+    'alibaba-cn/qwen3-vl-30b-a3b',
+  ]) {
+    assert.equal(getOffering(id), undefined);
+    assert.equal(
+      available.some((model) => model.offeringId === id),
+      false,
+    );
+    assert.throws(
+      () =>
+        createModelBinding(
+          { offeringId: id, apiKey: 'removed-test-only' },
+          {
+            fetch: async () => {
+              assert.fail('已移除的模型不得发请求');
+            },
+          },
+        ),
+      { code: 'unknown-offering' },
+    );
+  }
+});
+
+test('温度参数跟随渠道能力和显式关闭，创建绑定不修改目录或传入设置', () => {
+  const settings = { maxOutputTokens: 128, temperature: 0.6 };
+  assert.equal(createModelBinding({ ...connection, settings }).settings.temperature, 0.6);
+  assert.equal(
+    createModelBinding({ ...connection, settings, userDisabled: ['sampling.temperature'] }).settings
+      .temperature,
+    undefined,
+  );
+  const record = getOfferingsOfProvider('anthropic').find(
+    (entry) => entry.apiModelId === 'claude-fable-5-1',
+  );
+  const binding = createModelBinding({
+    offeringId: record.id,
+    apiKey: 'temperature-test-only',
+    protocol: 'anthropic',
+    settings,
+  });
+  assert.equal(binding.settings.temperature, undefined);
+  assert.equal(binding.resolved.capabilities['sampling.temperature'].status, 'unsupported');
+  assert.equal(settings.temperature, 0.6);
+  assert.equal(record.capabilities.sampling.temperature, 'unsupported');
 });
 
 test('模型图标识别聚合路径、大小写和家族信息，无法识别的别名使用通用图标', () => {
@@ -247,8 +307,8 @@ test('各渠道只投影目录已收录且明确匹配协议的接口地址', ()
     for (const model of channel.models) {
       assert.equal(
         model.defaultBaseURL,
-        provider.apiBase ?? null,
-        '保留已有模型默认地址字段的目录投影',
+        provider.protocolBaseURLs?.[channel.defaultProtocol] ?? null,
+        '模型默认地址只投影渠道默认协议的预设',
       );
     }
   }
@@ -310,7 +370,7 @@ test('按地区和套餐保留独立渠道的协议地址，不按厂商折叠�
   assert.equal(coding.protocolBaseURLs.anthropic, getProvider('minimax-coding-plan').apiBase);
 });
 
-test('未接通协议明确拒绝且不发送网络请求，不会降级到 Chat Completions', () => {
+test('三个协议按显式选择创建模型，不发请求也不自动降级，旧连接保持原协议', () => {
   let requests = 0;
   const dependencies = {
     fetch: async () => {
@@ -326,14 +386,10 @@ test('未接通协议明确拒绝且不发送网络请求，不会降级到 Chat
   const legacy = createModelBinding(connection, dependencies);
   assert.equal(legacy.protocol, supported.protocol);
   for (const protocol of ['anthropic', 'responses']) {
-    assert.throws(
-      () => createModelBinding({ ...connection, protocol }, dependencies),
-      (error) => {
-        assert.ok(error instanceof ModelConfigurationError);
-        assert.equal(error.code, 'unavailable-protocol');
-        assert.deepEqual(error.fields, ['protocol']);
-        return true;
-      },
+    const binding = createModelBinding({ ...connection, protocol }, dependencies);
+    assert.equal(
+      binding.protocol,
+      protocol === 'anthropic' ? 'anthropic-messages' : 'openai-responses',
     );
   }
   assert.throws(
@@ -345,6 +401,23 @@ test('未接通协议明确拒绝且不发送网络请求，不会降级到 Chat
     },
   );
   assert.equal(requests, 0);
+});
+
+test('目录没有所选协议地址时不回退其他协议，显式自定义地址仍可创建模型', () => {
+  const record = getOfferingsOfProvider('volcengine-agent-plan').find(
+    (value) => value.lifecycle === 'active' && getModel(value.modelId)?.kind === 'language',
+  );
+  const channel = getProvider(record.providerId);
+  assert.ok(channel.apiBase);
+  assert.equal(channel.protocolBaseURLs.responses, undefined);
+  const config = { offeringId: record.id, protocol: 'responses', apiKey: 'test-only-key' };
+  assert.throws(
+    () => createModelBinding(config),
+    (error) => error.code === 'invalid-config' && error.fields.includes('baseURL'),
+  );
+  const explicit = createModelBinding({ ...config, baseURL: 'http://localhost:8123/custom' });
+  assert.equal(explicit.protocol, 'openai-responses');
+  assert.equal(explicit.model.modelId, record.apiModelId);
 });
 
 test('现成供应商编码正确的端点、渠道调用名、凭据及请求参数', async () => {
@@ -469,12 +542,11 @@ test('工具选择与工具参数沿用 SDK 协议，不执行本地工具', asy
   }
 });
 
-test('无效配置、未知模型和未接通渠道能定位字段，错误不携带敏感值', () => {
+test('无效配置、未知模型和缺失协议地址能定位字段，错误不携带敏感值', () => {
   const secret = 'test-secret-do-not-echo';
-  const other = listProviders().find(
-    (channel) => channel.id !== 'deepseek' && getOfferingsOfProvider(channel.id).length > 0,
+  const otherOffering = getOfferingsOfProvider('openai').find(
+    (record) => record.lifecycle === 'active' && getModel(record.modelId)?.kind === 'language',
   );
-  const otherOffering = getOfferingsOfProvider(other.id)[0];
   const cases = [
     [{ ...connection, apiKey: `${secret}\r\nsuffix` }, 'invalid-config', 'apiKey'],
     [{ ...connection, apiKey: '', baseURL: secret }, 'invalid-config', 'apiKey'],
@@ -492,7 +564,11 @@ test('无效配置、未知模型和未接通渠道能定位字段，错误不�
       'settings.maxOutputTokens',
     ],
     [{ ...connection, offeringId: 'not-in-catalog' }, 'unknown-offering', 'offeringId'],
-    [{ ...connection, offeringId: otherOffering.id }, 'unavailable-provider', 'offeringId'],
+    [
+      { ...connection, offeringId: otherOffering.id, protocol: 'anthropic' },
+      'invalid-config',
+      'baseURL',
+    ],
   ];
   for (const [config, code, field] of cases) {
     assert.throws(

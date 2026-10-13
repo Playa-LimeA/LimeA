@@ -1,17 +1,71 @@
 import type { ModelDriver } from '../../harness/index.ts';
-import type { ModelConnection } from '../../integrations/models/model-factory.ts';
+import type { ModelFactoryDependencies } from '../../integrations/models/model-factory.ts';
+import {
+  ChatServiceError,
+  type ChatModelConnection,
+} from '../../application/conversations/chat-service.ts';
+import { getModelReasoningControls } from '../../shared/models/model-reasoning.ts';
+import { previewReasoningPatch } from '../../shared/models/model-metadata.ts';
+import { getCatalogReasoning } from '../../integrations/models/reasoning-toggles.ts';
 
 /** 装配现有供应商适配器，核心拿到的接口不包含密钥或厂商实例。 */
-export async function createModelDriver(connection: ModelConnection): Promise<ModelDriver> {
+export async function createModelDriver(
+  connection: ChatModelConnection,
+  reasoningLevel?: string,
+  dependencies: ModelFactoryDependencies = {},
+): Promise<ModelDriver> {
   // 沿用按需加载：单独启动存储后台不需要初始化供应商 SDK。
-  const [{ createModelBinding }, { streamModelText }] = await Promise.all([
+  const [
+    { createModelBinding },
+    { streamModelText },
+    { getOffering, getProvider },
+    { withModelReasoningEffort, withReasoningRequestPatch },
+  ] = await Promise.all([
     import('../../integrations/models/model-factory.ts'),
     import('../../integrations/models/text-stream.ts'),
+    import('../../integrations/models/catalog.ts'),
+    import('../../integrations/models/reasoning-request.ts'),
   ]);
-  const binding = createModelBinding({
-    ...connection,
-    settings: connection.settings ?? { maxOutputTokens: 4096 },
-  });
+  const { reasoningOverride, ...modelConnection } = connection;
+  const protocol = connection.protocol ?? 'chat-completions';
+  const offering = getOffering(connection.offeringId);
+  const provider = offering ? getProvider(offering.providerId) : undefined;
+  const catalogReasoning =
+    offering && provider ? getCatalogReasoning(offering, provider) : undefined;
+  const controls = getModelReasoningControls(
+    catalogReasoning,
+    protocol,
+    reasoningOverride,
+    connection.baseURL,
+  );
+  if (
+    controls.status === 'invalid' ||
+    (reasoningLevel !== undefined && !controls.levels.includes(reasoningLevel))
+  )
+    throw new ChatServiceError('invalid-reasoning-selection', '当前模型或协议不支持所选推理档位');
+  const level = reasoningLevel ?? controls.defaultLevel;
+  const patch =
+    controls.source === 'custom' && reasoningOverride && level !== undefined
+      ? previewReasoningPatch(reasoningOverride, level, protocol)
+      : controls.toggle && level !== undefined
+        ? (catalogReasoning?.reasoningToggles[protocol]?.[level === 'on' ? 'on' : 'off'] ?? null)
+        : null;
+  if ((controls.source === 'custom' || controls.toggle) && level !== undefined && !patch)
+    throw new ChatServiceError('invalid-reasoning-selection', '推理映射无法用于当前协议');
+  const baseBinding = createModelBinding(
+    {
+      ...modelConnection,
+      settings: connection.settings ?? { maxOutputTokens: 4096 },
+    },
+    {
+      ...dependencies,
+      ...(patch ? { fetch: withReasoningRequestPatch(patch, dependencies.fetch) } : {}),
+    },
+  );
+  const binding =
+    level !== undefined && controls.source === 'catalog' && !controls.toggle
+      ? withModelReasoningEffort(baseBinding, offering!.providerId, level)
+      : baseBinding;
   return {
     async *stream(input) {
       for await (const event of streamModelText({ binding, ...input })) {

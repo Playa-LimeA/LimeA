@@ -4,6 +4,7 @@ import type { AppInfo } from '../../shared/contracts/app';
 import { DESKTOP_IPC } from '../../shared/protocol/desktop-ipc';
 import type { WindowManager } from '../windows/window-manager';
 import { tHost } from '../i18n/host-i18n';
+import { canCallModelProfile, getModelEndpoint } from '../../shared/models/model-endpoint';
 import type { StartupStateStore } from '../lifecycle/startup-state';
 import type { createBackendHost } from '../backend/backend-host';
 import type { createModelSettingsStore } from '../settings/model-settings-store';
@@ -115,7 +116,9 @@ export function registerDesktopIpc(
         .find((candidate) => candidate.providerId === input?.providerId);
       if (!channel) throw new Error('当前服务商不在模型目录中');
       const protocol = input.protocol === undefined ? 'chat-completions' : input.protocol;
-      const runnable = channel.runnableProtocols.includes(protocol);
+      const runnable =
+        channel.runnableProtocols.includes(protocol) &&
+        Boolean(getModelEndpoint({ ...input, protocol }, channel));
       const current = await modelSettings.getView();
       const makeActive = input.makeActive ?? (runnable && !current.activeProfileId);
       return modelSettings.save(
@@ -156,7 +159,7 @@ export function registerDesktopIpc(
             !runnable &&
             !deactivatingProtocolChange
           ) {
-            throw new Error('这个模型渠道尚未接通所选接口协议');
+            throw new Error('所选协议缺少接口地址，请填写后再设为当前');
           }
           if (previous && !input.apiKey?.trim() && previous.providerId !== channel.providerId) {
             throw new Error('切换模型渠道需要填写对应的密钥');
@@ -176,18 +179,11 @@ export function registerDesktopIpc(
         );
         if (!profile) throw new Error('模型配置不存在');
         const selectedOfferingId = offeringId?.trim() ?? profile.defaultOfferingId;
-        if (
-          !catalog.some((vendor) =>
-            vendor.channels.some(
-              (channel) =>
-                channel.providerId === profile.providerId &&
-                channel.runnableProtocols.includes(profile.protocol) &&
-                channel.models.some((model) => model.offeringId === selectedOfferingId),
-            ),
-          )
-        ) {
-          throw new Error('这个模型渠道尚未接通所选接口协议');
-        }
+        const channel = catalog
+          .flatMap((vendor) => vendor.channels)
+          .find((candidate) => candidate.providerId === profile.providerId);
+        if (!canCallModelProfile(profile, channel, selectedOfferingId))
+          throw new Error('模型已不可用或所选协议缺少接口地址');
       });
     },
   );

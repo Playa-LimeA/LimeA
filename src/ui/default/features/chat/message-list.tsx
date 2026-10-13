@@ -21,6 +21,7 @@ interface MessageListProps {
 }
 
 const chatErrorKeys = {
+  'invalid-reasoning-selection': 'chat.errors.invalidReasoning',
   'model-timeout': 'chat.errors.modelTimeout',
   'model-request-failed': 'chat.errors.modelRequestFailed',
   'conversation-storage-failed': 'chat.errors.storageFailed',

@@ -7,6 +7,7 @@ import {
   getDefaultModelProtocol,
   getRunnableModelProtocols,
 } from '../../integrations/models/supported-providers.ts';
+import { getCatalogReasoning } from '../../integrations/models/reasoning-toggles.ts';
 import type {
   ChatModelOption,
   ModelApiProtocol,
@@ -55,15 +56,16 @@ export function listModelServices(): ModelServiceVendor[] {
                 modelName: model.name,
                 modelFamily: model.family,
                 apiModelId: offering.apiModelId,
-                defaultBaseURL: provider.apiBase ?? null,
+                defaultBaseURL:
+                  provider.protocolBaseURLs?.[getDefaultModelProtocol(provider.sdkPackage)] ?? null,
                 maxOutputTokens: offering.limits.maxOutputTokens,
                 contextWindow: offering.limits.contextWindow,
                 supportsVision: offering.capabilities.input.includes('image'),
                 inputModalities: [...offering.capabilities.input],
                 nativeWebSearch: offering.capabilities.hostedTools.webSearch,
                 structuredOutput: offering.capabilities.structuredOutput.jsonSchema,
-                reasoningSupport: offering.capabilities.reasoning.supported,
-                reasoningEfforts: [...(offering.capabilities.reasoning.efforts ?? [])],
+                ...getCatalogReasoning(offering, provider),
+                temperatureSupport: offering.capabilities.sampling.temperature,
               },
               lifecycle: offering.lifecycle,
               releasedAt: model.releasedAt,
@@ -94,13 +96,13 @@ export function listModelServices(): ModelServiceVendor[] {
         return rightDate - leftDate;
       })
       .map((candidate) => candidate.option);
-    const runnableProtocols = getRunnableModelProtocols(provider.id, provider.sdkPackage);
+    const runnableProtocols = getRunnableModelProtocols();
     const protocolBaseURLs: Partial<Record<ModelApiProtocol, string>> =
       provider.protocolBaseURLs ?? {};
     vendor.channels.push({
       providerId: provider.id,
       name: provider.name,
-      runnable: runnableProtocols.length > 0,
+      runnable: models.length > 0 && runnableProtocols.length > 0,
       defaultOfferingId,
       defaultProtocol: getDefaultModelProtocol(provider.sdkPackage),
       runnableProtocols,

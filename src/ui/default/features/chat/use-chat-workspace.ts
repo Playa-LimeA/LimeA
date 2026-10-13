@@ -205,7 +205,7 @@ export function useChatWorkspace(services: DesktopApi) {
   }, [activeSessionId, drainPending, isLoadingOlder, olderCursor, services]);
 
   const sendMessage = useCallback(
-    async (content: string) => {
+    async (content: string, reasoningLevel?: string) => {
       const text = content.trim();
       if (!text || isSending || (activeSessionId && runningBySession[activeSessionId]))
         return false;
@@ -216,6 +216,7 @@ export function useChatWorkspace(services: DesktopApi) {
           sessionId: activeSessionId,
           requestKey: crypto.randomUUID(),
           content: text,
+          ...(reasoningLevel === undefined ? {} : { reasoningLevel }),
         });
         setActiveSessionId(result.session.sessionId);
         const current = messageCache.current.get(result.session.sessionId) ?? [];

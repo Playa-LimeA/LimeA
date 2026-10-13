@@ -16,6 +16,11 @@ import type {
   ModelServiceVendor,
   ModelSettingsView,
 } from '../../../../shared/contracts/chat';
+import {
+  getModelReasoningControls,
+  isModelReasoningVisible,
+} from '../../../../shared/models/model-reasoning';
+import { Select } from '../../components/ui/select';
 import { ModelProfileSelector } from './model-profile-selector';
 
 interface ChatComposerProps {
@@ -26,7 +31,7 @@ interface ChatComposerProps {
   isSending: boolean;
   isRunning: boolean;
   centered?: boolean;
-  onSend: (content: string) => Promise<boolean>;
+  onSend: (content: string, reasoningLevel?: string) => Promise<boolean>;
   onStop: () => Promise<void>;
   onConfigureModel: () => void;
   onSelectModel: (profileId: string, offeringId?: string) => Promise<void>;
@@ -64,6 +69,62 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const { t } = useTranslation('shell');
   const [value, setValue] = useState('');
+  const [reasoningSelection, setReasoningSelection] = useState<{ key: string; level: string }>({
+    key: '',
+    level: '__auto__',
+  });
+  const activeProfile = modelSettings.profiles.find(
+    (profile) => profile.profileId === modelSettings.activeProfileId,
+  );
+  const override = activeProfile?.models.find(
+    (model) => model.offeringId === selectedModel?.offeringId,
+  )?.metadata?.reasoning;
+  const reasoning = getModelReasoningControls(
+    selectedModel,
+    activeProfile?.protocol ?? 'chat-completions',
+    override,
+    activeProfile?.baseURL,
+  );
+  // 档案/模型/协议/映射变化即失效，不能把上个模型的档位带入新请求。
+  const reasoningKey = JSON.stringify([
+    activeProfile?.profileId,
+    selectedModel?.offeringId,
+    activeProfile?.protocol,
+    activeProfile?.baseURL,
+    override,
+    reasoning.levels,
+    reasoning.defaultLevel,
+    selectedModel?.reasoningToggles,
+  ]);
+  const showReasoning =
+    modelSettings.configured && isModelReasoningVisible(selectedModel, reasoning);
+  const reasoningLevel =
+    reasoningSelection.key === reasoningKey &&
+    ((!reasoning.toggle && reasoningSelection.level === '__auto__') ||
+      reasoning.levels.includes(reasoningSelection.level))
+      ? reasoningSelection.level
+      : reasoning.toggle
+        ? reasoning.defaultLevel!
+        : '__auto__';
+  const reasoningLabel = (level: string) =>
+    t('chat.reasoningValue', {
+      level:
+        level === '__auto__'
+          ? t('chat.reasoningAuto')
+          : level === 'none' || level === 'off'
+            ? t('chat.reasoningOff')
+            : level === 'on'
+              ? t('chat.reasoningOn')
+              : level,
+    });
+  const reasoningHint =
+    reasoning.status === 'ready'
+      ? reasoning.toggle
+        ? t('chat.reasoningToggle')
+        : reasoning.defaultLevel
+          ? t('chat.reasoningDefault', { level: reasoning.defaultLevel })
+          : t('chat.reasoningCatalog')
+      : t(`chat.reasoning_${reasoning.status}`);
   const placeholderTitle = t('chat.comingSoon');
   const modelLabel = modelSettings.configured
     ? selectedModel
@@ -75,7 +136,13 @@ export function ChatComposer({
     if (!content.trim() || !modelSettings.configured || isSending || isRunning || isSelectingModel)
       return;
     setValue('');
-    if (!(await onSend(content))) setValue(content);
+    if (
+      !(await onSend(
+        content,
+        !showReasoning || reasoningLevel === '__auto__' ? undefined : reasoningLevel,
+      ))
+    )
+      setValue(content);
   };
 
   return (
@@ -188,15 +255,32 @@ export function ChatComposer({
 
               <span aria-hidden="true" className="cy-composer__footer-spacer" />
 
-              <span
-                aria-disabled="true"
-                className="cy-composer__footer-button cy-composer__footer-button--placeholder cy-composer__thinking"
-                title={placeholderTitle}
-              >
-                <BrainCircuit aria-hidden="true" />
-                <span className="cy-composer__footer-button-label">{t('chat.thinkingAuto')}</span>
-                <small>{t('chat.notConnected')}</small>
-              </span>
+              {showReasoning && (
+                <div className="chat-composer-select chat-composer-reasoning-select cy-composer__thinking">
+                  <BrainCircuit aria-hidden="true" className="size-icon-md" />
+                  <Select
+                    aria-label={t('chat.reasoningStrength')}
+                    className="chat-composer-select-trigger"
+                    disabled={
+                      !modelSettings.configured ||
+                      isSelectingModel ||
+                      isSending ||
+                      isRunning ||
+                      reasoning.levels.length === 0
+                    }
+                    options={(reasoning.toggle
+                      ? reasoning.levels
+                      : ['__auto__', ...reasoning.levels]
+                    ).map((level) => ({
+                      value: level,
+                      label: reasoningLabel(level),
+                    }))}
+                    value={reasoningLevel}
+                    title={reasoningHint}
+                    onValueChange={(level) => setReasoningSelection({ key: reasoningKey, level })}
+                  />
+                </div>
+              )}
             </div>
           </div>
         </div>

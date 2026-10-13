@@ -6,6 +6,9 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 import test from 'node:test';
 import { createModelSettingsStore } from '../src/main/settings/model-settings-store.ts';
+import { getOffering } from '@limea/model-catalog';
+import { listModelServices } from '../src/application/models/model-service-catalog.ts';
+import { canCallModelProfile } from '../src/shared/models/model-endpoint.ts';
 import {
   effectiveInputSupport,
   formatContextTokens,
@@ -41,7 +44,45 @@ const customReasoning = {
   },
 };
 
-test('能力和推理覆盖按档案、模型隔离，重启保留，当前连接只投影请求参数', async (t) => {
+test('目录移除模型后旧档案仍能读回参数和凭据，不改写文件或切换默认模型', async (t) => {
+  const { store, filePath, storage } = await fixture(t);
+  const offeringId = 'alibaba/qwen3-vl-235b-a22b';
+  assert.equal(getOffering(offeringId), undefined);
+  const record = {
+    version: 4,
+    activeProfileId: 'removed-model-profile',
+    activeOfferingId: offeringId,
+    profiles: [
+      {
+        profileId: 'removed-model-profile',
+        name: '旧档案',
+        providerId: 'alibaba',
+        protocol: 'chat-completions',
+        defaultOfferingId: offeringId,
+        models: [
+          { offeringId, settings: { temperature: 0.5 }, metadata: { reasoning: customReasoning } },
+        ],
+        encryptedApiKey: storage.encryptString('migration-test-only').toString('base64'),
+      },
+    ],
+  };
+  const raw = JSON.stringify(record);
+  await writeFile(filePath, raw);
+  const view = await store.getView();
+  assert.equal(view.offeringId, offeringId);
+  assert.equal(view.profiles[0].defaultOfferingId, offeringId);
+  assert.deepEqual(view.profiles[0].models, record.profiles[0].models);
+  const connection = await store.getConnection();
+  assert.equal(connection.apiKey, 'migration-test-only');
+  assert.deepEqual(connection.reasoningOverride, customReasoning);
+  const channel = listModelServices()
+    .flatMap((vendor) => vendor.channels)
+    .find((item) => item.providerId === 'alibaba');
+  assert.equal(canCallModelProfile(view.profiles[0], channel), false);
+  assert.equal(await readFile(filePath, 'utf8'), raw);
+});
+
+test('能力和推理覆盖按档案、模型隔离，重启保留，当前连接投影推理映射', async (t) => {
   const { store, filePath, storage } = await fixture(t);
   const metadata = {
     contextWindow: 800999,
@@ -80,6 +121,7 @@ test('能力和推理覆盖按档案、模型隔离，重启保留，当前连�
     protocol: 'chat-completions',
     apiKey: 'first-key',
     settings: { maxOutputTokens: 512 },
+    reasoningOverride: customReasoning,
   });
   const changedView = await restarted.getView();
   changedView.profiles[0].models[0].metadata.reasoning.patches.low.thinking.budget_tokens = 1;
