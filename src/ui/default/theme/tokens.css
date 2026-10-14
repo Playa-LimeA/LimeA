@@ -112,6 +112,14 @@
   --ui-pane-radius: var(--ui-radius-sm);
   --ui-chat-width: 960px;
   --ui-message-width: 880px;
+  --ui-turn-nav-width: var(--ui-space-12);
+  --ui-turn-nav-inset: var(--ui-space-3);
+  --ui-turn-nav-hit-width: var(--ui-space-9);
+  --ui-turn-nav-row-height: var(--ui-space-2-5);
+  --ui-turn-nav-bar-width: var(--ui-space-3);
+  --ui-turn-nav-bar-height: 2px;
+  --ui-turn-nav-preview-width: 320px;
+  --ui-turn-nav-transition: 150ms;
   /* 聊天表格单独控制留白，避免调整全局间距时牵动侧栏。 */
   --ui-table-cell-padding-block: var(--ui-space-2-5);
   --ui-table-cell-padding-inline: calc(var(--ui-space-unit) * 3.5);

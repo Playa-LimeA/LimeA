@@ -156,6 +156,13 @@ export const zhCN = {
     sessionLoading: '正在载入会话…',
     messagesLoading: '正在载入消息…',
     loadOlder: '载入更早的消息',
+    turnNavigation: {
+      label: '对话轮次导航',
+      jump: '跳到提问：{{question}}',
+      emptyUser: '用户提问',
+      emptyAssistant: '暂无正文回复',
+      running: '正在处理这条提问…',
+    },
     modelNotConfigured: '先配置模型接口，才能开始对话。密钥会由系统密钥保护功能加密保存。',
     apiKeyRequired: '请输入接口密钥。',
     secureStorageUnavailable: '系统密钥保护暂不可用，无法保存接口密钥。',

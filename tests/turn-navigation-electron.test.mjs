@@ -1,0 +1,212 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import electronPath from 'electron';
+import { _electron as electron } from 'playwright';
+
+const turnCount = 40;
+
+function seedConversation(directory) {
+  const db = new DatabaseSync(join(directory, 'storage/limea.sqlite'));
+  try {
+    db.exec('BEGIN');
+    const time = Date.now();
+    db.prepare(
+      'INSERT INTO sessions(session_id,title,created_at,updated_at,next_sequence) VALUES (?,?,?,?,?)',
+    ).run('navigation', '轮次导航测试', time, time, turnCount * 2 + 1);
+    const insertRun = db.prepare(
+      "INSERT INTO runs(run_id,session_id,request_key,input_message_id,output_message_id,status,started_at,finished_at) VALUES (?,'navigation',?,?,?,'completed',?,?)",
+    );
+    const insertMessage = db.prepare(
+      "INSERT INTO messages(message_id,session_id,run_id,sequence,role,status,revision,content,created_at,updated_at) VALUES (?,'navigation',?,?,?,'complete',1,?,?,?)",
+    );
+    const insertPart = db.prepare(
+      "INSERT INTO message_parts(message_id,part_id,ordinal,kind,content,state,started_at,ended_at) VALUES (?,?,?,?,?,'complete',?,?)",
+    );
+    for (let index = 0; index < turnCount; index++) {
+      const userId = `user:${index}`;
+      const assistantId = `assistant:${index}`;
+      const runId = `run:${index}`;
+      const question = `第 ${index + 1} 轮：讲解文件读取与检查点。\n\n<script>window.hoverUnsafe=true</script>`;
+      const reply =
+        `最终回复 ${index + 1}：正文只显示这段摘要。\n\n` +
+        Array.from(
+          { length: 7 + (index % 3) },
+          (_, section) =>
+            `### ${section + 1}. 工作记录\n\n${'读取记录由工作区边界校验，完成后保存结果，并按稳定标识返回。'.repeat(12)}`,
+        ).join('\n\n');
+      insertRun.run(runId, runId, userId, assistantId, time + index, time + index + 1);
+      insertMessage.run(userId, runId, index * 2 + 1, 'user', question, time + index, time + index);
+      insertMessage.run(
+        assistantId,
+        runId,
+        index * 2 + 2,
+        'assistant',
+        reply,
+        time + index,
+        time + index + 1,
+      );
+      insertPart.run(
+        assistantId,
+        `reasoning:${index}`,
+        0,
+        'reasoning',
+        '不要出现在悬停摘要里的思考',
+        time + index,
+        time + index + 1,
+      );
+      insertPart.run(
+        assistantId,
+        `text:${index}`,
+        1,
+        'text',
+        reply,
+        time + index,
+        time + index + 1,
+      );
+    }
+    db.exec('COMMIT');
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally {
+    db.close();
+  }
+}
+
+test('轮次悬停预览、虚拟列表跳转、历史前插、窄视口和键盘导航', { timeout: 60_000 }, async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-turn-navigation-'));
+  const environment = { ...process.env, LIMEA_USER_DATA_DIR: directory };
+  delete environment.ELECTRON_RUN_AS_NODE;
+  delete environment.ELECTRON_RENDERER_URL;
+  let app;
+  const errors = [];
+  const launch = async () => {
+    app = await electron.launch({
+      executablePath: electronPath,
+      args: [resolve('.')],
+      env: environment,
+    });
+    const page = await app.firstWindow();
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.waitForFunction(
+      async () => (await window.limea.getStartupState()).phase === 'shell-ready',
+    );
+    await page.waitForSelector('.cy-composer textarea');
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setBounds({ width: 1800, height: 950 }),
+    );
+    return page;
+  };
+  try {
+    await launch();
+    await app.close();
+    app = null;
+    seedConversation(directory);
+    const page = await launch();
+    // 空白新会话不展示导航；进入历史后才建立刻度。
+    assert.equal(await page.locator('.chat-turn-nav').count(), 0);
+    await page.locator('.sidebar-session').filter({ hasText: '轮次导航测试' }).click();
+    const nav = page.getByRole('navigation', { name: '对话轮次导航' });
+    await nav.waitFor({ state: 'visible' });
+    const lastTick = page.locator('.chat-turn-tick[data-message-id="user:39"]');
+    await lastTick.waitFor({ state: 'visible' });
+    await page.waitForFunction(
+      () => !!document.querySelector('.chat-turn-tick[aria-current="location"]'),
+    );
+    await lastTick.hover();
+    const card = page.locator('.chat-turn-preview');
+    await card.waitFor({ state: 'visible' });
+    assert.match(await card.innerText(), /第 40 轮/);
+    assert.match(await card.innerText(), /最终回复 40/);
+    assert.ok(!(await card.innerText()).includes('悬停摘要里的思考'));
+    assert.equal(await card.locator('script').count(), 0);
+    assert.equal(await page.evaluate(() => window.hoverUnsafe), undefined);
+    const cardBounds = await card.boundingBox();
+    assert.ok(cardBounds.x >= 0 && cardBounds.x + cardBounds.width <= 1800);
+    await mkdir(resolve('artifacts'), { recursive: true });
+    await page.screenshot({ path: resolve('artifacts/turn-navigation-preview.png') });
+
+    // 最早已载入的提问不在消息虚拟列表中；点击触发准确跳转和下一页前插。
+    assert.equal(await page.locator('.chat-message-row[data-message-id="user:24"]').count(), 0);
+    await page.locator('.chat-turn-tick[data-message-id="user:24"]').click();
+    await page.waitForFunction(
+      () => !!document.querySelector('.chat-turn-tick[data-message-id="user:8"]'),
+    );
+    const target = page.locator('.chat-message-row[data-message-id="user:24"]');
+    await target.waitFor({ state: 'visible' });
+    await page.waitForFunction(() => {
+      const element = document.querySelector('.chat-message-row[data-message-id="user:24"]');
+      const scroll = document.querySelector('.chat-scroll');
+      return (
+        element &&
+        scroll &&
+        Math.abs(element.getBoundingClientRect().top - scroll.getBoundingClientRect().top) < 4
+      );
+    });
+
+    // 主动向上翻页补齐整个导航，不自动拉取所有历史正文。
+    await page.locator('.chat-scroll').evaluate((element) => {
+      element.scrollTop = 0;
+    });
+    await page.waitForFunction(
+      () => document.querySelector('.chat-turn-space')?.style.height === '400px',
+    );
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setBounds({ width: 1800, height: 600 }),
+    );
+    await page.waitForFunction(() => document.querySelectorAll('.chat-turn-tick').length < 40);
+    assert.ok(
+      (await page.locator('.chat-turn-tick').count()) < turnCount,
+      '长刻度列表应只挂载可见项目',
+    );
+    await page.locator('.chat-turn-rail').evaluate((element) => {
+      element.scrollTop = 0;
+    });
+    const firstTick = page.locator('.chat-turn-tick[data-message-id="user:0"]');
+    await firstTick.waitFor({ state: 'visible' });
+    await firstTick.focus();
+    await page
+      .locator('.chat-turn-preview[data-message-id="user:0"]')
+      .waitFor({ state: 'visible' });
+    assert.match(await card.innerText(), /第 1 轮/);
+    await firstTick.press('Enter');
+    await page.locator('.chat-message-row[data-message-id="user:0"]').waitFor({ state: 'visible' });
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('.chat-turn-tick[aria-current="location"]')
+          ?.getAttribute('data-message-id') === 'user:0',
+    );
+    await page.locator('.chat-turn-rail').evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    await firstTick.waitFor({ state: 'detached' });
+    await card.waitFor({ state: 'hidden' });
+    await page.locator('.chat-turn-rail').evaluate((element) => {
+      element.scrollTop = 0;
+    });
+    await firstTick.waitFor({ state: 'visible' });
+    assert.equal(await card.count(), 0, '已卸载刻度重新挂载不能恢复旧预览');
+    await firstTick.focus();
+    await page
+      .locator('.chat-turn-preview[data-message-id="user:0"]')
+      .waitFor({ state: 'visible' });
+    await firstTick.press('Escape');
+    await card.waitFor({ state: 'hidden' });
+    await firstTick.hover();
+    await card.waitFor({ state: 'visible' });
+
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setBounds({ width: 900, height: 750 }),
+    );
+    await nav.waitFor({ state: 'hidden' });
+    await card.waitFor({ state: 'hidden' });
+    assert.deepEqual(errors, []);
+  } finally {
+    await app?.close();
+    assert.ok(resolve(directory).startsWith(resolve(tmpdir()) + '\\'));
+    await rm(directory, { recursive: true, force: true });
+  }
+});

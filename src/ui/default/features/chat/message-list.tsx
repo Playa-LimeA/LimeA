@@ -6,6 +6,7 @@ import type { ChatMessage, ChatApi } from '../../../../shared/contracts/chat';
 import { Skeleton } from '../../components/ui/skeleton';
 import { AssistantMessage } from './assistant-message';
 import { completedMessageActions } from './message-events';
+import { ConversationTurnNavigator } from './conversation-turn-navigator';
 
 interface MessageListProps {
   messages: ChatMessage[];
@@ -109,9 +110,28 @@ export function MessageList({
   }, [isLoadingOlder, messages, virtualizer]);
 
   const virtualItems = virtualizer.getVirtualItems();
+  const getVisibleMessages = useCallback(() => virtualizer.getVirtualItems(), [virtualizer]);
+  const jumpToMessage = useCallback(
+    (messageId: string) => {
+      const index = messages.findIndex((message) => message.messageId === messageId);
+      if (index < 0) return;
+      shouldStickToBottom.current = false;
+      preservedScroll.current = null;
+      // 动态行高由现有虚拟列表测量并校正，不用估算整段对话的百分比位置。
+      virtualizer.scrollToIndex(index, { align: 'start', behavior: 'auto' });
+    },
+    [messages, virtualizer],
+  );
 
   return (
     <section aria-label={t('chat.conversation')} className="chat-conversation">
+      <ConversationTurnNavigator
+        messages={messages}
+        isRunning={isRunning}
+        scrollElementRef={scrollElementRef}
+        getVisibleMessages={getVisibleMessages}
+        onJump={jumpToMessage}
+      />
       <div className="chat-scroll" onScroll={onScroll} ref={scrollElementRef}>
         <div className="chat-virtual-space" ref={virtualizer.containerRef}>
           {hasOlder && messages.length > 0 && virtualItems[0]?.index === 0 && (
@@ -164,6 +184,7 @@ export function MessageList({
                   aria-label={isAssistant ? t('chat.assistant') : t('chat.you')}
                   className="chat-message-row"
                   data-index={item.index}
+                  data-message-id={message.messageId}
                   data-role={message.role}
                   key={item.key}
                   ref={virtualizer.measureElement}

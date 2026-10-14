@@ -161,6 +161,13 @@ export const enUS = {
     sessionLoading: 'Loading conversations…',
     messagesLoading: 'Loading messages…',
     loadOlder: 'Load earlier messages',
+    turnNavigation: {
+      label: 'Conversation turn navigation',
+      jump: 'Jump to question: {{question}}',
+      emptyUser: 'User question',
+      emptyAssistant: 'No text response yet',
+      running: 'Working on this question…',
+    },
     modelNotConfigured:
       'Configure a model endpoint before chatting. The system secure-storage feature encrypts the key on this device.',
     apiKeyRequired: 'Enter an API key.',

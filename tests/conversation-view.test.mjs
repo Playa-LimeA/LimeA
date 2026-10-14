@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  activeConversationTurn,
+  conversationTurns,
+  turnPreview,
+  TURN_PREVIEW_CHAR_LIMIT,
+} from '../out/execution/ui/default/features/chat/turn-navigation.js';
+import {
   CONVERSATION_FRAME_BUFFER_BYTES,
   CONVERSATION_FRAME_BUFFER_LIMIT,
   ConversationView,
@@ -482,4 +488,106 @@ test('手动推理展开偏好有界保留，流式更新不改动选择，最�
   assert.equal(preferences.get('first'), false);
   assert.equal(preferences.get('newest'), true);
   assert.equal(preferences.has('part:0'), false);
+});
+
+const navigationMessage = (messageId, role, content, parts = [], status = 'complete') => ({
+  ...snapshot().messages.items[0],
+  messageId,
+  role,
+  content,
+  parts,
+  status,
+});
+
+test('轮次摘要只显示最终正文，工具阶段和思考不伪装成回复', () => {
+  const user = navigationMessage('user', 'user', '请读取文件');
+  const progress = part('progress', 'text', 0, '我先读文件', 'complete');
+  const tool = part('read', 'tool', 1, '秘密参数', 'complete');
+  const reasoning = part('thinking', 'reasoning', 2, '秘密思考', 'complete');
+  const assistant = navigationMessage(
+    'assistant',
+    'assistant',
+    '我先读文件',
+    [progress, tool, reasoning],
+    'partial',
+  );
+  const working = conversationTurns([user, assistant]);
+  assert.equal(working[0].assistantPreview, '');
+  assert.equal(working[0].isRunning, true);
+  const complete = conversationTurns([
+    user,
+    {
+      ...assistant,
+      status: 'complete',
+      parts: [...assistant.parts, part('answer', 'text', 3, '这是最终正文', 'complete')],
+    },
+  ]);
+  assert.equal(complete[0].assistantPreview, '这是最终正文');
+  assert.equal(complete[0].isRunning, false);
+  assert.ok(!JSON.stringify(complete).includes('秘密'));
+});
+
+test('历史前插保持提问身份，孤立助手消息不归入后续轮次', () => {
+  const first = navigationMessage('first', 'user', '第一问');
+  const second = navigationMessage('second', 'user', '第二问');
+  const messages = [
+    first,
+    navigationMessage('reply', 'assistant', '正文', [
+      part('answer', 'text', 0, '正文', 'complete'),
+    ]),
+    second,
+  ];
+  const initial = conversationTurns(messages);
+  const older = navigationMessage('older', 'user', '更早一问');
+  const orphan = navigationMessage('orphan', 'assistant', '不能串入下一轮', [
+    part('orphan-text', 'text', 0, '不能串入下一轮', 'complete'),
+  ]);
+  const prepended = conversationTurns([older, ...messages]);
+  assert.deepEqual(
+    prepended.slice(1).map((turn) => turn.messageId),
+    initial.map((turn) => turn.messageId),
+  );
+  assert.deepEqual(
+    prepended.slice(1).map((turn) => turn.messageIndex),
+    [1, 3],
+  );
+  const orphanPage = conversationTurns([orphan, second]);
+  assert.equal(orphanPage.length, 1);
+  assert.equal(orphanPage[0].assistantPreview, '');
+  assert.deepEqual(conversationTurns([orphan]), []);
+});
+
+test('当前刻度按真实可见行定位，长回复、边界和前插后的索引均正确', () => {
+  const turns = [
+    { messageId: 'first', messageIndex: 0 },
+    { messageId: 'second', messageIndex: 2 },
+  ];
+  const rows = [
+    { index: 0, start: 0, size: 80 },
+    { index: 1, start: 80, size: 1400 },
+    { index: 2, start: 1480, size: 80 },
+    { index: 3, start: 1560, size: 200 },
+  ];
+  assert.equal(activeConversationTurn(turns, rows, 900), 'first');
+  assert.equal(activeConversationTurn(turns, rows, 1480), 'second');
+  assert.equal(activeConversationTurn(turns, rows.slice(2), 1500), 'second');
+  assert.equal(activeConversationTurn([], rows, 100), null);
+  assert.equal(activeConversationTurn(turns, [], 100), null);
+  assert.equal(activeConversationTurn([{ messageId: 'later', messageIndex: 1 }], rows, 0), null);
+});
+
+test('预览归一空白、限制两段和总长度，保留原文字符而不执行标记', () => {
+  assert.equal(
+    turnPreview(' \n第一段  内容\n续行\n\n第二段\n\n第三段'),
+    '第一段 内容 续行\n第二段',
+  );
+  const long = turnPreview('长'.repeat(1000));
+  assert.equal(long.length, TURN_PREVIEW_CHAR_LIMIT);
+  assert.ok(long.endsWith('…'));
+  assert.ok(turnPreview('😀'.repeat(220)).isWellFormed());
+  assert.equal(
+    turnPreview('<script>window.unsafe=true</script>'),
+    '<script>window.unsafe=true</script>',
+  );
+  assert.equal(turnPreview(' \n\n '), '');
 });
