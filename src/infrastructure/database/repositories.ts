@@ -23,6 +23,7 @@ import { createToolRepositories } from './tool-executions.ts';
 import { settleToolRecords } from './tool-record.ts';
 import { createWorkspaceRepositories } from './workspaces.ts';
 import { createApprovalRepositories } from './approvals.ts';
+import { createModelAttemptRepositories } from './model-attempts.ts';
 import { permissionModeSchema } from '../../shared/contracts/workspaces.ts';
 
 const id = z.string().min(1).max(128);
@@ -176,12 +177,23 @@ export function createRepositories(
   );
   const getRun = (runId: string): RunRecord | null =>
     one(`SELECT ${RUN} FROM runs WHERE run_id = ?`, id.parse(runId));
+  const attempts = createModelAttemptRepositories(db, (action) =>
+    db.isTransaction ? action() : transaction(db, action),
+  );
   const getMessage = (messageId: string): MessageRecord | null => {
     const message = one<Omit<MessageRecord, 'parts'>>(
       `SELECT ${MESSAGE}, content FROM messages WHERE message_id = ?`,
       id.parse(messageId),
     );
-    return message ? { ...message, parts: readMessageParts(db, messageId) } : null;
+    const modelRequest =
+      message?.role === 'assistant' ? attempts.getModelRetryState(message.runId) : null;
+    return message
+      ? {
+          ...message,
+          parts: readMessageParts(db, messageId),
+          ...(modelRequest ? { modelRequest } : {}),
+        }
+      : null;
   };
   const requireRun = (runId: string): RunRecord =>
     getRun(runId) ?? fail('run-missing', '运行不存在');
@@ -215,6 +227,7 @@ export function createRepositories(
   };
 
   return {
+    ...attempts,
     ...createApprovalRepositories(db, (action) => transaction(db, action)),
     ...workspaces,
     setPermission(value) {
@@ -545,6 +558,7 @@ export function createRepositories(
         });
         if (toolsAvailable) settleToolRecords(db, input.runId);
         const now = Date.now();
+        attempts.interruptModelAttempts(input.runId, now);
         db.prepare('UPDATE messages SET status = ?, updated_at = ? WHERE message_id = ?').run(
           input.status === 'completed' ? 'complete' : 'interrupted',
           now,
@@ -586,6 +600,7 @@ export function createRepositories(
           .prepare(`SELECT ${RUN} FROM runs WHERE status = 'running'`)
           .all() as unknown as RunRecord[];
         for (const run of running) {
+          attempts.interruptModelAttempts(run.runId, now);
           if (toolsAvailable) settleToolRecords(db, run.runId);
           if (!partsAvailable) continue;
           const message = getMessage(run.outputMessageId)!;

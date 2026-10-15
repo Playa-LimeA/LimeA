@@ -3,6 +3,12 @@ import type { DatabaseProgress, StorageFailure } from '../../shared/contracts/da
 
 export type StoreMethod = keyof ConversationStore;
 export const STORE_METHODS: StoreMethod[] = [
+  'saveModelAttempt',
+  'saveModelRetryState',
+  'getModelRetryState',
+  'listModelAttempts',
+  'getModelAttempt',
+  'pruneModelAttemptBodies',
   'createApproval',
   'getApproval',
   'listApprovals',

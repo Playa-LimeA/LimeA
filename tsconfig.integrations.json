@@ -2,11 +2,11 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "composite": true,
-    "rootDir": "src/integrations",
-    "outDir": "out/integrations",
+    "rootDir": "src",
+    "outDir": "out",
     "lib": ["ES2023"],
     "types": ["node"],
     "rewriteRelativeImportExtensions": true
   },
-  "include": ["src/integrations/**/*.ts"]
+  "include": ["src/integrations/**/*.ts", "src/shared/contracts/model-attempts.ts"]
 }

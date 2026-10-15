@@ -84,6 +84,20 @@ export function registerDesktopIpc(
     return backend.request({ type: 'list-approvals', sessionId });
   });
   ipcMain.handle(
+    DESKTOP_IPC.listModelAttempts,
+    (event, input: { sessionId: string; runId: string }) => {
+      assertMainFrame(event);
+      return backend.request({ type: 'list-model-attempts', input });
+    },
+  );
+  ipcMain.handle(
+    DESKTOP_IPC.getModelAttempt,
+    (event, input: { sessionId: string; attemptId: string }) => {
+      assertMainFrame(event);
+      return backend.request({ type: 'get-model-attempt', input });
+    },
+  );
+  ipcMain.handle(
     DESKTOP_IPC.decideApproval,
     (event, input: { approvalId: string; approved: boolean }) => {
       assertMainFrame(event);
@@ -402,6 +416,8 @@ export function registerDesktopIpc(
     unsubscribeWindowState();
     ipcMain.removeHandler(DESKTOP_IPC.chatChooseWorkspace);
     ipcMain.removeHandler(DESKTOP_IPC.listApprovals);
+    ipcMain.removeHandler(DESKTOP_IPC.listModelAttempts);
+    ipcMain.removeHandler(DESKTOP_IPC.getModelAttempt);
     ipcMain.removeHandler(DESKTOP_IPC.decideApproval);
     ipcMain.removeHandler(DESKTOP_IPC.getWorkspaces);
     ipcMain.removeHandler(DESKTOP_IPC.selectWorkspace);

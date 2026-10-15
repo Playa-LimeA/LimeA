@@ -18,12 +18,27 @@ import { ModelSettingsPage } from '../settings/model-settings-page';
 import { SettingsSidebar } from '../settings/settings-sidebar';
 import { SandboxStatus } from './sandbox-status';
 import { ToolApprovalPrompt } from './tool-approval';
+import {
+  ModelRequestNotice,
+  ModelRequestDetails,
+  type RequestDetailsIdentity,
+} from './model-request-feedback';
 
 type ActiveView = 'workspace' | 'settings';
 
 export function WorkspacePage({ services }: { services: DesktopApi }) {
   const { t } = useTranslation('shell');
   const chat = useChatWorkspace(services);
+  const [requestDetails, setRequestDetails] = useState<RequestDetailsIdentity | null>(null);
+  const [requestContainer, setRequestContainer] = useState<HTMLElement | null>(null);
+  const requestTrigger = useRef<HTMLElement | null>(null);
+  const latestRequest =
+    chat.messages.findLast((message) => message.role === 'assistant')?.modelRequest ?? null;
+  const openRequestDetails = useCallback((identity: RequestDetailsIdentity) => {
+    requestTrigger.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setRequestDetails(identity);
+  }, []);
   const {
     startNewSession: startChatSession,
     selectSession: selectChatSession,
@@ -65,12 +80,14 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
   const isWelcome = chat.messages.length === 0 && !chat.isLoadingMessages;
 
   const openSettings = useCallback(() => {
+    setRequestDetails(null);
     setHasOpenedSettings(true);
     setSettingsOpenRevision((revision) => revision + 1);
     setActiveView('settings');
   }, []);
 
   const startNewSession = useCallback(() => {
+    setRequestDetails(null);
     if (modelSavePending.current) return;
     setActiveView('workspace');
     startChatSession();
@@ -78,6 +95,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
 
   const selectSession = useCallback(
     (sessionId: string) => {
+      setRequestDetails(null);
       setActiveView('workspace');
       void selectChatSession(sessionId);
     },
@@ -122,7 +140,15 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
 
   const messageList = (
     <MessageList
-      error={chat.error}
+      error={
+        latestRequest &&
+        ['api-error', 'request-failed', 'invalid-response', 'model-timeout'].includes(
+          chat.error ?? '',
+        )
+          ? null
+          : chat.error
+      }
+      onOpenRequestDetails={openRequestDetails}
       hasOlder={Boolean(chat.olderCursor)}
       isLoading={chat.isLoadingMessages}
       isLoadingOlder={chat.isLoadingOlder}
@@ -138,6 +164,12 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
   );
   const composer = (
     <>
+      <ModelRequestNotice
+        services={services}
+        state={latestRequest}
+        sessionId={chat.activeSessionId}
+        onOpen={openRequestDetails}
+      />
       <ToolApprovalPrompt
         services={services}
         sessionId={chat.activeSessionId}
@@ -311,7 +343,12 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
                     id="chat"
                     minSize="360px"
                   >
-                    <section aria-label={t('chat.workspace')} className="workspace-chat">
+                    <section
+                      aria-label={t('chat.workspace')}
+                      className="workspace-chat"
+                      ref={setRequestContainer}
+                      tabIndex={-1}
+                    >
                       <header className="chat-header" data-welcome={isWelcome}>
                         <div className="chat-header-title">
                           <Sparkles aria-hidden="true" className="chat-title-icon size-icon-md" />
@@ -334,6 +371,24 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
                           {composer}
                         </>
                       )}
+                      {requestDetails &&
+                        requestContainer &&
+                        requestDetails.sessionId === chat.activeSessionId &&
+                        activeView === 'workspace' && (
+                          <ModelRequestDetails
+                            key={`${requestDetails.sessionId}/${requestDetails.runId}`}
+                            services={services}
+                            identity={requestDetails}
+                            container={requestContainer}
+                            revision={
+                              latestRequest?.runId === requestDetails.runId
+                                ? latestRequest.revision
+                                : 0
+                            }
+                            trigger={requestTrigger.current}
+                            onClose={() => setRequestDetails(null)}
+                          />
+                        )}
                     </section>
                   </Panel>
                   <Separator className="workspace-separator" disabled={detailsCollapsed} />

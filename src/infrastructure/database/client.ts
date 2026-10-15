@@ -90,6 +90,12 @@ export function createDatabaseClient(options: {
     ...args: Parameters<DatabaseMethods[Key]>
   ): ReturnType<DatabaseMethods[Key]> => request(method, args) as ReturnType<DatabaseMethods[Key]>;
   const store: ConversationStore = {
+    saveModelAttempt: (input) => invoke('saveModelAttempt', input),
+    saveModelRetryState: (input) => invoke('saveModelRetryState', input),
+    getModelRetryState: (input) => invoke('getModelRetryState', input),
+    listModelAttempts: (input) => invoke('listModelAttempts', input),
+    getModelAttempt: (input) => invoke('getModelAttempt', input),
+    pruneModelAttemptBodies: (input) => invoke('pruneModelAttemptBodies', input),
     createApproval: (input) => invoke('createApproval', input),
     getApproval: (input) => invoke('getApproval', input),
     listApprovals: (input) => invoke('listApprovals', input),

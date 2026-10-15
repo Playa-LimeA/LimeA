@@ -6,6 +6,11 @@ import {
   MAX_MESSAGE_PARTS,
 } from '../../shared/contracts/message-limits.ts';
 import type { ModelDriver } from '../ports/model-driver.ts';
+import type { ModelAttemptStore } from '../ports/model-attempt-store.ts';
+import {
+  createModelAttemptLifecycle,
+  ModelAttemptStorageError,
+} from './model-attempt-lifecycle.ts';
 import type { PermissionMode } from '../../shared/contracts/workspaces.ts';
 import type { FileReadScope } from '../ports/file-reader.ts';
 import type { RunEvent } from '../ports/run-events.ts';
@@ -60,6 +65,8 @@ export interface StartRun {
 }
 
 export function createRunController(options: {
+  attempts?: ModelAttemptStore;
+  retryPolicy?: { timeoutMs?: number; baseDelayMs?: number };
   store: RunStore;
   emit: (event: RunEvent) => void;
   onDiagnostic?: (event: string, detail: unknown) => void;
@@ -374,6 +381,19 @@ export function createRunController(options: {
           for await (const event of input.model.stream({
             messages,
             signal: controller.signal,
+            ...(options.attempts && input.model.supportsRequestRetry
+              ? {
+                  attemptLifecycle: createModelAttemptLifecycle({
+                    store: options.attempts,
+                    runId: record.runId,
+                    sessionId: record.sessionId,
+                    stepId,
+                    stepOrdinal,
+                    signal: controller.signal,
+                    ...options.retryPolicy,
+                  }),
+                }
+              : {}),
             ...(enabledTools
               ? {
                   tools: enabledTools.definitions,
@@ -383,6 +403,10 @@ export function createRunController(options: {
                 }
               : {}),
           })) {
+            if ('state' in event) {
+              notify({ ...identity, type: 'model-request-updated', state: event.state });
+              continue;
+            }
             if (controller.signal.aborted) break;
             if (event.type === 'tool-input-start') {
               await beginCall(event.id, event.name);
@@ -585,7 +609,7 @@ export function createRunController(options: {
     } catch (error) {
       trace('run.catch', { error, boundaryError, persistFailed });
       // 不把供应商异常正文、用户输入或凭据转成界面错误。
-      if (error instanceof ToolStorageError) {
+      if (error instanceof ToolStorageError || error instanceof ModelAttemptStorageError) {
         persistFailed = true;
         errorCode = 'conversation-storage-failed';
       } else errorCode = boundaryError ?? 'request-failed';
@@ -643,6 +667,10 @@ export function createRunController(options: {
           status,
           ...(errorCode === undefined ? {} : { errorCode }),
         });
+        if (options.attempts && input.model.supportsRequestRetry) {
+          const state = await options.attempts.getModelRetryState(record.runId);
+          if (state) notify({ ...identity, type: 'model-request-updated', state });
+        }
         trace('run.saved-terminal', { status: finished.status, errorCode: finished.errorCode });
         if (
           finished.status === 'completed' ||

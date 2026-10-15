@@ -6,6 +6,8 @@ import { DESKTOP_IPC } from '../shared/protocol/desktop-ipc';
 
 export function createDesktopApi(): DesktopApi {
   return {
+    listModelAttempts: (input) => ipcRenderer.invoke(DESKTOP_IPC.listModelAttempts, input),
+    getModelAttempt: (input) => ipcRenderer.invoke(DESKTOP_IPC.getModelAttempt, input),
     listApprovals: (sessionId) => ipcRenderer.invoke(DESKTOP_IPC.listApprovals, sessionId),
     decideApproval: (input) => ipcRenderer.invoke(DESKTOP_IPC.decideApproval, input),
     getAppInfo: () => ipcRenderer.invoke(DESKTOP_IPC.getAppInfo),

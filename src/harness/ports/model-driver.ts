@@ -1,5 +1,31 @@
 import type { ModelMessage } from 'ai';
 import type { ToolDefinition } from './tool.ts';
+import type {
+  ModelAttempt,
+  ModelFailure,
+  ModelResponse,
+  ModelRetryState,
+} from '../../shared/contracts/model-attempts.ts';
+
+export interface ModelRetryPlan {
+  state: ModelRetryState;
+  waitUntil: number;
+}
+export interface ModelAttemptLifecycle {
+  signal: AbortSignal;
+  beforeAttempt(
+    attempt: number,
+    model: Pick<ModelAttempt, 'providerId' | 'providerName' | 'modelId' | 'modelName' | 'protocol'>,
+  ): Promise<{ state: ModelRetryState; timeoutMs: number }>;
+  commitOutput(): Promise<void>;
+  finishAttempt(result: {
+    status: 'succeeded' | 'failed' | 'cancelled' | 'timeout';
+    response: ModelResponse;
+    failure: ModelFailure | null;
+  }): Promise<ModelRetryState>;
+  prepareRetry(): Promise<ModelRetryPlan | null>;
+  finishRetries(): Promise<ModelRetryState | null>;
+}
 
 export type ModelFailureCode =
   | 'invalid-request'
@@ -11,6 +37,14 @@ export type ModelFailureCode =
   | 'tools-unavailable';
 
 export type ModelEvent =
+  | {
+      type:
+        | 'model-attempt-started'
+        | 'model-attempt-finished'
+        | 'model-retry-scheduled'
+        | 'model-retry-stopped';
+      state: ModelRetryState;
+    }
   | { type: 'text-start'; id: string }
   | { type: 'reasoning-start'; id: string }
   | { type: 'text-end'; id: string }
@@ -27,10 +61,12 @@ export type ModelEvent =
 
 /** 已配置好的单次调用。实现必须响应取消；凭据及供应商对象不进入核心。 */
 export interface ModelDriver {
+  supportsRequestRetry?: boolean;
   toolsSupported?: boolean;
   stream(input: {
     messages: readonly ModelMessage[];
     signal: AbortSignal;
+    attemptLifecycle?: ModelAttemptLifecycle;
     tools?: readonly ToolDefinition[];
     allowToolCalls?: boolean;
     workspaceRoot?: string;

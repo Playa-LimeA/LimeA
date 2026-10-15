@@ -10,6 +10,8 @@ import type { DatabaseProgress, StorageFailure } from '../contracts/database';
 import type { PermissionMode } from '../contracts/workspaces';
 
 export type BackendOperation =
+  | { type: 'list-model-attempts'; input: { sessionId: string; runId: string } }
+  | { type: 'get-model-attempt'; input: { sessionId: string; attemptId: string } }
   | { type: 'list-approvals'; sessionId: string }
   | { type: 'decide-approval'; input: { approvalId: string; approved: boolean } }
   | { type: 'get-sandbox-state' }

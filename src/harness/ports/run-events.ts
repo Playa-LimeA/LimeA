@@ -1,4 +1,5 @@
 import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
+import type { ModelRetryState } from '../../shared/contracts/model-attempts.ts';
 
 interface RunEventIdentity {
   sessionId: string;
@@ -9,6 +10,7 @@ interface RunEventIdentity {
 /** 内核只发布领域内容与事实，不依赖界面 SDK。 */
 export type RunEvent = RunEventIdentity &
   (
+    | { type: 'model-request-updated'; state: ModelRetryState }
     | { type: 'part-started'; part: ChatMessagePart }
     | { type: 'part-delta'; partId: string; offset: number; delta: string }
     | { type: 'part-ended'; part: ChatMessagePart }

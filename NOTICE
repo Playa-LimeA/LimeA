@@ -85,6 +85,10 @@ MIT 许可不要求保留 NOTICE 文件；本文件用于满足各上游作品�
 Streamdown、Lucide、TanStack Virtual、react-resizable-panels、Vercel AI SDK 等 npm 生态组件，各依其自身许可分发。
 完整清单在打包流程中生成，输出到 THIRD-PARTY-NOTICES.md。
 
+Item 和 Separator 源码通过 shadcn CLI 4.21.4 从官方注册表生成，使用上游 MIT 许可；
+本地文件位于 src/ui/default/components/ui/item.tsx 和 separator.tsx。
+模型请求退避复用 @ai-sdk/provider-utils 的公开函数，没有复制 ZCode 的重试运行器。
+
 首次公开分发前需要逐项落实（当前状态：立项阶段，尚未建立应用工程）
 --------------------------------------------------------------------------------
 [ ] 确认 Cyrene Agent 的著作权归属是否为本方独立所有

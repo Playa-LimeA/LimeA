@@ -7,8 +7,10 @@ import { Skeleton } from '../../components/ui/skeleton';
 import { AssistantMessage } from './assistant-message';
 import { completedMessageActions } from './message-events';
 import { ConversationTurnNavigator } from './conversation-turn-navigator';
+import { modelRequestLabel, type RequestDetailsIdentity } from './model-request-feedback';
 
 interface MessageListProps {
+  onOpenRequestDetails: (identity: RequestDetailsIdentity) => void;
   messages: ChatMessage[];
   getToolResult: ChatApi['getToolResult'];
   reasoningPreferences: Map<string, boolean>;
@@ -41,6 +43,7 @@ const chatErrorKeys = {
 
 export function MessageList({
   messages,
+  onOpenRequestDetails,
   getToolResult,
   reasoningPreferences,
   isLoading,
@@ -220,8 +223,29 @@ export function MessageList({
                         {message.status === 'interrupted' &&
                           !message.parts.some((part) => part.state === 'truncated') && (
                             <div className="chat-message-interrupted">
-                              {t('chat.runInterrupted')}
+                              {message.modelRequest &&
+                              ['failed', 'timeout', 'interrupted', 'cancelled'].includes(
+                                message.modelRequest.state,
+                              )
+                                ? modelRequestLabel(message.modelRequest, t)
+                                : t('chat.runInterrupted')}
                             </div>
+                          )}
+                        {message.modelRequest &&
+                          (message.status === 'interrupted' ||
+                            message.modelRequest.attempt > 1) && (
+                            <button
+                              type="button"
+                              className="model-request-history"
+                              onClick={() =>
+                                onOpenRequestDetails({
+                                  sessionId: message.sessionId,
+                                  runId: message.runId,
+                                })
+                              }
+                            >
+                              {t('chat.modelRequest.details')}
+                            </button>
                           )}
                       </>
                     ) : (

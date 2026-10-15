@@ -2,6 +2,8 @@ import type { UIMessageChunk } from 'ai';
 import type { ChatToolView, ReadResult } from './tools/read.ts';
 import type { PermissionMode, Workspace, WorkspaceSelection, SandboxState } from './workspaces.ts';
 import type { ToolApproval } from './approvals.ts';
+import type { ModelRetryState } from './model-attempts.ts';
+import type { ModelAttempt, ModelAttemptSummary } from './model-attempts.ts';
 
 export type ChatMessagePartState =
   'streaming' | 'complete' | 'cancelled' | 'failed' | 'truncated' | 'interrupted';
@@ -46,6 +48,7 @@ export interface ChatPage<T, Cursor> {
   nextCursor: Cursor | null;
 }
 export interface ChatMessage {
+  modelRequest?: ModelRetryState;
   messageId: string;
   sessionId: string;
   runId: string;
@@ -228,6 +231,7 @@ export interface ChatConversationSnapshot {
 }
 
 export interface ChatStreamFrame {
+  modelRequest?: ModelRetryState;
   type: 'message-stream';
   version: 1;
   epoch: string;
@@ -272,6 +276,8 @@ export type ChatEvent =
     };
 
 export interface ChatApi {
+  listModelAttempts(input: { sessionId: string; runId: string }): Promise<ModelAttemptSummary[]>;
+  getModelAttempt(input: { sessionId: string; attemptId: string }): Promise<ModelAttempt | null>;
   listApprovals(sessionId: string): Promise<ToolApproval[]>;
   decideApproval(input: { approvalId: string; approved: boolean }): Promise<ToolApproval>;
   chooseWorkspace(draftId: string): Promise<Workspace | null>;

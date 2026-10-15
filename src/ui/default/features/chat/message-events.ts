@@ -12,6 +12,7 @@ import {
   readInputSchema,
   readResultSchema,
 } from '../../../../shared/contracts/tools/read.ts';
+import { modelRetryStateSchema } from '../../../../shared/contracts/model-attempts.ts';
 
 /** 只缓存当前展示订阅；溢出后重取快照，不丢弃一部分后继续拼接。 */
 export const CONVERSATION_FRAME_BUFFER_LIMIT = 64;
@@ -432,6 +433,15 @@ export class ConversationView {
     const sdk = await reader.write(frame.chunks);
     if (this.closed) throw new ConversationViewError('closed');
     const next = projectMessage(message, sdk, frame.parts, frame.status);
+    if (frame.modelRequest) {
+      const state = modelRetryStateSchema.parse(frame.modelRequest);
+      if (
+        state.runId !== frame.runId ||
+        (message.modelRequest && state.revision < message.modelRequest.revision)
+      )
+        throw new ConversationViewError('invalid-stream');
+      next.modelRequest = state;
+    }
     this.messages = this.messages.map((item) => (item.messageId === next.messageId ? next : item));
     this.sequence = frame.toSequence;
     if (frame.status !== 'partial') {

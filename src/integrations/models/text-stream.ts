@@ -21,6 +21,9 @@ export interface ModelTextRequest {
   timeoutMs?: number;
   /** 仅后台显式启用的终端诊断，不进入界面或模型上下文。 */
   onDiagnostic?: (event: string, detail: unknown) => void;
+  /** 后台单次尝试观察原始错误；不得通过界面契约传递。 */
+  onFailure?: (error: unknown, code: ModelStreamErrorCode) => void;
+  bufferPrelude?: boolean;
 }
 
 export interface ModelTokenUsage {
@@ -69,22 +72,64 @@ function normalizeUsage(usage: LanguageModelUsage): ModelTokenUsage {
   };
 }
 
-function failure(error: unknown): Extract<ModelTextEvent, { type: 'error' }> {
+function failure(
+  error: unknown,
+  observe?: (error: unknown, code: ModelStreamErrorCode) => void,
+): Extract<ModelTextEvent, { type: 'error' }> {
+  let event: Extract<ModelTextEvent, { type: 'error' }>;
   // 不传播供应商错误正文、请求体或异常消息，它们可能含凭据或用户输入。
   if (APICallError.isInstance(error)) {
     // SDK 也用 APICallError 包装成功连接后的读取失败，此时状态可能是 200。
-    return error.statusCode !== undefined && error.statusCode >= 400
-      ? { type: 'error', code: 'api-error', statusCode: error.statusCode }
-      : { type: 'error', code: 'request-failed' };
-  }
-  if (InvalidPromptError.isInstance(error)) return { type: 'error', code: 'invalid-request' };
-  if (InvalidResponseDataError.isInstance(error))
-    return { type: 'error', code: 'invalid-response' };
-  return { type: 'error', code: 'request-failed' };
+    event =
+      error.statusCode !== undefined && error.statusCode >= 400
+        ? { type: 'error', code: 'api-error', statusCode: error.statusCode }
+        : { type: 'error', code: 'request-failed' };
+  } else if (InvalidPromptError.isInstance(error))
+    event = { type: 'error', code: 'invalid-request' };
+  else if (InvalidResponseDataError.isInstance(error))
+    event = { type: 'error', code: 'invalid-response' };
+  else event = { type: 'error', code: 'request-failed' };
+  observe?.(error, event.code);
+  return event;
 }
 
 /** 单次文本调用；协议解析交给 AI SDK，调用方持有取消权及业务运行状态。 */
 export async function* streamModelText(request: ModelTextRequest): AsyncGenerator<ModelTextEvent> {
+  if (!request.bufferPrelude) {
+    yield* streamModelTextAttempt(request);
+    return;
+  }
+  const prelude: ModelTextEvent[] = [];
+  let released = false;
+  let bytes = 0;
+  for await (const event of streamModelTextAttempt(request)) {
+    if (event.type === 'error' || event.type === 'aborted') {
+      yield event;
+      return;
+    }
+    const empty =
+      event.type === 'start' ||
+      ['text-start', 'text-end', 'reasoning-start', 'reasoning-end'].includes(event.type) ||
+      ((event.type === 'text-delta' || event.type === 'reasoning-delta') && !event.delta);
+    if (!released && empty) {
+      bytes += new TextEncoder().encode(JSON.stringify(event)).byteLength;
+      if (prelude.length >= 32 || bytes > 8192) {
+        yield { type: 'error', code: 'invalid-response' };
+        return;
+      }
+      prelude.push(event);
+      continue;
+    }
+    if (!released) {
+      released = true;
+      yield* prelude;
+      prelude.length = 0;
+    }
+    yield event;
+  }
+}
+
+async function* streamModelTextAttempt(request: ModelTextRequest): AsyncGenerator<ModelTextEvent> {
   const diagnose = (event: string, detail: unknown): void => {
     try {
       request.onDiagnostic?.(event, detail);
@@ -261,7 +306,7 @@ export async function* streamModelText(request: ModelTextRequest): AsyncGenerato
           }
           return;
         case 'error':
-          yield failure(part.error);
+          yield failure(part.error, request.onFailure);
           return;
         case 'abort':
           yield aborted();
@@ -289,7 +334,7 @@ export async function* streamModelText(request: ModelTextRequest): AsyncGenerato
     yield signal.aborted ? aborted() : { type: 'error', code: 'invalid-response' };
   } catch (error) {
     diagnose('sdk.catch', { error, aborted: signal.aborted });
-    yield signal.aborted ? aborted() : failure(error);
+    yield signal.aborted ? aborted() : failure(error, request.onFailure);
   } finally {
     diagnose('sdk.close', {
       chunkCount,

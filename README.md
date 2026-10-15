@@ -32,6 +32,7 @@ pnpm start
 - [国际化约定](docs/i18n.md)
 - [模型目录与单次调用](docs/models.md)
 - [单轮运行内核](docs/harness.md)
+- [模型请求重试与响应详情](docs/model-retry.md)
 - [运行限制与默认值索引](docs/runtime-limits.md)
 - [工作区与会话绑定设计](docs/workspaces.md)
 - [命令沙箱接入与初始化设计](docs/sandbox.md)

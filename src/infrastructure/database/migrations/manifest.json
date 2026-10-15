@@ -28,5 +28,10 @@
     "file": "0006_sidebar_navigation.sql",
     "id": "0006_sidebar_navigation",
     "sha256": "166bed50b78d2a6e007bd2952dda99a65b8107929be892d4e1bee34325592552"
+  },
+  {
+    "file": "0007_model_attempts.sql",
+    "id": "0007_model_attempts",
+    "sha256": "dd3a5b3c9828b5de07884dcada003187df4e194924a92b92bded21c4dd8fe037"
   }
 ]

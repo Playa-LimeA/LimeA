@@ -13,6 +13,7 @@ import { ChatServiceError } from './chat-service.ts';
 import { MAX_CONVERSATION_SUBSCRIPTIONS } from '../../shared/contracts/message-limits.ts';
 
 import { toolUpdateChunks } from './tool-view.ts';
+import type { ModelRetryState } from '../../shared/contracts/model-attempts.ts';
 
 const FRAME_INTERVAL_MS = 16;
 const FRAME_TEXT_BYTES = 65_536;
@@ -26,6 +27,7 @@ const openSchema = z
   .strict();
 
 interface LiveMessage {
+  modelRequest?: ModelRetryState;
   messageId: string;
   runId: string;
   parts: ChatMessagePart[];
@@ -101,6 +103,9 @@ export function createConversationStream(options: {
             chunks: structuredClone(pending.chunks),
             parts: structuredClone(parts),
             status: pending.message.status,
+            ...(pending.message.modelRequest
+              ? { modelRequest: structuredClone(pending.message.modelRequest) }
+              : {}),
             ...(pending.message.errorCode ? { errorCode: pending.message.errorCode } : {}),
           });
         } catch {
@@ -173,7 +178,10 @@ export function createConversationStream(options: {
       state.live = live;
       const chunks: UIMessageChunk[] = fresh ? [{ type: 'start', messageId: event.messageId }] : [];
       const fromSequence = state.sequence;
-      if (event.type === 'part-started') {
+      if (event.type === 'model-request-updated') {
+        if (live.modelRequest && event.state.revision <= live.modelRequest.revision) return;
+        live.modelRequest = structuredClone(event.state);
+      } else if (event.type === 'part-started') {
         live.parts.push({ ...event.part });
         if (event.part.kind === 'tool')
           chunks.push({
@@ -321,6 +329,8 @@ export function createConversationStream(options: {
             // 后续核对已有持久终态时，丢弃未确认展示副本，以数据库事实恢复。
             live.parts = structuredClone(saved.parts);
             live.status = saved.status;
+            if (saved.modelRequest) live.modelRequest = structuredClone(saved.modelRequest);
+            else delete live.modelRequest;
             live.unconfirmed = false;
             delete live.errorCode;
             state.live = structuredClone(live);
@@ -334,6 +344,7 @@ export function createConversationStream(options: {
               .join('');
             return {
               ...message,
+              ...(live.modelRequest ? { modelRequest: live.modelRequest } : {}),
               parts: live.parts,
               content,
               contentLength: content.length,

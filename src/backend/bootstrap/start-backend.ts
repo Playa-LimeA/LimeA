@@ -51,6 +51,10 @@ export function startBackend(): void {
     .catch(notifyFailure);
   const handleOperation = async (operation: BackendOperation): Promise<unknown> => {
     switch (operation.type) {
+      case 'list-model-attempts':
+        return services.conversations.listModelAttempts(operation.input);
+      case 'get-model-attempt':
+        return services.conversations.getModelAttempt(operation.input);
       case 'list-approvals':
         return services.conversations.listApprovals(operation.sessionId);
       case 'decide-approval':

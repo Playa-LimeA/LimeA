@@ -175,6 +175,9 @@ importers:
       '@ai-sdk/openai-compatible':
         specifier: 3.0.67
         version: 3.0.67(zod@4.6.5)
+      '@ai-sdk/provider-utils':
+        specifier: 5.0.58
+        version: 5.0.58(zod@4.6.5)
       '@ant-design/x':
         specifier: 2.9.0
         version: 2.9.0(antd@6.6.5(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)

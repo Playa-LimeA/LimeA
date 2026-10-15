@@ -15,6 +15,7 @@ import { createSandboxSetupDriver } from '../../infrastructure/sandbox/setup-dri
 import { createToolPermissions } from '../../application/conversations/tool-permissions';
 import { randomUUID } from 'node:crypto';
 import { createModelDiagnosticLogger } from './model-diagnostics';
+import { createModelAttemptCleanup } from '../../application/conversations/model-attempt-cleanup';
 
 export function composeServices(options: {
   dataDirectory: string;
@@ -56,12 +57,23 @@ export function composeServices(options: {
         : undefined,
     ),
   );
-  const ready = database.ready.then(() => workspaces.initialize());
+  const cleanup = createModelAttemptCleanup(database.store, () =>
+    console.error('[LimeA] 模型响应正文清理失败，下次维护时继续核对'),
+  );
+  const ready = database.ready.then(() => workspaces.initialize()).then(() => cleanup.start());
   void ready.then(() => sandbox.prepare()).catch(() => {});
   const runs = createRunController({
     store: database.store,
+    attempts: database.store,
     ...(diagnose ? { onDiagnostic: diagnose } : {}),
-    emit: (event) => stream.apply(event),
+    emit: (event) => {
+      stream.apply(event);
+      if (
+        event.type === 'run-finished' ||
+        (event.type === 'model-request-updated' && event.state.category !== null)
+      )
+        cleanup.schedule();
+    },
     tools: {
       definitions: createBuiltinTools(),
       store: database.store,
@@ -103,6 +115,7 @@ export function composeServices(options: {
         failure = error;
       }
       try {
+        await cleanup.dispose();
         await sandbox.dispose();
         await database.close();
       } catch (error) {
