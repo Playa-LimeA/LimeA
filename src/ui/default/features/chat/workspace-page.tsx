@@ -253,6 +253,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
                 archivedSessions={chat.archivedSessions}
                 archivedWorkspaces={chat.workspaceChoice.selection?.archived ?? []}
                 isLoading={chat.isLoading}
+                runningBySession={chat.runningBySession}
                 onNewSession={startNewSession}
                 onOpenSettings={openSettings}
                 onSelectSession={selectSession}

@@ -231,8 +231,16 @@ export function useChatWorkspace(services: DesktopApi) {
     // 先装事件监听，再通过 openConversation 原子获取订阅与快照。
     const unsubscribeChat = services.onChatEvent((event) => {
       if (event.type === 'message-stream') subscriptionRef.current?.receive(event);
-      else if (event.type === 'run-finished' && activeSessionRef.current === event.sessionId)
-        void markSessionRead(event.sessionId);
+      else if (event.type === 'run-finished') {
+        setRunningBySession((previous) => {
+          if (previous[event.sessionId] !== event.runId) return previous;
+          const next = { ...previous };
+          delete next[event.sessionId];
+          return next;
+        });
+        void refreshSessions().catch(() => {});
+        if (activeSessionRef.current === event.sessionId) void markSessionRead(event.sessionId);
+      }
     });
     const unsubscribeStartup = services.onStartupStateChanged(onStartupState);
     void services
@@ -251,7 +259,7 @@ export function useChatWorkspace(services: DesktopApi) {
       unsubscribeChat();
       unsubscribeStartup();
     };
-  }, [closeSubscription, markSessionRead, services]);
+  }, [closeSubscription, markSessionRead, refreshSessions, services]);
 
   const selectSession = useCallback(
     async (sessionId: string) => {
@@ -470,6 +478,7 @@ export function useChatWorkspace(services: DesktopApi) {
     archivedSessions,
     activeSessionId,
     activeSession: sessions.find((session) => session.sessionId === activeSessionId) ?? null,
+    runningBySession,
     messages,
     reasoningPreferences,
     modelOptions,

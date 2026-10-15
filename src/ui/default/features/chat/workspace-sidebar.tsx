@@ -34,8 +34,8 @@ import {
   ClockPlus,
   Folder,
   FolderOpen,
-  Hash,
-  ListFilter,
+  LoaderCircle,
+  List,
   MessageCircle,
   MessageCirclePlus,
   MoreHorizontal,
@@ -63,6 +63,7 @@ import { Input } from '../../components/ui/input';
 
 type SessionPatch = { pinned?: boolean; title?: string; archived?: boolean; unread?: boolean };
 type SessionAction = 'pin' | 'rename' | 'archive' | 'unread';
+type SidebarView = 'all' | 'projects' | 'sessions';
 type TimeGroup = 'today' | 'yesterday' | 'last7Days' | 'last30Days' | 'older';
 
 interface MenuItem {
@@ -75,6 +76,8 @@ interface MenuItem {
 }
 
 const COLLAPSED_PROJECTS_KEY = 'limea:sidebar-collapsed-projects:v1';
+const PROJECT_SECTION_COLLAPSED_KEY = 'limea:sidebar-project-section-collapsed:v1';
+const SESSION_SECTION_COLLAPSED_KEY = 'limea:sidebar-session-section-collapsed:v1';
 
 function readCollapsedProjects(): Set<string> {
   try {
@@ -87,6 +90,22 @@ function readCollapsedProjects(): Set<string> {
   }
 }
 
+function readProjectSectionCollapsed(): boolean {
+  try {
+    return localStorage.getItem(PROJECT_SECTION_COLLAPSED_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function readSessionSectionCollapsed(): boolean {
+  try {
+    return localStorage.getItem(SESSION_SECTION_COLLAPSED_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 const restrictProjectDragToVerticalAxis: Modifier = ({ transform }) => ({
   ...transform,
   x: 0,
@@ -95,6 +114,9 @@ const restrictProjectDragToVerticalAxis: Modifier = ({ transform }) => ({
 interface SortableProjectEntryProps {
   workspace: Workspace;
   name: string;
+  lastSessionAt: number | null;
+  lastSessionLabel: string | null;
+  hasRunningSession: boolean;
   archiveMode: boolean;
   expanded: boolean;
   toggleLabel: string;
@@ -107,6 +129,9 @@ interface SortableProjectEntryProps {
 function SortableProjectEntry({
   workspace,
   name,
+  lastSessionAt,
+  lastSessionLabel,
+  hasRunningSession,
   archiveMode,
   expanded,
   toggleLabel,
@@ -115,6 +140,7 @@ function SortableProjectEntry({
   menu,
   children,
 }: SortableProjectEntryProps) {
+  const { t } = useTranslation('shell');
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: workspace.workspaceId,
     disabled: archiveMode,
@@ -156,11 +182,30 @@ function SortableProjectEntry({
           {...listeners}
         >
           <span className="sidebar-project-name">{name}</span>
+          {hasRunningSession ? (
+            <RunningIndicator label={t('chat.sessionRunning')} />
+          ) : lastSessionAt !== null && lastSessionLabel !== null ? (
+            <time
+              className="sidebar-project-last-activity"
+              dateTime={new Date(lastSessionAt).toISOString()}
+              title={new Date(lastSessionAt).toLocaleString()}
+            >
+              {lastSessionLabel}
+            </time>
+          ) : null}
         </button>
         {menu}
       </div>
       {expanded ? children : null}
     </div>
+  );
+}
+
+function RunningIndicator({ label }: { label: string }) {
+  return (
+    <span aria-label={label} className="sidebar-session-running" role="img" title={label}>
+      <LoaderCircle aria-hidden="true" className="animate-spin size-icon-xs" />
+    </span>
   );
 }
 
@@ -196,6 +241,7 @@ interface WorkspaceSidebarProps {
   sessions: ChatSession[];
   archivedSessions: ChatSession[];
   activeSessionId: string | null;
+  runningBySession: Readonly<Record<string, string>>;
   isLoading: boolean;
   onNewSession: () => void;
   onSelectSession: (sessionId: string) => void;
@@ -266,13 +312,17 @@ function SidebarDropdown({
 function SessionRow({
   session,
   activeSessionId,
+  isRunning,
   compact,
+  formatSessionTime,
   onSelectSession,
   onAction,
 }: {
   session: ChatSession;
   activeSessionId: string | null;
+  isRunning: boolean;
   compact?: boolean;
+  formatSessionTime: (updatedAt: number) => string;
   onSelectSession: (sessionId: string) => void;
   onAction: (session: ChatSession, action: SessionAction) => void;
 }) {
@@ -323,7 +373,26 @@ function SessionRow({
                 {session.isUnread && (
                   <span aria-label={t('chat.unreadConversation')} className="sidebar-unread-dot" />
                 )}
-                {session.title}
+                <span className="sidebar-session-title-text">{session.title}</span>
+                {isRunning ? (
+                  <RunningIndicator label={t('chat.sessionRunning')} />
+                ) : (
+                  <time
+                    className="sidebar-session-time"
+                    dateTime={
+                      Number.isFinite(session.updatedAt)
+                        ? new Date(session.updatedAt).toISOString()
+                        : undefined
+                    }
+                    title={
+                      Number.isFinite(session.updatedAt)
+                        ? new Date(session.updatedAt).toLocaleString()
+                        : undefined
+                    }
+                  >
+                    {formatSessionTime(session.updatedAt)}
+                  </time>
+                )}
               </span>
               {!compact && (
                 <span className="sidebar-session-preview">{session.preview || ' '}</span>
@@ -372,6 +441,7 @@ export function WorkspaceSidebar({
   sessions,
   archivedSessions,
   activeSessionId,
+  runningBySession,
   isLoading,
   onNewSession,
   onSelectSession,
@@ -388,8 +458,16 @@ export function WorkspaceSidebar({
   const { t } = useTranslation('shell');
   const [query, setQuery] = useState('');
   const [archiveMode, setArchiveMode] = useState(false);
+  const [sidebarView, setSidebarView] = useState<SidebarView>('all');
   const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
   const [collapsedProjectIds, setCollapsedProjectIds] = useState(readCollapsedProjects);
+  const [projectSectionCollapsed, setProjectSectionCollapsed] = useState(
+    readProjectSectionCollapsed,
+  );
+  const [sessionSectionCollapsed, setSessionSectionCollapsed] = useState(
+    readSessionSectionCollapsed,
+  );
+  const [now, setNow] = useState(Date.now);
   const [draggingProjectId, setDraggingProjectId] = useState<string | null>(null);
   const [draggingProjectWidth, setDraggingProjectWidth] = useState<number | null>(null);
   const [editingSession, setEditingSession] = useState<ChatSession | null>(null);
@@ -398,6 +476,24 @@ export function WorkspaceSidebar({
   const [actionError, setActionError] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const visibleSessions = archiveMode ? archivedSessions : sessions;
+  const formatSessionTime = (updatedAt: number): string => {
+    const elapsed = now - updatedAt;
+    const minute = 60_000;
+    const hour = 60 * minute;
+    const day = 24 * hour;
+    if (!Number.isFinite(elapsed) || elapsed > 7 * day) return t('chat.longAgo');
+    if (elapsed < minute) return t('chat.justNow');
+    if (elapsed < hour) {
+      const count = Math.floor(elapsed / minute);
+      return t(count === 1 ? 'chat.minuteAgo' : 'chat.minutesAgo', { count });
+    }
+    if (elapsed < day) {
+      const count = Math.floor(elapsed / hour);
+      return t(count === 1 ? 'chat.hourAgo' : 'chat.hoursAgo', { count });
+    }
+    const count = Math.floor(elapsed / day);
+    return t(count === 1 ? 'chat.dayAgo' : 'chat.daysAgo', { count });
+  };
   const filteredSessions = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase();
     if (!normalized) return visibleSessions;
@@ -406,6 +502,25 @@ export function WorkspaceSidebar({
     );
   }, [query, visibleSessions]);
   const visibleWorkspaces = archiveMode ? archivedWorkspaces : workspaces;
+  const runningWorkspaceIds = useMemo(() => {
+    const workspaceIds = new Set<string>();
+    for (const session of visibleSessions) {
+      if (session.workspaceId && runningBySession[session.sessionId]) {
+        workspaceIds.add(session.workspaceId);
+      }
+    }
+    return workspaceIds;
+  }, [runningBySession, visibleSessions]);
+  const latestSessionByWorkspace = useMemo(() => {
+    const latestByWorkspace = new Map<string, number>();
+    for (const session of visibleSessions) {
+      if (!session.workspaceId || !Number.isFinite(session.updatedAt)) continue;
+      const latest = latestByWorkspace.get(session.workspaceId);
+      if (latest === undefined || session.updatedAt > latest)
+        latestByWorkspace.set(session.workspaceId, session.updatedAt);
+    }
+    return latestByWorkspace;
+  }, [visibleSessions]);
   const dragSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -424,13 +539,13 @@ export function WorkspaceSidebar({
     const groups = new Map<TimeGroup, ChatSession[]>();
     for (const session of filteredSessions) {
       if (session.pinnedAt != null) continue;
-      const key = timeGroup(session.updatedAt, Date.now());
+      const key = timeGroup(session.updatedAt, now);
       const group = groups.get(key) ?? [];
       group.push(session);
       groups.set(key, group);
     }
     return groups;
-  }, [filteredSessions]);
+  }, [filteredSessions, now]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -449,12 +564,33 @@ export function WorkspaceSidebar({
   }, []);
 
   useEffect(() => {
+    const intervalId = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(intervalId);
+  }, []);
+
+  useEffect(() => {
     try {
       localStorage.setItem(COLLAPSED_PROJECTS_KEY, JSON.stringify([...collapsedProjectIds]));
     } catch {
       // 项目展开状态仅是界面偏好；存储不可用时保留当前交互。
     }
   }, [collapsedProjectIds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PROJECT_SECTION_COLLAPSED_KEY, String(projectSectionCollapsed));
+    } catch {
+      // 分组展开状态仅是界面偏好；存储不可用时保留当前交互。
+    }
+  }, [projectSectionCollapsed]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SESSION_SECTION_COLLAPSED_KEY, String(sessionSectionCollapsed));
+    } catch {
+      // 分组展开状态仅是界面偏好；存储不可用时保留当前交互。
+    }
+  }, [sessionSectionCollapsed]);
 
   const updateSessionAction = (session: ChatSession, action: SessionAction): void => {
     setOpenMenuKey(null);
@@ -590,11 +726,15 @@ export function WorkspaceSidebar({
       (session) => session.workspaceId === workspace.workspaceId,
     );
     const name = workspace.root.split(/[\\/]/).filter(Boolean).at(-1) ?? workspace.root;
+    const lastSessionAt = latestSessionByWorkspace.get(workspace.workspaceId) ?? null;
     const expanded = !collapsedProjectIds.has(workspace.workspaceId);
     return (
       <SortableProjectEntry
         archiveMode={archiveMode}
         expanded={expanded}
+        lastSessionAt={lastSessionAt}
+        lastSessionLabel={lastSessionAt === null ? null : formatSessionTime(lastSessionAt)}
+        hasRunningSession={runningWorkspaceIds.has(workspace.workspaceId)}
         key={workspace.workspaceId}
         menu={
           <SidebarDropdown
@@ -624,6 +764,8 @@ export function WorkspaceSidebar({
           <SessionRow
             activeSessionId={activeSessionId}
             compact
+            formatSessionTime={formatSessionTime}
+            isRunning={Boolean(runningBySession[session.sessionId])}
             key={session.sessionId}
             onAction={updateSessionAction}
             onSelectSession={onSelectSession}
@@ -701,27 +843,36 @@ export function WorkspaceSidebar({
         </nav>
 
         <div className="sidebar-view-toolbar">
-          <div className="sidebar-view-switch">
-            <span className="sidebar-view-switch-item">
-              <Hash className="size-icon-xs" />
-              {t('chat.groupView')}
-            </span>
-            <span className="sidebar-view-switch-item is-active">
-              <Folder className="size-icon-xs" />
+          <div aria-label={t('chat.sidebarViewLabel')} className="sidebar-view-switch" role="group">
+            <button
+              aria-pressed={sidebarView === 'all'}
+              className={`sidebar-view-switch-item${sidebarView === 'all' ? ' is-active' : ''}`}
+              onClick={() => setSidebarView('all')}
+              type="button"
+            >
+              <List aria-hidden="true" className="size-icon-xs" />
+              {t('chat.allView')}
+            </button>
+            <button
+              aria-pressed={sidebarView === 'projects'}
+              className={`sidebar-view-switch-item${sidebarView === 'projects' ? ' is-active' : ''}`}
+              onClick={() => setSidebarView('projects')}
+              type="button"
+            >
+              <Folder aria-hidden="true" className="size-icon-xs" />
               {t('chat.projects')}
-            </span>
+            </button>
+            <button
+              aria-pressed={sidebarView === 'sessions'}
+              className={`sidebar-view-switch-item${sidebarView === 'sessions' ? ' is-active' : ''}`}
+              onClick={() => setSidebarView('sessions')}
+              type="button"
+            >
+              <MessageCircle aria-hidden="true" className="size-icon-xs" />
+              {t('chat.sessionsView')}
+            </button>
           </div>
           <div className="sidebar-view-actions">
-            <Button
-              aria-label={t('chat.comingSoon')}
-              className="sidebar-toolbar-placeholder"
-              disabled
-              size="icon-xs"
-              title={t('chat.comingSoon')}
-              variant="ghost"
-            >
-              <ListFilter aria-hidden="true" />
-            </Button>
             <Button
               aria-label={archiveMode ? t('chat.backToSessions') : t('chat.showArchive')}
               aria-pressed={archiveMode}
@@ -739,127 +890,177 @@ export function WorkspaceSidebar({
           </div>
         </div>
 
-        <div className="sidebar-project-heading">
-          <span>
-            <ChevronDown aria-hidden="true" className="size-icon-sm" />
-            {archiveMode ? t('chat.archivedProjects') : t('chat.projects')}
-          </span>
-          {!archiveMode && (
-            <Button
-              aria-label={t('chat.addProjectPlaceholder')}
-              className="sidebar-toolbar-placeholder"
-              onClick={onAddWorkspace}
-              size="icon-xs"
-              title={t('chat.selectWorkspace')}
-              variant="ghost"
+        {sidebarView !== 'sessions' && (
+          <>
+            <div className="sidebar-project-heading">
+              <button
+                aria-controls="sidebar-project-list-content"
+                aria-expanded={!projectSectionCollapsed}
+                className="sidebar-project-heading-toggle"
+                onClick={() => setProjectSectionCollapsed((collapsed) => !collapsed)}
+                type="button"
+              >
+                <ChevronDown aria-hidden="true" className="sidebar-section-chevron size-icon-sm" />
+                <span>{archiveMode ? t('chat.archivedProjects') : t('chat.projects')}</span>
+              </button>
+              {!archiveMode && (
+                <Button
+                  aria-label={t('chat.addProjectPlaceholder')}
+                  className="sidebar-toolbar-placeholder"
+                  onClick={onAddWorkspace}
+                  size="icon-xs"
+                  title={t('chat.selectWorkspace')}
+                  variant="ghost"
+                >
+                  <Plus aria-hidden="true" />
+                </Button>
+              )}
+            </div>
+            <div
+              className="sidebar-project-content"
+              hidden={projectSectionCollapsed}
+              id="sidebar-project-list-content"
             >
-              <Plus aria-hidden="true" />
-            </Button>
-          )}
-        </div>
-        {visibleWorkspaces.length ? (
-          <DndContext
-            collisionDetection={closestCenter}
-            modifiers={[restrictProjectDragToVerticalAxis]}
-            onDragCancel={handleProjectDragCancel}
-            onDragEnd={handleProjectDragEnd}
-            onDragStart={handleProjectDragStart}
-            sensors={dragSensors}
-          >
-            <SortableContext
-              items={visibleWorkspaces.map((workspace) => workspace.workspaceId)}
-              strategy={verticalListSortingStrategy}
-            >
-              <div className="sidebar-project-list">{visibleWorkspaces.map(renderProject)}</div>
-            </SortableContext>
-            {typeof document === 'undefined'
-              ? null
-              : createPortal(
-                  <DragOverlay>
-                    {draggingProjectId ? (
-                      <ProjectDragPreview
-                        expanded={!collapsedProjectIds.has(draggingProjectId)}
-                        name={
-                          visibleWorkspaces
-                            .find((workspace) => workspace.workspaceId === draggingProjectId)
-                            ?.root.split(/[\\/]/)
-                            .filter(Boolean)
-                            .at(-1) ?? draggingProjectId
-                        }
-                        width={draggingProjectWidth}
-                      />
-                    ) : null}
-                  </DragOverlay>,
-                  document.body,
-                )}
-          </DndContext>
-        ) : (
-          <div className="sidebar-project-placeholder">
-            <Folder aria-hidden="true" className="size-icon-sm" />
-            <span>{archiveMode ? t('chat.noArchivedProjects') : t('chat.projectPlaceholder')}</span>
-          </div>
+              {visibleWorkspaces.length ? (
+                <DndContext
+                  collisionDetection={closestCenter}
+                  modifiers={[restrictProjectDragToVerticalAxis]}
+                  onDragCancel={handleProjectDragCancel}
+                  onDragEnd={handleProjectDragEnd}
+                  onDragStart={handleProjectDragStart}
+                  sensors={dragSensors}
+                >
+                  <SortableContext
+                    items={visibleWorkspaces.map((workspace) => workspace.workspaceId)}
+                    strategy={verticalListSortingStrategy}
+                  >
+                    <div className="sidebar-project-list">
+                      {visibleWorkspaces.map(renderProject)}
+                    </div>
+                  </SortableContext>
+                  {typeof document === 'undefined'
+                    ? null
+                    : createPortal(
+                        <DragOverlay>
+                          {draggingProjectId ? (
+                            <ProjectDragPreview
+                              expanded={!collapsedProjectIds.has(draggingProjectId)}
+                              name={
+                                visibleWorkspaces
+                                  .find((workspace) => workspace.workspaceId === draggingProjectId)
+                                  ?.root.split(/[\\/]/)
+                                  .filter(Boolean)
+                                  .at(-1) ?? draggingProjectId
+                              }
+                              width={draggingProjectWidth}
+                            />
+                          ) : null}
+                        </DragOverlay>,
+                        document.body,
+                      )}
+                </DndContext>
+              ) : (
+                <div className="sidebar-project-placeholder">
+                  <Folder aria-hidden="true" className="size-icon-sm" />
+                  <span>
+                    {archiveMode ? t('chat.noArchivedProjects') : t('chat.projectPlaceholder')}
+                  </span>
+                </div>
+              )}
+            </div>
+          </>
         )}
 
-        <div className="sidebar-list-heading">
-          <span className="sidebar-list-label">
-            <MessageCircle aria-hidden="true" className="size-icon-sm" />
-            {archiveMode ? t('chat.archivedSessions') : t('chat.recentSessions')}
-          </span>
-        </div>
-        <div className="sidebar-session-list" role="list">
-          {isLoading ? (
-            <div className="sidebar-empty" role="status">
-              {t('chat.sessionLoading')}
+        {sidebarView !== 'projects' && (
+          <>
+            <div className="sidebar-list-heading">
+              <button
+                aria-controls="sidebar-session-list-content"
+                aria-expanded={!sessionSectionCollapsed}
+                className="sidebar-list-heading-toggle"
+                onClick={() => setSessionSectionCollapsed((collapsed) => !collapsed)}
+                type="button"
+              >
+                <span className="sidebar-list-label">
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="sidebar-section-chevron size-icon-sm"
+                  />
+                  <MessageCircle aria-hidden="true" className="size-icon-sm" />
+                  {archiveMode ? t('chat.archivedSessions') : t('chat.recentSessions')}
+                </span>
+              </button>
             </div>
-          ) : filteredSessions.length === 0 ? (
-            <div className="sidebar-empty">
-              {query
-                ? t('chat.noSearchMatches')
-                : archiveMode
-                  ? t('chat.noArchivedSessions')
-                  : t('chat.noSessions')}
-            </div>
-          ) : (
-            <>
-              {pinnedSessions.length > 0 && (
-                <section aria-label={t('chat.pinnedSessions')} className="sidebar-session-group">
-                  <h2 className="sidebar-session-group-label">{t('chat.pinnedSessions')}</h2>
-                  {pinnedSessions.map((session) => (
-                    <SessionRow
-                      activeSessionId={activeSessionId}
-                      key={session.sessionId}
-                      onAction={updateSessionAction}
-                      onSelectSession={onSelectSession}
-                      session={session}
-                    />
-                  ))}
-                </section>
+            <div
+              className="sidebar-session-list"
+              hidden={sessionSectionCollapsed}
+              id="sidebar-session-list-content"
+              role="list"
+            >
+              {isLoading ? (
+                <div className="sidebar-empty" role="status">
+                  {t('chat.sessionLoading')}
+                </div>
+              ) : filteredSessions.length === 0 ? (
+                <div className="sidebar-empty">
+                  {query
+                    ? t('chat.noSearchMatches')
+                    : archiveMode
+                      ? t('chat.noArchivedSessions')
+                      : t('chat.noSessions')}
+                </div>
+              ) : (
+                <>
+                  {pinnedSessions.length > 0 && (
+                    <section
+                      aria-label={t('chat.pinnedSessions')}
+                      className="sidebar-session-group"
+                    >
+                      <h2 className="sidebar-session-group-label">{t('chat.pinnedSessions')}</h2>
+                      {pinnedSessions.map((session) => (
+                        <SessionRow
+                          activeSessionId={activeSessionId}
+                          formatSessionTime={formatSessionTime}
+                          isRunning={Boolean(runningBySession[session.sessionId])}
+                          key={session.sessionId}
+                          onAction={updateSessionAction}
+                          onSelectSession={onSelectSession}
+                          session={session}
+                        />
+                      ))}
+                    </section>
+                  )}
+                  {(['today', 'yesterday', 'last7Days', 'last30Days', 'older'] as const).map(
+                    (key) => {
+                      const group = groupedSessions.get(key) ?? [];
+                      if (!group.length) return null;
+                      return (
+                        <section
+                          aria-label={t(`chat.${key}`)}
+                          className="sidebar-session-group"
+                          key={key}
+                        >
+                          <h2 className="sidebar-session-group-label">{t(`chat.${key}`)}</h2>
+                          {group.map((session) => (
+                            <SessionRow
+                              activeSessionId={activeSessionId}
+                              formatSessionTime={formatSessionTime}
+                              isRunning={Boolean(runningBySession[session.sessionId])}
+                              key={session.sessionId}
+                              onAction={updateSessionAction}
+                              onSelectSession={onSelectSession}
+                              session={session}
+                            />
+                          ))}
+                        </section>
+                      );
+                    },
+                  )}
+                </>
               )}
-              {(['today', 'yesterday', 'last7Days', 'last30Days', 'older'] as const).map((key) => {
-                const group = groupedSessions.get(key) ?? [];
-                if (!group.length) return null;
-                return (
-                  <section
-                    aria-label={t(`chat.${key}`)}
-                    className="sidebar-session-group"
-                    key={key}
-                  >
-                    <h2 className="sidebar-session-group-label">{t(`chat.${key}`)}</h2>
-                    {group.map((session) => (
-                      <SessionRow
-                        activeSessionId={activeSessionId}
-                        key={session.sessionId}
-                        onAction={updateSessionAction}
-                        onSelectSession={onSelectSession}
-                        session={session}
-                      />
-                    ))}
-                  </section>
-                );
-              })}
-            </>
-          )}
-        </div>
+            </div>
+          </>
+        )}
 
         <div className="sidebar-footer">
           <Button
