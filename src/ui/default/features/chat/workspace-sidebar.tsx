@@ -36,8 +36,8 @@ import {
   FolderOpen,
   Hash,
   ListFilter,
+  MessageCircle,
   MessageCirclePlus,
-  MessageSquare,
   MoreHorizontal,
   Pin,
   PinOff,
@@ -300,7 +300,7 @@ function SessionRow({
     {
       key: 'unread',
       label: session.isUnread ? t('chat.markRead') : t('chat.markUnread'),
-      icon: <MessageSquare aria-hidden="true" />,
+      icon: <MessageCircle aria-hidden="true" />,
       onSelect: () => onAction(session, 'unread'),
     },
   ];
@@ -317,7 +317,7 @@ function SessionRow({
             title={session.title}
             type="button"
           >
-            <MessageSquare aria-hidden="true" className="sidebar-session-icon size-icon-sm" />
+            <MessageCircle aria-hidden="true" className="sidebar-session-icon size-icon-sm" />
             <span className="sidebar-session-copy">
               <span className="sidebar-session-title">
                 {session.isUnread && (
@@ -802,7 +802,7 @@ export function WorkspaceSidebar({
 
         <div className="sidebar-list-heading">
           <span className="sidebar-list-label">
-            <MessageSquare aria-hidden="true" className="size-icon-sm" />
+            <MessageCircle aria-hidden="true" className="size-icon-sm" />
             {archiveMode ? t('chat.archivedSessions') : t('chat.recentSessions')}
           </span>
         </div>

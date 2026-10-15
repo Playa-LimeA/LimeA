@@ -2384,6 +2384,16 @@ body[data-sidebar-resizing='true'] * {
   min-width: 260px;
   max-width: min(420px, calc(100vw - 24px));
 }
+.workspace-choice-icon {
+  width: var(--ui-icon-md);
+  height: var(--ui-icon-md);
+  flex: 0 0 auto;
+}
+.workspace-choice-menu .chat-model-menu-action > svg {
+  width: var(--ui-icon-md);
+  height: var(--ui-icon-md);
+  flex: 0 0 auto;
+}
 .workspace-choice-copy {
   display: flex;
   flex: 1;

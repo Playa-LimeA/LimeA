@@ -1,4 +1,4 @@
-import { Check, ChevronDown, FolderOpen, Plus } from 'lucide-react';
+import { Check, ChevronDown, FolderOpen, MessageCircle, Plus } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import type { Workspace, WorkspaceSelection } from '../../../../shared/contracts/workspaces';
@@ -34,7 +34,11 @@ export function WorkspaceSelector({
       onSelect={() => void onSelect(item.workspaceId)}
       title={item.kind === 'project' ? item.root : undefined}
     >
-      <FolderOpen aria-hidden="true" />
+      {item.kind === 'conversation' ? (
+        <MessageCircle aria-hidden="true" className="workspace-choice-icon" />
+      ) : (
+        <FolderOpen aria-hidden="true" className="workspace-choice-icon" />
+      )}
       <span className="workspace-choice-copy">
         <span>
           {item.kind === 'conversation'
