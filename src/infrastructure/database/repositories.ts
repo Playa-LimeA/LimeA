@@ -1,4 +1,5 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type {
   MessageRecord,
@@ -20,6 +21,9 @@ import {
 
 import { createToolRepositories } from './tool-executions.ts';
 import { settleToolRecords } from './tool-record.ts';
+import { createWorkspaceRepositories } from './workspaces.ts';
+import { createApprovalRepositories } from './approvals.ts';
+import { permissionModeSchema } from '../../shared/contracts/workspaces.ts';
 
 const id = z.string().min(1).max(128);
 const timestamp = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
@@ -31,6 +35,22 @@ const content = z
   );
 const pageSize = z.number().int().min(1).max(100).default(50);
 const sessionInput = z.object({ sessionId: id, title: z.string().max(256) }).strict();
+const sessionSidebarInput = z
+  .object({
+    sessionId: id,
+    pinned: z.boolean().optional(),
+    title: z.string().trim().min(1).max(256).optional(),
+    archived: z.boolean().optional(),
+    unread: z.boolean().optional(),
+  })
+  .strict()
+  .refine(
+    (input) =>
+      ['pinned', 'title', 'archived', 'unread'].some(
+        (key) => input[key as keyof typeof input] !== undefined,
+      ),
+    '会话操作不能为空',
+  );
 const runInput = z
   .object({
     sessionId: id,
@@ -42,6 +62,9 @@ const runInput = z
     modelRef: z.string().min(1).max(256).optional(),
     title: z.string().min(1).max(256).optional(),
     workspaceRoot: z.string().min(1).max(4096).optional(),
+    workspaceId: id.optional(),
+    permissionMode: permissionModeSchema.optional(),
+    createSession: z.boolean().optional(),
     onlyExisting: z.boolean().optional(),
   })
   .strict();
@@ -65,6 +88,7 @@ const sessionPage = z
   .object({
     limit: pageSize,
     before: z.object({ updatedAt: timestamp, sessionId: id }).strict().optional(),
+    archived: z.boolean().default(false),
   })
   .strict();
 const messagePage = z
@@ -108,10 +132,24 @@ export function createRepositories(
 ): SyncConversationStore & { interruptRuns(reason: string): number } {
   const columns = db.prepare('PRAGMA table_info(sessions)').all();
   const workspaceAvailable = columns.some((column) => column['name'] === 'workspace_root');
-  const SESSION = workspaceAvailable
+  const projectsAvailable = columns.some((column) => column['name'] === 'workspace_id');
+  const sidebarAvailable = columns.some((column) => column['name'] === 'pinned_at');
+  const SESSION_BASE = workspaceAvailable
     ? SESSION_COLUMNS
     : SESSION_COLUMNS.replace('workspace_root', 'NULL');
-  const RUN = workspaceAvailable ? RUN_COLUMNS : RUN_COLUMNS.replace('workspace_root', 'NULL');
+  const SESSION =
+    SESSION_BASE +
+    (projectsAvailable
+      ? ', workspace_id AS workspaceId, workspace_bound_at AS workspaceBoundAt, permission_mode AS permissionMode'
+      : '') +
+    (sidebarAvailable
+      ? ', pinned_at AS pinnedAt, archived_at AS archivedAt, is_unread AS isUnread'
+      : ', NULL AS pinnedAt, NULL AS archivedAt, 0 AS isUnread');
+  const RUN =
+    (workspaceAvailable ? RUN_COLUMNS : RUN_COLUMNS.replace('workspace_root', 'NULL')) +
+    (projectsAvailable
+      ? ', workspace_id AS workspaceId, permission_mode AS permissionMode, policy_version AS policyVersion'
+      : '');
   const partsAvailable = Boolean(
     db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'message_parts'").get(),
   );
@@ -120,8 +158,22 @@ export function createRepositories(
   );
   const one = <T>(sql: string, ...args: SQLInputValue[]): T | null =>
     (db.prepare(sql).get(...args) as unknown as T | undefined) ?? null;
+  const normalizeSession = (session: SessionSummary | null): SessionSummary | null =>
+    session
+      ? {
+          ...session,
+          pinnedAt: session.pinnedAt == null ? null : Number(session.pinnedAt),
+          archivedAt: session.archivedAt == null ? null : Number(session.archivedAt),
+          isUnread: Boolean(session.isUnread),
+        }
+      : null;
   const getSession = (sessionId: string): SessionSummary | null =>
-    one(`SELECT ${SESSION} FROM sessions WHERE session_id = ?`, id.parse(sessionId));
+    normalizeSession(
+      one(`SELECT ${SESSION} FROM sessions WHERE session_id = ?`, id.parse(sessionId)),
+    );
+  const workspaces = createWorkspaceRepositories(db, (action) =>
+    db.isTransaction ? action() : transaction(db, action),
+  );
   const getRun = (runId: string): RunRecord | null =>
     one(`SELECT ${RUN} FROM runs WHERE run_id = ?`, id.parse(runId));
   const getMessage = (messageId: string): MessageRecord | null => {
@@ -163,6 +215,12 @@ export function createRepositories(
   };
 
   return {
+    ...createApprovalRepositories(db, (action) => transaction(db, action)),
+    ...workspaces,
+    setPermission(value) {
+      workspaces.setPermission(value);
+      return getSession(value.sessionId)!;
+    },
     ...createToolRepositories(db, (action) => transaction(db, action)),
     setSessionWorkspace(value) {
       const input = z
@@ -171,6 +229,20 @@ export function createRepositories(
         .parse(value);
       return transaction(db, () => {
         if (!getSession(input.sessionId)) fail('session-missing', '会话不存在');
+        if (projectsAvailable && getSession(input.sessionId)?.workspaceBoundAt != null)
+          fail('workspace-bound', '会话工作区已永久绑定');
+        if (projectsAvailable) {
+          const workspace = workspaces.registerWorkspace({
+            workspaceId: randomUUID(),
+            root: input.workspaceRoot,
+            kind: 'project',
+            selected: false,
+          });
+          db.prepare('UPDATE sessions SET workspace_id=? WHERE session_id=?').run(
+            workspace.workspaceId,
+            input.sessionId,
+          );
+        }
         if (
           db
             .prepare("SELECT 1 FROM runs WHERE session_id = ? AND status = 'running'")
@@ -211,21 +283,66 @@ export function createRepositories(
     listSessions(value) {
       const input = sessionPage.parse(value);
       const cursor = input.before;
+      const archiveFilter = sidebarAvailable
+        ? input.archived
+          ? 'archived_at IS NOT NULL'
+          : 'archived_at IS NULL'
+        : input.archived
+          ? '0'
+          : '1';
+      const filters = [archiveFilter, ...(cursor ? ['(updated_at, session_id) < (?, ?)'] : [])];
       const rows = db
         .prepare(
-          `SELECT ${SESSION} FROM sessions ${cursor ? 'WHERE (updated_at, session_id) < (?, ?)' : ''} ORDER BY updated_at DESC, session_id DESC LIMIT ?`,
+          `SELECT ${SESSION} FROM sessions WHERE ${filters.join(' AND ')} ORDER BY updated_at DESC, session_id DESC LIMIT ?`,
         )
         .all(
           ...(cursor ? [cursor.updatedAt, cursor.sessionId] : []),
           input.limit + 1,
         ) as unknown as SessionSummary[];
       const more = rows.length > input.limit;
-      const items = rows.slice(0, input.limit);
+      const items = rows.slice(0, input.limit).map((row) => normalizeSession(row)!);
       const last = items.at(-1);
       return {
         items,
         nextCursor: more && last ? { updatedAt: last.updatedAt, sessionId: last.sessionId } : null,
       };
+    },
+    updateSessionSidebar(value) {
+      const input = sessionSidebarInput.parse(value);
+      if (!sidebarAvailable) fail('sidebar-storage-unavailable', '会话列表状态尚未准备');
+      return transaction(db, () => {
+        if (!getSession(input.sessionId)) fail('session-missing', '会话不存在');
+        if (
+          input.archived &&
+          db
+            .prepare("SELECT 1 FROM runs WHERE session_id=? AND status='running'")
+            .get(input.sessionId)
+        )
+          fail('session-busy', '会话仍有运行中的任务');
+        const assignments: string[] = [];
+        const values: SQLInputValue[] = [];
+        if (input.pinned !== undefined) {
+          assignments.push('pinned_at=?');
+          values.push(input.pinned ? Date.now() : null);
+        }
+        if (input.title !== undefined) {
+          assignments.push('title=?');
+          values.push(input.title);
+        }
+        if (input.archived !== undefined) {
+          assignments.push('archived_at=?');
+          values.push(input.archived ? Date.now() : null);
+        }
+        if (input.unread !== undefined) {
+          assignments.push('is_unread=?');
+          values.push(Number(input.unread));
+        }
+        db.prepare(`UPDATE sessions SET ${assignments.join(',')} WHERE session_id=?`).run(
+          ...values,
+          input.sessionId,
+        );
+        return getSession(input.sessionId)!;
+      });
     },
     beginRun(value) {
       const input = runInput.parse(value);
@@ -241,13 +358,22 @@ export function createRepositories(
           if (
             getMessage(previous.inputMessageId)!.content !== input.content ||
             previous.modelRef !== (input.modelRef ?? null) ||
-            previous.workspaceRoot !== (input.workspaceRoot ?? null)
+            previous.workspaceRoot !== (input.workspaceRoot ?? null) ||
+            (projectsAvailable &&
+              (previous.workspaceId !== (input.workspaceId ?? null) ||
+                previous.permissionMode !== (input.permissionMode ?? null)))
           )
             fail('request-key-conflict', '重复请求的内容或模型选择不一致');
           return previous;
         }
         if (input.onlyExisting)
           fail('conversation-storage-failed', '运行终态尚未确认，请重启后核对');
+        if (input.createSession && !getSession(input.sessionId)) {
+          const now = Date.now();
+          db.prepare(
+            'INSERT INTO sessions(session_id,title,created_at,updated_at) VALUES (?,?,?,?)',
+          ).run(input.sessionId, input.title ?? '新会话', now, now);
+        }
         const session = db
           .prepare('SELECT next_sequence FROM sessions WHERE session_id = ?')
           .get(input.sessionId);
@@ -266,6 +392,32 @@ export function createRepositories(
         )
           fail('session-busy', '会话已有运行中的请求');
         const now = Date.now();
+        if (projectsAvailable && input.workspaceId) {
+          const workspace =
+            workspaces.getWorkspace(input.workspaceId) ?? fail('workspace-missing', '工作区不存在');
+          if (workspace.root !== input.workspaceRoot)
+            fail('workspace-conflict', '运行目录与工作区不一致');
+          const existingSession = getSession(input.sessionId)!;
+          if (
+            existingSession.workspaceBoundAt != null &&
+            existingSession.workspaceId !== input.workspaceId
+          )
+            fail('workspace-bound', '会话工作区已永久绑定');
+          if (
+            existingSession.workspaceBoundAt != null &&
+            existingSession.permissionMode !== input.permissionMode
+          )
+            fail('permission-conflict', '会话权限已变化，请重新提交');
+          db.prepare(
+            'UPDATE sessions SET workspace_id=?,workspace_root=?,workspace_bound_at=coalesce(workspace_bound_at,?),permission_mode=? WHERE session_id=?',
+          ).run(
+            workspace.workspaceId,
+            workspace.root,
+            now,
+            input.permissionMode ?? 'auto',
+            input.sessionId,
+          );
+        }
         db.prepare(
           'INSERT INTO runs(run_id, session_id, request_key, input_message_id, output_message_id, model_ref, status, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         ).run(
@@ -281,6 +433,15 @@ export function createRepositories(
         if (workspaceAvailable)
           db.prepare('UPDATE runs SET workspace_root = ? WHERE run_id = ?').run(
             input.workspaceRoot ?? null,
+            input.runId,
+          );
+        if (projectsAvailable)
+          db.prepare(
+            'UPDATE runs SET workspace_id=?,permission_mode=?,policy_version=? WHERE run_id=?',
+          ).run(
+            input.workspaceId ?? null,
+            input.permissionMode ?? null,
+            input.workspaceId ? 1 : null,
             input.runId,
           );
         const insert = db.prepare(
@@ -393,6 +554,8 @@ export function createRepositories(
           'UPDATE runs SET status = ?, finished_at = ?, error_code = ? WHERE run_id = ?',
         ).run(input.status, now, input.errorCode ?? null, input.runId);
         touchSession(run.sessionId, getMessage(run.outputMessageId)!.content, now);
+        if (sidebarAvailable)
+          db.prepare('UPDATE sessions SET is_unread=1 WHERE session_id=?').run(run.sessionId);
         return requireRun(input.runId);
       });
     },

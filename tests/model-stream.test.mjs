@@ -457,6 +457,7 @@ test('真实请求入口可离线列目录，缺少凭据时明确退出且不�
 });
 
 test('收到正文后网络读取失败时保留部分结果，不重发请求', { timeout: 5_000 }, async () => {
+  const diagnostics = [];
   let fail;
   let requests = 0;
   const binding = createModelBinding(connection, {
@@ -474,7 +475,11 @@ test('收到正文后网络读取失败时保留部分结果，不重发请求',
     },
   });
   const events = [];
-  for await (const event of streamModelText({ binding, messages })) {
+  for await (const event of streamModelText({
+    binding,
+    messages,
+    onDiagnostic: (event, detail) => diagnostics.push({ event, detail }),
+  })) {
     events.push(event);
     if (event.type === 'text-delta') fail();
   }
@@ -482,4 +487,6 @@ test('收到正文后网络读取失败时保留部分结果，不重发请求',
   assert.ok(events.some((event) => event.type === 'text-delta' && event.delta === '已收到'));
   assertTerminal(events, { type: 'error', code: 'request-failed' });
   assert.ok(!JSON.stringify(events).includes('test-secret-network-error'));
+  assert.ok(diagnostics.some(({ event }) => event === 'sdk.error' || event === 'sdk.catch'));
+  assert.ok(diagnostics.some(({ event }) => event === 'sdk.close'));
 });

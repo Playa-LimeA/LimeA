@@ -85,7 +85,9 @@ export function ToolLayout({
           className={view.status === 'succeeded' ? 'sr-only' : 'chat-tool-status'}
           aria-live="polite"
         >
-          {t(`chat.tools.status_${view.status}`)}
+          {view.approvalPending
+            ? t('chat.tools.awaitingApproval')
+            : t(`chat.tools.status_${view.status}`)}
         </span>
         {duration && (
           <span className="chat-tool-duration" title={t('chat.tools.durationHint')}>

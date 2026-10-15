@@ -6,6 +6,8 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
   if (!bridge) throw new Error(i18n.t('errors.bridgeMissing'));
 
   return {
+    listApprovals: (id) => bridge.listApprovals(id),
+    decideApproval: (input) => bridge.decideApproval(input),
     getAppInfo: () => bridge.getAppInfo(),
     getStartupState: () => bridge.getStartupState(),
     onStartupStateChanged: (listener) => bridge.onStartupStateChanged(listener),
@@ -17,8 +19,17 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     openConversation: (input) => bridge.openConversation(input),
     closeConversation: (subscriptionId) => bridge.closeConversation(subscriptionId),
     chooseWorkspace: (sessionId) => bridge.chooseWorkspace(sessionId),
+    getWorkspaces: () => bridge.getWorkspaces(),
+    selectWorkspace: (id) => bridge.selectWorkspace(id),
+    removeWorkspace: (id) => bridge.removeWorkspace(id),
+    setWorkspaceArchived: (input) => bridge.setWorkspaceArchived(input),
+    setWorkspaceOrder: (ids) => bridge.setWorkspaceOrder(ids),
+    setPermission: (input) => bridge.setPermission(input),
+    getSandboxState: () => bridge.getSandboxState(),
+    retrySandboxSetup: () => bridge.retrySandboxSetup(),
     getToolResult: (input) => bridge.getToolResult(input),
     listSessions: (input) => bridge.listSessions(input),
+    updateSessionSidebar: (input) => bridge.updateSessionSidebar(input),
     listMessages: (input) => bridge.listMessages(input),
     listChatModels: () => bridge.listChatModels(),
     listModelServices: () => bridge.listModelServices(),

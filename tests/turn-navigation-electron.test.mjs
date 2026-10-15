@@ -77,7 +77,11 @@ function seedConversation(directory) {
 
 test('轮次悬停预览、虚拟列表跳转、历史前插、窄视口和键盘导航', { timeout: 60_000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-turn-navigation-'));
-  const environment = { ...process.env, LIMEA_USER_DATA_DIR: directory };
+  const environment = {
+    ...process.env,
+    LIMEA_DISABLE_SANDBOX_SETUP: '1',
+    LIMEA_USER_DATA_DIR: directory,
+  };
   delete environment.ELECTRON_RUN_AS_NODE;
   delete environment.ELECTRON_RENDERER_URL;
   let app;

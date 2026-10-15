@@ -37,7 +37,7 @@ export function createFileReader(): FileReader {
       check();
       let handle: Awaited<ReturnType<typeof open>> | undefined;
       try {
-        const path = await resolveWorkspaceFile(scope.workspaceRoot, input.file_path);
+        const path = await resolveWorkspaceFile(scope.workspaceRoot, input.file_path, scope);
         if (!(await stat(path)).isFile()) throw new FileReadError('read-not-regular-file');
         if (
           [
@@ -63,7 +63,7 @@ export function createFileReader(): FileReader {
         const before = await handle.stat();
         if (!before.isFile()) throw new FileReadError('read-not-regular-file');
         // 打开后再核对链接及文件身份，避免常见的路径替换竞态。
-        if ((await resolveWorkspaceFile(scope.workspaceRoot, input.file_path)) !== path)
+        if ((await resolveWorkspaceFile(scope.workspaceRoot, input.file_path, scope)) !== path)
           throw new FileReadError('read-file-changed');
         const target = input.offset ?? 1;
         const limit = input.limit ?? READ_DEFAULT_LINES;
@@ -147,7 +147,7 @@ export function createFileReader(): FileReader {
           }
         }
         const after = await handle.stat();
-        const actualPath = await resolveWorkspaceFile(scope.workspaceRoot, input.file_path);
+        const actualPath = await resolveWorkspaceFile(scope.workspaceRoot, input.file_path, scope);
         const current = await stat(actualPath);
         if (
           actualPath !== path ||

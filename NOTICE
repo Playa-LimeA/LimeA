@@ -107,3 +107,15 @@ Streamdown、Lucide、TanStack Virtual、react-resizable-panels、Vercel AI SDK 
 完整许可:         LICENSES/AI-Elements-LICENSE.txt
 说明:             LimeA 自有代码保持 MIT；该衍生文件按 Apache-2.0 分发。
                   ToolLayout 和工具行只参考 ZCode 的分层与交互，没有复制 ZCode 源码。
+
+================================================================================
+9. Anthropic Sandbox Runtime
+================================================================================
+包:               @anthropic-ai/sandbox-runtime 0.0.79
+许可:             Apache License 2.0
+来源:             https://github.com/anthropics/sandbox-runtime
+上游提交:         d9aac2098351ca17f3743fbaf6ecbd0051b7e00e
+复用范围:         官方系统状态、初始化与网络探针接口，原生授权恢复辅助程序
+构建资源:         out/main/sandbox-resources/srt-win/x64、arm64
+修改:             上游代码与原生程序未修改；LimeA 自行维护准备状态及持久化适配
+完整许可:         LICENSES/Sandbox-Runtime-LICENSE.txt

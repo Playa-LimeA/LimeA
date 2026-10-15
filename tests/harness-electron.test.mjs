@@ -38,7 +38,11 @@ test(
     try {
       server.listen(0, '127.0.0.1');
       await once(server, 'listening');
-      const environment = { ...process.env, LIMEA_USER_DATA_DIR: directory };
+      const environment = {
+        ...process.env,
+        LIMEA_DISABLE_SANDBOX_SETUP: '1',
+        LIMEA_USER_DATA_DIR: directory,
+      };
       delete environment.ELECTRON_RUN_AS_NODE;
       delete environment.ELECTRON_RENDERER_URL;
       application = await electron.launch({
@@ -375,7 +379,11 @@ test(
     try {
       server.listen(0, '127.0.0.1');
       await once(server, 'listening');
-      const environment = { ...process.env, LIMEA_USER_DATA_DIR: directory };
+      const environment = {
+        ...process.env,
+        LIMEA_DISABLE_SANDBOX_SETUP: '1',
+        LIMEA_USER_DATA_DIR: directory,
+      };
       delete environment.ELECTRON_RUN_AS_NODE;
       delete environment.ELECTRON_RENDERER_URL;
       application = await electron.launch({
@@ -428,7 +436,12 @@ test(
       assert.equal(requests.length, 1);
       assert.equal(requests[0].path, '/chat/completions');
       assert.equal(requests[0].body.max_tokens, 128);
-      assert.deepEqual(requests[0].body.messages, [{ role: 'user', content: '第一问' }]);
+      assert.equal(requests[0].body.messages[0].role, 'system');
+      assert.match(requests[0].body.messages[0].content, /conversation-files/);
+      assert.deepEqual(
+        requests[0].body.messages.filter((message) => message.role !== 'system'),
+        [{ role: 'user', content: '第一问' }],
+      );
       const completed = await page.evaluate(async () => {
         const sessions = await window.limea.listSessions();
         const messages = await window.limea.listMessages({
@@ -486,11 +499,15 @@ test(
         cancelledDatabase.close();
       }
       assert.equal(requests.length, 2);
-      assert.deepEqual(requests[1].body.messages, [
-        { role: 'user', content: '第一问' },
-        { role: 'assistant', content: '第一轮回答' },
-        { role: 'user', content: '取消演示' },
-      ]);
+      assert.equal(requests[1].body.messages[0].content, requests[0].body.messages[0].content);
+      assert.deepEqual(
+        requests[1].body.messages.filter((message) => message.role !== 'system'),
+        [
+          { role: 'user', content: '第一问' },
+          { role: 'assistant', content: '第一轮回答' },
+          { role: 'user', content: '取消演示' },
+        ],
+      );
       const results = await page.evaluate(
         async (sessionId) => (await window.limea.listMessages({ sessionId })).items,
         completed.sessionId,
@@ -574,7 +591,11 @@ test(
     try {
       server.listen(0, '127.0.0.1');
       await once(server, 'listening');
-      const environment = { ...process.env, LIMEA_USER_DATA_DIR: directory };
+      const environment = {
+        ...process.env,
+        LIMEA_DISABLE_SANDBOX_SETUP: '1',
+        LIMEA_USER_DATA_DIR: directory,
+      };
       delete environment.ELECTRON_RUN_AS_NODE;
       delete environment.ELECTRON_RENDERER_URL;
       application = await electron.launch({
@@ -748,7 +769,11 @@ test(
     try {
       server.listen(0, '127.0.0.1');
       await once(server, 'listening');
-      const environment = { ...process.env, LIMEA_USER_DATA_DIR: directory };
+      const environment = {
+        ...process.env,
+        LIMEA_DISABLE_SANDBOX_SETUP: '1',
+        LIMEA_USER_DATA_DIR: directory,
+      };
       delete environment.ELECTRON_RUN_AS_NODE;
       delete environment.ELECTRON_RENDERER_URL;
       application = await electron.launch({
@@ -825,7 +850,16 @@ test(
           request.protocol === 'anthropic' ? 'local-anthropic' : `Bearer local-${request.protocol}`,
         );
         history.push({ role: 'user', content: prompt });
-        assert.deepEqual(textMessages(request.body, request.protocol), history);
+        const actualMessages = textMessages(request.body, request.protocol);
+        const instructions =
+          request.body.system ??
+          request.body.instructions ??
+          actualMessages.filter((message) => message.role === 'system');
+        assert.match(JSON.stringify(instructions), /conversation-files/);
+        assert.deepEqual(
+          actualMessages.filter((message) => message.role !== 'system'),
+          history,
+        );
         history.push({ role: 'assistant', content: `第${index + 1}轮回答🌱` });
         await page.waitForFunction(
           (text) =>

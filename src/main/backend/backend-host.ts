@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { utilityProcess } from 'electron';
+import { app, utilityProcess } from 'electron';
 import type { UtilityProcess } from 'electron';
 import type { BackendCommand, BackendEvent, BackendOperation } from '../../shared/protocol/backend';
 import type { DatabaseProgress } from '../../shared/contracts/database';
@@ -12,6 +12,9 @@ export function createBackendHost(options: {
   onChatEvent: (event: ChatEvent) => void;
   onFailure: (error: Error) => void;
 }) {
+  const modelHttpDebug =
+    ['1', 'verbose'].includes(process.env['LIMEA_MODEL_HTTP_DEBUG'] ?? '') ||
+    (!app.isPackaged && process.env['LIMEA_MODEL_HTTP_DEBUG'] !== '0');
   let child: UtilityProcess | undefined;
   let initialization: Promise<void> | undefined;
   let disposal: Promise<void> | undefined;
@@ -41,10 +44,22 @@ export function createBackendHost(options: {
     start(): Promise<void> {
       if (initialization) return initialization;
       if (closing) return Promise.reject(new Error('后台正在退出'));
-      child = utilityProcess.fork(join(__dirname, 'backend.cjs'), [options.dataDirectory], {
-        serviceName: 'LimeA Backend',
-        stdio: 'pipe',
-      });
+      child = utilityProcess.fork(
+        join(__dirname, 'backend.cjs'),
+        [
+          options.dataDirectory,
+          ...(modelHttpDebug ? ['--model-http-debug'] : []),
+          ...(!app.isPackaged && process.env['LIMEA_DISABLE_SANDBOX_SETUP'] === '1'
+            ? ['--skip-sandbox-setup']
+            : []),
+        ],
+        {
+          serviceName: 'LimeA Backend',
+          stdio: 'pipe',
+        },
+      );
+      child.stdout?.pipe(process.stdout, { end: false });
+      child.stderr?.pipe(process.stderr, { end: false });
       const timeout = setTimeout(() => initialized.reject(new Error('后台启动超时')), 30_000);
       child.on('message', (message: BackendEvent) => {
         if (message.type === 'database-progress') {
@@ -72,6 +87,7 @@ export function createBackendHost(options: {
           return;
         }
         if (message.type === 'fatal') {
+          if (modelHttpDebug) console.error('[LimeA backend] fatal', message.error);
           const error = new StorageError(message.error);
           initialized.reject(error);
           rejectPending(error);
@@ -84,6 +100,7 @@ export function createBackendHost(options: {
         send({ type: 'finish' });
       });
       child.on('exit', (code) => {
+        if (modelHttpDebug) console.error('[LimeA backend] exit', { code, closing, acknowledged });
         exited = true;
         const error = new Error(`后台进程退出：${code}，关闭确认：${acknowledged}`);
         initialized.reject(error);

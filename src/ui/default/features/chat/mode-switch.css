@@ -38,10 +38,6 @@
 .cy-mode-switch__label:not([data-active]):hover {
   color: var(--ui-mode-hover-foreground);
 }
-.cy-mode-switch__input:focus-visible + .cy-mode-switch__label {
-  outline: 2px solid var(--ui-mode-focus-ring);
-  outline-offset: -2px;
-}
 .cy-mode-switch__content {
   display: inline-flex;
   align-items: center;

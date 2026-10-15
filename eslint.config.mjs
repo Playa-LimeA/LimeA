@@ -172,7 +172,7 @@ export default defineConfig(
     }),
   },
   {
-    files: ['src/shared/contracts/chat.ts'],
+    files: ['src/shared/contracts/chat.ts', 'src/shared/contracts/approvals.ts'],
     rules: layerRestrictions({
       layers: [
         'main',

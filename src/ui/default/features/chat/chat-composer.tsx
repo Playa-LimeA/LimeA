@@ -1,7 +1,12 @@
-import { useState } from 'react';
 import { Sender } from '@ant-design/x';
 import { ConfigProvider, theme as antdTheme } from 'antd';
-import { Brain, FolderOpen, Plus, ScanLine, ShieldCheck } from 'lucide-react';
+import { Brain, Plus, ScanLine, ShieldCheck } from 'lucide-react';
+import type {
+  PermissionMode,
+  Workspace,
+  WorkspaceSelection,
+} from '../../../../shared/contracts/workspaces';
+import { WorkspaceSelector } from './workspace-selector';
 import { useTranslation } from 'react-i18next';
 import type {
   ChatModelOption,
@@ -23,6 +28,16 @@ export interface ComposerReasoningSelection {
 interface ChatComposerProps {
   modelSettings: ModelSettingsView;
   workspaceRoot: string | null;
+  workspaceBound: boolean;
+  workspaceSelection: WorkspaceSelection | null;
+  selectedWorkspace: Workspace | null;
+  onSelectWorkspace: (id: string) => Promise<void>;
+  onRefreshWorkspaces: () => Promise<unknown>;
+  permissionMode: PermissionMode;
+  isSavingPermission: boolean;
+  onPermissionChange: (mode: PermissionMode) => Promise<void>;
+  value: string;
+  onValueChange: (value: string) => void;
   isChoosingWorkspace: boolean;
   onChooseWorkspace: () => Promise<void>;
   selectedModel: ChatModelOption | undefined;
@@ -65,6 +80,16 @@ const composerTheme = {
 export function ChatComposer({
   modelSettings,
   workspaceRoot,
+  workspaceBound,
+  workspaceSelection,
+  selectedWorkspace,
+  onSelectWorkspace,
+  onRefreshWorkspaces,
+  permissionMode,
+  isSavingPermission,
+  onPermissionChange,
+  value,
+  onValueChange,
   isChoosingWorkspace,
   onChooseWorkspace,
   selectedModel,
@@ -81,7 +106,6 @@ export function ChatComposer({
   onSelectModel,
 }: ChatComposerProps) {
   const { t } = useTranslation('shell');
-  const [value, setValue] = useState('');
   const activeProfile = modelSettings.profiles.find(
     (profile) => profile.profileId === modelSettings.activeProfileId,
   );
@@ -143,17 +167,14 @@ export function ChatComposer({
       isSending ||
       isRunning ||
       isSelectingModel ||
-      isChoosingWorkspace
+      isChoosingWorkspace ||
+      isSavingPermission
     )
       return;
-    setValue('');
-    if (
-      !(await onSend(
-        content,
-        !showReasoning || reasoningLevel === '__auto__' ? undefined : reasoningLevel,
-      ))
-    )
-      setValue(content);
+    await onSend(
+      content,
+      !showReasoning || reasoningLevel === '__auto__' ? undefined : reasoningLevel,
+    );
   };
 
   return (
@@ -170,7 +191,7 @@ export function ChatComposer({
               onCancel={() => {
                 void onStop();
               }}
-              onChange={setValue}
+              onChange={onValueChange}
               onSubmit={(content) => {
                 void submit(content);
               }}
@@ -212,43 +233,31 @@ export function ChatComposer({
             />
 
             <div aria-label={t('chat.composerTools')} className="cy-composer__footer" role="group">
-              <button
-                aria-label={t('chat.workspacePlaceholder')}
-                className="cy-composer__footer-button chat-workspace-button"
-                disabled={isSending || isRunning || isChoosingWorkspace}
-                onClick={() => {
-                  void onChooseWorkspace();
-                }}
-                title={workspaceRoot ?? t('chat.selectWorkspace')}
-                type="button"
-              >
-                <FolderOpen aria-hidden="true" />
-                <span className="cy-composer__footer-button-label">
-                  {workspaceRoot
-                    ? workspaceRoot.split(/[\\/]/).filter(Boolean).at(-1) || workspaceRoot
-                    : t('chat.workspacePlaceholder')}
-                </span>
-                <small>
-                  {isChoosingWorkspace
-                    ? t('chat.choosingWorkspace')
-                    : workspaceRoot
-                      ? 'Read'
-                      : t('chat.selectWorkspace')}
-                </small>
-              </button>
-              <button
-                aria-label={t('chat.permissionPlaceholder')}
-                className="cy-composer__footer-button cy-composer__footer-button--placeholder"
-                disabled
-                title={placeholderTitle}
-                type="button"
-              >
-                <ShieldCheck aria-hidden="true" />
-                <span className="cy-composer__footer-button-label">
-                  {t('chat.permissionPlaceholder')}
-                </span>
-                <small>{t('chat.notConnected')}</small>
-              </button>
+              {!workspaceBound && (
+                <WorkspaceSelector
+                  selection={workspaceSelection}
+                  selected={selectedWorkspace}
+                  disabled={isSending || isRunning || isChoosingWorkspace}
+                  onChoose={onChooseWorkspace}
+                  onSelect={onSelectWorkspace}
+                  onRefresh={onRefreshWorkspaces}
+                />
+              )}
+              <div className="chat-composer-select" title={workspaceRoot ?? undefined}>
+                <ShieldCheck aria-hidden="true" className="size-icon-md" />
+                <Select
+                  aria-label={t('chat.permissionPlaceholder')}
+                  className="chat-composer-select-trigger"
+                  value={permissionMode}
+                  disabled={isSending || isRunning || isSavingPermission}
+                  options={(['request', 'auto', 'full'] as const).map((mode) => ({
+                    value: mode,
+                    label: t(`chat.permission_${mode}`),
+                  }))}
+                  title={t(`chat.permissionHint_${permissionMode}`)}
+                  onValueChange={(mode) => void onPermissionChange(mode)}
+                />
+              </div>
 
               <ModelProfileSelector
                 disabled={isSelectingModel || isSending || isRunning}

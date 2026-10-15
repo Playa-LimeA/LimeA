@@ -11,6 +11,8 @@ import { _electron as electron } from 'playwright';
 import { protocolStream } from './fixtures/model-protocol-stream.mjs';
 import { readProtocolStream } from './fixtures/read-protocol-stream.mjs';
 
+const project = resolve('.');
+
 test(
   '桌面三协议执行过程、最终正文复制和完成时间、刷新及重启读取已保存结果',
   { timeout: 60_000 },
@@ -26,8 +28,15 @@ test(
     const requests = [];
     const replyGates = [];
     let continuationMode = 'normal';
+    let requestedFile = 'src/notes.txt';
+    const diagnosticOutput = [];
     let application;
-    const environment = { ...process.env, LIMEA_USER_DATA_DIR: directory };
+    const environment = {
+      ...process.env,
+      LIMEA_DISABLE_SANDBOX_SETUP: '1',
+      LIMEA_MODEL_HTTP_DEBUG: '1',
+      LIMEA_USER_DATA_DIR: directory,
+    };
     delete environment.ELECTRON_RUN_AS_NODE;
     delete environment.ELECTRON_RENDERER_URL;
     const server = createServer(async (request, response) => {
@@ -93,10 +102,11 @@ test(
                 ],
               })}\n\n`
             : '';
-        response.end(preamble + readProtocolStream(protocol, { file_path: 'src/notes.txt' }));
+        response.end(preamble + readProtocolStream(protocol, { file_path: requestedFile }));
       }
     });
     const ready = async (page) => {
+      page.setDefaultTimeout(8_000);
       await page.evaluate(async () => {
         const ready = Promise.withResolvers();
         const accept = (state) => {
@@ -124,6 +134,7 @@ test(
         args: [resolve('.')],
         env: environment,
       });
+      application.process().stderr.on('data', (chunk) => diagnosticOutput.push(chunk.toString()));
       let page = await application.firstWindow();
       await ready(page);
       const profiles = await page.evaluate(async (baseURL) => {
@@ -156,20 +167,76 @@ test(
         await application.evaluate(({ dialog }, path) => {
           dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
         }, root);
-        await page.getByRole('button', { name: '工作区', exact: true }).click();
+        const previousSessions = await page.evaluate(
+          async () => (await window.limea.listSessions()).items.length,
+        );
+        await page.getByRole('button', { name: '选择目录', exact: true }).click();
+        await page.getByRole('menuitem', { name: '选择其他目录…' }).click();
         await page.waitForFunction(
           (path) =>
             document.querySelector('.chat-workspace-button')?.getAttribute('title') === path,
           root,
         );
-        lastSession = await page.evaluate(
-          async () => (await window.limea.listSessions()).items[0].sessionId,
+        assert.equal(
+          await page.evaluate(async () => (await window.limea.listSessions()).items.length),
+          previousSessions,
+          '目录选择不能提前创建会话',
         );
+        const projectRow = page.locator('.sidebar-project-row').first();
+        const projectButton = projectRow.locator('.sidebar-project-open');
+        const projectFolderToggle = projectRow.locator('.sidebar-project-folder-toggle');
+        assert.equal(await projectButton.locator('.sidebar-project-name').innerText(), 'workspace');
+        assert.equal(
+          await projectRow.evaluate((element) => {
+            const icon = element
+              .querySelector('.sidebar-project-folder-toggle svg')
+              .getBoundingClientRect();
+            const name = element.querySelector('.sidebar-project-name').getBoundingClientRect();
+            return Math.abs(icon.y + icon.height / 2 - name.y - name.height / 2) < 2;
+          }),
+          true,
+          '项目图标和名称应位于同一行',
+        );
+        assert.equal(await projectFolderToggle.getAttribute('aria-expanded'), 'true');
+        assert.equal(
+          await projectFolderToggle
+            .locator('svg')
+            .evaluate((icon) => icon.classList.contains('lucide-folder-open')),
+          true,
+          '展开项目时显示打开的文件夹图标',
+        );
+        await projectFolderToggle.click();
+        assert.equal(await projectFolderToggle.getAttribute('aria-expanded'), 'false');
+        assert.equal(
+          await projectFolderToggle
+            .locator('svg')
+            .evaluate((icon) => icon.classList.contains('lucide-folder')),
+          true,
+          '收起项目时显示闭合的文件夹图标',
+        );
+        await projectFolderToggle.click();
+        assert.equal(await projectFolderToggle.getAttribute('aria-expanded'), 'true');
+        assert.equal(await projectButton.getAttribute('aria-expanded'), 'true');
+        await projectButton.click();
+        assert.equal(await projectButton.getAttribute('aria-expanded'), 'false');
+        assert.equal(await projectFolderToggle.getAttribute('aria-expanded'), 'false');
+        assert.equal(await projectRow.locator('.sidebar-project-session').count(), 0);
+        await projectButton.click();
+        assert.equal(await projectButton.getAttribute('aria-expanded'), 'true');
+        assert.equal(await projectFolderToggle.getAttribute('aria-expanded'), 'true');
         await page.locator('.cy-composer textarea').fill(`读文件 ${index}`);
         await page.locator('.cy-composer textarea').press('Enter');
         const process = page.locator('.chat-process');
         const processTrigger = process.locator('.chat-process-trigger');
         await page.waitForSelector('.chat-process .chat-tool[data-status="succeeded"]');
+        lastSession = await page.evaluate(
+          async () => (await window.limea.listSessions()).items[0].sessionId,
+        );
+        assert.equal(
+          await page.getByRole('button', { name: '选择目录', exact: true }).count(),
+          0,
+          '首条输入接纳后隐藏目录入口',
+        );
         await page.waitForFunction(() =>
           document
             .querySelector(
@@ -177,6 +244,31 @@ test(
             )
             ?.textContent.includes('读取桌面文件完成😀'),
         );
+        assert.ok(
+          await page
+            .locator('.sidebar-project-session')
+            .first()
+            .evaluate((element) => {
+              const { height } = element.getBoundingClientRect();
+              return height <= 36;
+            }),
+          '项目内单行会话应使用紧凑高度，不留多余行高',
+        );
+        if (index === 0) {
+          const duplicateSessionRows = page
+            .locator('.sidebar-session-item')
+            .filter({ hasText: `读文件 ${index}` });
+          assert.equal(await duplicateSessionRows.count(), 2, '项目与最近会话中显示同一会话');
+          assert.equal(await duplicateSessionRows.locator('.sidebar-menu-trigger').count(), 0);
+          await duplicateSessionRows.first().locator('.sidebar-session').click({ button: 'right' });
+          await page.getByRole('menuitem', { name: '置顶会话', exact: true }).waitFor();
+          assert.equal(
+            await page.locator('.sidebar-menu-content:visible').count(),
+            1,
+            '右键重复会话只显示当前行的菜单',
+          );
+          await page.keyboard.press('Escape');
+        }
         // 工具早已结束，正文也已到达，但整轮结束帧尚未到达，过程必须仍然展开。
         assert.equal(await processTrigger.getAttribute('aria-expanded'), 'true');
         const actions = page.locator(
@@ -332,6 +424,7 @@ test(
         args: [resolve('.')],
         env: environment,
       });
+      application.process().stderr.on('data', (chunk) => diagnosticOutput.push(chunk.toString()));
       page = await application.firstWindow();
       await ready(page);
       await page.locator('.sidebar-session').first().click();
@@ -366,18 +459,19 @@ test(
         await application.evaluate(({ dialog }, path) => {
           dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
         }, root);
-        await page.getByRole('button', { name: '工作区', exact: true }).click();
+        await page.getByRole('button', { name: '选择目录', exact: true }).click();
+        await page.getByRole('menuitem', { name: '选择其他目录…' }).click();
         await page.waitForFunction(
           (path) =>
             document.querySelector('.chat-workspace-button')?.getAttribute('title') === path,
           root,
         );
-        const sessionId = await page.evaluate(
-          async () => (await window.limea.listSessions()).items[0].sessionId,
-        );
         await page.locator('.cy-composer textarea').fill(`过程边界 ${mode}`);
         await page.locator('.cy-composer textarea').press('Enter');
         await page.waitForSelector('.chat-process .chat-tool[data-status="succeeded"]');
+        const sessionId = await page.evaluate(
+          async () => (await window.limea.listSessions()).items[0].sessionId,
+        );
         if (mode === 'cancelled')
           await page.getByRole('button', { name: '停止', exact: true }).click();
         await page.evaluate(
@@ -415,6 +509,111 @@ test(
         );
         for (const gate of replyGates) gate.resolve();
       }
+      continuationMode = 'normal';
+      requestedFile = join(directory, 'outside.txt');
+      await writeFile(requestedFile, 'outside-authorized\n');
+      for (const mode of ['request', 'full']) {
+        await page.getByRole('button', { name: /^新建会话/ }).click();
+        await page.getByRole('button', { name: '选择目录', exact: true }).click();
+        await page.getByRole('menuitem', { name: '选择其他目录…' }).click();
+        await page.waitForFunction(
+          (path) =>
+            document.querySelector('.chat-workspace-button')?.getAttribute('title') === path,
+          root,
+        );
+        const permission = page.getByRole('combobox', { name: '权限', exact: true });
+        await permission.click();
+        await page
+          .getByRole('option', { name: mode === 'request' ? '请求审批' : '完全访问', exact: true })
+          .click();
+        await page.locator('.cy-composer textarea').fill(`outside ${mode}`);
+        await page.locator('.cy-composer textarea').press('Enter');
+        if (mode === 'request') {
+          const prompt = page.getByRole('region', { name: '请求读取工作区外文件' });
+          await prompt.waitFor();
+          assert.equal(await permission.isDisabled(), true);
+          const waiting = await page.evaluate(async () => {
+            const session = (await window.limea.listSessions()).items[0];
+            return { session, approval: (await window.limea.listApprovals(session.sessionId))[0] };
+          });
+          assert.equal(waiting.session.permissionMode, 'request');
+          assert.equal(waiting.approval.status, 'pending');
+          await assert.rejects(
+            page.evaluate(
+              (sessionId) => window.limea.setPermission({ sessionId, mode: 'full' }),
+              waiting.session.sessionId,
+            ),
+          );
+          await page.screenshot({ path: join(project, 'artifacts/workspace-approval.png') });
+          await page.getByRole('button', { name: '允许本次运行', exact: true }).click();
+        }
+        await page.waitForSelector('.chat-process .chat-tool[data-status="succeeded"]');
+        const record = await page.evaluate(async () => {
+          const session = (await window.limea.listSessions()).items[0];
+          const message = (
+            await window.limea.listMessages({ sessionId: session.sessionId })
+          ).items.find((item) => item.role === 'assistant');
+          return { session, tool: message.parts.find((part) => part.kind === 'tool').tool };
+        });
+        assert.equal(record.session.permissionMode, mode);
+        assert.equal(
+          (
+            await page.evaluate((execution) => window.limea.getToolResult(execution), {
+              sessionId: record.session.sessionId,
+              executionId: record.tool.executionId,
+            })
+          ).content,
+          '1\toutside-authorized',
+        );
+        assert.equal(await page.getByRole('region', { name: '请求读取工作区外文件' }).count(), 0);
+        await page.waitForFunction(() =>
+          [...document.querySelectorAll('.chat-assistant-content')].some((element) =>
+            element.textContent.includes('读取桌面文件完成😀'),
+          ),
+        );
+        for (const gate of replyGates) gate.resolve();
+        await page.waitForFunction(
+          async (id) =>
+            (await window.limea.listMessages({ sessionId: id })).items.some(
+              (message) => message.role === 'assistant' && message.status === 'complete',
+            ),
+          record.session.sessionId,
+        );
+        await page.reload();
+        await ready(page);
+        await page.locator('.sidebar-session-list .sidebar-session').first().click();
+        await page.waitForFunction(
+          (expected) =>
+            document.querySelector('[aria-label="权限"]')?.textContent.includes(expected),
+          mode === 'request' ? '请求审批' : '完全访问',
+        );
+      }
+      await page.getByRole('button', { name: /^新建会话/ }).click();
+      await application.evaluate(({ dialog }) => {
+        dialog.showOpenDialog = () =>
+          new Promise((resolve) => {
+            globalThis.resolveWorkspacePicker = resolve;
+          });
+      });
+      await page.getByRole('button', { name: '选择目录', exact: true }).click();
+      await page.getByRole('menuitem', { name: '选择其他目录…' }).click();
+      await page.getByRole('button', { name: /^新建会话/ }).click();
+      await application.evaluate(
+        (_electron, path) =>
+          globalThis.resolveWorkspacePicker({ canceled: false, filePaths: [path] }),
+        root,
+      );
+      await page.waitForFunction(() => !document.querySelector('.cy-composer textarea')?.disabled);
+      assert.match(
+        await page.locator('.chat-workspace-button').textContent(),
+        /普通对话/,
+        '迟到目录结果不得覆盖新草稿',
+      );
+      const diagnostics = diagnosticOutput.join('');
+      assert.match(diagnostics, /HTTP 500/);
+      assert.match(diagnostics, /test continuation failure/);
+      assert.match(diagnostics, /失败 · api-error/);
+      assert.ok(!diagnostics.includes('read-ui-test-only'), '终端诊断不能泄漏认证密钥');
     } finally {
       for (const gate of replyGates) gate.resolve();
       await application?.close();

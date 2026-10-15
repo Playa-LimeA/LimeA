@@ -18,6 +18,19 @@ export default defineConfig({
               source: readFileSync(resolve(directory, file)),
             });
           }
+          // 原生辅助程序单独输出；安装打包时保留在 app.asar.unpacked 中。
+          for (const arch of ['x64', 'arm64']) {
+            const helper = resolve(
+              'node_modules/@anthropic-ai/sandbox-runtime/vendor/srt-win',
+              arch,
+              'srt-win.exe',
+            );
+            this.emitFile({
+              type: 'asset',
+              fileName: `sandbox-resources/srt-win/${arch}/srt-win.exe`,
+              source: readFileSync(helper),
+            });
+          }
         },
       },
     ],

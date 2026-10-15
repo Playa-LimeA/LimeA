@@ -10,6 +10,10 @@ import { getOfferingsOfProvider } from '@limea/model-catalog';
 import { createRunController } from '../out/execution/harness/index.js';
 import { createChatService } from '../out/execution/application/conversations/chat-service.js';
 import { createModelDriver } from '../out/execution/backend/bootstrap/model-driver.js';
+import {
+  createModelDiagnosticLogger,
+  withModelHttpDiagnostics,
+} from '../out/execution/backend/bootstrap/model-diagnostics.js';
 import { createModelBinding } from '../out/execution/integrations/models/model-factory.js';
 import { streamModelText } from '../out/execution/integrations/models/text-stream.js';
 import { applyMessageEvent } from '../out/execution/ui/default/features/chat/message-events.js';
@@ -24,6 +28,172 @@ const defaults = {
   modelRef: 'test/model',
   loadHistory: async () => [],
 };
+
+test('终端摘要把 HTTP 和 SDK 的重复服务端错误合为一次，保留后续请求的新错误', () => {
+  const lines = [];
+  const logger = createModelDiagnosticLogger(
+    ['private-key'],
+    { driverId: '12345678-long-identity' },
+    (line) => lines.push(line),
+    'compact',
+  );
+  const error = Object.assign(new Error('Service is too busy private-key'), { statusCode: 503 });
+  logger('http.request', { requestId: 1, method: 'POST', url: 'https://example.test/v1' });
+  logger('http.response', {
+    requestId: 1,
+    status: 503,
+    statusText: 'Service Unavailable',
+    elapsedMs: 167,
+  });
+  for (const text of [
+    '{',
+    '"error":{"message":"Service is too busy private-key","code":"service_unavailable_error"}',
+    '}',
+  ])
+    logger('http.body', { requestId: 1, text });
+  logger('http.end', { requestId: 1, bytes: 100, elapsedMs: 170 });
+  logger('sdk.error', { error });
+  logger('sdk.part', { type: 'error', error });
+  logger('sdk.close', { lastPartType: 'error' });
+  assert.equal(lines.length, 3, '只显示请求、响应状态和一次服务端错误');
+  const output = lines.join('\n');
+  assert.match(output, /HTTP 503/);
+  assert.equal(output.match(/Service is too busy/g).length, 1);
+  assert.match(output, /service_unavailable_error/);
+  assert.match(output, /12345678 \/ 请求 1/);
+  assert.match(output, /\[redacted\]/);
+  assert.doesNotMatch(output, /private-key|long-identity|node_modules|"stack"/);
+  logger('http.request', { requestId: 2, method: 'POST', url: 'https://example.test/v1' });
+  logger('http.request-error', { requestId: 2, error: new Error('socket closed') });
+  logger('sdk.error', { error: new Error('socket closed') });
+  assert.equal(
+    lines.join('\n').match(/socket closed/g).length,
+    1,
+    '上一请求的服务端错误不能隐藏新请求的网络错误',
+  );
+});
+
+test('HTTP 诊断逐字保留响应且不预读，跨分片脱敏，不记录请求头或消息', async () => {
+  const secret = 'diagnostic-secret-key';
+  const raw = `data: {"text":"中文😀 ${secret}"}\n\ndata: [DONE]\n\n`;
+  const bytes = new TextEncoder().encode(raw);
+  const lines = [];
+  const logger = createModelDiagnosticLogger([secret], {}, (line) => lines.push(line), 'verbose');
+  let offset = 0;
+  let pulls = 0;
+  const fetch = withModelHttpDiagnostics(
+    async () =>
+      new Response(
+        new ReadableStream(
+          {
+            pull(controller) {
+              pulls++;
+              if (offset === bytes.length) controller.close();
+              else controller.enqueue(bytes.slice(offset, ++offset));
+            },
+          },
+          { highWaterMark: 0 },
+        ),
+        {
+          headers: {
+            'content-type': 'text/event-stream',
+            'x-request-id': 'trace-id',
+            'set-cookie': 'private-cookie',
+          },
+        },
+      ),
+    logger,
+  );
+  const response = await fetch(`https://user:private-password@example.test/v1?key=${secret}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${secret}` },
+    body: 'private-request-prompt',
+  });
+  assert.equal(pulls, 0, '诊断不能提前拉取响应');
+  assert.equal(await response.text(), raw);
+  assert.equal(response.headers.get('x-request-id'), 'trace-id');
+  const printed = lines.join('\n');
+  assert.match(printed, /http.response/);
+  assert.match(printed, /中文😀/);
+  assert.match(printed, /\[redacted\]/);
+  for (const privateValue of [
+    secret,
+    'private-password',
+    'private-cookie',
+    'private-request-prompt',
+  ])
+    assert.ok(!printed.includes(privateValue));
+});
+
+test('HTTP 诊断记录非成功响应、读取异常和取消，不改变错误与取消传播', async () => {
+  const entries = [];
+  const diagnose = (event, detail) => entries.push({ event, detail });
+  const httpError = withModelHttpDiagnostics(
+    async () => new Response('{"error":"invalid history"}', { status: 400 }),
+    diagnose,
+  );
+  const response = await httpError('https://example.test/v1');
+  assert.equal(response.status, 400);
+  assert.equal(await response.text(), '{"error":"invalid history"}');
+  assert.ok(
+    entries.some(({ event, detail }) => event === 'http.response' && detail.status === 400),
+  );
+  assert.ok(
+    entries.some(
+      ({ event, detail }) => event === 'http.body' && detail.text.includes('invalid history'),
+    ),
+  );
+  const failure = new TypeError('socket closed');
+  const broken = withModelHttpDiagnostics(
+    async () =>
+      new Response(
+        new ReadableStream({
+          pull(controller) {
+            controller.error(failure);
+          },
+        }),
+      ),
+    diagnose,
+  );
+  await assert.rejects(
+    (await broken('https://example.test/v1')).text(),
+    (error) => error === failure,
+  );
+  assert.ok(entries.some(({ event }) => event === 'http.read-error'));
+  let cancelled;
+  const stalled = withModelHttpDiagnostics(
+    async () =>
+      new Response(
+        new ReadableStream({
+          cancel(reason) {
+            cancelled = reason;
+          },
+        }),
+      ),
+    diagnose,
+  );
+  await (await stalled('https://example.test/v1')).body.cancel('stop');
+  assert.equal(cancelled, 'stop');
+  const unsafeLogger = withModelHttpDiagnostics(
+    async () => new Response('unchanged'),
+    () => {
+      throw new Error('logger failed');
+    },
+  );
+  assert.equal(await (await unsafeLogger('https://example.test/v1')).text(), 'unchanged');
+});
+
+test('HTTP 诊断截断日志后仍然完整转发大响应', async () => {
+  const raw = 'x'.repeat(128 * 1024);
+  const entries = [];
+  const fetch = withModelHttpDiagnostics(
+    async () => new Response(raw),
+    (event, detail) => entries.push({ event, detail }),
+  );
+  assert.equal(await (await fetch('https://example.test/v1')).text(), raw);
+  assert.ok(entries.some(({ event }) => event === 'http.body-truncated'));
+  assert.equal(entries.find(({ event }) => event === 'http.end').detail.bytes, raw.length);
+});
 
 async function fixture(action) {
   const directory = await mkdtemp(join(tmpdir(), 'limea-harness-'));

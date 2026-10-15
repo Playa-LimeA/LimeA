@@ -1,4 +1,5 @@
 import { FileReadError } from '../ports/file-reader.ts';
+import type { FileReadScope } from '../ports/file-reader.ts';
 import type { ToolDefinition } from '../ports/tool.ts';
 import type { ToolExecution, ToolStore } from '../ports/tool-store.ts';
 import { readInputSchema } from '../../shared/contracts/tools/read.ts';
@@ -24,6 +25,11 @@ export async function dispatchTool(options: {
   store: ToolStore;
   workspaceRoot: string;
   signal: AbortSignal;
+  authorize?: (
+    record: ToolExecution,
+    signal: AbortSignal,
+    onPending: () => Promise<void>,
+  ) => Promise<FileReadScope>;
   publish: (record: ToolExecution) => void;
 }): Promise<ToolExecution> {
   const parsed = readInputSchema.safeParse(options.input);
@@ -36,19 +42,26 @@ export async function dispatchTool(options: {
   );
   options.publish(queued);
   if (queued.status !== 'queued' || options.signal.aborted) return queued;
-  const claimed = await confirmToolWrite(() => options.store.claimTool(queued.executionId));
-  options.publish(claimed.record);
-  if (!claimed.claimed) {
-    if (!['succeeded', 'failed', 'cancelled'].includes(claimed.record.status))
-      throw new ToolStorageError();
-    return claimed.record;
-  }
   let result: ToolExecution;
   try {
-    const output = await options.definition.execute(claimed.record.input, {
-      workspaceRoot: options.workspaceRoot,
-      signal: options.signal,
-    });
+    const scope = options.authorize
+      ? await options.authorize(queued, options.signal, async () => {
+          const record = await confirmToolWrite(() =>
+            options.store.getToolExecution(queued.executionId),
+          );
+          if (!record) throw new ToolStorageError();
+          options.publish(record);
+        })
+      : { workspaceRoot: options.workspaceRoot, signal: options.signal };
+    if (options.signal.aborted) throw new FileReadError('read-cancelled');
+    const claimed = await confirmToolWrite(() => options.store.claimTool(queued.executionId));
+    options.publish(claimed.record);
+    if (!claimed.claimed) {
+      if (!['succeeded', 'failed', 'cancelled'].includes(claimed.record.status))
+        throw new ToolStorageError();
+      return claimed.record;
+    }
+    const output = await options.definition.execute(claimed.record.input, scope);
     result = await confirmToolWrite(() =>
       options.store.finishTool({
         executionId: queued.executionId,

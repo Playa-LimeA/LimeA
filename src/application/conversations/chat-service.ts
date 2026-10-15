@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { ModelMessage } from 'ai';
 import { z } from 'zod';
 import type { ModelDriver, RunController } from '../../harness/index.ts';
@@ -13,7 +13,8 @@ import type { ModelConnection } from '../../integrations/models/model-factory.ts
 import { listModelServices } from '../models/model-service-catalog.ts';
 import type { ConversationStream } from './conversation-stream.ts';
 
-import { createSessionWorkspace } from '../projects/session-workspace.ts';
+import type { WorkspaceService } from '../projects/workspaces.ts';
+import { permissionModeSchema } from '../../shared/contracts/workspaces.ts';
 
 const MAX_HISTORY_MESSAGES = 64;
 const MAX_HISTORY_BYTES = 256_000;
@@ -21,6 +22,8 @@ const startInputSchema = z
   .object({
     sessionId: z.string().min(1).max(128).nullable(),
     requestKey: z.string().min(1).max(128),
+    workspaceId: z.string().min(1).max(128).optional(),
+    permissionMode: permissionModeSchema.optional(),
     content: z.string().refine((value) => value.trim().length > 0 && bytes(value) <= 1_048_576),
     reasoningLevel: z
       .string()
@@ -53,11 +56,8 @@ export function createChatService(options: {
     reasoningLevel?: string,
   ) => ModelDriver | Promise<ModelDriver>;
   stream?: ConversationStream;
-  canonicalWorkspace?: (path: string) => Promise<string>;
+  workspaces?: WorkspaceService;
 }) {
-  const pendingWorkspaces = new Set<
-    Promise<import('../../shared/contracts/chat.ts').ChatSession>
-  >();
   const pendingStarts = new Set<Promise<StartChatRunResult>>();
   let disposed = false;
   let disposal: Promise<void> | undefined;
@@ -157,11 +157,30 @@ export function createChatService(options: {
     // 工厂只校验和创建适配器；网络请求由内核在运行记录提交后发起。
     const model = await options.createModelDriver(connection, input.reasoningLevel);
     if (disposed) throw new ChatServiceError('chat-service-closed', '聊天服务正在关闭');
-    const sessionId = input.sessionId ?? randomUUID();
-    if (!input.sessionId)
+    const sessionId =
+      input.sessionId ??
+      (options.workspaces
+        ? `session-${createHash('sha256').update(input.requestKey).digest('hex').slice(0, 40)}`
+        : randomUUID());
+    if (!input.sessionId && !options.workspaces)
       await options.conversations.createSession({ sessionId, title: titleFrom(input.content) });
     const session = await options.conversations.getSession(sessionId);
-    if (!session) throw new ChatServiceError('session-missing', '目标会话不存在');
+    if (input.sessionId && !session)
+      throw new ChatServiceError('session-missing', '目标会话不存在');
+    const bound = session?.workspaceBoundAt != null;
+    if (bound && input.workspaceId && input.workspaceId !== session?.workspaceId)
+      throw new ChatServiceError('workspace-bound', '会话工作区已永久绑定');
+    if (bound && input.permissionMode && input.permissionMode !== session?.permissionMode)
+      throw new ChatServiceError('permission-conflict', '会话权限已变化，请重新提交');
+    const workspace = options.workspaces
+      ? await options.workspaces.resolve(
+          bound
+            ? (session?.workspaceId ?? undefined)
+            : (input.workspaceId ?? session?.workspaceId ?? undefined),
+          !bound,
+        )
+      : null;
+    const mode = bound ? (session?.permissionMode ?? 'request') : (input.permissionMode ?? 'auto');
     const run = await options.runs.start({
       sessionId,
       requestKey: input.requestKey,
@@ -170,7 +189,16 @@ export function createChatService(options: {
       title: titleFrom(input.content),
       loadHistory: (inputMessageId) => readHistory(sessionId, inputMessageId),
       model,
-      ...(session.workspaceRoot ? { workspaceRoot: session.workspaceRoot } : {}),
+      ...(workspace
+        ? {
+            workspaceId: workspace.workspaceId,
+            workspaceRoot: workspace.root,
+            permissionMode: mode,
+            createSession: !input.sessionId,
+          }
+        : session?.workspaceRoot
+          ? { workspaceRoot: session.workspaceRoot }
+          : {}),
     });
     const [inputMessage, outputMessage, currentSession] = await Promise.all([
       loadMessage(run.inputMessageId),
@@ -182,19 +210,29 @@ export function createChatService(options: {
   };
 
   return {
-    async bindWorkspace(sessionId: string | null, path: string) {
-      if (disposed || !options.canonicalWorkspace)
-        throw new ChatServiceError('workspace-invalid', '工作区选择不可用');
-      const request = createSessionWorkspace(options.conversations, options.canonicalWorkspace)(
-        sessionId,
-        path,
-      );
-      pendingWorkspaces.add(request);
-      void request.then(
-        () => pendingWorkspaces.delete(request),
-        () => pendingWorkspaces.delete(request),
-      );
-      return request;
+    getWorkspaces() {
+      return options.workspaces!.getSelection();
+    },
+    registerWorkspace(path: string) {
+      return options.workspaces!.register(path);
+    },
+    selectWorkspace(workspaceId: string) {
+      return options.workspaces!.select(workspaceId);
+    },
+    removeWorkspace(workspaceId: string) {
+      return options.workspaces!.remove(workspaceId);
+    },
+    setWorkspaceArchived(input: { workspaceId: string; archived: boolean }) {
+      return options.workspaces!.setArchived(input);
+    },
+    setWorkspaceOrder(workspaceIds: string[]) {
+      return options.workspaces!.setOrder(workspaceIds);
+    },
+    setPermission(input: {
+      sessionId: string;
+      mode: import('../../shared/contracts/workspaces.ts').PermissionMode;
+    }) {
+      return options.conversations.setPermission(input);
     },
     async getToolResult(value: { sessionId: string; executionId: string }) {
       const input = z
@@ -218,8 +256,18 @@ export function createChatService(options: {
     async listSessions(input?: {
       limit?: number;
       before?: { updatedAt: number; sessionId: string };
+      archived?: boolean;
     }) {
       return options.conversations.listSessions(input ?? {});
+    },
+    updateSessionSidebar(input: {
+      sessionId: string;
+      pinned?: boolean;
+      title?: string;
+      archived?: boolean;
+      unread?: boolean;
+    }) {
+      return options.conversations.updateSessionSidebar(input);
     },
     async listMessages(input: {
       sessionId: string;
@@ -261,11 +309,7 @@ export function createChatService(options: {
       // 立即关闭内核准入，再等待应用层已接受的请求，最后才允许装配层关闭数据库。
       const stopping = options.runs.dispose();
       disposal = (async () => {
-        const [result] = await Promise.allSettled([
-          stopping,
-          ...pendingStarts,
-          ...pendingWorkspaces,
-        ]);
+        const [result] = await Promise.allSettled([stopping, ...pendingStarts]);
         options.stream?.dispose();
         if (result?.status === 'rejected') throw result.reason;
       })();

@@ -814,10 +814,6 @@
 .settings-capability-choice:hover {
   background: var(--surface-hover);
 }
-.settings-capability-choice:has(:focus-visible) {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
 .settings-capability-choice[data-disabled='true'] {
   cursor: not-allowed;
   opacity: 0.5;
@@ -842,11 +838,6 @@
   background: var(--background);
   color: var(--foreground);
   font-size: var(--ui-text-base);
-}
-.settings-model-parameters-body textarea:focus-visible,
-.settings-parameter-section summary:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 .settings-model-parameters-body [aria-invalid='true'] {
   border-color: var(--destructive);

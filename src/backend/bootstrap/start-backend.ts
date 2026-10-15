@@ -41,6 +41,8 @@ export function startBackend(): void {
     onProgress: (value) => send({ type: 'database-progress', value }),
     onFailure: notifyFailure,
     onChatEvent: (value) => send({ type: 'chat-event', value }),
+    skipSandboxSetup: process.argv.includes('--skip-sandbox-setup'),
+    modelHttpDebug: process.argv.includes('--model-http-debug'),
   });
   void services.ready
     .then(() => {
@@ -49,8 +51,28 @@ export function startBackend(): void {
     .catch(notifyFailure);
   const handleOperation = async (operation: BackendOperation): Promise<unknown> => {
     switch (operation.type) {
-      case 'bind-workspace':
-        return services.chat.bindWorkspace(operation.sessionId, operation.path);
+      case 'list-approvals':
+        return services.conversations.listApprovals(operation.sessionId);
+      case 'decide-approval':
+        return services.permissions.decide(operation.input);
+      case 'get-sandbox-state':
+        return services.sandbox.getState();
+      case 'retry-sandbox-setup':
+        return services.sandbox.prepare(true);
+      case 'register-workspace':
+        return services.chat.registerWorkspace(operation.path);
+      case 'get-workspaces':
+        return services.chat.getWorkspaces();
+      case 'select-workspace':
+        return services.chat.selectWorkspace(operation.workspaceId);
+      case 'remove-workspace':
+        return services.chat.removeWorkspace(operation.workspaceId);
+      case 'set-workspace-archived':
+        return services.chat.setWorkspaceArchived(operation.input);
+      case 'set-workspace-order':
+        return services.chat.setWorkspaceOrder(operation.workspaceIds);
+      case 'set-permission':
+        return services.chat.setPermission(operation.input);
       case 'get-tool-result':
         return services.chat.getToolResult(operation.input);
       case 'open-conversation':
@@ -59,6 +81,8 @@ export function startBackend(): void {
         return services.chat.closeConversation(operation.subscriptionId);
       case 'list-sessions':
         return services.chat.listSessions(operation.input);
+      case 'update-session-sidebar':
+        return services.chat.updateSessionSidebar(operation.input);
       case 'list-messages':
         return services.chat.listMessages(operation.input);
       case 'list-chat-models':

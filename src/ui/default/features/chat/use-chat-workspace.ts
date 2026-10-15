@@ -9,11 +9,25 @@ import type {
   ModelSettingsView,
 } from '../../../../shared/contracts/chat';
 import { ConversationViewSubscription } from './message-events';
+import { useWorkspaceChoice } from './use-workspace-choice';
+import type { PermissionMode } from '../../../../shared/contracts/workspaces';
 
 const MESSAGE_PAGE_SIZE = 32;
 
 export function useChatWorkspace(services: DesktopApi) {
+  const workspaceChoice = useWorkspaceChoice(services);
+  const choiceRef = useRef(workspaceChoice);
+  useEffect(() => {
+    choiceRef.current = workspaceChoice;
+  }, [workspaceChoice]);
+  const [isSavingPermission, setIsSavingPermission] = useState(false);
+  const savingPermission = useRef(false);
   const [sessions, setSessions] = useState<ChatSession[]>([]);
+  const [archivedSessions, setArchivedSessions] = useState<ChatSession[]>([]);
+  const sessionsRef = useRef(sessions);
+  useEffect(() => {
+    sessionsRef.current = sessions;
+  }, [sessions]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [modelOptions, setModelOptions] = useState<ChatModelOption[]>([]);
@@ -48,6 +62,27 @@ export function useChatWorkspace(services: DesktopApi) {
     const page = await services.listSessions({ limit: 100 });
     if (mounted.current) setSessions(page.items);
   }, [services]);
+  const refreshArchivedSessions = useCallback(async () => {
+    const page = await services.listSessions({ limit: 100, archived: true });
+    if (mounted.current) setArchivedSessions(page.items);
+  }, [services]);
+  const markSessionRead = useCallback(
+    async (sessionId: string) => {
+      try {
+        const session = await services.updateSessionSidebar({ sessionId, unread: false });
+        if (!mounted.current) return;
+        setSessions((previous) =>
+          previous.map((item) => (item.sessionId === sessionId ? session : item)),
+        );
+        setArchivedSessions((previous) =>
+          previous.map((item) => (item.sessionId === sessionId ? session : item)),
+        );
+      } catch {
+        // 打开对话不因未读标记保存失败而失败；下一次刷新会从数据库恢复状态。
+      }
+    },
+    [services],
+  );
 
   const setRunning = useCallback((sessionId: string, runId: string | null) => {
     setRunningBySession((previous) => {
@@ -76,6 +111,11 @@ export function useChatWorkspace(services: DesktopApi) {
       const currentGeneration = generation.current;
       activeSessionRef.current = sessionId;
       setActiveSessionId(sessionId);
+      void markSessionRead(sessionId);
+      choiceRef.current.open(
+        sessionId,
+        sessionsRef.current.find((session) => session.sessionId === sessionId),
+      );
       setIsLoadingMessages(true);
       setOlderCursor(null);
       if (clear) setMessages([]);
@@ -139,7 +179,7 @@ export function useChatWorkspace(services: DesktopApi) {
         void services.closeConversation(subscriptionId).catch(() => {});
       }
     },
-    [closeSubscription, refreshSessions, services, setRunning],
+    [closeSubscription, markSessionRead, refreshSessions, services, setRunning],
   );
   useEffect(() => {
     recoverRef.current = (sessionId) => openSession(sessionId, false);
@@ -157,13 +197,17 @@ export function useChatWorkspace(services: DesktopApi) {
         services.listChatModels(),
         services.getModelSettings(),
         services.listModelServices(),
+        services.getWorkspaces(),
+        services.listSessions({ limit: 100, archived: true }),
       ])
-        .then(([sessionPage, options, settings, catalog]) => {
+        .then(([sessionPage, options, settings, catalog, workspaceChoices, archivedPage]) => {
           if (disposed) return;
           setSessions(sessionPage.items);
+          setArchivedSessions(archivedPage.items);
           setModelOptions(options);
           setModelSettings(settings);
           setModelServices(catalog);
+          choiceRef.current.applySelection(workspaceChoices);
           setIsLoading(false);
         })
         .catch(() => {
@@ -187,6 +231,8 @@ export function useChatWorkspace(services: DesktopApi) {
     // 先装事件监听，再通过 openConversation 原子获取订阅与快照。
     const unsubscribeChat = services.onChatEvent((event) => {
       if (event.type === 'message-stream') subscriptionRef.current?.receive(event);
+      else if (event.type === 'run-finished' && activeSessionRef.current === event.sessionId)
+        void markSessionRead(event.sessionId);
     });
     const unsubscribeStartup = services.onStartupStateChanged(onStartupState);
     void services
@@ -205,7 +251,7 @@ export function useChatWorkspace(services: DesktopApi) {
       unsubscribeChat();
       unsubscribeStartup();
     };
-  }, [closeSubscription, services]);
+  }, [closeSubscription, markSessionRead, services]);
 
   const selectSession = useCallback(
     async (sessionId: string) => {
@@ -216,6 +262,30 @@ export function useChatWorkspace(services: DesktopApi) {
     [openSession],
   );
 
+  const updateSessionSidebar = useCallback(
+    async (input: {
+      sessionId: string;
+      pinned?: boolean;
+      title?: string;
+      archived?: boolean;
+      unread?: boolean;
+    }) => {
+      const session = await services.updateSessionSidebar(input);
+      if (input.archived !== undefined) {
+        await Promise.all([refreshSessions(), refreshArchivedSessions()]);
+      } else {
+        setSessions((previous) =>
+          previous.map((item) => (item.sessionId === session.sessionId ? session : item)),
+        );
+        setArchivedSessions((previous) =>
+          previous.map((item) => (item.sessionId === session.sessionId ? session : item)),
+        );
+      }
+      return session;
+    },
+    [refreshArchivedSessions, refreshSessions, services],
+  );
+
   const startNewSession = useCallback(() => {
     closeSubscription();
     activeSessionRef.current = null;
@@ -224,6 +294,7 @@ export function useChatWorkspace(services: DesktopApi) {
     setOlderCursor(null);
     setIsLoadingMessages(false);
     setError(null);
+    choiceRef.current.startNew();
   }, [closeSubscription]);
 
   const chooseWorkspace = useCallback(async () => {
@@ -234,13 +305,7 @@ export function useChatWorkspace(services: DesktopApi) {
     setIsChoosingWorkspace(true);
     const captured = generation.current;
     try {
-      const session = await services.chooseWorkspace(target);
-      if (!session || !mounted.current) return;
-      setSessions((previous) => [
-        session,
-        ...previous.filter((item) => item.sessionId !== session.sessionId),
-      ]);
-      if (generation.current === captured && !target) await openSession(session.sessionId, true);
+      await choiceRef.current.choose();
     } catch (cause) {
       if (mounted.current && generation.current === captured)
         setError(
@@ -252,7 +317,34 @@ export function useChatWorkspace(services: DesktopApi) {
       choosingWorkspace.current = false;
       if (mounted.current) setIsChoosingWorkspace(false);
     }
-  }, [services, openSession, runningBySession]);
+  }, [runningBySession]);
+
+  const setPermission = useCallback(
+    async (mode: PermissionMode) => {
+      if (savingPermission.current || sending.current) return;
+      const target = activeSessionRef.current;
+      const draftId = choiceRef.current.current.current.id;
+      if (!target || !sessions.find((session) => session.sessionId === target)?.workspaceBoundAt) {
+        choiceRef.current.setMode(mode);
+        return;
+      }
+      savingPermission.current = true;
+      setIsSavingPermission(true);
+      try {
+        const session = await services.setPermission({ sessionId: target, mode });
+        setSessions((previous) =>
+          previous.map((item) => (item.sessionId === session.sessionId ? session : item)),
+        );
+        choiceRef.current.update(draftId, { mode });
+      } catch {
+        if (activeSessionRef.current === target) setError('permission-save-failed');
+      } finally {
+        savingPermission.current = false;
+        if (mounted.current) setIsSavingPermission(false);
+      }
+    },
+    [services, sessions],
+  );
 
   const loadOlderMessages = useCallback(async () => {
     const subscription = subscriptionRef.current;
@@ -283,10 +375,13 @@ export function useChatWorkspace(services: DesktopApi) {
     async (content: string, reasoningLevel?: string) => {
       const text = content.trim();
       const targetSession = activeSessionRef.current;
+      const selectedDraft = choiceRef.current.current.current;
+      const boundSession = sessions.find((session) => session.sessionId === targetSession);
       if (
         !text ||
         choosingWorkspace.current ||
         sending.current ||
+        savingPermission.current ||
         (targetSession && runningBySession[targetSession])
       )
         return false;
@@ -300,9 +395,18 @@ export function useChatWorkspace(services: DesktopApi) {
           sessionId: targetSession,
           requestKey: crypto.randomUUID(),
           content: text,
+          ...(boundSession?.workspaceBoundAt != null
+            ? { permissionMode: boundSession.permissionMode ?? 'request' }
+            : {
+                workspaceId: (
+                  selectedDraft.workspace ?? choiceRef.current.selection?.defaultWorkspace
+                )?.workspaceId,
+                permissionMode: selectedDraft.mode,
+              }),
           ...(reasoningLevel === undefined ? {} : { reasoningLevel }),
         });
         if (!mounted.current) return true;
+        choiceRef.current.update(selectedDraft.id, { content: '', accepted: true });
         setSessions((previous) => [
           result.session,
           ...previous.filter((session) => session.sessionId !== result.session.sessionId),
@@ -337,7 +441,7 @@ export function useChatWorkspace(services: DesktopApi) {
         if (mounted.current) setIsSending(false);
       }
     },
-    [closeSubscription, openSession, runningBySession, services, setRunning],
+    [closeSubscription, openSession, runningBySession, services, setRunning, sessions],
   );
 
   const stopRun = useCallback(async () => {
@@ -357,7 +461,13 @@ export function useChatWorkspace(services: DesktopApi) {
   );
 
   return {
+    setWorkspaceError: () => setError('workspace-invalid'),
+    setSidebarError: () => setError('sidebar-save-failed'),
+    workspaceChoice,
+    isSavingPermission,
+    setPermission,
     sessions,
+    archivedSessions,
     activeSessionId,
     activeSession: sessions.find((session) => session.sessionId === activeSessionId) ?? null,
     messages,
@@ -377,6 +487,9 @@ export function useChatWorkspace(services: DesktopApi) {
     error,
     clearError: () => setError(null),
     selectSession,
+    updateSessionSidebar,
+    refreshSessions,
+    refreshArchivedSessions,
     startNewSession,
     loadOlderMessages,
     sendMessage,

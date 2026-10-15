@@ -6,6 +6,8 @@ import { DESKTOP_IPC } from '../shared/protocol/desktop-ipc';
 
 export function createDesktopApi(): DesktopApi {
   return {
+    listApprovals: (sessionId) => ipcRenderer.invoke(DESKTOP_IPC.listApprovals, sessionId),
+    decideApproval: (input) => ipcRenderer.invoke(DESKTOP_IPC.decideApproval, input),
     getAppInfo: () => ipcRenderer.invoke(DESKTOP_IPC.getAppInfo),
     getStartupState: () => ipcRenderer.invoke(DESKTOP_IPC.getStartupState),
     onStartupStateChanged(listener) {
@@ -26,9 +28,19 @@ export function createDesktopApi(): DesktopApi {
         ipcRenderer.removeListener(DESKTOP_IPC.windowStateChanged, onChanged);
       };
     },
-    chooseWorkspace: (sessionId) => ipcRenderer.invoke(DESKTOP_IPC.chatChooseWorkspace, sessionId),
+    chooseWorkspace: (draftId) => ipcRenderer.invoke(DESKTOP_IPC.chatChooseWorkspace, draftId),
+    getWorkspaces: () => ipcRenderer.invoke(DESKTOP_IPC.getWorkspaces),
+    selectWorkspace: (id) => ipcRenderer.invoke(DESKTOP_IPC.selectWorkspace, id),
+    removeWorkspace: (id) => ipcRenderer.invoke(DESKTOP_IPC.removeWorkspace, id),
+    setWorkspaceArchived: (input) => ipcRenderer.invoke(DESKTOP_IPC.setWorkspaceArchived, input),
+    setWorkspaceOrder: (ids) => ipcRenderer.invoke(DESKTOP_IPC.setWorkspaceOrder, ids),
+    setPermission: (input) => ipcRenderer.invoke(DESKTOP_IPC.setPermission, input),
+    getSandboxState: () => ipcRenderer.invoke(DESKTOP_IPC.getSandboxState),
+    retrySandboxSetup: () => ipcRenderer.invoke(DESKTOP_IPC.retrySandboxSetup),
     getToolResult: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatGetToolResult, input),
     listSessions: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatListSessions, input),
+    updateSessionSidebar: (input) =>
+      ipcRenderer.invoke(DESKTOP_IPC.chatUpdateSessionSidebar, input),
     openConversation: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatOpenConversation, input),
     closeConversation: (subscriptionId) =>
       ipcRenderer.invoke(DESKTOP_IPC.chatCloseConversation, subscriptionId),

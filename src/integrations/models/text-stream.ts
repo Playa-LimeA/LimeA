@@ -19,6 +19,8 @@ export interface ModelTextRequest {
   signal?: AbortSignal;
   /** 单次调用的总时限，包含连接与读取；默认 60 秒。 */
   timeoutMs?: number;
+  /** 仅后台显式启用的终端诊断，不进入界面或模型上下文。 */
+  onDiagnostic?: (event: string, detail: unknown) => void;
 }
 
 export interface ModelTokenUsage {
@@ -83,6 +85,13 @@ function failure(error: unknown): Extract<ModelTextEvent, { type: 'error' }> {
 
 /** 单次文本调用；协议解析交给 AI SDK，调用方持有取消权及业务运行状态。 */
 export async function* streamModelText(request: ModelTextRequest): AsyncGenerator<ModelTextEvent> {
+  const diagnose = (event: string, detail: unknown): void => {
+    try {
+      request.onDiagnostic?.(event, detail);
+    } catch {
+      // 日志接收方失败不改变原流事件。
+    }
+  };
   if (request.signal?.aborted) {
     yield { type: 'aborted', reason: 'cancelled' };
     return;
@@ -116,6 +125,14 @@ export async function* streamModelText(request: ModelTextRequest): AsyncGenerato
   });
 
   const invalidToolCalls = new Set<string>();
+  let chunkCount = 0;
+  let lastPartType: string | undefined;
+  diagnose('sdk.start', {
+    protocol: request.binding.protocol,
+    timeoutMs,
+    tools: !!request.tools,
+    allowToolCalls: request.allowToolCalls,
+  });
   try {
     const result = streamText({
       model: request.binding.model,
@@ -134,10 +151,37 @@ export async function* streamModelText(request: ModelTextRequest): AsyncGenerato
         : {}),
       maxRetries: 0,
       streamRetries: 0,
-      // SDK 默认打印原始错误；这里只从事件通道报告固定错误码。
-      onError: () => {},
+      // 原始错误仅供显式启用的后台诊断；界面仍只收到固定错误码。
+      onError: ({ error }) => diagnose('sdk.error', { error }),
     });
     for await (const part of result.stream) {
+      chunkCount++;
+      lastPartType = part.type;
+      if (
+        request.onDiagnostic &&
+        !['text-delta', 'reasoning-delta', 'tool-input-delta'].includes(part.type)
+      ) {
+        const values = part as unknown as Record<string, unknown>;
+        diagnose(
+          'sdk.part',
+          Object.fromEntries(
+            [
+              'type',
+              'id',
+              'toolName',
+              'toolCallId',
+              'invalid',
+              'providerExecuted',
+              'finishReason',
+              'rawFinishReason',
+              'kind',
+              'error',
+            ]
+              .filter((key) => key in values)
+              .map((key) => [key, values[key]]),
+          ),
+        );
+      }
       if (signal.aborted) {
         yield aborted();
         return;
@@ -241,10 +285,18 @@ export async function* streamModelText(request: ModelTextRequest): AsyncGenerato
           return;
       }
     }
+    diagnose('sdk.stream-ended-without-finish', { aborted: signal.aborted });
     yield signal.aborted ? aborted() : { type: 'error', code: 'invalid-response' };
   } catch (error) {
+    diagnose('sdk.catch', { error, aborted: signal.aborted });
     yield signal.aborted ? aborted() : failure(error);
   } finally {
+    diagnose('sdk.close', {
+      chunkCount,
+      lastPartType,
+      callerAborted: request.signal?.aborted,
+      timeout: timeout.aborted,
+    });
     // 消费方提前停止迭代时，同样结束网络请求，避免流继续占用后台资源。
     controller.abort();
   }

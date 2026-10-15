@@ -13,5 +13,20 @@
     "id": "0003_read_tools",
     "file": "0003_read_tools.sql",
     "sha256": "7edc4f2dc0deca2c4e98fbce3f889f7965f1efe59f927c9cd65bcd796884aecf"
+  },
+  {
+    "file": "0004_workspaces.sql",
+    "id": "0004_workspaces",
+    "sha256": "dc8cb16ea8b1143e9c51260c8f81d8c1196b4631a2a1a3118900699905ee270a"
+  },
+  {
+    "file": "0005_tool_approvals.sql",
+    "id": "0005_tool_approvals",
+    "sha256": "3f83cf38644ca26ec3b2e9c8d0dcff76933fdec8847b337e5f5f262c2bea0b98"
+  },
+  {
+    "file": "0006_sidebar_navigation.sql",
+    "id": "0006_sidebar_navigation",
+    "sha256": "166bed50b78d2a6e007bd2952dda99a65b8107929be892d4e1bee34325592552"
   }
 ]

@@ -24,6 +24,7 @@ interface MessageListProps {
 const chatErrorKeys = {
   'invalid-reasoning-selection': 'chat.errors.invalidReasoning',
   'workspace-invalid': 'chat.errors.workspaceInvalid',
+  'sidebar-save-failed': 'chat.sidebarSaveFailed',
   'session-busy': 'chat.errors.sessionBusy',
   'tool-call-limit': 'chat.errors.toolLimit',
   'tool-unavailable': 'chat.errors.toolUnavailable',

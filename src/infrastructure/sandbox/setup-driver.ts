@@ -1,0 +1,58 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import type { SandboxSetupDriver } from '../../application/projects/sandbox-setup';
+
+export const SANDBOX_INSTALL_TIMEOUT_MS = 120_000;
+export const SANDBOX_RECOVERY_TIMEOUT_MS = 30_000;
+const execFileAsync = promisify(execFile);
+export function createSandboxSetupDriver(skip = false, helperPath?: string): SandboxSetupDriver {
+  const runtime = () => import('@anthropic-ai/sandbox-runtime');
+  const executable = async () => {
+    const sdk = await runtime();
+    return { sdk, srtWin: sdk.resolveSrtWin({ path: helperPath ?? sdk.VENDORED_SRT_WIN_EXE }) };
+  };
+  return {
+    async inspect() {
+      if (skip) throw new Error('sandbox-test-disabled');
+      const sdk = await runtime();
+      if (process.platform === 'win32') {
+        const { srtWin } = await executable();
+        const status = await sdk.checkWindowsSandboxStatusAsync({ srtWin });
+        if (
+          !status.user.provisioned ||
+          !status.user.credPresent ||
+          !status.user.groupExists ||
+          !status.user.inSandboxGroup ||
+          status.wfp.state === 'absent'
+        )
+          return 'missing';
+        await sdk.verifyWindowsWfpEgress({ srtWin });
+      } else {
+        if (!sdk.SandboxManager.isSupportedPlatform())
+          throw new Error('sandbox-platform-unsupported');
+        const dependencies = await sdk.SandboxManager.checkDependenciesAsync();
+        if (dependencies.errors.length) throw new Error('sandbox-dependencies-missing');
+      }
+      return 'ready';
+    },
+    async install() {
+      if (process.platform !== 'win32') throw new Error('sandbox-dependencies-missing');
+      const { sdk, srtWin } = await executable();
+      const result = await sdk.installWindowsSandboxAsync({
+        timeoutMs: SANDBOX_INSTALL_TIMEOUT_MS,
+        srtWin,
+      });
+      return !result.cancelled;
+    },
+    async recover() {
+      if (process.platform !== 'win32') return;
+      const { srtWin } = await executable();
+      // 固定辅助程序与参数，不接收模型或界面提供的任意命令。
+      await execFileAsync(srtWin.exe, [...srtWin.prependArgs, 'acl', 'recover', '--json'], {
+        windowsHide: true,
+        timeout: SANDBOX_RECOVERY_TIMEOUT_MS,
+        maxBuffer: 256 * 1024,
+      });
+    },
+  };
+}

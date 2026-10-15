@@ -7,16 +7,40 @@ import type {
   StartChatRunInput,
 } from '../contracts/chat';
 import type { DatabaseProgress, StorageFailure } from '../contracts/database';
+import type { PermissionMode } from '../contracts/workspaces';
 
 export type BackendOperation =
-  | { type: 'bind-workspace'; sessionId: string | null; path: string }
+  | { type: 'list-approvals'; sessionId: string }
+  | { type: 'decide-approval'; input: { approvalId: string; approved: boolean } }
+  | { type: 'get-sandbox-state' }
+  | { type: 'retry-sandbox-setup' }
+  | { type: 'register-workspace'; path: string }
+  | { type: 'get-workspaces' }
+  | { type: 'select-workspace'; workspaceId: string }
+  | { type: 'remove-workspace'; workspaceId: string }
+  | { type: 'set-permission'; input: { sessionId: string; mode: PermissionMode } }
   | { type: 'get-tool-result'; input: { sessionId: string; executionId: string } }
   | {
       type: 'open-conversation';
       input: { sessionId: string; subscriptionId: string; limit?: number };
     }
   | { type: 'close-conversation'; subscriptionId: string }
-  | { type: 'list-sessions'; input?: { limit?: number; before?: ChatSessionCursor } }
+  | {
+      type: 'list-sessions';
+      input?: { limit?: number; before?: ChatSessionCursor; archived?: boolean };
+    }
+  | {
+      type: 'update-session-sidebar';
+      input: {
+        sessionId: string;
+        pinned?: boolean;
+        title?: string;
+        archived?: boolean;
+        unread?: boolean;
+      };
+    }
+  | { type: 'set-workspace-archived'; input: { workspaceId: string; archived: boolean } }
+  | { type: 'set-workspace-order'; workspaceIds: string[] }
   | {
       type: 'list-messages';
       input: { sessionId: string; limit?: number; before?: ChatMessageCursor };

@@ -27,10 +27,6 @@
 .cy-sidebar-toggle:active {
   background: var(--surface-raised);
 }
-.cy-sidebar-toggle:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
 .cy-sidebar-toggle > svg {
   width: var(--ui-sidebar-toggle-icon-size);
   height: var(--ui-sidebar-toggle-icon-size);

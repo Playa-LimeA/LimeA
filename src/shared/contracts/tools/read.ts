@@ -6,6 +6,7 @@ export const READ_MAX_SCAN_BYTES = 16 * 1024 * 1024;
 export const READ_TIMEOUT_MS = 10_000;
 export const TOOL_MAX_INPUT_BYTES = 16 * 1024;
 export const READ_ERROR_CODES = [
+  'read-approval-denied',
   'read-path-denied',
   'workspace-changed',
   'read-file-missing',
@@ -31,7 +32,9 @@ export const readInputSchema = z
       .min(1)
       .max(4_096)
       .refine((value) => !value.includes('\0') && !/[\uD800-\uDFFF]/u.test(value))
-      .describe('File path relative to the selected workspace, or an absolute path inside it'),
+      .describe(
+        'File path relative to the workspace, or an absolute path subject to run permissions',
+      ),
     offset: z
       .number()
       .int()
@@ -75,6 +78,7 @@ export interface ChatToolView {
   callId: string;
   name: 'Read';
   status: ToolStatus;
+  approvalPending?: boolean;
   inputText: string;
   input?: ReadInput;
   result?: ReadResultSummary;

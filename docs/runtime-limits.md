@@ -79,6 +79,18 @@
 | 后台启动等待       | 30,000 毫秒                           | [backend-host.ts](../src/main/backend/backend-host.ts)，`start`                   | 等待辅助进程就绪；超时判启动失败。修改需评估数据库锁等待、升级和备份耗时                         |
 | 后台关闭等待       | 15,000 毫秒                           | [backend-host.ts](../src/main/backend/backend-host.ts)，`dispose`                 | 超时判关闭失败并回收进程，不能当作成功取消或成功关库。与模型调用的 60 秒超时分别负责不同生命周期 |
 
+## 工作区、审批与沙箱准备
+
+| 项目             | 当前值与单位                                                   | 定义或执行位置                                                                                                                                   | 用途与调整影响                                             |
+| ---------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| 最近项目目录     | RECENT_WORKSPACE_LIMIT = 10 条                                 | [workspaces.ts](../src/shared/contracts/workspaces.ts)                                                                                           | 成功选择置顶去重，托管目录不计入；移除入口不删除文件和历史 |
+| 临时草稿缓存     | DRAFT_CACHE_LIMIT = 32 份                                      | [use-workspace-choice.ts](../src/ui/default/features/chat/use-workspace-choice.ts)                                                               | 有界保留文字与选择，迟到结果只更新仍有效的原草稿           |
+| 待审批查询与参数 | 最多 4 条；路径 4096 字符，标识 192 字符，参数 JSON 65536 字符 | [approvals.ts](../src/infrastructure/database/approvals.ts)                                                                                      | 工具输入另受 Read 参数和字节上限限制                       |
+| Read 临时授权    | 当前运行，精确到单个获批文件                                   | [tool-permissions.ts](../src/application/conversations/tool-permissions.ts)                                                                      | 不继承到其他会话或下一运行，结束及中断后失效               |
+| Windows 初始化   | SANDBOX_INSTALL_TIMEOUT_MS = 120000 毫秒                       | [setup-driver.ts](../src/infrastructure/sandbox/setup-driver.ts)                                                                                 | 等待一次系统授权与安装；意图先持久保存，取消后明确重试     |
+| Windows 恢复     | SANDBOX_RECOVERY_TIMEOUT_MS = 30000 毫秒，输出最多 256 KiB     | [setup-driver.ts](../src/infrastructure/sandbox/setup-driver.ts)                                                                                 | 固定辅助程序与恢复参数，恢复失败不展示就绪                 |
+| 界面状态查询     | 待审批 500 毫秒；准备中 1000 毫秒；状态接口不可用 2000 毫秒    | [tool-approval.tsx](../src/ui/default/features/chat/tool-approval.tsx)、[sandbox-status.tsx](../src/ui/default/features/chat/sandbox-status.tsx) | 单个在途状态读取，卸载或离开会话后停止；不重发执行或初始化 |
+
 ## 模型档案与推理映射校验
 
 这些限制在保存入口或共享校验处生效；界面输入约束不能替代后台校验。

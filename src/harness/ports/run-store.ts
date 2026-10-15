@@ -1,4 +1,5 @@
 import type { ChatRun, ChatMessagePart } from '../../shared/contracts/chat.ts';
+import type { PermissionMode } from '../../shared/contracts/workspaces.ts';
 
 export type RunRecord = ChatRun;
 export type RunStatus = RunRecord['status'];
@@ -7,6 +8,9 @@ export interface BeginRun {
   sessionId: string;
   title?: string;
   workspaceRoot?: string;
+  workspaceId?: string;
+  permissionMode?: PermissionMode;
+  createSession?: boolean;
   runId: string;
   requestKey: string;
   inputMessageId: string;

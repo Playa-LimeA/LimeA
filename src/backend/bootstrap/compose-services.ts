@@ -9,6 +9,12 @@ import type { ChatEvent } from '../../shared/contracts/chat';
 
 import { createBuiltinTools } from './builtin-tools';
 import { canonicalWorkspace } from '../../infrastructure/filesystem/workspace-path';
+import { createWorkspaceService } from '../../application/projects/workspaces';
+import { createSandboxSetup } from '../../application/projects/sandbox-setup';
+import { createSandboxSetupDriver } from '../../infrastructure/sandbox/setup-driver';
+import { createToolPermissions } from '../../application/conversations/tool-permissions';
+import { randomUUID } from 'node:crypto';
+import { createModelDiagnosticLogger } from './model-diagnostics';
 
 export function composeServices(options: {
   dataDirectory: string;
@@ -16,7 +22,11 @@ export function composeServices(options: {
   onProgress: (value: DatabaseProgress) => void;
   onFailure: (error: Error) => void;
   onChatEvent: (event: ChatEvent) => void;
+  skipSandboxSetup?: boolean;
+  modelHttpDebug?: boolean;
 }) {
+  const diagnose = options.modelHttpDebug ? createModelDiagnosticLogger() : undefined;
+  diagnose?.('backend.ready-for-diagnostics', { pid: process.pid, bodyLogLimitBytes: 65536 });
   const database = createDatabaseClient({
     databasePath: join(options.dataDirectory, 'limea.sqlite'),
     migrationsDirectory: join(options.entryDirectory, 'database-migrations'),
@@ -25,20 +35,64 @@ export function composeServices(options: {
     onFailure: options.onFailure,
   });
   const stream = createConversationStream({ store: database.store, emit: options.onChatEvent });
+  const permissions = createToolPermissions(database.store);
+  const workspaces = createWorkspaceService(
+    database.store,
+    options.dataDirectory,
+    canonicalWorkspace,
+  );
+  const sandbox = createSandboxSetup(
+    database.store,
+    createSandboxSetupDriver(
+      options.skipSandboxSetup,
+      process.platform === 'win32'
+        ? join(
+            options.entryDirectory.replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked'),
+            'sandbox-resources',
+            'srt-win',
+            process.arch,
+            'srt-win.exe',
+          )
+        : undefined,
+    ),
+  );
+  const ready = database.ready.then(() => workspaces.initialize());
+  void ready.then(() => sandbox.prepare()).catch(() => {});
   const runs = createRunController({
     store: database.store,
+    ...(diagnose ? { onDiagnostic: diagnose } : {}),
     emit: (event) => stream.apply(event),
-    tools: { definitions: createBuiltinTools(), store: database.store },
+    tools: {
+      definitions: createBuiltinTools(),
+      store: database.store,
+      authorize: permissions.authorize,
+      release: permissions.release,
+    },
   });
   const chat = createChatService({
     conversations: database.store,
     runs,
-    createModelDriver,
-    canonicalWorkspace,
+    createModelDriver: (connection, reasoningLevel) =>
+      createModelDriver(
+        connection,
+        reasoningLevel,
+        diagnose
+          ? {
+              onDiagnostic: createModelDiagnosticLogger([connection.apiKey], {
+                driverId: randomUUID(),
+                model: connection.offeringId,
+                protocol: connection.protocol,
+              }),
+            }
+          : {},
+      ),
+    workspaces,
     stream,
   });
   return {
-    ready: database.ready,
+    ready,
+    sandbox,
+    permissions,
     conversations: database.store,
     chat,
     async dispose() {
@@ -49,6 +103,7 @@ export function composeServices(options: {
         failure = error;
       }
       try {
+        await sandbox.dispose();
         await database.close();
       } catch (error) {
         failure ??= error;

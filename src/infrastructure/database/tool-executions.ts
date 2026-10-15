@@ -157,7 +157,11 @@ export function createToolRepositories(
         )
           return record;
         active(record.runId);
-        if (record.status !== 'running') fail('tool-finished', '工具不能改写终态');
+        if (
+          record.status !== 'running' &&
+          !(record.status === 'queued' && input.status !== 'succeeded')
+        )
+          fail('tool-finished', '工具不能改写终态或伪造未执行成功');
         db.prepare(
           'UPDATE tool_executions SET status = ?,result_json = ?,error_code = ?,finished_at = ? WHERE execution_id = ?',
         ).run(input.status, json, input.errorCode ?? null, Date.now(), input.executionId);

@@ -1,6 +1,8 @@
 import type { RunRecord, RunStore, SaveOutput } from '../../harness/ports/run-store.ts';
 import type { ToolStore } from '../../harness/ports/tool-store.ts';
+import type { ApprovalStore } from '../../harness/ports/approval-store.ts';
 import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
+import type { PermissionMode, Workspace, SandboxState } from '../../shared/contracts/workspaces.ts';
 export type {
   BeginRun,
   FinishRun,
@@ -13,10 +15,16 @@ export type MessageStatus = 'partial' | 'complete' | 'interrupted';
 export interface SessionSummary {
   sessionId: string;
   workspaceRoot?: string | null;
+  workspaceId?: string | null;
+  workspaceBoundAt?: number | null;
+  permissionMode?: PermissionMode;
   title: string;
   preview: string;
   createdAt: number;
   updatedAt: number;
+  pinnedAt?: number | null;
+  archivedAt?: number | null;
+  isUnread?: boolean;
 }
 
 export interface MessageSummary {
@@ -54,14 +62,38 @@ export interface CreateSession {
   title: string;
 }
 // 业务只依赖此异步接口；连接、SQL、线程和迁移归基础设施所有。
-export interface ConversationStore extends RunStore, ToolStore {
+export interface ConversationStore extends RunStore, ToolStore, ApprovalStore {
+  registerWorkspace(input: {
+    workspaceId: string;
+    root: string;
+    kind: Workspace['kind'];
+    selected: boolean;
+  }): Promise<Workspace>;
+  getWorkspace(workspaceId: string): Promise<Workspace | null>;
+  listWorkspaces(): Promise<Workspace[]>;
+  selectWorkspace(workspaceId: string): Promise<Workspace>;
+  removeWorkspace(workspaceId: string): Promise<void>;
+  listArchivedWorkspaces(): Promise<Workspace[]>;
+  setWorkspaceArchived(input: { workspaceId: string; archived: boolean }): Promise<void>;
+  setWorkspaceOrder(workspaceIds: string[]): Promise<void>;
+  setPermission(input: { sessionId: string; mode: PermissionMode }): Promise<SessionSummary>;
+  getSandboxSetup(): Promise<{ attempted: boolean; state: SandboxState } | null>;
+  saveSandboxSetup(input: { attempted: boolean; state: SandboxState }): Promise<void>;
   setSessionWorkspace(input: { sessionId: string; workspaceRoot: string }): Promise<SessionSummary>;
   createSession(input: CreateSession): Promise<SessionSummary>;
   getSession(sessionId: string): Promise<SessionSummary | null>;
   listSessions(input: {
     limit?: number;
     before?: SessionCursor;
+    archived?: boolean;
   }): Promise<Page<SessionSummary, SessionCursor>>;
+  updateSessionSidebar(input: {
+    sessionId: string;
+    pinned?: boolean;
+    title?: string;
+    archived?: boolean;
+    unread?: boolean;
+  }): Promise<SessionSummary>;
   getRun(runId: string): Promise<RunRecord | null>;
   getActiveRun(sessionId: string): Promise<RunRecord | null>;
   saveOutput(input: SaveOutput): Promise<MessageSummary>;

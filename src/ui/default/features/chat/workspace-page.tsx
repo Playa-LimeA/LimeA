@@ -16,6 +16,8 @@ import { ChatComposer, type ComposerReasoningSelection } from './chat-composer';
 import { RightWorkspacePanel } from './right-workspace-panel';
 import { ModelSettingsPage } from '../settings/model-settings-page';
 import { SettingsSidebar } from '../settings/settings-sidebar';
+import { SandboxStatus } from './sandbox-status';
+import { ToolApprovalPrompt } from './tool-approval';
 
 type ActiveView = 'workspace' | 'settings';
 
@@ -135,26 +137,53 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
     />
   );
   const composer = (
-    <ChatComposer
-      centered={isWelcome}
-      isRunning={chat.isRunning}
-      isSending={chat.isSending}
-      reasoningSelection={reasoningSelection}
-      onReasoningSelectionChange={setReasoningSelection}
-      modelSettings={chat.modelSettings}
-      workspaceRoot={chat.activeSession?.workspaceRoot ?? null}
-      isChoosingWorkspace={chat.isChoosingWorkspace}
-      onChooseWorkspace={chat.chooseWorkspace}
-      vendors={chat.modelServices}
-      isSelectingModel={isSavingModelSettings}
-      onSelectModel={(profileId, offeringId) =>
-        mutateModelSettings(() => services.selectModelProfile(profileId, offeringId))
-      }
-      selectedModel={selectedModel}
-      onOpenSettings={openSettings}
-      onSend={chat.sendMessage}
-      onStop={chat.stopRun}
-    />
+    <>
+      <ToolApprovalPrompt
+        services={services}
+        sessionId={chat.activeSessionId}
+        running={chat.isRunning}
+      />
+      <ChatComposer
+        centered={isWelcome}
+        isRunning={chat.isRunning}
+        isSending={chat.isSending}
+        reasoningSelection={reasoningSelection}
+        onReasoningSelectionChange={setReasoningSelection}
+        modelSettings={chat.modelSettings}
+        workspaceRoot={chat.activeSession?.workspaceRoot ?? null}
+        workspaceBound={chat.activeSession?.workspaceBoundAt != null}
+        workspaceSelection={chat.workspaceChoice.selection}
+        selectedWorkspace={chat.workspaceChoice.draft.workspace}
+        onRefreshWorkspaces={chat.workspaceChoice.refresh}
+        onSelectWorkspace={async (id) => {
+          try {
+            await chat.workspaceChoice.select(id);
+          } catch {
+            chat.setWorkspaceError();
+          }
+        }}
+        permissionMode={
+          chat.activeSession?.workspaceBoundAt != null
+            ? (chat.activeSession.permissionMode ?? 'request')
+            : chat.workspaceChoice.draft.mode
+        }
+        isSavingPermission={chat.isSavingPermission}
+        onPermissionChange={chat.setPermission}
+        value={chat.workspaceChoice.draft.content}
+        onValueChange={chat.workspaceChoice.setContent}
+        isChoosingWorkspace={chat.isChoosingWorkspace}
+        onChooseWorkspace={chat.chooseWorkspace}
+        vendors={chat.modelServices}
+        isSelectingModel={isSavingModelSettings}
+        onSelectModel={(profileId, offeringId) =>
+          mutateModelSettings(() => services.selectModelProfile(profileId, offeringId))
+        }
+        selectedModel={selectedModel}
+        onOpenSettings={openSettings}
+        onSend={chat.sendMessage}
+        onStop={chat.stopRun}
+      />
+    </>
   );
 
   return (
@@ -189,11 +218,41 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
             ) : (
               <WorkspaceSidebar
                 activeSessionId={chat.activeSessionId}
+                archivedSessions={chat.archivedSessions}
+                archivedWorkspaces={chat.workspaceChoice.selection?.archived ?? []}
                 isLoading={chat.isLoading}
                 onNewSession={startNewSession}
                 onOpenSettings={openSettings}
                 onSelectSession={selectSession}
                 sessions={chat.sessions}
+                workspaces={chat.workspaceChoice.selection?.recent ?? []}
+                onUpdateSession={chat.updateSessionSidebar}
+                onSelectWorkspace={(id) => {
+                  startNewSession();
+                  void chat.workspaceChoice.select(id).catch(() => chat.setWorkspaceError());
+                }}
+                onAddWorkspace={() => {
+                  startNewSession();
+                  void chat.chooseWorkspace();
+                }}
+                onRemoveWorkspace={(id) =>
+                  void services
+                    .removeWorkspace(id)
+                    .then(() => chat.workspaceChoice.refresh())
+                    .catch(() => chat.setSidebarError())
+                }
+                onSetWorkspaceArchived={(id, archived) =>
+                  void services
+                    .setWorkspaceArchived({ workspaceId: id, archived })
+                    .then(() => chat.workspaceChoice.refresh())
+                    .catch(() => chat.setSidebarError())
+                }
+                onSetWorkspaceOrder={(ids) =>
+                  void services
+                    .setWorkspaceOrder(ids)
+                    .then(() => chat.workspaceChoice.refresh())
+                    .catch(() => chat.setSidebarError())
+                }
               />
             )}
           </div>
@@ -253,6 +312,17 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
                     minSize="360px"
                   >
                     <section aria-label={t('chat.workspace')} className="workspace-chat">
+                      <header className="chat-header" data-welcome={isWelcome}>
+                        <div className="chat-header-title">
+                          <Sparkles aria-hidden="true" className="chat-title-icon size-icon-md" />
+                          <span title={chat.activeSession?.workspaceRoot ?? undefined}>
+                            {chat.activeSession?.title ?? t('chat.newSession')}
+                          </span>
+                        </div>
+                        <div className="chat-header-status">
+                          <SandboxStatus services={services} active={activeView === 'workspace'} />
+                        </div>
+                      </header>
                       {isWelcome ? (
                         <div className="chat-welcome">
                           {messageList}
@@ -260,20 +330,6 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
                         </div>
                       ) : (
                         <>
-                          <header className="chat-header">
-                            <div className="chat-header-title">
-                              <Sparkles
-                                aria-hidden="true"
-                                className="chat-title-icon size-icon-md"
-                              />
-                              <span>{chat.activeSession?.title ?? t('chat.newSession')}</span>
-                            </div>
-                            <div className="chat-header-actions">
-                              <span className="chat-header-model">
-                                {selectedModel?.modelName ?? t('chat.configureModel')}
-                              </span>
-                            </div>
-                          </header>
                           {messageList}
                           {composer}
                         </>

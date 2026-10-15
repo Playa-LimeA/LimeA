@@ -6,6 +6,8 @@ import {
   MAX_MESSAGE_PARTS,
 } from '../../shared/contracts/message-limits.ts';
 import type { ModelDriver } from '../ports/model-driver.ts';
+import type { PermissionMode } from '../../shared/contracts/workspaces.ts';
+import type { FileReadScope } from '../ports/file-reader.ts';
 import type { RunEvent } from '../ports/run-events.ts';
 import type { FinishRun, RunRecord, RunStore } from '../ports/run-store.ts';
 
@@ -52,18 +54,39 @@ export interface StartRun {
   loadHistory: (inputMessageId: string) => Promise<readonly ModelMessage[]>;
   model: ModelDriver;
   workspaceRoot?: string;
+  workspaceId?: string;
+  permissionMode?: PermissionMode;
+  createSession?: boolean;
 }
 
 export function createRunController(options: {
   store: RunStore;
   emit: (event: RunEvent) => void;
-  tools?: { definitions: readonly ToolDefinition[]; store: ToolStore };
+  onDiagnostic?: (event: string, detail: unknown) => void;
+  tools?: {
+    definitions: readonly ToolDefinition[];
+    store: ToolStore;
+    authorize?: (
+      run: RunRecord,
+      record: ToolExecution,
+      signal: AbortSignal,
+      onPending: () => Promise<void>,
+    ) => Promise<FileReadScope>;
+    release?: (runId: string) => void;
+  };
 }) {
   const active = new Map<string, { controller: AbortController; done: Promise<void> }>();
   const admissions = new Set<Promise<RunRecord>>();
   let closed = false;
   let disposal: Promise<void> | undefined;
   let unconfirmed = false;
+  const diagnose = (event: string, detail: unknown): void => {
+    try {
+      options.onDiagnostic?.(event, detail);
+    } catch {
+      /* 诊断不改变运行状态。 */
+    }
+  };
 
   const notify = (event: RunEvent): void => {
     try {
@@ -98,6 +121,9 @@ export function createRunController(options: {
       runId: record.runId,
       messageId: record.outputMessageId,
     };
+    const trace = (event: string, detail: Record<string, unknown> = {}) =>
+      diagnose(event, { ...identity, ...detail });
+    trace('run.start', { model: input.modelRef });
     const startPart = (kind: ChatMessagePart['kind'], id: string): ChatMessagePart => {
       const key = `${kind}:${id}`;
       if (
@@ -190,7 +216,8 @@ export function createRunController(options: {
           });
           revision = nextRevision;
           persistedChanges = snapshotChanges;
-        } catch {
+        } catch (error) {
+          trace('run.save-output-error', { error, revision: nextRevision });
           persistFailed = true;
           controller.abort();
         }
@@ -213,7 +240,8 @@ export function createRunController(options: {
         let history: readonly ModelMessage[];
         try {
           history = await input.loadHistory(record.inputMessageId);
-        } catch {
+        } catch (error) {
+          trace('run.load-history-error', { error });
           errorCode = 'conversation-storage-failed';
           return;
         }
@@ -230,6 +258,7 @@ export function createRunController(options: {
           errorCode = 'invalid-response';
           modelParts.clear();
           const stepId = randomUUID();
+          trace('run.model-step', { stepId, stepOrdinal, tools: !!enabledTools, callCount });
           const stepStart = parts.length;
           const calls = new Map<
             string,
@@ -321,7 +350,8 @@ export function createRunController(options: {
                 });
                 revision = nextRevision;
                 persistedChanges = snapshotChanges;
-              } catch {
+              } catch (error) {
+                trace('run.begin-tool-error', { error, stepId, executionId });
                 persistFailed = true;
                 controller.abort();
               }
@@ -429,6 +459,12 @@ export function createRunController(options: {
               continue;
             }
             if (event.type === 'finish') {
+              trace('run.model-finish', {
+                stepId,
+                stepOrdinal,
+                toolCalls: event.toolCalls,
+                callCount: calls.size,
+              });
               status = 'completed';
               errorCode = undefined;
               finished = true;
@@ -438,9 +474,11 @@ export function createRunController(options: {
                 errorCode = 'invalid-response';
               }
             } else if (event.type === 'aborted') {
+              trace('run.model-aborted', { stepId, reason: event.reason });
               status = event.reason === 'cancelled' ? 'cancelled' : 'failed';
               errorCode = event.reason === 'timeout' ? 'model-timeout' : undefined;
             } else {
+              trace('run.model-error', { stepId, code: event.code });
               errorCode = event.code;
             }
             break;
@@ -468,6 +506,7 @@ export function createRunController(options: {
           const results: ModelMessage[] = [];
           for (const entry of calls.values()) {
             if (controller.signal.aborted) break;
+            trace('run.tool-dispatch', { executionId: entry.record.executionId, stepId });
             const updated = await dispatchTool({
               record: entry.record,
               input: entry.input,
@@ -476,7 +515,21 @@ export function createRunController(options: {
               store: enabledTools!.store,
               workspaceRoot: input.workspaceRoot!,
               signal: controller.signal,
+              ...(enabledTools?.authorize
+                ? {
+                    authorize: (
+                      execution: ToolExecution,
+                      signal: AbortSignal,
+                      onPending: () => Promise<void>,
+                    ) => enabledTools.authorize!(record, execution, signal, onPending),
+                  }
+                : {}),
               publish(value) {
+                trace('run.tool-state', {
+                  executionId: value.executionId,
+                  status: value.status,
+                  errorCode: value.errorCode,
+                });
                 const { result, runId: _run, messageId: _message, ...view } = value;
                 const summary = result
                   ? (({ content: _content, mtimeMs: _mtime, ...rest }) => rest)(result)
@@ -530,6 +583,7 @@ export function createRunController(options: {
         }
       }
     } catch (error) {
+      trace('run.catch', { error, boundaryError, persistFailed });
       // 不把供应商异常正文、用户输入或凭据转成界面错误。
       if (error instanceof ToolStorageError) {
         persistFailed = true;
@@ -570,6 +624,17 @@ export function createRunController(options: {
       controller.abort();
       // 失败回执不能证明快照未提交；用更高版本收尾，兼容已写入但回执丢失。
       const finalRevision = Math.max(revision, attemptedRevision) + 1;
+      trace('run.finishing', {
+        status,
+        errorCode,
+        persistFailed,
+        revision: finalRevision,
+        parts: parts.map((part) => ({
+          kind: part.kind,
+          state: part.state,
+          toolStatus: part.tool?.status,
+        })),
+      });
       try {
         const finished = await options.store.finishRun({
           runId: record.runId,
@@ -578,6 +643,7 @@ export function createRunController(options: {
           status,
           ...(errorCode === undefined ? {} : { errorCode }),
         });
+        trace('run.saved-terminal', { status: finished.status, errorCode: finished.errorCode });
         if (
           finished.status === 'completed' ||
           finished.status === 'cancelled' ||
@@ -612,7 +678,8 @@ export function createRunController(options: {
             ...(finished.errorCode === null ? {} : { errorCode: finished.errorCode }),
           });
         } else notifyUnconfirmed();
-      } catch {
+      } catch (error) {
+        trace('run.finish-storage-error', { error });
         notifyUnconfirmed();
       }
     }
@@ -627,6 +694,9 @@ export function createRunController(options: {
       modelRef: input.modelRef,
       ...(input.title ? { title: input.title } : {}),
       ...(input.workspaceRoot ? { workspaceRoot: input.workspaceRoot } : {}),
+      ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
+      ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
+      ...(input.createSession ? { createSession: true } : {}),
       runId: requestedRunId,
       inputMessageId: randomUUID(),
       outputMessageId: randomUUID(),
@@ -640,6 +710,7 @@ export function createRunController(options: {
       .then(() => execute(input, record, controller))
       .finally(() => {
         active.delete(record.runId);
+        options.tools?.release?.(record.runId);
       });
     active.set(record.runId, { controller, done });
     return record;
@@ -657,12 +728,14 @@ export function createRunController(options: {
       return request;
     },
     cancel(runId: string): boolean {
+      diagnose('run.cancel-requested', { runId });
       const entry = active.get(runId);
       if (!entry) return false;
       entry.controller.abort();
       return true;
     },
     dispose(): Promise<void> {
+      diagnose('run.shutdown', { activeRunIds: [...active.keys()] });
       if (disposal) return disposal;
       closed = true;
       for (const entry of active.values()) entry.controller.abort();

@@ -1,5 +1,7 @@
 import type { UIMessageChunk } from 'ai';
 import type { ChatToolView, ReadResult } from './tools/read.ts';
+import type { PermissionMode, Workspace, WorkspaceSelection, SandboxState } from './workspaces.ts';
+import type { ToolApproval } from './approvals.ts';
 
 export type ChatMessagePartState =
   'streaming' | 'complete' | 'cancelled' | 'failed' | 'truncated' | 'interrupted';
@@ -20,10 +22,16 @@ export type ChatMessageStatus = 'partial' | 'complete' | 'interrupted';
 export interface ChatSession {
   sessionId: string;
   workspaceRoot?: string | null;
+  workspaceId?: string | null;
+  workspaceBoundAt?: number | null;
+  permissionMode?: PermissionMode;
   title: string;
   preview: string;
   createdAt: number;
   updatedAt: number;
+  pinnedAt?: number | null;
+  archivedAt?: number | null;
+  isUnread?: boolean;
 }
 export interface ChatSessionCursor {
   updatedAt: number;
@@ -55,6 +63,9 @@ export interface ChatMessage {
 export interface ChatRun {
   runId: string;
   workspaceRoot?: string | null;
+  workspaceId?: string | null;
+  permissionMode?: PermissionMode | null;
+  policyVersion?: number | null;
   sessionId: string;
   requestKey: string;
   inputMessageId: string;
@@ -189,6 +200,8 @@ export interface SaveModelSettingsInput {
 }
 
 export interface StartChatRunInput {
+  workspaceId?: string | undefined;
+  permissionMode?: PermissionMode | undefined;
   sessionId: string | null;
   requestKey: string;
   content: string;
@@ -259,7 +272,17 @@ export type ChatEvent =
     };
 
 export interface ChatApi {
-  chooseWorkspace(sessionId: string | null): Promise<ChatSession | null>;
+  listApprovals(sessionId: string): Promise<ToolApproval[]>;
+  decideApproval(input: { approvalId: string; approved: boolean }): Promise<ToolApproval>;
+  chooseWorkspace(draftId: string): Promise<Workspace | null>;
+  getWorkspaces(): Promise<WorkspaceSelection>;
+  selectWorkspace(workspaceId: string): Promise<Workspace>;
+  removeWorkspace(workspaceId: string): Promise<void>;
+  setWorkspaceArchived(input: { workspaceId: string; archived: boolean }): Promise<void>;
+  setWorkspaceOrder(workspaceIds: string[]): Promise<void>;
+  setPermission(input: { sessionId: string; mode: PermissionMode }): Promise<ChatSession>;
+  getSandboxState(): Promise<SandboxState>;
+  retrySandboxSetup(): Promise<SandboxState>;
   getToolResult(input: { sessionId: string; executionId: string }): Promise<ReadResult | null>;
   openConversation(input: {
     sessionId: string;
@@ -270,7 +293,15 @@ export interface ChatApi {
   listSessions(input?: {
     limit?: number;
     before?: ChatSessionCursor;
+    archived?: boolean;
   }): Promise<ChatPage<ChatSession, ChatSessionCursor>>;
+  updateSessionSidebar(input: {
+    sessionId: string;
+    pinned?: boolean;
+    title?: string;
+    archived?: boolean;
+    unread?: boolean;
+  }): Promise<ChatSession>;
   listMessages(input: {
     sessionId: string;
     limit?: number;

@@ -15,7 +15,11 @@ test(
   { timeout: 90_000 },
   async () => {
     const userData = await mkdtemp(join(tmpdir(), 'limea-window-electron-'));
-    const environment = { ...process.env, LIMEA_USER_DATA_DIR: userData };
+    const environment = {
+      ...process.env,
+      LIMEA_DISABLE_SANDBOX_SETUP: '1',
+      LIMEA_USER_DATA_DIR: userData,
+    };
     delete environment.ELECTRON_RUN_AS_NODE;
     delete environment.ELECTRON_RENDERER_URL;
     const filePath = join(userData, 'settings', 'window-state.json');

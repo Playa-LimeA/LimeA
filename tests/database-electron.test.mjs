@@ -11,6 +11,9 @@ import { createPackage } from '@electron/asar';
 import electronPath from 'electron';
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const migrations = JSON.parse(
+  await readFile(join(project, 'src/infrastructure/database/migrations/manifest.json'), 'utf8'),
+);
 
 test(
   '生产后台和数据库线程在 ASAR 中建库、再次启动、启动期间退出及资源缺失',
@@ -70,12 +73,15 @@ test(
       assert.equal(initial.acknowledged, true);
       assert.equal(initial.code, 0);
       assert.equal(initial.progress.at(-1).phase, 'ready');
-      assert.equal(initial.progress.at(-1).committed, 3);
+      assert.equal(initial.progress.at(-1).committed, migrations.length);
       const repeated = await run(archive, data, 'normal');
       assert.equal(repeated.progress.at(-1).executed, 0);
       const database = new DatabaseSync(join(data, 'limea.sqlite'));
       try {
-        assert.equal(database.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n, 3);
+        assert.equal(
+          database.prepare('SELECT count(*) AS n FROM _limea_migrations').get().n,
+          migrations.length,
+        );
       } finally {
         database.close();
       }

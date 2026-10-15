@@ -155,7 +155,6 @@
   --ui-mode-hover-foreground: var(--foreground);
   --ui-mode-selected-background: var(--primary);
   --ui-mode-selected-foreground: var(--primary-foreground);
-  --ui-mode-focus-ring: var(--ring);
   --ui-mode-transition-duration: 180ms;
   --ui-mode-transition-ease: ease-out;
   --ui-composer-radius: 22px;

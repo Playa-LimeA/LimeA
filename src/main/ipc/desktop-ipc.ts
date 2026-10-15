@@ -7,6 +7,7 @@ import type { WindowManager } from '../windows/window-manager';
 import { tHost } from '../i18n/host-i18n';
 import { canCallModelProfile, getModelEndpoint } from '../../shared/models/model-endpoint';
 import type { StartupStateStore } from '../lifecycle/startup-state';
+import type { Workspace, PermissionMode } from '../../shared/contracts/workspaces';
 import type { createBackendHost } from '../backend/backend-host';
 import type { createModelSettingsStore } from '../settings/model-settings-store';
 import type {
@@ -78,13 +79,21 @@ export function registerDesktopIpc(
       throw new Error(tHost('errors.requestSource'));
     }
   };
-
-  ipcMain.handle(DESKTOP_IPC.chatChooseWorkspace, async (event, sessionId: string | null) => {
+  ipcMain.handle(DESKTOP_IPC.listApprovals, (event, sessionId: string) => {
     assertMainFrame(event);
-    if (
-      sessionId !== null &&
-      (typeof sessionId !== 'string' || !sessionId || sessionId.length > 128)
-    )
+    return backend.request({ type: 'list-approvals', sessionId });
+  });
+  ipcMain.handle(
+    DESKTOP_IPC.decideApproval,
+    (event, input: { approvalId: string; approved: boolean }) => {
+      assertMainFrame(event);
+      return backend.request({ type: 'decide-approval', input });
+    },
+  );
+
+  ipcMain.handle(DESKTOP_IPC.chatChooseWorkspace, async (event, draftId: string) => {
+    assertMainFrame(event);
+    if (typeof draftId !== 'string' || !draftId || draftId.length > 128)
       throw new Error('会话参数无效');
     bindOwner(event.sender);
     const generation = ownerGeneration;
@@ -93,11 +102,55 @@ export function registerDesktopIpc(
     });
     assertMainFrame(event);
     if (generation !== ownerGeneration || selected.canceled || !selected.filePaths[0]) return null;
-    return backend.request<ChatSession>({
-      type: 'bind-workspace',
-      sessionId,
+    return backend.request<Workspace>({
+      type: 'register-workspace',
       path: selected.filePaths[0],
     });
+  });
+  ipcMain.handle(DESKTOP_IPC.getWorkspaces, (event) => {
+    assertMainFrame(event);
+    return backend.request({ type: 'get-workspaces' });
+  });
+  ipcMain.handle(DESKTOP_IPC.selectWorkspace, (event, workspaceId: string) => {
+    assertMainFrame(event);
+    return backend.request({ type: 'select-workspace', workspaceId });
+  });
+  ipcMain.handle(DESKTOP_IPC.removeWorkspace, (event, workspaceId: string) => {
+    assertMainFrame(event);
+    return backend.request({ type: 'remove-workspace', workspaceId });
+  });
+  ipcMain.handle(
+    DESKTOP_IPC.setWorkspaceArchived,
+    (event, input: { workspaceId: string; archived: boolean }) => {
+      assertMainFrame(event);
+      return backend.request({ type: 'set-workspace-archived', input });
+    },
+  );
+  ipcMain.handle(DESKTOP_IPC.setWorkspaceOrder, (event, workspaceIds: string[]) => {
+    assertMainFrame(event);
+    return backend.request({ type: 'set-workspace-order', workspaceIds });
+  });
+  ipcMain.handle(
+    DESKTOP_IPC.setPermission,
+    (event, input: { sessionId: string; mode: PermissionMode }) => {
+      assertMainFrame(event);
+      return backend.request({ type: 'set-permission', input });
+    },
+  );
+  ipcMain.handle(DESKTOP_IPC.getSandboxState, (event) => {
+    assertMainFrame(event);
+    const phase = startup.getSnapshot().phase;
+    if (phase !== 'shell-ready')
+      return {
+        status: phase === 'starting' ? 'checking' : 'unavailable',
+        platform: process.platform,
+        ...(phase === 'starting' ? {} : { errorCode: 'sandbox-host-unavailable' }),
+      };
+    return backend.request({ type: 'get-sandbox-state' });
+  });
+  ipcMain.handle(DESKTOP_IPC.retrySandboxSetup, (event) => {
+    assertMainFrame(event);
+    return backend.request({ type: 'retry-sandbox-setup' });
   });
   ipcMain.handle(
     DESKTOP_IPC.chatGetToolResult,
@@ -187,12 +240,28 @@ export function registerDesktopIpc(
   });
   ipcMain.handle(
     DESKTOP_IPC.chatListSessions,
-    (event, input?: { limit?: number; before?: ChatSessionCursor }) => {
+    (event, input?: { limit?: number; before?: ChatSessionCursor; archived?: boolean }) => {
       assertMainFrame(event);
       return backend.request<ChatPage<ChatSession, ChatSessionCursor>>({
         type: 'list-sessions',
         ...(input === undefined ? {} : { input }),
       });
+    },
+  );
+  ipcMain.handle(
+    DESKTOP_IPC.chatUpdateSessionSidebar,
+    (
+      event,
+      input: {
+        sessionId: string;
+        pinned?: boolean;
+        title?: string;
+        archived?: boolean;
+        unread?: boolean;
+      },
+    ) => {
+      assertMainFrame(event);
+      return backend.request<ChatSession>({ type: 'update-session-sidebar', input });
     },
   );
   ipcMain.handle(
@@ -332,6 +401,16 @@ export function registerDesktopIpc(
     unsubscribe();
     unsubscribeWindowState();
     ipcMain.removeHandler(DESKTOP_IPC.chatChooseWorkspace);
+    ipcMain.removeHandler(DESKTOP_IPC.listApprovals);
+    ipcMain.removeHandler(DESKTOP_IPC.decideApproval);
+    ipcMain.removeHandler(DESKTOP_IPC.getWorkspaces);
+    ipcMain.removeHandler(DESKTOP_IPC.selectWorkspace);
+    ipcMain.removeHandler(DESKTOP_IPC.removeWorkspace);
+    ipcMain.removeHandler(DESKTOP_IPC.setWorkspaceArchived);
+    ipcMain.removeHandler(DESKTOP_IPC.setWorkspaceOrder);
+    ipcMain.removeHandler(DESKTOP_IPC.setPermission);
+    ipcMain.removeHandler(DESKTOP_IPC.getSandboxState);
+    ipcMain.removeHandler(DESKTOP_IPC.retrySandboxSetup);
     ipcMain.removeHandler(DESKTOP_IPC.chatGetToolResult);
     ipcMain.removeHandler(DESKTOP_IPC.getAppInfo);
     ipcMain.removeHandler(DESKTOP_IPC.getStartupState);
@@ -340,6 +419,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.windowToggleMaximize);
     ipcMain.removeHandler(DESKTOP_IPC.windowClose);
     ipcMain.removeHandler(DESKTOP_IPC.chatListSessions);
+    ipcMain.removeHandler(DESKTOP_IPC.chatUpdateSessionSidebar);
     ipcMain.removeHandler(DESKTOP_IPC.chatListMessages);
     ipcMain.removeHandler(DESKTOP_IPC.chatOpenConversation);
     ipcMain.removeHandler(DESKTOP_IPC.chatCloseConversation);

@@ -48,9 +48,77 @@ async function chooseSelectOption(page, trigger, label) {
   await page.getByRole('option', { name: label, exact: true }).click();
 }
 
+test('沙箱查询等待后台就绪，启动失败通知后停止界面轮询', { timeout: 30_000 }, async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'limea-sandbox-startup-'));
+  const environment = {
+    ...process.env,
+    LIMEA_DISABLE_SANDBOX_SETUP: '1',
+    LIMEA_USER_DATA_DIR: userData,
+  };
+  delete environment.ELECTRON_RUN_AS_NODE;
+  delete environment.ELECTRON_RENDERER_URL;
+  const { openDatabase } = await import('../out/storage/infrastructure/database/open-database.js');
+  const databasePath = join(userData, 'storage/limea.sqlite');
+  const prepared = await openDatabase({
+    databasePath,
+    migrationsDirectory: join(project, 'src/infrastructure/database/migrations'),
+  });
+  prepared.close();
+  const lock = new DatabaseSync(databasePath);
+  lock.exec('BEGIN IMMEDIATE');
+  let application;
+  try {
+    application = await electron.launch({
+      executablePath: electronPath,
+      args: [project],
+      env: environment,
+    });
+    const page = await application.firstWindow();
+    page.setDefaultTimeout(8_000);
+    await page.waitForFunction(() => Boolean(window.limea));
+    assert.equal((await page.evaluate(() => window.limea.getStartupState())).phase, 'starting');
+    assert.equal((await page.evaluate(() => window.limea.getSandboxState())).status, 'checking');
+    assert.equal(await page.locator('.sandbox-status').count(), 0, '启动期间不发起沙箱轮询');
+    lock.exec('ROLLBACK');
+    await waitForShellReady(page);
+    await page.locator('.sandbox-status').waitFor();
+    await application.evaluate(({ ipcMain }) => {
+      // 返回进行中状态以保持定时轮询，再验证失败事件能及时停止它。
+      globalThis.sandboxStateCalls = 0;
+      ipcMain.removeHandler('limea:sandbox:state');
+      ipcMain.handle('limea:sandbox:state', () => {
+        globalThis.sandboxStateCalls++;
+        return { status: 'checking', platform: process.platform };
+      });
+    });
+    await page.reload();
+    await page.locator('.sandbox-status[data-status="checking"]').waitFor();
+    await application.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].webContents.send('limea:app:startup-state-changed', {
+        phase: 'failed',
+        revision: 1000,
+      });
+    });
+    await page.locator('.sandbox-status').waitFor({ state: 'hidden' });
+    const before = await application.evaluate(() => globalThis.sandboxStateCalls);
+    await page.waitForTimeout(1200);
+    assert.equal(await application.evaluate(() => globalThis.sandboxStateCalls), before);
+  } finally {
+    if (lock.isTransaction) lock.exec('ROLLBACK');
+    lock.close();
+    await application?.close();
+    assert.ok(resolve(userData).startsWith(resolve(join(tmpdir(), 'limea-sandbox-startup-'))));
+    await rm(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
 test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常重启', { timeout: 180_000 }, async () => {
   const userData = await mkdtemp(join(tmpdir(), 'limea-startup-'));
-  const environment = { ...process.env, LIMEA_USER_DATA_DIR: userData };
+  const environment = {
+    ...process.env,
+    LIMEA_DISABLE_SANDBOX_SETUP: '1',
+    LIMEA_USER_DATA_DIR: userData,
+  };
   delete environment.ELECTRON_RUN_AS_NODE;
   delete environment.ELECTRON_RENDERER_URL;
   let expectedProfileId;
@@ -145,7 +213,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         assert.equal(await page.locator('.cy-composer.ant-sender').count(), 1);
         assert.equal(await page.getByRole('group', { name: '输入工具栏' }).count(), 1);
         assert.equal(
-          await page.getByRole('button', { name: '工作区', exact: true }).isEnabled(),
+          await page.getByRole('button', { name: '选择目录', exact: true }).isEnabled(),
           true,
         );
         if (run === 0)
@@ -155,7 +223,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           );
         assert.equal(await page.locator('.cy-composer__icon-button:disabled').count(), 2);
         assert.equal(
-          await page.getByRole('button', { name: '权限', exact: true }).isDisabled(),
+          await page.getByRole('combobox', { name: '权限', exact: true }).isEnabled(),
           true,
         );
         if (run === 0) {
@@ -1665,6 +1733,8 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         assert.equal(info.versions.electron, manifest.devDependencies.electron);
         assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
         assert.deepEqual(await page.evaluate(() => Object.keys(window.limea)), [
+          'listApprovals',
+          'decideApproval',
           'getAppInfo',
           'getStartupState',
           'onStartupStateChanged',
@@ -1674,8 +1744,17 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           'closeWindow',
           'onWindowStateChanged',
           'chooseWorkspace',
+          'getWorkspaces',
+          'selectWorkspace',
+          'removeWorkspace',
+          'setWorkspaceArchived',
+          'setWorkspaceOrder',
+          'setPermission',
+          'getSandboxState',
+          'retrySandboxSetup',
           'getToolResult',
           'listSessions',
+          'updateSessionSidebar',
           'openConversation',
           'closeConversation',
           'listMessages',
@@ -1691,7 +1770,15 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         ]);
         assert.equal(startupState.phase, 'shell-ready');
         assert.equal(startupState.database.phase, 'ready');
-        assert.equal(startupState.database.committed, 3);
+        assert.equal(
+          startupState.database.committed,
+          JSON.parse(
+            await readFile(
+              join(project, 'src/infrastructure/database/migrations/manifest.json'),
+              'utf8',
+            ),
+          ).length,
+        );
         const database = new DatabaseSync(join(userData, 'storage/limea.sqlite'));
         try {
           if (run === 0)
