@@ -182,7 +182,6 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
         reasoningSelection={reasoningSelection}
         onReasoningSelectionChange={setReasoningSelection}
         modelSettings={chat.modelSettings}
-        workspaceRoot={chat.activeSession?.workspaceRoot ?? null}
         workspaceBound={chat.activeSession?.workspaceBoundAt != null}
         workspaceSelection={chat.workspaceChoice.selection}
         selectedWorkspace={chat.workspaceChoice.draft.workspace}

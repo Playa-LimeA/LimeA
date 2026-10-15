@@ -27,7 +27,6 @@ export interface ComposerReasoningSelection {
 
 interface ChatComposerProps {
   modelSettings: ModelSettingsView;
-  workspaceRoot: string | null;
   workspaceBound: boolean;
   workspaceSelection: WorkspaceSelection | null;
   selectedWorkspace: Workspace | null;
@@ -79,7 +78,6 @@ const composerTheme = {
  */
 export function ChatComposer({
   modelSettings,
-  workspaceRoot,
   workspaceBound,
   workspaceSelection,
   selectedWorkspace,
@@ -243,18 +241,21 @@ export function ChatComposer({
                   onRefresh={onRefreshWorkspaces}
                 />
               )}
-              <div className="chat-composer-select" title={workspaceRoot ?? undefined}>
-                <ShieldCheck aria-hidden="true" className="size-icon-md" />
+              <div className="chat-composer-select" data-permission-mode={permissionMode}>
                 <Select
-                  aria-label={t('chat.permissionPlaceholder')}
+                  aria-label={`${t('chat.permissionPlaceholder')}: ${t(`chat.permission_${permissionMode}`)}`}
                   className="chat-composer-select-trigger"
+                  contentClassName="chat-permission-select-content"
                   value={permissionMode}
                   disabled={isSending || isRunning || isSavingPermission}
+                  icon={<ShieldCheck aria-hidden="true" className="size-icon-md" />}
                   options={(['request', 'auto', 'full'] as const).map((mode) => ({
                     value: mode,
                     label: t(`chat.permission_${mode}`),
+                    description: t(`chat.permissionHint_${mode}`),
+                    ...(mode === 'full' ? { className: 'ui-select-item-full-access' } : {}),
                   }))}
-                  title={t(`chat.permissionHint_${permissionMode}`)}
+                  title={`${t(`chat.permission_${permissionMode}`)} · ${t(`chat.permissionHint_${permissionMode}`)}`}
                   onValueChange={(mode) => void onPermissionChange(mode)}
                 />
               </div>

@@ -103,11 +103,9 @@ export const enUS = {
     permission_request: 'Request approval',
     permission_auto: 'Auto approval',
     permission_full: 'Full access',
-    permissionHint_request: 'Read within scope directly; approve writes and commands',
-    permissionHint_auto:
-      'Allow project changes and deletions; approve additional folders and domains',
-    permissionHint_full:
-      'Access files and network available to the current system user without routine approval',
+    permissionHint_request: 'Important actions need approval',
+    permissionHint_auto: 'Outside the workspace needs approval',
+    permissionHint_full: 'Runs directly without approval',
     sandbox_checking: 'Checking command sandbox…',
     sandbox_installing: 'Preparing command sandbox; confirm system authorization',
     sandbox_ready: 'Sandbox environment prepared',

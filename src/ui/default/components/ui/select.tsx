@@ -6,6 +6,8 @@ import { cn } from 'cn';
 export interface SelectOption<Value extends string = string> {
   value: Value;
   label: ReactNode;
+  description?: ReactNode;
+  className?: string;
   disabled?: boolean | undefined;
 }
 
@@ -14,6 +16,7 @@ interface SelectProps<Value extends string> {
   options: readonly SelectOption<Value>[];
   onValueChange: (value: Value) => void;
   placeholder?: string;
+  icon?: ReactNode;
   disabled?: boolean;
   id?: string;
   'aria-label'?: string;
@@ -31,6 +34,7 @@ export function Select<Value extends string>({
   options,
   onValueChange,
   placeholder,
+  icon,
   disabled = false,
   id,
   'aria-label': ariaLabel,
@@ -58,6 +62,11 @@ export function Select<Value extends string>({
         id={id}
         title={title}
       >
+        {icon && (
+          <span aria-hidden="true" className="ui-select-leading-icon">
+            {icon}
+          </span>
+        )}
         <SelectPrimitive.Value className="ui-select-value" placeholder={placeholder} />
         <SelectPrimitive.Icon asChild>
           <ChevronDown aria-hidden="true" className="ui-select-chevron" />
@@ -75,13 +84,24 @@ export function Select<Value extends string>({
           <SelectPrimitive.Viewport className="ui-select-viewport" data-slot="select-viewport">
             {options.map((option) => (
               <SelectPrimitive.Item
-                className="ui-select-item"
+                className={cn(
+                  'ui-select-item',
+                  option.description && 'ui-select-item-with-description',
+                  option.className,
+                )}
                 data-slot="select-item"
                 disabled={option.disabled ?? false}
                 key={option.value}
                 value={option.value}
               >
-                <SelectPrimitive.ItemText>{option.label}</SelectPrimitive.ItemText>
+                <span className="ui-select-item-copy">
+                  <SelectPrimitive.ItemText className="ui-select-item-label">
+                    {option.label}
+                  </SelectPrimitive.ItemText>
+                  {option.description && (
+                    <span className="ui-select-item-description">{option.description}</span>
+                  )}
+                </span>
                 <SelectPrimitive.ItemIndicator className="ui-select-item-indicator">
                   <Check aria-hidden="true" className="size-icon-sm" />
                 </SelectPrimitive.ItemIndicator>

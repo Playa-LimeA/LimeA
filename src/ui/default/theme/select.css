@@ -37,6 +37,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.ui-select-leading-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+}
 .ui-select-chevron {
   width: var(--ui-icon-sm);
   height: var(--ui-icon-sm);
@@ -77,6 +83,35 @@
   cursor: pointer;
   user-select: none;
 }
+.ui-select-item-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.ui-select-item-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ui-select-item-description {
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+  line-height: var(--ui-leading-description);
+  white-space: normal;
+}
+.ui-select-item-with-description {
+  align-items: flex-start;
+  padding-block: var(--ui-space-2);
+}
+.ui-select-item-full-access,
+.ui-select-item[data-highlighted].ui-select-item-full-access {
+  color: #ce7244;
+}
+.ui-select-item-full-access .ui-select-item-indicator {
+  color: #ce7244;
+}
 .ui-select-item[data-highlighted] {
   background: var(--surface-hover);
   color: var(--foreground);
@@ -85,12 +120,6 @@
   color: var(--subtle-foreground);
   cursor: not-allowed;
   opacity: 0.62;
-}
-.ui-select-item > span:first-child {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .ui-select-item-indicator {
   position: absolute;
@@ -154,6 +183,14 @@
 }
 .chat-composer-select .ui-select-content {
   min-width: max(200px, var(--radix-select-trigger-width));
+}
+.chat-permission-select-content {
+  width: 224px;
+  min-width: 224px;
+}
+.chat-composer-select[data-permission-mode='full'] .ui-select-leading-icon,
+.chat-composer-select[data-permission-mode='full'] .ui-select-value {
+  color: #ce7244;
 }
 
 @media (prefers-reduced-motion: reduce) {
