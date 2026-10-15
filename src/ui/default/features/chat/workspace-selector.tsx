@@ -27,6 +27,25 @@ export function WorkspaceSelector({
     workspace?.kind === 'project'
       ? (workspace.root.split(/[\\/]/).filter(Boolean).at(-1) ?? workspace.root)
       : t('chat.ordinaryConversation');
+  const choice = (item: Workspace) => (
+    <DropdownMenu.Item
+      className="chat-model-menu-item"
+      key={item.workspaceId}
+      onSelect={() => void onSelect(item.workspaceId)}
+      title={item.kind === 'project' ? item.root : undefined}
+    >
+      <FolderOpen aria-hidden="true" />
+      <span className="workspace-choice-copy">
+        <span>
+          {item.kind === 'conversation'
+            ? t('chat.ordinaryConversation')
+            : (item.root.split(/[\\/]/).filter(Boolean).at(-1) ?? item.root)}
+        </span>
+        {item.available === false && <small>{t('chat.workspaceUnavailable')}</small>}
+      </span>
+      {workspace?.workspaceId === item.workspaceId && <Check aria-hidden="true" />}
+    </DropdownMenu.Item>
+  );
   return (
     <DropdownMenu.Root
       onOpenChange={(open) => {
@@ -39,7 +58,7 @@ export function WorkspaceSelector({
           className="cy-composer__footer-button chat-workspace-button"
           disabled={disabled || !selection}
           aria-label={t('chat.selectWorkspace')}
-          title={workspace?.root}
+          title={workspace?.kind === 'project' ? workspace.root : undefined}
         >
           <FolderOpen aria-hidden="true" />
           <span className="cy-composer__footer-button-label">{label}</span>
@@ -54,29 +73,12 @@ export function WorkspaceSelector({
           sideOffset={8}
           collisionPadding={8}
         >
-          {[...(selection ? [selection.defaultWorkspace] : []), ...(selection?.recent ?? [])].map(
-            (item) => (
-              <DropdownMenu.Item
-                className="chat-model-menu-item"
-                key={item.workspaceId}
-                onSelect={() => void onSelect(item.workspaceId)}
-                title={item.root}
-              >
-                <FolderOpen aria-hidden="true" />
-                <span className="workspace-choice-copy">
-                  <span>
-                    {item.kind === 'conversation'
-                      ? t('chat.ordinaryConversation')
-                      : (item.root.split(/[\\/]/).filter(Boolean).at(-1) ?? item.root)}
-                  </span>
-                  <small>
-                    {item.root}
-                    {item.available === false ? ` · ${t('chat.workspaceUnavailable')}` : ''}
-                  </small>
-                </span>
-                {workspace?.workspaceId === item.workspaceId && <Check aria-hidden="true" />}
-              </DropdownMenu.Item>
-            ),
+          {selection && choice(selection.defaultWorkspace)}
+          {Boolean(selection?.recent.length) && (
+            <>
+              <DropdownMenu.Separator className="chat-model-menu-separator" />
+              {selection?.recent.map(choice)}
+            </>
           )}
           <DropdownMenu.Separator className="chat-model-menu-separator" />
           <DropdownMenu.Item className="chat-model-menu-action" onSelect={() => void onChoose()}>

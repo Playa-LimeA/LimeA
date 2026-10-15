@@ -171,7 +171,7 @@ test(
           async () => (await window.limea.listSessions()).items.length,
         );
         await page.getByRole('button', { name: '选择目录', exact: true }).click();
-        await page.getByRole('menuitem', { name: '选择其他目录…' }).click();
+        await page.getByRole('menuitem', { name: '添加' }).click();
         await page.waitForFunction(
           (path) =>
             document.querySelector('.chat-workspace-button')?.getAttribute('title') === path,
@@ -460,7 +460,7 @@ test(
           dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
         }, root);
         await page.getByRole('button', { name: '选择目录', exact: true }).click();
-        await page.getByRole('menuitem', { name: '选择其他目录…' }).click();
+        await page.getByRole('menuitem', { name: '添加' }).click();
         await page.waitForFunction(
           (path) =>
             document.querySelector('.chat-workspace-button')?.getAttribute('title') === path,
@@ -515,7 +515,7 @@ test(
       for (const mode of ['request', 'full']) {
         await page.getByRole('button', { name: /^新建会话/ }).click();
         await page.getByRole('button', { name: '选择目录', exact: true }).click();
-        await page.getByRole('menuitem', { name: '选择其他目录…' }).click();
+        await page.getByRole('menuitem', { name: '添加' }).click();
         await page.waitForFunction(
           (path) =>
             document.querySelector('.chat-workspace-button')?.getAttribute('title') === path,
@@ -596,7 +596,7 @@ test(
           });
       });
       await page.getByRole('button', { name: '选择目录', exact: true }).click();
-      await page.getByRole('menuitem', { name: '选择其他目录…' }).click();
+      await page.getByRole('menuitem', { name: '添加' }).click();
       await page.getByRole('button', { name: /^新建会话/ }).click();
       await application.evaluate(
         (_electron, path) =>
@@ -606,7 +606,7 @@ test(
       await page.waitForFunction(() => !document.querySelector('.cy-composer textarea')?.disabled);
       assert.match(
         await page.locator('.chat-workspace-button').textContent(),
-        /普通对话/,
+        /不在工作区/,
         '迟到目录结果不得覆盖新草稿',
       );
       const diagnostics = diagnosticOutput.join('');
