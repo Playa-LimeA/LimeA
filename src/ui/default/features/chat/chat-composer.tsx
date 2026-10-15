@@ -272,10 +272,10 @@ export function ChatComposer({
 
               {showReasoning && (
                 <div className="chat-composer-select chat-composer-reasoning-select cy-composer__thinking">
-                  <Brain aria-hidden="true" className="size-icon-md" />
                   <Select
-                    aria-label={t('chat.reasoningStrength')}
+                    aria-label={`${t('chat.reasoningStrength')}: ${reasoningLabel(reasoningLevel)}`}
                     className="chat-composer-select-trigger"
+                    icon={<Brain aria-hidden="true" className="size-icon-md" />}
                     disabled={
                       !modelSettings.configured ||
                       isSelectingModel ||
@@ -291,7 +291,7 @@ export function ChatComposer({
                       label: reasoningLabel(level),
                     }))}
                     value={reasoningLevel}
-                    title={reasoningHint}
+                    title={`${reasoningLabel(reasoningLevel)} · ${reasoningHint}`}
                     onValueChange={(level) =>
                       onReasoningSelectionChange({ key: reasoningKey, level })
                     }

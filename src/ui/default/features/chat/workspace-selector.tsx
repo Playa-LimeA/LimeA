@@ -66,8 +66,8 @@ export function WorkspaceSelector({
           type="button"
           className="cy-composer__footer-button chat-workspace-button"
           disabled={disabled || !selection}
-          aria-label={t('chat.selectWorkspace')}
-          title={workspace?.kind === 'project' ? workspace.root : undefined}
+          aria-label={`${t('chat.selectWorkspace')}: ${label}`}
+          title={workspace?.kind === 'project' ? workspace.root : label}
         >
           <FolderOpen aria-hidden="true" />
           <span className="cy-composer__footer-button-label">{label}</span>

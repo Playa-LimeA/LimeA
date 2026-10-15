@@ -72,7 +72,7 @@ export function ModelProfileSelector({
         <DropdownMenu.Root>
           <DropdownMenu.Trigger asChild>
             <button
-              aria-label={t('chat.selectModel')}
+              aria-label={`${t('chat.selectModel')}: ${selected?.modelName ?? active?.name ?? t('chat.selectModel')}`}
               className="chat-composer-model-trigger"
               disabled={isDisabled}
               title={selected?.apiModelId ?? active?.name ?? t('chat.selectModel')}
