@@ -41,7 +41,12 @@ export function WorkspaceSelector({
             ? t('chat.ordinaryConversation')
             : (item.root.split(/[\\/]/).filter(Boolean).at(-1) ?? item.root)}
         </span>
-        {item.available === false && <small>{t('chat.workspaceUnavailable')}</small>}
+        {item.kind === 'project' && (
+          <small>
+            {item.root}
+            {item.available === false && ` · ${t('chat.workspaceUnavailable')}`}
+          </small>
+        )}
       </span>
       {workspace?.workspaceId === item.workspaceId && <Check aria-hidden="true" />}
     </DropdownMenu.Item>
