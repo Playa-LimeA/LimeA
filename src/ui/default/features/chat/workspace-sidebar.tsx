@@ -30,15 +30,23 @@ import {
   ArrowDown,
   ArrowUp,
   Blocks,
+  Bug,
+  Check,
   ChevronDown,
+  ChevronRight,
   ClockPlus,
   Folder,
   FolderOpen,
+  Globe,
+  Languages,
   LoaderCircle,
   List,
   MessageCircle,
   MessageCirclePlus,
+  Megaphone,
   MoreHorizontal,
+  Package,
+  Palette,
   Pin,
   PinOff,
   Pencil,
@@ -49,6 +57,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
+import packageJson from '../../../../../package.json';
 import type { ChatSession } from '../../../../shared/contracts/chat';
 import type { Workspace } from '../../../../shared/contracts/workspaces';
 import { Button } from '../../components/ui/button';
@@ -247,6 +256,7 @@ interface WorkspaceSidebarProps {
   onSelectSession: (sessionId: string) => void;
   onUpdateSession: (input: SessionPatch & { sessionId: string }) => Promise<ChatSession>;
   onOpenSettings: () => void;
+  onOpenProfile: () => void;
 }
 
 function SidebarDropdown({
@@ -447,6 +457,7 @@ export function WorkspaceSidebar({
   onSelectSession,
   onUpdateSession,
   onOpenSettings,
+  onOpenProfile,
   workspaces,
   archivedWorkspaces,
   onSelectWorkspace,
@@ -455,7 +466,10 @@ export function WorkspaceSidebar({
   onSetWorkspaceArchived,
   onSetWorkspaceOrder,
 }: WorkspaceSidebarProps) {
-  const { t } = useTranslation('shell');
+  const { t, i18n } = useTranslation('shell');
+  const profileMenuLanguage = i18n.resolvedLanguage?.startsWith('en')
+    ? t('settings.profileMenu.english')
+    : t('settings.profileMenu.simplifiedChinese');
   const [query, setQuery] = useState('');
   const [archiveMode, setArchiveMode] = useState(false);
   const [sidebarView, setSidebarView] = useState<SidebarView>('all');
@@ -1063,18 +1077,112 @@ export function WorkspaceSidebar({
         )}
 
         <div className="sidebar-footer">
-          <Button
-            aria-label={t('settings.open')}
-            className="sidebar-profile"
-            onClick={onOpenSettings}
-            title={t('settings.open')}
-            variant="ghost"
-          >
-            <span aria-hidden="true" className="sidebar-avatar">
-              <UserRound className="size-icon-md" strokeWidth={1.7} />
-            </span>
-            <span className="sidebar-profile-name">{t('settings.profileName')}</span>
-          </Button>
+          <DropdownMenuPrimitive.Root>
+            <DropdownMenuPrimitive.Trigger asChild>
+              <Button
+                aria-label={t('settings.profileMenu.trigger')}
+                className="sidebar-profile"
+                title={t('settings.profileMenu.trigger')}
+                variant="ghost"
+              >
+                <span aria-hidden="true" className="sidebar-avatar">
+                  <UserRound className="size-icon-md" strokeWidth={1.7} />
+                </span>
+                <span className="sidebar-profile-name">{t('settings.profileName')}</span>
+              </Button>
+            </DropdownMenuPrimitive.Trigger>
+            <DropdownMenuPrimitive.Portal>
+              <DropdownMenuPrimitive.Content
+                align="start"
+                className="sidebar-profile-menu"
+                collisionPadding={8}
+                side="top"
+                sideOffset={8}
+              >
+                <DropdownMenuPrimitive.Label className="sidebar-profile-menu-identity">
+                  <span aria-hidden="true" className="sidebar-profile-menu-avatar">
+                    <UserRound className="size-icon-md" strokeWidth={1.7} />
+                  </span>
+                  <span className="sidebar-profile-menu-name">{t('settings.profileName')}</span>
+                </DropdownMenuPrimitive.Label>
+                <DropdownMenuPrimitive.Separator className="sidebar-profile-menu-separator" />
+                <DropdownMenuPrimitive.Item
+                  className="sidebar-profile-menu-item"
+                  onSelect={onOpenProfile}
+                >
+                  <UserRound aria-hidden="true" className="size-icon-md" />
+                  <span>{t('settings.profileMenu.profile')}</span>
+                </DropdownMenuPrimitive.Item>
+                <DropdownMenuPrimitive.Item className="sidebar-profile-menu-item" disabled>
+                  <Palette aria-hidden="true" className="size-icon-md" />
+                  <span>{t('settings.profileMenu.theme')}</span>
+                  <span className="sidebar-profile-menu-value">
+                    {t('settings.profileMenu.unavailable')}
+                  </span>
+                </DropdownMenuPrimitive.Item>
+                <DropdownMenuPrimitive.Sub>
+                  <DropdownMenuPrimitive.SubTrigger className="sidebar-profile-menu-item">
+                    <Languages aria-hidden="true" className="size-icon-md" />
+                    <span>{t('settings.profileMenu.language')}</span>
+                    <span className="sidebar-profile-menu-value">{profileMenuLanguage}</span>
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="sidebar-profile-menu-chevron size-icon-sm"
+                    />
+                  </DropdownMenuPrimitive.SubTrigger>
+                  <DropdownMenuPrimitive.Portal>
+                    <DropdownMenuPrimitive.SubContent
+                      className="sidebar-profile-menu sidebar-profile-menu-subcontent"
+                      collisionPadding={8}
+                      sideOffset={6}
+                    >
+                      <DropdownMenuPrimitive.RadioGroup
+                        value={i18n.resolvedLanguage?.startsWith('en') ? 'en-US' : 'zh-CN'}
+                        onValueChange={(value) => void i18n.changeLanguage(value)}
+                      >
+                        <DropdownMenuPrimitive.RadioItem
+                          className="sidebar-profile-menu-item sidebar-profile-menu-subitem"
+                          value="zh-CN"
+                        >
+                          <DropdownMenuPrimitive.ItemIndicator className="sidebar-profile-menu-check">
+                            <Check aria-hidden="true" className="size-icon-sm" />
+                          </DropdownMenuPrimitive.ItemIndicator>
+                          <span>{t('settings.profileMenu.simplifiedChinese')}</span>
+                        </DropdownMenuPrimitive.RadioItem>
+                        <DropdownMenuPrimitive.RadioItem
+                          className="sidebar-profile-menu-item sidebar-profile-menu-subitem"
+                          value="en-US"
+                        >
+                          <DropdownMenuPrimitive.ItemIndicator className="sidebar-profile-menu-check">
+                            <Check aria-hidden="true" className="size-icon-sm" />
+                          </DropdownMenuPrimitive.ItemIndicator>
+                          <span>{t('settings.profileMenu.english')}</span>
+                        </DropdownMenuPrimitive.RadioItem>
+                      </DropdownMenuPrimitive.RadioGroup>
+                    </DropdownMenuPrimitive.SubContent>
+                  </DropdownMenuPrimitive.Portal>
+                </DropdownMenuPrimitive.Sub>
+                <DropdownMenuPrimitive.Separator className="sidebar-profile-menu-separator" />
+                <DropdownMenuPrimitive.Item className="sidebar-profile-menu-item" disabled>
+                  <Bug aria-hidden="true" className="size-icon-md" />
+                  <span>{t('settings.profileMenu.issue')}</span>
+                </DropdownMenuPrimitive.Item>
+                <DropdownMenuPrimitive.Item className="sidebar-profile-menu-item" disabled>
+                  <Package aria-hidden="true" className="size-icon-md" />
+                  <span>{t('settings.profileMenu.version')}</span>
+                  <span className="sidebar-profile-menu-value">v{packageJson.version}</span>
+                </DropdownMenuPrimitive.Item>
+                <DropdownMenuPrimitive.Item className="sidebar-profile-menu-item" disabled>
+                  <Globe aria-hidden="true" className="size-icon-md" />
+                  <span>{t('settings.profileMenu.website')}</span>
+                </DropdownMenuPrimitive.Item>
+                <DropdownMenuPrimitive.Item className="sidebar-profile-menu-item" disabled>
+                  <Megaphone aria-hidden="true" className="size-icon-md" />
+                  <span>{t('settings.profileMenu.news')}</span>
+                </DropdownMenuPrimitive.Item>
+              </DropdownMenuPrimitive.Content>
+            </DropdownMenuPrimitive.Portal>
+          </DropdownMenuPrimitive.Root>
           <Button
             aria-label={t('settings.open')}
             className="sidebar-settings"

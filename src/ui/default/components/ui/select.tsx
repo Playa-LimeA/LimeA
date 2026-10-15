@@ -26,6 +26,7 @@ interface SelectProps<Value extends string> {
   title?: string;
   className?: string;
   contentClassName?: string;
+  portalContainer?: HTMLElement | null;
 }
 
 /** LimeA 的统一下拉选择器：复用 Radix 键盘交互与弹层定位，样式由默认主题维护。 */
@@ -44,6 +45,7 @@ export function Select<Value extends string>({
   title,
   className,
   contentClassName,
+  portalContainer,
 }: SelectProps<Value>) {
   return (
     <SelectPrimitive.Root
@@ -72,7 +74,7 @@ export function Select<Value extends string>({
           <ChevronDown aria-hidden="true" className="ui-select-chevron" />
         </SelectPrimitive.Icon>
       </SelectPrimitive.Trigger>
-      <SelectPrimitive.Portal>
+      <SelectPrimitive.Portal {...(portalContainer ? { container: portalContainer } : {})}>
         <SelectPrimitive.Content
           align="start"
           className={cn('ui-select-content', contentClassName)}

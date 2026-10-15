@@ -8,6 +8,7 @@ import { createStartupState } from '../lifecycle/startup-state';
 import { join } from 'node:path';
 import { createBackendHost } from '../backend/backend-host';
 import { createModelSettingsStore } from '../settings/model-settings-store';
+import { createUserProfileStore } from '../settings/user-profile-store';
 import type { ChatEvent } from '../../shared/contracts/chat';
 import { DESKTOP_IPC } from '../../shared/protocol/desktop-ipc';
 import { getOffering } from '../../integrations/models/catalog';
@@ -26,6 +27,9 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
     storage: safeStorage,
     resolveProviderId: (offeringId) => getOffering(offeringId)?.providerId,
   });
+  const userProfile = createUserProfileStore({
+    filePath: join(app.getPath('userData'), 'settings', 'user-profile.json'),
+  });
   const backend = createBackendHost({
     dataDirectory: join(app.getPath('userData'), 'storage'),
     onProgress: (value) => startup.setDatabase(value),
@@ -38,7 +42,7 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
       void fail(error);
     },
   });
-  const disposeIpc = registerDesktopIpc(windows, startup, backend, modelSettings);
+  const disposeIpc = registerDesktopIpc(windows, startup, backend, modelSettings, userProfile);
 
   const dispose = (): Promise<void> => {
     if (disposal) return disposal;
@@ -49,6 +53,7 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
         disposeEarlyStartup,
         backend.dispose,
         modelSettings.dispose,
+        userProfile.dispose,
         disposeIpc,
         windows.dispose,
       ]) {

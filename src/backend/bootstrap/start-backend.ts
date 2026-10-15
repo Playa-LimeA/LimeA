@@ -94,7 +94,7 @@ export function startBackend(): void {
       case 'list-model-services':
         return services.chat.listModelServices();
       case 'start-run':
-        return services.chat.startRun(operation.input, operation.connection);
+        return services.chat.startRun(operation.input, operation.connection, operation.userProfile);
       case 'cancel-run':
         return services.chat.cancelRun(operation.runId);
     }

@@ -84,7 +84,7 @@ export function composeServices(options: {
   const chat = createChatService({
     conversations: database.store,
     runs,
-    createModelDriver: (connection, reasoningLevel) =>
+    createModelDriver: (connection, reasoningLevel, userProfile) =>
       createModelDriver(
         connection,
         reasoningLevel,
@@ -97,6 +97,7 @@ export function composeServices(options: {
               }),
             }
           : {},
+        userProfile,
       ),
     workspaces,
     stream,

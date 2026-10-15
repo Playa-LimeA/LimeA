@@ -18,6 +18,7 @@ import { ModelSettingsPage } from '../settings/model-settings-page';
 import { SettingsSidebar } from '../settings/settings-sidebar';
 import { SandboxStatus } from './sandbox-status';
 import { ToolApprovalPrompt } from './tool-approval';
+import { UserProfileDialog } from './user-profile-dialog';
 import {
   ModelRequestNotice,
   ModelRequestDetails,
@@ -31,6 +32,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
   const chat = useChatWorkspace(services);
   const [requestDetails, setRequestDetails] = useState<RequestDetailsIdentity | null>(null);
   const [requestContainer, setRequestContainer] = useState<HTMLElement | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
   const requestTrigger = useRef<HTMLElement | null>(null);
   const latestRequest =
     chat.messages.findLast((message) => message.role === 'assistant')?.modelRequest ?? null;
@@ -81,9 +83,16 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
 
   const openSettings = useCallback(() => {
     setRequestDetails(null);
+    setProfileOpen(false);
     setHasOpenedSettings(true);
     setSettingsOpenRevision((revision) => revision + 1);
     setActiveView('settings');
+  }, []);
+
+  const openProfile = useCallback(() => {
+    setRequestDetails(null);
+    setActiveView('workspace');
+    setProfileOpen(true);
   }, []);
 
   const startNewSession = useCallback(() => {
@@ -255,6 +264,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
                 runningBySession={chat.runningBySession}
                 onNewSession={startNewSession}
                 onOpenSettings={openSettings}
+                onOpenProfile={openProfile}
                 onSelectSession={selectSession}
                 sessions={chat.sessions}
                 workspaces={chat.workspaceChoice.selection?.recent ?? []}
@@ -416,6 +426,12 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
             </div>
           </div>
         </div>
+        <UserProfileDialog
+          container={requestContainer}
+          open={profileOpen}
+          services={services}
+          onOpenChange={setProfileOpen}
+        />
       </main>
     </TooltipProvider>
   );

@@ -66,14 +66,6 @@
 .settings-nav-item:disabled {
   opacity: 0.86;
 }
-.settings-language {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: var(--ui-space-2);
-  margin: var(--ui-space-3) var(--ui-space-4) 0;
-  color: var(--settings-sidebar-foreground);
-}
 .settings-sidebar-footer {
   padding-top: var(--ui-space-3);
 }

@@ -3,6 +3,7 @@
 @import '@mantine/core/styles/FloatingIndicator.css';
 @import 'tw-animate-css';
 @import 'streamdown/styles.css';
+@import 'react-day-picker/style.css' layer(base);
 @import './tokens.css';
 @import './scrollbar.css';
 @import './workspace.css';

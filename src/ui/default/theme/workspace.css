@@ -874,6 +874,321 @@ body[data-sidebar-resizing='true'] * {
   color: var(--muted-foreground);
   width: var(--ui-control-sm);
 }
+.sidebar-profile-menu {
+  z-index: 60;
+  width: 252px;
+  max-width: calc(100vw - 24px);
+  padding: var(--ui-space-1-5);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 30%);
+  outline: none;
+}
+.sidebar-profile-menu-identity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-2) var(--ui-space-2-5);
+}
+.sidebar-profile-menu-avatar {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--border-subtle);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted-foreground);
+}
+.sidebar-profile-menu-name {
+  overflow: hidden;
+  font-size: var(--ui-text-base);
+  font-weight: var(--ui-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar-profile-menu-separator {
+  height: 1px;
+  margin: var(--ui-space-1-5) var(--ui-space-1);
+  background: var(--border-subtle);
+}
+.sidebar-profile-menu-item {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--ui-control-sm);
+  align-items: center;
+  gap: var(--ui-space-2-5);
+  padding: 0 var(--ui-space-2-5);
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  color: var(--foreground);
+  font: var(--ui-weight-normal) var(--ui-text-base)/var(--ui-leading-control) var(--font-ui);
+  text-align: left;
+  outline: none;
+  user-select: none;
+}
+.sidebar-profile-menu-item > svg {
+  flex: 0 0 auto;
+  color: var(--muted-foreground);
+}
+.sidebar-profile-menu-item:not([data-disabled])[data-highlighted],
+.sidebar-profile-menu-item:not([data-disabled])[data-state='open'] {
+  background: var(--surface-hover);
+  color: var(--foreground);
+  cursor: pointer;
+}
+.sidebar-profile-menu-item[data-disabled] {
+  opacity: 0.68;
+}
+.sidebar-profile-menu-subcontent {
+  width: 184px;
+}
+.sidebar-profile-menu-subitem {
+  position: relative;
+  padding-left: calc(var(--ui-space-8) + var(--ui-space-1));
+}
+.sidebar-profile-menu-check {
+  position: absolute;
+  left: var(--ui-space-2-5);
+  display: flex;
+  color: var(--primary);
+}
+.sidebar-profile-menu-chevron {
+  flex: 0 0 auto;
+  color: var(--subtle-foreground);
+}
+.sidebar-profile-menu-value {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--subtle-foreground);
+  font-size: var(--ui-text-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-profile-overlay {
+  position: absolute;
+  z-index: 80;
+  inset: 0;
+  background: rgb(0 0 0 / 48%);
+  backdrop-filter: blur(3px);
+}
+.user-profile-dialog {
+  position: absolute;
+  z-index: 81;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  width: min(540px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  flex-direction: column;
+  overflow: visible;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 42%);
+  outline: none;
+}
+.user-profile-dialog-header {
+  display: flex;
+  min-height: 78px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ui-space-4);
+  padding: var(--ui-space-5) var(--ui-space-5) var(--ui-space-4);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.user-profile-dialog-title {
+  font-size: var(--ui-text-lg);
+  font-weight: var(--ui-weight-semibold);
+}
+.user-profile-dialog-description {
+  margin-top: var(--ui-space-1-5);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+  line-height: 1.5;
+}
+.user-profile-close {
+  width: var(--ui-control-sm);
+  height: var(--ui-control-sm);
+  margin-top: -4px;
+  color: var(--muted-foreground);
+}
+.user-profile-form {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.user-profile-identity {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  margin: 0 var(--ui-space-5);
+  padding: var(--ui-space-4) 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.user-profile-avatar {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--border-subtle);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted-foreground);
+}
+.user-profile-identity strong {
+  font-size: var(--ui-text-base);
+  font-weight: var(--ui-weight-semibold);
+}
+.user-profile-identity p {
+  margin-top: var(--ui-space-1);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+}
+.user-profile-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-4) var(--ui-space-5) var(--ui-space-5);
+}
+.user-profile-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--ui-space-1-5);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+}
+.user-profile-field-grid {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ui-space-3);
+}
+.user-profile-gender {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.user-profile-gender legend {
+  margin-bottom: var(--ui-space-1-5);
+}
+.user-profile-gender-options {
+  display: grid;
+  min-height: var(--ui-control-md);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+}
+.user-profile-gender-option {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-gap-icon);
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: var(--ui-weight-normal) var(--ui-text-sm)/var(--ui-leading-control) var(--font-ui);
+  cursor: pointer;
+}
+/* 三档性别各自配色：保密取主题绿色，男生蓝色，女生粉色。 */
+.user-profile-gender-option[data-gender='unspecified'] {
+  --user-profile-gender-color: var(--success);
+}
+.user-profile-gender-option[data-gender='male'] {
+  --user-profile-gender-color: oklch(0.72 0.13 250);
+}
+.user-profile-gender-option[data-gender='female'] {
+  --user-profile-gender-color: oklch(0.78 0.12 350);
+}
+.user-profile-gender-icon {
+  color: var(--user-profile-gender-color);
+}
+.user-profile-gender-option:hover:not(:disabled) {
+  color: var(--foreground);
+}
+.user-profile-gender-option[data-selected='true'] {
+  background: color-mix(in oklch, var(--user-profile-gender-color) 20%, transparent);
+  color: var(--foreground);
+}
+.user-profile-gender-option:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+.user-profile-date-trigger {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+}
+.user-profile-date-trigger[data-placeholder='true'] {
+  color: var(--muted-foreground);
+}
+.user-profile-date-trigger > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 提高选择器权重，覆盖后面通用 .ui-popover-content 的内边距；日历自身已有 p-3。 */
+.ui-popover-content.user-profile-date-popover {
+  width: auto;
+  padding: 0;
+}
+/* 提高权重压过 select.css 里的通用 z-index，保证弹层在弹窗内不被遮挡。 */
+.ui-select-content.user-profile-select-content {
+  z-index: 90;
+}
+.user-profile-error {
+  margin: var(--ui-space-3) var(--ui-space-5) 0;
+  color: var(--destructive);
+  font-size: var(--ui-text-sm);
+}
+.user-profile-dialog-footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-3) var(--ui-space-5);
+  border-top: 1px solid var(--border-subtle);
+  background: var(--background);
+}
+@media (max-width: 520px) {
+  .user-profile-dialog-header,
+  .user-profile-fields,
+  .user-profile-dialog-footer {
+    padding-right: var(--ui-space-3);
+    padding-left: var(--ui-space-3);
+  }
+  .user-profile-identity {
+    margin-right: var(--ui-space-3);
+    margin-left: var(--ui-space-3);
+  }
+  .user-profile-error {
+    margin-right: var(--ui-space-3);
+    margin-left: var(--ui-space-3);
+  }
+  .user-profile-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 
 .chat-header {
   flex: 0 0 var(--ui-pane-header-height);
@@ -1810,6 +2125,8 @@ body[data-sidebar-resizing='true'] * {
   position: relative;
   display: flex;
   width: 100%;
+  container-name: chat-composer;
+  container-type: inline-size;
   flex-direction: column;
   overflow: hidden;
   border-radius: var(--ui-composer-radius);
@@ -1954,16 +2271,16 @@ body[data-sidebar-resizing='true'] * {
 }
 .chat-composer-model-selector {
   display: flex;
-  min-width: max-content;
-  flex: 0 0 auto;
+  min-width: 0;
+  flex: 0 1 auto;
   align-items: center;
   gap: var(--ui-gap-controls);
 }
 .chat-composer-model-trigger {
   display: flex;
-  min-width: max-content;
+  min-width: 0;
   min-height: var(--ui-control-sm);
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   align-items: center;
   gap: var(--ui-space-1-5);
   padding: 0 var(--ui-space-1-5);
@@ -1985,9 +2302,11 @@ body[data-sidebar-resizing='true'] * {
   opacity: 0.62;
 }
 .chat-composer-model-trigger-label {
-  flex: 0 0 auto;
-  overflow: visible;
-  text-overflow: clip;
+  min-width: 0;
+  max-width: 20ch;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .chat-composer-model-trigger-chevron {
@@ -2115,8 +2434,19 @@ body[data-sidebar-resizing='true'] * {
   gap: var(--ui-space-1);
   color: var(--foreground);
 }
+.chat-composer-select-trigger {
+  min-width: 0;
+  gap: var(--ui-space-1);
+  white-space: nowrap;
+}
+.chat-composer-select-trigger .ui-select-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .chat-composer-reasoning-select {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   white-space: nowrap;
 }
 .chat-composer-model-error {
@@ -2129,6 +2459,71 @@ body[data-sidebar-resizing='true'] * {
 }
 .cy-composer__footer:has(.chat-composer-model-error) {
   flex-wrap: wrap;
+}
+
+@container chat-composer (max-width: 640px) {
+  .cy-composer__footer {
+    gap: var(--ui-space-1);
+    padding-inline: var(--ui-space-2);
+  }
+
+  .chat-workspace-button {
+    width: var(--ui-control-sm);
+    flex: 0 0 var(--ui-control-sm);
+    justify-content: center;
+    gap: 0;
+    padding-inline: 0;
+  }
+
+  .chat-workspace-button .cy-composer__footer-button-label,
+  .chat-composer-model-trigger-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .chat-workspace-button > svg:last-child,
+  .chat-composer-model-trigger-chevron {
+    display: none;
+  }
+
+  .chat-composer-model-selector {
+    width: var(--ui-control-sm);
+    flex: 0 0 var(--ui-control-sm);
+    justify-content: center;
+  }
+
+  .chat-composer-model-trigger {
+    width: var(--ui-control-sm);
+    flex: 0 0 var(--ui-control-sm);
+    justify-content: center;
+    gap: 0;
+    padding-inline: 0;
+  }
+
+  .chat-composer-select,
+  .chat-composer-reasoning-select {
+    width: var(--ui-control-sm);
+    flex: 0 0 var(--ui-control-sm);
+    justify-content: center;
+  }
+
+  .ui-select-trigger.chat-composer-select-trigger {
+    width: var(--ui-control-sm);
+    flex: 0 0 var(--ui-control-sm);
+    justify-content: center;
+    gap: 0;
+    padding-inline: 0;
+    font-size: 0;
+  }
+
+  .chat-composer-select-trigger > :not(.ui-select-leading-icon) {
+    display: none;
+  }
 }
 
 .details-header {
@@ -2650,4 +3045,42 @@ body[data-sidebar-resizing='true'] * {
 }
 .tool-approval-actions button:hover {
   background: var(--accent);
+}
+
+/* shadcn Popover 与 Calendar 的壳层适配，颜色与圆角沿用主题 token。 */
+.ui-popover-content {
+  z-index: 90;
+  padding: var(--ui-space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 40%);
+  outline: none;
+}
+[data-slot='calendar'] {
+  --rdp-accent-color: var(--primary);
+  --rdp-accent-background-color: var(--accent);
+  color: var(--popover-foreground);
+}
+[data-slot='calendar'] .rdp-chevron {
+  fill: none;
+}
+[data-slot='calendar'] .rdp-month_caption {
+  font-size: var(--ui-text-sm);
+}
+[data-slot='calendar'] .rdp-selected .rdp_day_button {
+  border: 0;
+}
+/* 日历标题栏的月份/年份下拉：沿用主题 Select 外观，只收窄尺寸以贴合标题栏。 */
+.ui-select-trigger.ui-calendar-dropdown {
+  width: auto;
+  height: var(--ui-control-sm);
+  padding: 0 var(--ui-space-2);
+  font-size: var(--ui-text-sm);
+}
+/* 提高权重以压过 select.css 里的通用规则，并保证弹层盖在日历浮层之上。 */
+.ui-select-content.ui-calendar-dropdown-content {
+  z-index: 95;
+  min-width: 132px;
 }

@@ -10,6 +10,7 @@ import type { StartupStateStore } from '../lifecycle/startup-state';
 import type { Workspace, PermissionMode } from '../../shared/contracts/workspaces';
 import type { createBackendHost } from '../backend/backend-host';
 import type { createModelSettingsStore } from '../settings/model-settings-store';
+import type { createUserProfileStore } from '../settings/user-profile-store';
 import type {
   ChatMessage,
   ChatConversationSnapshot,
@@ -29,6 +30,7 @@ export function registerDesktopIpc(
   startup: StartupStateStore,
   backend: ReturnType<typeof createBackendHost>,
   modelSettings: ReturnType<typeof createModelSettingsStore>,
+  userProfile: ReturnType<typeof createUserProfileStore>,
 ): () => Promise<void> {
   const subscriptions = new Map<string, object>();
   let subscriptionOwner: WebContents | undefined;
@@ -387,10 +389,26 @@ export function registerDesktopIpc(
     assertMainFrame(event);
     return modelSettings.removeProfile(profileId);
   });
+  ipcMain.handle(DESKTOP_IPC.getUserProfile, (event) => {
+    assertMainFrame(event);
+    return userProfile.get();
+  });
+  ipcMain.handle(DESKTOP_IPC.saveUserProfile, (event, input: unknown) => {
+    assertMainFrame(event);
+    return userProfile.save(input);
+  });
   ipcMain.handle(DESKTOP_IPC.chatStartRun, async (event, input: StartChatRunInput) => {
     assertMainFrame(event);
-    const connection = await modelSettings.getConnection();
-    return backend.request<StartChatRunResult>({ type: 'start-run', input, connection });
+    const [connection, profile] = await Promise.all([
+      modelSettings.getConnection(),
+      userProfile.get(),
+    ]);
+    return backend.request<StartChatRunResult>({
+      type: 'start-run',
+      input,
+      connection,
+      userProfile: profile,
+    });
   });
   ipcMain.handle(DESKTOP_IPC.chatCancelRun, (event, runId: string) => {
     assertMainFrame(event);
@@ -445,6 +463,8 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.modelRemoveProfile);
     ipcMain.removeHandler(DESKTOP_IPC.chatGetModelSettings);
     ipcMain.removeHandler(DESKTOP_IPC.chatSaveModelSettings);
+    ipcMain.removeHandler(DESKTOP_IPC.getUserProfile);
+    ipcMain.removeHandler(DESKTOP_IPC.saveUserProfile);
     ipcMain.removeHandler(DESKTOP_IPC.chatStartRun);
     ipcMain.removeHandler(DESKTOP_IPC.chatCancelRun);
   };

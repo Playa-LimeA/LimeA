@@ -12,6 +12,8 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     decideApproval: (input) => bridge.decideApproval(input),
     getAppInfo: () => bridge.getAppInfo(),
     getStartupState: () => bridge.getStartupState(),
+    getUserProfile: () => bridge.getUserProfile(),
+    saveUserProfile: (profile) => bridge.saveUserProfile(profile),
     onStartupStateChanged: (listener) => bridge.onStartupStateChanged(listener),
     getWindowState: () => bridge.getWindowState(),
     minimizeWindow: () => bridge.minimizeWindow(),

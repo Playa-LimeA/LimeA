@@ -8,6 +8,7 @@ import type {
 } from '../contracts/chat';
 import type { DatabaseProgress, StorageFailure } from '../contracts/database';
 import type { PermissionMode } from '../contracts/workspaces';
+import type { UserProfile } from '../contracts/user-profile';
 
 export type BackendOperation =
   | { type: 'list-model-attempts'; input: { sessionId: string; runId: string } }
@@ -52,6 +53,7 @@ export type BackendOperation =
   | {
       type: 'start-run';
       input: StartChatRunInput;
+      userProfile?: UserProfile;
       connection: {
         offeringId: string;
         apiKey: string;

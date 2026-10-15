@@ -12,6 +12,8 @@ export function createDesktopApi(): DesktopApi {
     decideApproval: (input) => ipcRenderer.invoke(DESKTOP_IPC.decideApproval, input),
     getAppInfo: () => ipcRenderer.invoke(DESKTOP_IPC.getAppInfo),
     getStartupState: () => ipcRenderer.invoke(DESKTOP_IPC.getStartupState),
+    getUserProfile: () => ipcRenderer.invoke(DESKTOP_IPC.getUserProfile),
+    saveUserProfile: (profile) => ipcRenderer.invoke(DESKTOP_IPC.saveUserProfile, profile),
     onStartupStateChanged(listener) {
       const onChanged = (_event: IpcRendererEvent, state: StartupState): void => listener(state);
       ipcRenderer.on(DESKTOP_IPC.startupStateChanged, onChanged);

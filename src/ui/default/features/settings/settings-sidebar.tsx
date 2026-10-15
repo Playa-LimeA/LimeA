@@ -10,7 +10,6 @@ import {
   Cable,
   Earth,
   Globe,
-  Languages,
   Mail,
   Monitor,
   Palette,
@@ -29,7 +28,6 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui/button';
-import { Select } from '../../components/ui/select';
 import modelContextProtocol from '../../assets/model-vendors/model-context-protocol.svg?url';
 
 type SettingsNavItem = {
@@ -40,8 +38,7 @@ type SettingsNavItem = {
 };
 
 export function SettingsSidebar({ onBack, isSaving }: { onBack: () => void; isSaving: boolean }) {
-  const { t, i18n } = useTranslation('shell');
-  const language = i18n.resolvedLanguage?.startsWith('en') ? 'en-US' : 'zh-CN';
+  const { t } = useTranslation('shell');
   const groups: { label: string; items: SettingsNavItem[] }[] = [
     {
       label: t('settings.basicGroup'),
@@ -132,21 +129,6 @@ export function SettingsSidebar({ onBack, isSaving }: { onBack: () => void; isSa
           </div>
         ))}
       </nav>
-      <label className="settings-language">
-        <Languages aria-hidden="true" className="size-icon-md" />
-        <Select
-          aria-label={t('language.label')}
-          className="settings-language-select-trigger"
-          onValueChange={(value) => {
-            void i18n.changeLanguage(value);
-          }}
-          options={[
-            { value: 'zh-CN', label: '简体中文' },
-            { value: 'en-US', label: 'English' },
-          ]}
-          value={language}
-        />
-      </label>
       <div className="sidebar-footer settings-sidebar-footer">
         <div className="sidebar-profile">
           <span aria-hidden="true" className="sidebar-avatar">

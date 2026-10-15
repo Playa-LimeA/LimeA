@@ -15,6 +15,7 @@ import type { ConversationStream } from './conversation-stream.ts';
 
 import type { WorkspaceService } from '../projects/workspaces.ts';
 import { permissionModeSchema } from '../../shared/contracts/workspaces.ts';
+import { DEFAULT_USER_PROFILE, type UserProfile } from '../../shared/contracts/user-profile.ts';
 
 const MAX_HISTORY_MESSAGES = 64;
 const MAX_HISTORY_BYTES = 256_000;
@@ -54,6 +55,7 @@ export function createChatService(options: {
   createModelDriver: (
     connection: ChatModelConnection,
     reasoningLevel?: string,
+    userProfile?: UserProfile,
   ) => ModelDriver | Promise<ModelDriver>;
   stream?: ConversationStream;
   workspaces?: WorkspaceService;
@@ -149,13 +151,14 @@ export function createChatService(options: {
   const start = async (
     input: StartChatRunInput,
     connection: ChatModelConnection,
+    userProfile: UserProfile = DEFAULT_USER_PROFILE,
   ): Promise<StartChatRunResult> => {
     const parsed = startInputSchema.safeParse(input);
     if (!parsed.success)
       throw new ChatServiceError('invalid-chat-input', '消息不能为空或超过 1 MiB');
     input = parsed.data;
     // 工厂只校验和创建适配器；网络请求由内核在运行记录提交后发起。
-    const model = await options.createModelDriver(connection, input.reasoningLevel);
+    const model = await options.createModelDriver(connection, input.reasoningLevel, userProfile);
     if (disposed) throw new ChatServiceError('chat-service-closed', '聊天服务正在关闭');
     const sessionId =
       input.sessionId ??
@@ -288,10 +291,11 @@ export function createChatService(options: {
     startRun(
       input: StartChatRunInput,
       connection: ChatModelConnection,
+      userProfile?: UserProfile,
     ): Promise<StartChatRunResult> {
       if (disposed)
         return Promise.reject(new ChatServiceError('chat-service-closed', '聊天服务正在关闭'));
-      const request = start(input, connection);
+      const request = start(input, connection, userProfile);
       pendingStarts.add(request);
       void request.then(
         () => pendingStarts.delete(request),

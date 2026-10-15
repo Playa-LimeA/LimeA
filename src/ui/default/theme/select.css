@@ -129,28 +129,6 @@
   color: var(--primary);
 }
 
-.settings-language .ui-select-trigger {
-  flex: 1;
-  height: var(--ui-control-sm);
-  padding-inline: var(--ui-space-1);
-  border: 0;
-  border-radius: var(--ui-radius-sm);
-  background: transparent;
-  color: var(--settings-sidebar-foreground);
-  font-size: var(--ui-text-caption);
-}
-.settings-language .ui-select-trigger:hover:not(:disabled) {
-  border-color: transparent;
-  background: var(--surface-hover);
-}
-.settings-language .ui-select-chevron {
-  width: var(--ui-icon-xs);
-  height: var(--ui-icon-xs);
-}
-.settings-language .ui-select-content {
-  min-width: 160px;
-}
-
 .startup-language-select {
   width: 132px;
   flex: 0 0 auto;
