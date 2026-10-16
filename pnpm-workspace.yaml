@@ -4,6 +4,8 @@ packages:
 allowBuilds:
   '@limea/model-catalog@git+https://github.com/Playa-0v0/limea-model-catalog.git#b47e0f4f27fd1b2b93b838ca0b85c589276a2745': true
   '@limea/model-catalog@https://codeload.github.com/Playa-0v0/limea-model-catalog/tar.gz/b47e0f4f27fd1b2b93b838ca0b85c589276a2745': true
+  # electron-builder 的传递依赖，只在 Squirrel.Windows 目标下需要；本项目用 NSIS，显式忽略以免每次安装都中断。
+  electron-winstaller: false
 
 minimumReleaseAgeExclude:
   - '@ai-sdk/gateway@4.0.110'

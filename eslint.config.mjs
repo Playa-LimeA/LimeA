@@ -60,6 +60,7 @@ export default defineConfig(
   globalIgnores([
     'out/**',
     'dist/**',
+    'release/**',
     'artifacts/**',
     'internal-docs/**',
     'src/ui/default/assets/**',

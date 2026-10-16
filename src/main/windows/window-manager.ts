@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { app, BrowserWindow, screen } from 'electron';
+import { app, BrowserWindow, nativeImage, screen } from 'electron';
 import { resolveWindowPlacement } from './window-placement.ts';
 import type { SavedWindowState } from './window-placement.ts';
 import { createWindowStateStore } from './window-state-store.ts';
@@ -23,8 +23,9 @@ export function createWindowManager(options: {
   isQuitting: () => boolean;
   stateFilePath: string;
   onStateError: (error: unknown) => void;
+  iconPath?: string;
 }): WindowManager {
-  const { isQuitting } = options;
+  const { isQuitting, iconPath } = options;
   const stateStore = createWindowStateStore(options.stateFilePath, options.onStateError);
   let mainWindow: BrowserWindow | undefined;
   let opening: Promise<void> | undefined;
@@ -92,8 +93,11 @@ export function createWindowManager(options: {
     const saved = await stateStore.read();
     if (disposed || isQuitting()) return;
     const placement = resolvePlacement(saved);
+    // 图标资源缺失或解不出图像时不传，回退到 Electron 默认图标。
+    const icon = iconPath ? nativeImage.createFromPath(iconPath) : undefined;
     const window = new BrowserWindow({
       title: 'LimeA',
+      ...(icon && !icon.isEmpty() ? { icon } : {}),
       ...placement.bounds,
       minWidth: placement.minWidth,
       minHeight: placement.minHeight,

@@ -15,10 +15,15 @@ import { getOffering } from '../../integrations/models/catalog';
 
 export function composeHost(disposeEarlyStartup: () => Promise<void>) {
   const startup = createStartupState();
+  // 窗口图标：打包后由打包配置拷进应用资源目录，开发时读仓库里的同一张图。
+  const windowIconPath = app.isPackaged
+    ? join(process.resourcesPath, 'icon.png')
+    : join(app.getAppPath(), 'resources', 'icon.png');
   const windows = createWindowManager({
     isQuitting: () => startup.getSnapshot().phase === 'quitting',
     stateFilePath: join(app.getPath('userData'), 'settings', 'window-state.json'),
     onStateError: (error) => log.warn('窗口偏好读写失败', error),
+    iconPath: windowIconPath,
   });
   let disposal: Promise<void> | undefined;
   let failure: Promise<void> | undefined;

@@ -1,0 +1,37 @@
+appId: com.limea.desktop
+productName: LimeA
+directories:
+  # 打包输入资源与随应用交付的静态资源共用一处：图标只需要放一份，打包收尾时再拷进应用资源目录。
+  buildResources: resources
+  output: release
+files:
+  - '!src/*'
+  - '!scripts/*'
+  - '!tests/*'
+  - '!internal-docs/*'
+  - '!electron.vite.config.{js,ts,mjs,cjs}'
+  - '!{.editorconfig,.prettierrc.json,.prettierignore,eslint.config.mjs}'
+  - '!{.env,.env.*,.npmrc,pnpm-lock.yaml,pnpm-workspace.yaml}'
+  - '!{README.md,AGENTS.md}'
+  - '!tsconfig*.json'
+# 主进程启动数据库线程和 Windows 沙箱辅助程序时需要落到真实文件路径，不能留在 asar 内。
+asarUnpack:
+  - out/main/database-worker.cjs
+  - out/main/database-migrations/**
+  - out/main/sandbox-resources/**
+# 运行时按 process.resourcesPath/icon.png 读取窗口图标，所以要在 asar 之外单独放一份。
+extraResources:
+  - from: resources/icon.png
+    to: icon.png
+win:
+  target: nsis
+mac:
+  target: dmg
+linux:
+  target: AppImage
+  category: Utility
+# 国内直连 GitHub 下载 Electron 会超时，走镜像；nsis 等辅助工具只能靠 ELECTRON_BUILDER_BINARIES_MIRROR 环境变量。
+electronDownload:
+  mirror: https://npmmirror.com/mirrors/electron/
+# 依赖里没有需要按 Electron ABI 重编译的原生模块，跳过重建以缩短打包时间。
+npmRebuild: false
