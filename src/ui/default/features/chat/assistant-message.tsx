@@ -3,6 +3,7 @@ import { Collapsible } from 'radix-ui';
 import { ChevronRight, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ChatApi, ChatMessage, ChatMessagePart } from '../../../../shared/contracts/chat';
+import assistantAvatar from '../../assets/assistant-avatar.png?url';
 import { ReasoningPart } from './reasoning-part';
 import { ToolPart } from './tool-part';
 import { findFinalAnswerIndex } from './message-events';
@@ -121,9 +122,16 @@ export const AssistantMessage = memo(function AssistantMessage({
       </div>
     ) : null;
 
+  // 头像挂在「已工作 x 秒」行左侧；没有该行时（无工具调用）退回答案上方独立一行。
+  const avatarSlot = (
+    <span aria-hidden="true" className="chat-message-avatar">
+      <img alt="" draggable={false} src={assistantAvatar} />
+    </span>
+  );
+
   return (
     <>
-      {processParts.length > 0 && (
+      {processParts.length > 0 ? (
         <Collapsible.Root
           className="chat-process"
           data-message-id={message.messageId}
@@ -137,6 +145,7 @@ export const AssistantMessage = memo(function AssistantMessage({
           }}
         >
           <Collapsible.Trigger className="chat-process-trigger" type="button" ref={triggerRef}>
+            {avatarSlot}
             {working ? <LoaderCircle aria-hidden="true" className="chat-process-spinner" /> : null}
             <span className="chat-process-label">
               {t(
@@ -161,6 +170,8 @@ export const AssistantMessage = memo(function AssistantMessage({
             <div className="chat-process-content">{processParts.map(renderPart)}</div>
           </Collapsible.Content>
         </Collapsible.Root>
+      ) : (
+        <div className="chat-message-identity">{avatarSlot}</div>
       )}
       {answerParts.map(renderPart)}
     </>

@@ -182,6 +182,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
       messages={chat.messages}
       getToolResult={services.getToolResult}
       reasoningPreferences={chat.reasoningPreferences}
+      userAvatarUrl={avatarUrl}
       onClearError={chat.clearError}
       onLoadOlder={() => {
         void chat.loadOlderMessages();

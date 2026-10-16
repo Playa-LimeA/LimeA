@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Bot, Check, CircleAlert, Copy } from 'lucide-react';
+import { Bot, Check, CircleAlert, Copy, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ChatMessage, ChatApi } from '../../../../shared/contracts/chat';
 import { Skeleton } from '../../components/ui/skeleton';
@@ -14,6 +14,7 @@ interface MessageListProps {
   messages: ChatMessage[];
   getToolResult: ChatApi['getToolResult'];
   reasoningPreferences: Map<string, boolean>;
+  userAvatarUrl: string | null;
   isLoading: boolean;
   isLoadingOlder: boolean;
   hasOlder: boolean;
@@ -46,6 +47,7 @@ export function MessageList({
   onOpenRequestDetails,
   getToolResult,
   reasoningPreferences,
+  userAvatarUrl,
   isLoading,
   isLoadingOlder,
   hasOlder,
@@ -65,7 +67,7 @@ export function MessageList({
   const virtualizer = useVirtualizer({
     count: messages.length,
     getScrollElement: () => scrollElementRef.current,
-    estimateSize: (index) => (messages[index]?.role === 'user' ? 76 : 112),
+    estimateSize: (index) => (messages[index]?.role === 'user' ? 76 : 152),
     getItemKey: (index) => messages[index]?.messageId ?? index,
     overscan: 8,
     // 行位置和占位高度交给库直接更新；可见范围不变时，分栏测高不重渲染消息树。
@@ -196,10 +198,6 @@ export function MessageList({
                   <div className="chat-message-body">
                     {isAssistant ? (
                       <>
-                        <div className="chat-message-meta">
-                          <Bot aria-hidden="true" className="chat-message-meta-icon size-icon-sm" />
-                          <span>{t('chat.assistant')}</span>
-                        </div>
                         <AssistantMessage
                           key={message.messageId}
                           message={message}
@@ -249,7 +247,16 @@ export function MessageList({
                           )}
                       </>
                     ) : (
-                      <div className="chat-message-bubble">{message.content}</div>
+                      <div className="chat-message-user">
+                        <div className="chat-message-bubble">{message.content}</div>
+                        <span aria-hidden="true" className="chat-message-avatar">
+                          {userAvatarUrl ? (
+                            <img alt="" draggable={false} src={userAvatarUrl} />
+                          ) : (
+                            <UserRound className="size-icon-md" strokeWidth={1.7} />
+                          )}
+                        </span>
+                      </div>
                     )}
                     {actions && (
                       <MessageActions

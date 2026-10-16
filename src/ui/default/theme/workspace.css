@@ -855,6 +855,7 @@ body[data-sidebar-resizing='true'] * {
   display: grid;
   flex: 0 0 auto;
   place-items: center;
+  overflow: hidden;
   border: 1px solid var(--border-subtle);
   border-radius: 50%;
   background: var(--panel);
@@ -899,6 +900,7 @@ body[data-sidebar-resizing='true'] * {
   height: 36px;
   flex: 0 0 auto;
   place-items: center;
+  overflow: hidden;
   border: 1px solid var(--border-subtle);
   border-radius: 50%;
   background: var(--surface);
@@ -1043,10 +1045,31 @@ body[data-sidebar-resizing='true'] * {
   height: 48px;
   flex: 0 0 auto;
   place-items: center;
+  overflow: hidden;
   border: 1px solid var(--border-subtle);
   border-radius: 50%;
   background: var(--surface);
   color: var(--muted-foreground);
+}
+/* 圆形头像槽内的图片：填满容器并按圆形裁切。 */
+.user-avatar-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+/* 身份块的文字区：占满中间空间，把头像按钮顶到最右侧。 */
+.user-profile-identity-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* 身份块右侧的头像操作按钮：横向一行，尺寸与弹窗底部按钮一致。 */
+.user-profile-avatar-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--ui-space-2);
 }
 .user-profile-identity strong {
   font-size: var(--ui-text-base);
@@ -1379,16 +1402,61 @@ body[data-sidebar-resizing='true'] * {
   max-width: var(--ui-message-width);
   margin-inline: auto;
 }
-.chat-message-meta {
+/* 助手回合顶部只展示品牌头像；无障碍名称由 article 的 aria-label 提供。 */
+.chat-message-identity {
   display: flex;
   align-items: center;
   gap: var(--ui-space-2);
   margin-bottom: var(--ui-space-2);
-  color: var(--subtle-foreground);
-  font-size: var(--ui-text-caption);
 }
-.chat-message-meta-icon {
-  color: var(--primary);
+/* 消息头像槽：圆形裁切，尺寸与侧边栏头像一致。 */
+.chat-message-avatar {
+  display: grid;
+  width: var(--ui-control-sm);
+  height: var(--ui-control-sm);
+  flex: 0 0 auto;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted-foreground);
+}
+/* 圆形头像槽内的图片：填满容器并按圆形裁切。 */
+.chat-message-avatar > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* 助手头像悬挂在消息列左外侧的留白里（不占正文列宽），「已工作 x 秒」标签与正文仍对齐消息列左边缘。 */
+.chat-process-trigger > .chat-message-avatar,
+.chat-message-identity > .chat-message-avatar {
+  margin-left: calc(-1 * (var(--ui-control-sm) + var(--ui-gap-icon)));
+}
+/* 容器较窄时两侧没有足够留白，头像退回消息列边缘，避免被裁切或压到回合导航轴。 */
+@container conversation (width < 1056px) {
+  .chat-process-trigger > .chat-message-avatar,
+  .chat-message-identity > .chat-message-avatar {
+    margin-left: 0;
+  }
+  .chat-message-user > .chat-message-avatar {
+    margin-right: 0;
+  }
+  /* 头像退回栏内后，动作条重新让出头像列，保持与气泡右边缘对齐。 */
+  .chat-message-actions--user {
+    padding-right: calc(var(--ui-control-sm) + var(--ui-space-2));
+  }
+}
+/* 用户消息行：气泡靠右，头像悬挂在气泡右外侧（与助手头像同规则，方向相反）。 */
+.chat-message-user {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: var(--ui-space-2);
+}
+.chat-message-user > .chat-message-avatar {
+  margin-right: calc(-1 * (var(--ui-control-sm) + var(--ui-gap-icon)));
 }
 .chat-message-bubble {
   width: fit-content;

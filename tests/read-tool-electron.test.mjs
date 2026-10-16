@@ -400,7 +400,7 @@ test(
           false,
         );
         if (index === 2) {
-          await page.locator('.chat-message-meta').click();
+          await page.locator('.chat-assistant-content').first().click();
           await page.screenshot({ path: resolve('artifacts/read-tool-expanded.png') });
         }
         await page.reload();
