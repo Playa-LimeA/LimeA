@@ -257,6 +257,8 @@ interface WorkspaceSidebarProps {
   onUpdateSession: (input: SessionPatch & { sessionId: string }) => Promise<ChatSession>;
   onOpenSettings: () => void;
   onOpenProfile: () => void;
+  nickname: string;
+  avatarUrl: string | null;
 }
 
 function SidebarDropdown({
@@ -458,6 +460,8 @@ export function WorkspaceSidebar({
   onUpdateSession,
   onOpenSettings,
   onOpenProfile,
+  nickname,
+  avatarUrl,
   workspaces,
   archivedWorkspaces,
   onSelectWorkspace,
@@ -1086,9 +1090,15 @@ export function WorkspaceSidebar({
                 variant="ghost"
               >
                 <span aria-hidden="true" className="sidebar-avatar">
-                  <UserRound className="size-icon-md" strokeWidth={1.7} />
+                  {avatarUrl ? (
+                    <img alt="" className="user-avatar-image" src={avatarUrl} />
+                  ) : (
+                    <UserRound className="size-icon-md" strokeWidth={1.7} />
+                  )}
                 </span>
-                <span className="sidebar-profile-name">{t('settings.profileName')}</span>
+                <span className="sidebar-profile-name">
+                  {nickname || t('settings.profileName')}
+                </span>
               </Button>
             </DropdownMenuPrimitive.Trigger>
             <DropdownMenuPrimitive.Portal>
@@ -1101,9 +1111,15 @@ export function WorkspaceSidebar({
               >
                 <DropdownMenuPrimitive.Label className="sidebar-profile-menu-identity">
                   <span aria-hidden="true" className="sidebar-profile-menu-avatar">
-                    <UserRound className="size-icon-md" strokeWidth={1.7} />
+                    {avatarUrl ? (
+                      <img alt="" className="user-avatar-image" src={avatarUrl} />
+                    ) : (
+                      <UserRound className="size-icon-md" strokeWidth={1.7} />
+                    )}
                   </span>
-                  <span className="sidebar-profile-menu-name">{t('settings.profileName')}</span>
+                  <span className="sidebar-profile-menu-name">
+                    {nickname || t('settings.profileName')}
+                  </span>
                 </DropdownMenuPrimitive.Label>
                 <DropdownMenuPrimitive.Separator className="sidebar-profile-menu-separator" />
                 <DropdownMenuPrimitive.Item

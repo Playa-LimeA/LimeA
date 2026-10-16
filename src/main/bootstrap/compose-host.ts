@@ -34,6 +34,7 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
   });
   const userProfile = createUserProfileStore({
     filePath: join(app.getPath('userData'), 'settings', 'user-profile.json'),
+    avatarPath: join(app.getPath('userData'), 'settings', 'avatar.png'),
   });
   const backend = createBackendHost({
     dataDirectory: join(app.getPath('userData'), 'storage'),

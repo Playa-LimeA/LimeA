@@ -38,6 +38,9 @@ interface UserProfileDialogProps {
   open: boolean;
   container: HTMLElement | null;
   services: DesktopApi;
+  avatarUrl: string | null;
+  onAvatarChange: (avatarUrl: string | null) => void;
+  onSaved?: (profile: UserProfile) => void;
   onOpenChange: (open: boolean) => void;
 }
 
@@ -45,6 +48,9 @@ export function UserProfileDialog({
   open,
   container,
   services,
+  avatarUrl,
+  onAvatarChange,
+  onSaved,
   onOpenChange,
 }: UserProfileDialogProps) {
   const { t, i18n } = useTranslation('shell');
@@ -55,6 +61,8 @@ export function UserProfileDialog({
   const [saving, setSaving] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -62,6 +70,8 @@ export function UserProfileDialog({
     setLoading(true);
     setLoadFailed(false);
     setSaveFailed(false);
+    // 每次打开都清掉上次的头像错误，避免残留提示。
+    setAvatarError(null);
     void services
       .getUserProfile()
       .then((saved) => {
@@ -93,11 +103,47 @@ export function UserProfileDialog({
     try {
       const saved = await services.saveUserProfile(profile);
       setProfile(saved);
+      onSaved?.(saved);
       onOpenChange(false);
     } catch {
       setSaveFailed(true);
     } finally {
       setSaving(false);
+    }
+  };
+
+  // 选择或更换头像：按后端返回的状态分别处理，异常统一提示失败。
+  const chooseAvatar = async (): Promise<void> => {
+    setAvatarBusy(true);
+    setAvatarError(null);
+    try {
+      const result = await services.chooseUserAvatar();
+      if (result.status === 'selected') {
+        onAvatarChange(result.avatarUrl);
+        setAvatarError(null);
+      } else if (result.status === 'too-large') {
+        setAvatarError(t('settings.userProfile.avatarTooLarge'));
+      } else if (result.status === 'unsupported') {
+        setAvatarError(t('settings.userProfile.avatarUnsupported'));
+      }
+    } catch {
+      setAvatarError(t('settings.userProfile.avatarFailed'));
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  // 移除头像：成功后把父级状态清空。
+  const removeAvatar = async (): Promise<void> => {
+    setAvatarBusy(true);
+    setAvatarError(null);
+    try {
+      await services.clearUserAvatar();
+      onAvatarChange(null);
+    } catch {
+      setAvatarError(t('settings.userProfile.avatarFailed'));
+    } finally {
+      setAvatarBusy(false);
     }
   };
 
@@ -152,11 +198,37 @@ export function UserProfileDialog({
           <form className="user-profile-form" onSubmit={(event) => void save(event)}>
             <div className="user-profile-identity">
               <span aria-hidden="true" className="user-profile-avatar">
-                <UserRound className="size-icon-lg" strokeWidth={1.6} />
+                {avatarUrl ? (
+                  <img alt="" className="user-avatar-image" src={avatarUrl} />
+                ) : (
+                  <UserRound className="size-icon-lg" strokeWidth={1.6} />
+                )}
               </span>
-              <div>
+              <div className="user-profile-identity-text">
                 <strong>{profile.nickname || t('settings.profileName')}</strong>
                 <p>{t('settings.userProfile.localOnly')}</p>
+              </div>
+              <div className="user-profile-avatar-actions">
+                <Button
+                  disabled={disabled || avatarBusy}
+                  onClick={() => void chooseAvatar()}
+                  type="button"
+                  variant="outline"
+                >
+                  {avatarUrl
+                    ? t('settings.userProfile.avatarChange')
+                    : t('settings.userProfile.avatarChoose')}
+                </Button>
+                {avatarUrl && (
+                  <Button
+                    disabled={disabled || avatarBusy}
+                    onClick={() => void removeAvatar()}
+                    type="button"
+                    variant="outline"
+                  >
+                    {t('settings.userProfile.avatarRemove')}
+                  </Button>
+                )}
               </div>
             </div>
 
@@ -168,6 +240,11 @@ export function UserProfileDialog({
             {saveFailed && (
               <p className="user-profile-error" role="alert">
                 {t('settings.userProfile.saveFailed')}
+              </p>
+            )}
+            {avatarError && (
+              <p className="user-profile-error" role="alert">
+                {avatarError}
               </p>
             )}
 

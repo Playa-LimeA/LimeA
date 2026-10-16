@@ -1,5 +1,6 @@
-import { app, ipcMain, dialog } from 'electron';
+import { app, ipcMain, dialog, nativeImage } from 'electron';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
+import { readFile } from 'node:fs/promises';
 import type { AppInfo } from '../../shared/contracts/app';
 import { MAX_CONVERSATION_SUBSCRIPTIONS } from '../../shared/contracts/message-limits';
 import { DESKTOP_IPC } from '../../shared/protocol/desktop-ipc';
@@ -8,6 +9,7 @@ import { tHost } from '../i18n/host-i18n';
 import { canCallModelProfile, getModelEndpoint } from '../../shared/models/model-endpoint';
 import type { StartupStateStore } from '../lifecycle/startup-state';
 import type { Workspace, PermissionMode } from '../../shared/contracts/workspaces';
+import type { ChooseAvatarResult } from '../../shared/contracts/user-profile';
 import type { createBackendHost } from '../backend/backend-host';
 import type { createModelSettingsStore } from '../settings/model-settings-store';
 import type { createUserProfileStore } from '../settings/user-profile-store';
@@ -24,6 +26,12 @@ import type {
   StartChatRunInput,
   StartChatRunResult,
 } from '../../shared/contracts/chat';
+
+// 头像原图上限，超过后不读取直接返回 too-large，避免超大文件拖慢主进程。
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+
+// 把头像二进制转成 PNG data URL，供渲染进程直接显示。
+const toAvatarDataUrl = (png: Buffer): string => `data:image/png;base64,${png.toString('base64')}`;
 
 export function registerDesktopIpc(
   windows: WindowManager,
@@ -397,6 +405,46 @@ export function registerDesktopIpc(
     assertMainFrame(event);
     return userProfile.save(input);
   });
+  ipcMain.handle(DESKTOP_IPC.getUserAvatar, async (event) => {
+    assertMainFrame(event);
+    const avatar = await userProfile.readAvatar();
+    return avatar ? toAvatarDataUrl(avatar) : null;
+  });
+  ipcMain.handle(DESKTOP_IPC.chooseUserAvatar, async (event): Promise<ChooseAvatarResult> => {
+    assertMainFrame(event);
+    bindOwner(event.sender);
+    const generation = ownerGeneration;
+    // 渲染进程只能请求弹框，路径只能来自 dialog，不接受渲染进程传入的路径，
+    // 否则被篡改的界面就能诱导主进程读取任意本地文件。
+    const selected = await dialog.showOpenDialog(windows.getMainWindow()!, {
+      properties: ['openFile'],
+      filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+    });
+    assertMainFrame(event);
+    if (generation !== ownerGeneration || selected.canceled || !selected.filePaths[0])
+      return { status: 'canceled' };
+    const sourcePath = selected.filePaths[0];
+    let source: Buffer;
+    try {
+      source = await readFile(sourcePath);
+    } catch {
+      return { status: 'unsupported' };
+    }
+    if (source.length > MAX_AVATAR_BYTES) return { status: 'too-large' };
+    const image = nativeImage.createFromPath(sourcePath);
+    if (image.isEmpty()) return { status: 'unsupported' };
+    // 只在明显偏大时缩小到 256 宽，不放大原图，也不指定 height 以免拉伸变形。
+    const normalized =
+      image.getSize().width > 256 ? image.resize({ width: 256, quality: 'best' }) : image;
+    const png = normalized.toPNG();
+    if (png.length === 0) return { status: 'unsupported' };
+    await userProfile.writeAvatar(png);
+    return { status: 'selected', avatarUrl: toAvatarDataUrl(png) };
+  });
+  ipcMain.handle(DESKTOP_IPC.clearUserAvatar, (event) => {
+    assertMainFrame(event);
+    return userProfile.removeAvatar();
+  });
   ipcMain.handle(DESKTOP_IPC.chatStartRun, async (event, input: StartChatRunInput) => {
     assertMainFrame(event);
     const [connection, profile] = await Promise.all([
@@ -465,6 +513,9 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.chatSaveModelSettings);
     ipcMain.removeHandler(DESKTOP_IPC.getUserProfile);
     ipcMain.removeHandler(DESKTOP_IPC.saveUserProfile);
+    ipcMain.removeHandler(DESKTOP_IPC.getUserAvatar);
+    ipcMain.removeHandler(DESKTOP_IPC.chooseUserAvatar);
+    ipcMain.removeHandler(DESKTOP_IPC.clearUserAvatar);
     ipcMain.removeHandler(DESKTOP_IPC.chatStartRun);
     ipcMain.removeHandler(DESKTOP_IPC.chatCancelRun);
   };

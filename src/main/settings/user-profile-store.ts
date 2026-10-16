@@ -17,7 +17,7 @@ export class UserProfileStoreError extends Error {
   }
 }
 
-export function createUserProfileStore(options: { filePath: string }) {
+export function createUserProfileStore(options: { filePath: string; avatarPath: string }) {
   let acceptingMutations = true;
   let pendingMutations: Promise<void> = Promise.resolve();
 
@@ -48,6 +48,36 @@ export function createUserProfileStore(options: { filePath: string }) {
     }
   };
 
+  // 头像只在这一层做二进制读写，避免依赖 Electron，node 测试可直接覆盖。
+  const readAvatar = async (): Promise<Buffer | null> => {
+    try {
+      return await readFile(options.avatarPath);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw new UserProfileStoreError('user-avatar-read-failed', '无法读取本地头像');
+    }
+  };
+
+  const writeAvatarData = async (data: Buffer): Promise<void> => {
+    const temporaryPath = `${options.avatarPath}.${randomUUID()}.tmp`;
+    try {
+      await mkdir(dirname(options.avatarPath), { recursive: true });
+      await writeFile(temporaryPath, data, { mode: 0o600 });
+      await rename(temporaryPath, options.avatarPath);
+    } catch {
+      await rm(temporaryPath, { force: true }).catch(() => {});
+      throw new UserProfileStoreError('user-avatar-write-failed', '无法保存本地头像');
+    }
+  };
+
+  const removeAvatarFile = async (): Promise<void> => {
+    try {
+      await rm(options.avatarPath, { force: true });
+    } catch {
+      throw new UserProfileStoreError('user-avatar-remove-failed', '无法移除本地头像');
+    }
+  };
+
   function mutate<T>(operation: () => Promise<T>): Promise<T> {
     if (!acceptingMutations) {
       return Promise.reject(
@@ -75,6 +105,16 @@ export function createUserProfileStore(options: { filePath: string }) {
         await write(parsed.data);
         return parsed.data;
       });
+    },
+    async readAvatar(): Promise<Buffer | null> {
+      await pendingMutations;
+      return readAvatar();
+    },
+    writeAvatar(data: Buffer): Promise<void> {
+      return mutate(() => writeAvatarData(data));
+    },
+    removeAvatar(): Promise<void> {
+      return mutate(() => removeAvatarFile());
     },
     dispose(): Promise<void> {
       acceptingMutations = false;

@@ -1,6 +1,6 @@
 import type { DatabaseProgress } from './database';
 import type { ChatApi } from './chat';
-import type { UserProfile } from './user-profile';
+import type { ChooseAvatarResult, UserProfile } from './user-profile';
 
 export type StartupPhase = 'starting' | 'shell-ready' | 'failed' | 'quitting';
 
@@ -28,6 +28,9 @@ export interface WindowState {
 export interface DesktopApi extends ChatApi {
   getUserProfile(): Promise<UserProfile>;
   saveUserProfile(profile: UserProfile): Promise<UserProfile>;
+  getUserAvatar(): Promise<string | null>;
+  chooseUserAvatar(): Promise<ChooseAvatarResult>;
+  clearUserAvatar(): Promise<void>;
   getAppInfo(): Promise<AppInfo>;
   getStartupState(): Promise<StartupState>;
   onStartupStateChanged(listener: (state: StartupState) => void): () => void;

@@ -25,6 +25,13 @@ export const userProfileSchema = z
 
 export type UserProfile = z.infer<typeof userProfileSchema>;
 
+/** 选择头像的结果：取消和各类失败要能区分，界面才能给出准确提示，而不是笼统报错。 */
+export type ChooseAvatarResult =
+  | { status: 'selected'; avatarUrl: string }
+  | { status: 'canceled' }
+  | { status: 'too-large' }
+  | { status: 'unsupported' };
+
 export const DEFAULT_USER_PROFILE: UserProfile = {
   nickname: '',
   gender: 'unspecified',

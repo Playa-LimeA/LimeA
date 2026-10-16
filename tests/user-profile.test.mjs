@@ -9,7 +9,10 @@ import { createUserProfilePrompt } from '../src/shared/user-profile-prompt.ts';
 test('user profile settings persist atomically and return defaults when absent', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-user-profile-'));
   const filePath = join(directory, 'settings', 'profile.json');
-  const store = createUserProfileStore({ filePath });
+  const store = createUserProfileStore({
+    filePath,
+    avatarPath: join(directory, 'settings', 'avatar.png'),
+  });
   try {
     assert.equal((await store.get()).nickname, '');
     const saved = await store.save({
@@ -31,7 +34,10 @@ test('user profile settings persist atomically and return defaults when absent',
 
 test('user profile rejects invalid calendar dates and builds a stable data-only prompt', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-user-profile-'));
-  const store = createUserProfileStore({ filePath: join(directory, 'profile.json') });
+  const store = createUserProfileStore({
+    filePath: join(directory, 'profile.json'),
+    avatarPath: join(directory, 'avatar.png'),
+  });
   try {
     await assert.rejects(
       store.save({
@@ -75,7 +81,10 @@ test('user profile rejects invalid calendar dates and builds a stable data-only 
 test('legacy time-zone data is ignored and never returned to the prompt', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-user-profile-'));
   const filePath = join(directory, 'profile.json');
-  const store = createUserProfileStore({ filePath });
+  const store = createUserProfileStore({
+    filePath,
+    avatarPath: join(directory, 'avatar.png'),
+  });
   try {
     await writeFile(
       filePath,
@@ -92,6 +101,32 @@ test('legacy time-zone data is ignored and never returned to the prompt', async 
     const profile = await store.get();
     assert.equal(Object.hasOwn(profile, 'timezone'), false);
     assert.equal(createUserProfilePrompt(profile), undefined);
+  } finally {
+    await store.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('user avatar bytes round-trip on disk and writes reject after dispose', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-user-profile-'));
+  const filePath = join(directory, 'settings', 'profile.json');
+  const avatarPath = join(directory, 'settings', 'avatar.png');
+  const store = createUserProfileStore({ filePath, avatarPath });
+  try {
+    // 新 store 还没有头像文件，读取应返回 null。
+    assert.equal(await store.readAvatar(), null);
+    const bytes = Buffer.from([1, 2, 3, 4]);
+    await store.writeAvatar(bytes);
+    // 写入后应读回相同字节，磁盘上也存在该文件。
+    assert.deepEqual(await store.readAvatar(), bytes);
+    assert.deepEqual(await readFile(avatarPath), bytes);
+    await store.removeAvatar();
+    assert.equal(await store.readAvatar(), null);
+    // 文件已不存在时再次移除也应正常 resolve（幂等）。
+    await store.removeAvatar();
+    await store.dispose();
+    // 关闭后头像写入复用同一把锁，应被拒绝。
+    await assert.rejects(store.writeAvatar(bytes), { code: 'user-profile-store-closed' });
   } finally {
     await store.dispose();
     await rm(directory, { recursive: true, force: true });

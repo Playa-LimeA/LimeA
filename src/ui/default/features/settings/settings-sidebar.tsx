@@ -37,7 +37,17 @@ type SettingsNavItem = {
   active?: boolean;
 };
 
-export function SettingsSidebar({ onBack, isSaving }: { onBack: () => void; isSaving: boolean }) {
+export function SettingsSidebar({
+  onBack,
+  isSaving,
+  nickname,
+  avatarUrl,
+}: {
+  onBack: () => void;
+  isSaving: boolean;
+  nickname: string;
+  avatarUrl: string | null;
+}) {
   const { t } = useTranslation('shell');
   const groups: { label: string; items: SettingsNavItem[] }[] = [
     {
@@ -132,9 +142,13 @@ export function SettingsSidebar({ onBack, isSaving }: { onBack: () => void; isSa
       <div className="sidebar-footer settings-sidebar-footer">
         <div className="sidebar-profile">
           <span aria-hidden="true" className="sidebar-avatar">
-            <UserRound className="size-icon-md" strokeWidth={1.7} />
+            {avatarUrl ? (
+              <img alt="" className="user-avatar-image" src={avatarUrl} />
+            ) : (
+              <UserRound className="size-icon-md" strokeWidth={1.7} />
+            )}
           </span>
-          <span className="sidebar-profile-name">{t('settings.profileName')}</span>
+          <span className="sidebar-profile-name">{nickname || t('settings.profileName')}</span>
         </div>
         <Settings aria-hidden="true" className="settings-footer-icon size-icon-md" />
       </div>

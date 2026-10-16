@@ -33,6 +33,8 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
   const [requestDetails, setRequestDetails] = useState<RequestDetailsIdentity | null>(null);
   const [requestContainer, setRequestContainer] = useState<HTMLElement | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [nickname, setNickname] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const requestTrigger = useRef<HTMLElement | null>(null);
   const latestRequest =
     chat.messages.findLast((message) => message.role === 'assistant')?.modelRequest ?? null;
@@ -121,6 +123,21 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [startNewSession]);
+
+  useEffect(() => {
+    // 挂载时并行读取昵称与头像，失败时静默保留默认值。
+    let current = true;
+    void Promise.all([services.getUserProfile(), services.getUserAvatar()])
+      .then(([profile, avatar]) => {
+        if (!current) return;
+        setNickname(profile.nickname);
+        setAvatarUrl(avatar);
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [services]);
 
   const toggleDetails = useCallback(() => {
     const panel = detailsPanelRef.current;
@@ -252,7 +269,9 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
           >
             {activeView === 'settings' ? (
               <SettingsSidebar
+                avatarUrl={avatarUrl}
                 isSaving={isSavingModelSettings}
+                nickname={nickname}
                 onBack={() => setActiveView('workspace')}
               />
             ) : (
@@ -260,7 +279,9 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
                 activeSessionId={chat.activeSessionId}
                 archivedSessions={chat.archivedSessions}
                 archivedWorkspaces={chat.workspaceChoice.selection?.archived ?? []}
+                avatarUrl={avatarUrl}
                 isLoading={chat.isLoading}
+                nickname={nickname}
                 runningBySession={chat.runningBySession}
                 onNewSession={startNewSession}
                 onOpenSettings={openSettings}
@@ -430,7 +451,10 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
           container={requestContainer}
           open={profileOpen}
           services={services}
+          avatarUrl={avatarUrl}
+          onAvatarChange={setAvatarUrl}
           onOpenChange={setProfileOpen}
+          onSaved={(profile) => setNickname(profile.nickname)}
         />
       </main>
     </TooltipProvider>
