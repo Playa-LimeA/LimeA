@@ -197,8 +197,8 @@ importers:
         specifier: ^3.2.2
         version: 3.2.2(react@19.3.0)
       '@limea/model-catalog':
-        specifier: git+https://github.com/Playa-0v0/limea-model-catalog.git#b47e0f4f27fd1b2b93b838ca0b85c589276a2745
-        version: https://codeload.github.com/Playa-0v0/limea-model-catalog/tar.gz/b47e0f4f27fd1b2b93b838ca0b85c589276a2745
+        specifier: git+https://github.com/Playa-0v0/limea-model-catalog.git#9c06833327a28bba9e61149fe99039a496dbf934
+        version: https://codeload.github.com/Playa-0v0/limea-model-catalog/tar.gz/9c06833327a28bba9e61149fe99039a496dbf934
       '@mantine/core':
         specifier: ^9.7.1
         version: 9.7.1(@mantine/hooks@9.7.1(react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -796,8 +796,8 @@ packages:
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
 
-  '@limea/model-catalog@https://codeload.github.com/Playa-0v0/limea-model-catalog/tar.gz/b47e0f4f27fd1b2b93b838ca0b85c589276a2745':
-    resolution: {gitHosted: true, integrity: sha512-JE9jKHfTdtwk5oUamu0CVfGJDDl+npxW/jMw+vbKDeraAaDc6IXVKG/9jfpdHL+sCUiMNBOKvCD7i744tf87Qg==, tarball: https://codeload.github.com/Playa-0v0/limea-model-catalog/tar.gz/b47e0f4f27fd1b2b93b838ca0b85c589276a2745}
+  '@limea/model-catalog@https://codeload.github.com/Playa-0v0/limea-model-catalog/tar.gz/9c06833327a28bba9e61149fe99039a496dbf934':
+    resolution: {gitHosted: true, integrity: sha512-BbYY1ehzViUS82Ooa3TzRVZJyJ+hPZjWgX6iGXR8XYkFbmW5FA8Q3zdUl0yyfxsoYp+nMCVstmWUmNiiK+M56w==, tarball: https://codeload.github.com/Playa-0v0/limea-model-catalog/tar.gz/9c06833327a28bba9e61149fe99039a496dbf934}
     version: 0.1.0
     engines: {node: '>=22.18'}
 
@@ -6317,7 +6317,7 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@limea/model-catalog@https://codeload.github.com/Playa-0v0/limea-model-catalog/tar.gz/b47e0f4f27fd1b2b93b838ca0b85c589276a2745': {}
+  '@limea/model-catalog@https://codeload.github.com/Playa-0v0/limea-model-catalog/tar.gz/9c06833327a28bba9e61149fe99039a496dbf934': {}
 
   '@malept/cross-spawn-promise@2.0.0':
     dependencies:
