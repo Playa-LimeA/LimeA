@@ -6,6 +6,8 @@ export interface ApprovalStore {
     path: string;
     inputJson: string;
     automatic: boolean;
+    kind?: 'file' | 'command' | 'directory' | 'domain';
+    accessMode?: 'read' | 'write';
   }): Promise<ToolApproval>;
   getApproval(approvalId: string): Promise<ToolApproval | null>;
   listApprovals(sessionId: string): Promise<ToolApproval[]>;

@@ -2,7 +2,11 @@ import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import type { ToolStore } from '../../harness/ports/tool-store.ts';
 import { MAX_RUN_TOOL_CALLS, MAX_RUN_MODEL_STEPS } from '../../harness/ports/tool-store.ts';
-import { readInputSchema, readResultSchema } from '../../shared/contracts/tools/read.ts';
+import {
+  parseToolInput,
+  parseToolResult,
+  toolNameSchema,
+} from '../../shared/contracts/tools/tool.ts';
 import { readToolExecution } from './tool-record.ts';
 import { writeMessageParts } from './message-parts.ts';
 import { fail } from './errors.ts';
@@ -15,6 +19,10 @@ export function createToolRepositories(
 ): {
   [K in keyof ToolStore]: (...args: Parameters<ToolStore[K]>) => Awaited<ReturnType<ToolStore[K]>>;
 } {
+  const extended = db
+    .prepare('PRAGMA table_info(tool_executions)')
+    .all()
+    .some((row) => row['name'] === 'error_message');
   const get = (key: string) => readToolExecution(db, id.parse(key));
   const required = (key: string) => get(key) ?? fail('tool-missing', '工具记录不存在');
   const active = (runId: string) => {
@@ -60,6 +68,7 @@ export function createToolRepositories(
     beginTool(input) {
       id.parse(input.executionId);
       id.parse(input.callId);
+      toolNameSchema.parse(input.name ?? 'Read');
       return transact(() => {
         active(input.runId);
         const existing = db
@@ -87,7 +96,7 @@ export function createToolRepositories(
         )
           fail('tool-call-limit', '工具调用达到上限');
         db.prepare(
-          "INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,created_at) VALUES (?,?,?,?,?,?,?,'Read','input-streaming',?)",
+          "INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,created_at) VALUES (?,?,?,?,?,?,?,?,'input-streaming',?)",
         ).run(
           input.executionId,
           input.runId,
@@ -96,6 +105,7 @@ export function createToolRepositories(
           input.messageId,
           input.partId,
           input.ordinal,
+          input.name ?? 'Read',
           Date.now(),
         );
         writeMessageParts(db, input.messageId, input.revision, input.parts);
@@ -112,7 +122,7 @@ export function createToolRepositories(
           ] !== 'complete'
         )
           fail('step-incomplete', '不完整模型步骤不能执行工具');
-        const json = input.input ? JSON.stringify(readInputSchema.parse(input.input)) : null;
+        const json = input.input ? JSON.stringify(parseToolInput(record.name, input.input)) : null;
         if (!json && !input.errorCode) fail('invalid-tool-input', '工具参数无效');
         if (record.status !== 'input-streaming') {
           if (JSON.stringify(record.input ?? null) !== (json ?? 'null'))
@@ -148,7 +158,8 @@ export function createToolRepositories(
     finishTool(input) {
       return transact(() => {
         const record = required(input.executionId);
-        const result = input.status === 'succeeded' ? readResultSchema.parse(input.result) : null;
+        const result =
+          input.status === 'succeeded' ? parseToolResult(record.name, input.result) : null;
         const json = result ? JSON.stringify(result) : null;
         if (
           record.status === input.status &&
@@ -165,6 +176,11 @@ export function createToolRepositories(
         db.prepare(
           'UPDATE tool_executions SET status = ?,result_json = ?,error_code = ?,finished_at = ? WHERE execution_id = ?',
         ).run(input.status, json, input.errorCode ?? null, Date.now(), input.executionId);
+        if (extended)
+          db.prepare('UPDATE tool_executions SET error_message=? WHERE execution_id=?').run(
+            input.errorMessage ?? null,
+            input.executionId,
+          );
         return required(input.executionId);
       });
     },

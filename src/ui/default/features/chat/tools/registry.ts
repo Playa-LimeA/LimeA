@@ -7,7 +7,14 @@ const ReadRenderer = lazy(() =>
   import('./renderers/read').then((module) => ({ default: module.ReadRenderer })),
 );
 
-const renderers = new Map<string, ComponentType<ToolRendererProps>>([['Read', ReadRenderer]]);
+const CommandRenderer = lazy(() =>
+  import('./renderers/command').then((module) => ({ default: module.CommandRenderer })),
+);
+const renderers = new Map<string, ComponentType<ToolRendererProps>>([
+  ['Read', ReadRenderer],
+  ['shell', CommandRenderer],
+  ['job', CommandRenderer],
+]);
 
 export function resolveToolRenderer(name: string): ComponentType<ToolRendererProps> {
   return renderers.get(name) ?? FallbackRenderer;

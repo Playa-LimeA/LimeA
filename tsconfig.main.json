@@ -11,6 +11,7 @@
     "src/backend/**/*.ts",
     "src/infrastructure/database/**/*.ts",
     "src/infrastructure/filesystem/**/*.ts",
+    "src/infrastructure/commands/**/*.ts",
     "src/infrastructure/sandbox/**/*.ts",
     "src/application/**/*.ts",
     "src/harness/**/*.ts",

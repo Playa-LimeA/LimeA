@@ -59,6 +59,7 @@ export function ReasoningPart({
       className="chat-reasoning"
       data-part-id={part.partId}
       data-state={part.state}
+      data-active={streaming}
       onOpenChange={(next) => {
         setReasoningPreference(preferences, part.partId, next);
         setOpen(next);
@@ -72,10 +73,12 @@ export function ReasoningPart({
           {t('chat.reasoningDuration', { seconds })}
         </span>
         <ChevronDown aria-hidden="true" className="chat-reasoning-chevron" />
+        {!open && streaming && (
+          <span className="chat-reasoning-summary" aria-hidden="true">
+            {reasoningSummary(part.text)}
+          </span>
+        )}
       </Collapsible.Trigger>
-      {!open && streaming && (
-        <div className="chat-reasoning-summary">{reasoningSummary(part.text)}</div>
-      )}
       <Collapsible.Content className="chat-reasoning-details">
         <div
           aria-label={t('chat.reasoningContent')}

@@ -187,7 +187,7 @@ export function createConversationStream(options: {
           chunks.push({
             type: 'tool-input-start',
             toolCallId: event.part.partId,
-            toolName: 'Read',
+            toolName: event.part.tool!.name,
             dynamic: true,
           });
         else

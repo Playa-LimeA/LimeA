@@ -195,8 +195,8 @@ async function* streamModelTextAttempt(request: ModelTextRequest): AsyncGenerato
           }
         : {}),
       maxRetries: 0,
-      streamRetries: 0,
-      // 原始错误仅供显式启用的后台诊断；界面仍只收到固定错误码。
+      // 省略 streamRetries 才会彻底关闭 SDK 流重试；显式 0 配合 onError
+      // 仍启用回调裁决通道，会把工具参数暂存到调用结束。
       onError: ({ error }) => diagnose('sdk.error', { error }),
     });
     for await (const part of result.stream) {

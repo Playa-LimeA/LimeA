@@ -1,11 +1,18 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { SandboxSetupDriver } from '../../application/projects/sandbox-setup';
+import { loadMxcRuntime } from './mxc-runtime';
 
 export const SANDBOX_INSTALL_TIMEOUT_MS = 120_000;
 export const SANDBOX_RECOVERY_TIMEOUT_MS = 30_000;
 const execFileAsync = promisify(execFile);
-export function createSandboxSetupDriver(skip = false, helperPath?: string): SandboxSetupDriver {
+export function createSandboxSetupDriver(
+  skip = false,
+  helperPath?: string,
+  mxcResources?: string,
+  exclusive?: <T>(action: () => Promise<T>) => Promise<T>,
+): SandboxSetupDriver {
+  const maintain = exclusive ?? (async <T>(action: () => Promise<T>) => action());
   const runtime = () => import('@anthropic-ai/sandbox-runtime');
   const executable = async () => {
     const sdk = await runtime();
@@ -16,6 +23,13 @@ export function createSandboxSetupDriver(skip = false, helperPath?: string): San
       if (skip) throw new Error('sandbox-test-disabled');
       const sdk = await runtime();
       if (process.platform === 'win32') {
+        if (mxcResources) {
+          try {
+            await loadMxcRuntime(mxcResources);
+          } catch {
+            throw new Error('sandbox-mxc-unavailable');
+          }
+        }
         const { srtWin } = await executable();
         const status = await sdk.checkWindowsSandboxStatusAsync({ srtWin });
         if (
@@ -35,23 +49,27 @@ export function createSandboxSetupDriver(skip = false, helperPath?: string): San
       }
       return 'ready';
     },
-    async install() {
-      if (process.platform !== 'win32') throw new Error('sandbox-dependencies-missing');
-      const { sdk, srtWin } = await executable();
-      const result = await sdk.installWindowsSandboxAsync({
-        timeoutMs: SANDBOX_INSTALL_TIMEOUT_MS,
-        srtWin,
+    install() {
+      return maintain(async () => {
+        if (process.platform !== 'win32') throw new Error('sandbox-dependencies-missing');
+        const { sdk, srtWin } = await executable();
+        const result = await sdk.installWindowsSandboxAsync({
+          timeoutMs: SANDBOX_INSTALL_TIMEOUT_MS,
+          srtWin,
+        });
+        return !result.cancelled;
       });
-      return !result.cancelled;
     },
-    async recover() {
-      if (process.platform !== 'win32') return;
-      const { srtWin } = await executable();
-      // 固定辅助程序与参数，不接收模型或界面提供的任意命令。
-      await execFileAsync(srtWin.exe, [...srtWin.prependArgs, 'acl', 'recover', '--json'], {
-        windowsHide: true,
-        timeout: SANDBOX_RECOVERY_TIMEOUT_MS,
-        maxBuffer: 256 * 1024,
+    recover() {
+      return maintain(async () => {
+        if (process.platform !== 'win32') return;
+        const { srtWin } = await executable();
+        // 固定辅助程序与参数，不接收模型或界面提供的任意命令。
+        await execFileAsync(srtWin.exe, [...srtWin.prependArgs, 'acl', 'recover', '--json'], {
+          windowsHide: true,
+          timeout: SANDBOX_RECOVERY_TIMEOUT_MS,
+          maxBuffer: 256 * 1024,
+        });
       });
     },
   };

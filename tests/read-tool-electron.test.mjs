@@ -170,7 +170,7 @@ test(
         const previousSessions = await page.evaluate(
           async () => (await window.limea.listSessions()).items.length,
         );
-        await page.getByRole('button', { name: '选择目录', exact: true }).click();
+        await page.getByRole('button', { name: /^选择目录:/ }).click();
         await page.getByRole('menuitem', { name: '添加' }).click();
         await page.waitForFunction(
           (path) =>
@@ -233,7 +233,7 @@ test(
           async () => (await window.limea.listSessions()).items[0].sessionId,
         );
         assert.equal(
-          await page.getByRole('button', { name: '选择目录', exact: true }).count(),
+          await page.getByRole('button', { name: /^选择目录:/ }).count(),
           0,
           '首条输入接纳后隐藏目录入口',
         );
@@ -459,7 +459,7 @@ test(
         await application.evaluate(({ dialog }, path) => {
           dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
         }, root);
-        await page.getByRole('button', { name: '选择目录', exact: true }).click();
+        await page.getByRole('button', { name: /^选择目录:/ }).click();
         await page.getByRole('menuitem', { name: '添加' }).click();
         await page.waitForFunction(
           (path) =>
@@ -514,22 +514,22 @@ test(
       await writeFile(requestedFile, 'outside-authorized\n');
       for (const mode of ['request', 'full']) {
         await page.getByRole('button', { name: /^新建会话/ }).click();
-        await page.getByRole('button', { name: '选择目录', exact: true }).click();
+        await page.getByRole('button', { name: /^选择目录:/ }).click();
         await page.getByRole('menuitem', { name: '添加' }).click();
         await page.waitForFunction(
           (path) =>
             document.querySelector('.chat-workspace-button')?.getAttribute('title') === path,
           root,
         );
-        const permission = page.getByRole('combobox', { name: '权限', exact: true });
+        const permission = page.getByRole('combobox', { name: /^权限:/ });
         await permission.click();
         await page
-          .getByRole('option', { name: mode === 'request' ? '请求审批' : '完全访问', exact: true })
+          .getByRole('option', { name: mode === 'request' ? /^请求审批/ : /^完全访问/ })
           .click();
         await page.locator('.cy-composer textarea').fill(`outside ${mode}`);
         await page.locator('.cy-composer textarea').press('Enter');
         if (mode === 'request') {
-          const prompt = page.getByRole('region', { name: '请求读取工作区外文件' });
+          const prompt = page.getByRole('region', { name: '待审批请求' });
           await prompt.waitFor();
           assert.equal(await permission.isDisabled(), true);
           const waiting = await page.evaluate(async () => {
@@ -565,7 +565,7 @@ test(
           ).content,
           '1\toutside-authorized',
         );
-        assert.equal(await page.getByRole('region', { name: '请求读取工作区外文件' }).count(), 0);
+        assert.equal(await page.getByRole('region', { name: '待审批请求' }).count(), 0);
         await page.waitForFunction(() =>
           [...document.querySelectorAll('.chat-assistant-content')].some((element) =>
             element.textContent.includes('读取桌面文件完成😀'),
@@ -584,7 +584,7 @@ test(
         await page.locator('.sidebar-session-list .sidebar-session').first().click();
         await page.waitForFunction(
           (expected) =>
-            document.querySelector('[aria-label="权限"]')?.textContent.includes(expected),
+            document.querySelector('[aria-label^="权限:"]')?.textContent.includes(expected),
           mode === 'request' ? '请求审批' : '完全访问',
         );
       }
@@ -595,7 +595,7 @@ test(
             globalThis.resolveWorkspacePicker = resolve;
           });
       });
-      await page.getByRole('button', { name: '选择目录', exact: true }).click();
+      await page.getByRole('button', { name: /^选择目录:/ }).click();
       await page.getByRole('menuitem', { name: '添加' }).click();
       await page.getByRole('button', { name: /^新建会话/ }).click();
       await application.evaluate(

@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ChevronRight, FileText, Folder, Globe, Terminal } from 'lucide-react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { ToolApproval } from '../../../../shared/contracts/approvals';
+import { Button } from '../../components/ui/button';
+import { Item, ItemActions, ItemContent, ItemTitle } from '../../components/ui/item';
+import { commandTitle } from './tools/command-title';
 
 export function ToolApprovalPrompt({
   services,
@@ -51,30 +55,99 @@ export function ToolApprovalPrompt({
   const visible = running ? items.filter((item) => item.sessionId === sessionId) : [];
   if (!visible.length) return null;
   return (
-    <div className="tool-approval-prompt" role="region" aria-label={t('chat.approvalTitle')}>
-      {visible.map((item) => (
-        <div key={item.request.approvalId}>
-          <strong>{t('chat.approvalTitle')}</strong>
-          <code title={item.path}>{item.path}</code>
-          <p>{t('chat.approvalReadScope')}</p>
-          <div className="tool-approval-actions">
-            <button
-              type="button"
-              disabled={pending !== null}
-              onClick={() => void decide(item.request.approvalId, true)}
-            >
-              {t('chat.approvalApprove')}
-            </button>
-            <button
-              type="button"
-              disabled={pending !== null}
-              onClick={() => void decide(item.request.approvalId, false)}
-            >
-              {t('chat.approvalReject')}
-            </button>
-          </div>
-        </div>
-      ))}
+    <div className="tool-approval-prompt" role="region" aria-label={t('chat.approvalRequests')}>
+      {visible.map((item) => {
+        const isCommand = item.kind === 'command';
+        const title = isCommand
+          ? t('command.approvalCommandTitle')
+          : item.kind === 'directory'
+            ? item.accessMode === 'write'
+              ? t('command.approvalWriteTitle')
+              : t('command.approvalReadTitle')
+            : item.kind === 'domain'
+              ? t('command.approvalDomainTitle')
+              : t('chat.approvalTitle');
+        const scope = isCommand
+          ? t('command.approvalCommand')
+          : item.kind === 'directory'
+            ? item.accessMode === 'write'
+              ? t('command.approvalWrite')
+              : t('command.approvalRead')
+            : item.kind === 'domain'
+              ? t('command.approvalDomain')
+              : t('chat.approvalReadScope');
+        let command = '';
+        if (isCommand) {
+          try {
+            const input: unknown = JSON.parse(item.inputJson);
+            if (input && typeof input === 'object' && 'command' in input)
+              command = typeof input.command === 'string' ? input.command : item.inputJson;
+          } catch {
+            command = item.inputJson;
+          }
+        }
+        const Icon = isCommand
+          ? Terminal
+          : item.kind === 'directory'
+            ? Folder
+            : item.kind === 'domain'
+              ? Globe
+              : FileText;
+        return (
+          <Item
+            key={item.request.approvalId}
+            size="sm"
+            className="tool-approval-card"
+            role="group"
+            aria-label={title}
+          >
+            <ItemContent className="tool-approval-content">
+              <ItemTitle className="tool-approval-title">
+                <Icon aria-hidden="true" className="size-icon-sm" />
+                {title}
+              </ItemTitle>
+              <code className="tool-approval-target" title={isCommand ? undefined : item.path}>
+                {isCommand ? commandTitle(command) : item.path}
+              </code>
+              <p className="tool-approval-scope">{scope}</p>
+            </ItemContent>
+            <ItemActions className="tool-approval-actions">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={pending !== null}
+                onClick={() => void decide(item.request.approvalId, false)}
+              >
+                {t('chat.approvalReject')}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={pending !== null}
+                onClick={() => void decide(item.request.approvalId, true)}
+              >
+                {t(isCommand ? 'command.approvalExecute' : 'chat.approvalApprove')}
+              </Button>
+            </ItemActions>
+            <details className="tool-approval-details">
+              <summary>
+                <ChevronRight aria-hidden="true" className="size-icon-xs" />
+                {t('chat.approvalDetails')}
+              </summary>
+              <div className="tool-approval-detail-content">
+                {isCommand && <span>{t('command.approvalWorkingDirectory')}</span>}
+                <code>{item.path}</code>
+                {isCommand && (
+                  <pre className="command-output" tabIndex={0} aria-label={t('command.title')}>
+                    {command}
+                  </pre>
+                )}
+              </div>
+            </details>
+          </Item>
+        );
+      })}
       {failed && <p role="alert">{t('chat.approvalFailed')}</p>}
     </div>
   );

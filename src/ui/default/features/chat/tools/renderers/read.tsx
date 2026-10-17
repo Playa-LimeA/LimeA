@@ -22,7 +22,7 @@ function ReadDetails({ view, sessionId, getToolResult }: ToolRendererProps) {
     void getToolResult({ sessionId, executionId: view.executionId })
       .then((value) => {
         if (!active) return;
-        if (value) setResult(value);
+        if (value?.type === 'text') setResult(value);
         else setError(true);
       })
       .catch(() => {
@@ -47,7 +47,7 @@ function ReadDetails({ view, sessionId, getToolResult }: ToolRendererProps) {
         input={view.input}
         rawText={view.inputText || t('chat.tools.waitingInput')}
       />
-      {view.result?.truncated && (
+      {view.result?.type === 'text' && view.result.truncated && (
         <p className="chat-tool-note">
           {t('chat.tools.more', { line: view.result.nextOffset ?? view.result.endLine + 1 })}
         </p>
@@ -83,11 +83,12 @@ function ReadDetails({ view, sessionId, getToolResult }: ToolRendererProps) {
 
 export function ReadRenderer(props: ToolRendererProps) {
   const { t } = useTranslation('shell');
-  const path = (props.view.input?.file_path ?? '').replace(/\\/g, '/');
+  const input = props.view.input && 'file_path' in props.view.input ? props.view.input : undefined;
+  const path = (input?.file_path ?? '').replace(/\\/g, '/');
   const separator = path.lastIndexOf('/');
   const name = path.slice(separator + 1);
   const directory = separator >= 0 ? path.slice(0, separator + 1) : '';
-  const range = props.view.result;
+  const range = props.view.result?.type === 'text' ? props.view.result : undefined;
   const hasRange = range && range.endLine >= range.startLine;
   return (
     <ToolLayout
@@ -117,7 +118,7 @@ export function ReadRenderer(props: ToolRendererProps) {
           </>
         ) : undefined
       }
-      title={props.view.input?.file_path}
+      title={input?.file_path}
       renderContent={() => <ReadDetails {...props} />}
     />
   );

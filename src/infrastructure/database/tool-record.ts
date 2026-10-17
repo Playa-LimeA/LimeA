@@ -1,19 +1,25 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { ToolExecution } from '../../harness/ports/tool-store.ts';
+import { type ChatToolView } from '../../shared/contracts/tools/read.ts';
 import {
-  readInputSchema,
-  readResultSchema,
-  type ChatToolView,
-} from '../../shared/contracts/tools/read.ts';
+  parseToolInput,
+  parseToolResult,
+  summarizeToolResult,
+  type ToolName,
+} from '../../shared/contracts/tools/tool.ts';
 
 export function readToolExecution(db: DatabaseSync, executionId: string): ToolExecution | null {
+  const extended = db
+    .prepare('PRAGMA table_info(tool_executions)')
+    .all()
+    .some((row) => row['name'] === 'error_message');
   const row = db
     .prepare(
-      'SELECT execution_id AS executionId, run_id AS runId, message_id AS messageId, step_id AS stepId, call_id AS callId, name, status, input_json AS inputJson, result_json AS resultJson, error_code AS errorCode, started_at AS startedAt, finished_at AS finishedAt FROM tool_executions WHERE execution_id = ?',
+      `SELECT ${extended ? 'error_message AS errorMessage,' : ''}execution_id AS executionId, run_id AS runId, message_id AS messageId, step_id AS stepId, call_id AS callId, name, status, input_json AS inputJson, result_json AS resultJson, error_code AS errorCode, started_at AS startedAt, finished_at AS finishedAt FROM tool_executions WHERE execution_id = ?`,
     )
     .get(executionId);
   if (!row) return null;
-  const { inputJson, resultJson, errorCode, ...record } = row;
+  const { inputJson, resultJson, errorCode, errorMessage, ...record } = row;
   return {
     ...record,
     ...(db.prepare("SELECT 1 FROM sqlite_schema WHERE name='tool_approvals'").get() &&
@@ -22,16 +28,19 @@ export function readToolExecution(db: DatabaseSync, executionId: string): ToolEx
       .get(executionId)
       ? { approvalPending: true }
       : {}),
-    ...(inputJson ? { input: readInputSchema.parse(JSON.parse(String(inputJson))) } : {}),
-    result: resultJson ? readResultSchema.parse(JSON.parse(String(resultJson))) : null,
+    ...(inputJson
+      ? { input: parseToolInput(record.name as ToolName, JSON.parse(String(inputJson))) }
+      : {}),
+    result: resultJson
+      ? parseToolResult(record.name as ToolName, JSON.parse(String(resultJson)))
+      : null,
     ...(errorCode ? { errorCode: String(errorCode) } : {}),
+    ...(errorMessage ? { errorMessage: String(errorMessage) } : {}),
   } as unknown as ToolExecution;
 }
 export function toolView(record: ToolExecution, inputText = ''): ChatToolView {
   const { runId: _run, messageId: _message, result, ...view } = record;
-  const summary = result
-    ? (({ content: _content, mtimeMs: _mtime, ...rest }) => rest)(result)
-    : undefined;
+  const summary = result ? summarizeToolResult(result) : undefined;
   return { ...view, inputText, ...(summary ? { result: summary } : {}) };
 }
 export function settleToolRecords(db: DatabaseSync, runId: string): void {

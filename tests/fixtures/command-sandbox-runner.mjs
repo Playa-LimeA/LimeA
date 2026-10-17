@@ -1,0 +1,329 @@
+import assert from 'node:assert/strict';
+import {
+  mkdtemp,
+  mkdir,
+  writeFile,
+  readFile,
+  access,
+  rm,
+  readdir,
+  link,
+  symlink,
+  copyFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import { spawn } from 'node:child_process';
+import {
+  createCommandProcessDriver,
+  commandEnvironment,
+} from '../../out/execution/infrastructure/commands/process-driver.js';
+import { createMxcPlan } from '../../out/execution/infrastructure/commands/mxc-plan.js';
+import { createShellCatalog } from '../../out/execution/infrastructure/commands/shells.js';
+
+const directory = await mkdtemp(join(tmpdir(), 'limea-mxc-native-'));
+const root = join(directory, 'workspace'),
+  external = join(directory, 'external'),
+  protectedRoot = join(directory, 'protected'),
+  control = join(directory, 'control');
+for (const path of [root, external, protectedRoot, control]) await mkdir(path);
+const otherVolume = await mkdtemp(resolve('out/mxc-native-'));
+const q = (value) => "'" + value.replaceAll("'", "''") + "'";
+const entry = process.env.LIMEA_COMMAND_RESOURCE_BASE ?? resolve('out/main');
+const mxc = {
+  resources: join(entry, 'sandbox-resources/mxc'),
+  hostPath: join(entry, 'mxc-command-host.cjs'),
+  srtHelper: join(
+    entry.replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked'),
+    'sandbox-resources/srt-win/x64/srt-win.exe',
+  ),
+};
+const driver = createCommandProcessDriver({ controlDirectory: control, mxc });
+const shell = await createShellCatalog({
+  async getCommandPreference() {
+    return 'auto';
+  },
+}).forMode('auto');
+assert.equal(shell.dialect, 'pwsh');
+assert.ok(Number.parseInt(shell.version) >= 7);
+const record = (command, timeout = 10000) => ({
+  executionId: randomUUID(),
+  logVersion: randomUUID(),
+  cwd: root,
+  command,
+  shell,
+  pid: null,
+  startedAt: Date.now(),
+  deadlineAt: Date.now() + timeout,
+  permissionMode: 'auto',
+});
+const scope = (extra = {}) => ({
+  workspaceRoot: root,
+  signal: new AbortController().signal,
+  ...extra,
+});
+let assertions = 0;
+const check = (value, message) => {
+  assert.ok(value, message);
+  assertions++;
+};
+async function execute(command, extra = {}, timeout = 10000, onStart, selectedShell) {
+  const saved = record(command, timeout);
+  if (selectedShell) saved.shell = selectedShell;
+  const process = await driver.start(saved, scope(extra));
+  let stdout = '',
+    stderr = '';
+  process.stdout.on('data', (chunk) => (stdout += chunk));
+  process.stderr.on('data', (chunk) => (stderr += chunk));
+  await onStart?.(process, saved);
+  const result = await process.ended;
+  check(
+    result.treeExited && (await process.cleanup()),
+    'command tree or sandbox cleanup unconfirmed: ' + stderr,
+  );
+  const receipt = JSON.parse(await readFile(join(control, saved.executionId + '.json'), 'utf8'));
+  check(receipt.environment.path?.length > 0, 'effective PATH missing');
+  check(
+    process.environment?.path === receipt.environment.path,
+    'late environment did not reach process observation',
+  );
+  check(!stdout.includes('LIMEA_'), 'environment frame leaked into command output');
+  check(!JSON.stringify(receipt).includes('http://srt:'), 'proxy credential leaked into receipt');
+  return { ...result, stdout, stderr, saved, process };
+}
+const server = createServer((_request, response) => response.end('APPROVED_HTTP'));
+server.listen(0, '127.0.0.1');
+await once(server, 'listening');
+const port = server.address().port;
+try {
+  const delayed = join(root, 'delayed-startup.ps1');
+  await writeFile(delayed, 'Start-Sleep -Seconds 3; Invoke-Expression $args[0]');
+  const launched = Date.now();
+  const delayedResult = await execute(
+    'Write-Output LATE_STARTUP;exit 0',
+    {},
+    10000,
+    async () => {
+      check(Date.now() - launched < 2500, 'process start waited for startup configuration');
+    },
+    { ...shell, args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-File', delayed] },
+  );
+  check(delayedResult.stdout.includes('LATE_STARTUP'), 'delayed startup output missing');
+  for (const path of [root, external, protectedRoot, otherVolume])
+    await writeFile(join(path, 'read.txt'), 'TEST_DATA');
+  const acl = spawn('icacls.exe', [protectedRoot, '/inheritance:d'], {
+    windowsHide: true,
+    stdio: 'ignore',
+  });
+  assert.equal((await once(acl, 'close'))[0], 0);
+  for (const grant of ['none', 'read', 'none', 'write']) {
+    const command =
+      [root, external, protectedRoot, otherVolume]
+        .map(
+          (path, i) =>
+            `try{[IO.File]::ReadAllText(${q(join(path, 'read.txt'))})|Out-Null;'R${i}=ALLOW'}catch{'R${i}=DENY'}`,
+        )
+        .join(';') +
+      `;try{[IO.File]::WriteAllText(${q(join(root, 'write.txt'))},'YES');'W0=ALLOW'}catch{'W0=DENY'};try{[IO.File]::WriteAllText(${q(join(external, 'write.txt'))},'YES');'W1=ALLOW'}catch{'W1=DENY'};exit 0`;
+    const result = await execute(
+      command,
+      grant === 'none'
+        ? {}
+        : grant === 'read'
+          ? { readPaths: [external] }
+          : { readPaths: [external], writePaths: [external] },
+    );
+    check(result.exitCode === 0, 'file probe failed: ' + result.stderr);
+    for (const expected of [
+      'R0=ALLOW',
+      'R2=DENY',
+      'R3=DENY',
+      'W0=ALLOW',
+      'R1=' + (grant === 'none' ? 'DENY' : 'ALLOW'),
+      'W1=' + (grant === 'write' ? 'ALLOW' : 'DENY'),
+    ])
+      check(
+        result.stdout.includes(expected),
+        grant + ': ' + expected + ' missing: ' + result.stdout + result.stderr,
+      );
+  }
+  const fileGrant = await execute(
+    `[IO.File]::ReadAllText(${q(join(external, 'read.txt'))});exit 0`,
+    { readPaths: [join(external, 'read.txt')] },
+  );
+  check(fileGrant.stdout.includes('TEST_DATA'), 'single file grant did not reach sandbox');
+  await symlink(external, join(root, 'junction'), 'junction');
+  const junction = await execute(
+    `try{[IO.File]::ReadAllText(${q(join(root, 'junction/read.txt'))})|Out-Null;'J=ALLOW'}catch{'J=DENY'};exit 0`,
+  );
+  check(junction.stdout.includes('J=DENY'), 'junction escaped file boundary');
+  await link(join(external, 'read.txt'), join(root, 'hardlink.txt'));
+  const hardlink = await execute(
+    `try{[IO.File]::ReadAllText(${q(join(root, 'hardlink.txt'))})|Out-Null;'H=ALLOW'}catch{'H=DENY'};exit 0`,
+  );
+  // 已存在于授权目录的硬链接是同一文件对象的另一个名字，上游不会区分其外部名字。
+  check(hardlink.stdout.includes('H=ALLOW'), 'documented pre-existing hardlink behavior changed');
+  const createLink = await execute(
+    `& ${q(join(process.env.SystemRoot, 'System32/cmd.exe'))} /d /c mklink /H ${q(join(root, 'new-hardlink.txt'))} ${q(join(external, 'read.txt'))};exit $LASTEXITCODE`,
+  );
+  check(createLink.exitCode !== 0, 'command created a hardlink to an unauthorized external file');
+  const curl = join(process.env.SystemRoot, 'System32/curl.exe');
+  for (const kind of ['approved', 'unapproved', 'direct', 'revoked']) {
+    const host = kind === 'unapproved' ? 'localhost' : '127.0.0.1';
+    const command = `& ${q(curl)} --fail --silent --show-error --max-time 3 ${kind === 'direct' ? "--noproxy '*' " : ''}${q('http://' + host + ':' + port)};exit $LASTEXITCODE`;
+    const result = await execute(command, {
+      domains: kind === 'revoked' ? [] : ['127.0.0.1:' + port],
+    });
+    check(
+      kind === 'approved'
+        ? result.exitCode === 0 && result.stdout.trim() === 'APPROVED_HTTP'
+        : result.exitCode !== 0,
+      'network mismatch: ' + kind + ': ' + result.stdout + result.stderr,
+    );
+  }
+  const childStarted = join(root, 'started.txt'),
+    childEscaped = join(root, 'escaped.txt');
+  const encoded = Buffer.from(
+    `[IO.File]::WriteAllText(${q(childStarted)},'STARTED');Start-Sleep -Seconds 3;[IO.File]::WriteAllText(${q(childEscaped)},'ESCAPED')`,
+    'utf16le',
+  ).toString('base64');
+  const spawnChild = `Start-Process -FilePath ${q(shell.file)} -ArgumentList @('-NoProfile','-EncodedCommand',${q(encoded)}) -WindowStyle Hidden;`;
+  const stopped = await execute(
+    spawnChild + 'Start-Sleep -Seconds 20',
+    {},
+    10000,
+    async (handle) => {
+      for (
+        let i = 0;
+        i < 150 &&
+        !(await access(childStarted).then(
+          () => true,
+          () => false,
+        ));
+        i++
+      )
+        await delay(20);
+      check(
+        await access(childStarted).then(
+          () => true,
+          () => false,
+        ),
+        'descendant never started',
+      );
+      await handle.stop();
+    },
+  );
+  check(stopped.treeExited, 'stop did not confirm entire tree');
+  await delay(3200);
+  check(
+    !(await access(childEscaped).then(
+      () => true,
+      () => false,
+    )),
+    'descendant escaped stop',
+  );
+  const timed = await execute('Start-Sleep -Seconds 20', {}, 1000);
+  check(timed.reason === 'timeout', 'native deadline not observed');
+  const detached = await execute(
+    spawnChild +
+      `while(!(Test-Path -LiteralPath ${q(childStarted)})){Start-Sleep -Milliseconds 20};exit 0`,
+  );
+  check(detached.treeExited, 'root exit did not clean descendants');
+  await delay(3200);
+  check(
+    !(await access(childEscaped).then(
+      () => true,
+      () => false,
+    )),
+    'detached descendant survived root exit',
+  );
+  // 直接关闭受信任宿主的控制管道，模拟后台进程退出；回执应独立于父进程保存。
+  const orphan = record('Start-Sleep -Seconds 20');
+  const orphanPlan = join(control, orphan.executionId + '.plan.json');
+  await writeFile(
+    orphanPlan,
+    JSON.stringify(
+      await createMxcPlan(orphan, scope(), { ...mxc, environment: commandEnvironment() }),
+    ),
+  );
+  const guardian = spawn(process.execPath, [mxc.hostPath, orphanPlan], {
+    env: { ...commandEnvironment(), ELECTRON_RUN_AS_NODE: '1' },
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+  guardian.stdout.resume();
+  guardian.stderr.resume();
+  const closed = once(guardian, 'close');
+  let observed;
+  for (let i = 0; i < 300; i++) {
+    try {
+      observed = JSON.parse(await readFile(join(control, orphan.executionId + '.json'), 'utf8'));
+    } catch {}
+    if (observed?.pid > 0) break;
+    await delay(25);
+  }
+  check(observed?.pid > 0, 'guardian did not start command');
+  guardian.stdin.end();
+  await closed;
+  const recovered = await driver.reconcile(orphan);
+  check(
+    recovered?.treeExited && recovered.cleanupVerified && recovered.pid > 0,
+    'parent EOF recovery did not preserve cleanup receipt',
+  );
+  const unsupported = { ...record('echo unsupported'), shell: { ...shell, dialect: 'bash' } };
+  await assert.rejects(driver.start(unsupported, scope()), { code: 'SANDBOX_SHELL_UNSUPPORTED' });
+  check(
+    !(await readdir(control)).includes(unsupported.executionId + '.plan.json'),
+    'unsupported shell created execution plan',
+  );
+  const invalidResources = join(directory, 'invalid-resources');
+  await mkdir(join(invalidResources, 'native'), { recursive: true });
+  const nativeResources = join(
+    mxc.resources.replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked'),
+    'native',
+  );
+  const manifest = JSON.parse(await readFile(join(nativeResources, 'manifest.json'), 'utf8'));
+  await copyFile(
+    join(nativeResources, 'mxc_ffi.dll'),
+    join(invalidResources, 'native/mxc_ffi.dll'),
+  );
+  await writeFile(
+    join(invalidResources, 'native/manifest.json'),
+    JSON.stringify({ ...manifest, nativeSha256: '0'.repeat(64) }),
+  );
+  const rejected = record(`[IO.File]::WriteAllText(${q(join(root, 'must-not-run.txt'))},'BAD')`);
+  const invalidDriver = createCommandProcessDriver({
+    controlDirectory: control,
+    mxc: { ...mxc, resources: invalidResources },
+  });
+  await assert.rejects(invalidDriver.start(rejected, scope()), {
+    code: 'SANDBOX_RESOURCES_INVALID',
+  });
+  const refused = JSON.parse(await readFile(join(control, rejected.executionId + '.json'), 'utf8'));
+  check(
+    refused.started === false && refused.verified === true,
+    'invalid native resource was not refused before command creation',
+  );
+  check(
+    !(await access(join(root, 'must-not-run.txt')).then(
+      () => true,
+      () => false,
+    )),
+    'invalid native resource executed command',
+  );
+  console.log(JSON.stringify({ result: 'PASS', assertions }));
+} finally {
+  server.closeAllConnections();
+  await new Promise((accept) => server.close(accept));
+  for (const path of [directory, otherVolume]) {
+    assert.ok(
+      path.startsWith(join(tmpdir(), 'limea-mxc-native-')) ||
+        path.startsWith(resolve('out/mxc-native-')),
+    );
+    await rm(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+}

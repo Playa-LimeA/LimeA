@@ -35,6 +35,8 @@ export function ToolLayout({
   const { t } = useTranslation('shell');
   const [open, setOpen] = useState(() => preferences.get(view.executionId) ?? false);
   const [now, setNow] = useState(() => Date.now());
+  const active =
+    !view.approvalPending && (view.status === 'input-streaming' || view.status === 'running');
   useEffect(() => {
     if (view.status !== 'running' || view.startedAt === null) return;
     const interval = setInterval(() => setNow(Date.now()), 1_000);
@@ -54,6 +56,7 @@ export function ToolLayout({
       className="chat-tool"
       data-part-id={partId}
       data-status={view.status}
+      data-active={active}
       data-renderer={renderer}
       open={open}
       onOpenChange={(next) => {

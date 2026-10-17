@@ -1,0 +1,154 @@
+import { readFile, writeFile, rename, unlink } from 'node:fs/promises';
+import { dirname, join, isAbsolute } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { createInterface } from 'node:readline';
+import { pipeline } from 'node:stream/promises';
+import { SandboxManager } from '@anthropic-ai/sandbox-runtime';
+import type { MxcSdk } from '../sandbox/mxc-runtime.ts';
+import { loadMxcRuntime } from '../sandbox/mxc-runtime.ts';
+import { mxcPlanSchema, mxcRequest } from './mxc-plan.ts';
+import { EnvironmentFrame } from './environment-frame.ts';
+import { CommandError, type CommandRecord } from '../../shared/contracts/commands.ts';
+
+/** 受信任辅助进程持有原生句柄；父进程关闭控制管道时停止并记录清理结果。 */
+async function main() {
+  const planPath = process.argv[2];
+  if (!planPath || !isAbsolute(planPath)) throw new Error('Invalid command plan');
+  const plan = mxcPlanSchema.parse(JSON.parse(await readFile(planPath, 'utf8')));
+  const statusPath = join(dirname(planPath), plan.executionId + '.json');
+  const nonce = randomBytes(16).toString('hex');
+  let processHandle: Awaited<ReturnType<MxcSdk['spawn']>> | undefined;
+  let stop = false,
+    attempted = false,
+    proxyStarted = false;
+  let startedAt = 0,
+    pid = 0;
+  let writeQueue = Promise.resolve();
+  let environment: CommandRecord['environment'] = {
+    path: null,
+    account: 'mxc-base-container:current-user',
+    profile: plan.shell.args.includes('-NoProfile') ? 'disabled' : 'enabled',
+    profileObserved: 'unknown',
+  };
+  const save = (value: object) => {
+    const task = writeQueue.then(async () => {
+      const temporary = statusPath + '.tmp';
+      await writeFile(
+        temporary,
+        JSON.stringify({
+          ...value,
+          executionId: plan.executionId,
+          logVersion: plan.logVersion,
+          startedAt,
+          pid,
+          environment,
+        }),
+        { mode: 0o600 },
+      );
+      await rename(temporary, statusPath);
+    });
+    writeQueue = task.catch(() => {});
+    return task;
+  };
+  const stopNow = () => {
+    stop = true;
+    try {
+      processHandle?.kill();
+    } catch {}
+  };
+  const controls = createInterface({ input: process.stdin });
+  controls.on('line', stopNow);
+  controls.on('close', stopNow);
+  process.on('SIGTERM', stopNow);
+  let finished: { exitCode: number; timedOut: boolean } | undefined;
+  let failureCode: string | undefined;
+  let clean = true;
+  try {
+    const sdk = await loadMxcRuntime(plan.resources);
+    if (stop) throw new CommandError('COMMAND_CANCELLED');
+    proxyStarted = true;
+    await SandboxManager.initialize({
+      filesystem: { disabled: true, denyRead: [], allowWrite: [], denyWrite: [] },
+      network: { allowedDomains: plan.domains, deniedDomains: [], strictAllowlist: true },
+      windows: { srtWin: { path: plan.srtHelper } },
+    });
+    if (stop) throw new CommandError('COMMAND_CANCELLED');
+    const proxyUrl = `http://srt:${SandboxManager.getProxyAuthToken()}@127.0.0.1:${SandboxManager.getProxyPort()}`;
+    const request = mxcRequest(plan, proxyUrl, nonce);
+    const facts = sdk.probe(request);
+    if (facts.error || facts.tier !== 'base-container' || facts.needsDaclAugmentation)
+      throw new CommandError('SANDBOX_PLATFORM_UNSUPPORTED');
+    attempted = true;
+    startedAt = Date.now();
+    processHandle = await sdk.spawn(request, { telemetry: { enabled: false } });
+    pid = processHandle.id;
+    processHandle.standardInput?.end();
+    const stdout = processHandle.standardOutput,
+      stderr = processHandle.standardError;
+    if (!stdout || !stderr) throw new CommandError('SPAWN_UNCONFIRMED');
+    const filter = new EnvironmentFrame(nonce, (value) => {
+      environment = {
+        ...environment,
+        path: value.path,
+        account: 'mxc-base-container:' + value.account,
+      };
+      void save({ phase: 'running' }).catch(stopNow);
+    });
+    const outputs = [
+      pipeline(stdout, filter, process.stdout, { end: false }),
+      pipeline(stderr, process.stderr, { end: false }),
+    ];
+    for (const output of outputs) void output.catch(stopNow);
+    // 启动事实不等待用户配置结束；有效环境可由稍后的帧补充。
+    await save({ phase: 'running' });
+    if (stop) stopNow();
+    finished = await processHandle.wait();
+    await Promise.all(outputs);
+    clean = processHandle.warnings.length === 0;
+  } catch (error) {
+    if (processHandle) {
+      stopNow();
+      try {
+        finished = await processHandle.wait();
+        clean = processHandle.warnings.length === 0;
+      } catch {
+        clean = false;
+      }
+    } else if (attempted) clean = false;
+    const code = error instanceof CommandError ? error.code : 'SANDBOX_EXECUTION_FAILED';
+    failureCode = code;
+    // 不复制可能包含代理凭证的上游异常字符串。
+    process.stderr.write(`[LimeA sandbox] ${code}\n`);
+  } finally {
+    if (proxyStarted) {
+      try {
+        await SandboxManager.reset();
+      } catch {
+        clean = false;
+      }
+    }
+    if (finished)
+      await save({
+        phase: 'finished',
+        verified: clean,
+        exitCode: finished.exitCode,
+        reason: failureCode ?? (finished.timedOut ? 'timeout' : ''),
+      });
+    else
+      await save({
+        phase: 'failed',
+        code: failureCode ?? 'SANDBOX_EXECUTION_FAILED',
+        started: attempted,
+        verified: !attempted && clean,
+      });
+    await writeQueue;
+    processHandle?.dispose();
+    controls.close();
+    process.stdin.destroy();
+    await unlink(planPath).catch(() => {});
+  }
+}
+void main().catch(() => {
+  process.stderr.write('[LimeA sandbox] HOST_FAILED\n');
+  process.exitCode = 125;
+});

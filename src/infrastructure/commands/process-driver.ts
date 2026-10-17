@@ -1,0 +1,286 @@
+import { spawn } from 'node:child_process';
+import { join } from 'node:path';
+import { readFile, unlink, writeFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
+import type { CommandProcessDriver } from '../../application/ports/command-process.ts';
+import { CommandError, type CommandRecord } from '../../shared/contracts/commands.ts';
+import { windowsJobScript } from './windows-job.ts';
+import { existsSync } from 'node:fs';
+import { MXC_VERSION } from '../../shared/sandbox/mxc-version.ts';
+import { startMxcProcess, readMxcReceipt } from './mxc-process.ts';
+import { restrictedShellReason } from './mxc-plan.ts';
+
+function commandText(record: CommandRecord): string {
+  if (record.shell.dialect === 'pwsh')
+    return `[Console]::OutputEncoding=New-Object Text.UTF8Encoding($false); $OutputEncoding=[Console]::OutputEncoding; ${record.command}`;
+  return record.command;
+}
+// 子进程只继承启动工具所需的环境；模型凭证和任意应用环境变量不进入命令环境。
+export function commandEnvironment(): NodeJS.ProcessEnv {
+  const result: NodeJS.ProcessEnv = {};
+  for (const name of [
+    'PATH',
+    'PATHEXT',
+    'SystemRoot',
+    'SYSTEMROOT',
+    'WINDIR',
+    'COMSPEC',
+    'TEMP',
+    'TMP',
+    'HOME',
+    'USERPROFILE',
+    'HOMEDRIVE',
+    'HOMEPATH',
+    'APPDATA',
+    'LOCALAPPDATA',
+    'ProgramFiles',
+    'ProgramFiles(x86)',
+    'ProgramData',
+    'NUMBER_OF_PROCESSORS',
+    'PROCESSOR_ARCHITECTURE',
+    'LANG',
+    'LC_ALL',
+    'TERM',
+  ])
+    if (process.env[name] !== undefined) result[name] = process.env[name];
+  result['NO_COLOR'] = '1';
+  return result;
+}
+export function createCommandProcessDriver(options: {
+  controlDirectory: string;
+  mxc?: { resources: string; hostPath: string; srtHelper: string; ready?: () => boolean };
+}): CommandProcessDriver {
+  return {
+    describe(mode) {
+      return {
+        policyVersion: mode === 'full' ? 'windows-job-v2' : `mxc:${MXC_VERSION.commit}:v1`,
+        environment: {
+          path: null,
+          account: mode === 'full' ? 'current-user' : 'mxc-base-container:current-user',
+          profile: 'enabled',
+          profileObserved: 'unknown',
+        },
+      };
+    },
+    availability(mode, shell) {
+      if (process.platform !== 'win32' || process.arch !== 'x64')
+        return '当前平台的命令隔离与进程树停止尚未验收';
+      if (
+        mode !== 'full' &&
+        (!options.mxc ||
+          !existsSync(options.mxc.hostPath) ||
+          !existsSync(join(options.mxc.resources, 'sdk/dist/v1/index.js')))
+      )
+        return 'MXC 命令资源未就绪，请先构建或重新安装应用';
+      if (mode !== 'full' && options.mxc?.ready && !options.mxc.ready())
+        return '命令沙箱尚未就绪，请查看工作区顶部的沙箱状态';
+      if (mode !== 'full' && shell) return restrictedShellReason(shell);
+      return null;
+    },
+    async reconcile(record) {
+      if (record.permissionMode !== 'full') {
+        const receipt = await readMxcReceipt(options.controlDirectory, record);
+        if (receipt?.phase === 'failed' && receipt.started === false && receipt.verified === true)
+          return {
+            exitCode: null,
+            treeExited: true,
+            cleanupVerified: true,
+            reason: receipt.code ?? 'SPAWN_FAILED',
+          };
+        if (receipt?.phase !== 'finished' || receipt.verified !== true || receipt.pid <= 0)
+          return null;
+        return {
+          exitCode: receipt.exitCode ?? null,
+          treeExited: true,
+          cleanupVerified: true,
+          ...(receipt.reason ? { reason: receipt.reason } : {}),
+          pid: receipt.pid,
+          startedAt: receipt.startedAt,
+          ...(receipt.environment ? { environment: receipt.environment } : {}),
+        };
+      }
+      try {
+        const receipt = JSON.parse(
+          await readFile(join(options.controlDirectory, record.executionId + '.json'), 'utf8'),
+        ) as {
+          phase?: string;
+          started?: boolean;
+          verified?: boolean;
+          exitCode?: number;
+          startedAt?: number;
+        };
+        if (receipt.phase === 'failed' && receipt.started === false && receipt.verified === true)
+          return {
+            exitCode: null,
+            treeExited: true,
+            cleanupVerified: true,
+            reason: 'SPAWN_FAILED',
+          };
+        if (receipt.verified !== true || receipt.startedAt !== record.startedAt) return null;
+        return { exitCode: receipt.exitCode ?? null, treeExited: true, cleanupVerified: true };
+      } catch {
+        return null;
+      }
+    },
+    async start(record, scope) {
+      // 未实测的原生隔离/进程组组合不开放，不以普通执行替代。
+      if (process.platform !== 'win32' || process.arch !== 'x64')
+        throw new CommandError('PLATFORM_UNVERIFIED', '当前平台的命令隔离与进程树停止尚未验收');
+      const executable = record.shell.file,
+        args = [...record.shell.args, commandText(record)],
+        env = commandEnvironment();
+      const cleanup = async () => true;
+      if (record.permissionMode !== 'full') {
+        if (!options.mxc || (options.mxc.ready && !options.mxc.ready()))
+          throw new CommandError('SANDBOX_SCOPE_UNVERIFIED', '命令沙箱尚未就绪');
+        return startMxcProcess(record, scope, {
+          ...options.mxc,
+          controlDirectory: options.controlDirectory,
+          environment: env,
+        });
+      }
+      if (scope.signal.aborted) {
+        await cleanup();
+        throw new CommandError('COMMAND_CANCELLED');
+      }
+      const statusPath = join(options.controlDirectory, `${record.executionId}.json`);
+      const scriptPath = join(options.controlDirectory, `${record.executionId}.ps1`);
+      const helper = join(
+        process.env['SystemRoot'] ?? 'C:\\Windows',
+        'System32',
+        'WindowsPowerShell',
+        'v1.0',
+        'powershell.exe',
+      );
+      const script = windowsJobScript(
+        executable,
+        args,
+        record.cwd,
+        statusPath,
+        record.permissionMode === 'full' && record.shell.dialect === 'cmd',
+        record.deadlineAt - record.startedAt,
+      );
+      await writeFile(scriptPath, script, { flag: 'wx', mode: 0o600 });
+      const child = spawn(
+        helper,
+        ['-NoLogo', '-NoProfile', '-NonInteractive', '-File', scriptPath],
+        { cwd: record.cwd, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] },
+      );
+      child.stdin.on('error', () => {});
+      const ended = Promise.withResolvers<{
+        exitCode: number | null;
+        treeExited: boolean;
+        reason?: string;
+      }>();
+      let closed = false;
+      child.once('error', () => {
+        closed = true;
+        ended.resolve({ exitCode: null, treeExited: false });
+      });
+      child.once('close', (code) => {
+        void (async () => {
+          closed = true;
+          let treeExited = false;
+          let actual = code;
+          let reason: string | undefined;
+          try {
+            const status = JSON.parse(await readFile(statusPath, 'utf8')) as {
+              verified?: boolean;
+              exitCode?: number;
+              started?: boolean;
+              reason?: string;
+            };
+            treeExited = status.verified === true;
+            actual = status.exitCode ?? code;
+            reason = status.reason || undefined;
+          } catch {
+            /* 无回执不能证明进程树已经停止。 */
+          }
+          ended.resolve({ exitCode: actual, treeExited, ...(reason ? { reason } : {}) });
+        })();
+      });
+      // 预留错误处理器在等待 spawn 之前，避免 spawn 失败成为未捕获异常。
+      await new Promise<void>((resolve, reject) => {
+        child.once('spawn', resolve);
+        child.once('error', reject);
+      }).catch(async (error) => {
+        await cleanup();
+        throw error;
+      });
+      let startedAt = Date.now();
+      let received = false;
+      let commandPid = 0;
+      let failedBeforeStart = false;
+      let failureDetail = '';
+      const stopOnAbort = () => {
+        if (!child.stdin.writableEnded) child.stdin.end('stop\n');
+      };
+      scope.signal.addEventListener('abort', stopOnAbort, { once: true });
+      try {
+        for (let attempt = 0; attempt < 400; attempt++) {
+          if (scope.signal.aborted) stopOnAbort();
+          try {
+            const receipt = JSON.parse(await readFile(statusPath, 'utf8'));
+            if (
+              (receipt.phase === 'running' || receipt.phase === 'finished') &&
+              receipt.startedAt &&
+              Number.isSafeInteger(receipt.pid) &&
+              receipt.pid > 0
+            ) {
+              startedAt = receipt.startedAt;
+              commandPid = receipt.pid;
+              received = true;
+              break;
+            }
+            if (receipt.phase === 'failed') {
+              failedBeforeStart = receipt.started === false;
+              if (
+                typeof receipt.errorStep === 'string' &&
+                /^[A-Za-z]{1,64}$/.test(receipt.errorStep)
+              ) {
+                failureDetail = `（${receipt.errorStep}${Number.isInteger(receipt.errorCode) ? `，系统错误 ${receipt.errorCode}` : ''}）`;
+              }
+              break;
+            }
+          } catch {}
+          if (closed) break;
+          await delay(25);
+        }
+      } finally {
+        scope.signal.removeEventListener('abort', stopOnAbort);
+      }
+      if (!received) {
+        if (!child.stdin.writableEnded) child.stdin.end('stop\n');
+        const proof = await Promise.race([ended.promise, delay(10000, undefined, { ref: false })]);
+        await cleanup();
+        if (failedBeforeStart && proof?.treeExited) {
+          await unlink(scriptPath).catch(() => {});
+          throw new CommandError('SPAWN_FAILED', `原生执行器确认命令未能启动${failureDetail}`);
+        }
+        throw new CommandError('SPAWN_UNCONFIRMED', '命令启动或进程树状态未能确认，请核对执行记录');
+      }
+      return {
+        startedAt,
+        pid: commandPid,
+        identity: `windows-job:${child.pid}:${commandPid}:${startedAt}:${record.logVersion}`,
+        stdout: child.stdout,
+        stderr: child.stderr,
+        ended: ended.promise,
+        async stop() {
+          if (closed) return;
+          if (!child.stdin.writableEnded) child.stdin.end('stop\n');
+          const confirmed = await Promise.race([
+            ended.promise.then(() => true),
+            delay(10_000, false, { ref: false }),
+          ]);
+          if (!confirmed) child.kill();
+        },
+        async cleanup() {
+          const result = await cleanup();
+          await unlink(scriptPath).catch(() => {});
+          return result;
+        },
+      };
+    },
+  };
+}

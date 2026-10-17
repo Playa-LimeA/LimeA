@@ -20,10 +20,12 @@ import {
 } from './message-parts.ts';
 
 import { createToolRepositories } from './tool-executions.ts';
+import { createCommandRepositories, bindCommandBatch } from './commands.ts';
 import { settleToolRecords } from './tool-record.ts';
 import { createWorkspaceRepositories } from './workspaces.ts';
 import { createApprovalRepositories } from './approvals.ts';
 import { createModelAttemptRepositories } from './model-attempts.ts';
+import { shellSnapshotSchema } from '../../shared/contracts/commands.ts';
 import { permissionModeSchema } from '../../shared/contracts/workspaces.ts';
 
 const id = z.string().min(1).max(128);
@@ -67,6 +69,9 @@ const runInput = z
     permissionMode: permissionModeSchema.optional(),
     createSession: z.boolean().optional(),
     onlyExisting: z.boolean().optional(),
+    shellSnapshot: shellSnapshotSchema.optional(),
+    source: z.enum(['user', 'command-notification']).optional(),
+    notificationExecutions: z.array(z.string().min(1).max(192)).min(1).max(32).optional(),
   })
   .strict();
 const outputFields = {
@@ -107,7 +112,7 @@ const SESSION_COLUMNS =
   'session_id AS sessionId, workspace_root AS workspaceRoot, title, preview, created_at AS createdAt, updated_at AS updatedAt';
 const RUN_COLUMNS =
   'run_id AS runId, workspace_root AS workspaceRoot, session_id AS sessionId, request_key AS requestKey, input_message_id AS inputMessageId, output_message_id AS outputMessageId, model_ref AS modelRef, status, started_at AS startedAt, finished_at AS finishedAt, error_code AS errorCode';
-const MESSAGE =
+const BASE_MESSAGE_COLUMNS =
   'message_id AS messageId, session_id AS sessionId, run_id AS runId, sequence, role, status, revision, substr(content, 1, 160) AS preview, length(content) AS contentLength, created_at AS createdAt, updated_at AS updatedAt';
 
 export function transaction<T>(db: DatabaseSync, action: () => T): T {
@@ -146,11 +151,17 @@ export function createRepositories(
     (sidebarAvailable
       ? ', pinned_at AS pinnedAt, archived_at AS archivedAt, is_unread AS isUnread'
       : ', NULL AS pinnedAt, NULL AS archivedAt, 0 AS isUnread');
+  const commandsAvailable = db
+    .prepare('PRAGMA table_info(runs)')
+    .all()
+    .some((row) => row['name'] === 'shell_snapshot');
+  const MESSAGE = BASE_MESSAGE_COLUMNS + (commandsAvailable ? ', source' : '');
   const RUN =
     (workspaceAvailable ? RUN_COLUMNS : RUN_COLUMNS.replace('workspace_root', 'NULL')) +
     (projectsAvailable
       ? ', workspace_id AS workspaceId, permission_mode AS permissionMode, policy_version AS policyVersion'
-      : '');
+      : '') +
+    (commandsAvailable ? ', shell_snapshot AS shellSnapshot, source' : '');
   const partsAvailable = Boolean(
     db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'message_parts'").get(),
   );
@@ -175,8 +186,17 @@ export function createRepositories(
   const workspaces = createWorkspaceRepositories(db, (action) =>
     db.isTransaction ? action() : transaction(db, action),
   );
+  const decodeRun = (row: RunRecord | null): RunRecord | null =>
+    row
+      ? {
+          ...row,
+          ...(typeof row.shellSnapshot === 'string'
+            ? { shellSnapshot: shellSnapshotSchema.parse(JSON.parse(row.shellSnapshot)) }
+            : {}),
+        }
+      : null;
   const getRun = (runId: string): RunRecord | null =>
-    one(`SELECT ${RUN} FROM runs WHERE run_id = ?`, id.parse(runId));
+    decodeRun(one(`SELECT ${RUN} FROM runs WHERE run_id = ?`, id.parse(runId)));
   const attempts = createModelAttemptRepositories(db, (action) =>
     db.isTransaction ? action() : transaction(db, action),
   );
@@ -228,6 +248,9 @@ export function createRepositories(
 
   return {
     ...attempts,
+    ...createCommandRepositories(db, (action) =>
+      db.isTransaction ? action() : transaction(db, action),
+    ),
     ...createApprovalRepositories(db, (action) => transaction(db, action)),
     ...workspaces,
     setPermission(value) {
@@ -272,9 +295,11 @@ export function createRepositories(
     getSession,
     getRun,
     getActiveRun(sessionId) {
-      return one(
-        `SELECT ${RUN} FROM runs WHERE session_id = ? AND status = 'running'`,
-        id.parse(sessionId),
+      return decodeRun(
+        one<RunRecord>(
+          `SELECT ${RUN} FROM runs WHERE session_id = ? AND status = 'running'`,
+          id.parse(sessionId),
+        ),
       );
     },
     getMessage,
@@ -362,10 +387,12 @@ export function createRepositories(
       if (input.inputMessageId === input.outputMessageId)
         fail('message-id-conflict', '输入与输出消息必须使用不同标识');
       return transaction(db, () => {
-        const previous = one<RunRecord>(
-          `SELECT ${RUN} FROM runs WHERE session_id = ? AND request_key = ?`,
-          input.sessionId,
-          input.requestKey,
+        const previous = decodeRun(
+          one<RunRecord>(
+            `SELECT ${RUN} FROM runs WHERE session_id = ? AND request_key = ?`,
+            input.sessionId,
+            input.requestKey,
+          ),
         );
         if (previous) {
           if (
@@ -457,6 +484,18 @@ export function createRepositories(
             input.workspaceId ? 1 : null,
             input.runId,
           );
+        if (commandsAvailable) {
+          db.prepare('UPDATE runs SET shell_snapshot=?,source=? WHERE run_id=?').run(
+            input.shellSnapshot ? JSON.stringify(input.shellSnapshot) : null,
+            input.source ?? 'user',
+            input.runId,
+          );
+          if (input.source === 'command-notification') {
+            if (!input.notificationExecutions) fail('invalid-notification', '通知缺少来源任务');
+            bindCommandBatch(db, input.notificationExecutions, input.sessionId, input.runId);
+          } else if (input.notificationExecutions)
+            fail('invalid-notification', '普通运行不能关联通知');
+        }
         const insert = db.prepare(
           'INSERT INTO messages(message_id, session_id, run_id, sequence, role, status, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
         );
@@ -471,6 +510,11 @@ export function createRepositories(
           now,
           now,
         );
+        if (commandsAvailable)
+          db.prepare('UPDATE messages SET source=? WHERE message_id=?').run(
+            input.source ?? 'user',
+            input.inputMessageId,
+          );
         writeMessageParts(
           db,
           input.inputMessageId,

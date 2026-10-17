@@ -1,4 +1,8 @@
 export const DESKTOP_IPC = {
+  getCommandSettings: 'limea:commands:settings:get',
+  saveCommandSettings: 'limea:commands:settings:save',
+  listCommands: 'limea:commands:list',
+  controlCommand: 'limea:commands:control',
   listModelAttempts: 'limea:models:attempts:list',
   getModelAttempt: 'limea:models:attempts:get',
   listApprovals: 'limea:approvals:list',

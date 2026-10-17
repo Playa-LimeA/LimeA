@@ -9,7 +9,10 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import electronPath from 'electron';
 import { _electron as electron } from 'playwright';
-import { protocolStream, textMessages } from './fixtures/model-protocol-stream.mjs';
+import {
+  protocolStream,
+  conversationTextMessages as textMessages,
+} from './fixtures/model-protocol-stream.mjs';
 
 async function selectComposerModel(page, profileId, offeringId) {
   await page.locator('.chat-composer-model-trigger').click();
@@ -128,7 +131,7 @@ test(
           },
         );
       };
-      const effort = page.getByRole('combobox', { name: '推理强度', exact: true });
+      const effort = page.getByRole('combobox', { name: /^推理强度:/ });
       let answersInCurrentSession = 0;
       const send = async () => {
         const count = requests.length + 1;
@@ -560,7 +563,7 @@ test(
     const nextReasoning = Promise.withResolvers();
     const finish = Promise.withResolvers();
     const requests = [];
-    const initialReasoning = `${Array.from({ length: 48 }, (_, index) => `核实步骤 ${index + 1}`).join('\n')}\n核实最早上下文`;
+    const initialReasoning = `${Array.from({ length: 48 }, (_, index) => `核实步骤 ${index + 1}`).join('\n')}\n核实最早上下文${'，检查调用记录和运行环境🌱'.repeat(30)}`;
     let closedEarly = false;
     let completed = false;
     const server = createServer(async (request, response) => {
@@ -627,10 +630,11 @@ test(
       await page.waitForFunction(
         () => document.querySelector('.cy-composer textarea')?.disabled === false,
       );
-      const effort = page.getByRole('combobox', { name: '推理强度', exact: true });
+      const effort = page.getByRole('combobox', { name: /^推理强度:/ });
       assert.match(await effort.textContent(), /关闭/, '新窗口的思考选择应使用模型默认值');
-      await page.getByRole('combobox', { name: '推理强度', exact: true }).click();
+      await page.getByRole('combobox', { name: /^推理强度:/ }).click();
       await page.getByRole('option', { name: '开启', exact: true }).click();
+      await page.emulateMedia({ reducedMotion: 'no-preference', forcedColors: 'none' });
       await page.locator('.cy-composer textarea').fill('推理展示快照测试');
       await page.locator('.cy-composer textarea').press('Enter');
       await page.waitForFunction(() =>
@@ -641,12 +645,60 @@ test(
       const trigger = reasoning.locator('.chat-reasoning-trigger');
       assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
       assert.equal(await reasoning.getAttribute('data-state'), 'streaming');
+      assert.equal(await reasoning.getAttribute('data-active'), 'true');
+      const labelAnimation = () =>
+        reasoning.locator('.chat-reasoning-label').evaluate((element) => {
+          const style = getComputedStyle(element);
+          return { name: style.animationName, color: style.color };
+        });
+      assert.equal((await labelAnimation()).name, 'tool-label-sweep');
+      assert.equal(
+        await reasoning
+          .locator('.chat-reasoning-icon')
+          .evaluate((element) => element.getAnimations().length),
+        0,
+      );
+      const assertInlinePreview = async () => {
+        const layout = await trigger.evaluate((element) => {
+          const preview = element.querySelector('.chat-reasoning-summary');
+          const chevron = element.querySelector('.chat-reasoning-chevron').getBoundingClientRect();
+          const box = preview.getBoundingClientRect();
+          const row = element.getBoundingClientRect();
+          return {
+            inline:
+              preview.parentElement === element && box.top >= row.top && box.bottom <= row.bottom,
+            afterChevron: box.left >= chevron.right - 1,
+            fits: box.right <= row.right + 1,
+            truncated: preview.scrollWidth > preview.clientWidth,
+          };
+        });
+        assert.deepEqual(layout, { inline: true, afterChevron: true, fits: true, truncated: true });
+      };
+      await assertInlinePreview();
       const partId = await reasoning.getAttribute('data-part-id');
       assert.ok(partId);
       await mkdir(resolve('artifacts'), { recursive: true });
       await page.screenshot({ path: resolve('artifacts/reasoning-view-collapsed.png') });
+      await trigger.screenshot({ path: resolve('artifacts/reasoning-preview-inline.png') });
+      await application.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].setSize(850, 760),
+      );
+      await assertInlinePreview();
+      await trigger.screenshot({ path: resolve('artifacts/reasoning-preview-narrow.png') });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      assert.equal((await labelAnimation()).name, 'none');
+      assert.notEqual((await labelAnimation()).color, 'rgba(0, 0, 0, 0)');
+      await page.emulateMedia({ reducedMotion: 'no-preference', forcedColors: 'active' });
+      assert.equal((await labelAnimation()).name, 'none');
+      assert.notEqual((await labelAnimation()).color, 'rgba(0, 0, 0, 0)');
+      await page.emulateMedia({ forcedColors: 'none' });
+      await application.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].setSize(1440, 1000),
+      );
       await trigger.click();
       assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
+      assert.equal(await reasoning.locator('.chat-reasoning-summary').count(), 0);
+      assert.equal((await labelAnimation()).name, 'tool-label-sweep');
       const readingPosition = await reasoning
         .locator('.chat-reasoning-content')
         .evaluate((element) => {
@@ -706,6 +758,9 @@ test(
           document.querySelector('.chat-assistant-content')?.textContent?.trim() === '已核实回答',
       );
       assert.equal(await trigger.getAttribute('aria-expanded'), 'true', '完成不能覆盖用户手动展开');
+      assert.equal(await reasoning.getAttribute('data-active'), 'false');
+      assert.equal((await labelAnimation()).name, 'none');
+      assert.equal(await reasoning.locator('.chat-reasoning-summary').count(), 0);
       const stored = await page.evaluate(async () => {
         const sessions = await window.limea.listSessions();
         return (await window.limea.listMessages({ sessionId: sessions.items[0].sessionId })).items;
@@ -854,7 +909,9 @@ test(
         const instructions =
           request.body.system ??
           request.body.instructions ??
-          actualMessages.filter((message) => message.role === 'system');
+          (request.body.input ?? request.body.messages).filter((message) =>
+            ['system', 'developer'].includes(message.role),
+          );
         assert.match(JSON.stringify(instructions), /conversation-files/);
         assert.deepEqual(
           actualMessages.filter((message) => message.role !== 'system'),

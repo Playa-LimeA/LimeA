@@ -12,7 +12,8 @@ import {
   ModelAttemptStorageError,
 } from './model-attempt-lifecycle.ts';
 import type { PermissionMode } from '../../shared/contracts/workspaces.ts';
-import type { FileReadScope } from '../ports/file-reader.ts';
+import type { ToolScope } from '../ports/tool.ts';
+import { summarizeToolResult, type ToolName } from '../../shared/contracts/tools/tool.ts';
 import type { RunEvent } from '../ports/run-events.ts';
 import type { FinishRun, RunRecord, RunStore } from '../ports/run-store.ts';
 
@@ -51,6 +52,9 @@ export class HarnessError extends Error {
 }
 
 export interface StartRun {
+  shellSnapshot?: import('../../shared/contracts/commands.ts').ShellSnapshot;
+  source?: 'user' | 'command-notification';
+  notificationExecutions?: string[];
   sessionId: string;
   title?: string;
   requestKey: string;
@@ -78,7 +82,7 @@ export function createRunController(options: {
       record: ToolExecution,
       signal: AbortSignal,
       onPending: () => Promise<void>,
-    ) => Promise<FileReadScope>;
+    ) => Promise<ToolScope>;
     release?: (runId: string) => void;
   };
 }) {
@@ -303,7 +307,7 @@ export function createRunController(options: {
             }
             if (
               !enabledTools ||
-              name !== 'Read' ||
+              !enabledTools.definitions.some((definition) => definition.name === name) ||
               !id ||
               id.length > 192 ||
               callCount >= MAX_RUN_TOOL_CALLS ||
@@ -328,7 +332,7 @@ export function createRunController(options: {
                 executionId,
                 stepId,
                 callId: id,
-                name: 'Read',
+                name: name as ToolName,
                 status: 'input-streaming',
                 inputText: '',
                 startedAt: null,
@@ -346,6 +350,7 @@ export function createRunController(options: {
               try {
                 saved = await enabledTools.store.beginTool({
                   executionId,
+                  name: name as ToolName,
                   runId: record.runId,
                   stepId,
                   callId: id,
@@ -535,7 +540,15 @@ export function createRunController(options: {
               record: entry.record,
               input: entry.input,
               invalid: entry.invalid,
-              definition: enabledTools!.definitions[0]!,
+              definition: enabledTools!.definitions.find(
+                (definition) => definition.name === entry.record.name,
+              )!,
+              context: {
+                sessionId: record.sessionId,
+                workspaceId: record.workspaceId ?? null,
+                permissionMode: record.permissionMode ?? 'request',
+                ...(record.shellSnapshot ? { shellSnapshot: record.shellSnapshot } : {}),
+              },
               store: enabledTools!.store,
               workspaceRoot: input.workspaceRoot!,
               signal: controller.signal,
@@ -553,11 +566,10 @@ export function createRunController(options: {
                   executionId: value.executionId,
                   status: value.status,
                   errorCode: value.errorCode,
+                  ...(value.errorMessage ? { errorMessage: value.errorMessage } : {}),
                 });
                 const { result, runId: _run, messageId: _message, ...view } = value;
-                const summary = result
-                  ? (({ content: _content, mtimeMs: _mtime, ...rest }) => rest)(result)
-                  : undefined;
+                const summary = result ? summarizeToolResult(result) : undefined;
                 entry.part.tool = {
                   ...view,
                   inputText: entry.part.text,
@@ -574,10 +586,15 @@ export function createRunController(options: {
                 {
                   type: 'tool-result',
                   toolCallId: updated.callId,
-                  toolName: 'Read',
+                  toolName: updated.name,
                   output: updated.result
                     ? { type: 'text', value: JSON.stringify(updated.result) }
-                    : { type: 'error-text', value: updated.errorCode ?? 'read-io-failed' },
+                    : {
+                        type: 'error-text',
+                        value: updated.errorMessage
+                          ? `${updated.errorCode}: ${updated.errorMessage}`
+                          : (updated.errorCode ?? 'read-io-failed'),
+                      },
                 },
               ],
             });
@@ -596,7 +613,7 @@ export function createRunController(options: {
                   ...[...calls.values()].map((entry) => ({
                     type: 'tool-call' as const,
                     toolCallId: entry.record.callId,
-                    toolName: 'Read',
+                    toolName: entry.record.name,
                     input: entry.input,
                   })),
                 ],
@@ -687,9 +704,7 @@ export function createRunController(options: {
                 return value;
               });
               const { result, runId: _run, messageId: _message, ...view } = saved;
-              const summary = result
-                ? (({ content: _content, mtimeMs: _mtime, ...rest }) => rest)(result)
-                : undefined;
+              const summary = result ? summarizeToolResult(result) : undefined;
               part.tool = {
                 ...view,
                 inputText: part.text,
@@ -725,6 +740,11 @@ export function createRunController(options: {
       ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
       ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
       ...(input.createSession ? { createSession: true } : {}),
+      ...(input.shellSnapshot ? { shellSnapshot: input.shellSnapshot } : {}),
+      ...(input.source ? { source: input.source } : {}),
+      ...(input.notificationExecutions
+        ? { notificationExecutions: input.notificationExecutions }
+        : {}),
       runId: requestedRunId,
       inputMessageId: randomUUID(),
       outputMessageId: randomUUID(),

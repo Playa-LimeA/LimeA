@@ -3,7 +3,7 @@ import type { ChatToolView } from '../../../../../shared/contracts/tools/read';
 
 export interface ToolRendererProps {
   partId: string;
-  // 展示兜底支持未知名称；后台工具声明与 IPC 校验仍只开放 Read。
+  // 展示兜底支持未知名称；后台仍按已注册工具和运行授权校验。
   view: Omit<ChatToolView, 'name'> & { name: string };
   sessionId: string;
   getToolResult: ChatApi['getToolResult'];

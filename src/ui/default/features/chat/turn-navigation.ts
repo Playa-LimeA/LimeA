@@ -35,6 +35,7 @@ export function turnPreview(text: string): string {
 export function conversationTurns(messages: readonly ChatMessage[]): ConversationTurn[] {
   const turns: ConversationTurn[] = [];
   for (const [messageIndex, message] of messages.entries()) {
+    if (message.source === 'command-notification') continue;
     if (message.role === 'user') {
       turns.push({
         messageId: message.messageId,
@@ -45,6 +46,7 @@ export function conversationTurns(messages: readonly ChatMessage[]): Conversatio
       });
       continue;
     }
+    if (messages[messageIndex - 1]?.source === 'command-notification') continue;
     const turn = turns.at(-1);
     // 分页可能从一条助手消息开始，它不能借用下一轮提问的刻度。
     if (!turn) continue;

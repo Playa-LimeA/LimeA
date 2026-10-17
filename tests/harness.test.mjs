@@ -18,7 +18,10 @@ import { createModelBinding } from '../out/execution/integrations/models/model-f
 import { streamModelText } from '../out/execution/integrations/models/text-stream.js';
 import { applyMessageEvent } from '../out/execution/ui/default/features/chat/message-events.js';
 import { openDatabase } from '../out/storage/infrastructure/database/open-database.js';
-import { protocolStream, textMessages } from './fixtures/model-protocol-stream.mjs';
+import {
+  protocolStream,
+  conversationTextMessages as textMessages,
+} from './fixtures/model-protocol-stream.mjs';
 
 const resources = resolve('src/infrastructure/database/migrations');
 const defaults = {
@@ -869,7 +872,7 @@ test('应用服务关闭等待尚在读取的请求，不在内核关闭后准�
       { sessionId: 'session', requestKey: 'read', content: '输入' },
       { offeringId: 'test/model', apiKey: 'fake' },
     );
-    const rejected = assert.rejects(starting, { code: 'harness-closed' });
+    const rejected = assert.rejects(starting, { code: 'chat-service-closed' });
     await reading.promise;
     const stopping = service.dispose();
     assert.equal(service.dispose(), stopping);

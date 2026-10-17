@@ -3,6 +3,9 @@ import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { protocolStream, textMessages } from './fixtures/model-protocol-stream.mjs';
+import { readProtocolStream } from './fixtures/read-protocol-stream.mjs';
+import { tool } from 'ai';
+import { z } from 'zod';
 import {
   createModelBinding,
   getOfferingsOfProvider,
@@ -81,6 +84,83 @@ function assertTerminal(events, expected) {
   const terminal = events.filter((event) => ['finish', 'error', 'aborted'].includes(event.type));
   assert.deepEqual(terminal, [expected]);
   assert.deepEqual(events.at(-1), expected);
+}
+
+for (const protocol of ['chat-completions', 'anthropic', 'responses']) {
+  test(`${protocol}：工具参数在响应结束前到达，诊断不阻塞分块`, { timeout: 5000 }, async () => {
+    const offering = getOfferingsOfProvider('minimax-cn').find(
+      (item) => item.apiModelId === 'MiniMax-M3',
+    );
+    const frames = readProtocolStream(protocol, { file_path: 'src/notes.txt' }).split('\n\n');
+    const split =
+      frames.findIndex((frame) =>
+        frame.includes(
+          protocol === 'chat-completions'
+            ? 'tool_calls'
+            : protocol === 'anthropic'
+              ? 'partial_json'
+              : 'response.function_call_arguments.delta',
+        ),
+      ) + 1;
+    assert.ok(split > 0);
+    let release;
+    let cancelled = false;
+    const binding = createModelBinding(
+      { ...connection, offeringId: offering.id, protocol, baseURL: 'http://127.0.0.1:8181/v1' },
+      {
+        fetch: async () =>
+          new Response(
+            new ReadableStream({
+              start(controller) {
+                controller.enqueue(encoder.encode(frames.slice(0, split).join('\n\n') + '\n\n'));
+                release = () => {
+                  if (cancelled) return;
+                  controller.enqueue(encoder.encode(frames.slice(split).join('\n\n')));
+                  controller.close();
+                };
+              },
+              cancel() {
+                cancelled = true;
+              },
+            }),
+            { headers: { 'content-type': 'text/event-stream' } },
+          ),
+      },
+    );
+    const deltaReady = Promise.withResolvers();
+    const events = [];
+    const collecting = (async () => {
+      for await (const event of streamModelText({
+        binding,
+        messages,
+        bufferPrelude: true,
+        tools: { Read: tool({ inputSchema: z.object({ file_path: z.string() }) }) },
+        onDiagnostic: () => {},
+      })) {
+        events.push(event);
+        if (event.type === 'tool-input-delta') deltaReady.resolve();
+      }
+    })();
+    let watchdog;
+    try {
+      await Promise.race([
+        deltaReady.promise,
+        new Promise((_, reject) => {
+          watchdog = setTimeout(() => reject(new Error('工具参数等待完整响应才被释放')), 1000);
+        }),
+      ]);
+      assert.ok(events.some((event) => event.type === 'tool-input-start'));
+      assert.ok(!events.some((event) => event.type === 'tool-call'));
+    } finally {
+      clearTimeout(watchdog);
+      release?.();
+      await collecting;
+    }
+    assert.deepEqual(events.find((event) => event.type === 'tool-call').input, {
+      file_path: 'src/notes.txt',
+    });
+    assert.equal(events.at(-1).type, 'finish');
+  });
 }
 
 for (const protocol of ['chat-completions', 'anthropic', 'responses']) {
@@ -303,7 +383,8 @@ test('输出预算耗尽保留 length 原因，供应商缺失用量保持未知
   });
 });
 
-test('认证或服务失败只请求一次，错误事件不带密钥和供应商正文', async () => {
+test('认证或服务失败只请求一次，错误事件不带密钥和供应商正文', async (context) => {
+  const consoleError = context.mock.method(console, 'error', () => {});
   const secret = 'test-secret-do-not-echo';
   for (const status of [401, 503]) {
     let requests = 0;
@@ -319,6 +400,7 @@ test('认证或服务失败只请求一次，错误事件不带密钥和供应�
     assert.ok(!JSON.stringify(events).includes(secret));
     assert.ok(!JSON.stringify(events).includes(connection.apiKey));
   }
+  assert.equal(consoleError.mock.calls.length, 0, 'SDK 原始错误不能绕过安全诊断直接打印');
 });
 
 test('流内错误保留已收到的正文，不重试也不报告完成', async () => {

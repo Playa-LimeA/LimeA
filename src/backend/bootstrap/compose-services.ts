@@ -1,3 +1,7 @@
+import { createCommandService } from '../../application/commands/command-service';
+import { createCommandLogs } from '../../infrastructure/commands/logs';
+import { createShellCatalog } from '../../infrastructure/commands/shells';
+import { createCommandProcessDriver } from '../../infrastructure/commands/process-driver';
 import { join } from 'node:path';
 import { createDatabaseClient } from '../../infrastructure/database/client';
 import { createChatService } from '../../application/conversations/chat-service';
@@ -36,7 +40,9 @@ export function composeServices(options: {
     onFailure: options.onFailure,
   });
   const stream = createConversationStream({ store: database.store, emit: options.onChatEvent });
-  const permissions = createToolPermissions(database.store);
+  const permissions = createToolPermissions(database.store, (mode) =>
+    commands.assertAvailable(mode),
+  );
   const workspaces = createWorkspaceService(
     database.store,
     options.dataDirectory,
@@ -55,12 +61,40 @@ export function composeServices(options: {
             'srt-win.exe',
           )
         : undefined,
+      join(options.entryDirectory, 'sandbox-resources', 'mxc'),
+      (action) => commands.maintain(action),
     ),
   );
   const cleanup = createModelAttemptCleanup(database.store, () =>
     console.error('[LimeA] 模型响应正文清理失败，下次维护时继续核对'),
   );
-  const ready = database.ready.then(() => workspaces.initialize()).then(() => cleanup.start());
+  const controlDirectory = join(options.dataDirectory, 'command-control');
+  const commands = createCommandService({
+    store: database.store,
+    controlDirectory,
+    logs: createCommandLogs(join(options.dataDirectory, 'command-logs')),
+    shells: createShellCatalog(database.store),
+    driver: createCommandProcessDriver({
+      controlDirectory,
+      mxc: {
+        resources: join(options.entryDirectory, 'sandbox-resources', 'mxc'),
+        hostPath: join(options.entryDirectory, 'mxc-command-host.cjs'),
+        srtHelper: join(
+          options.entryDirectory.replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked'),
+          'sandbox-resources',
+          'srt-win',
+          process.arch,
+          'srt-win.exe',
+        ),
+        ready: () => sandbox.getState().status === 'ready',
+      },
+    }),
+    completed: (sessionId) => chat.notifyCommands(sessionId),
+  });
+  const ready = database.ready
+    .then(() => workspaces.initialize())
+    .then(() => cleanup.start())
+    .then(() => commands.initialize());
   void ready.then(() => sandbox.prepare()).catch(() => {});
   const runs = createRunController({
     store: database.store,
@@ -68,6 +102,7 @@ export function composeServices(options: {
     ...(diagnose ? { onDiagnostic: diagnose } : {}),
     emit: (event) => {
       stream.apply(event);
+      if (event.type === 'run-finished') chat.notifyCommands(event.sessionId);
       if (
         event.type === 'run-finished' ||
         (event.type === 'model-request-updated' && event.state.category !== null)
@@ -75,7 +110,7 @@ export function composeServices(options: {
         cleanup.schedule();
     },
     tools: {
-      definitions: createBuiltinTools(),
+      definitions: createBuiltinTools(commands),
       store: database.store,
       authorize: permissions.authorize,
       release: permissions.release,
@@ -84,7 +119,8 @@ export function composeServices(options: {
   const chat = createChatService({
     conversations: database.store,
     runs,
-    createModelDriver: (connection, reasoningLevel, userProfile) =>
+    commands,
+    createModelDriver: (connection, reasoningLevel, userProfile, shellSnapshot) =>
       createModelDriver(
         connection,
         reasoningLevel,
@@ -98,6 +134,7 @@ export function composeServices(options: {
             }
           : {},
         userProfile,
+        shellSnapshot,
       ),
     workspaces,
     stream,
@@ -106,6 +143,7 @@ export function composeServices(options: {
     ready,
     sandbox,
     permissions,
+    commands,
     conversations: database.store,
     chat,
     async dispose() {
@@ -116,6 +154,7 @@ export function composeServices(options: {
         failure = error;
       }
       try {
+        await commands.dispose();
         await cleanup.dispose();
         await sandbox.dispose();
         await database.close();

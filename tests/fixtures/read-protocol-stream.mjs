@@ -4,7 +4,7 @@ const event = (type, value) =>
 export function readProtocolStream(
   protocol,
   input,
-  { callId = 'read-call', reasoning = false } = {},
+  { callId = 'read-call', reasoning = false, name = 'Read' } = {},
 ) {
   const args = JSON.stringify(input),
     split = Math.floor(args.length / 2);
@@ -25,7 +25,7 @@ export function readProtocolStream(
             index: 0,
             id: callId,
             type: 'function',
-            function: { name: 'Read', arguments: args.slice(0, split) },
+            function: { name, arguments: args.slice(0, split) },
           },
         ],
       }) +
@@ -71,7 +71,7 @@ export function readProtocolStream(
       event('content_block_start', {
         type: 'content_block_start',
         index,
-        content_block: { type: 'tool_use', id: callId, name: 'Read', input: {} },
+        content_block: { type: 'tool_use', id: callId, name, input: {} },
       }) +
       event('content_block_delta', {
         type: 'content_block_delta',
@@ -96,7 +96,7 @@ export function readProtocolStream(
     id: 'fc-read',
     type: 'function_call',
     call_id: callId,
-    name: 'Read',
+    name,
     arguments: args,
     status: 'completed',
   };

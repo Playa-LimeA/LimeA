@@ -13,6 +13,8 @@ pnpm dev
 
 安装时会通过 Electron 官方的 `install-electron` 命令下载桌面运行时。国内网络的镜像设置与首次安装说明见[开发说明](docs/development.md)。
 
+命令沙箱还会从固定提交构建 MXC（微软进程隔离库）接口；Windows x64 的首次开发构建需要 Rust、Visual Studio C++ Build Tools 和 Windows SDK，详见[沙箱构建说明](docs/sandbox.md#固定源码构建与分发)。已验证资源可离线复用，最终用户安装应用无需编译。
+
 ```sh
 pnpm check
 pnpm test:tooling
@@ -36,6 +38,7 @@ pnpm start
 - [运行限制与默认值索引](docs/runtime-limits.md)
 - [工作区与会话绑定设计](docs/workspaces.md)
 - [命令沙箱接入与初始化设计](docs/sandbox.md)
+- [命令工具设计与实施验收](docs/command-tool-design.md)
 - [数据库访问方案与验证](docs/database.md)
 - [第三方来源声明](NOTICE)
 

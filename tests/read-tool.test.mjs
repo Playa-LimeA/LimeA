@@ -1,3 +1,4 @@
+import { MAX_RUN_TOOL_CALLS } from '../out/execution/harness/ports/tool-store.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, mkdir, writeFile, rm, symlink, readFile, cp } from 'node:fs/promises';
@@ -368,14 +369,14 @@ test('工具参数容量截断保留片段，不执行，也不能被取消信�
     assert.equal(part.state, 'truncated');
     assert.equal(Buffer.byteLength(part.text), 16_384);
   }));
-test('四次读取后第五步禁用新工具；同一调用 ID 跨步骤仍有独立执行标识', async () =>
+test('达到工具预算后最终步骤禁用新工具；同一调用 ID 跨步骤仍有独立执行标识', async () =>
   fixture(async ({ create, database }) => {
     let requests = 0;
     const runner = create({
       toolsSupported: true,
       async *stream(input) {
         requests++;
-        if (requests <= 4) {
+        if (requests <= MAX_RUN_TOOL_CALLS) {
           yield* callEvents({ file_path: 'notes.txt', offset: 1, limit: 1 }, 'same-id');
           yield { type: 'finish', toolCalls: true };
         } else {
@@ -386,11 +387,14 @@ test('四次读取后第五步禁用新工具；同一调用 ID 跨步骤仍有�
     });
     await runner.start();
     assert.equal((await runner.terminal()).status, 'completed');
-    assert.equal(requests, 5);
-    assert.equal(database.db.prepare('SELECT count(*) AS n FROM tool_executions').get().n, 4);
+    assert.equal(requests, MAX_RUN_TOOL_CALLS + 1);
+    assert.equal(
+      database.db.prepare('SELECT count(*) AS n FROM tool_executions').get().n,
+      MAX_RUN_TOOL_CALLS,
+    );
     assert.equal(
       database.db.prepare('SELECT count(DISTINCT execution_id) AS n FROM tool_executions').get().n,
-      4,
+      MAX_RUN_TOOL_CALLS,
     );
   }));
 test('成功结果回执丢失时不继续模型、不重读；已提交结果在重新查询后可核对', async () =>

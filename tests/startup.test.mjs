@@ -43,6 +43,17 @@ async function waitForModelProfileCount(page, count) {
   );
 }
 
+async function chooseProfileLanguage(page, label) {
+  await page.locator('.sidebar-profile').click();
+  await page.getByRole('menuitem', { name: /^(界面语言|Interface language)/ }).click();
+  await page
+    .getByRole('menuitemradio', {
+      name: label === '简体中文' ? /^(简体中文|Simplified Chinese)$/ : label,
+      exact: true,
+    })
+    .click();
+}
+
 async function chooseSelectOption(page, trigger, label) {
   await trigger.click();
   await page.getByRole('option', { name: label, exact: true }).click();
@@ -139,40 +150,20 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
       try {
         const page = await app.firstWindow();
         page.on('pageerror', (error) => pageErrors.push(error.message));
-        if (run === 0) {
-          await page.locator('.sidebar-profile').click();
-          await page.locator('.settings-page').waitFor();
-          await page.locator('.settings-back').click();
-          await page.locator('.sidebar-settings').click();
-          await page.locator('.settings-page').waitFor();
-          await chooseSelectOption(
-            page,
-            page.locator('.settings-language [role="combobox"]'),
-            '简体中文',
-          );
-          await page.locator('.settings-back').click();
-        } else {
-          // 上一轮退出前选择的语言应该在整个应用重启后保留。
+        if (run !== 0) {
           await page.getByRole('complementary', { name: 'Recent conversations' }).waitFor();
           assert.equal(await page.locator('html').getAttribute('lang'), 'en-US');
-          await page.locator('.sidebar-profile').click();
-          await page.locator('.settings-page').waitFor();
-          await page.locator('.settings-back').click();
-          await page.locator('.sidebar-settings').click();
-          await page.locator('.settings-page').waitFor();
-          await chooseSelectOption(
-            page,
-            page.locator('.settings-language [role="combobox"]'),
-            '简体中文',
-          );
-          await page.locator('.settings-back').click();
         }
+        await chooseProfileLanguage(page, '简体中文');
+        await page.locator('.sidebar-settings').click();
+        await page.locator('.settings-page').waitFor();
+        await page.locator('.settings-back').click();
         await page.getByRole('complementary', { name: '最近会话' }).waitFor();
         assert.equal(await page.locator('.sidebar-action-placeholder:disabled').count(), 3);
-        assert.equal(await page.locator('.sidebar-view-switch-item').count(), 2);
+        assert.equal(await page.locator('.sidebar-view-switch-item').count(), 3);
         assert.equal(
           (await page.locator('.sidebar-view-switch-item.is-active').textContent()).trim(),
-          '项目',
+          '全部',
         );
         assert.equal(await page.locator('.sidebar-project-placeholder').count(), 1);
         assert.equal(await page.locator('.app-titlebar').count(), 1);
@@ -212,20 +203,11 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         assert.equal(await page.locator('.chat-empty h1').textContent(), '从这里开始');
         assert.equal(await page.locator('.cy-composer.ant-sender').count(), 1);
         assert.equal(await page.getByRole('group', { name: '输入工具栏' }).count(), 1);
-        assert.equal(
-          await page.getByRole('button', { name: '选择目录', exact: true }).isEnabled(),
-          true,
-        );
+        assert.equal(await page.getByRole('button', { name: /^选择目录:/ }).isEnabled(), true);
         if (run === 0)
-          assert.equal(
-            await page.getByRole('combobox', { name: '推理强度', exact: true }).count(),
-            0,
-          );
+          assert.equal(await page.getByRole('combobox', { name: /^推理强度:/ }).count(), 0);
         assert.equal(await page.locator('.cy-composer__icon-button:disabled').count(), 2);
-        assert.equal(
-          await page.getByRole('combobox', { name: '权限', exact: true }).isEnabled(),
-          true,
-        );
+        assert.equal(await page.getByRole('combobox', { name: /^权限:/ }).isEnabled(), true);
         if (run === 0) {
           await mkdir(join(project, 'artifacts'), { recursive: true });
           await page.screenshot({ path: join(project, 'artifacts/startup.png') });
@@ -1733,12 +1715,21 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         assert.equal(info.versions.electron, manifest.devDependencies.electron);
         assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
         assert.deepEqual(await page.evaluate(() => Object.keys(window.limea)), [
+          'getCommandSettings',
+          'saveCommandSettings',
+          'listCommands',
+          'controlCommand',
           'listModelAttempts',
           'getModelAttempt',
           'listApprovals',
           'decideApproval',
           'getAppInfo',
           'getStartupState',
+          'getUserProfile',
+          'saveUserProfile',
+          'getUserAvatar',
+          'chooseUserAvatar',
+          'clearUserAvatar',
           'onStartupStateChanged',
           'getWindowState',
           'minimizeWindow',
@@ -1842,15 +1833,8 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
             if (duplicate.exitCode === null) duplicate.kill();
           }
         }
-        await page.locator('.sidebar-settings').click();
-        await chooseSelectOption(
-          page,
-          page.locator('.settings-language [role="combobox"]'),
-          'English',
-        );
-        await page.getByRole('complementary', { name: 'Settings navigation' }).waitFor();
+        await chooseProfileLanguage(page, 'English');
         assert.equal(await page.locator('html').getAttribute('lang'), 'en-US');
-        await page.locator('.settings-back').click();
         await page.reload();
         await page.getByRole('complementary', { name: 'Recent conversations' }).waitFor();
         await waitForShellReady(page);

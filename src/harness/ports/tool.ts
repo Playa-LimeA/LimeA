@@ -1,10 +1,14 @@
 import type { FlexibleSchema } from 'ai';
-import type { ReadResult } from '../../shared/contracts/tools/read.ts';
+import type { ToolName, ToolResult } from '../../shared/contracts/tools/tool.ts';
 import type { FileReadScope } from './file-reader.ts';
+import type { CommandScope } from '../../shared/contracts/commands.ts';
+
+export interface ToolScope
+  extends FileReadScope, Partial<Omit<CommandScope, 'signal' | 'workspaceRoot'>> {}
 
 export interface ToolDefinition {
-  name: 'Read';
+  name: ToolName;
   description: string;
   inputSchema: FlexibleSchema<unknown>;
-  execute(input: unknown, scope: FileReadScope): Promise<ReadResult>;
+  execute(input: unknown, scope: ToolScope): Promise<ToolResult>;
 }

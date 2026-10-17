@@ -1055,3 +1055,99 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.settings-preference-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-gap-icon);
+  margin: 0 0 var(--ui-space-4);
+  color: var(--foreground);
+  font-size: var(--ui-text-lg);
+  font-weight: var(--ui-weight-medium);
+}
+.settings-preference-heading > svg {
+  flex: 0 0 auto;
+  color: var(--primary);
+}
+.settings-preference-group {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-lg);
+  background: color-mix(in oklch, var(--surface-raised) 72%, transparent);
+  backdrop-filter: blur(12px);
+}
+.command-setting-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-4);
+  flex-wrap: wrap;
+  padding: var(--ui-space-4);
+}
+.command-setting-row > div:first-child {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.command-setting-row h3 {
+  display: flex;
+  gap: var(--ui-gap-icon);
+  align-items: center;
+  font-size: var(--ui-text-base);
+  font-weight: 500;
+  margin: 0 0 var(--ui-space-2);
+}
+.command-setting-row p,
+.command-setting-note {
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.command-setting-row p {
+  margin: 0;
+}
+.command-setting-note:empty {
+  display: none;
+}
+.command-setting-control {
+  display: flex;
+  gap: var(--ui-space-1);
+  max-width: 100%;
+  flex: 0 0 auto;
+  align-items: center;
+}
+.command-setting-control .ui-select-trigger {
+  width: 184px;
+  max-width: 100%;
+  background: color-mix(in oklch, var(--background) 24%, transparent);
+}
+.command-output {
+  margin-block: var(--ui-space-2);
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--ui-text-sm);
+}
+.command-output-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-1);
+}
+.command-tasks {
+  padding: var(--ui-space-2);
+  font-size: var(--ui-text-sm);
+  color: var(--muted-foreground);
+}
+.command-task-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  min-width: 0;
+  padding: var(--ui-space-1) 0;
+}
+.command-task-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

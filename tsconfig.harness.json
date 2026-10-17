@@ -10,6 +10,8 @@
   "include": [
     "src/harness/**/*.ts",
     "src/infrastructure/filesystem/**/*.ts",
+    "src/infrastructure/commands/**/*.ts",
+    "src/infrastructure/sandbox/mxc-runtime.ts",
     "src/application/**/*.ts",
     "src/integrations/models/**/*.ts",
     "src/backend/bootstrap/model-driver.ts",

@@ -33,5 +33,15 @@
     "file": "0007_model_attempts.sql",
     "id": "0007_model_attempts",
     "sha256": "dd3a5b3c9828b5de07884dcada003187df4e194924a92b92bded21c4dd8fe037"
+  },
+  {
+    "file": "0008_command_tools.sql",
+    "id": "0008_command_tools",
+    "sha256": "be85895aa34c31cfdf7719f20d3114ab52f6ff88ef392cd979f218595e20e6aa"
+  },
+  {
+    "file": "0009_command_approval_scopes.sql",
+    "id": "0009_command_approval_scopes",
+    "sha256": "94f5f154fe83598d51c807811b72c4bd14dda0e5ed8d55477eea9554a0d409b9"
   }
 ]

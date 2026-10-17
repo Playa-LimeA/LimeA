@@ -8,7 +8,10 @@ import {
 import { getCatalogReasoning } from '../out/execution/integrations/models/reasoning-toggles.js';
 import { createModelDriver } from '../out/execution/backend/bootstrap/model-driver.js';
 import { createChatService } from '../out/execution/application/conversations/chat-service.js';
-import { protocolStream, textMessages } from './fixtures/model-protocol-stream.mjs';
+import {
+  protocolStream,
+  conversationTextMessages as textMessages,
+} from './fixtures/model-protocol-stream.mjs';
 
 const model = {
   reasoningSupport: 'supported',
@@ -41,6 +44,39 @@ const custom = (protocol) => ({
     deep: { thinking: { type: 'enabled', budget_tokens: 4096 } },
     off: { thinking: { type: 'disabled' } },
   },
+});
+
+test('系统与解释器提示固定在系统前缀，调用方后续修改不影响运行快照', async () => {
+  const record = offering('deepseek', 'deepseek-v4-pro');
+  const capture = requests('chat-completions');
+  const shell = {
+    id: 'test-shell',
+    dialect: 'pwsh',
+    name: 'SnapshotShell',
+    version: '7.6.5',
+    platform: process.platform,
+    file: 'snapshot-shell.exe',
+    args: ['-Command'],
+  };
+  const driver = await createModelDriver(
+    connection('chat-completions', record),
+    undefined,
+    capture.dependencies,
+    undefined,
+    shell,
+  );
+  shell.name = 'changed-after-admission';
+  shell.file = 'changed.exe';
+  await consume(driver);
+  await consume(driver);
+  const first = capture.values[0].body.messages[0];
+  const second = capture.values[1].body.messages[0];
+  assert.equal(first.role, 'system');
+  assert.match(first.content, /^Host operating system: /);
+  assert.match(first.content, /SnapshotShell \(pwsh\), 7\.6\.5, executable snapshot-shell\.exe/);
+  assert.ok(!first.content.includes('changed-after-admission'));
+  assert.deepEqual(first, second);
+  assert.deepEqual(textMessages(capture.values[0].body, 'chat-completions'), history);
 });
 function requests(protocol) {
   const values = [];

@@ -35,6 +35,7 @@ type SettingsNavItem = {
   icon?: LucideIcon;
   iconSrc?: string;
   active?: boolean;
+  page?: 'general' | 'models';
 };
 
 export function SettingsSidebar({
@@ -42,8 +43,12 @@ export function SettingsSidebar({
   isSaving,
   nickname,
   avatarUrl,
+  page = 'models',
+  onPageChange,
 }: {
   onBack: () => void;
+  page?: 'general' | 'models';
+  onPageChange?: (page: 'general' | 'models') => void;
   isSaving: boolean;
   nickname: string;
   avatarUrl: string | null;
@@ -53,9 +58,14 @@ export function SettingsSidebar({
     {
       label: t('settings.basicGroup'),
       items: [
-        { label: t('settings.general'), icon: SlidersHorizontal },
+        {
+          label: t('settings.general'),
+          icon: SlidersHorizontal,
+          page: 'general',
+          active: page === 'general',
+        },
         { label: t('settings.appearance'), icon: Palette },
-        { label: t('chat.modelSettings'), icon: Box, active: true },
+        { label: t('chat.modelSettings'), icon: Box, page: 'models', active: page === 'models' },
         { label: t('settings.roleManagement'), icon: UserRoundGroup },
         { label: t('settings.preferences'), icon: Settings2 },
       ],
@@ -115,10 +125,13 @@ export function SettingsSidebar({
               <Button
                 aria-current={item.active ? 'page' : undefined}
                 className="settings-nav-item"
-                disabled={!item.active}
+                disabled={!item.page || isSaving}
+                onClick={() => {
+                  if (item.page) onPageChange?.(item.page);
+                }}
                 key={item.label}
                 size="sm"
-                title={item.active ? undefined : t('chat.comingSoon')}
+                title={item.page ? undefined : t('chat.comingSoon')}
                 variant="ghost"
               >
                 {item.iconSrc ? (

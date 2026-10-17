@@ -1,8 +1,9 @@
 import { FileReadError } from '../ports/file-reader.ts';
-import type { FileReadScope } from '../ports/file-reader.ts';
+import type { ToolScope } from '../ports/tool.ts';
+import { CommandError, type CommandScope } from '../../shared/contracts/commands.ts';
 import type { ToolDefinition } from '../ports/tool.ts';
 import type { ToolExecution, ToolStore } from '../ports/tool-store.ts';
-import { readInputSchema } from '../../shared/contracts/tools/read.ts';
+import { parseToolInput } from '../../shared/contracts/tools/tool.ts';
 
 export { MAX_RUN_TOOL_CALLS, MAX_RUN_MODEL_STEPS } from '../ports/tool-store.ts';
 export class ToolStorageError extends Error {
@@ -25,19 +26,26 @@ export async function dispatchTool(options: {
   store: ToolStore;
   workspaceRoot: string;
   signal: AbortSignal;
+  context?: Partial<Omit<CommandScope, 'signal'>>;
   authorize?: (
     record: ToolExecution,
     signal: AbortSignal,
     onPending: () => Promise<void>,
-  ) => Promise<FileReadScope>;
+  ) => Promise<ToolScope>;
   publish: (record: ToolExecution) => void;
 }): Promise<ToolExecution> {
-  const parsed = readInputSchema.safeParse(options.input);
+  let parsed: { success: true; data: ReturnType<typeof parseToolInput> } | { success: false };
+  try {
+    parsed = { success: true, data: parseToolInput(options.record.name, options.input) };
+  } catch {
+    parsed = { success: false };
+  }
+  const prefix = options.record.name === 'Read' ? 'read' : 'command';
   const queued = await confirmToolWrite(() =>
     options.store.queueTool({
       executionId: options.record.executionId,
       ...(parsed.success ? { input: parsed.data } : {}),
-      ...(!parsed.success || options.invalid ? { errorCode: 'read-invalid-input' } : {}),
+      ...(!parsed.success || options.invalid ? { errorCode: prefix + '-invalid-input' } : {}),
     }),
   );
   options.publish(queued);
@@ -61,7 +69,13 @@ export async function dispatchTool(options: {
         throw new ToolStorageError();
       return claimed.record;
     }
-    const output = await options.definition.execute(claimed.record.input, scope);
+    const output = await options.definition.execute(claimed.record.input, {
+      ...scope,
+      ...options.context,
+      executionId: claimed.record.executionId,
+      runId: claimed.record.runId,
+      signal: options.signal,
+    });
     result = await confirmToolWrite(() =>
       options.store.finishTool({
         executionId: queued.executionId,
@@ -71,12 +85,16 @@ export async function dispatchTool(options: {
     );
   } catch (error) {
     if (error instanceof ToolStorageError) throw error;
-    const code = error instanceof FileReadError ? error.code : 'read-io-failed';
+    const code =
+      error instanceof FileReadError || error instanceof CommandError
+        ? error.code
+        : prefix + '-io-failed';
     result = await confirmToolWrite(() =>
       options.store.finishTool({
         executionId: queued.executionId,
-        status: code === 'read-cancelled' ? 'cancelled' : 'failed',
+        status: options.signal.aborted || code === 'read-cancelled' ? 'cancelled' : 'failed',
         errorCode: code,
+        ...(error instanceof CommandError ? { errorMessage: error.message.slice(0, 2048) } : {}),
       }),
     );
   }

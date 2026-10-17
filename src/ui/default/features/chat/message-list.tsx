@@ -184,19 +184,26 @@ export function MessageList({
               if (!message) return null;
               const isAssistant = message.role === 'assistant';
               const isStreaming = isAssistant && isRunning && message.status === 'partial';
-              const actions = completedMessageActions(message);
+              const actions =
+                message.source === 'command-notification' ? null : completedMessageActions(message);
               return (
                 <article
                   aria-label={isAssistant ? t('chat.assistant') : t('chat.you')}
                   className="chat-message-row"
                   data-index={item.index}
                   data-message-id={message.messageId}
-                  data-role={message.role}
+                  data-role={
+                    message.source === 'command-notification' ? 'notification' : message.role
+                  }
                   key={item.key}
                   ref={virtualizer.measureElement}
                 >
                   <div className="chat-message-body">
-                    {isAssistant ? (
+                    {message.source === 'command-notification' ? (
+                      <div className="chat-tool-note" role="status">
+                        后台任务已结束，模型正在处理结果
+                      </div>
+                    ) : isAssistant ? (
                       <>
                         <AssistantMessage
                           key={message.messageId}

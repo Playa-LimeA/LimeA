@@ -1,3 +1,4 @@
+import { CommandError } from '../../shared/contracts/commands';
 import { isAbsolute } from 'node:path';
 import type { BackendCommand, BackendEvent, BackendOperation } from '../../shared/protocol/backend';
 import { serializeFailure } from '../../infrastructure/database/errors';
@@ -9,6 +10,7 @@ import { composeServices } from './compose-services';
 function serializeOperationFailure(error: unknown) {
   if (error instanceof StorageError) return error.detail;
   if (
+    error instanceof CommandError ||
     error instanceof ChatServiceError ||
     error instanceof HarnessError ||
     (error instanceof Error && error.name === 'ModelConfigurationError' && 'code' in error)
@@ -51,6 +53,14 @@ export function startBackend(): void {
     .catch(notifyFailure);
   const handleOperation = async (operation: BackendOperation): Promise<unknown> => {
     switch (operation.type) {
+      case 'get-command-settings':
+        return services.commands.settings();
+      case 'save-command-settings':
+        return services.commands.select(operation.selected);
+      case 'list-commands':
+        return services.commands.list(operation.sessionId);
+      case 'control-command':
+        return services.commands.control(operation.input, new AbortController().signal);
       case 'list-model-attempts':
         return services.conversations.listModelAttempts(operation.input);
       case 'get-model-attempt':

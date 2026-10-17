@@ -218,3 +218,8 @@ export function textMessages(body, protocol) {
       typeof content === 'string' ? content : content.map((part) => part.text ?? '').join(''),
   }));
 }
+
+// 对话历史只比较用户／助手正文；固定系统前缀由独立断言验证。
+export function conversationTextMessages(body, protocol) {
+  return textMessages(body, protocol).filter(({ role }) => role === 'user' || role === 'assistant');
+}

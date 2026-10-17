@@ -89,6 +89,28 @@ export function registerDesktopIpc(
       throw new Error(tHost('errors.requestSource'));
     }
   };
+  ipcMain.handle(DESKTOP_IPC.getCommandSettings, (event) => {
+    assertMainFrame(event);
+    return backend.request({ type: 'get-command-settings' });
+  });
+  ipcMain.handle(DESKTOP_IPC.saveCommandSettings, (event, selected: string) => {
+    assertMainFrame(event);
+    return backend.request({ type: 'save-command-settings', selected });
+  });
+  ipcMain.handle(DESKTOP_IPC.listCommands, (event, sessionId: string) => {
+    assertMainFrame(event);
+    return backend.request({ type: 'list-commands', sessionId });
+  });
+  ipcMain.handle(
+    DESKTOP_IPC.controlCommand,
+    (
+      event,
+      input: { sessionId: string; input: import('../../shared/contracts/commands').JobInput },
+    ) => {
+      assertMainFrame(event);
+      return backend.request({ type: 'control-command', input });
+    },
+  );
   ipcMain.handle(DESKTOP_IPC.listApprovals, (event, sessionId: string) => {
     assertMainFrame(event);
     return backend.request({ type: 'list-approvals', sessionId });
@@ -481,6 +503,13 @@ export function registerDesktopIpc(
     unsubscribe();
     unsubscribeWindowState();
     ipcMain.removeHandler(DESKTOP_IPC.chatChooseWorkspace);
+    for (const name of [
+      DESKTOP_IPC.getCommandSettings,
+      DESKTOP_IPC.saveCommandSettings,
+      DESKTOP_IPC.listCommands,
+      DESKTOP_IPC.controlCommand,
+    ])
+      ipcMain.removeHandler(name);
     ipcMain.removeHandler(DESKTOP_IPC.listApprovals);
     ipcMain.removeHandler(DESKTOP_IPC.listModelAttempts);
     ipcMain.removeHandler(DESKTOP_IPC.getModelAttempt);

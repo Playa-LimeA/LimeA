@@ -1,5 +1,5 @@
 import type { UIMessageChunk } from 'ai';
-import type { ChatToolView, ReadResult } from './tools/read.ts';
+import type { ChatToolView, ToolResult } from './tools/tool.ts';
 import type { PermissionMode, Workspace, WorkspaceSelection, SandboxState } from './workspaces.ts';
 import type { ToolApproval } from './approvals.ts';
 import type { ModelRetryState } from './model-attempts.ts';
@@ -48,6 +48,7 @@ export interface ChatPage<T, Cursor> {
   nextCursor: Cursor | null;
 }
 export interface ChatMessage {
+  source?: 'user' | 'command-notification';
   modelRequest?: ModelRetryState;
   messageId: string;
   sessionId: string;
@@ -64,6 +65,8 @@ export interface ChatMessage {
   parts: ChatMessagePart[];
 }
 export interface ChatRun {
+  source?: 'user' | 'command-notification';
+  shellSnapshot?: import('./commands.ts').ShellSnapshot | null;
   runId: string;
   workspaceRoot?: string | null;
   workspaceId?: string | null;
@@ -276,6 +279,13 @@ export type ChatEvent =
     };
 
 export interface ChatApi {
+  getCommandSettings(): Promise<import('./commands').CommandSettings>;
+  saveCommandSettings(selected: string): Promise<import('./commands').CommandSettings>;
+  listCommands(sessionId: string): Promise<import('./commands').CommandRecord[]>;
+  controlCommand(input: {
+    sessionId: string;
+    input: import('./commands').JobInput;
+  }): Promise<import('./commands').JobResult>;
   listModelAttempts(input: { sessionId: string; runId: string }): Promise<ModelAttemptSummary[]>;
   getModelAttempt(input: { sessionId: string; attemptId: string }): Promise<ModelAttempt | null>;
   listApprovals(sessionId: string): Promise<ToolApproval[]>;
@@ -289,7 +299,7 @@ export interface ChatApi {
   setPermission(input: { sessionId: string; mode: PermissionMode }): Promise<ChatSession>;
   getSandboxState(): Promise<SandboxState>;
   retrySandboxSetup(): Promise<SandboxState>;
-  getToolResult(input: { sessionId: string; executionId: string }): Promise<ReadResult | null>;
+  getToolResult(input: { sessionId: string; executionId: string }): Promise<ToolResult | null>;
   openConversation(input: {
     sessionId: string;
     subscriptionId: string;

@@ -5,6 +5,9 @@ export type RunRecord = ChatRun;
 export type RunStatus = RunRecord['status'];
 
 export interface BeginRun {
+  shellSnapshot?: import('../../shared/contracts/commands.ts').ShellSnapshot;
+  source?: 'user' | 'command-notification';
+  notificationExecutions?: string[];
   sessionId: string;
   title?: string;
   workspaceRoot?: string;

@@ -9,6 +9,8 @@ export interface ToolApproval {
   runId: string;
   executionId: string;
   path: string;
+  kind?: 'file' | 'command' | 'directory' | 'domain';
+  accessMode?: 'read' | 'write';
   inputJson: string;
   status: 'pending' | 'approved' | 'denied' | 'expired';
   createdAt: number;

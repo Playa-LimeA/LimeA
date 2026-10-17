@@ -90,6 +90,20 @@ export function createDatabaseClient(options: {
     ...args: Parameters<DatabaseMethods[Key]>
   ): ReturnType<DatabaseMethods[Key]> => request(method, args) as ReturnType<DatabaseMethods[Key]>;
   const store: ConversationStore = {
+    prepareCommand: (...args) => invoke('prepareCommand', ...args),
+    saveCommand: (...args) => invoke('saveCommand', ...args),
+    promoteCommand: (...args) => invoke('promoteCommand', ...args),
+    getCommand: (...args) => invoke('getCommand', ...args),
+    listCommands: (...args) => invoke('listCommands', ...args),
+    getCommandPreference: (...args) => invoke('getCommandPreference', ...args),
+    saveCommandPreference: (...args) => invoke('saveCommandPreference', ...args),
+    listRunFileGrants: (...args) => invoke('listRunFileGrants', ...args),
+    listRunScopes: (...args) => invoke('listRunScopes', ...args),
+    recoverCommands: (...args) => invoke('recoverCommands', ...args),
+    suppressCommandNotifications: (...args) => invoke('suppressCommandNotifications', ...args),
+    bindCommandNotification: (...args) => invoke('bindCommandNotification', ...args),
+    listCommandLogsForCleanup: (...args) => invoke('listCommandLogsForCleanup', ...args),
+    clearCommandLogs: (...args) => invoke('clearCommandLogs', ...args),
     saveModelAttempt: (input) => invoke('saveModelAttempt', input),
     saveModelRetryState: (input) => invoke('saveModelRetryState', input),
     getModelRetryState: (input) => invoke('getModelRetryState', input),

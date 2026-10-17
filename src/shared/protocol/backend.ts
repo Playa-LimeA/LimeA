@@ -11,6 +11,13 @@ import type { PermissionMode } from '../contracts/workspaces';
 import type { UserProfile } from '../contracts/user-profile';
 
 export type BackendOperation =
+  | { type: 'get-command-settings' }
+  | { type: 'save-command-settings'; selected: string }
+  | { type: 'list-commands'; sessionId: string }
+  | {
+      type: 'control-command';
+      input: { sessionId: string; input: import('../contracts/commands').JobInput };
+    }
   | { type: 'list-model-attempts'; input: { sessionId: string; runId: string } }
   | { type: 'get-model-attempt'; input: { sessionId: string; attemptId: string } }
   | { type: 'list-approvals'; sessionId: string }

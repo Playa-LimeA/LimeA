@@ -1,0 +1,119 @@
+import { z } from 'zod';
+import { dirname, join, relative, isAbsolute } from 'node:path';
+import { realpath, stat } from 'node:fs/promises';
+import type {
+  CommandRecord,
+  CommandScope,
+  ShellSnapshot,
+} from '../../shared/contracts/commands.ts';
+import { CommandError, shellSnapshotSchema } from '../../shared/contracts/commands.ts';
+import type { MxcRequest } from '../sandbox/mxc-runtime.ts';
+import { windowsCommandLine } from './windows-job.ts';
+
+const path = z.string().min(1).max(4096);
+export const mxcPlanSchema = z
+  .object({
+    executionId: z.string().min(1).max(192),
+    logVersion: z.string().min(1).max(192),
+    command: z.string().min(1).max(12000),
+    cwd: path,
+    shell: shellSnapshotSchema,
+    readonlyPaths: z.array(path).max(64),
+    readwritePaths: z.array(path).max(32),
+    domains: z.array(z.string().max(253)).max(64),
+    environment: z.record(z.string(), z.string()),
+    timeoutMs: z.number().int().min(1000).max(1800000),
+    resources: path,
+    srtHelper: path,
+  })
+  .strict();
+export type MxcPlan = z.infer<typeof mxcPlanSchema>;
+export function restrictedShellReason(shell: ShellSnapshot): string | null {
+  return shell.dialect === 'pwsh' && Number(shell.version.split('.')[0]) >= 7
+    ? null
+    : 'Windows 受限命令目前已验证 PowerShell 7，请在设置→常规→命令行中选择它；不会改用其他方言执行';
+}
+export async function createMxcPlan(
+  record: CommandRecord,
+  scope: CommandScope,
+  options: { resources: string; srtHelper: string; environment: NodeJS.ProcessEnv },
+): Promise<MxcPlan> {
+  const reason = restrictedShellReason(record.shell);
+  if (reason) throw new CommandError('SANDBOX_SHELL_UNSUPPORTED', reason);
+  const directory = async (path: string) => {
+    const value = await realpath(path);
+    if (!(await stat(value)).isDirectory()) throw new CommandError('INVALID_SCOPE');
+    return value;
+  };
+  const workspace = await directory(scope.workspaceRoot);
+  const windows = process.env['SystemRoot'] ?? 'C:\\Windows';
+  const environment: Record<string, string> = {};
+  for (const [key, value] of Object.entries(options.environment))
+    if (value !== undefined) environment[key] = value;
+  // 运行依赖仅给只读；不使用上游便利策略中整盘只读的 PowerShell 兼容项。
+  const readonlyPaths = await Promise.all(
+    [
+      join(windows, 'System32'),
+      join(windows, 'Microsoft.NET'),
+      join(windows, 'WinSxS'),
+      dirname(record.shell.file),
+    ].map(directory),
+  );
+  readonlyPaths.push(...(await Promise.all((scope.readPaths ?? []).map((path) => realpath(path)))));
+  const readwritePaths = await Promise.all([workspace, ...(scope.writePaths ?? [])].map(directory));
+  const readonly = readonlyPaths.filter(
+    (path) =>
+      !readwritePaths.some((root) => {
+        const child = relative(root, path);
+        return child === '' || (!isAbsolute(child) && child !== '..' && !child.startsWith('..\\'));
+      }),
+  );
+  return mxcPlanSchema.parse({
+    executionId: record.executionId,
+    logVersion: record.logVersion,
+    command: record.command,
+    cwd: record.cwd,
+    shell: record.shell,
+    readonlyPaths: [...new Set(readonly)],
+    readwritePaths: [...new Set(readwritePaths)],
+    domains: [...new Set(scope.domains ?? [])],
+    environment,
+    timeoutMs: record.deadlineAt - record.startedAt,
+    resources: options.resources,
+    srtHelper: options.srtHelper,
+  });
+}
+export function mxcRequest(plan: MxcPlan, proxyUrl: string, nonce?: string): MxcRequest {
+  const environment = nonce
+    ? `[Console]::Out.Write([char]30+'LIMEA_${nonce}:'+ [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((@{path=$env:PATH;account=[Environment]::UserName}|ConvertTo-Json -Compress)))+[char]31);`
+    : '';
+  const command = `[Console]::OutputEncoding=New-Object Text.UTF8Encoding($false);$OutputEncoding=[Console]::OutputEncoding;${environment}${plan.command}`;
+  return {
+    command: windowsCommandLine(plan.shell.file, [...plan.shell.args, command]),
+    workingDirectory: plan.cwd,
+    filesystem: {
+      readonlyPaths: plan.readonlyPaths,
+      readwritePaths: plan.readwritePaths,
+      clearPolicyOnExit: true,
+    },
+    network: {
+      egress: { default: 'deny' },
+      ingress: { default: 'allow', hostLoopback: 'allow' },
+      runtimeConfig: { networkProxy: proxyUrl },
+    },
+    environment: {
+      ...plan.environment,
+      HTTP_PROXY: proxyUrl,
+      HTTPS_PROXY: proxyUrl,
+      ALL_PROXY: proxyUrl,
+      http_proxy: proxyUrl,
+      https_proxy: proxyUrl,
+      all_proxy: proxyUrl,
+      NO_PROXY: '',
+      no_proxy: '',
+    },
+    inheritDefaultEnvironment: false,
+    timeoutMs: plan.timeoutMs,
+    ui: { disable: false, clipboard: 'none', allowInputInjection: false },
+  };
+}

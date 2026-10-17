@@ -1788,6 +1788,8 @@ body[data-sidebar-resizing='true'] * {
   display: flex;
   align-items: center;
   gap: var(--ui-reasoning-gap);
+  width: 100%;
+  min-width: 0;
   max-width: 100%;
   min-height: var(--ui-control-sm);
   padding: var(--ui-space-1) var(--ui-space-1-5);
@@ -1809,9 +1811,12 @@ body[data-sidebar-resizing='true'] * {
   flex-shrink: 0;
 }
 .chat-reasoning-label {
+  flex-shrink: 0;
+  white-space: nowrap;
   font-weight: var(--ui-weight-medium);
 }
 .chat-reasoning-duration {
+  flex-shrink: 0;
   color: var(--subtle-foreground);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -1823,15 +1828,13 @@ body[data-sidebar-resizing='true'] * {
   transform: rotate(180deg);
 }
 .chat-reasoning-summary {
-  margin-inline-start: calc(
-    var(--ui-reasoning-icon-size) + var(--ui-reasoning-gap) + var(--ui-space-1-5)
-  );
-  max-width: 100%;
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: left;
   color: var(--subtle-foreground);
-  line-height: var(--ui-leading-description);
 }
 .chat-reasoning-content {
   max-height: var(--ui-reasoning-height);
@@ -1959,11 +1962,38 @@ body[data-sidebar-resizing='true'] * {
 }
 .chat-tool-kind {
   flex-shrink: 0;
+  white-space: nowrap;
   color: var(--subtle-foreground);
 }
-.chat-tool[data-status='running'] .chat-tool-kind,
-.chat-tool[data-status='input-streaming'] .chat-tool-kind {
+.chat-tool[data-active='true'] .chat-tool-kind,
+.chat-reasoning[data-active='true'] .chat-reasoning-label {
   color: var(--foreground);
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  @supports (background-clip: text) {
+    .chat-tool[data-active='true'] .chat-tool-kind,
+    .chat-reasoning[data-active='true'] .chat-reasoning-label {
+      background-image: linear-gradient(
+        90deg,
+        var(--foreground) 28%,
+        var(--subtle-foreground) 50%,
+        var(--foreground) 72%
+      );
+      background-size: 300% 100%;
+      background-clip: text;
+      color: transparent;
+      animation: tool-label-sweep 4s linear infinite;
+    }
+  }
+}
+@keyframes tool-label-sweep {
+  from {
+    background-position: 100% 0;
+  }
+  50%,
+  to {
+    background-position: 0 0;
+  }
 }
 .chat-tool-name {
   display: inline-flex;
@@ -3082,37 +3112,85 @@ body[data-sidebar-resizing='true'] * {
   fill: var(--popover);
 }
 .tool-approval-prompt {
-  width: min(100% - 40px, 960px);
-  margin: 8px auto;
-  padding: 12px 16px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--card);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  width: min(100% - var(--ui-space-10), var(--ui-chat-width));
+  margin: var(--ui-space-2) auto;
   font-size: var(--ui-text-sm);
 }
-.tool-approval-prompt code {
-  display: block;
-  margin-top: 8px;
-  overflow-wrap: anywhere;
+.tool-approval-card {
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-3) var(--ui-space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-md);
+  background: var(--card);
 }
-.tool-approval-prompt p {
-  margin: 8px 0;
+.tool-approval-content {
+  flex-basis: 240px;
+  min-width: 0;
+}
+.tool-approval-title {
+  width: auto;
+  font-size: var(--ui-text-base);
+}
+.tool-approval-target {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  color: var(--foreground);
+}
+.tool-approval-scope {
+  margin: 0;
   color: var(--muted-foreground);
 }
 .tool-approval-actions {
+  flex-shrink: 0;
+  gap: var(--ui-space-2);
+  margin-left: auto;
+}
+.tool-approval-details {
+  flex-basis: 100%;
+  min-width: 0;
+}
+.tool-approval-details summary {
   display: flex;
-  gap: 12px;
-}
-.tool-approval-actions button {
-  padding: 5px 10px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: transparent;
-  color: var(--foreground);
+  align-items: center;
+  gap: var(--ui-space-1);
+  width: fit-content;
+  border-radius: var(--ui-radius-xs);
+  color: var(--muted-foreground);
   cursor: pointer;
+  list-style: none;
 }
-.tool-approval-actions button:hover {
-  background: var(--accent);
+.tool-approval-details summary::-webkit-details-marker {
+  display: none;
+}
+.tool-approval-details summary:hover {
+  color: var(--foreground);
+}
+.tool-approval-details summary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.tool-approval-details[open] summary svg {
+  transform: rotate(90deg);
+}
+.tool-approval-detail-content {
+  margin-top: var(--ui-space-3);
+  color: var(--muted-foreground);
+}
+.tool-approval-detail-content code {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+}
+.tool-approval-detail-content .command-output {
+  max-height: var(--ui-tool-detail-max-height);
+}
+.tool-approval-prompt > [role='alert'] {
+  color: var(--destructive);
 }
 
 /* shadcn Popover 与 Calendar 的壳层适配，颜色与圆角沿用主题 token。 */

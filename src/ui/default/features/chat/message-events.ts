@@ -7,11 +7,12 @@ import type {
   ChatStreamFrame,
 } from '../../../../shared/contracts/chat.ts';
 
+import { TOOL_MAX_INPUT_BYTES } from '../../../../shared/contracts/tools/read.ts';
 import {
-  TOOL_MAX_INPUT_BYTES,
-  readInputSchema,
-  readResultSchema,
-} from '../../../../shared/contracts/tools/read.ts';
+  parseToolInput,
+  parseToolResult,
+  toolNameSchema,
+} from '../../../../shared/contracts/tools/tool.ts';
 import { modelRetryStateSchema } from '../../../../shared/contracts/model-attempts.ts';
 
 /** 只缓存当前展示订阅；溢出后重取快照，不丢弃一部分后继续拼接。 */
@@ -157,7 +158,7 @@ function validateParts(parts: Omit<ChatMessagePart, 'text'>[]): void {
       const tool = part.tool;
       if (
         !tool ||
-        tool.name !== 'Read' ||
+        !toolNameSchema.safeParse(tool.name).success ||
         !tool.executionId ||
         !tool.callId ||
         !tool.stepId ||
@@ -174,14 +175,20 @@ function validateParts(parts: Omit<ChatMessagePart, 'text'>[]): void {
         new TextEncoder().encode(tool.inputText).byteLength > TOOL_MAX_INPUT_BYTES
       )
         throw new ConversationViewError('invalid-stream');
-      if (tool.input && !readInputSchema.safeParse(tool.input).success)
+      try {
+        if (tool.input) parseToolInput(tool.name, tool.input);
+        if (tool.result) {
+          if (tool.status !== 'succeeded') throw new Error('invalid-tool-status');
+          parseToolResult(
+            tool.name,
+            tool.name === 'Read'
+              ? { ...tool.result, content: '', mtimeMs: 0 }
+              : { ...tool.result, stdout: '', stderr: '' },
+          );
+        }
+      } catch {
         throw new ConversationViewError('invalid-stream');
-      if (
-        tool.result &&
-        (tool.status !== 'succeeded' ||
-          !readResultSchema.safeParse({ ...tool.result, content: '', mtimeMs: 0 }).success)
-      )
-        throw new ConversationViewError('invalid-stream');
+      }
     } else if (part.tool) throw new ConversationViewError('invalid-stream');
     ids.add(part.partId);
   }
@@ -196,7 +203,7 @@ function rebuildChunks(message: ChatMessage): UIMessageChunk[] {
       chunks.push({
         type: 'tool-input-start',
         toolCallId: part.partId,
-        toolName: 'Read',
+        toolName: view.name,
         dynamic: true,
       });
       if (part.text)
@@ -209,7 +216,7 @@ function rebuildChunks(message: ChatMessage): UIMessageChunk[] {
         chunks.push({
           type: 'tool-input-available',
           toolCallId: part.partId,
-          toolName: 'Read',
+          toolName: view.name,
           input: view.input,
           dynamic: true,
         });
@@ -224,14 +231,14 @@ function rebuildChunks(message: ChatMessage): UIMessageChunk[] {
         chunks.push({
           type: 'tool-output-error',
           toolCallId: part.partId,
-          errorText: view.errorCode ?? 'read-io-failed',
+          errorText: view.errorMessage ?? view.errorCode ?? 'read-io-failed',
           dynamic: true,
         });
       else if (view.status === 'failed')
         chunks.push({
           type: 'tool-input-error',
           toolCallId: part.partId,
-          toolName: 'Read',
+          toolName: view.name,
           input: part.text,
           errorText: view.errorCode ?? 'read-invalid-input',
           dynamic: true,
@@ -296,7 +303,7 @@ function projectMessage(
         !content ||
         content.type !== 'dynamic-tool' ||
         content.toolCallId !== description.partId ||
-        content.toolName !== 'Read'
+        content.toolName !== description.tool?.name
       )
         throw new ConversationViewError('invalid-stream');
       return { ...description, text: description.tool!.inputText };
@@ -409,7 +416,7 @@ export class ConversationView {
         start.type === 'tool-input-start'
           ? start.toolCallId !== description?.partId ||
             description.kind !== 'tool' ||
-            start.toolName !== 'Read'
+            start.toolName !== description.tool?.name
           : start.id !== description?.partId || start.type !== `${description.kind}-start`
       )
         throw new ConversationViewError('invalid-stream');

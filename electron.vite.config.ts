@@ -31,6 +31,24 @@ export default defineConfig({
               source: readFileSync(helper),
             });
           }
+          const emitDirectory = (directory: string, prefix: string) => {
+            for (const entry of readdirSync(directory, { withFileTypes: true })) {
+              const file = resolve(directory, entry.name);
+              if (entry.isDirectory()) emitDirectory(file, `${prefix}/${entry.name}`);
+              else
+                this.emitFile({
+                  type: 'asset',
+                  fileName: `${prefix}/${entry.name}`,
+                  source: readFileSync(file),
+                });
+            }
+          };
+          emitDirectory(resolve('node_modules/.cache/limea-mxc/sdk'), 'sandbox-resources/mxc/sdk');
+          if (process.platform === 'win32')
+            emitDirectory(
+              resolve('node_modules/.cache/limea-mxc/win32-x64'),
+              'sandbox-resources/mxc/native',
+            );
         },
       },
     ],
@@ -42,6 +60,7 @@ export default defineConfig({
           index: resolve('src/main/index.ts'),
           backend: resolve('src/backend/index.ts'),
           'database-worker': resolve('src/infrastructure/database/worker.ts'),
+          'mxc-command-host': resolve('src/infrastructure/commands/mxc-command-host.ts'),
         },
         output: {
           format: 'cjs',

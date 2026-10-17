@@ -12,7 +12,7 @@ export function toolUpdateChunks(
     chunks.push({
       type: 'tool-input-available',
       toolCallId: part.partId,
-      toolName: 'Read',
+      toolName: view.name,
       input: view.input,
       dynamic: true,
     });
@@ -29,16 +29,16 @@ export function toolUpdateChunks(
       chunks.push({
         type: 'tool-output-error',
         toolCallId: part.partId,
-        errorText: view.errorCode ?? 'read-io-failed',
+        errorText: view.errorMessage ?? view.errorCode ?? 'read-io-failed',
         dynamic: true,
       });
     else if (view.status === 'failed')
       chunks.push({
         type: 'tool-input-error',
         toolCallId: part.partId,
-        toolName: 'Read',
+        toolName: view.name,
         input: part.text,
-        errorText: view.errorCode ?? 'read-invalid-input',
+        errorText: view.errorMessage ?? view.errorCode ?? 'read-invalid-input',
         dynamic: true,
       });
   }

@@ -6,6 +6,10 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
   if (!bridge) throw new Error(i18n.t('errors.bridgeMissing'));
 
   return {
+    getCommandSettings: () => bridge.getCommandSettings(),
+    saveCommandSettings: (value) => bridge.saveCommandSettings(value),
+    listCommands: (id) => bridge.listCommands(id),
+    controlCommand: (input) => bridge.controlCommand(input),
     listModelAttempts: (input) => bridge.listModelAttempts(input),
     getModelAttempt: (input) => bridge.getModelAttempt(input),
     listApprovals: (id) => bridge.listApprovals(id),

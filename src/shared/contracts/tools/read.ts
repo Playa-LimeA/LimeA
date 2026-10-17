@@ -72,17 +72,4 @@ export type ReadResult = z.infer<typeof readResultSchema>;
 export type ReadResultSummary = Omit<ReadResult, 'content' | 'mtimeMs'>;
 export type ToolStatus =
   'input-streaming' | 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'unknown';
-export interface ChatToolView {
-  executionId: string;
-  stepId: string;
-  callId: string;
-  name: 'Read';
-  status: ToolStatus;
-  approvalPending?: boolean;
-  inputText: string;
-  input?: ReadInput;
-  result?: ReadResultSummary;
-  errorCode?: string;
-  startedAt: number | null;
-  finishedAt: number | null;
-}
+export type { ChatToolView } from './tool.ts';

@@ -5,10 +5,14 @@ import { fail } from './errors.ts';
 
 const id = z.string().min(1).max(192);
 export function createApprovalRepositories(db: DatabaseSync, transact: <T>(action: () => T) => T) {
+  const extended = db
+    .prepare('PRAGMA table_info(tool_approvals)')
+    .all()
+    .some((row) => row['name'] === 'kind');
   const getApproval = (value: string): ToolApproval | null => {
     const row = db
       .prepare(
-        'SELECT a.approval_id AS approvalId,a.execution_id AS executionId,a.path,a.input_json AS inputJson,a.status,a.automatic,a.created_at AS createdAt,t.call_id AS toolCallId,t.run_id AS runId,r.session_id AS sessionId FROM tool_approvals a JOIN tool_executions t ON t.execution_id=a.execution_id JOIN runs r ON r.run_id=t.run_id WHERE a.approval_id=?',
+        `SELECT ${extended ? 'a.kind,a.access_mode AS accessMode,' : "'file' AS kind,'read' AS accessMode,"}a.approval_id AS approvalId,a.execution_id AS executionId,a.path,a.input_json AS inputJson,a.status,a.automatic,a.created_at AS createdAt,t.call_id AS toolCallId,t.run_id AS runId,r.session_id AS sessionId FROM tool_approvals a JOIN tool_executions t ON t.execution_id=a.execution_id JOIN runs r ON r.run_id=t.run_id WHERE a.approval_id=?`,
       )
       .get(id.parse(value));
     if (!row) return null;
@@ -35,6 +39,8 @@ export function createApprovalRepositories(db: DatabaseSync, transact: <T>(actio
       sessionId: String(row['sessionId']),
       runId: String(row['runId']),
       path: String(row['path']),
+      kind: row['kind'] as NonNullable<ToolApproval['kind']>,
+      accessMode: row['accessMode'] as 'read' | 'write',
       inputJson: String(row['inputJson']),
       status: row['status'] as ToolApproval['status'],
       createdAt: Number(row['createdAt']),
@@ -48,6 +54,8 @@ export function createApprovalRepositories(db: DatabaseSync, transact: <T>(actio
       path: string;
       inputJson: string;
       automatic: boolean;
+      kind?: ToolApproval['kind'];
+      accessMode?: 'read' | 'write';
     }): ToolApproval {
       const input = z
         .object({
@@ -56,6 +64,8 @@ export function createApprovalRepositories(db: DatabaseSync, transact: <T>(actio
           path: z.string().min(1).max(4096),
           inputJson: z.string().max(65536),
           automatic: z.boolean(),
+          kind: z.enum(['file', 'command', 'directory', 'domain']).default('file'),
+          accessMode: z.enum(['read', 'write']).default('read'),
         })
         .strict()
         .parse(value);
@@ -72,8 +82,11 @@ export function createApprovalRepositories(db: DatabaseSync, transact: <T>(actio
         )
           fail('approval-invalid', '审批调用或参数已失效');
         const previous = db
-          .prepare('SELECT approval_id AS id FROM tool_approvals WHERE execution_id=?')
-          .get(input.executionId);
+          .prepare(
+            'SELECT approval_id AS id FROM tool_approvals WHERE execution_id=?' +
+              (extended ? ' AND kind=? AND path=? AND access_mode=?' : ''),
+          )
+          .get(input.executionId, ...(extended ? [input.kind, input.path, input.accessMode] : []));
         if (previous) {
           const record = getApproval(String(previous['id']))!;
           if (record.path !== input.path || record.inputJson !== input.inputJson)
@@ -81,7 +94,9 @@ export function createApprovalRepositories(db: DatabaseSync, transact: <T>(actio
           return record;
         }
         db.prepare(
-          'INSERT INTO tool_approvals(approval_id,execution_id,path,input_json,status,automatic,created_at,decided_at) VALUES (?,?,?,?,?,?,?,?)',
+          extended
+            ? 'INSERT INTO tool_approvals(approval_id,execution_id,path,input_json,status,automatic,created_at,decided_at,kind,access_mode) VALUES (?,?,?,?,?,?,?,?,?,?)'
+            : 'INSERT INTO tool_approvals(approval_id,execution_id,path,input_json,status,automatic,created_at,decided_at) VALUES (?,?,?,?,?,?,?,?)',
         ).run(
           input.approvalId,
           input.executionId,
@@ -91,6 +106,7 @@ export function createApprovalRepositories(db: DatabaseSync, transact: <T>(actio
           Number(input.automatic),
           Date.now(),
           input.automatic ? Date.now() : null,
+          ...(extended ? [input.kind, input.accessMode] : []),
         );
         return getApproval(input.approvalId)!;
       });

@@ -5,20 +5,19 @@ directories:
   buildResources: resources
   output: release
 files:
-  - '!src/*'
-  - '!scripts/*'
-  - '!tests/*'
-  - '!internal-docs/*'
-  - '!electron.vite.config.{js,ts,mjs,cjs}'
-  - '!{.editorconfig,.prettierrc.json,.prettierignore,eslint.config.mjs}'
-  - '!{.env,.env.*,.npmrc,pnpm-lock.yaml,pnpm-workspace.yaml}'
-  - '!{README.md,AGENTS.md}'
-  - '!tsconfig*.json'
+  - out/main/**
+  - out/preload/**
+  - out/renderer/**
+  - package.json
+  - LICENSE
+  - NOTICE
+  - LICENSES/**
 # 主进程启动数据库线程和 Windows 沙箱辅助程序时需要落到真实文件路径，不能留在 asar 内。
 asarUnpack:
   - out/main/database-worker.cjs
   - out/main/database-migrations/**
-  - out/main/sandbox-resources/**
+  - out/main/sandbox-resources/srt-win/**
+  - out/main/sandbox-resources/mxc/native/**
 # 运行时按 process.resourcesPath/icon.png 读取窗口图标，所以要在 asar 之外单独放一份。
 extraResources:
   - from: resources/icon.png
