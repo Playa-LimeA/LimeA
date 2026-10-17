@@ -1,200 +1,142 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-import { access, realpath } from 'node:fs/promises';
+import { access, stat } from 'node:fs/promises';
 import { constants } from 'node:fs';
-import { delimiter, join, basename } from 'node:path';
-import { createHash } from 'node:crypto';
-import { restrictedShellReason } from './shell-support.ts';
 import type { CommandStore } from '../../harness/ports/command-store.ts';
 import {
   CommandError,
+  shellCatalogSchema,
   type CommandSettings,
-  type ShellDialect,
-  type ShellInstallation,
   type ShellSnapshot,
+  type ShellCatalogCache,
 } from '../../shared/contracts/commands.ts';
+import { shellPriority } from '../../shared/commands/shell-choice.ts';
+import { restrictedShellReason } from './shell-support.ts';
+import { discoverShells } from './shell-discovery.ts';
 
-const exec = promisify(execFile);
-const argsFor = (dialect: ShellDialect) =>
-  dialect === 'pwsh'
-    ? ['-NoLogo', '-NonInteractive', '-Command']
-    : dialect === 'cmd'
-      ? ['/d', '/s', '/c']
-      : ['-l', '-c'];
+type CatalogStore = Pick<CommandStore, 'getCommandPreference' | 'saveCommandPreference'> &
+  Partial<
+    Pick<CommandStore, 'getShellCatalog' | 'saveShellCatalog' | 'getCommandPreferenceDialect'>
+  >;
 export function createShellCatalog(
-  store: Pick<CommandStore, 'getCommandPreference' | 'saveCommandPreference'>,
+  store: CatalogStore,
+  options: {
+    discover?: () => Promise<ShellCatalogCache>;
+    inspect?: (entry: ShellCatalogCache['entries'][number]) => Promise<boolean>;
+  } = {},
 ) {
-  let previous: ShellInstallation[] = [];
-  async function discover(): Promise<ShellInstallation[]> {
-    const candidates: { file: string; dialect: ShellDialect; name: string }[] = [];
-    const add = (file: string | undefined, dialect: ShellDialect, name: string) => {
-      if (file) candidates.push({ file, dialect, name });
-    };
-    const find = (name: string) =>
-      (process.env['PATH'] ?? '')
-        .split(delimiter)
-        .filter(Boolean)
-        .map((path) => join(path, name));
-    if (process.platform === 'win32') {
-      for (const root of [
-        process.env['ProgramFiles'],
-        process.env['ProgramFiles(x86)'],
-        process.env['LOCALAPPDATA'] && join(process.env['LOCALAPPDATA'], 'Programs'),
-      ])
-        if (root) add(join(root, 'Git', 'bin', 'bash.exe'), 'bash', 'Git Bash');
-      for (const file of find('bash.exe'))
-        if (!file.toLowerCase().includes('windowsapps') && !file.toLowerCase().includes('system32'))
-          add(file, 'bash', 'Bash');
-      for (const file of [
-        join(process.env['ProgramFiles'] ?? 'C:\\Program Files', 'PowerShell', '7', 'pwsh.exe'),
-        ...find('pwsh.exe'),
-      ])
-        add(file, 'pwsh', 'PowerShell 7');
-      // Microsoft Store 的应用执行别名不是普通 exe；通过系统包接口取得真实安装位置。
-      try {
-        const windowsPowerShell = join(
-          process.env['SystemRoot'] ?? 'C:\\Windows',
-          'System32',
-          'WindowsPowerShell',
-          'v1.0',
-          'powershell.exe',
-        );
-        const result = await exec(
-          windowsPowerShell,
-          [
-            '-NoLogo',
-            '-NoProfile',
-            '-NonInteractive',
-            '-Command',
-            "[Console]::OutputEncoding=New-Object Text.UTF8Encoding($false); @(Get-AppxPackage -Name Microsoft.PowerShell | ForEach-Object { Join-Path $_.InstallLocation 'pwsh.exe' }) | ConvertTo-Json -Compress",
-          ],
-          { windowsHide: true, timeout: 4000, maxBuffer: 32768, encoding: 'utf8' },
-        );
-        const paths: unknown = JSON.parse(result.stdout.trim());
-        for (const file of (Array.isArray(paths) ? paths : [paths]).slice(0, 8)) {
-          if (typeof file === 'string') add(file, 'pwsh', 'PowerShell 7');
-        }
-      } catch {
-        /* 未安装商店包或系统包接口不可用时继续检查其他安装。 */
-      }
-      add(
-        join(
-          process.env['SystemRoot'] ?? 'C:\\Windows',
-          'System32',
-          'WindowsPowerShell',
-          'v1.0',
-          'powershell.exe',
-        ),
-        'pwsh',
-        'Windows PowerShell',
-      );
-      add(
-        join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'cmd.exe'),
-        'cmd',
-        'Command Prompt',
-      );
-    } else {
-      const user = process.env['SHELL'];
-      if (user && ['bash', 'zsh'].includes(basename(user)))
-        add(user, basename(user) as ShellDialect, basename(user));
-      for (const dialect of ['bash', 'zsh'] as const)
-        for (const file of find(dialect)) add(file, dialect, dialect);
-    }
-    const found: ShellInstallation[] = [];
-    const seen = new Set<string>();
-    for (const candidate of candidates) {
-      try {
-        const file = await realpath(candidate.file);
-        const key = process.platform === 'win32' ? file.toLowerCase() : file;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        await access(file, constants.X_OK);
-        const command =
-          candidate.dialect === 'pwsh'
-            ? '$PSVersionTable.PSVersion.ToString()'
-            : candidate.dialect === 'cmd'
-              ? 'ver'
-              : '--version';
-        const args =
-          candidate.dialect === 'pwsh'
-            ? ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', command]
-            : candidate.dialect === 'cmd'
-              ? ['/d', '/c', command]
-              : [command];
-        const result = await exec(file, args, {
-          windowsHide: true,
-          timeout: 4000,
-          maxBuffer: 8192,
-          encoding: 'utf8',
-        });
-        const version = result.stdout.trim().split(/\r?\n/)[0]?.slice(0, 128) ?? '';
-        const installation: ShellInstallation = {
-          id: `shell-${createHash('sha256')
-            .update(key + '\0' + version)
-            .digest('hex')
-            .slice(0, 40)}`,
-          file,
-          dialect: candidate.dialect,
-          name: candidate.name,
-          version,
-          platform: process.platform,
-          args: argsFor(candidate.dialect),
-          available: true,
-        };
-        const reason = restrictedShellReason(installation);
-        if (reason) installation.reason = reason;
-        found.push(installation);
-      } catch {
-        /* 不可执行的候选安装不进入可选项。 */
-      }
-    }
-    previous = found;
-    return found;
+  let cache: ShellCatalogCache | null = null;
+  let load: Promise<void> | undefined;
+  let checking: Promise<void> | undefined;
+  let failed = false;
+  async function loadCache() {
+    load ??= (async () => {
+      const saved = await store.getShellCatalog?.();
+      const parsed = shellCatalogSchema.safeParse(saved);
+      if (parsed.success && parsed.data.platform === process.platform) cache = parsed.data;
+    })().catch((error: unknown) => {
+      load = undefined;
+      throw error;
+    });
+    await load;
   }
-  const snapshot = (value: ShellInstallation): ShellSnapshot => {
-    const { available: _available, reason: _reason, ...result } = value;
-    return result;
-  };
-  async function settings(): Promise<CommandSettings> {
-    const [selected, installations] = await Promise.all([store.getCommandPreference(), discover()]);
-    const item =
-      selected === 'auto'
-        ? installations.find((i) => i.dialect !== 'cmd')
-        : installations.find((i) => i.id === selected);
-    return { selected, installations, resolved: item ? snapshot(item) : null };
+  async function refresh() {
+    await loadCache();
+    checking ??= (async () => {
+      try {
+        const value = shellCatalogSchema.parse(await (options.discover ?? discoverShells)());
+        if (value.platform !== process.platform) throw new Error('catalog-platform');
+        await store.saveShellCatalog?.(value);
+        cache = value;
+        failed = false;
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
+    })().finally(() => {
+      checking = undefined;
+    });
+    await checking;
+  }
+  const installations = () =>
+    (cache?.entries ?? [])
+      .map(({ shell }) => {
+        const reason = shell.platform === 'win32' ? restrictedShellReason(shell) : null;
+        return { ...shell, available: true, ...(reason ? { reason } : {}) };
+      })
+      .sort((a, b) => shellPriority(a) - shellPriority(b));
+  async function settings(force = false): Promise<CommandSettings> {
+    await loadCache();
+    if (force || !cache) await refresh();
+    const selected = await store.getCommandPreference();
+    const found = installations();
+    const entry = selected === 'auto' ? found[0] : found.find((i) => i.id === selected);
+    const resolved = entry ? shellSnapshotSchemaOnly(entry) : null;
+    const selectedDialect =
+      selected !== 'auto'
+        ? (entry?.dialect ?? (await store.getCommandPreferenceDialect?.()))
+        : undefined;
+    return {
+      selected,
+      ...(selectedDialect ? { selectedDialect } : {}),
+      installations: found,
+      resolved,
+      ...(cache ? { detectedAt: cache.detectedAt } : {}),
+      ...(failed ? { refreshFailed: true } : {}),
+    };
+  }
+  async function inspect(shell: ShellSnapshot): Promise<boolean> {
+    const entry = cache?.entries.find((i) => i.shell.id === shell.id);
+    if (!entry) return false;
+    if (options.inspect) return options.inspect(entry);
+    try {
+      await access(shell.file, constants.X_OK);
+      const info = await stat(shell.file);
+      return info.size === entry.size && info.mtimeMs === entry.modifiedAt;
+    } catch {
+      return false;
+    }
+  }
+  async function forMode(mode: 'request' | 'auto' | 'full'): Promise<ShellSnapshot> {
+    let value = await settings();
+    // Bash 是保存的偏好；受限运行在模型生成命令前解析为实际支持的解释器。
+    const fallback = () =>
+      value.selected === 'auto' ||
+      (mode !== 'full' && process.platform === 'win32' && value.selectedDialect === 'bash');
+    const choose = () =>
+      fallback()
+        ? value.installations.find(
+            (i) => mode === 'full' || i.platform !== 'win32' || !restrictedShellReason(i),
+          )
+        : value.installations.find((i) => i.id === value.selected);
+    let item = choose();
+    if (fallback() && (!item || !(await inspect(item)))) {
+      await refresh();
+      value = await settings();
+      item = choose();
+    }
+    if (!item || !(await inspect(item)))
+      throw new CommandError('SHELL_UNAVAILABLE', '所选终端安装已不可用，请在设置中刷新或重新选择');
+    const reason =
+      mode !== 'full' && item.platform === 'win32' ? restrictedShellReason(item) : null;
+    if (reason) throw new CommandError('SANDBOX_SHELL_UNSUPPORTED', reason);
+    return shellSnapshotSchemaOnly(item);
   }
   return {
     settings,
-    async forMode(mode: 'request' | 'auto' | 'full'): Promise<ShellSnapshot> {
-      const value = await settings();
-      const item =
-        value.selected === 'auto' && process.platform === 'win32' && mode !== 'full'
-          ? value.installations.find((i) => restrictedShellReason(i) === null)
-          : value.resolved;
-      if (!item)
-        throw new CommandError(
-          'SHELL_UNAVAILABLE',
-          '受限命令需要官方 MSI 常规版 PowerShell 7；商店版不受支持，请在设置中检查命令行安装',
-        );
-      if (process.platform === 'win32' && mode !== 'full') {
-        const reason = restrictedShellReason(item);
-        if (reason) throw new CommandError('SANDBOX_SHELL_UNSUPPORTED', reason);
-      }
-      return {
-        id: item.id,
-        file: item.file,
-        dialect: item.dialect,
-        name: item.name,
-        version: item.version,
-        platform: item.platform,
-        args: item.args,
-      };
+    refresh,
+    async start() {
+      await loadCache();
+      // 缓存可立即展示；后台复查失败保留最近成功结果，设置页可手动重试。
+      void refresh().catch(() => {});
     },
+    forMode,
     async select(selected: string) {
       const value = await settings();
       if (selected !== 'auto' && !value.installations.some((i) => i.id === selected))
-        throw new CommandError('SHELL_UNAVAILABLE', '所选命令行安装已不可用，请重新选择');
-      await store.saveCommandPreference(selected);
+        throw new CommandError('SHELL_UNAVAILABLE', '所选终端安装已不可用，请重新选择');
+      await store.saveCommandPreference(
+        selected,
+        value.installations.find((i) => i.id === selected)?.dialect,
+      );
       return settings();
     },
     async resolve(
@@ -213,30 +155,33 @@ export function createShellCatalog(
         } catch {
           throw new CommandError(
             'SHELL_UNAVAILABLE',
-            '本轮命令行安装已不可用，请在设置中选择后开始新运行',
+            '本轮终端安装已不可用，请在设置中选择后开始新运行',
           );
         }
       }
-      const settingsValue = await settings();
+      const value = await settings();
       const item =
         override && override !== 'auto'
-          ? previous.find((i) => i.dialect === override)
-          : settingsValue.resolved;
+          ? value.installations.find((i) => i.dialect === override)
+          : value.resolved;
       if (!item)
         throw new CommandError(
           'SHELL_UNAVAILABLE',
-          '没有可用的命令行，请在设置→常规→命令行中选择可用安装',
+          '没有可用的终端，请在设置→常规→集成终端Shell 中选择可用安装',
         );
-      return {
-        id: item.id,
-        file: item.file,
-        dialect: item.dialect,
-        name: item.name,
-        version: item.version,
-        platform: item.platform,
-        args: item.args,
-      };
+      return shellSnapshotSchemaOnly(item);
     },
+  };
+}
+function shellSnapshotSchemaOnly(value: ShellSnapshot): ShellSnapshot {
+  return {
+    id: value.id,
+    file: value.file,
+    dialect: value.dialect,
+    name: value.name,
+    version: value.version,
+    platform: value.platform,
+    args: value.args,
   };
 }
 export type ShellCatalog = ReturnType<typeof createShellCatalog>;

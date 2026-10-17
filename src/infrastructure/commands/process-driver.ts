@@ -4,7 +4,8 @@ import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { CommandProcessDriver } from '../../application/ports/command-process.ts';
 import { CommandError, type CommandRecord } from '../../shared/contracts/commands.ts';
-import { windowsJobScript } from './windows-job.ts';
+import { windowsJobScript, windowsCommandLine } from './windows-job.ts';
+import { consoleLauncher } from './console-launcher.ts';
 import { existsSync } from 'node:fs';
 import { MXC_VERSION } from '../../shared/sandbox/mxc-version.ts';
 import { startMxcProcess, readMxcReceipt } from './mxc-process.ts';
@@ -50,6 +51,7 @@ export function commandEnvironment(): NodeJS.ProcessEnv {
 export function createCommandProcessDriver(options: {
   controlDirectory: string;
   mxc?: { resources: string; hostPath: string; srtHelper: string; ready?: () => boolean };
+  nativeResources?: string;
   readBootTime?: () => Promise<number | null>;
 }): CommandProcessDriver {
   const readBootTime = options.readBootTime ?? createWindowsBootReader();
@@ -156,9 +158,9 @@ export function createCommandProcessDriver(options: {
       // 未实测的原生隔离/进程组组合不开放，不以普通执行替代。
       if (process.platform !== 'win32' || process.arch !== 'x64')
         throw new CommandError('PLATFORM_UNVERIFIED', '当前平台的命令隔离与进程树停止尚未验收');
-      const executable = record.shell.file,
-        args = [...record.shell.args, commandText(record)],
-        env = commandEnvironment();
+      let executable = record.shell.file,
+        args = [...record.shell.args, commandText(record)];
+      const env = commandEnvironment();
       const cleanup = async () => true;
       if (record.permissionMode !== 'full') {
         if (!options.mxc || (options.mxc.ready && !options.mxc.ready()))
@@ -172,6 +174,14 @@ export function createCommandProcessDriver(options: {
       if (scope.signal.aborted) {
         await cleanup();
         throw new CommandError('COMMAND_CANCELLED');
+      }
+      if (record.shell.dialect === 'cmd') {
+        const resources =
+          options.nativeResources ??
+          (options.mxc ? join(options.mxc.resources, '..', 'command-native') : undefined);
+        if (!resources) throw new CommandError('COMMAND_NATIVE_RESOURCES_INVALID');
+        executable = await consoleLauncher(resources);
+        args = [record.shell.file, windowsCommandLine(record.shell.file, args, true)];
       }
       const statusPath = join(options.controlDirectory, `${record.executionId}.json`);
       const scriptPath = join(options.controlDirectory, `${record.executionId}.ps1`);
@@ -187,7 +197,7 @@ export function createCommandProcessDriver(options: {
         args,
         record.cwd,
         statusPath,
-        record.permissionMode === 'full' && record.shell.dialect === 'cmd',
+        false,
         record.deadlineAt - record.startedAt,
       );
       await writeFile(scriptPath, script, { flag: 'wx', mode: 0o600 });

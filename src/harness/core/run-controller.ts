@@ -77,6 +77,7 @@ export function createRunController(options: {
   tools?: {
     definitions: readonly ToolDefinition[];
     store: ToolStore;
+    modelContext?: (run: RunRecord) => Promise<readonly ModelMessage[]>;
     authorize?: (
       run: RunRecord,
       record: ToolExecution,
@@ -383,8 +384,10 @@ export function createRunController(options: {
             notify({ ...identity, type: 'part-started', part: structuredClone(part) });
             return entry;
           };
+          const modelContext = (await enabledTools?.modelContext?.(record)) ?? [];
+          if (controller.signal.aborted) break;
           for await (const event of input.model.stream({
-            messages,
+            messages: modelContext.length ? [...messages, ...modelContext] : messages,
             signal: controller.signal,
             ...(options.attempts && input.model.supportsRequestRetry
               ? {

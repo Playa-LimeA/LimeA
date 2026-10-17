@@ -59,18 +59,52 @@ const composerAutoSize =
     ? false
     : { minRows: 3, maxRows: 7 };
 
-const composerTheme = {
-  algorithm: antdTheme.darkAlgorithm,
-  token: {
-    colorPrimary: '#7868e6',
-    colorText: '#f0f0f0',
-    colorTextSecondary: '#b4b4b4',
-    colorBgBase: '#1b1b1b',
-    colorBgContainer: '#242424',
-    colorBorderSecondary: '#3c3c3c',
-    fontFamily: 'var(--font-ui)',
-  },
-};
+// antd 只认 hex/rgb 这类真实颜色来推导派生色板（FastColor 不解析 oklch/var()），
+// 因此首次渲染时把 tokens.css 的 --ui-antd-* 解析成 sRGB hex 再交给 antd。
+// 颜色来源仍集中在 tokens.css，浅色主题覆盖语义 token 即可同步。
+function resolveThemeColor(varName: string): string | null {
+  if (typeof document === 'undefined' || !document.body) return null;
+  const raw = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+  if (!raw) return null;
+  // 先把 var()/oklch 交给浏览器解析，再用 canvas 归一化成 hex。
+  const probe = document.createElement('span');
+  probe.style.color = raw;
+  document.body.appendChild(probe);
+  const resolved = getComputedStyle(probe).color;
+  probe.remove();
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  // 哨兵值：canvas 解析失败时会保留上一次的 fillStyle，用它判定失败。
+  ctx.fillStyle = '#010203';
+  ctx.fillStyle = resolved;
+  const hex = ctx.fillStyle;
+  if (hex === '#010203' || typeof hex !== 'string' || !hex.startsWith('#')) return null;
+  return hex;
+}
+
+// 解析失败（如无 DOM 的测试环境）时退回旧值，行为保持一致。
+function buildComposerTheme() {
+  return {
+    algorithm: antdTheme.darkAlgorithm,
+    token: {
+      colorPrimary: resolveThemeColor('--ui-antd-color-primary') ?? '#7868e6',
+      colorText: resolveThemeColor('--ui-antd-color-text') ?? '#f0f0f0',
+      colorTextSecondary: resolveThemeColor('--ui-antd-color-text-secondary') ?? '#b4b4b4',
+      colorBgBase: resolveThemeColor('--ui-antd-color-bg-base') ?? '#1b1b1b',
+      colorBgContainer: resolveThemeColor('--ui-antd-color-bg-container') ?? '#242424',
+      colorBorderSecondary: resolveThemeColor('--ui-antd-color-border-secondary') ?? '#3c3c3c',
+      fontFamily: 'var(--font-ui)',
+    },
+  };
+}
+
+let cachedComposerTheme: ReturnType<typeof buildComposerTheme> | undefined;
+
+function getComposerTheme() {
+  if (!cachedComposerTheme) cachedComposerTheme = buildComposerTheme();
+  return cachedComposerTheme;
+}
 
 /**
  * Sender 与上下分层布局沿用 Cyrene 的 ChatComposer 实现，按 LimeA 的会话接口精简。
@@ -177,7 +211,7 @@ export function ChatComposer({
 
   return (
     <div className="chat-composer-area" data-centered={centered}>
-      <ConfigProvider theme={composerTheme}>
+      <ConfigProvider theme={getComposerTheme()}>
         <div className={`cy-composer-stack${centered ? ' is-centered' : ' is-docked'}`}>
           <div className="cy-composer-shell">
             <Sender
@@ -247,7 +281,7 @@ export function ChatComposer({
                   className="chat-composer-select-trigger"
                   contentClassName="chat-permission-select-content"
                   value={permissionMode}
-                  disabled={isSending || isRunning || isSavingPermission}
+                  disabled={isSending || isSavingPermission}
                   icon={<ShieldCheck aria-hidden="true" className="size-icon-md" />}
                   options={(['request', 'auto', 'full'] as const).map((mode) => ({
                     value: mode,

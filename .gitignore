@@ -19,3 +19,6 @@
 .env
 .env.*
 !.env.example
+
+# TRAE 本机工作目录
+/.trae/

@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { RefreshCw, SquareTerminal } from 'lucide-react';
+import { RefreshCw, ShieldCheck, SquareTerminal } from 'lucide-react';
 import type { ChatApi } from '../../../../shared/contracts/chat';
 import type { CommandSettings } from '../../../../shared/contracts/commands';
+import { permissionModeSchema, type PermissionMode } from '../../../../shared/contracts/workspaces';
+import { shellLabel, shellPriority } from '../../../../shared/commands/shell-choice';
 import { Button } from '../../components/ui/button';
 import { Select } from '../../components/ui/select';
 
 export function GeneralSettingsPage({
   services,
+  onDefaultPermissionChange,
 }: {
-  services: Pick<ChatApi, 'getCommandSettings' | 'saveCommandSettings'>;
+  services: Pick<ChatApi, 'getCommandSettings' | 'saveCommandSettings' | 'saveDefaultPermission'>;
+  onDefaultPermissionChange?: (mode: PermissionMode) => void;
 }) {
   const { t } = useTranslation('shell');
   const [settings, setSettings] = useState<CommandSettings | null>(null);
@@ -44,10 +48,24 @@ export function GeneralSettingsPage({
   async function refresh() {
     setPending(true);
     try {
-      setSettings(await services.getCommandSettings());
+      setSettings(await services.getCommandSettings(true));
       setMessage('');
     } catch {
       setMessage(t('command.settings.refreshFailed'));
+    } finally {
+      setPending(false);
+    }
+  }
+  async function savePermission(mode: PermissionMode) {
+    setPending(true);
+    setMessage('');
+    try {
+      const saved = await services.saveDefaultPermission(mode);
+      onDefaultPermissionChange?.(saved);
+      setSettings((current) => (current ? { ...current, defaultPermissionMode: saved } : current));
+      setMessage(t('command.settings.permissionSaved'));
+    } catch {
+      setMessage(t('command.settings.saveFailed'));
     } finally {
       setPending(false);
     }
@@ -57,23 +75,23 @@ export function GeneralSettingsPage({
     settings.selected !== 'auto' &&
     !settings.installations.some((item) => item.available && item.id === settings.selected);
   const installations = settings?.installations.filter((item) => item.available) ?? [];
-  const shellOptions = (['bash', 'zsh', 'pwsh', 'cmd'] as const).flatMap((dialect) => {
-    const candidates = installations.filter((item) => item.dialect === dialect);
-    const installation =
-      candidates.find((item) => item.id === settings?.selected) ??
-      (dialect === 'pwsh'
-        ? candidates.find((item) => !item.reason && Number.parseInt(item.version, 10) >= 7)
-        : undefined) ??
-      candidates[0];
-    return installation
-      ? [
-          {
-            value: installation.id,
-            label: { bash: 'Bash', zsh: 'Zsh', pwsh: 'PowerShell', cmd: 'CMD' }[dialect],
-          },
-        ]
-      : [];
-  });
+  const shellOptions = [...new Set(installations.map(shellPriority))]
+    .sort((a, b) => a - b)
+    .flatMap((priority) => {
+      const candidates = installations.filter((item) => shellPriority(item) === priority);
+      const installation =
+        candidates.find((item) => item.id === settings?.selected) ??
+        candidates.find((item) => !item.reason) ??
+        candidates[0];
+      return installation
+        ? [
+            {
+              value: installation.id,
+              label: shellLabel(installation),
+            },
+          ]
+        : [];
+    });
   return (
     <section className="settings-page">
       <div className="settings-page-content">
@@ -116,9 +134,44 @@ export function GeneralSettingsPage({
         {settings?.installations.length === 0 && (
           <p className="command-setting-note">{t('command.settings.none')}</p>
         )}
-        {settings?.restrictionReason && (
+        {settings?.installations.some((item) => item.available && item.dialect === 'bash') && (
+          <p className="command-setting-note">{t('command.settings.bashFullOnly')}</p>
+        )}
+        {settings?.restrictionReason && settings.selectedDialect !== 'bash' && (
           <p className="command-setting-note">{settings.restrictionReason}</p>
         )}
+        {settings?.refreshFailed && (
+          <p className="command-setting-note">{t('command.settings.refreshFailed')}</p>
+        )}
+        <h2 className="settings-preference-heading">
+          <ShieldCheck aria-hidden="true" className="size-icon-md" />
+          {t('command.settings.permissionSection')}
+        </h2>
+        <div className="settings-preference-group">
+          <div className="command-setting-row">
+            <div>
+              <h3 id="default-permission-title">{t('command.settings.permissionTitle')}</h3>
+              <p id="default-permission-description">
+                {t('command.settings.permissionDescription')}
+              </p>
+            </div>
+            <div className="command-setting-control">
+              <Select
+                value={settings?.defaultPermissionMode ?? 'auto'}
+                disabled={pending || !settings}
+                aria-labelledby="default-permission-title"
+                aria-describedby="default-permission-description"
+                onValueChange={(value) => void savePermission(permissionModeSchema.parse(value))}
+                options={permissionModeSchema.options.map((mode) => ({
+                  value: mode,
+                  label: t(`chat.permission_${mode}`),
+                  description: t(`chat.permissionHint_${mode}`),
+                  ...(mode === 'full' ? { className: 'ui-select-item-full-access' } : {}),
+                }))}
+              />
+            </div>
+          </div>
+        </div>
         <p role="status" className="command-setting-note">
           {message}
         </p>

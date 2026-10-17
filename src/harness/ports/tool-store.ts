@@ -1,6 +1,14 @@
 import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
 import type { ChatToolView, ToolStatus } from '../../shared/contracts/tools/read.ts';
 import type { ToolName, ToolInput, ToolResult } from '../../shared/contracts/tools/tool.ts';
+import type { PermissionMode } from '../../shared/contracts/workspaces.ts';
+import type { ShellSnapshot } from '../../shared/contracts/commands.ts';
+
+export interface ToolExecutionPolicy {
+  executionId: string;
+  permissionMode: PermissionMode;
+  shellSnapshot?: ShellSnapshot | undefined;
+}
 
 export const MAX_RUN_TOOL_CALLS = 24;
 export const MAX_RUN_MODEL_STEPS = 25;
@@ -11,6 +19,7 @@ export interface ToolExecution extends Omit<ChatToolView, 'inputText' | 'result'
   result: ToolResult | null;
 }
 export interface ToolStore {
+  captureToolPolicy(input: ToolExecutionPolicy): Promise<ToolExecutionPolicy | null>;
   beginModelStep(input: { runId: string; stepId: string; ordinal: number }): Promise<void>;
   finishModelStep(stepId: string): Promise<void>;
   beginTool(input: {

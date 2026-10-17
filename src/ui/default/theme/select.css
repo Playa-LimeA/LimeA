@@ -166,8 +166,7 @@
   width: 224px;
   min-width: 224px;
 }
-.chat-composer-select[data-permission-mode='full'] .ui-select-leading-icon,
-.chat-composer-select[data-permission-mode='full'] .ui-select-value {
+.chat-composer-select[data-permission-mode='full'] .chat-composer-select-trigger {
   color: #ce7244;
 }
 

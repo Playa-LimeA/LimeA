@@ -140,12 +140,6 @@ export function createWorkspaceRepositories(db: DatabaseSync, transact: <T>(acti
       transact(() => {
         if (!db.prepare('SELECT 1 FROM sessions WHERE session_id=?').get(input.sessionId))
           fail('session-missing', '会话不存在');
-        if (
-          db
-            .prepare("SELECT 1 FROM runs WHERE session_id=? AND status='running'")
-            .get(input.sessionId)
-        )
-          fail('session-busy', '活动运行期间不能更改权限');
         db.prepare('UPDATE sessions SET permission_mode=? WHERE session_id=?').run(
           input.mode,
           input.sessionId,

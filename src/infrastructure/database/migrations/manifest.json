@@ -43,5 +43,10 @@
     "file": "0009_command_approval_scopes.sql",
     "id": "0009_command_approval_scopes",
     "sha256": "94f5f154fe83598d51c807811b72c4bd14dda0e5ed8d55477eea9554a0d409b9"
+  },
+  {
+    "file": "0010_tool_execution_policies.sql",
+    "id": "0010_tool_execution_policies",
+    "sha256": "2d7f85822259d4c85fad971fa344b323db02262742eea5611dc2f851d50f4352"
   }
 ]

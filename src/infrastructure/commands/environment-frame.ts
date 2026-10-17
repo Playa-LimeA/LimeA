@@ -32,11 +32,19 @@ export class EnvironmentFrame extends Transform {
         if (end >= 0) {
           const frame = this.pending.subarray(this.marker.length, end);
           if (frame.length > 65536) throw new Error('environment-frame-too-large');
-          this.received(
-            schema.parse(
-              JSON.parse(Buffer.from(frame.toString('ascii'), 'base64').toString('utf8')),
-            ),
-          );
+          const lines = frame.toString('utf8').split(/\r?\n/);
+          const value: unknown =
+            lines[0]?.trim() === 'CMD'
+              ? {
+                  path: lines.find((line) => /^path=/i.test(line))?.slice(5) ?? null,
+                  account:
+                    lines
+                      .slice(1)
+                      .find((line) => line.trim() && !/^path(?:ext)?=/i.test(line))
+                      ?.trim() ?? 'unknown',
+                }
+              : JSON.parse(Buffer.from(frame.toString('ascii'), 'base64').toString('utf8'));
+          this.received(schema.parse(value));
           this.complete = true;
           this.push(this.pending.subarray(end + 1));
           this.pending = Buffer.alloc(0);

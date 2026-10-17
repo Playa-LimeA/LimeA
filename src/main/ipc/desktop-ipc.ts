@@ -89,9 +89,10 @@ export function registerDesktopIpc(
       throw new Error(tHost('errors.requestSource'));
     }
   };
-  ipcMain.handle(DESKTOP_IPC.getCommandSettings, (event) => {
+  ipcMain.handle(DESKTOP_IPC.getCommandSettings, (event, refresh?: boolean) => {
     assertMainFrame(event);
-    return backend.request({ type: 'get-command-settings' });
+    if (refresh !== undefined && typeof refresh !== 'boolean') throw new Error('Invalid refresh');
+    return backend.request({ type: 'get-command-settings', ...(refresh ? { refresh: true } : {}) });
   });
   ipcMain.handle(DESKTOP_IPC.saveCommandSettings, (event, selected: string) => {
     assertMainFrame(event);
@@ -101,6 +102,13 @@ export function registerDesktopIpc(
     assertMainFrame(event);
     return backend.request({ type: 'list-commands', sessionId });
   });
+  ipcMain.handle(
+    DESKTOP_IPC.saveDefaultPermission,
+    (event, mode: import('../../shared/contracts/workspaces').PermissionMode) => {
+      assertMainFrame(event);
+      return backend.request({ type: 'save-default-permission', mode });
+    },
+  );
   ipcMain.handle(
     DESKTOP_IPC.controlCommand,
     (
@@ -506,6 +514,7 @@ export function registerDesktopIpc(
     for (const name of [
       DESKTOP_IPC.getCommandSettings,
       DESKTOP_IPC.saveCommandSettings,
+      DESKTOP_IPC.saveDefaultPermission,
       DESKTOP_IPC.listCommands,
       DESKTOP_IPC.controlCommand,
     ])

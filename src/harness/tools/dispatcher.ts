@@ -70,8 +70,8 @@ export async function dispatchTool(options: {
       return claimed.record;
     }
     const output = await options.definition.execute(claimed.record.input, {
-      ...scope,
       ...options.context,
+      ...scope,
       executionId: claimed.record.executionId,
       runId: claimed.record.runId,
       signal: options.signal,

@@ -6,6 +6,7 @@ import { CommandError, shellSnapshotSchema } from '../../shared/contracts/comman
 import type { MxcRequest } from '../sandbox/mxc-runtime.ts';
 import { windowsCommandLine } from './windows-job.ts';
 import { restrictedShellReason } from './shell-support.ts';
+import { consoleLauncher } from './console-launcher.ts';
 
 const path = z.string().min(1).max(4096);
 export const mxcPlanSchema = z
@@ -22,6 +23,7 @@ export const mxcPlanSchema = z
     timeoutMs: z.number().int().min(1000).max(1800000),
     resources: path,
     srtHelper: path,
+    consoleLauncher: path.optional(),
   })
   .strict();
 export type MxcPlan = z.infer<typeof mxcPlanSchema>;
@@ -51,6 +53,11 @@ export async function createMxcPlan(
       dirname(record.shell.file),
     ].map(directory),
   );
+  const launcher =
+    record.shell.dialect === 'cmd'
+      ? await consoleLauncher(join(options.resources, '..', 'command-native'))
+      : undefined;
+  if (launcher) readonlyPaths.push(dirname(launcher));
   readonlyPaths.push(...(await Promise.all((scope.readPaths ?? []).map((path) => realpath(path)))));
   const readwritePaths = await Promise.all([workspace, ...(scope.writePaths ?? [])].map(directory));
   const readonly = readonlyPaths.filter(
@@ -73,15 +80,23 @@ export async function createMxcPlan(
     timeoutMs: record.deadlineAt - record.startedAt,
     resources: options.resources,
     srtHelper: options.srtHelper,
+    ...(launcher ? { consoleLauncher: launcher } : {}),
   });
 }
 export function mxcRequest(plan: MxcPlan, proxyUrl: string, nonce?: string): MxcRequest {
   const environment = nonce
     ? `[Console]::Out.Write([char]30+'LIMEA_${nonce}:'+ [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((@{path=$env:PATH;account=[Environment]::UserName}|ConvertTo-Json -Compress)))+[char]31);`
     : '';
-  const command = `[Console]::OutputEncoding=New-Object Text.UTF8Encoding($false);$OutputEncoding=[Console]::OutputEncoding;${environment}${plan.command}`;
+  const cmd = plan.shell.dialect === 'cmd';
+  const command = cmd
+    ? `${nonce ? `echo \x1eLIMEA_${nonce}:CMD& set PATH& whoami& echo \x1f& ` : ''}${plan.command}`
+    : `[Console]::OutputEncoding=New-Object Text.UTF8Encoding($false);$OutputEncoding=[Console]::OutputEncoding;${environment}${plan.command}`;
+  const line = windowsCommandLine(plan.shell.file, [...plan.shell.args, command], cmd);
+  if (cmd && !plan.consoleLauncher) throw new CommandError('COMMAND_NATIVE_RESOURCES_INVALID');
   return {
-    command: windowsCommandLine(plan.shell.file, [...plan.shell.args, command]),
+    command: plan.consoleLauncher
+      ? windowsCommandLine(plan.consoleLauncher, [plan.shell.file, line])
+      : line,
     workingDirectory: plan.cwd,
     filesystem: {
       readonlyPaths: plan.readonlyPaths,

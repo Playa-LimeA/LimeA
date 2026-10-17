@@ -655,6 +655,23 @@ export function createCommandService(options: {
     }
     return result;
   }
+  async function readSettings(refresh = false) {
+    const [settings, defaultPermissionMode] = await Promise.all([
+      options.shells.settings(refresh),
+      options.store.getDefaultPermission?.() ?? Promise.resolve('auto' as const),
+    ]);
+    const shell =
+      settings.selected === 'auto'
+        ? settings.installations.find((item) => !item.reason)
+        : settings.resolved;
+    const reason =
+      options.driver.availability?.('auto', shell ?? undefined) ??
+      (settings.selected === 'auto' && !shell
+        ? '未检测到支持受限执行的终端，请在设置中刷新或重新选择'
+        : undefined);
+    return { ...settings, defaultPermissionMode, ...(reason ? { restrictionReason: reason } : {}) };
+  }
+
   return {
     shell,
     job,
@@ -670,23 +687,11 @@ export function createCommandService(options: {
         starting = false;
       }
     },
-    async settings() {
-      const settings = await options.shells.settings();
-      const shell =
-        settings.selected === 'auto'
-          ? settings.installations.find(
-              (item) =>
-                item.dialect === 'pwsh' && Number.parseInt(item.version, 10) >= 7 && !item.reason,
-            )
-          : settings.resolved;
-      const reason =
-        options.driver.availability?.('auto', shell ?? undefined) ??
-        (settings.selected === 'auto' && !shell
-          ? '受限命令需要官方 MSI 常规版 PowerShell 7；商店版不受支持'
-          : undefined);
-      return { ...settings, ...(reason ? { restrictionReason: reason } : {}) };
+    settings: readSettings,
+    async select(selected: string) {
+      await options.shells.select(selected);
+      return readSettings();
     },
-    select: options.shells.select,
     snapshot: (mode: 'request' | 'auto' | 'full' = 'auto') =>
       options.shells.forMode ? options.shells.forMode(mode) : options.shells.resolve(),
     async list(sessionId: string) {
@@ -694,6 +699,7 @@ export function createCommandService(options: {
       return options.store.listCommands({ sessionId });
     },
     async initialize() {
+      await options.shells.start?.();
       await mkdir(options.controlDirectory, { recursive: true, mode: 0o700 });
       await options.store.recoverCommands();
       await reconcileUnknown();

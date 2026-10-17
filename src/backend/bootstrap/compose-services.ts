@@ -40,8 +40,10 @@ export function composeServices(options: {
     onFailure: options.onFailure,
   });
   const stream = createConversationStream({ store: database.store, emit: options.onChatEvent });
-  const permissions = createToolPermissions(database.store, (mode) =>
-    commands.assertAvailable(mode),
+  const permissions = createToolPermissions(
+    database.store,
+    (mode) => commands.assertAvailable(mode),
+    (mode) => commands.snapshot(mode),
   );
   const workspaces = createWorkspaceService(
     database.store,
@@ -76,6 +78,7 @@ export function composeServices(options: {
     shells: createShellCatalog(database.store),
     driver: createCommandProcessDriver({
       controlDirectory,
+      nativeResources: join(options.entryDirectory, 'sandbox-resources', 'command-native'),
       mxc: {
         resources: join(options.entryDirectory, 'sandbox-resources', 'mxc'),
         hostPath: join(options.entryDirectory, 'mxc-command-host.cjs'),
@@ -113,6 +116,7 @@ export function composeServices(options: {
       definitions: createBuiltinTools(commands),
       store: database.store,
       authorize: permissions.authorize,
+      modelContext: permissions.modelContext,
       release: permissions.release,
     },
   });

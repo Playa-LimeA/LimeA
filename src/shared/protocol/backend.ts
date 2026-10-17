@@ -11,8 +11,9 @@ import type { PermissionMode } from '../contracts/workspaces';
 import type { UserProfile } from '../contracts/user-profile';
 
 export type BackendOperation =
-  | { type: 'get-command-settings' }
+  | { type: 'get-command-settings'; refresh?: boolean }
   | { type: 'save-command-settings'; selected: string }
+  | { type: 'save-default-permission'; mode: PermissionMode }
   | { type: 'list-commands'; sessionId: string }
   | {
       type: 'control-command';

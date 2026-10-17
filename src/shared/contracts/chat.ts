@@ -279,8 +279,9 @@ export type ChatEvent =
     };
 
 export interface ChatApi {
-  getCommandSettings(): Promise<import('./commands').CommandSettings>;
+  getCommandSettings(refresh?: boolean): Promise<import('./commands').CommandSettings>;
   saveCommandSettings(selected: string): Promise<import('./commands').CommandSettings>;
+  saveDefaultPermission(mode: PermissionMode): Promise<PermissionMode>;
   listCommands(sessionId: string): Promise<import('./commands').CommandRecord[]>;
   controlCommand(input: {
     sessionId: string;

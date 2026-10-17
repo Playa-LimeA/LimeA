@@ -181,7 +181,9 @@ export function createChatService(options: {
     const snapshotMode =
       existingSession?.workspaceBoundAt != null
         ? (existingSession.permissionMode ?? 'request')
-        : (input.permissionMode ?? 'auto');
+        : (input.permissionMode ??
+          (await options.conversations.getDefaultPermission?.()) ??
+          'auto');
     const shellSnapshot = await options.commands?.snapshot(snapshotMode).catch(() => undefined);
     const model = await options.createModelDriver(
       connection,
@@ -213,7 +215,7 @@ export function createChatService(options: {
           !bound,
         )
       : null;
-    const mode = bound ? (session?.permissionMode ?? 'request') : (input.permissionMode ?? 'auto');
+    const mode = bound ? (session?.permissionMode ?? 'request') : snapshotMode;
     const run = await options.runs.start({
       sessionId,
       requestKey: input.requestKey,
@@ -343,6 +345,13 @@ export function createChatService(options: {
       mode: import('../../shared/contracts/workspaces.ts').PermissionMode;
     }) {
       return options.conversations.setPermission(input);
+    },
+    async saveDefaultPermission(
+      mode: import('../../shared/contracts/workspaces.ts').PermissionMode,
+    ) {
+      const parsed = permissionModeSchema.parse(mode);
+      await options.conversations.saveDefaultPermission(parsed);
+      return parsed;
     },
     async getToolResult(value: { sessionId: string; executionId: string }) {
       const input = z

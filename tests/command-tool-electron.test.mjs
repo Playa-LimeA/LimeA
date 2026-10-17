@@ -385,22 +385,39 @@ test(
         settings.installations.find((item) => /\\WindowsApps\\/i.test(item.file)) ??
         powerShellOption;
       assert.ok(selected, 'Windows 验证需要真实 PowerShell');
+      await page.getByRole('combobox', { name: /^权限:/ }).click();
+      await page.getByRole('option', { name: /^请求审批/ }).click();
       await page.locator('.sidebar-settings').click();
       await page.getByRole('button', { name: '常规', exact: true }).click();
       await page.getByRole('combobox', { name: '集成终端Shell' }).click();
-      await page.getByRole('option', { name: 'PowerShell', exact: true }).click();
-      await page.getByRole('status').filter({ hasText: '已保存，新会话生效' }).waitFor();
+      await page.getByRole('option', { name: 'PowerShell 7', exact: true }).click();
+      await page.getByRole('status').filter({ hasText: '已保存，后续命令生效' }).waitFor();
       assert.equal(
         (await page.evaluate(() => window.limea.getCommandSettings())).selected,
         powerShellOption.id,
+      );
+      await page.getByRole('combobox', { name: '默认权限档位', exact: true }).click();
+      await page.getByRole('option', { name: /^完全访问/ }).click();
+      await page.getByRole('status').filter({ hasText: '已保存，新窗口和新会话生效' }).waitFor();
+      assert.equal(
+        (await page.evaluate(() => window.limea.getCommandSettings())).defaultPermissionMode,
+        'full',
       );
       await mkdir(resolve('artifacts'), { recursive: true });
       await page.screenshot({ path: resolve('artifacts/command-settings.png') });
       await page.getByRole('combobox', { name: '集成终端Shell' }).click();
       const labels = await page.getByRole('option').allTextContents();
       assert.equal(new Set(labels).size, labels.length, '同一类解释器只展示一个选项');
+      assert.deepEqual(
+        labels,
+        ['自动选择', 'Bash', 'PowerShell 7', 'CMD', 'PowerShell 5.1', 'Zsh'].filter((label) =>
+          labels.includes(label),
+        ),
+      );
       assert.ok(
-        labels.every((label) => ['自动选择', 'Bash', 'Zsh', 'PowerShell', 'CMD'].includes(label)),
+        labels.every((label) =>
+          ['自动选择', 'Bash', 'Zsh', 'PowerShell 7', 'CMD', 'PowerShell 5.1'].includes(label),
+        ),
       );
       assert.equal(
         labels.includes('Bash'),
@@ -422,6 +439,25 @@ test(
         BrowserWindow.getAllWindows()[0].setSize(1440, 1000),
       );
       await page.locator('.settings-back').click();
+      await page.getByRole('combobox', { name: '权限: 完全访问', exact: true }).waitFor();
+      const assertFullAccessColor = async () => {
+        const colors = await page
+          .getByRole('combobox', { name: '权限: 完全访问', exact: true })
+          .evaluate((element) => {
+            const label = [...element.querySelectorAll('span')].find(
+              (span) => span.textContent === '完全访问',
+            );
+            return {
+              label: getComputedStyle(label).color,
+              icon: getComputedStyle(element.querySelector('.ui-select-leading-icon')).color,
+            };
+          });
+        assert.deepEqual(colors, { label: 'rgb(206, 114, 68)', icon: 'rgb(206, 114, 68)' });
+      };
+      await assertFullAccessColor();
+      assert.equal((await page.evaluate(() => window.limea.listSessions())).items.length, 0);
+      await page.keyboard.press('Control+n');
+      await page.getByRole('combobox', { name: '权限: 完全访问', exact: true }).waitFor();
       // 实际执行优先核实商店安装；这里设置的是本测试的独立数据目录。
       await page.evaluate((id) => window.limea.saveCommandSettings(id), selected.id);
       await page.evaluate(async (baseURL) => {
@@ -442,7 +478,15 @@ test(
       }, `http://127.0.0.1:${server.address().port}/v1`);
       await page.reload();
       await page.getByRole('combobox', { name: /^权限:/ }).click();
+      await page.getByRole('option', { name: /^请求审批/ }).click();
+      const requestPermission = page.getByRole('combobox', { name: '权限: 请求审批', exact: true });
+      assert.notEqual(
+        await requestPermission.evaluate((element) => getComputedStyle(element).color),
+        'rgb(206, 114, 68)',
+      );
+      await requestPermission.click();
       await page.getByRole('option', { name: /^完全访问/ }).click();
+      await assertFullAccessColor();
       await page.locator('.cy-composer textarea').fill('验证命令工具');
       await page.locator('.cy-composer textarea').press('Enter');
       await page.waitForFunction(() =>
@@ -518,9 +562,27 @@ test(
       assert.equal(before[0].cleanupState, 'verified');
       assert.equal(before[0].command, command, '标题省略不改变实际执行和保存的命令');
       assert.equal(before[0].shell.file, selected.file, '执行必须使用本测试选择的真实安装');
+      await page.locator('.sidebar-settings').click();
+      await page.getByRole('button', { name: '常规', exact: true }).click();
+      await page.getByRole('combobox', { name: '默认权限档位', exact: true }).click();
+      await page.getByRole('option', { name: /^请求审批/ }).click();
+      await page.getByRole('status').filter({ hasText: '已保存，新窗口和新会话生效' }).waitFor();
+      await page.locator('.settings-back').click();
+      await page.getByRole('combobox', { name: '权限: 完全访问', exact: true }).waitFor();
+      assert.equal(
+        (await page.evaluate(() => window.limea.listSessions())).items.find(
+          (item) => item.sessionId === sessionId,
+        ).permissionMode,
+        'full',
+        '修改全局默认档位不覆盖已经开始的会话',
+      );
       await application.close();
       application = null;
       page = await launch();
+      await page.getByRole('combobox', { name: '权限: 请求审批', exact: true }).waitFor();
+      await page.locator('.sidebar-session-list .sidebar-session').first().click();
+      await page.getByRole('combobox', { name: '权限: 完全访问', exact: true }).waitFor();
+      await assertFullAccessColor();
       assert.equal(
         (await page.evaluate(() => window.limea.getCommandSettings())).selected,
         selected.id,

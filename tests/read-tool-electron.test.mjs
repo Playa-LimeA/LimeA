@@ -61,11 +61,12 @@ test(
       if (result) {
         const db = new DatabaseSync(join(directory, 'storage/limea.sqlite'), { readOnly: true });
         try {
-          assert.equal(
-            db.prepare('SELECT status FROM tool_executions ORDER BY created_at DESC LIMIT 1').get()
-              .status,
-            'succeeded',
-          );
+          const execution = db
+            .prepare(
+              'SELECT status,error_code,error_message FROM tool_executions ORDER BY created_at DESC LIMIT 1',
+            )
+            .get();
+          assert.equal(execution.status, 'succeeded', JSON.stringify(execution));
         } finally {
           db.close();
         }
@@ -531,18 +532,23 @@ test(
         if (mode === 'request') {
           const prompt = page.getByRole('region', { name: '待审批请求' });
           await prompt.waitFor();
-          assert.equal(await permission.isDisabled(), true);
+          assert.equal(await permission.isDisabled(), false);
           const waiting = await page.evaluate(async () => {
             const session = (await window.limea.listSessions()).items[0];
             return { session, approval: (await window.limea.listApprovals(session.sessionId))[0] };
           });
           assert.equal(waiting.session.permissionMode, 'request');
           assert.equal(waiting.approval.status, 'pending');
-          await assert.rejects(
-            page.evaluate(
-              (sessionId) => window.limea.setPermission({ sessionId, mode: 'full' }),
-              waiting.session.sessionId,
-            ),
+          await page.evaluate(
+            (sessionId) => window.limea.setPermission({ sessionId, mode: 'full' }),
+            waiting.session.sessionId,
+          );
+          assert.equal(
+            (
+              await page.evaluate((id) => window.limea.listApprovals(id), waiting.session.sessionId)
+            )[0].status,
+            'pending',
+            '已接纳的读取仍等待原审批，新档位不追溯批准它',
           );
           await page.screenshot({ path: join(project, 'artifacts/workspace-approval.png') });
           await page.getByRole('button', { name: '允许本次运行', exact: true }).click();
@@ -555,7 +561,21 @@ test(
           ).items.find((item) => item.role === 'assistant');
           return { session, tool: message.parts.find((part) => part.kind === 'tool').tool };
         });
-        assert.equal(record.session.permissionMode, mode);
+        assert.equal(record.session.permissionMode, 'full');
+        const policyDb = new DatabaseSync(join(directory, 'storage/limea.sqlite'), {
+          readOnly: true,
+        });
+        try {
+          assert.equal(
+            policyDb
+              .prepare('SELECT permission_mode FROM tool_execution_policies WHERE execution_id=?')
+              .get(record.tool.executionId).permission_mode,
+            mode,
+            '已接纳工具保留原档位，会话切换只影响后续工具',
+          );
+        } finally {
+          policyDb.close();
+        }
         assert.equal(
           (
             await page.evaluate((execution) => window.limea.getToolResult(execution), {
@@ -585,7 +605,7 @@ test(
         await page.waitForFunction(
           (expected) =>
             document.querySelector('[aria-label^="权限:"]')?.textContent.includes(expected),
-          mode === 'request' ? '请求审批' : '完全访问',
+          '完全访问',
         );
       }
       await page.getByRole('button', { name: /^新建会话/ }).click();

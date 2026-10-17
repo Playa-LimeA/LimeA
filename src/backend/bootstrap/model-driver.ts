@@ -35,7 +35,7 @@ export async function createModelDriver(
   const connection = structuredClone(savedConnection);
   const userProfileInstruction = createUserProfilePrompt(userProfile);
   const shellInstruction = shellSnapshot
-    ? ` Command shell selected for this run: ${shellSnapshot.name} (${shellSnapshot.dialect}), ${shellSnapshot.version}, executable ${shellSnapshot.file}. Write commands in this dialect and do not switch shells. Commands are noninteractive. The command tool enforces the saved run permission mode. Profile and user-installed tools depend on the execution identity and authorized paths.`
+    ? ` Initial command shell: ${shellSnapshot.name} (${shellSnapshot.dialect}), ${shellSnapshot.version}, executable ${shellSnapshot.file}. Follow the runtime's current command-environment message for each model step. The user can change permission modes during a run; commands already admitted keep their saved policy, while later commands use the latest selection. On SHELL_ENVIRONMENT_CHANGED the attempted command has NOT executed: use the runtime's reported shell and rewrite the command in its dialect before calling again. Do not replay a script written for the old shell or change permissions yourself. Commands are noninteractive. Profile and user-installed tools depend on the execution identity and authorized paths.`
     : ' No default command shell is available.';
   // 沿用按需加载：单独启动存储后台不需要初始化供应商 SDK。
   const [

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { ModelMessage } from 'ai';
 import { realpath, stat } from 'node:fs/promises';
 import { resolve, relative, isAbsolute } from 'node:path';
 import type { ConversationStore } from '../ports/conversation-store.ts';
@@ -6,7 +7,11 @@ import type { RunRecord } from '../../harness/ports/run-store.ts';
 import type { ToolExecution } from '../../harness/ports/tool-store.ts';
 import type { ToolScope } from '../../harness/ports/tool.ts';
 import type { ToolApproval } from '../../shared/contracts/approvals.ts';
-import { CommandError, shellInputSchema } from '../../shared/contracts/commands.ts';
+import {
+  CommandError,
+  shellInputSchema,
+  type ShellSnapshot,
+} from '../../shared/contracts/commands.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
 import { resolveWorkspaceFile } from '../../infrastructure/filesystem/workspace-path.ts';
 import { confirmToolWrite } from '../../harness/tools/dispatcher.ts';
@@ -14,9 +19,11 @@ import { confirmToolWrite } from '../../harness/tools/dispatcher.ts';
 export function createToolPermissions(
   store: ConversationStore,
   assertCommandMode?: (mode: 'request' | 'auto' | 'full') => void,
+  resolveCommandShell?: (mode: 'request' | 'auto' | 'full') => Promise<ShellSnapshot>,
 ) {
   const waiting = new Map<string, () => void>();
   const grants = new Map<string, Set<string>>();
+  const commandShells = new Map<string, ShellSnapshot>();
   const inside = (root: string, path: string) => {
     const child = relative(root, path);
     return (
@@ -72,6 +79,32 @@ export function createToolPermissions(
     }
   }
   return {
+    async modelContext(run: RunRecord): Promise<readonly ModelMessage[]> {
+      if (!resolveCommandShell) return [];
+      const session = await confirmToolWrite(() => store.getSession(run.sessionId));
+      const mode =
+        (session?.workspaceBoundAt != null ? session.permissionMode : run.permissionMode) ??
+        'request';
+      try {
+        const shell = await resolveCommandShell(mode);
+        commandShells.set(run.runId, shell);
+        return [
+          {
+            role: 'user',
+            content: `Current command environment for the next tool calls: ${shell.name} (${shell.dialect}, ${shell.version}); permission mode: ${mode}. Use this dialect when generating commands. Windows Bash requires full permission. Already admitted commands and pending approvals keep their captured policy. Do not change permissions or reuse old-dialect scripts.`,
+          },
+        ];
+      } catch (error) {
+        if (!(error instanceof CommandError)) throw error;
+        commandShells.delete(run.runId);
+        return [
+          {
+            role: 'user',
+            content: `Commands are currently unavailable in permission mode ${mode}: ${error.code}. Continue without shell if possible; do not bypass the restriction, install a shell, or elevate permissions yourself.`,
+          },
+        ];
+      }
+    },
     async authorize(
       run: RunRecord,
       execution: ToolExecution,
@@ -79,9 +112,56 @@ export function createToolPermissions(
       onPending: () => Promise<void>,
     ): Promise<ToolScope> {
       const base = { workspaceRoot: run.workspaceRoot!, signal };
+      if (signal.aborted) throw new FileReadError('read-cancelled');
       if (!execution.input) throw new FileReadError('read-invalid-input');
       if (execution.name === 'job') return base;
+      const session = await store.getSession(run.sessionId);
+      const mode =
+        (session?.workspaceBoundAt != null ? session.permissionMode : run.permissionMode) ??
+        'request';
+      const snapshot =
+        execution.name === 'shell'
+          ? await (resolveCommandShell?.(mode) ?? Promise.resolve(run.shellSnapshot ?? undefined))
+          : undefined;
+      if (execution.name === 'shell' && !snapshot)
+        throw new CommandError(
+          'SHELL_UNAVAILABLE',
+          '没有可用的命令解释器，请检查常规设置与权限档位',
+        );
+      const policy = await confirmToolWrite(() =>
+        store.captureToolPolicy({
+          executionId: execution.executionId,
+          permissionMode: mode,
+          ...(snapshot ? { shellSnapshot: snapshot } : {}),
+        }),
+      );
+      if (!policy)
+        throw new CommandError(
+          'COMMAND_POLICY_CHANGED',
+          '权限档位刚刚发生变化，本次工具尚未执行，请按最新环境重新生成后续操作',
+        );
+      const expectedShell = commandShells.get(run.runId) ?? run.shellSnapshot;
+      run = {
+        ...run,
+        permissionMode: policy.permissionMode,
+        ...(policy.shellSnapshot ? { shellSnapshot: policy.shellSnapshot } : {}),
+      };
       if (execution.name === 'shell') {
+        const expected = expectedShell;
+        const actual = policy.shellSnapshot!;
+        commandShells.set(run.runId, actual);
+        if (
+          !expected ||
+          expected.id !== actual.id ||
+          expected.dialect !== actual.dialect ||
+          expected.version !== actual.version ||
+          expected.file !== actual.file ||
+          JSON.stringify(expected.args) !== JSON.stringify(actual.args)
+        )
+          throw new CommandError(
+            'SHELL_ENVIRONMENT_CHANGED',
+            `本次命令尚未执行。用户切换权限或终端后，当前解释器为 ${actual.name}（${actual.dialect}，${actual.version}），权限为 ${policy.permissionMode}。请按此实际方言重新生成命令，不要原样重放旧解释器脚本，也不要自行提高权限。`,
+          );
         assertCommandMode?.(run.permissionMode ?? 'request');
         const input = shellInputSchema.parse(execution.input);
         if (
@@ -144,6 +224,8 @@ export function createToolPermissions(
         );
         return {
           ...base,
+          permissionMode: policy.permissionMode,
+          shellSnapshot: actual,
           hasTemporaryGrants,
           readPaths: scopes.filter((s) => s.kind !== 'domain').map((s) => s.path),
           writePaths: scopes
@@ -191,6 +273,7 @@ export function createToolPermissions(
     },
     release(runId: string) {
       grants.delete(runId);
+      commandShells.delete(runId);
     },
   };
 }

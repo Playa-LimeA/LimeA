@@ -49,6 +49,15 @@ export default defineConfig({
               resolve('node_modules/.cache/limea-mxc/win32-x64'),
               'sandbox-resources/mxc/native',
             );
+          if (process.platform === 'win32')
+            for (const file of ['console-launch.exe', 'manifest.json'])
+              this.emitFile({
+                type: 'asset',
+                fileName: `sandbox-resources/command-native/${file}`,
+                source: readFileSync(
+                  resolve('node_modules/.cache/limea-command-native/win32-x64', file),
+                ),
+              });
         },
       },
     ],

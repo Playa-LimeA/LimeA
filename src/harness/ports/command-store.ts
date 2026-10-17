@@ -1,4 +1,9 @@
-import type { CommandRecord } from '../../shared/contracts/commands.ts';
+import type {
+  CommandRecord,
+  ShellCatalogCache,
+  ShellDialect,
+} from '../../shared/contracts/commands.ts';
+import type { PermissionMode } from '../../shared/contracts/workspaces.ts';
 
 export interface CommandStore {
   prepareCommand(record: CommandRecord): Promise<CommandRecord>;
@@ -19,7 +24,12 @@ export interface CommandStore {
     pendingNotifications?: boolean;
   }): Promise<CommandRecord[]>;
   getCommandPreference(): Promise<string>;
-  saveCommandPreference(selected: string): Promise<void>;
+  saveCommandPreference(selected: string, dialect?: ShellDialect): Promise<void>;
+  getCommandPreferenceDialect(): Promise<ShellDialect | null>;
+  getDefaultPermission(): Promise<PermissionMode>;
+  saveDefaultPermission(mode: PermissionMode): Promise<void>;
+  getShellCatalog(): Promise<ShellCatalogCache | null>;
+  saveShellCatalog(catalog: ShellCatalogCache): Promise<void>;
   listRunFileGrants(runId: string): Promise<string[]>;
   listRunScopes(
     runId: string,

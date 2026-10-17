@@ -53,7 +53,14 @@ export const enUS = {
       section: 'Terminal',
       title: 'Integrated terminal shell',
       description:
-        'The environment used by the model to execute commands. Applies to new conversations only. Automatic prefers Git Bash and falls back to PowerShell.',
+        'The environment used for subsequent commands. Automatic prefers Bash; restricted modes use PowerShell 7, CMD, then PowerShell 5.1.',
+      bashFullOnly:
+        'Bash requires Full access. Restricted modes automatically use another supported shell.',
+      permissionSection: 'Permissions',
+      permissionTitle: 'Default permission mode',
+      permissionDescription:
+        'Used for new windows, conversations, and unsent drafts. Existing conversations keep their settings.',
+      permissionSaved: 'Saved. Applies to new windows and conversations.',
       label: 'Integrated terminal shell',
       auto: 'Automatic',
       unavailable: 'Previous installation unavailable',
@@ -61,7 +68,7 @@ export const enUS = {
       none: 'No supported command line installation found.',
       choose: 'The selected installation is unavailable. Choose another.',
       readFailed: 'Unable to read command line settings. Try again.',
-      saved: 'Saved. Applies to new conversations.',
+      saved: 'Saved. Applies to subsequent commands.',
       saveFailed: 'Unable to save. Previous setting retained.',
       refreshFailed: 'Unable to check installed command lines',
     },

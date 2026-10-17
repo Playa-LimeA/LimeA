@@ -105,7 +105,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
     setRequestDetails(null);
     if (modelSavePending.current) return;
     setActiveView('workspace');
-    startChatSession();
+    void startChatSession();
   }, [startChatSession]);
 
   const selectSession = useCallback(
@@ -341,7 +341,10 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
                     inert={activeView !== 'settings'}
                   >
                     {settingsPage === 'general' ? (
-                      <GeneralSettingsPage services={services} />
+                      <GeneralSettingsPage
+                        services={services}
+                        onDefaultPermissionChange={chat.updateDefaultPermission}
+                      />
                     ) : (
                       <ModelSettingsPage
                         isLoading={chat.isLoading}

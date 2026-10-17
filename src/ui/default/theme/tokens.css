@@ -35,6 +35,17 @@
   --destructive: oklch(0.67 0.19 25);
   --destructive-foreground: oklch(0.98 0.004 25);
 
+  /* antd 组件的主题种子色（目前只有消息输入框 Sender 用到）。
+     antd 只接受真实颜色去推导派生色板，无法直接读 oklch/var()，
+     所以这里只声明语义映射，由组件层解析成 hex 后交给 antd；
+     浅色主题覆盖上面的语义 token 即可同步。 */
+  --ui-antd-color-primary: var(--primary);
+  --ui-antd-color-text: var(--foreground);
+  --ui-antd-color-text-secondary: var(--muted-foreground);
+  --ui-antd-color-bg-base: var(--background);
+  --ui-antd-color-bg-container: var(--surface);
+  --ui-antd-color-border-secondary: var(--border);
+
   /* 间距沿用 Tailwind 的倍率尺度；文字与布局疏密分别调整。 */
   --ui-tool-detail-max-height: 320px;
   --ui-space-unit: 4px;
@@ -86,7 +97,7 @@
 
   --ui-icon-xs: 12px;
   --ui-icon-sm: 14px;
-  --ui-icon-md: 16px;
+  --ui-icon-md: 18px;
   --ui-icon-lg: 20px;
   --ui-icon-xl: 24px;
   --ui-icon-brand: 32px;
@@ -174,7 +185,7 @@
   --ui-text-caption: calc(var(--ui-font-size) - 1px);
   --ui-text-base: var(--ui-font-size);
   --ui-text-input: calc(var(--ui-font-size) + 1px);
-  --ui-text-lg: calc(var(--ui-font-size) + 2px);
+  --ui-text-lg: calc(var(--ui-font-size) + 4px);
   --ui-text-xl: calc(var(--ui-font-size) + 6px);
   --ui-text-title: calc(var(--ui-font-size) + 12px);
   --ui-message-heading-1-size: calc(var(--ui-font-size) + 8px);

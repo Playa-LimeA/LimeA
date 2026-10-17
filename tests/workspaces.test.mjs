@@ -14,6 +14,7 @@ import { createFileReader } from '../out/execution/infrastructure/filesystem/fil
 import { createReadTool } from '../out/execution/harness/tools/builtin/read.js';
 import { createRunController } from '../out/execution/harness/core/run-controller.js';
 import { createChatService } from '../out/execution/application/conversations/chat-service.js';
+import { createShellCatalog } from '../out/execution/infrastructure/commands/shells.js';
 
 const migrationsDirectory = resolve('src/infrastructure/database/migrations');
 
@@ -292,6 +293,88 @@ test('重复首发不生成第二个会话，参数改变拒绝，重启保留�
     assert.equal(reopened.store.getSession(a.session.sessionId).permissionMode, 'auto');
   }));
 
+test(
+  '默认权限只影响新会话，同一会话切换权限后下一轮重选解释器且历史快照不变',
+  { skip: process.platform !== 'win32' },
+  async () =>
+    fixture(async ({ store, raw, directory, root }) => {
+      const workspaces = createWorkspaceService(store, join(directory, 'data'), canonicalWorkspace);
+      await workspaces.initialize();
+      const workspace = await workspaces.register(root);
+      const installations = [
+        { id: 'bash', dialect: 'bash', version: '5.2' },
+        { id: 'pwsh7', dialect: 'pwsh', version: '7.6' },
+        { id: 'cmd', dialect: 'cmd', version: '10.0' },
+      ].map((value) => ({
+        ...value,
+        name: value.id,
+        file: process.execPath,
+        args: [],
+        platform: 'win32',
+      }));
+      const catalog = createShellCatalog(store, {
+        discover: async () => ({
+          version: 1,
+          platform: 'win32',
+          detectedAt: 1,
+          entries: installations.map((shell) => ({ shell, size: 1, modifiedAt: 1 })),
+        }),
+        inspect: async () => true,
+      });
+      await catalog.select('bash');
+      const seen = [];
+      const runs = createRunController({ store, emit: () => {} });
+      const chat = createChatService({
+        conversations: store,
+        runs,
+        workspaces,
+        commands: { snapshot: (mode) => catalog.forMode(mode), notifyCommands() {} },
+        createModelDriver: (_connection, _level, _profile, snapshot) => {
+          seen.push(snapshot.dialect);
+          return {
+            async *stream() {
+              yield { type: 'text-delta', delta: 'ok' };
+              yield { type: 'finish' };
+            },
+          };
+        },
+      });
+      const connection = { offeringId: 'fixture/model', apiKey: 'fixture' };
+      const start = async (requestKey, sessionId = null) => {
+        const result = await chat.startRun(
+          { requestKey, sessionId, content: 'hello', workspaceId: workspace.workspaceId },
+          connection,
+        );
+        await waitFor(() => raw.getRun(result.run.runId)?.status !== 'running');
+        return result;
+      };
+      try {
+        await chat.saveDefaultPermission('full');
+        assert.equal((await workspaces.getSelection()).defaultPermissionMode, 'full');
+        const first = await start('full-first');
+        assert.equal(first.session.permissionMode, 'full');
+        assert.equal(raw.getRun(first.run.runId).shellSnapshot.dialect, 'bash');
+        await chat.saveDefaultPermission('request');
+        assert.equal(raw.getSession(first.session.sessionId).permissionMode, 'full');
+        const second = await start('new-request');
+        assert.equal(second.session.permissionMode, 'request');
+        assert.equal(raw.getRun(second.run.runId).shellSnapshot.dialect, 'pwsh');
+        await chat.setPermission({ sessionId: first.session.sessionId, mode: 'auto' });
+        const restricted = await start('same-auto', first.session.sessionId);
+        assert.equal(raw.getRun(restricted.run.runId).shellSnapshot.dialect, 'pwsh');
+        assert.equal(raw.getRun(first.run.runId).shellSnapshot.dialect, 'bash');
+        assert.equal(raw.getRun(first.run.runId).permissionMode, 'full');
+        assert.equal(await store.getCommandPreference(), 'bash');
+        await chat.setPermission({ sessionId: first.session.sessionId, mode: 'full' });
+        const fullAgain = await start('same-full', first.session.sessionId);
+        assert.equal(raw.getRun(fullAgain.run.runId).shellSnapshot.dialect, 'bash');
+        assert.deepEqual(seen, ['bash', 'pwsh', 'pwsh', 'bash']);
+      } finally {
+        await chat.dispose();
+      }
+    }),
+);
+
 test('权限按会话裁决，空闲 B 的更改不影响同目录 A 的快照', async () =>
   fixture(async ({ raw, root }) => {
     const workspace = raw.registerWorkspace({
@@ -305,10 +388,9 @@ test('权限按会话裁决，空闲 B 的更改不影响同目录 A 的快照',
     finish(raw, 'b');
     raw.setPermission({ sessionId: 'b', mode: 'full' });
     assert.equal(raw.getRun('a').permissionMode, 'auto');
-    assert.throws(
-      () => raw.setPermission({ sessionId: 'a', mode: 'full' }),
-      (error) => error.detail.code === 'session-busy',
-    );
+    raw.setPermission({ sessionId: 'a', mode: 'full' });
+    assert.equal(raw.getSession('a').permissionMode, 'full');
+    assert.equal(raw.getRun('a').permissionMode, 'auto', '活动运行的初始快照保留');
     assert.throws(
       () => raw.beginRun(input('b2', workspace, 'request', 'b')),
       (error) => error.detail.code === 'permission-conflict',

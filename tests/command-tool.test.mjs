@@ -348,7 +348,7 @@ test('首版 0008 升级到追加版本时保留审批、工具及历史账本',
         ledger.find((entry) => entry.id === '0008_command_tools').checksum,
         manifest.at(-1).sha256,
       );
-      assert.equal(ledger.at(-1).id, '0009_command_approval_scopes');
+      assert.equal(ledger.at(-1).id, '0010_tool_execution_policies');
       assert.deepEqual(
         {
           ...upgraded.prepare('SELECT kind,access_mode,status,automatic FROM tool_approvals').get(),
@@ -377,7 +377,7 @@ test('首版 0008 升级到追加版本时保留审批、工具及历史账本',
     );
     assert.ok(
       backups.some((file) =>
-        file.startsWith('before-0008_command_tools-to-0009_command_approval_scopes-'),
+        file.startsWith('before-0008_command_tools-to-0010_tool_execution_policies-'),
       ),
     );
   } finally {
@@ -481,6 +481,12 @@ test('Read 复用同一运行的目录审批，下一运行不继承授权', asy
   await writeFile(file, 'read');
   const approvals = new Map();
   const permissions = createToolPermissions({
+    async getSession() {
+      return null;
+    },
+    async captureToolPolicy(policy) {
+      return policy;
+    },
     async listRunScopes(runId) {
       return runId === 'current' ? [{ kind: 'directory', path: outside, accessMode: 'read' }] : [];
     },
@@ -796,6 +802,226 @@ async function fixture(action, { native = false } = {}) {
     await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 }
+
+test(
+  '运行中切档只改变后续命令，同轮回退同步模型且拦截生成期间的旧方言命令',
+  { skip: process.platform !== 'win32' },
+  async () =>
+    fixture(async ({ store, root, directory, logs, driver, handles, until }) => {
+      const workspace = await store.registerWorkspace({
+        workspaceId: 'dynamic-workspace',
+        root,
+        kind: 'project',
+        selected: true,
+      });
+      const bash = {
+        ...snapshot,
+        id: 'dynamic-bash',
+        name: 'Git Bash',
+        dialect: 'bash',
+        file: process.execPath,
+        version: '5.2',
+        platform: 'win32',
+      };
+      const pwsh = {
+        ...snapshot,
+        id: 'dynamic-pwsh',
+        name: 'PowerShell 7',
+        dialect: 'pwsh',
+        file: process.execPath,
+        version: '7.6',
+        platform: 'win32',
+      };
+      const catalog = createShellCatalog(store, {
+        discover: async () => ({
+          version: 1,
+          platform: 'win32',
+          detectedAt: 1,
+          entries: [bash, pwsh].map((shell) => ({ shell, size: 1, modifiedAt: 1 })),
+        }),
+        inspect: async () => true,
+      });
+      await catalog.select(bash.id);
+      const service = createCommandService({
+        store,
+        driver,
+        logs,
+        shells: catalog,
+        controlDirectory: join(directory, 'dynamic-control'),
+      });
+      await service.initialize();
+      const permissions = createToolPermissions(store, undefined, (mode) => catalog.forMode(mode));
+      const controller = createRunController({
+        store,
+        emit() {},
+        tools: {
+          definitions: createCommandTools(service),
+          store,
+          authorize: permissions.authorize,
+          modelContext: permissions.modelContext,
+          release: permissions.release,
+        },
+      });
+      const raceReady = Promise.withResolvers(),
+        resume = Promise.withResolvers();
+      const requests = [];
+      let step = 0;
+      try {
+        const run = await controller.start({
+          sessionId: 'session',
+          requestKey: 'dynamic',
+          content: 'run',
+          modelRef: 'fixture',
+          workspaceRoot: root,
+          workspaceId: workspace.workspaceId,
+          permissionMode: 'full',
+          shellSnapshot: bash,
+          loadHistory: async () => [],
+          model: {
+            toolsSupported: true,
+            async *stream(input) {
+              const index = step++;
+              requests.push(input.messages.at(-1));
+              if (index === 3) {
+                raceReady.resolve();
+                await resume.promise;
+              }
+              if (index >= 5) {
+                yield { type: 'text-start', id: 'answer' };
+                yield { type: 'text-delta', id: 'answer', delta: 'done' };
+                yield { type: 'text-end', id: 'answer' };
+                yield { type: 'finish' };
+                return;
+              }
+              const command = [
+                'echo first',
+                'Write-Output second',
+                'echo third',
+                'echo stale-bash',
+                'Write-Output fourth',
+              ][index];
+              yield { type: 'tool-input-start', id: 'call-' + index, name: 'shell' };
+              yield {
+                type: 'tool-call',
+                id: 'call-' + index,
+                name: 'shell',
+                input: { command, foreground_wait_ms: 0 },
+              };
+              yield { type: 'finish', toolCalls: true };
+            },
+          },
+        });
+        await until(() => handles.length === 1);
+        await store.setPermission({ sessionId: 'session', mode: 'auto' });
+        assert.equal(handles[0].record.permissionMode, 'full');
+        assert.equal(handles[0].record.shell.dialect, 'bash');
+        assert.equal(handles[0].stopCalls, 0);
+        handles[0].finish();
+        await until(() => handles.length === 2);
+        assert.equal(handles[1].record.permissionMode, 'auto');
+        assert.equal(handles[1].record.shell.dialect, 'pwsh');
+        assert.match(requests[1].content, /pwsh.*permission mode: auto/);
+        await store.setPermission({ sessionId: 'session', mode: 'full' });
+        assert.equal(handles[1].record.permissionMode, 'auto');
+        assert.equal(handles[1].stopCalls, 0);
+        handles[1].finish();
+        await until(() => handles.length === 3);
+        assert.equal(handles[2].record.shell.dialect, 'bash');
+        handles[2].finish();
+        await raceReady.promise;
+        await store.setPermission({ sessionId: 'session', mode: 'request' });
+        resume.resolve();
+        const approval = await until(async () =>
+          (await store.listApprovals('session')).find(
+            (item) => item.status === 'pending' && item.kind === 'command',
+          ),
+        );
+        assert.equal(handles.length, 3, '生成中切档的旧 Bash 脚本未执行，新命令仍需请求审批');
+        await permissions.decide({ approvalId: approval.request.approvalId, approved: true });
+        await until(() => handles.length === 4);
+        assert.equal(handles[3].record.permissionMode, 'request');
+        assert.equal(handles[3].record.shell.dialect, 'pwsh');
+        assert.equal(handles[3].record.command, 'Write-Output fourth');
+        handles[3].finish();
+        await until(async () => (await store.getRun(run.runId)).status !== 'running');
+        assert.equal(
+          (await store.getRun(run.runId)).status,
+          'completed',
+          JSON.stringify(await store.getRun(run.runId)),
+        );
+        assert.equal((await store.getRun(run.runId)).permissionMode, 'full');
+        assert.equal(await store.getCommandPreference(), bash.id);
+        assert.deepEqual(
+          handles.map((item) => item.record.permissionMode),
+          ['full', 'auto', 'full', 'request'],
+        );
+        const message = await store.getMessage(run.outputMessageId);
+        assert.equal(
+          message.parts.filter((part) => part.tool?.errorCode === 'SHELL_ENVIRONMENT_CHANGED')
+            .length,
+          1,
+        );
+        assert.equal((await store.listCommands({ sessionId: 'session' })).length, 4);
+        const inspect = new DatabaseSync(join(directory, 'test.sqlite'));
+        try {
+          assert.equal(
+            inspect.prepare('SELECT count(*) AS n FROM tool_execution_policies').get().n,
+            5,
+          );
+          assert.throws(
+            () =>
+              inspect.prepare("UPDATE tool_execution_policies SET permission_mode='full'").run(),
+            /tool-execution-policy-immutable/,
+          );
+        } finally {
+          inspect.close();
+        }
+      } finally {
+        resume.resolve();
+        for (const handle of handles) handle.finish();
+        await controller.dispose();
+        await service.dispose();
+      }
+    }),
+);
+
+test(
+  'Windows Git Bash 完全访问真实执行中文、子进程及退出码',
+  { skip: process.platform !== 'win32' || process.arch !== 'x64', timeout: 20000 },
+  async (context) =>
+    fixture(
+      async ({ realShells, start }) => {
+        const bash = (await realShells.settings()).installations.find(
+          (item) => item.dialect === 'bash',
+        );
+        if (!bash) {
+          context.skip('本机未安装 Git Bash');
+          return;
+        }
+        await realShells.select(bash.id);
+        const selected = await realShells.forMode('full');
+        const request = await start(
+          {
+            command:
+              "printf 'BASH_FULL_OK 中文😀\\n'; uname -s; bash -c 'printf BASH_CHILD_OK'; exit 7",
+            foreground_wait_ms: 0,
+          },
+          'full',
+          selected,
+        );
+        assert.equal((await request.done).status, 'completed');
+        const execution = await request.record();
+        const tool = await request.tool();
+        assert.equal(execution.permissionMode, 'full');
+        assert.equal(execution.shell.dialect, 'bash');
+        assert.equal(execution.exitCode, 7);
+        assert.equal(execution.cleanupState, 'verified');
+        assert.match(tool.result.stdout, /BASH_FULL_OK 中文😀/);
+        assert.match(tool.result.stdout, /BASH_CHILD_OK/);
+      },
+      { native: true },
+    ),
+);
 
 test('命令参数钳制时限，job 拒绝跨动作参数和任意路径', () => {
   assert.equal(

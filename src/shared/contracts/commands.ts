@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { PermissionMode } from './workspaces.ts';
 
 export const COMMAND_TOTAL_TIMEOUT_MS = 30 * 60_000;
 export const COMMAND_FOREGROUND_WAIT_MS = 120_000;
@@ -30,15 +31,38 @@ export const shellSnapshotSchema = z
   })
   .strict();
 export type ShellSnapshot = z.infer<typeof shellSnapshotSchema>;
+export const shellCatalogSchema = z
+  .object({
+    version: z.literal(1),
+    platform: z.string().max(32),
+    detectedAt: z.number().int().nonnegative(),
+    entries: z
+      .array(
+        z
+          .object({
+            shell: shellSnapshotSchema,
+            size: z.number().nonnegative(),
+            modifiedAt: z.number().nonnegative(),
+          })
+          .strict(),
+      )
+      .max(64),
+  })
+  .strict();
+export type ShellCatalogCache = z.infer<typeof shellCatalogSchema>;
 export interface ShellInstallation extends ShellSnapshot {
   available: boolean;
   reason?: string;
 }
 export interface CommandSettings {
   selected: string;
+  selectedDialect?: ShellDialect;
+  defaultPermissionMode?: PermissionMode;
   installations: ShellInstallation[];
   resolved: ShellSnapshot | null;
   restrictionReason?: string;
+  detectedAt?: number;
+  refreshFailed?: boolean;
 }
 export const shellInputSchema = z
   .object({

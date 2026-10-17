@@ -10,6 +10,7 @@ import { mxcPlanSchema, mxcRequest } from './mxc-plan.ts';
 import { EnvironmentFrame } from './environment-frame.ts';
 import { CommandError, type CommandRecord } from '../../shared/contracts/commands.ts';
 import { mxcFailure, type MxcFailure } from './mxc-failure.ts';
+import { consoleLauncher } from './console-launcher.ts';
 
 /** 受信任辅助进程持有原生句柄；父进程关闭控制管道时停止并记录清理结果。 */
 async function main() {
@@ -28,7 +29,10 @@ async function main() {
   let environment: CommandRecord['environment'] = {
     path: null,
     account: 'mxc-base-container:current-user',
-    profile: plan.shell.args.includes('-NoProfile') ? 'disabled' : 'enabled',
+    profile:
+      plan.shell.dialect === 'cmd' || plan.shell.args.includes('-NoProfile')
+        ? 'disabled'
+        : 'enabled',
     profileObserved: 'unknown',
   };
   const save = (value: object) => {
@@ -68,6 +72,11 @@ async function main() {
   let cleanupDiagnostic: MxcFailure | undefined;
   let clean = true;
   try {
+    if (
+      plan.shell.dialect === 'cmd' &&
+      plan.consoleLauncher !== (await consoleLauncher(join(plan.resources, '..', 'command-native')))
+    )
+      throw new CommandError('COMMAND_NATIVE_RESOURCES_INVALID');
     const sdk = await loadMxcRuntime(plan.resources);
     if (stop) throw new CommandError('COMMAND_CANCELLED');
     proxyStarted = true;

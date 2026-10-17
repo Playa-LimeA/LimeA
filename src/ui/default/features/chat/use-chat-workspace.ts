@@ -54,6 +54,7 @@ export function useChatWorkspace(services: DesktopApi) {
   const generation = useRef(0);
   const mounted = useRef(true);
   const sending = useRef(false);
+  const submittingDraftId = useRef<string | null>(null);
   const olderRequest = useRef<ConversationViewSubscription | null>(null);
   const [reasoningPreferences] = useState(() => new Map<string, boolean>());
   const recoverRef = useRef<(sessionId: string) => Promise<void>>(async () => {});
@@ -294,16 +295,31 @@ export function useChatWorkspace(services: DesktopApi) {
     [refreshArchivedSessions, refreshSessions, services],
   );
 
-  const startNewSession = useCallback(() => {
+  const startNewSession = useCallback(async () => {
     closeSubscription();
     activeSessionRef.current = null;
     setActiveSessionId(null);
     setMessages([]);
     setOlderCursor(null);
-    setIsLoadingMessages(false);
     setError(null);
     choiceRef.current.startNew();
-  }, [closeSubscription]);
+    const captured = generation.current;
+    setIsLoadingMessages(true);
+    try {
+      // 草稿立即创建；异步默认值只补齐权限，不能覆盖用户随后选中的目录。
+      const selection = await services.getWorkspaces();
+      if (!mounted.current || captured !== generation.current) return;
+      choiceRef.current.applySelection(selection);
+      setIsLoadingMessages(false);
+    } catch {
+      if (mounted.current && captured === generation.current) {
+        // 失败也要解除加载状态，否则 sendMessage 的守卫会一直拒绝发送。
+        setIsLoadingMessages(false);
+        setError('chat-service-unavailable');
+      }
+      return;
+    }
+  }, [closeSubscription, services]);
 
   const chooseWorkspace = useCallback(async () => {
     const target = activeSessionRef.current;
@@ -387,6 +403,7 @@ export function useChatWorkspace(services: DesktopApi) {
       const boundSession = sessions.find((session) => session.sessionId === targetSession);
       if (
         !text ||
+        isLoadingMessages ||
         choosingWorkspace.current ||
         sending.current ||
         savingPermission.current ||
@@ -394,6 +411,7 @@ export function useChatWorkspace(services: DesktopApi) {
       )
         return false;
       sending.current = true;
+      submittingDraftId.current = selectedDraft.id;
       setIsSending(true);
       setError(null);
       closeSubscription();
@@ -446,10 +464,19 @@ export function useChatWorkspace(services: DesktopApi) {
         return false;
       } finally {
         sending.current = false;
+        submittingDraftId.current = null;
         if (mounted.current) setIsSending(false);
       }
     },
-    [closeSubscription, openSession, runningBySession, services, setRunning, sessions],
+    [
+      closeSubscription,
+      openSession,
+      runningBySession,
+      services,
+      setRunning,
+      sessions,
+      isLoadingMessages,
+    ],
   );
 
   const stopRun = useCallback(async () => {
@@ -469,6 +496,11 @@ export function useChatWorkspace(services: DesktopApi) {
   );
 
   return {
+    updateDefaultPermission: (mode: PermissionMode) =>
+      choiceRef.current.setDefaultPermission(
+        mode,
+        choiceRef.current.current.current.id !== submittingDraftId.current,
+      ),
     setWorkspaceError: () => setError('workspace-invalid'),
     setSidebarError: () => setError('sidebar-save-failed'),
     workspaceChoice,

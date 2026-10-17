@@ -54,9 +54,11 @@ export function startBackend(): void {
   const handleOperation = async (operation: BackendOperation): Promise<unknown> => {
     switch (operation.type) {
       case 'get-command-settings':
-        return services.commands.settings();
+        return services.commands.settings(operation.refresh);
       case 'save-command-settings':
         return services.commands.select(operation.selected);
+      case 'save-default-permission':
+        return services.chat.saveDefaultPermission(operation.mode);
       case 'list-commands':
         return services.commands.list(operation.sessionId);
       case 'control-command':

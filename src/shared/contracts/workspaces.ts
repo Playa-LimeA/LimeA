@@ -14,6 +14,7 @@ export interface Workspace {
   available?: boolean;
 }
 export interface WorkspaceSelection {
+  defaultPermissionMode?: PermissionMode;
   defaultWorkspace: Workspace;
   recent: Workspace[];
   archived: Workspace[];

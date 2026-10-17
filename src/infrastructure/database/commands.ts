@@ -5,9 +5,12 @@ import {
   commandStatusSchema,
   cleanupStateSchema,
   shellSnapshotSchema,
+  shellCatalogSchema,
+  shellDialectSchema,
   type CommandRecord,
 } from '../../shared/contracts/commands.ts';
 import { fail } from './errors.ts';
+import { permissionModeSchema } from '../../shared/contracts/workspaces.ts';
 
 const id = z.string().min(1).max(192);
 const recordSchema = z
@@ -138,7 +141,7 @@ export function createCommandRepositories(
         if (previous) return previous;
         const tool = db
           .prepare(
-            "SELECT t.name,t.status,r.session_id,r.permission_mode FROM tool_executions t JOIN runs r ON r.run_id=t.run_id WHERE t.execution_id=? AND r.run_id=? AND r.status='running'",
+            "SELECT t.name,t.status,r.session_id,r.permission_mode,p.permission_mode AS tool_permission_mode,p.shell_snapshot AS tool_shell_snapshot FROM tool_executions t JOIN runs r ON r.run_id=t.run_id LEFT JOIN tool_execution_policies p ON p.execution_id=t.execution_id WHERE t.execution_id=? AND r.run_id=? AND r.status='running'",
           )
           .get(record.executionId, record.originRunId);
         if (
@@ -146,7 +149,11 @@ export function createCommandRepositories(
           tool['name'] !== 'shell' ||
           tool['status'] !== 'running' ||
           tool['session_id'] !== record.sessionId ||
-          tool['permission_mode'] !== record.permissionMode ||
+          (tool['tool_permission_mode'] ?? tool['permission_mode']) !== record.permissionMode ||
+          (tool['tool_permission_mode'] != null &&
+            JSON.stringify(
+              shellSnapshotSchema.parse(JSON.parse(String(tool['tool_shell_snapshot']))),
+            ) !== JSON.stringify(record.shell)) ||
           record.status !== 'prepared' ||
           record.revision !== 1
         )
@@ -295,10 +302,57 @@ export function createCommandRepositories(
           'auto',
       );
     },
-    saveCommandPreference(selected) {
+    getCommandPreferenceDialect() {
+      const row = db
+        .prepare("SELECT value FROM command_preferences WHERE key='shell-dialect'")
+        .get();
+      const parsed = shellDialectSchema.safeParse(row?.['value']);
+      return parsed.success ? parsed.data : null;
+    },
+    saveCommandPreference(selected, dialect) {
       z.string().min(1).max(192).parse(selected);
+      const parsed = dialect === undefined ? undefined : shellDialectSchema.parse(dialect);
       transact(() => {
         db.prepare("UPDATE command_preferences SET value=? WHERE key='shell'").run(selected);
+        if (selected === 'auto' || !parsed)
+          db.prepare("DELETE FROM command_preferences WHERE key='shell-dialect'").run();
+        else
+          db.prepare(
+            "INSERT INTO command_preferences(key,value) VALUES('shell-dialect',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+          ).run(parsed);
+      });
+    },
+    getShellCatalog() {
+      const row = db
+        .prepare("SELECT value FROM command_preferences WHERE key='shell-catalog-v1'")
+        .get();
+      if (!row) return null;
+      try {
+        return shellCatalogSchema.parse(JSON.parse(String(row['value'])));
+      } catch {
+        return null;
+      }
+    },
+    getDefaultPermission() {
+      const row = db
+        .prepare("SELECT value FROM command_preferences WHERE key='default-permission'")
+        .get();
+      return permissionModeSchema.parse(row?.['value'] ?? 'auto');
+    },
+    saveDefaultPermission(mode) {
+      const value = permissionModeSchema.parse(mode);
+      transact(() => {
+        db.prepare(
+          "INSERT INTO command_preferences(key,value) VALUES('default-permission',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        ).run(value);
+      });
+    },
+    saveShellCatalog(catalog) {
+      const value = shellCatalogSchema.parse(catalog);
+      transact(() => {
+        db.prepare(
+          "INSERT INTO command_preferences(key,value) VALUES('shell-catalog-v1',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        ).run(JSON.stringify(value));
       });
     },
     listRunFileGrants(runId) {

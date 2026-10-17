@@ -13,6 +13,7 @@ export interface Draft {
   mode: PermissionMode;
   content: string;
   accepted?: boolean;
+  modeChosen?: boolean;
 }
 export const DRAFT_CACHE_LIMIT = 32;
 export function useWorkspaceChoice(services: DesktopApi) {
@@ -25,6 +26,7 @@ export function useWorkspaceChoice(services: DesktopApi) {
   }));
   const drafts = useRef(new Map<string, Draft>());
   const current = useRef(draft);
+  const defaultMode = useRef<PermissionMode>('auto');
   const prune = useCallback(() => {
     for (const key of drafts.current.keys()) {
       if (drafts.current.size <= DRAFT_CACHE_LIMIT) break;
@@ -48,11 +50,33 @@ export function useWorkspaceChoice(services: DesktopApi) {
     },
     [prune],
   );
+  const applySelection = useCallback(
+    (result: WorkspaceSelection) => {
+      defaultMode.current = result.defaultPermissionMode ?? 'auto';
+      setSelection(result);
+      const active = current.current;
+      if (!active.id.startsWith('session:') && !active.accepted && !active.modeChosen)
+        update(active.id, { mode: defaultMode.current });
+    },
+    [update],
+  );
   const refresh = useCallback(async () => {
     const result = await services.getWorkspaces();
-    setSelection(result);
+    applySelection(result);
     return result;
-  }, [services]);
+  }, [services, applySelection]);
+  const setDefaultPermission = useCallback(
+    (mode: PermissionMode, applyToDraft = true) => {
+      defaultMode.current = mode;
+      setSelection((previous) =>
+        previous ? { ...previous, defaultPermissionMode: mode } : previous,
+      );
+      const active = current.current;
+      if (applyToDraft && !active.id.startsWith('session:') && !active.accepted)
+        update(active.id, { mode, modeChosen: false });
+    },
+    [update],
+  );
   const switchDraft = useCallback(
     (id: string, session?: ChatSession) => {
       drafts.current.set(current.current.id, current.current);
@@ -68,7 +92,7 @@ export function useWorkspaceChoice(services: DesktopApi) {
                 lastSelectedAt: 0,
               }
             : null,
-        mode: session?.permissionMode ?? 'auto',
+        mode: session?.permissionMode ?? defaultMode.current,
         content: '',
       };
       current.current = next;
@@ -84,13 +108,14 @@ export function useWorkspaceChoice(services: DesktopApi) {
     draft,
     current,
     refresh,
-    applySelection: setSelection,
+    applySelection,
+    setDefaultPermission,
     startNew: () => switchDraft(crypto.randomUUID()),
     open: (sessionId: string, session?: ChatSession) =>
       switchDraft(`session:${sessionId}`, session),
     update,
     setContent: (content: string) => update(current.current.id, { content }),
-    setMode: (mode: PermissionMode) => update(current.current.id, { mode }),
+    setMode: (mode: PermissionMode) => update(current.current.id, { mode, modeChosen: true }),
     async choose() {
       const id = current.current.id;
       drafts.current.set(id, current.current);

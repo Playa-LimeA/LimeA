@@ -10,6 +10,7 @@ import {
 import { readToolExecution } from './tool-record.ts';
 import { writeMessageParts } from './message-parts.ts';
 import { fail } from './errors.ts';
+import { createToolPolicyRecorder } from './tool-policies.ts';
 
 const id = z.string().min(1).max(192);
 /** 所有执行状态都在短事务内提交；网络和磁盘读取不持有事务。 */
@@ -30,6 +31,7 @@ export function createToolRepositories(
       fail('run-finished', '运行已结束');
   };
   return {
+    captureToolPolicy: createToolPolicyRecorder(db, transact),
     getToolExecution: get,
     beginModelStep(value) {
       const input = z

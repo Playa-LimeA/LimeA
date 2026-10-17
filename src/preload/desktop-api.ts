@@ -6,9 +6,10 @@ import { DESKTOP_IPC } from '../shared/protocol/desktop-ipc';
 
 export function createDesktopApi(): DesktopApi {
   return {
-    getCommandSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getCommandSettings),
+    getCommandSettings: (refresh) => ipcRenderer.invoke(DESKTOP_IPC.getCommandSettings, refresh),
     saveCommandSettings: (selected) =>
       ipcRenderer.invoke(DESKTOP_IPC.saveCommandSettings, selected),
+    saveDefaultPermission: (mode) => ipcRenderer.invoke(DESKTOP_IPC.saveDefaultPermission, mode),
     listCommands: (sessionId) => ipcRenderer.invoke(DESKTOP_IPC.listCommands, sessionId),
     controlCommand: (input) => ipcRenderer.invoke(DESKTOP_IPC.controlCommand, input),
     listModelAttempts: (input) => ipcRenderer.invoke(DESKTOP_IPC.listModelAttempts, input),

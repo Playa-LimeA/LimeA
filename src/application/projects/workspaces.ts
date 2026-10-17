@@ -55,6 +55,7 @@ export function createWorkspaceService(
         })),
       );
       return {
+        defaultPermissionMode: await store.getDefaultPermission(),
         defaultWorkspace: {
           ...defaultWorkspace,
           available: await validate(defaultWorkspace.root).then(
