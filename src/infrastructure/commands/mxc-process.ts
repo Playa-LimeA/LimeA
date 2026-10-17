@@ -7,6 +7,7 @@ import type { CommandRecord, CommandScope } from '../../shared/contracts/command
 import { CommandError } from '../../shared/contracts/commands.ts';
 import { createMxcPlan } from './mxc-plan.ts';
 import { z } from 'zod';
+import { mxcFailureSchema, mxcFailureDescription } from './mxc-failure.ts';
 
 const receiptSchema = z
   .object({
@@ -20,6 +21,8 @@ const receiptSchema = z
     exitCode: z.number().int().nullable().optional(),
     reason: z.string().max(128).optional(),
     code: z.string().max(128).optional(),
+    diagnostic: mxcFailureSchema.optional(),
+    cleanupDiagnostic: mxcFailureSchema.optional(),
     environment: z
       .object({
         path: z.string().max(32768).nullable(),
@@ -120,14 +123,16 @@ export async function startMxcProcess(
       await stop();
       throw new CommandError(
         receipt.code ?? 'SPAWN_FAILED',
-        '沙箱在创建命令前拒绝执行，请查看沙箱状态或命令行设置',
+        '沙箱在创建命令前拒绝执行，请查看沙箱状态或命令行设置' +
+          mxcFailureDescription(receipt.diagnostic),
       );
     }
     if (!receipt || receipt.pid <= 0 || receipt.startedAt <= 0 || receipt.phase === 'failed') {
       await stop();
       throw new CommandError(
         'SPAWN_UNCONFIRMED',
-        '无法确认受限命令的启动或清理状态，命令不会自动重放',
+        '无法确认受限命令的启动或清理状态，命令不会自动重放' +
+          mxcFailureDescription(receipt?.diagnostic ?? receipt?.cleanupDiagnostic),
       );
     }
     return {

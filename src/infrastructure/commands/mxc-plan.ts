@@ -1,14 +1,11 @@
 import { z } from 'zod';
 import { dirname, join, relative, isAbsolute } from 'node:path';
 import { realpath, stat } from 'node:fs/promises';
-import type {
-  CommandRecord,
-  CommandScope,
-  ShellSnapshot,
-} from '../../shared/contracts/commands.ts';
+import type { CommandRecord, CommandScope } from '../../shared/contracts/commands.ts';
 import { CommandError, shellSnapshotSchema } from '../../shared/contracts/commands.ts';
 import type { MxcRequest } from '../sandbox/mxc-runtime.ts';
 import { windowsCommandLine } from './windows-job.ts';
+import { restrictedShellReason } from './shell-support.ts';
 
 const path = z.string().min(1).max(4096);
 export const mxcPlanSchema = z
@@ -28,11 +25,6 @@ export const mxcPlanSchema = z
   })
   .strict();
 export type MxcPlan = z.infer<typeof mxcPlanSchema>;
-export function restrictedShellReason(shell: ShellSnapshot): string | null {
-  return shell.dialect === 'pwsh' && Number(shell.version.split('.')[0]) >= 7
-    ? null
-    : 'Windows 受限命令目前已验证 PowerShell 7，请在设置→常规→命令行中选择它；不会改用其他方言执行';
-}
 export async function createMxcPlan(
   record: CommandRecord,
   scope: CommandScope,

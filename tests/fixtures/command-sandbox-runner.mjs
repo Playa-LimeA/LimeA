@@ -50,6 +50,7 @@ const shell = await createShellCatalog({
 }).forMode('auto');
 assert.equal(shell.dialect, 'pwsh');
 assert.ok(Number.parseInt(shell.version) >= 7);
+assert.ok(!/[\\/]WindowsApps[\\/]/i.test(shell.file), '受限自动选择不能使用商店版');
 const record = (command, timeout = 10000) => ({
   executionId: randomUUID(),
   logVersion: randomUUID(),

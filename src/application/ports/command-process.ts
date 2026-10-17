@@ -28,6 +28,7 @@ export interface CommandProcessDriver {
     pid?: number;
     startedAt?: number;
     environment?: CommandRecord['environment'];
+    recovery?: CommandRecord['recovery'];
   } | null>;
   start(record: CommandRecord, scope: CommandScope): Promise<CommandProcess>;
 }

@@ -9,6 +9,7 @@ import { loadMxcRuntime } from '../sandbox/mxc-runtime.ts';
 import { mxcPlanSchema, mxcRequest } from './mxc-plan.ts';
 import { EnvironmentFrame } from './environment-frame.ts';
 import { CommandError, type CommandRecord } from '../../shared/contracts/commands.ts';
+import { mxcFailure, type MxcFailure } from './mxc-failure.ts';
 
 /** 受信任辅助进程持有原生句柄；父进程关闭控制管道时停止并记录清理结果。 */
 async function main() {
@@ -62,11 +63,15 @@ async function main() {
   process.on('SIGTERM', stopNow);
   let finished: { exitCode: number; timedOut: boolean } | undefined;
   let failureCode: string | undefined;
+  let stage: MxcFailure['stage'] = 'runtime';
+  let diagnostic: MxcFailure | undefined;
+  let cleanupDiagnostic: MxcFailure | undefined;
   let clean = true;
   try {
     const sdk = await loadMxcRuntime(plan.resources);
     if (stop) throw new CommandError('COMMAND_CANCELLED');
     proxyStarted = true;
+    stage = 'proxy';
     await SandboxManager.initialize({
       filesystem: { disabled: true, denyRead: [], allowWrite: [], denyWrite: [] },
       network: { allowedDomains: plan.domains, deniedDomains: [], strictAllowlist: true },
@@ -75,13 +80,16 @@ async function main() {
     if (stop) throw new CommandError('COMMAND_CANCELLED');
     const proxyUrl = `http://srt:${SandboxManager.getProxyAuthToken()}@127.0.0.1:${SandboxManager.getProxyPort()}`;
     const request = mxcRequest(plan, proxyUrl, nonce);
+    stage = 'probe';
     const facts = sdk.probe(request);
     if (facts.error || facts.tier !== 'base-container' || facts.needsDaclAugmentation)
       throw new CommandError('SANDBOX_PLATFORM_UNSUPPORTED');
     attempted = true;
+    stage = 'spawn';
     startedAt = Date.now();
     processHandle = await sdk.spawn(request, { telemetry: { enabled: false } });
     pid = processHandle.id;
+    stage = 'execution';
     processHandle.standardInput?.end();
     const stdout = processHandle.standardOutput,
       stderr = processHandle.standardError;
@@ -106,24 +114,27 @@ async function main() {
     await Promise.all(outputs);
     clean = processHandle.warnings.length === 0;
   } catch (error) {
+    diagnostic = mxcFailure(error, stage);
     if (processHandle) {
       stopNow();
       try {
         finished = await processHandle.wait();
         clean = processHandle.warnings.length === 0;
-      } catch {
+      } catch (cleanupError) {
+        cleanupDiagnostic = mxcFailure(cleanupError, 'cleanup');
         clean = false;
       }
     } else if (attempted) clean = false;
     const code = error instanceof CommandError ? error.code : 'SANDBOX_EXECUTION_FAILED';
     failureCode = code;
     // 不复制可能包含代理凭证的上游异常字符串。
-    process.stderr.write(`[LimeA sandbox] ${code}\n`);
+    process.stderr.write(`[LimeA sandbox] ${JSON.stringify(diagnostic)}\n`);
   } finally {
     if (proxyStarted) {
       try {
         await SandboxManager.reset();
-      } catch {
+      } catch (cleanupError) {
+        cleanupDiagnostic = mxcFailure(cleanupError, 'cleanup');
         clean = false;
       }
     }
@@ -133,13 +144,18 @@ async function main() {
         verified: clean,
         exitCode: finished.exitCode,
         reason: failureCode ?? (finished.timedOut ? 'timeout' : ''),
+        ...(diagnostic ? { diagnostic } : {}),
+        ...(cleanupDiagnostic ? { cleanupDiagnostic } : {}),
       });
     else
       await save({
         phase: 'failed',
         code: failureCode ?? 'SANDBOX_EXECUTION_FAILED',
-        started: attempted,
+        // 未取得句柄只证明启动结果不明，不把“已调用接口”写成“已启动”。
+        ...(processHandle ? { started: true } : attempted ? {} : { started: false }),
         verified: !attempted && clean,
+        ...(diagnostic ? { diagnostic } : {}),
+        ...(cleanupDiagnostic ? { cleanupDiagnostic } : {}),
       });
     await writeQueue;
     processHandle?.dispose();

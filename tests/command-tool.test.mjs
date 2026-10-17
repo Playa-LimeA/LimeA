@@ -34,6 +34,11 @@ import { createChatService } from '../out/execution/application/conversations/ch
 import { emptyModelResponse } from '../out/execution/shared/contracts/model-attempts.js';
 import { EnvironmentFrame } from '../out/execution/infrastructure/commands/environment-frame.js';
 import { readMxcReceipt } from '../out/execution/infrastructure/commands/mxc-process.js';
+import { startMxcProcess } from '../out/execution/infrastructure/commands/mxc-process.js';
+import { restrictedShellReason } from '../out/execution/infrastructure/commands/shell-support.js';
+import { mxcFailure } from '../out/execution/infrastructure/commands/mxc-failure.js';
+import { CommandError } from '../out/execution/shared/contracts/commands.js';
+import { MXC_VERSION } from '../out/execution/shared/sandbox/mxc-version.js';
 
 const snapshot = {
   id: 'test-shell',
@@ -83,8 +88,13 @@ test(
          const store = settings.installations.find(item => packages.some(path => path.toLowerCase() === item.file.toLowerCase()));
          assert.ok(store, '商店安装必须进入解释器目录');
          assert.ok(Number.parseInt(store.version, 10) >= 7);
-         assert.ok(Number.parseInt((await catalog.forMode('auto')).version, 10) >= 7);
-         const { available, ...snapshot } = store;
+         const compatible = settings.installations.some(item => item.dialect === 'pwsh' && !item.reason);
+         if (compatible) {
+           const restricted = await catalog.forMode('auto');
+           assert.ok(Number.parseInt(restricted.version, 10) >= 7);
+           assert.ok(!/\\\\WindowsApps\\\\/i.test(restricted.file));
+         } else await assert.rejects(catalog.forMode('auto'), {code:'SHELL_UNAVAILABLE'});
+         const { available, reason, ...snapshot } = store;
          assert.deepEqual(await catalog.resolve('pwsh', snapshot), snapshot);
          assert.deepEqual(await catalog.resolve(undefined, snapshot), snapshot);
          await assert.rejects(catalog.resolve('bash', snapshot), { code: 'SHELL_SELECTION_MISMATCH' });
@@ -115,6 +125,179 @@ test('已落库的 0008 命令迁移保留原始摘要，结构变化另加版�
   const manifest = JSON.parse(await readFile(join(resources, 'manifest.json'), 'utf8'));
   assert.equal(createHash('sha256').update(sql).digest('hex'), published);
   assert.equal(manifest.find((entry) => entry.id === '0008_command_tools').sha256, published);
+});
+
+test('MXC 结构化诊断保留原生失败事实，异常正文与代理凭证不进入回执', () => {
+  const secret = 'must-never-be-persisted';
+  const error = Object.assign(
+    new Error(
+      `proxy=http://srt:${secret}@127.0.0.1:9000 CreateProcessW(PROC_THREAD_ATTRIBUTE_SECURITY_ENVIRONMENT) failed: WIN32_ERROR(5)`,
+    ),
+    {
+      name: 'MxcError',
+      code: 'backend_error',
+      details: { ffiStatus: 12, password: secret },
+    },
+  );
+  const fact = mxcFailure(error, 'spawn');
+  assert.deepEqual(fact, {
+    stage: 'spawn',
+    category: 'backend_error',
+    operation: 'CreateProcessW',
+    nativeCode: '5',
+    ffiStatus: 12,
+  });
+  assert.ok(!JSON.stringify(fact).includes(secret));
+  const structured = mxcFailure(
+    Object.assign(error, {
+      operation: 'IsoSessionOps.RunProcessWithOptionsAsync',
+      nativeCode: '0x80070005',
+    }),
+    'spawn',
+  );
+  assert.equal(structured.operation, 'IsoSessionOps.RunProcessWithOptionsAsync');
+  assert.equal(structured.nativeCode, '0x80070005');
+  const malformed = mxcFailure(
+    Object.assign(new Error(secret), {
+      code: 'http://srt:' + secret,
+      operation: 'http://srt:' + secret,
+      nativeCode: secret,
+    }),
+    'cleanup',
+  );
+  assert.deepEqual(malformed, { stage: 'cleanup', category: 'SANDBOX_EXECUTION_FAILED' });
+});
+
+test('商店版受限解释器在执行意图前拒绝，完全访问仍可明确选用', () =>
+  fixture(async ({ start, driver, store }) => {
+    const storeShell = {
+      ...snapshot,
+      platform: 'win32',
+      version: '7.6.6',
+      file: 'C:\\Program Files\\WindowsApps\\Microsoft.PowerShell_7.6.6.0_x64__test\\pwsh.exe',
+    };
+    assert.match(restrictedShellReason(storeShell), /商店版.*MSI/);
+    driver.availability = (mode, shell) =>
+      mode !== 'full' && shell ? restrictedShellReason(shell) : null;
+    const rejected = await start({ command: 'python --version' }, 'auto', storeShell);
+    await rejected.done;
+    assert.equal((await rejected.tool()).errorCode, 'SANDBOX_SHELL_UNSUPPORTED');
+    assert.equal(await rejected.record(), undefined);
+    assert.equal((await store.listCommands({ active: true })).length, 0);
+  }));
+
+test('未核实启动的遗留执行只在系统重启后恢复占用，结果保持未知且不重放', () =>
+  fixture(async ({ start, driver, directory, commands, store, db }) => {
+    const originalStart = driver.start;
+    driver.describe = () => ({
+      policyVersion: `mxc:${MXC_VERSION.commit}:v1`,
+      environment: {
+        path: null,
+        account: 'mxc-base-container:current-user',
+        profile: 'enabled',
+        profileObserved: 'unknown',
+      },
+    });
+    driver.start = async () => {
+      throw new CommandError('SPAWN_UNCONFIRMED');
+    };
+    const failed = await start({ command: 'old command' }, 'auto');
+    await failed.done;
+    const record = await failed.record();
+    const control = join(directory, 'control');
+    const receipt = {
+      executionId: record.executionId,
+      logVersion: record.logVersion,
+      phase: 'failed',
+      started: true,
+      verified: false,
+      pid: 0,
+      startedAt: record.startedAt,
+      code: 'SANDBOX_EXECUTION_FAILED',
+    };
+    await writeFile(join(control, record.executionId + '.json'), JSON.stringify(receipt));
+    let bootedAt = record.startedAt - 1000;
+    const native = createCommandProcessDriver({
+      controlDirectory: control,
+      readBootTime: async () => bootedAt,
+    });
+    driver.reconcile = native.reconcile;
+    assert.equal(
+      await native.reconcile(record),
+      null,
+      '同一次系统启动中的应用重启不能当成清理证明',
+    );
+    const busy = await start({ command: 'retry' }, 'auto');
+    await busy.done;
+    assert.equal((await busy.tool()).errorCode, 'EXECUTOR_BUSY');
+    assert.match((await busy.tool()).errorMessage, /执行记录编号不能作为 job_id/);
+    assert.ok(!(await busy.tool()).errorMessage.includes(record.executionId));
+    db.store.createSession({ sessionId: 'other', title: '另一个会话' });
+    const other = await start({ command: 'other retry' }, 'auto', snapshot, 'other');
+    await other.done;
+    assert.match((await other.tool()).errorMessage, /其他会话/);
+    assert.ok(!(await other.tool()).errorMessage.includes(record.executionId));
+    bootedAt = Date.now() + 60_000;
+    assert.equal(await native.reconcile(record), null, '未来的系统时间不是有效证据');
+    await delay(10);
+    bootedAt = record.finishedAt + 1;
+    await commands.list('session');
+    const recovered = await failed.record();
+    assert.equal(recovered.status, 'failed');
+    assert.equal(recovered.cleanupState, 'verified');
+    assert.equal(recovered.exitCode, null);
+    assert.equal(recovered.recovery.executionResult, 'unknown');
+    assert.equal(recovered.recovery.bootedAt, bootedAt);
+    assert.equal((await store.listCommands({ active: true })).length, 0);
+    assert.equal((await failed.tool()).errorCode, 'SPAWN_UNCONFIRMED');
+    driver.start = originalStart;
+  }));
+
+test('受限启动错误经父进程传递安全诊断，未取得句柄时保持未知', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-mxc-start-failure-'));
+  try {
+    const host = join(directory, 'fake-host.mjs');
+    await writeFile(
+      host,
+      `import{readFile,writeFile}from'node:fs/promises';import{join,dirname}from'node:path';const p=JSON.parse(await readFile(process.argv[2],'utf8'));await writeFile(join(dirname(process.argv[2]),p.executionId+'.json'),JSON.stringify({executionId:p.executionId,logVersion:p.logVersion,phase:'failed',pid:0,startedAt:1,verified:p.command==='before',...(p.command==='before'?{started:false}:{}),code:'SANDBOX_EXECUTION_FAILED',diagnostic:{stage:'spawn',category:'backend_error',operation:'CreateProcessW',nativeCode:'5'}}));`,
+    );
+    for (const command of ['before', 'unknown']) {
+      const record = {
+        executionId: command,
+        logVersion: 'v',
+        command,
+        cwd: directory,
+        shell: snapshot,
+        pid: null,
+        startedAt: Date.now(),
+        deadlineAt: Date.now() + 10000,
+      };
+      await assert.rejects(
+        startMxcProcess(
+          record,
+          { workspaceRoot: directory, signal: new AbortController().signal },
+          {
+            controlDirectory: directory,
+            hostPath: host,
+            resources: directory,
+            srtHelper: 'unused',
+            environment: commandEnvironment(),
+          },
+        ),
+        (error) => {
+          assert.equal(
+            error.code,
+            command === 'before' ? 'SANDBOX_EXECUTION_FAILED' : 'SPAWN_UNCONFIRMED',
+          );
+          assert.match(error.message, /CreateProcessW，系统错误 5/);
+          return true;
+        },
+      );
+    }
+  } finally {
+    assert.ok(directory.startsWith(join(tmpdir(), 'limea-mxc-start-failure-')));
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
 });
 
 test('首版 0008 升级到追加版本时保留审批、工具及历史账本', async () => {
@@ -530,11 +713,11 @@ async function fixture(action, { native = false } = {}) {
           completed.get(event.runId)?.resolve(event);
       },
     });
-    async function start(input, mode = 'full', shellSnapshot = snapshot) {
+    async function start(input, mode = 'full', shellSnapshot = snapshot, sessionId = 'session') {
       let step = 0;
       const key = 'request-' + ++calls;
       const run = await runs.start({
-        sessionId: 'session',
+        sessionId,
         requestKey: key,
         content: '执行命令',
         modelRef: 'test',
@@ -568,7 +751,7 @@ async function fixture(action, { native = false } = {}) {
         run,
         done: terminal.promise,
         async record() {
-          const list = await store.listCommands({ sessionId: 'session' });
+          const list = await store.listCommands({ sessionId });
           return list.find((r) => r.originRunId === run.runId);
         },
         async tool() {
@@ -599,6 +782,7 @@ async function fixture(action, { native = false } = {}) {
       until,
       events,
       realShells,
+      driver,
       get starts() {
         return starts;
       },
@@ -874,7 +1058,7 @@ test(
         assert.ok(shells.length);
         // 覆盖目录探测到的全部安装，不能让开发工具自带版本掩盖商店版的进程创建差异。
         for (const shell of shells) {
-          const { available: _available, ...snapshot } = shell;
+          const { available: _available, reason: _reason, ...snapshot } = shell;
           const request = await start(
             { command: '[Console]::WriteLine("中文😀"); exit 7', foreground_wait_ms: 0 },
             'full',
@@ -915,7 +1099,7 @@ test(
         assert.match((await failed.tool()).errorMessage, /CreateProcessW，系统错误 \d+/);
         assert.equal((await failed.record()).status, 'failed');
         assert.equal((await failed.record()).cleanupState, 'not-required');
-        const { available: _available, ...valid } = installed;
+        const { available: _available, reason: _reason, ...valid } = installed;
         const next = await start({ command: 'exit 0', foreground_wait_ms: 0 }, 'full', valid);
         await next.done;
         assert.equal((await next.record()).exitCode, 0);
@@ -1028,7 +1212,7 @@ test(
         const shell =
           settings.installations.find((item) => /\\WindowsApps\\/i.test(item.file)) ??
           settings.installations.find((item) => item.dialect === 'pwsh');
-        const { available: _available, ...snapshot } = shell;
+        const { available: _available, reason: _reason, ...snapshot } = shell;
         const request = await start({ command: 'Write-Output hello' }, 'auto', snapshot);
         await request.done;
         const tool = await request.tool();
@@ -1048,7 +1232,7 @@ test(
         const shell =
           settings.installations.find((item) => /\\WindowsApps\\/i.test(item.file)) ??
           settings.installations.find((item) => item.dialect === 'pwsh');
-        const { available: _available, ...snapshot } = shell;
+        const { available: _available, reason: _reason, ...snapshot } = shell;
         const marker = join(root, 'should-not-exist.txt');
         const ready = join(root, 'child-started.txt');
         const childCommand = `Set-Content -LiteralPath '${ready.replaceAll("'", "''")}' -Value $PID; Start-Sleep -Seconds 4; Set-Content -LiteralPath '${marker.replaceAll("'", "''")}' -Value escaped`;

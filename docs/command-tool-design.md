@@ -84,7 +84,7 @@ macOS/Linux 自动探测：已支持的 $SHELL → PATH 及常见安装目录中
 
 当前 Windows x64 受限通道的自动选择仅取已验证的 PowerShell 7；上述顺序用于完全访问及设置页的安装探测。显式选择未验证方言不会静默回落。
 
-商店版 PowerShell 通过系统 Windows PowerShell 的 `Get-AppxPackage -Name Microsoft.PowerShell` 查询实际安装位置，再按普通候选执行版本验证；不把应用执行别名当成普通程序路径，也不扫描受保护安装目录或依赖开发工具自带的解释器。接口不可用时继续核实其他候选，不安装软件或扩大权限。
+商店版 PowerShell 通过系统 Windows PowerShell 的 `Get-AppxPackage -Name Microsoft.PowerShell` 查询实际安装位置，再执行版本验证；它只用于完全访问，MXC 受限命令不支持该包身份。受限自动选择只取常规版 PowerShell 7，显式选择不兼容安装时在执行意图前说明原因，不静默切换解释器或权限。不把应用执行别名当成普通程序路径，也不扫描受保护安装目录或依赖开发工具自带的解释器；系统常规安装优先于 PATH 候选。接口不可用时继续核实其他候选，不自动安装软件或扩大权限。
 
 **每方言一个 provider（解释器适配对象）** [Z]：`{ dialect, file, buildArgs, envOverlay, displayName }`。进程创建只消费该对象，路径、引号、参数、解码提示及环境文案统一读取方言标签。启动探测结果可缓存，每个运行保存固定快照；执行文件失效时明确报错，不在一次执行中换用另一方言。
 

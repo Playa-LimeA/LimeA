@@ -225,6 +225,14 @@ export interface CommandRecord {
   notification: 'none' | 'pending' | 'delivered' | 'suppressed';
   deliveryRunId: string | null;
   logsClearedAt?: number | null | undefined;
+  recovery?:
+    | {
+        kind: 'system-restart';
+        bootedAt: number;
+        verifiedAt: number;
+        executionResult: 'unknown';
+      }
+    | undefined;
 }
 export interface CommandScope {
   sessionId: string;

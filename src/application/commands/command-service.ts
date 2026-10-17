@@ -249,6 +249,7 @@ export function createCommandService(options: {
               }
             : {}),
           ...(proof.environment ? { environment: proof.environment } : {}),
+          ...(proof.recovery ? { recovery: proof.recovery } : {}),
           finishedAt: Date.now(),
           notification:
             record.jobId && record.notification !== 'suppressed' ? 'pending' : record.notification,
@@ -274,17 +275,28 @@ export function createCommandService(options: {
     if (input.run_in_background && scope.hasTemporaryGrants)
       throw new CommandError('BACKGROUND_SCOPE_UNSUPPORTED', '本轮临时授权仅适用于前台命令');
     if (starting)
-      throw new CommandError('EXECUTOR_BUSY', '其他命令正在准备，请稍后使用 job 查询或停止任务');
+      throw new CommandError(
+        'EXECUTOR_BUSY',
+        '其他命令正在准备，尚无可查询的后台任务，请等待当前操作结束，不要反复调用命令',
+      );
     starting = true;
     let entry: Active | undefined;
     let abort: () => void = () => {};
     try {
       const owner = (await options.store.listCommands({ active: true }))[0];
-      if (owner)
+      if (owner) {
+        const sameSession = owner.sessionId === scope.sessionId;
+        const help =
+          owner.status === 'unknown' || !owner.jobId
+            ? '执行或清理结果尚未确认，请在所属会话的命令任务中核对；执行记录编号不能作为 job_id，不能自动重放或反复重试。'
+            : sameSession
+              ? `用 job(action: status, job_id: ${owner.jobId}) 查询，或 job(action: stop, job_id: ${owner.jobId}) 停止。`
+              : '请在占用命令所属会话查看或停止任务；当前会话不能跨会话查询或停止。';
         throw new CommandError(
           'EXECUTOR_BUSY',
-          `任务 ${owner.jobId ?? owner.executionId} 持有全局执行器。${owner.status === 'unknown' ? '执行或清理结果未知，请核对遗留任务，不能自动重放。' : '用 job(action: status, job_id) 查看输出，或 job(action: stop, job_id) 停止；Read 等不占用执行器的工具仍可使用。'}`,
+          `${sameSession ? '当前会话' : '其他会话'}的命令持有全局执行器。${help}Read 等不占用执行器的工具仍可使用。`,
         );
+      }
       if (scope.signal.aborted) throw new CommandError('COMMAND_CANCELLED');
       if (!scope.shellSnapshot)
         throw new CommandError(
@@ -297,6 +309,8 @@ export function createCommandService(options: {
           `本轮已选择 ${scope.shellSnapshot.name}（${scope.shellSnapshot.dialect}），不能改用 ${input.shell}；请按所选命令行编写命令并省略 shell 参数`,
         );
       const snapshot = await options.shells.resolve(input.shell, scope.shellSnapshot);
+      const shellReason = options.driver.availability?.(scope.permissionMode, snapshot);
+      if (shellReason) throw new CommandError('SANDBOX_SHELL_UNSUPPORTED', shellReason);
       const cwd = await realpath(resolve(scope.workspaceRoot, input.cwd ?? '.'));
       if (!(await stat(cwd)).isDirectory()) throw new CommandError('INVALID_CWD');
       const now = Date.now();
@@ -658,10 +672,18 @@ export function createCommandService(options: {
     },
     async settings() {
       const settings = await options.shells.settings();
-      const reason = options.driver.availability?.(
-        'auto',
-        settings.selected === 'auto' ? undefined : (settings.resolved ?? undefined),
-      );
+      const shell =
+        settings.selected === 'auto'
+          ? settings.installations.find(
+              (item) =>
+                item.dialect === 'pwsh' && Number.parseInt(item.version, 10) >= 7 && !item.reason,
+            )
+          : settings.resolved;
+      const reason =
+        options.driver.availability?.('auto', shell ?? undefined) ??
+        (settings.selected === 'auto' && !shell
+          ? '受限命令需要官方 MSI 常规版 PowerShell 7；商店版不受支持'
+          : undefined);
       return { ...settings, ...(reason ? { restrictionReason: reason } : {}) };
     },
     select: options.shells.select,

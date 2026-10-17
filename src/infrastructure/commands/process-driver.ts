@@ -8,7 +8,8 @@ import { windowsJobScript } from './windows-job.ts';
 import { existsSync } from 'node:fs';
 import { MXC_VERSION } from '../../shared/sandbox/mxc-version.ts';
 import { startMxcProcess, readMxcReceipt } from './mxc-process.ts';
-import { restrictedShellReason } from './mxc-plan.ts';
+import { restrictedShellReason } from './shell-support.ts';
+import { createWindowsBootReader } from './windows-boot.ts';
 
 function commandText(record: CommandRecord): string {
   if (record.shell.dialect === 'pwsh')
@@ -49,7 +50,9 @@ export function commandEnvironment(): NodeJS.ProcessEnv {
 export function createCommandProcessDriver(options: {
   controlDirectory: string;
   mxc?: { resources: string; hostPath: string; srtHelper: string; ready?: () => boolean };
+  readBootTime?: () => Promise<number | null>;
 }): CommandProcessDriver {
+  const readBootTime = options.readBootTime ?? createWindowsBootReader();
   return {
     describe(mode) {
       return {
@@ -87,6 +90,33 @@ export function createCommandProcessDriver(options: {
             cleanupVerified: true,
             reason: receipt.code ?? 'SPAWN_FAILED',
           };
+        if (
+          record.status === 'unknown' &&
+          record.policyVersion.startsWith(`mxc:${MXC_VERSION.commit}:`) &&
+          receipt !== null &&
+          receipt.verified !== true
+        ) {
+          const bootedAt = await readBootTime();
+          // 整机重启证明旧进程树与进程范围的安全环境已结束；不声称命令此前未执行。
+          if (
+            bootedAt !== null &&
+            Number.isSafeInteger(bootedAt) &&
+            bootedAt > Math.max(record.startedAt, record.finishedAt ?? 0, receipt.startedAt) &&
+            bootedAt <= Date.now()
+          )
+            return {
+              exitCode: null,
+              treeExited: true,
+              cleanupVerified: true,
+              reason: 'EXECUTION_UNKNOWN_AFTER_SYSTEM_RESTART',
+              recovery: {
+                kind: 'system-restart',
+                bootedAt,
+                verifiedAt: Date.now(),
+                executionResult: 'unknown',
+              },
+            };
+        }
         if (receipt?.phase !== 'finished' || receipt.verified !== true || receipt.pid <= 0)
           return null;
         return {

@@ -4,6 +4,7 @@ import { access, realpath } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { delimiter, join, basename } from 'node:path';
 import { createHash } from 'node:crypto';
+import { restrictedShellReason } from './shell-support.ts';
 import type { CommandStore } from '../../harness/ports/command-store.ts';
 import {
   CommandError,
@@ -45,8 +46,8 @@ export function createShellCatalog(
         if (!file.toLowerCase().includes('windowsapps') && !file.toLowerCase().includes('system32'))
           add(file, 'bash', 'Bash');
       for (const file of [
-        ...find('pwsh.exe'),
         join(process.env['ProgramFiles'] ?? 'C:\\Program Files', 'PowerShell', '7', 'pwsh.exe'),
+        ...find('pwsh.exe'),
       ])
         add(file, 'pwsh', 'PowerShell 7');
       // Microsoft Store 的应用执行别名不是普通 exe；通过系统包接口取得真实安装位置。
@@ -127,7 +128,7 @@ export function createShellCatalog(
           encoding: 'utf8',
         });
         const version = result.stdout.trim().split(/\r?\n/)[0]?.slice(0, 128) ?? '';
-        found.push({
+        const installation: ShellInstallation = {
           id: `shell-${createHash('sha256')
             .update(key + '\0' + version)
             .digest('hex')
@@ -139,7 +140,10 @@ export function createShellCatalog(
           platform: process.platform,
           args: argsFor(candidate.dialect),
           available: true,
-        });
+        };
+        const reason = restrictedShellReason(installation);
+        if (reason) installation.reason = reason;
+        found.push(installation);
       } catch {
         /* 不可执行的候选安装不进入可选项。 */
       }
@@ -165,15 +169,17 @@ export function createShellCatalog(
       const value = await settings();
       const item =
         value.selected === 'auto' && process.platform === 'win32' && mode !== 'full'
-          ? value.installations.find(
-              (i) => i.dialect === 'pwsh' && Number.parseInt(i.version, 10) >= 7,
-            )
+          ? value.installations.find((i) => restrictedShellReason(i) === null)
           : value.resolved;
       if (!item)
         throw new CommandError(
           'SHELL_UNAVAILABLE',
-          '受限命令需要可用的 PowerShell 7，请在设置中检查命令行安装',
+          '受限命令需要官方 MSI 常规版 PowerShell 7；商店版不受支持，请在设置中检查命令行安装',
         );
+      if (process.platform === 'win32' && mode !== 'full') {
+        const reason = restrictedShellReason(item);
+        if (reason) throw new CommandError('SANDBOX_SHELL_UNSUPPORTED', reason);
+      }
       return {
         id: item.id,
         file: item.file,

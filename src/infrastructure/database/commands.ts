@@ -54,6 +54,15 @@ const recordSchema = z
     notification: z.enum(['none', 'pending', 'delivered', 'suppressed']),
     deliveryRunId: id.nullable(),
     logsClearedAt: z.number().nonnegative().nullable().optional(),
+    recovery: z
+      .object({
+        kind: z.literal('system-restart'),
+        bootedAt: z.number().int().positive(),
+        verifiedAt: z.number().int().positive(),
+        executionResult: z.literal('unknown'),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 const terminal = (r: CommandRecord) =>

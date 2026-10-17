@@ -62,7 +62,7 @@ export function GeneralSettingsPage({
     const installation =
       candidates.find((item) => item.id === settings?.selected) ??
       (dialect === 'pwsh'
-        ? candidates.find((item) => Number.parseInt(item.version, 10) >= 7)
+        ? candidates.find((item) => !item.reason && Number.parseInt(item.version, 10) >= 7)
         : undefined) ??
       candidates[0];
     return installation
