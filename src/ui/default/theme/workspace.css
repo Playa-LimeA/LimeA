@@ -1409,11 +1409,11 @@ body[data-sidebar-resizing='true'] * {
   gap: var(--ui-space-2);
   margin-bottom: var(--ui-space-2);
 }
-/* 消息头像槽：圆形裁切，尺寸与侧边栏头像一致。 */
+/* 用户与助手消息共用头像尺寸，圆形裁切。 */
 .chat-message-avatar {
   display: grid;
-  width: var(--ui-control-sm);
-  height: var(--ui-control-sm);
+  width: var(--ui-space-10);
+  height: var(--ui-space-10);
   flex: 0 0 auto;
   place-items: center;
   overflow: hidden;
@@ -1430,9 +1430,14 @@ body[data-sidebar-resizing='true'] * {
   object-fit: cover;
 }
 /* 助手头像悬挂在消息列左外侧的留白里（不占正文列宽），「已工作 x 秒」标签与正文仍对齐消息列左边缘。 */
-.chat-process-trigger > .chat-message-avatar,
+.chat-process-trigger > .chat-message-avatar {
+  margin-right: calc(var(--ui-space-1) + var(--ui-space-0-5));
+  margin-left: calc(
+    -1 * (var(--ui-space-10) + var(--ui-gap-icon) + var(--ui-space-1) + var(--ui-space-0-5))
+  );
+}
 .chat-message-identity > .chat-message-avatar {
-  margin-left: calc(-1 * (var(--ui-control-sm) + var(--ui-gap-icon)));
+  margin-left: calc(-1 * (var(--ui-space-10) + var(--ui-gap-icon)));
 }
 /* 容器较窄时两侧没有足够留白，头像退回消息列边缘，避免被裁切或压到回合导航轴。 */
 @container conversation (width < 1056px) {
@@ -1445,7 +1450,7 @@ body[data-sidebar-resizing='true'] * {
   }
   /* 头像退回栏内后，动作条重新让出头像列，保持与气泡右边缘对齐。 */
   .chat-message-actions--user {
-    padding-right: calc(var(--ui-control-sm) + var(--ui-space-2));
+    padding-right: calc(var(--ui-space-10) + var(--ui-space-3) + var(--ui-space-0-5));
   }
 }
 /* 用户消息行：气泡靠右，头像悬挂在气泡右外侧（与助手头像同规则，方向相反）。 */
@@ -1456,7 +1461,10 @@ body[data-sidebar-resizing='true'] * {
   gap: var(--ui-space-2);
 }
 .chat-message-user > .chat-message-avatar {
-  margin-right: calc(-1 * (var(--ui-control-sm) + var(--ui-gap-icon)));
+  margin-left: calc(var(--ui-space-1) + var(--ui-space-0-5));
+  margin-right: calc(
+    -1 * (var(--ui-space-10) + var(--ui-space-2) + var(--ui-space-1) + var(--ui-space-0-5))
+  );
 }
 .chat-message-bubble {
   width: fit-content;
@@ -1780,7 +1788,7 @@ body[data-sidebar-resizing='true'] * {
 }
 .chat-reasoning {
   max-width: var(--ui-message-width);
-  margin-block: var(--ui-space-2) var(--ui-space-3);
+  margin-block: var(--ui-space-2) var(--ui-space-1);
   color: var(--muted-foreground);
   font-size: var(--ui-reasoning-text);
 }
@@ -1792,7 +1800,7 @@ body[data-sidebar-resizing='true'] * {
   min-width: 0;
   max-width: 100%;
   min-height: var(--ui-control-sm);
-  padding: var(--ui-space-1) var(--ui-space-1-5);
+  padding: var(--ui-space-1) 0;
   border: 0;
   border-radius: var(--ui-radius-sm);
   background: transparent;
@@ -1801,7 +1809,6 @@ body[data-sidebar-resizing='true'] * {
   cursor: pointer;
 }
 .chat-reasoning-trigger:hover {
-  background: var(--surface-hover);
   color: var(--foreground);
 }
 .chat-reasoning-icon,
