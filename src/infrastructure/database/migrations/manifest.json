@@ -48,5 +48,10 @@
     "file": "0010_tool_execution_policies.sql",
     "id": "0010_tool_execution_policies",
     "sha256": "2d7f85822259d4c85fad971fa344b323db02262742eea5611dc2f851d50f4352"
+  },
+  {
+    "id": "0011_file_mutation_tools",
+    "file": "0011_file_mutation_tools.sql",
+    "sha256": "e0de57d56d78005921a73c0f4d86f2377f499084bc30254a5b7d7c79d1864bb1"
   }
 ]

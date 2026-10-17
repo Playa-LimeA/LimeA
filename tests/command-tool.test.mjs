@@ -348,7 +348,7 @@ test('首版 0008 升级到追加版本时保留审批、工具及历史账本',
         ledger.find((entry) => entry.id === '0008_command_tools').checksum,
         manifest.at(-1).sha256,
       );
-      assert.equal(ledger.at(-1).id, '0010_tool_execution_policies');
+      assert.equal(ledger.at(-1).id, '0011_file_mutation_tools');
       assert.deepEqual(
         {
           ...upgraded.prepare('SELECT kind,access_mode,status,automatic FROM tool_approvals').get(),
@@ -377,7 +377,7 @@ test('首版 0008 升级到追加版本时保留审批、工具及历史账本',
     );
     assert.ok(
       backups.some((file) =>
-        file.startsWith('before-0008_command_tools-to-0010_tool_execution_policies-'),
+        file.startsWith('before-0008_command_tools-to-0011_file_mutation_tools-'),
       ),
     );
   } finally {

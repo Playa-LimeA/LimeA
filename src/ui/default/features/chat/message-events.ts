@@ -7,7 +7,7 @@ import type {
   ChatStreamFrame,
 } from '../../../../shared/contracts/chat.ts';
 
-import { TOOL_MAX_INPUT_BYTES } from '../../../../shared/contracts/tools/read.ts';
+import { toolInputMaxBytes } from '../../../../shared/contracts/tools/file-mutation.ts';
 import {
   parseToolInput,
   parseToolResult,
@@ -172,7 +172,7 @@ function validateParts(parts: Omit<ChatMessagePart, 'text'>[]): void {
           'unknown',
         ].includes(tool.status) ||
         typeof tool.inputText !== 'string' ||
-        new TextEncoder().encode(tool.inputText).byteLength > TOOL_MAX_INPUT_BYTES
+        new TextEncoder().encode(tool.inputText).byteLength > toolInputMaxBytes(tool.name)
       )
         throw new ConversationViewError('invalid-stream');
       try {
@@ -183,7 +183,9 @@ function validateParts(parts: Omit<ChatMessagePart, 'text'>[]): void {
             tool.name,
             tool.name === 'Read'
               ? { ...tool.result, content: '', mtimeMs: 0 }
-              : { ...tool.result, stdout: '', stderr: '' },
+              : tool.name === 'Edit' || tool.name === 'Write'
+                ? tool.result
+                : { ...tool.result, stdout: '', stderr: '' },
           );
         }
       } catch {

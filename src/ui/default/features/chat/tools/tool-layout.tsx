@@ -13,6 +13,7 @@ interface ToolLayoutProps {
   icon: ReactNode;
   kindLabel: string;
   primaryText: ReactNode;
+  changeSummary?: ReactNode;
   secondaryText?: ReactNode;
   title?: string | undefined;
   renderer: string;
@@ -27,6 +28,7 @@ export function ToolLayout({
   icon,
   kindLabel,
   primaryText,
+  changeSummary,
   secondaryText,
   title,
   renderer,
@@ -73,7 +75,10 @@ export function ToolLayout({
         aria-label={t(open ? 'chat.tools.collapse' : 'chat.tools.expand', {
           name: title ? `${view.name} ${title}` : view.name,
         })}
-        aria-describedby={`tool-status-${partId}`}
+        aria-describedby={[
+          'tool-status-' + partId,
+          ...(changeSummary ? ['tool-changes-' + partId] : []),
+        ].join(' ')}
         title={title}
         type="button"
       >
@@ -82,6 +87,11 @@ export function ToolLayout({
         </span>
         <span className="chat-tool-kind">{kindLabel}</span>
         <span className="chat-tool-name">{primaryText}</span>
+        {changeSummary && (
+          <span className="chat-tool-line-changes" id={'tool-changes-' + partId}>
+            {changeSummary}
+          </span>
+        )}
         {secondaryText && <span className="chat-tool-secondary">{secondaryText}</span>}
         <span
           id={`tool-status-${partId}`}

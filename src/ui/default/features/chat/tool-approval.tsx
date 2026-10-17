@@ -58,24 +58,29 @@ export function ToolApprovalPrompt({
     <div className="tool-approval-prompt" role="region" aria-label={t('chat.approvalRequests')}>
       {visible.map((item) => {
         const isCommand = item.kind === 'command';
+        const isFileWrite = item.kind === 'file' && item.accessMode === 'write';
         const title = isCommand
           ? t('command.approvalCommandTitle')
-          : item.kind === 'directory'
-            ? item.accessMode === 'write'
-              ? t('command.approvalWriteTitle')
-              : t('command.approvalReadTitle')
-            : item.kind === 'domain'
-              ? t('command.approvalDomainTitle')
-              : t('chat.approvalTitle');
+          : isFileWrite
+            ? t('chat.approvalWriteTitle')
+            : item.kind === 'directory'
+              ? item.accessMode === 'write'
+                ? t('command.approvalWriteTitle')
+                : t('command.approvalReadTitle')
+              : item.kind === 'domain'
+                ? t('command.approvalDomainTitle')
+                : t('chat.approvalTitle');
         const scope = isCommand
           ? t('command.approvalCommand')
-          : item.kind === 'directory'
-            ? item.accessMode === 'write'
-              ? t('command.approvalWrite')
-              : t('command.approvalRead')
-            : item.kind === 'domain'
-              ? t('command.approvalDomain')
-              : t('chat.approvalReadScope');
+          : isFileWrite
+            ? t('chat.approvalWriteScope')
+            : item.kind === 'directory'
+              ? item.accessMode === 'write'
+                ? t('command.approvalWrite')
+                : t('command.approvalRead')
+              : item.kind === 'domain'
+                ? t('command.approvalDomain')
+                : t('chat.approvalReadScope');
         let command = '';
         if (isCommand) {
           try {
@@ -84,6 +89,23 @@ export function ToolApprovalPrompt({
               command = typeof input.command === 'string' ? input.command : item.inputJson;
           } catch {
             command = item.inputJson;
+          }
+        }
+        let fileChange = '';
+        if (isFileWrite) {
+          try {
+            const input: unknown = JSON.parse(item.inputJson);
+            if (input && typeof input === 'object' && 'content' in input)
+              fileChange = String(input.content);
+            else if (
+              input &&
+              typeof input === 'object' &&
+              'old_string' in input &&
+              'new_string' in input
+            )
+              fileChange = `${String(input.old_string)}\n\n→\n\n${String(input.new_string)}`;
+          } catch {
+            fileChange = '';
           }
         }
         const Icon = isCommand
@@ -141,6 +163,11 @@ export function ToolApprovalPrompt({
                 {isCommand && (
                   <pre className="command-output" tabIndex={0} aria-label={t('command.title')}>
                     {command}
+                  </pre>
+                )}
+                {isFileWrite && (
+                  <pre className="command-output" tabIndex={0} aria-label={title}>
+                    {fileChange}
                   </pre>
                 )}
               </div>

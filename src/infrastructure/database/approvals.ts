@@ -12,7 +12,7 @@ export function createApprovalRepositories(db: DatabaseSync, transact: <T>(actio
   const getApproval = (value: string): ToolApproval | null => {
     const row = db
       .prepare(
-        `SELECT ${extended ? 'a.kind,a.access_mode AS accessMode,' : "'file' AS kind,'read' AS accessMode,"}a.approval_id AS approvalId,a.execution_id AS executionId,a.path,a.input_json AS inputJson,a.status,a.automatic,a.created_at AS createdAt,t.call_id AS toolCallId,t.run_id AS runId,r.session_id AS sessionId FROM tool_approvals a JOIN tool_executions t ON t.execution_id=a.execution_id JOIN runs r ON r.run_id=t.run_id WHERE a.approval_id=?`,
+        `SELECT ${extended ? 'a.kind,a.access_mode AS accessMode,' : "'file' AS kind,'read' AS accessMode,"}a.approval_id AS approvalId,a.execution_id AS executionId,a.path,a.input_json AS inputJson,a.status,a.automatic,a.created_at AS createdAt,t.call_id AS toolCallId,t.name AS toolName,t.run_id AS runId,r.session_id AS sessionId FROM tool_approvals a JOIN tool_executions t ON t.execution_id=a.execution_id JOIN runs r ON r.run_id=t.run_id WHERE a.approval_id=?`,
       )
       .get(id.parse(value));
     if (!row) return null;
@@ -23,7 +23,9 @@ export function createApprovalRepositories(db: DatabaseSync, transact: <T>(actio
       toolCallId: String(row['toolCallId']),
       reason: automatic
         ? 'Allowed by the saved run policy'
-        : 'Read a file outside the workspace for this run',
+        : row['accessMode'] === 'write'
+          ? `${String(row['toolName'])} may write this file for this run`
+          : 'Read a file outside the workspace for this run',
       isAutomatic: automatic,
     };
     return {
@@ -39,6 +41,7 @@ export function createApprovalRepositories(db: DatabaseSync, transact: <T>(actio
       sessionId: String(row['sessionId']),
       runId: String(row['runId']),
       path: String(row['path']),
+      toolName: String(row['toolName']) as NonNullable<ToolApproval['toolName']>,
       kind: row['kind'] as NonNullable<ToolApproval['kind']>,
       accessMode: row['accessMode'] as 'read' | 'write',
       inputJson: String(row['inputJson']),
@@ -62,7 +65,7 @@ export function createApprovalRepositories(db: DatabaseSync, transact: <T>(actio
           approvalId: id,
           executionId: id,
           path: z.string().min(1).max(4096),
-          inputJson: z.string().max(65536),
+          inputJson: z.string().max(2 * 1024 * 1024),
           automatic: z.boolean(),
           kind: z.enum(['file', 'command', 'directory', 'domain']).default('file'),
           accessMode: z.enum(['read', 'write']).default('read'),

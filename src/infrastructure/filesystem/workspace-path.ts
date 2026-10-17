@@ -1,5 +1,5 @@
-import { realpath, stat } from 'node:fs/promises';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { lstat, realpath, stat } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
 
 function inside(root: string, path: string): boolean {
@@ -35,4 +35,54 @@ export async function resolveWorkspaceFile(
   if (!access.fullAccess && !inside(root, actual) && !access.allowedFiles?.includes(actual))
     throw new FileReadError('read-path-denied');
   return actual;
+}
+
+/** 写入目标只跟随已解析的父目录；目标本身若为符号链接则拒绝，避免替换或绕过授权。 */
+export async function resolveWorkspaceTarget(
+  root: string,
+  input: string,
+  access: { fullAccess?: boolean; allowedFiles?: readonly string[] } = {},
+): Promise<{ path: string; exists: boolean }> {
+  if (
+    !input ||
+    input.includes('\0') ||
+    (process.platform === 'win32' &&
+      (input.replace(/^[a-z]:/i, '').includes(':') || /^\\\\[.?]\\/.test(input)))
+  )
+    throw new FileReadError('file-write-path-denied');
+
+  const canonicalRoot = await canonicalWorkspace(root);
+  if (!access.fullAccess && canonicalRoot !== root) throw new FileReadError('workspace-changed');
+  const requested = resolve(root, input);
+  const parent = await realpath(dirname(requested)).catch((error: unknown) => {
+    if (hasCode(error, 'ENOENT') || hasCode(error, 'ENOTDIR'))
+      throw new FileReadError('file-parent-missing');
+    throw error;
+  });
+  if (!(await stat(parent)).isDirectory()) throw new FileReadError('file-parent-missing');
+  const candidate = join(parent, basename(requested));
+  const allowed =
+    access.fullAccess ||
+    inside(canonicalRoot, candidate) ||
+    access.allowedFiles?.some((path) =>
+      process.platform === 'win32'
+        ? path.toLowerCase() === candidate.toLowerCase()
+        : path === candidate,
+    );
+  if (!allowed) throw new FileReadError('file-write-path-denied');
+
+  try {
+    const info = await lstat(candidate);
+    if (info.isSymbolicLink()) throw new FileReadError('file-target-symlink');
+    if (!info.isFile()) throw new FileReadError('file-target-invalid');
+    return { path: await realpath(candidate), exists: true };
+  } catch (error) {
+    if (error instanceof FileReadError) throw error;
+    if (hasCode(error, 'ENOENT')) return { path: candidate, exists: false };
+    throw error;
+  }
+}
+
+function hasCode(error: unknown, code: string): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === code;
 }

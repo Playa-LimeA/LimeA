@@ -13,13 +13,17 @@ import {
 } from './model-attempt-lifecycle.ts';
 import type { PermissionMode } from '../../shared/contracts/workspaces.ts';
 import type { ToolScope } from '../ports/tool.ts';
-import { summarizeToolResult, type ToolName } from '../../shared/contracts/tools/tool.ts';
+import {
+  modelVisibleToolResult,
+  summarizeToolResult,
+  type ToolName,
+} from '../../shared/contracts/tools/tool.ts';
 import type { RunEvent } from '../ports/run-events.ts';
 import type { FinishRun, RunRecord, RunStore } from '../ports/run-store.ts';
 
 import type { ToolDefinition } from '../ports/tool.ts';
 import type { ToolExecution, ToolStore } from '../ports/tool-store.ts';
-import { TOOL_MAX_INPUT_BYTES } from '../../shared/contracts/tools/read.ts';
+import { toolInputMaxBytes } from '../../shared/contracts/tools/file-mutation.ts';
 import {
   dispatchTool,
   confirmToolWrite,
@@ -182,7 +186,9 @@ export function createRunController(options: {
       const deltaBytes = encoder.encode(value).byteLength;
       const toolInput = part.kind === 'tool';
       const used = toolInput ? encoder.encode(part.text).byteLength : outputBytes;
-      const maximum = toolInput ? TOOL_MAX_INPUT_BYTES : MAX_MESSAGE_OUTPUT_BYTES;
+      const maximum = toolInput
+        ? toolInputMaxBytes(part.tool?.name ?? '')
+        : MAX_MESSAGE_OUTPUT_BYTES;
       const truncated = used + deltaBytes > maximum;
       const delta = truncated ? boundedPrefix(value, maximum - used) : value;
       const partOffset = part.text.length;
@@ -591,7 +597,10 @@ export function createRunController(options: {
                   toolCallId: updated.callId,
                   toolName: updated.name,
                   output: updated.result
-                    ? { type: 'text', value: JSON.stringify(updated.result) }
+                    ? {
+                        type: 'text',
+                        value: JSON.stringify(modelVisibleToolResult(updated.result)),
+                      }
                     : {
                         type: 'error-text',
                         value: updated.errorMessage

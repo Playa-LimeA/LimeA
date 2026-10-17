@@ -9,7 +9,7 @@ import {
 import { fail } from './errors.ts';
 
 import { readToolExecution, toolView } from './tool-record.ts';
-import { TOOL_MAX_INPUT_BYTES } from '../../shared/contracts/tools/read.ts';
+import { toolInputMaxBytes } from '../../shared/contracts/tools/file-mutation.ts';
 
 const timestamp = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 export const messagePartsSchema = z
@@ -42,7 +42,10 @@ export const messagePartsSchema = z
     const identifiers = new Set<string>();
     for (const [index, part] of parts.entries()) {
       if (part.kind !== 'tool') bytes += Buffer.byteLength(part.text, 'utf8');
-      else if (!part.tool || Buffer.byteLength(part.text, 'utf8') > TOOL_MAX_INPUT_BYTES)
+      else if (
+        !part.tool ||
+        Buffer.byteLength(part.text, 'utf8') > toolInputMaxBytes(part.tool.name)
+      )
         context.addIssue({ code: 'custom', message: '工具标识或参数容量无效' });
       if (part.kind !== 'tool' && part.tool)
         context.addIssue({ code: 'custom', message: '正文不能引用工具' });

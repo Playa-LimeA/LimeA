@@ -3,6 +3,7 @@ import type { ChatToolView, ToolStatus } from '../../shared/contracts/tools/read
 import type { ToolName, ToolInput, ToolResult } from '../../shared/contracts/tools/tool.ts';
 import type { PermissionMode } from '../../shared/contracts/workspaces.ts';
 import type { ShellSnapshot } from '../../shared/contracts/commands.ts';
+import type { ReadResult } from '../../shared/contracts/tools/read.ts';
 
 export interface ToolExecutionPolicy {
   executionId: string;
@@ -48,4 +49,5 @@ export interface ToolStore {
     errorCode?: string;
   }): Promise<ToolExecution>;
   getToolExecution(executionId: string): Promise<ToolExecution | null>;
+  getLatestReadSnapshot(input: { sessionId: string; filePath: string }): Promise<ReadResult | null>;
 }

@@ -9,8 +9,14 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { getOfferingsOfProvider } from '@limea/model-catalog';
 import { createFileReader } from '../out/execution/infrastructure/filesystem/file-reader.js';
+import { createFileMutationStore } from '../out/execution/infrastructure/filesystem/file-mutation-store.js';
 import { canonicalWorkspace } from '../out/execution/infrastructure/filesystem/workspace-path.js';
 import { createReadTool } from '../out/execution/harness/tools/builtin/read.js';
+import {
+  createEditTool,
+  createWriteTool,
+} from '../out/execution/harness/tools/builtin/file-mutations.js';
+import { createToolPermissions } from '../out/execution/application/conversations/tool-permissions.js';
 import { createRunController } from '../out/execution/harness/index.js';
 import { createModelDriver } from '../out/execution/backend/bootstrap/model-driver.js';
 import { createChatService } from '../out/execution/application/conversations/chat-service.js';
@@ -60,8 +66,12 @@ async function fixture(action) {
       runs = createRunController({
         store,
         tools: {
-          definitions: [createReadTool(options.reader ?? createFileReader())],
+          definitions: options.definitions ?? [
+            createReadTool(options.reader ?? createFileReader()),
+          ],
           store: options.toolStore ?? store,
+          ...(options.authorize ? { authorize: options.authorize } : {}),
+          ...(options.release ? { release: options.release } : {}),
         },
         emit(event) {
           events.push(event);
@@ -72,7 +82,7 @@ async function fixture(action) {
       });
       return {
         runs,
-        start: () =>
+        start: (runOptions = {}) =>
           runs.start({
             sessionId: 'session',
             requestKey: 'request',
@@ -81,6 +91,7 @@ async function fixture(action) {
             workspaceRoot: root,
             loadHistory: async () => [],
             model,
+            ...runOptions,
           }),
         terminal: () => {
           const event = events.findLast(
@@ -108,6 +119,13 @@ async function* callEvents(input = { file_path: 'notes.txt' }, id = 'call') {
   yield { type: 'tool-input-delta', id, delta: json.slice(8) };
   yield { type: 'tool-input-end', id };
   yield { type: 'tool-call', id, name: 'Read', input };
+}
+async function* namedCallEvents(name, input, id = 'call') {
+  const json = JSON.stringify(input);
+  yield { type: 'tool-input-start', id, name };
+  yield { type: 'tool-input-delta', id, delta: json };
+  yield { type: 'tool-input-end', id };
+  yield { type: 'tool-call', id, name, input };
 }
 function textEvents(text = '读取完成') {
   return [{ type: 'text-delta', delta: text }, { type: 'finish' }];
@@ -224,6 +242,12 @@ test('Read 意图、执行和成功结果先落库；重复调用不再执行，
     const view = message.parts[0].tool;
     assert.equal(view.status, 'succeeded');
     assert.equal('content' in view.result, false);
+    const snapshot = await store.getLatestReadSnapshot({
+      sessionId: 'session',
+      filePath: view.result.filePath,
+    });
+    assert.equal(snapshot.content, '1\t你好😀\n2\t第二行\n3\tthird');
+    assert.match(snapshot.revision, /^[a-f0-9]{64}$/);
     assert.equal(
       (await store.getToolExecution(view.executionId)).result.content,
       '1\t你好😀\n2\t第二行\n3\tthird',
@@ -242,6 +266,68 @@ test('Read 意图、执行和成功结果先落库；重复调用不再执行，
     });
     assert.equal(retry.runId, run.runId);
     assert.equal(reads, 1);
+  }));
+test('Edit 使用 SQLite 中已保存的 Read 快照，并按自动审批档位记录文件写授权', async () =>
+  fixture(async ({ database, create, store, root }) => {
+    const path = join(root, 'notes.txt');
+    await writeFile(path, 'alpha\r\nbeta\r\n');
+    await store.setPermission({ sessionId: 'session', mode: 'auto' });
+    const permissions = createToolPermissions(store);
+    const files = createFileMutationStore();
+    let requests = 0;
+    const model = {
+      toolsSupported: true,
+      async *stream() {
+        requests++;
+        if (requests === 1) {
+          yield* callEvents({ file_path: 'notes.txt' }, 'read-call');
+          yield { type: 'finish', toolCalls: true };
+        } else if (requests === 2) {
+          yield* namedCallEvents(
+            'Edit',
+            { file_path: 'notes.txt', old_string: 'beta', new_string: 'gamma' },
+            'edit-call',
+          );
+          yield { type: 'finish', toolCalls: true };
+        } else {
+          assert.equal(await readFile(path, 'utf8'), 'alpha\r\ngamma\r\n');
+          yield* textEvents('已修改');
+        }
+      },
+    };
+    const runner = create(model, {
+      definitions: [
+        createReadTool(createFileReader()),
+        createEditTool(files),
+        createWriteTool(files),
+      ],
+      authorize: permissions.authorize,
+      release: permissions.release,
+    });
+    const run = await runner.start({ permissionMode: 'auto' });
+    assert.equal((await runner.terminal()).status, 'completed');
+    assert.equal(requests, 3);
+    const message = await store.getMessage(run.outputMessageId);
+    assert.deepEqual(
+      message.parts.filter((part) => part.kind === 'tool').map((part) => part.tool.name),
+      ['Read', 'Edit'],
+    );
+    const edit = message.parts.find((part) => part.tool?.name === 'Edit').tool;
+    assert.equal(edit.status, 'succeeded');
+    assert.equal(edit.result.action, 'edited');
+    assert.deepEqual(edit.result.lineChanges, { added: 1, removed: 1 });
+    assert.deepEqual((await store.getToolExecution(edit.executionId)).result.lineChanges, {
+      added: 1,
+      removed: 1,
+    });
+    const approval = database.db
+      .prepare(
+        'SELECT access_mode AS accessMode,status,automatic FROM tool_approvals WHERE execution_id=?',
+      )
+      .get(edit.executionId);
+    assert.equal(approval.accessMode, 'write');
+    assert.equal(approval.status, 'approved');
+    assert.equal(approval.automatic, 1);
   }));
 test('半截参数与用户停止不执行；模型步骤中断、调用取消且已接收参数保留', async () =>
   fixture(async ({ create, store }) => {

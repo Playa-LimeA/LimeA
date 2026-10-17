@@ -14,6 +14,7 @@ import type {
 import type { ModelConnection } from '../../integrations/models/model-factory.ts';
 import { listModelServices } from '../models/model-service-catalog.ts';
 import type { ConversationStream } from './conversation-stream.ts';
+import { modelVisibleToolResult } from '../../shared/contracts/tools/tool.ts';
 
 import type { WorkspaceService } from '../projects/workspaces.ts';
 import { permissionModeSchema } from '../../shared/contracts/workspaces.ts';
@@ -137,7 +138,7 @@ export function createChatService(options: {
                 toolCallId: record.callId,
                 toolName: record.name,
                 output: record.result
-                  ? { type: 'text', value: JSON.stringify(record.result) }
+                  ? { type: 'text', value: JSON.stringify(modelVisibleToolResult(record.result)) }
                   : {
                       type: 'error-text',
                       value: record.errorMessage

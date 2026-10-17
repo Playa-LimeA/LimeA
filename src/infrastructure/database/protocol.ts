@@ -52,6 +52,7 @@ export const STORE_METHODS: StoreMethod[] = [
   'claimTool',
   'finishTool',
   'getToolExecution',
+  'getLatestReadSnapshot',
   'createSession',
   'getSession',
   'listSessions',

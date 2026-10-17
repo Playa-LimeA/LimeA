@@ -1,5 +1,6 @@
 import { open, stat } from 'node:fs/promises';
 import { constants } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { extname } from 'node:path';
 import { FileReadError, type FileReader } from '../../harness/ports/file-reader.ts';
 import {
@@ -158,6 +159,40 @@ export function createFileReader(): FileReader {
           before.ino !== after.ino
         )
           throw new FileReadError('read-file-changed');
+        let revision: string | undefined;
+        if (before.size <= READ_MAX_SCAN_BYTES) {
+          const hash = createHash('sha256');
+          const hashBuffer = Buffer.alloc(64 * 1024);
+          let position = 0;
+          while (position < before.size) {
+            check();
+            const { bytesRead } = await handle.read(
+              hashBuffer,
+              0,
+              Math.min(hashBuffer.length, before.size - position),
+              position,
+            );
+            if (bytesRead === 0) throw new FileReadError('read-file-changed');
+            hash.update(hashBuffer.subarray(0, bytesRead));
+            position += bytesRead;
+          }
+          revision = hash.digest('hex');
+        }
+        const verifiedAfter = await handle.stat();
+        const verifiedPath = await resolveWorkspaceFile(
+          scope.workspaceRoot,
+          input.file_path,
+          scope,
+        );
+        const verifiedCurrent = await stat(verifiedPath);
+        if (
+          verifiedPath !== path ||
+          verifiedCurrent.ino !== before.ino ||
+          verifiedCurrent.dev !== before.dev ||
+          verifiedAfter.size !== before.size ||
+          verifiedAfter.mtimeMs !== before.mtimeMs
+        )
+          throw new FileReadError('read-file-changed');
         check();
         return readResultSchema.parse({
           type: 'text',
@@ -171,6 +206,7 @@ export function createFileReader(): FileReader {
           isPartialView: partialView,
           sizeBytes: before.size,
           mtimeMs: before.mtimeMs,
+          ...(revision ? { revision } : {}),
         });
       } catch (error) {
         check();

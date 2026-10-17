@@ -139,6 +139,7 @@ export function createDatabaseClient(options: {
     claimTool: (input) => invoke('claimTool', input),
     finishTool: (input) => invoke('finishTool', input),
     getToolExecution: (input) => invoke('getToolExecution', input),
+    getLatestReadSnapshot: (input) => invoke('getLatestReadSnapshot', input),
     createSession: (input) => invoke('createSession', input),
     getSession: (id) => invoke('getSession', id),
     listSessions: (input) => invoke('listSessions', input),

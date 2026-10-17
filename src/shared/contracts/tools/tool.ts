@@ -18,38 +18,62 @@ import {
   type JobResult,
 } from '../commands.ts';
 
-export const toolNameSchema = z.enum(['Read', 'shell', 'job']);
+import {
+  editInputSchema,
+  fileMutationResultSchema,
+  writeInputSchema,
+  type EditInput,
+  type FileMutationResult,
+  type WriteInput,
+} from './file-mutation.ts';
+
+export const toolNameSchema = z.enum(['Read', 'Edit', 'Write', 'shell', 'job']);
 export type ToolName = z.infer<typeof toolNameSchema>;
-export type ToolInput = ReadInput | ShellInput | JobInput;
-export type ToolResult = ReadResult | CommandResult | JobResult;
+export type ToolInput = ReadInput | EditInput | WriteInput | ShellInput | JobInput;
+export type ToolResult = ReadResult | FileMutationResult | CommandResult | JobResult;
 export type ToolResultSummary =
   | ReadResultSummary
+  | FileMutationResult
   | Omit<CommandResult, 'stdout' | 'stderr'>
   | Omit<JobResult, 'stdout' | 'stderr'>;
 export function parseToolInput(name: ToolName, value: unknown): ToolInput {
   return name === 'Read'
     ? readInputSchema.parse(value)
-    : name === 'shell'
-      ? shellInputSchema.parse(value)
-      : jobInputSchema.parse(value);
+    : name === 'Edit'
+      ? editInputSchema.parse(value)
+      : name === 'Write'
+        ? writeInputSchema.parse(value)
+        : name === 'shell'
+          ? shellInputSchema.parse(value)
+          : jobInputSchema.parse(value);
 }
 export function parseToolResult(name: ToolName, value: unknown): ToolResult {
   const result =
     name === 'Read'
       ? readResultSchema.parse(value)
-      : name === 'shell'
-        ? commandResultSchema.parse(value)
-        : jobResultSchema.parse(value);
+      : name === 'Edit' || name === 'Write'
+        ? fileMutationResultSchema.parse(value)
+        : name === 'shell'
+          ? commandResultSchema.parse(value)
+          : jobResultSchema.parse(value);
   if (name !== 'Read' && new TextEncoder().encode(JSON.stringify(result)).byteLength > 30_000)
     throw new Error('tool-result-too-large');
   return result;
 }
 export function summarizeToolResult(result: ToolResult): ToolResultSummary {
   if (result.type === 'text') {
-    const { content: _content, mtimeMs: _mtime, ...summary } = result;
+    const { content: _content, mtimeMs: _mtime, revision: _revision, ...summary } = result;
     return summary;
   }
+  if (result.type === 'file-mutation') return result;
   const { stdout: _stdout, stderr: _stderr, ...summary } = result;
+  return summary;
+}
+
+/** Diff 预览只供界面展示，避免把整段代码差异再次塞进模型上下文。 */
+export function modelVisibleToolResult(result: ToolResult): ToolResult {
+  if (result.type !== 'file-mutation' || !result.diffPreview) return result;
+  const { diffPreview: _diffPreview, ...summary } = result;
   return summary;
 }
 export interface ChatToolView {

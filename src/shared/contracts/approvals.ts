@@ -1,4 +1,5 @@
 import type { UIMessageChunk } from 'ai';
+import type { ToolName } from './tools/tool.ts';
 
 export type ApprovalRequestChunk = Extract<UIMessageChunk, { type: 'tool-approval-request' }>;
 export type ApprovalResponseChunk = Extract<UIMessageChunk, { type: 'tool-approval-response' }>;
@@ -9,6 +10,7 @@ export interface ToolApproval {
   runId: string;
   executionId: string;
   path: string;
+  toolName?: ToolName;
   kind?: 'file' | 'command' | 'directory' | 'domain';
   accessMode?: 'read' | 'write';
   inputJson: string;

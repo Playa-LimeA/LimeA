@@ -78,7 +78,7 @@ function CommandDetails({ view, sessionId, getToolResult }: ToolRendererProps) {
     let current = true;
     void getToolResult({ sessionId, executionId: view.executionId })
       .then((value) => {
-        if (current && value && value.type !== 'text')
+        if (current && value && (value.type === 'command' || value.type === 'job'))
           setSaved({ stdout: value.stdout, stderr: value.stderr });
       })
       .catch(() => {});

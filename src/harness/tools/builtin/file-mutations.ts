@@ -1,0 +1,225 @@
+import { structuredPatch } from 'diff';
+import type { FileMutationStore, FileReadScope } from '../../ports/file-reader.ts';
+import { FileReadError } from '../../ports/file-reader.ts';
+import {
+  editInputSchema,
+  fileMutationResultSchema,
+  writeInputSchema,
+  type FileMutationResult,
+} from '../../../shared/contracts/tools/file-mutation.ts';
+import type { ReadResult } from '../../../shared/contracts/tools/read.ts';
+import { READ_MAX_SCAN_BYTES } from '../../../shared/contracts/tools/read.ts';
+
+function pathMatches(left: string, right: string): boolean {
+  return process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
+}
+
+const FILE_DIFF_PREVIEW_MAX_LINES = 120;
+const FILE_DIFF_PREVIEW_MAX_BYTES = 4_000;
+const FILE_DIFF_PREVIEW_MAX_LINE_CHARS = 512;
+
+function formatHunkRange(start: number, count: number): string {
+  return count === 1 ? String(start) : `${start},${count}`;
+}
+
+function buildFileMutationDiff(
+  before: string,
+  after: string,
+):
+  | {
+      lineChanges: NonNullable<FileMutationResult['lineChanges']>;
+      diffPreview?: NonNullable<FileMutationResult['diffPreview']>;
+    }
+  | undefined {
+  // 统计与展示共用成熟 diff 算法；复杂差异超时后省略预览，不阻止文件写入。
+  const patch = structuredPatch('', '', before, after, undefined, undefined, {
+    context: 3,
+    stripTrailingCr: true,
+    timeout: 200,
+  });
+  if (!patch) return undefined;
+
+  const lines: NonNullable<FileMutationResult['diffPreview']>['lines'] = [];
+  let added = 0;
+  let removed = 0;
+  let truncated = false;
+  let acceptingLines = true;
+  const append = (
+    kind: NonNullable<FileMutationResult['diffPreview']>['lines'][number]['kind'],
+    lineNumber: number | null,
+    value: string,
+  ) => {
+    if (!acceptingLines) return;
+    const text =
+      value.length > FILE_DIFF_PREVIEW_MAX_LINE_CHARS
+        ? `${value.slice(0, FILE_DIFF_PREVIEW_MAX_LINE_CHARS - 1)}…`
+        : value;
+    if (text !== value) truncated = true;
+    const next = [...lines, { kind, lineNumber, text }];
+    if (
+      next.length > FILE_DIFF_PREVIEW_MAX_LINES ||
+      Buffer.byteLength(JSON.stringify({ lines: next, truncated: true })) >
+        FILE_DIFF_PREVIEW_MAX_BYTES
+    ) {
+      truncated = true;
+      acceptingLines = false;
+      return;
+    }
+    lines.push({ kind, lineNumber, text });
+  };
+
+  for (const hunk of patch.hunks) {
+    append(
+      'hunk',
+      null,
+      `@@ -${formatHunkRange(hunk.oldStart, hunk.oldLines)} +${formatHunkRange(hunk.newStart, hunk.newLines)} @@`,
+    );
+    let oldLine = hunk.oldStart;
+    let newLine = hunk.newStart;
+    for (const patchLine of hunk.lines) {
+      if (patchLine.startsWith('\\ ')) {
+        append('meta', null, patchLine.slice(2));
+      } else if (patchLine.startsWith('-')) {
+        removed++;
+        append('removed', oldLine++, patchLine.slice(1).replace(/\r?\n$/, ''));
+      } else if (patchLine.startsWith('+')) {
+        added++;
+        append('added', newLine++, patchLine.slice(1).replace(/\r?\n$/, ''));
+      } else if (patchLine.startsWith(' ')) {
+        append('context', newLine, patchLine.slice(1).replace(/\r?\n$/, ''));
+        oldLine++;
+        newLine++;
+      }
+    }
+  }
+
+  return {
+    lineChanges: { added, removed },
+    ...(lines.length > 0 ? { diffPreview: { lines, truncated } } : {}),
+  };
+}
+
+function readContent(result: ReadResult): string {
+  return result.content.replace(/(^|\n)\d+\t/g, '$1');
+}
+
+function requireFreshRead(
+  snapshot: ReadResult | null | undefined,
+  path: string,
+  requireFull: boolean,
+): ReadResult {
+  if (!snapshot) throw new FileReadError('file-read-required');
+  if (!pathMatches(snapshot.filePath, path)) throw new FileReadError('file-read-required');
+  if (!snapshot.revision)
+    throw new FileReadError(
+      snapshot.sizeBytes > READ_MAX_SCAN_BYTES
+        ? 'file-read-version-unavailable'
+        : 'file-read-legacy',
+    );
+  if (requireFull && (snapshot.truncated || snapshot.isPartialView || snapshot.startLine !== 1))
+    throw new FileReadError('file-read-partial');
+  return snapshot;
+}
+
+function normalizeLineEndings(value: string): string {
+  return value.replace(/\r\n/g, '\n');
+}
+
+function replaceExact(content: string, oldString: string, newString: string, all: boolean) {
+  let count = 0;
+  let result = '';
+  let cursor = 0;
+  while (cursor <= content.length - oldString.length) {
+    const next = content.indexOf(oldString, cursor);
+    if (next < 0) break;
+    count++;
+    if (!all && count > 1) return { count, content };
+    result += content.slice(cursor, next) + newString;
+    cursor = next + oldString.length;
+  }
+  if (count === 0) return { count, content };
+  return { count, content: result + content.slice(cursor) };
+}
+
+export function createEditTool(files: FileMutationStore) {
+  return {
+    name: 'Edit' as const,
+    description:
+      'Replace an exact text block in a file. Read the target file in this conversation first, and choose old_string from the content returned by Read. The match is case-sensitive and must be unique; set replace_all to true only when every occurrence should change. Edit does not create files. Use Write to create a file or replace its full contents. The file must not have changed since Read.',
+    inputSchema: editInputSchema,
+    async execute(
+      value: unknown,
+      scope: FileReadScope & { latestReadSnapshot?: ReadResult | null },
+    ) {
+      const input = editInputSchema.parse(value);
+      const path = scope.approvedFile ?? input.file_path;
+      const read = requireFreshRead(scope.latestReadSnapshot, path, false);
+      if (!readContent(read).includes(normalizeLineEndings(input.old_string))) {
+        throw new FileReadError(read.truncated ? 'file-read-partial' : 'file-match-not-found');
+      }
+      if (normalizeLineEndings(input.old_string) === normalizeLineEndings(input.new_string))
+        throw new FileReadError('file-no-change');
+
+      const current = await files.read(path, scope);
+      if (!current) throw new FileReadError('read-file-missing');
+      if (current.revision !== read.revision) throw new FileReadError('file-read-stale');
+      const normalized = normalizeLineEndings(current.content);
+      const oldString = normalizeLineEndings(input.old_string);
+      const newString = normalizeLineEndings(input.new_string);
+      const replaced = replaceExact(normalized, oldString, newString, input.replace_all ?? false);
+      if (replaced.count === 0) throw new FileReadError('file-match-not-found');
+      if (!input.replace_all && replaced.count > 1) throw new FileReadError('file-match-ambiguous');
+
+      const lineEnding = current.content.includes('\r\n') ? '\r\n' : '\n';
+      const content =
+        lineEnding === '\n' ? replaced.content : replaced.content.replace(/\n/g, lineEnding);
+      const diff = buildFileMutationDiff(current.content, content);
+      const written = await files.write({ path, content, expectedRevision: read.revision }, scope);
+      return fileMutationResultSchema.parse({
+        type: 'file-mutation',
+        action: 'edited',
+        filePath: written.filePath,
+        bytesWritten: written.bytesWritten,
+        replacements: replaced.count,
+        ...(diff ? diff : {}),
+      });
+    },
+  };
+}
+
+export function createWriteTool(files: FileMutationStore) {
+  return {
+    name: 'Write' as const,
+    description:
+      'Create a new UTF-8 text file or replace the full contents of an existing file. Read an existing file fully in this conversation before overwriting it; the file must not have changed since Read. New files require an existing parent directory. Use Edit for partial changes. Symlink targets and binary files are not supported.',
+    inputSchema: writeInputSchema,
+    async execute(
+      value: unknown,
+      scope: FileReadScope & { latestReadSnapshot?: ReadResult | null },
+    ) {
+      const input = writeInputSchema.parse(value);
+      const path = scope.approvedFile ?? input.file_path;
+      const current = await files.read(path, scope);
+      let expectedRevision: string | null = null;
+      let action: 'created' | 'overwritten' = 'created';
+      if (current) {
+        const read = requireFreshRead(scope.latestReadSnapshot, path, true);
+        if (current.revision !== read.revision) throw new FileReadError('file-read-stale');
+        if (current.content === input.content) throw new FileReadError('file-no-change');
+        expectedRevision = read.revision;
+        action = 'overwritten';
+      } else if (scope.latestReadSnapshot) {
+        throw new FileReadError('file-read-stale');
+      }
+      const diff = buildFileMutationDiff(current?.content ?? '', input.content);
+      const written = await files.write({ path, content: input.content, expectedRevision }, scope);
+      return fileMutationResultSchema.parse({
+        type: 'file-mutation',
+        action,
+        filePath: written.filePath,
+        bytesWritten: written.bytesWritten,
+        ...(diff ? diff : {}),
+      });
+    },
+  };
+}

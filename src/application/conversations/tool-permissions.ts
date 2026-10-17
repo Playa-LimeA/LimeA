@@ -13,7 +13,10 @@ import {
   type ShellSnapshot,
 } from '../../shared/contracts/commands.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
-import { resolveWorkspaceFile } from '../../infrastructure/filesystem/workspace-path.ts';
+import {
+  resolveWorkspaceFile,
+  resolveWorkspaceTarget,
+} from '../../infrastructure/filesystem/workspace-path.ts';
 import { confirmToolWrite } from '../../harness/tools/dispatcher.ts';
 
 export function createToolPermissions(
@@ -43,7 +46,8 @@ export function createToolPermissions(
     kind: NonNullable<ToolApproval['kind']> = 'file',
     accessMode: 'read' | 'write' = 'read',
   ) {
-    if (signal.aborted) throw new FileReadError('read-cancelled');
+    if (signal.aborted)
+      throw new FileReadError(accessMode === 'write' ? 'file-write-cancelled' : 'read-cancelled');
     const approvalId = randomUUID();
     const notification = Promise.withResolvers<void>();
     waiting.set(approvalId, notification.resolve);
@@ -65,14 +69,17 @@ export function createToolPermissions(
         await onPending();
         await notification.promise;
       }
-      if (signal.aborted) throw new FileReadError('read-cancelled');
+      if (signal.aborted)
+        throw new FileReadError(accessMode === 'write' ? 'file-write-cancelled' : 'read-cancelled');
       const saved = await confirmToolWrite(() => store.getApproval(approval.request.approvalId));
       if (
         saved?.status !== 'approved' ||
         saved.path !== path ||
         saved.inputJson !== JSON.stringify(execution.input)
       )
-        throw new FileReadError('read-approval-denied');
+        throw new FileReadError(
+          accessMode === 'write' ? 'file-write-approval-denied' : 'read-approval-denied',
+        );
     } finally {
       waiting.delete(approvalId);
       signal.removeEventListener('abort', abort);
@@ -235,9 +242,41 @@ export function createToolPermissions(
         };
       }
       if (!('file_path' in execution.input)) throw new FileReadError('read-invalid-input');
+      const isMutation = execution.name === 'Edit' || execution.name === 'Write';
       let automatic = run.permissionMode === 'full';
       let path: string;
-      if (automatic)
+      if (isMutation) {
+        if (automatic) {
+          path = (
+            await resolveWorkspaceTarget(base.workspaceRoot, execution.input.file_path, {
+              fullAccess: true,
+            })
+          ).path;
+        } else
+          try {
+            path = (await resolveWorkspaceTarget(base.workspaceRoot, execution.input.file_path))
+              .path;
+            automatic = run.permissionMode !== 'request';
+          } catch (error) {
+            if (!(error instanceof FileReadError) || error.code !== 'file-write-path-denied')
+              throw error;
+            path = (
+              await resolveWorkspaceTarget(base.workspaceRoot, execution.input.file_path, {
+                fullAccess: true,
+              })
+            ).path;
+            const scopes = await store.listRunScopes(run.runId);
+            const grantKey = `write:${path}`;
+            automatic =
+              (grants.get(run.runId)?.has(grantKey) ?? false) ||
+              scopes.some(
+                (scope) =>
+                  scope.accessMode === 'write' &&
+                  ((scope.kind === 'file' && scope.path === path) ||
+                    (scope.kind === 'directory' && inside(scope.path, path))),
+              );
+          }
+      } else if (automatic)
         path = await resolveWorkspaceFile(base.workspaceRoot, execution.input.file_path, {
           fullAccess: true,
         });
@@ -252,17 +291,33 @@ export function createToolPermissions(
           });
           const scopes = await store.listRunScopes(run.runId);
           automatic =
-            (grants.get(run.runId)?.has(path) ?? false) ||
+            (grants.get(run.runId)?.has(`read:${path}`) ?? false) ||
             scopes.some((scope) => scope.kind === 'directory' && inside(scope.path, path));
         }
-      await approve(execution, signal, onPending, path, automatic);
+      const latestReadSnapshot = isMutation
+        ? await confirmToolWrite(() =>
+            store.getLatestReadSnapshot({ sessionId: run.sessionId, filePath: path }),
+          )
+        : undefined;
+      if (execution.name === 'Edit' && !latestReadSnapshot)
+        throw new FileReadError('file-read-required');
+      await approve(
+        execution,
+        signal,
+        onPending,
+        path,
+        automatic,
+        'file',
+        isMutation ? 'write' : 'read',
+      );
       const allowed = grants.get(run.runId) ?? new Set<string>();
-      allowed.add(path);
+      allowed.add(`${isMutation ? 'write' : 'read'}:${path}`);
       grants.set(run.runId, allowed);
       return {
         ...base,
         approvedFile: path,
-        ...(run.permissionMode === 'full' ? { fullAccess: true } : { allowedFiles: [...allowed] }),
+        ...(isMutation && latestReadSnapshot !== undefined ? { latestReadSnapshot } : {}),
+        ...(run.permissionMode === 'full' ? { fullAccess: true } : { allowedFiles: [path] }),
       };
     },
     async decide(input: { approvalId: string; approved: boolean }) {

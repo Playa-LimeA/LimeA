@@ -125,6 +125,118 @@ test('首建、输入去重、输出版本、终态和序号在整个数据库�
   });
 });
 
+test('文件工具迁移保留旧工具、审批和执行策略记录', async () =>
+  temporary(async (directory, databasePath) => {
+    const migrationsDirectory = await migrationFixture(directory);
+    const manifestPath = join(migrationsDirectory, 'manifest.json');
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+    await writeFile(manifestPath, JSON.stringify(manifest.slice(0, -1)));
+
+    let database = await openDatabase({ databasePath, migrationsDirectory });
+    try {
+      const { store } = database;
+      store.createSession({ sessionId: 'session', title: '迁移保留' });
+      store.beginRun(runInput());
+      await store.beginModelStep({ runId: 'run-1', stepId: 'step-1', ordinal: 0 });
+      const input = { file_path: 'notes.txt' };
+      const inputJson = JSON.stringify(input);
+      await store.beginTool({
+        name: 'Read',
+        executionId: 'execution-1',
+        runId: 'run-1',
+        stepId: 'step-1',
+        callId: 'call-1',
+        messageId: 'assistant-1',
+        partId: 'tool-1',
+        ordinal: 0,
+        revision: 1,
+        parts: [
+          {
+            partId: 'tool-1',
+            kind: 'tool',
+            ordinal: 0,
+            text: inputJson,
+            state: 'complete',
+            startedAt: 10,
+            endedAt: 11,
+            tool: {
+              executionId: 'execution-1',
+              stepId: 'step-1',
+              callId: 'call-1',
+              name: 'Read',
+              status: 'input-streaming',
+              inputText: inputJson,
+              startedAt: null,
+              finishedAt: null,
+            },
+          },
+        ],
+      });
+      await store.finishModelStep('step-1');
+      await store.queueTool({ executionId: 'execution-1', input });
+      await store.claimTool('execution-1');
+      store.createApproval({
+        approvalId: 'approval-1',
+        executionId: 'execution-1',
+        path: 'C:/workspace/notes.txt',
+        inputJson,
+        automatic: true,
+        kind: 'file',
+        accessMode: 'read',
+      });
+      await store.captureToolPolicy({ executionId: 'execution-1', permissionMode: 'request' });
+      await store.finishTool({
+        executionId: 'execution-1',
+        status: 'succeeded',
+        result: {
+          type: 'text',
+          filePath: 'C:/workspace/notes.txt',
+          content: '1\told content',
+          startLine: 1,
+          endLine: 1,
+          nextOffset: null,
+          truncated: false,
+          truncationReason: null,
+          isPartialView: false,
+          sizeBytes: 11,
+          mtimeMs: 10,
+          revision: 'a'.repeat(64),
+        },
+      });
+    } finally {
+      database.close();
+    }
+
+    database = await openDatabase({
+      databasePath,
+      migrationsDirectory: resources,
+    });
+    try {
+      assert.equal(database.store.getToolExecution('execution-1').status, 'succeeded');
+      assert.equal(database.store.getToolExecution('execution-1').result.content, '1\told content');
+      assert.equal(database.store.getApproval('approval-1').status, 'approved');
+      inspect(databasePath, (db) => {
+        assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+        assert.equal(
+          db
+            .prepare(
+              "SELECT count(*) AS n FROM tool_execution_policies WHERE execution_id='execution-1'",
+            )
+            .get().n,
+          1,
+        );
+        assert.match(
+          db
+            .prepare("SELECT sql FROM sqlite_schema WHERE type='table' AND name='tool_executions'")
+            .get().sql,
+          /'Edit','Write'/,
+        );
+      });
+    } finally {
+      database.close();
+    }
+  }));
+
 test('失败输入原子回滚，取消/失败保存部分输出，分页不重复也不加载正文', async () => {
   await temporary(async (_directory, databasePath) => {
     const database = await openDatabase({ databasePath, migrationsDirectory: resources });

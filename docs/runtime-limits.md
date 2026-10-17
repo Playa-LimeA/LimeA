@@ -1,6 +1,6 @@
 # 运行限制与默认值索引
 
-核对日期：2026-10-16。本文汇总生产代码中的运行限制、超时、资源预算和主要调节值，帮助定位和评估修改影响。源码是当前行为的依据；文档用于导航，不作为运行时配置读取。
+核对日期：2026-10-17。本文汇总生产代码中的运行限制、超时、资源预算和主要调节值，帮助定位和评估修改影响。源码是当前行为的依据；文档用于导航，不作为运行时配置读取。
 
 “有名字的常量”“集中定义”“用户可配置”是三件事。部分限制目前直接写在校验或函数调用里，也收录在下表。测试看门狗、开发探针、协议标识和数据格式版本不属于生产运行策略，不列入本索引。字号、颜色、组件尺寸及间隔以[主题令牌](../src/ui/default/theme/tokens.css)为入口。
 
@@ -95,15 +95,15 @@
 
 ## 工作区、审批与沙箱准备
 
-| 项目             | 当前值与单位                                                   | 定义或执行位置                                                                                                                                   | 用途与调整影响                                             |
-| ---------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
-| 最近项目目录     | RECENT_WORKSPACE_LIMIT = 10 条                                 | [workspaces.ts](../src/shared/contracts/workspaces.ts)                                                                                           | 成功选择置顶去重，托管目录不计入；移除入口不删除文件和历史 |
-| 临时草稿缓存     | DRAFT_CACHE_LIMIT = 32 份                                      | [use-workspace-choice.ts](../src/ui/default/features/chat/use-workspace-choice.ts)                                                               | 有界保留文字与选择，迟到结果只更新仍有效的原草稿           |
-| 待审批查询与参数 | 最多 4 条；路径 4096 字符，标识 192 字符，参数 JSON 65536 字符 | [approvals.ts](../src/infrastructure/database/approvals.ts)                                                                                      | 工具输入另受 Read 参数和字节上限限制                       |
-| Read 临时授权    | 当前运行，精确到单个获批文件                                   | [tool-permissions.ts](../src/application/conversations/tool-permissions.ts)                                                                      | 不继承到其他会话或下一运行，结束及中断后失效               |
-| Windows 初始化   | SANDBOX_INSTALL_TIMEOUT_MS = 120000 毫秒                       | [setup-driver.ts](../src/infrastructure/sandbox/setup-driver.ts)                                                                                 | 等待一次系统授权与安装；意图先持久保存，取消后明确重试     |
-| Windows 恢复     | SANDBOX_RECOVERY_TIMEOUT_MS = 30000 毫秒，输出最多 256 KiB     | [setup-driver.ts](../src/infrastructure/sandbox/setup-driver.ts)                                                                                 | 固定辅助程序与恢复参数，恢复失败不展示就绪                 |
-| 界面状态查询     | 待审批 500 毫秒；准备中 1000 毫秒；状态接口不可用 2000 毫秒    | [tool-approval.tsx](../src/ui/default/features/chat/tool-approval.tsx)、[sandbox-status.tsx](../src/ui/default/features/chat/sandbox-status.tsx) | 单个在途状态读取，卸载或离开会话后停止；不重发执行或初始化 |
+| 项目             | 当前值与单位                                                | 定义或执行位置                                                                                                                                   | 用途与调整影响                                             |
+| ---------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| 最近项目目录     | RECENT_WORKSPACE_LIMIT = 10 条                              | [workspaces.ts](../src/shared/contracts/workspaces.ts)                                                                                           | 成功选择置顶去重，托管目录不计入；移除入口不删除文件和历史 |
+| 临时草稿缓存     | DRAFT_CACHE_LIMIT = 32 份                                   | [use-workspace-choice.ts](../src/ui/default/features/chat/use-workspace-choice.ts)                                                               | 有界保留文字与选择，迟到结果只更新仍有效的原草稿           |
+| 待审批查询与参数 | 最多 4 条；路径 4096 字符，标识 192 字符，参数 JSON 2 MiB   | [approvals.ts](../src/infrastructure/database/approvals.ts)                                                                                      | 工具输入另受各工具参数上限限制                             |
+| 文件临时授权     | 当前运行，Read 精确到单个文件；写入精确到单个文件           | [tool-permissions.ts](../src/application/conversations/tool-permissions.ts)                                                                      | 不继承到其他会话或下一运行，结束及中断后失效               |
+| Windows 初始化   | SANDBOX_INSTALL_TIMEOUT_MS = 120000 毫秒                    | [setup-driver.ts](../src/infrastructure/sandbox/setup-driver.ts)                                                                                 | 等待一次系统授权与安装；意图先持久保存，取消后明确重试     |
+| Windows 恢复     | SANDBOX_RECOVERY_TIMEOUT_MS = 30000 毫秒，输出最多 256 KiB  | [setup-driver.ts](../src/infrastructure/sandbox/setup-driver.ts)                                                                                 | 固定辅助程序与恢复参数，恢复失败不展示就绪                 |
+| 界面状态查询     | 待审批 500 毫秒；准备中 1000 毫秒；状态接口不可用 2000 毫秒 | [tool-approval.tsx](../src/ui/default/features/chat/tool-approval.tsx)、[sandbox-status.tsx](../src/ui/default/features/chat/sandbox-status.tsx) | 单个在途状态读取，卸载或离开会话后停止；不重发执行或初始化 |
 
 ## 模型档案与推理映射校验
 
@@ -194,20 +194,24 @@ Windows x64 的受限命令已接 MXC，当前支持常规版 PowerShell 7、CMD
 
 主要拒绝与核对错误：`SHELL_UNAVAILABLE`（所选解释器不可用）、`SHELL_SELECTION_MISMATCH`（旧输入试图覆盖本轮所选方言）、`PLATFORM_UNVERIFIED` / `SANDBOX_SCOPE_UNVERIFIED`（未验收通道）、`SANDBOX_SHELL_UNSUPPORTED`（受限方言未通过验证）、`SANDBOX_RESOURCES_INVALID`（资源缺失或摘要不符）、`SANDBOX_PLATFORM_UNSUPPORTED`（系统缺少必要隔离能力）、`SANDBOX_EXECUTION_FAILED`（隔离基础设施执行失败，不能单凭此码推断未启动）、`BACKGROUND_SCOPE_UNSUPPORTED`（临时扩权禁止后台）、`EXECUTOR_BUSY`（占用未释放）、`SPAWN_UNCONFIRMED` / `EXECUTION_UNKNOWN`（不能确认执行）、`JOB_NOT_FOUND`（不存在或不属于本会话）、`LOG_EXPIRED` / `LOG_IDENTITY_CHANGED` / `STALE_CURSOR`（日志清理、替换或游标失效）。其他触发条件与模型引导见[命令设计 §9.1](command-tool-design.md#91-准入错误与模型引导)。任何错误均不触发自动重放命令或扩大权限。
 
-## Read 与有界模型继续调用
+## 文件工具与有界模型继续调用
 
-| 限制                                         | 当前值                        | 所有者与影响                                                                                                                                                                  |
-| -------------------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MAX_RUN_TOOL_CALLS` / `MAX_RUN_MODEL_STEPS` | 24 次工具调用 / 25 个模型步骤 | `harness/ports/tool-store.ts`，内核与仓储共用；最后一请求禁止新工具，工具串行。追加 0008 迁移将步骤序号扩展为 0–24；历史迁移保持冻结                                          |
-| `TOOL_MAX_INPUT_BYTES`                       | 16 KiB                        | `shared/contracts/tools/read.ts`；参数流和分块仓储校验共用，超限截断并停止，绝不执行                                                                                          |
-| `READ_DEFAULT_LINES`                         | 默认与最大 2000 行            | 同上，`offset` 从 1 开始，最大安全整数；`file_path` 最大 4096 个字符，拒绝空字节                                                                                              |
-| `READ_MAX_RESULT_BYTES`                      | 256 KiB                       | 同上；结果正文含行号，传入 `limit` 仍受此上限。单行过大失败，多个完整行超限保存容量截断标记及下一行位置                                                                       |
-| `READ_MAX_SCAN_BYTES`                        | 16 MiB                        | 同上；跳过的行也计入，防止大偏移无界扫描，文件按 16 KiB 块读取                                                                                                                |
-| `READ_TIMEOUT_MS`                            | 10000 毫秒                    | 同上；读取前后和分块间响应取消，不保证强制中断阻塞的底层文件系统调用                                                                                                          |
-| 工具结果 JSON 序列化存储                     | 最大 2 MiB                    | `0003_read_tools.sql`；预留字符转义开销，实际返回正文仍被 256 KiB 限制，不提高模型输出预算                                                                                    |
-| 工具调用标识                                 | 最大 192 个字符               | `tool-executions.ts` 与模型事件边界；后台执行标识独立，唯一键覆盖运行、步骤、调用                                                                                             |
-| 展开结果详情高度 / 箭头过渡                  | 320 像素 / 180 毫秒           | `tokens.css` 的 `--ui-tool-detail-max-height` 和 `--ui-tool-transition`；只影响阅读，减少动画偏好关闭过渡                                                                     |
-| 工具手工折叠偏好                             | 最近 256 个执行               | `tools/tool-layout.tsx` 的 `TOOL_PREFERENCE_LIMIT`；虚拟列表卸载后恢复手工选择，状态更新不覆盖选择，随消息列表卸载释放                                                        |
-| 整轮执行过程手工折叠偏好                     | 最近 256 条助手消息           | `assistant-message.tsx` 的 `PROCESS_PREFERENCE_LIMIT`；只保存当前消息列表的阅读选择，不写入运行状态；箭头过渡由 `tokens.css` 的 `--ui-process-transition` 控制，默认 180 毫秒 |
+| 限制                                         | 当前值                                           | 所有者与影响                                                                                                                                                                  |
+| -------------------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MAX_RUN_TOOL_CALLS` / `MAX_RUN_MODEL_STEPS` | 24 次工具调用 / 25 个模型步骤                    | `harness/ports/tool-store.ts`，内核与仓储共用；最后一请求禁止新工具，工具串行。追加 0008 迁移将步骤序号扩展为 0–24；历史迁移保持冻结                                          |
+| `TOOL_MAX_INPUT_BYTES` / `toolInputMaxBytes` | Read、shell、job 为 16 KiB；Edit、Write 为 2 MiB | `shared/contracts/tools/read.ts` 与 `shared/contracts/tools/file-mutation.ts`；参数流、内核和分块仓储共用，超限截断并停止，绝不执行                                           |
+| `FILE_MUTATION_MAX_BYTES`                    | Edit / Write 内容各最多 256 KiB                  | `shared/contracts/tools/file-mutation.ts`；按 UTF-8 字节计算，控制模型传入的替换文本或完整文件内容                                                                            |
+| `READ_DEFAULT_LINES`                         | 默认与最大 2000 行                               | 同上，`offset` 从 1 开始，最大安全整数；`file_path` 最大 4096 个字符，拒绝空字节                                                                                              |
+| `READ_MAX_RESULT_BYTES`                      | 256 KiB                                          | 同上；结果正文含行号，传入 `limit` 仍受此上限。单行过大失败，多个完整行超限保存容量截断标记及下一行位置                                                                       |
+| `READ_MAX_SCAN_BYTES`                        | 16 MiB                                           | 同上；跳过的行也计入，防止大偏移无界扫描，文件按 16 KiB 块读取                                                                                                                |
+| `READ_TIMEOUT_MS`                            | 10000 毫秒                                       | Read 与写入前版本核对共用；读取前后和分块间响应取消，不保证强制中断阻塞的底层文件系统调用                                                                                     |
+| 文件版本摘要范围                             | 最大 16 MiB                                      | `infrastructure/filesystem/file-reader.ts` 与 `file-mutation-store.ts`；超过范围的文件不能通过 Edit 或 Write 安全修改                                                         |
+| 工具结果 JSON 序列化存储                     | 最大 2 MiB                                       | `0003_read_tools.sql`；预留字符转义开销，实际返回正文仍被 256 KiB 限制，不提高模型输出预算                                                                                    |
+| 工具调用标识                                 | 最大 192 个字符                                  | `tool-executions.ts` 与模型事件边界；后台执行标识独立，唯一键覆盖运行、步骤、调用                                                                                             |
+| 展开结果详情高度 / 箭头过渡                  | 320 像素 / 180 毫秒                              | `tokens.css` 的 `--ui-tool-detail-max-height` 和 `--ui-tool-transition`；只影响阅读，减少动画偏好关闭过渡                                                                     |
+| 工具手工折叠偏好                             | 最近 256 个执行                                  | `tools/tool-layout.tsx` 的 `TOOL_PREFERENCE_LIMIT`；虚拟列表卸载后恢复手工选择，状态更新不覆盖选择，随消息列表卸载释放                                                        |
+| 整轮执行过程手工折叠偏好                     | 最近 256 条助手消息                              | `assistant-message.tsx` 的 `PROCESS_PREFERENCE_LIMIT`；只保存当前消息列表的阅读选择，不写入运行状态；箭头过渡由 `tokens.css` 的 `--ui-process-transition` 控制，默认 180 毫秒 |
+
+文件行数统计在 `harness/tools/builtin/file-mutations.ts` 的 `countLineChanges` 中复用 jsdiff，单次差异计算最多 200 毫秒；超时只省略展示统计，不阻止写入，也不以零变更代替未知结果。统计随成功工具结果保存，界面不重新读取文件计算历史差异。
 
 正文与可见推理仍共用整次运行的 1 MiB；工具参数与结果使用独立限额。历史请求的 256000 字节预算计入工具调用和已保存结果，调用／结果成组保留或舍弃。完整工具结果不装进消息订阅缓冲，详情按标识单独读取。模型每次请求的 60 秒时限独立于读取期限与运行次数上限。

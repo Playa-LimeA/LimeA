@@ -65,11 +65,15 @@ export const readResultSchema = z
     isPartialView: z.boolean(),
     sizeBytes: z.number().int().nonnegative(),
     mtimeMs: z.number().nonnegative(),
+    revision: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
   })
   .strict()
   .refine((value) => new TextEncoder().encode(value.content).byteLength <= READ_MAX_RESULT_BYTES);
 export type ReadResult = z.infer<typeof readResultSchema>;
-export type ReadResultSummary = Omit<ReadResult, 'content' | 'mtimeMs'>;
+export type ReadResultSummary = Omit<ReadResult, 'content' | 'mtimeMs' | 'revision'>;
 export type ToolStatus =
   'input-streaming' | 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'unknown';
 export type { ChatToolView } from './tool.ts';
