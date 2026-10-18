@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ToolPromptLanguage } from './tool-prompt-language.ts';
 
 export const SEARCH_TIMEOUT_MS = 30_000;
 export const SEARCH_MAX_RESULT_BYTES = 20 * 1024;
@@ -20,58 +21,75 @@ export const searchGlobPatternSchema = text
       !pattern.startsWith('/') && !/^[a-z]:/i.test(pattern) && !pattern.split('/').includes('..')
     );
   });
-export const globInputSchema = z
-  .object({
-    pattern: searchGlobPatternSchema.describe(
-      'File glob relative to path, including hidden and gitignored files, e.g. **/*.ts',
-    ),
-    path: pathSchema
-      .optional()
-      .describe(
-        'Directory relative to the workspace, or an explicitly approved absolute directory; omit for the workspace',
-      ),
-  })
-  .strict();
+export function globInputSchemaForLanguage(language: ToolPromptLanguage) {
+  const descriptions =
+    language === 'zh-CN'
+      ? {
+          pattern: '相对于 path 的文件 Glob 模式，包含隐藏文件和 Git 忽略文件，例如 **/*.ts',
+          path: '工作区内的目录，或已明确批准的绝对路径；省略时搜索整个工作区',
+        }
+      : {
+          pattern:
+            'File glob relative to path, including hidden and gitignored files, e.g. **/*.ts',
+          path: 'Directory relative to the workspace, or an explicitly approved absolute directory; omit for the workspace',
+        };
+  return z
+    .object({
+      pattern: searchGlobPatternSchema.describe(descriptions.pattern),
+      path: pathSchema.optional().describe(descriptions.path),
+    })
+    .strict();
+}
+export const globInputSchema = globInputSchemaForLanguage('en-US');
 export type GlobInput = z.infer<typeof globInputSchema>;
 
-export const grepInputSchema = z
-  .object({
-    pattern: text
-      .min(1)
-      .max(2_048)
-      .describe(
-        'Ripgrep default regular expression; escape literal braces; not POSIX grep or PCRE2',
-      ),
-    path: pathSchema.optional().describe('File or directory; omit to search the workspace'),
-    glob: searchGlobPatternSchema.optional().describe('Filter file paths, e.g. **/*.{ts,tsx}'),
-    output_mode: z
-      .enum(['files_with_matches', 'content', 'count'])
-      .optional()
-      .describe('Defaults to paths of matching files'),
-    head_limit: z
-      .number()
-      .int()
-      .min(1)
-      .max(GREP_MAX_LIMIT)
-      .optional()
-      .describe('Maximum returned entries, default 100, at most 250'),
-    offset: z
-      .number()
-      .int()
-      .min(0)
-      .max(GREP_MAX_OFFSET)
-      .optional()
-      .describe('Skip this many output entries, numbered from zero'),
-    '-i': z.boolean().optional().describe('Case-insensitive search'),
-    context: z
-      .number()
-      .int()
-      .min(0)
-      .max(3)
-      .optional()
-      .describe('Lines before and after a match, content mode only'),
-  })
-  .strict();
+export function grepInputSchemaForLanguage(language: ToolPromptLanguage) {
+  const descriptions =
+    language === 'zh-CN'
+      ? {
+          pattern: 'ripgrep 默认正则表达式；字面量花括号需转义；不是 POSIX grep 或 PCRE2',
+          path: '文件或目录；省略时搜索整个工作区',
+          glob: '按文件路径筛选，例如 **/*.{ts,tsx}',
+          outputMode: '默认返回匹配文件路径',
+          headLimit: '最多返回的条目数，默认 100，最高 250',
+          offset: '跳过的输出条目数，从 0 开始计数',
+          caseInsensitive: '忽略大小写进行搜索',
+          context: '仅 content 模式有效；返回匹配行前后的行数',
+        }
+      : {
+          pattern:
+            'Ripgrep default regular expression; escape literal braces; not POSIX grep or PCRE2',
+          path: 'File or directory; omit to search the workspace',
+          glob: 'Filter file paths, e.g. **/*.{ts,tsx}',
+          outputMode: 'Defaults to paths of matching files',
+          headLimit: 'Maximum returned entries, default 100, at most 250',
+          offset: 'Skip this many output entries, numbered from zero',
+          caseInsensitive: 'Case-insensitive search',
+          context: 'Lines before and after a match, content mode only',
+        };
+  return z
+    .object({
+      pattern: text.min(1).max(2_048).describe(descriptions.pattern),
+      path: pathSchema.optional().describe(descriptions.path),
+      glob: searchGlobPatternSchema.optional().describe(descriptions.glob),
+      output_mode: z
+        .enum(['files_with_matches', 'content', 'count'])
+        .optional()
+        .describe(descriptions.outputMode),
+      head_limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(GREP_MAX_LIMIT)
+        .optional()
+        .describe(descriptions.headLimit),
+      offset: z.number().int().min(0).max(GREP_MAX_OFFSET).optional().describe(descriptions.offset),
+      '-i': z.boolean().optional().describe(descriptions.caseInsensitive),
+      context: z.number().int().min(0).max(3).optional().describe(descriptions.context),
+    })
+    .strict();
+}
+export const grepInputSchema = grepInputSchemaForLanguage('en-US');
 export type GrepInput = z.infer<typeof grepInputSchema>;
 
 const resultBase = {
@@ -85,7 +103,8 @@ const bounded = (value: unknown) =>
 const consistent = (value: {
   scanComplete: boolean;
   truncated: boolean;
-  truncationReason: string | null;
+  // 宽松空值检查下 refine 的上下文类型会把可空枚举标成可选；参数放宽为可选，两种配置下均兼容。
+  truncationReason?: string | null;
 }) =>
   value.truncated === (value.truncationReason !== null) && (value.scanComplete || value.truncated);
 export const globResultSchema = z

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ToolPromptLanguage } from './tool-prompt-language.ts';
 
 export const FILE_MUTATION_MAX_BYTES = 256 * 1024;
 
@@ -6,30 +7,54 @@ const pathSchema = z
   .string()
   .min(1)
   .max(4_096)
-  .refine((value) => !value.includes('\0') && !/[\uD800-\uDFFF]/u.test(value))
-  .describe('Workspace-relative path or absolute path allowed by this run');
+  .refine((value) => !value.includes('\0') && !/[\uD800-\uDFFF]/u.test(value));
 const textSchema = z
   .string()
   .refine((value) => !value.includes('\0') && !/[\uD800-\uDFFF]/u.test(value))
-  .refine((value) => new TextEncoder().encode(value).byteLength <= FILE_MUTATION_MAX_BYTES)
-  .describe('UTF-8 text, up to 256 KiB');
+  .refine((value) => new TextEncoder().encode(value).byteLength <= FILE_MUTATION_MAX_BYTES);
 
-export const writeInputSchema = z.object({ file_path: pathSchema, content: textSchema }).strict();
+function fileMutationDescriptions(language: ToolPromptLanguage) {
+  return language === 'zh-CN'
+    ? {
+        path: '工作区相对路径，或本次运行获准访问的绝对路径',
+        content: 'UTF-8 文本，最多 256 KiB',
+        oldString: '来自此前 Read 结果的精确文本，区分大小写',
+        newString: '替换后的文本',
+        replaceAll: '仅当要替换 old_string 的所有匹配项时设为 true',
+      }
+    : {
+        path: 'Workspace-relative path or absolute path allowed by this run',
+        content: 'UTF-8 text, up to 256 KiB',
+        oldString: 'Exact, case-sensitive text from a previous Read result',
+        newString: 'Replacement text',
+        replaceAll: 'Set true only when every occurrence of old_string should be replaced',
+      };
+}
+
+export function writeInputSchemaForLanguage(language: ToolPromptLanguage) {
+  const descriptions = fileMutationDescriptions(language);
+  return z
+    .object({
+      file_path: pathSchema.describe(descriptions.path),
+      content: textSchema.describe(descriptions.content),
+    })
+    .strict();
+}
+export const writeInputSchema = writeInputSchemaForLanguage('en-US');
 export type WriteInput = z.infer<typeof writeInputSchema>;
 
-export const editInputSchema = z
-  .object({
-    file_path: pathSchema,
-    old_string: textSchema
-      .refine((value) => value.length > 0)
-      .describe('Exact, case-sensitive text from a previous Read result'),
-    new_string: textSchema.describe('Replacement text'),
-    replace_all: z
-      .boolean()
-      .optional()
-      .describe('Set true only when every occurrence of old_string should be replaced'),
-  })
-  .strict();
+export function editInputSchemaForLanguage(language: ToolPromptLanguage) {
+  const descriptions = fileMutationDescriptions(language);
+  return z
+    .object({
+      file_path: pathSchema.describe(descriptions.path),
+      old_string: textSchema.refine((value) => value.length > 0).describe(descriptions.oldString),
+      new_string: textSchema.describe(descriptions.newString),
+      replace_all: z.boolean().optional().describe(descriptions.replaceAll),
+    })
+    .strict();
+}
+export const editInputSchema = editInputSchemaForLanguage('en-US');
 export type EditInput = z.infer<typeof editInputSchema>;
 
 export const fileMutationResultSchema = z

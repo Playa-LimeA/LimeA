@@ -3,8 +3,10 @@ import type { FileMutationStore, FileReadScope } from '../../ports/file-reader.t
 import { FileReadError } from '../../ports/file-reader.ts';
 import {
   editInputSchema,
+  editInputSchemaForLanguage,
   fileMutationResultSchema,
   writeInputSchema,
+  writeInputSchemaForLanguage,
   type FileMutationResult,
 } from '../../../shared/contracts/tools/file-mutation.ts';
 import type { ReadResult } from '../../../shared/contracts/tools/read.ts';
@@ -146,7 +148,12 @@ export function createEditTool(files: FileMutationStore) {
     name: 'Edit' as const,
     description:
       'Replace an exact text block in a file. Read the target file in this conversation first, and choose old_string from the content returned by Read. The match is case-sensitive and must be unique; set replace_all to true only when every occurrence should change. Edit does not create files. Use Write to create a file or replace its full contents. The file must not have changed since Read.',
+    descriptionByLanguage: {
+      'zh-CN':
+        '替换文件中的精确文本块。先在当前对话中 Read 目标文件，并从 Read 返回内容中选取 old_string。匹配区分大小写且必须唯一；仅当确实要替换所有匹配项时才设 replace_all=true。Edit 不创建文件；创建文件或整体替换内容请用 Write。文件自 Read 后必须未发生变化。',
+    },
     inputSchema: editInputSchema,
+    inputSchemaByLanguage: { 'zh-CN': editInputSchemaForLanguage('zh-CN') },
     async execute(
       value: unknown,
       scope: FileReadScope & { latestReadSnapshot?: ReadResult | null },
@@ -192,7 +199,12 @@ export function createWriteTool(files: FileMutationStore) {
     name: 'Write' as const,
     description:
       'Create a new UTF-8 text file or replace the full contents of an existing file. Read an existing file fully in this conversation before overwriting it; the file must not have changed since Read. New files require an existing parent directory. Use Edit for partial changes. Symlink targets and binary files are not supported.',
+    descriptionByLanguage: {
+      'zh-CN':
+        '创建 UTF-8 文本文件，或完整替换现有文件内容。覆盖已有文件前，先在当前对话中完整 Read 该文件；文件自 Read 后必须未发生变化。新文件的父目录必须已存在。只修改局部内容请用 Edit。不支持符号链接目标和二进制文件。',
+    },
     inputSchema: writeInputSchema,
+    inputSchemaByLanguage: { 'zh-CN': writeInputSchemaForLanguage('zh-CN') },
     async execute(
       value: unknown,
       scope: FileReadScope & { latestReadSnapshot?: ReadResult | null },
