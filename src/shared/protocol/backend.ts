@@ -11,6 +11,22 @@ import type { PermissionMode } from '../contracts/workspaces';
 import type { UserProfile } from '../contracts/user-profile';
 
 export type BackendOperation =
+  | { type: 'get-speech-voices' }
+  | { type: 'refresh-speech-voices' }
+  | { type: 'get-speech-settings' }
+  | {
+      type: 'save-speech-settings';
+      input: {
+        config: import('../contracts/speech').SpeechConfig;
+        expectedRevision: number;
+        credential?: string | null;
+      };
+    }
+  | { type: 'start-speech'; input: import('../contracts/speech').StartSpeechInput }
+  | { type: 'cancel-speech'; requestId?: string }
+  | { type: 'get-speech-audio'; cacheKey: string }
+  | { type: 'upload-speech-audio'; path: string }
+  | { type: 'clone-speech-voice'; input: import('../contracts/speech').SpeechCloneInput }
   | { type: 'get-search-settings' }
   | { type: 'select-search-provider'; providerId: string | null }
   | {
@@ -90,11 +106,18 @@ export type BackendOperation =
   | { type: 'cancel-run'; runId: string };
 
 export type BackendCommand =
+  | { type: 'speech-credential-response'; id: number; value: string | null }
   | { type: 'search-credential-response'; id: number; value: string | null }
   | { type: 'shutdown' }
   | { type: 'finish' }
   | { type: 'request'; id: number; operation: BackendOperation };
 export type BackendEvent =
+  | { type: 'speech-event'; value: import('../contracts/speech').SpeechEvent }
+  | {
+      type: 'speech-credential-request';
+      id: number;
+      request: { providerId: string; endpoint: string; ciphertext: string };
+    }
   | {
       type: 'search-credential-request';
       id: number;

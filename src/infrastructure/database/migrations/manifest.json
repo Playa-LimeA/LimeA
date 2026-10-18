@@ -68,5 +68,15 @@
     "id": "0014_web_search",
     "file": "0014_web_search.sql",
     "sha256": "ab3b32cd0d27c4dca0631cd7affbe67accb45df3c38b8f5c46be8b41eccd5896"
+  },
+  {
+    "id": "0015_speech",
+    "file": "0015_speech.sql",
+    "sha256": "0eda30cef78e302c3eb5ad8b4b7292606e4f69c2eb678af3dc70b25c5d1328ac"
+  },
+  {
+    "id": "0016_speech_voices",
+    "file": "0016_speech_voices.sql",
+    "sha256": "997d0bf47110c0bd4e6ebd7de1ff367244856ea77cec5176fbc4c616fb1ad771"
   }
 ]

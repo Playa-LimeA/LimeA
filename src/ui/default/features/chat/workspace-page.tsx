@@ -20,6 +20,9 @@ import { CommandUiContext } from './tools/command-context';
 import { CommandTasks } from './command-tasks';
 import { ModelSettingsPage } from '../settings/model-settings-page';
 import { SettingsSidebar } from '../settings/settings-sidebar';
+import { SpeechSettingsPage } from '../settings/speech-settings-page';
+import { SpeechProvider } from '../speech/speech-context';
+import { SpeechAutoReader } from '../speech/speech-auto-reader';
 import { SandboxStatus } from './sandbox-status';
 import { ToolApprovalPrompt } from './tool-approval';
 import { UserProfileDialog } from './user-profile-dialog';
@@ -32,6 +35,14 @@ import {
 type ActiveView = 'workspace' | 'settings';
 
 export function WorkspacePage({ services }: { services: DesktopApi }) {
+  return (
+    <SpeechProvider api={services}>
+      <WorkspaceContent services={services} />
+    </SpeechProvider>
+  );
+}
+
+function WorkspaceContent({ services }: { services: DesktopApi }) {
   const { t } = useTranslation('shell');
   const chat = useChatWorkspace(services);
   const [requestDetails, setRequestDetails] = useState<RequestDetailsIdentity | null>(null);
@@ -55,9 +66,9 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
   const selectedModel = chat.modelOptions.find(
     (option) => option.offeringId === chat.modelSettings.offeringId,
   );
-  const [settingsPage, setSettingsPage] = useState<'general' | 'models' | 'services' | 'plugins'>(
-    'models',
-  );
+  const [settingsPage, setSettingsPage] = useState<
+    'general' | 'models' | 'services' | 'plugins' | 'speech'
+  >('models');
   const [activeView, setActiveView] = useState<ActiveView>('workspace');
   const [hasOpenedSettings, setHasOpenedSettings] = useState(false);
   const [settingsOpenRevision, setSettingsOpenRevision] = useState(0);
@@ -253,6 +264,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
 
   return (
     <CommandUiContext.Provider value={services}>
+      <SpeechAutoReader sessionId={chat.activeSessionId} messages={chat.messages} />
       <TooltipProvider>
         <main className="workspace-root">
           <WorkspaceTitlebar
@@ -345,6 +357,8 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
                   >
                     {settingsPage === 'services' || settingsPage === 'plugins' ? (
                       <ServiceSettingsPage services={services} page={settingsPage} />
+                    ) : settingsPage === 'speech' ? (
+                      <SpeechSettingsPage />
                     ) : settingsPage === 'general' ? (
                       <GeneralSettingsPage
                         services={services}

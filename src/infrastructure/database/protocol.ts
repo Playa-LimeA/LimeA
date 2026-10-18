@@ -1,9 +1,21 @@
 import type { SearchStore } from '../../application/ports/search-store.ts';
+import type { SpeechStore } from '../../application/ports/speech-store.ts';
 import type { ConversationStore } from '../../application/ports/conversation-store.ts';
 import type { DatabaseProgress, StorageFailure } from '../../shared/contracts/database.ts';
 
-export type StoreMethod = keyof (ConversationStore & SearchStore);
+export type StoreMethod = keyof (ConversationStore & SearchStore & SpeechStore);
 export const STORE_METHODS: StoreMethod[] = [
+  'getSpeechVoiceCatalog',
+  'replaceSpeechVoices',
+  'getSpeechState',
+  'saveSpeechState',
+  'prepareSpeechTask',
+  'finishSpeechTask',
+  'getSpeechTask',
+  'recoverSpeechTasks',
+  'listSpeechCache',
+  'saveSpeechCache',
+  'removeSpeechCache',
   'getSearchState',
   'saveSearchState',
   'prepareCommand',
@@ -68,7 +80,7 @@ export const STORE_METHODS: StoreMethod[] = [
   'listMessages',
   'getMessage',
 ];
-export interface DatabaseMethods extends ConversationStore, SearchStore {
+export interface DatabaseMethods extends ConversationStore, SearchStore, SpeechStore {
   backup(path: string): Promise<void>;
 }
 export type DatabaseRequest =

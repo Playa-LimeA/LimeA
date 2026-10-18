@@ -6,6 +6,16 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
   if (!bridge) throw new Error(i18n.t('errors.bridgeMissing'));
 
   return {
+    getSpeechVoices: () => bridge.getSpeechVoices(),
+    refreshSpeechVoices: () => bridge.refreshSpeechVoices(),
+    getSpeechSettings: () => bridge.getSpeechSettings(),
+    saveSpeechSettings: (input) => bridge.saveSpeechSettings(input),
+    startSpeech: (input) => bridge.startSpeech(input),
+    cancelSpeech: (id) => bridge.cancelSpeech(id),
+    getSpeechAudio: (key) => bridge.getSpeechAudio(key),
+    uploadSpeechAudio: () => bridge.uploadSpeechAudio(),
+    cloneSpeechVoice: (input) => bridge.cloneSpeechVoice(input),
+    onSpeechEvent: (listener) => bridge.onSpeechEvent(listener),
     getSearchSettings: () => bridge.getSearchSettings(),
     selectSearchProvider: (id) => bridge.selectSearchProvider(id),
     saveSearchSource: (input) => bridge.saveSearchSource(input),

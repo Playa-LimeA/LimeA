@@ -15,7 +15,11 @@
     "src/plugins/backend/search-api.ts",
     "src/shared/contracts/web-search.ts",
     "src/shared/contracts/tools/web-search.ts",
-    "src/shared/models/native-web-search.ts"
+    "src/shared/models/native-web-search.ts",
+    "src/shared/contracts/speech.ts",
+    "src/shared/contracts/speech-voices.ts",
+    "src/shared/contracts/speech-error.ts",
+    "src/application/ports/speech-provider.ts"
   ],
   "exclude": ["**/*.test.ts"]
 }

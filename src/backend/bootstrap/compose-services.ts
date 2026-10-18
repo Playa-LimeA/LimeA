@@ -1,4 +1,11 @@
 import { createSearchService } from '../../application/search/search-service';
+import { createSpeechService } from '../../application/speech/speech-service';
+import { createMiniMaxProvider } from '../../integrations/speech/minimax';
+import {
+  MINIMAX_ENDPOINT,
+  MINIMAX_PROVIDER_ID,
+  type SpeechEvent,
+} from '../../shared/contracts/speech';
 import { createCommandService } from '../../application/commands/command-service';
 import { createCommandLogs } from '../../infrastructure/commands/logs';
 import { createShellCatalog } from '../../infrastructure/commands/shells';
@@ -29,6 +36,12 @@ export function composeServices(options: {
   onProgress: (value: DatabaseProgress) => void;
   onFailure: (error: Error) => void;
   onChatEvent: (event: ChatEvent) => void;
+  onSpeechEvent?: (value: SpeechEvent) => void;
+  resolveSpeechCredential?: (request: {
+    providerId: string;
+    endpoint: string;
+    ciphertext: string;
+  }) => Promise<string | null>;
   resolveSearchCredential?: (
     request: import('../../shared/contracts/web-search').SearchCredentialRequest,
   ) => Promise<string | null>;
@@ -105,11 +118,24 @@ export function composeServices(options: {
     ...(options.appVersion ? { hostVersion: options.appVersion } : {}),
     resolveCredential: options.resolveSearchCredential ?? (async () => null),
   });
+  const speech = createSpeechService({
+    store: database.store,
+    dataDirectory: options.dataDirectory,
+    provider: createMiniMaxProvider(),
+    emit: options.onSpeechEvent ?? (() => {}),
+    resolveCredential: (ciphertext) =>
+      options.resolveSpeechCredential?.({
+        providerId: MINIMAX_PROVIDER_ID,
+        endpoint: MINIMAX_ENDPOINT,
+        ciphertext,
+      }) ?? Promise.resolve(null),
+  });
   const ready = database.ready
     .then(() => workspaces.initialize())
     .then(() => cleanup.start())
     .then(() => commands.initialize())
-    .then(() => search.initialize());
+    .then(() => search.initialize())
+    .then(() => speech.initialize());
   void ready.then(() => sandbox.prepare()).catch(() => {});
   const runs = createRunController({
     store: database.store,
@@ -163,6 +189,7 @@ export function composeServices(options: {
   return {
     ready,
     search,
+    speech,
     sandbox,
     permissions,
     commands,
@@ -176,6 +203,7 @@ export function composeServices(options: {
         failure = error;
       }
       try {
+        await speech.dispose();
         await search.dispose();
         await commands.dispose();
         await cleanup.dispose();

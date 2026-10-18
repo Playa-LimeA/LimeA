@@ -1271,6 +1271,194 @@
   font-size: var(--ui-text-sm);
   color: var(--muted-foreground);
 }
+
+.speech-setting-controls,
+.speech-save-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+  min-width: 0;
+}
+.speech-setting-controls .settings-key-input {
+  width: 280px;
+  max-width: 100%;
+}
+.command-setting-row .speech-setting-input {
+  width: 280px;
+  max-width: 100%;
+  flex: 0 1 280px;
+}
+.command-setting-row .speech-number-input {
+  width: 100px;
+}
+.speech-save-row {
+  margin-top: var(--ui-space-3);
+}
+.speech-section-heading {
+  margin-top: var(--ui-space-6);
+}
+.speech-section {
+  margin-top: var(--ui-gap-section);
+}
+.speech-settings-page .settings-page-header p {
+  margin-top: var(--ui-space-2);
+}
+.speech-engine-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-3);
+}
+.speech-engine-card {
+  width: 172px;
+  max-width: 100%;
+  min-height: 88px;
+  height: auto;
+  justify-content: flex-start;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-input);
+  background: var(--card);
+  box-shadow: none;
+  text-align: left;
+}
+.speech-engine-card[aria-pressed='true'] {
+  border-color: var(--primary);
+  background: color-mix(in oklch, var(--primary) 10%, var(--card));
+}
+.speech-engine-card:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+.speech-engine-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+}
+.speech-engine-copy small {
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+  font-weight: 400;
+}
+.speech-engine-check {
+  margin-left: auto;
+  color: var(--primary);
+}
+.speech-voice-control {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+.speech-voice-control input {
+  width: 280px;
+  max-width: 100%;
+}
+.speech-voice-dialog {
+  display: flex;
+  width: min(720px, calc(100vw - var(--ui-space-8)));
+  max-width: 720px;
+  max-height: calc(100dvh - var(--ui-space-8));
+  flex-direction: column;
+  gap: var(--ui-space-4);
+}
+.speech-voice-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
+.speech-voice-toolbar input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.speech-voice-toolbar .ui-select-trigger {
+  width: 140px;
+}
+.speech-voice-results {
+  min-height: 120px;
+  max-height: 420px;
+  overflow: auto;
+  border-block: 1px solid var(--border);
+}
+.speech-voice-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.speech-voice-list li + li {
+  border-top: 1px solid var(--border);
+}
+.speech-voice-option {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-3);
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+}
+.speech-voice-option:hover,
+.speech-voice-option[aria-pressed='true'] {
+  background: var(--accent);
+}
+.speech-voice-option:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.speech-voice-info {
+  display: grid;
+  min-width: 0;
+  gap: var(--ui-space-1);
+  overflow-wrap: anywhere;
+}
+.speech-voice-name {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--ui-space-3);
+  font-size: var(--ui-text-base);
+  font-weight: var(--ui-weight-medium);
+}
+.speech-voice-name small,
+.speech-voice-description,
+.speech-voice-id {
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+  font-weight: 400;
+}
+.speech-voice-id {
+  font-family: var(--font-mono);
+}
+.speech-voice-empty {
+  padding: var(--ui-space-5);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-base);
+  text-align: center;
+}
+.speech-voice-more {
+  display: flex;
+  justify-content: center;
+  padding: var(--ui-space-2);
+}
+.speech-preview {
+  display: grid;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-4);
+  font-size: var(--ui-text-base);
+}
+.speech-preview > button {
+  justify-self: start;
+}
 .command-task-row {
   display: flex;
   align-items: center;

@@ -37,6 +37,11 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
     avatarPath: join(app.getPath('userData'), 'settings', 'avatar.png'),
   });
   const backend = createBackendHost({
+    onSpeechEvent: (value) => {
+      const window = windows.getMainWindow();
+      if (window && !window.isDestroyed() && !window.webContents.isDestroyed())
+        window.webContents.send(DESKTOP_IPC.speechEvent, value);
+    },
     dataDirectory: join(app.getPath('userData'), 'storage'),
     onProgress: (value) => startup.setDatabase(value),
     onChatEvent: (event: ChatEvent) => {

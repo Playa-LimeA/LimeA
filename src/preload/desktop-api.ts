@@ -3,9 +3,33 @@ import type { IpcRendererEvent } from 'electron';
 import type { DesktopApi, StartupState, WindowState } from '../shared/contracts/app';
 import type { ChatEvent } from '../shared/contracts/chat';
 import { DESKTOP_IPC } from '../shared/protocol/desktop-ipc';
+import type { SpeechEvent } from '../shared/contracts/speech';
+
+async function invokeSpeech<T>(channel: string, input?: unknown): Promise<T> {
+  const reply = (await ipcRenderer.invoke(channel, input)) as
+    { ok: true; value: T } | { ok: false; code: string };
+  if (!reply.ok) throw Object.assign(new Error(reply.code), { code: reply.code });
+  return reply.value;
+}
 
 export function createDesktopApi(): DesktopApi {
   return {
+    getSpeechVoices: () => invokeSpeech(DESKTOP_IPC.getSpeechVoices),
+    refreshSpeechVoices: () => invokeSpeech(DESKTOP_IPC.refreshSpeechVoices),
+    getSpeechSettings: () => invokeSpeech(DESKTOP_IPC.getSpeechSettings),
+    saveSpeechSettings: (input) => invokeSpeech(DESKTOP_IPC.saveSpeechSettings, input),
+    startSpeech: (input) => invokeSpeech(DESKTOP_IPC.startSpeech, input),
+    cancelSpeech: (id) => invokeSpeech(DESKTOP_IPC.cancelSpeech, id),
+    getSpeechAudio: (key) => invokeSpeech(DESKTOP_IPC.getSpeechAudio, key),
+    uploadSpeechAudio: () => invokeSpeech(DESKTOP_IPC.uploadSpeechAudio),
+    cloneSpeechVoice: (input) => invokeSpeech(DESKTOP_IPC.cloneSpeechVoice, input),
+    onSpeechEvent(listener) {
+      const handler = (_event: IpcRendererEvent, value: SpeechEvent) => listener(value);
+      ipcRenderer.on(DESKTOP_IPC.speechEvent, handler);
+      return () => {
+        ipcRenderer.removeListener(DESKTOP_IPC.speechEvent, handler);
+      };
+    },
     getSearchSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getSearchSettings),
     selectSearchProvider: (input) => ipcRenderer.invoke(DESKTOP_IPC.selectSearchProvider, input),
     saveSearchSource: (input) => ipcRenderer.invoke(DESKTOP_IPC.saveSearchSource, input),

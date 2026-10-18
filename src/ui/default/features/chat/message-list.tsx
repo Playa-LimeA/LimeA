@@ -6,6 +6,7 @@ import type { ChatMessage, ChatApi } from '../../../../shared/contracts/chat';
 import { Skeleton } from '../../components/ui/skeleton';
 import { AssistantMessage } from './assistant-message';
 import { completedMessageActions } from './message-events';
+import { SpeechButton } from '../speech/speech-button';
 import { ConversationTurnNavigator } from './conversation-turn-navigator';
 import { modelRequestLabel, type RequestDetailsIdentity } from './model-request-feedback';
 
@@ -267,6 +268,8 @@ export function MessageList({
                     )}
                     {actions && (
                       <MessageActions
+                        sessionId={message.sessionId}
+                        messageId={message.messageId}
                         isUser={!isAssistant}
                         content={actions.content}
                         completedAt={actions.completedAt}
@@ -299,10 +302,14 @@ export function MessageList({
 }
 
 function MessageActions({
+  sessionId,
+  messageId,
   isUser,
   content,
   completedAt,
 }: {
+  sessionId: string;
+  messageId: string;
   isUser: boolean;
   content: string;
   completedAt: number;
@@ -343,6 +350,7 @@ function MessageActions({
 
   return (
     <div className={`chat-message-actions${isUser ? ' chat-message-actions--user' : ''}`}>
+      {!isUser && <SpeechButton sessionId={sessionId} messageId={messageId} text={content} />}
       <button
         aria-label={t(copied ? 'chat.messageCopied' : 'chat.copyMessage')}
         className="chat-message-copy"

@@ -1,4 +1,5 @@
 import type { SearchStore } from '../../application/ports/search-store.ts';
+import type { SpeechStore } from '../../application/ports/speech-store.ts';
 import { Worker } from 'node:worker_threads';
 import type { ConversationStore } from '../../application/ports/conversation-store.ts';
 import type { DatabaseProgress } from '../../shared/contracts/database.ts';
@@ -90,7 +91,18 @@ export function createDatabaseClient(options: {
     method: Key,
     ...args: Parameters<DatabaseMethods[Key]>
   ): ReturnType<DatabaseMethods[Key]> => request(method, args) as ReturnType<DatabaseMethods[Key]>;
-  const store: ConversationStore & SearchStore = {
+  const store: ConversationStore & SearchStore & SpeechStore = {
+    getSpeechState: () => invoke('getSpeechState'),
+    getSpeechVoiceCatalog: (input) => invoke('getSpeechVoiceCatalog', input),
+    replaceSpeechVoices: (input) => invoke('replaceSpeechVoices', input),
+    saveSpeechState: (input) => invoke('saveSpeechState', input),
+    prepareSpeechTask: (input) => invoke('prepareSpeechTask', input),
+    finishSpeechTask: (input) => invoke('finishSpeechTask', input),
+    getSpeechTask: (id) => invoke('getSpeechTask', id),
+    recoverSpeechTasks: () => invoke('recoverSpeechTasks'),
+    listSpeechCache: () => invoke('listSpeechCache'),
+    saveSpeechCache: (entry) => invoke('saveSpeechCache', entry),
+    removeSpeechCache: (id) => invoke('removeSpeechCache', id),
     getSearchState: () => invoke('getSearchState'),
     saveSearchState: (input) => invoke('saveSearchState', input),
     prepareCommand: (...args) => invoke('prepareCommand', ...args),

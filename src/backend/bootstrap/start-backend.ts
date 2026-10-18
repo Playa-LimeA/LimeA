@@ -15,7 +15,8 @@ function serializeOperationFailure(error: unknown) {
     error instanceof CommandError ||
     error instanceof ChatServiceError ||
     error instanceof HarnessError ||
-    (error instanceof Error && error.name === 'ModelConfigurationError' && 'code' in error)
+    (error instanceof Error && error.name === 'ModelConfigurationError' && 'code' in error) ||
+    (error instanceof Error && error.name === 'SpeechFailure' && 'code' in error)
   ) {
     const codedError = error as Error & { code: string };
     return { code: codedError.code, message: codedError.message };
@@ -42,6 +43,21 @@ export function startBackend(): void {
   let keyId = 0;
   const keyRequests = new Map<number, (value: string | null) => void>();
   const services = composeServices({
+    resolveSpeechCredential(request) {
+      return new Promise((resolve) => {
+        const id = ++keyId;
+        const timer = setTimeout(() => {
+          keyRequests.delete(id);
+          resolve(null);
+        }, 5000);
+        keyRequests.set(id, (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        });
+        send({ type: 'speech-credential-request', id, request });
+      });
+    },
+    onSpeechEvent: (value) => send({ type: 'speech-event', value }),
     resolveSearchCredential(request) {
       return new Promise((resolve) => {
         const id = ++keyId;
@@ -75,6 +91,24 @@ export function startBackend(): void {
     .catch(notifyFailure);
   const handleOperation = async (operation: BackendOperation): Promise<unknown> => {
     switch (operation.type) {
+      case 'get-speech-voices':
+        return services.speech.getVoices();
+      case 'refresh-speech-voices':
+        return services.speech.refreshVoices();
+      case 'get-speech-settings':
+        return services.speech.settings();
+      case 'save-speech-settings':
+        return services.speech.save(operation.input);
+      case 'start-speech':
+        return services.speech.start(operation.input);
+      case 'cancel-speech':
+        return services.speech.cancel(operation.requestId);
+      case 'get-speech-audio':
+        return services.speech.audio(operation.cacheKey);
+      case 'upload-speech-audio':
+        return services.speech.upload(operation.path);
+      case 'clone-speech-voice':
+        return services.speech.clone(operation.input);
       case 'get-search-settings':
         return services.search.settings();
       case 'select-search-provider':
@@ -148,7 +182,7 @@ export function startBackend(): void {
     }
   };
   port.on('message', ({ data }: { data: BackendCommand }) => {
-    if (data.type === 'search-credential-response') {
+    if (data.type === 'search-credential-response' || data.type === 'speech-credential-response') {
       const reply = keyRequests.get(data.id);
       keyRequests.delete(data.id);
       reply?.(data.value);

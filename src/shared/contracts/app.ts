@@ -1,5 +1,6 @@
 import type { DatabaseProgress } from './database';
 import type { ChatApi } from './chat';
+import type { SpeechApi } from './speech';
 import type { ChooseAvatarResult, UserProfile } from './user-profile';
 
 export type StartupPhase = 'starting' | 'shell-ready' | 'failed' | 'quitting';
@@ -25,7 +26,7 @@ export interface WindowState {
   isMaximized: boolean;
 }
 
-export interface DesktopApi extends ChatApi {
+export interface DesktopApi extends ChatApi, SpeechApi {
   getUserProfile(): Promise<UserProfile>;
   saveUserProfile(profile: UserProfile): Promise<UserProfile>;
   getUserAvatar(): Promise<string | null>;

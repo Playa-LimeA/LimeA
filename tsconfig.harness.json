@@ -22,7 +22,8 @@
     "src/ui/default/features/chat/message-events.ts",
     "src/ui/default/features/chat/turn-navigation.ts",
     "src/plugins/backend/**/*.ts",
-    "src/integrations/search/**/*.ts"
+    "src/integrations/search/**/*.ts",
+    "src/integrations/speech/**/*.ts"
   ],
   "exclude": ["**/*.test.ts"]
 }

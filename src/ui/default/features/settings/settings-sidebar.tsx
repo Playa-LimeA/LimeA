@@ -35,7 +35,7 @@ type SettingsNavItem = {
   icon?: LucideIcon;
   iconSrc?: string;
   active?: boolean;
-  page?: 'general' | 'models' | 'services' | 'plugins';
+  page?: 'general' | 'models' | 'services' | 'plugins' | 'speech';
 };
 
 export function SettingsSidebar({
@@ -47,8 +47,8 @@ export function SettingsSidebar({
   onPageChange,
 }: {
   onBack: () => void;
-  page?: 'general' | 'models' | 'services' | 'plugins';
-  onPageChange?: (page: 'general' | 'models' | 'services' | 'plugins') => void;
+  page?: 'general' | 'models' | 'services' | 'plugins' | 'speech';
+  onPageChange?: (page: 'general' | 'models' | 'services' | 'plugins' | 'speech') => void;
   isSaving: boolean;
   nickname: string;
   avatarUrl: string | null;
@@ -103,7 +103,12 @@ export function SettingsSidebar({
     {
       label: t('settings.voiceGroup'),
       items: [
-        { label: t('settings.speechSynthesis'), icon: AudioLines },
+        {
+          label: t('settings.speechSynthesis'),
+          icon: AudioLines,
+          page: 'speech',
+          active: page === 'speech',
+        },
         { label: t('settings.speechRecognition'), icon: Speech },
       ],
     },

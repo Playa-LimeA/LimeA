@@ -1,4 +1,5 @@
 import { app, ipcMain, dialog, nativeImage, safeStorage } from 'electron';
+import { registerSpeechIpc } from './speech-ipc';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { saveSearchSourceSchema, searchProviderId } from '../../shared/contracts/web-search';
 import { readFile } from 'node:fs/promises';
@@ -90,6 +91,7 @@ export function registerDesktopIpc(
       throw new Error(tHost('errors.requestSource'));
     }
   };
+  const disposeSpeech = registerSpeechIpc({ windows, backend, assertMainFrame });
   ipcMain.handle(DESKTOP_IPC.getSearchSettings, async (event) => {
     assertMainFrame(event);
     await backend.start();
@@ -583,6 +585,7 @@ export function registerDesktopIpc(
   });
 
   return async () => {
+    disposeSpeech();
     unbindOwner();
     await clearSubscriptions();
     unsubscribe();

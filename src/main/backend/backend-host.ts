@@ -10,6 +10,7 @@ export function createBackendHost(options: {
   dataDirectory: string;
   onProgress: (value: DatabaseProgress) => void;
   onChatEvent: (event: ChatEvent) => void;
+  onSpeechEvent?: (value: import('../../shared/contracts/speech').SpeechEvent) => void;
   onFailure: (error: Error) => void;
 }) {
   const modelHttpDebug =
@@ -63,7 +64,10 @@ export function createBackendHost(options: {
       child.stderr?.pipe(process.stderr, { end: false });
       const timeout = setTimeout(() => initialized.reject(new Error('后台启动超时')), 30_000);
       child.on('message', (message: BackendEvent) => {
-        if (message.type === 'search-credential-request') {
+        if (
+          message.type === 'search-credential-request' ||
+          message.type === 'speech-credential-request'
+        ) {
           let value: string | null = null;
           try {
             const request = message.request;
@@ -86,7 +90,18 @@ export function createBackendHost(options: {
           } catch {
             /* 密钥解密失败只返回不可用，不输出原始数据。 */
           }
-          send({ type: 'search-credential-response', id: message.id, value });
+          send({
+            type:
+              message.type === 'speech-credential-request'
+                ? 'speech-credential-response'
+                : 'search-credential-response',
+            id: message.id,
+            value,
+          });
+          return;
+        }
+        if (message.type === 'speech-event') {
+          options.onSpeechEvent?.(message.value);
           return;
         }
         if (message.type === 'database-progress') {
