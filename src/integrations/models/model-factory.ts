@@ -1,3 +1,4 @@
+import { supportsNativeWebSearch } from '../../shared/models/native-web-search.ts';
 import {
   createOpenAICompatible,
   type OpenAICompatibleProviderSettings,
@@ -15,7 +16,7 @@ import {
   type CapabilityPath,
   type ResolvedModel,
 } from '@limea/model-catalog';
-import type { CallSettings, LanguageModel, streamText } from 'ai';
+import type { CallSettings, LanguageModel, streamText, ToolSet } from 'ai';
 import { z } from 'zod';
 import { MODEL_API_PROTOCOLS, type ModelApiProtocol } from './supported-providers.ts';
 
@@ -28,6 +29,8 @@ export interface ModelConnection {
   protocol?: ModelApiProtocol;
   baseURL?: string;
   settings?: ModelCallSettings;
+  /** 只有用户明确开启才注册托管联网搜索。 */
+  nativeWebSearch?: boolean;
   userDisabled?: readonly CapabilityPath[];
 }
 
@@ -42,6 +45,8 @@ export interface ModelBinding {
   protocol: 'openai-chat-completions' | 'anthropic-messages' | 'openai-responses';
   /** 由接入层固定的运行策略，不来自用户参数映射。 */
   providerOptions?: NonNullable<Parameters<typeof streamText>[0]['providerOptions']>;
+  /** 由供应商托管执行；只在已验证的 Responses 模型上提供。 */
+  hostedTools?: ToolSet;
 }
 
 export type ModelConfigurationErrorCode =
@@ -80,6 +85,7 @@ const connectionSchema = z
       })
       .strict()
       .optional(),
+    nativeWebSearch: z.boolean().optional(),
     userDisabled: z.array(z.enum(CAPABILITY_PATHS)).optional(),
   })
   .strict();
@@ -177,6 +183,7 @@ export function createModelBinding(
   const baseURL = normalizeBaseURL(config.baseURL ?? channel.protocolBaseURLs?.[config.protocol]);
   let model: LanguageModel;
   let protocol: ModelBinding['protocol'];
+  let responsesProvider: ReturnType<typeof createOpenAI> | undefined;
   if (config.protocol === 'anthropic') {
     const provider = createAnthropic({
       baseURL,
@@ -191,6 +198,7 @@ export function createModelBinding(
       apiKey: config.apiKey,
       ...(dependencies.fetch === undefined ? {} : { fetch: dependencies.fetch }),
     });
+    responsesProvider = provider;
     model = provider.responses(offering.apiModelId);
     protocol = 'openai-responses';
   } else {
@@ -205,10 +213,22 @@ export function createModelBinding(
     model = provider.chatModel(offering.apiModelId);
     protocol = 'openai-chat-completions';
   }
+  const supportsDeepSeekResponsesSearch = supportsNativeWebSearch({
+    providerId: channel.id,
+    apiModelId: offering.apiModelId,
+    protocol: config.protocol,
+    endpoint: baseURL,
+    officialEndpoint: channel.protocolBaseURLs?.responses,
+  });
+  const userDisabled = new Set(config.userDisabled ?? []);
+  if (config.nativeWebSearch !== true) userDisabled.add('hostedTools.webSearch');
   const resolved = resolveModel({
     offeringId: offering.id,
-    adapter: adapterCapabilities,
-    ...(config.userDisabled === undefined ? {} : { userDisabled: config.userDisabled }),
+    adapter: {
+      ...adapterCapabilities,
+      'hostedTools.webSearch': supportsDeepSeekResponsesSearch ? 'supported' : 'unsupported',
+    },
+    ...(userDisabled.size === 0 ? {} : { userDisabled: [...userDisabled] }),
   });
   // 适配器能编码某个参数，不足以证明渠道支持它；保留渠道侧的未知结论。
   for (const capability of CAPABILITY_PATHS) {
@@ -221,11 +241,16 @@ export function createModelBinding(
       conclusion.reason = '适配器已实现，但当前渠道缺少该能力的可核验依据';
     }
   }
+  const hostedTools =
+    resolved.capabilities['hostedTools.webSearch'].status === 'supported'
+      ? { web_search: responsesProvider!.tools.webSearch() }
+      : undefined;
   return {
     model,
     resolved,
     settings,
     protocol,
     ...(config.protocol === 'responses' ? { providerOptions: { openai: { store: false } } } : {}),
+    ...(hostedTools ? { hostedTools } : {}),
   };
 }

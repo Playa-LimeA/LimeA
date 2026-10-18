@@ -1,3 +1,4 @@
+import { FileReadError } from '../../harness/ports/file-reader';
 import { CommandError } from '../../shared/contracts/commands';
 import { isAbsolute } from 'node:path';
 import type { BackendCommand, BackendEvent, BackendOperation } from '../../shared/protocol/backend';
@@ -10,6 +11,7 @@ import { composeServices } from './compose-services';
 function serializeOperationFailure(error: unknown) {
   if (error instanceof StorageError) return error.detail;
   if (
+    error instanceof FileReadError ||
     error instanceof CommandError ||
     error instanceof ChatServiceError ||
     error instanceof HarnessError ||
@@ -37,8 +39,28 @@ export function startBackend(): void {
     fatalSent = true;
     send({ type: 'fatal', error: serializeFailure(error) });
   };
+  let keyId = 0;
+  const keyRequests = new Map<number, (value: string | null) => void>();
   const services = composeServices({
+    resolveSearchCredential(request) {
+      return new Promise((resolve) => {
+        const id = ++keyId;
+        const timer = setTimeout(() => {
+          keyRequests.delete(id);
+          resolve(null);
+        }, 5000);
+        keyRequests.set(id, (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        });
+        send({ type: 'search-credential-request', id, request });
+      });
+    },
     dataDirectory,
+    appVersion:
+      process.argv
+        .find((arg) => arg.startsWith('--app-version='))
+        ?.slice('--app-version='.length) ?? '0.1.0',
     entryDirectory: __dirname,
     onProgress: (value) => send({ type: 'database-progress', value }),
     onFailure: notifyFailure,
@@ -53,6 +75,20 @@ export function startBackend(): void {
     .catch(notifyFailure);
   const handleOperation = async (operation: BackendOperation): Promise<unknown> => {
     switch (operation.type) {
+      case 'get-search-settings':
+        return services.search.settings();
+      case 'select-search-provider':
+        return services.search.select(operation.providerId);
+      case 'save-search-source':
+        return services.search.saveSource(operation.input);
+      case 'test-search-provider':
+        return services.search.test(operation.providerId);
+      case 'import-search-plugin':
+        return services.search.import(operation.directory);
+      case 'set-search-plugin-enabled':
+        return services.search.enable(operation.pluginId, operation.enabled);
+      case 'remove-search-plugin':
+        return services.search.remove(operation.pluginId);
       case 'get-command-settings':
         return services.commands.settings(operation.refresh);
       case 'save-command-settings':
@@ -112,6 +148,12 @@ export function startBackend(): void {
     }
   };
   port.on('message', ({ data }: { data: BackendCommand }) => {
+    if (data.type === 'search-credential-response') {
+      const reply = keyRequests.get(data.id);
+      keyRequests.delete(data.id);
+      reply?.(data.value);
+      return;
+    }
     if (data.type === 'finish') {
       if (stopped) process.exit(process.exitCode ?? 0);
       return;
@@ -131,6 +173,8 @@ export function startBackend(): void {
       return;
     }
     if (data.type !== 'shutdown' || disposal) return;
+    for (const resolve of keyRequests.values()) resolve(null);
+    keyRequests.clear();
     disposal = services
       .dispose()
       .then(() => {

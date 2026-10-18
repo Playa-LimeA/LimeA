@@ -51,7 +51,11 @@ export async function dispatchTool(options: {
             ? 'edit'
             : options.record.name === 'Write'
               ? 'write'
-              : 'command';
+              : options.record.name === 'WebFetch'
+                ? 'web-fetch'
+                : options.record.name === 'WebSearch'
+                  ? 'search'
+                  : 'command';
   const queued = await confirmToolWrite(() =>
     options.store.queueTool({
       executionId: options.record.executionId,

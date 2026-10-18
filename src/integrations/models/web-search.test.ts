@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { getOfferingsOfProvider } from './catalog.ts';
+import { createModelBinding } from './model-factory.ts';
+import { streamModelText } from './text-stream.ts';
+import { createModelDriver } from '../../backend/bootstrap/model-driver.ts';
+import type { SearchPlan } from '../../shared/contracts/web-search.ts';
+const offering = getOfferingsOfProvider('deepseek').find((o) => o.apiModelId === 'deepseek-v4-pro');
+assert.ok(offering, '目录必须包含已验证的 DeepSeek Responses 搜索模型');
+const base = {
+  offeringId: offering.id,
+  apiKey: 'offline-test-key',
+  protocol: 'responses' as const,
+};
+const external: SearchPlan = {
+  mode: 'external',
+  providerId: 'limea.anysearch',
+  providerName: 'AnySearch',
+  providerVersion: '1',
+  configRevision: 1,
+  publicConfig: { endpoint: 'https://api.anysearch.com/', credentialConfigured: true, options: {} },
+  pluginDigest: 'builtin',
+  routingPolicyVersion: 1,
+};
+test('原生必须显式开启；未知、自定义地址和其他协议不能提升能力', async () => {
+  for (const value of [undefined, false]) {
+    const binding = createModelBinding({
+      ...base,
+      ...(value === undefined ? {} : { nativeWebSearch: value }),
+    });
+    assert.equal(binding.hostedTools, undefined);
+    const driver = await createModelDriver(
+      { ...base, ...(value === undefined ? {} : { nativeWebSearch: value }) },
+      undefined,
+      {},
+      undefined,
+      undefined,
+      external,
+    );
+    assert.equal(driver.searchPlan?.mode, 'external');
+  }
+  assert.ok(createModelBinding({ ...base, nativeWebSearch: true }).hostedTools?.web_search);
+  const native = await createModelDriver(
+    { ...base, nativeWebSearch: true },
+    undefined,
+    {},
+    undefined,
+    undefined,
+    external,
+  );
+  assert.equal(native.searchPlan?.mode, 'native');
+  assert.equal(
+    createModelBinding({ ...base, nativeWebSearch: true, baseURL: 'https://example.com/v1' })
+      .hostedTools,
+    undefined,
+  );
+  assert.equal(
+    createModelBinding({ ...base, nativeWebSearch: true, protocol: 'chat-completions' })
+      .hostedTools,
+    undefined,
+  );
+});
+
+function nativeResponse() {
+  const event = (value: unknown) => `data: ${JSON.stringify(value)}\n\n`;
+  const search = { type: 'web_search_call', id: 'search-1', status: 'in_progress' };
+  const message = {
+    type: 'message',
+    id: 'message-1',
+    role: 'assistant',
+    status: 'in_progress',
+    content: [],
+  };
+  return new Response(
+    [
+      event({
+        type: 'response.created',
+        response: {
+          id: 'response-1',
+          created_at: 1,
+          model: 'deepseek-v4-pro',
+          status: 'in_progress',
+          output: [],
+        },
+      }),
+      event({ type: 'response.output_item.added', output_index: 0, item: search }),
+      event({
+        type: 'response.output_item.done',
+        output_index: 0,
+        item: { ...search, status: 'completed', action: { type: 'search', query: 'test' } },
+      }),
+      event({ type: 'response.output_item.added', output_index: 1, item: message }),
+      event({
+        type: 'response.output_text.delta',
+        output_index: 1,
+        item_id: message.id,
+        content_index: 0,
+        delta: '结果',
+      }),
+      event({
+        type: 'response.output_text.annotation.added',
+        output_index: 1,
+        item_id: message.id,
+        content_index: 0,
+        annotation_index: 0,
+        annotation: {
+          type: 'url_citation',
+          start_index: 0,
+          end_index: 2,
+          title: '官方来源',
+          url: 'https://example.com/source',
+        },
+      }),
+      event({
+        type: 'response.output_item.done',
+        output_index: 1,
+        item: {
+          ...message,
+          status: 'completed',
+          content: [{ type: 'output_text', text: '结果', annotations: [] }],
+        },
+      }),
+      event({
+        type: 'response.completed',
+        response: {
+          id: 'response-1',
+          created_at: 1,
+          model: 'deepseek-v4-pro',
+          status: 'completed',
+          incomplete_details: null,
+          usage: {
+            input_tokens: 2,
+            output_tokens: 2,
+            total_tokens: 4,
+            input_tokens_details: { cached_tokens: 0 },
+            output_tokens_details: { reasoning_tokens: 0 },
+          },
+        },
+      }),
+    ].join(''),
+    { headers: { 'content-type': 'text/event-stream' } },
+  );
+}
+test('真实 SDK 保留托管搜索活动与来源，不伪装成本地工具', async () => {
+  let calls = 0;
+  const binding = createModelBinding(
+    { ...base, nativeWebSearch: true },
+    {
+      fetch: async (_url, init) => {
+        calls++;
+        const body = JSON.parse(String(init?.body)) as { tools: { type: string }[] };
+        assert.equal(body.tools.filter((t) => t.type.startsWith('web_search')).length, 1);
+        return nativeResponse();
+      },
+    },
+  );
+  const events = await Array.fromAsync(
+    streamModelText({ binding, messages: [{ role: 'user', content: '搜索' }] }),
+  );
+  assert.equal(calls, 1);
+  assert.equal(events.at(-1)?.type, 'finish');
+  assert.equal(
+    events.some((e) => e.type === 'tool-call' || e.type === 'tool-input-start'),
+    false,
+  );
+  assert.ok(
+    events.some(
+      (e) =>
+        e.type === 'native-search' &&
+        e.observation.type === 'activity' &&
+        e.observation.state === 'started',
+    ),
+  );
+  assert.ok(
+    events.some(
+      (e) =>
+        e.type === 'native-search' &&
+        e.observation.type === 'source' &&
+        e.observation.url === 'https://example.com/source',
+    ),
+  );
+});

@@ -7,8 +7,17 @@ import { createRipgrepResolver } from '../../infrastructure/filesystem/ripgrep-r
 import { createEditTool, createWriteTool } from '../../harness/tools/builtin/file-mutations.ts';
 import { createFileReader } from '../../infrastructure/filesystem/file-reader.ts';
 import { createFileMutationStore } from '../../infrastructure/filesystem/file-mutation-store.ts';
+import { createWebFetchTool } from '../../harness/tools/builtin/web-fetch.ts';
+import { createWebFetcher } from '../../infrastructure/web/web-fetcher.ts';
 
-export function createBuiltinTools(commands?: CommandService, searchResources?: string) {
+import { createWebSearchTool } from '../../harness/tools/builtin/web-search.ts';
+import type { SearchService } from '../../application/search/search-service.ts';
+
+export function createBuiltinTools(
+  commands?: CommandService,
+  searchResources?: string,
+  webSearch?: SearchService,
+) {
   const fileMutations = createFileMutationStore();
   const search = createFileSearch({ grepBinary: createRipgrepResolver(searchResources) });
   return [
@@ -17,6 +26,8 @@ export function createBuiltinTools(commands?: CommandService, searchResources?: 
     createGrepTool(search),
     createEditTool(fileMutations),
     createWriteTool(fileMutations),
+    createWebFetchTool(createWebFetcher()),
+    ...(webSearch ? [createWebSearchTool(webSearch)] : []),
     ...(commands ? createCommandTools(commands) : []),
   ];
 }

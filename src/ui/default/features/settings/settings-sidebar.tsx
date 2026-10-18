@@ -35,7 +35,7 @@ type SettingsNavItem = {
   icon?: LucideIcon;
   iconSrc?: string;
   active?: boolean;
-  page?: 'general' | 'models';
+  page?: 'general' | 'models' | 'search' | 'plugins';
 };
 
 export function SettingsSidebar({
@@ -47,8 +47,8 @@ export function SettingsSidebar({
   onPageChange,
 }: {
   onBack: () => void;
-  page?: 'general' | 'models';
-  onPageChange?: (page: 'general' | 'models') => void;
+  page?: 'general' | 'models' | 'search' | 'plugins';
+  onPageChange?: (page: 'general' | 'models' | 'search' | 'plugins') => void;
   isSaving: boolean;
   nickname: string;
   avatarUrl: string | null;
@@ -75,7 +75,8 @@ export function SettingsSidebar({
       items: [
         { label: t('settings.memory'), icon: Brain },
         { label: t('chat.subagentTab'), icon: Bot },
-        { label: t('settings.plugins'), icon: Blocks },
+        { label: t('webSearch.title'), icon: Earth, page: 'search', active: page === 'search' },
+        { label: t('settings.plugins'), icon: Blocks, page: 'plugins', active: page === 'plugins' },
         { label: t('settings.mcp'), iconSrc: modelContextProtocol },
         { label: t('settings.skills'), icon: Sparkles },
         { label: t('settings.commands'), icon: Terminal },

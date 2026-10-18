@@ -38,6 +38,10 @@ export type ModelFailureCode =
 
 export type ModelEvent =
   | {
+      type: 'native-search';
+      observation: import('../../shared/contracts/tools/web-search.ts').NativeSearchObservation;
+    }
+  | {
       type:
         | 'model-attempt-started'
         | 'model-attempt-finished'
@@ -61,6 +65,7 @@ export type ModelEvent =
 
 /** 已配置好的单次调用。实现必须响应取消；凭据及供应商对象不进入核心。 */
 export interface ModelDriver {
+  searchPlan?: import('../../shared/contracts/web-search.ts').SearchPlan;
   supportsRequestRetry?: boolean;
   toolsSupported?: boolean;
   stream(input: {

@@ -8,6 +8,10 @@ import {
   type ModelMessage,
   type ToolSet,
 } from 'ai';
+import {
+  nativeSearchObservationSchema,
+  type NativeSearchObservation,
+} from '../../shared/contracts/tools/web-search.ts';
 import type { ModelBinding } from './model-factory.ts';
 
 export interface ModelTextRequest {
@@ -45,6 +49,7 @@ export type ModelStreamErrorCode =
   | 'tools-unavailable';
 
 export type ModelTextEvent =
+  | { type: 'native-search'; observation: NativeSearchObservation }
   | { type: 'start' }
   | { type: 'text-start' | 'text-end' | 'reasoning-start' | 'reasoning-end'; id: string }
   | { type: 'text-delta' | 'reasoning-delta'; id: string; delta: string }
@@ -170,12 +175,22 @@ async function* streamModelTextAttempt(request: ModelTextRequest): AsyncGenerato
   });
 
   const invalidToolCalls = new Set<string>();
+  const hostedSearchCalls = new Set<string>();
+  let hasLocalToolCall = false;
   let chunkCount = 0;
   let lastPartType: string | undefined;
+  const sdkTools =
+    request.tools || request.binding.hostedTools
+      ? { ...request.binding.hostedTools, ...request.tools }
+      : undefined;
+  const isHostedSearch = (toolName: string, providerExecuted?: boolean): boolean =>
+    providerExecuted === true &&
+    toolName === 'web_search' &&
+    request.binding.hostedTools?.web_search !== undefined;
   diagnose('sdk.start', {
     protocol: request.binding.protocol,
     timeoutMs,
-    tools: !!request.tools,
+    tools: !!sdkTools,
     allowToolCalls: request.allowToolCalls,
   });
   try {
@@ -188,10 +203,13 @@ async function* streamModelTextAttempt(request: ModelTextRequest): AsyncGenerato
       messages: [...request.messages],
       ...(request.instructions === undefined ? {} : { instructions: request.instructions }),
       abortSignal: signal,
-      ...(request.tools
+      ...(sdkTools
         ? {
-            tools: request.tools,
-            toolChoice: request.allowToolCalls === false ? ('none' as const) : ('auto' as const),
+            tools: sdkTools,
+            toolChoice:
+              request.allowToolCalls === false && !request.binding.hostedTools
+                ? ('none' as const)
+                : ('auto' as const),
           }
         : {}),
       maxRetries: 0,
@@ -246,6 +264,14 @@ async function* streamModelTextAttempt(request: ModelTextRequest): AsyncGenerato
           yield { type: part.type, id: part.id, delta: part.text };
           break;
         case 'tool-input-start':
+          if (isHostedSearch(part.toolName, part.providerExecuted)) {
+            hostedSearchCalls.add(part.id);
+            yield {
+              type: 'native-search',
+              observation: { type: 'activity', id: part.id, state: 'started' },
+            };
+            break;
+          }
           if (!request.tools || part.providerExecuted) {
             yield { type: 'error', code: 'unexpected-output' };
             return;
@@ -253,6 +279,7 @@ async function* streamModelTextAttempt(request: ModelTextRequest): AsyncGenerato
           yield { type: 'tool-input-start', id: part.id, name: part.toolName };
           break;
         case 'tool-input-delta':
+          if (hostedSearchCalls.has(part.id)) break;
           if (!request.tools) {
             yield { type: 'error', code: 'unexpected-output' };
             return;
@@ -260,6 +287,7 @@ async function* streamModelTextAttempt(request: ModelTextRequest): AsyncGenerato
           yield { type: 'tool-input-delta', id: part.id, delta: part.delta };
           break;
         case 'tool-input-end':
+          if (hostedSearchCalls.has(part.id)) break;
           if (!request.tools) {
             yield { type: 'error', code: 'unexpected-output' };
             return;
@@ -267,11 +295,22 @@ async function* streamModelTextAttempt(request: ModelTextRequest): AsyncGenerato
           yield { type: 'tool-input-end', id: part.id };
           break;
         case 'tool-call':
+          if (isHostedSearch(part.toolName, part.providerExecuted)) {
+            if (!hostedSearchCalls.has(part.toolCallId)) {
+              hostedSearchCalls.add(part.toolCallId);
+              yield {
+                type: 'native-search',
+                observation: { type: 'activity', id: part.toolCallId, state: 'started' },
+              };
+            }
+            break;
+          }
           if (!request.tools || part.providerExecuted) {
             yield { type: 'error', code: 'unexpected-output' };
             return;
           }
           if (part.invalid) invalidToolCalls.add(part.toolCallId);
+          hasLocalToolCall = true;
           yield {
             type: 'tool-call',
             id: part.toolCallId,
@@ -280,7 +319,25 @@ async function* streamModelTextAttempt(request: ModelTextRequest): AsyncGenerato
             ...(part.invalid ? { invalid: true } : {}),
           };
           break;
+        case 'tool-result':
+          if (isHostedSearch(part.toolName, part.providerExecuted)) {
+            if ('isError' in part && part.isError === true) {
+              yield { type: 'error', code: 'request-failed' };
+              return;
+            }
+            yield {
+              type: 'native-search',
+              observation: { type: 'activity', id: part.toolCallId, state: 'completed' },
+            };
+            break;
+          }
+          yield { type: 'error', code: 'unexpected-output' };
+          return;
         case 'tool-error':
+          if (isHostedSearch(part.toolName, part.providerExecuted)) {
+            yield { type: 'error', code: 'request-failed' };
+            return;
+          }
           if (request.tools && !part.providerExecuted && invalidToolCalls.has(part.toolCallId))
             break;
           yield { type: 'error', code: 'unexpected-output' };
@@ -288,12 +345,15 @@ async function* streamModelTextAttempt(request: ModelTextRequest): AsyncGenerato
         case 'finish':
           if (part.finishReason === 'error' || part.finishReason === 'other') {
             yield { type: 'error', code: 'invalid-response' };
-          } else if (part.finishReason === 'tool-calls' && !request.tools) {
+          } else if (part.finishReason === 'tool-calls' && !sdkTools) {
             yield { type: 'error', code: 'unexpected-output' };
           } else {
             yield {
               type: 'finish',
-              finishReason: part.finishReason,
+              finishReason:
+                part.finishReason === 'tool-calls' && !hasLocalToolCall
+                  ? 'stop'
+                  : part.finishReason,
               usage: normalizeUsage(part.totalUsage),
               ...(request.tools
                 ? {
@@ -304,6 +364,19 @@ async function* streamModelTextAttempt(request: ModelTextRequest): AsyncGenerato
                 : {}),
             };
           }
+          return;
+        case 'source':
+          if (request.binding.hostedTools?.web_search && part.sourceType === 'url') {
+            const source = nativeSearchObservationSchema.safeParse({
+              type: 'source',
+              id: part.id,
+              title: (part.title ?? '').slice(0, 512),
+              url: part.url,
+            });
+            if (source.success) yield { type: 'native-search', observation: source.data };
+            break;
+          }
+          yield { type: 'error', code: 'unexpected-output' };
           return;
         case 'error':
           yield failure(part.error, request.onFailure);

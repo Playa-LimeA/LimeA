@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { app, BrowserWindow, nativeImage, screen } from 'electron';
+import { app, BrowserWindow, nativeImage, screen, shell } from 'electron';
 import { resolveWindowPlacement } from './window-placement.ts';
 import type { SavedWindowState } from './window-placement.ts';
 import { createWindowStateStore } from './window-state-store.ts';
@@ -155,7 +155,16 @@ export function createWindowManager(options: {
       }
       void stateStore.flush();
     });
-    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    window.webContents.setWindowOpenHandler(({ url }) => {
+      try {
+        const target = new URL(url);
+        if (['https:', 'http:'].includes(target.protocol) && !target.username && !target.password)
+          void shell.openExternal(target.href).catch(() => {});
+      } catch {
+        /* 非网页地址不交给系统。 */
+      }
+      return { action: 'deny' };
+    });
     window.webContents.on('will-navigate', (event, url) => {
       // 允许当前页面重载；Vite 更新预加载脚本时会触发这条路径。
       if (url.split('#')[0] !== window.webContents.getURL().split('#')[0]) event.preventDefault();

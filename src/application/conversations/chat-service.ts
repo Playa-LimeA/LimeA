@@ -15,6 +15,7 @@ import type { ModelConnection } from '../../integrations/models/model-factory.ts
 import { listModelServices } from '../models/model-service-catalog.ts';
 import type { ConversationStream } from './conversation-stream.ts';
 import { modelVisibleToolResult } from '../../shared/contracts/tools/tool.ts';
+import { nativeSearchPartSchema } from '../../shared/contracts/tools/web-search.ts';
 
 import type { WorkspaceService } from '../projects/workspaces.ts';
 import { permissionModeSchema } from '../../shared/contracts/workspaces.ts';
@@ -150,6 +151,29 @@ export function createChatService(options: {
           });
         }
         if (text) group.push({ role: 'assistant', content: text });
+      }
+      if (message.role === 'assistant') {
+        const sources = new Map<string, { title: string; url: string }>();
+        for (const part of message.parts) {
+          if (part.kind !== 'search' || sources.size >= 10) continue;
+          try {
+            const { observation } = nativeSearchPartSchema.parse(JSON.parse(part.text));
+            if (observation.type === 'source')
+              sources.set(observation.url, { title: observation.title, url: observation.url });
+          } catch {
+            /* 历史来源元数据不能阻断普通对话。 */
+          }
+        }
+        const selected = [...sources.values()];
+        while (selected.length && bytes(JSON.stringify({ web_search_sources: selected })) > 8192)
+          selected.pop();
+        if (selected.length) {
+          const metadata = JSON.stringify({ web_search_sources: selected });
+          const previous = group.at(-1);
+          if (previous?.role === 'assistant' && typeof previous.content === 'string')
+            previous.content += `\n\n${metadata}`;
+          else group.push({ role: 'assistant', content: metadata });
+        }
       }
       const length = group.reduce(
         (sum, item) =>

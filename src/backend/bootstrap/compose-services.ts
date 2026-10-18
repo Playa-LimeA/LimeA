@@ -1,3 +1,4 @@
+import { createSearchService } from '../../application/search/search-service';
 import { createCommandService } from '../../application/commands/command-service';
 import { createCommandLogs } from '../../infrastructure/commands/logs';
 import { createShellCatalog } from '../../infrastructure/commands/shells';
@@ -23,10 +24,14 @@ import { createModelAttemptCleanup } from '../../application/conversations/model
 
 export function composeServices(options: {
   dataDirectory: string;
+  appVersion?: string;
   entryDirectory: string;
   onProgress: (value: DatabaseProgress) => void;
   onFailure: (error: Error) => void;
   onChatEvent: (event: ChatEvent) => void;
+  resolveSearchCredential?: (
+    request: import('../../shared/contracts/web-search').SearchCredentialRequest,
+  ) => Promise<string | null>;
   skipSandboxSetup?: boolean;
   modelHttpDebug?: boolean;
 }) {
@@ -94,10 +99,17 @@ export function composeServices(options: {
     }),
     completed: (sessionId) => chat.notifyCommands(sessionId),
   });
+  const search = createSearchService({
+    store: database.store,
+    dataDirectory: options.dataDirectory,
+    ...(options.appVersion ? { hostVersion: options.appVersion } : {}),
+    resolveCredential: options.resolveSearchCredential ?? (async () => null),
+  });
   const ready = database.ready
     .then(() => workspaces.initialize())
     .then(() => cleanup.start())
-    .then(() => commands.initialize());
+    .then(() => commands.initialize())
+    .then(() => search.initialize());
   void ready.then(() => sandbox.prepare()).catch(() => {});
   const runs = createRunController({
     store: database.store,
@@ -113,7 +125,11 @@ export function composeServices(options: {
         cleanup.schedule();
     },
     tools: {
-      definitions: createBuiltinTools(commands, join(options.entryDirectory, 'search-resources')),
+      definitions: createBuiltinTools(
+        commands,
+        join(options.entryDirectory, 'search-resources'),
+        search,
+      ),
       store: database.store,
       authorize: permissions.authorize,
       modelContext: permissions.modelContext,
@@ -139,12 +155,14 @@ export function composeServices(options: {
           : {},
         userProfile,
         shellSnapshot,
+        search.externalPlan(),
       ),
     workspaces,
     stream,
   });
   return {
     ready,
+    search,
     sandbox,
     permissions,
     commands,
@@ -158,6 +176,7 @@ export function composeServices(options: {
         failure = error;
       }
       try {
+        await search.dispose();
         await commands.dispose();
         await cleanup.dispose();
         await sandbox.dispose();

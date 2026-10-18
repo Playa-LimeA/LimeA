@@ -1,3 +1,4 @@
+import { nativeSearchObservationSchema } from '../../shared/contracts/tools/web-search.ts';
 import { randomUUID } from 'node:crypto';
 import type { ModelMessage } from 'ai';
 import type { ChatMessagePart, ChatMessagePartState } from '../../shared/contracts/chat.ts';
@@ -130,6 +131,7 @@ export function createRunController(options: {
     let pendingWrite: Promise<void> | undefined;
     let status: FinishRun['status'] = 'failed';
     let boundaryError: string | undefined;
+    let currentAttemptId: string | null = null;
     let errorCode: string | undefined = 'invalid-response';
     const encoder = new TextEncoder();
     const identity = {
@@ -143,7 +145,9 @@ export function createRunController(options: {
     const startPart = (kind: ChatMessagePart['kind'], id: string): ChatMessagePart => {
       const key = `${kind}:${id}`;
       if (
-        parts.some((part) => part.kind !== 'tool' && part.state === 'streaming') ||
+        parts.some(
+          (part) => part.kind !== 'tool' && part.kind !== 'search' && part.state === 'streaming',
+        ) ||
         parts.length >= MAX_MESSAGE_PARTS
       )
         throw new Error('invalid-content-sequence');
@@ -267,7 +271,12 @@ export function createRunController(options: {
         const messages: ModelMessage[] = [...history, { role: 'user', content: input.content }];
         const enabledTools =
           input.workspaceRoot && input.model.toolsSupported && options.tools
-            ? options.tools
+            ? {
+                ...options.tools,
+                definitions: options.tools.definitions.filter(
+                  (tool) => tool.name !== 'WebSearch' || record.searchPlan?.mode === 'external',
+                ),
+              }
             : undefined;
         let callCount = 0;
         const maximumSteps = enabledTools ? MAX_RUN_MODEL_STEPS : 1;
@@ -418,10 +427,42 @@ export function createRunController(options: {
               : {}),
           })) {
             if ('state' in event) {
+              currentAttemptId = event.state.attemptId;
               notify({ ...identity, type: 'model-request-updated', state: event.state });
               continue;
             }
             if (controller.signal.aborted) break;
+            if (event.type === 'native-search') {
+              const observation = nativeSearchObservationSchema.safeParse(event.observation);
+              if (!observation.success) continue;
+              if (
+                parts.filter((p) => p.kind === 'search').length >= 100 ||
+                parts.length >= MAX_MESSAGE_PARTS
+              )
+                continue;
+              const text = JSON.stringify({
+                observation: observation.data,
+                stepId,
+                attemptId: currentAttemptId,
+              });
+              if (outputBytes + encoder.encode(text).byteLength > MAX_MESSAGE_OUTPUT_BYTES)
+                continue;
+              const now = Date.now();
+              const part: ChatMessagePart = {
+                partId: randomUUID(),
+                kind: 'search',
+                ordinal: parts.length,
+                text,
+                state: 'complete',
+                startedAt: now,
+                endedAt: now,
+              };
+              parts.push(part);
+              outputBytes += encoder.encode(text).byteLength;
+              changes++;
+              notify({ ...identity, type: 'part-started', part: structuredClone(part) });
+              continue;
+            }
             if (event.type === 'tool-input-start') {
               await beginCall(event.id, event.name);
               continue;
@@ -753,6 +794,7 @@ export function createRunController(options: {
       ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
       ...(input.createSession ? { createSession: true } : {}),
       ...(input.shellSnapshot ? { shellSnapshot: input.shellSnapshot } : {}),
+      ...(input.model.searchPlan ? { searchPlan: input.model.searchPlan } : {}),
       ...(input.source ? { source: input.source } : {}),
       ...(input.notificationExecutions
         ? { notificationExecutions: input.notificationExecutions }

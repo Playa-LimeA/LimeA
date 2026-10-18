@@ -50,11 +50,13 @@ export function createToolPermissions(
   ) {
     if (signal.aborted)
       throw new FileReadError(
-        execution.name === 'Glob' || execution.name === 'Grep'
-          ? 'search-cancelled'
-          : accessMode === 'write'
-            ? 'file-write-cancelled'
-            : 'read-cancelled',
+        execution.name === 'WebFetch'
+          ? 'web-fetch-cancelled'
+          : execution.name === 'Glob' || execution.name === 'Grep' || execution.name === 'WebSearch'
+            ? 'search-cancelled'
+            : accessMode === 'write'
+              ? 'file-write-cancelled'
+              : 'read-cancelled',
       );
     const approvalId = randomUUID();
     const notification = Promise.withResolvers<void>();
@@ -79,11 +81,15 @@ export function createToolPermissions(
       }
       if (signal.aborted)
         throw new FileReadError(
-          execution.name === 'Glob' || execution.name === 'Grep'
-            ? 'search-cancelled'
-            : accessMode === 'write'
-              ? 'file-write-cancelled'
-              : 'read-cancelled',
+          execution.name === 'WebFetch'
+            ? 'web-fetch-cancelled'
+            : execution.name === 'Glob' ||
+                execution.name === 'Grep' ||
+                execution.name === 'WebSearch'
+              ? 'search-cancelled'
+              : accessMode === 'write'
+                ? 'file-write-cancelled'
+                : 'read-cancelled',
         );
       const saved = await confirmToolWrite(() => store.getApproval(approval.request.approvalId));
       if (
@@ -92,11 +98,15 @@ export function createToolPermissions(
         saved.inputJson !== JSON.stringify(execution.input)
       )
         throw new FileReadError(
-          execution.name === 'Glob' || execution.name === 'Grep'
-            ? 'search-approval-denied'
-            : accessMode === 'write'
-              ? 'file-write-approval-denied'
-              : 'read-approval-denied',
+          execution.name === 'WebFetch'
+            ? 'web-fetch-approval-denied'
+            : execution.name === 'Glob' ||
+                execution.name === 'Grep' ||
+                execution.name === 'WebSearch'
+              ? 'search-approval-denied'
+              : accessMode === 'write'
+                ? 'file-write-approval-denied'
+                : 'read-approval-denied',
         );
     } finally {
       waiting.delete(approvalId);
@@ -262,6 +272,53 @@ export function createToolPermissions(
             .filter((s) => s.kind === 'directory' && s.accessMode === 'write')
             .map((s) => s.path),
           domains: scopes.filter((s) => s.kind === 'domain').map((s) => s.path),
+        };
+      }
+      if (execution.name === 'WebSearch') {
+        const plan = run.searchPlan;
+        if (plan?.mode !== 'external') throw new FileReadError('search-source-unavailable');
+        const origin = new URL(plan.publicConfig.endpoint).origin;
+        const scopes = await store.listRunScopes(run.runId);
+        const full = policy.permissionMode === 'full';
+        if (!full && !scopes.some((s) => s.kind === 'domain' && s.path === origin))
+          await approve(execution, signal, onPending, origin, false, 'domain');
+        return {
+          ...base,
+          searchPlan: plan,
+          ...(plan.language ? { searchLanguage: plan.language } : {}),
+          approvedWebOrigin: origin,
+          permissionMode: policy.permissionMode,
+          ...(full ? { fullAccess: true } : {}),
+        };
+      }
+      if (execution.name === 'WebFetch') {
+        if (!('url' in execution.input)) throw new FileReadError('web-fetch-invalid-url');
+        let origin: string;
+        try {
+          const url = new URL(execution.input.url);
+          if (
+            (url.protocol !== 'http:' && url.protocol !== 'https:') ||
+            !url.hostname ||
+            url.username ||
+            url.password
+          )
+            throw new Error('invalid-url');
+          origin = url.origin;
+        } catch {
+          throw new FileReadError('web-fetch-invalid-url');
+        }
+        const full = policy.permissionMode === 'full';
+        const scopes = await store.listRunScopes(run.runId);
+        const alreadyApproved = scopes.some(
+          (scope) => scope.kind === 'domain' && scope.path === origin,
+        );
+        if (!full && !alreadyApproved)
+          await approve(execution, signal, onPending, origin, false, 'domain');
+        return {
+          ...base,
+          permissionMode: policy.permissionMode,
+          ...(full ? { fullAccess: true } : {}),
+          approvedWebOrigin: origin,
         };
       }
       if (execution.name === 'Glob' || execution.name === 'Grep') {

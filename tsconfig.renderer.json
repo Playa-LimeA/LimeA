@@ -13,5 +13,6 @@
     "src/ui/**/*.tsx",
     "src/plugins/renderer/**/*.ts",
     "src/shared/**/*.ts"
-  ]
+  ],
+  "exclude": ["**/*.test.ts"]
 }

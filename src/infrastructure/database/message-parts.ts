@@ -6,6 +6,7 @@ import {
   MAX_MESSAGE_PARTS,
   MAX_MESSAGE_PART_ID_LENGTH,
 } from '../../shared/contracts/message-limits.ts';
+import { nativeSearchPartSchema } from '../../shared/contracts/tools/web-search.ts';
 import { fail } from './errors.ts';
 
 import { readToolExecution, toolView } from './tool-record.ts';
@@ -17,7 +18,7 @@ export const messagePartsSchema = z
     z
       .object({
         partId: z.string().min(1).max(MAX_MESSAGE_PART_ID_LENGTH),
-        kind: z.enum(['text', 'reasoning', 'tool']),
+        kind: z.enum(['text', 'reasoning', 'tool', 'search']),
         tool: z
           .custom<ChatMessagePart['tool']>(
             (value) =>
@@ -41,6 +42,14 @@ export const messagePartsSchema = z
     let bytes = 0;
     const identifiers = new Set<string>();
     for (const [index, part] of parts.entries()) {
+      if (part.kind === 'search') {
+        try {
+          nativeSearchPartSchema.parse(JSON.parse(part.text));
+          if (part.state !== 'complete') throw new Error('invalid-native-search-state');
+        } catch {
+          context.addIssue({ code: 'custom', message: '原生搜索观察无效' });
+        }
+      }
       if (part.kind !== 'tool') bytes += Buffer.byteLength(part.text, 'utf8');
       else if (
         !part.tool ||
@@ -60,7 +69,8 @@ export const messagePartsSchema = z
       if (
         part.state === 'streaming' &&
         part.kind !== 'tool' &&
-        parts.slice(index + 1).some((value) => value.kind !== 'tool')
+        part.kind !== 'search' &&
+        parts.slice(index + 1).some((value) => value.kind !== 'tool' && value.kind !== 'search')
       )
         context.addIssue({ code: 'custom', message: '接收中的分块必须位于消息末尾' });
     }

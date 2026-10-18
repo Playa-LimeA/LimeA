@@ -1,8 +1,11 @@
+import type { SearchStore } from '../../application/ports/search-store.ts';
 import type { ConversationStore } from '../../application/ports/conversation-store.ts';
 import type { DatabaseProgress, StorageFailure } from '../../shared/contracts/database.ts';
 
-export type StoreMethod = keyof ConversationStore;
+export type StoreMethod = keyof (ConversationStore & SearchStore);
 export const STORE_METHODS: StoreMethod[] = [
+  'getSearchState',
+  'saveSearchState',
   'prepareCommand',
   'saveCommand',
   'promoteCommand',
@@ -65,7 +68,7 @@ export const STORE_METHODS: StoreMethod[] = [
   'listMessages',
   'getMessage',
 ];
-export interface DatabaseMethods extends ConversationStore {
+export interface DatabaseMethods extends ConversationStore, SearchStore {
   backup(path: string): Promise<void>;
 }
 export type DatabaseRequest =

@@ -1,0 +1,17 @@
+{
+  "name": "@limea/plugin-api",
+  "version": "0.1.0",
+  "description": "Public type contracts for trusted LimeA search provider plugins",
+  "license": "MIT",
+  "type": "module",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts"
+    }
+  },
+  "files": [
+    "index.d.ts",
+    "README.md"
+  ]
+}

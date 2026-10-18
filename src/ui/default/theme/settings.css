@@ -10,6 +10,94 @@
   flex-direction: column;
   background: transparent;
 }
+
+.search-settings-form {
+  padding: var(--ui-space-5);
+}
+.search-settings-form fieldset {
+  display: grid;
+  min-width: 0;
+  gap: var(--ui-space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.search-settings-form label {
+  margin-top: var(--ui-space-3);
+  color: var(--foreground);
+  font-size: var(--ui-text-base);
+}
+.search-settings-form textarea {
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+  padding: var(--ui-space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-sm);
+  background: var(--background);
+  color: var(--foreground);
+  font-family: monospace;
+}
+.search-setting-note {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+  line-height: var(--ui-leading-prose);
+  overflow-wrap: anywhere;
+}
+.search-settings-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
+.search-settings-feedback {
+  margin-top: var(--ui-space-3);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-base);
+}
+.search-settings-feedback[data-error='true'] {
+  color: var(--destructive);
+}
+.search-plugin-empty {
+  padding: var(--ui-space-5);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-base);
+}
+.web-search-sources {
+  display: grid;
+  gap: var(--ui-space-3);
+  margin: var(--ui-space-2) 0;
+  padding-left: var(--ui-space-5);
+  color: var(--foreground);
+  font-size: var(--ui-text-base);
+}
+.web-search-sources li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.web-search-sources a {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.web-search-sources p {
+  margin: var(--ui-space-1) 0 0;
+}
+.web-search-url {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+}
+.chat-native-search {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-base);
+}
 .settings-back {
   flex: 0 0 auto;
   justify-content: flex-start;

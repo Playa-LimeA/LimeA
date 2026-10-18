@@ -58,5 +58,15 @@
     "id": "0012_search_tools",
     "file": "0012_search_tools.sql",
     "sha256": "d5bdf479afbd6de56f2da931f36b873d184440dd43c91aed21d890ef5905ebbd"
+  },
+  {
+    "id": "0013_web_fetch_tools",
+    "file": "0013_web_fetch_tools.sql",
+    "sha256": "0e45bb3daa7683f9b3d63621c07d84a0da6c188504ce4d090d8500307767a35e"
+  },
+  {
+    "id": "0014_web_search",
+    "file": "0014_web_search.sql",
+    "sha256": "ab3b32cd0d27c4dca0631cd7affbe67accb45df3c38b8f5c46be8b41eccd5896"
   }
 ]

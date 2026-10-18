@@ -8,5 +8,14 @@
     "types": ["node"],
     "rewriteRelativeImportExtensions": true
   },
-  "include": ["src/integrations/**/*.ts", "src/shared/contracts/model-attempts.ts"]
+  "include": [
+    "src/integrations/**/*.ts",
+    "src/shared/contracts/model-attempts.ts",
+    "src/shared/contracts/tools/tool-prompt-language.ts",
+    "src/plugins/backend/search-api.ts",
+    "src/shared/contracts/web-search.ts",
+    "src/shared/contracts/tools/web-search.ts",
+    "src/shared/models/native-web-search.ts"
+  ],
+  "exclude": ["**/*.test.ts"]
 }

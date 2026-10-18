@@ -6,6 +6,14 @@ import { DESKTOP_IPC } from '../shared/protocol/desktop-ipc';
 
 export function createDesktopApi(): DesktopApi {
   return {
+    getSearchSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getSearchSettings),
+    selectSearchProvider: (input) => ipcRenderer.invoke(DESKTOP_IPC.selectSearchProvider, input),
+    saveSearchSource: (input) => ipcRenderer.invoke(DESKTOP_IPC.saveSearchSource, input),
+    testSearchProvider: (input) => ipcRenderer.invoke(DESKTOP_IPC.testSearchProvider, input),
+    importSearchPlugin: () => ipcRenderer.invoke(DESKTOP_IPC.importSearchPlugin),
+    setSearchPluginEnabled: (input) =>
+      ipcRenderer.invoke(DESKTOP_IPC.setSearchPluginEnabled, input),
+    removeSearchPlugin: (input) => ipcRenderer.invoke(DESKTOP_IPC.removeSearchPlugin, input),
     getCommandSettings: (refresh) => ipcRenderer.invoke(DESKTOP_IPC.getCommandSettings, refresh),
     saveCommandSettings: (selected) =>
       ipcRenderer.invoke(DESKTOP_IPC.saveCommandSettings, selected),

@@ -1,3 +1,4 @@
+import type { SearchSettingsApi } from './web-search.ts';
 import type { UIMessageChunk } from 'ai';
 import type { ChatToolView, ToolResult } from './tools/tool.ts';
 import type { PermissionMode, Workspace, WorkspaceSelection, SandboxState } from './workspaces.ts';
@@ -11,7 +12,7 @@ export type ChatMessagePartState =
 /** 后台持久分块；身份与结束原因独立于 SDK 的界面分块。 */
 export interface ChatMessagePart {
   partId: string;
-  kind: 'text' | 'reasoning' | 'tool';
+  kind: 'text' | 'reasoning' | 'tool' | 'search';
   ordinal: number;
   text: string;
   state: ChatMessagePartState;
@@ -65,6 +66,7 @@ export interface ChatMessage {
   parts: ChatMessagePart[];
 }
 export interface ChatRun {
+  searchPlan?: import('./web-search.ts').SearchPlan | null;
   source?: 'user' | 'command-notification';
   shellSnapshot?: import('./commands.ts').ShellSnapshot | null;
   runId: string;
@@ -278,7 +280,7 @@ export type ChatEvent =
       errorCode?: string;
     };
 
-export interface ChatApi {
+export interface ChatApi extends SearchSettingsApi {
   getCommandSettings(refresh?: boolean): Promise<import('./commands').CommandSettings>;
   saveCommandSettings(selected: string): Promise<import('./commands').CommandSettings>;
   saveDefaultPermission(mode: PermissionMode): Promise<PermissionMode>;

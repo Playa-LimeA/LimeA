@@ -206,3 +206,10 @@ Read 复用现成 AI SDK 工具参数格式、Zod 校验和 Node.js 文件能力
 - `pnpm test:read-tools:electron`：真实桌面、本机三协议端点、工作区选择、卡片详情、刷新及重启。
 
 这两组同时纳入 `pnpm test`；离线组还纳入 `pnpm test:harness`。新迁移只追加，不改历史 SQL 或摘要。
+
+## 联网搜索与插件
+
+- `pnpm test:web-search`：来源路由、原生 SDK 活动与引用、网络边界、持久化、取消及插件装卸。
+- `pnpm test:web-search:electron`：构建后验证真实桌面设置、加密凭据、审批、来源详情与插件重启装载。
+
+测试使用本机模拟端点，不调用外部搜索或模型账号。插件示例见 `examples/search-provider`，公开类型包见 `packages/plugin-api`；说明见 [联网搜索与来源插件](search-plugins.md)。

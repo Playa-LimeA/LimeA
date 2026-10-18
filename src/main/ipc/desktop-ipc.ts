@@ -1,5 +1,6 @@
-import { app, ipcMain, dialog, nativeImage } from 'electron';
+import { app, ipcMain, dialog, nativeImage, safeStorage } from 'electron';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
+import { saveSearchSourceSchema, searchProviderId } from '../../shared/contracts/web-search';
 import { readFile } from 'node:fs/promises';
 import type { AppInfo } from '../../shared/contracts/app';
 import { MAX_CONVERSATION_SUBSCRIPTIONS } from '../../shared/contracts/message-limits';
@@ -89,6 +90,82 @@ export function registerDesktopIpc(
       throw new Error(tHost('errors.requestSource'));
     }
   };
+  ipcMain.handle(DESKTOP_IPC.getSearchSettings, async (event) => {
+    assertMainFrame(event);
+    await backend.start();
+    assertMainFrame(event);
+    return backend.request({ type: 'get-search-settings' });
+  });
+  ipcMain.handle(DESKTOP_IPC.selectSearchProvider, (event, providerId: string | null) => {
+    assertMainFrame(event);
+    if (providerId !== null) searchProviderId.parse(providerId);
+    return backend.request({ type: 'select-search-provider', providerId });
+  });
+  ipcMain.handle(DESKTOP_IPC.saveSearchSource, (event, raw: unknown) => {
+    assertMainFrame(event);
+    const parsed = saveSearchSourceSchema.parse(raw);
+    let credential: string | null | undefined;
+    if (parsed.apiKey) {
+      if (
+        !safeStorage.isEncryptionAvailable() ||
+        (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')
+      )
+        throw new Error('系统密钥保护不可用');
+      credential = safeStorage
+        .encryptString(
+          JSON.stringify({
+            providerId: parsed.providerId,
+            endpoint: parsed.endpoint,
+            apiKey: parsed.apiKey,
+          }),
+        )
+        .toString('base64');
+    } else if (parsed.clearKey) credential = null;
+    return backend.request({
+      type: 'save-search-source',
+      input: {
+        providerId: parsed.providerId,
+        endpoint: parsed.endpoint,
+        options: parsed.options,
+        ...(credential !== undefined ? { credential } : {}),
+      },
+    });
+  });
+  ipcMain.handle(DESKTOP_IPC.testSearchProvider, (event, providerId: string) => {
+    assertMainFrame(event);
+    return backend.request({
+      type: 'test-search-provider',
+      providerId: searchProviderId.parse(providerId),
+    });
+  });
+  ipcMain.handle(DESKTOP_IPC.importSearchPlugin, async (event) => {
+    assertMainFrame(event);
+    const result = await dialog.showOpenDialog(windows.getMainWindow()!, {
+      properties: ['openDirectory'],
+    });
+    assertMainFrame(event);
+    if (result.canceled || !result.filePaths[0]) return null;
+    return backend.request({ type: 'import-search-plugin', directory: result.filePaths[0] });
+  });
+  ipcMain.handle(
+    DESKTOP_IPC.setSearchPluginEnabled,
+    (event, input: { pluginId: string; enabled: boolean }) => {
+      assertMainFrame(event);
+      if (typeof input?.enabled !== 'boolean') throw new Error('Invalid plugin state');
+      return backend.request({
+        type: 'set-search-plugin-enabled',
+        pluginId: searchProviderId.parse(input.pluginId),
+        enabled: input.enabled,
+      });
+    },
+  );
+  ipcMain.handle(DESKTOP_IPC.removeSearchPlugin, (event, pluginId: string) => {
+    assertMainFrame(event);
+    return backend.request({
+      type: 'remove-search-plugin',
+      pluginId: searchProviderId.parse(pluginId),
+    });
+  });
   ipcMain.handle(DESKTOP_IPC.getCommandSettings, (event, refresh?: boolean) => {
     assertMainFrame(event);
     if (refresh !== undefined && typeof refresh !== 'boolean') throw new Error('Invalid refresh');
@@ -512,6 +589,13 @@ export function registerDesktopIpc(
     unsubscribeWindowState();
     ipcMain.removeHandler(DESKTOP_IPC.chatChooseWorkspace);
     for (const name of [
+      DESKTOP_IPC.getSearchSettings,
+      DESKTOP_IPC.selectSearchProvider,
+      DESKTOP_IPC.saveSearchSource,
+      DESKTOP_IPC.testSearchProvider,
+      DESKTOP_IPC.importSearchPlugin,
+      DESKTOP_IPC.setSearchPluginEnabled,
+      DESKTOP_IPC.removeSearchPlugin,
       DESKTOP_IPC.getCommandSettings,
       DESKTOP_IPC.saveCommandSettings,
       DESKTOP_IPC.saveDefaultPermission,

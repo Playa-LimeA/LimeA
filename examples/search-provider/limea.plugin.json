@@ -1,0 +1,9 @@
+{
+  "id": "example.search",
+  "name": "自定义搜索示例",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "hostVersion": ">=0.1.0 <0.2.0",
+  "entry": "index.mjs",
+  "providers": [{ "id": "example.search", "name": "自定义搜索" }]
+}

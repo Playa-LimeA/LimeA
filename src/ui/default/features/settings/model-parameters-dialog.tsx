@@ -67,6 +67,7 @@ function CapabilityChoice({
   label,
   icon: Icon,
   inherited,
+  explicitOptIn = false,
   value,
   disabled,
   onChange,
@@ -74,13 +75,14 @@ function CapabilityChoice({
   label: string;
   icon: LucideIcon;
   inherited: ModelCapabilitySupport;
+  explicitOptIn?: boolean;
   value: boolean | undefined;
   disabled: boolean;
   onChange: (value: boolean) => void;
 }) {
   const { t } = useTranslation('shell');
   const id = useId();
-  const checked = value ?? inherited === 'supported';
+  const checked = explicitOptIn ? value === true : (value ?? inherited === 'supported');
   return (
     <label
       className="settings-capability-choice"
@@ -88,9 +90,11 @@ function CapabilityChoice({
       data-state={checked ? 'checked' : 'unchecked'}
       data-disabled={disabled}
       title={
-        value === undefined
-          ? t('settings.inheritCapability', { status: t(`settings.support_${inherited}`) })
-          : t(value ? 'settings.overrideSupported' : 'settings.overrideUnsupported')
+        explicitOptIn
+          ? t('webSearch.nativeDescription')
+          : value === undefined
+            ? t('settings.inheritCapability', { status: t(`settings.support_${inherited}`) })
+            : t(value ? 'settings.overrideSupported' : 'settings.overrideUnsupported')
       }
     >
       <Icon aria-hidden="true" className="size-icon-sm" />
@@ -111,6 +115,7 @@ export function ModelParametersDialog({
   item,
   catalog,
   protocol,
+  nativeSearchAvailable = false,
   disabled,
   onApply,
   onClose,
@@ -119,6 +124,7 @@ export function ModelParametersDialog({
   item: ModelProfileModel;
   catalog: ChatModelOption | undefined;
   protocol: ModelApiProtocol;
+  nativeSearchAvailable?: boolean;
   disabled: boolean;
   onApply: (value: ModelProfileModel) => void;
   onClose: () => void;
@@ -150,6 +156,8 @@ export function ModelParametersDialog({
       : null;
   const validLevels = splitLevels(levels);
   const protocolMismatch = reasoning !== undefined && reasoning.protocol !== protocol;
+  const nativeWebSearchSupported =
+    nativeSearchAvailable && catalog?.nativeWebSearch === 'supported';
   const changed = () => setError(null);
   const changeOverride = (key: 'nativeWebSearch' | 'structuredOutput', value: boolean) => {
     changed();
@@ -457,11 +465,17 @@ export function ModelParametersDialog({
                   <CapabilityChoice
                     label={t('settings.nativeWebSearch')}
                     icon={Globe}
-                    disabled={disabled}
-                    inherited={catalog?.nativeWebSearch ?? 'unknown'}
-                    value={metadata.nativeWebSearch}
+                    disabled={disabled || !nativeWebSearchSupported}
+                    inherited={
+                      nativeWebSearchSupported
+                        ? (catalog?.nativeWebSearch ?? 'unknown')
+                        : 'unsupported'
+                    }
+                    explicitOptIn
+                    value={nativeWebSearchSupported ? metadata.nativeWebSearch : undefined}
                     onChange={(value) => changeOverride('nativeWebSearch', value)}
                   />
+                  <p className="search-setting-note">{t('webSearch.nativeDescription')}</p>
                 </div>
               </div>
             </section>

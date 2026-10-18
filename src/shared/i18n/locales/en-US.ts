@@ -1,6 +1,69 @@
 import type { TranslationShape, zhCN } from './zh-CN';
 
 export const enUS = {
+  webSearch: {
+    nativeDescription:
+      'Native search requires explicit opt-in and a supported connection; otherwise the default external provider is used. Native search runs on the model server and bypasses local per-call tool approvals.',
+    title: 'Web search',
+    defaultSource: 'Default external provider',
+    routingDescription:
+      'Use native search when supported and explicitly enabled; otherwise use this provider. Changes apply to the next run.',
+    off: 'Disable external search',
+    sourceConfiguration: 'Provider configuration',
+    endpoint: 'Service URL',
+    apiKey: 'API key',
+    keySaved: 'Saved; leave blank to keep it',
+    keyPlaceholder: 'Enter the search service key',
+    keyDescription:
+      'Keys are encrypted using system protection and excluded from chats and plugin manifests.',
+    zone: 'Search region',
+    automatic: 'Automatic',
+    zoneCn: 'China',
+    zoneIntl: 'International',
+    options: 'Advanced options',
+    optionsDescription:
+      'Non-sensitive provider JSON options only. Use the dedicated field above for credentials.',
+    save: 'Save',
+    clearKey: 'Clear key',
+    test: 'Test connection',
+    testDescription:
+      'Save first. A manual test sends one query to this service and may consume search credits.',
+    testPassed: 'Connected; {{count}} results returned',
+    testFailed: 'Test failed. Check the URL, key, quota and network.',
+    pluginDescription:
+      'Import a search provider plugin, then select it on the Web search page. Importing does not enable it or change the default.',
+    pluginTrust:
+      'Enabled plugins run as local code you trust. Code updates apply after restarting the app.',
+    importPlugin: 'Import plugin',
+    noPlugins: 'No search plugins yet. Import a folder containing limea.plugin.json.',
+    enablePlugin: 'Enable {{name}}',
+    remove: 'Remove',
+    loading: 'Reading local configuration…',
+    loadFailed: 'Could not load settings. Reopen this page to retry.',
+    saved: 'Saved; applies to the next run',
+    saveFailed: 'Operation failed. Check configuration or reload and retry.',
+    nativeActivity: 'Native web search',
+    nativeCompleted: 'Completed',
+    nativeRunning: 'Running',
+    nativeInterrupted: 'Interrupted',
+    searchFailed: 'Search failed ({{code}}). Check provider configuration and approval.',
+    truncated: 'Results were truncated to the limit',
+    noResults: 'No results',
+    resultCount: '{{count}} results',
+    status: {
+      ready: 'Ready',
+      unconfigured: 'Configuration needed',
+      invalid: 'Invalid configuration',
+      disabled: 'Disabled',
+      missing: 'Provider disabled or unavailable',
+    },
+    pluginStatus: {
+      active: 'Enabled',
+      disabled: 'Disabled',
+      failed: 'Load failed; disable and re-enable to retry',
+      'pending-restart': 'Update pending restart',
+    },
+  },
   command: {
     title: 'Command',
     task: 'Task',
@@ -340,6 +403,13 @@ export const enUS = {
       searchIncompleteEmpty: 'No matches in the scanned scope; the full scan did not finish.',
       edit: 'Edit',
       write: 'Write',
+      webFetch: 'Fetch webpage',
+      webFetchStatus: 'HTTP {{status}}',
+      webFetchBodyTruncated: 'The page exceeded the fetch limit; only part of the text is shown.',
+      webFetchRedirectBlocked:
+        'The page redirected to another site. That address was not fetched; approve it separately first.',
+      webFetchEmpty:
+        'No readable text was extracted. The page may require JavaScript, sign-in, or an anti-bot check.',
       tool: 'Tool',
       summary: 'Result summary',
       error: 'Error',
@@ -397,6 +467,21 @@ export const enUS = {
         'write-invalid-input': 'Invalid Write parameters',
         'edit-io-failed': 'Could not edit the file',
         'write-io-failed': 'Could not write the file',
+        'web-fetch-invalid-input': 'Invalid webpage URL parameters',
+        'web-fetch-invalid-url':
+          'Only HTTP or HTTPS URLs without embedded credentials are supported',
+        'web-fetch-domain-not-approved': 'This site is not approved for the current run',
+        'web-fetch-approval-denied': 'Web access was denied or expired',
+        'web-fetch-private-network-denied':
+          'In restricted modes, hostnames resolving to local or private addresses are blocked; use and approve an explicit IP address instead',
+        'web-fetch-dns-failed': 'Could not resolve the webpage host',
+        'web-fetch-network-failed': 'The webpage request failed',
+        'web-fetch-timeout': 'The webpage request timed out',
+        'web-fetch-cancelled': 'Webpage fetch cancelled',
+        'web-fetch-redirect-loop': 'The webpage redirect formed a loop',
+        'web-fetch-redirect-limit': 'The webpage exceeded the redirect limit',
+        'web-fetch-content-type-unsupported': 'This webpage content type is not supported',
+        'web-fetch-parse-failed': 'Could not parse the webpage content',
         'read-approval-denied': 'Read access was denied or expired',
         'read-path-denied': 'The file is outside the selected workspace',
         'workspace-changed': 'The workspace path changed; select it again',

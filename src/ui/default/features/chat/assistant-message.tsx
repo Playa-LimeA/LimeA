@@ -4,6 +4,7 @@ import { ChevronRight, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ChatApi, ChatMessage, ChatMessagePart } from '../../../../shared/contracts/chat';
 import assistantAvatar from '../../assets/assistant-avatar.png?url';
+import { NativeSearchPart } from './search-sources';
 import { ReasoningPart } from './reasoning-part';
 import { ToolPart } from './tool-part';
 import { findFinalAnswerIndex } from './message-events';
@@ -38,7 +39,7 @@ export const AssistantMessage = memo(function AssistantMessage({
   const [manualOpen, setManualOpen] = useState(() => processPreferences.get(message.messageId));
   const triggerRef = useRef<HTMLButtonElement>(null);
   const focusWithinProcess = useRef(false);
-  const tools = message.parts.filter((part) => part.kind === 'tool');
+  const tools = message.parts.filter((part) => part.kind === 'tool' || part.kind === 'search');
   const answerIndex = findFinalAnswerIndex(message.parts);
   const processParts =
     tools.length === 0 ? [] : answerIndex < 0 ? message.parts : message.parts.slice(0, answerIndex);
@@ -85,7 +86,9 @@ export const AssistantMessage = memo(function AssistantMessage({
   }, [open]);
 
   const renderPart = (part: ChatMessagePart) =>
-    part.kind === 'tool' ? (
+    part.kind === 'search' ? (
+      <NativeSearchPart key={part.partId} part={part} parts={message.parts} running={isStreaming} />
+    ) : part.kind === 'tool' ? (
       <ToolPart
         key={part.partId}
         part={part}

@@ -183,7 +183,9 @@ export function createConversationStream(options: {
         live.modelRequest = structuredClone(event.state);
       } else if (event.type === 'part-started') {
         live.parts.push({ ...event.part });
-        if (event.part.kind === 'tool')
+        if (event.part.kind === 'search')
+          chunks.push({ type: 'data-native-search', id: event.part.partId, data: event.part.text });
+        else if (event.part.kind === 'tool')
           chunks.push({
             type: 'tool-input-start',
             toolCallId: event.part.partId,
@@ -217,7 +219,7 @@ export function createConversationStream(options: {
         const index = live.parts.findIndex((value) => value.partId === event.part.partId);
         if (index < 0) throw new Error('invalid-conversation-projection');
         live.parts[index] = { ...event.part };
-        if (event.part.kind !== 'tool')
+        if (event.part.kind !== 'tool' && event.part.kind !== 'search')
           chunks.push({
             type: event.part.kind === 'text' ? 'text-end' : 'reasoning-end',
             id: event.part.partId,

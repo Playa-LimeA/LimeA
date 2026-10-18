@@ -1,3 +1,4 @@
+import type { SearchStore } from '../../application/ports/search-store.ts';
 import { Worker } from 'node:worker_threads';
 import type { ConversationStore } from '../../application/ports/conversation-store.ts';
 import type { DatabaseProgress } from '../../shared/contracts/database.ts';
@@ -89,7 +90,9 @@ export function createDatabaseClient(options: {
     method: Key,
     ...args: Parameters<DatabaseMethods[Key]>
   ): ReturnType<DatabaseMethods[Key]> => request(method, args) as ReturnType<DatabaseMethods[Key]>;
-  const store: ConversationStore = {
+  const store: ConversationStore & SearchStore = {
+    getSearchState: () => invoke('getSearchState'),
+    saveSearchState: (input) => invoke('saveSearchState', input),
     prepareCommand: (...args) => invoke('prepareCommand', ...args),
     saveCommand: (...args) => invoke('saveCommand', ...args),
     promoteCommand: (...args) => invoke('promoteCommand', ...args),

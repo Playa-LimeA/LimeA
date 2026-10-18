@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { app, utilityProcess } from 'electron';
+import { app, utilityProcess, safeStorage } from 'electron';
 import type { UtilityProcess } from 'electron';
 import type { BackendCommand, BackendEvent, BackendOperation } from '../../shared/protocol/backend';
 import type { DatabaseProgress } from '../../shared/contracts/database';
@@ -48,6 +48,7 @@ export function createBackendHost(options: {
         join(__dirname, 'backend.cjs'),
         [
           options.dataDirectory,
+          `--app-version=${app.getVersion()}`,
           ...(modelHttpDebug ? ['--model-http-debug'] : []),
           ...(!app.isPackaged && process.env['LIMEA_DISABLE_SANDBOX_SETUP'] === '1'
             ? ['--skip-sandbox-setup']
@@ -62,6 +63,32 @@ export function createBackendHost(options: {
       child.stderr?.pipe(process.stderr, { end: false });
       const timeout = setTimeout(() => initialized.reject(new Error('后台启动超时')), 30_000);
       child.on('message', (message: BackendEvent) => {
+        if (message.type === 'search-credential-request') {
+          let value: string | null = null;
+          try {
+            const request = message.request;
+            if (safeStorage.isEncryptionAvailable() && request.ciphertext.length <= 32768) {
+              const secret: unknown = JSON.parse(
+                safeStorage.decryptString(Buffer.from(request.ciphertext, 'base64')),
+              );
+              if (
+                secret &&
+                typeof secret === 'object' &&
+                'providerId' in secret &&
+                secret.providerId === request.providerId &&
+                'endpoint' in secret &&
+                secret.endpoint === request.endpoint &&
+                'apiKey' in secret &&
+                typeof secret.apiKey === 'string'
+              )
+                value = secret.apiKey;
+            }
+          } catch {
+            /* 密钥解密失败只返回不可用，不输出原始数据。 */
+          }
+          send({ type: 'search-credential-response', id: message.id, value });
+          return;
+        }
         if (message.type === 'database-progress') {
           options.onProgress(message.value);
           return;

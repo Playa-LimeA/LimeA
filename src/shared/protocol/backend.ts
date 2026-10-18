@@ -11,6 +11,21 @@ import type { PermissionMode } from '../contracts/workspaces';
 import type { UserProfile } from '../contracts/user-profile';
 
 export type BackendOperation =
+  | { type: 'get-search-settings' }
+  | { type: 'select-search-provider'; providerId: string | null }
+  | {
+      type: 'save-search-source';
+      input: {
+        providerId: string;
+        endpoint: string;
+        options: import('../contracts/web-search').PublicSearchConfig['options'];
+        credential?: string | null;
+      };
+    }
+  | { type: 'test-search-provider'; providerId: string }
+  | { type: 'import-search-plugin'; directory: string }
+  | { type: 'set-search-plugin-enabled'; pluginId: string; enabled: boolean }
+  | { type: 'remove-search-plugin'; pluginId: string }
   | { type: 'get-command-settings'; refresh?: boolean }
   | { type: 'save-command-settings'; selected: string }
   | { type: 'save-default-permission'; mode: PermissionMode }
@@ -67,6 +82,7 @@ export type BackendOperation =
         apiKey: string;
         protocol?: ModelApiProtocol;
         reasoningOverride?: ModelReasoningOverride;
+        nativeWebSearch?: boolean;
         baseURL?: string;
         settings?: { maxOutputTokens?: number; temperature?: number };
       };
@@ -74,10 +90,16 @@ export type BackendOperation =
   | { type: 'cancel-run'; runId: string };
 
 export type BackendCommand =
+  | { type: 'search-credential-response'; id: number; value: string | null }
   | { type: 'shutdown' }
   | { type: 'finish' }
   | { type: 'request'; id: number; operation: BackendOperation };
 export type BackendEvent =
+  | {
+      type: 'search-credential-request';
+      id: number;
+      request: import('../contracts/web-search').SearchCredentialRequest;
+    }
   | { type: 'database-progress'; value: DatabaseProgress }
   | { type: 'ready' }
   | { type: 'fatal'; error: StorageFailure }

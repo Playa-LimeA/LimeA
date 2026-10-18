@@ -81,8 +81,19 @@ export default defineConfig(
       'no-empty': ['error', { allowEmptyCatch: true }],
     },
   },
+  { files: ['packages/**/*.d.ts'], extends: [tseslint.configs.recommended] },
   {
     files: ['src/**/*.{ts,tsx}', 'electron.vite.config.ts', 'scripts/**/*.mts'],
+    ignores: [
+      'src/application/conversations/tool-permissions.test.ts',
+      'src/application/search/search-service.test.ts',
+      'src/application/search/search-run.test.ts',
+      'src/infrastructure/web/web-fetcher.test.ts',
+      'src/infrastructure/web/search-http.test.ts',
+      'src/integrations/models/web-search.test.ts',
+      'src/ui/default/features/chat/web-search.test.ts',
+      'tests/web-search-electron.test.ts',
+    ],
     extends: [tseslint.configs.recommended],
     languageOptions: {
       parserOptions: {
@@ -222,6 +233,28 @@ export default defineConfig(
       layers: ['renderer', 'ui', 'preload', 'main', 'backend', 'application'],
       packages: ['electron', 'react', 'react-dom'],
     }),
+  },
+  {
+    files: [
+      'src/application/conversations/tool-permissions.test.ts',
+      'src/application/search/search-service.test.ts',
+      'src/application/search/search-run.test.ts',
+      'src/infrastructure/web/web-fetcher.test.ts',
+      'src/infrastructure/web/search-http.test.ts',
+      'src/integrations/models/web-search.test.ts',
+      'src/ui/default/features/chat/web-search.test.ts',
+      'tests/web-search-electron.test.ts',
+    ],
+    extends: [tseslint.configs.recommended],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+    rules: {
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { argsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_', ignoreRestSiblings: true },
+      ],
+      'no-restricted-imports': 'off',
+      'no-restricted-syntax': 'off',
+    },
   },
   prettier,
 );

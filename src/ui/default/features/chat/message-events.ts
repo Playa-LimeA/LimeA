@@ -46,7 +46,9 @@ export function reasoningSummary(text: string): string {
 /** 尾部仍是工具、推理或截断内容时，较早的说明不作为最终答复。 */
 export function findFinalAnswerIndex(parts: readonly ChatMessagePart[]): number {
   const index = parts.findLastIndex(
-    (part) => part.kind === 'tool' || part.text.trim() || part.state === 'truncated',
+    (part) =>
+      part.kind !== 'search' &&
+      (part.kind === 'tool' || part.text.trim() || part.state === 'truncated'),
   );
   const part = parts[index];
   return part?.kind === 'text' && part.text.trim() ? index : -1;
@@ -150,7 +152,10 @@ function validateParts(parts: Omit<ChatMessagePart, 'text'>[]): void {
       !part.partId ||
       ids.has(part.partId) ||
       part.ordinal !== index ||
-      (part.kind !== 'text' && part.kind !== 'reasoning' && part.kind !== 'tool') ||
+      (part.kind !== 'text' &&
+        part.kind !== 'reasoning' &&
+        part.kind !== 'tool' &&
+        part.kind !== 'search') ||
       !['streaming', 'complete', 'cancelled', 'failed', 'truncated', 'interrupted'].includes(
         part.state,
       )
@@ -191,7 +196,15 @@ function validateParts(parts: Omit<ChatMessagePart, 'text'>[]): void {
                   ? { ...tool.result, files: [], entries: [] }
                   : tool.name === 'Edit' || tool.name === 'Write'
                     ? tool.result
-                    : { ...tool.result, stdout: '', stderr: '' },
+                    : tool.name === 'WebFetch'
+                      ? { ...tool.result, content: '', contentBytes: 0 }
+                      : tool.name === 'WebSearch'
+                        ? (() => {
+                            const { sourceCount: _count, ...rest } =
+                              tool.result as import('../../../../shared/contracts/tools/web-search.ts').WebSearchResultSummary;
+                            return { ...rest, sources: [] };
+                          })()
+                        : { ...tool.result, stdout: '', stderr: '' },
           );
         }
       } catch {
@@ -206,6 +219,10 @@ function rebuildChunks(message: ChatMessage): UIMessageChunk[] {
   validateParts(message.parts);
   const chunks: UIMessageChunk[] = [{ type: 'start', messageId: message.messageId }];
   for (const part of message.parts) {
+    if (part.kind === 'search') {
+      chunks.push({ type: 'data-native-search', id: part.partId, data: part.text });
+      continue;
+    }
     if (part.kind === 'tool') {
       const view = part.tool!;
       chunks.push({
@@ -266,6 +283,10 @@ function validateChunks(chunks: UIMessageChunk[], messageId: string): void {
       case 'start':
         if (chunk.messageId !== messageId) throw new ConversationViewError('invalid-stream');
         break;
+      case 'data-native-search':
+        if (typeof chunk.data !== 'string' || !chunk.id || chunk.data.length > 8192)
+          throw new ConversationViewError('invalid-stream');
+        break;
       case 'text-start':
       case 'text-delta':
       case 'text-end':
@@ -306,6 +327,16 @@ function projectMessage(
     throw new ConversationViewError('invalid-stream');
   const parts = descriptions.map((description, index): ChatMessagePart => {
     const content = sdk.parts[index];
+    if (description.kind === 'search') {
+      if (
+        !content ||
+        content.type !== 'data-native-search' ||
+        content.id !== description.partId ||
+        typeof content.data !== 'string'
+      )
+        throw new ConversationViewError('invalid-stream');
+      return { ...description, text: content.data };
+    }
     if (description.kind === 'tool') {
       if (
         !content ||
@@ -417,19 +448,24 @@ export class ConversationView {
       (chunk) =>
         chunk.type === 'text-start' ||
         chunk.type === 'reasoning-start' ||
-        chunk.type === 'tool-input-start',
+        chunk.type === 'tool-input-start' ||
+        chunk.type === 'data-native-search',
     );
     if (starts.length !== added.length) throw new ConversationViewError('invalid-stream');
     for (const [index, start] of starts.entries()) {
       const description = added[index];
-      if (
-        start.type === 'tool-input-start'
-          ? start.toolCallId !== description?.partId ||
-            description.kind !== 'tool' ||
-            start.toolName !== description.tool?.name
-          : start.id !== description?.partId || start.type !== `${description.kind}-start`
-      )
-        throw new ConversationViewError('invalid-stream');
+      if (!description) throw new ConversationViewError('invalid-stream');
+      const valid =
+        start.type === 'data-native-search'
+          ? start.id === description.partId && description.kind === 'search'
+          : start.type === 'tool-input-start'
+            ? start.toolCallId === description.partId &&
+              description.kind === 'tool' &&
+              start.toolName === description.tool?.name
+            : 'id' in start &&
+              start.id === description.partId &&
+              start.type === `${description.kind}-start`;
+      if (!valid) throw new ConversationViewError('invalid-stream');
     }
     for (const part of frame.parts)
       if (part.kind === 'tool') {

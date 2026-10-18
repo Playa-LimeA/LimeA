@@ -1,3 +1,6 @@
+import { searchPlanSchema } from '../../shared/contracts/web-search.ts';
+import { createSearchRepositories } from './web-search.ts';
+import type { SearchStore } from '../../application/ports/search-store.ts';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -70,6 +73,7 @@ const runInput = z
     createSession: z.boolean().optional(),
     onlyExisting: z.boolean().optional(),
     shellSnapshot: shellSnapshotSchema.optional(),
+    searchPlan: searchPlanSchema.optional(),
     source: z.enum(['user', 'command-notification']).optional(),
     notificationExecutions: z.array(z.string().min(1).max(192)).min(1).max(32).optional(),
   })
@@ -133,9 +137,11 @@ export function transaction<T>(db: DatabaseSync, action: () => T): T {
   }
 }
 
-export function createRepositories(
-  db: DatabaseSync,
-): SyncConversationStore & { interruptRuns(reason: string): number } {
+export function createRepositories(db: DatabaseSync): SyncConversationStore & {
+  [K in keyof SearchStore]: (
+    ...args: Parameters<SearchStore[K]>
+  ) => Awaited<ReturnType<SearchStore[K]>>;
+} & { interruptRuns(reason: string): number } {
   const columns = db.prepare('PRAGMA table_info(sessions)').all();
   const workspaceAvailable = columns.some((column) => column['name'] === 'workspace_root');
   const projectsAvailable = columns.some((column) => column['name'] === 'workspace_id');
@@ -155,13 +161,18 @@ export function createRepositories(
     .prepare('PRAGMA table_info(runs)')
     .all()
     .some((row) => row['name'] === 'shell_snapshot');
+  const searchAvailable = db
+    .prepare('PRAGMA table_info(runs)')
+    .all()
+    .some((row) => row['name'] === 'search_plan');
   const MESSAGE = BASE_MESSAGE_COLUMNS + (commandsAvailable ? ', source' : '');
   const RUN =
     (workspaceAvailable ? RUN_COLUMNS : RUN_COLUMNS.replace('workspace_root', 'NULL')) +
     (projectsAvailable
       ? ', workspace_id AS workspaceId, permission_mode AS permissionMode, policy_version AS policyVersion'
       : '') +
-    (commandsAvailable ? ', shell_snapshot AS shellSnapshot, source' : '');
+    (commandsAvailable ? ', shell_snapshot AS shellSnapshot, source' : '') +
+    (searchAvailable ? ', search_plan AS searchPlan' : '');
   const partsAvailable = Boolean(
     db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'message_parts'").get(),
   );
@@ -190,6 +201,9 @@ export function createRepositories(
     row
       ? {
           ...row,
+          ...(typeof row.searchPlan === 'string'
+            ? { searchPlan: searchPlanSchema.parse(JSON.parse(row.searchPlan)) }
+            : {}),
           ...(typeof row.shellSnapshot === 'string'
             ? { shellSnapshot: shellSnapshotSchema.parse(JSON.parse(row.shellSnapshot)) }
             : {}),
@@ -247,6 +261,7 @@ export function createRepositories(
   };
 
   return {
+    ...createSearchRepositories(db),
     ...attempts,
     ...createCommandRepositories(db, (action) =>
       db.isTransaction ? action() : transaction(db, action),
@@ -470,6 +485,11 @@ export function createRepositories(
           'running',
           now,
         );
+        if (searchAvailable && input.searchPlan)
+          db.prepare('UPDATE runs SET search_plan=? WHERE run_id=?').run(
+            JSON.stringify(input.searchPlan),
+            input.runId,
+          );
         if (workspaceAvailable)
           db.prepare('UPDATE runs SET workspace_root = ? WHERE run_id = ?').run(
             input.workspaceRoot ?? null,

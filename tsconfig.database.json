@@ -18,5 +18,6 @@
     "src/harness/ports/model-attempt-store.ts",
     "src/shared/contracts/tools/*.ts",
     "src/shared/contracts/*.ts"
-  ]
+  ],
+  "exclude": ["**/*.test.ts"]
 }

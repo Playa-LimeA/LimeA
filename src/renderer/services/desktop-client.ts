@@ -6,6 +6,13 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
   if (!bridge) throw new Error(i18n.t('errors.bridgeMissing'));
 
   return {
+    getSearchSettings: () => bridge.getSearchSettings(),
+    selectSearchProvider: (id) => bridge.selectSearchProvider(id),
+    saveSearchSource: (input) => bridge.saveSearchSource(input),
+    testSearchProvider: (id) => bridge.testSearchProvider(id),
+    importSearchPlugin: () => bridge.importSearchPlugin(),
+    setSearchPluginEnabled: (input) => bridge.setSearchPluginEnabled(input),
+    removeSearchPlugin: (id) => bridge.removeSearchPlugin(id),
     getCommandSettings: (refresh) => bridge.getCommandSettings(refresh),
     saveCommandSettings: (value) => bridge.saveCommandSettings(value),
     saveDefaultPermission: (mode) => bridge.saveDefaultPermission(mode),

@@ -15,7 +15,13 @@ const EditRenderer = lazy(() =>
 const WriteRenderer = lazy(() =>
   import('./renderers/file-mutation').then((module) => ({ default: module.WriteRenderer })),
 );
+const WebFetchRenderer = lazy(() =>
+  import('./renderers/web-fetch').then((module) => ({ default: module.WebFetchRenderer })),
+);
 
+const WebSearchRenderer = lazy(() =>
+  import('./renderers/web-search').then((module) => ({ default: module.WebSearchRenderer })),
+);
 const CommandRenderer = lazy(() =>
   import('./renderers/command').then((module) => ({ default: module.CommandRenderer })),
 );
@@ -25,6 +31,8 @@ const renderers = new Map<string, ComponentType<ToolRendererProps>>([
   ['Grep', SearchRenderer],
   ['Edit', EditRenderer],
   ['Write', WriteRenderer],
+  ['WebFetch', WebFetchRenderer],
+  ['WebSearch', WebSearchRenderer],
   ['shell', CommandRenderer],
   ['job', CommandRenderer],
 ]);

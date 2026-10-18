@@ -1,3 +1,10 @@
+import {
+  webSearchInputSchema,
+  webSearchResultSchema,
+  type WebSearchInput,
+  type WebSearchResult,
+  type WebSearchResultSummary,
+} from './web-search.ts';
 import { z } from 'zod';
 import {
   globInputSchema,
@@ -36,21 +43,57 @@ import {
   type FileMutationResult,
   type WriteInput,
 } from './file-mutation.ts';
+import {
+  webFetchInputSchema,
+  webFetchResultSchema,
+  type WebFetchInput,
+  type WebFetchResult,
+  type WebFetchResultSummary,
+} from './web-fetch.ts';
 
-export const toolNameSchema = z.enum(['Read', 'Glob', 'Grep', 'Edit', 'Write', 'shell', 'job']);
+export const toolNameSchema = z.enum([
+  'Read',
+  'Glob',
+  'Grep',
+  'Edit',
+  'Write',
+  'WebFetch',
+  'WebSearch',
+  'shell',
+  'job',
+]);
 export type ToolName = z.infer<typeof toolNameSchema>;
 export type ToolInput =
-  ReadInput | GlobInput | GrepInput | EditInput | WriteInput | ShellInput | JobInput;
-export type ToolResult = ReadResult | SearchResult | FileMutationResult | CommandResult | JobResult;
+  | ReadInput
+  | GlobInput
+  | GrepInput
+  | EditInput
+  | WriteInput
+  | WebSearchInput
+  | WebFetchInput
+  | ShellInput
+  | JobInput;
+export type ToolResult =
+  | ReadResult
+  | SearchResult
+  | FileMutationResult
+  | WebSearchResult
+  | WebFetchResult
+  | CommandResult
+  | JobResult;
 export type ToolResultSummary =
   | ReadResultSummary
   | SearchResultSummary
   | FileMutationResult
+  | WebSearchResultSummary
+  | WebFetchResultSummary
   | Omit<CommandResult, 'stdout' | 'stderr'>
   | Omit<JobResult, 'stdout' | 'stderr'>;
 export function parseToolInput(name: ToolName, value: unknown): ToolInput {
+  if (name === 'WebSearch') return webSearchInputSchema.parse(value);
   if (name === 'Glob') return globInputSchema.parse(value);
   if (name === 'Grep') return grepInputSchema.parse(value);
+  if (name === 'WebFetch') return webFetchInputSchema.parse(value);
   return name === 'Read'
     ? readInputSchema.parse(value)
     : name === 'Edit'
@@ -63,22 +106,30 @@ export function parseToolInput(name: ToolName, value: unknown): ToolInput {
 }
 export function parseToolResult(name: ToolName, value: unknown): ToolResult {
   const result =
-    name === 'Glob'
-      ? globResultSchema.parse(value)
-      : name === 'Grep'
-        ? grepResultSchema.parse(value)
-        : name === 'Read'
-          ? readResultSchema.parse(value)
-          : name === 'Edit' || name === 'Write'
-            ? fileMutationResultSchema.parse(value)
-            : name === 'shell'
-              ? commandResultSchema.parse(value)
-              : jobResultSchema.parse(value);
+    name === 'WebSearch'
+      ? webSearchResultSchema.parse(value)
+      : name === 'Glob'
+        ? globResultSchema.parse(value)
+        : name === 'Grep'
+          ? grepResultSchema.parse(value)
+          : name === 'Read'
+            ? readResultSchema.parse(value)
+            : name === 'Edit' || name === 'Write'
+              ? fileMutationResultSchema.parse(value)
+              : name === 'WebFetch'
+                ? webFetchResultSchema.parse(value)
+                : name === 'shell'
+                  ? commandResultSchema.parse(value)
+                  : jobResultSchema.parse(value);
   if (name !== 'Read' && new TextEncoder().encode(JSON.stringify(result)).byteLength > 30_000)
     throw new Error('tool-result-too-large');
   return result;
 }
 export function summarizeToolResult(result: ToolResult): ToolResultSummary {
+  if (result.type === 'web-search') {
+    const { sources, ...summary } = result;
+    return { ...summary, sourceCount: sources.length };
+  }
   if (result.type === 'text') {
     const { content: _content, mtimeMs: _mtime, revision: _revision, ...summary } = result;
     return summary;
@@ -90,6 +141,10 @@ export function summarizeToolResult(result: ToolResult): ToolResultSummary {
   }
   if (result.type === 'grep') {
     const { files: _files, entries: _entries, ...summary } = result;
+    return summary;
+  }
+  if (result.type === 'web-fetch') {
+    const { content: _content, ...summary } = result;
     return summary;
   }
   const { stdout: _stdout, stderr: _stderr, ...summary } = result;
