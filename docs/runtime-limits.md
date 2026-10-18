@@ -196,22 +196,42 @@ Windows x64 的受限命令已接 MXC，当前支持常规版 PowerShell 7、CMD
 
 ## 文件工具与有界模型继续调用
 
-| 限制                                         | 当前值                                           | 所有者与影响                                                                                                                                                                  |
-| -------------------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MAX_RUN_TOOL_CALLS` / `MAX_RUN_MODEL_STEPS` | 24 次工具调用 / 25 个模型步骤                    | `harness/ports/tool-store.ts`，内核与仓储共用；最后一请求禁止新工具，工具串行。追加 0008 迁移将步骤序号扩展为 0–24；历史迁移保持冻结                                          |
-| `TOOL_MAX_INPUT_BYTES` / `toolInputMaxBytes` | Read、shell、job 为 16 KiB；Edit、Write 为 2 MiB | `shared/contracts/tools/read.ts` 与 `shared/contracts/tools/file-mutation.ts`；参数流、内核和分块仓储共用，超限截断并停止，绝不执行                                           |
-| `FILE_MUTATION_MAX_BYTES`                    | Edit / Write 内容各最多 256 KiB                  | `shared/contracts/tools/file-mutation.ts`；按 UTF-8 字节计算，控制模型传入的替换文本或完整文件内容                                                                            |
-| `READ_DEFAULT_LINES`                         | 默认与最大 2000 行                               | 同上，`offset` 从 1 开始，最大安全整数；`file_path` 最大 4096 个字符，拒绝空字节                                                                                              |
-| `READ_MAX_RESULT_BYTES`                      | 256 KiB                                          | 同上；结果正文含行号，传入 `limit` 仍受此上限。单行过大失败，多个完整行超限保存容量截断标记及下一行位置                                                                       |
-| `READ_MAX_SCAN_BYTES`                        | 16 MiB                                           | 同上；跳过的行也计入，防止大偏移无界扫描，文件按 16 KiB 块读取                                                                                                                |
-| `READ_TIMEOUT_MS`                            | 10000 毫秒                                       | Read 与写入前版本核对共用；读取前后和分块间响应取消，不保证强制中断阻塞的底层文件系统调用                                                                                     |
-| 文件版本摘要范围                             | 最大 16 MiB                                      | `infrastructure/filesystem/file-reader.ts` 与 `file-mutation-store.ts`；超过范围的文件不能通过 Edit 或 Write 安全修改                                                         |
-| 工具结果 JSON 序列化存储                     | 最大 2 MiB                                       | `0003_read_tools.sql`；预留字符转义开销，实际返回正文仍被 256 KiB 限制，不提高模型输出预算                                                                                    |
-| 工具调用标识                                 | 最大 192 个字符                                  | `tool-executions.ts` 与模型事件边界；后台执行标识独立，唯一键覆盖运行、步骤、调用                                                                                             |
-| 展开结果详情高度 / 箭头过渡                  | 320 像素 / 180 毫秒                              | `tokens.css` 的 `--ui-tool-detail-max-height` 和 `--ui-tool-transition`；只影响阅读，减少动画偏好关闭过渡                                                                     |
-| 工具手工折叠偏好                             | 最近 256 个执行                                  | `tools/tool-layout.tsx` 的 `TOOL_PREFERENCE_LIMIT`；虚拟列表卸载后恢复手工选择，状态更新不覆盖选择，随消息列表卸载释放                                                        |
-| 整轮执行过程手工折叠偏好                     | 最近 256 条助手消息                              | `assistant-message.tsx` 的 `PROCESS_PREFERENCE_LIMIT`；只保存当前消息列表的阅读选择，不写入运行状态；箭头过渡由 `tokens.css` 的 `--ui-process-transition` 控制，默认 180 毫秒 |
+| 限制                                         | 当前值                                                       | 所有者与影响                                                                                                                                                                  |
+| -------------------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MAX_RUN_TOOL_CALLS` / `MAX_RUN_MODEL_STEPS` | 24 次工具调用 / 25 个模型步骤                                | `harness/ports/tool-store.ts`，内核与仓储共用；最后一请求禁止新工具，工具串行。追加 0008 迁移将步骤序号扩展为 0–24；历史迁移保持冻结                                          |
+| `TOOL_MAX_INPUT_BYTES` / `toolInputMaxBytes` | Read、Glob、Grep、shell、job 为 16 KiB；Edit、Write 为 2 MiB | `shared/contracts/tools/read.ts` 与 `shared/contracts/tools/file-mutation.ts`；参数流、内核和分块仓储共用，超限截断并停止，绝不执行                                           |
+| `FILE_MUTATION_MAX_BYTES`                    | Edit / Write 内容各最多 256 KiB                              | `shared/contracts/tools/file-mutation.ts`；按 UTF-8 字节计算，控制模型传入的替换文本或完整文件内容                                                                            |
+| `READ_DEFAULT_LINES`                         | 默认与最大 2000 行                                           | 同上，`offset` 从 1 开始，最大安全整数；`file_path` 最大 4096 个字符，拒绝空字节                                                                                              |
+| `READ_MAX_RESULT_BYTES`                      | 256 KiB                                                      | 同上；结果正文含行号，传入 `limit` 仍受此上限。单行过大失败，多个完整行超限保存容量截断标记及下一行位置                                                                       |
+| `READ_MAX_SCAN_BYTES`                        | 16 MiB                                                       | 同上；跳过的行也计入，防止大偏移无界扫描，文件按 16 KiB 块读取                                                                                                                |
+| `READ_TIMEOUT_MS`                            | 10000 毫秒                                                   | Read 与写入前版本核对共用；读取前后和分块间响应取消，不保证强制中断阻塞的底层文件系统调用                                                                                     |
+| 文件版本摘要范围                             | 最大 16 MiB                                                  | `infrastructure/filesystem/file-reader.ts` 与 `file-mutation-store.ts`；超过范围的文件不能通过 Edit 或 Write 安全修改                                                         |
+| 工具结果 JSON 序列化存储                     | 最大 2 MiB                                                   | `0003_read_tools.sql`；预留字符转义开销，实际返回正文仍被 256 KiB 限制，不提高模型输出预算                                                                                    |
+| 工具调用标识                                 | 最大 192 个字符                                              | `tool-executions.ts` 与模型事件边界；后台执行标识独立，唯一键覆盖运行、步骤、调用                                                                                             |
+| 展开结果详情高度 / 箭头过渡                  | 320 像素 / 180 毫秒                                          | `tokens.css` 的 `--ui-tool-detail-max-height` 和 `--ui-tool-transition`；只影响阅读，减少动画偏好关闭过渡                                                                     |
+| 工具手工折叠偏好                             | 最近 256 个执行                                              | `tools/tool-layout.tsx` 的 `TOOL_PREFERENCE_LIMIT`；虚拟列表卸载后恢复手工选择，状态更新不覆盖选择，随消息列表卸载释放                                                        |
+| 整轮执行过程手工折叠偏好                     | 最近 256 条助手消息                                          | `assistant-message.tsx` 的 `PROCESS_PREFERENCE_LIMIT`；只保存当前消息列表的阅读选择，不写入运行状态；箭头过渡由 `tokens.css` 的 `--ui-process-transition` 控制，默认 180 毫秒 |
 
 文件行数统计在 `harness/tools/builtin/file-mutations.ts` 的 `countLineChanges` 中复用 jsdiff，单次差异计算最多 200 毫秒；超时只省略展示统计，不阻止写入，也不以零变更代替未知结果。统计随成功工具结果保存，界面不重新读取文件计算历史差异。
 
 正文与可见推理仍共用整次运行的 1 MiB；工具参数与结果使用独立限额。历史请求的 256000 字节预算计入工具调用和已保存结果，调用／结果成组保留或舍弃。完整工具结果不装进消息订阅缓冲，详情按标识单独读取。模型每次请求的 60 秒时限独立于读取期限与运行次数上限。
+
+## 搜索工具
+
+常量位于 `shared/contracts/tools/search.ts`，实现见 [Glob / Grep 方案](search-tools-design.md)。两种搜索均计入每轮 24 次工具调用预算。
+
+| 限制                                                        | 当前值             | 语义                                                                                           |
+| ----------------------------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------- |
+| `GLOB_MAX_VISITED_ENTRIES`                                  | 50,000 个          | 模式匹配前计数，含文件、目录、链接；VCS 目录内部不扫描。触限表示扫描不完整，仅对已访问范围排序 |
+| `GLOB_MAX_RESULTS`                                          | 100 个             | mtime 降序，同时间按路径；只保留有界候选                                                       |
+| `SEARCH_TIMEOUT_MS`                                         | 30,000 毫秒        | 初始化与搜索共用截止；超时有可用部分结果则明确截断，否则报错；取消不触发兜底                   |
+| `SEARCH_MAX_RESULT_BYTES`                                   | 20 KiB             | 完整 JSON，计入元数据、路径和转义；同时满足现有 30,000 字节检查                                |
+| `GREP_DEFAULT_LIMIT` / `GREP_MAX_LIMIT` / `GREP_MAX_OFFSET` | 100 / 250 / 10,000 | 按文件、内容行或文件计数条目分页；上下文行也计数                                               |
+| Grep 上下文                                                 | 每侧最多 3 行      | 仅内容模式                                                                                     |
+| 模式 / 路径字符数                                           | 2048 / 4096        | 拒绝 NUL、非法代理项；文件模式不能为绝对路径或包含 `..` 片段                                   |
+| 原始 Grep JSON 事件                                         | 256 KiB            | 增量解析，超长事件触发字节截断；不保存无界输出                                                 |
+| Grep 标准错误摘要                                           | 4096 字符          | 不直接展示原始进程错误给模型                                                                   |
+| Grep 强制终止等待                                           | 500 毫秒           | 先停止，再强制终止；等待进程 close 后才结束工具                                                |
+| 本机取消清理验收                                            | 1000 毫秒以内      | 固定样本实测目标，不承诺任意阻塞文件系统操作的普遍上限                                         |
+
+正式引擎为固定 `@vscode/ripgrep@1.18.0`；WASM 候选因自动扩大预开放路径而未通过源码契约，不引入脚本兜底。缺失或校验失败返回 `search-engine-unavailable`。Glob 包含隐藏和 gitignored 文件；Grep 包含隐藏、遵守项目 ignore，二者都排除 VCS 元数据与符号链接。

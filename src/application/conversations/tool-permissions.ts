@@ -13,6 +13,8 @@ import {
   type ShellSnapshot,
 } from '../../shared/contracts/commands.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
+import { FileSearchError } from '../../harness/ports/file-search.ts';
+import { resolveSearchTarget } from '../../infrastructure/filesystem/search-path.ts';
 import {
   resolveWorkspaceFile,
   resolveWorkspaceTarget,
@@ -47,7 +49,13 @@ export function createToolPermissions(
     accessMode: 'read' | 'write' = 'read',
   ) {
     if (signal.aborted)
-      throw new FileReadError(accessMode === 'write' ? 'file-write-cancelled' : 'read-cancelled');
+      throw new FileReadError(
+        execution.name === 'Glob' || execution.name === 'Grep'
+          ? 'search-cancelled'
+          : accessMode === 'write'
+            ? 'file-write-cancelled'
+            : 'read-cancelled',
+      );
     const approvalId = randomUUID();
     const notification = Promise.withResolvers<void>();
     waiting.set(approvalId, notification.resolve);
@@ -70,7 +78,13 @@ export function createToolPermissions(
         await notification.promise;
       }
       if (signal.aborted)
-        throw new FileReadError(accessMode === 'write' ? 'file-write-cancelled' : 'read-cancelled');
+        throw new FileReadError(
+          execution.name === 'Glob' || execution.name === 'Grep'
+            ? 'search-cancelled'
+            : accessMode === 'write'
+              ? 'file-write-cancelled'
+              : 'read-cancelled',
+        );
       const saved = await confirmToolWrite(() => store.getApproval(approval.request.approvalId));
       if (
         saved?.status !== 'approved' ||
@@ -78,7 +92,11 @@ export function createToolPermissions(
         saved.inputJson !== JSON.stringify(execution.input)
       )
         throw new FileReadError(
-          accessMode === 'write' ? 'file-write-approval-denied' : 'read-approval-denied',
+          execution.name === 'Glob' || execution.name === 'Grep'
+            ? 'search-approval-denied'
+            : accessMode === 'write'
+              ? 'file-write-approval-denied'
+              : 'read-approval-denied',
         );
     } finally {
       waiting.delete(approvalId);
@@ -119,7 +137,12 @@ export function createToolPermissions(
       onPending: () => Promise<void>,
     ): Promise<ToolScope> {
       const base = { workspaceRoot: run.workspaceRoot!, signal };
-      if (signal.aborted) throw new FileReadError('read-cancelled');
+      if (signal.aborted)
+        throw new FileReadError(
+          execution.name === 'Glob' || execution.name === 'Grep'
+            ? 'search-cancelled'
+            : 'read-cancelled',
+        );
       if (!execution.input) throw new FileReadError('read-invalid-input');
       if (execution.name === 'job') return base;
       const session = await store.getSession(run.sessionId);
@@ -239,6 +262,37 @@ export function createToolPermissions(
             .filter((s) => s.kind === 'directory' && s.accessMode === 'write')
             .map((s) => s.path),
           domains: scopes.filter((s) => s.kind === 'domain').map((s) => s.path),
+        };
+      }
+      if (execution.name === 'Glob' || execution.name === 'Grep') {
+        if (!('pattern' in execution.input)) throw new FileSearchError('search-invalid-pattern');
+        const inputPath = execution.input.path ?? '.';
+        const target = await resolveSearchTarget(
+          inputPath,
+          { ...base, fullAccess: true },
+          execution.name === 'Glob',
+        );
+        let automatic = run.permissionMode === 'full';
+        if (!automatic) {
+          try {
+            await resolveSearchTarget(inputPath, base, execution.name === 'Glob');
+            automatic = true;
+          } catch (error) {
+            if (!(error instanceof FileSearchError) || error.code !== 'search-path-denied')
+              throw error;
+            const scopes = await store.listRunScopes(run.runId);
+            automatic = scopes.some((scope) =>
+              scope.kind === 'directory'
+                ? inside(scope.path, target.path)
+                : scope.kind === 'file' && scope.path === target.path && target.kind === 'file',
+            );
+          }
+        }
+        await approve(execution, signal, onPending, target.path, automatic, target.kind, 'read');
+        return {
+          ...base,
+          approvedSearchPath: target.path,
+          ...(run.permissionMode === 'full' ? { fullAccess: true } : {}),
         };
       }
       if (!('file_path' in execution.input)) throw new FileReadError('read-invalid-input');

@@ -6,6 +6,9 @@ import { FallbackRenderer } from './renderers/fallback';
 const ReadRenderer = lazy(() =>
   import('./renderers/read').then((module) => ({ default: module.ReadRenderer })),
 );
+const SearchRenderer = lazy(() =>
+  import('./renderers/search').then((module) => ({ default: module.SearchRenderer })),
+);
 const EditRenderer = lazy(() =>
   import('./renderers/file-mutation').then((module) => ({ default: module.EditRenderer })),
 );
@@ -18,6 +21,8 @@ const CommandRenderer = lazy(() =>
 );
 const renderers = new Map<string, ComponentType<ToolRendererProps>>([
   ['Read', ReadRenderer],
+  ['Glob', SearchRenderer],
+  ['Grep', SearchRenderer],
   ['Edit', EditRenderer],
   ['Write', WriteRenderer],
   ['shell', CommandRenderer],

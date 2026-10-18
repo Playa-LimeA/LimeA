@@ -1,11 +1,11 @@
 import type { FlexibleSchema } from 'ai';
 import type { ToolName, ToolResult } from '../../shared/contracts/tools/tool.ts';
-import type { FileReadScope } from './file-reader.ts';
+import type { FileSearchScope } from './file-search.ts';
 import type { CommandScope } from '../../shared/contracts/commands.ts';
 import type { ReadResult } from '../../shared/contracts/tools/read.ts';
 
 export interface ToolScope
-  extends FileReadScope, Partial<Omit<CommandScope, 'signal' | 'workspaceRoot'>> {
+  extends FileSearchScope, Partial<Omit<CommandScope, 'signal' | 'workspaceRoot'>> {
   latestReadSnapshot?: ReadResult | null;
 }
 

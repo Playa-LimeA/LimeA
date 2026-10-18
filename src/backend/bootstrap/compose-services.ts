@@ -113,7 +113,7 @@ export function composeServices(options: {
         cleanup.schedule();
     },
     tools: {
-      definitions: createBuiltinTools(commands),
+      definitions: createBuiltinTools(commands, join(options.entryDirectory, 'search-resources')),
       store: database.store,
       authorize: permissions.authorize,
       modelContext: permissions.modelContext,

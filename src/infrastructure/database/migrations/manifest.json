@@ -53,5 +53,10 @@
     "id": "0011_file_mutation_tools",
     "file": "0011_file_mutation_tools.sql",
     "sha256": "e0de57d56d78005921a73c0f4d86f2377f499084bc30254a5b7d7c79d1864bb1"
+  },
+  {
+    "id": "0012_search_tools",
+    "file": "0012_search_tools.sql",
+    "sha256": "d5bdf479afbd6de56f2da931f36b873d184440dd43c91aed21d890ef5905ebbd"
   }
 ]

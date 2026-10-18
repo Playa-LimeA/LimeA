@@ -1,5 +1,15 @@
 import { z } from 'zod';
 import {
+  globInputSchema,
+  globResultSchema,
+  grepInputSchema,
+  grepResultSchema,
+  type GlobInput,
+  type GrepInput,
+  type SearchResult,
+  type SearchResultSummary,
+} from './search.ts';
+import {
   readInputSchema,
   readResultSchema,
   type ReadInput,
@@ -27,16 +37,20 @@ import {
   type WriteInput,
 } from './file-mutation.ts';
 
-export const toolNameSchema = z.enum(['Read', 'Edit', 'Write', 'shell', 'job']);
+export const toolNameSchema = z.enum(['Read', 'Glob', 'Grep', 'Edit', 'Write', 'shell', 'job']);
 export type ToolName = z.infer<typeof toolNameSchema>;
-export type ToolInput = ReadInput | EditInput | WriteInput | ShellInput | JobInput;
-export type ToolResult = ReadResult | FileMutationResult | CommandResult | JobResult;
+export type ToolInput =
+  ReadInput | GlobInput | GrepInput | EditInput | WriteInput | ShellInput | JobInput;
+export type ToolResult = ReadResult | SearchResult | FileMutationResult | CommandResult | JobResult;
 export type ToolResultSummary =
   | ReadResultSummary
+  | SearchResultSummary
   | FileMutationResult
   | Omit<CommandResult, 'stdout' | 'stderr'>
   | Omit<JobResult, 'stdout' | 'stderr'>;
 export function parseToolInput(name: ToolName, value: unknown): ToolInput {
+  if (name === 'Glob') return globInputSchema.parse(value);
+  if (name === 'Grep') return grepInputSchema.parse(value);
   return name === 'Read'
     ? readInputSchema.parse(value)
     : name === 'Edit'
@@ -49,13 +63,17 @@ export function parseToolInput(name: ToolName, value: unknown): ToolInput {
 }
 export function parseToolResult(name: ToolName, value: unknown): ToolResult {
   const result =
-    name === 'Read'
-      ? readResultSchema.parse(value)
-      : name === 'Edit' || name === 'Write'
-        ? fileMutationResultSchema.parse(value)
-        : name === 'shell'
-          ? commandResultSchema.parse(value)
-          : jobResultSchema.parse(value);
+    name === 'Glob'
+      ? globResultSchema.parse(value)
+      : name === 'Grep'
+        ? grepResultSchema.parse(value)
+        : name === 'Read'
+          ? readResultSchema.parse(value)
+          : name === 'Edit' || name === 'Write'
+            ? fileMutationResultSchema.parse(value)
+            : name === 'shell'
+              ? commandResultSchema.parse(value)
+              : jobResultSchema.parse(value);
   if (name !== 'Read' && new TextEncoder().encode(JSON.stringify(result)).byteLength > 30_000)
     throw new Error('tool-result-too-large');
   return result;
@@ -66,6 +84,14 @@ export function summarizeToolResult(result: ToolResult): ToolResultSummary {
     return summary;
   }
   if (result.type === 'file-mutation') return result;
+  if (result.type === 'glob') {
+    const { files: _files, ...summary } = result;
+    return summary;
+  }
+  if (result.type === 'grep') {
+    const { files: _files, entries: _entries, ...summary } = result;
+    return summary;
+  }
   const { stdout: _stdout, stderr: _stderr, ...summary } = result;
   return summary;
 }

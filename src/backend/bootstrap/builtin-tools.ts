@@ -1,14 +1,20 @@
 import { createCommandTools } from '../../harness/tools/builtin/commands.ts';
 import type { CommandService } from '../../application/commands/command-service.ts';
 import { createReadTool } from '../../harness/tools/builtin/read.ts';
+import { createGlobTool, createGrepTool } from '../../harness/tools/builtin/search.ts';
+import { createFileSearch } from '../../infrastructure/filesystem/file-search.ts';
+import { createRipgrepResolver } from '../../infrastructure/filesystem/ripgrep-runtime.ts';
 import { createEditTool, createWriteTool } from '../../harness/tools/builtin/file-mutations.ts';
 import { createFileReader } from '../../infrastructure/filesystem/file-reader.ts';
 import { createFileMutationStore } from '../../infrastructure/filesystem/file-mutation-store.ts';
 
-export function createBuiltinTools(commands?: CommandService) {
+export function createBuiltinTools(commands?: CommandService, searchResources?: string) {
   const fileMutations = createFileMutationStore();
+  const search = createFileSearch({ grepBinary: createRipgrepResolver(searchResources) });
   return [
     createReadTool(createFileReader()),
+    createGlobTool(search),
+    createGrepTool(search),
     createEditTool(fileMutations),
     createWriteTool(fileMutations),
     ...(commands ? createCommandTools(commands) : []),

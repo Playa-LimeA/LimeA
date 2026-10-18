@@ -132,3 +132,16 @@ Item 和 Separator 源码通过 shadcn CLI 4.21.4 从官方注册表生成，使
 构建资源:         out/main/sandbox-resources/srt-win/x64、arm64
 修改:             上游代码与原生程序未修改；LimeA 自行维护准备状态及持久化适配
 完整许可:         LICENSES/Sandbox-Runtime-LICENSE.txt
+
+================================================================================
+10. 文件搜索依赖
+================================================================================
+包:               picomatch 4.0.7、@vscode/ripgrep 1.18.0（ripgrep 15.0.0）
+许可:             MIT License
+引入范围:         文件名模式匹配及固定参数的本地内容搜索；上游代码与二进制未修改
+来源:             https://github.com/micromatch/picomatch
+                  https://github.com/microsoft/vscode-ripgrep
+                  https://github.com/BurntSushi/ripgrep/tree/15.0.0
+完整声明:         LICENSES/Picomatch-LICENSE.txt、VSCode-Ripgrep-LICENSE.txt、Ripgrep-LICENSE-MIT.txt
+分发:             原生引擎随应用资源打包，不从用户 PATH 选择，不在运行时下载
+所含组件:         PCRE2 10.45 使用 BSD 许可，完整声明在 LICENSES/PCRE2-LICENCE.md；LimeA 未开放其正则模式

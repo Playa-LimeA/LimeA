@@ -2154,6 +2154,40 @@ body[data-sidebar-resizing='true'] * {
   font-weight: var(--ui-weight-medium);
   margin: 0 0 var(--ui-space-2);
 }
+.chat-search-results {
+  max-height: var(--ui-tool-detail-max-height);
+  overflow: auto;
+  font-size: var(--ui-text-sm);
+}
+.chat-search-file {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding-block: var(--ui-space-1);
+}
+.chat-search-file code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-search-entry {
+  padding-block: var(--ui-space-1);
+}
+.chat-search-entry + .chat-search-entry {
+  border-top: 1px solid var(--border-subtle);
+}
+.chat-search-entry pre {
+  margin: 0;
+  padding-block: var(--ui-space-1);
+  font-family: var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chat-search-entry[data-context] pre {
+  color: var(--muted-foreground);
+}
 .chat-tool-section + .chat-tool-section,
 .chat-tool-note,
 .chat-tool-retry {

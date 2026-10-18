@@ -58,30 +58,54 @@ export function ToolApprovalPrompt({
     <div className="tool-approval-prompt" role="region" aria-label={t('chat.approvalRequests')}>
       {visible.map((item) => {
         const isCommand = item.kind === 'command';
+        const isSearch = item.toolName === 'Glob' || item.toolName === 'Grep';
         const isFileWrite = item.kind === 'file' && item.accessMode === 'write';
-        const title = isCommand
-          ? t('command.approvalCommandTitle')
-          : isFileWrite
-            ? t('chat.approvalWriteTitle')
-            : item.kind === 'directory'
-              ? item.accessMode === 'write'
-                ? t('command.approvalWriteTitle')
-                : t('command.approvalReadTitle')
-              : item.kind === 'domain'
-                ? t('command.approvalDomainTitle')
-                : t('chat.approvalTitle');
-        const scope = isCommand
-          ? t('command.approvalCommand')
-          : isFileWrite
-            ? t('chat.approvalWriteScope')
-            : item.kind === 'directory'
-              ? item.accessMode === 'write'
-                ? t('command.approvalWrite')
-                : t('command.approvalRead')
-              : item.kind === 'domain'
-                ? t('command.approvalDomain')
-                : t('chat.approvalReadScope');
+        const title = isSearch
+          ? t('chat.searchApprovalTitle')
+          : isCommand
+            ? t('command.approvalCommandTitle')
+            : isFileWrite
+              ? t('chat.approvalWriteTitle')
+              : item.kind === 'directory'
+                ? item.accessMode === 'write'
+                  ? t('command.approvalWriteTitle')
+                  : t('command.approvalReadTitle')
+                : item.kind === 'domain'
+                  ? t('command.approvalDomainTitle')
+                  : t('chat.approvalTitle');
+        const scope = isSearch
+          ? t(
+              item.kind === 'directory'
+                ? 'chat.searchApprovalDirectory'
+                : 'chat.searchApprovalFile',
+            )
+          : isCommand
+            ? t('command.approvalCommand')
+            : isFileWrite
+              ? t('chat.approvalWriteScope')
+              : item.kind === 'directory'
+                ? item.accessMode === 'write'
+                  ? t('command.approvalWrite')
+                  : t('command.approvalRead')
+                : item.kind === 'domain'
+                  ? t('command.approvalDomain')
+                  : t('chat.approvalReadScope');
         let command = '';
+        let searchPattern = '';
+        if (isSearch) {
+          try {
+            const input: unknown = JSON.parse(item.inputJson);
+            if (
+              input &&
+              typeof input === 'object' &&
+              'pattern' in input &&
+              typeof input.pattern === 'string'
+            )
+              searchPattern = input.pattern;
+          } catch {
+            /* Saved input remains authoritative. */
+          }
+        }
         if (isCommand) {
           try {
             const input: unknown = JSON.parse(item.inputJson);
@@ -160,6 +184,12 @@ export function ToolApprovalPrompt({
               <div className="tool-approval-detail-content">
                 {isCommand && <span>{t('command.approvalWorkingDirectory')}</span>}
                 <code>{item.path}</code>
+                {isSearch && (
+                  <>
+                    <span>{t('chat.searchPattern')}</span>
+                    <code>{searchPattern}</code>
+                  </>
+                )}
                 {isCommand && (
                   <pre className="command-output" tabIndex={0} aria-label={t('command.title')}>
                     {command}

@@ -2,14 +2,41 @@ import { resolve } from 'node:path';
 import { defineConfig } from 'electron-vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { readFileSync, readdirSync } from 'node:fs';
+import { chmodSync, readFileSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { rgPath } from '@vscode/ripgrep';
 
 export default defineConfig({
   main: {
     plugins: [
       {
         name: 'limea-database-migrations',
+        writeBundle() {
+          if (process.platform !== 'win32')
+            chmodSync(resolve('out/main/search-resources/rg'), 0o755);
+        },
         generateBundle() {
+          const searchBinary = readFileSync(rgPath);
+          this.emitFile({
+            type: 'asset',
+            fileName: `search-resources/${process.platform === 'win32' ? 'rg.exe' : 'rg'}`,
+            source: searchBinary,
+          });
+          this.emitFile({
+            type: 'asset',
+            fileName: 'search-resources/manifest.json',
+            source: JSON.stringify({
+              version: '1.18.0',
+              platform: process.platform,
+              arch: process.arch,
+              sha256: createHash('sha256').update(searchBinary).digest('hex'),
+            }),
+          });
+          this.emitFile({
+            type: 'asset',
+            fileName: 'search-resources/LICENSE',
+            source: readFileSync(resolve('node_modules/@vscode/ripgrep/LICENSE')),
+          });
           const directory = resolve('src/infrastructure/database/migrations');
           for (const file of readdirSync(directory)) {
             this.emitFile({

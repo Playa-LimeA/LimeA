@@ -19,6 +19,7 @@ asarUnpack:
   - out/main/sandbox-resources/srt-win/**
   - out/main/sandbox-resources/mxc/native/**
   - out/main/sandbox-resources/command-native/**
+  - out/main/search-resources/**
 # 运行时按 process.resourcesPath/icon.png 读取窗口图标，所以要在 asar 之外单独放一份。
 extraResources:
   - from: resources/icon.png

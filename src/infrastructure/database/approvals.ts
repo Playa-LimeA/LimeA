@@ -25,7 +25,9 @@ export function createApprovalRepositories(db: DatabaseSync, transact: <T>(actio
         ? 'Allowed by the saved run policy'
         : row['accessMode'] === 'write'
           ? `${String(row['toolName'])} may write this file for this run`
-          : 'Read a file outside the workspace for this run',
+          : row['kind'] === 'directory'
+            ? 'Recursively read this directory for this run'
+            : 'Read a file outside the workspace for this run',
       isAutomatic: automatic,
     };
     return {

@@ -41,13 +41,17 @@ export async function dispatchTool(options: {
     parsed = { success: false };
   }
   const prefix =
-    options.record.name === 'Read'
-      ? 'read'
-      : options.record.name === 'Edit'
-        ? 'edit'
-        : options.record.name === 'Write'
-          ? 'write'
-          : 'command';
+    options.record.name === 'Glob'
+      ? 'glob'
+      : options.record.name === 'Grep'
+        ? 'grep'
+        : options.record.name === 'Read'
+          ? 'read'
+          : options.record.name === 'Edit'
+            ? 'edit'
+            : options.record.name === 'Write'
+              ? 'write'
+              : 'command';
   const queued = await confirmToolWrite(() =>
     options.store.queueTool({
       executionId: options.record.executionId,
@@ -70,9 +74,11 @@ export async function dispatchTool(options: {
       : { workspaceRoot: options.workspaceRoot, signal: options.signal };
     if (options.signal.aborted)
       throw new FileReadError(
-        options.record.name === 'Edit' || options.record.name === 'Write'
-          ? 'file-write-cancelled'
-          : 'read-cancelled',
+        options.record.name === 'Glob' || options.record.name === 'Grep'
+          ? 'search-cancelled'
+          : options.record.name === 'Edit' || options.record.name === 'Write'
+            ? 'file-write-cancelled'
+            : 'read-cancelled',
       );
     const claimed = await confirmToolWrite(() => options.store.claimTool(queued.executionId));
     options.publish(claimed.record);
@@ -105,7 +111,10 @@ export async function dispatchTool(options: {
       options.store.finishTool({
         executionId: queued.executionId,
         status:
-          options.signal.aborted || code === 'read-cancelled' || code === 'file-write-cancelled'
+          options.signal.aborted ||
+          code === 'read-cancelled' ||
+          code === 'file-write-cancelled' ||
+          code === 'search-cancelled'
             ? 'cancelled'
             : 'failed',
         errorCode: code,

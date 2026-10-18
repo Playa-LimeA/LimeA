@@ -67,8 +67,10 @@ export function completedMessageActions(
 }
 
 export class ConversationViewError extends Error {
-  constructor(readonly code: 'sequence-gap' | 'invalid-stream' | 'buffer-overflow' | 'closed') {
+  readonly code: 'sequence-gap' | 'invalid-stream' | 'buffer-overflow' | 'closed';
+  constructor(code: 'sequence-gap' | 'invalid-stream' | 'buffer-overflow' | 'closed') {
     super(code);
+    this.code = code;
   }
 }
 
@@ -183,9 +185,13 @@ function validateParts(parts: Omit<ChatMessagePart, 'text'>[]): void {
             tool.name,
             tool.name === 'Read'
               ? { ...tool.result, content: '', mtimeMs: 0 }
-              : tool.name === 'Edit' || tool.name === 'Write'
-                ? tool.result
-                : { ...tool.result, stdout: '', stderr: '' },
+              : tool.name === 'Glob'
+                ? { ...tool.result, files: [] }
+                : tool.name === 'Grep'
+                  ? { ...tool.result, files: [], entries: [] }
+                  : tool.name === 'Edit' || tool.name === 'Write'
+                    ? tool.result
+                    : { ...tool.result, stdout: '', stderr: '' },
           );
         }
       } catch {
@@ -337,8 +343,10 @@ export class ConversationView {
   private messages: ChatMessage[];
   private sequence: number;
   private closed = false;
+  private readonly snapshot: ChatConversationSnapshot;
 
-  constructor(private readonly snapshot: ChatConversationSnapshot) {
+  constructor(snapshot: ChatConversationSnapshot) {
+    this.snapshot = snapshot;
     this.messages = structuredClone(snapshot.messages.items);
     this.sequence = snapshot.sequence;
   }
