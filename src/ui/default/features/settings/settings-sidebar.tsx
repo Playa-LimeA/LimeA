@@ -35,7 +35,7 @@ type SettingsNavItem = {
   icon?: LucideIcon;
   iconSrc?: string;
   active?: boolean;
-  page?: 'general' | 'models' | 'search' | 'plugins';
+  page?: 'general' | 'models' | 'services' | 'plugins';
 };
 
 export function SettingsSidebar({
@@ -47,8 +47,8 @@ export function SettingsSidebar({
   onPageChange,
 }: {
   onBack: () => void;
-  page?: 'general' | 'models' | 'search' | 'plugins';
-  onPageChange?: (page: 'general' | 'models' | 'search' | 'plugins') => void;
+  page?: 'general' | 'models' | 'services' | 'plugins';
+  onPageChange?: (page: 'general' | 'models' | 'services' | 'plugins') => void;
   isSaving: boolean;
   nickname: string;
   avatarUrl: string | null;
@@ -75,7 +75,6 @@ export function SettingsSidebar({
       items: [
         { label: t('settings.memory'), icon: Brain },
         { label: t('chat.subagentTab'), icon: Bot },
-        { label: t('webSearch.title'), icon: Earth, page: 'search', active: page === 'search' },
         { label: t('settings.plugins'), icon: Blocks, page: 'plugins', active: page === 'plugins' },
         { label: t('settings.mcp'), iconSrc: modelContextProtocol },
         { label: t('settings.skills'), icon: Sparkles },
@@ -85,7 +84,12 @@ export function SettingsSidebar({
         { label: t('settings.computerControl'), icon: Monitor },
         { label: t('settings.toolToggles'), icon: ToggleLeft },
         { label: t('settings.knowledgeBase'), icon: BookOpenText },
-        { label: t('settings.serviceConfiguration'), icon: Earth },
+        {
+          label: t('settings.serviceConfiguration'),
+          icon: Earth,
+          page: 'services',
+          active: page === 'services',
+        },
       ],
     },
     {
@@ -105,6 +109,34 @@ export function SettingsSidebar({
     },
     { label: t('settings.dataGroup'), items: [{ label: t('settings.usage'), icon: BarChart3 }] },
   ];
+  const navigationItem = (item: SettingsNavItem) => (
+    <Button
+      key={item.label}
+      aria-current={item.active ? 'page' : undefined}
+      className="settings-nav-item"
+      disabled={!item.page || isSaving}
+      onClick={() => {
+        if (item.page) onPageChange?.(item.page);
+      }}
+      size="sm"
+      title={item.page ? undefined : t('chat.comingSoon')}
+      variant="ghost"
+    >
+      {item.iconSrc ? (
+        <span
+          aria-hidden="true"
+          className="settings-nav-brand-icon size-icon-md"
+          style={{
+            maskImage: `url("${item.iconSrc}")`,
+            WebkitMaskImage: `url("${item.iconSrc}")`,
+          }}
+        />
+      ) : item.icon ? (
+        <item.icon aria-hidden="true" className="size-icon-md" strokeWidth={1.7} />
+      ) : null}
+      <span>{item.label}</span>
+    </Button>
+  );
 
   return (
     <aside aria-label={t('settings.navigation')} className="settings-sidebar">
@@ -122,34 +154,7 @@ export function SettingsSidebar({
         {groups.map((group) => (
           <div className="settings-nav-group" key={group.label}>
             <div className="settings-nav-label">{group.label}</div>
-            {group.items.map((item) => (
-              <Button
-                aria-current={item.active ? 'page' : undefined}
-                className="settings-nav-item"
-                disabled={!item.page || isSaving}
-                onClick={() => {
-                  if (item.page) onPageChange?.(item.page);
-                }}
-                key={item.label}
-                size="sm"
-                title={item.page ? undefined : t('chat.comingSoon')}
-                variant="ghost"
-              >
-                {item.iconSrc ? (
-                  <span
-                    aria-hidden="true"
-                    className="settings-nav-brand-icon size-icon-md"
-                    style={{
-                      maskImage: `url("${item.iconSrc}")`,
-                      WebkitMaskImage: `url("${item.iconSrc}")`,
-                    }}
-                  />
-                ) : item.icon ? (
-                  <item.icon aria-hidden="true" className="size-icon-md" strokeWidth={1.7} />
-                ) : null}
-                <span>{item.label}</span>
-              </Button>
-            ))}
+            {group.items.map(navigationItem)}
           </div>
         ))}
       </nav>

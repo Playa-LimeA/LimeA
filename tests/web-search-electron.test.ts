@@ -108,25 +108,88 @@ test('桌面搜索设置、加密凭据、插件导入、工具审批与重启�
   }
   async function openSearch(page: Page) {
     await page.locator('.sidebar-settings').click();
-    await page.getByRole('button', { name: '联网搜索', exact: true }).click();
-    await page.locator('#search-key').waitFor();
+    const services = page.getByRole('button', { name: '服务配置', exact: true });
+    await services.click();
+    await page.getByRole('heading', { name: '服务配置', level: 1, exact: true }).waitFor();
+    await page.getByRole('heading', { name: '联网搜索', level: 2, exact: true }).waitFor();
+    assert.equal(await page.locator('.settings-nav-subitems').count(), 0);
+    assert.equal(
+      await page
+        .locator('.settings-navigation')
+        .getByRole('button', { name: '联网搜索', exact: true })
+        .count(),
+      0,
+    );
+    await page.getByRole('button', { name: '配置 AnySearch', exact: true }).waitFor();
   }
   try {
     let launched = await launch();
     application = launched.app;
     let page = launched.page;
+    // 模拟端点从测试桥接配置；用户界面只需要填写密钥。
+    await page.evaluate(
+      (endpoint) =>
+        (window as unknown as { limea: DesktopApi }).limea.saveSearchSource({
+          providerId: 'limea.anysearch',
+          endpoint,
+          options: {},
+        }),
+      `${baseURL}/`,
+    );
     await openSearch(page);
     const before = searches;
     await page.locator('#search-default-label').waitFor();
+    const sourceSelectBounds = await page
+      .getByRole('combobox', { name: '联网搜索源' })
+      .boundingBox();
+    assert.ok(sourceSelectBounds && sourceSelectBounds.width <= 240, '来源选择器保持紧凑');
     assert.equal(searches, before, '打开设置不联网探测');
+    const searchToggle = page.getByRole('switch', { name: '启用第三方搜索', exact: true });
+    assert.equal(await searchToggle.getAttribute('aria-checked'), 'true');
+    await searchToggle.click();
+    await page.waitForFunction(
+      async () =>
+        (await (window as unknown as { limea: DesktopApi }).limea.getSearchSettings())
+          .selectedProviderId === null,
+    );
+    await page.waitForFunction(
+      () => !document.querySelector('[role="switch"]')?.hasAttribute('disabled'),
+    );
+    await searchToggle.click();
+    await page.waitForFunction(
+      async () =>
+        (await (window as unknown as { limea: DesktopApi }).limea.getSearchSettings())
+          .selectedProviderId === 'limea.anysearch',
+    );
+    await page.waitForFunction(() => {
+      const toggle = document.querySelector('[role="switch"]');
+      return toggle?.getAttribute('aria-checked') === 'true' && !toggle.hasAttribute('disabled');
+    });
+    assert.equal(await page.locator('#search-key').count(), 0, '密钥表单按需打开');
     await page.screenshot({
       path: resolve('internal-docs/web-search-initial.png'),
       fullPage: true,
     });
-    await page.locator('#search-endpoint').fill(`${baseURL}/`);
+    const configure = page.getByRole('button', { name: '配置 AnySearch', exact: true });
+    await configure.click();
+    let sourceDialog = page.getByRole('dialog', { name: 'AnySearch', exact: true });
+    await sourceDialog.waitFor();
+    assert.equal(await sourceDialog.locator('input').count(), 1, 'AnySearch 只填写密钥');
+    assert.equal(
+      await sourceDialog.locator('#search-endpoint, #search-zone, #search-options').count(),
+      0,
+    );
+    assert.equal(await page.locator('#search-key').getAttribute('type'), 'password');
+    await page.locator('#search-key').fill('unsaved-test-key');
+    await sourceDialog.getByRole('button', { name: '取消', exact: true }).click();
+    await configure.focus();
+    await configure.press('Enter');
+    sourceDialog = page.getByRole('dialog', { name: 'AnySearch', exact: true });
+    assert.equal(await page.locator('#search-key').inputValue(), '', '取消后丢弃未保存的密钥');
     await page.locator('#search-key').fill('web-search-test-key');
     await page.getByRole('button', { name: '保存', exact: true }).click();
     await page.getByText('已保存，下一轮生效', { exact: true }).waitFor();
+    await configure.click();
     assert.equal(await page.locator('#search-key').inputValue(), '');
     const state = await page.evaluate(() =>
       (window as unknown as { limea: DesktopApi }).limea.getSearchSettings(),
@@ -140,6 +203,24 @@ test('桌面搜索设置、加密凭据、插件导入、工具审批与重启�
       path: resolve('internal-docs/web-search-settings.png'),
       fullPage: true,
     });
+    await application.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]!.setSize(980, 760),
+    );
+    await page.waitForFunction(() => window.innerWidth <= 980);
+    await page.screenshot({ path: resolve('internal-docs/web-search-settings-narrow.png') });
+    const dialogBounds = await sourceDialog.boundingBox();
+    const inputBounds = await page.locator('#search-key').boundingBox();
+    assert.ok(dialogBounds && inputBounds && inputBounds.width > 180);
+    const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    assert.ok(dialogBounds.x >= 0 && dialogBounds.x + dialogBounds.width <= viewport.width);
+    assert.ok(dialogBounds.y >= 0 && dialogBounds.y + dialogBounds.height <= viewport.height);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(
+      () => document.activeElement?.getAttribute('aria-label') === '配置 AnySearch',
+    );
+    await application.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]!.setSize(1600, 1000),
+    );
     await page.evaluate(async (base) => {
       const api = (window as unknown as { limea: DesktopApi }).limea;
       const channel = (await api.listModelServices())

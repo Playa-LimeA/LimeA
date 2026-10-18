@@ -5,6 +5,12 @@ export const enUS = {
     nativeDescription:
       'Native search requires explicit opt-in and a supported connection; otherwise the default external provider is used. Native search runs on the model server and bypasses local per-call tool approvals.',
     title: 'Web search',
+    sources: 'Web search providers',
+    enableExternal: 'Enable external search',
+    providerKey: '{{name}} key',
+    configure: 'Configure',
+    configureProvider: 'Configure {{name}}',
+    configureDescription: 'Enter an API key to retrieve web search results.',
     defaultSource: 'Default external provider',
     routingDescription:
       'Use native search when supported and explicitly enabled; otherwise use this provider. Changes apply to the next run.',
@@ -26,10 +32,9 @@ export const enUS = {
     save: 'Save',
     clearKey: 'Clear key',
     test: 'Test connection',
-    testDescription:
-      'Save first. A manual test sends one query to this service and may consume search credits.',
+    testDescription: 'Save before testing. A connection test uses one search request.',
     testPassed: 'Connected; {{count}} results returned',
-    testFailed: 'Test failed. Check the URL, key, quota and network.',
+    testFailed: 'Test failed. Check the key, remaining credits or network connection.',
     pluginDescription:
       'Import a search provider plugin, then select it on the Web search page. Importing does not enable it or change the default.',
     pluginTrust:

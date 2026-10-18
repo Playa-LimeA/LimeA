@@ -14,7 +14,7 @@ import type { ConversationMode } from './mode-switch';
 import { MessageList } from './message-list';
 import { ChatComposer, type ComposerReasoningSelection } from './chat-composer';
 import { RightWorkspacePanel } from './right-workspace-panel';
-import { WebSearchSettingsPage } from '../settings/web-search-settings-page';
+import { ServiceSettingsPage } from '../settings/service-settings-page';
 import { GeneralSettingsPage } from '../settings/general-settings-page';
 import { CommandUiContext } from './tools/command-context';
 import { CommandTasks } from './command-tasks';
@@ -55,7 +55,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
   const selectedModel = chat.modelOptions.find(
     (option) => option.offeringId === chat.modelSettings.offeringId,
   );
-  const [settingsPage, setSettingsPage] = useState<'general' | 'models' | 'search' | 'plugins'>(
+  const [settingsPage, setSettingsPage] = useState<'general' | 'models' | 'services' | 'plugins'>(
     'models',
   );
   const [activeView, setActiveView] = useState<ActiveView>('workspace');
@@ -343,8 +343,8 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
                     data-inactive={activeView !== 'settings'}
                     inert={activeView !== 'settings'}
                   >
-                    {settingsPage === 'search' || settingsPage === 'plugins' ? (
-                      <WebSearchSettingsPage services={services} page={settingsPage} />
+                    {settingsPage === 'services' || settingsPage === 'plugins' ? (
+                      <ServiceSettingsPage services={services} page={settingsPage} />
                     ) : settingsPage === 'general' ? (
                       <GeneralSettingsPage
                         services={services}
