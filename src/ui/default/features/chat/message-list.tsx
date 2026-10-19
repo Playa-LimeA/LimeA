@@ -26,6 +26,11 @@ interface MessageListProps {
 }
 
 const chatErrorKeys = {
+  'image-model-unsupported': 'chat.tools.errors.image-model-unsupported',
+  'image-reference-missing': 'chat.tools.errors.image-reference-missing',
+  'image-file-changed': 'chat.tools.errors.image-file-changed',
+  'image-request-limit': 'chat.tools.errors.image-request-limit',
+  'image-dimensions-exceeded': 'chat.tools.errors.image-dimensions-exceeded',
   'invalid-reasoning-selection': 'chat.errors.invalidReasoning',
   'workspace-invalid': 'chat.errors.workspaceInvalid',
   'sidebar-save-failed': 'chat.sidebarSaveFailed',

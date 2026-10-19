@@ -3,6 +3,8 @@ import type { ToolStore } from '../../harness/ports/tool-store.ts';
 import type { ApprovalStore } from '../../harness/ports/approval-store.ts';
 import type { ModelAttemptStore } from '../../harness/ports/model-attempt-store.ts';
 import type { CommandStore } from '../../harness/ports/command-store.ts';
+import type { ImageContextStore } from './image-context-store.ts';
+import type { ImageUploadStore } from './image-upload-store.ts';
 import type { ModelRetryState } from '../../shared/contracts/model-attempts.ts';
 import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
 import type { PermissionMode, Workspace, SandboxState } from '../../shared/contracts/workspaces.ts';
@@ -67,7 +69,14 @@ export interface CreateSession {
 }
 // 业务只依赖此异步接口；连接、SQL、线程和迁移归基础设施所有。
 export interface ConversationStore
-  extends RunStore, ToolStore, ApprovalStore, ModelAttemptStore, CommandStore {
+  extends
+    RunStore,
+    ToolStore,
+    ApprovalStore,
+    ModelAttemptStore,
+    CommandStore,
+    ImageContextStore,
+    ImageUploadStore {
   registerWorkspace(input: {
     workspaceId: string;
     root: string;

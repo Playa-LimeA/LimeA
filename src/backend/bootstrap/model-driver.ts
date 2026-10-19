@@ -15,6 +15,11 @@ import type { ModelFailureCapture } from '../../integrations/models/model-failur
 import { DEFAULT_USER_PROFILE, type UserProfile } from '../../shared/contracts/user-profile.ts';
 import { createUserProfilePrompt } from '../../shared/user-profile-prompt.ts';
 import type { ToolPromptLanguage } from '../../shared/contracts/tools/tool-prompt-language.ts';
+import type { createDeepSeekImageFiles } from '../../integrations/models/deepseek-image-files.ts';
+import {
+  DEFAULT_IMAGE_REQUEST_POLICY,
+  DEEPSEEK_IMAGE_REQUEST_POLICY,
+} from '../../shared/contracts/image-policy.ts';
 
 const hostOperatingSystem =
   process.platform === 'win32'
@@ -29,7 +34,13 @@ function selectToolPromptLanguage(
   messages: readonly ModelMessage[],
 ): ToolPromptLanguage {
   if (replyLanguage === 'zh-CN' || replyLanguage === 'en-US') return replyLanguage;
-  const latestUserMessage = [...messages].reverse().find((message) => message.role === 'user');
+  const latestUserMessage = [...messages]
+    .reverse()
+    .find(
+      (message) =>
+        message.role === 'user' &&
+        message.providerOptions?.['limea']?.['runtimeImageContext'] !== true,
+    );
   if (!latestUserMessage) return 'en-US';
   const content = latestUserMessage.content;
   const text =
@@ -76,7 +87,10 @@ function workspaceInstruction(
 export async function createModelDriver(
   savedConnection: ChatModelConnection,
   reasoningLevel?: string,
-  dependencies: ModelFactoryDependencies & { onDiagnostic?: ModelDiagnosticLogger } = {},
+  dependencies: ModelFactoryDependencies & {
+    onDiagnostic?: ModelDiagnosticLogger;
+    imageFiles?: ReturnType<typeof createDeepSeekImageFiles>;
+  } = {},
   userProfile: UserProfile = DEFAULT_USER_PROFILE,
   shellSnapshot?: ShellSnapshot,
   externalSearchPlan?: import('../../shared/contracts/web-search.ts').SearchPlan,
@@ -127,8 +141,9 @@ export async function createModelDriver(
         : null;
   if ((controls.source === 'custom' || controls.toggle) && level !== undefined && !patch)
     throw new ChatServiceError('invalid-reasoning-selection', '推理映射无法用于当前协议');
+  let imageFiles: ReturnType<ReturnType<typeof createDeepSeekImageFiles>['connect']> | undefined;
   const createBinding = (capture?: ModelFailureCapture) => {
-    const underlyingFetch = dependencies.fetch ?? globalThis.fetch;
+    const underlyingFetch = imageFiles?.fetch ?? dependencies.fetch ?? globalThis.fetch;
     const observe: NonNullable<ModelFactoryDependencies['fetch']> = async (input, init) => {
       const response = await underlyingFetch(input, init);
       capture?.observeResponse(
@@ -157,6 +172,21 @@ export async function createModelDriver(
       : baseBinding;
   };
   const binding = createBinding();
+  const deepSeekImages = offering?.providerId === 'deepseek' && protocol === 'anthropic';
+  if (
+    deepSeekImages &&
+    dependencies.imageFiles &&
+    offering.capabilities.input.includes('image') &&
+    connection.imageInputEnabled !== false
+  ) {
+    imageFiles = dependencies.imageFiles.connect(
+      {
+        baseURL: connection.baseURL ?? provider!.protocolBaseURLs!.anthropic!,
+        apiKey: connection.apiKey,
+      },
+      dependencies.fetch,
+    );
+  }
   const searchPlan: import('../../shared/contracts/web-search.ts').SearchPlan = binding.hostedTools
     ?.web_search
     ? {
@@ -182,6 +212,12 @@ export async function createModelDriver(
     supportsRequestRetry: true,
     searchPlan,
     toolsSupported: binding.resolved.capabilities['tools.calling'].status === 'supported',
+    imageInputSupported:
+      offering?.capabilities.input.includes('image') === true &&
+      connection.imageInputEnabled !== false,
+    imageRoute: imageFiles?.route ?? {
+      policy: deepSeekImages ? DEEPSEEK_IMAGE_REQUEST_POLICY : DEFAULT_IMAGE_REQUEST_POLICY,
+    },
     async *stream(input) {
       const { tools, workspaceRoot, attemptLifecycle: _lifecycle, ...request } = input;
       const promptLanguage = selectToolPromptLanguage(userProfile.replyLanguage, input.messages);
@@ -205,6 +241,7 @@ export async function createModelDriver(
         .join('\n\n');
       const sensitive = [connection.apiKey, ...(instructions ? [instructions] : [])];
       const collect = (value: unknown): void => {
+        if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) return;
         if (typeof value === 'string') sensitive.push(value);
         else if (Array.isArray(value)) value.forEach(collect);
         else if (value && typeof value === 'object')

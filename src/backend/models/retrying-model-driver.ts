@@ -5,7 +5,11 @@ import {
   createModelFailureCapture,
   type ModelFailureCapture,
 } from '../../integrations/models/model-failure.ts';
-import { MODEL_MAX_ATTEMPTS, type ModelAttempt } from '../../shared/contracts/model-attempts.ts';
+import {
+  MODEL_MAX_ATTEMPTS,
+  MODEL_STEP_TIMEOUT_MS,
+  type ModelAttempt,
+} from '../../shared/contracts/model-attempts.ts';
 
 type DriverInput = Parameters<ModelDriver['stream']>[0];
 type TerminalEvent = Extract<ModelEvent, { type: 'finish' | 'error' | 'aborted' }>;
@@ -49,7 +53,7 @@ export async function* retryModelStream(options: {
   if (!lifecycle) {
     yield* options.runAttempt({
       signal: options.input.signal,
-      timeoutMs: 60000,
+      timeoutMs: options.input.timeoutMs ?? MODEL_STEP_TIMEOUT_MS,
       capture: createModelFailureCapture(options.secrets),
     });
     return;

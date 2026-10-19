@@ -1,4 +1,5 @@
 import type { ModelFactoryDependencies } from '../../integrations/models/model-factory.ts';
+import { redactImageData } from '../../shared/models/redact-image-data.ts';
 
 export type ModelDiagnosticLogger = (event: string, detail: unknown) => void;
 type ModelFetch = NonNullable<ModelFactoryDependencies['fetch']>;
@@ -158,6 +159,8 @@ export function createModelDiagnosticLogger(
             )
           )
             return '[redacted]';
+          if (typeof value === 'string') return redactImageData(value);
+          if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) return '[binary omitted]';
           if (value instanceof Error) {
             const error = value as Error & {
               code?: unknown;

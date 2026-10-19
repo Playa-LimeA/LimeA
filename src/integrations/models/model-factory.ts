@@ -31,6 +31,7 @@ export interface ModelConnection {
   settings?: ModelCallSettings;
   /** 只有用户明确开启才注册托管联网搜索。 */
   nativeWebSearch?: boolean;
+  imageInputEnabled?: boolean;
   userDisabled?: readonly CapabilityPath[];
 }
 
@@ -86,6 +87,7 @@ const connectionSchema = z
       .strict()
       .optional(),
     nativeWebSearch: z.boolean().optional(),
+    imageInputEnabled: z.boolean().optional(),
     userDisabled: z.array(z.enum(CAPABILITY_PATHS)).optional(),
   })
   .strict();

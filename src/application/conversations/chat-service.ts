@@ -139,7 +139,12 @@ export function createChatService(options: {
                 toolCallId: record.callId,
                 toolName: record.name,
                 output: record.result
-                  ? { type: 'text', value: JSON.stringify(modelVisibleToolResult(record.result)) }
+                  ? {
+                      type: 'text',
+                      value: JSON.stringify(
+                        modelVisibleToolResult(record.result, record.executionId),
+                      ),
+                    }
                   : {
                       type: 'error-text',
                       value: record.errorMessage

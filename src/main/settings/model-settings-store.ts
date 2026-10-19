@@ -373,6 +373,9 @@ export function createModelSettingsStore(options: {
         apiKey: decrypt(active),
         ...(active.baseURL === undefined ? {} : { baseURL: active.baseURL }),
         settings: { ...selectedModel.settings },
+        ...(selectedModel.metadata?.input?.image === undefined
+          ? {}
+          : { imageInputEnabled: selectedModel.metadata.input.image }),
         ...(selectedModel.metadata?.nativeWebSearch === undefined
           ? {}
           : { nativeWebSearch: selectedModel.metadata.nativeWebSearch }),

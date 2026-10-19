@@ -33,8 +33,14 @@ Microsoft MXC
 版权 / Copyright: Copyright (c) 2026 DeepSeek
 引入范围:         @deepseek-ai/cordis 作为插件运行框架的运行时依赖；
                   其服务契约、可撤销注册、插件生命周期与界面挂载机制作为设计参照。
-完整声明:         node_modules/@deepseek-ai/cordis/LICENSE
-说明:             设计参照不产生源码复制；如后续实际复用其源码，需在此补充具体文件范围。
+源码复用:         DeepSeek Harness d7432673 的 packages/llm/llm/src/content.ts
+                  offloadedImagePrefixCount 适配为 src/application/images/image-budget.ts；
+                  attachment-local 的 image、encoding、normalization、request-image、compression-limiter，
+                  attachment 的 request-projection，llm-deepseek 的 image-tokens，
+                  适配到 src/infrastructure/images/dsh；SharedRequest 适配到 src/shared/async/shared-request.ts；
+                  request-files 的文件错误识别片段用于 src/integrations/models/deepseek-image-files.ts
+修改:             使用 LimeA 类型、数据库与现有 SDK，补充请求版本缓存摘要校验；不引入 dsh 会话或插件框架
+完整声明:         LICENSES/DeepSeek-Harness-LICENSE.txt；Cordis 自身声明位于 node_modules/@deepseek-ai/cordis/LICENSE
 
 ================================================================================
 3. @limea/model-catalog
@@ -157,3 +163,22 @@ Item 和 Separator 源码通过 shadcn CLI 4.21.4 从官方注册表生成，使
 修改:             仅保留 MiniMax，适配独立后台、SQLite 请求记录、加密凭据与有界缓存
 完整许可:         LICENSES/Cyrene-Agent-MIT.txt
 新增依赖:         ws 8.21.0、marked 16.4.2，均为 MIT；各自许可随依赖分发
+
+================================================================================
+12. 图片类型识别
+================================================================================
+包:               file-type 22.1.1
+许可:             MIT License
+来源:             https://github.com/sindresorhus/file-type
+引入范围:         根据文件头识别 ReadImage 支持的图片格式；不负责解码、缩放或内容安全检查
+完整声明:         node_modules/file-type/license
+
+================================================================================
+13. Sharp 图片处理
+================================================================================
+包:               sharp 0.35.5
+许可:             Apache-2.0；Windows 预构建包为 Apache-2.0 AND LGPL-3.0-or-later
+来源:             https://github.com/lovell/sharp
+引入范围:         图片完整解码、方向校正、规范化与模型请求版本编码；原生包保持未修改
+完整声明:         LICENSES/Sharp-LICENSE.txt、LICENSES/Sharp-Windows-LICENSE.txt
+分发:             sharp 与 @img 平台包解包到 ASAR 外；各平台二进制及其组件声明随依赖分发

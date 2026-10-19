@@ -7,6 +7,12 @@ import {
 } from './web-search.ts';
 import { z } from 'zod';
 import {
+  imageReadInputSchema,
+  imageReadResultSchema,
+  type ImageReadInput,
+  type ImageReadResult,
+} from './image-read.ts';
+import {
   globInputSchema,
   globResultSchema,
   grepInputSchema,
@@ -53,6 +59,7 @@ import {
 
 export const toolNameSchema = z.enum([
   'Read',
+  'ReadImage',
   'Glob',
   'Grep',
   'Edit',
@@ -65,6 +72,7 @@ export const toolNameSchema = z.enum([
 export type ToolName = z.infer<typeof toolNameSchema>;
 export type ToolInput =
   | ReadInput
+  | ImageReadInput
   | GlobInput
   | GrepInput
   | EditInput
@@ -75,6 +83,7 @@ export type ToolInput =
   | JobInput;
 export type ToolResult =
   | ReadResult
+  | ImageReadResult
   | SearchResult
   | FileMutationResult
   | WebSearchResult
@@ -83,6 +92,7 @@ export type ToolResult =
   | JobResult;
 export type ToolResultSummary =
   | ReadResultSummary
+  | ImageReadResult
   | SearchResultSummary
   | FileMutationResult
   | WebSearchResultSummary
@@ -90,6 +100,7 @@ export type ToolResultSummary =
   | Omit<CommandResult, 'stdout' | 'stderr'>
   | Omit<JobResult, 'stdout' | 'stderr'>;
 export function parseToolInput(name: ToolName, value: unknown): ToolInput {
+  if (name === 'ReadImage') return imageReadInputSchema.parse(value);
   if (name === 'WebSearch') return webSearchInputSchema.parse(value);
   if (name === 'Glob') return globInputSchema.parse(value);
   if (name === 'Grep') return grepInputSchema.parse(value);
@@ -105,6 +116,7 @@ export function parseToolInput(name: ToolName, value: unknown): ToolInput {
           : jobInputSchema.parse(value);
 }
 export function parseToolResult(name: ToolName, value: unknown): ToolResult {
+  if (name === 'ReadImage') return imageReadResultSchema.parse(value);
   const result =
     name === 'WebSearch'
       ? webSearchResultSchema.parse(value)
@@ -126,6 +138,7 @@ export function parseToolResult(name: ToolName, value: unknown): ToolResult {
   return result;
 }
 export function summarizeToolResult(result: ToolResult): ToolResultSummary {
+  if (result.type === 'image-reference') return result;
   if (result.type === 'web-search') {
     const { sources, ...summary } = result;
     return { ...summary, sourceCount: sources.length };
@@ -151,8 +164,13 @@ export function summarizeToolResult(result: ToolResult): ToolResultSummary {
   return summary;
 }
 
-/** Diff 预览只供界面展示，避免把整段代码差异再次塞进模型上下文。 */
-export function modelVisibleToolResult(result: ToolResult): ToolResult {
+/** 图片执行标识只用于历史还原；Diff 预览只供界面展示。 */
+export function modelVisibleToolResult(
+  result: ToolResult,
+  executionId?: string,
+): ToolResult | (ImageReadResult & { imageExecutionId: string }) {
+  if (result.type === 'image-reference' && executionId)
+    return { ...result, imageExecutionId: executionId };
   if (result.type !== 'file-mutation' || !result.diffPreview) return result;
   const { diffPreview: _diffPreview, ...summary } = result;
   return summary;

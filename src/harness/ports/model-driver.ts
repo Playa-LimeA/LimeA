@@ -1,5 +1,6 @@
 import type { ModelMessage } from 'ai';
 import type { ToolDefinition } from './tool.ts';
+import type { ModelImageRoute } from './image-request.ts';
 import type {
   ModelAttempt,
   ModelFailure,
@@ -68,9 +69,13 @@ export interface ModelDriver {
   searchPlan?: import('../../shared/contracts/web-search.ts').SearchPlan;
   supportsRequestRetry?: boolean;
   toolsSupported?: boolean;
+  imageInputSupported?: boolean;
+  imageRoute?: ModelImageRoute;
   stream(input: {
     messages: readonly ModelMessage[];
     signal: AbortSignal;
+    /** 内核按本次请求内容确定的总时限，包含连接、输出与重试等待。 */
+    timeoutMs?: number;
     attemptLifecycle?: ModelAttemptLifecycle;
     tools?: readonly ToolDefinition[];
     allowToolCalls?: boolean;

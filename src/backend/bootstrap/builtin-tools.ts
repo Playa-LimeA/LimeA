@@ -12,16 +12,20 @@ import { createWebFetcher } from '../../infrastructure/web/web-fetcher.ts';
 
 import { createWebSearchTool } from '../../harness/tools/builtin/web-search.ts';
 import type { SearchService } from '../../application/search/search-service.ts';
+import { createReadImageTool } from '../../harness/tools/builtin/read-image.ts';
+import type { ImageReader } from '../../harness/ports/image-reader.ts';
 
 export function createBuiltinTools(
   commands?: CommandService,
   searchResources?: string,
   webSearch?: SearchService,
+  images?: ImageReader,
 ) {
   const fileMutations = createFileMutationStore();
   const search = createFileSearch({ grepBinary: createRipgrepResolver(searchResources) });
   return [
     createReadTool(createFileReader()),
+    ...(images ? [createReadImageTool(images)] : []),
     createGlobTool(search),
     createGrepTool(search),
     createEditTool(fileMutations),

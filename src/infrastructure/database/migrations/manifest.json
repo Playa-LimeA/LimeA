@@ -83,5 +83,20 @@
     "id": "0017_speech_channels",
     "file": "0017_speech_channels.sql",
     "sha256": "3067cf8289e4370678e7daa34e728716760e88411ba26c76b51007c7abe65ab5"
+  },
+  {
+    "id": "0018_image_read",
+    "file": "0018_image_read.sql",
+    "sha256": "712262f28aac1c5597546d8f439af34415de93fa11b83c5a929d858ca5aa6d2e"
+  },
+  {
+    "id": "0019_image_context",
+    "file": "0019_image_context.sql",
+    "sha256": "1f3bf609fb6b2a7eb0681cd18259732c891aadefba0a8e80218bc8023e3652fd"
+  },
+  {
+    "id": "0020_image_uploads",
+    "file": "0020_image_uploads.sql",
+    "sha256": "40026cb71255889655bbcc58ea9c65266059dae3e509362dd50b77304df244e5"
   }
 ]

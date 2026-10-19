@@ -1,6 +1,12 @@
 import { nativeSearchObservationSchema } from '../../shared/contracts/tools/web-search.ts';
 import { randomUUID } from 'node:crypto';
 import type { ModelMessage } from 'ai';
+import type { ModelImageRoute } from '../ports/image-request.ts';
+import { FileReadError } from '../ports/file-reader.ts';
+import {
+  MODEL_IMAGE_STEP_TIMEOUT_MS,
+  MODEL_STEP_TIMEOUT_MS,
+} from '../../shared/contracts/model-attempts.ts';
 import type { ChatMessagePart, ChatMessagePartState } from '../../shared/contracts/chat.ts';
 import {
   MAX_MESSAGE_OUTPUT_BYTES,
@@ -83,6 +89,13 @@ export function createRunController(options: {
     definitions: readonly ToolDefinition[];
     store: ToolStore;
     modelContext?: (run: RunRecord) => Promise<readonly ModelMessage[]>;
+    prepareModelMessages?: (
+      run: RunRecord,
+      messages: readonly ModelMessage[],
+      signal: AbortSignal,
+      imageInputSupported: boolean,
+      imageRoute?: ModelImageRoute,
+    ) => Promise<readonly ModelMessage[]>;
     authorize?: (
       run: RunRecord,
       record: ToolExecution,
@@ -274,7 +287,9 @@ export function createRunController(options: {
             ? {
                 ...options.tools,
                 definitions: options.tools.definitions.filter(
-                  (tool) => tool.name !== 'WebSearch' || record.searchPlan?.mode === 'external',
+                  (tool) =>
+                    (tool.name !== 'WebSearch' || record.searchPlan?.mode === 'external') &&
+                    (tool.name !== 'ReadImage' || input.model.imageInputSupported === true),
                 ),
               }
             : undefined;
@@ -400,10 +415,36 @@ export function createRunController(options: {
             return entry;
           };
           const modelContext = (await enabledTools?.modelContext?.(record)) ?? [];
+          const preparedMessages = options.tools?.prepareModelMessages
+            ? await options.tools.prepareModelMessages(
+                record,
+                messages,
+                controller.signal,
+                input.model.imageInputSupported === true,
+                input.model.imageRoute,
+              )
+            : messages;
           if (controller.signal.aborted) break;
+          const modelMessages = modelContext.length
+            ? [...preparedMessages, ...modelContext]
+            : preparedMessages;
+          // 图片预处理可能在响应头之前耗尽文本预算；只扩大实际携带图片的这一步。
+          const timeoutMs =
+            options.retryPolicy?.timeoutMs ??
+            (modelMessages.some(
+              (message) =>
+                message.role === 'user' &&
+                Array.isArray(message.content) &&
+                message.content.some(
+                  (part) => part.type === 'file' && part.mediaType.startsWith('image/'),
+                ),
+            )
+              ? MODEL_IMAGE_STEP_TIMEOUT_MS
+              : MODEL_STEP_TIMEOUT_MS);
           for await (const event of input.model.stream({
-            messages: modelContext.length ? [...messages, ...modelContext] : messages,
+            messages: modelMessages,
             signal: controller.signal,
+            timeoutMs,
             ...(options.attempts && input.model.supportsRequestRetry
               ? {
                   attemptLifecycle: createModelAttemptLifecycle({
@@ -414,6 +455,7 @@ export function createRunController(options: {
                     stepOrdinal,
                     signal: controller.signal,
                     ...options.retryPolicy,
+                    timeoutMs,
                   }),
                 }
               : {}),
@@ -640,7 +682,9 @@ export function createRunController(options: {
                   output: updated.result
                     ? {
                         type: 'text',
-                        value: JSON.stringify(modelVisibleToolResult(updated.result)),
+                        value: JSON.stringify(
+                          modelVisibleToolResult(updated.result, updated.executionId),
+                        ),
                       }
                     : {
                         type: 'error-text',
@@ -682,7 +726,9 @@ export function createRunController(options: {
       if (error instanceof ToolStorageError || error instanceof ModelAttemptStorageError) {
         persistFailed = true;
         errorCode = 'conversation-storage-failed';
-      } else errorCode = boundaryError ?? 'request-failed';
+      } else
+        errorCode =
+          boundaryError ?? (error instanceof FileReadError ? error.code : 'request-failed');
     } finally {
       clearInterval(timer);
       await pendingWrite;

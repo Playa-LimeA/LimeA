@@ -528,6 +528,7 @@ export const enUS = {
     tools: {
       awaitingApproval: 'Awaiting approval',
       read: 'Read',
+      readImage: 'View image',
       glob: 'Find files',
       grep: 'Search content',
       searchFiles: '{{count}} files observed',
@@ -619,6 +620,20 @@ export const enUS = {
         'web-fetch-content-type-unsupported': 'This webpage content type is not supported',
         'web-fetch-parse-failed': 'Could not parse the webpage content',
         'read-approval-denied': 'Read access was denied or expired',
+        'image-model-unsupported': 'This model does not support image input',
+        'image-reference-missing':
+          'The image reference is missing or belongs to another conversation',
+        'image-access-denied': 'Access to this image was denied',
+        'image-type-unsupported': 'Only JPEG, PNG, WebP and GIF images are supported',
+        'image-size-exceeded': 'The image is empty or exceeds 20 MiB',
+        'image-dimensions-exceeded': 'The image exceeds 64 million pixels or 8192 pixels per side',
+        'image-request-limit': 'Images exceed the current model request image budget',
+        'image-file-changed':
+          'The image changed or its snapshot failed verification; read it again',
+        'image-read-failed': 'Unable to read or save the image',
+        'image-invalid-input': 'Provide one image path or a reference from this conversation',
+        'image-timeout': 'Image reading timed out',
+        'image-cancelled': 'Image reading was cancelled',
         'read-path-denied': 'The file is outside the selected workspace',
         'workspace-changed': 'The workspace path changed; select it again',
         'read-file-missing': 'File not found',

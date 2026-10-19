@@ -92,6 +92,15 @@ export function createDatabaseClient(options: {
     ...args: Parameters<DatabaseMethods[Key]>
   ): ReturnType<DatabaseMethods[Key]> => request(method, args) as ReturnType<DatabaseMethods[Key]>;
   const store: ConversationStore & SearchStore & SpeechStore = {
+    findImageUpload: (input) => invoke('findImageUpload', input),
+    beginImageUpload: (input) => invoke('beginImageUpload', input),
+    finishImageUpload: (input) => invoke('finishImageUpload', input),
+    failImageUpload: (id) => invoke('failImageUpload', id),
+    invalidateImageUploads: (input) => invoke('invalidateImageUploads', input),
+    listImageUploadsForCleanup: (input) => invoke('listImageUploadsForCleanup', input),
+    recoverImageUploads: () => invoke('recoverImageUploads'),
+    listImageOmissions: (sessionId) => invoke('listImageOmissions', sessionId),
+    omitImageOccurrences: (input) => invoke('omitImageOccurrences', input),
     getSpeechLibrary: () => invoke('getSpeechLibrary'),
     saveSpeechLibrary: (input) => invoke('saveSpeechLibrary', input),
     saveSpeechFile: (input) => invoke('saveSpeechFile', input),

@@ -28,6 +28,9 @@ import { createToolPermissions } from '../../application/conversations/tool-perm
 import { randomUUID } from 'node:crypto';
 import { createModelDiagnosticLogger } from './model-diagnostics';
 import { createModelAttemptCleanup } from '../../application/conversations/model-attempt-cleanup';
+import { createImageService } from '../../application/images/image-service';
+import { createImageFiles } from '../../infrastructure/filesystem/image-files';
+import { createDeepSeekImageFiles } from '../../integrations/models/deepseek-image-files';
 
 export function composeServices(options: {
   dataDirectory: string;
@@ -60,10 +63,16 @@ export function composeServices(options: {
     onFailure: options.onFailure,
   });
   const stream = createConversationStream({ store: database.store, emit: options.onChatEvent });
+  const imageFiles = createDeepSeekImageFiles(database.store);
+  const images = createImageService(
+    database.store,
+    createImageFiles(join(options.dataDirectory, 'image-snapshots')),
+  );
   const permissions = createToolPermissions(
     database.store,
     (mode) => commands.assertAvailable(mode),
     (mode) => commands.snapshot(mode),
+    images.resolvePath,
   );
   const workspaces = createWorkspaceService(
     database.store,
@@ -136,6 +145,8 @@ export function composeServices(options: {
   });
   const ready = database.ready
     .then(() => workspaces.initialize())
+    .then(() => images.initialize())
+    .then(() => database.store.recoverImageUploads())
     .then(() => cleanup.start())
     .then(() => commands.initialize())
     .then(() => search.initialize())
@@ -159,10 +170,12 @@ export function composeServices(options: {
         commands,
         join(options.entryDirectory, 'search-resources'),
         search,
+        images.reader,
       ),
       store: database.store,
       authorize: permissions.authorize,
       modelContext: permissions.modelContext,
+      prepareModelMessages: images.prepareModelMessages,
       release: permissions.release,
     },
   });
@@ -174,15 +187,18 @@ export function composeServices(options: {
       createModelDriver(
         connection,
         reasoningLevel,
-        diagnose
-          ? {
-              onDiagnostic: createModelDiagnosticLogger([connection.apiKey], {
-                driverId: randomUUID(),
-                model: connection.offeringId,
-                protocol: connection.protocol,
-              }),
-            }
-          : {},
+        {
+          imageFiles,
+          ...(diagnose
+            ? {
+                onDiagnostic: createModelDiagnosticLogger([connection.apiKey], {
+                  driverId: randomUUID(),
+                  model: connection.offeringId,
+                  protocol: connection.protocol,
+                }),
+              }
+            : {}),
+        },
         userProfile,
         shellSnapshot,
         search.externalPlan(),

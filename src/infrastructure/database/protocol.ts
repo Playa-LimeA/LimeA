@@ -5,6 +5,15 @@ import type { DatabaseProgress, StorageFailure } from '../../shared/contracts/da
 
 export type StoreMethod = keyof (ConversationStore & SearchStore & SpeechStore);
 export const STORE_METHODS: StoreMethod[] = [
+  'findImageUpload',
+  'beginImageUpload',
+  'finishImageUpload',
+  'failImageUpload',
+  'invalidateImageUploads',
+  'listImageUploadsForCleanup',
+  'recoverImageUploads',
+  'listImageOmissions',
+  'omitImageOccurrences',
   'saveSpeechFile',
   'getSpeechFile',
   'getSpeechLibrary',

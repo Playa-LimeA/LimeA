@@ -1,4 +1,5 @@
 import { APICallError } from 'ai';
+import { redactImageData } from '../../shared/models/redact-image-data.ts';
 import {
   emptyModelResponse,
   MODEL_RESPONSE_BODY_BYTES,
@@ -21,7 +22,7 @@ function bounded(value: string, bytes: number): string {
 
 export function createModelFailureCapture(secrets: readonly string[]) {
   const redact = (text: string): string => {
-    let result = text;
+    let result = redactImageData(text);
     for (const secret of secrets)
       if (secret) {
         result = result.replaceAll(secret, '[redacted]');

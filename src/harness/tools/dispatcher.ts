@@ -41,21 +41,23 @@ export async function dispatchTool(options: {
     parsed = { success: false };
   }
   const prefix =
-    options.record.name === 'Glob'
-      ? 'glob'
-      : options.record.name === 'Grep'
-        ? 'grep'
-        : options.record.name === 'Read'
-          ? 'read'
-          : options.record.name === 'Edit'
-            ? 'edit'
-            : options.record.name === 'Write'
-              ? 'write'
-              : options.record.name === 'WebFetch'
-                ? 'web-fetch'
-                : options.record.name === 'WebSearch'
-                  ? 'search'
-                  : 'command';
+    options.record.name === 'ReadImage'
+      ? 'image'
+      : options.record.name === 'Glob'
+        ? 'glob'
+        : options.record.name === 'Grep'
+          ? 'grep'
+          : options.record.name === 'Read'
+            ? 'read'
+            : options.record.name === 'Edit'
+              ? 'edit'
+              : options.record.name === 'Write'
+                ? 'write'
+                : options.record.name === 'WebFetch'
+                  ? 'web-fetch'
+                  : options.record.name === 'WebSearch'
+                    ? 'search'
+                    : 'command';
   const queued = await confirmToolWrite(() =>
     options.store.queueTool({
       executionId: options.record.executionId,
@@ -117,6 +119,7 @@ export async function dispatchTool(options: {
         status:
           options.signal.aborted ||
           code === 'read-cancelled' ||
+          code === 'image-cancelled' ||
           code === 'file-write-cancelled' ||
           code === 'search-cancelled'
             ? 'cancelled'

@@ -14,6 +14,8 @@ files:
   - LICENSES/**
 # 主进程启动数据库线程和 Windows 沙箱辅助程序时需要落到真实文件路径，不能留在 asar 内。
 asarUnpack:
+  - '**/node_modules/sharp/**/*'
+  - '**/node_modules/@img/**/*'
   - out/main/database-worker.cjs
   - out/main/database-migrations/**
   - out/main/sandbox-resources/srt-win/**

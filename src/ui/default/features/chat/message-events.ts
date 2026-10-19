@@ -194,7 +194,7 @@ function validateParts(parts: Omit<ChatMessagePart, 'text'>[]): void {
                 ? { ...tool.result, files: [] }
                 : tool.name === 'Grep'
                   ? { ...tool.result, files: [], entries: [] }
-                  : tool.name === 'Edit' || tool.name === 'Write'
+                  : tool.name === 'ReadImage' || tool.name === 'Edit' || tool.name === 'Write'
                     ? tool.result
                     : tool.name === 'WebFetch'
                       ? { ...tool.result, content: '', contentBytes: 0 }

@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const MODEL_MAX_ATTEMPTS = 3;
 export const MODEL_STEP_TIMEOUT_MS = 60_000;
+export const MODEL_IMAGE_STEP_TIMEOUT_MS = 180_000;
 export const MODEL_RESPONSE_BODY_BYTES = 16 * 1024;
 export const modelFailureCategorySchema = z.enum([
   'server',

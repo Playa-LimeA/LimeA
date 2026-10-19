@@ -25,6 +25,7 @@ export function createToolPermissions(
   store: ConversationStore,
   assertCommandMode?: (mode: 'request' | 'auto' | 'full') => void,
   resolveCommandShell?: (mode: 'request' | 'auto' | 'full') => Promise<ShellSnapshot>,
+  resolveImagePath?: (referenceId: string, sessionId: string) => Promise<string>,
 ) {
   const waiting = new Map<string, () => void>();
   const grants = new Map<string, Set<string>>();
@@ -352,27 +353,36 @@ export function createToolPermissions(
           ...(run.permissionMode === 'full' ? { fullAccess: true } : {}),
         };
       }
-      if (!('file_path' in execution.input)) throw new FileReadError('read-invalid-input');
+      const imageReference =
+        execution.name === 'ReadImage' && 'image_ref_id' in execution.input
+          ? execution.input.image_ref_id
+          : undefined;
+      const filePath =
+        imageReference && resolveImagePath
+          ? await resolveImagePath(imageReference, run.sessionId)
+          : 'file_path' in execution.input
+            ? execution.input.file_path
+            : undefined;
+      if (!filePath) throw new FileReadError('read-invalid-input');
       const isMutation = execution.name === 'Edit' || execution.name === 'Write';
       let automatic = run.permissionMode === 'full';
       let path: string;
       if (isMutation) {
         if (automatic) {
           path = (
-            await resolveWorkspaceTarget(base.workspaceRoot, execution.input.file_path, {
+            await resolveWorkspaceTarget(base.workspaceRoot, filePath, {
               fullAccess: true,
             })
           ).path;
         } else
           try {
-            path = (await resolveWorkspaceTarget(base.workspaceRoot, execution.input.file_path))
-              .path;
+            path = (await resolveWorkspaceTarget(base.workspaceRoot, filePath)).path;
             automatic = run.permissionMode !== 'request';
           } catch (error) {
             if (!(error instanceof FileReadError) || error.code !== 'file-write-path-denied')
               throw error;
             path = (
-              await resolveWorkspaceTarget(base.workspaceRoot, execution.input.file_path, {
+              await resolveWorkspaceTarget(base.workspaceRoot, filePath, {
                 fullAccess: true,
               })
             ).path;
@@ -388,16 +398,16 @@ export function createToolPermissions(
               );
           }
       } else if (automatic)
-        path = await resolveWorkspaceFile(base.workspaceRoot, execution.input.file_path, {
+        path = await resolveWorkspaceFile(base.workspaceRoot, filePath, {
           fullAccess: true,
         });
       else
         try {
-          path = await resolveWorkspaceFile(base.workspaceRoot, execution.input.file_path);
+          path = await resolveWorkspaceFile(base.workspaceRoot, filePath);
           automatic = true;
         } catch (error) {
           if (!(error instanceof FileReadError) || error.code !== 'read-path-denied') throw error;
-          path = await resolveWorkspaceFile(base.workspaceRoot, execution.input.file_path, {
+          path = await resolveWorkspaceFile(base.workspaceRoot, filePath, {
             fullAccess: true,
           });
           const scopes = await store.listRunScopes(run.runId);
