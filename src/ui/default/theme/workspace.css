@@ -351,6 +351,12 @@ body[data-sidebar-resizing='true'] * {
   font-size: var(--ui-text-base);
   font-weight: var(--ui-weight-semibold);
 }
+.app-titlebar-logo {
+  display: block;
+  height: 18px;
+  width: auto;
+  -webkit-user-drag: none;
+}
 .app-titlebar-mode {
   display: flex;
   min-width: 0;

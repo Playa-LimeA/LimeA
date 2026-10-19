@@ -103,15 +103,6 @@ Streamdown、Lucide、TanStack Virtual、react-resizable-panels、Vercel AI SDK 
 Item 和 Separator 源码通过 shadcn CLI 4.21.4 从官方注册表生成，使用上游 MIT 许可；
 本地文件位于 src/ui/default/components/ui/item.tsx 和 separator.tsx。
 模型请求退避复用 @ai-sdk/provider-utils 的公开函数，没有复制 ZCode 的重试运行器。
-
-首次公开分发前需要逐项落实（当前状态：立项阶段，尚未建立应用工程）
---------------------------------------------------------------------------------
-[ ] 确认 Cyrene Agent 的著作权归属是否为本方独立所有
-[ ] 打包流程加入 THIRD-PARTY-NOTICES.md 自动生成
-[ ] 若将来取用 ZCode（Apache-2.0）源码：被提取的文件必须保留 Apache-2.0 条款与
-    Z.AI Co., Ltd 的版权声明、逐文件标注「已修改」，并遵守其第 6 条商标限制。
-    届时本项目成为「MIT 为主 + 个别文件 Apache-2.0」，需在 README 与本节写明。
-
 ================================================================================
 8. Vercel AI Elements
 ================================================================================

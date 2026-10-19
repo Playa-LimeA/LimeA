@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Group, Panel, Separator, useDefaultLayout, usePanelRef } from 'react-resizable-panels';
-import { Sparkles } from 'lucide-react';
+import { Citrus } from 'lucide-react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { ModelSettingsView } from '../../../../shared/contracts/chat';
 import { TooltipProvider } from '../../components/ui/tooltip';
@@ -423,7 +423,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                       >
                         <header className="chat-header" data-welcome={isWelcome}>
                           <div className="chat-header-title">
-                            <Sparkles aria-hidden="true" className="chat-title-icon size-icon-md" />
+                            <Citrus aria-hidden="true" className="chat-title-icon size-icon-md" />
                             <span title={chat.activeSession?.workspaceRoot ?? undefined}>
                               {chat.activeSession?.title ?? t('chat.newSession')}
                             </span>

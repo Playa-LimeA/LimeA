@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Copy, Minus, Square, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
+import limeaLogo from '../../assets/limea-logo.png?url';
 import { Button } from '../../components/ui/button';
 import { ModeSwitch, type ConversationMode } from './mode-switch';
 import { SidebarToggle } from './sidebar-toggle';
@@ -52,7 +53,7 @@ export function WorkspaceTitlebar({
     <header className="app-titlebar">
       <div className="app-titlebar-brand">
         <SidebarToggle collapsed={sidebarCollapsed} onToggle={onToggleSidebar} />
-        <span>LimeA</span>
+        <img alt="LimeA" className="app-titlebar-logo" src={limeaLogo} />
       </div>
       <div className="app-titlebar-mode">
         {showModes && <ModeSwitch onChange={onModeChange} value={mode} />}
