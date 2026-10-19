@@ -112,8 +112,24 @@ export interface SpeechChannelProvider {
     >
   >;
 }
+export interface PluginFileFilter {
+  name: string;
+  extensions: string[];
+}
+export type PluginDialogResult = { status: 'canceled' } | { status: 'selected'; path: string };
 export interface AbilityPluginContext {
   webSearch: import('./index.d.ts').SearchPluginContext['webSearch'];
   speech: { register(provider: SpeechChannelProvider): () => void };
+  /** 渲染侧可调用的插件命令：方法名自动限定在本插件 ID 命名空间内。 */
+  commands: {
+    register(
+      method: string,
+      handler: (payload?: import('./index.d.ts').JsonValue) => unknown,
+    ): () => void;
+  };
+  /** 宿主内置文件选择对话框：路径只能来自用户在对话框中的选择，不经过渲染进程。 */
+  dialog: { pickFile(filters: PluginFileFilter[]): Promise<PluginDialogResult> };
+  /** 宿主分配的插件数据目录（按插件 ID 隔离），插件可自由读写。 */
+  dataDirectory: string;
   onDispose(dispose: () => void | Promise<void>): void;
 }

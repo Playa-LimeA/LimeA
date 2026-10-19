@@ -401,3 +401,42 @@ test('越界入口、重复声明与被修改的插件产物不会启用', async
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('背景插件启用时下发受控背景地址，停用即撤回', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-background-service-'));
+  const source = join(directory, 'source');
+  await mkdir(source);
+  const service = createSearchService({
+    store: memoryStore(),
+    dataDirectory: directory,
+    resolveCredential: async () => null,
+  });
+  try {
+    await service.initialize();
+    await writeFile(
+      join(source, 'limea.plugin.json'),
+      JSON.stringify({
+        id: 'test.wallpaper',
+        name: 'Wallpaper',
+        version: '1.0.0',
+        apiVersion: 3,
+        hostVersion: '>=0.1.0 <0.2.0',
+        entry: 'backend.mjs',
+        background: 'background.mjs',
+        permissions: [],
+      }),
+    );
+    await writeFile(join(source, 'backend.mjs'), 'export async function apply() {}');
+    await writeFile(join(source, 'background.mjs'), 'export function mount() {}');
+    await service.import(source);
+    assert.equal(service.settings().plugins[0]?.backgroundUrl, undefined);
+    await service.enable('test.wallpaper', true);
+    const enabled = service.settings().plugins[0]?.backgroundUrl;
+    assert.ok(enabled?.startsWith('limea-plugin://') && enabled.endsWith('/background.mjs'));
+    await service.enable('test.wallpaper', false);
+    assert.equal(service.settings().plugins[0]?.backgroundUrl, undefined);
+  } finally {
+    await service.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

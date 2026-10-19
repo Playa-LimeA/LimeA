@@ -1,7 +1,11 @@
 import { app, ipcMain, dialog, nativeImage, safeStorage } from 'electron';
 import { registerSpeechIpc } from './speech-ipc';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
-import { saveSearchSourceSchema, searchProviderId } from '../../shared/contracts/web-search';
+import {
+  saveSearchSourceSchema,
+  searchProviderId,
+  pluginCommandInputSchema,
+} from '../../shared/contracts/web-search';
 import { readFile } from 'node:fs/promises';
 import type { AppInfo } from '../../shared/contracts/app';
 import { MAX_CONVERSATION_SUBSCRIPTIONS } from '../../shared/contracts/message-limits';
@@ -169,6 +173,11 @@ export function registerDesktopIpc(
       type: 'remove-search-plugin',
       pluginId: searchProviderId.parse(pluginId),
     });
+  });
+  ipcMain.handle(DESKTOP_IPC.pluginCommand, (event, raw: unknown) => {
+    assertMainFrame(event);
+    const input = pluginCommandInputSchema.parse(raw);
+    return backend.request({ type: 'plugin-command', input });
   });
   ipcMain.handle(DESKTOP_IPC.getCommandSettings, (event, refresh?: boolean) => {
     assertMainFrame(event);
@@ -609,6 +618,7 @@ export function registerDesktopIpc(
       DESKTOP_IPC.importSearchPlugin,
       DESKTOP_IPC.setSearchPluginEnabled,
       DESKTOP_IPC.removeSearchPlugin,
+      DESKTOP_IPC.pluginCommand,
       DESKTOP_IPC.getCommandSettings,
       DESKTOP_IPC.saveCommandSettings,
       DESKTOP_IPC.saveDefaultPermission,

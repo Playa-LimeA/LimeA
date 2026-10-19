@@ -2,6 +2,7 @@ import { FileReadError } from '../../harness/ports/file-reader';
 import { CommandError } from '../../shared/contracts/commands';
 import { isAbsolute } from 'node:path';
 import type { BackendCommand, BackendEvent, BackendOperation } from '../../shared/protocol/backend';
+import type { PluginDialogRequest, PluginDialogResult } from '../../shared/contracts/web-search';
 import { serializeFailure } from '../../infrastructure/database/errors';
 import { StorageError } from '../../infrastructure/database/errors';
 import { ChatServiceError } from '../../application/conversations/chat-service';
@@ -42,6 +43,8 @@ export function startBackend(): void {
   };
   let keyId = 0;
   const keyRequests = new Map<number, (value: string | null) => void>();
+  let dialogId = 0;
+  const dialogRequests = new Map<number, (value: PluginDialogResult) => void>();
   const services = composeServices({
     resolveSpeechCredential(request) {
       return new Promise((resolve) => {
@@ -72,6 +75,13 @@ export function startBackend(): void {
         send({ type: 'search-credential-request', id, request });
       });
     },
+    // 对话框属于用户交互，不设短超时；请求方（插件命令）自带 120 秒上限。
+    pluginDialog: (request: PluginDialogRequest) =>
+      new Promise<PluginDialogResult>((resolve) => {
+        const id = ++dialogId;
+        dialogRequests.set(id, resolve);
+        send({ type: 'plugin-dialog-request', id, request });
+      }),
     dataDirectory,
     appVersion:
       process.argv
@@ -105,6 +115,8 @@ export function startBackend(): void {
         return services.speech.chooseFile(operation.path, operation.selection);
       case 'get-plugin-resources':
         return services.search.resources();
+      case 'plugin-command':
+        return services.search.command(operation.input);
       case 'get-speech-voices':
         return services.speech.getVoices();
       case 'refresh-speech-voices':
@@ -202,6 +214,12 @@ export function startBackend(): void {
       reply?.(data.value);
       return;
     }
+    if (data.type === 'plugin-dialog-response') {
+      const reply = dialogRequests.get(data.id);
+      dialogRequests.delete(data.id);
+      reply?.(data.value);
+      return;
+    }
     if (data.type === 'finish') {
       if (stopped) process.exit(process.exitCode ?? 0);
       return;
@@ -223,6 +241,9 @@ export function startBackend(): void {
     if (data.type !== 'shutdown' || disposal) return;
     for (const resolve of keyRequests.values()) resolve(null);
     keyRequests.clear();
+    // 未决的对话框请求按取消收尾，避免插件命令挂到进程退出。
+    for (const resolve of dialogRequests.values()) resolve({ status: 'canceled' });
+    dialogRequests.clear();
     disposal = services
       .dispose()
       .then(() => {

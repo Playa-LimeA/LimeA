@@ -30,6 +30,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     importSearchPlugin: () => bridge.importSearchPlugin(),
     setSearchPluginEnabled: (input) => bridge.setSearchPluginEnabled(input),
     removeSearchPlugin: (id) => bridge.removeSearchPlugin(id),
+    pluginCommand: (input) => bridge.pluginCommand(input),
     getCommandSettings: (refresh) => bridge.getCommandSettings(refresh),
     saveCommandSettings: (value) => bridge.saveCommandSettings(value),
     saveDefaultPermission: (mode) => bridge.saveDefaultPermission(mode),

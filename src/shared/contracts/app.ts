@@ -3,6 +3,7 @@ import type { ChatApi } from './chat';
 import type { SpeechApi } from './speech';
 import type { ChooseAvatarResult, UserProfile } from './user-profile';
 import type { AppearanceSettings } from './appearance';
+import type { JsonValue, PluginCommandInput } from './web-search';
 
 export type StartupPhase = 'starting' | 'shell-ready' | 'failed' | 'quitting';
 
@@ -35,6 +36,8 @@ export interface DesktopApi extends ChatApi, SpeechApi {
   clearUserAvatar(): Promise<void>;
   getAppearanceSettings(): Promise<AppearanceSettings>;
   saveAppearanceSettings(settings: AppearanceSettings): Promise<AppearanceSettings>;
+  /** 调用已启用插件注册的命令（渲染侧 → 插件主进程侧的受控通道）。 */
+  pluginCommand(input: PluginCommandInput): Promise<{ result: JsonValue }>;
   getAppInfo(): Promise<AppInfo>;
   getStartupState(): Promise<StartupState>;
   onStartupStateChanged(listener: (state: StartupState) => void): () => void;

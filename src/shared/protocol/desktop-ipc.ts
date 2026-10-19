@@ -21,6 +21,7 @@ export const DESKTOP_IPC = {
   importSearchPlugin: 'limea:search:importSearchPlugin',
   setSearchPluginEnabled: 'limea:search:setSearchPluginEnabled',
   removeSearchPlugin: 'limea:search:removeSearchPlugin',
+  pluginCommand: 'limea:plugin:command',
   getCommandSettings: 'limea:commands:settings:get',
   saveCommandSettings: 'limea:commands:settings:save',
   saveDefaultPermission: 'limea:settings:default-permission:save',

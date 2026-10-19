@@ -11,6 +11,9 @@ export function createBackendHost(options: {
   onProgress: (value: DatabaseProgress) => void;
   onChatEvent: (event: ChatEvent) => void;
   onSpeechEvent?: (value: import('../../shared/contracts/speech').SpeechEvent) => void;
+  onPluginDialog?: (
+    request: import('../../shared/contracts/web-search').PluginDialogRequest,
+  ) => Promise<import('../../shared/contracts/web-search').PluginDialogResult>;
   onFailure: (error: Error) => void;
 }) {
   const modelHttpDebug =
@@ -113,6 +116,20 @@ export function createBackendHost(options: {
             id: message.id,
             value,
           });
+          return;
+        }
+        if (message.type === 'plugin-dialog-request') {
+          void (async () => {
+            let value: import('../../shared/contracts/web-search').PluginDialogResult = {
+              status: 'canceled',
+            };
+            try {
+              value = (await options.onPluginDialog?.(message.request)) ?? { status: 'canceled' };
+            } catch {
+              // 桥接失败一律按取消收尾，不把主进程内部错误暴露给插件。
+            }
+            send({ type: 'plugin-dialog-response', id: message.id, value });
+          })();
           return;
         }
         if (message.type === 'speech-event') {

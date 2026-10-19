@@ -41,6 +41,7 @@ export type BackendOperation =
       selection?: import('../contracts/speech-channels').SpeechSelection;
     }
   | { type: 'get-plugin-resources' }
+  | { type: 'plugin-command'; input: import('../contracts/web-search').PluginCommandInput }
   | { type: 'get-speech-voices' }
   | { type: 'refresh-speech-voices'; requestId?: string }
   | { type: 'get-speech-settings' }
@@ -142,6 +143,11 @@ export type BackendOperation =
 export type BackendCommand =
   | { type: 'speech-credential-response'; id: number; value: string | null }
   | { type: 'search-credential-response'; id: number; value: string | null }
+  | {
+      type: 'plugin-dialog-response';
+      id: number;
+      value: import('../contracts/web-search').PluginDialogResult;
+    }
   | { type: 'shutdown' }
   | { type: 'finish' }
   | { type: 'request'; id: number; operation: BackendOperation };
@@ -162,6 +168,11 @@ export type BackendEvent =
       type: 'search-credential-request';
       id: number;
       request: import('../contracts/web-search').SearchCredentialRequest;
+    }
+  | {
+      type: 'plugin-dialog-request';
+      id: number;
+      request: import('../contracts/web-search').PluginDialogRequest;
     }
   | { type: 'database-progress'; value: DatabaseProgress }
   | { type: 'ready' }

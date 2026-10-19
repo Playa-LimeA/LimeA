@@ -23,3 +23,12 @@
 
 # TRAE 本机工作目录
 /.trae/
+
+# 参考用的外部项目副本
+/.reference-project/
+
+# 本地插件开发区（后续拆分为独立插件仓库）
+/LimeA-Plugins/
+
+# 本机专用的角色设计文件夹
+/.character-design/

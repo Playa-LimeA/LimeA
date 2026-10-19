@@ -104,11 +104,60 @@ const abilityPluginManifestSchema = legacySearchPluginManifestSchema
     resources: z.array(localAsset).max(2048).default([]),
   })
   .refine((v) => v.providers.length + v.speech.length > 0);
+// 声明式权限是审计锚点（domain:capability 形态），宿主只校验格式，不做运行时拦截。
+const pluginPermissionId = z.string().regex(/^[a-z][a-z0-9-]{0,31}:[a-z][a-z0-9-]{0,63}$/);
+const backgroundPluginManifestSchema = legacySearchPluginManifestSchema.extend({
+  apiVersion: z.literal(3),
+  providers: z.array(legacySearchPluginManifestSchema.shape.providers.element).max(16).default([]),
+  speech: z.array(speechDescriptorSchema).max(16).default([]),
+  resources: z.array(localAsset).max(2048).default([]),
+  background: localAsset,
+  permissions: z.array(pluginPermissionId).max(32).default([]),
+});
 export const searchPluginManifestSchema = z.union([
   legacySearchPluginManifestSchema,
   abilityPluginManifestSchema,
+  backgroundPluginManifestSchema,
 ]);
 export type SearchPluginManifest = z.infer<typeof searchPluginManifestSchema>;
+/** 背景页资源路径：仅背景插件（apiVersion 3）声明。 */
+export function pluginBackgroundResource(manifest: SearchPluginManifest): string | undefined {
+  return manifest.apiVersion === 3 ? manifest.background : undefined;
+}
+/** 声明式权限列表：旧版本插件视为空。 */
+export function pluginPermissions(manifest: SearchPluginManifest): string[] {
+  return manifest.apiVersion === 3 ? manifest.permissions : [];
+}
+// —— 插件命令通道：渲染侧 → 主进程 → 后台插件主进程侧的受控调用 ——
+export const pluginMethodName = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
+export const pluginCommandInputSchema = z
+  .object({
+    pluginId: searchProviderId,
+    method: pluginMethodName,
+    payload: jsonValue.optional(),
+  })
+  .strict();
+export type PluginCommandInput = z.infer<typeof pluginCommandInputSchema>;
+// 插件通过宿主对话框选文件的过滤器与结果；路径只能来自用户选择，不经过渲染进程。
+export const pluginDialogFiltersSchema = z
+  .array(
+    z
+      .object({
+        name: z.string().trim().min(1).max(128),
+        extensions: z
+          .array(z.string().regex(/^[a-z0-9]{1,16}$/))
+          .min(1)
+          .max(16),
+      })
+      .strict(),
+  )
+  .max(16);
+export type PluginFileFilter = z.infer<typeof pluginDialogFiltersSchema>[number];
+export type PluginDialogResult = { status: 'canceled' } | { status: 'selected'; path: string };
+export interface PluginDialogRequest {
+  title?: string;
+  filters: PluginFileFilter[];
+}
 export const searchPluginRecordSchema = z
   .object({
     manifest: searchPluginManifestSchema,
@@ -152,6 +201,8 @@ export interface SearchSettingsView {
     enabled: boolean;
     status: 'active' | 'disabled' | 'failed' | 'pending-restart';
     reason?: string;
+    // 由后台拼好的受控资源地址（limea-plugin://），渲染侧不自行拼接。
+    backgroundUrl?: string;
   }[];
 }
 export const saveSearchSourceSchema = z
@@ -175,6 +226,8 @@ export interface SearchSettingsApi {
     enabled: boolean;
   }): Promise<SearchSettingsView>;
   removeSearchPlugin(pluginId: string): Promise<SearchSettingsView>;
+  /** 触发插件注册的命令（如壁纸插件的选择/清除）。 */
+  pluginCommand(input: PluginCommandInput): Promise<{ result: JsonValue }>;
 }
 export interface SearchCredentialRequest {
   providerId: string;

@@ -50,6 +50,9 @@ export function composeServices(options: {
   resolveSearchCredential?: (
     request: import('../../shared/contracts/web-search').SearchCredentialRequest,
   ) => Promise<string | null>;
+  pluginDialog?: (
+    request: import('../../shared/contracts/web-search').PluginDialogRequest,
+  ) => Promise<import('../../shared/contracts/web-search').PluginDialogResult>;
   skipSandboxSetup?: boolean;
   modelHttpDebug?: boolean;
 }) {
@@ -128,6 +131,7 @@ export function composeServices(options: {
     dataDirectory: options.dataDirectory,
     ...(options.appVersion ? { hostVersion: options.appVersion } : {}),
     resolveCredential: options.resolveSearchCredential ?? (async () => null),
+    ...(options.pluginDialog ? { pluginDialog: options.pluginDialog } : {}),
   });
   const speech = createSpeechService({
     store: database.store,

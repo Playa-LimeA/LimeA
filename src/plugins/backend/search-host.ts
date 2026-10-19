@@ -3,5 +3,10 @@ export {
   createAbilityPluginHost as createSearchPluginHost,
   inspectPlugin as inspectSearchPlugin,
   importPlugin as importSearchPlugin,
+  pluginDataDirectory,
 } from './plugin-host.ts';
-export type { RegisteredSearchProvider, RegisteredSpeechProvider } from './plugin-host.ts';
+export type {
+  RegisteredSearchProvider,
+  RegisteredSpeechProvider,
+  PluginHostBridge,
+} from './plugin-host.ts';

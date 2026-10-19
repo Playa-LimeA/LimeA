@@ -210,6 +210,17 @@
   --ui-tracking-badge: 0.04em;
 }
 
+/* 背景插件激活（html[data-background-active]）：外壳实色让位给壁纸图层，
+   浮层面板保留半透明底保证文字可读；遮罩变量供插件背景页压暗壁纸使用。
+   选择器带属性权重，能稳定压过 :root 的同名声明。 */
+html[data-background-active='wallpaper'] {
+  --background: transparent;
+  --shell-canvas: transparent;
+  --sidebar: color-mix(in oklab, oklch(0.29 0.002 270) 80%, transparent);
+  --panel: color-mix(in oklab, oklch(0.185 0.002 270) 86%, transparent);
+  --ui-wallpaper-scrim: rgba(0, 0, 0, 0.32);
+}
+
 @theme inline {
   --spacing: var(--ui-space-unit);
   --spacing-control-xs: var(--ui-control-xs);

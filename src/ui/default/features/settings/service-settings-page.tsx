@@ -9,6 +9,7 @@ import { Button } from '../../components/ui/button';
 import { Select } from '../../components/ui/select';
 import { Switch } from '../../components/ui/switch';
 import { SearchSourceDialog } from './search-source-dialog';
+import { notifyBackgroundChanged } from '../../../../plugins/renderer/background-layer';
 
 export function ServiceSettingsPage({
   services,
@@ -58,9 +59,26 @@ export function ServiceSettingsPage({
         if (result.selectedProviderId) setSelectedSource(result.selectedProviderId);
         setMessage(t('webSearch.saved'));
       }
+      // 插件启停/移除/导入都会改变背景插件集合，让背景层重新对齐。
+      notifyBackgroundChanged();
     } catch {
       setFailed(true);
       setMessage(t('webSearch.saveFailed'));
+    } finally {
+      setPending(false);
+    }
+  }
+  // 插件命令不返回设置视图，单独跑：成功失败都只更新提示文案。
+  async function runCommand(pluginId: string, method: string) {
+    setPending(true);
+    setMessage('');
+    setFailed(false);
+    try {
+      await services.pluginCommand({ pluginId, method });
+      setMessage(t('webSearch.wallpaperUpdated'));
+    } catch {
+      setFailed(true);
+      setMessage(t('webSearch.commandFailed'));
     } finally {
       setPending(false);
     }
@@ -169,6 +187,24 @@ export function ServiceSettingsPage({
                     <p>{t(`webSearch.pluginStatus.${plugin.status}`)}</p>
                   </div>
                   <div className="search-settings-actions">
+                    {plugin.backgroundUrl && (
+                      <>
+                        <Button
+                          variant="ghost"
+                          disabled={pending}
+                          onClick={() => void runCommand(plugin.id, 'pick')}
+                        >
+                          {t('webSearch.pickWallpaper')}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          disabled={pending}
+                          onClick={() => void runCommand(plugin.id, 'clear')}
+                        >
+                          {t('webSearch.clearWallpaper')}
+                        </Button>
+                      </>
+                    )}
                     <Switch
                       aria-label={t('webSearch.enablePlugin', { name: plugin.name })}
                       checked={plugin.enabled}

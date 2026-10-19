@@ -1,6 +1,11 @@
 import { createPluginResources } from '../plugins/plugin-resources';
-import type { SearchPluginRecord } from '../../shared/contracts/web-search';
-import { app, safeStorage } from 'electron';
+import {
+  pluginDialogFiltersSchema,
+  type PluginDialogRequest,
+  type PluginDialogResult,
+  type SearchPluginRecord,
+} from '../../shared/contracts/web-search';
+import { app, dialog, safeStorage } from 'electron';
 import log from 'electron-log/main';
 import { createWindowManager } from '../windows/window-manager';
 import { registerDesktopIpc } from '../ipc/desktop-ipc';
@@ -53,12 +58,27 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
       if (window && !window.isDestroyed() && !window.webContents.isDestroyed())
         window.webContents.send(DESKTOP_IPC.chatEvent, event);
     },
+    // 插件选文件走宿主内置对话框：路径只回给插件，不经过渲染进程（与头像同款安全模式）。
+    onPluginDialog: async (request: PluginDialogRequest): Promise<PluginDialogResult> => {
+      const window = windows.getMainWindow();
+      if (!window || window.isDestroyed()) return { status: 'canceled' };
+      const filters = pluginDialogFiltersSchema.parse(request.filters ?? []);
+      const title = typeof request.title === 'string' ? request.title.slice(0, 128) : undefined;
+      const selected = await dialog.showOpenDialog(window, {
+        ...(title ? { title } : {}),
+        properties: ['openFile'],
+        ...(filters.length ? { filters } : {}),
+      });
+      if (selected.canceled || !selected.filePaths[0]) return { status: 'canceled' };
+      return { status: 'selected', path: selected.filePaths[0] };
+    },
     onFailure: (error) => {
       void fail(error);
     },
   });
   const resources = createPluginResources({
     windowUrl: () => windows.getMainWindow()?.webContents.getURL(),
+    storageRoot: join(app.getPath('userData'), 'storage'),
     records: async () => {
       await backend.start();
       return backend.request({ type: 'get-plugin-resources' }) as Promise<SearchPluginRecord[]>;

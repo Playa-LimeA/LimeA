@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto';
 import { protocol, type Session } from 'electron';
 import { readFile } from 'node:fs/promises';
 import { resolve, relative, isAbsolute, extname } from 'node:path';
-import { inspectSearchPlugin } from '../../plugins/backend/search-host';
+import { inspectSearchPlugin, pluginDataDirectory } from '../../plugins/backend/search-host';
 import {
+  pluginBackgroundResource,
   type SearchPluginRecord,
 } from '../../shared/contracts/web-search';
 
@@ -27,9 +28,25 @@ const types: Record<string, string> = {
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
 };
+// __data__/ 运行时状态的放行范围：插件自己的 current.json 与图片/视频媒体。
+const dataTypes: Record<string, string> = {
+  '.json': 'application/json',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.avif': 'image/avif',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
+  '.m4v': 'video/x-m4v',
+};
 export function createPluginResources(options: {
   records: () => Promise<SearchPluginRecord[]>;
   windowUrl: () => string | undefined;
+  /** 插件数据目录的 storage 根（__data__ 运行时状态从这里服务）。 */
+  storageRoot: string;
 }) {
   const sessions = new Set<Session>();
   return {
@@ -75,12 +92,36 @@ export function createPluginResources(options: {
             JSON.stringify(checked.manifest) !== JSON.stringify(record.manifest)
           )
             return new Response(null, { status: 403 });
+          // __data__/ 前缀走运行时数据目录：不校验构建摘要（数据本来可变），
+          // 但仍要求插件启用且摘要一致，扩展名只放行 json 与图片/视频媒体。
+          if (name.startsWith('__data__/')) {
+            const rest = name.slice('__data__'.length + 1);
+            const dataType = dataTypes[extname(rest)];
+            if (!dataType) return new Response(null, { status: 403 });
+            const dataRoot = pluginDataDirectory(options.storageRoot, checked.manifest.id);
+            const dataTarget = resolve(dataRoot, rest);
+            const dataChild = relative(dataRoot, dataTarget);
+            if (!dataChild || dataChild.startsWith('..') || isAbsolute(dataChild))
+              return new Response(null, { status: 403 });
+            const dataBytes = await readFile(dataTarget);
+            return new Response(request.method === 'HEAD' ? null : dataBytes, {
+              headers: {
+                'Content-Type': dataType,
+                'Content-Length': String(dataBytes.length),
+                'Access-Control-Allow-Origin': requestOrigin ?? origin,
+                'X-Content-Type-Options': 'nosniff',
+                'Cache-Control': 'no-store',
+              },
+            });
+          }
           const declared = new Set(
             'resources' in checked.manifest ? checked.manifest.resources : [],
           );
           if ('speech' in checked.manifest)
             for (const file of checked.manifest.speech)
               for (const path of [file.panel, file.icon]) if (path) declared.add(path);
+          const background = pluginBackgroundResource(checked.manifest);
+          if (background) declared.add(background);
           if (!declared.has(name)) return new Response(null, { status: 403 });
           const type = types[extname(name)];
           if (

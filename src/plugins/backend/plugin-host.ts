@@ -9,6 +9,13 @@ import type { AbilityPluginContext, SpeechChannelProvider } from '@limea/plugin-
 import type { SpeechDescriptor } from '../../shared/contracts/speech-channels.ts';
 import {
   searchPluginManifestSchema,
+  searchProviderId,
+  pluginBackgroundResource,
+  pluginPermissions,
+  pluginMethodName,
+  pluginDialogFiltersSchema,
+  type PluginDialogRequest,
+  type PluginDialogResult,
   type SearchPluginRecord,
 } from '../../shared/contracts/web-search.ts';
 import { searchError } from '../../infrastructure/web/search-http.ts';
@@ -25,6 +32,18 @@ export interface RegisteredSpeechProvider {
   version: string;
   digest: string;
   pluginId: string;
+}
+/** 插件命令单次调用的超时上限：对话框选择属于用户交互，需要比生命周期更宽的预算。 */
+export const PLUGIN_COMMAND_TIMEOUT_MS = 120_000;
+/** 插件数据目录：storage 根下按插件 ID 隔离；ID 已由清单校验，不含路径分隔符。 */
+export function pluginDataDirectory(storageRoot: string, pluginId: string): string {
+  return join(storageRoot, 'plugin-data', pluginId);
+}
+export interface PluginHostBridge {
+  /** 后台进程没有对话框能力，选择文件的请求经主进程桥接完成。 */
+  dialog?: (request: PluginDialogRequest) => Promise<PluginDialogResult>;
+  /** 插件数据目录的 storage 根；缺省时 facade 不分配数据目录。 */
+  dataRoot?: string;
 }
 export const PLUGIN_LIFECYCLE_TIMEOUT_MS = 5000;
 export const PLUGIN_STARTUP_BUDGET_MS = 10000;
@@ -47,10 +66,15 @@ async function within<T>(work: PromiseLike<T> | T, timeoutMs: number): Promise<T
 export function createAbilityPluginHost(
   hostVersion = '0.1.0',
   lifecycleTimeoutMs = PLUGIN_LIFECYCLE_TIMEOUT_MS,
+  bridge: PluginHostBridge = {},
 ) {
   const context = new Context();
   const providers = new Map<string, RegisteredSearchProvider>();
   const speechProviders = new Map<string, RegisteredSpeechProvider>();
+  const commands = new Map<
+    string,
+    { run: (payload?: import('@limea/plugin-api').JsonValue) => unknown; pluginId: string }
+  >();
   const installations = new Map<string, SearchPluginRecord>();
   const records = new Map<string, SearchPluginRecord>();
   const active = new Map<string, Fiber>();
@@ -116,6 +140,11 @@ export function createAbilityPluginHost(
           import(/* @vite-ignore */ pathToFileURL(resolve(record.directory, manifest.entry)).href),
         )) as { apply?: (ctx: AbilityPluginContext) => void | Promise<void> };
         if (typeof loaded.apply !== 'function') throw searchError('search-plugin-invalid-entry');
+        // 数据目录由宿主分配：装载即创建，插件无需关心根路径细节。
+        if (bridge.dataRoot)
+          await guard(
+            mkdir(pluginDataDirectory(bridge.dataRoot, manifest.id), { recursive: true }),
+          );
         const fiber = context.plugin({
           name: manifest.id,
           async apply(ctx) {
@@ -238,6 +267,37 @@ export function createAbilityPluginHost(
                 if (!token.active) throw searchError('search-plugin-restart-required');
                 ctx.effect(() => dispose);
               },
+              commands: {
+                register(method, handler) {
+                  if (!token.active) throw searchError('search-plugin-restart-required');
+                  if (typeof handler !== 'function' || !pluginMethodName.safeParse(method).success)
+                    throw searchError('search-plugin-invalid-entry');
+                  // 方法名自动限定在插件 ID 命名空间内，渲染侧只能按 pluginId + method 调用。
+                  const key = `${manifest.id}.${method}`;
+                  if (commands.has(key)) throw searchError('search-plugin-invalid-provider');
+                  const entry = { run: handler, pluginId: manifest.id };
+                  const revoke = () => {
+                    if (commands.get(key) === entry) commands.delete(key);
+                  };
+                  ctx.effect(() => {
+                    if (!token.active) throw searchError('search-plugin-restart-required');
+                    commands.set(key, entry);
+                    return revoke;
+                  });
+                  return revoke;
+                },
+              },
+              dialog: {
+                async pickFile(filters) {
+                  if (!token.active) throw searchError('search-plugin-restart-required');
+                  const parsed = pluginDialogFiltersSchema.parse(filters);
+                  if (!bridge.dialog) throw searchError('plugin-dialog-unavailable');
+                  return bridge.dialog({ filters: parsed });
+                },
+              },
+              dataDirectory: bridge.dataRoot
+                ? pluginDataDirectory(bridge.dataRoot, manifest.id)
+                : '',
             };
             await loaded.apply!(facade);
           },
@@ -247,6 +307,9 @@ export function createAbilityPluginHost(
         if ('speech' in manifest && manifest.speech.some((d) => !speechProviders.has(d.id)))
           throw searchError('speech-plugin-load-failed');
         // 权限模型当前是审计层而非沙箱层：声明即文档，留作未来强制化的锚点。
+        const permissions = pluginPermissions(manifest);
+        if (permissions.length)
+          console.info(`[LimeA] 插件 ${manifest.id} 声明权限：${permissions.join(', ')}（仅审计）`);
         records.set(manifest.id, record);
         failures.delete(manifest.id);
       } catch (error) {
@@ -270,6 +333,8 @@ export function createAbilityPluginHost(
           if (entry.pluginId === manifest.id) speechProviders.delete(id);
         for (const [id, entry] of providers)
           if (entry.pluginId === manifest.id) providers.delete(id);
+        for (const [key, entry] of commands)
+          if (entry.pluginId === manifest.id) commands.delete(key);
         failures.set(
           manifest.id,
           blocked.has(manifest.id) ? 'search-plugin-restart-required' : 'search-plugin-load-failed',
@@ -283,6 +348,7 @@ export function createAbilityPluginHost(
       for (const [id, entry] of speechProviders)
         if (entry.pluginId === pluginId) speechProviders.delete(id);
       for (const [id, entry] of providers) if (entry.pluginId === pluginId) providers.delete(id);
+      for (const [key, entry] of commands) if (entry.pluginId === pluginId) commands.delete(key);
       for (const listener of listeners) listener(pluginId);
       try {
         await within(active.get(pluginId)?.dispose(), lifecycleTimeoutMs);
@@ -300,8 +366,37 @@ export function createAbilityPluginHost(
       await within(context.fiber.dispose(), lifecycleTimeoutMs).catch(() => {});
       providers.clear();
       speechProviders.clear();
+      commands.clear();
       records.clear();
       active.clear();
+    },
+    /** 调用已启用插件注册的命令；插件未注册、已停用或超时都按失败返回。 */
+    async invokeCommand(
+      pluginId: string,
+      method: string,
+      payload?: import('@limea/plugin-api').JsonValue,
+    ) {
+      if (
+        !searchProviderId.safeParse(pluginId).success ||
+        !pluginMethodName.safeParse(method).success
+      )
+        throw searchError('plugin-command-unknown');
+      const entry = commands.get(`${pluginId}.${method}`);
+      if (!entry || !active.has(pluginId)) throw searchError('plugin-command-unknown');
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        return await Promise.race([
+          Promise.resolve(entry.run(payload)),
+          new Promise<never>((_resolve, reject) => {
+            timer = setTimeout(
+              () => reject(searchError('plugin-command-timeout')),
+              PLUGIN_COMMAND_TIMEOUT_MS,
+            );
+          }),
+        ]);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
     },
   };
 }
@@ -330,6 +425,7 @@ export async function inspectPlugin(directory: string) {
     )
       throw searchError('speech-plugin-load-failed');
   }
+  const background = pluginBackgroundResource(manifest);
   if (manifest.apiVersion === 1 && manifestBytes > 16384)
     throw searchError('search-plugin-invalid-manifest');
   const entry = resolve(root, manifest.entry);
@@ -361,6 +457,9 @@ export async function inspectPlugin(directory: string) {
   }
   await walk(root);
   if (!files.includes(entryRelative)) throw searchError('search-plugin-invalid-entry');
+  // 背景页是渲染侧入口，与 speech 面板同待遇：必须出现在插件文件清单内。
+  if (background && !files.some((f) => f.replaceAll('\\', '/') === background))
+    throw searchError('speech-resource-denied');
   if (
     'resources' in manifest &&
     manifest.resources.some((p) => !files.some((f) => f.replaceAll('\\', '/') === p))

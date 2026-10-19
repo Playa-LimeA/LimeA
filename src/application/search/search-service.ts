@@ -10,6 +10,11 @@ import {
   DEFAULT_SEARCH_STATE,
   publicSearchConfigSchema,
   searchProviderId,
+  pluginBackgroundResource,
+  pluginCommandInputSchema,
+  type PluginCommandInput,
+  type PluginDialogRequest,
+  type PluginDialogResult,
   type SearchPlan,
   type SearchSettingsView,
   type SearchCredentialRequest,
@@ -45,9 +50,14 @@ export function createSearchService(options: {
   dataDirectory: string;
   hostVersion?: string;
   resolveCredential(request: SearchCredentialRequest): Promise<string | null>;
+  /** 插件文件选择桥接：转发到主进程对话框，路径只回给插件不回给渲染进程。 */
+  pluginDialog?: (request: PluginDialogRequest) => Promise<PluginDialogResult>;
   http?: typeof createSearchHttp;
 }) {
-  const host = createSearchPluginHost(options.hostVersion);
+  const host = createSearchPluginHost(options.hostVersion, undefined, {
+    ...(options.pluginDialog ? { dialog: options.pluginDialog } : {}),
+    dataRoot: options.dataDirectory,
+  });
   host.registerBuiltin(anysearchProvider);
   let state = structuredClone(DEFAULT_SEARCH_STATE);
   let mutations: Promise<unknown> = Promise.resolve();
@@ -99,20 +109,30 @@ export function createSearchService(options: {
         config: structuredClone(configFor(id)),
         revision: state.sources[id]?.revision ?? 0,
       })),
-      plugins: state.plugins.map((p) => ({
-        id: p.manifest.id,
-        name: p.manifest.name,
-        version: p.manifest.version,
-        enabled: p.enabled,
-        status: p.pendingUpdate
-          ? 'pending-restart'
-          : !p.enabled
-            ? 'disabled'
-            : host.failures.has(p.manifest.id)
-              ? 'failed'
-              : 'active',
-        ...(host.failures.has(p.manifest.id) ? { reason: host.failures.get(p.manifest.id)! } : {}),
-      })),
+      plugins: state.plugins.map((p) => {
+        const background = pluginBackgroundResource(p.manifest);
+        const loadable = p.enabled && !p.pendingUpdate && !host.failures.has(p.manifest.id);
+        return {
+          id: p.manifest.id,
+          name: p.manifest.name,
+          version: p.manifest.version,
+          enabled: p.enabled,
+          status: p.pendingUpdate
+            ? 'pending-restart'
+            : !p.enabled
+              ? 'disabled'
+              : host.failures.has(p.manifest.id)
+                ? 'failed'
+                : 'active',
+          ...(host.failures.has(p.manifest.id)
+            ? { reason: host.failures.get(p.manifest.id)! }
+            : {}),
+          // 背景地址只在插件可用时下发，渲染侧不自行拼接受控资源地址。
+          ...(loadable && background
+            ? { backgroundUrl: `limea-plugin://${p.digest}/${background}` }
+            : {}),
+        };
+      }),
     };
   };
   const mutate = <T>(action: () => Promise<T>): Promise<T> => {
@@ -295,6 +315,15 @@ export function createSearchService(options: {
     settings,
     externalPlan,
     execute,
+    /** 渲染侧触发插件命令；命令不是状态变更，不进入串行变更队列。 */
+    async command(input: PluginCommandInput) {
+      const parsed = pluginCommandInputSchema.parse(input);
+      const record = state.plugins.find((p) => p.manifest.id === parsed.pluginId);
+      if (!record || !record.enabled || record.pendingUpdate)
+        throw searchError('plugin-command-unknown');
+      const result = await host.invokeCommand(parsed.pluginId, parsed.method, parsed.payload);
+      return { result: (result ?? null) as import('../../shared/contracts/web-search').JsonValue };
+    },
     async initialize() {
       state = await options.store.getSearchState();
       synchronizeInstallations();
