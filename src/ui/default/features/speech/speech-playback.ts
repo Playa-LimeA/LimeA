@@ -114,7 +114,10 @@ export function createSpeechPlayback(api: SpeechApi, env: SpeechPlaybackEnvironm
       if (epoch !== generation) return;
       const bytes = Uint8Array.from(atob(result.base64), (c) => c.charCodeAt(0));
       if (bytes.byteLength > SPEECH_MAX_AUDIO_BYTES) throw new Error('too-large');
-      const element = setupAudio(new Blob([bytes], { type: 'audio/mpeg' }), epoch);
+      const element = setupAudio(
+        new Blob([bytes], { type: result.format === 'wav' ? 'audio/wav' : 'audio/mpeg' }),
+        epoch,
+      );
       await playAudio(element, epoch);
     } catch (error) {
       if (epoch === generation) fail(speechErrorCode(error));

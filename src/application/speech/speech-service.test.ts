@@ -1,0 +1,460 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtemp, rm, readdir, writeFile, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { openDatabase } from '../../infrastructure/database/open-database.ts';
+import { createSpeechService } from './speech-service.ts';
+import type { SpeechProvider } from '../ports/speech-provider.ts';
+import type { SpeechStore } from '../ports/speech-store.ts';
+import type { ConversationStore } from '../ports/conversation-store.ts';
+import { DEFAULT_SPEECH_CONFIG, type SpeechEvent } from '../../shared/contracts/speech.ts';
+import type { SpeechVoice } from '../../shared/contracts/speech-voices.ts';
+import { DatabaseSync } from 'node:sqlite';
+
+const sampleVoice = (voiceId: string, name = voiceId): SpeechVoice => ({
+  providerId: 'limea.minimax',
+  voiceId,
+  name,
+  kind: 'cloned',
+  description: ['测试音色'],
+  createdTime: '2026-10-18',
+});
+
+async function fixture(t: test.TestContext, changes: Partial<SpeechProvider> = {}) {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-speech-'));
+  const db = await openDatabase({
+    databasePath: join(directory, 'limea.sqlite'),
+    migrationsDirectory: resolve('src/infrastructure/database/migrations'),
+  });
+  const store = Object.fromEntries(
+    Object.entries(db.store).map(([name, method]) => [
+      name,
+      async (...args: unknown[]) => (method as (...args: unknown[]) => unknown)(...args),
+    ]),
+  ) as unknown as SpeechStore & Pick<ConversationStore, 'getMessage'>;
+  let requests = 0;
+  const provider: SpeechProvider = {
+    id: 'limea.minimax',
+    async listVoices() {
+      return [];
+    },
+    async synthesize({ onChunk }) {
+      requests++;
+      const bytes = Uint8Array.of(1, 2, 3);
+      onChunk(bytes);
+      return bytes;
+    },
+    async upload() {
+      return '1234';
+    },
+    async clone(input) {
+      return { voiceId: input.voiceId };
+    },
+    ...changes,
+  };
+  const events: SpeechEvent[] = [];
+  const waiters = new Map<string, (event: SpeechEvent) => void>();
+  const options = {
+    store,
+    provider,
+    dataDirectory: directory,
+    resolveCredential: async (value: string) => {
+      assert.equal(value, 'encrypted-test-key');
+      return 'test-key';
+    },
+    emit: (event: SpeechEvent) => {
+      events.push(event);
+      if (event.type !== 'chunk') {
+        waiters.get(event.requestId)?.(event);
+        waiters.delete(event.requestId);
+      }
+    },
+  };
+  let service = createSpeechService(options);
+  await service.initialize();
+  t.after(async () => {
+    await service.dispose();
+    db.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  await service.save({
+    config: { ...DEFAULT_SPEECH_CONFIG, enabled: true, voiceId: 'test-voice', autoRead: true },
+    expectedRevision: 0,
+    credential: 'encrypted-test-key',
+  });
+  return {
+    directory,
+    db,
+    store,
+    options,
+    events,
+    get service() {
+      return service;
+    },
+    requests: () => requests,
+    async restart() {
+      await service.dispose();
+      service = createSpeechService(options);
+      await service.initialize();
+    },
+    terminal(id: string) {
+      const found = events.find((e) => e.requestId === id && e.type !== 'chunk');
+      return found ? Promise.resolve(found) : new Promise<SpeechEvent>((r) => waiters.set(id, r));
+    },
+  };
+}
+
+test('合成先记录意图再访问供应商，缓存命中不重复计费，配置不回传密钥', async (t) => {
+  const f = await fixture(t, {
+    async synthesize(input) {
+      const rows = f.db.store.getSpeechTask(first);
+      assert.equal(rows?.status, 'running');
+      assert.equal(input.apiKey, 'test-key');
+      input.onChunk(Uint8Array.of(1, 2, 3));
+      return Uint8Array.of(1, 2, 3);
+    },
+  });
+  const first = crypto.randomUUID();
+  await f.service.start({ requestId: first, text: '**你好**' });
+  const result = await f.terminal(first);
+  assert.equal(result.type, 'complete');
+  if (result.type !== 'complete') return;
+  assert.equal(result.cached, false);
+  assert.equal(f.db.store.getSpeechTask(first)?.status, 'succeeded');
+  assert.equal((await f.service.audio(result.cacheKey)).base64, 'AQID');
+  assert.equal(JSON.stringify(f.service.settings()).includes('encrypted-test-key'), false);
+  const id = crypto.randomUUID();
+  await f.service.start({ requestId: id, text: '**你好**' });
+  assert.deepEqual(await f.terminal(id), {
+    requestId: id,
+    type: 'complete',
+    cached: true,
+    cacheKey: result.cacheKey,
+  });
+});
+
+test('真实数据库缓存跨重启保留，声音参数变化会重新合成', async (t) => {
+  const f = await fixture(t);
+  const id = crypto.randomUUID();
+  await f.service.start({ requestId: id, text: '你好' });
+  await f.terminal(id);
+  assert.equal(f.requests(), 1);
+  await f.restart();
+  const cached = crypto.randomUUID();
+  await f.service.start({ requestId: cached, text: '你好' });
+  assert.deepEqual(await f.terminal(cached), {
+    type: 'complete',
+    requestId: cached,
+    cacheKey: (f.events[1] as { cacheKey: string }).cacheKey,
+    cached: true,
+  });
+  assert.equal(f.requests(), 1);
+  await f.service.save({
+    config: { ...DEFAULT_SPEECH_CONFIG, enabled: true, voiceId: 'test-voice', pitch: 1 },
+    expectedRevision: 1,
+  });
+  const changed = crypto.randomUUID();
+  await f.service.start({ requestId: changed, text: '你好' });
+  await f.terminal(changed);
+  assert.equal(f.requests(), 2);
+});
+
+test('取消不会卡住准入，忽略取消的旧结果不能覆盖后续请求', async (t) => {
+  const begun = Promise.withResolvers<void>();
+  const delayed = Promise.withResolvers<Uint8Array>();
+  let calls = 0;
+  const f = await fixture(t, {
+    async synthesize() {
+      if (++calls === 1) {
+        begun.resolve();
+        return delayed.promise;
+      }
+      return Uint8Array.of(9);
+    },
+  });
+  const id = crypto.randomUUID();
+  await f.service.start({ requestId: id, text: '旧请求' });
+  await begun.promise;
+  await f.service.cancel(id);
+  assert.equal(f.db.store.getSpeechTask(id)?.status, 'cancelled');
+  const next = crypto.randomUUID();
+  await f.service.start({ requestId: next, text: '新请求' });
+  await f.terminal(next);
+  delayed.resolve(Uint8Array.of(7));
+  await new Promise((r) => setImmediate(r));
+  assert.equal(f.db.store.getSpeechTask(id)?.status, 'cancelled');
+  assert.equal((await f.store.listSpeechCache()).length, 1);
+});
+
+test('重启只核对为未知，不重放遗留请求；设置并发写入有版本校验', async (t) => {
+  const f = await fixture(t);
+  const id = crypto.randomUUID();
+  await f.store.prepareSpeechTask({
+    requestId: id,
+    kind: 'clone',
+    status: 'running',
+    input: '{}',
+    result: null,
+    createdAt: 1,
+    updatedAt: 1,
+  });
+  await f.restart();
+  assert.equal(f.db.store.getSpeechTask(id)?.status, 'unknown');
+  assert.equal(f.requests(), 0);
+  await assert.rejects(f.service.save({ expectedRevision: 0, config: DEFAULT_SPEECH_CONFIG }), {
+    code: 'speech-settings-conflict',
+  });
+  assert.equal(f.service.settings().enabled, true);
+});
+
+test('拒绝非最终消息、任意缓存路径和过大上传，不触发付费请求', async (t) => {
+  const f = await fixture(t);
+  await assert.rejects(
+    f.service.start({
+      requestId: crypto.randomUUID(),
+      text: '伪造',
+      sessionId: 'missing',
+      messageId: 'missing',
+    }),
+    { code: 'speech-message-unavailable' },
+  );
+  await assert.rejects(f.service.audio('../secret'), { code: 'speech-invalid-input' });
+  const path = join(f.directory, 'voice.wav');
+  await writeFile(path, Buffer.alloc(20 * 1024 * 1024 + 1));
+  await assert.rejects(f.service.upload(path), { code: 'speech-reference-invalid' });
+  assert.equal(f.requests(), 0);
+});
+
+test('缓存内容被改坏时明确报错，启动清除无索引临时文件而保留其他文件', async (t) => {
+  const f = await fixture(t);
+  const id = crypto.randomUUID();
+  await f.service.start({ requestId: id, text: '你好' });
+  const event = await f.terminal(id);
+  assert.equal(event.type, 'complete');
+  if (event.type !== 'complete') return;
+  const directory = join(f.directory, 'speech-audio');
+  await writeFile(join(directory, event.cacheKey + '.mp3'), Uint8Array.of(1));
+  await assert.rejects(f.service.audio(event.cacheKey), { code: 'speech-cache-invalid' });
+  const orphan = 'a'.repeat(64) + '.' + crypto.randomUUID() + '.partial';
+  await writeFile(join(directory, orphan), 'leftover');
+  await writeFile(join(directory, 'keep.txt'), 'keep');
+  await f.restart();
+  assert.equal((await readdir(directory)).includes(orphan), false);
+  assert.equal(await readFile(join(directory, 'keep.txt'), 'utf8'), 'keep');
+});
+
+test('消息朗读从数据库提取最终答复，同一消息不会重复自动合成', async (t) => {
+  const spoken: string[] = [];
+  const f = await fixture(t, {
+    async synthesize(input) {
+      spoken.push(input.text);
+      return Uint8Array.of(1);
+    },
+  });
+  f.db.store.beginRun({
+    sessionId: 'speech-session',
+    createSession: true,
+    runId: 'speech-run',
+    requestKey: 'speech-request',
+    inputMessageId: 'speech-user',
+    outputMessageId: 'speech-answer',
+    content: '测试',
+  });
+  f.db.store.finishRun({
+    runId: 'speech-run',
+    revision: 1,
+    status: 'completed',
+    parts: [
+      {
+        partId: 'reason',
+        kind: 'reasoning',
+        ordinal: 0,
+        text: '不能朗读的思考',
+        state: 'complete',
+        startedAt: 1,
+        endedAt: 2,
+      },
+      {
+        partId: 'answer',
+        kind: 'text',
+        ordinal: 1,
+        text: '**最终答复**',
+        state: 'complete',
+        startedAt: 3,
+        endedAt: 4,
+      },
+    ],
+  });
+  const requestId = crypto.randomUUID();
+  const input = {
+    requestId,
+    text: '篡改的界面文字',
+    sessionId: 'speech-session',
+    messageId: 'speech-answer',
+    automatic: true,
+  };
+  await f.service.start(input);
+  await f.terminal(requestId);
+  assert.equal(spoken.length, 1);
+  assert.match(spoken[0], /最终答复/);
+  assert.doesNotMatch(spoken[0], /思考|篡改/);
+  await f.restart();
+  await assert.rejects(
+    f.service.start({ ...input, requestId: crypto.randomUUID() }),
+    (error: unknown) =>
+      Boolean(
+        error &&
+        typeof error === 'object' &&
+        'detail' in error &&
+        (error.detail as { code: string }).code === 'speech-request-exists',
+      ),
+  );
+  assert.equal(spoken.length, 1);
+  const manual = crypto.randomUUID();
+  await f.service.start({ ...input, requestId: manual, automatic: false });
+  assert.equal((await f.terminal(manual)).type, 'complete');
+  assert.equal(spoken.length, 1, '手动读取复用已经生成的缓存');
+});
+
+test('运行中保存新设置不改变当前请求，后续请求使用新声音参数', async (t) => {
+  const begun = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<Uint8Array>();
+  const snapshots: number[] = [];
+  const f = await fixture(t, {
+    async synthesize(input) {
+      snapshots.push(input.config.pitch);
+      if (snapshots.length === 1) {
+        begun.resolve();
+        return finish.promise;
+      }
+      return Uint8Array.of(2);
+    },
+  });
+  const id = crypto.randomUUID();
+  await f.service.start({ requestId: id, text: '正在读' });
+  await begun.promise;
+  await f.service.save({
+    expectedRevision: 1,
+    config: { ...DEFAULT_SPEECH_CONFIG, enabled: true, voiceId: 'test-voice', pitch: 2 },
+  });
+  finish.resolve(Uint8Array.of(1));
+  await f.terminal(id);
+  const next = crypto.randomUUID();
+  await f.service.start({ requestId: next, text: '接下来' });
+  await f.terminal(next);
+  assert.deepEqual(snapshots, [0, 2]);
+});
+
+test('音色查询全量入库，打开和重启只读数据库，不触发供应商请求', async (t) => {
+  let lists = 0;
+  const f = await fixture(t, {
+    async listVoices() {
+      lists++;
+      return [sampleVoice('voice-a', '音色 A')];
+    },
+  });
+  assert.equal((await f.service.getVoices()).refreshedAt, null);
+  const catalog = await f.service.refreshVoices();
+  assert.equal(lists, 1);
+  assert.equal(catalog.voices[0].voiceId, 'voice-a');
+  assert.ok(catalog.refreshedAt);
+  await f.restart();
+  assert.deepEqual(await f.service.getVoices(), catalog);
+  assert.equal(lists, 1);
+  assert.equal(f.requests(), 0);
+  const json = JSON.stringify(catalog);
+  assert.doesNotMatch(json, /encrypted-test-key|test-key|credentialScope/);
+});
+
+test('刷新失败保留旧列表，移除音色只标记不可用且不更改已选 ID', async (t) => {
+  let result: SpeechVoice[] = [sampleVoice('voice-a')];
+  let fail = false;
+  const f = await fixture(t, {
+    async listVoices() {
+      if (fail) throw new Error('network failed');
+      return result;
+    },
+  });
+  const original = await f.service.refreshVoices();
+  fail = true;
+  await assert.rejects(f.service.refreshVoices());
+  assert.deepEqual(await f.service.getVoices(), original);
+  fail = false;
+  result = [];
+  assert.deepEqual((await f.service.refreshVoices()).voices, []);
+  assert.equal(f.service.settings().voiceId, 'test-voice');
+  const reader = new DatabaseSync(join(f.directory, 'limea.sqlite'), { readOnly: true });
+  try {
+    assert.equal(
+      reader.prepare('SELECT available FROM speech_voices WHERE voice_id=?').get('voice-a')?.[
+        'available'
+      ],
+      0,
+    );
+  } finally {
+    reader.close();
+  }
+});
+
+test('凭据切换隔离私人列表，查询中变更配置不会覆盖原有快照', async (t) => {
+  const delayed = Promise.withResolvers<SpeechVoice[]>();
+  const begun = Promise.withResolvers<void>();
+  let calls = 0;
+  const f = await fixture(t, {
+    async listVoices() {
+      if (++calls === 1) return [sampleVoice('private-old')];
+      begun.resolve();
+      return delayed.promise;
+    },
+  });
+  const original = await f.service.refreshVoices();
+  const query = f.service.refreshVoices();
+  await begun.promise;
+  const config = { ...DEFAULT_SPEECH_CONFIG, enabled: true, voiceId: 'test-voice' };
+  await f.service.save({ expectedRevision: 1, config, credential: 'another-encrypted-key' });
+  assert.deepEqual((await f.service.getVoices()).voices, []);
+  delayed.resolve([sampleVoice('must-not-overwrite')]);
+  await assert.rejects(query, { code: 'speech-settings-conflict' });
+  await f.service.save({ expectedRevision: 2, config, credential: 'encrypted-test-key' });
+  assert.deepEqual(await f.service.getVoices(), original);
+});
+
+test('查询结果先校验再原子替换，重复标识不会清空旧列表', async (t) => {
+  let voices = [sampleVoice('voice-a')];
+  const f = await fixture(t, {
+    async listVoices() {
+      return voices;
+    },
+  });
+  const original = await f.service.refreshVoices();
+  voices = [sampleVoice('duplicate'), sampleVoice('duplicate')];
+  await assert.rejects(f.service.refreshVoices());
+  assert.deepEqual(await f.service.getVoices(), original);
+});
+
+test('取消读取能释放查询，即使供应商忽略取消也不写入晚到结果', async (t) => {
+  const delayed = Promise.withResolvers<SpeechVoice[]>();
+  const begun = Promise.withResolvers<void>();
+  let calls = 0;
+  const f = await fixture(t, {
+    async listVoices() {
+      if (++calls === 1) return [sampleVoice('keep')];
+      begun.resolve();
+      return delayed.promise;
+    },
+  });
+  const original = await f.service.refreshVoices();
+  const query = f.service.refreshVoices();
+  void query.catch(() => {});
+  await begun.promise;
+  const shared = f.service.refreshVoices();
+  void shared.catch(() => {});
+  await new Promise((r) => setImmediate(r));
+  await f.service.cancel();
+  await assert.rejects(query, { code: 'speech-cancelled' });
+  await assert.rejects(shared, { code: 'speech-cancelled' });
+  delayed.resolve([sampleVoice('late')]);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(await f.service.getVoices(), original);
+});

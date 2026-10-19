@@ -5,11 +5,12 @@ export const SPEECH_MAX_VOICES = 5_000;
 export const speechVoiceReferenceSchema = z.object({
   providerId: z.string().min(1).max(128),
   voiceId: z.string().trim().min(1).max(256),
+  configurationId: z.string().min(1).max(192).optional(),
 });
 export type SpeechVoiceReference = z.infer<typeof speechVoiceReferenceSchema>;
 export const speechVoiceSchema = speechVoiceReferenceSchema.extend({
   name: z.string().min(1).max(512),
-  kind: z.enum(['system', 'cloned', 'generated']),
+  kind: z.enum(['system', 'cloned', 'generated', 'other']),
   description: z.array(z.string().max(2048)).max(32),
   createdTime: z.string().max(128).nullable(),
 });

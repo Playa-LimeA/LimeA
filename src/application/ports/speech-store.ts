@@ -1,10 +1,25 @@
+import type { SpeechLibrary } from '../../shared/contracts/speech-channels.ts';
 import type { SpeechState, SpeechTask, SpeechCacheEntry } from '../../shared/contracts/speech.ts';
 import type { z } from 'zod';
 import type {
   SpeechVoiceCatalog,
   replaceSpeechVoicesSchema,
 } from '../../shared/contracts/speech-voices.ts';
+export interface SpeechFileReference {
+  reference: string;
+  providerId: string;
+  path: string;
+  bytes: number;
+  modifiedAt: number;
+}
 export interface SpeechStore {
+  saveSpeechFile(input: SpeechFileReference): Promise<void>;
+  getSpeechFile(reference: string): Promise<SpeechFileReference | null>;
+  getSpeechLibrary(): Promise<SpeechLibrary | null>;
+  saveSpeechLibrary(input: {
+    expectedRevision: number;
+    state: SpeechLibrary;
+  }): Promise<SpeechLibrary>;
   getSpeechVoiceCatalog(input: {
     providerId: string;
     credentialScope: string;

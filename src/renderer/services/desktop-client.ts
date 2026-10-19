@@ -6,14 +6,19 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
   if (!bridge) throw new Error(i18n.t('errors.bridgeMissing'));
 
   return {
+    saveSpeechPreferences: (input) => bridge.saveSpeechPreferences(input),
+    getSpeechChannels: () => bridge.getSpeechChannels(),
+    saveSpeechChannel: (input) => bridge.saveSpeechChannel(input),
+    speechChannelAction: (input) => bridge.speechChannelAction(input),
+    chooseSpeechFile: (selection) => bridge.chooseSpeechFile(selection),
     getSpeechVoices: () => bridge.getSpeechVoices(),
-    refreshSpeechVoices: () => bridge.refreshSpeechVoices(),
+    refreshSpeechVoices: (id) => bridge.refreshSpeechVoices(id),
     getSpeechSettings: () => bridge.getSpeechSettings(),
     saveSpeechSettings: (input) => bridge.saveSpeechSettings(input),
     startSpeech: (input) => bridge.startSpeech(input),
     cancelSpeech: (id) => bridge.cancelSpeech(id),
     getSpeechAudio: (key) => bridge.getSpeechAudio(key),
-    uploadSpeechAudio: () => bridge.uploadSpeechAudio(),
+    uploadSpeechAudio: (selection) => bridge.uploadSpeechAudio(selection),
     cloneSpeechVoice: (input) => bridge.cloneSpeechVoice(input),
     onSpeechEvent: (listener) => bridge.onSpeechEvent(listener),
     getSearchSettings: () => bridge.getSearchSettings(),

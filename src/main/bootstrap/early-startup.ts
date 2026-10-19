@@ -1,3 +1,4 @@
+import { registerPluginScheme } from '../plugins/plugin-resources';
 import { mkdirSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { app } from 'electron';
@@ -10,6 +11,7 @@ export interface EarlyStartup {
 }
 
 export function prepareEarlyStartup(): EarlyStartup {
+  registerPluginScheme();
   app.setName('LimeA');
 
   // 开发和测试隔离数据目录；发布版始终使用 Electron 的标准目录。

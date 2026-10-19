@@ -24,6 +24,7 @@ export function createWindowManager(options: {
   stateFilePath: string;
   onStateError: (error: unknown) => void;
   iconPath?: string;
+  prepareSession?: (session: Electron.Session) => void;
 }): WindowManager {
   const { isQuitting, iconPath } = options;
   const stateStore = createWindowStateStore(options.stateFilePath, options.onStateError);
@@ -112,6 +113,7 @@ export function createWindowManager(options: {
         sandbox: true,
       },
     });
+    options.prepareSession?.(window.webContents.session);
     mainWindow = window;
     geometryReady = false;
     lastMaximized = placement.isMaximized;

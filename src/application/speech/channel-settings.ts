@@ -1,0 +1,389 @@
+import { createHash } from 'node:crypto';
+import type { PublicSpeechConfiguration, SpeechOperationContext } from '@limea/plugin-api';
+import type { SpeechStore } from '../ports/speech-store.ts';
+import type {
+  createSearchPluginHost,
+  RegisteredSpeechProvider,
+} from '../../plugins/backend/search-host.ts';
+import { DEFAULT_SPEECH_CONFIG, type SpeechState } from '../../shared/contracts/speech.ts';
+import {
+  saveSpeechChannelSchema,
+  speechPreferencesSchema,
+  type SaveSpeechPreferencesInput,
+  speechLibrarySchema,
+  type SpeechLibrary,
+  type SpeechChannelsView,
+  type SaveSpeechChannelInput,
+  type StoredSpeechConfiguration,
+} from '../../shared/contracts/speech-channels.ts';
+import { speechError } from '../../shared/contracts/speech-error.ts';
+import {
+  checkedValidation,
+  defaultsFor,
+  publicSpeechConfig,
+  validateFields,
+  speechServiceIdentity,
+  synchronousSpeechValue,
+} from './channel-config.ts';
+
+export interface SpeechCredentialRequest {
+  providerId: string;
+  endpoint: string;
+  ciphertext: string;
+  configurationId?: string;
+  slot?: string;
+}
+export function createSpeechChannels(options: {
+  store: SpeechStore;
+  host: ReturnType<typeof createSearchPluginHost>;
+  resolveCredential(
+    ciphertext: string,
+    binding?: Omit<SpeechCredentialRequest, 'ciphertext'>,
+  ): Promise<string | null>;
+  readFile(reference: string, providerId: string): Promise<{ bytes: Uint8Array; name: string }>;
+}) {
+  let library: SpeechLibrary;
+  let writes: Promise<unknown> = Promise.resolve();
+  const failures = new Map<string, string>();
+  const mutate = <T>(action: () => Promise<T>) => {
+    const task = writes.then(action);
+    writes = task.catch(() => {});
+    return task;
+  };
+  const persist = async (next: SpeechLibrary) => {
+    library = await options.store.saveSpeechLibrary({
+      expectedRevision: library.revision,
+      state: { ...next, revision: library.revision + 1 },
+    });
+  };
+  const configFor = (entry: RegisteredSpeechProvider) =>
+    library.configurations[entry.provider.id] ?? defaultsFor(entry.descriptor);
+  const validate = (
+    entry: RegisteredSpeechProvider,
+    config: PublicSpeechConfiguration,
+    save = false,
+  ) => {
+    const common = validateFields(entry.descriptor, config);
+    if (common.status === 'invalid') return common;
+    const result = checkedValidation(
+      save ? entry.provider.validateConfig(config) : entry.provider.checkConfig(config),
+    );
+    return common.status === 'unconfigured' && result.status === 'ready' ? common : result;
+  };
+  const reconcile = () =>
+    mutate(async () => {
+      for (const entry of options.host.speechProviders.values()) {
+        const previous = library.configurations[entry.provider.id];
+        if (!previous || previous.schemaVersion === entry.descriptor.schemaVersion) continue;
+        try {
+          if (
+            previous.schemaVersion > entry.descriptor.schemaVersion ||
+            !entry.provider.migrateConfig
+          )
+            throw speechError('speech-config-migration-failed');
+          const changed = structuredClone(previous);
+          while (changed.schemaVersion < entry.descriptor.schemaVersion) {
+            changed.options = structuredClone(
+              synchronousSpeechValue(
+                entry.provider.migrateConfig(changed.options, changed.schemaVersion),
+              ),
+            );
+            changed.schemaVersion++;
+          }
+          changed.revision++;
+          if (validate(entry, publicSpeechConfig(changed), true).status === 'invalid')
+            throw speechError('speech-config-migration-failed');
+          await persist({
+            ...library,
+            configurations: { ...library.configurations, [entry.provider.id]: changed },
+          });
+          failures.delete(entry.provider.id);
+        } catch {
+          failures.set(entry.provider.id, 'speech-config-migration-failed');
+        }
+      }
+    });
+  const view = (): SpeechChannelsView => {
+    const channels: SpeechChannelsView['channels'] = [];
+    for (const entry of options.host.speechProviders.values()) {
+      const configuration = publicSpeechConfig(configFor(entry));
+      let state: ReturnType<typeof validate> = { status: 'invalid' };
+      try {
+        state = validate(entry, configuration);
+      } catch {
+        /* 不展示插件原始异常。 */
+      }
+      channels.push({
+        descriptor: structuredClone(entry.descriptor),
+        pluginId: entry.pluginId,
+        version: entry.version,
+        digest: entry.digest,
+        configuration,
+        status: failures.has(entry.provider.id) ? 'invalid' : state.status,
+        ...('fields' in state && state.fields ? { fields: state.fields } : {}),
+        ...(failures.has(entry.provider.id) ? { reason: failures.get(entry.provider.id)! } : {}),
+        ...(entry.digest !== 'builtin' ? { resourceBase: `limea-plugin://${entry.digest}/` } : {}),
+      });
+    }
+    for (const record of options.host.installations.values())
+      if ('speech' in record.manifest)
+        for (const descriptor of record.manifest.speech) {
+          if (
+            channels.some((c) => c.descriptor.id === descriptor.id) ||
+            (!record.enabled && descriptor.id !== library.selectedProviderId)
+          )
+            continue;
+          channels.push({
+            descriptor: structuredClone(descriptor),
+            pluginId: record.manifest.id,
+            version: record.manifest.version,
+            digest: record.digest,
+            status: record.enabled ? 'failed' : 'disabled',
+            reason: record.enabled
+              ? options.host.failures.get(record.manifest.id) === 'search-plugin-restart-required'
+                ? 'speech-plugin-restart-required'
+                : 'speech-plugin-load-failed'
+              : 'speech-provider-unavailable',
+            configuration: publicSpeechConfig(
+              library.configurations[descriptor.id] ?? defaultsFor(descriptor),
+            ),
+          });
+        }
+    const order = [
+      'limea.minimax',
+      ...[...options.host.installations.values()].flatMap((r) =>
+        'speech' in r.manifest ? r.manifest.speech.map((d) => d.id) : [],
+      ),
+    ];
+    channels.sort(
+      (a, b) =>
+        (order.indexOf(a.descriptor.id) < 0
+          ? Number.MAX_SAFE_INTEGER
+          : order.indexOf(a.descriptor.id)) -
+        (order.indexOf(b.descriptor.id) < 0
+          ? Number.MAX_SAFE_INTEGER
+          : order.indexOf(b.descriptor.id)),
+    );
+    if (!channels.some((c) => c.descriptor.id === library.selectedProviderId)) {
+      const saved = library.configurations[library.selectedProviderId];
+      if (saved)
+        channels.push({
+          descriptor: {
+            id: saved.providerId,
+            name: saved.providerId,
+            serviceType: 'cloud',
+            serviceIdentity: 'unavailable',
+            schemaVersion: saved.schemaVersion,
+            fields: [],
+            capabilities: {
+              streaming: false,
+              listVoices: false,
+              listModels: false,
+              uploadReference: false,
+              cloneVoice: false,
+            },
+            scopeFields: [],
+            actions: [],
+          },
+          pluginId: 'unavailable',
+          version: '',
+          digest: '',
+          status: 'missing',
+          reason: 'speech-provider-unavailable',
+          configuration: publicSpeechConfig(saved),
+        });
+    }
+    return {
+      revision: library.revision,
+      enabled: library.enabled,
+      autoRead: library.autoRead,
+      streaming: library.streaming,
+      selectedProviderId: library.selectedProviderId,
+      channels,
+    };
+  };
+  const prepare = (input: SaveSpeechChannelInput, credentials?: Record<string, string | null>) => {
+    if (input.expectedRevision !== library.revision) throw speechError('speech-settings-conflict');
+    const entry = options.host.speechProviders.get(input.providerId);
+    if (!entry) throw speechError('speech-provider-unavailable');
+    const old = configFor(entry);
+    if (old.schemaVersion !== entry.descriptor.schemaVersion)
+      throw speechError('speech-config-migration-failed');
+    const next: StoredSpeechConfiguration = {
+      ...old,
+      revision: old.revision + 1,
+      options: structuredClone(input.options),
+      credentials: {
+        ...(speechServiceIdentity(entry.descriptor, old.options) ===
+        speechServiceIdentity(entry.descriptor, input.options)
+          ? old.credentials
+          : {}),
+        ...credentials,
+      },
+    };
+    const publicConfig = publicSpeechConfig(next);
+    for (const [name, value] of Object.entries(input.secrets))
+      publicConfig.credentials = { ...publicConfig.credentials, [name]: Boolean(value) };
+    const result = validate(entry, publicConfig, true);
+    if (result.status === 'invalid') throw speechError('speech-config-invalid');
+    return { entry, next };
+  };
+  return {
+    get state() {
+      return library;
+    },
+    async initialize(old: SpeechState) {
+      library = (await options.store.getSpeechLibrary()) ?? {
+        revision: old.revision,
+        enabled: old.config.enabled,
+        autoRead: old.config.autoRead,
+        streaming: old.config.streaming,
+        selectedProviderId: 'limea.minimax',
+        configurations: {
+          'limea.minimax': {
+            configurationId: 'limea.minimax.default',
+            providerId: 'limea.minimax',
+            revision: old.revision,
+            schemaVersion: 1,
+            options: Object.fromEntries(
+              Object.entries(old.config).filter(
+                ([k]) => !['enabled', 'autoRead', 'streaming'].includes(k),
+              ),
+            ),
+            credentials: { apiKey: old.credential },
+          },
+        },
+      };
+      speechLibrarySchema.parse(library);
+      await reconcile();
+    },
+    async view() {
+      await reconcile();
+      return view();
+    },
+    prepare(raw: SaveSpeechChannelInput) {
+      const input = saveSpeechChannelSchema.parse(raw);
+      const { entry, next } = prepare(input);
+      return {
+        configurationId: next.configurationId,
+        serviceIdentity: speechServiceIdentity(entry.descriptor, next.options),
+        secretLimits: Object.fromEntries(
+          entry.descriptor.fields
+            .filter((f) => f.type === 'secret')
+            .map((f) => [f.key, f.maxLength]),
+        ),
+      };
+    },
+    savePreferences(raw: SaveSpeechPreferencesInput) {
+      return mutate(async () => {
+        const input = speechPreferencesSchema.parse(raw);
+        if (input.expectedRevision !== library.revision)
+          throw speechError('speech-settings-conflict');
+        const { expectedRevision: _revision, ...preferences } = input;
+        await persist({ ...library, ...preferences });
+        return view();
+      });
+    },
+    save(raw: SaveSpeechChannelInput, credentials: Record<string, string | null> = {}) {
+      return mutate(async () => {
+        const input = saveSpeechChannelSchema.parse(raw);
+        if (Object.keys(credentials).some((k) => !Object.hasOwn(input.secrets, k)))
+          throw speechError('speech-config-invalid');
+        const { next } = prepare(input, credentials);
+        await persist({
+          ...library,
+          selectedProviderId: input.providerId,
+          enabled: input.enabled,
+          autoRead: input.autoRead,
+          streaming: input.streaming,
+          configurations: { ...library.configurations, [input.providerId]: next },
+        });
+        return view();
+      });
+    },
+    async capture() {
+      await reconcile();
+      const entry = options.host.speechProviders.get(library.selectedProviderId);
+      if (!entry) throw speechError('speech-provider-unavailable');
+      const configuration = structuredClone(configFor(entry));
+      if (configuration.schemaVersion !== entry.descriptor.schemaVersion)
+        throw speechError('speech-config-migration-failed');
+      return {
+        entry,
+        configuration,
+        revision: library.revision,
+        enabled: library.enabled,
+        autoRead: library.autoRead,
+        streaming: library.streaming,
+      };
+    },
+    requireReady(entry: RegisteredSpeechProvider, configuration: StoredSpeechConfiguration) {
+      const result = validate(entry, publicSpeechConfig(configuration));
+      if (result.status !== 'ready')
+        throw speechError(
+          result.status === 'unconfigured' ? 'speech-config-required' : 'speech-config-invalid',
+        );
+    },
+    scope(entry: RegisteredSpeechProvider, c: StoredSpeechConfiguration) {
+      // 旧 MiniMax 目录的密文摘要维持不变。
+      if (entry.provider.id === 'limea.minimax' && !entry.descriptor.scopeFields.length)
+        return createHash('sha256')
+          .update(c.credentials['apiKey'] ?? '')
+          .digest('hex');
+      return createHash('sha256')
+        .update(
+          JSON.stringify({
+            provider: entry.provider.id,
+            service: entry.descriptor.serviceIdentity,
+            credentials: Object.fromEntries(
+              Object.entries(c.credentials).sort(([a], [b]) => a.localeCompare(b)),
+            ),
+            conditions: [...entry.descriptor.scopeFields].sort().map((k) => [k, c.options[k]]),
+          }),
+        )
+        .digest('hex');
+    },
+    context(
+      entry: RegisteredSpeechProvider,
+      c: StoredSpeechConfiguration,
+      signal: AbortSignal,
+    ): SpeechOperationContext {
+      return {
+        signal,
+        reportProgress: () => {},
+        configuration: publicSpeechConfig(c),
+        credentials: {
+          get: async (name) => {
+            signal.throwIfAborted();
+            if (!entry.descriptor.fields.some((f) => f.key === name && f.type === 'secret'))
+              throw speechError('speech-action-invalid');
+            const ciphertext = c.credentials[name];
+            if (!ciphertext) return null;
+            const value = await options.resolveCredential(ciphertext, {
+              providerId: entry.provider.id,
+              endpoint: speechServiceIdentity(entry.descriptor, c.options),
+              configurationId: c.configurationId,
+              slot: name,
+            });
+            signal.throwIfAborted();
+            return value;
+          },
+        },
+        files: { read: (reference) => options.readFile(reference, entry.provider.id) },
+      };
+    },
+    legacy() {
+      const c = library.configurations['limea.minimax'];
+      return {
+        ...DEFAULT_SPEECH_CONFIG,
+        ...c?.options,
+        enabled: library.enabled,
+        autoRead: library.autoRead,
+        streaming: library.streaming,
+        revision: library.revision,
+        credentialConfigured: Boolean(c?.credentials['apiKey']),
+      };
+    },
+    settled: () => writes,
+  };
+}

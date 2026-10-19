@@ -6,6 +6,7 @@ import {
 } from '../../shared/contracts/speech.ts';
 import type { SpeechStore } from '../../application/ports/speech-store.ts';
 import { fail } from './errors.ts';
+import { speechLibrarySchema } from '../../shared/contracts/speech-channels.ts';
 import {
   replaceSpeechVoicesSchema,
   speechVoiceSchema,
@@ -23,6 +24,67 @@ export function createSpeechRepositories(db: DatabaseSync): SyncSpeechStore {
       : { revision: 0, config: { ...DEFAULT_SPEECH_CONFIG }, credential: null };
   };
   return {
+    saveSpeechFile(input) {
+      db.prepare('INSERT INTO speech_file_references VALUES(?,?,?,?,?,?)').run(
+        input.reference,
+        input.providerId,
+        input.path,
+        input.bytes,
+        input.modifiedAt,
+        Date.now(),
+      );
+    },
+    getSpeechFile(reference) {
+      const row = db
+        .prepare(
+          'SELECT reference,provider_id AS providerId,path,bytes,modified_at AS modifiedAt FROM speech_file_references WHERE reference=?',
+        )
+        .get(reference);
+      return row ? (row as unknown as Awaited<ReturnType<SpeechStore['getSpeechFile']>>) : null;
+    },
+    getSpeechLibrary() {
+      const row = db.prepare('SELECT payload FROM speech_channel_settings WHERE singleton=1').get();
+      return row ? speechLibrarySchema.parse(JSON.parse(String(row['payload']))) : null;
+    },
+    saveSpeechLibrary({ expectedRevision, state: raw }) {
+      const state = speechLibrarySchema.parse(raw);
+      if (state.revision !== expectedRevision + 1)
+        fail('speech-config-invalid', '语音配置版本无效');
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const row = db
+          .prepare('SELECT payload FROM speech_channel_settings WHERE singleton=1')
+          .get();
+        const revision = row
+          ? Number(JSON.parse(String(row['payload'])).revision)
+          : getSpeechState().revision;
+        if (revision !== expectedRevision) fail('speech-settings-conflict', '语音配置已变化');
+        db.prepare(
+          'INSERT INTO speech_channel_settings VALUES(1,?) ON CONFLICT(singleton) DO UPDATE SET payload=excluded.payload',
+        ).run(JSON.stringify(state));
+        // 保留旧公开入口；全局版本也供目录刷新事务核对。
+        const minimax = state.configurations['limea.minimax'];
+        const old = {
+          revision: state.revision,
+          config: {
+            ...DEFAULT_SPEECH_CONFIG,
+            ...minimax?.options,
+            enabled: state.enabled,
+            autoRead: state.autoRead,
+            streaming: state.streaming,
+          },
+          credential: minimax?.credentials['apiKey'] ?? null,
+        };
+        db.prepare(
+          'INSERT INTO speech_settings VALUES(1,?) ON CONFLICT(singleton) DO UPDATE SET payload=excluded.payload',
+        ).run(JSON.stringify(speechStateSchema.parse(old)));
+        db.exec('COMMIT');
+        return state;
+      } catch (error) {
+        if (db.isTransaction) db.exec('ROLLBACK');
+        throw error;
+      }
+    },
     getSpeechVoiceCatalog({ providerId, credentialScope }) {
       const row = db
         .prepare(
@@ -94,7 +156,7 @@ export function createSpeechRepositories(db: DatabaseSync): SyncSpeechStore {
       }
     },
     prepareSpeechTask(task) {
-      if (task.status !== 'running' || task.input.length > 65536)
+      if (task.status !== 'running' || Buffer.byteLength(task.input) > 262144)
         fail('speech-task-invalid', '语音请求无效');
       const input = JSON.parse(task.input) as { automatic?: boolean; messageId?: string };
       if (
@@ -143,14 +205,14 @@ export function createSpeechRepositories(db: DatabaseSync): SyncSpeechStore {
     listSpeechCache() {
       return db
         .prepare(
-          'SELECT cache_key AS cacheKey,bytes,used_at AS usedAt FROM speech_cache ORDER BY used_at ASC',
+          'SELECT cache_key AS cacheKey,bytes,used_at AS usedAt,format FROM speech_cache ORDER BY used_at ASC',
         )
         .all() as unknown as ReturnType<SyncSpeechStore['listSpeechCache']>;
     },
     saveSpeechCache(entry) {
       db.prepare(
-        'INSERT INTO speech_cache VALUES(?,?,?) ON CONFLICT(cache_key) DO UPDATE SET bytes=excluded.bytes,used_at=excluded.used_at',
-      ).run(entry.cacheKey, entry.bytes, entry.usedAt);
+        'INSERT INTO speech_cache(cache_key,bytes,used_at,format) VALUES(?,?,?,?) ON CONFLICT(cache_key) DO UPDATE SET bytes=excluded.bytes,used_at=excluded.used_at,format=excluded.format',
+      ).run(entry.cacheKey, entry.bytes, entry.usedAt, entry.format ?? 'mp3');
     },
     removeSpeechCache(key) {
       db.prepare('DELETE FROM speech_cache WHERE cache_key=?').run(key);

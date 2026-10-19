@@ -1,9 +1,65 @@
 import type { TranslationShape, zhCN } from './zh-CN';
 
 export const enUS = {
+  speechPlugins: {
+    voiceDescription:
+      'Voices belong to the selected channel. Refresh to query and save them locally.',
+    otherVoices: 'Other voices',
+    retry: 'Retry',
+    basicForm: 'Use basic form',
+    loading: 'Loading speech channels…',
+    configuration: 'configuration',
+    localService: 'Local service',
+    fieldRequired: 'This field is required',
+    fieldInvalid: 'Invalid value',
+    chooseFile: 'Choose file',
+    fileSelected: 'Choose another file',
+    willClear: 'Key will be cleared',
+    refreshModels: 'Refresh models',
+    unavailable: 'This channel is unavailable. Check the plugin or select another channel.',
+    unsaved: 'Keep your changes?',
+    unsavedDescription: 'Save your changes, discard them, or cancel switching channels.',
+    saveAndSwitch: 'Save and switch',
+    discard: 'Discard changes',
+    cancel: 'Cancel',
+    status: {
+      ready: 'Ready',
+      unconfigured: 'Needs configuration',
+      invalid: 'Invalid configuration',
+      missing: 'Unavailable',
+      disabled: 'Disabled',
+      failed: 'Failed to load',
+    },
+    errors: {
+      'speech-provider-unavailable':
+        'Speech channel unavailable. Check the plugin or choose another channel.',
+      'speech-plugin-restart-required':
+        'The plugin did not finish loading or stopping. Restart the app before retrying.',
+      'speech-plugin-incompatible': 'Install a compatible plugin version.',
+      'speech-plugin-load-failed': 'Plugin failed to load. Check the plugin.',
+      'speech-provider-duplicate': 'The channel identity conflicts with another provider.',
+      'speech-config-invalid': 'Check the channel configuration fields.',
+      'speech-config-required': 'Complete and save the channel configuration first.',
+      'speech-config-migration-failed':
+        'Configuration upgrade failed. Your previous configuration was preserved.',
+      'speech-query-busy': 'A query is already running. Wait for it to finish.',
+      'speech-operation-unsupported': 'This channel does not support this operation.',
+      'speech-action-invalid': 'Invalid plugin action or parameters.',
+      'speech-action-limit-exceeded':
+        'The plugin operation exceeded its size limit and was stopped.',
+      'speech-panel-load-failed': 'The channel panel failed to load. Retry or use the basic form.',
+      'speech-panel-mount-failed':
+        'The channel panel failed. Your configuration draft was preserved.',
+      'speech-resource-denied':
+        'Plugin resource validation failed. Check its installation and enabled state.',
+      'speech-response-too-large': 'Audio exceeded 16 MiB. Try a shorter text.',
+      'speech-audio-format-unsupported': 'The channel returned an unsupported audio format.',
+      'speech-timeout': 'The speech operation timed out. Check its result before retrying.',
+    },
+  },
   speech: {
     voiceList: 'Voice list',
-    voiceListTitle: 'MiniMax voices',
+    voiceListTitle: 'Voices',
     voiceListDescription: 'Newly cloned voices appear only after a successful speech synthesis.',
     voiceSearch: 'Search voice name, ID, or description',
     voiceKind: 'Voice type',
@@ -15,8 +71,8 @@ export const enUS = {
     voicesRefreshing: 'Fetching…',
     voicesLoading: 'Reading saved voices…',
     voicesUpdated: '{{count}} voices saved · Updated {{time}}',
-    voicesNotLoaded: 'No saved voice list yet. Refresh to fetch voices from MiniMax.',
-    voicesSaveKey: 'Save your MiniMax key before refreshing the voice list.',
+    voicesNotLoaded: 'No saved voice list yet. Refresh to fetch voices from the selected channel.',
+    voicesSaveKey: 'Save the channel configuration before refreshing the voice list.',
     voicesEmpty: 'No matching voices.',
     voicesShowing: 'Showing {{shown}} / {{count}} voices.',
     voicesMore: 'Show {{count}} more',
@@ -31,7 +87,7 @@ export const enUS = {
     minimaxTitle: 'MiniMax configuration',
     minimaxDescription: 'Configure the key, voice, and speech model.',
     enable: 'Enable speech synthesis',
-    enableDescription: 'Read final assistant answers with MiniMax.',
+    enableDescription: 'Read final assistant answers with the saved speech channel.',
     key: 'MiniMax API key',
     voice: 'Voice ID',
     voiceDescription: 'Enter a MiniMax system voice or a cloned voice ID.',
@@ -47,7 +103,8 @@ export const enUS = {
     saved: 'Speech settings saved',
     preview: 'Preview',
     previewText: 'Preview text',
-    previewDescription: 'Save settings first. Preview calls MiniMax and may incur charges.',
+    previewDescription:
+      'Save settings first. Preview uses the selected channel; cloud services may incur charges.',
     testText: 'Hello, I am your assistant. What can we work on together today?',
     clone: 'Clone a voice',
     cloneDescription:

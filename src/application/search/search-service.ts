@@ -3,6 +3,7 @@ import type { SearchStore } from '../ports/search-store.ts';
 import type { ToolScope } from '../../harness/ports/tool.ts';
 import { anysearchProvider } from '../../integrations/search/anysearch.ts';
 import { createSearchPluginHost, importSearchPlugin } from '../../plugins/backend/search-host.ts';
+import { PLUGIN_STARTUP_BUDGET_MS } from '../../plugins/backend/plugin-host.ts';
 import { createSearchHttp, searchError } from '../../infrastructure/web/search-http.ts';
 import { abortable } from '../../infrastructure/web/network.ts';
 import {
@@ -119,11 +120,16 @@ export function createSearchService(options: {
     mutations = task.catch(() => {});
     return task;
   };
+  const synchronizeInstallations = () => {
+    host.installations.clear();
+    for (const p of state.plugins) host.installations.set(p.manifest.id, p);
+  };
   const persist = async (next: typeof state) => {
     state = await options.store.saveSearchState({
       expectedRevision: state.revision,
       state: { ...next, revision: state.revision + 1 },
     });
+    synchronizeInstallations();
   };
   const externalPlan = (): SearchPlan => {
     const id = state.selectedProviderId;
@@ -279,17 +285,33 @@ export function createSearchService(options: {
   };
   return {
     host,
+    resources: () =>
+      state.plugins
+        .filter((p) => p.enabled)
+        .flatMap((p) => {
+          const active = host.records.get(p.manifest.id);
+          return active ? [active] : [];
+        }),
     settings,
     externalPlan,
     execute,
     async initialize() {
       state = await options.store.getSearchState();
+      synchronizeInstallations();
       if (state.plugins.some((p) => p.pendingUpdate))
         await persist({
           ...state,
           plugins: state.plugins.map((p) => ({ ...p, pendingUpdate: false })),
         });
-      for (const plugin of state.plugins) if (plugin.enabled) await host.load(plugin);
+      const deadline = Date.now() + PLUGIN_STARTUP_BUDGET_MS;
+      for (const plugin of state.plugins)
+        if (plugin.enabled) {
+          if (Date.now() >= deadline) {
+            host.failures.set(plugin.manifest.id, 'search-plugin-load-failed');
+            continue;
+          }
+          await host.load(plugin, deadline - Date.now());
+        }
     },
     select(providerId: string | null) {
       return mutate(async () => {
@@ -350,8 +372,12 @@ export function createSearchService(options: {
         await persist({
           ...state,
           plugins: [
-            ...state.plugins.filter((p) => p.manifest.id !== record.manifest.id),
-            { ...record, enabled: old?.enabled ?? false, pendingUpdate: Boolean(old) },
+            ...state.plugins.map((p) =>
+              p.manifest.id === record.manifest.id
+                ? { ...record, enabled: old?.enabled ?? false, pendingUpdate: Boolean(old) }
+                : p,
+            ),
+            ...(!old ? [record] : []),
           ],
         });
         return settings();

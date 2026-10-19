@@ -84,8 +84,23 @@ export function createBackendHost(options: {
                 secret.endpoint === request.endpoint &&
                 'apiKey' in secret &&
                 typeof secret.apiKey === 'string'
-              )
-                value = secret.apiKey;
+              ) {
+                const binding =
+                  message.type === 'speech-credential-request' ? message.request : undefined;
+                const modern =
+                  binding?.configurationId &&
+                  'configurationId' in secret &&
+                  secret.configurationId === binding.configurationId &&
+                  'slot' in secret &&
+                  secret.slot === binding.slot;
+                const legacy =
+                  !binding?.configurationId ||
+                  (!('configurationId' in secret) &&
+                    binding.providerId === 'limea.minimax' &&
+                    binding.configurationId === 'limea.minimax.default' &&
+                    binding.slot === 'apiKey');
+                if (modern || legacy) value = secret.apiKey;
+              }
             }
           } catch {
             /* 密钥解密失败只返回不可用，不输出原始数据。 */

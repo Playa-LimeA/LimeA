@@ -1,3 +1,4 @@
+import { speechDescriptorSchema, localAsset } from './speech-channels.ts';
 import { z } from 'zod';
 import { searchUrlSchema } from './tools/web-search.ts';
 
@@ -71,7 +72,7 @@ export const storedSearchSourceSchema = z
     revision: z.number().int().nonnegative(),
   })
   .strict();
-export const searchPluginManifestSchema = z
+const legacySearchPluginManifestSchema = z
   .object({
     id: searchProviderId.refine((id) => !id.startsWith('limea.')),
     name: z.string().trim().min(1).max(128),
@@ -92,6 +93,21 @@ export const searchPluginManifestSchema = z
       .max(16),
   })
   .strict();
+const abilityPluginManifestSchema = legacySearchPluginManifestSchema
+  .extend({
+    apiVersion: z.literal(2),
+    providers: z
+      .array(legacySearchPluginManifestSchema.shape.providers.element)
+      .max(16)
+      .default([]),
+    speech: z.array(speechDescriptorSchema).max(16).default([]),
+    resources: z.array(localAsset).max(2048).default([]),
+  })
+  .refine((v) => v.providers.length + v.speech.length > 0);
+export const searchPluginManifestSchema = z.union([
+  legacySearchPluginManifestSchema,
+  abilityPluginManifestSchema,
+]);
 export type SearchPluginManifest = z.infer<typeof searchPluginManifestSchema>;
 export const searchPluginRecordSchema = z
   .object({

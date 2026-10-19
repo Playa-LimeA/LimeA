@@ -1,4 +1,9 @@
 export const DESKTOP_IPC = {
+  saveSpeechPreferences: 'limea:speech:preferences:save',
+  getSpeechChannels: 'limea:speech:channels:get',
+  saveSpeechChannel: 'limea:speech:channels:save',
+  speechChannelAction: 'limea:speech:channels:action',
+  chooseSpeechFile: 'limea:speech:channels:file',
   getSpeechVoices: 'limea:speech:voices:get',
   refreshSpeechVoices: 'limea:speech:voices:refresh',
   getSpeechSettings: 'limea:speech:settings:get',
@@ -19,6 +24,8 @@ export const DESKTOP_IPC = {
   getCommandSettings: 'limea:commands:settings:get',
   saveCommandSettings: 'limea:commands:settings:save',
   saveDefaultPermission: 'limea:settings:default-permission:save',
+  getAppearanceSettings: 'limea:appearance:settings:get',
+  saveAppearanceSettings: 'limea:appearance:settings:save',
   listCommands: 'limea:commands:list',
   controlCommand: 'limea:commands:control',
   listModelAttempts: 'limea:models:attempts:list',

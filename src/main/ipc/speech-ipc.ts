@@ -1,3 +1,11 @@
+import {
+  saveSpeechChannelSchema,
+  channelId,
+  speechPreferencesSchema,
+  speechSelectionSchema,
+  type SpeechSelection,
+  type SpeechChannelsView,
+} from '../../shared/contracts/speech-channels';
 import { dialog, ipcMain, safeStorage, type IpcMainInvokeEvent, type WebContents } from 'electron';
 import { z } from 'zod';
 import type { createBackendHost } from '../backend/backend-host';
@@ -66,9 +74,104 @@ export function registerSpeechIpc(options: {
       }
     });
   };
+  handle(DESKTOP_IPC.saveSpeechPreferences, (_event, input) =>
+    backend.request({
+      type: 'save-speech-preferences',
+      input: speechPreferencesSchema.parse(input),
+    }),
+  );
+  handle(DESKTOP_IPC.getSpeechChannels, () => backend.request({ type: 'get-speech-channels' }));
+  handle(DESKTOP_IPC.saveSpeechChannel, async (_event, raw) => {
+    const input = saveSpeechChannelSchema.parse(raw);
+    const sealed = {
+      ...input,
+      secrets: Object.fromEntries(
+        Object.entries(input.secrets).map(([k, v]) => [k, v === null ? null : 'configured']),
+      ),
+    };
+    const binding = (await backend.request({ type: 'prepare-speech-channel', input: sealed })) as {
+      configurationId: string;
+      serviceIdentity: string;
+      secretLimits: Record<string, number>;
+    };
+    const credentials: Record<string, string | null> = {};
+    for (const [slot, value] of Object.entries(input.secrets)) {
+      if (
+        !Object.hasOwn(binding.secretLimits, slot) ||
+        (value !== null && value.length > binding.secretLimits[slot]!)
+      )
+        throw speechError('speech-config-invalid');
+      if (value === null) {
+        credentials[slot] = null;
+        continue;
+      }
+      if (
+        !safeStorage.isEncryptionAvailable() ||
+        (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')
+      )
+        throw speechError('speech-secret-storage-unavailable');
+      credentials[slot] = safeStorage
+        .encryptString(
+          JSON.stringify({
+            providerId: input.providerId,
+            configurationId: binding.configurationId,
+            slot,
+            endpoint: binding.serviceIdentity,
+            apiKey: value,
+          }),
+        )
+        .toString('base64');
+    }
+    return backend.request({ type: 'save-speech-channel', input: sealed, credentials });
+  });
+  handle(DESKTOP_IPC.speechChannelAction, (_event, raw) => {
+    const input = z
+      .object({
+        requestId: z.string().uuid().optional(),
+        providerId: channelId,
+        revision: z.number().int().nonnegative(),
+        name: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/),
+        input: z.json(),
+      })
+      .strict()
+      .parse(raw);
+    if (Buffer.byteLength(JSON.stringify(input.input)) > 65536)
+      throw speechError('speech-action-limit-exceeded');
+    return backend.request({ type: 'speech-channel-action', input });
+  });
+  const captureSelection = async (raw: unknown): Promise<SpeechSelection> => {
+    const view = await backend.request<SpeechChannelsView>({ type: 'get-speech-channels' });
+    const channel = view.channels.find((c) => c.descriptor.id === view.selectedProviderId);
+    if (!channel) throw speechError('speech-provider-unavailable');
+    const current = {
+      providerId: view.selectedProviderId,
+      revision: channel.configuration.revision,
+    };
+    if (raw !== undefined) {
+      const selected = speechSelectionSchema.parse(raw);
+      if (selected.providerId !== current.providerId || selected.revision !== current.revision)
+        throw speechError('speech-settings-conflict');
+    }
+    return current;
+  };
+  handle(DESKTOP_IPC.chooseSpeechFile, async (event, raw) => {
+    const selection = await captureSelection(raw);
+    const requestedGeneration = generation;
+    const result = await dialog.showOpenDialog(options.windows.getMainWindow()!, {
+      properties: ['openFile'],
+    });
+    options.assertMainFrame(event);
+    if (requestedGeneration !== generation || result.canceled || !result.filePaths[0]) return null;
+    return backend.request({ type: 'choose-speech-file', path: result.filePaths[0], selection });
+  });
   handle(DESKTOP_IPC.getSpeechSettings, () => backend.request({ type: 'get-speech-settings' }));
   handle(DESKTOP_IPC.getSpeechVoices, () => backend.request({ type: 'get-speech-voices' }));
-  handle(DESKTOP_IPC.refreshSpeechVoices, () => backend.request({ type: 'refresh-speech-voices' }));
+  handle(DESKTOP_IPC.refreshSpeechVoices, (_event, input) =>
+    backend.request({
+      type: 'refresh-speech-voices',
+      ...(input ? { requestId: z.string().uuid().parse(input) } : {}),
+    }),
+  );
   handle(DESKTOP_IPC.saveSpeechSettings, (_event, raw) => {
     const input = saveSpeechSchema.parse(raw);
     let credential: string | null | undefined;
@@ -122,7 +225,8 @@ export function registerSpeechIpc(options: {
   handle(DESKTOP_IPC.cloneSpeechVoice, (_event, input) =>
     backend.request({ type: 'clone-speech-voice', input: speechCloneSchema.parse(input) }),
   );
-  handle(DESKTOP_IPC.uploadSpeechAudio, async (event) => {
+  handle(DESKTOP_IPC.uploadSpeechAudio, async (event, raw) => {
+    const selection = await captureSelection(raw);
     const requestedGeneration = generation;
     const result = await dialog.showOpenDialog(options.windows.getMainWindow()!, {
       properties: ['openFile'],
@@ -131,7 +235,7 @@ export function registerSpeechIpc(options: {
     options.assertMainFrame(event);
     if (requestedGeneration !== generation) return null;
     if (result.canceled || !result.filePaths[0]) return null;
-    return backend.request({ type: 'upload-speech-audio', path: result.filePaths[0] });
+    return backend.request({ type: 'upload-speech-audio', path: result.filePaths[0], selection });
   });
   return () => {
     unbind();

@@ -14,14 +14,19 @@ async function invokeSpeech<T>(channel: string, input?: unknown): Promise<T> {
 
 export function createDesktopApi(): DesktopApi {
   return {
+    saveSpeechPreferences: (input) => invokeSpeech(DESKTOP_IPC.saveSpeechPreferences, input),
+    getSpeechChannels: () => invokeSpeech(DESKTOP_IPC.getSpeechChannels),
+    saveSpeechChannel: (input) => invokeSpeech(DESKTOP_IPC.saveSpeechChannel, input),
+    speechChannelAction: (input) => invokeSpeech(DESKTOP_IPC.speechChannelAction, input),
+    chooseSpeechFile: (selection) => invokeSpeech(DESKTOP_IPC.chooseSpeechFile, selection),
     getSpeechVoices: () => invokeSpeech(DESKTOP_IPC.getSpeechVoices),
-    refreshSpeechVoices: () => invokeSpeech(DESKTOP_IPC.refreshSpeechVoices),
+    refreshSpeechVoices: (id) => invokeSpeech(DESKTOP_IPC.refreshSpeechVoices, id),
     getSpeechSettings: () => invokeSpeech(DESKTOP_IPC.getSpeechSettings),
     saveSpeechSettings: (input) => invokeSpeech(DESKTOP_IPC.saveSpeechSettings, input),
     startSpeech: (input) => invokeSpeech(DESKTOP_IPC.startSpeech, input),
     cancelSpeech: (id) => invokeSpeech(DESKTOP_IPC.cancelSpeech, id),
     getSpeechAudio: (key) => invokeSpeech(DESKTOP_IPC.getSpeechAudio, key),
-    uploadSpeechAudio: () => invokeSpeech(DESKTOP_IPC.uploadSpeechAudio),
+    uploadSpeechAudio: (selection) => invokeSpeech(DESKTOP_IPC.uploadSpeechAudio, selection),
     cloneSpeechVoice: (input) => invokeSpeech(DESKTOP_IPC.cloneSpeechVoice, input),
     onSpeechEvent(listener) {
       const handler = (_event: IpcRendererEvent, value: SpeechEvent) => listener(value);

@@ -41,6 +41,8 @@ export function composeServices(options: {
     providerId: string;
     endpoint: string;
     ciphertext: string;
+    configurationId?: string;
+    slot?: string;
   }) => Promise<string | null>;
   resolveSearchCredential?: (
     request: import('../../shared/contracts/web-search').SearchCredentialRequest,
@@ -122,12 +124,14 @@ export function composeServices(options: {
     store: database.store,
     dataDirectory: options.dataDirectory,
     provider: createMiniMaxProvider(),
+    host: search.host,
     emit: options.onSpeechEvent ?? (() => {}),
-    resolveCredential: (ciphertext) =>
+    resolveCredential: (ciphertext, binding) =>
       options.resolveSpeechCredential?.({
         providerId: MINIMAX_PROVIDER_ID,
         endpoint: MINIMAX_ENDPOINT,
         ciphertext,
+        ...binding,
       }) ?? Promise.resolve(null),
   });
   const ready = database.ready

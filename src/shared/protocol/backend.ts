@@ -11,8 +11,38 @@ import type { PermissionMode } from '../contracts/workspaces';
 import type { UserProfile } from '../contracts/user-profile';
 
 export type BackendOperation =
+  | {
+      type: 'save-speech-preferences';
+      input: import('../contracts/speech-channels').SaveSpeechPreferencesInput;
+    }
+  | { type: 'get-speech-channels' }
+  | {
+      type: 'prepare-speech-channel';
+      input: import('../contracts/speech-channels').SaveSpeechChannelInput;
+    }
+  | {
+      type: 'save-speech-channel';
+      input: import('../contracts/speech-channels').SaveSpeechChannelInput;
+      credentials: Record<string, string | null>;
+    }
+  | {
+      type: 'speech-channel-action';
+      input: {
+        requestId?: string | undefined;
+        providerId: string;
+        revision: number;
+        name: string;
+        input: import('@limea/plugin-api').JsonValue;
+      };
+    }
+  | {
+      type: 'choose-speech-file';
+      path: string;
+      selection?: import('../contracts/speech-channels').SpeechSelection;
+    }
+  | { type: 'get-plugin-resources' }
   | { type: 'get-speech-voices' }
-  | { type: 'refresh-speech-voices' }
+  | { type: 'refresh-speech-voices'; requestId?: string }
   | { type: 'get-speech-settings' }
   | {
       type: 'save-speech-settings';
@@ -25,7 +55,11 @@ export type BackendOperation =
   | { type: 'start-speech'; input: import('../contracts/speech').StartSpeechInput }
   | { type: 'cancel-speech'; requestId?: string }
   | { type: 'get-speech-audio'; cacheKey: string }
-  | { type: 'upload-speech-audio'; path: string }
+  | {
+      type: 'upload-speech-audio';
+      path: string;
+      selection?: import('../contracts/speech-channels').SpeechSelection;
+    }
   | { type: 'clone-speech-voice'; input: import('../contracts/speech').SpeechCloneInput }
   | { type: 'get-search-settings' }
   | { type: 'select-search-provider'; providerId: string | null }
@@ -116,7 +150,13 @@ export type BackendEvent =
   | {
       type: 'speech-credential-request';
       id: number;
-      request: { providerId: string; endpoint: string; ciphertext: string };
+      request: {
+        providerId: string;
+        endpoint: string;
+        ciphertext: string;
+        configurationId?: string;
+        slot?: string;
+      };
     }
   | {
       type: 'search-credential-request';

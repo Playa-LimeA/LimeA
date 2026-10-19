@@ -19,12 +19,14 @@ import { speechFeedback } from '../speech/speech-feedback';
 
 export function SpeechVoicePicker({
   value,
+  providerId,
   revision,
   canRefresh,
   disabled,
   onSelect,
 }: {
   value: string;
+  providerId?: string;
   revision: number;
   canRefresh: boolean;
   disabled: boolean;
@@ -40,6 +42,7 @@ export function SpeechVoicePicker({
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const requestId = useRef<string | undefined>(undefined);
   const generation = useRef({ value: 0 });
   useEffect(() => {
     if (!open) return;
@@ -62,19 +65,25 @@ export function SpeechVoicePicker({
       });
     return () => {
       record.value++;
+      if (requestId.current) void api.cancelSpeech(requestId.current).catch(() => {});
+      requestId.current = undefined;
     };
-  }, [api, open, revision]);
+  }, [api, open, revision, providerId]);
   async function refresh() {
     const epoch = generation.current.value;
     setRefreshing(true);
     setError('');
     try {
-      const data = await api.refreshSpeechVoices();
+      requestId.current = crypto.randomUUID();
+      const data = await api.refreshSpeechVoices(requestId.current);
       if (epoch === generation.current.value) setCatalog(data);
     } catch (e) {
       if (epoch === generation.current.value) setError(speechErrorCode(e));
     } finally {
-      if (epoch === generation.current.value) setRefreshing(false);
+      if (epoch === generation.current.value) {
+        setRefreshing(false);
+        requestId.current = undefined;
+      }
     }
   }
   const query = search.trim().toLocaleLowerCase();
@@ -108,7 +117,13 @@ export function SpeechVoicePicker({
       <DialogContent className="speech-voice-dialog">
         <DialogHeader>
           <DialogTitle>{t('speech.voiceListTitle')}</DialogTitle>
-          <DialogDescription>{t('speech.voiceListDescription')}</DialogDescription>
+          <DialogDescription>
+            {t(
+              providerId === 'limea.minimax'
+                ? 'speech.voiceListDescription'
+                : 'speechPlugins.voiceDescription',
+            )}
+          </DialogDescription>
         </DialogHeader>
         <div className="speech-voice-toolbar">
           <Input
@@ -132,6 +147,7 @@ export function SpeechVoicePicker({
               { value: 'system', label: t('speech.voicesSystem') },
               { value: 'cloned', label: t('speech.voicesCloned') },
               { value: 'generated', label: t('speech.voicesGenerated') },
+              { value: 'other', label: t('speechPlugins.otherVoices') },
             ]}
           />
           <Button
@@ -187,7 +203,9 @@ export function SpeechVoicePicker({
                               ? 'speech.voicesSystem'
                               : voice.kind === 'cloned'
                                 ? 'speech.voicesCloned'
-                                : 'speech.voicesGenerated',
+                                : voice.kind === 'generated'
+                                  ? 'speech.voicesGenerated'
+                                  : 'speechPlugins.otherVoices',
                           )}
                         </small>
                       </span>

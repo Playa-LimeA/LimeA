@@ -91,10 +91,24 @@ export function startBackend(): void {
     .catch(notifyFailure);
   const handleOperation = async (operation: BackendOperation): Promise<unknown> => {
     switch (operation.type) {
+      case 'save-speech-preferences':
+        return services.speech.savePreferences(operation.input);
+      case 'get-speech-channels':
+        return services.speech.channels();
+      case 'prepare-speech-channel':
+        return services.speech.prepareChannel(operation.input);
+      case 'save-speech-channel':
+        return services.speech.saveChannel(operation.input, operation.credentials);
+      case 'speech-channel-action':
+        return services.speech.action(operation.input);
+      case 'choose-speech-file':
+        return services.speech.chooseFile(operation.path, operation.selection);
+      case 'get-plugin-resources':
+        return services.search.resources();
       case 'get-speech-voices':
         return services.speech.getVoices();
       case 'refresh-speech-voices':
-        return services.speech.refreshVoices();
+        return services.speech.refreshVoices(operation.requestId);
       case 'get-speech-settings':
         return services.speech.settings();
       case 'save-speech-settings':
@@ -106,7 +120,7 @@ export function startBackend(): void {
       case 'get-speech-audio':
         return services.speech.audio(operation.cacheKey);
       case 'upload-speech-audio':
-        return services.speech.upload(operation.path);
+        return services.speech.upload(operation.path, operation.selection);
       case 'clone-speech-voice':
         return services.speech.clone(operation.input);
       case 'get-search-settings':

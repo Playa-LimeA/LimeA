@@ -1,5 +1,8 @@
+import { SPEECH_CHANNEL_ERRORS } from '../../../../shared/contracts/speech-error';
 import type { TFunction } from 'i18next';
 export function speechFeedback(t: TFunction<'shell'>, code: string): string {
+  if (SPEECH_CHANNEL_ERRORS.includes(code as (typeof SPEECH_CHANNEL_ERRORS)[number]))
+    return t(`speechPlugins.errors.${code as (typeof SPEECH_CHANNEL_ERRORS)[number]}`);
   if (code === 'speech-text-invalid') return t('speech.textInvalid');
   if (code === 'minimax-1004' || code === 'minimax-2049') return t('speech.keyInvalid');
   if (code === 'minimax-1008' || code === 'minimax-2056') return t('speech.balanceLow');

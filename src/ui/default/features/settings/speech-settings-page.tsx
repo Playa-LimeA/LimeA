@@ -1,54 +1,90 @@
-import { useEffect, useState } from 'react';
-import {
-  Check,
-  Eye,
-  EyeOff,
-  FileAudio,
-  Headphones,
-  Pause,
-  Play,
-  Square,
-  Volume2,
-} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, Headphones, Volume2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import {
-  DEFAULT_SPEECH_CONFIG,
-  type SpeechConfig,
-  type SpeechSettingsView,
-} from '../../../../shared/contracts/speech';
-import { speechErrorCode } from '../../../../shared/contracts/speech-error';
+import type { JsonValue } from '@limea/plugin-api';
+import type {
+  SpeechChannelsView,
+  SpeechChannelView,
+} from '../../../../shared/contracts/speech-channels';
+import { speechErrorCode, speechError } from '../../../../shared/contracts/speech-error';
+import { SpeechPanel } from '../../../../plugins/renderer/speech-panel';
 import { Button } from '../../components/ui/button';
-import { Input } from '../../components/ui/input';
-import { Select } from '../../components/ui/select';
 import { Switch } from '../../components/ui/switch';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from '../../components/ui/dialog';
 import { ModelVendorIcon } from '../../components/model-vendor-icon';
-import { useSpeech, useSpeechPlayback } from '../speech/speech-context';
+import { useSpeech } from '../speech/speech-context';
 import { speechFeedback } from '../speech/speech-feedback';
-import { SpeechVoicePicker } from './speech-voice-picker';
+import { SpeechChannelForm, speechLabelText } from './speech-channel-form';
+import { SpeechChannelTools } from './speech-channel-tools';
+
+function SpeechChannelIcon({ channel: c }: { channel: SpeechChannelView }) {
+  const [failed, setFailed] = useState('');
+  if (c.descriptor.id === 'limea.minimax')
+    return <ModelVendorIcon vendorId="minimax" size="var(--ui-icon-lg)" />;
+  const url =
+    c.descriptor.icon && c.resourceBase ? new URL(c.descriptor.icon, c.resourceBase).href : '';
+  return url && url !== failed ? (
+    <img className="size-icon-lg" src={url} alt="" onError={() => setFailed(url)} />
+  ) : (
+    <Volume2 className="size-icon-lg" aria-hidden="true" />
+  );
+}
 export function SpeechSettingsPage() {
-  const { t } = useTranslation('shell');
-  const { api, refresh } = useSpeech();
-  const { state: playbackState, playback } = useSpeechPlayback();
-  const [saved, setSaved] = useState<SpeechSettingsView | null>(null);
-  const [config, setConfig] = useState<SpeechConfig>({ ...DEFAULT_SPEECH_CONFIG });
-  const [key, setKey] = useState('');
-  const [showKey, setShowKey] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
-  const [testText, setTestText] = useState<string>(t('speech.testText'));
-  const [reference, setReference] = useState<{ fileId: string; name: string } | null>(null);
-  const [cloneVoiceId, setCloneVoiceId] = useState('');
-  const [cloneResult, setCloneResult] = useState('');
+  const { t, i18n } = useTranslation('shell');
+  const { api, refresh, playback } = useSpeech();
+  const [view, setView] = useState<SpeechChannelsView | null>(null),
+    [selected, setSelected] = useState('');
+  const [draft, setDraft] = useState<Record<string, JsonValue>>({}),
+    [secrets, setSecrets] = useState<Record<string, string | null>>({});
+  const [preferences, setPreferences] = useState({
+    enabled: false,
+    autoRead: false,
+    streaming: true,
+  });
+  const [pending, setPending] = useState(false),
+    [error, setError] = useState(''),
+    [saved, setSaved] = useState(false),
+    [fallback, setFallback] = useState(false);
+  const [switchTo, setSwitchTo] = useState<string | null>(null),
+    [models, setModels] = useState<{ value: string; label: string }[]>([]);
+  const language = i18n.resolvedLanguage ?? i18n.language;
+  const channel = view?.channels.find((c) => c.descriptor.id === selected);
+  const selectedScope = useRef('');
+  const apply = (value: SpeechChannelsView) => {
+    selectedScope.current =
+      value.selectedProviderId +
+      ':' +
+      (value.channels.find((c) => c.descriptor.id === value.selectedProviderId)?.configuration
+        .revision ?? 0);
+    setView(value);
+    setSelected(value.selectedProviderId);
+    setDraft(
+      structuredClone(
+        value.channels.find((c) => c.descriptor.id === value.selectedProviderId)?.configuration
+          .options ?? {},
+      ),
+    );
+    setSecrets({});
+    setPreferences({
+      enabled: value.enabled,
+      autoRead: value.autoRead,
+      streaming: value.streaming,
+    });
+    setFallback(false);
+    setModels([]);
+  };
   useEffect(() => {
     let active = true;
     void api
-      .getSpeechSettings()
+      .getSpeechChannels()
       .then((value) => {
-        if (active) {
-          setSaved(value);
-          setConfig(value);
-        }
+        if (active) apply(value);
       })
       .catch((e: unknown) => {
         if (active) setError(speechErrorCode(e));
@@ -57,85 +93,80 @@ export function SpeechSettingsPage() {
       active = false;
     };
   }, [api]);
-  const edit = <K extends keyof SpeechConfig>(name: K, value: SpeechConfig[K]) => {
-    setConfig((old) => ({ ...old, [name]: value }));
-    setMessage('');
+  const changed = Boolean(
+    view &&
+    channel &&
+    (selected !== view.selectedProviderId ||
+      JSON.stringify(draft) !== JSON.stringify(channel.configuration.options) ||
+      Object.keys(secrets).length ||
+      (['enabled', 'autoRead', 'streaming'] as const).some((k) => preferences[k] !== view[k])),
+  );
+  const select = (id: string) => {
+    selectedScope.current =
+      id + ':' + (view?.channels.find((c) => c.descriptor.id === id)?.configuration.revision ?? 0);
+    setSelected(id);
+    setDraft(
+      structuredClone(
+        view?.channels.find((c) => c.descriptor.id === id)?.configuration.options ?? {},
+      ),
+    );
+    setSecrets({});
     setError('');
+    setSaved(false);
+    setFallback(false);
+    setModels([]);
   };
-  async function save(clearKey = false) {
-    if (!saved) return;
+  const save = async (): Promise<boolean> => {
+    if (!view || !channel) return false;
     setPending(true);
     setError('');
-    setMessage('');
+    setSaved(false);
     try {
-      // 公开视图的 revision/credentialConfigured 不传回配置对象。
-      const clean = Object.fromEntries(
-        Object.keys(DEFAULT_SPEECH_CONFIG).map((name) => [
-          name,
-          config[name as keyof SpeechConfig],
-        ]),
-      ) as SpeechConfig;
-      const value = await api.saveSpeechSettings({
-        ...clean,
-        expectedRevision: saved.revision,
-        ...(key.trim() && !clearKey ? { apiKey: key.trim() } : {}),
-        ...(clearKey ? { clearKey: true } : {}),
-      });
-      setSaved(value);
-      setConfig(value);
-      setKey('');
-      setMessage(t('speech.saved'));
+      const unavailable = ['missing', 'disabled', 'failed'].includes(channel.status);
+      const value = unavailable
+        ? await api.saveSpeechPreferences({ expectedRevision: view.revision, ...preferences })
+        : await api.saveSpeechChannel({
+            expectedRevision: view.revision,
+            providerId: selected,
+            ...preferences,
+            options: draft,
+            secrets,
+          });
+      apply(value);
       await refresh();
+      setSaved(true);
+      return true;
     } catch (e) {
       setError(speechErrorCode(e));
+      return false;
     } finally {
       setPending(false);
     }
-  }
-  async function upload() {
-    setPending(true);
-    setError('');
-    try {
-      const value = await api.uploadSpeechAudio();
-      if (value) {
-        setReference(value);
-        setCloneResult('');
-      }
-    } catch (e) {
-      setError(speechErrorCode(e));
-    } finally {
-      setPending(false);
-    }
-  }
-  async function clone() {
-    if (!reference) return;
-    setPending(true);
-    setError('');
-    try {
-      const value = await api.cloneSpeechVoice({
-        requestId: crypto.randomUUID(),
-        fileId: reference.fileId,
-        voiceId: cloneVoiceId.trim(),
-        text: testText.trim(),
-      });
-      setCloneResult(value.voiceId);
-      edit('voiceId', value.voiceId);
-      setMessage(t('speech.cloneSucceeded'));
-    } catch (e) {
-      setError(speechErrorCode(e));
-    } finally {
-      setPending(false);
-    }
-  }
-  const changed =
-    Boolean(key) ||
-    (saved &&
-      Object.keys(DEFAULT_SPEECH_CONFIG).some(
-        (name) => config[name as keyof SpeechConfig] !== saved[name as keyof SpeechConfig],
-      ));
-  const previewing =
-    playbackState.target === 'preview' &&
-    ['playing', 'paused', 'synthesizing'].includes(playbackState.status);
+  };
+  const edit = (key: string, value: JsonValue) => {
+    setDraft((v) => ({ ...v, [key]: value }));
+    setSaved(false);
+  };
+  const editSecret = (key: string, value: string | null) => {
+    setSecrets((old) => {
+      const next = { ...old };
+      if (value === '') delete next[key];
+      else next[key] = value;
+      return next;
+    });
+    setSaved(false);
+  };
+  const canAct = Boolean(
+    view &&
+    channel &&
+    selected === view.selectedProviderId &&
+    !changed &&
+    !pending &&
+    !['missing', 'disabled', 'failed', 'invalid'].includes(channel.status),
+  );
+  const requireSaved = () => {
+    if (!canAct) throw speechError('speech-settings-conflict');
+  };
   return (
     <section className="settings-page speech-settings-page">
       <div className="settings-page-content">
@@ -143,353 +174,280 @@ export function SpeechSettingsPage() {
           <h1>{t('settings.speechSynthesis')}</h1>
           <p>{t('speech.description')}</p>
         </header>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void save();
-          }}
-        >
-          <section aria-labelledby="speech-playback-heading">
-            <div className="settings-service-heading">
-              <h2 className="settings-preference-heading" id="speech-playback-heading">
-                <Volume2 className="size-icon-md" aria-hidden="true" />
-                {t('speech.playbackTitle')}
-              </h2>
-              <p className="search-setting-note">{t('speech.playbackDescription')}</p>
-            </div>
-            <div className="settings-preference-group settings-service-group">
-              <div className="command-setting-row">
-                <div>
-                  <h3 id="speech-enabled-label">{t('speech.enable')}</h3>
-                  <p>{t('speech.enableDescription')}</p>
-                </div>
-                <Switch
-                  aria-labelledby="speech-enabled-label"
-                  checked={config.enabled}
-                  disabled={pending || !saved}
-                  onCheckedChange={(value) => edit('enabled', value)}
-                />
-              </div>
-              {(['autoRead', 'streaming'] as const).map((name) => (
-                <div className="command-setting-row" key={name}>
-                  <div>
-                    <h3 id={'speech-' + name + '-label'}>{t(`speech.${name}`)}</h3>
-                    {name === 'autoRead' && <p>{t('speech.autoReadDescription')}</p>}
-                  </div>
-                  <Switch
-                    aria-labelledby={'speech-' + name + '-label'}
-                    checked={config[name]}
-                    disabled={pending || !saved}
-                    onCheckedChange={(value) => edit(name, value)}
-                  />
-                </div>
-              ))}
-              {(['speed', 'volume'] as const).map((name) => (
-                <div className="command-setting-row" key={name}>
-                  <div>
-                    <h3 id={'speech-' + name + '-label'}>{t(`speech.${name}`)}</h3>
-                  </div>
-                  <Input
-                    className="speech-number-input"
-                    aria-labelledby={'speech-' + name + '-label'}
-                    type="number"
-                    min={name === 'speed' ? 0.5 : 0}
-                    max={2}
-                    step={0.1}
-                    value={config[name]}
-                    disabled={pending || !saved}
-                    onChange={(event) => edit(name, Number(event.target.value))}
-                  />
-                </div>
-              ))}
-            </div>
-          </section>
-          <section className="speech-section" aria-labelledby="speech-engine-heading">
-            <div className="settings-service-heading">
-              <h2 className="settings-preference-heading" id="speech-engine-heading">
-                <Headphones className="size-icon-md" aria-hidden="true" />
-                {t('speech.engineTitle')}
-              </h2>
-              <p className="search-setting-note">{t('speech.engineDescription')}</p>
-            </div>
-            <div
-              className="speech-engine-options"
-              role="group"
-              aria-labelledby="speech-engine-heading"
+        {!view && !error && <p role="status">{t('speechPlugins.loading')}</p>}
+        {view && (
+          <>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void save();
+              }}
             >
-              <Button
-                className="speech-engine-card"
-                type="button"
-                variant="outline"
-                aria-label="MiniMax"
-                aria-pressed={config.enabled}
-                aria-controls="speech-minimax-settings"
-                disabled={pending || !saved}
-                onClick={() => edit('enabled', true)}
-              >
-                <ModelVendorIcon vendorId="minimax" size="var(--ui-icon-lg)" />
-                <span className="speech-engine-copy">
-                  <span>MiniMax</span>
-                  <small>{t('speech.cloudService')}</small>
-                </span>
-                {config.enabled && (
-                  <Check className="speech-engine-check size-icon-sm" aria-hidden="true" />
-                )}
-              </Button>
-            </div>
-          </section>
-          <section
-            className="speech-section"
-            id="speech-minimax-settings"
-            aria-labelledby="speech-minimax-heading"
-          >
-            <div className="settings-service-heading">
-              <h2 className="settings-preference-heading" id="speech-minimax-heading">
-                <ModelVendorIcon vendorId="minimax" size="var(--ui-icon-md)" />
-                {t('speech.minimaxTitle')}
-              </h2>
-              <p className="search-setting-note">{t('speech.minimaxDescription')}</p>
-            </div>
-            <div className="settings-preference-group settings-service-group">
-              <div className="command-setting-row">
-                <div>
-                  <h3 id="speech-key-label">{t('speech.key')}</h3>
-                  <p>
-                    {t(
-                      saved?.credentialConfigured
-                        ? 'webSearch.keySaved'
-                        : 'webSearch.keyDescription',
-                    )}
-                  </p>
+              <section aria-labelledby="speech-playback-heading">
+                <div className="settings-service-heading">
+                  <h2 className="settings-preference-heading" id="speech-playback-heading">
+                    <Volume2 className="size-icon-md" />
+                    {t('speech.playbackTitle')}
+                  </h2>
+                  <p className="search-setting-note">{t('speech.playbackDescription')}</p>
                 </div>
-                <div className="speech-setting-controls">
-                  <div className="settings-key-input">
-                    <Input
-                      id="speech-key"
-                      aria-labelledby="speech-key-label"
-                      autoComplete="new-password"
-                      type={showKey ? 'text' : 'password'}
-                      value={key}
-                      disabled={pending || !saved}
-                      onChange={(event) => setKey(event.target.value)}
-                      placeholder={t(
-                        saved?.credentialConfigured
-                          ? 'webSearch.keySaved'
-                          : 'webSearch.keyPlaceholder',
-                      )}
-                    />
+                <div className="settings-preference-group settings-service-group">
+                  {(['enabled', 'autoRead', 'streaming'] as const).map((key) => (
+                    <div className="command-setting-row" key={key}>
+                      <div>
+                        <h3 id={'speech-' + key + '-label'}>
+                          {t(key === 'enabled' ? 'speech.enable' : `speech.${key}`)}
+                        </h3>
+                        {key === 'enabled' && <p>{t('speech.enableDescription')}</p>}
+                        {key === 'autoRead' && <p>{t('speech.autoReadDescription')}</p>}
+                      </div>
+                      <Switch
+                        aria-labelledby={'speech-' + key + '-label'}
+                        disabled={pending}
+                        checked={preferences[key]}
+                        onCheckedChange={(value) => {
+                          setPreferences((v) => ({ ...v, [key]: value }));
+                          setSaved(false);
+                        }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </section>
+              <section className="speech-section" aria-labelledby="speech-engine-heading">
+                <div className="settings-service-heading">
+                  <h2 className="settings-preference-heading" id="speech-engine-heading">
+                    <Headphones className="size-icon-md" />
+                    {t('speech.engineTitle')}
+                  </h2>
+                  <p className="search-setting-note">{t('speech.engineDescription')}</p>
+                </div>
+                <div
+                  className="speech-engine-options"
+                  role="group"
+                  aria-labelledby="speech-engine-heading"
+                >
+                  {view.channels.map((c) => (
                     <Button
-                      size="icon-sm"
-                      variant="ghost"
+                      key={c.descriptor.id}
+                      className="speech-engine-card"
                       type="button"
-                      aria-label={t(showKey ? 'settings.hideKey' : 'settings.showKey')}
-                      aria-pressed={showKey}
-                      onClick={() => setShowKey(!showKey)}
-                    >
-                      {showKey ? <EyeOff /> : <Eye />}
-                    </Button>
-                  </div>
-                  {saved?.credentialConfigured && (
-                    <Button
-                      variant="ghost"
-                      type="button"
+                      variant="outline"
+                      aria-label={speechLabelText(c.descriptor.name, language)}
+                      aria-pressed={selected === c.descriptor.id}
                       disabled={pending}
-                      onClick={() => void save(true)}
+                      onClick={() => {
+                        if (selected !== c.descriptor.id) {
+                          if (changed) setSwitchTo(c.descriptor.id);
+                          else select(c.descriptor.id);
+                        }
+                      }}
                     >
-                      {t('webSearch.clearKey')}
+                      <SpeechChannelIcon channel={c} />
+                      <span className="speech-engine-copy">
+                        <span>{speechLabelText(c.descriptor.name, language)}</span>
+                        <small>
+                          {t(
+                            c.descriptor.serviceType === 'cloud'
+                              ? 'speech.cloudService'
+                              : 'speechPlugins.localService',
+                          )}{' '}
+                          · {t(`speechPlugins.status.${c.status}`)}
+                        </small>
+                      </span>
+                      {selected === c.descriptor.id && (
+                        <Check className="speech-engine-check size-icon-sm" />
+                      )}
                     </Button>
+                  ))}
+                </div>
+              </section>
+              {channel && (
+                <section className="speech-section" aria-labelledby="speech-channel-heading">
+                  <div className="settings-service-heading">
+                    <h2 className="settings-preference-heading" id="speech-channel-heading">
+                      {speechLabelText(channel.descriptor.name, language)}{' '}
+                      {t('speechPlugins.configuration')}
+                    </h2>
+                    <p className="search-setting-note">
+                      {channel.pluginId === 'limea.builtin'
+                        ? t('speech.minimaxDescription')
+                        : `${channel.pluginId} · ${channel.version}`}
+                    </p>
+                  </div>
+                  {['missing', 'disabled', 'failed'].includes(channel.status) ? (
+                    <div>
+                      <p role="status">{t('speechPlugins.unavailable')}</p>
+                      <Button
+                        type="submit"
+                        disabled={pending || !changed || selected !== view.selectedProviderId}
+                      >
+                        {t('webSearch.save')}
+                      </Button>
+                    </div>
+                  ) : (
+                    <>
+                      {channel.descriptor.panel && !fallback ? (
+                        <SpeechPanel
+                          disabled={pending}
+                          channel={channel}
+                          language={language}
+                          onOptions={(v) => {
+                            setDraft((old) => ({ ...old, ...v }));
+                            setSaved(false);
+                          }}
+                          onSecret={editSecret}
+                          preview={async (text) => {
+                            requireSaved();
+                            if (!view.enabled || channel.status !== 'ready')
+                              throw speechError('speech-config-required');
+                            await playback.play({ text });
+                          }}
+                          stopPlayback={() => playback.stop()}
+                          chooseFile={async () => {
+                            requireSaved();
+                            return api.chooseSpeechFile({
+                              providerId: selected,
+                              revision: channel.configuration.revision,
+                            });
+                          }}
+                          action={async (name, input, signal, onProgress) => {
+                            requireSaved();
+                            const requestId = crypto.randomUUID();
+                            const cancel = () => {
+                              void api.cancelSpeech(requestId).catch(() => {});
+                            };
+                            const off = api.onSpeechEvent((event) => {
+                              if (
+                                !signal.aborted &&
+                                event.requestId === requestId &&
+                                event.type === 'progress'
+                              )
+                                onProgress?.(event);
+                            });
+                            signal.addEventListener('abort', cancel, { once: true });
+                            try {
+                              signal.throwIfAborted();
+                              return await api.speechChannelAction({
+                                requestId,
+                                providerId: selected,
+                                revision: channel.configuration.revision,
+                                name,
+                                input,
+                              });
+                            } finally {
+                              signal.removeEventListener('abort', cancel);
+                              off();
+                            }
+                          }}
+                          fallback={() => setFallback(true)}
+                        />
+                      ) : (
+                        <SpeechChannelForm
+                          channel={channel}
+                          options={draft}
+                          secrets={secrets}
+                          language={language}
+                          disabled={pending}
+                          canAct={canAct}
+                          models={models}
+                          onEdit={edit}
+                          onSecret={editSecret}
+                          onChooseFile={(key) => {
+                            const scope = selectedScope.current;
+                            void api
+                              .chooseSpeechFile({
+                                providerId: selected,
+                                revision: channel.configuration.revision,
+                              })
+                              .then((ref) => {
+                                if (ref && selectedScope.current === scope) edit(key, ref);
+                              })
+                              .catch((e: unknown) => setError(speechErrorCode(e)));
+                          }}
+                        />
+                      )}
+                      <div className="speech-save-row">
+                        <Button type="submit" disabled={pending || !changed}>
+                          {t('webSearch.save')}
+                        </Button>
+                        {saved && (
+                          <p role="status" className="search-setting-note">
+                            {t('speech.saved')}
+                          </p>
+                        )}
+                      </div>
+                    </>
                   )}
-                </div>
-              </div>
-              <div className="command-setting-row">
-                <div>
-                  <h3 id="speech-voice-label">{t('speech.voice')}</h3>
-                  <p>{t('speech.voiceDescription')}</p>
-                </div>
-                <div className="speech-voice-control">
-                  <Input
-                    id="speech-voice"
-                    aria-labelledby="speech-voice-label"
-                    value={config.voiceId}
-                    onChange={(event) => edit('voiceId', event.target.value)}
-                    disabled={pending || !saved}
-                    autoComplete="off"
-                  />
-                  <SpeechVoicePicker
-                    value={config.voiceId}
-                    revision={saved?.revision ?? 0}
-                    canRefresh={Boolean(saved?.credentialConfigured && !key.trim() && !pending)}
-                    disabled={pending || !saved}
-                    onSelect={(voiceId) => edit('voiceId', voiceId)}
-                  />
-                </div>
-              </div>
-              <div className="command-setting-row">
-                <div>
-                  <h3 id="speech-model-label">{t('speech.model')}</h3>
-                </div>
-                <Select
-                  className="speech-setting-input"
-                  aria-labelledby="speech-model-label"
-                  value={config.model}
-                  disabled={pending || !saved}
-                  onValueChange={(value) => edit('model', value)}
-                  options={[
-                    { value: 'speech-2.8-turbo', label: 'Speech 2.8 Turbo' },
-                    { value: 'speech-2.8-hd', label: 'Speech 2.8 HD' },
-                  ]}
-                />
-              </div>
-              <div className="command-setting-row">
-                <div>
-                  <h3 id="speech-pitch-label">{t('speech.pitch')}</h3>
-                </div>
-                <Input
-                  className="speech-number-input"
-                  aria-labelledby="speech-pitch-label"
-                  type="number"
-                  min={-12}
-                  max={12}
-                  step={1}
-                  value={config.pitch}
-                  disabled={pending || !saved}
-                  onChange={(event) => edit('pitch', Number(event.target.value))}
-                />
-              </div>
-              <div className="command-setting-row">
-                <div>
-                  <h3 id="speech-vocalEnhance-label">{t('speech.vocalEnhance')}</h3>
-                </div>
-                <Switch
-                  aria-labelledby="speech-vocalEnhance-label"
-                  checked={config.vocalEnhance}
-                  disabled={pending || !saved}
-                  onCheckedChange={(value) => edit('vocalEnhance', value)}
-                />
-              </div>
-            </div>
-            <div className="speech-save-row">
-              <Button type="submit" disabled={pending || !saved}>
-                {t('webSearch.save')}
-              </Button>
-              {message && (
-                <p className="search-setting-note" role="status">
-                  {message}
-                </p>
+                  {channel.reason && <p role="alert">{speechFeedback(t, channel.reason)}</p>}
+                </section>
               )}
-            </div>
-          </section>
-        </form>
-        <h2 className="settings-preference-heading speech-section-heading">
-          {t('speech.preview')}
-        </h2>
-        <div className="settings-preference-group speech-preview">
-          <label htmlFor="speech-test-text">{t('speech.previewText')}</label>
-          <Input
-            id="speech-test-text"
-            maxLength={500}
-            value={testText}
-            onChange={(event) => setTestText(event.target.value)}
-          />
-          <div className="search-settings-actions">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={
-                !saved?.enabled ||
-                !saved.credentialConfigured ||
-                !saved.voiceId ||
-                Boolean(changed) ||
-                pending ||
-                !testText.trim()
-              }
-              onClick={() => void playback.toggle({ text: testText })}
-            >
-              {previewing ? (
-                playbackState.status === 'playing' ? (
-                  <Pause />
-                ) : playbackState.status === 'paused' ? (
-                  <Play />
-                ) : (
-                  <Square />
-                )
-              ) : (
-                <Play />
-              )}
-              {t(
-                previewing
-                  ? playbackState.status === 'playing'
-                    ? 'speech.pause'
-                    : playbackState.status === 'paused'
-                      ? 'speech.resume'
-                      : 'speech.stop'
-                  : 'speech.preview',
-              )}
-            </Button>
-            {previewing && (
-              <Button type="button" variant="ghost" onClick={() => void playback.stop()}>
-                {t('speech.stop')}
-              </Button>
+            </form>
+            {channel && !['missing', 'disabled', 'failed'].includes(channel.status) && (
+              <SpeechChannelTools
+                key={`${selected}:${channel.configuration.revision}`}
+                channel={channel}
+                canAct={
+                  canAct &&
+                  channel.descriptor.fields
+                    .filter((f) => f.type === 'secret' && f.required)
+                    .every((f) => channel.configuration.credentials[f.key])
+                }
+                canPreview={canAct && view.enabled && channel.status === 'ready'}
+                onVoice={(voice) => {
+                  if (channel.descriptor.voiceField) edit(channel.descriptor.voiceField, voice);
+                }}
+                onModels={setModels}
+              />
             )}
-            <p className="search-setting-note">{t('speech.previewDescription')}</p>
-          </div>
-        </div>
-        <h2 className="settings-preference-heading speech-section-heading">{t('speech.clone')}</h2>
-        <div className="settings-preference-group speech-preview">
-          <p className="search-setting-note">{t('speech.cloneDescription')}</p>
-          <div className="search-settings-actions">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={pending || !saved?.credentialConfigured || Boolean(key)}
-              onClick={() => void upload()}
-            >
-              <FileAudio />
-              {t('speech.upload')}
-            </Button>
-            <span className="search-setting-note">{reference?.name}</span>
-          </div>
-          <label htmlFor="speech-clone-id">{t('speech.cloneId')}</label>
-          <Input
-            id="speech-clone-id"
-            maxLength={256}
-            aria-describedby="speech-clone-id-help"
-            value={cloneVoiceId}
-            onChange={(event) => setCloneVoiceId(event.target.value)}
-            placeholder="LimeVoice001"
-          />
-          <p id="speech-clone-id-help" className="search-setting-note">
-            {t('speech.cloneIdDescription')}
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={
-              pending ||
-              !reference ||
-              !/^[A-Za-z][A-Za-z0-9_-]{6,254}[A-Za-z0-9]$/.test(cloneVoiceId) ||
-              !testText.trim()
-            }
-            onClick={() => void clone()}
-          >
-            {t('speech.clone')}
-          </Button>
-          {cloneResult && (
-            <p className="search-setting-note" role="status">
-              {t('speech.cloneResult', { voiceId: cloneResult })}
-            </p>
-          )}
-        </div>
+          </>
+        )}
         {error && (
-          <p className="search-settings-feedback" data-error="true" role="alert">
+          <p role="alert" className="search-settings-feedback" data-error="true">
             {speechFeedback(t, error)}
           </p>
         )}
-        {playbackState.target === 'preview' && playbackState.status === 'error' && (
-          <p className="search-settings-feedback" data-error="true" role="alert">
-            {speechFeedback(t, playbackState.error ?? '')}
-          </p>
-        )}
+        <Dialog
+          open={switchTo !== null}
+          onOpenChange={(open) => {
+            if (!open) setSwitchTo(null);
+          }}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{t('speechPlugins.unsaved')}</DialogTitle>
+              <DialogDescription>{t('speechPlugins.unsavedDescription')}</DialogDescription>
+            </DialogHeader>
+            <div className="search-settings-actions">
+              <Button
+                disabled={pending}
+                onClick={() =>
+                  void save().then((ok) => {
+                    if (ok && switchTo) {
+                      select(switchTo);
+                      setSwitchTo(null);
+                    }
+                  })
+                }
+              >
+                {t('speechPlugins.saveAndSwitch')}
+              </Button>
+              <Button
+                variant="outline"
+                disabled={pending}
+                onClick={() => {
+                  if (switchTo) select(switchTo);
+                  setSwitchTo(null);
+                }}
+              >
+                {t('speechPlugins.discard')}
+              </Button>
+              <Button variant="ghost" disabled={pending} onClick={() => setSwitchTo(null)}>
+                {t('speechPlugins.cancel')}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
     </section>
   );

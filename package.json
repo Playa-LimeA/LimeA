@@ -63,7 +63,9 @@
     "test:commands:sandbox": "pnpm build && pnpm build:harness && node --test tests/command-sandbox.test.mjs",
     "test:web-fetch": "node --experimental-transform-types --test src/application/conversations/tool-permissions.test.ts src/infrastructure/web/web-fetcher.test.ts",
     "test:web-search": "node --experimental-transform-types --test src/application/search/search-service.test.ts src/application/search/search-run.test.ts src/infrastructure/web/search-http.test.ts src/integrations/models/web-search.test.ts src/ui/default/features/chat/web-search.test.ts",
-    "test:web-search:electron": "pnpm build && node --experimental-transform-types --test tests/web-search-electron.test.ts"
+    "test:web-search:electron": "pnpm build && node --experimental-transform-types --test tests/web-search-electron.test.ts",
+    "test:speech": "node --test src/plugins/backend/plugin-host.test.ts src/application/speech/speech-channels.test.ts src/integrations/speech/minimax.test.ts src/application/speech/speech-service.test.ts src/ui/default/features/speech/speech-playback.test.ts",
+    "test:speech:electron": "pnpm build && node --test --test-concurrency=1 tests/speech-plugins-electron.test.ts tests/speech-electron.test.ts tests/speech-playback-electron.test.ts tests/speech-voices-electron.test.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.78",

@@ -1,3 +1,5 @@
+import { createPluginResources } from '../plugins/plugin-resources';
+import type { SearchPluginRecord } from '../../shared/contracts/web-search';
 import { app, safeStorage } from 'electron';
 import log from 'electron-log/main';
 import { createWindowManager } from '../windows/window-manager';
@@ -24,6 +26,7 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
     stateFilePath: join(app.getPath('userData'), 'settings', 'window-state.json'),
     onStateError: (error) => log.warn('窗口偏好读写失败', error),
     iconPath: windowIconPath,
+    prepareSession: (session) => resources.register(session),
   });
   let disposal: Promise<void> | undefined;
   let failure: Promise<void> | undefined;
@@ -53,7 +56,20 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
       void fail(error);
     },
   });
-  const disposeIpc = registerDesktopIpc(windows, startup, backend, modelSettings, userProfile);
+  const resources = createPluginResources({
+    windowUrl: () => windows.getMainWindow()?.webContents.getURL(),
+    records: async () => {
+      await backend.start();
+      return backend.request({ type: 'get-plugin-resources' }) as Promise<SearchPluginRecord[]>;
+    },
+  });
+  const disposeIpc = registerDesktopIpc(
+    windows,
+    startup,
+    backend,
+    modelSettings,
+    userProfile,
+  );
 
   const dispose = (): Promise<void> => {
     if (disposal) return disposal;
@@ -66,6 +82,8 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
         modelSettings.dispose,
         userProfile.dispose,
         disposeIpc,
+        // 插件会话注销是同步清理，包一层让它与其余异步清理成员同型。
+        async () => resources.dispose(),
         windows.dispose,
       ]) {
         try {

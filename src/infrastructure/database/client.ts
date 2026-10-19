@@ -92,6 +92,10 @@ export function createDatabaseClient(options: {
     ...args: Parameters<DatabaseMethods[Key]>
   ): ReturnType<DatabaseMethods[Key]> => request(method, args) as ReturnType<DatabaseMethods[Key]>;
   const store: ConversationStore & SearchStore & SpeechStore = {
+    getSpeechLibrary: () => invoke('getSpeechLibrary'),
+    saveSpeechLibrary: (input) => invoke('saveSpeechLibrary', input),
+    saveSpeechFile: (input) => invoke('saveSpeechFile', input),
+    getSpeechFile: (id) => invoke('getSpeechFile', id),
     getSpeechState: () => invoke('getSpeechState'),
     getSpeechVoiceCatalog: (input) => invoke('getSpeechVoiceCatalog', input),
     replaceSpeechVoices: (input) => invoke('replaceSpeechVoices', input),

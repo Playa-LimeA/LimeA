@@ -1,3 +1,4 @@
+import type { SpeechChannelsApi, SpeechSelection } from './speech-channels.ts';
 import { z } from 'zod';
 import type { SpeechVoiceCatalog } from './speech-voices.ts';
 
@@ -64,13 +65,14 @@ export const startSpeechSchema = z
   .refine((v) => Boolean(v.sessionId) === Boolean(v.messageId));
 export type StartSpeechInput = z.infer<typeof startSpeechSchema>;
 export type SpeechEvent =
+  | { requestId: string; type: 'progress'; fraction?: number; message?: string }
   | { requestId: string; type: 'chunk'; base64: string }
   | { requestId: string; type: 'complete'; cacheKey: string; cached: boolean }
   | { requestId: string; type: 'cancelled' }
   | { requestId: string; type: 'error'; code: string };
 export interface SpeechTask {
   requestId: string;
-  kind: 'synthesis' | 'upload' | 'clone';
+  kind: 'synthesis' | 'upload' | 'clone' | 'action';
   status: 'running' | 'succeeded' | 'failed' | 'cancelled' | 'unknown';
   input: string;
   result: string | null;
@@ -81,29 +83,26 @@ export interface SpeechCacheEntry {
   cacheKey: string;
   bytes: number;
   usedAt: number;
+  format?: 'mp3' | 'wav';
 }
 export const speechCloneSchema = z
   .object({
     requestId: z.string().uuid(),
-    fileId: z.string().regex(/^\d{1,18}$/),
-    voiceId: z
-      .string()
-      .min(8)
-      .max(256)
-      .regex(/^[A-Za-z][A-Za-z0-9_-]*[A-Za-z0-9]$/),
+    fileId: z.string().trim().min(1).max(512),
+    voiceId: z.string().trim().min(1).max(256),
     text: z.string().trim().min(1).max(500),
   })
   .strict();
 export type SpeechCloneInput = z.infer<typeof speechCloneSchema>;
-export interface SpeechApi {
+export interface SpeechApi extends SpeechChannelsApi {
   getSpeechVoices(): Promise<SpeechVoiceCatalog>;
-  refreshSpeechVoices(): Promise<SpeechVoiceCatalog>;
+  refreshSpeechVoices(requestId?: string): Promise<SpeechVoiceCatalog>;
   getSpeechSettings(): Promise<SpeechSettingsView>;
   saveSpeechSettings(input: SaveSpeechInput): Promise<SpeechSettingsView>;
   startSpeech(input: StartSpeechInput): Promise<{ requestId: string }>;
   cancelSpeech(requestId: string): Promise<void>;
-  getSpeechAudio(cacheKey: string): Promise<{ base64: string }>;
-  uploadSpeechAudio(): Promise<{ fileId: string; name: string } | null>;
+  getSpeechAudio(cacheKey: string): Promise<{ base64: string; format?: 'mp3' | 'wav' }>;
+  uploadSpeechAudio(selection?: SpeechSelection): Promise<{ fileId: string; name: string } | null>;
   cloneSpeechVoice(input: SpeechCloneInput): Promise<{ voiceId: string }>;
   onSpeechEvent(listener: (event: SpeechEvent) => void): () => void;
 }

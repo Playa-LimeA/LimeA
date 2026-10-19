@@ -78,5 +78,10 @@
     "id": "0016_speech_voices",
     "file": "0016_speech_voices.sql",
     "sha256": "997d0bf47110c0bd4e6ebd7de1ff367244856ea77cec5176fbc4c616fb1ad771"
+  },
+  {
+    "id": "0017_speech_channels",
+    "file": "0017_speech_channels.sql",
+    "sha256": "3067cf8289e4370678e7daa34e728716760e88411ba26c76b51007c7abe65ab5"
   }
 ]

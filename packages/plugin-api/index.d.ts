@@ -33,3 +33,5 @@ export interface SearchPluginContext {
   webSearch: { register(provider: WebSearchProvider): () => void };
   onDispose(dispose: () => void | Promise<void>): void;
 }
+
+export type * from './speech.d.ts';

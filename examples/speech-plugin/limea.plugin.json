@@ -1,0 +1,89 @@
+{
+  "id": "example.speech",
+  "name": "Local speech example",
+  "version": "1.0.0",
+  "apiVersion": 2,
+  "hostVersion": ">=0.1.0 <1.0.0",
+  "entry": "backend.mjs",
+  "providers": [],
+  "resources": ["panel.mjs", "speaker.svg"],
+  "speech": [
+    {
+      "id": "example.speech.form",
+      "name": { "default": "Local tone", "zh": "本机提示音", "en": "Local tone" },
+      "serviceType": "local",
+      "serviceIdentity": "example:local-tone",
+      "schemaVersion": 1,
+      "icon": "speaker.svg",
+      "capabilities": { "listModels": true },
+      "fields": [
+        {
+          "key": "frequency",
+          "type": "number",
+          "label": { "default": "Frequency", "zh": "频率", "en": "Frequency" },
+          "min": 100,
+          "max": 2000,
+          "default": 440,
+          "required": true
+        },
+        {
+          "key": "duration",
+          "type": "number",
+          "label": { "default": "Duration", "zh": "时长", "en": "Duration" },
+          "min": 0.1,
+          "max": 2,
+          "step": 0.1,
+          "default": 0.5,
+          "required": true
+        },
+        {
+          "key": "model",
+          "type": "text",
+          "label": { "default": "Model", "zh": "模型", "en": "Model" },
+          "default": "sine"
+        }
+      ]
+    },
+    {
+      "id": "example.speech.panel",
+      "name": { "default": "Tone panel", "zh": "提示音面板", "en": "Tone panel" },
+      "serviceType": "local",
+      "serviceIdentity": "example:local-tone-panel",
+      "schemaVersion": 1,
+      "icon": "speaker.svg",
+      "panel": "panel.mjs",
+      "capabilities": { "listModels": true },
+      "fields": [
+        {
+          "key": "frequency",
+          "type": "number",
+          "label": "Frequency",
+          "min": 100,
+          "max": 2000,
+          "default": 660,
+          "required": true
+        },
+        {
+          "key": "duration",
+          "type": "number",
+          "label": "Duration",
+          "min": 0.1,
+          "max": 2,
+          "step": 0.1,
+          "default": 0.5,
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "name": "scanModels",
+          "label": "Scan models",
+          "readOnly": true,
+          "timeoutMs": 30000,
+          "maxInputBytes": 1024,
+          "maxOutputBytes": 4096
+        }
+      ]
+    }
+  ]
+}

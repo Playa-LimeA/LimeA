@@ -1471,3 +1471,34 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.speech-engine-card {
+  flex: 0 1 224px;
+  overflow-wrap: anywhere;
+}
+.speech-engine-card > svg,
+.speech-engine-card > img {
+  flex-shrink: 0;
+}
+.speech-plugin-panel {
+  padding: var(--ui-space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-input);
+  background: var(--card);
+}
+.speech-plugin-textarea {
+  min-height: 96px;
+  padding: var(--ui-space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-input);
+  background: var(--input);
+  color: var(--foreground);
+}
+
+.speech-field-group-title {
+  margin: 0;
+  padding: var(--ui-space-3) var(--ui-space-4);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+  font-weight: 500;
+}
