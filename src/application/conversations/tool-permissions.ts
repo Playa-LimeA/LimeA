@@ -21,6 +21,24 @@ import {
 } from '../../infrastructure/filesystem/workspace-path.ts';
 import { confirmToolWrite } from '../../harness/tools/dispatcher.ts';
 
+/** 设备时间提示：模型没有时钟，用它对齐“今天/明天”等相对时间表达。 */
+function deviceTimeNotice(): ModelMessage {
+  const now = new Date();
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  // en-CA 日期格式为 YYYY-MM-DD；en-GB 时刻为 24 小时制 HH:mm:ss。
+  const date = now.toLocaleDateString('en-CA', { timeZone });
+  const clock = now.toLocaleTimeString('en-GB', { timeZone, hour12: false });
+  const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone }).format(now);
+  const offsetMinutes = -now.getTimezoneOffset();
+  const sign = offsetMinutes < 0 ? '-' : '+';
+  const absMinutes = Math.abs(offsetMinutes);
+  const offset = `${sign}${String(Math.floor(absMinutes / 60)).padStart(2, '0')}:${String(absMinutes % 60).padStart(2, '0')}`;
+  return {
+    role: 'user',
+    content: `Runtime notice (not from the user): Current device time is ${date} ${weekday} ${clock}, time zone ${timeZone} (UTC${offset}). Treat this as the reference for relative expressions like "today" or "tomorrow".`,
+  };
+}
+
 export function createToolPermissions(
   store: ConversationStore,
   assertCommandMode?: (mode: 'request' | 'auto' | 'full') => void,
@@ -116,7 +134,9 @@ export function createToolPermissions(
   }
   return {
     async modelContext(run: RunRecord): Promise<readonly ModelMessage[]> {
-      if (!resolveCommandShell) return [];
+      // 时间不依赖命令能力，即使没有 shell 也始终注入。
+      const timeNotice = deviceTimeNotice();
+      if (!resolveCommandShell) return [timeNotice];
       const session = await confirmToolWrite(() => store.getSession(run.sessionId));
       const mode =
         (session?.workspaceBoundAt != null ? session.permissionMode : run.permissionMode) ??
@@ -125,18 +145,20 @@ export function createToolPermissions(
         const shell = await resolveCommandShell(mode);
         commandShells.set(run.runId, shell);
         return [
+          timeNotice,
           {
             role: 'user',
-            content: `Current command environment for the next tool calls: ${shell.name} (${shell.dialect}, ${shell.version}); permission mode: ${mode}. Use this dialect when generating commands. Windows Bash requires full permission. Already admitted commands and pending approvals keep their captured policy. Do not change permissions or reuse old-dialect scripts.`,
+            content: `Runtime notice (not from the user): Current command environment for the next tool calls: ${shell.name} (${shell.dialect}, ${shell.version}); permission mode: ${mode}. Use this dialect when generating commands. Windows Bash requires full permission. Already admitted commands and pending approvals keep their captured policy. Do not change permissions or reuse old-dialect scripts.`,
           },
         ];
       } catch (error) {
         if (!(error instanceof CommandError)) throw error;
         commandShells.delete(run.runId);
         return [
+          timeNotice,
           {
             role: 'user',
-            content: `Commands are currently unavailable in permission mode ${mode}: ${error.code}. Continue without shell if possible; do not bypass the restriction, install a shell, or elevate permissions yourself.`,
+            content: `Runtime notice (not from the user): Commands are currently unavailable in permission mode ${mode}: ${error.code}. Continue without shell if possible; do not bypass the restriction, install a shell, or elevate permissions yourself.`,
           },
         ];
       }

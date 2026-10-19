@@ -76,7 +76,7 @@
 
 ### 聊天推理强度
 
-“思考”使用现有 Radix Select。目录提供 `reasoning.supported`、可选 `reasoning.efforts`、控制形态 `reasoning.forms` 与关闭结论 `reasoning.canDisable`。用户在 2026-10-13 确认由 LimeA 的 [reasoning-toggles.ts](../src/integrations/models/reasoning-toggles.ts) 维护必要的开关映射，按当前渠道、模型和协议投影成 `reasoningToggles`，界面和后台共用同一结论。开关式只显示开启/关闭两项，无自动项；切换模型或协议后使用对应默认值。目录不支持推理、不能关闭，或当前协议没有可用控制方式时，输入框不渲染思考控件及其容器。
+“思考”使用现有 Radix Select。目录提供 `reasoning.supported`、可选 `reasoning.efforts`、控制形态 `reasoning.forms` 与关闭结论 `reasoning.canDisable`。用户在 2026-10-13 确认由 LimeA 的 [reasoning-toggles.ts](../src/integrations/models/reasoning-toggles.ts) 维护必要的开关映射，按当前渠道、模型和协议投影成 `reasoningToggles`，界面和后台共用同一结论。开关式只显示开启/关闭两项，无自动项；切换模型或协议后使用对应默认值。目录不支持推理或当前协议没有可用控制方式时，输入框不渲染思考控件及其容器。不能关闭思考只会排除 `none` / `off`，不会隐藏目录提供的 effort 档位。
 
 已核实映射：
 
@@ -92,7 +92,7 @@ Gemma 的模板开关只在明确配置了自定义兼容地址时开放，不�
 
 参数核对来源：[MiniMax Chat](https://platform.minimax.io/docs/api-reference/text-openai-api)、[MiniMax Messages](https://platform.minimax.io/docs/api-reference/text-chat-anthropic)、[MiniMax Responses](https://platform.minimax.io/docs/api-reference/responses-create)、[MiMo Responses](https://mimo.mi.com/docs/en-US/api/chat/responses)、[MiMo Messages](https://mimo.mi.com/docs/en-US/api/chat/anthropic-api)、[百炼 Chat](https://www.alibabacloud.com/help/tc/model-studio/qwen-api-via-openai-chat-completions)、[百炼 Messages](https://help.aliyun.com/en/model-studio/anthropic-api-messages)、[GLM Chat](https://docs.z.ai/api-reference/llm/chat-completion)，其余渠道结合固定目录包的维护说明。映射不等于所有渠道都完成真实接口测试。
 
-MiniMax 官方明确 M2 系列无法关闭，M3.1-Flash-Preview 始终思考，因此应用将这些直供型号的关闭结论收紧为 no；未改写上游目录。不能关闭或没有思考能力时，旧自定义覆盖仍保存，但不应用到请求；显式选择在创建会话前拒绝。
+MiniMax 官方明确 M2 系列无法关闭，M3.1-Flash-Preview 始终思考，因此应用将这些直供型号的关闭结论收紧为 no；未改写上游目录。M3.1-Flash-Preview 仍提供 `low`、`medium`、`high`、`xhigh`、`max` 档位，不能关闭只排除 `none` / `off`。不能关闭的模型不应用旧自定义覆盖；不支持推理的模型不开放选择，后台会在创建会话前拒绝无效档位。
 
 `sampling.temperature` 随调用记录投影到参数弹窗。明确 unsupported（不支持）时输入禁用，已保存的温度保留供读取，模型工厂在三个协议的请求中均省略它；supported（支持）与 unknown（未知）维持原有显式设置行为，未知不会自动变成支持。
 

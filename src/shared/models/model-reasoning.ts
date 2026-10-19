@@ -35,8 +35,6 @@ export function getModelReasoningControls(
 ): ModelReasoningControls {
   if (model?.reasoningSupport === 'unsupported')
     return { levels: [], source: 'catalog', status: 'unsupported' };
-  if (model?.reasoningCanDisable === 'no')
-    return { levels: [], source: 'catalog', status: 'fixed' };
   const configuredToggle = model?.reasoningToggles?.[protocol];
   const normalizeURL = (value: string | null | undefined) => value?.trim().replace(/\/+$/, '');
   const toggle =
@@ -45,7 +43,8 @@ export function getModelReasoningControls(
       normalizeURL(baseURL) === normalizeURL(configuredToggle.customEndpointRequired))
       ? undefined
       : configuredToggle;
-  if (override) {
+  // 不可关闭的模型不应用旧自定义映射，但目录若声明 effort 仍可选择推理强度。
+  if (override && model?.reasoningCanDisable !== 'no') {
     if (!reasoningOverrideSchema.safeParse(override).success)
       return { levels: [], source: 'custom', status: 'invalid' };
     if (override.protocol !== protocol && !toggle)
@@ -104,7 +103,6 @@ export function isModelReasoningVisible(
   return Boolean(
     model &&
     model.reasoningSupport !== 'unsupported' &&
-    model.reasoningCanDisable !== 'no' &&
     (controls.levels.length ||
       controls.status === 'invalid' ||
       controls.status === 'protocol-mismatch'),

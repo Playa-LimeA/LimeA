@@ -4,6 +4,7 @@ import type { ConversationStore } from '../ports/conversation-store.ts';
 import type { RunRecord } from '../../harness/ports/run-store.ts';
 import type { ToolExecution } from '../../harness/ports/tool-store.ts';
 import { createToolPermissions } from './tool-permissions.ts';
+import { CommandError, type ShellSnapshot } from '../../shared/contracts/commands.ts';
 
 function makeStore(options: { mode?: 'request' | 'auto' | 'full'; scopes?: unknown[] } = {}) {
   const mode = options.mode ?? 'auto';
@@ -106,4 +107,35 @@ test('完全访问档不弹站点审批并传递完整网络权限', async () =>
   assert.equal(fake.createApprovalCount, 0);
   assert.equal(result.approvedWebOrigin, 'https://example.test');
   assert.equal(result.fullAccess, true);
+});
+
+test('模型上下文始终注入设备时间并携带当前命令环境', async () => {
+  const fake = makeStore();
+  const permissions = createToolPermissions(
+    fake.store,
+    undefined,
+    async () =>
+      ({
+        name: 'PowerShell',
+        dialect: 'pwsh',
+        version: '7.4',
+        file: 'pwsh.exe',
+      }) as ShellSnapshot,
+  );
+  const messages = await permissions.modelContext(run);
+  assert.equal(messages.length, 2);
+  assert.match(String(messages[0]?.content), /Runtime notice \(not from the user\)/);
+  assert.match(String(messages[0]?.content), /Current device time is \d{4}-\d{2}-\d{2}/);
+  assert.match(String(messages[1]?.content), /Current command environment/);
+});
+
+test('命令环境不可用时仍注入设备时间', async () => {
+  const fake = makeStore();
+  const permissions = createToolPermissions(fake.store, undefined, async () => {
+    throw new CommandError('shell-missing');
+  });
+  const messages = await permissions.modelContext(run);
+  assert.equal(messages.length, 2);
+  assert.match(String(messages[0]?.content), /Current device time is \d{4}-\d{2}-\d{2}/);
+  assert.match(String(messages[1]?.content), /Commands are currently unavailable/);
 });
