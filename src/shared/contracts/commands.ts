@@ -273,11 +273,10 @@ export interface CommandScope {
   domains?: readonly string[];
 }
 export class CommandError extends Error {
-  constructor(
-    readonly code: string,
-    message = code,
-  ) {
+  readonly code: string;
+  constructor(code: string, message = code) {
     super(message);
+    this.code = code;
     this.name = 'CommandError';
   }
 }

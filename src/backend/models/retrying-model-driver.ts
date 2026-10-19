@@ -14,11 +14,15 @@ import {
 type DriverInput = Parameters<ModelDriver['stream']>[0];
 type TerminalEvent = Extract<ModelEvent, { type: 'finish' | 'error' | 'aborted' }>;
 class AttemptFailure extends Error {
+  readonly event: Extract<ModelEvent, { type: 'error' }>;
+  readonly facts: Pick<ModelAttempt, 'attemptId' | 'failure' | 'response'>;
   constructor(
-    readonly event: Extract<ModelEvent, { type: 'error' }>,
-    readonly facts: Pick<ModelAttempt, 'attemptId' | 'failure' | 'response'>,
+    event: Extract<ModelEvent, { type: 'error' }>,
+    facts: Pick<ModelAttempt, 'attemptId' | 'failure' | 'response'>,
   ) {
     super(event.code);
+    this.event = event;
+    this.facts = facts;
   }
 }
 class AttemptAbort extends Error {
@@ -29,11 +33,12 @@ class AttemptAbort extends Error {
 }
 class RetryFailure extends Error {
   readonly cause: unknown;
-  constructor(
-    readonly errors: readonly unknown[],
-    readonly reason: string,
-  ) {
+  readonly errors: readonly unknown[];
+  readonly reason: string;
+  constructor(errors: readonly unknown[], reason: string) {
     super('Model request attempts ended');
+    this.errors = errors;
+    this.reason = reason;
     this.cause = errors.at(-1);
   }
 }

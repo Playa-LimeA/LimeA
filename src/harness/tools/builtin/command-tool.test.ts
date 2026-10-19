@@ -1,0 +1,1764 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { cp, mkdtemp, mkdir, rm, readFile, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { PassThrough } from 'node:stream';
+import { setTimeout as delay } from 'node:timers/promises';
+import { DatabaseSync } from 'node:sqlite';
+import { createHash } from 'node:crypto';
+import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { promisify } from 'node:util';
+import { createRunController } from '../../../../out/execution/harness/index.js';
+import { createCommandTools } from '../../../../out/execution/harness/tools/builtin/commands.js';
+import { createCommandService } from '../../../../out/execution/application/commands/command-service.js';
+import { createToolPermissions } from '../../../../out/execution/application/conversations/tool-permissions.js';
+import { createCommandLogs } from '../../../../out/execution/infrastructure/commands/logs.js';
+import { createShellCatalog } from '../../../../out/execution/infrastructure/commands/shells.js';
+import {
+  createCommandProcessDriver,
+  commandEnvironment,
+} from '../../../../out/execution/infrastructure/commands/process-driver.js';
+import {
+  windowsJobScript,
+  WINDOWS_JOB_SOURCE,
+} from '../../../../out/execution/infrastructure/commands/windows-job.js';
+import {
+  shellInputSchema,
+  jobInputSchema,
+  COMMAND_LOG_MAX_BYTES,
+} from '../../../../out/execution/shared/contracts/commands.js';
+import { openDatabase } from '../../../../out/storage/infrastructure/database/open-database.js';
+import { createChatService } from '../../../../out/execution/application/conversations/chat-service.js';
+import { emptyModelResponse } from '../../../../out/execution/shared/contracts/model-attempts.js';
+import { EnvironmentFrame } from '../../../../out/execution/infrastructure/commands/environment-frame.js';
+import { readMxcReceipt } from '../../../../out/execution/infrastructure/commands/mxc-process.js';
+import { startMxcProcess } from '../../../../out/execution/infrastructure/commands/mxc-process.js';
+import { restrictedShellReason } from '../../../../out/execution/infrastructure/commands/shell-support.js';
+import { mxcFailure } from '../../../../out/execution/infrastructure/commands/mxc-failure.js';
+import { CommandError } from '../../../../out/execution/shared/contracts/commands.js';
+import { MXC_VERSION } from '../../../../out/execution/shared/sandbox/mxc-version.js';
+import type {
+  CommandProcess,
+  CommandProcessDriver,
+} from '../../../../out/execution/application/ports/command-process.js';
+import type { CommandService } from '../../../../out/execution/application/commands/command-service.js';
+import type { ShellCatalog } from '../../../../out/execution/infrastructure/commands/shells.js';
+import type {
+  CommandRecord,
+  CommandResult,
+  CommandScope,
+  ShellSnapshot,
+} from '../../../../out/execution/shared/contracts/commands.js';
+import type { ChatMessage } from '../../../../out/execution/shared/contracts/chat.js';
+import type { ConversationStore } from '../../../../out/execution/application/ports/conversation-store.js';
+import type { PermissionMode } from '../../../../out/execution/shared/contracts/workspaces.js';
+import type { RunController, RunEvent } from '../../../../out/execution/harness/index.js';
+import type { ModelMessage } from 'ai';
+
+// authorize 的运行与执行意图桩只携带授权判定所需字段；类型上对齐端口参数。
+type AuthorizeRun = Parameters<ReturnType<typeof createToolPermissions>['authorize']>[0];
+type AuthorizeExecution = Parameters<ReturnType<typeof createToolPermissions>['authorize']>[1];
+
+const snapshot: ShellSnapshot = {
+  id: 'test-shell',
+  dialect: 'pwsh',
+  name: 'Test PowerShell',
+  version: '7',
+  platform: process.platform,
+  file: process.execPath,
+  args: [],
+};
+
+test(
+  '系统 PATH 下探测商店版 PowerShell 7，同方言调用仍保持原安装快照',
+  { skip: process.platform !== 'win32', timeout: 45000 },
+  async (context) => {
+    const exec = promisify(execFile);
+    const { stdout } = await exec(
+      join(
+        process.env.SystemRoot ?? 'C:\\Windows',
+        'System32/WindowsPowerShell/v1.0/powershell.exe',
+      ),
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        `[Console]::OutputEncoding=New-Object Text.UTF8Encoding($false); @{ path=([Environment]::GetEnvironmentVariable('Path','Machine')+';'+[Environment]::GetEnvironmentVariable('Path','User')); packages=@(Get-AppxPackage -Name Microsoft.PowerShell | ForEach-Object { Join-Path $_.InstallLocation 'pwsh.exe' }) } | ConvertTo-Json -Compress`,
+      ],
+      { windowsHide: true, timeout: 10000 },
+    );
+    const environment = JSON.parse(stdout);
+    if (!environment.packages.length) {
+      context.skip('本机未安装商店版 PowerShell；此项不计作商店安装探测通过');
+      return;
+    }
+    // 独立子进程只使用系统和用户 PATH，防止开发工具自带的 PowerShell 掩盖漏探测。
+    const result = await exec(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `import assert from 'node:assert/strict';
+         import { realpath } from 'node:fs/promises';
+         import { createShellCatalog } from './out/execution/infrastructure/commands/shells.js';
+         const catalog = createShellCatalog({ getCommandPreference: async () => 'auto' });
+         const settings = await catalog.settings();
+         const packages = await Promise.all(JSON.parse(process.env.LIMEA_TEST_STORE_SHELLS).map(path => realpath(path)));
+         const store = settings.installations.find(item => packages.some(path => path.toLowerCase() === item.file.toLowerCase()));
+         assert.ok(store, '商店安装必须进入解释器目录');
+         assert.ok(Number.parseInt(store.version, 10) >= 7);
+         const compatible = settings.installations.some(item => item.dialect === 'pwsh' && !item.reason);
+         if (compatible) {
+           const restricted = await catalog.forMode('auto');
+           assert.ok(Number.parseInt(restricted.version, 10) >= 7);
+           assert.ok(!/\\\\WindowsApps\\\\/i.test(restricted.file));
+         } else await assert.rejects(catalog.forMode('auto'), {code:'SHELL_UNAVAILABLE'});
+         const { available, reason, ...snapshot } = store;
+         assert.deepEqual(await catalog.resolve('pwsh', snapshot), snapshot);
+         assert.deepEqual(await catalog.resolve(undefined, snapshot), snapshot);
+         await assert.rejects(catalog.resolve('bash', snapshot), { code: 'SHELL_SELECTION_MISMATCH' });
+         console.log(JSON.stringify({ file: store.file, version: store.version }));`,
+      ],
+      {
+        env: {
+          ...process.env,
+          PATH: environment.path,
+          LIMEA_TEST_STORE_SHELLS: JSON.stringify(environment.packages),
+        },
+        windowsHide: true,
+        timeout: 30000,
+      },
+    );
+    assert.ok(Number.parseInt(JSON.parse(result.stdout).version, 10) >= 7);
+  },
+);
+
+test('已落库的 0008 命令迁移保留原始摘要，结构变化另加版本', async () => {
+  // 摘要取自用户已执行的首版账本；不能跟随迁移源文件一起改写。
+  const published = 'be85895aa34c31cfdf7719f20d3114ab52f6ff88ef392cd979f218595e20e6aa';
+  const resources = resolve('src/infrastructure/database/migrations');
+  const sql = (await readFile(join(resources, '0008_command_tools.sql'), 'utf8')).replace(
+    /\r\n/g,
+    '\n',
+  );
+  const manifest: { id: string; sha256: string }[] = JSON.parse(
+    await readFile(join(resources, 'manifest.json'), 'utf8'),
+  );
+  assert.equal(createHash('sha256').update(sql).digest('hex'), published);
+  assert.equal(manifest.find((entry) => entry.id === '0008_command_tools')!.sha256, published);
+});
+
+test('MXC 结构化诊断保留原生失败事实，异常正文与代理凭证不进入回执', () => {
+  const secret = 'must-never-be-persisted';
+  const error = Object.assign(
+    new Error(
+      `proxy=http://srt:${secret}@127.0.0.1:9000 CreateProcessW(PROC_THREAD_ATTRIBUTE_SECURITY_ENVIRONMENT) failed: WIN32_ERROR(5)`,
+    ),
+    {
+      name: 'MxcError',
+      code: 'backend_error',
+      details: { ffiStatus: 12, password: secret },
+    },
+  );
+  const fact = mxcFailure(error, 'spawn');
+  assert.deepEqual(fact, {
+    stage: 'spawn',
+    category: 'backend_error',
+    operation: 'CreateProcessW',
+    nativeCode: '5',
+    ffiStatus: 12,
+  });
+  assert.ok(!JSON.stringify(fact).includes(secret));
+  const structured = mxcFailure(
+    Object.assign(error, {
+      operation: 'IsoSessionOps.RunProcessWithOptionsAsync',
+      nativeCode: '0x80070005',
+    }),
+    'spawn',
+  );
+  assert.equal(structured.operation, 'IsoSessionOps.RunProcessWithOptionsAsync');
+  assert.equal(structured.nativeCode, '0x80070005');
+  const malformed = mxcFailure(
+    Object.assign(new Error(secret), {
+      code: 'http://srt:' + secret,
+      operation: 'http://srt:' + secret,
+      nativeCode: secret,
+    }),
+    'cleanup',
+  );
+  assert.deepEqual(malformed, { stage: 'cleanup', category: 'SANDBOX_EXECUTION_FAILED' });
+});
+
+test('商店版受限解释器在执行意图前拒绝，完全访问仍可明确选用', () =>
+  fixture(async ({ start, driver, store }) => {
+    const storeShell = {
+      ...snapshot,
+      platform: 'win32',
+      version: '7.6.6',
+      file: 'C:\\Program Files\\WindowsApps\\Microsoft.PowerShell_7.6.6.0_x64__test\\pwsh.exe',
+    };
+    assert.match(restrictedShellReason(storeShell)!, /商店版.*MSI/);
+    driver.availability = (mode, shell) =>
+      mode !== 'full' && shell ? restrictedShellReason(shell) : null;
+    const rejected = await start({ command: 'python --version' }, 'auto', storeShell);
+    await rejected.done;
+    assert.equal((await rejected.tool()).errorCode, 'SANDBOX_SHELL_UNSUPPORTED');
+    assert.equal(await rejected.record(), undefined);
+    assert.equal((await store.listCommands({ active: true })).length, 0);
+  }));
+
+test('未核实启动的遗留执行只在系统重启后恢复占用，结果保持未知且不重放', () =>
+  fixture(async ({ start, driver, directory, commands, store, db }) => {
+    const originalStart = driver.start;
+    driver.describe = () => ({
+      policyVersion: `mxc:${MXC_VERSION.commit}:v1`,
+      environment: {
+        path: null,
+        account: 'mxc-base-container:current-user',
+        profile: 'enabled',
+        profileObserved: 'unknown',
+      },
+    });
+    driver.start = async () => {
+      throw new CommandError('SPAWN_UNCONFIRMED');
+    };
+    const failed = await start({ command: 'old command' }, 'auto');
+    await failed.done;
+    const record = await failed.record();
+    const control = join(directory, 'control');
+    const receipt = {
+      executionId: record.executionId,
+      logVersion: record.logVersion,
+      phase: 'failed',
+      started: true,
+      verified: false,
+      pid: 0,
+      startedAt: record.startedAt,
+      code: 'SANDBOX_EXECUTION_FAILED',
+    };
+    await writeFile(join(control, record.executionId + '.json'), JSON.stringify(receipt));
+    let bootedAt = record.startedAt - 1000;
+    const native = createCommandProcessDriver({
+      controlDirectory: control,
+      readBootTime: async () => bootedAt,
+    });
+    driver.reconcile = native.reconcile;
+    assert.equal(
+      await native.reconcile(record),
+      null,
+      '同一次系统启动中的应用重启不能当成清理证明',
+    );
+    const busy = await start({ command: 'retry' }, 'auto');
+    await busy.done;
+    assert.equal((await busy.tool()).errorCode, 'EXECUTOR_BUSY');
+    assert.match((await busy.tool()).errorMessage!, /执行记录编号不能作为 job_id/);
+    assert.ok(!(await busy.tool()).errorMessage!.includes(record.executionId));
+    db.store.createSession({ sessionId: 'other', title: '另一个会话' });
+    const other = await start({ command: 'other retry' }, 'auto', snapshot, 'other');
+    await other.done;
+    assert.match((await other.tool()).errorMessage!, /其他会话/);
+    assert.ok(!(await other.tool()).errorMessage!.includes(record.executionId));
+    bootedAt = Date.now() + 60_000;
+    assert.equal(await native.reconcile(record), null, '未来的系统时间不是有效证据');
+    await delay(10);
+    bootedAt = record.finishedAt! + 1;
+    await commands.list('session');
+    const recovered = await failed.record();
+    assert.equal(recovered.status, 'failed');
+    assert.equal(recovered.cleanupState, 'verified');
+    assert.equal(recovered.exitCode, null);
+    assert.equal(recovered.recovery!.executionResult, 'unknown');
+    assert.equal(recovered.recovery!.bootedAt, bootedAt);
+    assert.equal((await store.listCommands({ active: true })).length, 0);
+    assert.equal((await failed.tool()).errorCode, 'SPAWN_UNCONFIRMED');
+    driver.start = originalStart;
+  }));
+
+test('受限启动错误经父进程传递安全诊断，未取得句柄时保持未知', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-mxc-start-failure-'));
+  try {
+    const host = join(directory, 'fake-host.mjs');
+    await writeFile(
+      host,
+      `import{readFile,writeFile}from'node:fs/promises';import{join,dirname}from'node:path';const p=JSON.parse(await readFile(process.argv[2],'utf8'));await writeFile(join(dirname(process.argv[2]),p.executionId+'.json'),JSON.stringify({executionId:p.executionId,logVersion:p.logVersion,phase:'failed',pid:0,startedAt:1,verified:p.command==='before',...(p.command==='before'?{started:false}:{}),code:'SANDBOX_EXECUTION_FAILED',diagnostic:{stage:'spawn',category:'backend_error',operation:'CreateProcessW',nativeCode:'5'}}));`,
+    );
+    for (const command of ['before', 'unknown']) {
+      // startMxcProcess 只消费标识、shell 与时间窗口；类型上补齐 CommandRecord 契约形态。
+      const record = {
+        executionId: command,
+        logVersion: 'v',
+        command,
+        cwd: directory,
+        shell: snapshot,
+        pid: null,
+        startedAt: Date.now(),
+        deadlineAt: Date.now() + 10000,
+      } as unknown as CommandRecord;
+      await assert.rejects(
+        startMxcProcess(
+          record,
+          { workspaceRoot: directory, signal: new AbortController().signal } as CommandScope,
+          {
+            controlDirectory: directory,
+            hostPath: host,
+            resources: directory,
+            srtHelper: 'unused',
+            environment: commandEnvironment(),
+          },
+        ),
+        (error: NodeJS.ErrnoException) => {
+          assert.equal(
+            error.code,
+            command === 'before' ? 'SANDBOX_EXECUTION_FAILED' : 'SPAWN_UNCONFIRMED',
+          );
+          assert.match(error.message, /CreateProcessW，系统错误 5/);
+          return true;
+        },
+      );
+    }
+  } finally {
+    assert.ok(directory.startsWith(join(tmpdir(), 'limea-mxc-start-failure-')));
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test('首版 0008 升级到追加版本时保留审批、工具及历史账本', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-command-0008-upgrade-'));
+  const databasePath = join(directory, 'old.sqlite');
+  const resources = resolve('src/infrastructure/database/migrations');
+  let database;
+  try {
+    const oldResources = join(directory, 'migrations');
+    await mkdir(oldResources);
+    const fullManifest: { id: string; file: string; sha256: string }[] = JSON.parse(
+      await readFile(join(resources, 'manifest.json'), 'utf8'),
+    );
+    const latest = fullManifest.at(-1)!.id;
+    const manifest = fullManifest.filter((entry) => entry.id <= '0008_command_tools');
+    for (const entry of manifest)
+      await cp(join(resources, entry.file), join(oldResources, entry.file));
+    await writeFile(join(oldResources, 'manifest.json'), JSON.stringify(manifest));
+    database = await openDatabase({ databasePath, migrationsDirectory: oldResources });
+    database.close();
+    database = null;
+    const old = new DatabaseSync(databasePath);
+    try {
+      old.exec(`
+        PRAGMA foreign_keys=ON;
+        BEGIN;
+        INSERT INTO sessions(session_id,title,created_at,updated_at) VALUES('legacy','旧会话',1,2);
+        INSERT INTO runs(run_id,session_id,request_key,input_message_id,output_message_id,status,started_at,finished_at)
+          VALUES('run','legacy','key','user','output','completed',1,2);
+        INSERT INTO messages(message_id,session_id,run_id,sequence,role,status,content,created_at,updated_at)
+          VALUES('user','legacy','run',1,'user','complete','原始输入',1,1),('output','legacy','run',2,'assistant','complete','原始回复',1,2);
+        INSERT INTO model_steps VALUES('step','run',0,'complete',1,2);
+        INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,input_json,error_code,created_at,started_at,finished_at)
+          VALUES('tool','run','step','call','output','part',0,'shell','failed','{"command":"old command"}','OLD_FAILURE',1,1,2);
+        INSERT INTO tool_approvals VALUES('approval-directory','tool','outside','directory','{"command":"old command"}','approved',0,1,2);
+        COMMIT;
+      `);
+    } finally {
+      old.close();
+    }
+    database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    database.close();
+    database = null;
+    const upgraded = new DatabaseSync(databasePath);
+    try {
+      const ledger = upgraded
+        .prepare('SELECT id,checksum FROM _limea_migrations ORDER BY id')
+        .all();
+      assert.equal(
+        ledger.find((entry) => entry.id === '0008_command_tools').checksum,
+        manifest.at(-1)!.sha256,
+      );
+      assert.equal(ledger.at(-1).id, latest);
+      assert.deepEqual(
+        {
+          ...upgraded.prepare('SELECT kind,access_mode,status,automatic FROM tool_approvals').get(),
+        },
+        { kind: 'directory', access_mode: 'read', status: 'approved', automatic: 0 },
+      );
+      assert.deepEqual(
+        { ...upgraded.prepare('SELECT error_code,error_message FROM tool_executions').get() },
+        { error_code: 'OLD_FAILURE', error_message: null },
+      );
+      assert.equal(
+        upgraded.prepare("SELECT content FROM messages WHERE message_id='output'").get().content,
+        '原始回复',
+      );
+      upgraded.exec(
+        `INSERT INTO tool_approvals VALUES('approval-domain','tool','example.test','domain','read','{"command":"old command"}','denied',0,3,4)`,
+      );
+      assert.equal(upgraded.prepare('SELECT count(*) AS n FROM tool_approvals').get().n, 2);
+      assert.deepEqual(upgraded.prepare('PRAGMA foreign_key_check').all(), []);
+      assert.equal(upgraded.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+    } finally {
+      upgraded.close();
+    }
+    const backups = await import('node:fs/promises').then((fs) =>
+      fs.readdir(join(directory, 'backups')),
+    );
+    assert.ok(backups.some((file) => file.startsWith(`before-0008_command_tools-to-${latest}-`)));
+  } finally {
+    database?.close();
+    assert.ok(directory.startsWith(join(tmpdir(), 'limea-command-0008-upgrade-')));
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test('环境帧跨字节切分只移除首次启动信息，后续原始输出保持不变', async () => {
+  const nonce = 'test-marker';
+  const value = { path: 'C:/命令工具;E:/bin', account: 'test-user' };
+  const frame = Buffer.from(
+    '\x1eLIMEA_' + nonce + ':' + Buffer.from(JSON.stringify(value)).toString('base64') + '\x1f',
+  );
+  const bytes = Buffer.concat([
+    Buffer.from('配置输出😀\n'),
+    frame,
+    Buffer.from('命令输出😀\n'),
+    frame,
+  ]);
+  let observed;
+  const filter = new EnvironmentFrame(nonce, (event) => {
+    observed = event;
+  });
+  const collected: Buffer[] = [];
+  filter.on('data', (chunk) => collected.push(chunk));
+  const ended = new Promise((accept, reject) => {
+    filter.on('end', accept);
+    filter.on('error', reject);
+  });
+  for (let i = 0; i < bytes.length; i++) filter.write(bytes.subarray(i, i + 1));
+  filter.end();
+  await ended;
+  assert.deepEqual(observed, value);
+  assert.deepEqual(
+    Buffer.concat(collected),
+    Buffer.concat([Buffer.from('配置输出😀\n命令输出😀\n'), frame]),
+  );
+});
+
+test('损坏、错误归属和不匹配进程身份的沙箱回执不能作为清理证据', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-receipt-'));
+  const record = {
+    executionId: 'execution',
+    logVersion: 'version',
+    pid: 123,
+    startedAt: 456,
+  } as unknown as CommandRecord;
+  const file = join(directory, 'execution.json');
+  const valid = { ...record, phase: 'finished', verified: true, exitCode: 0 };
+  try {
+    for (const value of [
+      { ...valid, pid: null },
+      { ...valid, logVersion: 'other' },
+      { ...valid, pid: 124 },
+      { ...valid, startedAt: 455 },
+      { ...valid, verified: 'true' },
+    ]) {
+      await writeFile(file, JSON.stringify(value));
+      assert.equal(await readMxcReceipt(directory, record), null);
+    }
+    await writeFile(file, JSON.stringify(valid));
+    assert.equal((await readMxcReceipt(directory, record)).verified, true);
+  } finally {
+    assert.ok(directory.startsWith(join(tmpdir(), 'limea-receipt-')));
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('完全访问只有已核实清理的未启动失败回执能解除重启后的未知状态', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-full-receipt-'));
+  const record = {
+    executionId: 'execution',
+    permissionMode: 'full',
+    startedAt: 123,
+  } as unknown as CommandRecord;
+  const driver = createCommandProcessDriver({ controlDirectory: directory });
+  const file = join(directory, 'execution.json');
+  try {
+    for (const receipt of [
+      { phase: 'created', started: false, pid: 456, startedAt: 123 },
+      { phase: 'failed', started: false },
+      { phase: 'failed', started: false, verified: false },
+      { phase: 'failed', started: false, verified: 'true' },
+    ]) {
+      await writeFile(file, JSON.stringify(receipt));
+      assert.equal(await driver.reconcile(record), null);
+    }
+    await writeFile(file, JSON.stringify({ phase: 'failed', started: false, verified: true }));
+    assert.deepEqual(await driver.reconcile(record), {
+      exitCode: null,
+      treeExited: true,
+      cleanupVerified: true,
+      reason: 'SPAWN_FAILED',
+    });
+  } finally {
+    assert.ok(directory.startsWith(join(tmpdir(), 'limea-full-receipt-')));
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('Read 复用同一运行的目录审批，下一运行不继承授权', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-shared-scope-'));
+  const workspace = join(directory, 'workspace'),
+    outside = join(directory, 'outside');
+  await mkdir(workspace);
+  await mkdir(outside);
+  const file = join(outside, 'read.txt');
+  await writeFile(file, 'read');
+  const approvals = new Map();
+  const permissions = createToolPermissions({
+    async getSession() {
+      return null;
+    },
+    async captureToolPolicy(policy) {
+      return policy;
+    },
+    async listRunScopes(runId) {
+      return runId === 'current' ? [{ kind: 'directory', path: outside, accessMode: 'read' }] : [];
+    },
+    async createApproval(input) {
+      const value = {
+        ...input,
+        status: input.automatic ? 'approved' : 'denied',
+        request: { approvalId: input.approvalId },
+      };
+      approvals.set(input.approvalId, value);
+      return value;
+    },
+    async getApproval(id) {
+      return approvals.get(id);
+    },
+    // 审批桩只实现授权判定读取的方法；类型上对齐 ConversationStore 全量契约。
+  } as unknown as ConversationStore);
+  try {
+    const execution = {
+      executionId: 'read',
+      name: 'Read',
+      input: { file_path: file },
+    } as unknown as AuthorizeExecution;
+    const signal = new AbortController().signal;
+    const scope = await permissions.authorize(
+      {
+        runId: 'current',
+        workspaceRoot: workspace,
+        permissionMode: 'auto',
+      } as unknown as AuthorizeRun,
+      execution,
+      signal,
+      async () => {},
+    );
+    assert.equal(scope.approvedFile, file);
+    assert.equal(scope.fullAccess, undefined);
+    assert.deepEqual(scope.allowedFiles, [file]);
+    await assert.rejects(
+      permissions.authorize(
+        {
+          runId: 'next',
+          workspaceRoot: workspace,
+          permissionMode: 'auto',
+        } as unknown as AuthorizeRun,
+        execution,
+        signal,
+        async () => {},
+      ),
+      { code: 'read-approval-denied' },
+    );
+  } finally {
+    assert.ok(directory.startsWith(join(tmpdir(), 'limea-shared-scope-')));
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('追加迁移保留旧 Read、审批、模型尝试与消息关联', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-command-upgrade-'));
+  const databasePath = join(directory, 'legacy.sqlite');
+  let database;
+  try {
+    const resources = resolve('src/infrastructure/database/migrations');
+    const oldResources = join(directory, 'old-migrations');
+    await mkdir(oldResources);
+    const manifest: { id: string; file: string }[] = JSON.parse(
+      await readFile(join(resources, 'manifest.json'), 'utf8'),
+    );
+    const oldManifest = manifest.filter((row) => row.id < '0008');
+    for (const item of oldManifest)
+      await cp(join(resources, item.file), join(oldResources, item.file));
+    await writeFile(join(oldResources, 'manifest.json'), JSON.stringify(oldManifest));
+    database = await openDatabase({ databasePath, migrationsDirectory: oldResources });
+    database.close();
+    database = null;
+    const legacy = new DatabaseSync(databasePath);
+    try {
+      legacy.exec(`
+        PRAGMA foreign_keys=ON;
+        BEGIN;
+        INSERT INTO sessions(session_id,title,created_at,updated_at) VALUES('legacy','旧会话',1,2);
+        INSERT INTO runs(run_id,session_id,request_key,input_message_id,output_message_id,status,started_at,finished_at)
+          VALUES('legacy-run','legacy','key','legacy-user','legacy-output','completed',1,2);
+        INSERT INTO messages(message_id,session_id,run_id,sequence,role,status,content,created_at,updated_at)
+          VALUES('legacy-user','legacy','legacy-run',1,'user','complete','读取',1,1),
+                ('legacy-output','legacy','legacy-run',2,'assistant','complete','',1,2);
+        INSERT INTO model_steps VALUES('legacy-step','legacy-run',0,'complete',1,2);
+        INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,input_json,error_code,created_at,started_at,finished_at)
+          VALUES('legacy-tool','legacy-run','legacy-step','call','legacy-output','part',0,'Read','failed','{"file_path":"old.txt"}','read-denied',1,1,2);
+        INSERT INTO message_parts VALUES('legacy-output','part',0,'tool','','complete',1,2,'legacy-tool');
+        INSERT INTO tool_approvals VALUES('legacy-approval','legacy-tool','old.txt','{"file_path":"old.txt"}','denied',0,1,2);
+        INSERT INTO model_attempts VALUES('legacy-attempt','legacy-run','legacy-step',0,1,'failed',2,'{}','old-response',NULL);
+        INSERT INTO model_retry_states VALUES('legacy-run','legacy-step','legacy-attempt',1,'{}');
+        COMMIT;
+      `);
+      legacy.prepare('UPDATE model_attempts SET payload=?').run(
+        JSON.stringify({
+          attemptId: 'legacy-attempt',
+          runId: 'legacy-run',
+          sessionId: 'legacy',
+          stepId: 'legacy-step',
+          stepOrdinal: 0,
+          attempt: 1,
+          providerId: 'test',
+          providerName: 'Test',
+          modelId: 'test',
+          modelName: 'Test',
+          protocol: 'test',
+          status: 'failed',
+          startedAt: 1,
+          finishedAt: 2,
+          outputCommitted: false,
+          failure: null,
+          response: emptyModelResponse(),
+        }),
+      );
+      legacy.prepare('UPDATE model_retry_states SET payload=?').run(
+        JSON.stringify({
+          runId: 'legacy-run',
+          stepId: 'legacy-step',
+          attemptId: 'legacy-attempt',
+          attempt: 1,
+          maxAttempts: 3,
+          state: 'failed',
+          category: null,
+          statusCode: null,
+          stopReason: 'not-retryable',
+          nextAttemptAt: null,
+          revision: 1,
+        }),
+      );
+    } finally {
+      legacy.close();
+    }
+    database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    const message = database.store.getMessage('legacy-output');
+    assert.equal(message.parts[0].tool.name, 'Read');
+    assert.equal(message.parts[0].tool.errorCode, 'read-denied');
+    const inspect = new DatabaseSync(databasePath);
+    try {
+      assert.deepEqual(inspect.prepare('PRAGMA foreign_key_check').all(), []);
+      assert.equal(
+        inspect.prepare('SELECT response_body FROM model_attempts').get().response_body,
+        'old-response',
+      );
+      assert.equal(
+        inspect.prepare('SELECT attempt_id FROM model_retry_states').get().attempt_id,
+        'legacy-attempt',
+      );
+      const approval = inspect.prepare('SELECT kind,access_mode,status FROM tool_approvals').get();
+      assert.deepEqual({ ...approval }, { kind: 'file', access_mode: 'read', status: 'denied' });
+      assert.equal(database.store.getCommandPreference(), 'auto');
+    } finally {
+      inspect.close();
+    }
+  } finally {
+    database?.close();
+    assert.ok(resolve(directory).startsWith(resolve(join(tmpdir(), 'limea-command-upgrade-'))));
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+type OpenedDatabase = Awaited<ReturnType<typeof openDatabase>>;
+// fixture 仓储把同步方法包成异步转发，键与签名同 ConversationStore 一一对应。
+type AsyncStore = {
+  [K in keyof ConversationStore]: (
+    ...args: Parameters<ConversationStore[K]>
+  ) => Promise<Awaited<ReturnType<ConversationStore[K]>>>;
+};
+// fake 驱动派生的进程句柄；process 在 start 之后才挂上。
+type FakeHandle = {
+  record: CommandRecord;
+  stdout: PassThrough;
+  stderr: PassThrough;
+  stopCalls: number;
+  finish(code?: number | null, treeExited?: boolean): void;
+  process?: CommandProcess;
+};
+// 运行结束只关心两类终态事件的运行身份、状态与错误码。
+type TerminalEvent = {
+  type: 'run-finished' | 'run-unconfirmed';
+  runId: string;
+  status?: 'completed' | 'cancelled' | 'failed';
+  errorCode?: string;
+};
+type FixtureContext = {
+  directory: string;
+  root: string;
+  db: OpenedDatabase;
+  store: AsyncStore;
+  runs: RunController;
+  commands: CommandService;
+  logs: ReturnType<typeof createCommandLogs>;
+  handles: FakeHandle[];
+  start: (
+    input: unknown,
+    mode?: PermissionMode,
+    shellSnapshot?: ShellSnapshot,
+    sessionId?: string,
+  ) => Promise<{
+    run: Awaited<ReturnType<RunController['start']>>;
+    done: Promise<TerminalEvent>;
+    record(): Promise<CommandRecord>;
+    tool(): Promise<NonNullable<Awaited<ReturnType<ConversationStore['getToolExecution']>>>>;
+  }>;
+  until: <T>(check: () => T | Promise<T>) => Promise<NonNullable<T>>;
+  events: RunEvent[];
+  realShells: ShellCatalog;
+  driver: CommandProcessDriver;
+  starts: number;
+  permissions: ReturnType<typeof createToolPermissions>;
+};
+
+async function fixture(
+  action: (context: FixtureContext) => Promise<void>,
+  { native = false }: { native?: boolean } = {},
+) {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-command-test-'));
+  let db: OpenedDatabase | undefined,
+    commands: CommandService | undefined,
+    runs: RunController | undefined;
+  try {
+    const root = join(directory, 'workspace');
+    await mkdir(root);
+    db = await openDatabase({
+      databasePath: join(directory, 'test.sqlite'),
+      migrationsDirectory: resolve('src/infrastructure/database/migrations'),
+    });
+    db.store.createSession({ sessionId: 'session', title: '命令测试' });
+    db.store.setSessionWorkspace({ sessionId: 'session', workspaceRoot: root });
+    // 同步仓储包一层异步转发，键与签名同 ConversationStore 一一对应。
+    const entries = Object.entries(db.store) as unknown as [
+      string,
+      (...args: unknown[]) => unknown,
+    ][];
+    const store = Object.fromEntries(
+      entries.map(([key, value]) => [key, async (...args: unknown[]) => value(...args)]),
+    ) as unknown as AsyncStore;
+    const handles: FakeHandle[] = [];
+    let starts = 0;
+    const fake: CommandProcessDriver = {
+      async start(record) {
+        starts++;
+        const stdout = new PassThrough(),
+          stderr = new PassThrough(),
+          done = Promise.withResolvers<{ exitCode: number | null; treeExited: boolean }>();
+        const handle: FakeHandle = {
+          record,
+          stdout,
+          stderr,
+          stopCalls: 0,
+          finish(code = 0, treeExited = true) {
+            stdout.end();
+            stderr.end();
+            done.resolve({ exitCode: code, treeExited });
+          },
+        };
+        handles.push(handle);
+        const processHandle: CommandProcess = {
+          startedAt: Date.now(),
+          pid: 1000 + starts,
+          identity: 'fake-' + starts,
+          stdout,
+          stderr,
+          ended: done.promise,
+          async stop() {
+            handle.stopCalls++;
+            handle.finish(137);
+          },
+          async cleanup() {
+            return true;
+          },
+        };
+        handle.process = processHandle;
+        return processHandle;
+      },
+    };
+    const controlDirectory = join(directory, 'control'),
+      logs = createCommandLogs(join(directory, 'logs'));
+    const realShells = createShellCatalog(store);
+    // 测试桩目录只覆盖命令服务初始化用到的方法；类型上对齐 ShellCatalog。
+    const stubShells = {
+      settings: async () => ({ selected: 'auto', installations: [], resolved: snapshot }),
+      select: async () => {},
+      resolve: async (_override: unknown, value?: ShellSnapshot) => value ?? snapshot,
+    } as unknown as ShellCatalog;
+    const shells = native ? realShells : stubShells;
+    // ensureSandbox 供测试跳过真实沙箱准备，尚未列入驱动的选项类型，先落到无类型中间变量。
+    const nativeDriverOptions = { controlDirectory, ensureSandbox: async () => {} };
+    const driver: CommandProcessDriver = native
+      ? createCommandProcessDriver(nativeDriverOptions)
+      : fake;
+    commands = createCommandService({ store, logs, shells, driver, controlDirectory });
+    await commands.initialize();
+    const permissions = createToolPermissions(store);
+    const events: RunEvent[] = [];
+    const completed = new Map<string, PromiseWithResolvers<TerminalEvent>>();
+    let calls = 0;
+    runs = createRunController({
+      store,
+      tools: {
+        definitions: createCommandTools(commands),
+        store,
+        authorize: permissions.authorize,
+        release: permissions.release,
+      },
+      emit(event) {
+        events.push(event);
+        if (event.type === 'run-finished' || event.type === 'run-unconfirmed')
+          completed.get(event.runId)?.resolve(event);
+      },
+    });
+    async function start(
+      input: unknown,
+      mode: PermissionMode = 'full',
+      shellSnapshot: ShellSnapshot = snapshot,
+      sessionId = 'session',
+    ) {
+      let step = 0;
+      const key = 'request-' + ++calls;
+      const run = await runs!.start({
+        sessionId,
+        requestKey: key,
+        content: '执行命令',
+        modelRef: 'test',
+        workspaceRoot: root,
+        permissionMode: mode,
+        shellSnapshot,
+        loadHistory: async () => [],
+        model: {
+          toolsSupported: true,
+          async *stream() {
+            if (step++ === 0) {
+              yield { type: 'tool-input-start', id: 'call', name: 'shell' };
+              yield { type: 'tool-call', id: 'call', name: 'shell', input };
+              yield { type: 'finish', toolCalls: true };
+            } else {
+              yield { type: 'text-start', id: 'answer' };
+              yield { type: 'text-delta', id: 'answer', delta: '完成' };
+              yield { type: 'text-end', id: 'answer' };
+              yield { type: 'finish' };
+            }
+          },
+        },
+      });
+      const terminal = Promise.withResolvers<TerminalEvent>();
+      completed.set(run.runId, terminal);
+      const prior = events.find(
+        (e) => e.runId === run.runId && (e.type === 'run-finished' || e.type === 'run-unconfirmed'),
+      );
+      if (prior) terminal.resolve(prior as TerminalEvent);
+      return {
+        run,
+        done: terminal.promise,
+        // 断言助手按必存在返回；真缺失时由用例自身的断言暴露问题，类型上不留空档。
+        async record() {
+          const list = await store.listCommands({ sessionId });
+          return list.find((r) => r.originRunId === run.runId)!;
+        },
+        async tool() {
+          const msg = await store.getMessage(run.outputMessageId);
+          const part = msg!.parts.find((p) => p.tool);
+          return (part ? await store.getToolExecution(part.tool!.executionId) : null)!;
+        },
+      };
+    }
+    async function until<T>(check: () => T | Promise<T>): Promise<NonNullable<T>> {
+      for (let i = 0; i < 500; i++) {
+        const value = await check();
+        if (value) return value;
+        await delay(10);
+      }
+      throw new Error('timed out waiting for state');
+    }
+    await action({
+      directory,
+      root,
+      db,
+      store,
+      runs,
+      commands,
+      logs,
+      handles,
+      start,
+      until,
+      events,
+      realShells,
+      driver,
+      get starts() {
+        return starts;
+      },
+      permissions,
+    });
+  } finally {
+    await runs?.dispose();
+    await commands?.dispose();
+    db?.close();
+    assert.ok(resolve(directory).startsWith(resolve(join(tmpdir(), 'limea-command-test-'))));
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+}
+
+test(
+  '运行中切档只改变后续命令，同轮回退同步模型且拦截生成期间的旧方言命令',
+  { skip: process.platform !== 'win32' },
+  async () =>
+    fixture(async ({ store, root, directory, logs, driver, handles, until }) => {
+      const workspace = await store.registerWorkspace({
+        workspaceId: 'dynamic-workspace',
+        root,
+        kind: 'project',
+        selected: true,
+      });
+      const bash: ShellSnapshot = {
+        ...snapshot,
+        id: 'dynamic-bash',
+        name: 'Git Bash',
+        dialect: 'bash',
+        file: process.execPath,
+        version: '5.2',
+        platform: 'win32',
+      };
+      const pwsh: ShellSnapshot = {
+        ...snapshot,
+        id: 'dynamic-pwsh',
+        name: 'PowerShell 7',
+        dialect: 'pwsh',
+        file: process.execPath,
+        version: '7.6',
+        platform: 'win32',
+      };
+      const catalog = createShellCatalog(store, {
+        discover: async () => ({
+          version: 1,
+          platform: 'win32',
+          detectedAt: 1,
+          entries: [bash, pwsh].map((shell) => ({ shell, size: 1, modifiedAt: 1 })),
+        }),
+        inspect: async () => true,
+      });
+      await catalog.select(bash.id);
+      const service = createCommandService({
+        store,
+        driver,
+        logs,
+        shells: catalog,
+        controlDirectory: join(directory, 'dynamic-control'),
+      });
+      await service.initialize();
+      const permissions = createToolPermissions(store, undefined, (mode) => catalog.forMode(mode));
+      const controller = createRunController({
+        store,
+        emit() {},
+        tools: {
+          definitions: createCommandTools(service),
+          store,
+          authorize: permissions.authorize,
+          modelContext: permissions.modelContext,
+          release: permissions.release,
+        },
+      });
+      const raceReady = Promise.withResolvers<void>(),
+        resume = Promise.withResolvers<void>();
+      const requests: (ModelMessage | undefined)[] = [];
+      let step = 0;
+      try {
+        const run = await controller.start({
+          sessionId: 'session',
+          requestKey: 'dynamic',
+          content: 'run',
+          modelRef: 'fixture',
+          workspaceRoot: root,
+          workspaceId: workspace.workspaceId,
+          permissionMode: 'full',
+          shellSnapshot: bash,
+          loadHistory: async () => [],
+          model: {
+            toolsSupported: true,
+            async *stream(input) {
+              const index = step++;
+              requests.push(input.messages.at(-1));
+              if (index === 3) {
+                raceReady.resolve();
+                await resume.promise;
+              }
+              if (index >= 5) {
+                yield { type: 'text-start', id: 'answer' };
+                yield { type: 'text-delta', id: 'answer', delta: 'done' };
+                yield { type: 'text-end', id: 'answer' };
+                yield { type: 'finish' };
+                return;
+              }
+              const command = [
+                'echo first',
+                'Write-Output second',
+                'echo third',
+                'echo stale-bash',
+                'Write-Output fourth',
+              ][index];
+              yield { type: 'tool-input-start', id: 'call-' + index, name: 'shell' };
+              yield {
+                type: 'tool-call',
+                id: 'call-' + index,
+                name: 'shell',
+                input: { command, foreground_wait_ms: 0 },
+              };
+              yield { type: 'finish', toolCalls: true };
+            },
+          },
+        });
+        await until(() => handles.length === 1);
+        await store.setPermission({ sessionId: 'session', mode: 'auto' });
+        assert.equal(handles[0].record.permissionMode, 'full');
+        assert.equal(handles[0].record.shell.dialect, 'bash');
+        assert.equal(handles[0].stopCalls, 0);
+        handles[0].finish();
+        await until(() => handles.length === 2);
+        assert.equal(handles[1].record.permissionMode, 'auto');
+        assert.equal(handles[1].record.shell.dialect, 'pwsh');
+        assert.match(requests[1]!.content as string, /pwsh.*permission mode: auto/);
+        await store.setPermission({ sessionId: 'session', mode: 'full' });
+        assert.equal(handles[1].record.permissionMode, 'auto');
+        assert.equal(handles[1].stopCalls, 0);
+        handles[1].finish();
+        await until(() => handles.length === 3);
+        assert.equal(handles[2].record.shell.dialect, 'bash');
+        handles[2].finish();
+        await raceReady.promise;
+        await store.setPermission({ sessionId: 'session', mode: 'request' });
+        resume.resolve();
+        const approval = await until(async () =>
+          (await store.listApprovals('session')).find(
+            (item) => item.status === 'pending' && item.kind === 'command',
+          ),
+        );
+        assert.equal(handles.length, 3, '生成中切档的旧 Bash 脚本未执行，新命令仍需请求审批');
+        await permissions.decide({ approvalId: approval.request.approvalId, approved: true });
+        await until(() => handles.length === 4);
+        assert.equal(handles[3].record.permissionMode, 'request');
+        assert.equal(handles[3].record.shell.dialect, 'pwsh');
+        assert.equal(handles[3].record.command, 'Write-Output fourth');
+        handles[3].finish();
+        await until(async () => (await store.getRun(run.runId))!.status !== 'running');
+        assert.equal(
+          (await store.getRun(run.runId))!.status,
+          'completed',
+          JSON.stringify(await store.getRun(run.runId)),
+        );
+        assert.equal((await store.getRun(run.runId))!.permissionMode, 'full');
+        assert.equal(await store.getCommandPreference(), bash.id);
+        assert.deepEqual(
+          handles.map((item) => item.record.permissionMode),
+          ['full', 'auto', 'full', 'request'],
+        );
+        const message = await store.getMessage(run.outputMessageId);
+        assert.equal(
+          message!.parts.filter((part) => part.tool?.errorCode === 'SHELL_ENVIRONMENT_CHANGED')
+            .length,
+          1,
+        );
+        assert.equal((await store.listCommands({ sessionId: 'session' })).length, 4);
+        const inspect = new DatabaseSync(join(directory, 'test.sqlite'));
+        try {
+          assert.equal(
+            inspect.prepare('SELECT count(*) AS n FROM tool_execution_policies').get().n,
+            5,
+          );
+          assert.throws(
+            () =>
+              inspect.prepare("UPDATE tool_execution_policies SET permission_mode='full'").run(),
+            /tool-execution-policy-immutable/,
+          );
+        } finally {
+          inspect.close();
+        }
+      } finally {
+        resume.resolve();
+        for (const handle of handles) handle.finish();
+        await controller.dispose();
+        await service.dispose();
+      }
+    }),
+);
+
+test(
+  'Windows Git Bash 完全访问真实执行中文、子进程及退出码',
+  { skip: process.platform !== 'win32' || process.arch !== 'x64', timeout: 20000 },
+  async (context) =>
+    fixture(
+      async ({ realShells, start }) => {
+        const bash = (await realShells.settings()).installations.find(
+          (item) => item.dialect === 'bash',
+        );
+        if (!bash) {
+          context.skip('本机未安装 Git Bash');
+          return;
+        }
+        await realShells.select(bash.id);
+        const selected = await realShells.forMode('full');
+        const request = await start(
+          {
+            command:
+              "printf 'BASH_FULL_OK 中文😀\\n'; uname -s; bash -c 'printf BASH_CHILD_OK'; exit 7",
+            foreground_wait_ms: 0,
+          },
+          'full',
+          selected,
+        );
+        assert.equal((await request.done).status, 'completed');
+        const execution = await request.record();
+        const tool = await request.tool();
+        assert.equal(execution.permissionMode, 'full');
+        assert.equal(execution.shell.dialect, 'bash');
+        assert.equal(execution.exitCode, 7);
+        assert.equal(execution.cleanupState, 'verified');
+        const result = tool.result as CommandResult;
+        assert.match(result.stdout, /BASH_FULL_OK 中文😀/);
+        assert.match(result.stdout, /BASH_CHILD_OK/);
+      },
+      { native: true },
+    ),
+);
+
+test('命令参数钳制时限，job 拒绝跨动作参数和任意路径', () => {
+  assert.equal(
+    shellInputSchema.parse({ command: 'echo ok', timeout_ms: 99_000_000, foreground_wait_ms: 1 })
+      .timeout_ms,
+    1_800_000,
+  );
+  assert.equal(
+    shellInputSchema.parse({ command: 'echo ok', foreground_wait_ms: 1 }).foreground_wait_ms,
+    1000,
+  );
+  assert.equal(
+    shellInputSchema.parse({ command: 'echo ok', foreground_wait_ms: 0 }).foreground_wait_ms,
+    0,
+  );
+  for (const input of [
+    { action: 'stop', execution_id: 'x' },
+    { action: 'output', job_id: 'x', execution_id: 'y' },
+    { action: 'output', execution_id: 'x', path: 'C:/' },
+    { job_id: 'x', max_bytes: 1 },
+    { action: 'output', execution_id: 'x', max_bytes: 8193 },
+  ])
+    assert.equal(jobInputSchema.safeParse(input).success, false);
+});
+test('执行意图先提交，前台结果落库，非零退出码不伪装成启动错误', () =>
+  fixture(async ({ start, until, handles }) => {
+    const request = await start({ command: 'echo test', foreground_wait_ms: 0 });
+    await until(() => handles[0]);
+    handles[0].stdout.write('中文😀\n');
+    handles[0].stderr.write('warning\n');
+    handles[0].process!.environment = {
+      path: 'effective-path-after-startup',
+      account: 'test-user',
+      profile: 'enabled',
+      profileObserved: 'unknown',
+    };
+    handles[0].finish(7);
+    assert.equal((await request.done).status, 'completed');
+    const record = await request.record();
+    assert.equal(record.status, 'exited');
+    assert.equal(record.exitCode, 7);
+    assert.equal(record.cleanupState, 'verified');
+    assert.equal(record.environment!.path, 'effective-path-after-startup');
+    const tool = await request.tool();
+    const result = tool.result as CommandResult;
+    assert.equal(result.stdout, '中文😀\n');
+    assert.equal(result.stderr, 'warning\n');
+    assert.equal(result.exitCode, 7);
+  }));
+test('模型不能覆盖已选择的 Bash，拒绝发生在审批和进程启动之前', () =>
+  fixture(async ({ start, handles, store }) => {
+    const request = await start({ command: 'python --version', shell: 'pwsh' }, 'request', {
+      ...snapshot,
+      name: 'Git Bash',
+      dialect: 'bash',
+    });
+    await request.done;
+    const tool = await request.tool();
+    assert.equal(tool.errorCode, 'SHELL_SELECTION_MISMATCH');
+    assert.match(tool.errorMessage!, /Git Bash/);
+    assert.equal(handles.length, 0);
+    assert.equal((await store.listApprovals('session')).length, 0);
+    assert.equal(await request.record(), undefined);
+  }));
+test('模型命令工具不提供改写用户 Shell 的参数', () => {
+  const definition = createCommandTools({} as Parameters<typeof createCommandTools>[0])[0];
+  assert.equal(definition.inputSchema.safeParse({ command: 'python --version' }).success, true);
+  assert.equal(
+    definition.inputSchema.safeParse({ command: 'python --version', shell: 'pwsh' }).success,
+    false,
+  );
+  // 已保存的旧调用仍可读取和审计。
+  assert.equal(
+    shellInputSchema.safeParse({ command: 'python --version', shell: 'pwsh' }).success,
+    true,
+  );
+});
+test('前台到期移交同一个进程，运行正常结束后后台继续，全局占用返回模型引导', () =>
+  fixture(async ({ start, until, handles, commands }) => {
+    const first = await start({ command: 'server', foreground_wait_ms: 1000 });
+    await until(() => handles[0]);
+    assert.equal((await first.done).status, 'completed');
+    const record = await first.record();
+    assert.ok(record.jobId);
+    assert.equal(record.status, 'running');
+    assert.equal(handles[0].stopCalls, 0);
+    const second = await start({ command: 'build' });
+    await second.done;
+    const rejected = await second.tool();
+    assert.equal(rejected.errorCode, 'EXECUTOR_BUSY');
+    assert.match(rejected.errorMessage!, /job/);
+    assert.equal(handles.length, 1);
+    await assert.rejects(
+      commands.job(
+        { job_id: record.jobId },
+        { sessionId: 'other', signal: new AbortController().signal },
+      ),
+      /不属于/,
+    );
+    await commands.job(
+      { action: 'stop', job_id: record.jobId },
+      { sessionId: 'session', signal: new AbortController().signal },
+    );
+    assert.equal(handles[0].stopCalls, 1);
+    assert.equal((await first.record()).status, 'stopped');
+  }));
+test('总时限触发停止，静默本身不触发停止，首次原因保留', () =>
+  fixture(async ({ start, until, handles }) => {
+    const request = await start({ command: 'quiet', timeout_ms: 1000, foreground_wait_ms: 0 });
+    await until(() => handles[0]);
+    await delay(150);
+    assert.equal(handles[0].stopCalls, 0);
+    await request.done;
+    const record = await request.record();
+    assert.equal(record.status, 'timed_out');
+    assert.equal(record.terminationReason, 'timeout');
+    assert.equal(record.exitCode, 137);
+  }));
+test('日志共享硬额度，不依赖事后轮询；UTF-8 分页、版本与流游标校验', () =>
+  fixture(async ({ start, until, handles, commands }) => {
+    const request = await start({ command: 'logs', foreground_wait_ms: 0 });
+    await until(() => handles[0]);
+    const data = '中文😀'.repeat(4000);
+    handles[0].stdout.write(data);
+    handles[0].finish();
+    await request.done;
+    const record = await request.record();
+    const tool = await request.tool();
+    assert.ok(Buffer.byteLength(JSON.stringify(tool.result)) <= 30000);
+    assert.equal((tool.result as CommandResult).viewTruncated, true);
+    let cursor: number | string | null = 0,
+      whole = '';
+    for (let i = 0; i < 20; i++) {
+      const page = await commands.job(
+        { action: 'output', execution_id: record.executionId, cursor, max_bytes: 8192 },
+        { sessionId: 'session', signal: new AbortController().signal },
+      );
+      whole += page.stdout;
+      if (!page.more) break;
+      cursor = page.nextCursor;
+    }
+    assert.equal(whole, data);
+    await assert.rejects(
+      commands.job(
+        { action: 'output', execution_id: record.executionId, stream: 'stderr', cursor },
+        { sessionId: 'session', signal: new AbortController().signal },
+      ),
+      /游标/,
+    );
+  }));
+test('64 MB 共享硬限额会终止进程，持久字节数不越界', () =>
+  fixture(async ({ start, until, handles }) => {
+    const request = await start({ command: 'flood', foreground_wait_ms: 0 });
+    await until(() => handles[0]);
+    const block = Buffer.alloc(1_000_000, 65);
+    for (let i = 0; i < 70; i++) {
+      handles[0].stdout.write(block);
+      handles[0].stderr.write(block);
+    }
+    await request.done;
+    const record = await request.record();
+    assert.equal(record.stdoutSaved + record.stderrSaved, COMMAND_LOG_MAX_BYTES);
+    assert.equal(record.captureTruncated, true);
+    assert.equal(record.terminationReason, 'log_limit');
+    assert.equal(handles[0].stopCalls, 1);
+  }));
+test('达到日志上限而未丢字节时保留真实截断事实', () =>
+  fixture(async ({ start, until, handles }) => {
+    const request = await start({ command: 'exact-limit', foreground_wait_ms: 0 });
+    await until(() => handles[0]);
+    handles[0].stdout.end(Buffer.alloc(COMMAND_LOG_MAX_BYTES, 65));
+    await request.done;
+    const record = await request.record();
+    assert.equal(record.stdoutSaved, COMMAND_LOG_MAX_BYTES);
+    assert.equal(record.stdoutBytes, COMMAND_LOG_MAX_BYTES);
+    assert.equal(record.captureTruncated, false);
+    assert.equal(record.terminationReason, 'log_limit');
+  }));
+
+test('结束日志的非 UTF-8 残缺字节可分页推进，替换文件拒绝旧游标', () =>
+  fixture(async ({ start, until, handles, commands }) => {
+    const request = await start({ command: 'binary-tail', foreground_wait_ms: 0 });
+    await until(() => handles[0]);
+    const raw = Buffer.from([0xff, 0x80, 0xe4]);
+    handles[0].stdout.write(raw);
+    handles[0].finish();
+    await request.done;
+    const record = await request.record();
+    const page = await commands.job(
+      { action: 'output', execution_id: record.executionId, cursor: 0 },
+      { sessionId: 'session', signal: new AbortController().signal },
+    );
+    assert.equal(page.stdout, raw.toString('utf8'));
+    assert.equal(page.endByte, raw.length);
+    assert.equal(page.more, false);
+    await rm(record.stdoutPath);
+    await writeFile(record.stdoutPath, 'replacement');
+    await assert.rejects(
+      commands.job(
+        { action: 'output', execution_id: record.executionId, cursor: page.nextCursor },
+        { sessionId: 'session', signal: new AbortController().signal },
+      ),
+      /身份已变化/,
+    );
+  }));
+
+test('停止时清理确认迟到返回未知，确认前继续占用执行器', () =>
+  fixture(async ({ start, until, handles, commands }) => {
+    const request = await start({
+      command: 'delayed-cleanup',
+      run_in_background: true,
+      wait_for_output_ms: 0,
+    });
+    await request.done;
+    const cleanup = Promise.withResolvers<boolean>();
+    handles[0].process!.cleanup = () => cleanup.promise;
+    try {
+      handles[0].finish();
+      await delay(50);
+      const record = await request.record();
+      const before = performance.now();
+      const stopped = await commands.job(
+        { action: 'stop', job_id: record.jobId! },
+        { sessionId: 'session', signal: new AbortController().signal },
+      );
+      assert.ok(performance.now() - before < 3000);
+      assert.equal(stopped.status, 'unknown');
+      assert.equal(stopped.cleanupState, 'unknown');
+      const blocked = await start({ command: 'cannot-start-yet' });
+      await blocked.done;
+      assert.equal((await blocked.tool()).errorCode, 'EXECUTOR_BUSY');
+    } finally {
+      cleanup.resolve(true);
+    }
+    await until(async () => (await request.record()).cleanupState === 'verified');
+    assert.equal((await request.record()).status, 'stopped');
+  }));
+
+test('未知进程树保持租约，重启核对不会重放命令', () =>
+  fixture(async ({ start, until, handles, store }) => {
+    const first = await start({ command: 'unknown', foreground_wait_ms: 0 });
+    await until(() => handles[0]);
+    handles[0].finish(null, false);
+    await first.done;
+    assert.equal((await first.record()).status, 'unknown');
+    const before = handles.length;
+    await store.recoverCommands();
+    const second = await start({ command: 'new' });
+    await second.done;
+    assert.equal((await second.tool()).errorCode, 'EXECUTOR_BUSY');
+    assert.equal(handles.length, before);
+  }));
+test(
+  'Windows 原生命令保持中文和显式退出码，实际进程树退出后才释放租约',
+  { skip: process.platform !== 'win32' },
+  () =>
+    fixture(
+      async ({ start, realShells, directory }) => {
+        const settings = await realShells.settings();
+        const shells = settings.installations.filter((item) => item.dialect === 'pwsh');
+        assert.ok(shells.length);
+        // 覆盖目录探测到的全部安装，不能让开发工具自带版本掩盖商店版的进程创建差异。
+        for (const shell of shells) {
+          const { available: _available, reason: _reason, ...snapshot } = shell!;
+          const request = await start(
+            { command: '[Console]::WriteLine("中文😀"); exit 7', foreground_wait_ms: 0 },
+            'full',
+            snapshot,
+          );
+          await request.done;
+          const record = await request.record();
+          assert.equal(record.exitCode, 7);
+          assert.equal(record.cleanupState, 'verified');
+          const receipt = JSON.parse(
+            await readFile(join(directory, 'control', record.executionId + '.json'), 'utf8'),
+          );
+          assert.equal(record.pid, receipt.pid);
+          assert.match(record.processIdentity!, new RegExp(':' + record.pid + ':'));
+          assert.equal(((await request.tool()).result as CommandResult).stdout.trim(), '中文😀');
+        }
+      },
+      { native: true },
+    ),
+);
+
+test(
+  'Windows 执行器确认创建失败时保存失败事实，下一条命令可执行',
+  { skip: process.platform !== 'win32' },
+  () =>
+    fixture(
+      async ({ start, realShells, root }) => {
+        const settings = await realShells.settings();
+        const installed = settings.installations.find((item) => item.dialect === 'pwsh')!;
+        const invalid = join(root, 'invalid-program.exe');
+        await writeFile(invalid, 'not a Windows executable');
+        const failed = await start({ command: 'cannot run', foreground_wait_ms: 0 }, 'full', {
+          ...snapshot,
+          file: invalid,
+        });
+        await failed.done;
+        assert.equal((await failed.tool()).errorCode, 'SPAWN_FAILED');
+        assert.match((await failed.tool()).errorMessage!, /CreateProcessW，系统错误 \d+/);
+        assert.equal((await failed.record()).status, 'failed');
+        assert.equal((await failed.record()).cleanupState, 'not-required');
+        const { available: _available, reason: _reason, ...valid } = installed;
+        const next = await start({ command: 'exit 0', foreground_wait_ms: 0 }, 'full', valid);
+        await next.done;
+        assert.equal((await next.record()).exitCode, 0);
+      },
+      { native: true },
+    ),
+);
+test(
+  'Windows 挂起进程纳管失败不执行命令，控制管道断开及截止会清理商店版进程树',
+  { skip: process.platform !== 'win32', timeout: 20000 },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'limea-job-startup-'));
+    const catalog = createShellCatalog({
+      getCommandPreference: async () => 'auto',
+    } as unknown as Parameters<typeof createShellCatalog>[0]);
+    const settings = await catalog.settings();
+    const shell =
+      settings.installations.find((item) => /\\WindowsApps\\/i.test(item.file)) ??
+      settings.installations.find((item) => item.dialect === 'pwsh');
+    assert.ok(shell);
+    const helper = join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe');
+    const quote = (value: string) => "'" + value.replaceAll("'", "''") + "'";
+    try {
+      for (const mode of ['assignment-failure', 'pipe-eof', 'deadline']) {
+        const ready = join(directory, mode + '-ready');
+        const forbidden = join(directory, mode + '-escaped');
+        const status = join(directory, mode + '.json');
+        const file = join(directory, mode + '.ps1');
+        const childCommand = `Set-Content -LiteralPath ${quote(ready)} -Value $PID; Start-Sleep -Milliseconds 2500; Set-Content -LiteralPath ${quote(forbidden)} -Value escaped`;
+        const encoded = Buffer.from(childCommand, 'utf16le').toString('base64');
+        const command = `Start-Process -FilePath ${quote(shell.file)} -ArgumentList '-NoProfile','-EncodedCommand','${encoded}' -WindowStyle Hidden; exit 4`;
+        let script = windowsJobScript(
+          shell.file,
+          [...shell.args, command],
+          directory,
+          status,
+          false,
+          mode === 'deadline' ? 1500 : 10000,
+        );
+        if (mode === 'assignment-failure') {
+          // 只在测试脚本中使内核纳管调用失败，证明挂起的目标连第一行都没有执行。
+          const source = WINDOWS_JOB_SOURCE.replace(
+            'AssignProcessToJobObject(job,pi.process)',
+            'AssignProcessToJobObject(IntPtr.Zero,pi.process)',
+          );
+          assert.notEqual(source, WINDOWS_JOB_SOURCE);
+          script = script.replace(
+            Buffer.from(WINDOWS_JOB_SOURCE).toString('base64'),
+            Buffer.from(source).toString('base64'),
+          );
+        }
+        await writeFile(file, script);
+        const child = spawn(helper, ['-NoProfile', '-NonInteractive', '-File', file], {
+          cwd: directory,
+          env: commandEnvironment(),
+          windowsHide: true,
+          stdio: ['pipe', 'pipe', 'pipe'],
+        });
+        child.stdout.resume();
+        child.stderr.resume();
+        const closed = once(child, 'close');
+        try {
+          if (mode !== 'assignment-failure') {
+            let started = false;
+            for (let attempt = 0; attempt < 200; attempt++) {
+              if (await readFile(ready).catch(() => null)) {
+                started = true;
+                break;
+              }
+              await delay(10);
+            }
+            assert.ok(started, '后代进程必须已经执行，才能验证整棵进程树的清理');
+          }
+          if (mode === 'pipe-eof') child.stdin.end();
+          await closed;
+          const receipt = JSON.parse(await readFile(status, 'utf8'));
+          assert.equal(receipt.verified, true);
+          if (mode === 'assignment-failure') {
+            assert.equal(receipt.phase, 'failed');
+            assert.equal(receipt.started, false);
+            assert.equal(receipt.errorStep, 'AssignProcessToJobObject');
+            assert.equal(receipt.errorCode, 6);
+            assert.throws(() => process.kill(receipt.pid, 0), { code: 'ESRCH' });
+            await assert.rejects(readFile(ready), { code: 'ENOENT' });
+          } else {
+            assert.equal(receipt.phase, 'finished');
+            assert.equal(receipt.reason, mode === 'deadline' ? 'timeout' : '');
+          }
+          await assert.rejects(readFile(forbidden), { code: 'ENOENT' });
+        } finally {
+          if (!child.stdin.writableEnded) child.stdin.end('stop\n');
+          await closed;
+        }
+      }
+      await delay(2600);
+      for (const mode of ['assignment-failure', 'pipe-eof', 'deadline'])
+        await assert.rejects(readFile(join(directory, mode + '-escaped')), { code: 'ENOENT' });
+    } finally {
+      assert.ok(directory.startsWith(join(tmpdir(), 'limea-job-startup-')));
+      await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  },
+);
+
+test(
+  'Windows 受限模式在未经验证的边界前拒绝，不静默切换完全访问',
+  { skip: process.platform !== 'win32' },
+  () =>
+    fixture(
+      async ({ start, realShells }) => {
+        const settings = await realShells.settings();
+        const shell =
+          settings.installations.find((item) => /\\WindowsApps\\/i.test(item.file)) ??
+          settings.installations.find((item) => item.dialect === 'pwsh');
+        const { available: _available, reason: _reason, ...snapshot } = shell!;
+        const request = await start({ command: 'Write-Output hello' }, 'auto', snapshot);
+        await request.done;
+        const tool = await request.tool();
+        assert.equal(tool.errorCode, 'SANDBOX_SCOPE_UNVERIFIED');
+        assert.equal(await request.record(), undefined);
+      },
+      { native: true },
+    ),
+);
+test(
+  'Windows 停止会收掉父进程已经退出后的后代进程',
+  { skip: process.platform !== 'win32', timeout: 15000 },
+  () =>
+    fixture(
+      async ({ start, realShells, commands, root, until }) => {
+        const settings = await realShells.settings();
+        const shell =
+          settings.installations.find((item) => /\\WindowsApps\\/i.test(item.file)) ??
+          settings.installations.find((item) => item.dialect === 'pwsh');
+        const { available: _available, reason: _reason, ...snapshot } = shell!;
+        const marker = join(root, 'should-not-exist.txt');
+        const ready = join(root, 'child-started.txt');
+        const childCommand = `Set-Content -LiteralPath '${ready.replaceAll("'", "''")}' -Value $PID; Start-Sleep -Seconds 4; Set-Content -LiteralPath '${marker.replaceAll("'", "''")}' -Value escaped`;
+        const encoded = Buffer.from(childCommand, 'utf16le').toString('base64');
+        const request = await start(
+          {
+            command: `Start-Process -FilePath '${snapshot.file.replaceAll("'", "''")}' -ArgumentList '-NoProfile','-EncodedCommand','${encoded}' -WindowStyle Hidden; exit 3`,
+            run_in_background: true,
+            wait_for_output_ms: 0,
+          },
+          'full',
+          snapshot,
+        );
+        await request.done;
+        const record = await request.record();
+        assert.ok(record.jobId);
+        await until(() => readFile(ready, 'utf8').catch(() => null));
+        await commands.job(
+          { action: 'stop', job_id: record.jobId },
+          { sessionId: 'session', signal: new AbortController().signal },
+        );
+        const final = await until(async () => {
+          const value = await request.record();
+          return value.cleanupState === 'verified' ? value : null;
+        });
+        assert.equal(final.status, 'stopped');
+        await delay(4100);
+        await assert.rejects(
+          readFile(marker),
+          (error: { code?: string }) => error.code === 'ENOENT',
+        );
+      },
+      { native: true },
+    ),
+);
+test('请求审批拒绝不启动命令，额外授权使后台移交保持前台', () =>
+  fixture(async ({ start, until, store, permissions, handles, directory }) => {
+    const request = await start({ command: 'confirm' }, 'request');
+    const pending = await until(async () => (await store.listApprovals('session'))[0]);
+    assert.equal(pending.kind, 'command');
+    await permissions.decide({ approvalId: pending.request.approvalId, approved: false });
+    await request.done;
+    assert.equal(handles.length, 0);
+    assert.equal((await request.tool()).status, 'failed');
+    const outside = join(directory, 'outside');
+    await mkdir(outside);
+    const temporary = await start(
+      {
+        command: 'temporary',
+        access: { directories: [{ path: outside, mode: 'read' }] },
+        foreground_wait_ms: 1000,
+      },
+      'auto',
+    );
+    const grant = await until(async () => (await store.listApprovals('session'))[0]);
+    assert.equal(grant.kind, 'directory');
+    await permissions.decide({ approvalId: grant.request.approvalId, approved: true });
+    await until(() => handles[0]);
+    await delay(1100);
+    assert.equal((await temporary.record()).jobId, null);
+    handles[0].finish();
+    await temporary.done;
+    const denied = await start(
+      {
+        command: 'background',
+        run_in_background: true,
+        access: { directories: [{ path: outside, mode: 'read' }] },
+      },
+      'auto',
+    );
+    const second = await until(async () => (await store.listApprovals('session'))[0]);
+    await permissions.decide({ approvalId: second.request.approvalId, approved: true });
+    await denied.done;
+    assert.equal((await denied.tool()).errorCode, 'BACKGROUND_SCOPE_UNSUPPORTED');
+    assert.equal(handles.length, 1);
+  }));
+
+test('沙箱维护与命令启动互斥，正在执行的命令阻止维护', () =>
+  fixture(async ({ commands, start, handles, until }) => {
+    const release = Promise.withResolvers<void>();
+    const entered = Promise.withResolvers<void>();
+    const maintenance = commands.maintain(async () => {
+      entered.resolve();
+      await release.promise;
+    });
+    await entered.promise;
+    const blocked = await start({ command: 'blocked', foreground_wait_ms: 0 });
+    await blocked.done;
+    assert.equal(handles.length, 0);
+    assert.equal((await blocked.tool()).errorCode, 'EXECUTOR_BUSY');
+    release.resolve();
+    await maintenance;
+    const active = await start({
+      command: 'active',
+      run_in_background: true,
+      wait_for_output_ms: 0,
+    });
+    await active.done;
+    await assert.rejects(
+      commands.maintain(async () => {}),
+      /sandbox-executor-busy/,
+    );
+    handles[0].finish();
+    await until(async () => (await active.record()).cleanupState === 'verified');
+  }));
+test('后台完成通知与通知运行原子关联，重复触发不会创建第二次运行', () =>
+  fixture(async ({ store, runs, commands, handles, until }) => {
+    let modelSteps = 0;
+    const chat = createChatService({
+      conversations: store,
+      runs,
+      commands,
+      createModelDriver: () => ({
+        toolsSupported: true,
+        async *stream(input) {
+          if (modelSteps++ === 0) {
+            yield { type: 'tool-input-start', id: 'notice-tool', name: 'shell' };
+            yield {
+              type: 'tool-call',
+              id: 'notice-tool',
+              name: 'shell',
+              input: { command: 'background', run_in_background: true, wait_for_output_ms: 0 },
+            };
+            yield { type: 'finish', toolCalls: true };
+          } else {
+            yield { type: 'text-start', id: 'reply' };
+            yield {
+              type: 'text-delta',
+              id: 'reply',
+              delta: (input.messages.at(-1)!.content as string).includes('Application command')
+                ? '任务已完成'
+                : '后台已开始',
+            };
+            yield { type: 'text-end', id: 'reply' };
+            yield { type: 'finish' };
+          }
+        },
+      }),
+    });
+    try {
+      await chat.startRun(
+        {
+          sessionId: 'session',
+          requestKey: 'notice-user',
+          content: '开始',
+          permissionMode: 'full',
+        },
+        { offeringId: 'test', apiKey: 'test' },
+      );
+      await until(async () => {
+        const r = (await store.listCommands({ sessionId: 'session' }))[0];
+        return r?.jobId ? r : null;
+      });
+      await until(async () => !(await store.getActiveRun('session')));
+      handles[0].finish();
+      const record = await until(async () => {
+        const r = (await store.listCommands({ sessionId: 'session' }))[0];
+        return r.notification === 'pending' ? r : null;
+      });
+      chat.notifyCommands('session');
+      await until(async () => {
+        const r = await store.getCommand({ sessionId: 'session', executionId: record.executionId });
+        return r?.deliveryRunId ? r : null;
+      });
+      const delivered = await store.getCommand({
+        sessionId: 'session',
+        executionId: record.executionId,
+      });
+      const run = await store.getRun(delivered!.deliveryRunId!);
+      assert.equal(run!.source, 'command-notification');
+      const message = await store.getMessage(run!.inputMessageId);
+      assert.equal((message! as ChatMessage).source, 'command-notification');
+      assert.match(message!.content, /not a human message/);
+      const count = (await store.listMessages({ sessionId: 'session', limit: 100 })).items.length;
+      chat.notifyCommands('session');
+      await delay(200);
+      assert.equal(
+        (await store.listMessages({ sessionId: 'session', limit: 100 })).items.length,
+        count,
+      );
+    } finally {
+      await chat.dispose();
+    }
+  }));

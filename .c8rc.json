@@ -1,0 +1,22 @@
+{
+  "all": true,
+  "src": ["src"],
+  "excludeAfterRemap": true,
+  "exclude": [
+    "src/**/*.d.ts",
+    "src/**/*.tsx",
+    "src/renderer/**",
+    "src/shared/i18n/locales/**",
+    "tests/**",
+    "scripts/**",
+    "**/*.test.mjs",
+    "**/*.test.ts",
+    "*.config.*",
+    "out/**",
+    "node_modules/**"
+  ],
+  "excludeNodeModules": true,
+  "reporter": ["text", "lcov", "html"],
+  "reports-dir": "coverage",
+  "temp-directory": "coverage/tmp"
+}

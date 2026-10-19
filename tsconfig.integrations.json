@@ -6,11 +6,14 @@
     "outDir": "out",
     "lib": ["ES2023"],
     "types": ["node"],
-    "rewriteRelativeImportExtensions": true
+    "rewriteRelativeImportExtensions": true,
+    "sourceMap": true,
+    "inlineSources": true
   },
   "include": [
     "src/integrations/**/*.ts",
     "src/shared/contracts/model-attempts.ts",
+    "src/shared/models/redact-image-data.ts",
     "src/shared/contracts/tools/tool-prompt-language.ts",
     "src/plugins/backend/search-api.ts",
     "src/shared/contracts/web-search.ts",
@@ -19,7 +22,12 @@
     "src/shared/contracts/speech.ts",
     "src/shared/contracts/speech-voices.ts",
     "src/shared/contracts/speech-error.ts",
-    "src/application/ports/speech-provider.ts"
+    "src/application/ports/speech-provider.ts",
+    "src/shared/contracts/speech-channels.ts",
+    "src/shared/contracts/image-policy.ts",
+    "src/application/ports/image-upload-store.ts",
+    "src/shared/async/shared-request.ts",
+    "src/harness/ports/image-request.ts"
   ],
   "exclude": ["**/*.test.ts"]
 }

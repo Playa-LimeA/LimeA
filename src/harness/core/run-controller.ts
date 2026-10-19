@@ -56,8 +56,10 @@ function boundedPrefix(text: string, budget: number): string {
 }
 
 export class HarnessError extends Error {
-  constructor(readonly code: 'harness-closed' | 'conversation-storage-failed') {
+  readonly code: 'harness-closed' | 'conversation-storage-failed';
+  constructor(code: 'harness-closed' | 'conversation-storage-failed') {
     super(code === 'harness-closed' ? '运行内核正在关闭' : '运行终态未能确认保存');
+    this.code = code;
     this.name = 'HarnessError';
   }
 }

@@ -580,7 +580,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       });
     },
     saveOutput(value) {
-      const input = outputInput.parse(value);
+      // 宽松空值检查下 zod 推断与契约类型的可空字段形状不一致，断言回契约类型，运行时不变。
+      const input = outputInput.parse(value) as SaveOutput;
       return transaction(db, () => {
         const run = requireRun(input.runId);
         if (run.status !== 'running') fail('run-finished', '运行已结束');
@@ -601,7 +602,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         const previous = getMessage(run.outputMessageId)!;
         const parts = resolveParts(
           previous,
-          input,
+          // 宽松空值检查下 zod 推断与契约类型的可空字段形状不一致，断言回契约类型，运行时不变。
+          input as SaveOutput,
           input.errorCode === 'model-output-too-large'
             ? 'truncated'
             : input.status === 'completed'

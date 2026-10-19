@@ -8,8 +8,8 @@ import { once } from 'node:events';
 import electronPath from 'electron';
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
-import { protocolStream } from './fixtures/model-protocol-stream.mjs';
-import { readProtocolStream } from './fixtures/read-protocol-stream.mjs';
+import { protocolStream } from './fixtures/model-protocol-stream.ts';
+import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
 
 test('桌面搜索设置、加密凭据、插件导入、工具审批与重启恢复', { timeout: 120000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-web-search-ui-'));

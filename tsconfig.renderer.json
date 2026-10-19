@@ -5,14 +5,17 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
     "types": ["vite/client"],
-    "paths": { "@/*": ["./src/*"] }
+    "paths": {
+      "@/*": ["./src/*"]
+    }
   },
   "include": [
     "src/renderer/**/*.ts",
     "src/ui/**/*.ts",
     "src/ui/**/*.tsx",
     "src/plugins/renderer/**/*.ts",
-    "src/shared/**/*.ts"
+    "src/shared/**/*.ts",
+    "src/plugins/renderer/**/*.tsx"
   ],
   "exclude": ["**/*.test.ts"]
 }

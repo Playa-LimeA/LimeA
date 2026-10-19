@@ -5,7 +5,9 @@
     "rootDir": "src",
     "outDir": "out/execution",
     "lib": ["ES2024"],
-    "types": ["node"]
+    "types": ["node"],
+    "sourceMap": true,
+    "inlineSources": true
   },
   "include": [
     "src/harness/**/*.ts",
@@ -23,7 +25,8 @@
     "src/ui/default/features/chat/turn-navigation.ts",
     "src/plugins/backend/**/*.ts",
     "src/integrations/search/**/*.ts",
-    "src/integrations/speech/**/*.ts"
+    "src/integrations/speech/**/*.ts",
+    "src/infrastructure/images/**/*.ts"
   ],
   "exclude": ["**/*.test.ts"]
 }

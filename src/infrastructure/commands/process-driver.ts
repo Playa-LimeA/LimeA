@@ -128,7 +128,10 @@ export function createCommandProcessDriver(options: {
           ...(receipt.reason ? { reason: receipt.reason } : {}),
           pid: receipt.pid,
           startedAt: receipt.startedAt,
-          ...(receipt.environment ? { environment: receipt.environment } : {}),
+          ...(receipt.environment
+            ? // 宽松空值检查下 zod 推断会把可空字段标成可选，断言回契约类型。
+              { environment: receipt.environment as CommandRecord['environment'] }
+            : {}),
         };
       }
       try {

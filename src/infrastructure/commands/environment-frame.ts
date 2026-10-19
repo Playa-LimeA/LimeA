@@ -9,11 +9,10 @@ export class EnvironmentFrame extends Transform {
   private pending = Buffer.alloc(0);
   private complete = false;
   private readonly marker: Buffer;
-  constructor(
-    nonce: string,
-    private readonly received: (value: z.infer<typeof schema>) => void,
-  ) {
+  private readonly received: (value: z.infer<typeof schema>) => void;
+  constructor(nonce: string, received: (value: z.infer<typeof schema>) => void) {
     super();
+    this.received = received;
     this.marker = Buffer.from(`\x1eLIMEA_${nonce}:`);
   }
   override _transform(chunk: Buffer, _encoding: BufferEncoding, callback: TransformCallback) {

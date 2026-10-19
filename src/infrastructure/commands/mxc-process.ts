@@ -140,7 +140,8 @@ export async function startMxcProcess(
       startedAt: receipt.startedAt,
       identity: `mxc:${receipt.pid}:${receipt.startedAt}:${record.logVersion}`,
       get environment() {
-        return finalReceipt?.environment ?? receipt?.environment;
+        // 宽松空值检查下 zod 推断会把 receipt 的可空字段标成可选，断言回端口契约类型。
+        return (finalReceipt?.environment ?? receipt?.environment) as CommandRecord['environment'];
       },
       stdout: child.stdout,
       stderr: child.stderr,

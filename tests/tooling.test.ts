@@ -1,0 +1,181 @@
+import assert from 'node:assert/strict';
+import { rm, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { after, test } from 'node:test';
+import { ESLint } from 'eslint';
+import { getFileInfo } from 'prettier';
+
+const project = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const eslint = new ESLint({ cwd: project });
+
+// lintText 的虚拟文件拿不到磁盘上下文，typed 规则与插件规则都会静默跳过，探测必须走真实文件。
+// parserOptions.project 的 program 在首次 lint 时创建且不增量收录后来出现的文件，
+// 因此全部探测文件必须在任何 lint 之前一次写齐、内容保持不变，套件结束后统一清理。
+const probes: { probePath: string; code: string }[] = [];
+let probeSequence = 0;
+function probe(code: string, filePath: string): string {
+  const probePath = filePath.replace(/(\.[^.]+)$/, `__probe-${probeSequence++}$1`);
+  probes.push({ probePath, code });
+  return probePath;
+}
+
+// ---- 探测用例注册 ----
+const asyncRulesProbe = probe(
+  'const work = Promise.resolve(); work; if (work) console.log("done");',
+  'src/main/windows/window-manager.ts',
+);
+const hooksProbe = probe(
+  'import { useState } from "react"; export function Component({ enabled }: { enabled: boolean }) { if (enabled) useState(0); return null; }',
+  'src/ui/default/features/chat/workspace-page.tsx',
+);
+const boundaryCases = [
+  [
+    'src/ui/default/features/chat/workspace-page.tsx',
+    'import fs from "node:fs"; console.log(fs);',
+    'no-restricted-imports',
+  ],
+  [
+    'src/ui/default/features/chat/workspace-page.tsx',
+    'void import("node:fs");',
+    'no-restricted-syntax',
+  ],
+  [
+    'src/ui/default/features/chat/workspace-page.tsx',
+    'void import("fs/promises");',
+    'no-restricted-syntax',
+  ],
+  [
+    'src/ui/default/features/chat/workspace-page.tsx',
+    'void import("@/application/conversations/chat-service");',
+    'no-restricted-syntax',
+  ],
+  [
+    'src/shared/contracts/chat.ts',
+    'import { createChatService } from "../../application/conversations/chat-service"; console.log(createChatService);',
+    'no-restricted-imports',
+  ],
+  [
+    'src/preload/desktop-api.ts',
+    'void import("../application/conversations/chat-service");',
+    'no-restricted-syntax',
+  ],
+] as const;
+const boundaryProbes = boundaryCases.map(([filePath, code]) => probe(code, filePath));
+const boundaryAllowedProbe = probe(
+  'import type { DesktopApi } from "../../../../shared/contracts/app"; export type Api = DesktopApi;',
+  'src/ui/default/features/chat/workspace-page.tsx',
+);
+const messageEventsCases = [
+  ['import { streamText } from "ai"; export { streamText };', 'no-restricted-imports'],
+  ['import * as sdk from "ai"; export { sdk };', 'no-restricted-imports'],
+  [
+    'import { readUIMessageStream } from "ai/internal"; export { readUIMessageStream };',
+    'no-restricted-imports',
+  ],
+  [
+    'import { createOpenAI } from "@ai-sdk/openai"; export { createOpenAI };',
+    'no-restricted-imports',
+  ],
+  ['void import("ai");', 'no-restricted-syntax'],
+  ['import fs from "node:fs"; export { fs };', 'no-restricted-imports'],
+] as const;
+const messageEventsProbes = messageEventsCases.map(([code]) =>
+  probe(code, 'src/ui/default/features/chat/message-events.ts'),
+);
+const messageEventsAllowedProbe = probe(
+  'import { readUIMessageStream, type UIMessage, type UIMessageChunk } from "ai"; export { readUIMessageStream }; export type Message = UIMessage; export type Chunk = UIMessageChunk;',
+  'src/ui/default/features/chat/message-events.ts',
+);
+const messageListProbe = probe(
+  'import { readUIMessageStream } from "ai"; export { readUIMessageStream };',
+  'src/ui/default/features/chat/message-list.tsx',
+);
+const sharedChunkProbe = probe(
+  'import type { UIMessageChunk } from "ai"; export type Chunk = UIMessageChunk;',
+  'src/shared/contracts/chat.ts',
+);
+const sharedStreamTextProbe = probe(
+  'import { streamText } from "ai"; export { streamText };',
+  'src/shared/contracts/chat.ts',
+);
+
+await Promise.all(
+  probes.map(({ probePath, code }) => writeFile(join(project, probePath), code, 'utf8')),
+);
+after(async () => {
+  await Promise.all(probes.map(({ probePath }) => rm(join(project, probePath), { force: true })));
+});
+
+async function ruleIds(probePath: string): Promise<(string | null)[]> {
+  const [result] = await eslint.lintFiles(probePath);
+  assert.ok(result);
+  assert.ok(!result.messages.some((message) => message.fatal), JSON.stringify(result.messages));
+  return result.messages.map((message) => message.ruleId);
+}
+
+test('类型检查规则实际拒绝漏处理及误用的异步调用', async () => {
+  const rules = await ruleIds(asyncRulesProbe);
+  assert.ok(rules.includes('@typescript-eslint/no-floating-promises'));
+  assert.ok(rules.includes('@typescript-eslint/no-misused-promises'));
+});
+
+test('组件钩子规则实际拒绝条件调用', async () => {
+  const rules = await ruleIds(hooksProbe);
+  assert.ok(rules.includes('react-hooks/rules-of-hooks'));
+});
+
+test('浏览器、共享与预加载边界拒绝静态和动态实现导入', async () => {
+  for (const [index, [filePath, code, expected]] of boundaryCases.entries()) {
+    assert.ok((await ruleIds(boundaryProbes[index])).includes(expected), `${filePath}: ${code}`);
+  }
+  assert.deepEqual(await ruleIds(boundaryAllowedProbe), []);
+});
+
+test('检查与格式化排除第三方资源、生成产物和冻结迁移', async () => {
+  const paths = [
+    'src/ui/default/assets/model-vendors/openai.svg',
+    'src/infrastructure/database/migrations/manifest.json',
+    'out/renderer/index.html',
+    'internal-docs/notes.md',
+    'pnpm-lock.yaml',
+  ];
+  for (const path of paths) {
+    assert.equal(
+      (await getFileInfo(join(project, path), { ignorePath: join(project, '.prettierignore') }))
+        .ignored,
+      true,
+      path,
+    );
+  }
+  assert.equal(await eslint.isPathIgnored(join(project, 'out/main/index.cjs')), true);
+  assert.equal(await eslint.isPathIgnored(join(project, 'internal-docs/probe.mjs')), true);
+  assert.equal(
+    (
+      await getFileInfo(join(project, 'src/ui/default/theme/tokens.css'), {
+        ignorePath: join(project, '.prettierignore'),
+      })
+    ).ignored,
+    false,
+  );
+});
+
+test('界面只开放公共消息读取器，仍拒绝模型调用、内部路径和动态SDK导入', async () => {
+  // 白名单通过精确文件名绑定，改名探测文件不命中专用块，
+  // 正好验证白名单不会外溢到其他文件；白名单本身对真实文件生效则直接 lint 真实文件验证。
+  const messageEventsReal = await eslint.lintFiles(
+    'src/ui/default/features/chat/message-events.ts',
+  );
+  assert.ok(
+    !messageEventsReal[0].messages.some((message) => message.ruleId === 'no-restricted-imports'),
+  );
+  assert.deepEqual(await ruleIds(messageEventsAllowedProbe), ['no-restricted-imports']);
+  for (const [index, [code, expected]] of messageEventsCases.entries()) {
+    assert.ok((await ruleIds(messageEventsProbes[index])).includes(expected), code);
+  }
+  assert.ok((await ruleIds(messageListProbe)).includes('no-restricted-imports'));
+  const chatReal = await eslint.lintFiles('src/shared/contracts/chat.ts');
+  assert.ok(!chatReal[0].messages.some((message) => message.ruleId === 'no-restricted-imports'));
+  assert.deepEqual(await ruleIds(sharedChunkProbe), ['no-restricted-imports']);
+  assert.ok((await ruleIds(sharedStreamTextProbe)).includes('no-restricted-imports'));
+});

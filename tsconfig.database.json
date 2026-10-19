@@ -6,7 +6,9 @@
     "outDir": "out/storage",
     "lib": ["ES2024"],
     "types": ["node"],
-    "rewriteRelativeImportExtensions": true
+    "rewriteRelativeImportExtensions": true,
+    "sourceMap": true,
+    "inlineSources": true
   },
   "include": [
     "src/infrastructure/database/**/*.ts",

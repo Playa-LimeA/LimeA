@@ -62,7 +62,11 @@ export default defineConfig(
     'dist/**',
     'release/**',
     'artifacts/**',
+    'coverage/**',
+    'examples/**',
     'internal-docs/**',
+    // 独立插件工作区：不进主仓库质量门禁，未来拆分为独立仓库。
+    'LimeA-Plugins/**',
     'src/ui/default/assets/**',
     'src/infrastructure/database/migrations/**',
     'LICENSES/**',
@@ -84,16 +88,7 @@ export default defineConfig(
   { files: ['packages/**/*.d.ts'], extends: [tseslint.configs.recommended] },
   {
     files: ['src/**/*.{ts,tsx}', 'electron.vite.config.ts', 'scripts/**/*.mts'],
-    ignores: [
-      'src/application/conversations/tool-permissions.test.ts',
-      'src/application/search/search-service.test.ts',
-      'src/application/search/search-run.test.ts',
-      'src/infrastructure/web/web-fetcher.test.ts',
-      'src/infrastructure/web/search-http.test.ts',
-      'src/integrations/models/web-search.test.ts',
-      'src/ui/default/features/chat/web-search.test.ts',
-      'tests/web-search-electron.test.ts',
-    ],
+    ignores: ['src/**/*.test.ts'],
     extends: [tseslint.configs.recommended],
     languageOptions: {
       parserOptions: {
@@ -121,7 +116,7 @@ export default defineConfig(
   { files: browserFiles, languageOptions: { globals: globals.browser } },
   // Electron integration tests contain code that runs in both the test process and page.evaluate.
   {
-    files: ['tests/**/*.{mjs,cjs}'],
+    files: ['tests/**/*.{mjs,cjs,ts}'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
   {
@@ -234,19 +229,11 @@ export default defineConfig(
       packages: ['electron', 'react', 'react-dom'],
     }),
   },
+  // 测试直接导入 src 源码，不参与分层限制；只做语法与未使用变量检查。
+  // 放在分层限制块之后以覆盖其中的 no-restricted-* 规则。
   {
-    files: [
-      'src/application/conversations/tool-permissions.test.ts',
-      'src/application/search/search-service.test.ts',
-      'src/application/search/search-run.test.ts',
-      'src/infrastructure/web/web-fetcher.test.ts',
-      'src/infrastructure/web/search-http.test.ts',
-      'src/integrations/models/web-search.test.ts',
-      'src/ui/default/features/chat/web-search.test.ts',
-      'tests/web-search-electron.test.ts',
-    ],
+    files: ['tests/**/*.ts', 'src/**/*.test.ts'],
     extends: [tseslint.configs.recommended],
-    languageOptions: { globals: { ...globals.node, ...globals.browser } },
     rules: {
       '@typescript-eslint/no-unused-vars': [
         'error',

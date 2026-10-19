@@ -1,0 +1,257 @@
+import assert from 'node:assert/strict';
+
+function event(type: string | null, value: unknown): string {
+  return `${type ? `event: ${type}\n` : ''}data: ${JSON.stringify(value)}\n\n`;
+}
+
+export interface ProtocolStreamOptions {
+  model?: string;
+  chunks?: string[];
+  finish?: boolean;
+  reasoning?: string | string[] | undefined;
+}
+
+/** 模拟厂商线上的三种 SSE 格式，交给真实 SDK 解码。 */
+export function protocolStream(
+  protocol: string,
+  {
+    model = 'local-test',
+    chunks = ['你', '好🌱'],
+    finish = true,
+    reasoning,
+  }: ProtocolStreamOptions = {},
+): string {
+  const text = chunks.join('');
+  const reasoningChunks = Array.isArray(reasoning) ? reasoning : reasoning ? [reasoning] : [];
+  const hasReasoning = reasoningChunks.length > 0;
+  if (protocol === 'chat-completions') {
+    const frame = (delta: Record<string, unknown>, finishReason: string | null = null) =>
+      event(null, {
+        id: 'local',
+        object: 'chat.completion.chunk',
+        created: 1,
+        model,
+        choices: [{ index: 0, delta, finish_reason: finishReason }],
+      });
+    return (
+      frame({ role: 'assistant' }) +
+      reasoningChunks.map((content) => frame({ reasoning_content: content })).join('') +
+      chunks.map((content) => frame({ content })).join('') +
+      (finish
+        ? frame({}, 'stop') +
+          event(null, {
+            id: 'local',
+            object: 'chat.completion.chunk',
+            created: 1,
+            model,
+            choices: [],
+            usage: { prompt_tokens: 10, completion_tokens: 3, total_tokens: 13 },
+          }) +
+          'data: [DONE]\n\n'
+        : '')
+    );
+  }
+  if (protocol === 'anthropic') {
+    const textIndex = hasReasoning ? 1 : 0;
+    return (
+      event('message_start', {
+        type: 'message_start',
+        message: {
+          id: 'local',
+          type: 'message',
+          role: 'assistant',
+          model,
+          content: [],
+          stop_reason: null,
+          stop_sequence: null,
+          usage: { input_tokens: 10, output_tokens: 0 },
+        },
+      }) +
+      (hasReasoning
+        ? event('content_block_start', {
+            type: 'content_block_start',
+            index: 0,
+            content_block: { type: 'thinking', thinking: '' },
+          }) +
+          reasoningChunks
+            .map((chunk) =>
+              event('content_block_delta', {
+                type: 'content_block_delta',
+                index: 0,
+                delta: { type: 'thinking_delta', thinking: chunk },
+              }),
+            )
+            .join('') +
+          event('content_block_delta', {
+            type: 'content_block_delta',
+            index: 0,
+            delta: { type: 'signature_delta', signature: 'private-signature-test-only' },
+          }) +
+          event('content_block_stop', { type: 'content_block_stop', index: 0 })
+        : '') +
+      event('content_block_start', {
+        type: 'content_block_start',
+        index: textIndex,
+        content_block: { type: 'text', text: '' },
+      }) +
+      chunks
+        .map((chunk) =>
+          event('content_block_delta', {
+            type: 'content_block_delta',
+            index: textIndex,
+            delta: { type: 'text_delta', text: chunk },
+          }),
+        )
+        .join('') +
+      (finish
+        ? event('content_block_stop', { type: 'content_block_stop', index: textIndex }) +
+          event('message_delta', {
+            type: 'message_delta',
+            delta: { stop_reason: 'end_turn', stop_sequence: null },
+            usage: { output_tokens: 3 },
+          }) +
+          event('message_stop', { type: 'message_stop' })
+        : '')
+    );
+  }
+  if (protocol === 'responses') {
+    const textIndex = hasReasoning ? 1 : 0;
+    const reasoningItem = {
+      id: 'reasoning-local',
+      type: 'reasoning',
+      encrypted_content: 'private-encrypted-test-only',
+    };
+    const item = {
+      id: 'msg-local',
+      type: 'message',
+      role: 'assistant',
+      status: 'in_progress',
+      content: [],
+    };
+    return (
+      event('response.created', {
+        type: 'response.created',
+        response: {
+          id: 'local',
+          object: 'response',
+          created_at: 1,
+          model,
+          status: 'in_progress',
+          output: [],
+        },
+      }) +
+      (hasReasoning
+        ? event('response.output_item.added', {
+            type: 'response.output_item.added',
+            output_index: 0,
+            item: reasoningItem,
+          }) +
+          event('response.reasoning_summary_part.added', {
+            type: 'response.reasoning_summary_part.added',
+            item_id: reasoningItem.id,
+            output_index: 0,
+            summary_index: 0,
+          }) +
+          reasoningChunks
+            .map((chunk) =>
+              event('response.reasoning_summary_text.delta', {
+                type: 'response.reasoning_summary_text.delta',
+                item_id: reasoningItem.id,
+                output_index: 0,
+                summary_index: 0,
+                delta: chunk,
+              }),
+            )
+            .join('') +
+          event('response.reasoning_summary_part.done', {
+            type: 'response.reasoning_summary_part.done',
+            item_id: reasoningItem.id,
+            output_index: 0,
+            summary_index: 0,
+          }) +
+          event('response.output_item.done', {
+            type: 'response.output_item.done',
+            output_index: 0,
+            item: reasoningItem,
+          })
+        : '') +
+      event('response.output_item.added', {
+        type: 'response.output_item.added',
+        output_index: textIndex,
+        item,
+      }) +
+      chunks
+        .map((delta) =>
+          event('response.output_text.delta', {
+            type: 'response.output_text.delta',
+            item_id: item.id,
+            output_index: textIndex,
+            content_index: 0,
+            delta,
+          }),
+        )
+        .join('') +
+      (finish
+        ? event('response.output_item.done', {
+            type: 'response.output_item.done',
+            output_index: textIndex,
+            item: {
+              ...item,
+              status: 'completed',
+              content: [{ type: 'output_text', text, annotations: [] }],
+            },
+          }) +
+          event('response.completed', {
+            type: 'response.completed',
+            response: {
+              id: 'local',
+              object: 'response',
+              created_at: 1,
+              model,
+              status: 'completed',
+              incomplete_details: null,
+              usage: {
+                input_tokens: 10,
+                output_tokens: 3,
+                total_tokens: 13,
+                input_tokens_details: { cached_tokens: 0 },
+                output_tokens_details: { reasoning_tokens: 0 },
+              },
+            },
+          })
+        : '')
+    );
+  }
+  throw new Error(`测试未定义协议 ${protocol}`);
+}
+
+interface ProtocolRequestBody {
+  input?: RawMessage[];
+  messages?: RawMessage[];
+}
+
+interface RawMessage {
+  role: string;
+  content: string | { text?: string }[];
+}
+
+export function textMessages(
+  body: ProtocolRequestBody,
+  protocol: string,
+): { role: string; content: string }[] {
+  const list = protocol === 'responses' ? body.input : body.messages;
+  assert.ok(list, `协议 ${protocol} 的请求体缺少对话字段`);
+  return list.map(({ role, content }) => ({
+    role,
+    content:
+      typeof content === 'string' ? content : content.map((part) => part.text ?? '').join(''),
+  }));
+}
+
+// 对话历史只比较用户／助手正文；固定系统前缀由独立断言验证。
+export function conversationTextMessages(
+  body: ProtocolRequestBody,
+  protocol: string,
+): { role: string; content: string }[] {
+  return textMessages(body, protocol).filter(({ role }) => role === 'user' || role === 'assistant');
+}

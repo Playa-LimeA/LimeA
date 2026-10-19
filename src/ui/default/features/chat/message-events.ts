@@ -526,11 +526,15 @@ export class ConversationViewSubscription {
   private closed = false;
   private ready = false;
 
-  constructor(
-    readonly sessionId: string,
-    readonly subscriptionId: string,
-    private readonly callbacks: SubscriptionCallbacks,
-  ) {}
+  readonly sessionId: string;
+  readonly subscriptionId: string;
+  private readonly callbacks: SubscriptionCallbacks;
+
+  constructor(sessionId: string, subscriptionId: string, callbacks: SubscriptionCallbacks) {
+    this.sessionId = sessionId;
+    this.subscriptionId = subscriptionId;
+    this.callbacks = callbacks;
+  }
 
   async load(snapshotPromise: Promise<ChatConversationSnapshot>): Promise<void> {
     try {

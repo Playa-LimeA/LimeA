@@ -203,7 +203,8 @@ export function createChatService(options: {
     const parsed = startInputSchema.safeParse(input);
     if (!parsed.success)
       throw new ChatServiceError('invalid-chat-input', '消息不能为空或超过 1 MiB');
-    input = parsed.data;
+    // 宽松空值检查下 zod 推断会把可空输入字段标成可选，断言回契约类型，运行时不变。
+    input = parsed.data as StartChatRunInput;
     // 工厂只校验和创建适配器；网络请求由内核在运行记录提交后发起。
     const existingSession = input.sessionId
       ? await options.conversations.getSession(input.sessionId)

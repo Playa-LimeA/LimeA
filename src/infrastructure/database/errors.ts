@@ -1,11 +1,10 @@
 import type { StorageFailure } from '../../shared/contracts/database.ts';
 
 export class StorageError extends Error {
-  constructor(
-    readonly detail: StorageFailure,
-    cause?: unknown,
-  ) {
+  readonly detail: StorageFailure;
+  constructor(detail: StorageFailure, cause?: unknown) {
     super(detail.message, { cause });
+    this.detail = detail;
     this.name = 'StorageError';
   }
 }

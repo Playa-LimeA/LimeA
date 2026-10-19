@@ -59,12 +59,12 @@ export type ModelConfigurationErrorCode =
   | 'output-limit-exceeded';
 
 export class ModelConfigurationError extends Error {
-  constructor(
-    readonly code: ModelConfigurationErrorCode,
-    message: string,
-    readonly fields: readonly string[],
-  ) {
+  readonly code: ModelConfigurationErrorCode;
+  readonly fields: readonly string[];
+  constructor(code: ModelConfigurationErrorCode, message: string, fields: readonly string[]) {
     super(message);
+    this.code = code;
+    this.fields = fields;
     this.name = 'ModelConfigurationError';
   }
 }

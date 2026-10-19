@@ -35,10 +35,13 @@ pnpm test:tooling
 pnpm typecheck
 pnpm build
 pnpm test
+pnpm test:coverage
 pnpm start
 ```
 
 `pnpm check` 统一运行代码检查、格式检查、冻结迁移校验和类型检查。自动修复用 `pnpm lint:fix`，统一格式用 `pnpm format`；工具版本、兼容方案和排除范围见[开发说明](docs/development.md#代码检查与格式化)。
+
+`pnpm test:coverage` 用 c8 采集源码覆盖率，报告写入已忽略的 `coverage/` 目录；统计范围和 Electron 进程的采集限制见[开发说明](docs/development.md#开发构建与验证)。
 
 `pnpm start` 运行已有构建产物。模型、会话、工作区、文件工具和命令工具均按应用当前实现接入；各能力的限制和验证范围见下方文档。
 

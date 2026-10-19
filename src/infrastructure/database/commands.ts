@@ -71,6 +71,10 @@ const recordSchema = z
 const terminal = (r: CommandRecord) =>
   ['exited', 'timed_out', 'stopped', 'failed'].includes(r.status) &&
   ['verified', 'not-required'].includes(r.cleanupState);
+// 宽松空值检查下 zod 会把 .nullable() 字段推断成可选属性，与契约类型的必需字段冲突；
+// 统一在此断言回契约类型，构建配置下类型一致，运行时行为不变。
+const parseRecord = (payload: unknown): CommandRecord =>
+  recordSchema.parse(payload) as CommandRecord;
 
 export function bindCommandBatch(
   db: DatabaseSync,
@@ -89,7 +93,7 @@ export function bindCommandBatch(
       .prepare('SELECT payload FROM command_executions WHERE execution_id=? AND session_id=?')
       .get(id.parse(executionId), sessionId);
     if (!row) fail('invalid-notification', '任务不属于当前会话');
-    const record = recordSchema.parse(JSON.parse(String(row['payload'])));
+    const record = parseRecord(JSON.parse(String(row['payload'])));
     if (record.deliveryRunId === runId) continue;
     if (record.notification !== 'pending' || record.deliveryRunId || !terminal(record))
       fail('notification-conflict', '任务通知已关联或未就绪');
@@ -114,7 +118,7 @@ export function createCommandRepositories(
     const row = db
       .prepare('SELECT payload FROM command_executions WHERE execution_id=?')
       .get(id.parse(key));
-    return row ? recordSchema.parse(JSON.parse(String(row['payload']))) : null;
+    return row ? parseRecord(JSON.parse(String(row['payload']))) : null;
   };
   const write = (record: CommandRecord) => {
     db.prepare(
@@ -136,7 +140,7 @@ export function createCommandRepositories(
   return {
     prepareCommand(value) {
       return transact(() => {
-        const record = recordSchema.parse(value);
+        const record = parseRecord(value);
         const previous = get(record.executionId);
         if (previous) return previous;
         const tool = db
@@ -187,7 +191,7 @@ export function createCommandRepositories(
     },
     saveCommand({ record: value, expectedRevision }) {
       return transact(() => {
-        const record = recordSchema.parse(value);
+        const record = parseRecord(value);
         const previous = get(record.executionId);
         if (!previous) fail('command-missing', '命令记录不存在');
         if (previous.revision !== expectedRevision)
@@ -270,7 +274,7 @@ export function createCommandRepositories(
             '=?',
         )
         .get(input.sessionId, id.parse(input.jobId ?? input.executionId));
-      return row ? recordSchema.parse(JSON.parse(String(row['payload']))) : null;
+      return row ? parseRecord(JSON.parse(String(row['payload']))) : null;
     },
     listCommands(input) {
       const where: string[] = [];
@@ -294,7 +298,7 @@ export function createCommandRepositories(
               : ' ORDER BY rowid DESC LIMIT 1000'),
         )
         .all(...values)
-        .map((row) => recordSchema.parse(JSON.parse(String(row['payload']))));
+        .map((row) => parseRecord(JSON.parse(String(row['payload']))));
     },
     getCommandPreference() {
       return String(
@@ -382,7 +386,7 @@ export function createCommandRepositories(
           )
           .all()
           .map((row) => {
-            const r = recordSchema.parse(JSON.parse(String(row['payload'])));
+            const r = parseRecord(JSON.parse(String(row['payload'])));
             return write({
               ...r,
               status: 'unknown',
@@ -400,7 +404,7 @@ export function createCommandRepositories(
             "SELECT payload FROM command_executions WHERE origin_run_id=? AND notification<>'delivered'",
           )
           .all(id.parse(originRunId))) {
-          const r = recordSchema.parse(JSON.parse(String(row['payload'])));
+          const r = parseRecord(JSON.parse(String(row['payload'])));
           write({ ...r, notification: 'suppressed', revision: r.revision + 1 });
         }
       });
@@ -418,7 +422,7 @@ export function createCommandRepositories(
           "SELECT payload FROM command_executions WHERE finished_at<? AND status IN ('exited','timed_out','stopped','failed') AND cleanup_state IN ('verified','not-required') AND notification NOT IN ('pending') AND logs_cleared_at IS NULL ORDER BY finished_at LIMIT 100",
         )
         .all(z.number().finite().parse(before))
-        .map((row) => recordSchema.parse(JSON.parse(String(row['payload']))));
+        .map((row) => parseRecord(JSON.parse(String(row['payload']))));
     },
     clearCommandLogs(executionId) {
       transact(() => {
