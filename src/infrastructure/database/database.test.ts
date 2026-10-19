@@ -570,7 +570,8 @@ test('冻结基线连续升级，历史被改、缺失和未来数据库版本�
       openDatabase({ databasePath, migrationsDirectory }),
       (error) => failureOf(error).code === 'migration-resource-changed',
     );
-    manifest[0].sha256 = createHash('sha256').update(modified).digest('hex');
+    // 与 loadMigrations 一致按 LF 计算摘要；Windows 工作树可能保留 CRLF。
+    manifest[0].sha256 = createHash('sha256').update(modified.replace(/\r\n/g, '\n')).digest('hex');
     await writeFile(manifestFile, JSON.stringify(manifest));
     await assert.rejects(
       openDatabase({ databasePath, migrationsDirectory }),

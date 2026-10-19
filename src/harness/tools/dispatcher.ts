@@ -4,6 +4,7 @@ import { CommandError, type CommandScope } from '../../shared/contracts/commands
 import type { ToolDefinition } from '../ports/tool.ts';
 import type { ToolExecution, ToolStore } from '../ports/tool-store.ts';
 import { parseToolInput } from '../../shared/contracts/tools/tool.ts';
+import { SkillError } from '../../shared/contracts/skills.ts';
 
 export { MAX_RUN_TOOL_CALLS, MAX_RUN_MODEL_STEPS } from '../ports/tool-store.ts';
 export class ToolStorageError extends Error {
@@ -57,7 +58,9 @@ export async function dispatchTool(options: {
                   ? 'web-fetch'
                   : options.record.name === 'WebSearch'
                     ? 'search'
-                    : 'command';
+                    : options.record.name === 'Skill'
+                      ? 'skill'
+                      : 'command';
   const queued = await confirmToolWrite(() =>
     options.store.queueTool({
       executionId: options.record.executionId,
@@ -110,7 +113,7 @@ export async function dispatchTool(options: {
   } catch (error) {
     if (error instanceof ToolStorageError) throw error;
     const code =
-      error instanceof FileReadError || error instanceof CommandError
+      error instanceof FileReadError || error instanceof CommandError || error instanceof SkillError
         ? error.code
         : prefix + '-io-failed';
     result = await confirmToolWrite(() =>

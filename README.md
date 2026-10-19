@@ -57,6 +57,7 @@ pnpm start
 - [命令沙箱接入与初始化设计](docs/sandbox.md)
 - [命令工具设计与实施验收](docs/command-tool-design.md)
 - [数据库访问方案与验证](docs/database.md)
+- [技能（SKILL.md）](docs/skills.md)
 - [第三方来源声明](NOTICE)
 
 LimeA 自有代码使用 MIT 许可，见 [LICENSE](LICENSE)。AI Elements 参数与结果组件的衍生文件使用 Apache-2.0 许可，来源与修改见 [NOTICE](NOTICE)，完整条款见 [LICENSES/AI-Elements-LICENSE.txt](LICENSES/AI-Elements-LICENSE.txt)。

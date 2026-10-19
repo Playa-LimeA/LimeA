@@ -14,6 +14,7 @@ import {
   toolNameSchema,
 } from '../../../../shared/contracts/tools/tool.ts';
 import { modelRetryStateSchema } from '../../../../shared/contracts/model-attempts.ts';
+import type { SkillResultSummary } from '../../../../shared/contracts/tools/skill.ts';
 
 /** 只缓存当前展示订阅；溢出后重取快照，不丢弃一部分后继续拼接。 */
 export const CONVERSATION_FRAME_BUFFER_LIMIT = 64;
@@ -204,7 +205,23 @@ function validateParts(parts: Omit<ChatMessagePart, 'text'>[]): void {
                               tool.result as import('../../../../shared/contracts/tools/web-search.ts').WebSearchResultSummary;
                             return { ...rest, sources: [] };
                           })()
-                        : { ...tool.result, stdout: '', stderr: '' },
+                        : tool.name === 'Skill'
+                          ? (() => {
+                              const {
+                                referenceCount: _referenceCount,
+                                scriptCount: _scriptCount,
+                                assetCount: _assetCount,
+                                ...rest
+                              } = tool.result as SkillResultSummary;
+                              return {
+                                ...rest,
+                                content: '',
+                                references: [],
+                                scripts: [],
+                                assets: [],
+                              };
+                            })()
+                          : { ...tool.result, stdout: '', stderr: '' },
           );
         }
       } catch {

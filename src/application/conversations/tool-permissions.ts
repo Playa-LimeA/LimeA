@@ -177,7 +177,7 @@ export function createToolPermissions(
             : 'read-cancelled',
         );
       if (!execution.input) throw new FileReadError('read-invalid-input');
-      if (execution.name === 'job') return base;
+      if (execution.name === 'job' || execution.name === 'Skill') return base;
       const session = await store.getSession(run.sessionId);
       const mode =
         (session?.workspaceBoundAt != null ? session.permissionMode : run.permissionMode) ??

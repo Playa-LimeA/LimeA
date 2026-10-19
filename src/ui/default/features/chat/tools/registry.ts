@@ -25,6 +25,9 @@ const WebFetchRenderer = lazy(() =>
 const WebSearchRenderer = lazy(() =>
   import('./renderers/web-search').then((module) => ({ default: module.WebSearchRenderer })),
 );
+const SkillRenderer = lazy(() =>
+  import('./renderers/skill').then((module) => ({ default: module.SkillRenderer })),
+);
 const CommandRenderer = lazy(() =>
   import('./renderers/command').then((module) => ({ default: module.CommandRenderer })),
 );
@@ -37,6 +40,7 @@ const renderers = new Map<string, ComponentType<ToolRendererProps>>([
   ['Write', WriteRenderer],
   ['WebFetch', WebFetchRenderer],
   ['WebSearch', WebSearchRenderer],
+  ['Skill', SkillRenderer],
   ['shell', CommandRenderer],
   ['job', CommandRenderer],
 ]);

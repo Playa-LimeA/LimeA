@@ -35,7 +35,7 @@ type SettingsNavItem = {
   icon?: LucideIcon;
   iconSrc?: string;
   active?: boolean;
-  page?: 'general' | 'appearance' | 'models' | 'services' | 'plugins' | 'speech';
+  page?: 'general' | 'appearance' | 'models' | 'services' | 'plugins' | 'skills' | 'speech';
 };
 
 export function SettingsSidebar({
@@ -47,9 +47,9 @@ export function SettingsSidebar({
   onPageChange,
 }: {
   onBack: () => void;
-  page?: 'general' | 'appearance' | 'models' | 'services' | 'plugins' | 'speech';
+  page?: 'general' | 'appearance' | 'models' | 'services' | 'plugins' | 'skills' | 'speech';
   onPageChange?: (
-    page: 'general' | 'appearance' | 'models' | 'services' | 'plugins' | 'speech',
+    page: 'general' | 'appearance' | 'models' | 'services' | 'plugins' | 'skills' | 'speech',
   ) => void;
   isSaving: boolean;
   nickname: string;
@@ -84,7 +84,12 @@ export function SettingsSidebar({
         { label: t('chat.subagentTab'), icon: Bot },
         { label: t('settings.plugins'), icon: Blocks, page: 'plugins', active: page === 'plugins' },
         { label: t('settings.mcp'), iconSrc: modelContextProtocol },
-        { label: t('settings.skills'), icon: Sparkles },
+        {
+          label: t('settings.skills'),
+          icon: Sparkles,
+          page: 'skills',
+          active: page === 'skills',
+        },
         { label: t('settings.commands'), icon: Terminal },
         { label: t('settings.hooks'), icon: Webhook },
         { label: t('settings.browserControl'), icon: Globe },

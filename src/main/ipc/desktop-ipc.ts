@@ -1,4 +1,4 @@
-import { app, ipcMain, dialog, nativeImage, safeStorage } from 'electron';
+import { app, ipcMain, dialog, nativeImage, safeStorage, shell } from 'electron';
 import { registerSpeechIpc } from './speech-ipc';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import {
@@ -6,7 +6,9 @@ import {
   searchProviderId,
   pluginCommandInputSchema,
 } from '../../shared/contracts/web-search';
-import { readFile } from 'node:fs/promises';
+import { removeSkillInputSchema, setSkillEnabledInputSchema } from '../../shared/contracts/skills';
+import { readFile, mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import type { AppInfo } from '../../shared/contracts/app';
 import { MAX_CONVERSATION_SUBSCRIPTIONS } from '../../shared/contracts/message-limits';
 import { DESKTOP_IPC } from '../../shared/protocol/desktop-ipc';
@@ -173,6 +175,52 @@ export function registerDesktopIpc(
       type: 'remove-search-plugin',
       pluginId: searchProviderId.parse(pluginId),
     });
+  });
+  ipcMain.handle(DESKTOP_IPC.getSkills, async (event) => {
+    assertMainFrame(event);
+    await backend.start();
+    assertMainFrame(event);
+    return backend.request({ type: 'get-skills' });
+  });
+  ipcMain.handle(DESKTOP_IPC.setSkillEnabled, async (event, raw: unknown) => {
+    assertMainFrame(event);
+    const input = setSkillEnabledInputSchema.parse(raw);
+    await backend.start();
+    assertMainFrame(event);
+    return backend.request({ type: 'set-skill-enabled', input });
+  });
+  ipcMain.handle(DESKTOP_IPC.importSkill, async (event) => {
+    assertMainFrame(event);
+    const window = windows.getMainWindow();
+    if (!window) return null;
+    const result = await dialog.showOpenDialog(window, { properties: ['openDirectory'] });
+    assertMainFrame(event);
+    if (result.canceled || !result.filePaths[0]) return null;
+    await backend.start();
+    assertMainFrame(event);
+    return backend.request({ type: 'import-skill', directory: result.filePaths[0] });
+  });
+  ipcMain.handle(DESKTOP_IPC.removeSkill, async (event, raw: unknown) => {
+    assertMainFrame(event);
+    const input = removeSkillInputSchema.parse(raw);
+    await backend.start();
+    assertMainFrame(event);
+    return backend.request({ type: 'remove-skill', input });
+  });
+  ipcMain.handle(DESKTOP_IPC.rescanSkills, async (event) => {
+    assertMainFrame(event);
+    await backend.start();
+    assertMainFrame(event);
+    return backend.request({ type: 'rescan-skills' });
+  });
+  ipcMain.handle(DESKTOP_IPC.openSkillsFolder, async (event) => {
+    assertMainFrame(event);
+    await backend.start();
+    assertMainFrame(event);
+    const directory = join(app.getPath('userData'), 'storage', 'skills');
+    await mkdir(directory, { recursive: true });
+    const failure = await shell.openPath(directory);
+    if (failure) throw new Error(tHost('errors.skillsFolder'));
   });
   ipcMain.handle(DESKTOP_IPC.pluginCommand, (event, raw: unknown) => {
     assertMainFrame(event);
@@ -611,6 +659,12 @@ export function registerDesktopIpc(
     unsubscribeWindowState();
     ipcMain.removeHandler(DESKTOP_IPC.chatChooseWorkspace);
     for (const name of [
+      DESKTOP_IPC.getSkills,
+      DESKTOP_IPC.setSkillEnabled,
+      DESKTOP_IPC.importSkill,
+      DESKTOP_IPC.removeSkill,
+      DESKTOP_IPC.rescanSkills,
+      DESKTOP_IPC.openSkillsFolder,
       DESKTOP_IPC.getSearchSettings,
       DESKTOP_IPC.selectSearchProvider,
       DESKTOP_IPC.saveSearchSource,

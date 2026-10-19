@@ -1,5 +1,6 @@
 import { FileReadError } from '../../harness/ports/file-reader';
 import { CommandError } from '../../shared/contracts/commands';
+import { SkillError } from '../../shared/contracts/skills';
 import { isAbsolute } from 'node:path';
 import type { BackendCommand, BackendEvent, BackendOperation } from '../../shared/protocol/backend';
 import type { PluginDialogRequest, PluginDialogResult } from '../../shared/contracts/web-search';
@@ -14,6 +15,7 @@ function serializeOperationFailure(error: unknown) {
   if (
     error instanceof FileReadError ||
     error instanceof CommandError ||
+    error instanceof SkillError ||
     error instanceof ChatServiceError ||
     error instanceof HarnessError ||
     (error instanceof Error && error.name === 'ModelConfigurationError' && 'code' in error) ||
@@ -205,6 +207,18 @@ export function startBackend(): void {
         return services.chat.startRun(operation.input, operation.connection, operation.userProfile);
       case 'cancel-run':
         return services.chat.cancelRun(operation.runId);
+      case 'get-skills':
+        return services.skills.view();
+      case 'set-skill-enabled':
+        return services.skills.setEnabled(operation.input);
+      case 'import-skill':
+        if (!isAbsolute(operation.directory))
+          throw new SkillError('skill-invalid', '技能目录必须是绝对路径');
+        return services.skills.import(operation.directory);
+      case 'remove-skill':
+        return services.skills.remove(operation.input.name);
+      case 'rescan-skills':
+        return services.skills.view();
     }
   };
   port.on('message', ({ data }: { data: BackendCommand }) => {

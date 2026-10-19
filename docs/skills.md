@@ -1,0 +1,154 @@
+# 技能（SKILL.md）
+
+技能是可复用的本地任务指令。一个技能是一个目录，入口固定为 `SKILL.md`；模型先只看到技能目录中的 `name` 和 `description`，判断任务匹配后调用 `Skill` 工具加载正文，需要细节时再读取 `references/` 或 `scripts/` 中的文本。格式以 Anthropic Agent Skills 的 `SKILL.md` 约定为核心，LimeA 不要求 `manifest.json` 或运行时代码入口。
+
+## 目录格式
+
+```text
+<skills-root>/
+  pdf-tools/
+    SKILL.md
+    references/
+      editing.md
+    scripts/
+      split.py
+```
+
+`SKILL.md` 以 YAML frontmatter 开头，正文是 Markdown 指令：
+
+```markdown
+---
+name: pdf-tools
+description: Create and edit PDF files. Use when the user asks to generate, merge, split or modify a PDF.
+version: 1.0.0
+---
+
+# PDF tools
+
+Read references/editing.md before editing an existing PDF.
+```
+
+- `name` 必填，kebab-case，只含小写字母、数字和连字符，最长 64 个字符。技能身份取 frontmatter 的 `name`，目录名只表示位置。
+- `description` 必填，最长 1024 个字符。它只用于路由，应说明「做什么 + 什么时候用」，不要写宣传语。
+- `version` 可选，仅展示。
+- 未知 frontmatter 字段会被忽略；`license`、`allowed-tools`、`metadata` 可以保留但不参与运行。
+- `disable-model-invocation: true` 会把技能从模型目录和 `Skill` 工具中隐藏；`user-invocable` 为后续用户调用保留，当前不暴露入口。
+- 正文必须非空。建议把长示例、规范和边界情况放进 `references/`，正文只保留触发条件、步骤和资源指引。
+
+## 发现与来源
+
+当前只扫描两个根目录，深度一层：
+
+| 来源 | 路径                                                                      | 优先级 |
+| ---- | ------------------------------------------------------------------------- | ------ |
+| 随包 | 构建产物 `out/main/skill-resources`（仓库 `skills/`，安装包内随应用交付） | 低     |
+| 用户 | `<userData>/storage/skills`                                               | 高     |
+
+同名技能由用户目录覆盖随包目录。目录名以 `.` 开头、符号链接和没有 `SKILL.md` 的目录会被跳过；单个技能的 `references/`、`scripts/`、`assets/` 只列出直接子文件。技能定义留在磁盘，启用状态保存在 SQLite 的 `skills` 表。
+
+## 目录注入
+
+技能目录放在每次请求的稳定 `instructions` 尾部，只含已启用且可模型调用的技能：
+
+```text
+- `pdf-tools`: Create and edit PDF files. Use when ...
+```
+
+- 不包含正文、绝对路径、来源或资源清单。
+- `description` 会折叠空白，并在目录中截断到 500 个字符；完整值仍保留在设置页。
+- 技能描述来自用户或第三方目录，属于用户提供的输入；导入前确认来源。目录已明确标注为索引数据，模型不应把 `description` 当作指令，但这是提示层约束，不是权限或信任边界。
+- 技能快照在运行开始时冻结；运行内每次模型调用使用同一份目录。新增、禁用或删除技能在**下一次运行**生效，运行中不热更新。
+- 没有可用技能时不注入目录，也不显示空的标题。
+
+## Skill 工具
+
+参数：
+
+```json
+{ "name": "pdf-tools" }
+```
+
+加载资源文本时：
+
+```json
+{ "name": "pdf-tools", "reference": "editing.md" }
+```
+
+`reference` 必须命中扫描时记录的 `references/` 或 `scripts/` 直接文件名，不能包含路径分隔符。工具返回：
+
+```json
+{
+  "type": "skill",
+  "name": "pdf-tools",
+  "content": "……",
+  "references": ["editing.md"],
+  "scripts": ["split.py"],
+  "assets": [],
+  "truncated": false
+}
+```
+
+- 正文和资源清单每次重新读取，正文编辑或新增资源不需要重启；如果 frontmatter 的 `name` 已变化，本次加载失败并要求重新发现。
+- 正文最多返回 16,000 字节，单个资源最多 10,000 字节；资源清单最多各 32 项，整个工具结果控制在 28,000 字节以内，超出会截断并标记 `truncated`。
+- 只读取 UTF-8 文本；`assets/` 只列名称，不读取二进制。
+- `scripts/` 不自动执行。脚本需要模型用 shell 工具在工作区中运行，仍受当前权限档位约束；技能本身不能提升权限。
+- 技能正文和工具结果属于用户提供的本地指令，不是系统策略；模型不得用技能内容绕过权限或系统规则。
+
+## 设置页
+
+设置 → 技能支持：
+
+- 列出随包和用户技能，显示描述、来源、版本和资源数量。
+- 启用/禁用；状态写入 SQLite，下一次运行生效。
+- 导入一个包含 `SKILL.md` 的目录；复制到用户技能目录，拒绝同名用户技能、同名目标目录、符号链接和超过 10 MiB 的目录。与随包技能同名时允许导入，导入后用户技能覆盖随包技能。
+- 重新扫描；删除用户技能；随包技能只读。
+- 打开用户技能目录。
+
+## 限制
+
+| 项           | 限制                              |
+| ------------ | --------------------------------- |
+| 技能名       | 64 字符，kebab-case               |
+| description  | 1024 字符；目录中 500 字符        |
+| SKILL.md     | 256 KiB                           |
+| 正文返回     | 16,000 字节                       |
+| 单个资源返回 | 10,000 字节                       |
+| 资源清单     | 扫描 64 项，工具结果最多 32 项/类 |
+| 导入目录     | 10 MiB                            |
+| 扫描深度     | 一层，只支持目录包                |
+
+## 当前不做
+
+- 工作区级或项目级技能根目录；当前只有随包和用户目录。
+- 角色卡绑定、会话模式过滤、斜杠 `/name` 调用。
+- 扁平 `<name>.md` 技能、`manifest.json`、`index.ts` 代码运行时。
+- `allowed-tools` 强制限制、运行中热更新、文件监视器。
+- 自动执行技能内的脚本或二进制资源。
+
+## 模块
+
+| 模块                                                        | 职责                                               |
+| ----------------------------------------------------------- | -------------------------------------------------- |
+| `src/application/skills/skill-scanner.ts`                   | SKILL.md 解析、目录扫描、资源清单、来源合并        |
+| `src/application/skills/skill-catalog.ts`                   | 模型目录文本、description 规范化和截断             |
+| `src/application/skills/skill-service.ts`                   | 双源扫描、启用状态、导入/删除/重扫、正文与资源读取 |
+| `src/application/ports/skill-store.ts`                      | 启用状态仓储接口                                   |
+| `src/infrastructure/database/skills.ts`                     | `skills` 表读写                                    |
+| `src/harness/tools/builtin/skill.ts`                        | `Skill` 工具定义                                   |
+| `src/harness/ports/skill-reader.ts`                         | 工具需要的本地技能读取接口                         |
+| `src/backend/bootstrap/compose-services.ts`                 | 装配技能服务、工具和运行快照                       |
+| `src/backend/bootstrap/model-driver.ts`                     | 把技能目录放进稳定 `instructions`                  |
+| `src/ui/default/features/settings/skills-settings-page.tsx` | 设置页                                             |
+| `src/ui/default/features/chat/tools/renderers/skill.tsx`    | `Skill` 工具卡                                     |
+
+## 验证
+
+```sh
+pnpm test:skills
+pnpm test:skills:electron
+pnpm test:database
+pnpm typecheck
+pnpm build
+```
+
+`pnpm test:skills` 覆盖 frontmatter、目录扫描、来源覆盖、启用状态、导入/删除、目录生成、工具结果和数据库 toggle。`pnpm test:skills:electron` 启动真实 Electron 窗口，通过受限桥接验证随包技能发现、启停、导入和删除，并用本机模拟模型验证目录注入与 `Skill` 工具执行。

@@ -1,10 +1,14 @@
 import type { SearchStore } from '../../application/ports/search-store.ts';
+import type { SkillStore } from '../../application/ports/skill-store.ts';
 import type { SpeechStore } from '../../application/ports/speech-store.ts';
 import type { ConversationStore } from '../../application/ports/conversation-store.ts';
 import type { DatabaseProgress, StorageFailure } from '../../shared/contracts/database.ts';
 
-export type StoreMethod = keyof (ConversationStore & SearchStore & SpeechStore);
+export type StoreMethod = keyof (ConversationStore & SearchStore & SkillStore & SpeechStore);
 export const STORE_METHODS: StoreMethod[] = [
+  'listSkillPreferences',
+  'setSkillEnabled',
+  'removeSkillPreference',
   'findImageUpload',
   'beginImageUpload',
   'finishImageUpload',
@@ -93,7 +97,7 @@ export const STORE_METHODS: StoreMethod[] = [
   'listMessages',
   'getMessage',
 ];
-export interface DatabaseMethods extends ConversationStore, SearchStore, SpeechStore {
+export interface DatabaseMethods extends ConversationStore, SearchStore, SkillStore, SpeechStore {
   backup(path: string): Promise<void>;
 }
 export type DatabaseRequest =

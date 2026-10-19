@@ -138,7 +138,18 @@ export type BackendOperation =
         settings?: { maxOutputTokens?: number; temperature?: number };
       };
     }
-  | { type: 'cancel-run'; runId: string };
+  | { type: 'cancel-run'; runId: string }
+  | { type: 'get-skills' }
+  | {
+      type: 'set-skill-enabled';
+      input: import('../contracts/skills').SetSkillEnabledInput;
+    }
+  | { type: 'import-skill'; directory: string }
+  | {
+      type: 'remove-skill';
+      input: import('../contracts/skills').RemoveSkillInput;
+    }
+  | { type: 'rescan-skills' };
 
 export type BackendCommand =
   | { type: 'speech-credential-response'; id: number; value: string | null }

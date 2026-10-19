@@ -634,3 +634,54 @@ test('预览归一空白、限制两段和总长度，保留原文字符而不�
   );
   assert.equal(turnPreview(' \n\n '), '');
 });
+
+test('历史快照中的 Skill summary 可以重建并保留工具块', { timeout }, async () => {
+  const authoritative = snapshot();
+  const message = authoritative.messages.items[0]!;
+  const skillPart: ChatMessagePart = {
+    partId: 'skill-part',
+    kind: 'tool',
+    ordinal: 0,
+    text: '',
+    state: 'complete',
+    startedAt: 100,
+    endedAt: 200,
+    tool: {
+      executionId: 'skill-execution',
+      stepId: 'step',
+      callId: 'skill-call',
+      name: 'Skill',
+      status: 'succeeded',
+      inputText: '{"name":"skill-creator"}',
+      input: { name: 'skill-creator' },
+      result: {
+        type: 'skill',
+        name: 'skill-creator',
+        truncated: true,
+        reference: 'guide.md',
+        referenceCount: 1,
+        scriptCount: 0,
+        assetCount: 0,
+      },
+      startedAt: 100,
+      finishedAt: 200,
+    },
+  };
+  authoritative.messages.items[0] = {
+    ...message,
+    status: 'complete',
+    content: '',
+    contentLength: 0,
+    parts: [skillPart],
+  };
+  const view = new ConversationView(authoritative);
+  try {
+    await view.initialize();
+    const parts = view.getMessages()[0]!.parts;
+    assert.equal(parts.length, 1);
+    assert.equal(parts[0]!.kind, 'tool');
+    assert.equal(parts[0]!.tool?.name, 'Skill');
+  } finally {
+    view.close();
+  }
+});

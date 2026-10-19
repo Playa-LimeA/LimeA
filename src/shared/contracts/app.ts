@@ -1,5 +1,6 @@
 import type { DatabaseProgress } from './database';
 import type { ChatApi } from './chat';
+import type { SkillsApi } from './skills';
 import type { SpeechApi } from './speech';
 import type { ChooseAvatarResult, UserProfile } from './user-profile';
 import type { AppearanceSettings } from './appearance';
@@ -28,7 +29,7 @@ export interface WindowState {
   isMaximized: boolean;
 }
 
-export interface DesktopApi extends ChatApi, SpeechApi {
+export interface DesktopApi extends ChatApi, SkillsApi, SpeechApi {
   getUserProfile(): Promise<UserProfile>;
   saveUserProfile(profile: UserProfile): Promise<UserProfile>;
   getUserAvatar(): Promise<string | null>;

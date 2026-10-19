@@ -1,6 +1,7 @@
 import { searchPlanSchema } from '../../shared/contracts/web-search.ts';
 import { createSearchRepositories } from './web-search.ts';
 import type { SearchStore } from '../../application/ports/search-store.ts';
+import type { SkillStore } from '../../application/ports/skill-store.ts';
 import type { SpeechStore } from '../../application/ports/speech-store.ts';
 import { createSpeechRepositories } from './speech.ts';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
@@ -32,6 +33,7 @@ import { settleToolRecords } from './tool-record.ts';
 import { createWorkspaceRepositories } from './workspaces.ts';
 import { createApprovalRepositories } from './approvals.ts';
 import { createModelAttemptRepositories } from './model-attempts.ts';
+import { createSkillRepositories } from './skills.ts';
 import { shellSnapshotSchema } from '../../shared/contracts/commands.ts';
 import { permissionModeSchema } from '../../shared/contracts/workspaces.ts';
 
@@ -142,9 +144,9 @@ export function transaction<T>(db: DatabaseSync, action: () => T): T {
 }
 
 export function createRepositories(db: DatabaseSync): SyncConversationStore & {
-  [K in keyof (SearchStore & SpeechStore)]: (
-    ...args: Parameters<(SearchStore & SpeechStore)[K]>
-  ) => Awaited<ReturnType<(SearchStore & SpeechStore)[K]>>;
+  [K in keyof (SearchStore & SkillStore & SpeechStore)]: (
+    ...args: Parameters<(SearchStore & SkillStore & SpeechStore)[K]>
+  ) => Awaited<ReturnType<(SearchStore & SkillStore & SpeechStore)[K]>>;
 } & { interruptRuns(reason: string): number } {
   const columns = db.prepare('PRAGMA table_info(sessions)').all();
   const workspaceAvailable = columns.some((column) => column['name'] === 'workspace_root');
@@ -266,6 +268,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
 
   return {
     ...createSearchRepositories(db),
+    ...createSkillRepositories(db),
     ...createSpeechRepositories(db),
     ...attempts,
     ...createCommandRepositories(db, (action) =>

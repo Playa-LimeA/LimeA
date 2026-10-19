@@ -31,6 +31,7 @@ import { createModelAttemptCleanup } from '../../application/conversations/model
 import { createImageService } from '../../application/images/image-service';
 import { createImageFiles } from '../../infrastructure/filesystem/image-files';
 import { createDeepSeekImageFiles } from '../../integrations/models/deepseek-image-files';
+import { createSkillService } from '../../application/skills/skill-service';
 
 export function composeServices(options: {
   dataDirectory: string;
@@ -133,6 +134,11 @@ export function composeServices(options: {
     resolveCredential: options.resolveSearchCredential ?? (async () => null),
     ...(options.pluginDialog ? { pluginDialog: options.pluginDialog } : {}),
   });
+  const skills = createSkillService({
+    store: database.store,
+    bundledDirectory: join(options.entryDirectory, 'skill-resources'),
+    userDirectory: join(options.dataDirectory, 'skills'),
+  });
   const speech = createSpeechService({
     store: database.store,
     dataDirectory: options.dataDirectory,
@@ -154,7 +160,8 @@ export function composeServices(options: {
     .then(() => cleanup.start())
     .then(() => commands.initialize())
     .then(() => search.initialize())
-    .then(() => speech.initialize());
+    .then(() => speech.initialize())
+    .then(() => skills.initialize());
   void ready.then(() => sandbox.prepare()).catch(() => {});
   const runs = createRunController({
     store: database.store,
@@ -175,6 +182,7 @@ export function composeServices(options: {
         join(options.entryDirectory, 'search-resources'),
         search,
         images.reader,
+        skills,
       ),
       store: database.store,
       authorize: permissions.authorize,
@@ -187,8 +195,9 @@ export function composeServices(options: {
     conversations: database.store,
     runs,
     commands,
-    createModelDriver: (connection, reasoningLevel, userProfile, shellSnapshot) =>
-      createModelDriver(
+    createModelDriver: async (connection, reasoningLevel, userProfile, shellSnapshot) => {
+      const skillSnapshot = await skills.snapshot();
+      return createModelDriver(
         connection,
         reasoningLevel,
         {
@@ -206,7 +215,9 @@ export function composeServices(options: {
         userProfile,
         shellSnapshot,
         search.externalPlan(),
-      ),
+        skillSnapshot,
+      );
+    },
     workspaces,
     stream,
   });
@@ -217,6 +228,7 @@ export function composeServices(options: {
     sandbox,
     permissions,
     commands,
+    skills,
     conversations: database.store,
     chat,
     async dispose() {

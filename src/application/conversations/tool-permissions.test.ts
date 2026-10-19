@@ -139,3 +139,16 @@ test('命令环境不可用时仍注入设备时间', async () => {
   assert.match(String(messages[0]?.content), /Current device time is \d{4}-\d{2}-\d{2}/);
   assert.match(String(messages[1]?.content), /Commands are currently unavailable/);
 });
+
+test('Skill 不需要审批并直接返回基础 scope', async () => {
+  const fake = makeStore({ mode: 'request' });
+  const permissions = createToolPermissions(fake.store);
+  const result = await permissions.authorize(
+    run,
+    { ...execution, name: 'Skill', input: { name: 'skill-creator' } } as ToolExecution,
+    new AbortController().signal,
+    async () => assert.fail('Skill must not request approval'),
+  );
+  assert.equal(fake.createApprovalCount, 0);
+  assert.equal(result.workspaceRoot, run.workspaceRoot);
+});

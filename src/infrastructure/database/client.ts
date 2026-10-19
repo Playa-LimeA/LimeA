@@ -1,4 +1,5 @@
 import type { SearchStore } from '../../application/ports/search-store.ts';
+import type { SkillStore } from '../../application/ports/skill-store.ts';
 import type { SpeechStore } from '../../application/ports/speech-store.ts';
 import { Worker } from 'node:worker_threads';
 import type { ConversationStore } from '../../application/ports/conversation-store.ts';
@@ -91,7 +92,10 @@ export function createDatabaseClient(options: {
     method: Key,
     ...args: Parameters<DatabaseMethods[Key]>
   ): ReturnType<DatabaseMethods[Key]> => request(method, args) as ReturnType<DatabaseMethods[Key]>;
-  const store: ConversationStore & SearchStore & SpeechStore = {
+  const store: ConversationStore & SearchStore & SkillStore & SpeechStore = {
+    listSkillPreferences: () => invoke('listSkillPreferences'),
+    setSkillEnabled: (input) => invoke('setSkillEnabled', input),
+    removeSkillPreference: (skillId) => invoke('removeSkillPreference', skillId),
     findImageUpload: (input) => invoke('findImageUpload', input),
     beginImageUpload: (input) => invoke('beginImageUpload', input),
     finishImageUpload: (input) => invoke('finishImageUpload', input),

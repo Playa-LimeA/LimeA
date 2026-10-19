@@ -1,0 +1,468 @@
+/** Runtime skill service: scan bundled/user roots, apply durable toggles, load bodies on demand. */
+
+import { randomUUID } from 'node:crypto';
+import { copyFile, lstat, mkdir, readFile, readdir, realpath, rename, rm } from 'node:fs/promises';
+import { isAbsolute, join, relative } from 'node:path';
+import type { SkillStore } from '../ports/skill-store.ts';
+import {
+  SkillError,
+  type SkillSettingsView,
+  type SkillView,
+  type SkillWarningView,
+} from '../../shared/contracts/skills.ts';
+import {
+  inspectSkillDirectory,
+  listResourceNames,
+  mergeSkillRecords,
+  parseSkillDocument,
+  scanSkillRoot,
+} from './skill-scanner.ts';
+import {
+  MAX_SKILL_BODY_BYTES,
+  MAX_SKILL_FILE_BYTES,
+  MAX_SKILL_REFERENCE_BYTES,
+  MAX_SKILL_RESULT_BYTES,
+  MAX_SKILL_RESULT_RESOURCES,
+} from './limits.ts';
+import { SkillParseError, type SkillEntry, type SkillScanWarning } from './types.ts';
+
+const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
+const MAX_IMPORT_ENTRIES = 4096;
+const MAX_RESOURCE_BYTES = 1024 * 1024;
+
+export interface SkillService {
+  readonly userDirectory: string;
+  initialize(): Promise<void>;
+  refresh(): Promise<void>;
+  view(): Promise<SkillSettingsView>;
+  snapshot(): Promise<readonly SkillEntry[]>;
+  load(input: { name: string; reference?: string }): Promise<SkillLoadResult>;
+  setEnabled(input: { name: string; enabled: boolean }): Promise<SkillSettingsView>;
+  import(directory: string): Promise<SkillSettingsView>;
+  remove(name: string): Promise<SkillSettingsView>;
+}
+
+export interface SkillLoadResult {
+  name: string;
+  content: string;
+  references: string[];
+  scripts: string[];
+  assets: string[];
+  truncated: boolean;
+  reference?: string;
+}
+
+export function createSkillService(options: {
+  store: SkillStore;
+  bundledDirectory: string;
+  userDirectory: string;
+}): SkillService {
+  let initialized = false;
+  let scanning: Promise<void> | undefined;
+  let skills: SkillEntry[] = [];
+  let warnings: SkillScanWarning[] = [];
+
+  const ensure = async (): Promise<void> => {
+    if (!initialized) await initialize();
+  };
+
+  const initialize = async (): Promise<void> => {
+    if (initialized) return;
+    try {
+      await mkdir(options.userDirectory, { recursive: true });
+      await cleanImportTemps(options.userDirectory);
+    } catch (error) {
+      console.error('[LimeA] 用户技能目录创建失败', error);
+      warnings = [
+        {
+          path: options.userDirectory,
+          code: 'skill-scan-incomplete',
+          message: '用户技能目录无法创建，本次只读取随包技能',
+        },
+      ];
+    }
+    await refresh();
+    initialized = true;
+  };
+
+  const refresh = async (): Promise<void> => {
+    if (scanning) return scanning;
+    scanning = scan().finally(() => {
+      scanning = undefined;
+    });
+    return scanning;
+  };
+
+  const scan = async (): Promise<void> => {
+    let failedPath = options.userDirectory;
+    const scanRoot = async (root: string, source: 'bundled' | 'user') => {
+      try {
+        return await scanSkillRoot(root, source);
+      } catch (error) {
+        failedPath = root;
+        throw error;
+      }
+    };
+    try {
+      const [bundled, user, preferences] = await Promise.all([
+        scanRoot(options.bundledDirectory, 'bundled'),
+        scanRoot(options.userDirectory, 'user'),
+        options.store.listSkillPreferences().catch((error: unknown) => {
+          failedPath = options.userDirectory;
+          throw error;
+        }),
+      ]);
+      const enabled = new Map(preferences.map((item) => [item.skillId, item.enabled]));
+      skills = mergeSkillRecords([bundled.skills, user.skills]).map((skill) => ({
+        ...skill,
+        enabled: enabled.get(skill.name) ?? true,
+      }));
+      warnings = [...bundled.warnings, ...user.warnings];
+    } catch (error) {
+      console.error('[LimeA] 技能扫描失败', error);
+      warnings = [
+        {
+          path: failedPath,
+          code: 'skill-scan-incomplete',
+          message: '技能扫描未完成，保留上一份可用目录',
+        },
+      ];
+    }
+  };
+
+  const find = (name: string): SkillEntry | undefined =>
+    skills.find((skill) => skill.name === name);
+
+  const ensureSkill = async (name: string): Promise<SkillEntry> => {
+    await ensure();
+    let skill = find(name);
+    if (!skill) {
+      await refresh();
+      skill = find(name);
+    }
+    if (!skill) throw new SkillError('skill-unknown', `未知技能：${name}`);
+    return skill;
+  };
+
+  const settingsView = (): SkillSettingsView => ({
+    skills: skills.map(toView),
+    warnings: warnings.map(toWarningView),
+  });
+
+  return {
+    userDirectory: options.userDirectory,
+    initialize,
+    refresh,
+    async view() {
+      await ensure();
+      await refresh();
+      return settingsView();
+    },
+    async snapshot() {
+      await ensure();
+      await refresh();
+      return skills.filter((skill) => skill.enabled && skill.modelInvocable);
+    },
+    async load(input) {
+      const skill = await ensureSkill(input.name);
+      if (!skill.enabled) throw new SkillError('skill-disabled', `技能已禁用：${input.name}`);
+      if (!skill.modelInvocable)
+        throw new SkillError('skill-disabled', `技能不可由模型调用：${input.name}`);
+
+      let raw: string;
+      try {
+        const info = await lstat(skill.skillFilePath);
+        if (!info.isFile() || info.size > MAX_SKILL_FILE_BYTES)
+          throw new SkillError('skill-stale', `技能文件过大或不是普通文件：${input.name}`);
+        raw = await readFile(skill.skillFilePath, 'utf8');
+      } catch (error) {
+        if (error instanceof SkillError) throw error;
+        throw new SkillError('skill-stale', `技能文件不可读：${input.name}`);
+      }
+      let parsed;
+      try {
+        parsed = parseSkillDocument(raw);
+      } catch (error) {
+        const bodyMissing = error instanceof SkillParseError && error.code === 'skill-body-missing';
+        throw new SkillError(
+          bodyMissing ? 'skill-body-missing' : 'skill-stale',
+          `技能内容已变化或不可用：${input.name}`,
+        );
+      }
+      if (parsed.name !== skill.name)
+        throw new SkillError('skill-stale', `技能名称已变化：${skill.name}`);
+
+      const resources = await liveResources(skill);
+      if (input.reference) {
+        const content = await readReference(skill, input.reference);
+        return fitResult({
+          name: skill.name,
+          content: content.text,
+          ...resources,
+          truncated: content.truncated,
+          reference: input.reference,
+        });
+      }
+
+      const body = truncateUtf8(parsed.body, MAX_SKILL_BODY_BYTES);
+      return fitResult({
+        name: skill.name,
+        content: body.text,
+        ...resources,
+        truncated: body.truncated,
+      });
+    },
+    async setEnabled(input) {
+      const skill = await ensureSkill(input.name);
+      const preference = await options.store.setSkillEnabled({
+        skillId: skill.name,
+        enabled: input.enabled,
+      });
+      skills = skills.map((item) =>
+        item.name === skill.name ? { ...item, enabled: preference.enabled } : item,
+      );
+      return settingsView();
+    },
+    async import(directory) {
+      await ensure();
+      await refresh();
+      const source = await realpath(directory);
+      const info = await lstat(source);
+      if (!info.isDirectory()) throw new SkillError('skill-invalid', '只能导入技能目录');
+      const inspected = await inspectSkillDirectory(source, 'user');
+      if ('warning' in inspected) throw new SkillError('skill-invalid', inspected.warning.message);
+      if (skills.some((skill) => skill.name === inspected.skill.name && skill.source === 'user'))
+        throw new SkillError('skill-exists', `同名用户技能已存在：${inspected.skill.name}`);
+      const target = join(options.userDirectory, inspected.skill.name);
+      try {
+        await lstat(target);
+        throw new SkillError('skill-exists', `同名技能已存在：${inspected.skill.name}`);
+      } catch (error) {
+        if (error instanceof SkillError) throw error;
+        if (!isAbsentPathError(error)) throw error;
+      }
+      // 先复制到隐藏临时目录，成功后再原子改名；失败只清理临时目录，
+      // 不能误删检查后由其他导入或用户放进 target 的目录。
+      const temporary = join(options.userDirectory, `.${inspected.skill.name}.tmp-${randomUUID()}`);
+      try {
+        await copySkillTree(source, temporary, { bytes: 0, entries: 0 });
+        const copied = await inspectSkillDirectory(temporary, 'user');
+        if ('warning' in copied) throw new SkillError('skill-invalid', copied.warning.message);
+        if (copied.skill.name !== inspected.skill.name)
+          throw new SkillError(
+            'skill-stale',
+            `技能名称在导入期间发生变化：${inspected.skill.name}`,
+          );
+        try {
+          await rename(temporary, target);
+        } catch (error) {
+          if (await pathExists(target))
+            throw new SkillError('skill-exists', `同名技能已存在：${inspected.skill.name}`);
+          throw error;
+        }
+        await refresh();
+        return settingsView();
+      } catch (error) {
+        await rm(temporary, { recursive: true, force: true }).catch(() => {});
+        throw error;
+      }
+    },
+    async remove(name) {
+      const skill = await ensureSkill(name);
+      if (skill.source !== 'user')
+        throw new SkillError('skill-builtin', `随包技能不能删除：${name}`);
+      await rm(skill.directory, { recursive: true, force: true });
+      await options.store.removeSkillPreference(skill.name);
+      await refresh();
+      return settingsView();
+    },
+  };
+
+  async function readReference(
+    skill: SkillEntry,
+    reference: string,
+  ): Promise<{ text: string; truncated: boolean }> {
+    if (
+      reference === '.' ||
+      reference === '..' ||
+      reference.includes('/') ||
+      reference.includes('\\')
+    )
+      throw new SkillError('skill-reference-invalid', `未知技能资源：${reference}`);
+    for (const directory of ['references', 'scripts'] as const) {
+      const directoryPath = join(skill.directory, directory);
+      try {
+        const directoryInfo = await lstat(directoryPath);
+        if (!directoryInfo.isDirectory())
+          throw new SkillError('skill-reference-invalid', `技能资源目录不可读：${directory}`);
+      } catch (error) {
+        if (isAbsentPathError(error)) continue;
+        if (error instanceof SkillError) throw error;
+        throw new SkillError('skill-reference-invalid', `技能资源目录不可读：${directory}`);
+      }
+      const path = join(directoryPath, reference);
+      let info;
+      try {
+        info = await lstat(path);
+      } catch (error) {
+        if (isAbsentPathError(error)) continue;
+        throw new SkillError('skill-reference-invalid', `技能资源不可读：${reference}`);
+      }
+      if (!info.isFile())
+        throw new SkillError('skill-reference-invalid', `技能资源不是普通文件：${reference}`);
+      if (info.size > MAX_RESOURCE_BYTES)
+        throw new SkillError('skill-reference-invalid', `技能资源过大：${reference}`);
+      let raw: string;
+      try {
+        raw = await readFile(path, 'utf8');
+      } catch {
+        throw new SkillError('skill-reference-invalid', `技能资源不可读：${reference}`);
+      }
+      return truncateUtf8(raw.trim(), MAX_SKILL_REFERENCE_BYTES);
+    }
+    throw new SkillError('skill-reference-invalid', `未知技能资源：${reference}`);
+  }
+}
+
+async function copySkillTree(
+  source: string,
+  target: string,
+  budget: { bytes: number; entries: number },
+): Promise<void> {
+  const child = relative(source, target);
+  if (child === '' || (!child.startsWith('..') && !isAbsolute(child)))
+    throw new SkillError('skill-invalid', '不能把技能导入到自身的子目录');
+  await mkdir(target, { recursive: false });
+  const entries = await readdir(source, { withFileTypes: true });
+  budget.entries += entries.length;
+  if (budget.entries > MAX_IMPORT_ENTRIES)
+    throw new SkillError('skill-import-too-large', `技能目录条目超过 ${MAX_IMPORT_ENTRIES} 个`);
+  for (const entry of entries) {
+    if (entry.name === '.git') continue;
+    if (entry.isSymbolicLink())
+      throw new SkillError('skill-symlink', `技能目录包含符号链接：${entry.name}`);
+    const from = join(source, entry.name);
+    const to = join(target, entry.name);
+    if (entry.isDirectory()) {
+      await copySkillTree(from, to, budget);
+      continue;
+    }
+    if (!entry.isFile())
+      throw new SkillError('skill-invalid', `技能目录包含不支持的文件：${entry.name}`);
+    const info = await lstat(from);
+    budget.bytes += info.size;
+    if (budget.bytes > MAX_IMPORT_BYTES)
+      throw new SkillError('skill-import-too-large', '技能目录超过 10 MiB');
+    await copyFile(from, to);
+  }
+}
+
+function fitResult(result: SkillLoadResult): SkillLoadResult {
+  const fitted: SkillLoadResult = {
+    ...result,
+    references: [...result.references],
+    scripts: [...result.scripts],
+    assets: [...result.assets],
+  };
+  while (serializedBytes(fitted) > MAX_SKILL_RESULT_BYTES) {
+    if (fitted.assets.length > 0) {
+      fitted.assets.pop();
+      fitted.truncated = true;
+      continue;
+    }
+    if (fitted.scripts.length > 0) {
+      fitted.scripts.pop();
+      fitted.truncated = true;
+      continue;
+    }
+    if (fitted.references.length > 0) {
+      fitted.references.pop();
+      fitted.truncated = true;
+      continue;
+    }
+    const contentBytes = Buffer.byteLength(fitted.content, 'utf8');
+    if (contentBytes > 0) {
+      fitted.content =
+        contentBytes <= 256 ? '' : truncateUtf8(fitted.content, Math.floor(contentBytes / 2)).text;
+      fitted.truncated = true;
+      continue;
+    }
+    break;
+  }
+  return fitted;
+}
+
+function serializedBytes(result: SkillLoadResult): number {
+  return Buffer.byteLength(JSON.stringify({ type: 'skill', ...result }), 'utf8');
+}
+
+function truncateUtf8(value: string, maxBytes: number): { text: string; truncated: boolean } {
+  if (Buffer.byteLength(value, 'utf8') <= maxBytes) return { text: value, truncated: false };
+  const bytes = Buffer.from(value, 'utf8').subarray(0, maxBytes);
+  const text = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+  return { text: `${text}\n\n[...truncated...]`, truncated: true };
+}
+
+function toView(skill: SkillEntry): SkillView {
+  return {
+    name: skill.name,
+    description: skill.description,
+    ...(skill.version ? { version: skill.version } : {}),
+    source: skill.source,
+    enabled: skill.enabled,
+    modelInvocable: skill.modelInvocable,
+    referenceCount: skill.references.length,
+    scriptCount: skill.scripts.length,
+    assetCount: skill.assets.length,
+  };
+}
+
+function toWarningView(warning: SkillScanWarning): SkillWarningView {
+  return { code: warning.code, message: warning.message };
+}
+
+async function liveResources(skill: SkillEntry): Promise<{
+  references: string[];
+  scripts: string[];
+  assets: string[];
+}> {
+  const [references, scripts, assets] = await Promise.all([
+    listResourceNames(join(skill.directory, 'references'), MAX_SKILL_RESULT_RESOURCES),
+    listResourceNames(join(skill.directory, 'scripts'), MAX_SKILL_RESULT_RESOURCES),
+    listResourceNames(join(skill.directory, 'assets'), MAX_SKILL_RESULT_RESOURCES),
+  ]);
+  return { references, scripts, assets };
+}
+
+async function cleanImportTemps(directory: string): Promise<void> {
+  let entries;
+  try {
+    entries = await readdir(directory, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !/^\..+\.tmp-[0-9a-f-]{36}$/.test(entry.name)) continue;
+    await rm(join(directory, entry.name), { recursive: true, force: true }).catch((error) => {
+      console.warn('[LimeA] 技能导入临时目录清理失败', entry.name, error);
+    });
+  }
+}
+
+async function pathExists(path: string): Promise<boolean> {
+  try {
+    await lstat(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isAbsentPathError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+  );
+}

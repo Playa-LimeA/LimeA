@@ -14,12 +14,15 @@ import { createWebSearchTool } from '../../harness/tools/builtin/web-search.ts';
 import type { SearchService } from '../../application/search/search-service.ts';
 import { createReadImageTool } from '../../harness/tools/builtin/read-image.ts';
 import type { ImageReader } from '../../harness/ports/image-reader.ts';
+import { createSkillTool } from '../../harness/tools/builtin/skill.ts';
+import type { SkillReader } from '../../harness/ports/skill-reader.ts';
 
 export function createBuiltinTools(
   commands?: CommandService,
   searchResources?: string,
   webSearch?: SearchService,
   images?: ImageReader,
+  skills?: SkillReader,
 ) {
   const fileMutations = createFileMutationStore();
   const search = createFileSearch({ grepBinary: createRipgrepResolver(searchResources) });
@@ -32,6 +35,7 @@ export function createBuiltinTools(
     createWriteTool(fileMutations),
     createWebFetchTool(createWebFetcher()),
     ...(webSearch ? [createWebSearchTool(webSearch)] : []),
+    ...(skills ? [createSkillTool(skills)] : []),
     ...(commands ? createCommandTools(commands) : []),
   ];
 }

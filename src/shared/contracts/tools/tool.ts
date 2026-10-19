@@ -56,6 +56,13 @@ import {
   type WebFetchResult,
   type WebFetchResultSummary,
 } from './web-fetch.ts';
+import {
+  skillInputSchema,
+  skillResultSchema,
+  type SkillInput,
+  type SkillResult,
+  type SkillResultSummary,
+} from './skill.ts';
 
 export const toolNameSchema = z.enum([
   'Read',
@@ -66,6 +73,7 @@ export const toolNameSchema = z.enum([
   'Write',
   'WebFetch',
   'WebSearch',
+  'Skill',
   'shell',
   'job',
 ]);
@@ -79,6 +87,7 @@ export type ToolInput =
   | WriteInput
   | WebSearchInput
   | WebFetchInput
+  | SkillInput
   | ShellInput
   | JobInput;
 export type ToolResult =
@@ -88,6 +97,7 @@ export type ToolResult =
   | FileMutationResult
   | WebSearchResult
   | WebFetchResult
+  | SkillResult
   | CommandResult
   | JobResult;
 export type ToolResultSummary =
@@ -97,6 +107,7 @@ export type ToolResultSummary =
   | FileMutationResult
   | WebSearchResultSummary
   | WebFetchResultSummary
+  | SkillResultSummary
   | Omit<CommandResult, 'stdout' | 'stderr'>
   | Omit<JobResult, 'stdout' | 'stderr'>;
 export function parseToolInput(name: ToolName, value: unknown): ToolInput {
@@ -105,6 +116,7 @@ export function parseToolInput(name: ToolName, value: unknown): ToolInput {
   if (name === 'Glob') return globInputSchema.parse(value);
   if (name === 'Grep') return grepInputSchema.parse(value);
   if (name === 'WebFetch') return webFetchInputSchema.parse(value);
+  if (name === 'Skill') return skillInputSchema.parse(value);
   return name === 'Read'
     ? readInputSchema.parse(value)
     : name === 'Edit'
@@ -130,9 +142,11 @@ export function parseToolResult(name: ToolName, value: unknown): ToolResult {
               ? fileMutationResultSchema.parse(value)
               : name === 'WebFetch'
                 ? webFetchResultSchema.parse(value)
-                : name === 'shell'
-                  ? commandResultSchema.parse(value)
-                  : jobResultSchema.parse(value);
+                : name === 'Skill'
+                  ? skillResultSchema.parse(value)
+                  : name === 'shell'
+                    ? commandResultSchema.parse(value)
+                    : jobResultSchema.parse(value);
   if (name !== 'Read' && new TextEncoder().encode(JSON.stringify(result)).byteLength > 30_000)
     throw new Error('tool-result-too-large');
   return result;
@@ -159,6 +173,15 @@ export function summarizeToolResult(result: ToolResult): ToolResultSummary {
   if (result.type === 'web-fetch') {
     const { content: _content, ...summary } = result;
     return summary;
+  }
+  if (result.type === 'skill') {
+    const { content: _content, references, scripts, assets, ...summary } = result;
+    return {
+      ...summary,
+      referenceCount: references.length,
+      scriptCount: scripts.length,
+      assetCount: assets.length,
+    };
   }
   const { stdout: _stdout, stderr: _stderr, ...summary } = result;
   return summary;

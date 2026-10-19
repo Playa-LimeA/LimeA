@@ -1,0 +1,297 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { SkillStore } from '../ports/skill-store.ts';
+import { createSkillService } from './skill-service.ts';
+import { buildSkillCatalog } from './skill-catalog.ts';
+import { SkillError } from '../../shared/contracts/skills.ts';
+
+const userSkill = `---
+name: user-skill
+description: A user skill. Use it for user tasks.
+version: 1.0.0
+---
+
+# User skill
+
+Read references/guide.md before acting.
+`;
+
+const bundledSkill = `---
+name: bundled-skill
+description: A bundled skill.
+---
+
+# Bundled skill
+
+Bundled body.
+`;
+
+test('scans bundled and user skills, applies toggles and builds a catalog', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'limea-skill-service-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const bundled = join(root, 'bundled');
+  const user = join(root, 'user');
+  await writeSkill(bundled, 'bundled-skill', bundledSkill);
+  await writeSkill(user, 'user-skill', userSkill);
+  await mkdir(join(user, 'user-skill', 'references'), { recursive: true });
+  await mkdir(join(user, 'user-skill', 'scripts'), { recursive: true });
+  await writeFile(join(user, 'user-skill', 'references', 'guide.md'), '# Guide\n');
+  await writeFile(join(user, 'user-skill', 'scripts', 'run.py'), 'print(1)\n');
+
+  const store = fakeStore();
+  const service = createSkillService({ store, bundledDirectory: bundled, userDirectory: user });
+  await service.initialize();
+
+  const view = await service.view();
+  assert.deepEqual(
+    view.skills.map((skill) => `${skill.name}:${skill.source}:${skill.enabled}`),
+    ['bundled-skill:bundled:true', 'user-skill:user:true'],
+  );
+  assert.equal(view.skills[1]!.referenceCount, 1);
+  assert.equal(view.skills[1]!.scriptCount, 1);
+
+  const catalog = buildSkillCatalog(await service.snapshot(), 'zh-CN');
+  assert.ok(catalog);
+  assert.match(catalog, /- `bundled-skill`: A bundled skill\./);
+  assert.match(catalog, /- `user-skill`: A user skill\./);
+  assert.doesNotMatch(catalog, /SKILL\.md|references/);
+
+  const loaded = await service.load({ name: 'user-skill' });
+  assert.equal(loaded.content, '# User skill\n\nRead references/guide.md before acting.');
+  assert.deepEqual(loaded.references, ['guide.md']);
+  assert.equal(loaded.truncated, false);
+
+  const reference = await service.load({ name: 'user-skill', reference: 'guide.md' });
+  assert.equal(reference.content, '# Guide');
+  assert.equal(reference.reference, 'guide.md');
+
+  await writeFile(join(user, 'user-skill', 'references', 'late.md'), '# Late\n');
+  const late = await service.load({ name: 'user-skill', reference: 'late.md' });
+  assert.equal(late.content, '# Late');
+  assert.deepEqual(late.references, ['guide.md', 'late.md']);
+
+  await assert.rejects(
+    () => service.load({ name: 'user-skill', reference: '../secret.md' }),
+    (error: unknown) => error instanceof SkillError && error.code === 'skill-reference-invalid',
+  );
+  await assert.rejects(
+    () => service.load({ name: 'missing' }),
+    (error: unknown) => error instanceof SkillError && error.code === 'skill-unknown',
+  );
+});
+
+test('persists a disabled toggle and hides it from snapshot and load', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'limea-skill-service-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const bundled = join(root, 'bundled');
+  const user = join(root, 'user');
+  await writeSkill(bundled, 'bundled-skill', bundledSkill);
+  await writeSkill(user, 'user-skill', userSkill);
+
+  const store = fakeStore();
+  const service = createSkillService({ store, bundledDirectory: bundled, userDirectory: user });
+  await service.initialize();
+  const view = await service.setEnabled({ name: 'user-skill', enabled: false });
+  assert.equal(view.skills.find((skill) => skill.name === 'user-skill')?.enabled, false);
+  assert.deepEqual(
+    (await service.snapshot()).map((skill) => skill.name),
+    ['bundled-skill'],
+  );
+  await assert.rejects(
+    () => service.load({ name: 'user-skill' }),
+    (error: unknown) => error instanceof SkillError && error.code === 'skill-disabled',
+  );
+
+  const restarted = createSkillService({ store, bundledDirectory: bundled, userDirectory: user });
+  await restarted.initialize();
+  assert.equal(
+    (await restarted.view()).skills.find((skill) => skill.name === 'user-skill')?.enabled,
+    false,
+  );
+  await assert.rejects(
+    () => restarted.setEnabled({ name: 'missing', enabled: true }),
+    (error: unknown) => error instanceof SkillError && error.code === 'skill-unknown',
+  );
+});
+
+test('imports, rejects duplicates and removes a user skill without touching bundled skills', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'limea-skill-service-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const bundled = join(root, 'bundled');
+  const user = join(root, 'user');
+  const source = join(root, 'incoming');
+  await writeSkill(bundled, 'bundled-skill', bundledSkill);
+  await writeSkill(
+    source,
+    'incoming-skill',
+    `---
+name: imported-skill
+description: Imported skill.
+---
+
+Imported body.
+`,
+  );
+
+  const service = createSkillService({
+    store: fakeStore(),
+    bundledDirectory: bundled,
+    userDirectory: user,
+  });
+  await service.initialize();
+  const imported = await service.import(join(source, 'incoming-skill'));
+  assert.ok(imported.skills.some((skill) => skill.name === 'imported-skill'));
+  assert.equal((await service.load({ name: 'imported-skill' })).content, 'Imported body.');
+
+  await assert.rejects(
+    () => service.remove('bundled-skill'),
+    (error: unknown) => error instanceof SkillError && error.code === 'skill-builtin',
+  );
+
+  const override = join(root, 'override');
+  await writeSkill(
+    override,
+    'other-dir',
+    `---
+name: bundled-skill
+description: A user override of the bundled skill.
+---
+
+User override body.
+`,
+  );
+  const overridden = await service.import(join(override, 'other-dir'));
+  assert.equal(overridden.skills.find((skill) => skill.name === 'bundled-skill')?.source, 'user');
+  assert.equal(
+    (await service.remove('bundled-skill')).skills.find((skill) => skill.name === 'bundled-skill')
+      ?.source,
+    'bundled',
+  );
+
+  await assert.rejects(
+    () => service.import(join(source, 'incoming-skill')),
+    (error: unknown) => error instanceof SkillError && error.code === 'skill-exists',
+  );
+  const removed = await service.remove('imported-skill');
+  assert.equal(
+    removed.skills.some((skill) => skill.name === 'imported-skill'),
+    false,
+  );
+});
+
+test('truncates an oversized body and reports a parse failure as a warning', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'limea-skill-service-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const bundled = join(root, 'bundled');
+  const user = join(root, 'user');
+  await writeSkill(
+    user,
+    'large-skill',
+    `---\nname: large-skill\ndescription: Large body.\n---\n${'x'.repeat(25_000)}`,
+  );
+  await writeSkill(user, 'bad-skill', '---\nname: bad-skill\n---\nBody');
+
+  const service = createSkillService({
+    store: fakeStore(),
+    bundledDirectory: bundled,
+    userDirectory: user,
+  });
+  await service.initialize();
+  const view = await service.view();
+  assert.ok(view.warnings.some((warning) => warning.code === 'skill-description-missing'));
+  const loaded = await service.load({ name: 'large-skill' });
+  assert.equal(loaded.truncated, true);
+  assert.ok(loaded.content.endsWith('[...truncated...]'));
+});
+
+test('keeps last good skills and reports a warning when scanning fails', async (t) => {
+  const originalError = console.error;
+  console.error = () => {};
+  t.after(() => {
+    console.error = originalError;
+  });
+  const root = await mkdtemp(join(tmpdir(), 'limea-skill-service-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const bundled = join(root, 'bundled');
+  const user = join(root, 'user');
+  await writeSkill(user, 'user-skill', userSkill);
+
+  const store = fakeStore();
+  const service = createSkillService({ store, bundledDirectory: bundled, userDirectory: user });
+  await service.initialize();
+  const before = await service.view();
+  assert.deepEqual(
+    before.skills.map((skill) => skill.name),
+    ['user-skill'],
+  );
+
+  store.fail = true;
+  const after = await service.view();
+  assert.deepEqual(
+    after.skills.map((skill) => skill.name),
+    ['user-skill'],
+  );
+  assert.ok(after.warnings.some((warning) => warning.code === 'skill-scan-incomplete'));
+});
+
+function fakeStore(): SkillStore & { preferences: Map<string, boolean>; fail: boolean } {
+  const preferences = new Map<string, boolean>();
+  return {
+    preferences,
+    fail: false,
+    async listSkillPreferences() {
+      if (this.fail) throw new Error('preference read failed');
+      return [...preferences].map(([skillId, enabled]) => ({
+        skillId,
+        enabled,
+        updatedAt: 1,
+      }));
+    },
+    async setSkillEnabled(input) {
+      preferences.set(input.skillId, input.enabled);
+      return { ...input, updatedAt: Date.now() };
+    },
+    async removeSkillPreference(skillId) {
+      preferences.delete(skillId);
+    },
+  };
+}
+
+async function writeSkill(root: string, directory: string, content: string): Promise<void> {
+  await mkdir(join(root, directory), { recursive: true });
+  await writeFile(join(root, directory, 'SKILL.md'), content);
+}
+
+test('snapshot is frozen for a run after a later disable', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'limea-skill-snapshot-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const service = createSkillService({
+    store: fakeStore(),
+    bundledDirectory: join(root, 'bundled'),
+    userDirectory: join(root, 'user'),
+  });
+  await service.initialize();
+  await writeSkill(
+    join(root, 'user'),
+    'frozen-skill',
+    userSkill.replace(/user-skill/g, 'frozen-skill'),
+  );
+  await service.refresh();
+  const snapshot = await service.snapshot();
+  assert.deepEqual(
+    snapshot.map((skill) => skill.name),
+    ['frozen-skill'],
+  );
+  await service.setEnabled({ name: 'frozen-skill', enabled: false });
+  assert.deepEqual(
+    snapshot.map((skill) => skill.name),
+    ['frozen-skill'],
+  );
+  assert.deepEqual(
+    (await service.snapshot()).map((skill) => skill.name),
+    [],
+  );
+});

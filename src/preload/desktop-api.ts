@@ -35,6 +35,12 @@ export function createDesktopApi(): DesktopApi {
         ipcRenderer.removeListener(DESKTOP_IPC.speechEvent, handler);
       };
     },
+    getSkills: () => ipcRenderer.invoke(DESKTOP_IPC.getSkills),
+    setSkillEnabled: (input) => ipcRenderer.invoke(DESKTOP_IPC.setSkillEnabled, input),
+    importSkill: () => ipcRenderer.invoke(DESKTOP_IPC.importSkill),
+    removeSkill: (input) => ipcRenderer.invoke(DESKTOP_IPC.removeSkill, input),
+    rescanSkills: () => ipcRenderer.invoke(DESKTOP_IPC.rescanSkills),
+    openSkillsFolder: () => ipcRenderer.invoke(DESKTOP_IPC.openSkillsFolder),
     getSearchSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getSearchSettings),
     selectSearchProvider: (input) => ipcRenderer.invoke(DESKTOP_IPC.selectSearchProvider, input),
     saveSearchSource: (input) => ipcRenderer.invoke(DESKTOP_IPC.saveSearchSource, input),

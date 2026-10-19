@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import { defineConfig } from 'electron-vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { chmodSync, readFileSync, readdirSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { rgPath } from '@vscode/ripgrep';
 
@@ -71,6 +71,7 @@ export default defineConfig({
             }
           };
           emitDirectory(resolve('node_modules/.cache/limea-mxc/sdk'), 'sandbox-resources/mxc/sdk');
+          if (existsSync(resolve('skills'))) emitDirectory(resolve('skills'), 'skill-resources');
           if (process.platform === 'win32')
             emitDirectory(
               resolve('node_modules/.cache/limea-mxc/win32-x64'),
