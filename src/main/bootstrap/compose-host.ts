@@ -10,6 +10,7 @@ import { createStartupState } from '../lifecycle/startup-state';
 import { join } from 'node:path';
 import { createBackendHost } from '../backend/backend-host';
 import { createModelSettingsStore } from '../settings/model-settings-store';
+import { createAppearanceSettingsStore } from '../settings/appearance-settings-store';
 import { createUserProfileStore } from '../settings/user-profile-store';
 import type { ChatEvent } from '../../shared/contracts/chat';
 import { DESKTOP_IPC } from '../../shared/protocol/desktop-ipc';
@@ -63,12 +64,16 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
       return backend.request({ type: 'get-plugin-resources' }) as Promise<SearchPluginRecord[]>;
     },
   });
+  const appearanceSettings = createAppearanceSettingsStore({
+    filePath: join(app.getPath('userData'), 'settings', 'appearance.json'),
+  });
   const disposeIpc = registerDesktopIpc(
     windows,
     startup,
     backend,
     modelSettings,
     userProfile,
+    appearanceSettings,
   );
 
   const dispose = (): Promise<void> => {
@@ -81,6 +86,7 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
         backend.dispose,
         modelSettings.dispose,
         userProfile.dispose,
+        appearanceSettings.dispose,
         disposeIpc,
         // 插件会话注销是同步清理，包一层让它与其余异步清理成员同型。
         async () => resources.dispose(),

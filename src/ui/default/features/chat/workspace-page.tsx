@@ -16,6 +16,7 @@ import { ChatComposer, type ComposerReasoningSelection } from './chat-composer';
 import { RightWorkspacePanel } from './right-workspace-panel';
 import { ServiceSettingsPage } from '../settings/service-settings-page';
 import { GeneralSettingsPage } from '../settings/general-settings-page';
+import { AppearanceSettingsPage } from '../settings/appearance-settings-page';
 import { CommandUiContext } from './tools/command-context';
 import { CommandTasks } from './command-tasks';
 import { ModelSettingsPage } from '../settings/model-settings-page';
@@ -67,7 +68,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
     (option) => option.offeringId === chat.modelSettings.offeringId,
   );
   const [settingsPage, setSettingsPage] = useState<
-    'general' | 'models' | 'services' | 'plugins' | 'speech'
+    'general' | 'appearance' | 'models' | 'services' | 'plugins' | 'speech'
   >('models');
   const [activeView, setActiveView] = useState<ActiveView>('workspace');
   const [hasOpenedSettings, setHasOpenedSettings] = useState(false);
@@ -364,6 +365,8 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                         services={services}
                         onDefaultPermissionChange={chat.updateDefaultPermission}
                       />
+                    ) : settingsPage === 'appearance' ? (
+                      <AppearanceSettingsPage services={services} />
                     ) : (
                       <ModelSettingsPage
                         isLoading={chat.isLoading}

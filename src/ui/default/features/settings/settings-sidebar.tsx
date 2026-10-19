@@ -35,7 +35,7 @@ type SettingsNavItem = {
   icon?: LucideIcon;
   iconSrc?: string;
   active?: boolean;
-  page?: 'general' | 'models' | 'services' | 'plugins' | 'speech';
+  page?: 'general' | 'appearance' | 'models' | 'services' | 'plugins' | 'speech';
 };
 
 export function SettingsSidebar({
@@ -47,8 +47,10 @@ export function SettingsSidebar({
   onPageChange,
 }: {
   onBack: () => void;
-  page?: 'general' | 'models' | 'services' | 'plugins' | 'speech';
-  onPageChange?: (page: 'general' | 'models' | 'services' | 'plugins' | 'speech') => void;
+  page?: 'general' | 'appearance' | 'models' | 'services' | 'plugins' | 'speech';
+  onPageChange?: (
+    page: 'general' | 'appearance' | 'models' | 'services' | 'plugins' | 'speech',
+  ) => void;
   isSaving: boolean;
   nickname: string;
   avatarUrl: string | null;
@@ -64,7 +66,12 @@ export function SettingsSidebar({
           page: 'general',
           active: page === 'general',
         },
-        { label: t('settings.appearance'), icon: Palette },
+        {
+          label: t('settings.appearance'),
+          icon: Palette,
+          page: 'appearance',
+          active: page === 'appearance',
+        },
         { label: t('chat.modelSettings'), icon: Box, page: 'models', active: page === 'models' },
         { label: t('settings.roleManagement'), icon: UserRoundGroup },
         { label: t('settings.preferences'), icon: Settings2 },

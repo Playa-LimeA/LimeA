@@ -99,10 +99,17 @@ function buildComposerTheme() {
   };
 }
 
+// 缓存以上次构建时的主色为 key：主题色切换后 --ui-antd-color-primary 跟随变化，
+// 下次取主题时检测到 key 不同就重建，让 antd 派生色板跟上新主色。
 let cachedComposerTheme: ReturnType<typeof buildComposerTheme> | undefined;
+let cachedComposerThemeKey: string | undefined;
 
 function getComposerTheme() {
-  if (!cachedComposerTheme) cachedComposerTheme = buildComposerTheme();
+  const key = resolveThemeColor('--ui-antd-color-primary') ?? '';
+  if (!cachedComposerTheme || cachedComposerThemeKey !== key) {
+    cachedComposerTheme = buildComposerTheme();
+    cachedComposerThemeKey = key;
+  }
   return cachedComposerTheme;
 }
 

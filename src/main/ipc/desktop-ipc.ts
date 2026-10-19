@@ -15,6 +15,7 @@ import type { ChooseAvatarResult } from '../../shared/contracts/user-profile';
 import type { createBackendHost } from '../backend/backend-host';
 import type { createModelSettingsStore } from '../settings/model-settings-store';
 import type { createUserProfileStore } from '../settings/user-profile-store';
+import type { createAppearanceSettingsStore } from '../settings/appearance-settings-store';
 import type {
   ChatMessage,
   ChatConversationSnapshot,
@@ -41,6 +42,7 @@ export function registerDesktopIpc(
   backend: ReturnType<typeof createBackendHost>,
   modelSettings: ReturnType<typeof createModelSettingsStore>,
   userProfile: ReturnType<typeof createUserProfileStore>,
+  appearanceSettings: ReturnType<typeof createAppearanceSettingsStore>,
 ): () => Promise<void> {
   const subscriptions = new Map<string, object>();
   let subscriptionOwner: WebContents | undefined;
@@ -554,6 +556,14 @@ export function registerDesktopIpc(
     assertMainFrame(event);
     return userProfile.removeAvatar();
   });
+  ipcMain.handle(DESKTOP_IPC.getAppearanceSettings, (event) => {
+    assertMainFrame(event);
+    return appearanceSettings.get();
+  });
+  ipcMain.handle(DESKTOP_IPC.saveAppearanceSettings, (event, input: unknown) => {
+    assertMainFrame(event);
+    return appearanceSettings.save(input);
+  });
   ipcMain.handle(DESKTOP_IPC.chatStartRun, async (event, input: StartChatRunInput) => {
     assertMainFrame(event);
     const [connection, profile] = await Promise.all([
@@ -641,6 +651,8 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.getUserAvatar);
     ipcMain.removeHandler(DESKTOP_IPC.chooseUserAvatar);
     ipcMain.removeHandler(DESKTOP_IPC.clearUserAvatar);
+    ipcMain.removeHandler(DESKTOP_IPC.getAppearanceSettings);
+    ipcMain.removeHandler(DESKTOP_IPC.saveAppearanceSettings);
     ipcMain.removeHandler(DESKTOP_IPC.chatStartRun);
     ipcMain.removeHandler(DESKTOP_IPC.chatCancelRun);
   };

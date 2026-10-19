@@ -2,6 +2,7 @@ import type { DatabaseProgress } from './database';
 import type { ChatApi } from './chat';
 import type { SpeechApi } from './speech';
 import type { ChooseAvatarResult, UserProfile } from './user-profile';
+import type { AppearanceSettings } from './appearance';
 
 export type StartupPhase = 'starting' | 'shell-ready' | 'failed' | 'quitting';
 
@@ -32,6 +33,8 @@ export interface DesktopApi extends ChatApi, SpeechApi {
   getUserAvatar(): Promise<string | null>;
   chooseUserAvatar(): Promise<ChooseAvatarResult>;
   clearUserAvatar(): Promise<void>;
+  getAppearanceSettings(): Promise<AppearanceSettings>;
+  saveAppearanceSettings(settings: AppearanceSettings): Promise<AppearanceSettings>;
   getAppInfo(): Promise<AppInfo>;
   getStartupState(): Promise<StartupState>;
   onStartupStateChanged(listener: (state: StartupState) => void): () => void;

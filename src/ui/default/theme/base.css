@@ -65,14 +65,18 @@ body {
     calc(var(--switch-width) - var(--switch-thumb) - 2px - var(--ui-switch-inset) * 2)
   );
 }
-button,
-input,
-textarea,
-select {
-  font: inherit;
-}
-button {
-  color: inherit;
+/* 元素级 reset 放进 base layer：unlayered 规则会压过 utilities 里的
+   text-primary-foreground 等工具类，导致主色按钮的文字色跟随错误。 */
+@layer base {
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+  button {
+    color: inherit;
+  }
 }
 :focus-visible {
   outline: none;

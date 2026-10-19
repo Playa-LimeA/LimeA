@@ -1,4 +1,4 @@
-/* 夜班工作台里一盏冷紫指示灯，正文与工具记录安静地压在石墨底色上。 */
+/* 夜班工作台里一盏青柠指示灯，正文与工具记录安静地压在石墨底色上。 */
 :root {
   color-scheme: dark;
 
@@ -27,9 +27,11 @@
   --ui-scrollbar-track: transparent;
   --ui-scrollbar-thumb: #414141;
 
-  --primary: oklch(0.54 0.16 270);
-  --primary-foreground: oklch(0.98 0.004 270);
-  --ring: oklch(0.7 0.13 270);
+  /* 主色三值与 shared/ui/accent-colors.ts 的 lime 预置色保持一致，
+     运行时切换主题色会内联覆盖这三个变量。 */
+  --primary: #adeb78;
+  --primary-foreground: #1c2b12;
+  --ring: #c9f59d;
   --success: oklch(0.76 0.14 150);
   --warning: oklch(0.78 0.14 78);
   --destructive: oklch(0.67 0.19 25);
