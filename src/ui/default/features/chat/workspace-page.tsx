@@ -22,6 +22,7 @@ import { CommandTasks } from './command-tasks';
 import { ModelSettingsPage } from '../settings/model-settings-page';
 import { SettingsSidebar } from '../settings/settings-sidebar';
 import { SpeechSettingsPage } from '../settings/speech-settings-page';
+import { UsageSettingsPage } from '../settings/usage-settings-page';
 import { SpeechProvider } from '../speech/speech-context';
 import { SpeechAutoReader } from '../speech/speech-auto-reader';
 import { SandboxStatus } from './sandbox-status';
@@ -68,7 +69,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
     (option) => option.offeringId === chat.modelSettings.offeringId,
   );
   const [settingsPage, setSettingsPage] = useState<
-    'general' | 'appearance' | 'models' | 'services' | 'plugins' | 'speech'
+    'general' | 'appearance' | 'models' | 'services' | 'plugins' | 'speech' | 'usage'
   >('models');
   const [activeView, setActiveView] = useState<ActiveView>('workspace');
   const [hasOpenedSettings, setHasOpenedSettings] = useState(false);
@@ -360,6 +361,8 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                       <ServiceSettingsPage services={services} page={settingsPage} />
                     ) : settingsPage === 'speech' ? (
                       <SpeechSettingsPage />
+                    ) : settingsPage === 'usage' ? (
+                      <UsageSettingsPage services={services} />
                     ) : settingsPage === 'general' ? (
                       <GeneralSettingsPage
                         services={services}

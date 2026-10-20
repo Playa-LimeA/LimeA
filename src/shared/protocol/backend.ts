@@ -125,6 +125,10 @@ export type BackendOperation =
   | { type: 'list-chat-models' }
   | { type: 'list-model-services' }
   | {
+      type: 'get-usage-stats';
+      input: import('../contracts/usage-stats').UsageStatsRequest;
+    }
+  | {
       type: 'start-run';
       input: StartChatRunInput;
       userProfile?: UserProfile;

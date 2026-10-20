@@ -201,6 +201,8 @@ export function startBackend(): void {
         return services.chat.listChatModels();
       case 'list-model-services':
         return services.chat.listModelServices();
+      case 'get-usage-stats':
+        return services.usage.appUsage(operation.input);
       case 'start-run':
         return services.chat.startRun(operation.input, operation.connection, operation.userProfile);
       case 'cancel-run':

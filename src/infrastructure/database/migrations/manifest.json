@@ -98,5 +98,10 @@
     "id": "0020_image_uploads",
     "file": "0020_image_uploads.sql",
     "sha256": "40026cb71255889655bbcc58ea9c65266059dae3e509362dd50b77304df244e5"
+  },
+  {
+    "id": "0021_usage_stats",
+    "file": "0021_usage_stats.sql",
+    "sha256": "c3cd4e039ada98c1c6ad7d2bd6be06350f77e3016cd935d8edb0a145272be579"
   }
 ]

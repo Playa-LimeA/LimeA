@@ -563,8 +563,10 @@ test('冻结基线连续升级，历史被改、缺失和未来数据库版本�
     );
     const manifestFile = join(migrationsDirectory, 'manifest.json');
     const manifest = JSON.parse(await readFile(manifestFile, 'utf8'));
+    // 检出后旧迁移可能是 CRLF；校验脚本按 loadMigrations 的规则先规范化行尾再计算。
     const modified =
-      (await readFile(join(migrationsDirectory, manifest[0].file), 'utf8')) + '\n-- 修改旧内容';
+      (await readFile(join(migrationsDirectory, manifest[0].file), 'utf8')).replace(/\r\n/g, '\n') +
+      '\n-- 修改旧内容';
     await writeFile(join(migrationsDirectory, manifest[0].file), modified);
     await assert.rejects(
       openDatabase({ databasePath, migrationsDirectory }),

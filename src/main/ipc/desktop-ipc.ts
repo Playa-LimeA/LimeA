@@ -6,6 +6,7 @@ import {
   searchProviderId,
   pluginCommandInputSchema,
 } from '../../shared/contracts/web-search';
+import { usageStatsRangeSchema } from '../../shared/contracts/usage-stats';
 import { readFile } from 'node:fs/promises';
 import type { AppInfo } from '../../shared/contracts/app';
 import { MAX_CONVERSATION_SUBSCRIPTIONS } from '../../shared/contracts/message-limits';
@@ -225,6 +226,19 @@ export function registerDesktopIpc(
     (event, input: { sessionId: string; attemptId: string }) => {
       assertMainFrame(event);
       return backend.request({ type: 'get-model-attempt', input });
+    },
+  );
+  ipcMain.handle(
+    DESKTOP_IPC.getUsageStats,
+    (event, input: { range: string; timeZone?: string }) => {
+      assertMainFrame(event);
+      return backend.request({
+        type: 'get-usage-stats',
+        input: {
+          range: usageStatsRangeSchema.parse(input?.range),
+          ...(typeof input?.timeZone === 'string' ? { timeZone: input.timeZone } : {}),
+        },
+      });
     },
   );
   ipcMain.handle(

@@ -35,8 +35,10 @@ type SettingsNavItem = {
   icon?: LucideIcon;
   iconSrc?: string;
   active?: boolean;
-  page?: 'general' | 'appearance' | 'models' | 'services' | 'plugins' | 'speech';
+  page?: 'general' | 'appearance' | 'models' | 'services' | 'plugins' | 'speech' | 'usage';
 };
+
+type SettingsPageId = NonNullable<SettingsNavItem['page']>;
 
 export function SettingsSidebar({
   onBack,
@@ -47,10 +49,8 @@ export function SettingsSidebar({
   onPageChange,
 }: {
   onBack: () => void;
-  page?: 'general' | 'appearance' | 'models' | 'services' | 'plugins' | 'speech';
-  onPageChange?: (
-    page: 'general' | 'appearance' | 'models' | 'services' | 'plugins' | 'speech',
-  ) => void;
+  page?: SettingsPageId;
+  onPageChange?: (page: SettingsPageId) => void;
   isSaving: boolean;
   nickname: string;
   avatarUrl: string | null;
@@ -119,7 +119,17 @@ export function SettingsSidebar({
         { label: t('settings.speechRecognition'), icon: Speech },
       ],
     },
-    { label: t('settings.dataGroup'), items: [{ label: t('settings.usage'), icon: BarChart3 }] },
+    {
+      label: t('settings.dataGroup'),
+      items: [
+        {
+          label: t('settings.usage'),
+          icon: BarChart3,
+          page: 'usage',
+          active: page === 'usage',
+        },
+      ],
+    },
   ];
   const navigationItem = (item: SettingsNavItem) => (
     <Button

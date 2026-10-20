@@ -81,6 +81,7 @@ export function createModelAttemptLifecycle(options: {
           outputCommitted: false,
           failure: null,
           response: emptyModelResponse(),
+          usage: null,
         }),
       );
       const next = await update({ state: 'requesting', stopReason: null, nextAttemptAt: null });
@@ -106,6 +107,7 @@ export function createModelAttemptLifecycle(options: {
         options.store.saveModelAttempt({
           ...current!,
           ...result,
+          usage: result.usage ?? null,
           status,
           finishedAt: Math.max(Date.now(), current!.startedAt),
         }),
