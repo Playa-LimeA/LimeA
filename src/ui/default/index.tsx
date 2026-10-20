@@ -5,15 +5,19 @@ import { I18nextProvider } from 'react-i18next';
 import type { UiPlugin } from '../../plugins/renderer/ui-plugin';
 import { WorkspacePage } from './features/chat/workspace-page';
 import { applyAccentColor } from './theme/accent-color';
+import { applyMarkdownTypography } from './theme/markdown-typography';
 import './theme/base.css';
 
 export const defaultUi: UiPlugin = {
   id: 'limea.default-ui',
   mount({ container, services, i18n }) {
-    // 尽早恢复上次选择的主题色；读取失败静默保留 tokens.css 默认值。
+    // 尽早恢复上次选择的外观设置；读取失败静默保留 tokens.css 默认值。
     void services
       .getAppearanceSettings()
-      .then((settings) => applyAccentColor(settings.accentColorId))
+      .then((settings) => {
+        applyAccentColor(settings.accentColorId);
+        applyMarkdownTypography(settings.markdownTypography);
+      })
       .catch(() => {});
     const root = createRoot(container);
     root.render(

@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createAppearanceSettingsStore } from './appearance-settings-store.ts';
-import { DEFAULT_APPEARANCE_SETTINGS } from '../../shared/contracts/appearance.ts';
+import {
+  DEFAULT_APPEARANCE_SETTINGS,
+  DEFAULT_MARKDOWN_TYPOGRAPHY,
+} from '../../shared/contracts/appearance.ts';
 
 test('appearance settings fall back to defaults and persist atomically', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-appearance-'));
@@ -13,7 +16,7 @@ test('appearance settings fall back to defaults and persist atomically', async (
   try {
     assert.deepEqual(await store.get(), DEFAULT_APPEARANCE_SETTINGS);
     const saved = await store.save({ accentColorId: 'indigo' });
-    assert.deepEqual(saved, { accentColorId: 'indigo' });
+    assert.deepEqual(saved, { ...DEFAULT_APPEARANCE_SETTINGS, accentColorId: 'indigo' });
     assert.deepEqual(JSON.parse(await readFile(filePath, 'utf8')), saved);
     assert.deepEqual(await store.get(), saved);
   } finally {
@@ -35,6 +38,67 @@ test('appearance settings reject unknown colors and corrupt files', async () => 
     });
     await writeFile(filePath, '{broken', 'utf8');
     await assert.rejects(store.get(), { code: 'appearance-corrupt' });
+  } finally {
+    await store.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('markdown typography defaults fill legacy files and round-trip custom values', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-appearance-'));
+  const filePath = join(directory, 'appearance.json');
+  const store = createAppearanceSettingsStore({ filePath });
+  try {
+    await writeFile(filePath, JSON.stringify({ accentColorId: 'rose' }), 'utf8');
+    assert.deepEqual(await store.get(), {
+      ...DEFAULT_APPEARANCE_SETTINGS,
+      accentColorId: 'rose',
+    });
+
+    const custom = {
+      ...DEFAULT_MARKDOWN_TYPOGRAPHY,
+      fontSize: 16,
+      lineHeight: 1.9,
+      letterSpacing: 0.05,
+      heading1Size: 22,
+      strongWeight: 600,
+    };
+    const saved = await store.save({ accentColorId: 'rose', markdownTypography: custom });
+    assert.deepEqual(saved.markdownTypography, custom);
+    assert.deepEqual(JSON.parse(await readFile(filePath, 'utf8')), saved);
+    assert.deepEqual((await store.get()).markdownTypography, custom);
+  } finally {
+    await store.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('markdown typography rejects out-of-range and unknown fields', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-appearance-'));
+  const filePath = join(directory, 'appearance.json');
+  const store = createAppearanceSettingsStore({ filePath });
+  try {
+    await assert.rejects(
+      store.save({
+        accentColorId: 'lime',
+        markdownTypography: { ...DEFAULT_MARKDOWN_TYPOGRAPHY, fontSize: 40 },
+      }),
+      { code: 'invalid-appearance-settings' },
+    );
+    await assert.rejects(
+      store.save({
+        accentColorId: 'lime',
+        markdownTypography: { ...DEFAULT_MARKDOWN_TYPOGRAPHY, strongWeight: 550 },
+      }),
+      { code: 'invalid-appearance-settings' },
+    );
+    await assert.rejects(
+      store.save({
+        accentColorId: 'lime',
+        markdownTypography: { ...DEFAULT_MARKDOWN_TYPOGRAPHY, unknownField: 1 },
+      }),
+      { code: 'invalid-appearance-settings' },
+    );
   } finally {
     await store.dispose();
     await rm(directory, { recursive: true, force: true });

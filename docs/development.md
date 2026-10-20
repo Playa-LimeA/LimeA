@@ -82,6 +82,8 @@ Electron 44.7.0 的 npm 包提供 `install-electron` 命令；项目 `postinstal
 
 上述字号按基准的固定差值派生。代码块和推理映射编辑使用独立的 `--code-font-size: 13px`，字体族仍集中管理。新增样式按文字用途引用变量；基础组件使用 Tailwind 的 `text-ui-base`、`text-ui-caption`、`text-ui-sm` 等映射，避免局部固定字号与默认 `text-sm`、`text-base` 混用。
 
+外观设置页的“消息排版”可以覆盖聊天 Markdown 的正文字号、行高、字距、段落间距、三级标题字号、标题上下间距和加粗字重。取值由 `appearanceSettingsSchema` 校验范围和类型，持久化在 `appearance.json`，启动时与主题色一起写成根元素内联变量（`--ui-message-*`、`--ui-tracking-prose`）；值等于默认值时移除内联变量，默认排版仍以 `tokens.css` 为准。
+
 ## 默认界面尺寸与间距
 
 复用 Tailwind 的间距机制和现有 shadcn/ui 组件，统一消费 `tokens.css`。`--ui-space-unit: 4px` 是当前布局疏密基准；它映射到 Tailwind 的 `--spacing`，因此 `gap-2`、`px-3` 等实用类和样式表中的间距变量一起调整。档位沿用 0.5、1、1.5、2、2.5、3、4、5、6、7、8、9、10、12、14、16 倍基准；同一用途使用命名变量，避免新增相邻但不一致的零散数值。

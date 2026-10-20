@@ -205,7 +205,10 @@
   --ui-leading-control: 1.5;
   --ui-leading-description: 1.6;
   --ui-leading-prose: 1.75;
+  --ui-message-font-size: var(--ui-text-base);
   --ui-message-line-height: 1.75;
+  --ui-message-block-space: var(--ui-space-4);
+  --ui-message-strong-weight: var(--ui-weight-medium);
   --ui-message-heading-space-before: var(--ui-space-6);
   --ui-message-heading-space-after: var(--ui-space-4);
   --ui-tracking-heading: -0.02em;

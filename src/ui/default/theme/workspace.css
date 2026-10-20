@@ -1525,7 +1525,7 @@ body[data-sidebar-resizing='true'] * {
 .chat-assistant-content {
   max-width: var(--ui-message-width);
   color: var(--foreground);
-  font-size: var(--ui-text-base);
+  font-size: var(--ui-message-font-size);
   line-height: var(--ui-message-line-height);
   letter-spacing: var(--ui-tracking-prose);
   overflow-wrap: anywhere;
@@ -1540,7 +1540,7 @@ body[data-sidebar-resizing='true'] * {
   margin-bottom: 0;
 }
 .chat-assistant-content :where(p, ul, ol, blockquote, pre, table) {
-  margin-block: var(--ui-space-4);
+  margin-block: var(--ui-message-block-space);
 }
 .chat-assistant-content :where(h1, h2, h3, h4, h5, h6) {
   margin: var(--ui-message-heading-space-before) 0 var(--ui-message-heading-space-after);
@@ -1572,7 +1572,7 @@ body[data-sidebar-resizing='true'] * {
   font-synthesis: style;
 }
 .chat-assistant-content :where(strong) {
-  font-weight: var(--ui-weight-medium);
+  font-weight: var(--ui-message-strong-weight);
 }
 .chat-assistant-content :where(ul, ol) {
   padding-left: 1.5em;

@@ -32,14 +32,117 @@ const accentColorIds = ACCENT_COLORS.map((color) => color.id) as [
 
 export const accentColorIdSchema = z.enum(accentColorIds);
 
-export const appearanceSettingsSchema = z.object({ accentColorId: accentColorIdSchema }).strict();
+export type MarkdownStrongWeight = 400 | 500 | 600 | 700;
+
+export interface MarkdownTypography {
+  fontSize: number;
+  lineHeight: number;
+  letterSpacing: number;
+  blockSpace: number;
+  heading1Size: number;
+  heading2Size: number;
+  heading3Size: number;
+  headingSpaceBefore: number;
+  headingSpaceAfter: number;
+  strongWeight: MarkdownStrongWeight;
+}
+
+export const DEFAULT_MARKDOWN_TYPOGRAPHY: MarkdownTypography = {
+  fontSize: 14,
+  lineHeight: 1.75,
+  letterSpacing: 0.025,
+  blockSpace: 16,
+  heading1Size: 18,
+  heading2Size: 16,
+  heading3Size: 14,
+  headingSpaceBefore: 24,
+  headingSpaceAfter: 16,
+  strongWeight: 500,
+};
+
+export const MARKDOWN_TYPOGRAPHY_LIMITS = {
+  fontSize: { min: 12, max: 20, step: 1 },
+  lineHeight: { min: 1.4, max: 2.2, step: 0.05 },
+  letterSpacing: { min: -0.02, max: 0.1, step: 0.005 },
+  blockSpace: { min: 8, max: 32, step: 2 },
+  heading1Size: { min: 14, max: 28, step: 1 },
+  heading2Size: { min: 13, max: 26, step: 1 },
+  heading3Size: { min: 12, max: 22, step: 1 },
+  headingSpaceBefore: { min: 8, max: 48, step: 2 },
+  headingSpaceAfter: { min: 4, max: 32, step: 2 },
+  strongWeight: { min: 400, max: 700, step: 100 },
+} as const satisfies Record<keyof MarkdownTypography, { min: number; max: number; step: number }>;
+
+export const markdownTypographySchema = z
+  .object({
+    fontSize: z
+      .number()
+      .min(MARKDOWN_TYPOGRAPHY_LIMITS.fontSize.min)
+      .max(MARKDOWN_TYPOGRAPHY_LIMITS.fontSize.max)
+      .default(DEFAULT_MARKDOWN_TYPOGRAPHY.fontSize),
+    lineHeight: z
+      .number()
+      .min(MARKDOWN_TYPOGRAPHY_LIMITS.lineHeight.min)
+      .max(MARKDOWN_TYPOGRAPHY_LIMITS.lineHeight.max)
+      .default(DEFAULT_MARKDOWN_TYPOGRAPHY.lineHeight),
+    letterSpacing: z
+      .number()
+      .min(MARKDOWN_TYPOGRAPHY_LIMITS.letterSpacing.min)
+      .max(MARKDOWN_TYPOGRAPHY_LIMITS.letterSpacing.max)
+      .default(DEFAULT_MARKDOWN_TYPOGRAPHY.letterSpacing),
+    blockSpace: z
+      .number()
+      .min(MARKDOWN_TYPOGRAPHY_LIMITS.blockSpace.min)
+      .max(MARKDOWN_TYPOGRAPHY_LIMITS.blockSpace.max)
+      .default(DEFAULT_MARKDOWN_TYPOGRAPHY.blockSpace),
+    heading1Size: z
+      .number()
+      .min(MARKDOWN_TYPOGRAPHY_LIMITS.heading1Size.min)
+      .max(MARKDOWN_TYPOGRAPHY_LIMITS.heading1Size.max)
+      .default(DEFAULT_MARKDOWN_TYPOGRAPHY.heading1Size),
+    heading2Size: z
+      .number()
+      .min(MARKDOWN_TYPOGRAPHY_LIMITS.heading2Size.min)
+      .max(MARKDOWN_TYPOGRAPHY_LIMITS.heading2Size.max)
+      .default(DEFAULT_MARKDOWN_TYPOGRAPHY.heading2Size),
+    heading3Size: z
+      .number()
+      .min(MARKDOWN_TYPOGRAPHY_LIMITS.heading3Size.min)
+      .max(MARKDOWN_TYPOGRAPHY_LIMITS.heading3Size.max)
+      .default(DEFAULT_MARKDOWN_TYPOGRAPHY.heading3Size),
+    headingSpaceBefore: z
+      .number()
+      .min(MARKDOWN_TYPOGRAPHY_LIMITS.headingSpaceBefore.min)
+      .max(MARKDOWN_TYPOGRAPHY_LIMITS.headingSpaceBefore.max)
+      .default(DEFAULT_MARKDOWN_TYPOGRAPHY.headingSpaceBefore),
+    headingSpaceAfter: z
+      .number()
+      .min(MARKDOWN_TYPOGRAPHY_LIMITS.headingSpaceAfter.min)
+      .max(MARKDOWN_TYPOGRAPHY_LIMITS.headingSpaceAfter.max)
+      .default(DEFAULT_MARKDOWN_TYPOGRAPHY.headingSpaceAfter),
+    strongWeight: z
+      .union([z.literal(400), z.literal(500), z.literal(600), z.literal(700)])
+      .default(DEFAULT_MARKDOWN_TYPOGRAPHY.strongWeight),
+  })
+  .strict();
+
+export const appearanceSettingsSchema = z
+  .object({
+    accentColorId: accentColorIdSchema,
+    markdownTypography: markdownTypographySchema.default(() => ({
+      ...DEFAULT_MARKDOWN_TYPOGRAPHY,
+    })),
+  })
+  .strict();
 
 export interface AppearanceSettings {
   accentColorId: AccentColorId;
+  markdownTypography: MarkdownTypography;
 }
 
 export const DEFAULT_APPEARANCE_SETTINGS: AppearanceSettings = {
   accentColorId: DEFAULT_ACCENT_COLOR_ID,
+  markdownTypography: { ...DEFAULT_MARKDOWN_TYPOGRAPHY },
 };
 
 // 未知 id（损坏的历史数据等）回退到默认青柠绿。
