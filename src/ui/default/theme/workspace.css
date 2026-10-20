@@ -1738,11 +1738,24 @@ body[data-sidebar-resizing='true'] * {
   display: inline-flex;
   align-items: center;
   gap: var(--ui-space-1);
+  color: var(--primary);
   font-family: var(--font-mono);
 }
 .chat-file-token img {
   display: inline-block;
   vertical-align: -2px;
+}
+/* 没有匹配到品牌图标时的默认文件图标：用遮罩取形，颜色跟随当前重点色。 */
+.file-icon-fallback {
+  display: inline-block;
+  flex: none;
+  background-color: var(--primary);
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
 }
 .chat-message-interrupted {
   margin-top: var(--ui-space-2);

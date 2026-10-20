@@ -104,8 +104,30 @@ export function resolveFileIconName(filePath: string): string {
     if (fileNameAliases[candidate]) return fileNameAliases[candidate]!;
   }
   const extension = leaf.includes('.') ? leaf.slice(leaf.lastIndexOf('.') + 1) : '';
-  const iconName = extensionAliases[extension] ?? extension;
-  return iconAssets[`../assets/material-icons/${iconName}.svg`] ? iconName : 'document';
+  return extensionAliases[extension] ?? extension;
+}
+
+function FileIconMask({
+  className,
+  size,
+  src,
+}: {
+  className?: string | undefined;
+  size: number | string;
+  src: string;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={className ? `file-icon-fallback ${className}` : 'file-icon-fallback'}
+      style={{
+        width: size,
+        height: size,
+        WebkitMaskImage: `url("${src}")`,
+        maskImage: `url("${src}")`,
+      }}
+    />
+  );
 }
 
 export function FileIcon({
@@ -120,15 +142,18 @@ export function FileIcon({
   const [failed, setFailed] = useState(false);
   const iconName = resolveFileIconName(path);
   const src = iconAssets[`../assets/material-icons/${iconName}.svg`];
-  if (failed || !src)
+  const fallbackSrc = iconAssets['../assets/material-icons/document.svg'];
+  if (failed || !src) {
+    if (fallbackSrc) return <FileIconMask className={className} size={size} src={fallbackSrc} />;
     return (
       <FileFallback
         aria-hidden="true"
         className={className}
-        style={{ width: size, height: size }}
+        style={{ width: size, height: size, color: 'var(--primary)' }}
         strokeWidth={1.6}
       />
     );
+  }
   return (
     <img
       aria-hidden="true"
