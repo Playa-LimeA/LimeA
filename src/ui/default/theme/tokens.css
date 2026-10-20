@@ -190,9 +190,9 @@
   --ui-text-lg: calc(var(--ui-font-size) + 4px);
   --ui-text-xl: calc(var(--ui-font-size) + 6px);
   --ui-text-title: calc(var(--ui-font-size) + 12px);
-  --ui-message-heading-1-size: calc(var(--ui-font-size) + 8px);
-  --ui-message-heading-2-size: calc(var(--ui-font-size) + 4px);
-  --ui-message-heading-3-6-size: var(--ui-text-lg);
+  --ui-message-heading-1-size: calc(var(--ui-font-size) + 4px);
+  --ui-message-heading-2-size: calc(var(--ui-font-size) + 2px);
+  --ui-message-heading-3-6-size: var(--ui-text-base);
   --code-font-size: 13px;
 
   --ui-weight-normal: 400;
@@ -205,6 +205,9 @@
   --ui-leading-control: 1.5;
   --ui-leading-description: 1.6;
   --ui-leading-prose: 1.75;
+  --ui-message-line-height: 1.75;
+  --ui-message-heading-space-before: var(--ui-space-6);
+  --ui-message-heading-space-after: var(--ui-space-4);
   --ui-tracking-heading: -0.02em;
   --ui-tracking-prose: 0.025em;
   --ui-tracking-badge: 0.04em;
