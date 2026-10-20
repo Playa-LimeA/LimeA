@@ -46,6 +46,13 @@ test('limea-guide body and MiniMax reference load through SkillService', async (
   });
   assert.match(reference.content, /10 秒至 5 分钟/);
   assert.match(reference.content, /platform\.minimax\.cn/);
+  const errors = await service.load({
+    name: 'limea-guide',
+    reference: 'minimax-error-codes.md',
+  });
+  assert.match(errors.content, /20132/);
+  assert.match(errors.content, /1044/);
+  assert.match(errors.content, /2056.*M Plan/);
 });
 
 function fakeStore(): SkillStore {
