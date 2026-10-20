@@ -5,6 +5,12 @@ import { fileURLToPath } from 'node:url';
 import { after, test } from 'node:test';
 import { ESLint } from 'eslint';
 import { getFileInfo } from 'prettier';
+import {
+  conversationTextMessages,
+  RUNTIME_NOTICE_PREFIX,
+  stripRuntimeNotices,
+  textMessages,
+} from './fixtures/model-protocol-stream.ts';
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const eslint = new ESLint({ cwd: project });
@@ -178,4 +184,53 @@ test('界面只开放公共消息读取器，仍拒绝模型调用、内部路�
   assert.ok(!chatReal[0].messages.some((message) => message.ruleId === 'no-restricted-imports'));
   assert.deepEqual(await ruleIds(sharedChunkProbe), ['no-restricted-imports']);
   assert.ok((await ruleIds(sharedStreamTextProbe)).includes('no-restricted-imports'));
+});
+
+const runtimeNotices = [
+  `${RUNTIME_NOTICE_PREFIX}Current device time is 2026-10-20 Tuesday 10:00:00, time zone Asia/Shanghai (UTC+08:00). Treat this as the reference for relative expressions like "today" or "tomorrow".`,
+  `${RUNTIME_NOTICE_PREFIX}Current command environment for the next tool calls: PowerShell (powershell, 7.5.0); permission mode: auto. Use this dialect when generating commands. Windows Bash requires full permission. Already admitted commands and pending approvals keep their captured policy. Do not change permissions or reuse old-dialect scripts.`,
+  `${RUNTIME_NOTICE_PREFIX}Commands are currently unavailable in permission mode request: SHELL_UNAVAILABLE. Continue without shell if possible; do not bypass the restriction, install a shell, or elevate permissions yourself.`,
+];
+
+for (const protocol of ['chat-completions', 'anthropic', 'responses']) {
+  test(`${protocol} 测试夹具只移除完整运行时提示，保留原始请求供独立检查`, () => {
+    const prompt = `解释原文 ${RUNTIME_NOTICE_PREFIX}这不是运行时提示  \n`;
+    const messages = [
+      { role: 'system', content: '系统提示' },
+      ...(protocol === 'anthropic'
+        ? [
+            {
+              role: 'user',
+              content: [{ text: prompt }, ...runtimeNotices.map((text) => ({ text }))],
+            },
+          ]
+        : [
+            { role: 'user', content: prompt },
+            ...runtimeNotices.map((content) => ({ role: 'user', content })),
+          ]),
+      { role: 'assistant', content: '解释结果' },
+    ];
+    const body = protocol === 'responses' ? { input: messages } : { messages };
+    const original = structuredClone(body);
+    assert.deepEqual(conversationTextMessages(body, protocol), [
+      { role: 'user', content: prompt },
+      { role: 'assistant', content: '解释结果' },
+    ]);
+    const raw = textMessages(body, protocol);
+    assert.equal(raw[0].role, 'system');
+    for (const notice of runtimeNotices)
+      assert.ok(raw.some(({ content }) => content.includes(notice)));
+    assert.deepEqual(body, original);
+  });
+}
+
+test('测试夹具保留用户引用、未知提示和助手正文中的运行时标记', () => {
+  const messages = [
+    { role: 'user', content: `${RUNTIME_NOTICE_PREFIX}用户写的内容` },
+    { role: 'user', content: `${RUNTIME_NOTICE_PREFIX}Current device time is 用户原文` },
+    { role: 'user', content: `引用：${runtimeNotices[0]}` },
+    { role: 'user', content: [{ text: '前文' }, { text: `${RUNTIME_NOTICE_PREFIX}引用` }] },
+    { role: 'assistant', content: runtimeNotices[0] },
+  ];
+  assert.deepEqual(stripRuntimeNotices(messages), messages);
 });

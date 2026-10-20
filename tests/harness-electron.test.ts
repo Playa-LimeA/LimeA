@@ -16,6 +16,7 @@ import type { Page } from 'playwright';
 const electronExecutable: string = electronPath as unknown as string;
 import {
   protocolStream,
+  RUNTIME_NOTICE_PREFIX,
   conversationTextMessages as textMessages,
 } from './fixtures/model-protocol-stream.ts';
 
@@ -181,8 +182,17 @@ declare global {
 
 async function selectComposerModel(page: Page, profileId: string, offeringId: string) {
   await page.locator('.chat-composer-model-trigger').click();
-  await page.locator(`.chat-model-menu-provider[data-profile-id="${profileId}"]`).hover();
-  await page.locator(`.chat-model-menu-item[data-offering-id="${offeringId}"]`).click();
+  // 档案先于目录加载时菜单项会暂时禁用；等待可用后再悬停，确保触发子菜单。
+  const provider = page.locator(
+    `.chat-model-menu-provider[data-profile-id="${profileId}"]:not([data-disabled])`,
+  );
+  await provider.waitFor({ state: 'visible' });
+  await provider.hover();
+  const model = page.locator(
+    `.chat-model-menu-item[data-offering-id="${offeringId}"]:not([data-disabled])`,
+  );
+  await model.waitFor({ state: 'visible' });
+  await model.click();
 }
 
 test(
@@ -425,11 +435,11 @@ test(
             (vendor) => vendor.channels,
           );
           const profiles = [];
-          for (const [name, providerId, apiModelId] of [
-            ['没有思考能力', 'openai', 'gpt-4.1'],
-            ['不能关闭思考', 'zhipuai', 'glm-5.3'],
-            ['MiniMax旧款', 'minimax-cn', 'MiniMax-M2.7'],
-          ]) {
+          for (const [kind, name, providerId, apiModelId] of [
+            ['hidden', '没有思考能力', 'openai', 'gpt-4.1'],
+            ['forced', '不能关闭思考', 'zhipuai', 'glm-5.3'],
+            ['hidden', 'MiniMax旧款', 'minimax-cn', 'MiniMax-M2.7'],
+          ] as const) {
             const channel = catalog.find((item) => item.providerId === providerId);
             const model = channel.models.find((item) => item.apiModelId === apiModelId);
             const settings = await window.limea.saveModelSettings({
@@ -464,7 +474,11 @@ test(
                 },
               ],
             });
-            profiles.push(settings.profiles.find((profile) => profile.name === name));
+            const profile = settings.profiles.find(
+              (item) => item.defaultOfferingId === model.offeringId,
+            );
+            if (!profile) throw new Error(`档案保存后缺失：${model.offeringId}`);
+            profiles.push({ kind, profile });
           }
           return profiles;
         },
@@ -472,7 +486,9 @@ test(
       );
       await page.reload();
       await waitForReady(page);
-      for (const profile of capabilityProfiles.filter((item) => item.name !== '不能关闭思考')) {
+      const hiddenProfiles = capabilityProfiles.filter((item) => item.kind === 'hidden');
+      assert.equal(hiddenProfiles.length, 2);
+      for (const { profile } of hiddenProfiles) {
         await chooseProfile(profile);
         assert.equal(await effort.count(), 0, `${profile.name}不应显示思考控件`);
         assert.equal(
@@ -481,9 +497,10 @@ test(
           '隐藏后不留空容器',
         );
       }
-      const forcedProfile = capabilityProfiles.find((item) => item.name === '不能关闭思考');
+      await page.screenshot({ path: resolve('artifacts/reasoning-hidden.png') });
+      const forcedProfile = capabilityProfiles.find((item) => item.kind === 'forced');
       assert.ok(forcedProfile);
-      await chooseProfile(forcedProfile);
+      await chooseProfile(forcedProfile.profile);
       await effort.click();
       assert.deepEqual(await page.getByRole('option').allTextContents(), [
         '自动',
@@ -494,7 +511,6 @@ test(
       assert.equal(await page.getByRole('option', { name: '关闭', exact: true }).count(), 0);
       await page.getByRole('option', { name: 'high', exact: true }).click();
       assert.match(await effort.textContent(), /high/);
-      await page.screenshot({ path: resolve('artifacts/reasoning-hidden.png') });
       await chooseProfile(profiles[1]);
       assert.match(await effort.textContent(), /关闭/, '切回 M3 使用当前协议默认值');
       await page.locator('.sidebar-settings').click();
@@ -550,6 +566,7 @@ async function waitForReady(page: Page) {
       unsubscribe();
     }
   });
+  await page.locator('.chat-composer-model-trigger').waitFor({ state: 'visible' });
 }
 
 async function waitForSavedAnswers(page: Page, count: number) {
@@ -737,9 +754,9 @@ test(
         async (sessionId) => (await window.limea.listMessages({ sessionId })).items,
         completed.sessionId,
       );
-      assert.doesNotMatch(
-        JSON.stringify(results.map(({ content }) => content)),
-        /Runtime notice \(not from the user\):/,
+      assert.equal(
+        results.some(({ content }) => content.includes(RUNTIME_NOTICE_PREFIX)),
+        false,
       );
       assert.deepEqual(
         results
@@ -1198,9 +1215,9 @@ test(
         async (sessionId) => (await window.limea.listMessages({ sessionId })).items,
         sessionId,
       );
-      assert.doesNotMatch(
-        JSON.stringify(before.map(({ content }) => content)),
-        /Runtime notice \(not from the user\):/,
+      assert.equal(
+        before.some(({ content }) => content.includes(RUNTIME_NOTICE_PREFIX)),
+        false,
       );
       assert.deepEqual(
         before.map(({ role, content }) => ({ role, content })),

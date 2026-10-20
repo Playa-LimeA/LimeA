@@ -50,14 +50,22 @@ async function waitForModelProfileCount(page, count) {
 }
 
 async function chooseProfileLanguage(page, label) {
-  await page.locator('.sidebar-profile').click();
-  await page.getByRole('menuitem', { name: /^(界面语言|Interface language)/ }).click();
-  await page
-    .getByRole('menuitemradio', {
-      name: label === '简体中文' ? /^(简体中文|Simplified Chinese)$/ : label,
-      exact: true,
-    })
-    .click();
+  await waitForShellReady(page);
+  await page.locator('button.sidebar-profile').click();
+  const language = page.getByRole('menuitem', { name: /^(界面语言|Interface language)/ });
+  // 使用子菜单的键盘导航，避免鼠标跨越父菜单时改变悬停状态。
+  await language.focus();
+  await language.press('ArrowRight');
+  const option = page.getByRole('menuitemradio', {
+    name: label === '简体中文' ? /^(简体中文|Simplified Chinese)$/ : label,
+    exact: true,
+  });
+  await option.focus();
+  await option.press('Enter');
+  await page.waitForFunction(
+    (expected) => document.documentElement.lang === expected,
+    label === '简体中文' ? 'zh-CN' : 'en-US',
+  );
 }
 
 async function chooseSelectOption(page, trigger, label) {
@@ -129,7 +137,7 @@ test('沙箱查询等待后台就绪，启动失败通知后停止界面轮询',
   }
 });
 
-test('原生搜索仅在官方 V4 Pro Responses 档案中可显式开启', { timeout: 45_000 }, async () => {
+test('V4 Pro Responses 官方档案允许显式搜索，自定义地址禁用搜索', { timeout: 45_000 }, async () => {
   const userData = await mkdtemp(join(tmpdir(), 'limea-native-search-settings-'));
   const environment: NodeJS.ProcessEnv = {
     ...process.env,
@@ -157,8 +165,10 @@ test('原生搜索仅在官方 V4 Pro Responses 档案中可显式开启', { tim
         .flatMap((vendor) => vendor.channels)
         .find((item) => item.providerId === 'deepseek');
       const model = channel.models.find((item) => item.apiModelId === 'deepseek-v4-pro');
+      const officialEndpoint = channel.protocolBaseURLs.responses;
+      if (!officialEndpoint) throw new Error('目录缺少 DeepSeek Responses 官方地址');
       for (const [name, baseURL] of [
-        ['原生搜索官方', 'https://api.deepseek.com'],
+        ['原生搜索官方', officialEndpoint],
         ['原生搜索自定义', 'http://127.0.0.1:45999/v1'],
       ]) {
         await window.limea.saveModelSettings({
