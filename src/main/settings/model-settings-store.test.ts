@@ -151,6 +151,8 @@ test('能力和推理覆盖按档案、模型隔离，重启保留，当前连�
     protocol: 'chat-completions',
     apiKey: 'first-key',
     settings: { maxOutputTokens: 512 },
+    imageInputEnabled: true,
+    nativeWebSearch: true,
     reasoningOverride: customReasoning,
   });
   const changedView = await restarted.getView();

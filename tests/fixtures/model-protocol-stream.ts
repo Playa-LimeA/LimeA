@@ -253,5 +253,20 @@ export function conversationTextMessages(
   body: ProtocolRequestBody,
   protocol: string,
 ): { role: string; content: string }[] {
-  return textMessages(body, protocol).filter(({ role }) => role === 'user' || role === 'assistant');
+  return stripRuntimeNotices(
+    textMessages(body, protocol).filter(({ role }) => role === 'user' || role === 'assistant'),
+  );
+}
+
+// 运行时提示在不同协议中可能独立成消息或并入用户正文；历史断言统一移除。
+export function stripRuntimeNotices(
+  messages: { role: string; content: string }[],
+): { role: string; content: string }[] {
+  return messages.flatMap((message) => {
+    if (message.role !== 'user') return [message];
+    const index = message.content.indexOf('Runtime notice (not from the user):');
+    if (index === -1) return [message];
+    const content = message.content.slice(0, index).trimEnd();
+    return content ? [{ ...message, content }] : [];
+  });
 }

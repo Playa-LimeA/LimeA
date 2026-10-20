@@ -10,7 +10,11 @@ app.whenReady().then(() => {
   let acknowledged = false;
   let stopped = false;
   let ready = false;
-  const child = utilityProcess.fork(join(__dirname, 'main/backend.cjs'), [directory]);
+  const child = utilityProcess.fork(join(__dirname, 'main/backend.cjs'), [directory], {
+    stdio: 'pipe',
+  });
+  child.stdout?.pipe(process.stdout, { end: false });
+  child.stderr?.pipe(process.stderr, { end: false });
   const watchdog = setTimeout(() => {
     child.kill();
     app.exit(2);

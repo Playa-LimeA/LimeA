@@ -129,6 +129,86 @@ test('沙箱查询等待后台就绪，启动失败通知后停止界面轮询',
   }
 });
 
+test('原生搜索仅在官方 V4 Pro Responses 档案中可显式开启', { timeout: 45_000 }, async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'limea-native-search-settings-'));
+  const environment: NodeJS.ProcessEnv = {
+    ...process.env,
+    LIMEA_DISABLE_SANDBOX_SETUP: '1',
+    LIMEA_USER_DATA_DIR: userData,
+  };
+  delete environment.ELECTRON_RUN_AS_NODE;
+  delete environment.ELECTRON_RENDERER_URL;
+  let application;
+  try {
+    application = await electron.launch({ executablePath, args: [project], env: environment });
+    const page = await application.firstWindow();
+    page.setDefaultTimeout(8_000);
+    await waitForShellReady(page);
+    await page.waitForFunction(async () => {
+      try {
+        return (await window.limea.listModelServices()).length > 0;
+      } catch {
+        return false;
+      }
+    });
+    await chooseProfileLanguage(page, '简体中文');
+    await page.evaluate(async () => {
+      const channel = (await window.limea.listModelServices())
+        .flatMap((vendor) => vendor.channels)
+        .find((item) => item.providerId === 'deepseek');
+      const model = channel.models.find((item) => item.apiModelId === 'deepseek-v4-pro');
+      for (const [name, baseURL] of [
+        ['原生搜索官方', 'https://api.deepseek.com'],
+        ['原生搜索自定义', 'http://127.0.0.1:45999/v1'],
+      ]) {
+        await window.limea.saveModelSettings({
+          name,
+          providerId: channel.providerId,
+          protocol: 'responses',
+          baseURL,
+          apiKey: 'native-search-settings-test-only',
+          makeActive: false,
+          defaultOfferingId: model.offeringId,
+          models: [{ offeringId: model.offeringId, settings: {} }],
+        });
+      }
+    });
+    // 桥接直接写入后重新载入，令界面读取已保存档案。
+    await page.reload();
+    await waitForShellReady(page);
+    await page.locator('.chat-composer-model-trigger').click();
+    await page.getByRole('menuitem', { name: '添加模型', exact: true }).click();
+    await waitForModelProfileCount(page, 2);
+    for (const name of ['原生搜索官方', '原生搜索自定义']) {
+      await page
+        .locator('.settings-profile-card')
+        .filter({ hasText: name })
+        .getByRole('button', { name: '编辑', exact: true })
+        .click();
+      await page.getByRole('button', { name: /^模型参数 / }).click();
+      const dialog = page.getByRole('dialog');
+      const nativeSearch = dialog.getByRole('switch', { name: '原生联网搜索', exact: true });
+      assert.equal(await nativeSearch.isChecked(), false, '原生搜索必须显式开启');
+      assert.equal(await nativeSearch.isDisabled(), name === '原生搜索自定义');
+      if (name === '原生搜索官方') await nativeSearch.check();
+      await dialog.getByRole('button', { name: '完成', exact: true }).click();
+      await page.getByRole('button', { name: '保存设置', exact: true }).click();
+      await waitForModelProfileCount(page, 2);
+    }
+    const settings = await page.evaluate(() => window.limea.getModelSettings());
+    const official = settings.profiles.find((profile) => profile.name === '原生搜索官方');
+    const custom = settings.profiles.find((profile) => profile.name === '原生搜索自定义');
+    assert.equal(official.models[0].metadata.nativeWebSearch, true);
+    assert.equal(custom.models[0].metadata?.nativeWebSearch, undefined);
+  } finally {
+    await application?.close();
+    assert.ok(
+      resolve(userData).startsWith(resolve(join(tmpdir(), 'limea-native-search-settings-'))),
+    );
+    await rm(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});
+
 test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常重启', { timeout: 180_000 }, async () => {
   const userData = await mkdtemp(join(tmpdir(), 'limea-startup-'));
   const environment: NodeJS.ProcessEnv = {
@@ -736,10 +816,12 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
             false,
             '能力选项应支持键盘切换',
           );
-          await parameterDialog
-            .getByRole('switch', { name: '原生联网搜索', exact: true })
-            .uncheck();
-          await parameterDialog.getByRole('switch', { name: '原生联网搜索', exact: true }).check();
+          assert.equal(
+            await parameterDialog
+              .getByRole('switch', { name: '原生联网搜索', exact: true })
+              .isDisabled(),
+            true,
+          );
           await parameterDialog
             .getByRole('switch', { name: '结构化输出（JSON Schema）', exact: true })
             .uncheck();
@@ -872,7 +954,6 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           assert.deepEqual(firstMetadata, {
             contextWindow: 800999,
             input: { image: true, audio: false },
-            nativeWebSearch: true,
             structuredOutput: true,
             reasoning: {
               protocol: 'chat-completions',
@@ -1721,6 +1802,29 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         assert.equal(info.versions.electron, manifest.devDependencies.electron);
         assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
         assert.deepEqual(await page.evaluate(() => Object.keys(window.limea)), [
+          'saveSpeechPreferences',
+          'getSpeechChannels',
+          'saveSpeechChannel',
+          'speechChannelAction',
+          'chooseSpeechFile',
+          'getSpeechVoices',
+          'refreshSpeechVoices',
+          'getSpeechSettings',
+          'saveSpeechSettings',
+          'startSpeech',
+          'cancelSpeech',
+          'getSpeechAudio',
+          'uploadSpeechAudio',
+          'cloneSpeechVoice',
+          'onSpeechEvent',
+          'getSearchSettings',
+          'selectSearchProvider',
+          'saveSearchSource',
+          'testSearchProvider',
+          'importSearchPlugin',
+          'setSearchPluginEnabled',
+          'removeSearchPlugin',
+          'pluginCommand',
           'getCommandSettings',
           'saveCommandSettings',
           'saveDefaultPermission',
@@ -1737,6 +1841,8 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           'getUserAvatar',
           'chooseUserAvatar',
           'clearUserAvatar',
+          'getAppearanceSettings',
+          'saveAppearanceSettings',
           'onStartupStateChanged',
           'getWindowState',
           'minimizeWindow',

@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { cp, mkdir, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises';
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  rmdir,
+  symlink,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -32,6 +42,8 @@ test(
   { timeout: 90_000 },
   async () => {
     const directory = await mkdtemp(join(tmpdir(), 'limea-database-electron-'));
+    const dependencies = join(directory, 'node_modules');
+    let dependenciesLinked = false;
     try {
       const staging = join(directory, 'archive-source');
       await mkdir(staging);
@@ -46,6 +58,13 @@ test(
       const missingArchive = join(directory, 'missing.asar');
       await unlink(join(staging, 'main/database-migrations/manifest.json'));
       await createPackage(staging, missingArchive);
+      // 依赖在归档同级解析；归档创建完成后再联接，避免打包器遍历真实依赖目录。
+      await symlink(
+        join(project, 'node_modules'),
+        dependencies,
+        process.platform === 'win32' ? 'junction' : 'dir',
+      );
+      dependenciesLinked = true;
       assert.ok(
         resolve(staging).startsWith(resolve(directory) + '\\') ||
           resolve(staging).startsWith(resolve(directory) + '/'),
@@ -117,6 +136,11 @@ test(
       assert.equal(missing.code, 1);
     } finally {
       assert.ok(resolve(directory).startsWith(resolve(join(tmpdir(), 'limea-database-electron-'))));
+      // 联接移除失败时立即退出清理，保留临时目录以便核对。
+      if (dependenciesLinked) {
+        if (process.platform === 'win32') await rmdir(dependencies);
+        else await unlink(dependencies);
+      }
       await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
   },
