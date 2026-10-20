@@ -22,6 +22,12 @@ export default defineConfig({
               fileName: 'character-prompts/default/' + file,
               source: readFileSync(resolve('prompts/characters/default', file)),
             });
+          for (const file of ['system_zh.md', 'system_en.md'])
+            this.emitFile({
+              type: 'asset',
+              fileName: 'prompts/' + file,
+              source: readFileSync(resolve('prompts', file)),
+            });
           const searchBinary = readFileSync(rgPath);
           this.emitFile({
             type: 'asset',

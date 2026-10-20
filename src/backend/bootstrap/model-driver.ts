@@ -23,6 +23,7 @@ import {
 import { buildSkillCatalog } from '../../application/skills/skill-catalog.ts';
 import type { SkillEntry } from '../../application/skills/types.ts';
 import type { CharacterPromptSections } from '../../shared/contracts/characters.ts';
+import type { SystemPromptTexts } from '../../infrastructure/filesystem/system-prompts.ts';
 
 const hostOperatingSystem =
   process.platform === 'win32'
@@ -106,6 +107,7 @@ export async function createModelDriver(
   dependencies: ModelFactoryDependencies & {
     onDiagnostic?: ModelDiagnosticLogger;
     imageFiles?: ReturnType<typeof createDeepSeekImageFiles>;
+    systemPrompts?: SystemPromptTexts;
   } = {},
   userProfile: UserProfile = DEFAULT_USER_PROFILE,
   shellSnapshot?: ShellSnapshot,
@@ -117,6 +119,7 @@ export async function createModelDriver(
   userProfile = structuredClone(userProfile);
   shellSnapshot = shellSnapshot ? structuredClone(shellSnapshot) : undefined;
   externalSearchPlan = externalSearchPlan ? structuredClone(externalSearchPlan) : undefined;
+  const { systemPrompts } = dependencies;
   const characterPromptInstructions = buildCharacterPromptInstructions(
     characterPrompts ? structuredClone(characterPrompts) : undefined,
   );
@@ -244,10 +247,12 @@ export async function createModelDriver(
       const promptLanguage = selectToolPromptLanguage(userProfile.replyLanguage, input.messages);
       const userProfileInstruction = createUserProfilePrompt(userProfile, promptLanguage);
       const shellInstruction = commandShellInstruction(shellSnapshot, promptLanguage);
+      const systemInstruction = promptLanguage === 'zh-CN' ? systemPrompts?.zh : systemPrompts?.en;
       const skillCatalog = tools && skills ? buildSkillCatalog(skills, promptLanguage) : undefined;
       const instructions = [
         characterPromptInstructions,
         `${hostEnvironmentInstruction(promptLanguage)} ${shellInstruction}`,
+        systemInstruction,
         userProfileInstruction,
         searchPlan.mode === 'disabled'
           ? promptLanguage === 'zh-CN'

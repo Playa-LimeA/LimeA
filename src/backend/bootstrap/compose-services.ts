@@ -37,6 +37,10 @@ import {
   loadDefaultCharacterPrompts,
   loadBuiltinCharacterPrompts,
 } from '../../infrastructure/filesystem/character-prompts';
+import {
+  loadSystemPrompts,
+  type SystemPromptTexts,
+} from '../../infrastructure/filesystem/system-prompts';
 import { createCharacterService } from '../../application/characters/character-service';
 
 export function composeServices(options: {
@@ -203,17 +207,24 @@ export function composeServices(options: {
       release: permissions.release,
     },
   });
+  let systemPromptsPromise: Promise<SystemPromptTexts> | undefined;
+  const getSystemPrompts = (): Promise<SystemPromptTexts> =>
+    (systemPromptsPromise ??= loadSystemPrompts(options.entryDirectory));
   const chat = createChatService({
     conversations: database.store,
     runs,
     commands,
     createModelDriver: async (connection, reasoningLevel, userProfile, shellSnapshot) => {
-      const skillSnapshot = await skills.snapshot();
+      const [skillSnapshot, systemPrompts] = await Promise.all([
+        skills.snapshot(),
+        getSystemPrompts(),
+      ]);
       return createModelDriver(
         connection,
         reasoningLevel,
         {
           imageFiles,
+          systemPrompts,
           ...(diagnose
             ? {
                 onDiagnostic: createModelDiagnosticLogger([connection.apiKey], {

@@ -55,6 +55,10 @@ for (const protocol of ['chat-completions', 'anthropic', 'responses'] as const) 
               headers: { 'content-type': 'text/event-stream' },
             });
           },
+          systemPrompts: {
+            zh: '中文系统指令。',
+            en: 'English system instruction.',
+          },
         },
         { ...DEFAULT_USER_PROFILE, replyLanguage: 'auto' },
         undefined,
@@ -88,6 +92,7 @@ for (const protocol of ['chat-completions', 'anthropic', 'responses'] as const) 
     assert.ok(second.startsWith(stablePrefix));
     assert.equal(first.slice(stablePrefix.length), original);
     assert.equal(first.includes('外部修改'), false);
-    assert.match(second.slice(stablePrefix.length), /^Host operating system:/);
+    assert.match(second.slice(stablePrefix.length), /^Host operating system: /);
+    assert.match(original, /中文系统指令。/);
   });
 }
