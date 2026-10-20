@@ -136,7 +136,7 @@ export function composeServices(options: {
   });
   const skills = createSkillService({
     store: database.store,
-    bundledDirectory: join(options.entryDirectory, 'skill-resources'),
+    officialDirectory: join(options.entryDirectory, 'skill-resources'),
     userDirectory: join(options.dataDirectory, 'skills'),
   });
   const speech = createSpeechService({

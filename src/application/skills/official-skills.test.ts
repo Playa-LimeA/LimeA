@@ -10,8 +10,8 @@ import { parseSkillDocument, scanSkillRoot } from './skill-scanner.ts';
 
 const skills = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'skills');
 
-test('bundled limea-guide parses and ships its references', async () => {
-  const result = await scanSkillRoot(skills, 'bundled');
+test('official limea-guide parses and ships its references', async () => {
+  const result = await scanSkillRoot(skills, 'official');
   const guide = result.skills.find((skill) => skill.name === 'limea-guide');
   assert.ok(guide, 'limea-guide should be discovered');
   assert.match(guide.description, /LimeA/);
@@ -29,11 +29,11 @@ test('bundled limea-guide parses and ships its references', async () => {
 });
 
 test('limea-guide body and MiniMax reference load through SkillService', async (t) => {
-  const root = await mkdtemp(join(tmpdir(), 'limea-bundled-skill-'));
+  const root = await mkdtemp(join(tmpdir(), 'limea-official-skill-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const service = createSkillService({
     store: fakeStore(),
-    bundledDirectory: skills,
+    officialDirectory: skills,
     userDirectory: join(root, 'user'),
   });
   await service.initialize();

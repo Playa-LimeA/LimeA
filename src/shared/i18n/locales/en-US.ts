@@ -1043,7 +1043,7 @@ export const enUS = {
     loading: 'Loading skills…',
     empty: 'No skills installed',
     emptyHint: 'Import a directory containing SKILL.md, or place skills in the user skills folder.',
-    sourceBundled: 'Bundled',
+    sourceOfficial: 'Official',
     sourceUser: 'User',
     modelHidden: 'Not model-invocable',
     enable: 'Enable skill {{name}}',

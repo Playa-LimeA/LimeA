@@ -11,7 +11,7 @@ test('refuses to import a directory below itself and leaves no nested copy', asy
   const root = await mkdtemp(join(tmpdir(), 'limea-skill-import-safety-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const user = join(root, 'user');
-  const bundled = join(root, 'bundled');
+  const official = join(root, 'official');
   await mkdir(user, { recursive: true });
   await writeFile(
     join(user, 'SKILL.md'),
@@ -26,7 +26,7 @@ Root body.
 
   const service = createSkillService({
     store: fakeStore(),
-    bundledDirectory: bundled,
+    officialDirectory: official,
     userDirectory: user,
   });
   await service.initialize();
@@ -54,7 +54,7 @@ test('concurrent imports keep one complete target and clean temporary directorie
   const root = await mkdtemp(join(tmpdir(), 'limea-skill-import-race-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const user = join(root, 'user');
-  const bundled = join(root, 'bundled');
+  const official = join(root, 'official');
   const source = join(root, 'incoming', 'race-skill');
   await mkdir(source, { recursive: true });
   await writeFile(
@@ -70,7 +70,7 @@ Race body.
 
   const service = createSkillService({
     store: fakeStore(),
-    bundledDirectory: bundled,
+    officialDirectory: official,
     userDirectory: user,
   });
   await service.initialize();
@@ -106,7 +106,7 @@ test('startup clears stale import temporary directories only', async (t) => {
 
   const service = createSkillService({
     store: fakeStore(),
-    bundledDirectory: join(root, 'bundled'),
+    officialDirectory: join(root, 'official'),
     userDirectory: user,
   });
   await service.initialize();

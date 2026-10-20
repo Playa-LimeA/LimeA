@@ -41,12 +41,12 @@ Read references/editing.md before editing an existing PDF.
 
 | 来源 | 路径                                                                      | 优先级 |
 | ---- | ------------------------------------------------------------------------- | ------ |
-| 随包 | 构建产物 `out/main/skill-resources`（仓库 `skills/`，安装包内随应用交付） | 低     |
+| 官方 | 构建产物 `out/main/skill-resources`（仓库 `skills/`，安装包内随应用交付） | 低     |
 | 用户 | `<userData>/storage/skills`                                               | 高     |
 
-同名技能由用户目录覆盖随包目录。目录名以 `.` 开头、符号链接和没有 `SKILL.md` 的目录会被跳过；单个技能的 `references/`、`scripts/`、`assets/` 只列出直接子文件。技能定义留在磁盘，启用状态保存在 SQLite 的 `skills` 表。
+同名技能由用户目录覆盖官方目录。官方技能在安装包内只读，`Skill` 工具直接读取；用户技能和 agent 安装的技能都写进 `<userData>/storage/skills`（Windows 通常是 `%APPDATA%\LimeA\storage\skills`），用户目录可写、可删除。目录名以 `.` 开头、符号链接和没有 `SKILL.md` 的目录会被跳过；单个技能的 `references/`、`scripts/`、`assets/` 只列出直接子文件。技能定义留在磁盘，启用状态保存在 SQLite 的 `skills` 表。
 
-随包目前包含两个示例：`skill-creator` 用于创建/修改技能；`limea-guide` 是 LimeA 基础使用教程，并在 `references/` 中提供 MiniMax 音色复刻和错误码说明。
+官方目前包含两个示例：`skill-creator` 用于创建/修改技能；`limea-guide` 是 LimeA 基础使用教程，并在 `references/` 中提供 MiniMax 音色复刻和错误码说明。
 
 ## 目录注入
 
@@ -100,10 +100,10 @@ Read references/editing.md before editing an existing PDF.
 
 设置 → 技能支持：
 
-- 列出随包和用户技能，显示描述、来源、版本和资源数量。
+- 列出官方和用户技能，显示描述、来源、版本和资源数量。
 - 启用/禁用；状态写入 SQLite，下一次运行生效。
-- 导入一个包含 `SKILL.md` 的目录；复制到用户技能目录，拒绝同名用户技能、同名目标目录、符号链接和超过 10 MiB 的目录。与随包技能同名时允许导入，导入后用户技能覆盖随包技能。
-- 重新扫描；删除用户技能；随包技能只读。
+- 导入一个包含 `SKILL.md` 的目录；复制到用户技能目录，拒绝同名用户技能、同名目标目录、符号链接和超过 10 MiB 的目录。与官方技能同名时允许导入，导入后用户技能覆盖官方技能。
+- 重新扫描；删除用户技能；官方技能只读。
 - 打开用户技能目录。
 
 ## 限制
@@ -121,7 +121,7 @@ Read references/editing.md before editing an existing PDF.
 
 ## 当前不做
 
-- 工作区级或项目级技能根目录；当前只有随包和用户目录。
+- 工作区级或项目级技能根目录；当前只有官方和用户目录。
 - 角色卡绑定、会话模式过滤、斜杠 `/name` 调用。
 - 扁平 `<name>.md` 技能、`manifest.json`、`index.ts` 代码运行时。
 - `allowed-tools` 强制限制、运行中热更新、文件监视器。
@@ -153,4 +153,4 @@ pnpm typecheck
 pnpm build
 ```
 
-`pnpm test:skills` 覆盖 frontmatter、目录扫描、来源覆盖、启用状态、导入/删除、目录生成、工具结果和数据库 toggle。`pnpm test:skills:electron` 启动真实 Electron 窗口，通过受限桥接验证随包技能发现、启停、导入和删除，并用本机模拟模型验证目录注入与 `Skill` 工具执行。
+`pnpm test:skills` 覆盖 frontmatter、目录扫描、来源覆盖、启用状态、导入/删除、目录生成、工具结果和数据库 toggle。`pnpm test:skills:electron` 启动真实 Electron 窗口，通过受限桥接验证官方技能发现、启停、导入和删除，并用本机模拟模型验证目录注入与 `Skill` 工具执行。

@@ -12,7 +12,7 @@ LimeA 是本地运行的桌面智能体。模型、会话、工作区和工具�
 
 - **第一次使用**：先读 `references/limea-basics.md` 的「快速开始」和「设置地图」。
 - **模型/工作区/审批**：读 `references/limea-basics.md`，按用户当前界面逐步说明。
-- **技能安装或编写**：读 `references/limea-basics.md` 的「技能」一节；如果用户要新建技能，再读随包的 `skill-creator` 技能。
+- **技能安装或编写**：读 `references/limea-basics.md` 的「技能」一节；如果用户要新建技能，再读官方 `skill-creator` 技能。
 - **语音合成**：读 `references/minimax-voice-cloning.md`。
 - **音色复刻失败或报错**：先读 `references/minimax-voice-cloning.md` 的「排错」，需要错误码时读 `references/minimax-error-codes.md`。
 

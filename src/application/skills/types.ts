@@ -1,6 +1,6 @@
 /** Local skill discovery types. Model-visible and IPC contracts stay in shared. */
 
-export type SkillSource = 'bundled' | 'user';
+export type SkillSource = 'official' | 'user';
 
 export interface SkillRecord {
   /** Kebab-case identity from SKILL.md frontmatter. */

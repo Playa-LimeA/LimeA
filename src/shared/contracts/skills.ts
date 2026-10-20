@@ -12,12 +12,12 @@ export type SetSkillEnabledInput = z.infer<typeof setSkillEnabledInputSchema>;
 export const removeSkillInputSchema = z.object({ name: skillNameSchema }).strict();
 export type RemoveSkillInput = z.infer<typeof removeSkillInputSchema>;
 
-export type SkillSource = 'bundled' | 'user';
+export type SkillSource = 'official' | 'user';
 
 export type SkillErrorCode =
   | 'skill-unknown'
   | 'skill-disabled'
-  | 'skill-builtin'
+  | 'skill-official'
   | 'skill-exists'
   | 'skill-invalid'
   | 'skill-import-too-large'

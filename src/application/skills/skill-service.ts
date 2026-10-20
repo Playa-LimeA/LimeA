@@ -1,4 +1,4 @@
-/** Runtime skill service: scan bundled/user roots, apply durable toggles, load bodies on demand. */
+/** Runtime skill service: scan official/user roots, apply durable toggles, load bodies on demand. */
 
 import { randomUUID } from 'node:crypto';
 import { copyFile, lstat, mkdir, readFile, readdir, realpath, rename, rm } from 'node:fs/promises';
@@ -54,7 +54,7 @@ export interface SkillLoadResult {
 
 export function createSkillService(options: {
   store: SkillStore;
-  bundledDirectory: string;
+  officialDirectory: string;
   userDirectory: string;
 }): SkillService {
   let initialized = false;
@@ -77,7 +77,7 @@ export function createSkillService(options: {
         {
           path: options.userDirectory,
           code: 'skill-scan-incomplete',
-          message: '用户技能目录无法创建，本次只读取随包技能',
+          message: '用户技能目录无法创建，本次只读取官方技能',
         },
       ];
     }
@@ -95,7 +95,7 @@ export function createSkillService(options: {
 
   const scan = async (): Promise<void> => {
     let failedPath = options.userDirectory;
-    const scanRoot = async (root: string, source: 'bundled' | 'user') => {
+    const scanRoot = async (root: string, source: 'official' | 'user') => {
       try {
         return await scanSkillRoot(root, source);
       } catch (error) {
@@ -104,8 +104,8 @@ export function createSkillService(options: {
       }
     };
     try {
-      const [bundled, user, preferences] = await Promise.all([
-        scanRoot(options.bundledDirectory, 'bundled'),
+      const [official, user, preferences] = await Promise.all([
+        scanRoot(options.officialDirectory, 'official'),
         scanRoot(options.userDirectory, 'user'),
         options.store.listSkillPreferences().catch((error: unknown) => {
           failedPath = options.userDirectory;
@@ -113,11 +113,11 @@ export function createSkillService(options: {
         }),
       ]);
       const enabled = new Map(preferences.map((item) => [item.skillId, item.enabled]));
-      skills = mergeSkillRecords([bundled.skills, user.skills]).map((skill) => ({
+      skills = mergeSkillRecords([official.skills, user.skills]).map((skill) => ({
         ...skill,
         enabled: enabled.get(skill.name) ?? true,
       }));
-      warnings = [...bundled.warnings, ...user.warnings];
+      warnings = [...official.warnings, ...user.warnings];
     } catch (error) {
       console.error('[LimeA] 技能扫描失败', error);
       warnings = [
@@ -270,7 +270,7 @@ export function createSkillService(options: {
     async remove(name) {
       const skill = await ensureSkill(name);
       if (skill.source !== 'user')
-        throw new SkillError('skill-builtin', `随包技能不能删除：${name}`);
+        throw new SkillError('skill-official', `官方技能不能删除：${name}`);
       await rm(skill.directory, { recursive: true, force: true });
       await options.store.removeSkillPreference(skill.name);
       await refresh();

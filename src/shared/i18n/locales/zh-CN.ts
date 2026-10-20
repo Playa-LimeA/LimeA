@@ -980,7 +980,7 @@ export const zhCN = {
     loading: '正在加载技能…',
     empty: '还没有安装技能',
     emptyHint: '导入一个包含 SKILL.md 的目录，或把技能放进用户技能目录。',
-    sourceBundled: '随包',
+    sourceOfficial: '官方',
     sourceUser: '用户',
     modelHidden: '不对模型开放',
     enable: '启用技能 {{name}}',

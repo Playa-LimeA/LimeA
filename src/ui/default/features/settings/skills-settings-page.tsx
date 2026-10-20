@@ -170,8 +170,8 @@ export function SkillsSettingsPage({ services }: { services: SkillsApi }) {
                   <h3>
                     {skill.name}
                     <span className="command-setting-note">
-                      {skill.source === 'bundled'
-                        ? t('skills.sourceBundled')
+                      {skill.source === 'official'
+                        ? t('skills.sourceOfficial')
                         : t('skills.sourceUser')}
                     </span>
                     {skill.version ? (

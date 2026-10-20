@@ -134,7 +134,7 @@ test('skips oversized SKILL.md and symlinked skill directories when supported', 
     // Windows can require privileges for symlinks; the oversized case still runs.
   }
 
-  const result = await scanSkillRoot(root, 'bundled');
+  const result = await scanSkillRoot(root, 'official');
   assert.deepEqual(
     result.skills.map((skill) => skill.name),
     ['pdf-tools'],
@@ -143,12 +143,12 @@ test('skips oversized SKILL.md and symlinked skill directories when supported', 
 });
 
 test('merges sources in precedence order with later sources winning', () => {
-  const bundled = [record('alpha', 'bundled alpha'), record('shared', 'bundled shared')];
+  const official = [record('alpha', 'official alpha'), record('shared', 'official shared')];
   const user = [record('shared', 'user shared'), record('zulu', 'user zulu')];
-  const merged = mergeSkillRecords([bundled, user]);
+  const merged = mergeSkillRecords([official, user]);
   assert.deepEqual(
     merged.map((skill) => `${skill.name}:${skill.description}`),
-    ['alpha:bundled alpha', 'shared:user shared', 'zulu:user zulu'],
+    ['alpha:official alpha', 'shared:user shared', 'zulu:user zulu'],
   );
 });
 
@@ -196,7 +196,7 @@ function record(name: string, description: string): SkillRecord {
   return {
     name,
     description,
-    source: 'bundled',
+    source: 'official',
     directory: `/skills/${name}`,
     skillFilePath: `/skills/${name}/SKILL.md`,
     references: [],

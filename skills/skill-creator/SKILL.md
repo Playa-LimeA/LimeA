@@ -12,7 +12,7 @@ Use this skill when creating or updating a local LimeA skill. A skill is a direc
 1. Choose a kebab-case name, for example `code-review` or `pdf-tools`. The name is the skill id; keep it short and stable.
 2. Create a directory named after the skill and put `SKILL.md` inside it.
 3. Start `SKILL.md` with YAML frontmatter containing `name` and `description`.
-4. Write the body as an operating manual: when to use the skill, the steps to follow, which bundled resources to read, and what the finished output must contain.
+4. Write the body as an operating manual: when to use the skill, the steps to follow, which skill resources to read, and what the finished output must contain.
 5. Put long reference material in `references/` and helper scripts in `scripts/`. Mention each file in the body and say when to read or run it.
 6. Install the skill through the Skills settings page, or place it in the user skills directory. Start a new run so the catalog is rescanned.
 
@@ -30,7 +30,7 @@ description: What the skill does and when the agent should use it. Keep it concr
 ## Body rules
 
 - State the trigger conditions first, then the ordered workflow.
-- Reference bundled files by relative path, for example `references/checklist.md` or `scripts/check.py`.
+- Reference skill files by relative path, for example `references/checklist.md` or `scripts/check.py`.
 - Say what to do when a prerequisite is missing; do not invent file contents or tool results.
 - Keep the body focused. Move long examples, schemas and edge cases into `references/`.
 - Do not put secrets, credentials or machine-specific absolute paths in a skill.
