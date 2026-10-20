@@ -518,6 +518,8 @@ export const zhCN = {
     reasoningCatalog: '使用当前渠道模型的目录档位；自动使用接口默认值',
     copyMessage: '复制消息',
     copyCode: '复制代码',
+    copyLink: '复制链接',
+    openInBrowser: '用默认浏览器打开',
     wrapCode: '切换代码自动换行',
     messageCopied: '已复制',
     reasoning_unknown: '目录尚未收录可用的推理档位，使用接口默认值',

@@ -19,6 +19,12 @@ import {
   type ControlsConfig,
 } from 'streamdown';
 import { FileIcon } from '../file-icon';
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from '../ui/context-menu';
 
 // 正文和工具代码共享一个延迟入口，复用 Streamdown，避免分包把共同依赖拉进主入口。
 export { CodeBlock } from 'streamdown';
@@ -117,7 +123,71 @@ function MarkdownCodeBlock({ code, language }: { code: string; language: string 
   );
 }
 
+function MarkdownLink({
+  children,
+  className,
+  href,
+  node: _node,
+  ...props
+}: ComponentProps<'a'> & { node?: unknown }) {
+  const { t } = useTranslation('shell');
+  const [copied, setCopied] = useState(false);
+  const url = typeof href === 'string' ? href : '';
+  const isExternal = /^https?:\/\//i.test(url);
+
+  function openInBrowser() {
+    if (!isExternal) return;
+    window.open(url, '_blank', 'noreferrer');
+  }
+
+  async function copyLink() {
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1200);
+    } catch {
+      /* 剪贴板不可用时保持菜单打开，不额外提示。 */
+    }
+  }
+
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <a
+          className={className}
+          href={url}
+          rel="noreferrer"
+          target="_blank"
+          title={isExternal ? url : undefined}
+          {...props}
+          onClick={(event) => {
+            event.preventDefault();
+            openInBrowser();
+          }}
+        >
+          {children}
+        </a>
+      </ContextMenuTrigger>
+      <ContextMenuContent>
+        <ContextMenuItem
+          onSelect={(event) => {
+            event.preventDefault();
+            void copyLink();
+          }}
+        >
+          {copied ? t('chat.messageCopied') : t('chat.copyLink')}
+        </ContextMenuItem>
+        <ContextMenuItem disabled={!isExternal} onSelect={openInBrowser}>
+          {t('chat.openInBrowser')}
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}
+
 const markdownComponents: Components = {
+  a: MarkdownLink,
   code: ({ children, className, ...props }) => {
     if ('data-block' in props) {
       return (
@@ -169,6 +239,7 @@ export function AssistantMarkdown({ content, streaming }: { content: string; str
       codeBlockMaxHeight="min(80vh, 720px)"
       components={markdownComponents}
       controls={markdownControls}
+      linkSafety={{ enabled: false }}
       mode={streaming ? 'streaming' : 'static'}
       plugins={highlighter ? { code: highlighter, cjk } : { cjk }}
       tableMaxHeight="65vh"

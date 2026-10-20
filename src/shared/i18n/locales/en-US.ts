@@ -541,6 +541,8 @@ export const enUS = {
     reasoningCatalog: 'Use this channel model’s catalog levels; Auto uses the endpoint default',
     copyMessage: 'Copy message',
     copyCode: 'Copy code',
+    copyLink: 'Copy link',
+    openInBrowser: 'Open in browser',
     wrapCode: 'Toggle code line wrapping',
     messageCopied: 'Copied',
     reasoning_unknown: 'No usable reasoning levels are recorded; using the endpoint default',
