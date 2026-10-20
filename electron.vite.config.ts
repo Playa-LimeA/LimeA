@@ -16,6 +16,12 @@ export default defineConfig({
             chmodSync(resolve('out/main/search-resources/rg'), 0o755);
         },
         generateBundle() {
+          for (const file of ['soul.md', 'voice-examples.md'])
+            this.emitFile({
+              type: 'asset',
+              fileName: 'character-prompts/default/' + file,
+              source: readFileSync(resolve('prompts/characters/default', file)),
+            });
           const searchBinary = readFileSync(rgPath);
           this.emitFile({
             type: 'asset',

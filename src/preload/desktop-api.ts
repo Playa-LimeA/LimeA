@@ -14,6 +14,9 @@ async function invokeSpeech<T>(channel: string, input?: unknown): Promise<T> {
 
 export function createDesktopApi(): DesktopApi {
   return {
+    getCharacterSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getCharacterSettings),
+    saveCharacterSettings: (input) => ipcRenderer.invoke(DESKTOP_IPC.saveCharacterSettings, input),
+    chooseCharacterAvatar: () => ipcRenderer.invoke(DESKTOP_IPC.chooseCharacterAvatar),
     saveSpeechPreferences: (input) => invokeSpeech(DESKTOP_IPC.saveSpeechPreferences, input),
     getSpeechChannels: () => invokeSpeech(DESKTOP_IPC.getSpeechChannels),
     saveSpeechChannel: (input) => invokeSpeech(DESKTOP_IPC.saveSpeechChannel, input),
@@ -58,6 +61,7 @@ export function createDesktopApi(): DesktopApi {
     controlCommand: (input) => ipcRenderer.invoke(DESKTOP_IPC.controlCommand, input),
     listModelAttempts: (input) => ipcRenderer.invoke(DESKTOP_IPC.listModelAttempts, input),
     getModelAttempt: (input) => ipcRenderer.invoke(DESKTOP_IPC.getModelAttempt, input),
+    getUsageStats: (input) => ipcRenderer.invoke(DESKTOP_IPC.getUsageStats, input),
     listApprovals: (sessionId) => ipcRenderer.invoke(DESKTOP_IPC.listApprovals, sessionId),
     decideApproval: (input) => ipcRenderer.invoke(DESKTOP_IPC.decideApproval, input),
     getAppInfo: () => ipcRenderer.invoke(DESKTOP_IPC.getAppInfo),

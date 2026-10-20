@@ -103,6 +103,10 @@ export function startBackend(): void {
     .catch(notifyFailure);
   const handleOperation = async (operation: BackendOperation): Promise<unknown> => {
     switch (operation.type) {
+      case 'get-character-settings':
+        return services.characters.settings();
+      case 'save-character-settings':
+        return services.characters.save(operation.input);
       case 'save-speech-preferences':
         return services.speech.savePreferences(operation.input);
       case 'get-speech-channels':
@@ -203,6 +207,8 @@ export function startBackend(): void {
         return services.chat.listChatModels();
       case 'list-model-services':
         return services.chat.listModelServices();
+      case 'get-usage-stats':
+        return services.usage.appUsage(operation.input);
       case 'start-run':
         return services.chat.startRun(operation.input, operation.connection, operation.userProfile);
       case 'cancel-run':

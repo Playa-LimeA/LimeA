@@ -35,8 +35,19 @@ type SettingsNavItem = {
   icon?: LucideIcon;
   iconSrc?: string;
   active?: boolean;
-  page?: 'general' | 'appearance' | 'models' | 'services' | 'plugins' | 'skills' | 'speech';
+  page?: SettingsPageId;
 };
+
+type SettingsPageId =
+  | 'general'
+  | 'appearance'
+  | 'models'
+  | 'services'
+  | 'plugins'
+  | 'skills'
+  | 'speech'
+  | 'usage'
+  | 'characters';
 
 export function SettingsSidebar({
   onBack,
@@ -47,10 +58,8 @@ export function SettingsSidebar({
   onPageChange,
 }: {
   onBack: () => void;
-  page?: 'general' | 'appearance' | 'models' | 'services' | 'plugins' | 'skills' | 'speech';
-  onPageChange?: (
-    page: 'general' | 'appearance' | 'models' | 'services' | 'plugins' | 'skills' | 'speech',
-  ) => void;
+  page?: SettingsPageId;
+  onPageChange?: (page: SettingsPageId) => void;
   isSaving: boolean;
   nickname: string;
   avatarUrl: string | null;
@@ -73,7 +82,12 @@ export function SettingsSidebar({
           active: page === 'appearance',
         },
         { label: t('chat.modelSettings'), icon: Box, page: 'models', active: page === 'models' },
-        { label: t('settings.roleManagement'), icon: UserRoundGroup },
+        {
+          label: t('settings.roleManagement'),
+          icon: UserRoundGroup,
+          page: 'characters',
+          active: page === 'characters',
+        },
         { label: t('settings.preferences'), icon: Settings2 },
       ],
     },
@@ -124,7 +138,17 @@ export function SettingsSidebar({
         { label: t('settings.speechRecognition'), icon: Speech },
       ],
     },
-    { label: t('settings.dataGroup'), items: [{ label: t('settings.usage'), icon: BarChart3 }] },
+    {
+      label: t('settings.dataGroup'),
+      items: [
+        {
+          label: t('settings.usage'),
+          icon: BarChart3,
+          page: 'usage',
+          active: page === 'usage',
+        },
+      ],
+    },
   ];
   const navigationItem = (item: SettingsNavItem) => (
     <Button

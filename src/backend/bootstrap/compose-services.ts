@@ -1,5 +1,6 @@
 import { createSearchService } from '../../application/search/search-service';
 import { createSpeechService } from '../../application/speech/speech-service';
+import { createUsageStatsService } from '../../application/usage-stats/usage-stats-service';
 import { createMiniMaxProvider } from '../../integrations/speech/minimax';
 import {
   MINIMAX_ENDPOINT,
@@ -32,6 +33,11 @@ import { createImageService } from '../../application/images/image-service';
 import { createImageFiles } from '../../infrastructure/filesystem/image-files';
 import { createDeepSeekImageFiles } from '../../integrations/models/deepseek-image-files';
 import { createSkillService } from '../../application/skills/skill-service';
+import {
+  loadDefaultCharacterPrompts,
+  loadBuiltinCharacterPrompts,
+} from '../../infrastructure/filesystem/character-prompts';
+import { createCharacterService } from '../../application/characters/character-service';
 
 export function composeServices(options: {
   dataDirectory: string;
@@ -67,6 +73,11 @@ export function composeServices(options: {
     onFailure: options.onFailure,
   });
   const stream = createConversationStream({ store: database.store, emit: options.onChatEvent });
+  const characters = createCharacterService({
+    store: database.store,
+    loadLegacy: () => loadDefaultCharacterPrompts(options.dataDirectory),
+    loadBuiltin: () => loadBuiltinCharacterPrompts(options.entryDirectory),
+  });
   const imageFiles = createDeepSeekImageFiles(database.store);
   const images = createImageService(
     database.store,
@@ -153,6 +164,7 @@ export function composeServices(options: {
         ...binding,
       }) ?? Promise.resolve(null),
   });
+  const usage = createUsageStatsService({ store: database.store });
   const ready = database.ready
     .then(() => workspaces.initialize())
     .then(() => images.initialize())
@@ -215,6 +227,7 @@ export function composeServices(options: {
         userProfile,
         shellSnapshot,
         search.externalPlan(),
+        await characters.prompts(),
         skillSnapshot,
       );
     },
@@ -223,8 +236,10 @@ export function composeServices(options: {
   });
   return {
     ready,
+    characters,
     search,
     speech,
+    usage,
     sandbox,
     permissions,
     commands,

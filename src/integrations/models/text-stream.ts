@@ -12,7 +12,10 @@ import {
   nativeSearchObservationSchema,
   type NativeSearchObservation,
 } from '../../shared/contracts/tools/web-search.ts';
+import type { ModelTokenUsage } from '../../shared/contracts/model-attempts.ts';
 import type { ModelBinding } from './model-factory.ts';
+
+export type { ModelTokenUsage };
 
 export interface ModelTextRequest {
   binding: ModelBinding;
@@ -28,15 +31,6 @@ export interface ModelTextRequest {
   /** 后台单次尝试观察原始错误；不得通过界面契约传递。 */
   onFailure?: (error: unknown, code: ModelStreamErrorCode) => void;
   bufferPrelude?: boolean;
-}
-
-export interface ModelTokenUsage {
-  inputTokens: number | null;
-  outputTokens: number | null;
-  totalTokens: number | null;
-  reasoningTokens: number | null;
-  cacheReadTokens: number | null;
-  cacheWriteTokens: number | null;
 }
 
 export type ModelStreamErrorCode =

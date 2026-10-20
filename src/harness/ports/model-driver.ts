@@ -23,6 +23,7 @@ export interface ModelAttemptLifecycle {
     status: 'succeeded' | 'failed' | 'cancelled' | 'timeout';
     response: ModelResponse;
     failure: ModelFailure | null;
+    usage?: import('../../shared/contracts/model-attempts.ts').ModelTokenUsage | null;
   }): Promise<ModelRetryState>;
   prepareRetry(): Promise<ModelRetryPlan | null>;
   finishRetries(): Promise<ModelRetryState | null>;
@@ -60,7 +61,12 @@ export type ModelEvent =
   | { type: 'tool-input-delta'; id: string; delta: string }
   | { type: 'tool-input-end'; id: string }
   | { type: 'tool-call'; id: string; name: string; input: unknown; invalid?: boolean }
-  | { type: 'finish'; toolCalls?: boolean; responseMessages?: ModelMessage[] }
+  | {
+      type: 'finish';
+      toolCalls?: boolean;
+      responseMessages?: ModelMessage[];
+      usage?: import('../../shared/contracts/model-attempts.ts').ModelTokenUsage;
+    }
   | { type: 'aborted'; reason: 'cancelled' | 'timeout' }
   | { type: 'error'; code: ModelFailureCode };
 

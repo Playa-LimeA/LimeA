@@ -11,6 +11,11 @@ import type { PermissionMode } from '../contracts/workspaces';
 import type { UserProfile } from '../contracts/user-profile';
 
 export type BackendOperation =
+  | { type: 'get-character-settings' }
+  | {
+      type: 'save-character-settings';
+      input: import('../contracts/characters').SaveCharacterSettingsInput;
+    }
   | {
       type: 'save-speech-preferences';
       input: import('../contracts/speech-channels').SaveSpeechPreferencesInput;
@@ -124,6 +129,10 @@ export type BackendOperation =
     }
   | { type: 'list-chat-models' }
   | { type: 'list-model-services' }
+  | {
+      type: 'get-usage-stats';
+      input: import('../contracts/usage-stats').UsageStatsRequest;
+    }
   | {
       type: 'start-run';
       input: StartChatRunInput;

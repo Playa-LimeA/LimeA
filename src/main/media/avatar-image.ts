@@ -1,0 +1,53 @@
+import { open } from 'node:fs/promises';
+import { requireSharp } from '../../infrastructure/images/dsh/sharp';
+import {
+  AVATAR_IMAGE_MAX_BYTES,
+  AVATAR_SOURCE_MAX_BYTES,
+  type ChooseAvatarResult,
+} from '../../shared/contracts/avatars';
+
+export const toAvatarDataUrl = (png: Buffer): string =>
+  `data:image/png;base64,${png.toString('base64')}`;
+
+type AvatarImageResult =
+  | Exclude<ChooseAvatarResult, { status: 'selected' }>
+  | { status: 'selected'; avatarUrl: string; png: Buffer };
+
+/** 路径只能来自主进程原生文件选择器；统一输出有尺寸和体积上限的 PNG。 */
+export async function readAvatarImage(sourcePath: string): Promise<AvatarImageResult> {
+  try {
+    const file = await open(sourcePath, 'r');
+    let source: Buffer;
+    try {
+      const info = await file.stat();
+      if (!info.isFile()) return { status: 'unsupported' };
+      if (info.size > AVATAR_SOURCE_MAX_BYTES) return { status: 'too-large' };
+      // 有界读取也防止文件在 stat 后变大；不把任意大小的原图读入内存。
+      const buffer = Buffer.alloc(AVATAR_SOURCE_MAX_BYTES + 1);
+      let length = 0;
+      while (length < buffer.length) {
+        const { bytesRead } = await file.read(buffer, length, buffer.length - length, length);
+        if (bytesRead === 0) break;
+        length += bytesRead;
+      }
+      if (length > AVATAR_SOURCE_MAX_BYTES) return { status: 'too-large' };
+      source = buffer.subarray(0, length);
+    } finally {
+      await file.close();
+    }
+    const image = requireSharp()(source, { failOn: 'error', limitInputPixels: 32 * 1024 * 1024 });
+    const metadata = await image.metadata();
+    if (!['png', 'jpeg', 'webp'].includes(metadata.format)) return { status: 'unsupported' };
+    const png = await image
+      .rotate()
+      .toColourspace('srgb')
+      .resize({ width: 192, height: 192, fit: 'inside', withoutEnlargement: true })
+      .png()
+      .toBuffer();
+    if (png.length === 0) return { status: 'unsupported' };
+    if (png.length > AVATAR_IMAGE_MAX_BYTES) return { status: 'too-large' };
+    return { status: 'selected', png, avatarUrl: toAvatarDataUrl(png) };
+  } catch {
+    return { status: 'unsupported' };
+  }
+}

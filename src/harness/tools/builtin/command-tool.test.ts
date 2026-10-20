@@ -1452,7 +1452,7 @@ test(
 );
 test(
   'Windows 挂起进程纳管失败不执行命令，控制管道断开及截止会清理商店版进程树',
-  { skip: process.platform !== 'win32', timeout: 20000 },
+  { skip: process.platform !== 'win32', timeout: 45000 },
   async () => {
     const directory = await mkdtemp(join(tmpdir(), 'limea-job-startup-'));
     const catalog = createShellCatalog({
@@ -1465,13 +1465,16 @@ test(
     assert.ok(shell);
     const helper = join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe');
     const quote = (value: string) => "'" + value.replaceAll("'", "''") + "'";
+    const commandDeadlineMs = 8000;
+    const startupWaitMs = 12000;
     try {
       for (const mode of ['assignment-failure', 'pipe-eof', 'deadline']) {
         const ready = join(directory, mode + '-ready');
         const forbidden = join(directory, mode + '-escaped');
         const status = join(directory, mode + '.json');
         const file = join(directory, mode + '.ps1');
-        const childCommand = `Set-Content -LiteralPath ${quote(ready)} -Value $PID; Start-Sleep -Milliseconds 2500; Set-Content -LiteralPath ${quote(forbidden)} -Value escaped`;
+        // 禁止写入发生在真实截止时间之后；清理完成后核对 PID，证明它不能继续执行。
+        const childCommand = `Set-Content -LiteralPath ${quote(ready)} -Value $PID; Start-Sleep -Milliseconds ${commandDeadlineMs + 2500}; Set-Content -LiteralPath ${quote(forbidden)} -Value escaped`;
         const encoded = Buffer.from(childCommand, 'utf16le').toString('base64');
         const command = `Start-Process -FilePath ${quote(shell.file)} -ArgumentList '-NoProfile','-EncodedCommand','${encoded}' -WindowStyle Hidden; exit 4`;
         let script = windowsJobScript(
@@ -1480,7 +1483,7 @@ test(
           directory,
           status,
           false,
-          mode === 'deadline' ? 1500 : 10000,
+          mode === 'deadline' ? commandDeadlineMs : 20000,
         );
         if (mode === 'assignment-failure') {
           // 只在测试脚本中使内核纳管调用失败，证明挂起的目标连第一行都没有执行。
@@ -1504,17 +1507,37 @@ test(
         child.stdout.resume();
         child.stderr.resume();
         const closed = once(child, 'close');
+        let exited = false;
+        void closed.then(
+          () => {
+            exited = true;
+          },
+          () => {
+            exited = true;
+          },
+        );
+        let descendantPid: number | undefined;
         try {
           if (mode !== 'assignment-failure') {
-            let started = false;
-            for (let attempt = 0; attempt < 200; attempt++) {
-              if (await readFile(ready).catch(() => null)) {
-                started = true;
+            const startupDeadline = performance.now() + startupWaitMs;
+            while (performance.now() < startupDeadline) {
+              const marker = await readFile(ready, 'utf8').catch((error: NodeJS.ErrnoException) => {
+                if (error.code === 'ENOENT') return null;
+                throw error;
+              });
+              if (marker?.trim()) {
+                descendantPid = Number(marker.trim());
                 break;
               }
-              await delay(10);
+              if (exited) break;
+              await delay(20);
             }
-            assert.ok(started, '后代进程必须已经执行，才能验证整棵进程树的清理');
+            assert.ok(
+              descendantPid !== undefined &&
+                Number.isSafeInteger(descendantPid) &&
+                descendantPid > 0,
+              `${mode}: 后代进程必须已经执行，才能验证整棵进程树的清理`,
+            );
           }
           if (mode === 'pipe-eof') child.stdin.end();
           await closed;
@@ -1530,6 +1553,7 @@ test(
           } else {
             assert.equal(receipt.phase, 'finished');
             assert.equal(receipt.reason, mode === 'deadline' ? 'timeout' : '');
+            assert.throws(() => process.kill(descendantPid!, 0), { code: 'ESRCH' });
           }
           await assert.rejects(readFile(forbidden), { code: 'ENOENT' });
         } finally {
@@ -1537,7 +1561,6 @@ test(
           await closed;
         }
       }
-      await delay(2600);
       for (const mode of ['assignment-failure', 'pipe-eof', 'deadline'])
         await assert.rejects(readFile(join(directory, mode + '-escaped')), { code: 'ENOENT' });
     } finally {

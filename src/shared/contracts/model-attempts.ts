@@ -29,6 +29,19 @@ export const modelFailureSchema = z
   .strict();
 export type ModelFailure = z.infer<typeof modelFailureSchema>;
 
+/** 单次请求的 token 用量；各字段允许缺失，旧数据没有用量记录。 */
+export const modelTokenUsageSchema = z
+  .object({
+    inputTokens: z.number().int().nonnegative().nullable(),
+    outputTokens: z.number().int().nonnegative().nullable(),
+    totalTokens: z.number().int().nonnegative().nullable(),
+    reasoningTokens: z.number().int().nonnegative().nullable(),
+    cacheReadTokens: z.number().int().nonnegative().nullable(),
+    cacheWriteTokens: z.number().int().nonnegative().nullable(),
+  })
+  .strict();
+export type ModelTokenUsage = z.infer<typeof modelTokenUsageSchema>;
+
 const id = z.string().min(1).max(128);
 const time = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 export const modelResponseSchema = z
@@ -69,6 +82,7 @@ export const modelAttemptSchema = z
     outputCommitted: z.boolean(),
     failure: modelFailureSchema.nullable(),
     response: modelResponseSchema,
+    usage: modelTokenUsageSchema.nullable(),
   })
   .strict();
 export type ModelAttempt = z.infer<typeof modelAttemptSchema>;

@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { getOfferingsOfProvider } from '@limea/model-catalog';
+import { createModelDriver } from '../bootstrap/model-driver.ts';
+import { DEFAULT_USER_PROFILE } from '../../shared/contracts/user-profile.ts';
+import type { ModelApiProtocol } from '../../shared/contracts/chat.ts';
+import type { CharacterPromptSections } from '../../shared/contracts/characters.ts';
+import { protocolStream } from '../../../tests/fixtures/model-protocol-stream.ts';
+
+interface WireMessage {
+  role: string;
+  content: string | { text?: string }[];
+}
+interface WireRequest {
+  instructions?: string;
+  system?: { text?: string }[];
+  messages?: WireMessage[];
+  input?: WireMessage[];
+}
+
+function systemText(body: WireRequest): string {
+  if (typeof body['instructions'] === 'string') return body['instructions'];
+  if (Array.isArray(body['system'])) return body['system'].map((part) => part.text ?? '').join('');
+  return (body['messages'] ?? body['input'] ?? [])
+    .filter((message) => ['system', 'developer'].includes(message.role))
+    .map((message) =>
+      typeof message.content === 'string'
+        ? message.content
+        : message.content.map((part) => part.text ?? '').join(''),
+    )
+    .join('\n\n');
+}
+
+for (const protocol of ['chat-completions', 'anthropic', 'responses'] as const) {
+  test(protocol + ' 角色层固定在动态信息之前，同一驱动快照不变，空角色与原请求一致', async () => {
+    const offering = getOfferingsOfProvider('deepseek').find(
+      (record) => record.apiModelId === 'deepseek-v4-pro',
+    );
+    assert.ok(offering);
+    const requests: WireRequest[] = [];
+    const create = (prompts?: CharacterPromptSections) =>
+      createModelDriver(
+        {
+          offeringId: offering.id,
+          apiKey: 'character-test-only',
+          protocol: protocol as ModelApiProtocol,
+          baseURL: 'http://127.0.0.1:8199/custom',
+          settings: { maxOutputTokens: 128 },
+        },
+        undefined,
+        {
+          fetch: async (_url, init) => {
+            requests.push(JSON.parse(String(init?.body)));
+            return new Response(protocolStream(protocol), {
+              headers: { 'content-type': 'text/event-stream' },
+            });
+          },
+        },
+        { ...DEFAULT_USER_PROFILE, replyLanguage: 'auto' },
+        undefined,
+        undefined,
+        prompts,
+      );
+    async function call(driver: Awaited<ReturnType<typeof create>>, text = '你好') {
+      const events = [];
+      for await (const event of driver.stream({
+        messages: [{ role: 'user', content: text }],
+        signal: new AbortController().signal,
+      }))
+        events.push(event);
+      assert.equal(
+        events.some((event) => event.type === 'error'),
+        false,
+      );
+      assert.equal(events.at(-1)?.type, 'finish');
+      return systemText(requests.at(-1)!);
+    }
+    const original = await call(await create());
+    assert.equal(await call(await create({})), original);
+    const prompts = { soul: '你是小柠。', voiceExamples: '好呀，一起看看。' };
+    const driver = await create(prompts);
+    prompts.soul = '外部修改不应进入当前运行';
+    const first = await call(driver);
+    const second = await call(driver, 'Hello');
+    const stablePrefix =
+      '【角色基础人设】\n你是小柠。\n\n【角色台词示例】\n好呀，一起看看。\n台词示例仅用于表达风格参考，不要求照抄，也不改变事实和工具规则。\n\n';
+    assert.ok(first.startsWith(stablePrefix));
+    assert.ok(second.startsWith(stablePrefix));
+    assert.equal(first.slice(stablePrefix.length), original);
+    assert.equal(first.includes('外部修改'), false);
+    assert.match(second.slice(stablePrefix.length), /^Host operating system:/);
+  });
+}

@@ -21,6 +21,11 @@ export function createModelAttemptRepositories(
   const available = Boolean(
     db.prepare("SELECT 1 FROM sqlite_schema WHERE name='model_attempts'").get(),
   );
+  // 用量统计依赖 0021 迁移新增的标量列；旧库未升级时只写 payload，不写这些列。
+  const usageColumnsAvailable = db
+    .prepare('PRAGMA table_info(model_attempts)')
+    .all()
+    .some((column) => column['name'] === 'started_at');
   const readAttempt = (attemptId: string): ModelAttempt | null => {
     if (!available) return null;
     const row = db
@@ -29,7 +34,9 @@ export function createModelAttemptRepositories(
       )
       .get(attemptId) as Row | undefined;
     if (!row) return null;
-    const value = modelAttemptSchema.parse(JSON.parse(row.payload));
+    // 旧数据没有用量记录，读取时补默认值。
+    const raw = JSON.parse(row.payload) as Record<string, unknown>;
+    const value = modelAttemptSchema.parse({ ...raw, usage: raw.usage ?? null });
     value.response.body = row.response_body;
     value.response.bodyClearedAt = row.body_cleared_at;
     return value;
@@ -97,21 +104,47 @@ export function createModelAttemptRepositories(
     )
       fail('attempt-conflict', '请求尝试时间无效');
     const payload = JSON.stringify({ ...input, response: { ...input.response, body: null } });
-    db.prepare(
-      `INSERT INTO model_attempts(attempt_id,run_id,step_id,step_ordinal,attempt,status,finished_at,payload,response_body,body_cleared_at)
+    if (usageColumnsAvailable) {
+      const usage = input.usage;
+      db.prepare(
+        `INSERT INTO model_attempts(attempt_id,run_id,step_id,step_ordinal,attempt,status,finished_at,payload,response_body,body_cleared_at,started_at,model_id,input_tokens,output_tokens,reasoning_tokens,cache_read_tokens,cache_write_tokens,total_tokens)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(attempt_id) DO UPDATE SET status=excluded.status,finished_at=excluded.finished_at,payload=excluded.payload,response_body=excluded.response_body,body_cleared_at=excluded.body_cleared_at,started_at=excluded.started_at,model_id=excluded.model_id,input_tokens=excluded.input_tokens,output_tokens=excluded.output_tokens,reasoning_tokens=excluded.reasoning_tokens,cache_read_tokens=excluded.cache_read_tokens,cache_write_tokens=excluded.cache_write_tokens,total_tokens=excluded.total_tokens`,
+      ).run(
+        input.attemptId,
+        input.runId,
+        input.stepId,
+        input.stepOrdinal,
+        input.attempt,
+        input.status,
+        input.finishedAt,
+        payload,
+        input.response.body,
+        input.response.bodyClearedAt,
+        input.startedAt,
+        input.modelId,
+        usage?.inputTokens ?? null,
+        usage?.outputTokens ?? null,
+        usage?.reasoningTokens ?? null,
+        usage?.cacheReadTokens ?? null,
+        usage?.cacheWriteTokens ?? null,
+        usage?.totalTokens ?? null,
+      );
+    } else
+      db.prepare(
+        `INSERT INTO model_attempts(attempt_id,run_id,step_id,step_ordinal,attempt,status,finished_at,payload,response_body,body_cleared_at)
       VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(attempt_id) DO UPDATE SET status=excluded.status,finished_at=excluded.finished_at,payload=excluded.payload,response_body=excluded.response_body,body_cleared_at=excluded.body_cleared_at`,
-    ).run(
-      input.attemptId,
-      input.runId,
-      input.stepId,
-      input.stepOrdinal,
-      input.attempt,
-      input.status,
-      input.finishedAt,
-      payload,
-      input.response.body,
-      input.response.bodyClearedAt,
-    );
+      ).run(
+        input.attemptId,
+        input.runId,
+        input.stepId,
+        input.stepOrdinal,
+        input.attempt,
+        input.status,
+        input.finishedAt,
+        payload,
+        input.response.body,
+        input.response.bodyClearedAt,
+      );
     return readAttempt(input.attemptId)!;
   };
   const methods: {

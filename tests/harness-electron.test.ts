@@ -348,6 +348,8 @@ test(
           window.limea.getModelSettings().then((settings) => settings.offeringId === offeringId),
         anotherModel,
       );
+      // 后台已提交不代表渲染进程已完成更新，等待用户实际看到的菜单状态。
+      await effort.filter({ hasText: '自动' }).waitFor();
       assert.match(await effort.textContent(), /自动/);
       assert.equal((await send()).reasoning_effort, undefined);
       await chooseProfile(profiles[1]);

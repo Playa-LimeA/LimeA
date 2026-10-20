@@ -100,8 +100,18 @@
     "sha256": "40026cb71255889655bbcc58ea9c65266059dae3e509362dd50b77304df244e5"
   },
   {
-    "id": "0021_skills",
-    "file": "0021_skills.sql",
+    "id": "0021_usage_stats",
+    "file": "0021_usage_stats.sql",
+    "sha256": "c3cd4e039ada98c1c6ad7d2bd6be06350f77e3016cd935d8edb0a145272be579"
+  },
+  {
+    "id": "0022_character_settings",
+    "file": "0022_character_settings.sql",
+    "sha256": "bb9864f687cd72ed298bef6ad8e3aabe2b17e41efab7e496776d3de48aa21c2b"
+  },
+  {
+    "id": "0023_skills",
+    "file": "0023_skills.sql",
     "sha256": "c4edbab567a26eada3aad43c6f2dd64d91c4b129953fde84ac1a812a13d7b480"
   }
 ]

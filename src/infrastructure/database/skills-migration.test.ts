@@ -10,7 +10,7 @@ import { openDatabase } from './open-database.ts';
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const migrations = join(project, 'src/infrastructure/database/migrations');
 
-test('0021 upgrades a database that already has image omission rows', async (t) => {
+test('0023 upgrades a database that already has image omission rows', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-skills-migration-'));
   t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   const databasePath = join(directory, 'limea.sqlite');
@@ -75,7 +75,7 @@ test('0021 upgrades a database that already has image omission rows', async (t) 
   };
   raw.close();
 
-  const after = await migrationFixture(directory, 'migrations-after', '0021_skills');
+  const after = await migrationFixture(directory, 'migrations-after', '0023_skills');
   database = await openDatabase({ databasePath, migrationsDirectory: after });
   try {
     assert.deepEqual(database.store.listImageOmissions('s'), ['e']);
@@ -201,3 +201,4 @@ async function migrationFixture(directory: string, name: string, lastId: string)
   await writeFile(join(destination, 'manifest.json'), JSON.stringify(manifest));
   return destination;
 }
+

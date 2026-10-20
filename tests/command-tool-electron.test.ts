@@ -442,7 +442,7 @@ test(
       await page.screenshot({ path: resolve('artifacts/command-settings-narrow.png') });
       assert.equal(
         await page
-          .locator('.settings-page')
+          .locator('.settings-page:visible')
           .evaluate((element) => element.scrollWidth <= element.clientWidth),
         true,
       );

@@ -17,3 +17,9 @@
 /scripts/** text eol=lf
 /tests/** text eol=lf
 /docs/** text eol=lf
+/prompts/**/*.md text eol=lf
+/examples/**/*.mjs text eol=lf
+/examples/**/*.json text eol=lf
+/packages/**/*.ts text eol=lf
+/packages/**/*.json text eol=lf
+/packages/**/*.md text eol=lf

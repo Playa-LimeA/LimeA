@@ -3,6 +3,8 @@ import { createSearchRepositories } from './web-search.ts';
 import type { SearchStore } from '../../application/ports/search-store.ts';
 import type { SkillStore } from '../../application/ports/skill-store.ts';
 import type { SpeechStore } from '../../application/ports/speech-store.ts';
+import type { CharacterStore } from '../../application/ports/character-store.ts';
+import { createCharacterRepositories } from './characters.ts';
 import { createSpeechRepositories } from './speech.ts';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
@@ -34,6 +36,8 @@ import { createWorkspaceRepositories } from './workspaces.ts';
 import { createApprovalRepositories } from './approvals.ts';
 import { createModelAttemptRepositories } from './model-attempts.ts';
 import { createSkillRepositories } from './skills.ts';
+import { createUsageStatsRepositories } from './usage-stats.ts';
+import type { UsageStore } from '../../application/ports/usage-store.ts';
 import { shellSnapshotSchema } from '../../shared/contracts/commands.ts';
 import { permissionModeSchema } from '../../shared/contracts/workspaces.ts';
 
@@ -144,9 +148,13 @@ export function transaction<T>(db: DatabaseSync, action: () => T): T {
 }
 
 export function createRepositories(db: DatabaseSync): SyncConversationStore & {
-  [K in keyof (SearchStore & SkillStore & SpeechStore)]: (
-    ...args: Parameters<(SearchStore & SkillStore & SpeechStore)[K]>
-  ) => Awaited<ReturnType<(SearchStore & SkillStore & SpeechStore)[K]>>;
+  [K in keyof (SearchStore & SkillStore & SpeechStore & UsageStore & CharacterStore)]: (
+    ...args: Parameters<
+      (SearchStore & SkillStore & SpeechStore & UsageStore & CharacterStore)[K]
+    >
+  ) => Awaited<
+    ReturnType<(SearchStore & SkillStore & SpeechStore & UsageStore & CharacterStore)[K]>
+  >;
 } & { interruptRuns(reason: string): number } {
   const columns = db.prepare('PRAGMA table_info(sessions)').all();
   const workspaceAvailable = columns.some((column) => column['name'] === 'workspace_root');
@@ -270,7 +278,9 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...createSearchRepositories(db),
     ...createSkillRepositories(db),
     ...createSpeechRepositories(db),
+    ...createCharacterRepositories(db),
     ...attempts,
+    ...createUsageStatsRepositories(db),
     ...createCommandRepositories(db, (action) =>
       db.isTransaction ? action() : transaction(db, action),
     ),
