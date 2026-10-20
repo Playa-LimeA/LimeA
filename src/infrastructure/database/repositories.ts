@@ -32,6 +32,8 @@ import { settleToolRecords } from './tool-record.ts';
 import { createWorkspaceRepositories } from './workspaces.ts';
 import { createApprovalRepositories } from './approvals.ts';
 import { createModelAttemptRepositories } from './model-attempts.ts';
+import { createUsageStatsRepositories } from './usage-stats.ts';
+import type { UsageStore } from '../../application/ports/usage-store.ts';
 import { shellSnapshotSchema } from '../../shared/contracts/commands.ts';
 import { permissionModeSchema } from '../../shared/contracts/workspaces.ts';
 
@@ -142,9 +144,9 @@ export function transaction<T>(db: DatabaseSync, action: () => T): T {
 }
 
 export function createRepositories(db: DatabaseSync): SyncConversationStore & {
-  [K in keyof (SearchStore & SpeechStore)]: (
-    ...args: Parameters<(SearchStore & SpeechStore)[K]>
-  ) => Awaited<ReturnType<(SearchStore & SpeechStore)[K]>>;
+  [K in keyof (SearchStore & SpeechStore & UsageStore)]: (
+    ...args: Parameters<(SearchStore & SpeechStore & UsageStore)[K]>
+  ) => Awaited<ReturnType<(SearchStore & SpeechStore & UsageStore)[K]>>;
 } & { interruptRuns(reason: string): number } {
   const columns = db.prepare('PRAGMA table_info(sessions)').all();
   const workspaceAvailable = columns.some((column) => column['name'] === 'workspace_root');
@@ -268,6 +270,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...createSearchRepositories(db),
     ...createSpeechRepositories(db),
     ...attempts,
+    ...createUsageStatsRepositories(db),
     ...createCommandRepositories(db, (action) =>
       db.isTransaction ? action() : transaction(db, action),
     ),

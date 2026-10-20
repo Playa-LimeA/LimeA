@@ -141,6 +141,7 @@ export async function* retryModelStream(options: {
                   : 'failed',
             response: capture.response,
             failure: terminal.type === 'error' ? capture.failure : null,
+            usage: terminal.type === 'finish' ? (terminal.usage ?? null) : null,
           });
           ended = true;
           await send({ type: 'model-attempt-finished', state: result });

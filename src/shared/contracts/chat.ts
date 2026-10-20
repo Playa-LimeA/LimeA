@@ -291,6 +291,9 @@ export interface ChatApi extends SearchSettingsApi {
   }): Promise<import('./commands').JobResult>;
   listModelAttempts(input: { sessionId: string; runId: string }): Promise<ModelAttemptSummary[]>;
   getModelAttempt(input: { sessionId: string; attemptId: string }): Promise<ModelAttempt | null>;
+  getUsageStats(
+    input: import('./usage-stats').UsageStatsRequest,
+  ): Promise<import('./usage-stats').UsageStatsSnapshot>;
   listApprovals(sessionId: string): Promise<ToolApproval[]>;
   decideApproval(input: { approvalId: string; approved: boolean }): Promise<ToolApproval>;
   chooseWorkspace(draftId: string): Promise<Workspace | null>;

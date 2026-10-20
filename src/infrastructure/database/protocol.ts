@@ -1,9 +1,10 @@
 import type { SearchStore } from '../../application/ports/search-store.ts';
 import type { SpeechStore } from '../../application/ports/speech-store.ts';
+import type { UsageStore } from '../../application/ports/usage-store.ts';
 import type { ConversationStore } from '../../application/ports/conversation-store.ts';
 import type { DatabaseProgress, StorageFailure } from '../../shared/contracts/database.ts';
 
-export type StoreMethod = keyof (ConversationStore & SearchStore & SpeechStore);
+export type StoreMethod = keyof (ConversationStore & SearchStore & SpeechStore & UsageStore);
 export const STORE_METHODS: StoreMethod[] = [
   'findImageUpload',
   'beginImageUpload',
@@ -92,8 +93,9 @@ export const STORE_METHODS: StoreMethod[] = [
   'finishRun',
   'listMessages',
   'getMessage',
+  'queryUsageBuckets',
 ];
-export interface DatabaseMethods extends ConversationStore, SearchStore, SpeechStore {
+export interface DatabaseMethods extends ConversationStore, SearchStore, SpeechStore, UsageStore {
   backup(path: string): Promise<void>;
 }
 export type DatabaseRequest =

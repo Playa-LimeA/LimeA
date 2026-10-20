@@ -1,5 +1,6 @@
 import { createSearchService } from '../../application/search/search-service';
 import { createSpeechService } from '../../application/speech/speech-service';
+import { createUsageStatsService } from '../../application/usage-stats/usage-stats-service';
 import { createMiniMaxProvider } from '../../integrations/speech/minimax';
 import {
   MINIMAX_ENDPOINT,
@@ -147,6 +148,7 @@ export function composeServices(options: {
         ...binding,
       }) ?? Promise.resolve(null),
   });
+  const usage = createUsageStatsService({ store: database.store });
   const ready = database.ready
     .then(() => workspaces.initialize())
     .then(() => images.initialize())
@@ -214,6 +216,7 @@ export function composeServices(options: {
     ready,
     search,
     speech,
+    usage,
     sandbox,
     permissions,
     commands,

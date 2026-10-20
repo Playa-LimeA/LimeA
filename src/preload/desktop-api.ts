@@ -52,6 +52,7 @@ export function createDesktopApi(): DesktopApi {
     controlCommand: (input) => ipcRenderer.invoke(DESKTOP_IPC.controlCommand, input),
     listModelAttempts: (input) => ipcRenderer.invoke(DESKTOP_IPC.listModelAttempts, input),
     getModelAttempt: (input) => ipcRenderer.invoke(DESKTOP_IPC.getModelAttempt, input),
+    getUsageStats: (input) => ipcRenderer.invoke(DESKTOP_IPC.getUsageStats, input),
     listApprovals: (sessionId) => ipcRenderer.invoke(DESKTOP_IPC.listApprovals, sessionId),
     decideApproval: (input) => ipcRenderer.invoke(DESKTOP_IPC.decideApproval, input),
     getAppInfo: () => ipcRenderer.invoke(DESKTOP_IPC.getAppInfo),

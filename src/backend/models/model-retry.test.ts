@@ -480,6 +480,7 @@ test('遗留等待计划启动时标为中断，不产生新尝试', async () =>
       outputCommitted: false,
       failure: null,
       response: emptyModelResponse(),
+      usage: null,
     };
     await store.saveModelAttempt(attempt);
     await store.saveModelAttempt({

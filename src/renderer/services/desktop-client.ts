@@ -38,6 +38,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     controlCommand: (input) => bridge.controlCommand(input),
     listModelAttempts: (input) => bridge.listModelAttempts(input),
     getModelAttempt: (input) => bridge.getModelAttempt(input),
+    getUsageStats: (input) => bridge.getUsageStats(input),
     listApprovals: (id) => bridge.listApprovals(id),
     decideApproval: (input) => bridge.decideApproval(input),
     getAppInfo: () => bridge.getAppInfo(),

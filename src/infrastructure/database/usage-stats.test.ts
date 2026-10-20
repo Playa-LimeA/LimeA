@@ -1,0 +1,231 @@
+import assert from 'node:assert/strict';
+import { readFile, rm } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+import { createUsageStatsRepositories } from './usage-stats.ts';
+import { createUsageStatsService } from '../../application/usage-stats/usage-stats-service.ts';
+import type { UsageBucket } from '../../application/ports/usage-store.ts';
+
+const migrationsDirectory = join(import.meta.dirname, 'migrations');
+const DAY_MS = 86_400_000;
+
+/** 只建聚合依赖的表：与 0007 冻结结构一致，再追加 0021 的用量列。 */
+async function createSchema(databasePath: string): Promise<DatabaseSync> {
+  const base = await readFile(join(migrationsDirectory, '0007_model_attempts.sql'), 'utf8');
+  const upgrade = await readFile(join(migrationsDirectory, '0021_usage_stats.sql'), 'utf8');
+  const db = new DatabaseSync(databasePath, { enableForeignKeyConstraints: false });
+  db.exec(base);
+  db.exec(upgrade);
+  return db;
+}
+
+interface AttemptRow {
+  attemptId: string;
+  modelId: string | null;
+  status: string;
+  finishedAt: number;
+  inputTokens?: number | null;
+  outputTokens?: number | null;
+  reasoningTokens?: number | null;
+  cacheReadTokens?: number | null;
+  cacheWriteTokens?: number | null;
+  totalTokens?: number | null;
+}
+
+function insertAttempt(db: DatabaseSync, row: AttemptRow): void {
+  const payload = JSON.stringify({
+    attemptId: row.attemptId,
+    runId: `run-${row.attemptId}`,
+    sessionId: 'session',
+    stepId: `step-${row.attemptId}`,
+    stepOrdinal: 0,
+    attempt: 1,
+    providerId: 'test',
+    providerName: 'Test',
+    modelId: row.modelId,
+    modelName: row.modelId,
+    protocol: 'chat-completions',
+    status: row.status,
+    startedAt: row.finishedAt - 1_000,
+    finishedAt: row.finishedAt,
+    outputCommitted: row.status === 'succeeded',
+    failure: null,
+    response: {},
+    usage: null,
+  });
+  db.prepare(
+    `INSERT INTO model_attempts(attempt_id,run_id,step_id,step_ordinal,attempt,status,finished_at,payload,response_body,body_cleared_at,started_at,model_id,input_tokens,output_tokens,reasoning_tokens,cache_read_tokens,cache_write_tokens,total_tokens)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  ).run(
+    row.attemptId,
+    `run-${row.attemptId}`,
+    `step-${row.attemptId}`,
+    0,
+    1,
+    row.status,
+    row.finishedAt,
+    payload,
+    null,
+    null,
+    row.finishedAt - 1_000,
+    row.modelId,
+    row.inputTokens ?? null,
+    row.outputTokens ?? null,
+    row.reasoningTokens ?? null,
+    row.cacheReadTokens ?? null,
+    row.cacheWriteTokens ?? null,
+    row.totalTokens ?? null,
+  );
+}
+
+test('用量聚合按天与模型分桶，token 只计入成功请求', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-usage-stats-'));
+  try {
+    const db = await createSchema(join(directory, 'limea.sqlite'));
+    const now = Date.now();
+    const todayIndex = Math.floor(now / DAY_MS);
+    // 今天：两个模型各一条成功请求；同天再加一条失败请求。
+    insertAttempt(db, {
+      attemptId: 'a1',
+      modelId: 'model-a',
+      status: 'succeeded',
+      finishedAt: now,
+      inputTokens: 100,
+      outputTokens: 40,
+      reasoningTokens: 10,
+      cacheReadTokens: 60,
+      cacheWriteTokens: 20,
+      totalTokens: 140,
+    });
+    insertAttempt(db, {
+      attemptId: 'a2',
+      modelId: 'model-b',
+      status: 'succeeded',
+      finishedAt: now,
+      inputTokens: 30,
+      outputTokens: 12,
+      totalTokens: 42,
+    });
+    insertAttempt(db, {
+      attemptId: 'a3',
+      modelId: 'model-a',
+      status: 'failed',
+      finishedAt: now,
+      inputTokens: 999,
+      totalTokens: 999,
+    });
+    // 昨天与三天前：一条取消请求（不计失败），一条成功请求。
+    insertAttempt(db, {
+      attemptId: 'a4',
+      modelId: 'model-a',
+      status: 'cancelled',
+      finishedAt: now - DAY_MS,
+      totalTokens: 500,
+    });
+    insertAttempt(db, {
+      attemptId: 'a5',
+      modelId: 'model-a',
+      status: 'succeeded',
+      finishedAt: now - 3 * DAY_MS,
+      inputTokens: 50,
+      outputTokens: 25,
+      totalTokens: 75,
+    });
+    const repositories = createUsageStatsRepositories(db);
+    const buckets = await repositories.queryUsageBuckets(0);
+    const byDayModel = new Map(
+      buckets.map((bucket) => [`${bucket.dayIndex}/${bucket.modelId}`, bucket]),
+    );
+    const todayA = byDayModel.get(`${todayIndex}/model-a`);
+    assert.ok(todayA);
+    // 失败请求不计 token，但计入失败数与请求数。
+    assert.equal(todayA.totalTokens, 140);
+    assert.equal(todayA.succeededRequests, 1);
+    assert.equal(todayA.failedRequests, 1);
+    assert.equal(todayA.totalRequests, 2);
+    assert.equal(todayA.cacheReadTokens, 60);
+    const todayB = byDayModel.get(`${todayIndex}/model-b`);
+    assert.ok(todayB);
+    assert.equal(todayB.totalTokens, 42);
+    const yesterdayA = byDayModel.get(`${todayIndex - 1}/model-a`);
+    assert.ok(yesterdayA);
+    // 取消请求不计失败，也不计 token。
+    assert.equal(yesterdayA.totalTokens, 0);
+    assert.equal(yesterdayA.failedRequests, 0);
+    assert.equal(yesterdayA.totalRequests, 1);
+    const earlierA = byDayModel.get(`${todayIndex - 3}/model-a`);
+    assert.ok(earlierA);
+    assert.equal(earlierA.totalTokens, 75);
+    db.close();
+  } finally {
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});
+
+test('用量快照组装总览、热力图、趋势与占比', async () => {
+  const now = Date.now();
+  const todayIndex = Math.floor(now / DAY_MS);
+  const bucket = (dayIndex: number, modelId: string | null, totalTokens: number): UsageBucket => ({
+    dayIndex,
+    modelId,
+    succeededRequests: 1,
+    failedRequests: 0,
+    totalRequests: 1,
+    inputTokens: totalTokens,
+    outputTokens: 0,
+    reasoningTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    totalTokens,
+  });
+  const buckets: UsageBucket[] = [
+    bucket(todayIndex, 'model-a', 300),
+    bucket(todayIndex, 'model-b', 100),
+    bucket(todayIndex - 1, 'model-a', 200),
+    // 更早的历史：计入总览，但超出 7d 趋势窗口。
+    bucket(todayIndex - 40, 'model-c', 900),
+  ];
+  const service = createUsageStatsService({
+    store: { queryUsageBuckets: async () => buckets },
+  });
+  const snapshot = await service.appUsage({ range: '7d' });
+  // 总览按全量历史统计。
+  assert.equal(snapshot.summary.totalTokens, 300 + 100 + 200 + 900);
+  assert.equal(snapshot.summary.totalRequests, 4);
+  assert.equal(snapshot.summary.modelErrorRate, 0);
+  assert.equal(snapshot.summary.activeDays, 3);
+  assert.equal(snapshot.summary.currentStreakDays, 2);
+  assert.equal(snapshot.summary.longestStreakDays, 2);
+  assert.equal(snapshot.summary.peakDayTokens, 900);
+  assert.equal(snapshot.summary.favoriteModel?.modelId, 'model-c');
+  // 趋势只含 7d 窗口内的日期，窗口外日期不逐日展开。
+  assert.equal(snapshot.dailyModelUsage.length, 7);
+  assert.equal(snapshot.range, '7d');
+  const today = snapshot.dailyModelUsage.at(-1);
+  assert.ok(today);
+  assert.equal(today.models.find((model) => model.modelId === 'model-a')?.totalTokens, 300);
+  // 占比在 7d 窗口内计算。
+  const models = snapshot.models;
+  assert.equal(models[0]?.modelId, 'model-a');
+  assert.ok(Math.abs((models[0]?.share ?? 0) - 500 / 600) < 1e-9);
+  // 热力图固定 26 周，首列对齐周一。
+  assert.equal(snapshot.heatmap.weeks.length, 26);
+  assert.ok(snapshot.heatmap.startDate);
+  const lastWeek = snapshot.heatmap.weeks.at(-1);
+  assert.ok(lastWeek);
+  const todayCell = lastWeek.days.find((day) => day?.totalTokens === 400);
+  assert.ok(todayCell);
+});
+
+test('空库快照提供零值与全空热力图', async () => {
+  const service = createUsageStatsService({ store: { queryUsageBuckets: async () => [] } });
+  const snapshot = await service.appUsage({ range: 'all' });
+  assert.equal(snapshot.summary.totalTokens, 0);
+  assert.equal(snapshot.summary.totalRequests, 0);
+  assert.equal(snapshot.summary.favoriteModel, null);
+  assert.equal(snapshot.dailyModelUsage.length, 730);
+  assert.equal(snapshot.heatmap.weeks.length, 26);
+});

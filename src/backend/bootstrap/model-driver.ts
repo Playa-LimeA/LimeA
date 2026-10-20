@@ -286,6 +286,7 @@ export async function createModelDriver(
             else if (event.type === 'finish')
               yield {
                 type: 'finish',
+                usage: event.usage,
                 ...(tools
                   ? {
                       toolCalls: event.finishReason === 'tool-calls',
