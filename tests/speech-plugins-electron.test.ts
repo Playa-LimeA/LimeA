@@ -119,7 +119,7 @@ test(
       });
       assert.equal(
         await page
-          .locator('.settings-page-content')
+          .locator('.settings-page-content:visible')
           .evaluate((e) => e.scrollWidth <= e.clientWidth + 1),
         true,
       );

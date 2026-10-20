@@ -3,6 +3,7 @@ import type { ChatApi } from './chat';
 import type { SpeechApi } from './speech';
 import type { ChooseAvatarResult, UserProfile } from './user-profile';
 import type { AppearanceSettings } from './appearance';
+import type { CharacterApi } from './characters';
 import type { JsonValue, PluginCommandInput } from './web-search';
 
 export type StartupPhase = 'starting' | 'shell-ready' | 'failed' | 'quitting';
@@ -28,7 +29,7 @@ export interface WindowState {
   isMaximized: boolean;
 }
 
-export interface DesktopApi extends ChatApi, SpeechApi {
+export interface DesktopApi extends ChatApi, SpeechApi, CharacterApi {
   getUserProfile(): Promise<UserProfile>;
   saveUserProfile(profile: UserProfile): Promise<UserProfile>;
   getUserAvatar(): Promise<string | null>;

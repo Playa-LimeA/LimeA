@@ -16,6 +16,7 @@ interface MessageListProps {
   getToolResult: ChatApi['getToolResult'];
   reasoningPreferences: Map<string, boolean>;
   userAvatarUrl: string | null;
+  assistantAvatarUrl: string | null;
   isLoading: boolean;
   isLoadingOlder: boolean;
   hasOlder: boolean;
@@ -54,6 +55,7 @@ export function MessageList({
   getToolResult,
   reasoningPreferences,
   userAvatarUrl,
+  assistantAvatarUrl,
   isLoading,
   isLoadingOlder,
   hasOlder,
@@ -212,6 +214,7 @@ export function MessageList({
                     ) : isAssistant ? (
                       <>
                         <AssistantMessage
+                          avatarUrl={assistantAvatarUrl}
                           key={message.messageId}
                           message={message}
                           isStreaming={isStreaming}

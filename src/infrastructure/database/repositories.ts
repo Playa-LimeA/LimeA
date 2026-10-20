@@ -2,6 +2,8 @@ import { searchPlanSchema } from '../../shared/contracts/web-search.ts';
 import { createSearchRepositories } from './web-search.ts';
 import type { SearchStore } from '../../application/ports/search-store.ts';
 import type { SpeechStore } from '../../application/ports/speech-store.ts';
+import type { CharacterStore } from '../../application/ports/character-store.ts';
+import { createCharacterRepositories } from './characters.ts';
 import { createSpeechRepositories } from './speech.ts';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
@@ -144,9 +146,9 @@ export function transaction<T>(db: DatabaseSync, action: () => T): T {
 }
 
 export function createRepositories(db: DatabaseSync): SyncConversationStore & {
-  [K in keyof (SearchStore & SpeechStore & UsageStore)]: (
-    ...args: Parameters<(SearchStore & SpeechStore & UsageStore)[K]>
-  ) => Awaited<ReturnType<(SearchStore & SpeechStore & UsageStore)[K]>>;
+  [K in keyof (SearchStore & SpeechStore & UsageStore & CharacterStore)]: (
+    ...args: Parameters<(SearchStore & SpeechStore & UsageStore & CharacterStore)[K]>
+  ) => Awaited<ReturnType<(SearchStore & SpeechStore & UsageStore & CharacterStore)[K]>>;
 } & { interruptRuns(reason: string): number } {
   const columns = db.prepare('PRAGMA table_info(sessions)').all();
   const workspaceAvailable = columns.some((column) => column['name'] === 'workspace_root');
@@ -269,6 +271,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   return {
     ...createSearchRepositories(db),
     ...createSpeechRepositories(db),
+    ...createCharacterRepositories(db),
     ...attempts,
     ...createUsageStatsRepositories(db),
     ...createCommandRepositories(db, (action) =>

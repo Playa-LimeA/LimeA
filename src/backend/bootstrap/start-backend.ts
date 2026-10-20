@@ -101,6 +101,10 @@ export function startBackend(): void {
     .catch(notifyFailure);
   const handleOperation = async (operation: BackendOperation): Promise<unknown> => {
     switch (operation.type) {
+      case 'get-character-settings':
+        return services.characters.settings();
+      case 'save-character-settings':
+        return services.characters.save(operation.input);
       case 'save-speech-preferences':
         return services.speech.savePreferences(operation.input);
       case 'get-speech-channels':

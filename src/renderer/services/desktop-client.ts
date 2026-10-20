@@ -6,6 +6,9 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
   if (!bridge) throw new Error(i18n.t('errors.bridgeMissing'));
 
   return {
+    getCharacterSettings: () => bridge.getCharacterSettings(),
+    saveCharacterSettings: (input) => bridge.saveCharacterSettings(input),
+    chooseCharacterAvatar: () => bridge.chooseCharacterAvatar(),
     getAppearanceSettings: () => bridge.getAppearanceSettings(),
     saveAppearanceSettings: (input) => bridge.saveAppearanceSettings(input),
     saveSpeechPreferences: (input) => bridge.saveSpeechPreferences(input),

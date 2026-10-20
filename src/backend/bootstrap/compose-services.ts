@@ -32,6 +32,11 @@ import { createModelAttemptCleanup } from '../../application/conversations/model
 import { createImageService } from '../../application/images/image-service';
 import { createImageFiles } from '../../infrastructure/filesystem/image-files';
 import { createDeepSeekImageFiles } from '../../integrations/models/deepseek-image-files';
+import {
+  loadDefaultCharacterPrompts,
+  loadBuiltinCharacterPrompts,
+} from '../../infrastructure/filesystem/character-prompts';
+import { createCharacterService } from '../../application/characters/character-service';
 
 export function composeServices(options: {
   dataDirectory: string;
@@ -67,6 +72,11 @@ export function composeServices(options: {
     onFailure: options.onFailure,
   });
   const stream = createConversationStream({ store: database.store, emit: options.onChatEvent });
+  const characters = createCharacterService({
+    store: database.store,
+    loadLegacy: () => loadDefaultCharacterPrompts(options.dataDirectory),
+    loadBuiltin: () => loadBuiltinCharacterPrompts(options.entryDirectory),
+  });
   const imageFiles = createDeepSeekImageFiles(database.store);
   const images = createImageService(
     database.store,
@@ -189,7 +199,7 @@ export function composeServices(options: {
     conversations: database.store,
     runs,
     commands,
-    createModelDriver: (connection, reasoningLevel, userProfile, shellSnapshot) =>
+    createModelDriver: async (connection, reasoningLevel, userProfile, shellSnapshot) =>
       createModelDriver(
         connection,
         reasoningLevel,
@@ -208,12 +218,14 @@ export function composeServices(options: {
         userProfile,
         shellSnapshot,
         search.externalPlan(),
+        await characters.prompts(),
       ),
     workspaces,
     stream,
   });
   return {
     ready,
+    characters,
     search,
     speech,
     usage,

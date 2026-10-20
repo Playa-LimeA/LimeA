@@ -1,4 +1,7 @@
 export const DESKTOP_IPC = {
+  getCharacterSettings: 'limea:characters:settings:get',
+  saveCharacterSettings: 'limea:characters:settings:save',
+  chooseCharacterAvatar: 'limea:characters:avatar:choose',
   saveSpeechPreferences: 'limea:speech:preferences:save',
   getSpeechChannels: 'limea:speech:channels:get',
   saveSpeechChannel: 'limea:speech:channels:save',

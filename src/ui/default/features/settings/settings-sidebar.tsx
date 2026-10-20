@@ -35,7 +35,15 @@ type SettingsNavItem = {
   icon?: LucideIcon;
   iconSrc?: string;
   active?: boolean;
-  page?: 'general' | 'appearance' | 'models' | 'services' | 'plugins' | 'speech' | 'usage';
+  page?:
+    | 'general'
+    | 'appearance'
+    | 'models'
+    | 'services'
+    | 'plugins'
+    | 'speech'
+    | 'usage'
+    | 'characters';
 };
 
 type SettingsPageId = NonNullable<SettingsNavItem['page']>;
@@ -73,7 +81,12 @@ export function SettingsSidebar({
           active: page === 'appearance',
         },
         { label: t('chat.modelSettings'), icon: Box, page: 'models', active: page === 'models' },
-        { label: t('settings.roleManagement'), icon: UserRoundGroup },
+        {
+          label: t('settings.roleManagement'),
+          icon: UserRoundGroup,
+          page: 'characters',
+          active: page === 'characters',
+        },
         { label: t('settings.preferences'), icon: Settings2 },
       ],
     },
