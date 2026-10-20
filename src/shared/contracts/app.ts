@@ -38,6 +38,8 @@ export interface DesktopApi extends ChatApi, SpeechApi, CharacterApi, SkillsApi 
   clearUserAvatar(): Promise<void>;
   getAppearanceSettings(): Promise<AppearanceSettings>;
   saveAppearanceSettings(settings: AppearanceSettings): Promise<AppearanceSettings>;
+  /** 按 origin 取一次站点 favicon，返回 data URL；不可用时为 null。 */
+  getSiteIcon(url: string): Promise<string | null>;
   /** 调用已启用插件注册的命令（渲染侧 → 插件主进程侧的受控通道）。 */
   pluginCommand(input: PluginCommandInput): Promise<{ result: JsonValue }>;
   getAppInfo(): Promise<AppInfo>;

@@ -19,6 +19,8 @@ import {
   type ControlsConfig,
 } from 'streamdown';
 import { FileIcon } from '../file-icon';
+import { SiteIcon } from '../site-icon';
+import { siteOrigin } from '../site-icon-cache';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -133,7 +135,7 @@ function MarkdownLink({
   const { t } = useTranslation('shell');
   const [copied, setCopied] = useState(false);
   const url = typeof href === 'string' ? href : '';
-  const isExternal = /^https?:\/\//i.test(url);
+  const isExternal = siteOrigin(url) !== null;
 
   function openInBrowser() {
     if (!isExternal) return;
@@ -166,6 +168,7 @@ function MarkdownLink({
             openInBrowser();
           }}
         >
+          <SiteIcon url={url} />
           {children}
         </a>
       </ContextMenuTrigger>

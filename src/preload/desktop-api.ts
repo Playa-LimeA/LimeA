@@ -74,6 +74,7 @@ export function createDesktopApi(): DesktopApi {
     getAppearanceSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getAppearanceSettings),
     saveAppearanceSettings: (settings) =>
       ipcRenderer.invoke(DESKTOP_IPC.saveAppearanceSettings, settings),
+    getSiteIcon: (url) => ipcRenderer.invoke(DESKTOP_IPC.getSiteIcon, url),
     onStartupStateChanged(listener) {
       const onChanged = (_event: IpcRendererEvent, state: StartupState): void => listener(state);
       ipcRenderer.on(DESKTOP_IPC.startupStateChanged, onChanged);

@@ -11,6 +11,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     chooseCharacterAvatar: () => bridge.chooseCharacterAvatar(),
     getAppearanceSettings: () => bridge.getAppearanceSettings(),
     saveAppearanceSettings: (input) => bridge.saveAppearanceSettings(input),
+    getSiteIcon: (url) => bridge.getSiteIcon(url),
     saveSpeechPreferences: (input) => bridge.saveSpeechPreferences(input),
     getSpeechChannels: () => bridge.getSpeechChannels(),
     saveSpeechChannel: (input) => bridge.saveSpeechChannel(input),

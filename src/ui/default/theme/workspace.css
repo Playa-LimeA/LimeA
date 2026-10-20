@@ -1745,6 +1745,15 @@ body[data-sidebar-resizing='true'] * {
   display: inline-block;
   vertical-align: -2px;
 }
+.site-icon {
+  display: inline-block;
+  width: var(--ui-icon-sm);
+  height: var(--ui-icon-sm);
+  margin-right: var(--ui-space-1);
+  border-radius: var(--ui-radius-xs);
+  object-fit: contain;
+  vertical-align: -2px;
+}
 /* 没有匹配到品牌图标时的默认文件图标：用遮罩取形，颜色跟随当前重点色。 */
 .file-icon-fallback {
   display: inline-block;

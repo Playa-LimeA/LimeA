@@ -3,12 +3,14 @@ import { useTranslation } from 'react-i18next';
 import type { SearchSource } from '../../../../shared/contracts/tools/web-search';
 import { nativeSearchObservationSchema } from '../../../../shared/contracts/tools/web-search';
 import type { ChatMessagePart } from '../../../../shared/contracts/chat';
+import { SiteIcon } from '../../components/site-icon';
 export function SearchSources({ sources }: { sources: readonly SearchSource[] }) {
   return (
     <ol className="web-search-sources">
       {sources.map((source, index) => (
         <li key={`${index}:${source.url}`}>
           <a href={source.url} rel="noreferrer noopener" target="_blank">
+            <SiteIcon url={source.url} />
             {source.title || new URL(source.url).hostname}
           </a>
           <span className="web-search-url">{source.url}</span>

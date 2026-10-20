@@ -1,4 +1,4 @@
-import { app, ipcMain, dialog, safeStorage, shell } from 'electron';
+import { app, ipcMain, dialog, net, safeStorage, shell } from 'electron';
 import { registerSpeechIpc } from './speech-ipc';
 import { registerCharacterIpc } from './character-ipc';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
@@ -12,6 +12,7 @@ import { usageStatsRangeSchema } from '../../shared/contracts/usage-stats';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readAvatarImage, toAvatarDataUrl } from '../media/avatar-image';
+import { createSiteIconLoader } from '../../infrastructure/web/site-icon';
 import type { AppInfo } from '../../shared/contracts/app';
 import { MAX_CONVERSATION_SUBSCRIPTIONS } from '../../shared/contracts/message-limits';
 import { DESKTOP_IPC } from '../../shared/protocol/desktop-ipc';
@@ -621,6 +622,29 @@ export function registerDesktopIpc(
     assertMainFrame(event);
     return appearanceSettings.save(input);
   });
+  const siteIcons = createSiteIconLoader({
+    // net.fetch 在这个 Electron 版本不返回 response.url，校验会拒绝；回退到 Node fetch。
+    fetch: async (url, init) => {
+      try {
+        const response = await net.fetch(url, init);
+        if (response.ok && response.url && response.headers.get('content-type')) return response;
+        await response.body?.cancel().catch(() => {});
+      } catch {
+        /* 网络栈异常时走 Node fetch。 */
+      }
+      // 第一个请求超时后 init.signal 已被中止，回退必须换一个新的超时信号。
+      const fallbackInit =
+        init && init.signal?.aborted ? { ...init, signal: AbortSignal.timeout(5_000) } : init;
+      return fetch(url, fallbackInit);
+    },
+  });
+  ipcMain.handle(DESKTOP_IPC.getSiteIcon, async (event, url: unknown) => {
+    assertMainFrame(event);
+    if (typeof url !== 'string' || url.length > 2048) return null;
+    const icon = await siteIcons.get(url);
+    if (!icon && !app.isPackaged) console.warn('[site-icon] unavailable:', url);
+    return icon;
+  });
   ipcMain.handle(DESKTOP_IPC.chatStartRun, async (event, input: StartChatRunInput) => {
     assertMainFrame(event);
     const [connection, profile] = await Promise.all([
@@ -718,6 +742,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.clearUserAvatar);
     ipcMain.removeHandler(DESKTOP_IPC.getAppearanceSettings);
     ipcMain.removeHandler(DESKTOP_IPC.saveAppearanceSettings);
+    ipcMain.removeHandler(DESKTOP_IPC.getSiteIcon);
     ipcMain.removeHandler(DESKTOP_IPC.chatStartRun);
     ipcMain.removeHandler(DESKTOP_IPC.chatCancelRun);
   };
