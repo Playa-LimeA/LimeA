@@ -73,6 +73,49 @@ test('markdown typography defaults fill legacy files and round-trip custom value
   }
 });
 
+test('theme colors validate hex values and round-trip', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-appearance-'));
+  const filePath = join(directory, 'appearance.json');
+  const store = createAppearanceSettingsStore({ filePath });
+  try {
+    await assert.rejects(store.save({ accentColorId: 'lime', shellCanvasColor: 'red' }), {
+      code: 'invalid-appearance-settings',
+    });
+    await assert.rejects(store.save({ accentColorId: 'lime', backgroundColor: '#12345' }), {
+      code: 'invalid-appearance-settings',
+    });
+    const saved = await store.save({
+      accentColorId: 'lime',
+      shellCanvasColor: '#101010',
+      backgroundColor: '#f5f5f5',
+    });
+    assert.equal(saved.shellCanvasColor, '#101010');
+    assert.equal(saved.backgroundColor, '#f5f5f5');
+    assert.deepEqual(JSON.parse(await readFile(filePath, 'utf8')), saved);
+  } finally {
+    await store.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('custom accent color validates and round-trips', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-appearance-'));
+  const filePath = join(directory, 'appearance.json');
+  const store = createAppearanceSettingsStore({ filePath });
+  try {
+    await assert.rejects(store.save({ accentColorId: 'custom', customAccentColor: 'pink' }), {
+      code: 'invalid-appearance-settings',
+    });
+    const saved = await store.save({ accentColorId: 'custom', customAccentColor: '#ff8800' });
+    assert.equal(saved.accentColorId, 'custom');
+    assert.equal(saved.customAccentColor, '#ff8800');
+    assert.deepEqual(JSON.parse(await readFile(filePath, 'utf8')), saved);
+  } finally {
+    await store.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test('markdown typography rejects out-of-range and unknown fields', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-appearance-'));
   const filePath = join(directory, 'appearance.json');

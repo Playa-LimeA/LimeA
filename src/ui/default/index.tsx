@@ -6,6 +6,7 @@ import type { UiPlugin } from '../../plugins/renderer/ui-plugin';
 import { WorkspacePage } from './features/chat/workspace-page';
 import { applyAccentColor } from './theme/accent-color';
 import { applyMarkdownTypography } from './theme/markdown-typography';
+import { applyThemeColors } from './theme/theme-colors';
 import './theme/base.css';
 
 export const defaultUi: UiPlugin = {
@@ -15,7 +16,8 @@ export const defaultUi: UiPlugin = {
     void services
       .getAppearanceSettings()
       .then((settings) => {
-        applyAccentColor(settings.accentColorId);
+        applyAccentColor(settings);
+        applyThemeColors(settings);
         applyMarkdownTypography(settings.markdownTypography);
       })
       .catch(() => {});

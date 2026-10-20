@@ -2,9 +2,9 @@ import { z } from 'zod';
 
 // 外观设置契约：预置主题色表是唯一事实源，主进程校验与渲染进程查表共用。
 // primary 为主色，foreground 为压在主色上的文字色（亮色主色配深字、暗色主色配
-// 浅字，保证对比度），ring 是 focus 环的亮一档配色。三个值成组写死，不做
-// 运行时派生，切换后所见即所得。
-export type AccentColorId = 'lime' | 'indigo' | 'azure' | 'amber' | 'rose' | 'mint';
+// 浅字，保证对比度），ring 是 focus 环的亮一档配色。预设三值成组写死；custom
+// 由自定义色在运行时按亮度推导文字色与 focus 环。
+export type AccentColorId = 'lime' | 'indigo' | 'azure' | 'amber' | 'rose' | 'mint' | 'custom';
 export type AccentColor = { id: AccentColorId; primary: string; foreground: string; ring: string };
 
 const limeAccent = {
@@ -24,13 +24,19 @@ export const ACCENT_COLORS = [
 ] as const satisfies readonly AccentColor[];
 
 export const DEFAULT_ACCENT_COLOR_ID: AccentColorId = 'lime';
+export const DEFAULT_CUSTOM_ACCENT_COLOR = limeAccent.primary;
 
-const accentColorIds = ACCENT_COLORS.map((color) => color.id) as [
+const accentColorIds = ['lime', 'indigo', 'azure', 'amber', 'rose', 'mint', 'custom'] as [
   AccentColorId,
   ...AccentColorId[],
 ];
 
 export const accentColorIdSchema = z.enum(accentColorIds);
+
+export const DEFAULT_SHELL_CANVAS_COLOR = '#2b2b2b';
+export const DEFAULT_BACKGROUND_COLOR = '#171717';
+
+export const hexColorSchema = z.string().regex(/^#[0-9a-f]{6}$/i);
 
 export type MarkdownStrongWeight = 400 | 500 | 600 | 700;
 
@@ -129,6 +135,9 @@ export const markdownTypographySchema = z
 export const appearanceSettingsSchema = z
   .object({
     accentColorId: accentColorIdSchema,
+    customAccentColor: hexColorSchema.default(DEFAULT_CUSTOM_ACCENT_COLOR),
+    shellCanvasColor: hexColorSchema.default(DEFAULT_SHELL_CANVAS_COLOR),
+    backgroundColor: hexColorSchema.default(DEFAULT_BACKGROUND_COLOR),
     markdownTypography: markdownTypographySchema.default(() => ({
       ...DEFAULT_MARKDOWN_TYPOGRAPHY,
     })),
@@ -137,11 +146,17 @@ export const appearanceSettingsSchema = z
 
 export interface AppearanceSettings {
   accentColorId: AccentColorId;
+  customAccentColor: string;
+  shellCanvasColor: string;
+  backgroundColor: string;
   markdownTypography: MarkdownTypography;
 }
 
 export const DEFAULT_APPEARANCE_SETTINGS: AppearanceSettings = {
   accentColorId: DEFAULT_ACCENT_COLOR_ID,
+  customAccentColor: DEFAULT_CUSTOM_ACCENT_COLOR,
+  shellCanvasColor: DEFAULT_SHELL_CANVAS_COLOR,
+  backgroundColor: DEFAULT_BACKGROUND_COLOR,
   markdownTypography: { ...DEFAULT_MARKDOWN_TYPOGRAPHY },
 };
 

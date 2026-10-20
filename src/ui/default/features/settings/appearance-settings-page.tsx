@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
+import { HexColorPicker } from 'react-colorful';
 import { Palette, Type } from 'lucide-react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import {
@@ -14,7 +15,10 @@ import {
 } from '../../../../shared/contracts/appearance';
 import { applyAccentColor } from '../../theme/accent-color';
 import { applyMarkdownTypography } from '../../theme/markdown-typography';
+import { applyThemeColors } from '../../theme/theme-colors';
 import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
 import { Slider } from '../../components/ui/slider';
 
 type TypographyFieldKey = keyof MarkdownTypography;
@@ -108,6 +112,75 @@ function formatFieldValue(value: number): string {
   return String(Number(value.toFixed(3)));
 }
 
+const HEX_COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
+
+function ColorSettingRow({
+  description,
+  onChange,
+  onReset,
+  selected = false,
+  title,
+  value,
+}: {
+  description: string;
+  onChange: (value: string) => void;
+  onReset: () => void;
+  selected?: boolean;
+  title: string;
+  value: string;
+}) {
+  const { t } = useTranslation('shell');
+  const [draft, setDraft] = useState(value);
+  useEffect(() => {
+    setDraft(value);
+  }, [value]);
+
+  return (
+    <div className="command-setting-row">
+      <div>
+        <h3>{title}</h3>
+        <p>{description}</p>
+      </div>
+      <Popover>
+        <PopoverTrigger asChild>
+          <button
+            aria-pressed={selected}
+            className="settings-color-trigger"
+            data-selected={selected ? 'true' : undefined}
+            type="button"
+          >
+            <span
+              aria-hidden="true"
+              className="settings-color-chip"
+              style={{ background: value }}
+            />
+            <span className="settings-color-hex">{value}</span>
+          </button>
+        </PopoverTrigger>
+        <PopoverContent className="settings-color-popover">
+          <HexColorPicker color={value} onChange={onChange} />
+          <div className="settings-color-input-row">
+            <Input
+              aria-label={title}
+              className="settings-color-input"
+              maxLength={7}
+              value={draft}
+              onChange={(event) => {
+                const next = event.target.value;
+                setDraft(next);
+                if (HEX_COLOR_PATTERN.test(next)) onChange(next.toLowerCase());
+              }}
+            />
+            <Button onClick={onReset} size="sm" type="button" variant="ghost">
+              {t('settings.colorReset')}
+            </Button>
+          </div>
+        </PopoverContent>
+      </Popover>
+    </div>
+  );
+}
+
 export function AppearanceSettingsPage({
   services,
 }: {
@@ -139,7 +212,8 @@ export function AppearanceSettingsPage({
   }, [services, t]);
 
   function apply(settingsToApply: AppearanceSettings) {
-    applyAccentColor(settingsToApply.accentColorId);
+    applyAccentColor(settingsToApply);
+    applyThemeColors(settingsToApply);
     applyMarkdownTypography(settingsToApply.markdownTypography);
   }
 
@@ -172,9 +246,42 @@ export function AppearanceSettingsPage({
     if (!settings) return;
     const next = { ...settings, accentColorId: id };
     setSettings(next);
-    applyAccentColor(id);
+    applyAccentColor(next);
     if (saveTimer.current) clearTimeout(saveTimer.current);
     void persist(next);
+  }
+
+  function changeCustomAccentColor(value: string) {
+    if (!settings) return;
+    const next = { ...settings, accentColorId: 'custom' as const, customAccentColor: value };
+    setSettings(next);
+    applyAccentColor(next);
+    scheduleSave(next);
+  }
+
+  function resetCustomAccentColor() {
+    if (!settings) return;
+    const next = {
+      ...settings,
+      accentColorId: DEFAULT_APPEARANCE_SETTINGS.accentColorId,
+      customAccentColor: DEFAULT_APPEARANCE_SETTINGS.customAccentColor,
+    };
+    setSettings(next);
+    applyAccentColor(next);
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    void persist(next);
+  }
+
+  function changeThemeColor(key: 'shellCanvasColor' | 'backgroundColor', value: string) {
+    if (!settings) return;
+    const next = { ...settings, [key]: value } as AppearanceSettings;
+    setSettings(next);
+    applyThemeColors(next);
+    scheduleSave(next);
+  }
+
+  function resetThemeColor(key: 'shellCanvasColor' | 'backgroundColor') {
+    changeThemeColor(key, DEFAULT_APPEARANCE_SETTINGS[key]);
   }
 
   function changeTypography(patch: Partial<MarkdownTypography>) {
@@ -204,7 +311,7 @@ export function AppearanceSettingsPage({
           <Palette aria-hidden="true" className="size-icon-md" />
           {t('settings.accentColorSection')}
         </h2>
-        <div className="settings-preference-group">
+        <div className="settings-preference-group settings-appearance-colors">
           <div className="command-setting-row">
             <div>
               <h3 id="accent-color-title">{t('settings.accentColorTitle')}</h3>
@@ -231,6 +338,28 @@ export function AppearanceSettingsPage({
               ))}
             </div>
           </div>
+          <ColorSettingRow
+            description={t('settings.customAccentDescription')}
+            onChange={changeCustomAccentColor}
+            onReset={resetCustomAccentColor}
+            selected={settings?.accentColorId === 'custom'}
+            title={t('settings.customAccentTitle')}
+            value={settings?.customAccentColor ?? DEFAULT_APPEARANCE_SETTINGS.customAccentColor}
+          />
+          <ColorSettingRow
+            description={t('settings.shellCanvasColorDescription')}
+            onChange={(value) => changeThemeColor('shellCanvasColor', value)}
+            onReset={() => resetThemeColor('shellCanvasColor')}
+            title={t('settings.shellCanvasColorTitle')}
+            value={settings?.shellCanvasColor ?? DEFAULT_APPEARANCE_SETTINGS.shellCanvasColor}
+          />
+          <ColorSettingRow
+            description={t('settings.backgroundColorDescription')}
+            onChange={(value) => changeThemeColor('backgroundColor', value)}
+            onReset={() => resetThemeColor('backgroundColor')}
+            title={t('settings.backgroundColorTitle')}
+            value={settings?.backgroundColor ?? DEFAULT_APPEARANCE_SETTINGS.backgroundColor}
+          />
         </div>
 
         <h2 className="settings-preference-heading">

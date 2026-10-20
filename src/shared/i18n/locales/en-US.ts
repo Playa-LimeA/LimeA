@@ -882,6 +882,15 @@ export const enUS = {
     accentColor_amber: 'Amber orange',
     accentColor_rose: 'Rose red',
     accentColor_mint: 'Mint green',
+    customAccentTitle: 'Custom accent',
+    customAccentDescription:
+      'Pick any color; it becomes the interface accent when none of the presets fit.',
+    shellCanvasColorTitle: 'Window backdrop',
+    shellCanvasColorDescription:
+      'The color behind the panes: gaps between panels and the window edges.',
+    backgroundColorTitle: 'Content background',
+    backgroundColorDescription: 'Background color of chat, settings and other content areas.',
+    colorReset: 'Reset to default',
     markdownSection: 'Message typography',
     markdownDescription:
       'Adjust size, leading and spacing for the chat body and headings; changes apply while you drag.',

@@ -1280,6 +1280,58 @@
   font-size: var(--ui-text-sm);
   line-height: 1.6;
 }
+.settings-appearance-colors > .command-setting-row + .command-setting-row {
+  border-top: 1px solid var(--border-subtle);
+}
+.settings-color-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-gap-icon);
+  padding: var(--ui-space-1) var(--ui-space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-input);
+  background: var(--surface);
+  color: var(--foreground);
+  cursor: pointer;
+}
+.settings-color-trigger:hover {
+  background: var(--surface-hover);
+}
+.settings-color-trigger:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.settings-color-trigger[data-selected='true'] {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+.settings-color-chip {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--ui-radius-xs);
+}
+.settings-color-hex {
+  font-family: var(--font-mono);
+  font-size: var(--ui-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.settings-color-popover .react-colorful {
+  width: 220px;
+  height: 170px;
+}
+.settings-color-input-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin-top: var(--ui-space-3);
+}
+.settings-color-input {
+  width: 96px;
+  font-family: var(--font-mono);
+  text-transform: lowercase;
+}
 .settings-type-groups {
   display: flex;
   flex-direction: column;

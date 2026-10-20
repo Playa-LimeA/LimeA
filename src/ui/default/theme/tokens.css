@@ -2,8 +2,8 @@
 :root {
   color-scheme: dark;
 
-  --background: oklch(0.205 0 0);
-  --shell-canvas: #2b2b2b;
+  --background: var(--ui-theme-background, oklch(0.205 0 0));
+  --shell-canvas: var(--ui-theme-shell-canvas, #2b2b2b);
   --foreground: oklch(0.94 0.004 270);
   --sidebar: oklch(0.29 0.002 270);
   --panel: oklch(0.185 0.002 270);
