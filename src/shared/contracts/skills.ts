@@ -14,6 +14,11 @@ export type RemoveSkillInput = z.infer<typeof removeSkillInputSchema>;
 
 export type SkillSource = 'official' | 'user';
 
+/**
+ * IPC-visible error codes. Renaming or removing a code is a renderer/plugin
+ * contract change; keep the list stable or leave a compatibility alias.
+ * `skill-official` replaced the former `skill-builtin`.
+ */
 export type SkillErrorCode =
   | 'skill-unknown'
   | 'skill-disabled'

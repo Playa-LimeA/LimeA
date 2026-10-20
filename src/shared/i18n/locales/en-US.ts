@@ -1044,6 +1044,7 @@ export const enUS = {
     empty: 'No skills installed',
     emptyHint: 'Import a directory containing SKILL.md, or place skills in the user skills folder.',
     sourceOfficial: 'Official',
+    sourceOfficialHint: 'A user skill with the same name overrides the official skill',
     sourceUser: 'User',
     modelHidden: 'Not model-invocable',
     enable: 'Enable skill {{name}}',

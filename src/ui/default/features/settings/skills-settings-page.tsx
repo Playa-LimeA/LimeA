@@ -169,7 +169,12 @@ export function SkillsSettingsPage({ services }: { services: SkillsApi }) {
                 <div>
                   <h3>
                     {skill.name}
-                    <span className="command-setting-note">
+                    <span
+                      className="command-setting-note"
+                      title={
+                        skill.source === 'official' ? t('skills.sourceOfficialHint') : undefined
+                      }
+                    >
                       {skill.source === 'official'
                         ? t('skills.sourceOfficial')
                         : t('skills.sourceUser')}
