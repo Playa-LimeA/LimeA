@@ -46,6 +46,8 @@ Read references/editing.md before editing an existing PDF.
 
 同名技能由用户目录覆盖随包目录。目录名以 `.` 开头、符号链接和没有 `SKILL.md` 的目录会被跳过；单个技能的 `references/`、`scripts/`、`assets/` 只列出直接子文件。技能定义留在磁盘，启用状态保存在 SQLite 的 `skills` 表。
 
+随包目前包含两个示例：`skill-creator` 用于创建/修改技能；`limea-guide` 是 LimeA 基础使用教程，并在 `references/` 中提供 MiniMax 音色复刻和错误码说明。
+
 ## 目录注入
 
 技能目录放在每次请求的稳定 `instructions` 尾部，只含已启用且可模型调用的技能：

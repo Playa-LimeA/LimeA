@@ -58,6 +58,10 @@ This body is imported by the desktop test.
       initial.skills.some((skill) => skill.name === 'skill-creator' && skill.source === 'bundled'),
       'bundled skill-creator should be discovered',
     );
+    assert.ok(
+      initial.skills.some((skill) => skill.name === 'limea-guide' && skill.source === 'bundled'),
+      'bundled limea-guide should be discovered',
+    );
 
     const rescanned = await page.evaluate(() =>
       (window.limea as unknown as DesktopApi).rescanSkills(),
