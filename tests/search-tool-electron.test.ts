@@ -186,15 +186,15 @@ test('桌面三协议搜索、惰性展开、审批拒绝和重启恢复', { tim
       await page.locator('.chat-search-entry pre').filter({ hasText: '<script>' }).waitFor();
       assert.equal(await page.evaluate(() => window.searchUnsafe), undefined);
       const names = requests.at(-1).body.tools.map((tool) => tool.name ?? tool.function?.name);
-      // 与 builtin-tools 的注入顺序一致：联网抓取与联网搜索位于文件工具之后、命令工具之前。
+      // 图片服务已装配；没有就绪的联网搜索来源，因此不注入 WebSearch。
       assert.deepEqual(names, [
         'Read',
+        'ReadImage',
         'Glob',
         'Grep',
         'Edit',
         'Write',
         'WebFetch',
-        'WebSearch',
         'shell',
         'job',
       ]);

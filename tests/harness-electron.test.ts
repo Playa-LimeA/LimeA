@@ -16,6 +16,7 @@ import type { Page } from 'playwright';
 const electronExecutable: string = electronPath as unknown as string;
 import {
   protocolStream,
+  RUNTIME_NOTICE_PREFIX,
   conversationTextMessages as textMessages,
 } from './fixtures/model-protocol-stream.ts';
 
@@ -179,22 +180,19 @@ declare global {
   }
 }
 
-// 每次模型步骤前会注入一条命令环境提示（shell 与权限档位说明）；它是运行时上下文，
-// 不属于对话历史。chat-completions 中它是独立消息，anthropic/responses 会把它并入
-// 当轮用户消息，这里统一剥离后再比较。
-const commandEnvironmentNotice = 'Current command environment for the next tool calls';
-// 入参为模型请求里的消息：chat-completions 线上格式 content 可能是分段数组，
-// 但 textMessages 已归一化为字符串；这里只做必要的形状声明并保留运行时兜底。
-const stripCommandEnvironmentNotice = (message: { role: string; content: string }) => {
-  const content = typeof message.content === 'string' ? message.content : '';
-  const index = content.indexOf(commandEnvironmentNotice);
-  return index === -1 ? message : { ...message, content: content.slice(0, index) };
-};
-
 async function selectComposerModel(page: Page, profileId: string, offeringId: string) {
   await page.locator('.chat-composer-model-trigger').click();
-  await page.locator(`.chat-model-menu-provider[data-profile-id="${profileId}"]`).hover();
-  await page.locator(`.chat-model-menu-item[data-offering-id="${offeringId}"]`).click();
+  // 档案先于目录加载时菜单项会暂时禁用；等待可用后再悬停，确保触发子菜单。
+  const provider = page.locator(
+    `.chat-model-menu-provider[data-profile-id="${profileId}"]:not([data-disabled])`,
+  );
+  await provider.waitFor({ state: 'visible' });
+  await provider.hover();
+  const model = page.locator(
+    `.chat-model-menu-item[data-offering-id="${offeringId}"]:not([data-disabled])`,
+  );
+  await model.waitFor({ state: 'visible' });
+  await model.click();
 }
 
 test(
@@ -417,7 +415,7 @@ test(
       });
       assert.deepEqual(result, { rejected: true, unchanged: true });
       assert.equal(requests.length, 9);
-      const hiddenProfiles = await page.evaluate(
+      const capabilityProfiles = await page.evaluate(
         async (baseURL) => {
           const channel = (await window.limea.listModelServices())
             .flatMap((vendor) => vendor.channels)
@@ -437,11 +435,11 @@ test(
             (vendor) => vendor.channels,
           );
           const profiles = [];
-          for (const [name, providerId, apiModelId] of [
-            ['没有思考能力', 'openai', 'gpt-4.1'],
-            ['不能关闭思考', 'zhipuai', 'glm-5.3'],
-            ['MiniMax旧款', 'minimax-cn', 'MiniMax-M2.7'],
-          ]) {
+          for (const [kind, name, providerId, apiModelId] of [
+            ['hidden', '没有思考能力', 'openai', 'gpt-4.1'],
+            ['forced', '不能关闭思考', 'zhipuai', 'glm-5.3'],
+            ['hidden', 'MiniMax旧款', 'minimax-cn', 'MiniMax-M2.7'],
+          ] as const) {
             const channel = catalog.find((item) => item.providerId === providerId);
             const model = channel.models.find((item) => item.apiModelId === apiModelId);
             const settings = await window.limea.saveModelSettings({
@@ -452,9 +450,35 @@ test(
               apiKey: 'hidden-ui-test-only',
               makeActive: false,
               defaultOfferingId: model.offeringId,
-              models: [{ offeringId: model.offeringId, settings: {} }],
+              models: [
+                {
+                  offeringId: model.offeringId,
+                  settings: {},
+                  ...(providerId === 'zhipuai'
+                    ? {
+                        metadata: {
+                          reasoning: {
+                            protocol: 'chat-completions',
+                            levels: ['legacy'],
+                            defaultLevel: 'legacy',
+                            allowOff: true,
+                            mapping: 'custom',
+                            patches: {
+                              legacy: { thinking: { type: 'enabled', budget_tokens: 4096 } },
+                              off: { thinking: { type: 'disabled' } },
+                            },
+                          },
+                        },
+                      }
+                    : {}),
+                },
+              ],
             });
-            profiles.push(settings.profiles.find((profile) => profile.name === name));
+            const profile = settings.profiles.find(
+              (item) => item.defaultOfferingId === model.offeringId,
+            );
+            if (!profile) throw new Error(`档案保存后缺失：${model.offeringId}`);
+            profiles.push({ kind, profile });
           }
           return profiles;
         },
@@ -462,7 +486,9 @@ test(
       );
       await page.reload();
       await waitForReady(page);
-      for (const profile of hiddenProfiles) {
+      const hiddenProfiles = capabilityProfiles.filter((item) => item.kind === 'hidden');
+      assert.equal(hiddenProfiles.length, 2);
+      for (const { profile } of hiddenProfiles) {
         await chooseProfile(profile);
         assert.equal(await effort.count(), 0, `${profile.name}不应显示思考控件`);
         assert.equal(
@@ -472,6 +498,19 @@ test(
         );
       }
       await page.screenshot({ path: resolve('artifacts/reasoning-hidden.png') });
+      const forcedProfile = capabilityProfiles.find((item) => item.kind === 'forced');
+      assert.ok(forcedProfile);
+      await chooseProfile(forcedProfile.profile);
+      await effort.click();
+      assert.deepEqual(await page.getByRole('option').allTextContents(), [
+        '自动',
+        'low',
+        'high',
+        'max',
+      ]);
+      assert.equal(await page.getByRole('option', { name: '关闭', exact: true }).count(), 0);
+      await page.getByRole('option', { name: 'high', exact: true }).click();
+      assert.match(await effort.textContent(), /high/);
       await chooseProfile(profiles[1]);
       assert.match(await effort.textContent(), /关闭/, '切回 M3 使用当前协议默认值');
       await page.locator('.sidebar-settings').click();
@@ -527,6 +566,7 @@ async function waitForReady(page: Page) {
       unsubscribe();
     }
   });
+  await page.locator('.chat-composer-model-trigger').waitFor({ state: 'visible' });
 }
 
 async function waitForSavedAnswers(page: Page, count: number) {
@@ -639,11 +679,13 @@ test(
       assert.equal(requests[0].body.max_tokens, 128);
       assert.equal(requests[0].body.messages[0].role, 'system');
       assert.match(requests[0].body.messages[0].content, /conversation-files/);
-      assert.deepEqual(
-        requests[0].body.messages
-          .map(stripCommandEnvironmentNotice)
-          .filter((message) => message.role !== 'system' && message.content !== ''),
-        [{ role: 'user', content: '第一问' }],
+      assert.deepEqual(textMessages(requests[0].body, 'chat-completions'), [
+        { role: 'user', content: '第一问' },
+      ]);
+      assert.match(JSON.stringify(requests[0].body), /Current device time is/);
+      assert.match(
+        JSON.stringify(requests[0].body),
+        /Current command environment for the next tool calls|Commands are currently unavailable in permission mode/,
       );
       const completed = await page.evaluate(async () => {
         const sessions = await window.limea.listSessions();
@@ -703,19 +745,18 @@ test(
       }
       assert.equal(requests.length, 2);
       assert.equal(requests[1].body.messages[0].content, requests[0].body.messages[0].content);
-      assert.deepEqual(
-        requests[1].body.messages
-          .map(stripCommandEnvironmentNotice)
-          .filter((message) => message.role !== 'system' && message.content !== ''),
-        [
-          { role: 'user', content: '第一问' },
-          { role: 'assistant', content: '第一轮回答' },
-          { role: 'user', content: '取消演示' },
-        ],
-      );
+      assert.deepEqual(textMessages(requests[1].body, 'chat-completions'), [
+        { role: 'user', content: '第一问' },
+        { role: 'assistant', content: '第一轮回答' },
+        { role: 'user', content: '取消演示' },
+      ]);
       const results = await page.evaluate(
         async (sessionId) => (await window.limea.listMessages({ sessionId })).items,
         completed.sessionId,
+      );
+      assert.equal(
+        results.some(({ content }) => content.includes(RUNTIME_NOTICE_PREFIX)),
+        false,
       );
       assert.deepEqual(
         results
@@ -1130,11 +1171,11 @@ test(
             ['system', 'developer'].includes(message.role),
           );
         assert.match(JSON.stringify(instructions), /conversation-files/);
-        assert.deepEqual(
-          actualMessages
-            .map(stripCommandEnvironmentNotice)
-            .filter((message) => message.role !== 'system' && message.content !== ''),
-          history,
+        assert.deepEqual(actualMessages, history);
+        assert.match(JSON.stringify(request.body), /Current device time is/);
+        assert.match(
+          JSON.stringify(request.body),
+          /Current command environment for the next tool calls|Commands are currently unavailable in permission mode/,
         );
         history.push({ role: 'assistant', content: `第${index + 1}轮回答🌱` });
         await page.waitForFunction(
@@ -1173,6 +1214,10 @@ test(
       const before = await page.evaluate(
         async (sessionId) => (await window.limea.listMessages({ sessionId })).items,
         sessionId,
+      );
+      assert.equal(
+        before.some(({ content }) => content.includes(RUNTIME_NOTICE_PREFIX)),
+        false,
       );
       assert.deepEqual(
         before.map(({ role, content }) => ({ role, content })),

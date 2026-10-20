@@ -253,5 +253,40 @@ export function conversationTextMessages(
   body: ProtocolRequestBody,
   protocol: string,
 ): { role: string; content: string }[] {
-  return textMessages(body, protocol).filter(({ role }) => role === 'user' || role === 'assistant');
+  const list = protocol === 'responses' ? body.input : body.messages;
+  assert.ok(list, `协议 ${protocol} 的请求体缺少对话字段`);
+  const messages = stripRuntimeNotices(list);
+  return textMessages(
+    protocol === 'responses' ? { input: messages } : { messages },
+    protocol,
+  ).filter(({ role }) => role === 'user' || role === 'assistant');
+}
+
+export const RUNTIME_NOTICE_PREFIX = 'Runtime notice (not from the user): ';
+
+function isRuntimeNotice(text: string): boolean {
+  if (!text.startsWith(RUNTIME_NOTICE_PREFIX)) return false;
+  const notice = text.slice(RUNTIME_NOTICE_PREFIX.length);
+  return (
+    /^Current device time is \d{4}-\d{2}-\d{2} [A-Za-z]+ \d{2}:\d{2}:\d{2}, time zone [^\r\n]+ \(UTC[+-]\d{2}:\d{2}\)\. Treat this as the reference for relative expressions like "today" or "tomorrow"\.$/u.test(
+      notice,
+    ) ||
+    /^Current command environment for the next tool calls: [^\r\n]+; permission mode: (?:request|auto|full)\. Use this dialect when generating commands\. Windows Bash requires full permission\. Already admitted commands and pending approvals keep their captured policy\. Do not change permissions or reuse old-dialect scripts\.$/u.test(
+      notice,
+    ) ||
+    /^Commands are currently unavailable in permission mode (?:request|auto|full): [A-Za-z0-9_-]+\. Continue without shell if possible; do not bypass the restriction, install a shell, or elevate permissions yourself\.$/u.test(
+      notice,
+    )
+  );
+}
+
+// 先移除完整消息或文本分块中的已知提示，再合并正文，保留用户引用的标记。
+export function stripRuntimeNotices(messages: RawMessage[]): RawMessage[] {
+  return messages.flatMap((message) => {
+    if (message.role !== 'user') return [message];
+    if (typeof message.content === 'string')
+      return isRuntimeNotice(message.content) ? [] : [message];
+    const content = message.content.filter((part) => !part.text || !isRuntimeNotice(part.text));
+    return content.length ? [{ ...message, content }] : [];
+  });
 }

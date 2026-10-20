@@ -178,8 +178,8 @@ test('控制形态优先于残留枚举，不把开关、预算和固定思考�
     getModelReasoningControls(
       { ...model, reasoningEfforts: ['none', 'minimal', 'high', 'off'], reasoningCanDisable: 'no' },
       'responses',
-    ).levels,
-    [],
+    ),
+    { levels: ['minimal', 'high'], source: 'catalog', status: 'ready' },
   );
   // 同一模型在套餐渠道可能保留旧枚举，必须使用该渠道的实际形态。
   const record = offering('zai-coding-plan', 'glm-5.2-highspeed');
@@ -194,6 +194,19 @@ test('控制形态优先于残留枚举，不把开关、预算和固定思考�
       'chat-completions',
     ).levels,
     [],
+  );
+  assert.deepEqual(
+    getModelReasoningControls(
+      getCatalogReasoning(record, getProvider(record.providerId)),
+      'chat-completions',
+    ),
+    {
+      levels: ['on', 'off'],
+      defaultLevel: 'on',
+      toggle: true,
+      source: 'catalog',
+      status: 'ready',
+    },
   );
 });
 
@@ -319,12 +332,10 @@ test('未知档位与缺失枚举在发请求前拒绝，协议不匹配的自�
   assert.deepEqual(capture.values[0].body.reasoning, { effort: 'none' });
 });
 
-test('不能关闭或不支持思考时隐藏控件，旧覆盖不会重新开放开关', async () => {
+test('不支持思考或没有可调映射时隐藏控件，旧覆盖不能开放关闭', async () => {
   for (const [providerId, modelId] of [
     ['openai', 'gpt-4.1'],
-    ['zhipuai', 'glm-5.3'],
     ['minimax-cn', 'MiniMax-M2.7'],
-    ['minimax-cn-coding-plan', 'MiniMax-M3.1-Flash-Preview'],
   ]) {
     const record = offering(providerId, modelId);
     const view = getCatalogReasoning(record, getProvider(record.providerId));
@@ -340,6 +351,35 @@ test('不能关闭或不支持思考时隐藏控件，旧覆盖不会重新开�
     await consume(await createModelDriver(input, undefined, capture.dependencies));
     assert.equal(capture.values[0].body.thinking, undefined);
     assert.equal(capture.values[0].body.reasoning, undefined);
+  }
+});
+
+test('强制思考模型保留目录强度档位，忽略旧映射且拒绝关闭', async () => {
+  for (const [providerId, modelId, levels] of [
+    ['zhipuai', 'glm-5.3', ['low', 'high', 'max']],
+    [
+      'minimax-cn-coding-plan',
+      'MiniMax-M3.1-Flash-Preview',
+      ['low', 'medium', 'high', 'xhigh', 'max'],
+    ],
+  ] as const) {
+    const record = offering(providerId, modelId);
+    const view = getCatalogReasoning(record, getProvider(providerId));
+    const controls = getModelReasoningControls(view, 'responses', custom('responses'));
+    assert.equal(isModelReasoningVisible(view, controls), true);
+    assert.deepEqual(controls, { levels: [...levels], source: 'catalog', status: 'ready' });
+    const capture = requests('responses');
+    const input = { ...connection('responses', record), reasoningOverride: custom('responses') };
+    await assert.rejects(createModelDriver(input, 'off', capture.dependencies), {
+      code: 'invalid-reasoning-selection',
+    });
+    assert.equal(capture.values.length, 0);
+    await consume(await createModelDriver(input, undefined, capture.dependencies));
+    assert.equal(capture.values[0].body.thinking, undefined);
+    assert.equal(capture.values[0].body.reasoning, undefined);
+    await consume(await createModelDriver(input, 'high', capture.dependencies));
+    assert.equal(capture.values[1].body.thinking, undefined);
+    assert.deepEqual(capture.values[1].body.reasoning, { effort: 'high' });
   }
 });
 
