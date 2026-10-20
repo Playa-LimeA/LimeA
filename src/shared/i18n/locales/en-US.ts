@@ -1,6 +1,48 @@
 import type { TranslationShape, zhCN } from './zh-CN';
 
 export const enUS = {
+  character: {
+    description: 'Choose a character to work with. Saved changes apply from the next turn.',
+    loading: 'Loading character settings…',
+    choose: 'Choose a character',
+    current: 'Currently using: {{name}}',
+    neutral: 'Default assistant',
+    neutralDescription: 'Use the LimeA base instructions with a neutral working style.',
+    limia: 'Su Xiaoning',
+    limiaDescription:
+      'Call me Limia. Curious, playful and a little proud, with a serious approach to work.',
+    custom: 'Custom character',
+    customDescription: 'Define your own companion through personality and dialogue examples.',
+    avatar: 'Character avatar',
+    avatarHelp: 'Optional. PNG, JPG or WebP up to 5 MB. Save to use it in conversations.',
+    chooseAvatar: 'Choose avatar',
+    changeAvatar: 'Change avatar',
+    removeAvatar: 'Remove avatar',
+    avatarTooLarge: 'This image is too large. Choose an image up to 5 MB.',
+    avatarInvalid: 'Could not read this image. Choose a valid PNG, JPG or WebP file.',
+    preview: 'Character prompts',
+    editCopy: 'Copy to custom',
+    soul: 'Personality',
+    soulHelp: 'Define identity, personality and working style. Optional; leave blank to skip.',
+    voiceExamples: 'Dialogue examples',
+    voiceExamplesHelp:
+      'Use canonical dialogue or write your own to guide expression. Optional; leave blank to skip.',
+    importFile: 'Import file',
+    importPrompt: 'Import {{name}} file',
+    optional: 'Write here or import a Markdown file…',
+    unsaved: 'You have unsaved changes',
+    nextRun: 'Applies to the next turn in all conversations',
+    discard: 'Discard changes',
+    save: 'Save character settings',
+    saving: 'Saving…',
+    saved: 'Character settings saved. Changes apply from the next turn.',
+    imported: 'File loaded. Save to apply.',
+    readFailed: 'Could not load character settings. Please retry.',
+    saveFailed:
+      'Could not save. Your changes are kept here. Reload if settings were changed elsewhere.',
+    fileInvalid: 'Could not import. Choose a UTF-8 text file up to 256 KB and 65,536 characters.',
+    reload: 'Reload',
+  },
   speechPlugins: {
     voiceDescription:
       'Voices belong to the selected channel. Refresh to query and save them locally.',

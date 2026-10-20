@@ -11,6 +11,11 @@ import type { PermissionMode } from '../contracts/workspaces';
 import type { UserProfile } from '../contracts/user-profile';
 
 export type BackendOperation =
+  | { type: 'get-character-settings' }
+  | {
+      type: 'save-character-settings';
+      input: import('../contracts/characters').SaveCharacterSettingsInput;
+    }
   | {
       type: 'save-speech-preferences';
       input: import('../contracts/speech-channels').SaveSpeechPreferencesInput;

@@ -14,6 +14,9 @@ async function invokeSpeech<T>(channel: string, input?: unknown): Promise<T> {
 
 export function createDesktopApi(): DesktopApi {
   return {
+    getCharacterSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getCharacterSettings),
+    saveCharacterSettings: (input) => ipcRenderer.invoke(DESKTOP_IPC.saveCharacterSettings, input),
+    chooseCharacterAvatar: () => ipcRenderer.invoke(DESKTOP_IPC.chooseCharacterAvatar),
     saveSpeechPreferences: (input) => invokeSpeech(DESKTOP_IPC.saveSpeechPreferences, input),
     getSpeechChannels: () => invokeSpeech(DESKTOP_IPC.getSpeechChannels),
     saveSpeechChannel: (input) => invokeSpeech(DESKTOP_IPC.saveSpeechChannel, input),

@@ -83,7 +83,11 @@ export function UsageHeatmap({ days }: { days: readonly UsageDayPoint[] }) {
     <section className="usage-heatmap-section">
       <div className="usage-heatmap-toolbar">
         <h3 className="usage-section-title">{t('settings.usage_heatmapTitle')}</h3>
-        <div className="usage-range-tabs" role="tablist" aria-label={t('settings.usage_heatmapTitle')}>
+        <div
+          className="usage-range-tabs"
+          role="tablist"
+          aria-label={t('settings.usage_heatmapTitle')}
+        >
           {HEATMAP_MODES.map((option) => (
             <button
               key={option}

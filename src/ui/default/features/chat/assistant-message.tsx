@@ -3,7 +3,7 @@ import { Collapsible } from 'radix-ui';
 import { ChevronRight, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ChatApi, ChatMessage, ChatMessagePart } from '../../../../shared/contracts/chat';
-import assistantAvatar from '../../assets/assistant-avatar.png?url';
+import { CharacterAvatar } from '../../components/character-avatar';
 import { NativeSearchPart } from './search-sources';
 import { ReasoningPart } from './reasoning-part';
 import { ToolPart } from './tool-part';
@@ -18,6 +18,7 @@ const AssistantMarkdown = lazy(() =>
 const PROCESS_PREFERENCE_LIMIT = 256;
 
 interface AssistantMessageProps {
+  avatarUrl: string | null;
   message: ChatMessage;
   isStreaming: boolean;
   getToolResult: ChatApi['getToolResult'];
@@ -28,6 +29,7 @@ interface AssistantMessageProps {
 
 /** 只改变展示分组：后台持久顺序、消息正文及下一轮上下文保持由原契约负责。 */
 export const AssistantMessage = memo(function AssistantMessage({
+  avatarUrl,
   message,
   isStreaming,
   getToolResult,
@@ -126,11 +128,7 @@ export const AssistantMessage = memo(function AssistantMessage({
     ) : null;
 
   // 头像挂在「已工作 x 秒」行左侧；没有该行时（无工具调用）退回答案上方独立一行。
-  const avatarSlot = (
-    <span aria-hidden="true" className="chat-message-avatar">
-      <img alt="" draggable={false} src={assistantAvatar} />
-    </span>
-  );
+  const avatarSlot = <CharacterAvatar src={avatarUrl} className="chat-message-avatar" />;
 
   return (
     <>

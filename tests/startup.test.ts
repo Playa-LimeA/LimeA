@@ -252,7 +252,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         }
         await chooseProfileLanguage(page, '简体中文');
         await page.locator('.sidebar-settings').click();
-        await page.locator('.settings-page').waitFor();
+        await page.locator('.settings-page:visible').waitFor();
         await page.locator('.settings-back').click();
         await page.getByRole('complementary', { name: '最近会话' }).waitFor();
         assert.equal(await page.locator('.sidebar-action-placeholder:disabled').count(), 3);
@@ -480,7 +480,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         assert.equal((await page.evaluate(() => window.limea.getWindowState())).isMaximized, false);
         await page.locator('.chat-composer-model-trigger').click();
         await page.getByRole('menuitem', { name: '添加模型', exact: true }).click();
-        await page.locator('.settings-page').waitFor();
+        await page.locator('.settings-page:visible').waitFor();
         await page.getByRole('button', { name: '添加模型服务商', exact: true }).waitFor();
         assert.equal(
           await page.locator('.settings-model-detail').count(),
@@ -1155,7 +1155,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           await app.evaluate(({ BrowserWindow }) =>
             BrowserWindow.getAllWindows()[0].setSize(1280, 1200),
           );
-          await page.locator('.settings-page').evaluate((element) => {
+          await page.locator('.settings-page:visible').evaluate((element) => {
             element.scrollTop = 0;
           });
           await page.mouse.move(30, 25);
@@ -1168,13 +1168,13 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
             .locator('.settings-model-detail')
             .evaluate((element) => element.scrollWidth - element.clientWidth);
           const pageOverflow = await page
-            .locator('.settings-page')
+            .locator('.settings-page:visible')
             .evaluate((element) => element.scrollWidth - element.clientWidth);
           assert.ok(
             editorOverflow <= 1 && pageOverflow <= 1,
             '窄窗口中表单和设置页不能产生横向溢出',
           );
-          await page.locator('.settings-page').evaluate((element) => {
+          await page.locator('.settings-page:visible').evaluate((element) => {
             element.scrollTop = 0;
           });
           await page.screenshot({
@@ -1801,7 +1801,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         assert.ok(Math.abs((await draftInput.boundingBox()).height - emptyInputHeight) < 1);
         await draftInput.fill('进入设置前未发送的草稿');
         await page.locator('.sidebar-settings').click();
-        await page.locator('.settings-page').waitFor();
+        await page.locator('.settings-page:visible').waitFor();
         await page.locator('.settings-back').click();
         assert.equal(await draftInput.inputValue(), '进入设置前未发送的草稿');
         await draftInput.fill('');
@@ -1812,6 +1812,9 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         assert.equal(info.versions.electron, manifest.devDependencies.electron);
         assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
         assert.deepEqual(await page.evaluate(() => Object.keys(window.limea)), [
+          'getCharacterSettings',
+          'saveCharacterSettings',
+          'chooseCharacterAvatar',
           'saveSpeechPreferences',
           'getSpeechChannels',
           'saveSpeechChannel',

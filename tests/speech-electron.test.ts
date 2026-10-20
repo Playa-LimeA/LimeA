@@ -61,7 +61,7 @@ test('语音桌面设置保存、密钥加密、文件选择取消与重启恢�
     });
     await page.getByRole('button', { name: '选择并上传音频', exact: true }).click();
     await page.getByRole('button', { name: '保存', exact: true }).waitFor({ state: 'visible' });
-    await page.locator('.settings-page').evaluate((element) => {
+    await page.locator('.settings-page:visible').evaluate((element) => {
       element.scrollTop = 0;
     });
     await page.screenshot({ path: resolve('internal-docs/speech-settings.png'), fullPage: true });

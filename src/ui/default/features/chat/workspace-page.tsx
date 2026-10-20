@@ -4,6 +4,8 @@ import { Group, Panel, Separator, useDefaultLayout, usePanelRef } from 'react-re
 import { Citrus } from 'lucide-react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { ModelSettingsView } from '../../../../shared/contracts/chat';
+import type { CharacterState } from '../../../../shared/contracts/characters';
+import { characterAvatarUrl } from '../../components/character-avatar';
 import { TooltipProvider } from '../../components/ui/tooltip';
 import { useChatWorkspace } from './use-chat-workspace';
 import { WorkspaceSidebar } from './workspace-sidebar';
@@ -17,6 +19,7 @@ import { RightWorkspacePanel } from './right-workspace-panel';
 import { ServiceSettingsPage } from '../settings/service-settings-page';
 import { GeneralSettingsPage } from '../settings/general-settings-page';
 import { AppearanceSettingsPage } from '../settings/appearance-settings-page';
+import { CharacterSettingsPage } from '../settings/character-settings-page';
 import { CommandUiContext } from './tools/command-context';
 import { CommandTasks } from './command-tasks';
 import { ModelSettingsPage } from '../settings/model-settings-page';
@@ -52,6 +55,11 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
   const [profileOpen, setProfileOpen] = useState(false);
   const [nickname, setNickname] = useState('');
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [character, setCharacter] = useState<CharacterState | null>(null);
+  const onCharacterChange = useCallback((state: CharacterState) => {
+    // 忽略较早的挂载读取，避免它覆盖用户刚保存的新头像。
+    setCharacter((current) => (current && current.revision > state.revision ? current : state));
+  }, []);
   const requestTrigger = useRef<HTMLElement | null>(null);
   const latestRequest =
     chat.messages.findLast((message) => message.role === 'assistant')?.modelRequest ?? null;
@@ -69,12 +77,18 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
     (option) => option.offeringId === chat.modelSettings.offeringId,
   );
   const [settingsPage, setSettingsPage] = useState<
-    'general' | 'appearance' | 'models' | 'services' | 'plugins' | 'speech' | 'usage'
+    'general' | 'appearance' | 'models' | 'services' | 'plugins' | 'speech' | 'usage' | 'characters'
   >('models');
   const [activeView, setActiveView] = useState<ActiveView>('workspace');
   const [hasOpenedSettings, setHasOpenedSettings] = useState(false);
   const [settingsOpenRevision, setSettingsOpenRevision] = useState(0);
   const [isSavingModelSettings, setIsSavingModelSettings] = useState(false);
+  const [isSavingCharacterSettings, setIsSavingCharacterSettings] = useState(false);
+  const characterSavePending = useRef(false);
+  const onCharacterSavingChange = useCallback((pending: boolean) => {
+    characterSavePending.current = pending;
+    setIsSavingCharacterSettings(pending);
+  }, []);
   const modelSavePending = useRef(false);
   const [conversationMode, setConversationMode] = useState<ConversationMode>('work');
   // 欢迎页与对话页会重挂输入框，临时思考选择由稳定的工作区持有。
@@ -119,7 +133,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
 
   const startNewSession = useCallback(() => {
     setRequestDetails(null);
-    if (modelSavePending.current) return;
+    if (modelSavePending.current || characterSavePending.current) return;
     setActiveView('workspace');
     void startChatSession();
   }, [startChatSession]);
@@ -168,6 +182,19 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
     }
   }, [detailsPanelRef]);
 
+  useEffect(() => {
+    let current = true;
+    void services
+      .getCharacterSettings()
+      .then((view) => {
+        if (current) onCharacterChange(view.state);
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [services, onCharacterChange]);
+
   const mutateModelSettings = useCallback(
     async (action: () => Promise<ModelSettingsView>) => {
       if (modelSavePending.current) throw new Error('model-settings-save-pending');
@@ -203,6 +230,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
       getToolResult={services.getToolResult}
       reasoningPreferences={chat.reasoningPreferences}
       userAvatarUrl={avatarUrl}
+      assistantAvatarUrl={characterAvatarUrl(character)}
       onClearError={chat.clearError}
       onLoadOlder={() => {
         void chat.loadOlderMessages();
@@ -295,7 +323,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                   page={settingsPage}
                   onPageChange={setSettingsPage}
                   avatarUrl={avatarUrl}
-                  isSaving={isSavingModelSettings}
+                  isSaving={isSavingModelSettings || isSavingCharacterSettings}
                   nickname={nickname}
                   onBack={() => setActiveView('workspace')}
                 />
@@ -357,7 +385,18 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                     data-inactive={activeView !== 'settings'}
                     inert={activeView !== 'settings'}
                   >
-                    {settingsPage === 'services' || settingsPage === 'plugins' ? (
+                    <div
+                      hidden={settingsPage !== 'characters'}
+                      className="character-settings-surface"
+                    >
+                      <CharacterSettingsPage
+                        services={services}
+                        onSavingChange={onCharacterSavingChange}
+                        onStateChange={onCharacterChange}
+                      />
+                    </div>
+                    {settingsPage === 'characters' ? null : settingsPage === 'services' ||
+                      settingsPage === 'plugins' ? (
                       <ServiceSettingsPage services={services} page={settingsPage} />
                     ) : settingsPage === 'speech' ? (
                       <SpeechSettingsPage />

@@ -1,5 +1,6 @@
-import { app, ipcMain, dialog, nativeImage, safeStorage } from 'electron';
+import { app, ipcMain, dialog, safeStorage } from 'electron';
 import { registerSpeechIpc } from './speech-ipc';
+import { registerCharacterIpc } from './character-ipc';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import {
   saveSearchSourceSchema,
@@ -7,7 +8,7 @@ import {
   pluginCommandInputSchema,
 } from '../../shared/contracts/web-search';
 import { usageStatsRangeSchema } from '../../shared/contracts/usage-stats';
-import { readFile } from 'node:fs/promises';
+import { readAvatarImage, toAvatarDataUrl } from '../media/avatar-image';
 import type { AppInfo } from '../../shared/contracts/app';
 import { MAX_CONVERSATION_SUBSCRIPTIONS } from '../../shared/contracts/message-limits';
 import { DESKTOP_IPC } from '../../shared/protocol/desktop-ipc';
@@ -34,12 +35,6 @@ import type {
   StartChatRunInput,
   StartChatRunResult,
 } from '../../shared/contracts/chat';
-
-// 头像原图上限，超过后不读取直接返回 too-large，避免超大文件拖慢主进程。
-const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
-
-// 把头像二进制转成 PNG data URL，供渲染进程直接显示。
-const toAvatarDataUrl = (png: Buffer): string => `data:image/png;base64,${png.toString('base64')}`;
 
 export function registerDesktopIpc(
   windows: WindowManager,
@@ -99,6 +94,7 @@ export function registerDesktopIpc(
     }
   };
   const disposeSpeech = registerSpeechIpc({ windows, backend, assertMainFrame });
+  const disposeCharacters = registerCharacterIpc({ windows, backend, assertMainFrame });
   ipcMain.handle(DESKTOP_IPC.getSearchSettings, async (event) => {
     assertMainFrame(event);
     await backend.start();
@@ -557,23 +553,12 @@ export function registerDesktopIpc(
     assertMainFrame(event);
     if (generation !== ownerGeneration || selected.canceled || !selected.filePaths[0])
       return { status: 'canceled' };
-    const sourcePath = selected.filePaths[0];
-    let source: Buffer;
-    try {
-      source = await readFile(sourcePath);
-    } catch {
-      return { status: 'unsupported' };
-    }
-    if (source.length > MAX_AVATAR_BYTES) return { status: 'too-large' };
-    const image = nativeImage.createFromPath(sourcePath);
-    if (image.isEmpty()) return { status: 'unsupported' };
-    // 只在明显偏大时缩小到 256 宽，不放大原图，也不指定 height 以免拉伸变形。
-    const normalized =
-      image.getSize().width > 256 ? image.resize({ width: 256, quality: 'best' }) : image;
-    const png = normalized.toPNG();
-    if (png.length === 0) return { status: 'unsupported' };
-    await userProfile.writeAvatar(png);
-    return { status: 'selected', avatarUrl: toAvatarDataUrl(png) };
+    const result = await readAvatarImage(selected.filePaths[0]);
+    assertMainFrame(event);
+    if (generation !== ownerGeneration) return { status: 'canceled' };
+    if (result.status !== 'selected') return result;
+    await userProfile.writeAvatar(result.png);
+    return { status: 'selected', avatarUrl: result.avatarUrl };
   });
   ipcMain.handle(DESKTOP_IPC.clearUserAvatar, (event) => {
     assertMainFrame(event);
@@ -619,6 +604,7 @@ export function registerDesktopIpc(
 
   return async () => {
     disposeSpeech();
+    disposeCharacters();
     unbindOwner();
     await clearSubscriptions();
     unsubscribe();

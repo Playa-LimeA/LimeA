@@ -1,6 +1,7 @@
 import type { SearchStore } from '../../application/ports/search-store.ts';
 import type { SpeechStore } from '../../application/ports/speech-store.ts';
 import type { UsageStore } from '../../application/ports/usage-store.ts';
+import type { CharacterStore } from '../../application/ports/character-store.ts';
 import { Worker } from 'node:worker_threads';
 import type { ConversationStore } from '../../application/ports/conversation-store.ts';
 import type { DatabaseProgress } from '../../shared/contracts/database.ts';
@@ -92,7 +93,9 @@ export function createDatabaseClient(options: {
     method: Key,
     ...args: Parameters<DatabaseMethods[Key]>
   ): ReturnType<DatabaseMethods[Key]> => request(method, args) as ReturnType<DatabaseMethods[Key]>;
-  const store: ConversationStore & SearchStore & SpeechStore & UsageStore = {
+  const store: ConversationStore & SearchStore & SpeechStore & UsageStore & CharacterStore = {
+    getCharacterState: () => invoke('getCharacterState'),
+    saveCharacterState: (input) => invoke('saveCharacterState', input),
     findImageUpload: (input) => invoke('findImageUpload', input),
     beginImageUpload: (input) => invoke('beginImageUpload', input),
     finishImageUpload: (input) => invoke('finishImageUpload', input),
