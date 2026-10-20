@@ -109,6 +109,7 @@ export const zhCN = {
     stop: '停止朗读',
     keyInvalid: 'MiniMax 密钥无效或没有访问权限。',
     balanceLow: 'MiniMax 余额不足，请检查账户。',
+    planLimit: 'MiniMax M Plan 资源限制，请稍后重试。',
     keyRequired: '先填写并保存 MiniMax 密钥。',
     voiceRequired: '先填写并保存音色 ID。',
     disabled: '先开启语音合成。',

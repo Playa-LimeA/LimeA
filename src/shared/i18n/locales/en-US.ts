@@ -121,6 +121,7 @@ export const enUS = {
     stop: 'Stop reading',
     keyInvalid: 'The MiniMax key is invalid or lacks access.',
     balanceLow: 'MiniMax balance is insufficient. Check your account.',
+    planLimit: 'MiniMax M Plan resource limit reached. Try again later.',
     keyRequired: 'Enter and save a MiniMax key first.',
     voiceRequired: 'Enter and save a voice ID first.',
     disabled: 'Enable speech synthesis first.',

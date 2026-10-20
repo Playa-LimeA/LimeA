@@ -5,7 +5,8 @@ export function speechFeedback(t: TFunction<'shell'>, code: string): string {
     return t(`speechPlugins.errors.${code as (typeof SPEECH_CHANNEL_ERRORS)[number]}`);
   if (code === 'speech-text-invalid') return t('speech.textInvalid');
   if (code === 'minimax-1004' || code === 'minimax-2049') return t('speech.keyInvalid');
-  if (code === 'minimax-1008' || code === 'minimax-2056') return t('speech.balanceLow');
+  if (code === 'minimax-1008') return t('speech.balanceLow');
+  if (code === 'minimax-2056') return t('speech.planLimit');
   if (code === 'speech-key-required') return t('speech.keyRequired');
   if (code === 'speech-voice-required') return t('speech.voiceRequired');
   if (code === 'speech-disabled') return t('speech.disabled');
