@@ -26,6 +26,15 @@ export function createBackendHost(options: {
   let acknowledged = false;
   let exited = false;
   let ready = false;
+  let epoch: string | undefined;
+  const fileListeners = new Set<
+    (event: import('../../shared/contracts/files').FileEvent) => void
+  >();
+  const invalidationListeners = new Set<() => void>();
+  const invalidateFiles = () => {
+    epoch = undefined;
+    for (const listener of invalidationListeners) listener();
+  };
   let requestId = 0;
   const pending = new Map<
     number,
@@ -45,6 +54,19 @@ export function createBackendHost(options: {
     child!.postMessage(message);
   };
   return {
+    getEpoch: () => epoch,
+    onFileEvent(listener: (event: import('../../shared/contracts/files').FileEvent) => void) {
+      fileListeners.add(listener);
+      return () => {
+        fileListeners.delete(listener);
+      };
+    },
+    onFilesInvalidated(listener: () => void) {
+      invalidationListeners.add(listener);
+      return () => {
+        invalidationListeners.delete(listener);
+      };
+    },
     start(): Promise<void> {
       if (initialization) return initialization;
       if (closing) return Promise.reject(new Error('后台正在退出'));
@@ -67,6 +89,11 @@ export function createBackendHost(options: {
       child.stderr?.pipe(process.stderr, { end: false });
       const timeout = setTimeout(() => initialized.reject(new Error('后台启动超时')), 30_000);
       child.on('message', (message: BackendEvent) => {
+        if (message.type === 'file-event') {
+          if (message.value.backendEpoch === epoch)
+            for (const listener of fileListeners) listener(message.value);
+          return;
+        }
         if (
           message.type === 'search-credential-request' ||
           message.type === 'speech-credential-request'
@@ -156,11 +183,13 @@ export function createBackendHost(options: {
           return;
         }
         if (message.type === 'ready') {
+          epoch = message.epoch;
           ready = true;
           initialized.resolve();
           return;
         }
         if (message.type === 'fatal') {
+          invalidateFiles();
           if (modelHttpDebug) console.error('[LimeA backend] fatal', message.error);
           const error = new StorageError(message.error);
           initialized.reject(error);
@@ -168,12 +197,14 @@ export function createBackendHost(options: {
           if (!closing) options.onFailure(error);
           return;
         }
+        invalidateFiles();
         acknowledged = !message.error;
         if (message.error) closed.reject(new StorageError(message.error));
         else closed.resolve();
         send({ type: 'finish' });
       });
       child.on('exit', (code) => {
+        invalidateFiles();
         if (modelHttpDebug) console.error('[LimeA backend] exit', { code, closing, acknowledged });
         exited = true;
         const error = new Error(`后台进程退出：${code}，关闭确认：${acknowledged}`);
@@ -203,6 +234,7 @@ export function createBackendHost(options: {
     dispose(): Promise<void> {
       if (disposal) return disposal;
       closing = true;
+      invalidateFiles();
       rejectPending(new Error('聊天后台正在退出'));
       disposal = (async () => {
         if (!child) return;

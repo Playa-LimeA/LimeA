@@ -14,6 +14,26 @@ async function invokeSpeech<T>(channel: string, input?: unknown): Promise<T> {
 
 export function createDesktopApi(): DesktopApi {
   return {
+    files: {
+      requestSerialized: (input) => ipcRenderer.invoke(DESKTOP_IPC.filesRequest, input),
+      async request(input) {
+        const reply = JSON.parse(
+          await ipcRenderer.invoke(DESKTOP_IPC.filesRequest, input),
+        ) as import('../shared/contracts/files').FileReply<never>;
+        if (!reply.ok) throw Object.assign(new Error(reply.error.code), { code: reply.error.code });
+        return reply.value;
+      },
+      onEvent(listener) {
+        const handler = (
+          _event: IpcRendererEvent,
+          value: import('../shared/contracts/files').FileEvent,
+        ) => listener(value);
+        ipcRenderer.on(DESKTOP_IPC.filesEvent, handler);
+        return () => {
+          ipcRenderer.removeListener(DESKTOP_IPC.filesEvent, handler);
+        };
+      },
+    },
     getCharacterSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getCharacterSettings),
     saveCharacterSettings: (input) => ipcRenderer.invoke(DESKTOP_IPC.saveCharacterSettings, input),
     chooseCharacterAvatar: () => ipcRenderer.invoke(DESKTOP_IPC.chooseCharacterAvatar),

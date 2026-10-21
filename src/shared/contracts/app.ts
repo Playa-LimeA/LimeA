@@ -6,6 +6,7 @@ import type { ChooseAvatarResult, UserProfile } from './user-profile';
 import type { AppearanceSettings } from './appearance';
 import type { CharacterApi } from './characters';
 import type { JsonValue, PluginCommandInput } from './web-search';
+import type { FilesApi } from './files';
 
 export type StartupPhase = 'starting' | 'shell-ready' | 'failed' | 'quitting';
 
@@ -30,7 +31,7 @@ export interface WindowState {
   isMaximized: boolean;
 }
 
-export interface DesktopApi extends ChatApi, SpeechApi, CharacterApi, SkillsApi {
+export interface DesktopApi extends ChatApi, SpeechApi, CharacterApi, SkillsApi, FilesApi {
   getUserProfile(): Promise<UserProfile>;
   saveUserProfile(profile: UserProfile): Promise<UserProfile>;
   getUserAvatar(): Promise<string | null>;

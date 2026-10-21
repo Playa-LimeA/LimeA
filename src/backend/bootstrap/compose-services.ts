@@ -42,8 +42,11 @@ import {
   type SystemPromptTexts,
 } from '../../infrastructure/filesystem/system-prompts';
 import { createCharacterService } from '../../application/characters/character-service';
+import { createFileBrowserService } from '../../application/files/file-browser-service';
 
 export function composeServices(options: {
+  backendEpoch: string;
+  onFileEvent: (event: import('../../shared/contracts/files').FileEvent) => void;
   dataDirectory: string;
   appVersion?: string;
   entryDirectory: string;
@@ -98,6 +101,16 @@ export function composeServices(options: {
     options.dataDirectory,
     canonicalWorkspace,
   );
+  const files = createFileBrowserService({
+    epoch: options.backendEpoch,
+    resolveWorkspace: (id) => workspaces.resolve(id),
+    emit: options.onFileEvent,
+    highlightWorkerPath: join(
+      options.entryDirectory.replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked'),
+      'highlight-worker.cjs',
+    ),
+    searchResourcesDirectory: join(options.entryDirectory, 'search-resources'),
+  });
   const sandbox = createSandboxSetup(
     database.store,
     createSandboxSetupDriver(
@@ -246,6 +259,7 @@ export function composeServices(options: {
     stream,
   });
   return {
+    files,
     ready,
     characters,
     search,
@@ -260,6 +274,7 @@ export function composeServices(options: {
     async dispose() {
       let failure: unknown;
       try {
+        await files.dispose();
         await chat.dispose();
       } catch (error) {
         failure = error;

@@ -119,7 +119,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
     storage: localStorage,
   });
   const lastDetailsSize = useRef(
-    workspaceLayout.defaultLayout?.details || expandedWorkspaceLayout.defaultLayout?.details || 30,
+    workspaceLayout.defaultLayout?.details || expandedWorkspaceLayout.defaultLayout?.details || 50,
   );
   const [detailsCollapsed, setDetailsCollapsed] = useState(
     workspaceLayout.defaultLayout?.details === 0,
@@ -450,7 +450,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                   <Group
                     className="workspace-content-layout"
                     data-details-collapsed={detailsCollapsed}
-                    defaultLayout={workspaceLayout.defaultLayout ?? { chat: 70, details: 30 }}
+                    defaultLayout={workspaceLayout.defaultLayout ?? { chat: 50, details: 50 }}
                     id="limea-workspace-v2"
                     onLayoutChanged={(layout, meta) => {
                       workspaceLayout.onLayoutChanged(layout, meta);
@@ -464,7 +464,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                   >
                     <Panel
                       className="workspace-panel workspace-chat-slot"
-                      defaultSize="70%"
+                      defaultSize="50%"
                       id="chat"
                       minSize="360px"
                     >
@@ -530,10 +530,10 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                       className="workspace-panel workspace-details-slot"
                       collapsible
                       collapsedSize="0px"
-                      defaultSize="30%"
+                      defaultSize="50%"
                       id="details"
                       inert={detailsCollapsed}
-                      maxSize="46%"
+                      maxSize="60%"
                       minSize="220px"
                       onResize={(size, _id, previous) => {
                         if (!previous || (size.inPixels === 0) !== (previous.inPixels === 0))
@@ -541,7 +541,23 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                       }}
                       panelRef={detailsPanelRef}
                     >
-                      <RightWorkspacePanel />
+                      <RightWorkspacePanel
+                        services={services}
+                        workspace={
+                          chat.activeSession?.workspaceId && chat.activeSession.workspaceRoot
+                            ? {
+                                workspaceId: chat.activeSession.workspaceId,
+                                root: chat.activeSession.workspaceRoot,
+                                kind: 'project',
+                                visible: true,
+                                lastSelectedAt: 0,
+                              }
+                            : (chat.workspaceChoice.draft.workspace ??
+                              chat.workspaceChoice.selection?.defaultWorkspace ??
+                              null)
+                        }
+                        active={activeView === 'workspace' && !detailsCollapsed}
+                      />
                     </Panel>
                   </Group>
                   <SidebarToggle

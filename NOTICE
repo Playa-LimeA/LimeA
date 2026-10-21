@@ -173,3 +173,22 @@ Item 和 Separator 源码通过 shadcn CLI 4.21.4 从官方注册表生成，使
 引入范围:         图片完整解码、方向校正、规范化与模型请求版本编码；原生包保持未修改
 完整声明:         LICENSES/Sharp-LICENSE.txt、LICENSES/Sharp-Windows-LICENSE.txt
 分发:             sharp 与 @img 平台包解包到 ASAR 外；各平台二进制及其组件声明随依赖分发
+
+================================================================================
+14. Headless Tree 文件树
+================================================================================
+包:               @headless-tree/core 1.8.0、@headless-tree/react 1.8.0
+许可:             MIT License
+来源:             https://github.com/lukasbach/headless-tree
+上游提交:         8a96358a139c4793f8e572201fd714d1a2d26e83
+引入范围:         文件树的层级、展开、焦点与键盘导航；虚拟滚动复用现有 TanStack Virtual
+完整声明:         LICENSES/Headless-Tree-LICENSE.txt
+
+================================================================================
+15. Shiki 只读代码高亮
+================================================================================
+包:               shiki 4.5.0
+许可:             MIT License
+来源:             https://github.com/shikijs/shiki
+引入范围:         后台可终止线程的有限语言高亮；只向界面传递文本标记，不执行预览代码
+完整声明:         LICENSES/Shiki-LICENSE.txt；其语法、主题和正则依赖的许可随依赖分发

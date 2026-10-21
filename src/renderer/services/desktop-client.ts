@@ -6,6 +6,17 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
   if (!bridge) throw new Error(i18n.t('errors.bridgeMissing'));
 
   return {
+    files: {
+      async request(input) {
+        if (!bridge.files.requestSerialized) return bridge.files.request(input);
+        const reply = JSON.parse(
+          await bridge.files.requestSerialized(input),
+        ) as import('../../shared/contracts/files').FileReply<never>;
+        if (!reply.ok) throw Object.assign(new Error(reply.error.code), { code: reply.error.code });
+        return reply.value;
+      },
+      onEvent: (listener) => bridge.files.onEvent(listener),
+    },
     getCharacterSettings: () => bridge.getCharacterSettings(),
     saveCharacterSettings: (input) => bridge.saveCharacterSettings(input),
     chooseCharacterAvatar: () => bridge.chooseCharacterAvatar(),

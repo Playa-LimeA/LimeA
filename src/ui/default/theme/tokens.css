@@ -129,7 +129,7 @@
   --ui-workspace-inset-top: 8px;
   --ui-workspace-inset-end: 6px;
   --ui-workspace-inset-bottom: 6px;
-  --ui-pane-gap: 6px;
+  --ui-pane-gap: 1px;
   --ui-pane-radius: var(--ui-radius-sm);
   --ui-chat-width: 960px;
   --ui-message-width: 880px;

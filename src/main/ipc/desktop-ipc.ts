@@ -1,6 +1,7 @@
 import { app, ipcMain, dialog, net, safeStorage, shell } from 'electron';
 import { registerSpeechIpc } from './speech-ipc';
 import { registerCharacterIpc } from './character-ipc';
+import { registerFilesIpc } from './files-ipc';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import {
   saveSearchSourceSchema,
@@ -99,6 +100,7 @@ export function registerDesktopIpc(
   };
   const disposeSpeech = registerSpeechIpc({ windows, backend, assertMainFrame });
   const disposeCharacters = registerCharacterIpc({ windows, backend, assertMainFrame });
+  const disposeFiles = registerFilesIpc({ backend, assertMainFrame });
   ipcMain.handle(DESKTOP_IPC.getSearchSettings, async (event) => {
     assertMainFrame(event);
     await backend.start();
@@ -676,6 +678,7 @@ export function registerDesktopIpc(
   });
 
   return async () => {
+    await disposeFiles();
     disposeSpeech();
     disposeCharacters();
     unbindOwner();

@@ -108,6 +108,9 @@ test('轮次悬停预览、虚拟列表跳转、历史前插、窄视口和键�
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].setBounds({ width: 1800, height: 950 }),
     );
+    // 右侧默认占一半；此用例验证宽聊天区的轮次导航，先收起右侧栏。
+    const collapseDetails = page.getByRole('button', { name: '收起右侧栏', exact: true });
+    if (await collapseDetails.count()) await collapseDetails.click();
     return page;
   };
   try {

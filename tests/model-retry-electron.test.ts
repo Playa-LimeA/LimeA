@@ -102,7 +102,10 @@ test('真实桌面重试、工作区内错误详情、复制脱敏与重启记�
     assert.notEqual(await page.evaluate(() => document.body.style.pointerEvents), 'none');
     await mkdir(resolve('artifacts'), { recursive: true });
     await page.screenshot({ path: resolve('artifacts/model-retry-details.png') });
-    await page.locator('.workspace-details [role="tab"]').last().click();
+    await page
+      .locator('.workspace-details')
+      .getByRole('button', { name: '浏览器', exact: true })
+      .click();
     await details.waitFor({ state: 'hidden' });
     await page.locator('.model-request-notice[data-state="failed"]').waitFor();
     assert.equal(requests, 3);

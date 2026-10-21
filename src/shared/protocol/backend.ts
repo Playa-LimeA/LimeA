@@ -11,6 +11,7 @@ import type { PermissionMode } from '../contracts/workspaces';
 import type { UserProfile } from '../contracts/user-profile';
 
 export type BackendOperation =
+  | { type: 'file-browser'; input: import('../contracts/files').FileRequest; epoch: string }
   | { type: 'get-character-settings' }
   | {
       type: 'save-character-settings';
@@ -172,6 +173,7 @@ export type BackendCommand =
   | { type: 'finish' }
   | { type: 'request'; id: number; operation: BackendOperation };
 export type BackendEvent =
+  | { type: 'file-event'; value: import('../contracts/files').FileEvent }
   | { type: 'speech-event'; value: import('../contracts/speech').SpeechEvent }
   | {
       type: 'speech-credential-request';
@@ -195,7 +197,7 @@ export type BackendEvent =
       request: import('../contracts/web-search').PluginDialogRequest;
     }
   | { type: 'database-progress'; value: DatabaseProgress }
-  | { type: 'ready' }
+  | { type: 'ready'; epoch: string }
   | { type: 'fatal'; error: StorageFailure }
   | { type: 'closed'; error?: StorageFailure }
   | { type: 'reply'; id: number; value?: unknown; error?: StorageFailure }

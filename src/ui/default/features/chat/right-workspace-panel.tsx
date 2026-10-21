@@ -1,95 +1,174 @@
-import { useState } from 'react';
-import { Bot, Code2, Globe2, GitCompareArrows, UsersRound } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
+import {
+  FileStack,
+  Globe2,
+  Grid2X2,
+  MessageCirclePlus,
+  ScanLine,
+  SquareDashedMousePointer,
+  SquareTerminal,
+  X,
+} from 'lucide-react';
+import { Popover as PopoverPrimitive } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
+import { Button } from '../../components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
+import type { DesktopApi } from '../../../../shared/contracts/app';
+import type { Workspace } from '../../../../shared/contracts/workspaces';
 
-type DetailTab = 'files' | 'agents' | 'browser';
+const WORKSPACE_ENTRIES = [
+  { id: 'files', icon: FileStack },
+  { id: 'conversation', icon: MessageCirclePlus },
+  { id: 'browser', icon: Globe2 },
+  { id: 'terminal', icon: SquareTerminal },
+  { id: 'review', icon: ScanLine },
+  { id: 'canvas', icon: SquareDashedMousePointer },
+  { id: 'miniApp', icon: Grid2X2 },
+] as const;
 
-export function RightWorkspacePanel() {
+type WorkspaceEntry = (typeof WORKSPACE_ENTRIES)[number]['id'];
+
+const loadFiles = () => import('./files/file-workspace');
+
+export function RightWorkspacePanel({
+  active = true,
+  services,
+  workspace,
+}: {
+  active?: boolean;
+  services: DesktopApi;
+  workspace: Workspace | null;
+}) {
   const { t } = useTranslation('shell');
-  const [tab, setTab] = useState<DetailTab>('files');
-
-  const content =
-    tab === 'files'
-      ? {
-          icon: <Code2 className="size-icon-lg" />,
-          title: t('chat.filePreviewTitle'),
-          description: t('chat.filePreviewEmpty'),
-          note: t('chat.filePreviewReadOnly'),
-        }
-      : tab === 'agents'
-        ? {
-            icon: <UsersRound className="size-icon-lg" />,
-            title: t('chat.subagentTab'),
-            description: t('chat.subagentEmpty'),
-            note: '',
-          }
-        : {
-            icon: <Globe2 className="size-icon-lg" />,
-            title: t('chat.browserTab'),
-            description: t('chat.browserPending'),
-            note: '',
-          };
-
+  const [filesOpen, setFilesOpen] = useState(false);
+  const [FileWorkspace, setFileWorkspace] = useState<
+    (typeof import('./files/file-workspace'))['FileWorkspace'] | null
+  >(null);
+  useEffect(() => {
+    if (!active) return;
+    let subscribed = true;
+    void loadFiles()
+      .then((module) => {
+        if (subscribed) setFileWorkspace(() => module.FileWorkspace);
+      })
+      .catch(() => {});
+    return () => {
+      subscribed = false;
+    };
+  }, [active]);
   return (
     <aside aria-label={t('chat.rightPanel')} className="workspace-details">
-      <div className="details-header">
-        <div aria-label={t('chat.rightPanel')} className="details-tabs" role="tablist">
-          <button
-            aria-selected={tab === 'files'}
-            className="details-tab"
-            data-active={tab === 'files'}
-            onClick={() => setTab('files')}
-            role="tab"
-            type="button"
-          >
-            <Code2 aria-hidden="true" className="size-icon-sm" />
-            {t('chat.fileTab')}
-          </button>
-          <button
-            aria-selected={tab === 'agents'}
-            className="details-tab"
-            data-active={tab === 'agents'}
-            onClick={() => setTab('agents')}
-            role="tab"
-            type="button"
-          >
-            <UsersRound aria-hidden="true" className="size-icon-sm" />
-            {t('chat.subagentTab')}
-          </button>
-          <button
-            aria-selected={tab === 'browser'}
-            className="details-tab"
-            data-active={tab === 'browser'}
-            onClick={() => setTab('browser')}
-            role="tab"
-            type="button"
-          >
-            <Globe2 aria-hidden="true" className="size-icon-sm" />
-            {t('chat.browserTab')}
-          </button>
-        </div>
-      </div>
-      <div className="details-body" role="tabpanel">
-        {tab === 'files' && (
-          <div className="details-preview-path">
-            <GitCompareArrows aria-hidden="true" className="size-icon-sm" />
-            {t('chat.previewOnly')}
+      {filesOpen ? (
+        FileWorkspace ? (
+          <FileWorkspace
+            key={workspace?.workspaceId ?? 'no-workspace'}
+            active={active}
+            onBack={() => setFilesOpen(false)}
+            services={services}
+            workspace={workspace}
+          />
+        ) : (
+          <div className="file-workspace">
+            <header className="file-workspace-header">
+              <Button variant="ghost" size="sm" onClick={() => setFilesOpen(false)}>
+                {t('files.back')}
+              </Button>
+            </header>
+            <div className="file-workspace-loading" role="status">
+              {t('files.loading')}
+            </div>
           </div>
-        )}
-        <div className="details-empty">
-          <span aria-hidden="true" className="details-empty-icon">
-            {content.icon}
-          </span>
-          <span className="details-empty-title">{content.title}</span>
-          <span className="details-empty-description">{content.description}</span>
-          {content.note && (
-            <span className="details-empty-note">
-              <Bot aria-hidden="true" className="size-icon-xs" />
-              {content.note}
-            </span>
-          )}
+        )
+      ) : (
+        <div className="details-launcher">
+          <div className="details-launcher-content">
+            <h2 className="details-launcher-heading">{t('chat.workspaceLauncher.start')}</h2>
+            {active ? <WorkspaceEntries onOpenFiles={() => setFilesOpen(true)} /> : null}
+          </div>
         </div>
-      </div>
+      )}
     </aside>
+  );
+}
+
+function WorkspaceEntries({ onOpenFiles }: { onOpenFiles: () => void }) {
+  const { t } = useTranslation('shell');
+  const [selected, setSelected] = useState<WorkspaceEntry | null>(null);
+  const statusId = useId();
+
+  return (
+    <nav aria-label={t('chat.workspaceLauncher.label')} className="details-launcher-entries">
+      <span className="sr-only" id={statusId}>
+        {t('chat.workspaceLauncher.entryHint')}
+      </span>
+      {WORKSPACE_ENTRIES.map((entry) =>
+        entry.id === 'files' ? (
+          <Button
+            className="details-launcher-entry"
+            key={entry.id}
+            onClick={onOpenFiles}
+            onPointerEnter={() => {
+              void loadFiles().catch(() => {});
+            }}
+            onFocus={() => {
+              void loadFiles().catch(() => {});
+            }}
+            type="button"
+            variant="ghost"
+          >
+            <entry.icon aria-hidden="true" className="size-icon-md" />
+            <span className="details-launcher-entry-label">
+              {t('chat.workspaceLauncher.files.title')}
+            </span>
+          </Button>
+        ) : (
+          <Popover
+            key={entry.id}
+            open={selected === entry.id}
+            onOpenChange={(open) => setSelected(open ? entry.id : null)}
+          >
+            <PopoverTrigger asChild>
+              <Button
+                aria-describedby={statusId}
+                className="details-launcher-entry"
+                type="button"
+                variant="ghost"
+              >
+                <entry.icon aria-hidden="true" className="size-icon-md" />
+                <span className="details-launcher-entry-label">
+                  {t(`chat.workspaceLauncher.${entry.id}.title`)}
+                </span>
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent
+              aria-label={t(`chat.workspaceLauncher.${entry.id}.title`)}
+              className="details-launcher-popover"
+              side="bottom"
+            >
+              <div className="details-launcher-popover-header">
+                <span className="details-launcher-popover-title">
+                  {t(`chat.workspaceLauncher.${entry.id}.title`)}
+                </span>
+                <PopoverPrimitive.Close asChild>
+                  <Button
+                    aria-label={t('chat.workspaceLauncher.close')}
+                    className="details-launcher-popover-close"
+                    size="icon-xs"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <X aria-hidden="true" className="size-icon-sm" />
+                  </Button>
+                </PopoverPrimitive.Close>
+              </div>
+              <p className="details-launcher-popover-status">{t('chat.notConnected')}</p>
+              <p className="details-launcher-popover-description">
+                {t(`chat.workspaceLauncher.${entry.id}.description`)}
+              </p>
+            </PopoverContent>
+          </Popover>
+        ),
+      )}
+    </nav>
   );
 }

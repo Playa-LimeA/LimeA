@@ -9,11 +9,14 @@ import { StorageError } from '../../infrastructure/database/errors';
 import { ChatServiceError } from '../../application/conversations/chat-service';
 import { HarnessError } from '../../harness';
 import { composeServices } from './compose-services';
+import { randomUUID } from 'node:crypto';
+import { FileBrowserError, fileResultSchemas } from '../../shared/contracts/files';
 
 function serializeOperationFailure(error: unknown) {
   if (error instanceof StorageError) return error.detail;
   if (
     error instanceof FileReadError ||
+    error instanceof FileBrowserError ||
     error instanceof CommandError ||
     error instanceof SkillError ||
     error instanceof ChatServiceError ||
@@ -28,6 +31,7 @@ function serializeOperationFailure(error: unknown) {
 }
 
 export function startBackend(): void {
+  const epoch = randomUUID();
   const port = process.parentPort;
   const dataDirectory = process.argv[2];
   if (!port || !dataDirectory || !isAbsolute(dataDirectory))
@@ -48,6 +52,8 @@ export function startBackend(): void {
   let dialogId = 0;
   const dialogRequests = new Map<number, (value: PluginDialogResult) => void>();
   const services = composeServices({
+    backendEpoch: epoch,
+    onFileEvent: (value) => send({ type: 'file-event', value }),
     resolveSpeechCredential(request) {
       return new Promise((resolve) => {
         const id = ++keyId;
@@ -98,11 +104,15 @@ export function startBackend(): void {
   });
   void services.ready
     .then(() => {
-      if (!disposal) send({ type: 'ready' });
+      if (!disposal) send({ type: 'ready', epoch });
     })
     .catch(notifyFailure);
   const handleOperation = async (operation: BackendOperation): Promise<unknown> => {
     switch (operation.type) {
+      case 'file-browser':
+        return fileResultSchemas[operation.input.type].parse(
+          await services.files.request(operation.input, operation.epoch),
+        );
       case 'get-character-settings':
         return services.characters.settings();
       case 'save-character-settings':

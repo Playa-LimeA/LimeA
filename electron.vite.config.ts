@@ -5,10 +5,43 @@ import tailwindcss from '@tailwindcss/vite';
 import { chmodSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { rgPath } from '@vscode/ripgrep';
+import { build } from 'vite';
 
 export default defineConfig({
   main: {
     plugins: [
+      {
+        name: 'limea-file-highlight-worker',
+        async generateBundle() {
+          // 独立打包全部所需语法，线程在 ASAR 外不依赖应用的共享 chunk。
+          const result = await build({
+            configFile: false,
+            logLevel: 'warn',
+            ssr: { noExternal: true },
+            build: {
+              ssr: resolve('src/infrastructure/filesystem/file-highlight-worker.ts'),
+              write: false,
+              target: 'node24',
+              rolldownOptions: {
+                external: (id) => id.startsWith('node:'),
+                output: {
+                  format: 'cjs',
+                  entryFileNames: 'highlight-worker.cjs',
+                  codeSplitting: false,
+                },
+              },
+            },
+          });
+          for (const output of Array.isArray(result) ? result : [result]) {
+            if (!('output' in output)) throw new Error('Missing highlight worker bundle');
+            for (const chunk of output.output) {
+              if (chunk.type !== 'chunk' || chunk.fileName !== 'highlight-worker.cjs')
+                throw new Error('Unexpected highlight worker chunk');
+              this.emitFile({ type: 'asset', fileName: chunk.fileName, source: chunk.code });
+            }
+          }
+        },
+      },
       {
         name: 'limea-database-migrations',
         writeBundle() {

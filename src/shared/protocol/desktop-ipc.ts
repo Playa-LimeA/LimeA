@@ -1,4 +1,6 @@
 export const DESKTOP_IPC = {
+  filesRequest: 'files:request',
+  filesEvent: 'files:event',
   getCharacterSettings: 'limea:characters:settings:get',
   saveCharacterSettings: 'limea:characters:settings:save',
   chooseCharacterAvatar: 'limea:characters:avatar:choose',
