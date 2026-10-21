@@ -1686,9 +1686,21 @@ body[data-sidebar-resizing='true'] * {
   white-space: pre-wrap !important;
 }
 .chat-assistant-content a {
-  color: var(--ring);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  padding: 0.08em 0.35em;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--ui-radius-xs);
+  background: var(--surface);
+  color: var(--primary);
+  text-decoration: none;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  transition:
+    background-color 120ms ease-out,
+    border-color 120ms ease-out;
+}
+.chat-assistant-content a:hover {
+  border-color: color-mix(in oklch, var(--primary) 45%, var(--border-subtle));
+  background: var(--surface-hover);
 }
 .chat-assistant-content table {
   width: max-content;
