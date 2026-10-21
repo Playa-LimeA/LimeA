@@ -21,7 +21,7 @@ Microsoft MXC
 版权 / Copyright: Copyright (c) 2026 Playa
 参考范围:         桌面启动阶段、退出协调、工具与浏览器能力的实现参照；聊天输入框复用 Sender 与分层样式；复用模式栏与侧栏按钮。
 改动文件:         src/ui/default/features/chat/chat-composer.tsx、mode-switch.tsx、mode-switch.css、sidebar-toggle.tsx、sidebar-toggle.css，src/ui/default/theme/workspace.css。
-说明:             当前模型目录改用独立 model-catalog 包，不包含原计划的模型适配拆包；输入框仅适配 LimeA 自有发送接口。
+说明:             当前模型目录使用本仓库 packages/model-catalog 内的 model-catalog 包，不包含原计划的模型适配拆包；输入框仅适配 LimeA 自有发送接口。
                   SidebarToggle 保留上游 SVG 几何与形变动画，适配 LimeA 主题、国际化、焦点及减少动态效果；布局由 react-resizable-panels 管理。
 完整声明:         LICENSES/Cyrene-LICENSE.txt
 署名要求:         抽包保留原始版权声明与许可全文即可；许可类型与本项目一致，无额外冲突。
@@ -47,10 +47,10 @@ Microsoft MXC
 ================================================================================
 许可 / License:   MIT License
 版权 / Copyright: Copyright (c) 2026 model-catalog contributors
-引入范围:         通过固定 Git 提交安装，作为离线模型目录和能力解析依赖。
-源码:             https://github.com/Playa-0v0/limea-model-catalog
-完整声明:         安装后位于 node_modules/@limea/model-catalog/LICENSE
-说明:             使用独立包的公开接口，未修改其查询或能力解析源码；来源、依赖与更新见 docs/models.md。
+引入范围:         源码并入本仓库 packages/model-catalog，作为离线模型目录和能力解析依赖随应用构建。
+上游源码:         https://github.com/Playa-0v0/limea-model-catalog（并入提交 7daad76）
+完整声明:         packages/model-catalog/LICENSE
+说明:             使用其公开接口，未修改其查询或能力解析逻辑；目录数据与更新流程见 docs/models.md。
 
 ================================================================================
 4. Umzug

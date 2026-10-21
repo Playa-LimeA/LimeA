@@ -1,11 +1,10 @@
 packages:
   - .
+  - packages/model-catalog
   - packages/plugin-api
   - packages/search-providers
 
 allowBuilds:
-  '@limea/model-catalog@git+https://github.com/Playa-0v0/limea-model-catalog.git#7daad7657945b44792bc1bf6b3ebaa545eec324e': true
-  '@limea/model-catalog@https://codeload.github.com/Playa-0v0/limea-model-catalog/tar.gz/7daad7657945b44792bc1bf6b3ebaa545eec324e': true
   # MXC 沙箱原生互操作（koffi）与伪终端（node-pty）的安装脚本。
   koffi: true
   node-pty: true

@@ -15,4 +15,5 @@ LICENSES/
 NOTICE
 src/ui/default/assets/
 src/infrastructure/database/migrations/
+packages/model-catalog/src/generated/
 *.tsbuildinfo

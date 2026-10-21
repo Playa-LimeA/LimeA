@@ -14,6 +14,7 @@ const browserFiles = [
 const nodeFiles = [
   'src/{main,backend,preload,application,infrastructure,integrations,harness}/**/*.ts',
   'packages/*/src/**/*.ts',
+  'packages/model-catalog/{data,scripts,tests}/**/*.ts',
   '*.mjs',
   '*.ts',
   'scripts/**/*.{mjs,mts}',
@@ -71,6 +72,7 @@ export default defineConfig(
     'src/ui/default/assets/**',
     'src/infrastructure/database/migrations/**',
     'packages/*/dist/**',
+    'packages/model-catalog/src/generated/**',
     'LICENSES/**',
     '**/*.tsbuildinfo',
   ]),
@@ -92,10 +94,11 @@ export default defineConfig(
     files: [
       'src/**/*.{ts,tsx}',
       'packages/*/src/**/*.ts',
+      'packages/model-catalog/{data,scripts,tests}/**/*.ts',
       'electron.vite.config.ts',
       'scripts/**/*.mts',
     ],
-    ignores: ['src/**/*.test.ts', 'packages/*/src/**/*.test.ts'],
+    ignores: ['src/**/*.test.ts', 'packages/*/src/**/*.test.ts', 'packages/*/tests/**/*.test.ts'],
     extends: [tseslint.configs.recommended],
     languageOptions: {
       parserOptions: {
@@ -106,6 +109,7 @@ export default defineConfig(
           './tsconfig.config.json',
           './tsconfig.sqlite-probe.json',
           './packages/search-providers/tsconfig.json',
+          './packages/model-catalog/tsconfig.check.json',
         ],
         tsconfigRootDir: import.meta.dirname,
       },
@@ -240,7 +244,12 @@ export default defineConfig(
   // 测试直接导入 src 源码，不参与分层限制；只做语法与未使用变量检查。
   // 放在分层限制块之后以覆盖其中的 no-restricted-* 规则。
   {
-    files: ['tests/**/*.ts', 'src/**/*.test.ts', 'packages/*/src/**/*.test.ts'],
+    files: [
+      'tests/**/*.ts',
+      'src/**/*.test.ts',
+      'packages/*/tests/**/*.test.ts',
+      'packages/*/src/**/*.test.ts',
+    ],
     extends: [tseslint.configs.recommended],
     rules: {
       '@typescript-eslint/no-unused-vars': [
