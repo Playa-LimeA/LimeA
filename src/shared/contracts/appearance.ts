@@ -35,6 +35,7 @@ export const accentColorIdSchema = z.enum(accentColorIds);
 
 export const DEFAULT_SHELL_CANVAS_COLOR = '#2b2b2b';
 export const DEFAULT_BACKGROUND_COLOR = '#171717';
+export const DEFAULT_PANEL_COLOR = '#121314';
 
 export const hexColorSchema = z.string().regex(/^#[0-9a-f]{6}$/i);
 
@@ -138,6 +139,7 @@ export const appearanceSettingsSchema = z
     customAccentColor: hexColorSchema.default(DEFAULT_CUSTOM_ACCENT_COLOR),
     shellCanvasColor: hexColorSchema.default(DEFAULT_SHELL_CANVAS_COLOR),
     backgroundColor: hexColorSchema.default(DEFAULT_BACKGROUND_COLOR),
+    panelColor: hexColorSchema.default(DEFAULT_PANEL_COLOR),
     markdownTypography: markdownTypographySchema.default(() => ({
       ...DEFAULT_MARKDOWN_TYPOGRAPHY,
     })),
@@ -149,6 +151,7 @@ export interface AppearanceSettings {
   customAccentColor: string;
   shellCanvasColor: string;
   backgroundColor: string;
+  panelColor: string;
   markdownTypography: MarkdownTypography;
 }
 
@@ -157,6 +160,7 @@ export const DEFAULT_APPEARANCE_SETTINGS: AppearanceSettings = {
   customAccentColor: DEFAULT_CUSTOM_ACCENT_COLOR,
   shellCanvasColor: DEFAULT_SHELL_CANVAS_COLOR,
   backgroundColor: DEFAULT_BACKGROUND_COLOR,
+  panelColor: DEFAULT_PANEL_COLOR,
   markdownTypography: { ...DEFAULT_MARKDOWN_TYPOGRAPHY },
 };
 

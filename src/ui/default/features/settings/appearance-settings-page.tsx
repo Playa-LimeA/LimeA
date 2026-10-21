@@ -7,7 +7,6 @@ import type { DesktopApi } from '../../../../shared/contracts/app';
 import {
   ACCENT_COLORS,
   DEFAULT_APPEARANCE_SETTINGS,
-  DEFAULT_MARKDOWN_TYPOGRAPHY,
   MARKDOWN_TYPOGRAPHY_LIMITS,
   type AccentColorId,
   type AppearanceSettings,
@@ -22,6 +21,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/pop
 import { Slider } from '../../components/ui/slider';
 
 type TypographyFieldKey = keyof MarkdownTypography;
+type ThemeColorKey = 'shellCanvasColor' | 'backgroundColor' | 'panelColor';
 
 const TYPOGRAPHY_GROUPS = [
   {
@@ -117,6 +117,7 @@ const HEX_COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
 function ColorSettingRow({
   description,
   onChange,
+  onCommit,
   onReset,
   selected = false,
   title,
@@ -124,6 +125,7 @@ function ColorSettingRow({
 }: {
   description: string;
   onChange: (value: string) => void;
+  onCommit: () => void;
   onReset: () => void;
   selected?: boolean;
   title: string;
@@ -141,9 +143,17 @@ function ColorSettingRow({
         <h3>{title}</h3>
         <p>{description}</p>
       </div>
-      <Popover>
+      <Popover
+        onOpenChange={(open) => {
+          if (!open) {
+            setDraft(value);
+            onCommit();
+          }
+        }}
+      >
         <PopoverTrigger asChild>
           <button
+            aria-label={title}
             aria-pressed={selected}
             className="settings-color-trigger"
             data-selected={selected ? 'true' : undefined}
@@ -171,7 +181,15 @@ function ColorSettingRow({
                 if (HEX_COLOR_PATTERN.test(next)) onChange(next.toLowerCase());
               }}
             />
-            <Button onClick={onReset} size="sm" type="button" variant="ghost">
+            <Button
+              onClick={() => {
+                setDraft(value);
+                onReset();
+              }}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
               {t('settings.colorReset')}
             </Button>
           </div>
@@ -190,8 +208,10 @@ export function AppearanceSettingsPage({
   const [settings, setSettings] = useState<AppearanceSettings | null>(null);
   const [message, setMessage] = useState('');
   const savedRef = useRef<AppearanceSettings | null>(null);
+  const savedRequestRef = useRef(0);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestRef = useRef(0);
+  const pendingSave = useRef<{ settings: AppearanceSettings; requestId: number } | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -217,13 +237,14 @@ export function AppearanceSettingsPage({
     applyMarkdownTypography(settingsToApply.markdownTypography);
   }
 
-  async function persist(next: AppearanceSettings) {
-    const requestId = ++requestRef.current;
-    setMessage('');
+  async function persist(next: AppearanceSettings, requestId: number) {
     try {
       const saved = await services.saveAppearanceSettings(next);
+      if (requestId >= savedRequestRef.current) {
+        savedRef.current = saved;
+        savedRequestRef.current = requestId;
+      }
       if (requestId !== requestRef.current) return;
-      savedRef.current = saved;
       setSettings(saved);
     } catch {
       if (requestId !== requestRef.current) return;
@@ -236,10 +257,31 @@ export function AppearanceSettingsPage({
 
   function scheduleSave(next: AppearanceSettings) {
     if (saveTimer.current) clearTimeout(saveTimer.current);
+    const requestId = ++requestRef.current;
+    pendingSave.current = { settings: next, requestId };
+    setMessage('');
     saveTimer.current = setTimeout(() => {
       saveTimer.current = null;
-      void persist(next);
+      pendingSave.current = null;
+      void persist(next, requestId);
     }, 400);
+  }
+
+  function flushSave() {
+    if (!pendingSave.current) return;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = null;
+    const pending = pendingSave.current;
+    pendingSave.current = null;
+    void persist(pending.settings, pending.requestId);
+  }
+
+  function saveImmediately(next: AppearanceSettings) {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = null;
+    pendingSave.current = null;
+    setMessage('');
+    void persist(next, ++requestRef.current);
   }
 
   function selectAccentColor(id: AccentColorId) {
@@ -247,8 +289,7 @@ export function AppearanceSettingsPage({
     const next = { ...settings, accentColorId: id };
     setSettings(next);
     applyAccentColor(next);
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    void persist(next);
+    saveImmediately(next);
   }
 
   function changeCustomAccentColor(value: string) {
@@ -268,11 +309,10 @@ export function AppearanceSettingsPage({
     };
     setSettings(next);
     applyAccentColor(next);
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    void persist(next);
+    saveImmediately(next);
   }
 
-  function changeThemeColor(key: 'shellCanvasColor' | 'backgroundColor', value: string) {
+  function changeThemeColor(key: ThemeColorKey, value: string) {
     if (!settings) return;
     const next = { ...settings, [key]: value } as AppearanceSettings;
     setSettings(next);
@@ -280,8 +320,12 @@ export function AppearanceSettingsPage({
     scheduleSave(next);
   }
 
-  function resetThemeColor(key: 'shellCanvasColor' | 'backgroundColor') {
-    changeThemeColor(key, DEFAULT_APPEARANCE_SETTINGS[key]);
+  function resetThemeColor(key: ThemeColorKey) {
+    if (!settings) return;
+    const next = { ...settings, [key]: DEFAULT_APPEARANCE_SETTINGS[key] };
+    setSettings(next);
+    applyThemeColors(next);
+    saveImmediately(next);
   }
 
   function changeTypography(patch: Partial<MarkdownTypography>) {
@@ -292,13 +336,15 @@ export function AppearanceSettingsPage({
     scheduleSave(next);
   }
 
-  function resetTypography() {
+  function resetAppearance() {
     if (!settings) return;
-    const next = { ...settings, markdownTypography: { ...DEFAULT_MARKDOWN_TYPOGRAPHY } };
+    const next = {
+      ...DEFAULT_APPEARANCE_SETTINGS,
+      markdownTypography: { ...DEFAULT_APPEARANCE_SETTINGS.markdownTypography },
+    };
     setSettings(next);
-    applyMarkdownTypography(next.markdownTypography);
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    void persist(next);
+    apply(next);
+    saveImmediately(next);
   }
 
   return (
@@ -341,6 +387,7 @@ export function AppearanceSettingsPage({
           <ColorSettingRow
             description={t('settings.customAccentDescription')}
             onChange={changeCustomAccentColor}
+            onCommit={flushSave}
             onReset={resetCustomAccentColor}
             selected={settings?.accentColorId === 'custom'}
             title={t('settings.customAccentTitle')}
@@ -349,6 +396,7 @@ export function AppearanceSettingsPage({
           <ColorSettingRow
             description={t('settings.shellCanvasColorDescription')}
             onChange={(value) => changeThemeColor('shellCanvasColor', value)}
+            onCommit={flushSave}
             onReset={() => resetThemeColor('shellCanvasColor')}
             title={t('settings.shellCanvasColorTitle')}
             value={settings?.shellCanvasColor ?? DEFAULT_APPEARANCE_SETTINGS.shellCanvasColor}
@@ -356,9 +404,18 @@ export function AppearanceSettingsPage({
           <ColorSettingRow
             description={t('settings.backgroundColorDescription')}
             onChange={(value) => changeThemeColor('backgroundColor', value)}
+            onCommit={flushSave}
             onReset={() => resetThemeColor('backgroundColor')}
             title={t('settings.backgroundColorTitle')}
             value={settings?.backgroundColor ?? DEFAULT_APPEARANCE_SETTINGS.backgroundColor}
+          />
+          <ColorSettingRow
+            description={t('settings.panelColorDescription')}
+            onChange={(value) => changeThemeColor('panelColor', value)}
+            onCommit={flushSave}
+            onReset={() => resetThemeColor('panelColor')}
+            title={t('settings.panelColorTitle')}
+            value={settings?.panelColor ?? DEFAULT_APPEARANCE_SETTINGS.panelColor}
           />
         </div>
 
@@ -394,6 +451,7 @@ export function AppearanceSettingsPage({
                               [field.key]: nextValue,
                             } as Partial<MarkdownTypography>);
                           }}
+                          onValueCommit={flushSave}
                           step={limits.step}
                           value={[value]}
                         />
@@ -418,8 +476,8 @@ export function AppearanceSettingsPage({
               </section>
             </div>
             <div className="settings-type-footer">
-              <Button onClick={resetTypography} size="sm" type="button" variant="outline">
-                {t('settings.markdownReset')}
+              <Button onClick={resetAppearance} size="sm" type="button" variant="outline">
+                {t('settings.appearanceReset')}
               </Button>
             </div>
           </>

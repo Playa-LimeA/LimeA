@@ -21,9 +21,14 @@ test('theme colors write ui-theme variables and clear defaults', () => {
     },
   });
   try {
-    applyThemeColors({ shellCanvasColor: '#101010', backgroundColor: '#F5F5F5' });
+    applyThemeColors({
+      shellCanvasColor: '#101010',
+      backgroundColor: '#F5F5F5',
+      panelColor: '#20304A',
+    });
     assert.equal(properties.get('--ui-theme-shell-canvas'), '#101010');
     assert.equal(properties.get('--ui-theme-background'), '#f5f5f5');
+    assert.equal(properties.get('--ui-theme-panel'), '#20304a');
 
     applyThemeColors(DEFAULT_APPEARANCE_SETTINGS);
     assert.equal(properties.size, 0);

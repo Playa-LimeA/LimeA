@@ -84,14 +84,20 @@ test('theme colors validate hex values and round-trip', async () => {
     await assert.rejects(store.save({ accentColorId: 'lime', backgroundColor: '#12345' }), {
       code: 'invalid-appearance-settings',
     });
+    await assert.rejects(store.save({ accentColorId: 'lime', panelColor: 'transparent' }), {
+      code: 'invalid-appearance-settings',
+    });
     const saved = await store.save({
       accentColorId: 'lime',
       shellCanvasColor: '#101010',
       backgroundColor: '#f5f5f5',
+      panelColor: '#20304a',
     });
     assert.equal(saved.shellCanvasColor, '#101010');
     assert.equal(saved.backgroundColor, '#f5f5f5');
+    assert.equal(saved.panelColor, '#20304a');
     assert.deepEqual(JSON.parse(await readFile(filePath, 'utf8')), saved);
+    assert.deepEqual(await store.get(), saved);
   } finally {
     await store.dispose();
     await rm(directory, { recursive: true, force: true });

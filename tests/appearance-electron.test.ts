@@ -1,0 +1,264 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
+import type { DesktopApi } from '../src/shared/contracts/app.ts';
+import {
+  DEFAULT_APPEARANCE_SETTINGS,
+  type AppearanceSettings,
+} from '../src/shared/contracts/appearance.ts';
+import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
+
+declare const window: Window & { limea: DesktopApi };
+const executablePath: string = createRequire(import.meta.url)('electron');
+const project = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+async function launch(userData: string) {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(
+      (entry): entry is [string, string] => entry[1] !== undefined,
+    ),
+  );
+  delete env.ELECTRON_RUN_AS_NODE;
+  delete env.ELECTRON_RENDERER_URL;
+  const application = await electron.launch({
+    executablePath,
+    args: [project],
+    env: { ...env, LIMEA_USER_DATA_DIR: userData, LIMEA_DISABLE_SANDBOX_SETUP: '1' },
+  });
+  const page = await application.firstWindow();
+  await page.waitForFunction(
+    async () => (await window.limea.getStartupState()).phase === 'shell-ready',
+  );
+  return { application, page };
+}
+
+async function openAppearance(page: Page) {
+  await page.getByRole('button', { name: '打开设置', exact: true }).first().click();
+  await page.getByRole('button', { name: '外观', exact: true }).click();
+  await page.getByRole('button', { name: '恢复全部外观默认值', exact: true }).waitFor();
+}
+
+async function waitForSettings(page: Page, expected: AppearanceSettings) {
+  await page.waitForFunction(async (expected) => {
+    const actual = await window.limea.getAppearanceSettings();
+    return JSON.stringify(actual) === JSON.stringify(expected);
+  }, expected);
+}
+
+async function assertDefaultOverrides(page: Page) {
+  const overrides = await page.evaluate(() => {
+    const style = document.documentElement.style;
+    return [...Array(style.length)]
+      .map((_, index) => style.item(index))
+      .filter(
+        (key) =>
+          key.startsWith('--ui-theme-') ||
+          key.startsWith('--ui-message-') ||
+          ['--primary', '--primary-foreground', '--ring', '--ui-tracking-prose'].includes(key),
+      );
+  });
+  assert.deepEqual(overrides, []);
+}
+
+test(
+  '面板底色实时生效并在重启后保留，恢复全部默认同时重置颜色和排版',
+  { timeout: 60_000 },
+  async () => {
+    const userData = await mkdtemp(join(tmpdir(), 'limea-appearance-electron-'));
+    const filePath = join(userData, 'settings', 'appearance.json');
+    await mkdir(dirname(filePath), { recursive: true });
+    // 旧文件没有 panelColor，读取时应补默认值而非判为损坏。
+    const custom = {
+      ...DEFAULT_APPEARANCE_SETTINGS,
+      accentColorId: 'custom',
+      customAccentColor: '#546b40',
+      shellCanvasColor: '#504c4c',
+      backgroundColor: '#190f0f',
+      markdownTypography: { ...DEFAULT_APPEARANCE_SETTINGS.markdownTypography, fontSize: 18 },
+    };
+    Reflect.deleteProperty(custom, 'panelColor');
+    await writeFile(filePath, JSON.stringify(custom));
+    let application: ElectronApplication | undefined;
+    try {
+      let current = await launch(userData);
+      application = current.application;
+      let page = current.page;
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await openAppearance(page);
+      assert.equal(
+        await page.getByRole('button', { name: '面板底色', exact: true }).textContent(),
+        '#121314',
+      );
+      await page.getByRole('button', { name: '恢复全部外观默认值', exact: true }).click();
+      await waitForSettings(page, DEFAULT_APPEARANCE_SETTINGS);
+      await assertDefaultOverrides(page);
+
+      await page.getByRole('button', { name: '面板底色', exact: true }).click();
+      await page.getByRole('textbox', { name: '面板底色', exact: true }).fill('#20304a');
+      assert.equal(
+        await page.evaluate(() =>
+          document.documentElement.style.getPropertyValue('--ui-theme-panel'),
+        ),
+        '#20304a',
+      );
+      await page.keyboard.press('Escape');
+      // 关闭取色器后立刻切页，400ms 防抖中的最终值也必须已经提交。
+      await page.getByRole('button', { name: '常规', exact: true }).click();
+      const changed = { ...DEFAULT_APPEARANCE_SETTINGS, panelColor: '#20304a' };
+      await waitForSettings(page, changed);
+      assert.deepEqual(JSON.parse(await readFile(filePath, 'utf8')), changed);
+      await page.getByRole('button', { name: '返回工作区', exact: true }).click();
+      assert.equal(
+        await page
+          .locator('.workspace-details')
+          .evaluate((element) => getComputedStyle(element).backgroundColor),
+        'rgb(32, 48, 74)',
+      );
+      const wallpaper = await page.evaluate(() => {
+        const root = document.documentElement;
+        root.dataset.backgroundActive = 'wallpaper';
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d')!;
+        context.fillStyle = getComputedStyle(
+          document.querySelector('.workspace-details')!,
+        ).backgroundColor;
+        context.fillRect(0, 0, 1, 1);
+        const pixel = [...context.getImageData(0, 0, 1, 1).data];
+        const background = getComputedStyle(root).getPropertyValue('--background').trim();
+        delete root.dataset.backgroundActive;
+        return { pixel, background };
+      });
+      assert.ok(Math.abs(wallpaper.pixel[0] - 32) <= 1);
+      assert.ok(Math.abs(wallpaper.pixel[1] - 48) <= 1);
+      assert.ok(Math.abs(wallpaper.pixel[2] - 74) <= 1);
+      assert.equal(wallpaper.pixel[3], 219);
+      assert.equal(wallpaper.background, 'transparent');
+      await application.close();
+      application = undefined;
+
+      current = await launch(userData);
+      application = current.application;
+      page = current.page;
+      await page.waitForFunction(
+        () => document.documentElement.style.getPropertyValue('--ui-theme-panel') === '#20304a',
+      );
+      await openAppearance(page);
+      await page.getByRole('button', { name: '面板底色', exact: true }).click();
+      await page.getByRole('button', { name: '恢复默认', exact: true }).click();
+      await waitForSettings(page, DEFAULT_APPEARANCE_SETTINGS);
+      assert.equal(
+        await page.getByRole('textbox', { name: '面板底色', exact: true }).inputValue(),
+        '#121314',
+      );
+      await page.getByRole('textbox', { name: '面板底色', exact: true }).fill('#12');
+      await page.getByRole('button', { name: '恢复默认', exact: true }).click();
+      assert.equal(
+        await page.getByRole('textbox', { name: '面板底色', exact: true }).inputValue(),
+        '#121314',
+      );
+      await page.keyboard.press('Escape');
+      await assertDefaultOverrides(page);
+      assert.deepEqual(errors, []);
+    } finally {
+      if (application) await application.close();
+      assert.ok(
+        resolve(userData).startsWith(resolve(tmpdir()) + '/') ||
+          resolve(userData).startsWith(resolve(tmpdir()) + '\\'),
+      );
+      await rm(userData, { recursive: true, force: true });
+    }
+  },
+);
+
+type SaveProbe = { calls: AppearanceSettings[]; release?: () => void; fail: boolean };
+
+test('旧保存回包不覆盖新编辑或恢复默认，保存失败回退最后成功值', { timeout: 60_000 }, async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'limea-appearance-race-'));
+  let application: ElectronApplication | undefined;
+  try {
+    const current = await launch(userData);
+    application = current.application;
+    const page = current.page;
+    await openAppearance(page);
+    await application.evaluate(({ ipcMain }, channel) => {
+      const state = globalThis as typeof globalThis & { appearanceSaveProbe: SaveProbe };
+      state.appearanceSaveProbe = { calls: [], fail: false };
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, (_event, input: AppearanceSettings) => {
+        const probe = state.appearanceSaveProbe;
+        probe.calls.push(input);
+        if (probe.fail) throw new Error('appearance-test-save-failed');
+        if ([1, 3].includes(probe.calls.length)) {
+          return new Promise((resolve) => {
+            probe.release = () => resolve(input);
+          });
+        }
+        return input;
+      });
+    }, DESKTOP_IPC.saveAppearanceSettings);
+    const waitForCalls = async (count: number) => {
+      const deadline = Date.now() + 5000;
+      while (true) {
+        const actual = await application!.evaluate(
+          () =>
+            (globalThis as typeof globalThis & { appearanceSaveProbe: SaveProbe })
+              .appearanceSaveProbe.calls.length,
+        );
+        if (actual >= count) {
+          assert.equal(actual, count);
+          return;
+        }
+        assert.ok(Date.now() < deadline, `等待第 ${count} 次外观保存超时`);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    };
+    const release = () =>
+      application!.evaluate(() => {
+        (
+          globalThis as typeof globalThis & { appearanceSaveProbe: SaveProbe }
+        ).appearanceSaveProbe.release?.();
+      });
+    await page.getByRole('button', { name: '面板底色', exact: true }).click();
+    const input = page.getByRole('textbox', { name: '面板底色', exact: true });
+    await input.fill('#20304a');
+    await waitForCalls(1);
+    await input.fill('#405060');
+    await release();
+    // 回包必须在第二次编辑的 400ms 保存前到达，才能覆盖原有竞态。
+    await page.waitForTimeout(100);
+    assert.equal(await input.inputValue(), '#405060');
+    await page.getByRole('button', { name: '恢复默认', exact: true }).click();
+    await waitForCalls(2);
+    assert.equal(await input.inputValue(), '#121314');
+
+    await input.fill('#607080');
+    await waitForCalls(3);
+    await page.getByRole('button', { name: '恢复默认', exact: true }).click();
+    await waitForCalls(4);
+    await release();
+    await page.waitForTimeout(100);
+    assert.equal(await input.inputValue(), '#121314');
+    await application.evaluate(() => {
+      (
+        globalThis as typeof globalThis & { appearanceSaveProbe: SaveProbe }
+      ).appearanceSaveProbe.fail = true;
+    });
+    await input.fill('#8090a0');
+    await page.getByRole('status').filter({ hasText: '外观设置保存失败' }).waitFor();
+    assert.equal(await input.inputValue(), '#121314');
+    await assertDefaultOverrides(page);
+  } finally {
+    if (application) await application.close();
+    assert.ok(
+      resolve(userData).startsWith(resolve(tmpdir()) + '/') ||
+        resolve(userData).startsWith(resolve(tmpdir()) + '\\'),
+    );
+    await rm(userData, { recursive: true, force: true });
+  }
+});

@@ -896,6 +896,9 @@ export const enUS = {
       'The color behind the panes: gaps between panels and the window edges.',
     backgroundColorTitle: 'Content background',
     backgroundColorDescription: 'Background color of chat, settings and other content areas.',
+    panelColorTitle: 'Panel background',
+    panelColorDescription:
+      'Background color of the right workspace, file diffs and tool code panels.',
     colorReset: 'Reset to default',
     markdownSection: 'Message typography',
     markdownDescription:
@@ -929,7 +932,7 @@ export const enUS = {
     markdownPreviewHeading3: 'Heading 3',
     markdownPreviewBody1: "Hi, I'm LimeA, your assistant. How can I help you today?",
     markdownPreviewBody2: 'Drag the sliders above to tune size, leading and letter spacing.',
-    markdownReset: 'Reset to defaults',
+    appearanceReset: 'Reset all appearance settings',
     appearanceSaveFailed: 'Failed to save appearance settings; reverted to the last saved values.',
     browserControl: 'Browser control',
     computerControl: 'Computer control',
