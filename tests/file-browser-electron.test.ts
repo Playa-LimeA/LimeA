@@ -4,9 +4,80 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { _electron as electron, type ElectronApplication } from 'playwright';
+import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 declare const window: Window & { limea: DesktopApi };
+
+async function assertWrappedPreview(page: Page) {
+  await page.waitForFunction(
+    () => {
+      const viewport = document.querySelector('.file-code-scroll');
+      const rows = [...document.querySelectorAll<HTMLElement>('.file-code-line')];
+      return (
+        viewport &&
+        viewport.scrollWidth <= viewport.clientWidth + 1 &&
+        rows.length === 3 &&
+        rows[0]!.getBoundingClientRect().height > 24 &&
+        rows[1]!.getBoundingClientRect().height > 24 &&
+        rows.every(
+          (row, index) =>
+            index === 0 ||
+            row.getBoundingClientRect().top >= rows[index - 1]!.getBoundingClientRect().bottom - 1,
+        )
+      );
+    },
+    undefined,
+    { timeout: 6000 },
+  );
+  const contained = await page.locator('.file-code-scroll').evaluate((viewport) => {
+    const bounds = viewport.getBoundingClientRect();
+    return [...viewport.querySelectorAll('code')].every((code) => {
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      return [...range.getClientRects()].every(
+        (rect) => rect.left >= bounds.left && rect.right <= bounds.left + viewport.clientWidth + 1,
+      );
+    });
+  });
+  assert.equal(contained, true, '长行中的中文、emoji 和无空格链接都应显示在预览宽度内');
+}
+
+async function assertReadingLine(page: Page, lineIndex: number, offset?: number) {
+  await page
+    .waitForFunction(
+      ({ index, offset }) => {
+        const viewport = document.querySelector('.file-code-scroll');
+        const row = viewport?.querySelector(`[data-index="${index}"]`);
+        if (!viewport || !row) return false;
+        const top =
+          viewport.getBoundingClientRect().top + parseFloat(getComputedStyle(viewport).paddingTop);
+        const bounds = row.getBoundingClientRect();
+        return (
+          bounds.top <= top + 1 &&
+          bounds.bottom > top &&
+          (offset === undefined || Math.abs(top - bounds.top - offset) <= 1)
+        );
+      },
+      { index: lineIndex, offset },
+      { timeout: 6000 },
+    )
+    .catch(async (error) => {
+      console.error({
+        expectedLine: lineIndex,
+        layout: await page.locator('.file-code-scroll').evaluate((viewport) => ({
+          top: viewport.scrollTop,
+          width: viewport.clientWidth,
+          rows: [...viewport.querySelectorAll<HTMLElement>('.file-code-line')].map((row) => ({
+            index: row.dataset.index,
+            top: row.getBoundingClientRect().top - viewport.getBoundingClientRect().top,
+            height: row.getBoundingClientRect().height,
+          })),
+        })),
+      });
+      await page.screenshot({ path: 'artifacts/file-preview-anchor-failure.png' });
+      throw error;
+    });
+}
 
 test('真实桌面文件树按需展开、预览与搜索，返回后重建视图', { timeout: 90_000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-files-electron-'));
@@ -66,6 +137,48 @@ test('真实桌面文件树按需展开、预览与搜索，返回后重建视�
     await writeFile(join(root, 'binary.bin'), Buffer.from([0, 1, 2]));
     await writeFile(join(root, 'legacy.txt'), Buffer.from([0xff, 0xfe, 0x61, 0]));
     await writeFile(
+      join(root, 'README.md'),
+      [
+        '# 文件阅读预览',
+        '',
+        '这是 **Markdown** 文档，支持列表、表格和代码块。',
+        '',
+        '- 列表项甲',
+        '- 列表项乙',
+        '',
+        '| 模式 | 用途 |',
+        '| --- | --- |',
+        '| 代码 | 查看原文 |',
+        '| 预览 | 阅读文档 |',
+        '',
+        '```json',
+        '{ "readOnly": true }',
+        '```',
+        '',
+        '<script>window.__filePreviewScript = true</script>',
+        '',
+        ...Array.from(
+          { length: 80 },
+          (_, index) => `阅读段落 ${index + 1}：保存预览和代码各自的位置。\n`,
+        ),
+      ].join('\n'),
+    );
+    await writeFile(
+      join(root, 'wrapping.ts'),
+      [
+        `//\t${'中文😀示例文本'.repeat(28)} WRAP_END_1`,
+        `export const url = "https://example.test/${'long-path-'.repeat(60)}"; // WRAP_END_2`,
+        '// FOLLOWING_ROW',
+      ].join('\n'),
+    );
+    await writeFile(
+      join(root, 'wrapped-reading.ts'),
+      Array.from(
+        { length: 320 },
+        (_, index) => `// logical ${index + 1}: ${'中文😀用于检查换行阅读位置'.repeat(7)}`,
+      ).join('\n'),
+    );
+    await writeFile(
       join(root, 'reading.txt'),
       Array.from({ length: 3000 }, (_, i) => `reading line ${i + 1}`).join('\n'),
     );
@@ -94,6 +207,84 @@ test('真实桌面文件树按需展开、预览与搜索，返回后重建视�
     await mkdir('artifacts', { recursive: true });
     await page.screenshot({ path: 'artifacts/file-browser-real-code.png' });
     assert.equal(await page.getByRole('checkbox').count(), 0);
+    const markdownView = page.getByRole('combobox', { name: 'Markdown 显示方式', exact: true });
+    assert.equal(await markdownView.count(), 0);
+    await page.locator('[data-key="README.md"]').click();
+    await page.getByRole('heading', { name: '文件阅读预览', exact: true }).waitFor();
+    assert.equal(
+      await page.locator('.file-markdown-content [data-streamdown="strong"]').innerText(),
+      'Markdown',
+    );
+    assert.equal(await page.locator('.file-markdown-content li').count(), 2);
+    await page.locator('.file-markdown-content table').getByText('阅读文档').waitFor();
+    await page.locator('.file-markdown-content pre').filter({ hasText: 'readOnly' }).waitFor();
+    assert.equal(await page.evaluate(() => '__filePreviewScript' in window), false);
+    await markdownView.click();
+    await page.getByRole('option', { name: '代码', exact: true }).click();
+    await page.locator('.file-code-line code').filter({ hasText: '# 文件阅读预览' }).waitFor();
+    await page.locator('.file-code-scroll').evaluate((viewport) => {
+      viewport.scrollTop = 48;
+    });
+    await assertReadingLine(page, 2, 0);
+    await markdownView.click();
+    await page.getByRole('option', { name: '预览', exact: true }).click();
+    await page.getByRole('heading', { name: '文件阅读预览', exact: true }).waitFor();
+    await page.locator('.file-markdown-scroll').evaluate((viewport) => {
+      viewport.scrollTop = 500;
+    });
+    await page.waitForFunction(
+      () => (document.querySelector('.file-markdown-scroll')?.scrollTop ?? 0) >= 499,
+    );
+    await markdownView.click();
+    await page.getByRole('option', { name: '代码', exact: true }).click();
+    await assertReadingLine(page, 2, 0);
+    await markdownView.click();
+    await page.getByRole('option', { name: '预览', exact: true }).click();
+    await page.waitForFunction(
+      () => (document.querySelector('.file-markdown-scroll')?.scrollTop ?? 0) >= 499,
+    );
+    await page.locator('.file-markdown-scroll').evaluate((viewport) => {
+      viewport.scrollTop = 0;
+    });
+    await page.screenshot({ path: 'artifacts/file-browser-markdown-preview.png' });
+    await page.locator('[data-key="wrapping.ts"]').click();
+    assert.equal(await markdownView.count(), 0);
+    await assertWrappedPreview(page);
+    await page.screenshot({ path: 'artifacts/file-browser-wrapped-wide.png' });
+    await page.getByRole('button', { name: '隐藏文件树', exact: true }).click();
+    await assertWrappedPreview(page);
+    await page.getByRole('button', { name: '显示文件树', exact: true }).click();
+    await assertWrappedPreview(page);
+    await page.locator('[data-key="wrapped-reading.ts"]').click();
+    await page.locator('.file-code-scroll').waitFor();
+    for (let index = 0; index < 4; index++) {
+      await page.locator('.file-code-scroll').evaluate((viewport) => {
+        viewport.scrollTop += 493;
+      });
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      );
+    }
+    const readingPosition = await page.locator('.file-code-scroll').evaluate((viewport) => {
+      const top =
+        viewport.getBoundingClientRect().top + parseFloat(getComputedStyle(viewport).paddingTop);
+      const row = [...viewport.querySelectorAll<HTMLElement>('.file-code-line')].find(
+        (element) => element.getBoundingClientRect().bottom > top,
+      );
+      return {
+        lineIndex: Number(row?.dataset.index),
+        offset: top - row!.getBoundingClientRect().top,
+      };
+    });
+    const readingLine = readingPosition.lineIndex;
+    assert.ok(readingLine > 1, '阅读位置位于多个已换行的离屏行之后');
+    await page.getByRole('tab', { name: 'data.json', exact: true }).click();
+    await page.getByRole('tab', { name: 'wrapped-reading.ts', exact: true }).click();
+    await assertReadingLine(page, readingLine, readingPosition.offset);
+    await page.getByRole('button', { name: '隐藏文件树', exact: true }).click();
+    await assertReadingLine(page, readingLine);
+    await page.getByRole('button', { name: '显示文件树', exact: true }).click();
+    await assertReadingLine(page, readingLine);
     await page.getByRole('textbox', { name: '搜索文件', exact: true }).fill('needle');
     await page.locator('.file-search-result').filter({ hasText: 'src/nested/needle.ts' }).waitFor();
     assert.equal(await page.locator('.file-search-result').count(), 1);
@@ -123,6 +314,10 @@ test('真实桌面文件树按需展开、预览与搜索，返回后重建视�
     await page.waitForFunction(
       () => (document.querySelector('.file-code-scroll')?.scrollTop ?? 0) >= 2390,
     );
+    assert.ok(
+      (await page.locator('.file-code-line').count()) < 100,
+      '长文件仍只渲染可见区附近的行',
+    );
     await page.getByRole('tab', { name: 'data.json', exact: true }).click();
     await page.getByRole('tab', { name: 'reading.txt', exact: true }).click();
     await page.waitForFunction(
@@ -149,6 +344,26 @@ test('真实桌面文件树按需展开、预览与搜索，返回后重建视�
     await page.locator('.file-code-line code').filter({ hasText: '真实中文😀' }).waitFor();
     assert.equal(await page.getByRole('tree', { name: '文件', exact: true }).count(), 0);
     await page.screenshot({ path: 'artifacts/file-browser-real-narrow.png' });
+    await page.getByRole('tab', { name: 'wrapping.ts', exact: true }).click();
+    await assertWrappedPreview(page);
+    await page.screenshot({ path: 'artifacts/file-browser-wrapped-narrow.png' });
+    await page.getByRole('tab', { name: 'README.md', exact: true }).click();
+    await page.getByRole('heading', { name: '文件阅读预览', exact: true }).waitFor();
+    assert.equal(
+      await page
+        .locator('.file-markdown-scroll')
+        .evaluate((viewport) => viewport.scrollWidth <= viewport.clientWidth + 1),
+      true,
+      '窄窗口的 Markdown 正文不应撑宽预览面板',
+    );
+    await page.screenshot({ path: 'artifacts/file-browser-markdown-narrow.png' });
+    await page.getByRole('tab', { name: 'wrapped-reading.ts', exact: true }).click();
+    await assertReadingLine(page, readingLine);
+    await application.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]?.setSize(1700, 1000),
+    );
+    await page.getByRole('button', { name: '显示文件树', exact: true }).click();
+    await assertReadingLine(page, readingLine);
     assert.deepEqual(errors, []);
   } finally {
     await application?.close();

@@ -113,17 +113,33 @@
   flex: none;
   color: var(--muted-foreground);
 }
-.file-editor-trigger {
+.ui-select-trigger.file-view-select {
+  width: auto;
+  height: var(--ui-control-sm);
   gap: var(--ui-space-1);
   padding-inline: var(--ui-space-2);
-}
-.file-editor-placeholder {
-  max-width: 260px;
+  border-color: transparent;
+  background: transparent;
   font-size: var(--ui-text-sm);
 }
-.file-editor-placeholder p {
-  margin: 0;
-  color: var(--muted-foreground);
+.ui-select-trigger.file-view-select:hover {
+  background: var(--surface-hover);
+}
+.file-markdown-scroll {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  padding: var(--ui-space-4) var(--ui-space-6) var(--ui-space-8);
+}
+.file-markdown-scroll:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+.file-markdown-content {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
 }
 .file-workspace-body {
   position: relative;
@@ -250,7 +266,9 @@
 .file-code-scroll {
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
   padding-block: var(--ui-space-3);
   outline: none;
 }
@@ -260,6 +278,7 @@
 }
 .file-code-lines {
   position: relative;
+  width: 100%;
   font-family: var(--font-mono);
   font-size: var(--ui-text-sm);
 }
@@ -268,14 +287,19 @@
   top: 0;
   left: 0;
   display: flex;
+  align-items: flex-start;
   width: 100%;
-  height: 24px;
+  min-height: 24px;
+  padding-right: var(--ui-space-4);
   line-height: 24px;
-  white-space: pre;
 }
 .file-code-line code {
+  flex: 1;
+  min-width: 0;
   font: inherit;
   tab-size: 4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .file-code-number {
   position: sticky;

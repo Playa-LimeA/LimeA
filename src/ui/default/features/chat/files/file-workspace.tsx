@@ -6,13 +6,15 @@ import {
   useState,
   useSyncExternalStore,
   useDeferredValue,
+  lazy,
+  Suspense,
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft,
-  ChevronDown,
   ChevronRight,
   CodeXml,
+  Eye,
   FolderTree,
   Plus,
   RefreshCw,
@@ -24,12 +26,21 @@ import type { Workspace } from '../../../../../shared/contracts/workspaces';
 import { FileIcon } from '../../../components/file-icon';
 import { Button } from '../../../components/ui/button';
 import { Input } from '../../../components/ui/input';
-import { Popover, PopoverContent, PopoverTrigger } from '../../../components/ui/popover';
+import { Select } from '../../../components/ui/select';
 import { Tabs, TabsList, TabsTrigger } from '../../../components/ui/tabs';
 import { FileViewController } from './file-view-controller';
-import { FilePreview } from './file-preview';
+import { FilePreview, type FileReadingPosition } from './file-preview';
 import { FileTree } from './file-tree';
 import type { FileTreeNode as TreeNode } from './file-tree-data';
+
+const FileMarkdownPreview = lazy(() =>
+  import('./file-markdown-preview').then((module) => ({ default: module.FileMarkdownPreview })),
+);
+
+interface ReadingPositions {
+  code?: FileReadingPosition;
+  preview?: number;
+}
 
 export function FileWorkspace({
   active,
@@ -47,8 +58,9 @@ export function FileWorkspace({
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const currentPath = state.current;
   const workspaceRef = useRef<HTMLDivElement>(null);
-  const readingPositions = useRef(new Map<string, { top: number; left: number }>());
+  const readingPositions = useRef(new Map<string, ReadingPositions>());
   const [treeVisible, setTreeVisible] = useState(true);
+  const [markdownMode, setMarkdownMode] = useState<'code' | 'preview'>('preview');
   const treeId = useId(),
     searchId = useId();
   const workspaceId = workspace?.workspaceId ?? null;
@@ -124,6 +136,14 @@ export function FileWorkspace({
   }
   const parts = state.current.split('/').filter(Boolean),
     preview = state.preview;
+  const isMarkdown = /\.(?:md|markdown|mdown|mkd|mkdn)$/i.test(currentPath);
+  function rememberPosition(key: string, patch: ReadingPositions) {
+    const previous = readingPositions.current.get(key);
+    readingPositions.current.delete(key);
+    readingPositions.current.set(key, { ...previous, ...patch });
+    while (readingPositions.current.size > 24)
+      readingPositions.current.delete(readingPositions.current.keys().next().value!);
+  }
   const rootLimited = state.directories.get('.')?.kind === 'too-large';
   const limited =
     state.limited ||
@@ -203,23 +223,26 @@ export function FileWorkspace({
           >
             <RefreshCw className="size-icon-sm" />
           </Button>
-          <Popover key={String(active)}>
-            <PopoverTrigger asChild>
-              <Button
-                aria-label={t('files.openInEditor')}
-                title={t('files.openInEditor')}
-                size="sm"
-                variant="ghost"
-                className="file-editor-trigger"
-              >
-                <CodeXml className="size-icon-sm" />
-                <ChevronDown size={11} />
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="file-editor-placeholder">
-              <p>{t('files.editorPlaceholder')}</p>
-            </PopoverContent>
-          </Popover>
+          {isMarkdown && preview && 'content' in preview && (
+            <Select
+              aria-label={t('files.markdownView')}
+              title={t('files.markdownView')}
+              className="file-view-select"
+              icon={
+                markdownMode === 'preview' ? (
+                  <Eye className="size-icon-sm" />
+                ) : (
+                  <CodeXml className="size-icon-sm" />
+                )
+              }
+              onValueChange={setMarkdownMode}
+              options={[
+                { value: 'code', label: t('files.codeMode') },
+                { value: 'preview', label: t('files.previewMode') },
+              ]}
+              value={markdownMode}
+            />
+          )}
           <Button
             aria-controls={treeId}
             aria-expanded={treeVisible}
@@ -272,23 +295,39 @@ export function FileWorkspace({
               )}
               {preview && 'content' in preview ? (
                 <>
-                  <FilePreview
-                    key={preview.previewId}
-                    preview={preview}
-                    highlight={state.highlight}
-                    initialScroll={readingPositions.current.get(
-                      `${currentPath}:${preview.startLine}`,
-                    )}
-                    onScroll={(top, left) => {
-                      const key = `${currentPath}:${preview.startLine}`;
-                      readingPositions.current.delete(key);
-                      readingPositions.current.set(key, { top, left });
-                      while (readingPositions.current.size > 24)
-                        readingPositions.current.delete(
-                          readingPositions.current.keys().next().value!,
-                        );
-                    }}
-                  />
+                  {isMarkdown && markdownMode === 'preview' ? (
+                    <Suspense
+                      fallback={
+                        <div className="file-workspace-loading" role="status">
+                          {t('files.loading')}
+                        </div>
+                      }
+                    >
+                      <FileMarkdownPreview
+                        key={preview.previewId}
+                        content={preview.content}
+                        initialScroll={
+                          readingPositions.current.get(`${currentPath}:${preview.startLine}`)
+                            ?.preview ?? 0
+                        }
+                        onScroll={(top) =>
+                          rememberPosition(`${currentPath}:${preview.startLine}`, { preview: top })
+                        }
+                      />
+                    </Suspense>
+                  ) : (
+                    <FilePreview
+                      key={preview.previewId}
+                      preview={preview}
+                      highlight={state.highlight}
+                      initialScroll={
+                        readingPositions.current.get(`${currentPath}:${preview.startLine}`)?.code
+                      }
+                      onScroll={(position) =>
+                        rememberPosition(`${currentPath}:${preview.startLine}`, { code: position })
+                      }
+                    />
+                  )}
                   {preview.kind === 'truncated' && (
                     <div className="file-preview-notice">
                       <span>
