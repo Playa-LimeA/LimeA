@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FolderOpen, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { FolderOpen, RefreshCw, Search, Trash2, Upload, Zap } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { SkillSettingsView, SkillView, SkillsApi } from '../../../../shared/contracts/skills';
 import { Button } from '../../components/ui/button';
@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../components/ui/dialog';
+import { Input } from '../../components/ui/input';
 import { Switch } from '../../components/ui/switch';
 
 export function SkillsSettingsPage({ services }: { services: SkillsApi }) {
@@ -21,6 +22,8 @@ export function SkillsSettingsPage({ services }: { services: SkillsApi }) {
   const [message, setMessage] = useState('');
   const [failed, setFailed] = useState(false);
   const [removing, setRemoving] = useState<SkillView | null>(null);
+  const [detail, setDetail] = useState<SkillView | null>(null);
+  const [search, setSearch] = useState('');
 
   useEffect(() => {
     let current = true;
@@ -109,34 +112,128 @@ export function SkillsSettingsPage({ services }: { services: SkillsApi }) {
   }
 
   const busy = pending !== null;
+  const query = search.trim().toLowerCase();
+  const filteredSkills = (settings?.skills ?? []).filter(
+    (skill) =>
+      query === '' ||
+      skill.name.toLowerCase().includes(query) ||
+      skill.description.toLowerCase().includes(query),
+  );
+  const officialSkills = filteredSkills.filter((skill) => skill.source === 'official');
+  const userSkills = filteredSkills.filter((skill) => skill.source === 'user');
+
+  function renderSkillRows(list: SkillView[]) {
+    return list.map((skill) => (
+      <div className="command-setting-row" key={skill.name}>
+        <div aria-hidden="true" className="skill-row-icon">
+          <Zap className="size-icon-sm" />
+        </div>
+        <button
+          aria-label={t('skills.detail', { name: skill.name })}
+          className="skill-row-open"
+          onClick={() => setDetail(skill)}
+          title={t('skills.detail', { name: skill.name })}
+          type="button"
+        >
+          <h3>
+            {skill.name}
+            {skill.version ? <span className="command-setting-note">v{skill.version}</span> : null}
+            {!skill.modelInvocable ? (
+              <span className="command-setting-note">{t('skills.modelHidden')}</span>
+            ) : null}
+          </h3>
+          <p>{skill.description}</p>
+        </button>
+        <div className="command-setting-control">
+          <Switch
+            aria-label={t(skill.enabled ? 'skills.disable' : 'skills.enable', {
+              name: skill.name,
+            })}
+            checked={skill.enabled}
+            disabled={busy}
+            onCheckedChange={(enabled) =>
+              void update(
+                () => services.setSkillEnabled({ name: skill.name, enabled }),
+                `toggle:${skill.name}`,
+              )
+            }
+          />
+          {skill.source === 'user' ? (
+            <Button
+              aria-label={t('skills.remove', { name: skill.name })}
+              disabled={busy}
+              onClick={() => setRemoving(skill)}
+              size="sm"
+              title={t('skills.remove', { name: skill.name })}
+              variant="ghost"
+            >
+              <Trash2 aria-hidden="true" className="size-icon-sm" />
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    ));
+  }
+
+  function renderSkillSection(heading: string, skills: SkillView[]) {
+    return (
+      <>
+        <h2 className="settings-preference-heading">{heading}</h2>
+        {skills.length === 0 ? (
+          <div className="settings-preference-group">
+            <div className="command-setting-row">
+              <div>
+                <h3>{t('skills.emptySection')}</h3>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="settings-preference-group settings-skill-list">
+            {renderSkillRows(skills)}
+          </div>
+        )}
+      </>
+    );
+  }
+
   return (
     <section className="settings-page">
       <div className="settings-page-content">
         <header className="settings-page-header">
           <h1>{t('settings.skills')}</h1>
         </header>
-        <div className="settings-service-heading">
-          <h2 className="settings-preference-heading">{t('skills.installed')}</h2>
-          <p className="command-setting-note">{t('skills.description')}</p>
-        </div>
-        <div className="command-setting-control" style={{ marginBottom: 'var(--ui-gap-grid)' }}>
-          <Button disabled={busy} onClick={() => void importSkill()} size="sm" variant="outline">
-            <Upload aria-hidden="true" className="size-icon-sm" />
-            {t('skills.import')}
-          </Button>
-          <Button
-            disabled={busy}
-            onClick={() => void update(() => services.rescanSkills(), 'rescan')}
-            size="sm"
-            variant="outline"
-          >
-            <RefreshCw aria-hidden="true" className="size-icon-sm" />
-            {t('skills.rescan')}
-          </Button>
-          <Button disabled={busy} onClick={() => void openFolder()} size="sm" variant="ghost">
-            <FolderOpen aria-hidden="true" className="size-icon-sm" />
-            {t('skills.openFolder')}
-          </Button>
+        <div className="settings-skill-toolbar">
+          <h2 className="settings-preference-heading">
+            {t('skills.installedCount', { count: settings?.skills.length ?? 0 })}
+          </h2>
+          <div className="settings-skill-toolbar-controls">
+            <div className="settings-skill-search">
+              <Search aria-hidden="true" className="size-icon-sm" />
+              <Input
+                aria-label={t('skills.searchPlaceholder')}
+                onChange={(event) => setSearch(event.currentTarget.value)}
+                placeholder={t('skills.searchPlaceholder')}
+                value={search}
+              />
+            </div>
+            <Button disabled={busy} onClick={() => void importSkill()} size="sm" variant="outline">
+              <Upload aria-hidden="true" className="size-icon-sm" />
+              {t('skills.import')}
+            </Button>
+            <Button
+              disabled={busy}
+              onClick={() => void update(() => services.rescanSkills(), 'rescan')}
+              size="sm"
+              variant="outline"
+            >
+              <RefreshCw aria-hidden="true" className="size-icon-sm" />
+              {t('skills.rescan')}
+            </Button>
+            <Button disabled={busy} onClick={() => void openFolder()} size="sm" variant="outline">
+              <FolderOpen aria-hidden="true" className="size-icon-sm" />
+              {t('skills.openFolder')}
+            </Button>
+          </div>
         </div>
         <p
           aria-live={failed ? 'assertive' : 'polite'}
@@ -153,76 +250,19 @@ export function SkillsSettingsPage({ services }: { services: SkillsApi }) {
         </p>
         {!settings ? (
           <p className="command-setting-note">{t('skills.loading')}</p>
-        ) : settings.skills.length === 0 ? (
+        ) : query !== '' && officialSkills.length === 0 && userSkills.length === 0 ? (
           <div className="settings-preference-group">
             <div className="command-setting-row">
               <div>
-                <h3>{t('skills.empty')}</h3>
-                <p>{t('skills.emptyHint')}</p>
+                <h3>{t('skills.searchNoMatch')}</h3>
               </div>
             </div>
           </div>
         ) : (
-          <div className="settings-preference-group">
-            {settings.skills.map((skill) => (
-              <div className="command-setting-row" key={skill.name}>
-                <div>
-                  <h3>
-                    {skill.name}
-                    <span
-                      className="command-setting-note"
-                      title={
-                        skill.source === 'official' ? t('skills.sourceOfficialHint') : undefined
-                      }
-                    >
-                      {skill.source === 'official'
-                        ? t('skills.sourceOfficial')
-                        : t('skills.sourceUser')}
-                    </span>
-                    {skill.version ? (
-                      <span className="command-setting-note">v{skill.version}</span>
-                    ) : null}
-                    {!skill.modelInvocable ? (
-                      <span className="command-setting-note">{t('skills.modelHidden')}</span>
-                    ) : null}
-                  </h3>
-                  <p>{skill.description}</p>
-                  <p className="command-setting-note">
-                    {t('skills.referenceCount', { count: skill.referenceCount })} ·{' '}
-                    {t('skills.scriptCount', { count: skill.scriptCount })} ·{' '}
-                    {t('skills.assetCount', { count: skill.assetCount })}
-                  </p>
-                </div>
-                <div className="command-setting-control">
-                  <Switch
-                    aria-label={t(skill.enabled ? 'skills.disable' : 'skills.enable', {
-                      name: skill.name,
-                    })}
-                    checked={skill.enabled}
-                    disabled={busy}
-                    onCheckedChange={(enabled) =>
-                      void update(
-                        () => services.setSkillEnabled({ name: skill.name, enabled }),
-                        `toggle:${skill.name}`,
-                      )
-                    }
-                  />
-                  {skill.source === 'user' ? (
-                    <Button
-                      aria-label={t('skills.remove', { name: skill.name })}
-                      disabled={busy}
-                      onClick={() => setRemoving(skill)}
-                      size="sm"
-                      title={t('skills.remove', { name: skill.name })}
-                      variant="ghost"
-                    >
-                      <Trash2 aria-hidden="true" className="size-icon-sm" />
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
-            ))}
-          </div>
+          <>
+            {renderSkillSection(t('skills.officialSection'), officialSkills)}
+            {renderSkillSection(t('skills.userSection'), userSkills)}
+          </>
         )}
         {settings && settings.warnings.length > 0 ? (
           <div className="settings-preference-group" style={{ marginTop: 'var(--ui-gap-section)' }}>
@@ -269,6 +309,60 @@ export function SkillsSettingsPage({ services }: { services: SkillsApi }) {
               {t('skills.remove', { name: removing?.name ?? '' })}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={detail !== null}
+        onOpenChange={(open) => {
+          if (!open) setDetail(null);
+        }}
+      >
+        <DialogContent aria-describedby={undefined} className="sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>{detail?.name ?? ''}</DialogTitle>
+          </DialogHeader>
+          <div className="skill-detail-grid">
+            <div className="skill-detail-item skill-detail-item-full">
+              <p className="skill-detail-label">{t('skills.detailDescription')}</p>
+              <DialogDescription className="text-foreground">
+                {detail?.description ?? ''}
+              </DialogDescription>
+            </div>
+            <div className="skill-detail-item">
+              <p className="skill-detail-label">{t('skills.detailSource')}</p>
+              <p className="skill-detail-value">
+                {detail?.source === 'official'
+                  ? t('skills.sourceOfficial')
+                  : t('skills.sourceUser')}
+              </p>
+            </div>
+            <div className="skill-detail-item">
+              <p className="skill-detail-label">{t('skills.detailStatus')}</p>
+              <p className="skill-detail-value">
+                {detail?.enabled ? t('skills.statusEnabled') : t('skills.statusDisabled')}
+              </p>
+            </div>
+            {detail?.version ? (
+              <div className="skill-detail-item">
+                <p className="skill-detail-label">{t('skills.detailVersion')}</p>
+                <p className="skill-detail-value">v{detail.version}</p>
+              </div>
+            ) : null}
+            <div className="skill-detail-item">
+              <p className="skill-detail-label">{t('skills.detailModel')}</p>
+              <p className="skill-detail-value">
+                {detail?.modelInvocable ? t('skills.modelOpen') : t('skills.modelHidden')}
+              </p>
+            </div>
+            <div className="skill-detail-item skill-detail-item-full">
+              <p className="skill-detail-label">{t('skills.detailStats')}</p>
+              <p className="skill-detail-value">
+                {t('skills.referenceCount', { count: detail?.referenceCount ?? 0 })} ·{' '}
+                {t('skills.scriptCount', { count: detail?.scriptCount ?? 0 })} ·{' '}
+                {t('skills.assetCount', { count: detail?.assetCount ?? 0 })}
+              </p>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </section>

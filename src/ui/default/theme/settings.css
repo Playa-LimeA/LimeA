@@ -2003,3 +2003,98 @@
   font-size: var(--ui-text-sm);
   font-variant-numeric: tabular-nums;
 }
+/* 技能设置：行首图标块与可点击的详情入口。div 类型限定用于压过 > div:first-child 的 flex 拉伸。 */
+.command-setting-row > div.skill-row-icon {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--ui-radius-md);
+  background: color-mix(in oklch, var(--muted) 60%, transparent);
+  color: var(--muted-foreground);
+}
+.settings-skill-list > .command-setting-row + .command-setting-row {
+  border-top: 1px solid var(--border-subtle);
+}
+/* 技能设置：工具栏（已安装计数 + 搜索 + 操作按钮）。 */
+.settings-skill-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  margin-bottom: var(--ui-space-4);
+}
+.settings-skill-toolbar .settings-preference-heading {
+  margin: 0;
+}
+.settings-skill-toolbar-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+.settings-skill-search {
+  position: relative;
+  width: 220px;
+  max-width: 100%;
+}
+.settings-skill-search > svg {
+  position: absolute;
+  top: 50%;
+  left: var(--ui-padding-control);
+  color: var(--muted-foreground);
+  transform: translateY(-50%);
+}
+.settings-skill-search input {
+  padding-left: calc(var(--ui-icon-sm) + var(--ui-padding-control) * 2);
+}
+.command-setting-row .skill-row-open {
+  display: block;
+  flex: 1 1 320px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  text-align: left;
+}
+.command-setting-row .skill-row-open:hover h3 {
+  color: var(--primary);
+}
+.command-setting-row .skill-row-open:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.command-setting-row .skill-row-open p {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+/* 技能详情弹窗：标签在上、值在下的分区排版，描述与资源统计独占整行。 */
+.skill-detail-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--ui-space-5) var(--ui-space-6);
+}
+.skill-detail-item {
+  min-width: 0;
+}
+.skill-detail-item.skill-detail-item-full {
+  grid-column: 1 / -1;
+}
+.skill-detail-label {
+  margin: 0 0 var(--ui-space-1);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+  line-height: 1.6;
+}
+.skill-detail-value {
+  margin: 0;
+  font-size: var(--ui-text-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
