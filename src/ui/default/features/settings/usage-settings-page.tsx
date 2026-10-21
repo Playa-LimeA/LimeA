@@ -8,6 +8,7 @@ import {
   type UsageStatsSnapshot,
 } from '../../../../shared/contracts/usage-stats';
 import { UsageHeatmap } from './usage-heatmap.tsx';
+import { Select } from '../../components/ui/select';
 import { formatTokenCompact, type UsageDayPoint } from './usage-stats-view-model.ts';
 
 // 图表库初始化开销较大，且设置页打开时并不一定看图，这里按需加载两个图表模块。
@@ -112,6 +113,7 @@ export function UsageSettingsPage({ services }: { services: UsageServices }) {
   // 全量快照驱动总览条与热力图；范围快照驱动趋势图与占比图。
   const lifetime = useUsageStats(services, 'all');
   const [range, setRange] = useState<UsageStatsRange>('7d');
+  const [trendMode, setTrendMode] = useState<'bar' | 'line'>('bar');
   const scoped = useUsageStats(services, range);
   const empty = !scoped.loading && scoped.snapshot && scoped.snapshot.summary.totalRequests === 0;
   const snapshot = scoped.snapshot;
@@ -163,18 +165,31 @@ export function UsageSettingsPage({ services }: { services: UsageServices }) {
                 </button>
               ))}
           </div>
-          <button
-            type="button"
-            className="usage-refresh-button"
-            disabled={scoped.loading || lifetime.loading}
-            onClick={() => {
-              lifetime.refresh();
-              scoped.refresh();
-            }}
-          >
-            <RefreshCcw aria-hidden="true" className="size-icon-md" />
-            {t('settings.usage_refresh')}
-          </button>
+          <div className="usage-range-actions">
+            <Select
+              aria-label={t('settings.usage_chartType')}
+              className="usage-chart-type"
+              onValueChange={setTrendMode}
+              options={[
+                { value: 'bar', label: t('settings.usage_chartTypeBar') },
+                { value: 'line', label: t('settings.usage_chartTypeLine') },
+              ]}
+              value={trendMode}
+            />
+            <button
+              aria-label={t('settings.usage_refresh')}
+              className="usage-refresh-button"
+              disabled={scoped.loading || lifetime.loading}
+              onClick={() => {
+                lifetime.refresh();
+                scoped.refresh();
+              }}
+              title={t('settings.usage_refresh')}
+              type="button"
+            >
+              <RefreshCcw aria-hidden="true" className="size-icon-md" />
+            </button>
+          </div>
         </div>
         {scoped.failed && <p className="command-setting-note">{t('settings.usage_loadFailed')}</p>}
         {scoped.loading && !snapshot && (
@@ -184,7 +199,7 @@ export function UsageSettingsPage({ services }: { services: UsageServices }) {
         {showCharts && snapshot && (
           <>
             <ChartSuspense>
-              <UsageTrendChart snapshot={snapshot} />
+              <UsageTrendChart mode={trendMode} snapshot={snapshot} />
             </ChartSuspense>
             <ChartSuspense>
               <UsageModelPieChart snapshot={snapshot} />

@@ -32,6 +32,14 @@
   --primary: #adeb78;
   --primary-foreground: #1c2b12;
   --ring: #c9f59d;
+  /* 图表序列配色：第一档跟随重点色，其余固定高区分度色，避免与面板灰混淆。 */
+  --chart-1: var(--primary);
+  --chart-2: #8b5cf6;
+  --chart-3: #f59e0b;
+  --chart-4: #10b981;
+  --chart-5: #3b82f6;
+  --chart-6: #ef4444;
+  --chart-other: #94a3b8;
   --success: oklch(0.76 0.14 150);
   --warning: oklch(0.78 0.14 78);
   --destructive: oklch(0.67 0.19 25);

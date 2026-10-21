@@ -1,29 +1,39 @@
 import { useMemo } from 'react';
+import type { MouseEventHandler } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Area,
+  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
   Cell,
   Pie,
   PieChart,
-  ResponsiveContainer,
-  Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
 import type { UsageStatsSnapshot } from '../../../../shared/contracts/usage-stats';
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+  type ChartTooltipContentProps,
+} from '../../components/ui/chart';
 import { formatTokenCompact } from './usage-stats-view-model.ts';
 
 /** 图表序列配色；按模型排序循环取色，与占比图共用一套。 */
 const MODEL_CHART_COLORS = [
-  'var(--accent)',
-  '#8b5cf6',
-  '#f59e0b',
-  '#10b981',
-  '#3b82f6',
-  '#ef4444',
+  'var(--chart-1)',
+  'var(--chart-2)',
+  'var(--chart-3)',
+  'var(--chart-4)',
+  'var(--chart-5)',
+  'var(--chart-6)',
 ] as const;
+
+const OTHER_MODEL_COLOR = 'var(--chart-other)';
 
 function modelColor(index: number): string {
   return MODEL_CHART_COLORS[index % MODEL_CHART_COLORS.length]!;
@@ -36,7 +46,71 @@ function modelLabel(modelId: string | null): string {
 /** 趋势图展示用量最高的前六个模型，其余并入「其他」，避免图例不可读。 */
 const TREND_MODEL_LIMIT = 6;
 
-export function UsageTrendChart({ snapshot }: { snapshot: UsageStatsSnapshot }) {
+const STACK_RADIUS = 3;
+
+interface StackedBarShapeProps {
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  fill?: string;
+  payload?: Record<string, unknown>;
+  dataKey?: string | number;
+  onClick?: MouseEventHandler<SVGElement>;
+  onMouseEnter?: MouseEventHandler<SVGElement>;
+  onMouseLeave?: MouseEventHandler<SVGElement>;
+  onMouseMove?: MouseEventHandler<SVGElement>;
+}
+
+/** 只给每列最上面的一段加顶部圆角，其余段保持直角，避免每段都变成胶囊。 */
+function StackedBarShape({
+  x = 0,
+  y = 0,
+  width = 0,
+  height = 0,
+  fill,
+  payload,
+  dataKey,
+  keys,
+  onClick,
+  onMouseEnter,
+  onMouseLeave,
+  onMouseMove,
+}: StackedBarShapeProps & { keys: readonly string[] }) {
+  const interaction = { onClick, onMouseEnter, onMouseLeave, onMouseMove };
+  if (width <= 0 || height <= 0) return null;
+  if (!payload)
+    return <rect {...interaction} fill={fill} height={height} width={width} x={x} y={y} />;
+  const row = payload;
+  const index = keys.indexOf(String(dataKey));
+  const isTop = index >= 0 && keys.slice(index + 1).every((key) => !Number(row[key] ?? 0));
+  if (!isTop)
+    return <rect {...interaction} fill={fill} height={height} width={width} x={x} y={y} />;
+  const radius = Math.min(STACK_RADIUS, width / 2, height);
+  return (
+    <path
+      {...interaction}
+      d={[
+        `M${x},${y + height}`,
+        `L${x},${y + radius}`,
+        `Q${x},${y} ${x + radius},${y}`,
+        `L${x + width - radius},${y}`,
+        `Q${x + width},${y} ${x + width},${y + radius}`,
+        `L${x + width},${y + height}`,
+        'Z',
+      ].join(' ')}
+      fill={fill}
+    />
+  );
+}
+
+export function UsageTrendChart({
+  mode = 'bar',
+  snapshot,
+}: {
+  mode?: 'bar' | 'line';
+  snapshot: UsageStatsSnapshot;
+}) {
   const { t } = useTranslation('shell');
   const { rows, series } = useMemo(() => {
     const topModels = snapshot.models.slice(0, TREND_MODEL_LIMIT);
@@ -48,7 +122,7 @@ export function UsageTrendChart({ snapshot }: { snapshot: UsageStatsSnapshot }) 
         color: modelColor(index),
       })),
       ...(rest.length
-        ? [{ key: '__rest__', label: t('settings.usage_otherModels'), color: '#94a3b8' }]
+        ? [{ key: '__rest__', label: t('settings.usage_otherModels'), color: OTHER_MODEL_COLOR }]
         : []),
     ];
     const totalsByModel = new Map<string, number>();
@@ -70,6 +144,10 @@ export function UsageTrendChart({ snapshot }: { snapshot: UsageStatsSnapshot }) 
     });
     return { rows, series };
   }, [snapshot, t]);
+  const config: ChartConfig = Object.fromEntries(
+    series.map((entry) => [entry.key, { label: entry.label, color: entry.color }]),
+  );
+  const seriesKeys = series.map((entry) => entry.key);
   if (rows.every((row) => Number(row.total) === 0)) return null;
   return (
     <section className="usage-chart-section">
@@ -82,8 +160,48 @@ export function UsageTrendChart({ snapshot }: { snapshot: UsageStatsSnapshot }) 
           </div>
         ))}
       </div>
-      <div className="usage-chart-body">
-        <ResponsiveContainer width="100%" height={240}>
+      <ChartContainer className="usage-chart-body" config={config} style={{ height: 240 }}>
+        {mode === 'line' ? (
+          <AreaChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+            <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="var(--border)" />
+            <XAxis
+              dataKey="date"
+              tickLine={false}
+              axisLine={false}
+              tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
+              tickFormatter={(value: string) => value.slice(5)}
+              minTickGap={24}
+            />
+            <YAxis
+              width={48}
+              tickLine={false}
+              axisLine={false}
+              tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
+              tickFormatter={(value: number) => formatTokenCompact(value)}
+            />
+            <ChartTooltip
+              content={(props) => (
+                <ChartTooltipContent
+                  {...(props as unknown as ChartTooltipContentProps)}
+                  labelFormatter={(label) => String(label)}
+                  valueFormatter={(value) => formatTokenCompact(Number(value))}
+                />
+              )}
+            />
+            {series.map((entry) => (
+              <Area
+                dataKey={entry.key}
+                fill={entry.color}
+                fillOpacity={0.35}
+                key={entry.key}
+                stackId="usage"
+                stroke={entry.color}
+                strokeWidth={2}
+                type="monotone"
+              />
+            ))}
+          </AreaChart>
+        ) : (
           <BarChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
             <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="var(--border)" />
             <XAxis
@@ -101,24 +219,35 @@ export function UsageTrendChart({ snapshot }: { snapshot: UsageStatsSnapshot }) 
               tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
               tickFormatter={(value: number) => formatTokenCompact(value)}
             />
-            <Tooltip
+            <ChartTooltip
+              content={(props) => (
+                <ChartTooltipContent
+                  {...(props as unknown as ChartTooltipContentProps)}
+                  labelFormatter={(label) => String(label)}
+                  valueFormatter={(value) => formatTokenCompact(Number(value))}
+                />
+              )}
               cursor={{ fill: 'var(--muted)', opacity: 0.4 }}
-              formatter={(value) => formatTokenCompact(Number(value))}
-              labelFormatter={(label) => String(label)}
-              contentStyle={{
-                background: 'var(--popover)',
-                border: '1px solid var(--border)',
-                borderRadius: 8,
-                fontSize: 12,
-                color: 'var(--popover-foreground)',
-              }}
             />
             {series.map((entry) => (
-              <Bar key={entry.key} dataKey={entry.key} stackId="usage" fill={entry.color} />
+              <Bar
+                key={entry.key}
+                dataKey={entry.key}
+                fill={entry.color}
+                shape={(props) => (
+                  <StackedBarShape
+                    {...(props as unknown as StackedBarShapeProps)}
+                    dataKey={entry.key}
+                    fill={entry.color}
+                    keys={seriesKeys}
+                  />
+                )}
+                stackId="usage"
+              />
             ))}
           </BarChart>
-        </ResponsiveContainer>
-      </div>
+        )}
+      </ChartContainer>
     </section>
   );
 }
@@ -141,38 +270,43 @@ export function UsageModelPieChart({ snapshot }: { snapshot: UsageStatsSnapshot 
         label: t('settings.usage_otherModels'),
         totalTokens: restTokens,
         share: restTokens / Math.max(1, snapshot.summary.totalTokens),
-        color: '#94a3b8',
+        color: OTHER_MODEL_COLOR,
       });
     return list;
   }, [snapshot, t]);
+  const config: ChartConfig = Object.fromEntries(
+    slices.map((slice) => [slice.label, { label: slice.label, color: slice.color }]),
+  );
   if (slices.length === 0) return null;
   return (
     <section className="usage-chart-section">
       <h3 className="usage-section-title">{t('settings.usage_modelChartTitle')}</h3>
       <div className="usage-pie-layout">
-        <div className="usage-pie-chart">
-          <ResponsiveContainer width="100%" height={224}>
+        <div className="usage-pie-figure">
+          <ChartContainer className="usage-pie-chart" config={config} style={{ height: 224 }}>
             <PieChart margin={{ top: 4, right: 4, bottom: 4, left: 4 }}>
-              <Tooltip
-                formatter={(value, _name, item) => {
-                  const share = (item?.payload as { share?: number } | undefined)?.share ?? 0;
-                  return `${formatTokenCompact(Number(value))} (${(share * 100).toFixed(1)}%)`;
-                }}
-                contentStyle={{
-                  background: 'var(--popover)',
-                  border: '1px solid var(--border)',
-                  borderRadius: 8,
-                  fontSize: 12,
-                  color: 'var(--popover-foreground)',
-                }}
+              <ChartTooltip
+                content={(props) => (
+                  <ChartTooltipContent
+                    {...(props as unknown as ChartTooltipContentProps)}
+                    hideLabel
+                    valueFormatter={(value, item) => {
+                      const share = Number(
+                        (item.payload as { share?: number } | undefined)?.share ?? 0,
+                      );
+                      return `${formatTokenCompact(Number(value))} (${(share * 100).toFixed(1)}%)`;
+                    }}
+                  />
+                )}
               />
               <Pie
+                cornerRadius={4}
                 data={slices}
                 dataKey="totalTokens"
                 nameKey="label"
                 innerRadius="56%"
                 outerRadius="86%"
-                paddingAngle={slices.length > 1 ? 2 : 0}
+                paddingAngle={slices.length > 1 ? 3 : 0}
                 stroke="var(--background)"
                 strokeWidth={2}
               >
@@ -181,7 +315,13 @@ export function UsageModelPieChart({ snapshot }: { snapshot: UsageStatsSnapshot 
                 ))}
               </Pie>
             </PieChart>
-          </ResponsiveContainer>
+          </ChartContainer>
+          <div className="usage-pie-total">
+            <span className="usage-pie-total-label">{t('settings.usage_modelChartTotal')}</span>
+            <span className="usage-pie-total-value">
+              {formatTokenCompact(snapshot.summary.totalTokens)}
+            </span>
+          </div>
         </div>
         <div className="usage-pie-legend" role="list">
           {slices.map((slice) => (

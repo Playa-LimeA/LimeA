@@ -967,7 +967,11 @@ export const enUS = {
     usage_loadFailed: 'Failed to load usage statistics. Please try again later.',
     usage_chartsLoading: 'Loading charts…',
     usage_dailyChartTitle: 'Daily token trend',
+    usage_chartType: 'Trend chart type',
+    usage_chartTypeBar: 'Bars',
+    usage_chartTypeLine: 'Curve',
     usage_modelChartTitle: 'Usage by model',
+    usage_modelChartTotal: 'Total',
     usage_otherModels: 'Other models',
     modelsDescription:
       'Choose a provider, configure its endpoint and key, then save to use it in chat.',
