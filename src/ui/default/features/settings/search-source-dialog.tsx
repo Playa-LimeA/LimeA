@@ -39,7 +39,7 @@ export function SearchSourceDialog({
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
   const [failed, setFailed] = useState(false);
-  const builtin = provider.id === 'limea.anysearch';
+  const builtin = provider.id.startsWith('limea.');
   const changed =
     Boolean(key.trim()) ||
     endpoint !== provider.config.endpoint ||

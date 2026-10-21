@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import type { SearchStore } from '../ports/search-store.ts';
 import type { ToolScope } from '../../harness/ports/tool.ts';
 import { anysearchProvider } from '../../integrations/search/anysearch.ts';
+import { deepseekProvider } from '../../integrations/search/deepseek.ts';
 import { createSearchPluginHost, importSearchPlugin } from '../../plugins/backend/search-host.ts';
 import { PLUGIN_STARTUP_BUDGET_MS } from '../../plugins/backend/plugin-host.ts';
 import { createSearchHttp, searchError } from '../../infrastructure/web/search-http.ts';
@@ -59,6 +60,7 @@ export function createSearchService(options: {
     dataRoot: options.dataDirectory,
   });
   host.registerBuiltin(anysearchProvider);
+  host.registerBuiltin(deepseekProvider);
   let state = structuredClone(DEFAULT_SEARCH_STATE);
   let mutations: Promise<unknown> = Promise.resolve();
   const active = new Map<AbortController, string>();
@@ -66,16 +68,22 @@ export function createSearchService(options: {
     for (const [controller, owner] of active)
       if (owner === id) controller.abort(searchError('search-source-disabled'));
   });
+  const defaultEndpoint = (id: string): string =>
+    id === 'limea.anysearch'
+      ? 'https://api.anysearch.com/'
+      : id === 'limea.deepseek'
+        ? 'https://api.deepseek.com/'
+        : 'https://example.com/';
   const configFor = (id: string): PublicSearchConfig =>
     state.sources[id]?.config ?? {
-      endpoint: id === 'limea.anysearch' ? 'https://api.anysearch.com/' : 'https://example.com/',
+      endpoint: defaultEndpoint(id),
       credentialConfigured: false,
       options: {},
     };
   const availability = (id: string) => {
     const found = host.providers.get(id);
     if (!found) return { status: 'missing' as const, reason: 'search-source-unavailable' };
-    if (id !== 'limea.anysearch' && !state.sources[id])
+    if (id !== 'limea.anysearch' && id !== 'limea.deepseek' && !state.sources[id])
       return { status: 'unconfigured' as const, reason: 'search-config-required' };
     try {
       const result = found.provider.checkConfig(structuredClone(configFor(id)));
@@ -94,7 +102,10 @@ export function createSearchService(options: {
     }
   };
   const settings = (): SearchSettingsView => {
-    const names = new Map<string, string>([['limea.anysearch', 'AnySearch']]);
+    const names = new Map<string, string>([
+      ['limea.anysearch', 'AnySearch'],
+      ['limea.deepseek', 'DeepSeek'],
+    ]);
     for (const plugin of state.plugins)
       for (const p of plugin.manifest.providers) names.set(p.id, p.name);
     if (state.selectedProviderId && !names.has(state.selectedProviderId))
