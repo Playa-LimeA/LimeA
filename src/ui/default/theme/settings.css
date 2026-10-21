@@ -139,6 +139,71 @@
   color: var(--muted-foreground);
   font-size: var(--ui-text-base);
 }
+.chat-native-sources {
+  max-width: var(--ui-message-width);
+  margin-top: var(--ui-message-block-space);
+  padding: var(--ui-space-3) var(--ui-space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--ui-radius-md);
+  background: var(--surface);
+}
+.chat-native-sources-title {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin: 0 0 var(--ui-space-2);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+}
+.chat-native-sources-count {
+  color: var(--subtle-foreground);
+}
+.chat-native-sources-list {
+  display: grid;
+  gap: var(--ui-space-1-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chat-native-sources-list a {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  min-width: 0;
+  color: var(--foreground);
+  font-size: var(--ui-text-sm);
+  text-decoration: none;
+}
+.chat-native-sources-list .site-icon {
+  margin-right: 0;
+}
+.chat-native-sources-list a:hover .chat-native-source-title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.chat-native-source-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-native-source-host {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+}
+.chat-native-sources-more {
+  margin-top: var(--ui-space-2);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-size: var(--ui-text-caption);
+  cursor: pointer;
+}
+.chat-native-sources-more:hover {
+  text-decoration: underline;
+}
 .settings-back {
   flex: 0 0 auto;
   justify-content: flex-start;

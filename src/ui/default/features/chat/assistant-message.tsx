@@ -4,7 +4,12 @@ import { ChevronRight, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ChatApi, ChatMessage, ChatMessagePart } from '../../../../shared/contracts/chat';
 import { CharacterAvatar } from '../../components/character-avatar';
-import { NativeSearchPart } from './search-sources';
+import {
+  collectNativeSearchSources,
+  NativeSearchPart,
+  NativeSearchSources,
+  readNativeSearchObservation,
+} from './search-sources';
 import { ReasoningPart } from './reasoning-part';
 import { ToolPart } from './tool-part';
 import { findFinalAnswerIndex } from './message-events';
@@ -42,6 +47,7 @@ export const AssistantMessage = memo(function AssistantMessage({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const focusWithinProcess = useRef(false);
   const tools = message.parts.filter((part) => part.kind === 'tool' || part.kind === 'search');
+  const sources = collectNativeSearchSources(message.parts);
   const answerIndex = findFinalAnswerIndex(message.parts);
   const processParts =
     tools.length === 0 ? [] : answerIndex < 0 ? message.parts : message.parts.slice(0, answerIndex);
@@ -87,8 +93,9 @@ export const AssistantMessage = memo(function AssistantMessage({
     }
   }, [open]);
 
-  const renderPart = (part: ChatMessagePart) =>
-    part.kind === 'search' ? (
+  const renderPart = (part: ChatMessagePart) => {
+    if (readNativeSearchObservation(part)?.type === 'source') return null;
+    return part.kind === 'search' ? (
       <NativeSearchPart key={part.partId} part={part} parts={message.parts} running={isStreaming} />
     ) : part.kind === 'tool' ? (
       <ToolPart
@@ -126,6 +133,7 @@ export const AssistantMessage = memo(function AssistantMessage({
         )}
       </div>
     ) : null;
+  };
 
   // 头像挂在「已工作 x 秒」行左侧；没有该行时（无工具调用）退回答案上方独立一行。
   const avatarSlot = <CharacterAvatar src={avatarUrl} className="chat-message-avatar" />;
@@ -175,6 +183,7 @@ export const AssistantMessage = memo(function AssistantMessage({
         <div className="chat-message-identity">{avatarSlot}</div>
       )}
       {answerParts.map(renderPart)}
+      {sources.length > 0 && <NativeSearchSources sources={sources} />}
     </>
   );
 });
