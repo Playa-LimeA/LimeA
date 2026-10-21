@@ -1,8 +1,21 @@
+import type { ProviderDefinition } from './catalog.ts';
+
 export const MODEL_API_PROTOCOLS = ['chat-completions', 'anthropic', 'responses'] as const;
 export type ModelApiProtocol = (typeof MODEL_API_PROTOCOLS)[number];
 
-export function getDefaultModelProtocol(sdkPackage: string): ModelApiProtocol {
-  return sdkPackage === '@ai-sdk/anthropic' ? 'anthropic' : 'chat-completions';
+/**
+ * 新建档案的默认协议：Anthropic 官方渠道用 Anthropic Messages；其余渠道优先 Responses，
+ * 目录没有 Responses 地址时回落 Chat Completions（再没有才用 Anthropic）。
+ */
+export function getDefaultModelProtocol(
+  provider: Pick<ProviderDefinition, 'vendor' | 'protocolBaseURLs'>,
+): ModelApiProtocol {
+  const urls = provider.protocolBaseURLs ?? {};
+  if (provider.vendor === 'anthropic') return urls.anthropic ? 'anthropic' : 'chat-completions';
+  if (urls.responses) return 'responses';
+  if (urls['chat-completions']) return 'chat-completions';
+  if (urls.anthropic) return 'anthropic';
+  return 'chat-completions';
 }
 
 /** 表示应用已安装的协议适配器；端点与渠道的实际能力另行判断。 */

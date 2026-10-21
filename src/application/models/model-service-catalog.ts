@@ -57,7 +57,7 @@ export function listModelServices(): ModelServiceVendor[] {
                 modelFamily: model.family,
                 apiModelId: offering.apiModelId,
                 defaultBaseURL:
-                  provider.protocolBaseURLs?.[getDefaultModelProtocol(provider.sdkPackage)] ?? null,
+                  provider.protocolBaseURLs?.[getDefaultModelProtocol(provider)] ?? null,
                 maxOutputTokens: offering.limits.maxOutputTokens,
                 contextWindow: offering.limits.contextWindow,
                 supportsVision: offering.capabilities.input.includes('image'),
@@ -104,7 +104,7 @@ export function listModelServices(): ModelServiceVendor[] {
       name: provider.name,
       runnable: models.length > 0 && runnableProtocols.length > 0,
       defaultOfferingId,
-      defaultProtocol: getDefaultModelProtocol(provider.sdkPackage),
+      defaultProtocol: getDefaultModelProtocol(provider),
       runnableProtocols,
       protocolBaseURLs,
       models,

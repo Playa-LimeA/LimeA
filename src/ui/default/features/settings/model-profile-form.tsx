@@ -535,10 +535,9 @@ export function ModelProfileForm({
           protocol={draft.protocol}
           nativeSearchAvailable={supportsNativeWebSearch({
             providerId: channel.providerId,
-            apiModelId: editingCatalogModel?.apiModelId ?? '',
             protocol: draft.protocol,
             endpoint: getModelEndpoint(draft, channel),
-            officialEndpoint: channel.protocolBaseURLs.responses,
+            officialEndpoint: channel.protocolBaseURLs[draft.protocol],
           })}
           onApply={(value) => {
             setFeedback(null);

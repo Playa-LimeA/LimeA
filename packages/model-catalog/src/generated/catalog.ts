@@ -1,7 +1,7 @@
 // 本文件由 scripts/build-catalog.ts 生成，请勿手工编辑。
-// 数据来源：https://models.dev/api.json（摘要 36b67007）
+// 数据来源：https://models.dev/api.json（摘要 9dac7ee9）
 // 上游 models.dev 依 MIT License 分发，Copyright (c) 2025 models.dev
-// 生成时间：2026-10-21T05:11:15.595Z
+// 生成时间：2026-10-21T05:36:46.594Z
 import type { CatalogSnapshot } from '../schema.ts';
 
 /** 递归冻结，防止调用方改到全局快照 */
@@ -19,11 +19,11 @@ function freeze<T>(value: T): T {
 // 数据是否合规由 scripts/validate.ts 用 Schema 实际校验。
 const raw: unknown = {
   "schemaVersion": 1,
-  "snapshotVersion": "2026-10-21+36b67007",
-  "generatedAt": "2026-10-21T05:11:15.595Z",
+  "snapshotVersion": "2026-10-21+9dac7ee9",
+  "generatedAt": "2026-10-21T05:36:46.594Z",
   "upstream": {
     "source": "https://models.dev/api.json",
-    "digest": "36b67007"
+    "digest": "9dac7ee9"
   },
   "providers": [
     {
@@ -81,7 +81,7 @@ const raw: unknown = {
         "anthropic": "https://open.bigmodel.cn/api/anthropic/v1",
         "responses": "https://open.bigmodel.cn/api/v1"
       },
-      "doc": "https://docs.z.ai/guides/overview/pricing",
+      "doc": "https://docs.bigmodel.cn/cn/guide/start/pricing",
       "env": [
         "ZHIPU_API_KEY"
       ]
@@ -728,7 +728,7 @@ const raw: unknown = {
         ],
         "streaming": "supported",
         "tools": {
-          "calling": "supported",
+          "calling": "unsupported",
           "parallel": "supported",
           "streaming": "supported",
           "choice": {
@@ -836,7 +836,7 @@ const raw: unknown = {
         ],
         "streaming": "supported",
         "tools": {
-          "calling": "supported",
+          "calling": "unsupported",
           "parallel": "supported",
           "streaming": "supported",
           "choice": {
@@ -1782,8 +1782,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "supported",
@@ -1828,7 +1828,7 @@ const raw: unknown = {
         ],
         "streaming": "supported",
         "tools": {
-          "calling": "supported",
+          "calling": "unsupported",
           "parallel": "supported",
           "streaming": "supported",
           "choice": {
@@ -1839,8 +1839,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "unsupported",
@@ -2001,8 +2001,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "unsupported",
@@ -2278,8 +2278,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "supported",
@@ -2324,7 +2324,7 @@ const raw: unknown = {
         ],
         "streaming": "supported",
         "tools": {
-          "calling": "supported",
+          "calling": "unsupported",
           "parallel": "supported",
           "streaming": "supported",
           "choice": {
@@ -3601,8 +3601,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "unsupported",
@@ -3992,8 +3992,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "supported",
@@ -4051,8 +4051,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "supported",
@@ -4285,8 +4285,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "supported",
@@ -6653,8 +6653,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "supported",
@@ -6710,8 +6710,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "unsupported",
@@ -6987,8 +6987,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "supported",
@@ -7033,7 +7033,7 @@ const raw: unknown = {
         ],
         "streaming": "supported",
         "tools": {
-          "calling": "supported",
+          "calling": "unsupported",
           "parallel": "supported",
           "streaming": "supported",
           "choice": {
@@ -8094,8 +8094,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "unsupported",
@@ -8542,8 +8542,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "supported",
@@ -8583,7 +8583,6 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
-          "audio",
           "video"
         ],
         "output": [
@@ -8643,7 +8642,6 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
-          "audio",
           "video"
         ],
         "output": [
@@ -8703,7 +8701,6 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
-          "audio",
           "video"
         ],
         "output": [
@@ -8763,7 +8760,6 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
-          "audio",
           "video"
         ],
         "output": [
@@ -8900,8 +8896,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "supported",
@@ -8941,7 +8937,6 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
-          "audio",
           "video"
         ],
         "output": [
@@ -9001,7 +8996,6 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
-          "audio",
           "video"
         ],
         "output": [
@@ -9195,8 +9189,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "supported",
@@ -9311,8 +9305,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "supported",
@@ -9446,7 +9440,7 @@ const raw: unknown = {
         },
         "promptCaching": "supported",
         "sampling": {
-          "temperature": "unknown"
+          "temperature": "supported"
         },
         "hostedTools": {
           "webSearch": "supported",
@@ -9638,7 +9632,7 @@ const raw: unknown = {
         },
         "promptCaching": "supported",
         "sampling": {
-          "temperature": "unknown"
+          "temperature": "supported"
         },
         "hostedTools": {
           "webSearch": "supported",
@@ -11273,7 +11267,7 @@ const raw: unknown = {
         },
         "promptCaching": "supported",
         "sampling": {
-          "temperature": "supported"
+          "temperature": "unsupported"
         },
         "hostedTools": {
           "webSearch": "supported",
@@ -11846,13 +11840,13 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1000000,
+        "contextWindow": 1048576,
         "maxInputTokens": null,
         "maxOutputTokens": 393216
       },
       "openWeights": true,
       "knowledge": null,
-      "releasedAt": "2026-08-12",
+      "releasedAt": "2026-08-13",
       "updatedAt": "2026-08-22"
     },
     {
@@ -11970,7 +11964,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1000000,
+        "contextWindow": 1048576,
         "maxInputTokens": null,
         "maxOutputTokens": 393216
       },
@@ -14765,8 +14759,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
         },
         "reasoning": {
           "supported": "supported",
@@ -14785,9 +14779,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1048576,
+        "contextWindow": 1000000,
         "maxInputTokens": null,
-        "maxOutputTokens": 512000
+        "maxOutputTokens": 524288
       },
       "openWeights": true,
       "knowledge": null,
@@ -15159,8 +15153,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
         },
         "reasoning": {
           "supported": "supported",
@@ -15181,7 +15175,7 @@ const raw: unknown = {
       "limits": {
         "contextWindow": 1000000,
         "maxInputTokens": null,
-        "maxOutputTokens": 512000
+        "maxOutputTokens": 524288
       },
       "openWeights": true,
       "knowledge": null,
@@ -15553,8 +15547,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
         },
         "reasoning": {
           "supported": "supported",
@@ -15573,9 +15567,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1048576,
+        "contextWindow": 1000000,
         "maxInputTokens": null,
-        "maxOutputTokens": 512000
+        "maxOutputTokens": 524288
       },
       "openWeights": true,
       "knowledge": null,
@@ -15947,8 +15941,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
         },
         "reasoning": {
           "supported": "supported",
@@ -15969,12 +15963,77 @@ const raw: unknown = {
       "limits": {
         "contextWindow": 1000000,
         "maxInputTokens": null,
-        "maxOutputTokens": 512000
+        "maxOutputTokens": 524288
       },
       "openWeights": true,
       "knowledge": null,
       "releasedAt": "2026-06-01",
       "updatedAt": "2026-06-25"
+    },
+    {
+      "id": "minimax/MiniMax-M3.1-Flash",
+      "name": "MiniMax-M3.1-Flash",
+      "lab": "minimax",
+      "family": "minimax",
+      "kind": "language",
+      "description": "Frontier multimodal coding model with 1M context window and tunable thinking depth",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "unsupported",
+            "none": "supported",
+            "specific": "unsupported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "toggle"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 524288
+      },
+      "openWeights": false,
+      "knowledge": null,
+      "releasedAt": "2026-10-19",
+      "updatedAt": "2026-10-19"
     },
     {
       "id": "minimax/MiniMax-M3.1-Flash-Preview",
@@ -16042,64 +16101,6 @@ const raw: unknown = {
       "updatedAt": "2026-09-27"
     },
     {
-      "id": "moonshotai-cn/kimi-k2.6",
-      "name": "Kimi K2.6",
-      "lab": "moonshotai-cn",
-      "family": "kimi-k2",
-      "kind": "language",
-      "description": "Multimodal Kimi workhorse for agent loops, coding tasks, and visual context",
-      "capabilities": {
-        "input": [
-          "text",
-          "image",
-          "video"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "toggle"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 262144,
-        "maxInputTokens": null,
-        "maxOutputTokens": 262144
-      },
-      "openWeights": true,
-      "knowledge": "2025-01",
-      "releasedAt": "2026-04-21",
-      "updatedAt": "2026-04-21"
-    },
-    {
       "id": "moonshotai/kimi-k2.5",
       "name": "Kimi K2.5",
       "lab": "moonshotai",
@@ -16154,8 +16155,8 @@ const raw: unknown = {
       },
       "openWeights": true,
       "knowledge": "2025-01",
-      "releasedAt": "2026-01",
-      "updatedAt": "2026-01"
+      "releasedAt": "2026-01-27",
+      "updatedAt": "2026-01-27"
     },
     {
       "id": "moonshotai/kimi-k2.6",
@@ -16198,7 +16199,7 @@ const raw: unknown = {
         },
         "promptCaching": "supported",
         "sampling": {
-          "temperature": "supported"
+          "temperature": "unsupported"
         },
         "hostedTools": {
           "webSearch": "supported",
@@ -16212,8 +16213,8 @@ const raw: unknown = {
       },
       "openWeights": true,
       "knowledge": "2025-01",
-      "releasedAt": "2026-04-21",
-      "updatedAt": "2026-04-21"
+      "releasedAt": "2026-04-20",
+      "updatedAt": "2026-04-20"
     },
     {
       "id": "moonshotai/kimi-k2.7-code",
@@ -16331,7 +16332,7 @@ const raw: unknown = {
     },
     {
       "id": "moonshotai/kimi-k2.8-preview",
-      "name": "kimi-for-coding",
+      "name": "Kimi K2.8 Preview",
       "lab": "moonshotai",
       "family": "kimi-k2",
       "kind": "language",
@@ -16364,6 +16365,7 @@ const raw: unknown = {
         "reasoning": {
           "supported": "supported",
           "efforts": [
+            "none",
             "low",
             "high",
             "max"
@@ -16375,7 +16377,7 @@ const raw: unknown = {
         },
         "promptCaching": "supported",
         "sampling": {
-          "temperature": "unknown"
+          "temperature": "unsupported"
         },
         "hostedTools": {
           "webSearch": "supported",
@@ -17495,66 +17497,6 @@ const raw: unknown = {
       "updatedAt": "2025-12-11"
     },
     {
-      "id": "openai/gpt-5.2-chat-latest",
-      "name": "GPT-5.2 Chat",
-      "lab": "openai",
-      "family": "gpt-codex",
-      "kind": "language",
-      "description": "Chat-tuned GPT model for conversational assistance, writing, and tool workflows",
-      "capabilities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "efforts": [
-            "medium"
-          ],
-          "forms": [
-            "effort"
-          ],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "unsupported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 128000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "openWeights": false,
-      "knowledge": "2025-08-31",
-      "releasedAt": "2025-12-11",
-      "updatedAt": "2025-12-11"
-    },
-    {
       "id": "openai/gpt-5.2-pro",
       "name": "GPT-5.2 Pro",
       "lab": "openai",
@@ -17615,61 +17557,6 @@ const raw: unknown = {
       "knowledge": "2025-08-31",
       "releasedAt": "2025-12-11",
       "updatedAt": "2025-12-11"
-    },
-    {
-      "id": "openai/gpt-5.3-chat-latest",
-      "name": "GPT-5.3 Chat (latest)",
-      "lab": "openai",
-      "family": "gpt",
-      "kind": "language",
-      "description": "Chat-tuned GPT model for conversational assistance, writing, and tool workflows",
-      "capabilities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "unsupported",
-          "forms": [],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 128000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "openWeights": false,
-      "knowledge": "2025-08-31",
-      "releasedAt": "2026-03-03",
-      "updatedAt": "2026-03-03"
     },
     {
       "id": "openai/gpt-5.3-codex",
@@ -19748,7 +19635,8 @@ const raw: unknown = {
             "none",
             "low",
             "medium",
-            "high"
+            "high",
+            "xhigh"
           ],
           "forms": [
             "effort"
@@ -19811,7 +19699,8 @@ const raw: unknown = {
           "efforts": [
             "low",
             "medium",
-            "high"
+            "high",
+            "xhigh"
           ],
           "forms": [
             "effort"
@@ -20033,12 +19922,10 @@ const raw: unknown = {
       "capabilities": {
         "input": [
           "text",
-          "image",
-          "pdf"
+          "image"
         ],
         "output": [
-          "image",
-          "pdf"
+          "image"
         ],
         "streaming": "supported",
         "tools": {
@@ -20090,12 +19977,10 @@ const raw: unknown = {
       "capabilities": {
         "input": [
           "text",
-          "image",
-          "pdf"
+          "image"
         ],
         "output": [
-          "image",
-          "pdf"
+          "image"
         ],
         "streaming": "supported",
         "tools": {
@@ -20148,7 +20033,6 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
-          "pdf",
           "video"
         ],
         "output": [
@@ -20200,12 +20084,11 @@ const raw: unknown = {
       "lab": "xai",
       "family": "grok",
       "kind": "video",
-      "description": "Video model for image-to-video generation, editing, and extension workflows",
+      "description": "Video model for text-to-video, image-to-video, and reference-to-video generation with optional voice references",
       "capabilities": {
         "input": [
           "text",
           "image",
-          "pdf",
           "audio"
         ],
         "output": [
@@ -20261,8 +20144,7 @@ const raw: unknown = {
       "capabilities": {
         "input": [
           "text",
-          "image",
-          "pdf"
+          "image"
         ],
         "output": [
           "video"
@@ -21476,789 +21358,6 @@ const raw: unknown = {
       "updatedAt": "2026-09-21"
     },
     {
-      "id": "zai-coding-plan/glm-4.7",
-      "name": "GLM-4.7",
-      "lab": "zai-coding-plan",
-      "family": "glm",
-      "kind": "language",
-      "description": "Flagship GLM model for hybrid reasoning, coding, and agentic engineering",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "unsupported",
-            "none": "unsupported",
-            "specific": "unsupported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "unknown"
-        }
-      },
-      "limits": {
-        "contextWindow": 204800,
-        "maxInputTokens": null,
-        "maxOutputTokens": 131072
-      },
-      "openWeights": true,
-      "knowledge": "2025-04",
-      "releasedAt": "2025-12-22",
-      "updatedAt": "2025-12-22"
-    },
-    {
-      "id": "zai-coding-plan/glm-5-turbo",
-      "name": "GLM-5-Turbo",
-      "lab": "zai-coding-plan",
-      "family": "glm",
-      "kind": "language",
-      "description": "Efficient GLM model for fast reasoning, coding, and agent workflows",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "unsupported",
-            "none": "unsupported",
-            "specific": "unsupported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "toggle"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "unknown"
-        }
-      },
-      "limits": {
-        "contextWindow": 200000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 131072
-      },
-      "openWeights": false,
-      "knowledge": null,
-      "releasedAt": "2026-03-16",
-      "updatedAt": "2026-03-16"
-    },
-    {
-      "id": "zai/glm-4.5",
-      "name": "GLM-4.5",
-      "lab": "zai",
-      "family": "glm",
-      "kind": "language",
-      "description": "Hybrid-reasoning GLM release that made the 4.5 line broadly useful",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "unsupported",
-            "none": "unsupported",
-            "specific": "unsupported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "toggle"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "unknown"
-        }
-      },
-      "limits": {
-        "contextWindow": 131072,
-        "maxInputTokens": null,
-        "maxOutputTokens": 98304
-      },
-      "openWeights": true,
-      "knowledge": "2025-04",
-      "releasedAt": "2025-07-28",
-      "updatedAt": "2025-07-28"
-    },
-    {
-      "id": "zai/glm-4.5-air",
-      "name": "GLM-4.5-Air",
-      "lab": "zai",
-      "family": "glm-air",
-      "kind": "language",
-      "description": "Lighter GLM-4.5 variant for fast coding assistance and cheaper agents",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "unsupported",
-            "none": "unsupported",
-            "specific": "unsupported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "toggle"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "unknown"
-        }
-      },
-      "limits": {
-        "contextWindow": 131072,
-        "maxInputTokens": null,
-        "maxOutputTokens": 98304
-      },
-      "openWeights": true,
-      "knowledge": "2025-04",
-      "releasedAt": "2025-07-28",
-      "updatedAt": "2025-07-28"
-    },
-    {
-      "id": "zai/glm-4.5-flash",
-      "name": "GLM-4.5-Flash",
-      "lab": "zai",
-      "family": "glm-flash",
-      "kind": "language",
-      "description": "Efficient GLM model for fast reasoning, coding, and agent workflows",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "unsupported",
-            "none": "unsupported",
-            "specific": "unsupported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "toggle"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "unknown"
-        }
-      },
-      "limits": {
-        "contextWindow": 131072,
-        "maxInputTokens": null,
-        "maxOutputTokens": 98304
-      },
-      "openWeights": true,
-      "knowledge": "2025-04",
-      "releasedAt": "2025-07-28",
-      "updatedAt": "2025-07-28"
-    },
-    {
-      "id": "zai/glm-4.5v",
-      "name": "GLM-4.5V",
-      "lab": "zai",
-      "family": "glm",
-      "kind": "language",
-      "description": "GLM vision model for visual reasoning, documents, and multimodal agents",
-      "capabilities": {
-        "input": [
-          "text",
-          "image",
-          "video"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "unsupported",
-            "none": "unsupported",
-            "specific": "unsupported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "unknown"
-        }
-      },
-      "limits": {
-        "contextWindow": 64000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "openWeights": true,
-      "knowledge": "2025-04",
-      "releasedAt": "2025-08-11",
-      "updatedAt": "2025-08-11"
-    },
-    {
-      "id": "zai/glm-4.6",
-      "name": "GLM-4.6",
-      "lab": "zai",
-      "family": "glm",
-      "kind": "language",
-      "description": "Late GLM-4 workhorse for coding agents, reasoning, and structured tasks",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "unsupported",
-            "none": "unsupported",
-            "specific": "unsupported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "toggle"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "unknown"
-        }
-      },
-      "limits": {
-        "contextWindow": 204800,
-        "maxInputTokens": null,
-        "maxOutputTokens": 131072
-      },
-      "openWeights": true,
-      "knowledge": "2025-04",
-      "releasedAt": "2025-09-30",
-      "updatedAt": "2025-09-30"
-    },
-    {
-      "id": "zai/glm-4.6v",
-      "name": "GLM-4.6V",
-      "lab": "zai",
-      "family": "glm",
-      "kind": "language",
-      "description": "GLM vision model for visual reasoning, documents, and multimodal agents",
-      "capabilities": {
-        "input": [
-          "text",
-          "image",
-          "video"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "unsupported",
-            "none": "unsupported",
-            "specific": "unsupported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "toggle"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "unknown"
-        }
-      },
-      "limits": {
-        "contextWindow": 128000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 32768
-      },
-      "openWeights": true,
-      "knowledge": "2025-04",
-      "releasedAt": "2025-12-08",
-      "updatedAt": "2025-12-08"
-    },
-    {
-      "id": "zai/glm-4.7",
-      "name": "GLM-4.7",
-      "lab": "zai",
-      "family": "glm",
-      "kind": "language",
-      "description": "Mature GLM model for dependable coding, reasoning, and structured agent tasks",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "unsupported",
-            "none": "unsupported",
-            "specific": "unsupported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "unknown"
-        }
-      },
-      "limits": {
-        "contextWindow": 204800,
-        "maxInputTokens": null,
-        "maxOutputTokens": 131072
-      },
-      "openWeights": true,
-      "knowledge": "2025-04",
-      "releasedAt": "2025-12-22",
-      "updatedAt": "2025-12-22"
-    },
-    {
-      "id": "zai/glm-4.7-flash",
-      "name": "GLM-4.7-Flash",
-      "lab": "zai",
-      "family": "glm-flash",
-      "kind": "language",
-      "description": "Budget GLM lane for fast coding help, routing, and everyday automation",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "unsupported",
-            "none": "unsupported",
-            "specific": "unsupported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "unknown"
-        }
-      },
-      "limits": {
-        "contextWindow": 200000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 131072
-      },
-      "openWeights": true,
-      "knowledge": "2025-04",
-      "releasedAt": "2026-01-19",
-      "updatedAt": "2026-01-19"
-    },
-    {
-      "id": "zai/glm-4.7-flashx",
-      "name": "GLM-4.7-FlashX",
-      "lab": "zai",
-      "family": "glm-flash",
-      "kind": "language",
-      "description": "Efficient GLM model for fast reasoning, coding, and agent workflows",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "unsupported",
-            "none": "unsupported",
-            "specific": "unsupported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "unknown"
-        }
-      },
-      "limits": {
-        "contextWindow": 200000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 131072
-      },
-      "openWeights": true,
-      "knowledge": "2025-04",
-      "releasedAt": "2026-01-19",
-      "updatedAt": "2026-01-19"
-    },
-    {
-      "id": "zai/glm-5-turbo",
-      "name": "GLM-5-Turbo",
-      "lab": "zai",
-      "family": "glm",
-      "kind": "language",
-      "description": "Faster GLM-5 lane for coding agents that need lower latency",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "unsupported",
-            "none": "unsupported",
-            "specific": "unsupported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "toggle"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "unknown"
-        }
-      },
-      "limits": {
-        "contextWindow": 200000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 131072
-      },
-      "openWeights": false,
-      "knowledge": null,
-      "releasedAt": "2026-03-16",
-      "updatedAt": "2026-03-16"
-    },
-    {
-      "id": "zai/glm-5v-turbo",
-      "name": "GLM-5V-Turbo",
-      "lab": "zai",
-      "family": "glm",
-      "kind": "language",
-      "description": "Fast GLM vision model for screenshots, documents, and multimodal agent tasks",
-      "capabilities": {
-        "input": [
-          "text",
-          "image",
-          "pdf",
-          "video"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "unsupported",
-            "none": "unsupported",
-            "specific": "unsupported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "toggle"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "unknown"
-        }
-      },
-      "limits": {
-        "contextWindow": 200000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 131072
-      },
-      "openWeights": false,
-      "knowledge": null,
-      "releasedAt": "2026-04-01",
-      "updatedAt": "2026-04-01"
-    },
-    {
-      "id": "zhipuai-coding-plan/glm-4.6v",
-      "name": "GLM-4.6V",
-      "lab": "zhipuai-coding-plan",
-      "family": "glm",
-      "kind": "language",
-      "description": "GLM vision model for visual reasoning, documents, and multimodal agents",
-      "capabilities": {
-        "input": [
-          "text",
-          "image",
-          "video"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "unsupported",
-            "none": "unsupported",
-            "specific": "unsupported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "toggle"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "unknown"
-        }
-      },
-      "limits": {
-        "contextWindow": 128000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 32768
-      },
-      "openWeights": true,
-      "knowledge": "2025-04",
-      "releasedAt": "2025-12-08",
-      "updatedAt": "2025-12-08"
-    },
-    {
       "id": "zhipuai/glm-4.5",
       "name": "GLM-4.5",
       "lab": "zhipuai",
@@ -22421,7 +21520,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 98304
       },
-      "openWeights": true,
+      "openWeights": false,
       "knowledge": "2025-04",
       "releasedAt": "2025-07-28",
       "updatedAt": "2025-07-28"
@@ -22869,8 +21968,64 @@ const raw: unknown = {
       },
       "openWeights": true,
       "knowledge": null,
-      "releasedAt": "2026-02-11",
-      "updatedAt": "2026-02-11"
+      "releasedAt": "2026-02-12",
+      "updatedAt": "2026-02-12"
+    },
+    {
+      "id": "zhipuai/glm-5-turbo",
+      "name": "GLM-5-Turbo",
+      "lab": "zhipuai",
+      "family": "glm",
+      "kind": "language",
+      "description": "Faster GLM-5 lane for coding agents that need lower latency",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "unsupported",
+            "none": "unsupported",
+            "specific": "unsupported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [
+            "toggle"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 200000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "openWeights": false,
+      "knowledge": null,
+      "releasedAt": "2026-03-16",
+      "updatedAt": "2026-03-16"
     },
     {
       "id": "zhipuai/glm-5.1",
@@ -22923,10 +22078,10 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "openWeights": false,
+      "openWeights": true,
       "knowledge": null,
-      "releasedAt": "2026-03-27",
-      "updatedAt": "2026-03-27"
+      "releasedAt": "2026-04-07",
+      "updatedAt": "2026-04-07"
     },
     {
       "id": "zhipuai/glm-5.2",
@@ -22983,7 +22138,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "openWeights": false,
+      "openWeights": true,
       "knowledge": null,
       "releasedAt": "2026-06-13",
       "updatedAt": "2026-06-13"
@@ -23319,7 +22474,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 16384
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/deepseek-r1-0528",
@@ -23368,7 +22523,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 16384
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/deepseek-r1-distill-llama-70b",
@@ -23384,7 +22539,7 @@ const raw: unknown = {
         ],
         "streaming": "supported",
         "tools": {
-          "calling": "supported",
+          "calling": "unsupported",
           "parallel": "supported",
           "streaming": "supported",
           "choice": {
@@ -23466,7 +22621,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 16384
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/deepseek-r1-distill-qwen-1-5b",
@@ -23482,7 +22637,7 @@ const raw: unknown = {
         ],
         "streaming": "supported",
         "tools": {
-          "calling": "supported",
+          "calling": "unsupported",
           "parallel": "supported",
           "streaming": "supported",
           "choice": {
@@ -23564,7 +22719,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 16384
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/deepseek-r1-distill-qwen-32b",
@@ -23613,7 +22768,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 16384
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/deepseek-r1-distill-qwen-7b",
@@ -23662,7 +22817,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 16384
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/deepseek-v3",
@@ -23711,7 +22866,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/deepseek-v3-1",
@@ -23760,7 +22915,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/deepseek-v3-2-exp",
@@ -23809,7 +22964,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/deepseek-v4-flash",
@@ -23864,7 +23019,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 384000
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/deepseek-v4-pro",
@@ -24110,6 +23265,10 @@ const raw: unknown = {
         },
         "reasoning": {
           "supported": "supported",
+          "efforts": [
+            "high",
+            "max"
+          ],
           "forms": [
             "effort"
           ],
@@ -24234,7 +23393,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 16384
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/kimi-k2.5",
@@ -24499,7 +23658,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qvq-max",
@@ -24549,7 +23708,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen-deep-research",
@@ -24674,8 +23833,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "supported",
@@ -24715,7 +23874,7 @@ const raw: unknown = {
         ],
         "streaming": "supported",
         "tools": {
-          "calling": "supported",
+          "calling": "unsupported",
           "parallel": "supported",
           "streaming": "supported",
           "choice": {
@@ -24726,8 +23885,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "unsupported",
@@ -24797,7 +23956,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 3072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen-math-turbo",
@@ -24846,7 +24005,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 3072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen-max",
@@ -24873,8 +24032,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "unsupported",
@@ -24993,7 +24152,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen-omni-turbo",
@@ -25046,7 +24205,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 2048
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen-omni-turbo-realtime",
@@ -25098,7 +24257,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 2048
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen-plus",
@@ -25125,8 +24284,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "supported",
@@ -25166,7 +24325,7 @@ const raw: unknown = {
         ],
         "streaming": "supported",
         "tools": {
-          "calling": "supported",
+          "calling": "unsupported",
           "parallel": "supported",
           "streaming": "supported",
           "choice": {
@@ -25251,7 +24410,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 16384
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen-vl-max",
@@ -25301,7 +24460,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen-vl-ocr",
@@ -25401,7 +24560,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen2-5-14b-instruct",
@@ -25450,7 +24609,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen2-5-32b-instruct",
@@ -25499,7 +24658,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen2-5-72b-instruct",
@@ -25548,7 +24707,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen2-5-7b-instruct",
@@ -25597,7 +24756,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen2-5-coder-32b-instruct",
@@ -25646,7 +24805,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen2-5-coder-7b-instruct",
@@ -25695,7 +24854,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen2-5-math-72b-instruct",
@@ -25744,7 +24903,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 3072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen2-5-math-7b-instruct",
@@ -25793,7 +24952,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 3072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen2-5-omni-7b",
@@ -25846,7 +25005,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 2048
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen2-5-vl-72b-instruct",
@@ -25896,7 +25055,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen2-5-vl-7b-instruct",
@@ -25946,7 +25105,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen3-14b",
@@ -25998,7 +25157,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen3-235b-a22b",
@@ -26050,7 +25209,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 16384
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen3-32b",
@@ -26102,7 +25261,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 16384
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen3-8b",
@@ -26154,7 +25313,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen3-asr-flash",
@@ -26252,7 +25411,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen3-coder-480b-a35b-instruct",
@@ -26301,7 +25460,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen3-coder-flash",
@@ -26328,8 +25487,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "unsupported",
@@ -26399,7 +25558,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen3-max",
@@ -26450,7 +25609,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen3-next-80b-a3b-instruct",
@@ -26499,7 +25658,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 32768
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen3-next-80b-a3b-thinking",
@@ -26548,7 +25707,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 32768
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen3-omni-flash",
@@ -26656,7 +25815,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 16384
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen3-vl-plus",
@@ -26684,8 +25843,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "supported",
@@ -26738,8 +25897,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "supported",
@@ -26977,7 +26136,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen3.6-plus",
@@ -27006,8 +26165,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "supported",
@@ -27112,8 +26271,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "supported",
@@ -27135,7 +26294,7 @@ const raw: unknown = {
       "limits": {
         "contextWindow": 1000000,
         "maxInputTokens": null,
-        "maxOutputTokens": 65536
+        "maxOutputTokens": 131072
       },
       "lifecycle": "active"
     },
@@ -27166,8 +26325,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "supported",
@@ -27237,7 +26396,7 @@ const raw: unknown = {
         },
         "promptCaching": "supported",
         "sampling": {
-          "temperature": "unknown"
+          "temperature": "supported"
         },
         "hostedTools": {
           "webSearch": "supported",
@@ -27356,7 +26515,7 @@ const raw: unknown = {
         },
         "promptCaching": "supported",
         "sampling": {
-          "temperature": "unknown"
+          "temperature": "supported"
         },
         "hostedTools": {
           "webSearch": "supported",
@@ -27417,7 +26576,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwq-plus",
@@ -27466,7 +26625,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/siliconflow/deepseek-r1-0528",
@@ -27813,7 +26972,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 16384
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-coding-plan-cn/glm-5",
@@ -27965,7 +27124,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-coding-plan-cn/qwen3-coder-plus",
@@ -28014,7 +27173,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-coding-plan-cn/qwen3-max-2026-01-23",
@@ -28063,7 +27222,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 32768
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-coding-plan-cn/qwen3.5-plus",
@@ -28322,7 +27481,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 16384
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-coding-plan/glm-5",
@@ -28475,7 +27634,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-coding-plan/qwen3-coder-plus",
@@ -28524,7 +27683,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-coding-plan/qwen3-max-2026-01-23",
@@ -28573,7 +27732,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 32768
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-coding-plan/qwen3.5-plus",
@@ -28835,7 +27994,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-token-plan-cn/deepseek-v4-flash",
@@ -28890,7 +28049,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 384000
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-token-plan-cn/deepseek-v4-flash-0731",
@@ -29062,6 +28221,63 @@ const raw: unknown = {
       "providerId": "alibaba-token-plan-cn",
       "modelId": "deepseek/deepseek-v4.1-flash",
       "apiModelId": "deepseek-v4.1-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "alibaba-token-plan-cn/deepseek-v4.1-flash-1017",
+      "providerId": "alibaba-token-plan-cn",
+      "modelId": "deepseek/deepseek-v4.1-flash-1017",
+      "apiModelId": "deepseek-v4.1-flash-1017",
       "capabilities": {
         "input": [
           "text",
@@ -29989,7 +29205,7 @@ const raw: unknown = {
         },
         "promptCaching": "supported",
         "sampling": {
-          "temperature": "unknown"
+          "temperature": "supported"
         },
         "hostedTools": {
           "webSearch": "supported",
@@ -30316,7 +29532,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-token-plan/deepseek-v4-flash",
@@ -30371,7 +29587,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 384000
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-token-plan/deepseek-v4-flash-0731",
@@ -30543,6 +29759,63 @@ const raw: unknown = {
       "providerId": "alibaba-token-plan",
       "modelId": "deepseek/deepseek-v4.1-flash",
       "apiModelId": "deepseek-v4.1-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "alibaba-token-plan/deepseek-v4.1-flash-1017",
+      "providerId": "alibaba-token-plan",
+      "modelId": "deepseek/deepseek-v4.1-flash-1017",
+      "apiModelId": "deepseek-v4.1-flash-1017",
       "capabilities": {
         "input": [
           "text",
@@ -31470,7 +30743,7 @@ const raw: unknown = {
         },
         "promptCaching": "supported",
         "sampling": {
-          "temperature": "unknown"
+          "temperature": "supported"
         },
         "hostedTools": {
           "webSearch": "supported",
@@ -31730,6 +31003,7 @@ const raw: unknown = {
         "reasoning": {
           "supported": "supported",
           "efforts": [
+            "low",
             "high",
             "max"
           ],
@@ -31785,12 +31059,7 @@ const raw: unknown = {
         "reasoning": {
           "supported": "supported",
           "efforts": [
-            "none",
-            "minimal",
-            "low",
-            "medium",
             "high",
-            "xhigh",
             "max"
           ],
           "forms": [
@@ -31919,7 +31188,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen-flash",
@@ -31946,8 +31215,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "supported",
@@ -31998,8 +31267,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "unsupported",
@@ -32118,7 +31387,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen-omni-turbo",
@@ -32171,7 +31440,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 2048
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen-omni-turbo-realtime",
@@ -32223,7 +31492,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 2048
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen-plus",
@@ -32250,8 +31519,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "supported",
@@ -32291,7 +31560,7 @@ const raw: unknown = {
         ],
         "streaming": "supported",
         "tools": {
-          "calling": "supported",
+          "calling": "unsupported",
           "parallel": "supported",
           "streaming": "supported",
           "choice": {
@@ -32376,7 +31645,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 16384
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen-vl-max",
@@ -32426,7 +31695,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen-vl-ocr",
@@ -32526,7 +31795,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen2-5-14b-instruct",
@@ -32575,7 +31844,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen2-5-32b-instruct",
@@ -32624,7 +31893,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen2-5-72b-instruct",
@@ -32673,7 +31942,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen2-5-7b-instruct",
@@ -32722,7 +31991,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen2-5-omni-7b",
@@ -32775,7 +32044,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 2048
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen2-5-vl-72b-instruct",
@@ -32825,7 +32094,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen2-5-vl-7b-instruct",
@@ -32875,7 +32144,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen3-14b",
@@ -32927,7 +32196,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen3-235b-a22b",
@@ -32979,7 +32248,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 16384
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen3-32b",
@@ -33031,7 +32300,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 16384
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen3-8b",
@@ -33083,7 +32352,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen3-asr-flash",
@@ -33181,7 +32450,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen3-coder-480b-a35b-instruct",
@@ -33230,7 +32499,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen3-coder-flash",
@@ -33257,8 +32526,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "unsupported",
@@ -33328,7 +32597,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen3-livetranslate-flash-realtime",
@@ -33381,7 +32650,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 4096
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen3-max",
@@ -33430,7 +32699,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen3-next-80b-a3b-instruct",
@@ -33479,7 +32748,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 32768
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen3-next-80b-a3b-thinking",
@@ -33528,7 +32797,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 32768
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen3-omni-flash",
@@ -33637,7 +32906,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 16384
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen3-vl-plus",
@@ -33665,8 +32934,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "supported",
@@ -33701,7 +32970,6 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
-          "audio",
           "video"
         ],
         "output": [
@@ -33756,7 +33024,6 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
-          "audio",
           "video"
         ],
         "output": [
@@ -33811,7 +33078,6 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
-          "audio",
           "video"
         ],
         "output": [
@@ -33866,7 +33132,6 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
-          "audio",
           "video"
         ],
         "output": [
@@ -33993,8 +33258,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "supported",
@@ -34029,7 +33294,6 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
-          "audio",
           "video"
         ],
         "output": [
@@ -34084,7 +33348,6 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
-          "audio",
           "video"
         ],
         "output": [
@@ -34234,7 +33497,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen3.6-plus",
@@ -34263,8 +33526,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "supported",
@@ -34369,8 +33632,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "supported",
@@ -34494,7 +33757,7 @@ const raw: unknown = {
         },
         "promptCaching": "supported",
         "sampling": {
-          "temperature": "unknown"
+          "temperature": "supported"
         },
         "hostedTools": {
           "webSearch": "supported",
@@ -34613,7 +33876,7 @@ const raw: unknown = {
         },
         "promptCaching": "supported",
         "sampling": {
-          "temperature": "unknown"
+          "temperature": "supported"
         },
         "hostedTools": {
           "webSearch": "supported",
@@ -34674,7 +33937,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "anthropic/claude-fable-5",
@@ -35713,7 +34976,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1000000,
+        "contextWindow": 1048576,
         "maxInputTokens": null,
         "maxOutputTokens": 393216
       },
@@ -35770,7 +35033,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1000000,
+        "contextWindow": 1048576,
         "maxInputTokens": null,
         "maxOutputTokens": 393216
       },
@@ -35827,7 +35090,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1000000,
+        "contextWindow": 1048576,
         "maxInputTokens": null,
         "maxOutputTokens": 393216
       },
@@ -35883,7 +35146,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1000000,
+        "contextWindow": 1048576,
         "maxInputTokens": null,
         "maxOutputTokens": 393216
       },
@@ -37754,6 +37017,66 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
+      "id": "google/gemini-pro-latest",
+      "providerId": "google",
+      "modelId": "google/gemini-3.1-pro-preview",
+      "apiModelId": "gemini-pro-latest",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
       "id": "google/gemma-4-26b-a4b-it",
       "providerId": "google",
       "modelId": "google/gemma-4-26b-a4b-it",
@@ -38143,6 +37466,7 @@ const raw: unknown = {
         "reasoning": {
           "supported": "supported",
           "efforts": [
+            "none",
             "low",
             "high",
             "max"
@@ -38200,6 +37524,7 @@ const raw: unknown = {
         "reasoning": {
           "supported": "supported",
           "efforts": [
+            "none",
             "low",
             "high",
             "max"
@@ -38258,6 +37583,7 @@ const raw: unknown = {
         "reasoning": {
           "supported": "supported",
           "efforts": [
+            "none",
             "low",
             "high",
             "max"
@@ -38269,7 +37595,7 @@ const raw: unknown = {
         },
         "promptCaching": "supported",
         "sampling": {
-          "temperature": "unknown"
+          "temperature": "unsupported"
         },
         "hostedTools": {
           "webSearch": "supported",
@@ -38369,6 +37695,7 @@ const raw: unknown = {
         "reasoning": {
           "supported": "supported",
           "efforts": [
+            "none",
             "low",
             "high",
             "max"
@@ -38426,6 +37753,7 @@ const raw: unknown = {
         "reasoning": {
           "supported": "supported",
           "efforts": [
+            "none",
             "low",
             "high",
             "max"
@@ -38484,6 +37812,7 @@ const raw: unknown = {
         "reasoning": {
           "supported": "supported",
           "efforts": [
+            "none",
             "low",
             "high",
             "max"
@@ -38495,7 +37824,7 @@ const raw: unknown = {
         },
         "promptCaching": "supported",
         "sampling": {
-          "temperature": "unknown"
+          "temperature": "unsupported"
         },
         "hostedTools": {
           "webSearch": "supported",
@@ -38611,7 +37940,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "minimax-cn-coding-plan/MiniMax-M2.1",
@@ -38662,7 +37991,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "minimax-cn-coding-plan/MiniMax-M2.5",
@@ -38713,7 +38042,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "minimax-cn-coding-plan/MiniMax-M2.5-highspeed",
@@ -38764,7 +38093,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "minimax-cn-coding-plan/MiniMax-M2.7",
@@ -38815,7 +38144,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "minimax-cn-coding-plan/MiniMax-M2.7-highspeed",
@@ -38866,7 +38195,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "minimax-cn-coding-plan/MiniMax-M3",
@@ -38895,8 +38224,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
         },
         "reasoning": {
           "supported": "supported",
@@ -38915,9 +38244,69 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1048576,
+        "contextWindow": 1000000,
         "maxInputTokens": null,
-        "maxOutputTokens": 512000
+        "maxOutputTokens": 524288
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "minimax-cn-coding-plan/MiniMax-M3.1-Flash",
+      "providerId": "minimax-cn-coding-plan",
+      "modelId": "minimax/MiniMax-M3.1-Flash",
+      "apiModelId": "MiniMax-M3.1-Flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "unsupported",
+            "none": "supported",
+            "specific": "unsupported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "toggle"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 524288
       },
       "lifecycle": "active"
     },
@@ -38979,7 +38368,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 512000
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "minimax-cn/MiniMax-M2",
@@ -39030,7 +38419,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "minimax-cn/MiniMax-M2.1",
@@ -39081,7 +38470,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "minimax-cn/MiniMax-M2.5",
@@ -39132,7 +38521,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "minimax-cn/MiniMax-M2.5-highspeed",
@@ -39183,7 +38572,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "minimax-cn/MiniMax-M2.7",
@@ -39234,7 +38623,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "minimax-cn/MiniMax-M2.7-highspeed",
@@ -39285,7 +38674,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "minimax-cn/MiniMax-M3",
@@ -39314,8 +38703,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
         },
         "reasoning": {
           "supported": "supported",
@@ -39336,7 +38725,67 @@ const raw: unknown = {
       "limits": {
         "contextWindow": 1000000,
         "maxInputTokens": null,
-        "maxOutputTokens": 512000
+        "maxOutputTokens": 524288
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "minimax-cn/MiniMax-M3.1-Flash",
+      "providerId": "minimax-cn",
+      "modelId": "minimax/MiniMax-M3.1-Flash",
+      "apiModelId": "MiniMax-M3.1-Flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "unsupported",
+            "none": "supported",
+            "specific": "unsupported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "toggle"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 524288
       },
       "lifecycle": "active"
     },
@@ -39389,7 +38838,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "minimax-coding-plan/MiniMax-M2.1",
@@ -39440,7 +38889,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "minimax-coding-plan/MiniMax-M2.5",
@@ -39491,7 +38940,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "minimax-coding-plan/MiniMax-M2.5-highspeed",
@@ -39542,7 +38991,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "minimax-coding-plan/MiniMax-M2.7",
@@ -39593,7 +39042,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "minimax-coding-plan/MiniMax-M2.7-highspeed",
@@ -39644,7 +39093,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "minimax-coding-plan/MiniMax-M3",
@@ -39673,8 +39122,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
         },
         "reasoning": {
           "supported": "supported",
@@ -39693,9 +39142,69 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1048576,
+        "contextWindow": 1000000,
         "maxInputTokens": null,
-        "maxOutputTokens": 512000
+        "maxOutputTokens": 524288
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "minimax-coding-plan/MiniMax-M3.1-Flash",
+      "providerId": "minimax-coding-plan",
+      "modelId": "minimax/MiniMax-M3.1-Flash",
+      "apiModelId": "MiniMax-M3.1-Flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "unsupported",
+            "none": "supported",
+            "specific": "unsupported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "toggle"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 524288
       },
       "lifecycle": "active"
     },
@@ -39757,7 +39266,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 512000
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "minimax/MiniMax-M2",
@@ -39808,7 +39317,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "minimax/MiniMax-M2.1",
@@ -39859,7 +39368,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "minimax/MiniMax-M2.5",
@@ -39910,7 +39419,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "minimax/MiniMax-M2.5-highspeed",
@@ -39961,7 +39470,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "minimax/MiniMax-M2.7",
@@ -40012,7 +39521,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "minimax/MiniMax-M2.7-highspeed",
@@ -40063,7 +39572,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "minimax/MiniMax-M3",
@@ -40092,8 +39601,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
         },
         "reasoning": {
           "supported": "supported",
@@ -40114,14 +39623,74 @@ const raw: unknown = {
       "limits": {
         "contextWindow": 1000000,
         "maxInputTokens": null,
-        "maxOutputTokens": 512000
+        "maxOutputTokens": 524288
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "minimax/MiniMax-M3.1-Flash",
+      "providerId": "minimax",
+      "modelId": "minimax/MiniMax-M3.1-Flash",
+      "apiModelId": "MiniMax-M3.1-Flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "unsupported",
+            "none": "supported",
+            "specific": "unsupported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "toggle"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 524288
       },
       "lifecycle": "active"
     },
     {
       "id": "moonshotai-cn/kimi-k2.6",
       "providerId": "moonshotai-cn",
-      "modelId": "moonshotai-cn/kimi-k2.6",
+      "modelId": "moonshotai/kimi-k2.6",
       "apiModelId": "kimi-k2.6",
       "capabilities": {
         "input": [
@@ -40157,7 +39726,7 @@ const raw: unknown = {
         },
         "promptCaching": "supported",
         "sampling": {
-          "temperature": "supported"
+          "temperature": "unsupported"
         },
         "hostedTools": {
           "webSearch": "supported",
@@ -40370,7 +39939,7 @@ const raw: unknown = {
         },
         "promptCaching": "supported",
         "sampling": {
-          "temperature": "supported"
+          "temperature": "unsupported"
         },
         "hostedTools": {
           "webSearch": "supported",
@@ -41494,61 +41063,6 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
-      "id": "openai/gpt-5.2-chat-latest",
-      "providerId": "openai",
-      "modelId": "openai/gpt-5.2-chat-latest",
-      "apiModelId": "gpt-5.2-chat-latest",
-      "capabilities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "efforts": [
-            "medium"
-          ],
-          "forms": [
-            "effort"
-          ],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "unsupported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 128000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "lifecycle": "deprecated"
-    },
-    {
       "id": "openai/gpt-5.2-pro",
       "providerId": "openai",
       "modelId": "openai/gpt-5.2-pro",
@@ -41604,56 +41118,6 @@ const raw: unknown = {
         "maxOutputTokens": 128000
       },
       "lifecycle": "active"
-    },
-    {
-      "id": "openai/gpt-5.3-chat-latest",
-      "providerId": "openai",
-      "modelId": "openai/gpt-5.3-chat-latest",
-      "apiModelId": "gpt-5.3-chat-latest",
-      "capabilities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "unsupported",
-          "forms": [],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 128000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "lifecycle": "deprecated"
     },
     {
       "id": "openai/gpt-5.3-codex",
@@ -44097,6 +43561,7 @@ const raw: unknown = {
           ],
           "canDisable": "unknown",
           "efforts": [
+            "none",
             "low",
             "high",
             "max"
@@ -44104,7 +43569,7 @@ const raw: unknown = {
         },
         "promptCaching": "unknown",
         "sampling": {
-          "temperature": "unknown"
+          "temperature": "unsupported"
         },
         "hostedTools": {
           "webSearch": "unknown",
@@ -44225,7 +43690,7 @@ const raw: unknown = {
       "limits": {
         "contextWindow": 1000000,
         "maxInputTokens": null,
-        "maxOutputTokens": 512000
+        "maxOutputTokens": 524288
       },
       "lifecycle": "active"
     },
@@ -45352,7 +44817,7 @@ const raw: unknown = {
         },
         "promptCaching": "supported",
         "sampling": {
-          "temperature": "supported"
+          "temperature": "unsupported"
         },
         "hostedTools": {
           "webSearch": "supported",
@@ -45925,7 +45390,8 @@ const raw: unknown = {
             "none",
             "low",
             "medium",
-            "high"
+            "high",
+            "xhigh"
           ],
           "forms": [
             "effort"
@@ -45983,7 +45449,8 @@ const raw: unknown = {
           "efforts": [
             "low",
             "medium",
-            "high"
+            "high",
+            "xhigh"
           ],
           "forms": [
             "effort"
@@ -46185,12 +45652,10 @@ const raw: unknown = {
       "capabilities": {
         "input": [
           "text",
-          "image",
-          "pdf"
+          "image"
         ],
         "output": [
-          "image",
-          "pdf"
+          "image"
         ],
         "streaming": "supported",
         "tools": {
@@ -46237,12 +45702,10 @@ const raw: unknown = {
       "capabilities": {
         "input": [
           "text",
-          "image",
-          "pdf"
+          "image"
         ],
         "output": [
-          "image",
-          "pdf"
+          "image"
         ],
         "streaming": "supported",
         "tools": {
@@ -46279,7 +45742,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": null
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "xai/grok-imagine-video",
@@ -46290,7 +45753,6 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
-          "pdf",
           "video"
         ],
         "output": [
@@ -46342,7 +45804,6 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
-          "pdf",
           "audio"
         ],
         "output": [
@@ -46393,8 +45854,7 @@ const raw: unknown = {
       "capabilities": {
         "input": [
           "text",
-          "image",
-          "pdf"
+          "image"
         ],
         "output": [
           "video"
@@ -48294,7 +47754,7 @@ const raw: unknown = {
     {
       "id": "zai-coding-plan/glm-4.7",
       "providerId": "zai-coding-plan",
-      "modelId": "zai-coding-plan/glm-4.7",
+      "modelId": "zhipuai/glm-4.7",
       "apiModelId": "glm-4.7",
       "capabilities": {
         "input": [
@@ -48338,12 +47798,12 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "zai-coding-plan/glm-5-turbo",
       "providerId": "zai-coding-plan",
-      "modelId": "zai-coding-plan/glm-5-turbo",
+      "modelId": "zhipuai/glm-5-turbo",
       "apiModelId": "glm-5-turbo",
       "capabilities": {
         "input": [
@@ -48389,7 +47849,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "zai-coding-plan/glm-5.2",
@@ -48444,7 +47904,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "zai-coding-plan/glm-5.2-highspeed",
@@ -48499,7 +47959,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "zai-coding-plan/glm-5.3",
@@ -48675,7 +48135,7 @@ const raw: unknown = {
     {
       "id": "zai/glm-4.5",
       "providerId": "zai",
-      "modelId": "zai/glm-4.5",
+      "modelId": "zhipuai/glm-4.5",
       "apiModelId": "glm-4.5",
       "capabilities": {
         "input": [
@@ -48726,7 +48186,7 @@ const raw: unknown = {
     {
       "id": "zai/glm-4.5-air",
       "providerId": "zai",
-      "modelId": "zai/glm-4.5-air",
+      "modelId": "zhipuai/glm-4.5-air",
       "apiModelId": "glm-4.5-air",
       "capabilities": {
         "input": [
@@ -48777,7 +48237,7 @@ const raw: unknown = {
     {
       "id": "zai/glm-4.5-flash",
       "providerId": "zai",
-      "modelId": "zai/glm-4.5-flash",
+      "modelId": "zhipuai/glm-4.5-flash",
       "apiModelId": "glm-4.5-flash",
       "capabilities": {
         "input": [
@@ -48828,7 +48288,7 @@ const raw: unknown = {
     {
       "id": "zai/glm-4.5v",
       "providerId": "zai",
-      "modelId": "zai/glm-4.5v",
+      "modelId": "zhipuai/glm-4.5v",
       "apiModelId": "glm-4.5v",
       "capabilities": {
         "input": [
@@ -48879,7 +48339,7 @@ const raw: unknown = {
     {
       "id": "zai/glm-4.6",
       "providerId": "zai",
-      "modelId": "zai/glm-4.6",
+      "modelId": "zhipuai/glm-4.6",
       "apiModelId": "glm-4.6",
       "capabilities": {
         "input": [
@@ -48930,7 +48390,7 @@ const raw: unknown = {
     {
       "id": "zai/glm-4.6v",
       "providerId": "zai",
-      "modelId": "zai/glm-4.6v",
+      "modelId": "zhipuai/glm-4.6v",
       "apiModelId": "glm-4.6v",
       "capabilities": {
         "input": [
@@ -49036,7 +48496,7 @@ const raw: unknown = {
     {
       "id": "zai/glm-4.7",
       "providerId": "zai",
-      "modelId": "zai/glm-4.7",
+      "modelId": "zhipuai/glm-4.7",
       "apiModelId": "glm-4.7",
       "capabilities": {
         "input": [
@@ -49085,7 +48545,7 @@ const raw: unknown = {
     {
       "id": "zai/glm-4.7-flash",
       "providerId": "zai",
-      "modelId": "zai/glm-4.7-flash",
+      "modelId": "zhipuai/glm-4.7-flash",
       "apiModelId": "glm-4.7-flash",
       "capabilities": {
         "input": [
@@ -49134,7 +48594,7 @@ const raw: unknown = {
     {
       "id": "zai/glm-4.7-flashx",
       "providerId": "zai",
-      "modelId": "zai/glm-4.7-flashx",
+      "modelId": "zhipuai/glm-4.7-flashx",
       "apiModelId": "glm-4.7-flashx",
       "capabilities": {
         "input": [
@@ -49234,7 +48694,7 @@ const raw: unknown = {
     {
       "id": "zai/glm-5-turbo",
       "providerId": "zai",
-      "modelId": "zai/glm-5-turbo",
+      "modelId": "zhipuai/glm-5-turbo",
       "apiModelId": "glm-5-turbo",
       "capabilities": {
         "input": [
@@ -49565,7 +49025,7 @@ const raw: unknown = {
     {
       "id": "zai/glm-5v-turbo",
       "providerId": "zai",
-      "modelId": "zai/glm-5v-turbo",
+      "modelId": "zhipuai/glm-5v-turbo",
       "apiModelId": "glm-5v-turbo",
       "capabilities": {
         "input": [
@@ -49619,7 +49079,7 @@ const raw: unknown = {
     {
       "id": "zhipuai-coding-plan/glm-4.6v",
       "providerId": "zhipuai-coding-plan",
-      "modelId": "zhipuai-coding-plan/glm-4.6v",
+      "modelId": "zhipuai/glm-4.6v",
       "apiModelId": "glm-4.6v",
       "capabilities": {
         "input": [
@@ -49667,7 +49127,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 32768
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "zhipuai-coding-plan/glm-5.3",

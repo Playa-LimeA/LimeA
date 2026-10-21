@@ -215,12 +215,11 @@ export function createModelBinding(
     model = provider.chatModel(offering.apiModelId);
     protocol = 'openai-chat-completions';
   }
-  const supportsDeepSeekResponsesSearch = supportsNativeWebSearch({
+  const supportsNativeSearch = supportsNativeWebSearch({
     providerId: channel.id,
-    apiModelId: offering.apiModelId,
     protocol: config.protocol,
     endpoint: baseURL,
-    officialEndpoint: channel.protocolBaseURLs?.responses,
+    officialEndpoint: channel.protocolBaseURLs?.[config.protocol],
   });
   const userDisabled = new Set(config.userDisabled ?? []);
   if (config.nativeWebSearch !== true) userDisabled.add('hostedTools.webSearch');
@@ -228,7 +227,7 @@ export function createModelBinding(
     offeringId: offering.id,
     adapter: {
       ...adapterCapabilities,
-      'hostedTools.webSearch': supportsDeepSeekResponsesSearch ? 'supported' : 'unsupported',
+      'hostedTools.webSearch': supportsNativeSearch ? 'supported' : 'unsupported',
     },
     ...(userDisabled.size === 0 ? {} : { userDisabled: [...userDisabled] }),
   });
@@ -244,8 +243,8 @@ export function createModelBinding(
     }
   }
   const hostedTools =
-    resolved.capabilities['hostedTools.webSearch'].status === 'supported'
-      ? { web_search: responsesProvider!.tools.webSearch() }
+    resolved.capabilities['hostedTools.webSearch'].status === 'supported' && responsesProvider
+      ? { web_search: responsesProvider.tools.webSearch() }
       : undefined;
   return {
     model,

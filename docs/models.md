@@ -2,11 +2,11 @@
 
 模型目录在本仓库的 `packages/model-catalog` 内维护，包名仍为 `@limea/model-catalog`。应用通过包名引用公开入口；规则、生成脚本、快照校验和目录测试都随包提交，不再跨仓库同步，也不复制第二份源码。
 
-当前快照摘要为 `2026-10-12+a4d28d05`，生成物含 30 个渠道、392 个模型、516 条渠道调用记录；应用过滤非语言模型、deprecated（弃用）和 retired（退役）记录后，当前可选项为 426 条。各渠道的协议根地址仍表示原样交给对应 AI SDK 适配器的 baseURL，不自行追加协议路径。`pnpm build:model-catalog` 把 `packages/model-catalog/src` 编译到该包的 `dist`，`dev`、`typecheck`、`build` 会先执行这一步；运行时不读取源码目录，也不在启动阶段刷新 models.dev（模型元数据来源）。
+当前快照摘要为 `2026-10-21+9dac7ee9`，生成物含 30 个渠道、377 个模型、521 条渠道调用记录；应用过滤非语言模型、deprecated（弃用）和 retired（退役）记录后，当前可选项为 317 条。上游在这版快照里集中标记了一批 2025 年模型为弃用，可选条目因此明显少于上一版。各渠道的协议根地址仍表示原样交给对应 AI SDK 适配器的 baseURL，不自行追加协议路径。`pnpm build:model-catalog` 把 `packages/model-catalog/src` 编译到该包的 `dist`，`dev`、`typecheck`、`build` 会先执行这一步；运行时不读取源码目录，也不在启动阶段刷新 models.dev（模型元数据来源）。
 
 上游数据变化时在该包内重新生成：`pnpm --filter @limea/model-catalog refresh:catalog` 更新快照，`validate` 校验，再随应用一起复查。被移除的旧档案项保留其参数和凭据，仍可读取、移除或替换；不会自动选用其他模型，目录已不存在的调用不能发送。
 
-`src/integrations/models/index.ts` 提供目录查询和模型工厂入口。工厂统一接通 Chat Completions（聊天补全协议）、Anthropic Messages（Anthropic 消息协议）和 Responses（响应协议）。按档案保存的协议选择适配器，不以厂商编号或目录默认 SDK 包名设置调用白名单；标准兼容的渠道共用协议适配器。
+`src/integrations/models/index.ts` 提供目录查询和模型工厂入口。工厂统一接通 Chat Completions（聊天补全协议）、Anthropic Messages（Anthropic 消息协议）和 Responses（响应协议）。新建模型档案的默认协议：Anthropic 官方渠道用 Anthropic Messages，其余渠道优先 Responses；目录没有 Responses 地址的渠道（如 Google、部分阿里与火山套餐）回落 Chat Completions。已有档案保留保存的协议，不随默认值切换。按档案保存的协议选择适配器，不以厂商编号或目录默认 SDK 包名设置调用白名单；标准兼容的渠道共用协议适配器。
 
 请求编码与响应解析复用 AI SDK（模型调用开发工具包）的供应商适配包，配置校验使用 Zod（运行时数据校验库）。Chat Completions 使用 [`@ai-sdk/openai-compatible`](https://ai-sdk.dev/providers/openai-compatible-providers)，Anthropic Messages 使用 [`@ai-sdk/anthropic`](https://ai-sdk.dev/providers/ai-sdk-providers/anthropic)，Responses 使用 [`@ai-sdk/openai` 的 `.responses()`](https://ai-sdk.dev/providers/ai-sdk-providers/openai)。这些是 AI SDK 项目的适配包；OpenAI 的 `openai` 和 Anthropic 的 `@anthropic-ai/sdk` 保留为未来原生能力选项，当前未安装。
 
@@ -72,7 +72,7 @@
 
 推理配置支持有序档位、默认档位、允许关闭、预设字段格式与逐档静态 JSON 参数映射。映射绑定配置时的协议，改协议不会静默改写它；本地预览只显示该档位的字段，不发网络请求。OpenAI 预设区分 Chat 的 `reasoning_effort` 和 Responses 的 `reasoning.effort`；Anthropic 预设使用 adaptive thinking（自适应推理）。开关格式不区分开启档位，需分档时用自定义映射。格式存在不表示任意模型支持该档位或关闭；具体由模型和接口决定。[OpenAI 推理说明](https://developers.openai.com/api/docs/guides/reasoning)、[Anthropic 推理说明](https://platform.claude.com/docs/en/build-with-claude/adaptive-thinking)
 
-输入类型和结构化输出仍标记“仅保存配置”，输入框图片附件尚未接入；已支持的视觉模型可通过 ReadImage 按路径读取图片，行为见图片路径读取设计。原生搜索目前只对 DeepSeek `deepseek-v4-pro` 的 Responses 协议开放，且使用官方模型目录能力；切到 Chat Completions、Anthropic 协议或自定义接口地址后不会发送搜索工具。模型参数中的“原生联网搜索”覆盖可以关闭目录继承的能力。DeepSeek 的独立 Search / Fetch HTTP API（网页搜索与抓取接口）尚未直接接入；当前复用 Responses API 内的 `web_search`。推理区已接到输入框的“思考”菜单与实际请求。自定义映射只允许静态 JSON 对象，不执行代码；保存时共同校验请求保留字段、档位覆盖、嵌套深度和字节上限，运行时只允许推理字段。手工开启不能绕过真实模型或接口的支持范围。
+输入类型和结构化输出仍标记“仅保存配置”，输入框图片附件尚未接入；已支持的视觉模型可通过 ReadImage 按路径读取图片，行为见图片路径读取设计。原生搜索目前对 DeepSeek `deepseek-v4-pro` 与 MiniMax 正式版模型（目录标记支持联网搜索的条目）的 Responses 协议开放，且使用官方模型目录能力；切到 Chat Completions、Anthropic 协议或自定义接口地址后不会发送搜索工具。MiniMax 的 Anthropic 服务端工具暂未接入：它的搜索结果不带 AI SDK 要求的 `encrypted_content`，且限制搜索次数会返回 `pause_turn` 要求续跑。模型参数中的“原生联网搜索”覆盖可以关闭目录继承的能力。DeepSeek 的独立 Search / Fetch HTTP API（网页搜索与抓取接口）尚未直接接入；当前复用 Responses API 内的 `web_search`。推理区已接到输入框的“思考”菜单与实际请求。自定义映射只允许静态 JSON 对象，不执行代码；保存时共同校验请求保留字段、档位覆盖、嵌套深度和字节上限，运行时只允许推理字段。手工开启不能绕过真实模型或接口的支持范围。
 
 ### 聊天推理强度
 
@@ -166,6 +166,6 @@ pnpm test:model-settings
 
 ## 原生联网搜索
 
-只有 `nativeWebSearch === true` 才启用模型服务端托管搜索，缺省和 false 都使用设置中的第三方来源；模型目录的支持声明不再自动表示用户已启用。首版仍仅开放已经验证的 DeepSeek V4 Pro、Responses 协议与官方接口地址组合；自定义网关或未知能力不能通过勾选直接提升为支持。
+只有 `nativeWebSearch === true` 才启用模型服务端托管搜索，缺省和 false 都使用设置中的第三方来源；模型目录的支持声明不再自动表示用户已启用。目前开放已经验证的 DeepSeek V4 Pro 与 MiniMax 正式版模型，且都要求 Responses 协议与官方接口地址；Chat Completions、Anthropic 协议和自定义网关不能通过勾选提升为支持。
 
 模型原生路径和第三方 `WebSearch` 互斥，路径在本轮开始时固定。托管活动和引用来源通过公开模型事件保留并落库，不进入本地执行器。原生搜索无法由本地逐次审批器拦截。配置与插件说明见 [联网搜索与来源插件](search-plugins.md)。

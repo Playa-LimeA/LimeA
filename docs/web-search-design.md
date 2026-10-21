@@ -14,16 +14,16 @@
 
 本节与模块归属表中的源码路径均相对于 `src/`。
 
-| 位置                                                       | 当前行为                                                                                                                      | 本方案需要的调整                                           |
-| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `integrations/models/model-factory.ts`                     | 只在已验证的 DeepSeek V4 Pro、Responses 协议和官方地址组合上注册托管 `web_search`；`nativeWebSearch` 未设置时仍可继承目录开启 | 分开表示原生能力可用性和用户启用意图，改为明确开启后才注册 |
-| `ui/default/features/settings/model-parameters-dialog.tsx` | 原生搜索开关可继承目录值                                                                                                      | 开关显示实际启用意图；“模型支持”另作能力说明               |
-| `integrations/models/text-stream.ts`                       | 厂商执行的搜索不进入本地工具调度；引用 `source` 事件目前被忽略                                                                | 保留厂商托管执行方式，补搜索活动和引用投影                 |
-| `backend/bootstrap/builtin-tools.ts`                       | 装配固定的本地工具，没有互联网搜索工具                                                                                        | 根据本次运行的搜索计划决定是否开放 `WebSearch`             |
-| `plugins/renderer/ui-host.ts`                              | 已用 `@deepseek-ai/cordis@4.0.4` 管理内置界面插件生命周期                                                                     | 在后台进程建立独立的 Cordis 上下文，开放搜索来源注册       |
-| `infrastructure/web/web-fetcher.ts`                        | 已有单页请求、地址检查、跳转控制和有界正文提取                                                                                | 只复用可共享的网络适配，不把网页抓取器当作搜索接口         |
+| 位置                                                       | 当前行为                                                                                                                                          | 本方案需要的调整                                           |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `integrations/models/model-factory.ts`                     | 只在已验证的 DeepSeek V4 Pro、MiniMax 正式版模型、Responses 协议和官方地址组合上注册托管 `web_search`；`nativeWebSearch` 未设置时仍可继承目录开启 | 分开表示原生能力可用性和用户启用意图，改为明确开启后才注册 |
+| `ui/default/features/settings/model-parameters-dialog.tsx` | 原生搜索开关可继承目录值                                                                                                                          | 开关显示实际启用意图；“模型支持”另作能力说明               |
+| `integrations/models/text-stream.ts`                       | 厂商执行的搜索不进入本地工具调度；引用 `source` 事件目前被忽略                                                                                    | 保留厂商托管执行方式，补搜索活动和引用投影                 |
+| `backend/bootstrap/builtin-tools.ts`                       | 装配固定的本地工具，没有互联网搜索工具                                                                                                            | 根据本次运行的搜索计划决定是否开放 `WebSearch`             |
+| `plugins/renderer/ui-host.ts`                              | 已用 `@deepseek-ai/cordis@4.0.4` 管理内置界面插件生命周期                                                                                         | 在后台进程建立独立的 Cordis 上下文，开放搜索来源注册       |
+| `infrastructure/web/web-fetcher.ts`                        | 已有单页请求、地址检查、跳转控制和有界正文提取                                                                                                    | 只复用可共享的网络适配，不把网页抓取器当作搜索接口         |
 
-当前模型接入范围与 DeepSeek 官方的 Responses 支持说明相符；独立的 `/v1/tools/search` 是另一项 HTTP API，不等于模型原生托管搜索，本轮也不把它增加为第二个内置来源。[DeepSeek Responses 接口](https://api-docs.deepseek.com/api/create-response/)、[DeepSeek 搜索与抓取](https://api-docs.deepseek.com/zh-cn/guides/search/)
+当前模型接入范围与 DeepSeek 官方的 Responses 支持说明相符；独立的 `/v1/tools/search` 是另一项 HTTP API，不等于模型原生托管搜索，本轮也不把它增加为第二个内置来源。MiniMax 的服务端 `web_search` 同样只经 Responses 接入；它的 Anthropic 兼容端点返回结果缺少 AI SDK 要求的 `encrypted_content`，且搜索次数受限时返回 `pause_turn` 需要续跑，暂不开放。[DeepSeek Responses 接口](https://api-docs.deepseek.com/api/create-response/)、[DeepSeek 搜索与抓取](https://api-docs.deepseek.com/zh-cn/guides/search/)、[MiniMax 服务端工具](https://platform.minimax.cn/docs/guides/server-tools)
 
 ## 3. 优先复用的现成能力
 

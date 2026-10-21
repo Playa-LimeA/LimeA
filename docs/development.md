@@ -2,6 +2,8 @@
 
 2026-10-21 把模型目录从跨仓库 Git 依赖并入本仓库 `packages/model-catalog`：包名和公开入口不变，应用侧引用不变；目录数据、生成脚本、快照校验和测试随包维护。构建入口改为 `pnpm build:model-catalog`，已接入 `dev`、`typecheck`、`build` 与相关测试脚本；`package.json` 不再固定上游提交，锁文件改为 workspace 链接。验证覆盖目录校验、目录测试、应用 typecheck、模型测试和 electron-vite 构建。
 
+同日刷新 models.dev 快照到 `2026-10-21+9dac7ee9`：MiniMax 正式版 `MiniMax-M3.1-Flash` 进入四个渠道，预览版标记为弃用；上游集中把一批 2025 年语言模型标为 deprecated，应用可选条目从 426 降到 317。原生联网搜索扩到 MiniMax 的 Responses 协议（官方接口地址），Anthropic 兼容端点因搜索结果缺少 `encrypted_content` 且会返回 `pause_turn` 暂不接入。
+
 2026-10-13 按已通过的 SDK 能力门接入可见推理纵向路径：有序消息分块、旧库迁移、单事务派生正文、带实例／订阅／序号的快照交接和默认收起展示。复用已安装 AI SDK 公共读取器及 Radix Collapsible（可折叠组件），没有新增依赖；工具执行继续留在下一阶段。真实桌面测试使用本机模拟三协议接口，检查独立保存、取消、刷新和重启不重放。具体接口见[运行内核说明](harness.md)与[消息流依赖契约](ui-message-stream-contract.md)。
 
 生产代码中的超时、重试、消息容量、分页、字段长度与窗口策略集中见[运行限制与默认值索引](runtime-limits.md)。索引记录当前源码位置、是否可配置及修改时的联动关系，具体机制仍由所属模块文档说明。

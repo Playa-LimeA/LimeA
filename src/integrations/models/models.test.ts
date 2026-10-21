@@ -95,7 +95,12 @@ test('渠道协议默认值和实际可调用范围分开，模型摘要直接�
     const provider = required(getProvider(channel.providerId));
     assert.equal(
       channel.defaultProtocol,
-      provider.sdkPackage === '@ai-sdk/anthropic' ? 'anthropic' : 'chat-completions',
+      provider.vendor === 'anthropic'
+        ? 'anthropic'
+        : provider.protocolBaseURLs?.responses
+          ? 'responses'
+          : 'chat-completions',
+      '默认协议：Anthropic 用 Anthropic Messages，其余优先 Responses，缺失时回落 Chat Completions',
     );
     assert.deepEqual(channel.runnableProtocols, ['chat-completions', 'anthropic', 'responses']);
     assert.equal(
@@ -142,7 +147,7 @@ test('模型图标按模型来源匹配，聚合渠道与蒸馏模型不会冒�
   assert.deepEqual(brands, new Set(['deepseek', 'doubao', 'glm', 'kimi', 'minimax']));
   const alibaba = required(channels.find((channel) => channel.providerId === 'alibaba-cn'));
   const distill = required(
-    alibaba.models.find((model) => model.apiModelId === 'deepseek-r1-distill-qwen-32b'),
+    alibaba.models.find((model) => model.apiModelId === 'deepseek-r1-distill-qwen-1-5b'),
   );
   assert.equal(distill.modelFamily, 'qwen', '这个模型的上游基础家族为 Qwen');
   assert.equal(resolveModelBrand(distill), 'deepseek', '蒸馏模型应保留 DeepSeek 品牌');
@@ -394,7 +399,11 @@ test('按地区和套餐保留独立渠道的协议地址，不按厂商折叠�
       const channel = vendor.channels.find((candidate) => candidate.providerId === providerId);
       assert.ok(channel, `厂商应保留各地区/套餐渠道：${providerId}`);
       const endpoint = required(channel.protocolBaseURLs)[channel.defaultProtocol];
-      assert.equal(endpoint, required(getProvider(providerId)).apiBase);
+      assert.equal(
+        endpoint,
+        required(getProvider(providerId).protocolBaseURLs)[channel.defaultProtocol],
+        '渠道路由到自己的默认协议地址，不借用其他渠道的预设',
+      );
       return endpoint;
     });
     assert.equal(

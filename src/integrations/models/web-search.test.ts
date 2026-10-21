@@ -141,6 +141,41 @@ function nativeResponse() {
     { headers: { 'content-type': 'text/event-stream' } },
   );
 }
+const minimaxOffering = getOfferingsOfProvider('minimax').find(
+  (o) => o.apiModelId === 'MiniMax-M3.1-Flash',
+);
+assert.ok(minimaxOffering, '目录必须包含 MiniMax 正式版 M3.1-Flash');
+const minimaxBase = {
+  offeringId: minimaxOffering.id,
+  apiKey: 'offline-test-key',
+  protocol: 'responses' as const,
+};
+
+test('MiniMax 只在官方 Responses 地址启用原生搜索', () => {
+  const binding = createModelBinding({ ...minimaxBase, nativeWebSearch: true });
+  assert.ok(binding.hostedTools?.web_search);
+  assert.equal(
+    binding.resolved.capabilities['hostedTools.webSearch'].status,
+    'supported',
+    '目录与适配器都支持时才生效',
+  );
+  assert.equal(
+    createModelBinding({ ...minimaxBase, nativeWebSearch: false }).hostedTools,
+    undefined,
+  );
+  assert.equal(
+    createModelBinding({ ...minimaxBase, nativeWebSearch: true, baseURL: 'https://example.com/v1' })
+      .hostedTools,
+    undefined,
+  );
+  for (const protocol of ['anthropic', 'chat-completions'] as const)
+    assert.equal(
+      createModelBinding({ ...minimaxBase, nativeWebSearch: true, protocol }).hostedTools,
+      undefined,
+      `${protocol} 尚未接入 MiniMax 服务端工具`,
+    );
+});
+
 test('真实 SDK 保留托管搜索活动与来源，不伪装成本地工具', async () => {
   let calls = 0;
   const binding = createModelBinding(

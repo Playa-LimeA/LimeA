@@ -93,7 +93,7 @@ test('官方文档核到的硬事实：DeepSeek 仅 V4 Pro 的 Responses API 支
   assert.equal(readCapability(flash.capabilities, 'hostedTools.webSearch'), 'unsupported');
 });
 
-test('采样支持：小米各渠道随模型记为 supported，kimi 与阿里缺字段保持 unknown', () => {
+test('采样支持：小米与火山随模型记为 supported，kimi 明确不支持、阿里明确支持', () => {
   // 小米主站与 Token Plan 三集群共享同一批 MiMo 模型，采样随模型；
   // 上游对 tts 等条目缺 temperature 字段，按模型口径记为支持，不留 unknown
   for (const providerId of [
@@ -124,21 +124,21 @@ test('采样支持：小米各渠道随模型记为 supported，kimi 与阿里�
     );
   }
 
-  // kimi Code Plan 与阿里各渠道：上游缺 temperature 的条目直接记为 unknown
-  const missing: Array<[string, string]> = [
-    ['kimi-code-plan-cn', 'kimi-for-coding'],
-    ['kimi-code-plan-global', 'kimi-for-coding'],
-    ['alibaba', 'qwen3.8-flash'],
-    ['alibaba-cn', 'qwen3.8-omni-flash'],
-    ['alibaba-token-plan', 'qwen3.8-flash'],
+  // 上游现已给出明确取值：kimi Code Plan 不支持温度，阿里这些条目支持
+  const known: Array<[string, string, string]> = [
+    ['kimi-code-plan-cn', 'kimi-for-coding', 'unsupported'],
+    ['kimi-code-plan-global', 'kimi-for-coding', 'unsupported'],
+    ['alibaba', 'qwen3.8-flash', 'supported'],
+    ['alibaba-cn', 'qwen3.8-omni-flash', 'supported'],
+    ['alibaba-token-plan', 'qwen3.8-flash', 'supported'],
   ];
-  for (const [providerId, apiModelId] of missing) {
+  for (const [providerId, apiModelId, expected] of known) {
     const offering = findOfferings({ providerId }).find((o) => o.apiModelId === apiModelId);
     assert.ok(offering, `${providerId} 应提供 ${apiModelId}`);
     assert.equal(
       readCapability(offering.capabilities, 'sampling.temperature'),
-      'unknown',
-      `${providerId}/${apiModelId} 的采样应为 unknown`,
+      expected,
+      `${providerId}/${apiModelId} 的采样应为 ${expected}`,
     );
   }
 });
