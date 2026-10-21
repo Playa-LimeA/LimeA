@@ -1,0 +1,27 @@
+{
+  "name": "@limea/search-providers",
+  "version": "0.1.0",
+  "description": "Built-in web search providers for LimeA",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit false",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@limea/plugin-api": "workspace:*",
+    "zod": "4.6.5"
+  }
+}

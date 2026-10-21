@@ -13,6 +13,7 @@ const browserFiles = [
 ];
 const nodeFiles = [
   'src/{main,backend,preload,application,infrastructure,integrations,harness}/**/*.ts',
+  'packages/*/src/**/*.ts',
   '*.mjs',
   '*.ts',
   'scripts/**/*.{mjs,mts}',
@@ -69,6 +70,7 @@ export default defineConfig(
     'LimeA-Plugins/**',
     'src/ui/default/assets/**',
     'src/infrastructure/database/migrations/**',
+    'packages/*/dist/**',
     'LICENSES/**',
     '**/*.tsbuildinfo',
   ]),
@@ -87,8 +89,13 @@ export default defineConfig(
   },
   { files: ['packages/**/*.d.ts'], extends: [tseslint.configs.recommended] },
   {
-    files: ['src/**/*.{ts,tsx}', 'electron.vite.config.ts', 'scripts/**/*.mts'],
-    ignores: ['src/**/*.test.ts'],
+    files: [
+      'src/**/*.{ts,tsx}',
+      'packages/*/src/**/*.ts',
+      'electron.vite.config.ts',
+      'scripts/**/*.mts',
+    ],
+    ignores: ['src/**/*.test.ts', 'packages/*/src/**/*.test.ts'],
     extends: [tseslint.configs.recommended],
     languageOptions: {
       parserOptions: {
@@ -98,6 +105,7 @@ export default defineConfig(
           './tsconfig.renderer.json',
           './tsconfig.config.json',
           './tsconfig.sqlite-probe.json',
+          './packages/search-providers/tsconfig.json',
         ],
         tsconfigRootDir: import.meta.dirname,
       },
@@ -232,7 +240,7 @@ export default defineConfig(
   // 测试直接导入 src 源码，不参与分层限制；只做语法与未使用变量检查。
   // 放在分层限制块之后以覆盖其中的 no-restricted-* 规则。
   {
-    files: ['tests/**/*.ts', 'src/**/*.test.ts'],
+    files: ['tests/**/*.ts', 'src/**/*.test.ts', 'packages/*/src/**/*.test.ts'],
     extends: [tseslint.configs.recommended],
     rules: {
       '@typescript-eslint/no-unused-vars': [

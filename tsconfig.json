@@ -4,6 +4,7 @@
   },
   "files": [],
   "references": [
+    { "path": "./packages/search-providers/tsconfig.json" },
     { "path": "./tsconfig.main.json" },
     { "path": "./tsconfig.preload.json" },
     { "path": "./tsconfig.renderer.json" },

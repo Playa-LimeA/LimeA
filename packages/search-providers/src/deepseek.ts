@@ -1,5 +1,5 @@
+import type { WebSearchProvider } from '@limea/plugin-api';
 import { z } from 'zod';
-import type { WebSearchProvider } from '../../plugins/backend/search-api.ts';
 
 const responseSchema = z.object({
   results: z

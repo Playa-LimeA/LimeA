@@ -1,5 +1,6 @@
-import type { WebSearchProvider } from '../../plugins/backend/search-api.ts';
+import type { WebSearchProvider } from '@limea/plugin-api';
 import { z } from 'zod';
+
 const responseSchema = z.object({
   code: z.literal(0),
   request_id: z.string().max(128).optional(),
@@ -11,6 +12,7 @@ const responseSchema = z.object({
       .max(100),
   }),
 });
+
 export const anysearchProvider: WebSearchProvider = {
   id: 'limea.anysearch',
   name: 'AnySearch',

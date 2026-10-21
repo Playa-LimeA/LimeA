@@ -76,6 +76,14 @@ export function apply(context: SearchPluginContext) {
 
 来源配置、插件记录和运行路由进 SQLite，凭据由主进程通过系统保护加密后保存。密钥每次请求前按来源和地址解析，轮换或撤销对下一请求生效；运行快照不保存明文密钥。重启只读回历史事实，不自动补发结果未知的搜索。
 
+## 维护内置来源
+
+内置来源在 `packages/search-providers/src/`：一个来源一个文件，导出 `WebSearchProvider`，并在 `registry.ts` 的 `builtinSearchProviders` 登记默认地址。来源名称取自 provider 的 `name`，服务层不再维护来源清单。
+
+新增后先构建该包（`pnpm dev`、`pnpm build`、`pnpm typecheck`、`pnpm test:web-search` 已包含 `pnpm build:search-providers`），再启动应用。`dev` 期间改动来源源码需要重启，热更新只覆盖渲染进程。
+
+内置来源的 `id` 以 `limea.` 开头，配置弹窗只要求密钥，不展示地址与高级参数。需要地区等参数时，在 `checkConfig` 和 `search` 中读取 `options`，并在设置界面补上对应控件。
+
 ## 验证
 
 - `pnpm test:web-search`：路由、真实 SDK 事件、来源适配、取消、凭据变更、插件装卸、持久化和内容投影。

@@ -18,7 +18,6 @@
     "src/harness/**/*.ts",
     "src/integrations/models/**/*.ts",
     "src/plugins/backend/**/*.ts",
-    "src/integrations/search/**/*.ts",
     "src/integrations/speech/**/*.ts",
     "src/infrastructure/images/**/*.ts"
   ],

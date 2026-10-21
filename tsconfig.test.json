@@ -14,5 +14,5 @@
     "noImplicitAny": false,
     "strictNullChecks": false
   },
-  "include": ["tests/**/*.ts", "src/**/*.test.ts"]
+  "include": ["tests/**/*.ts", "src/**/*.test.ts", "packages/*/src/**/*.test.ts"]
 }

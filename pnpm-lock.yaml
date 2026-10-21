@@ -323,6 +323,9 @@ importers:
       '@limea/plugin-api':
         specifier: workspace:*
         version: link:packages/plugin-api
+      '@limea/search-providers':
+        specifier: workspace:*
+        version: link:packages/search-providers
       '@tailwindcss/vite':
         specifier: 4.3.3
         version: 4.3.3(vite@8.3.4(@types/node@24.19.1)(jiti@2.7.0)(yaml@2.8.1))
@@ -403,6 +406,15 @@ importers:
         version: 8.3.4(@types/node@24.19.1)(jiti@2.7.0)(yaml@2.8.1)
 
   packages/plugin-api: {}
+
+  packages/search-providers:
+    dependencies:
+      '@limea/plugin-api':
+        specifier: workspace:*
+        version: link:../plugin-api
+      zod:
+        specifier: 4.6.5
+        version: 4.6.5
 
 packages:
 

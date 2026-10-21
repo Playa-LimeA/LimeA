@@ -103,7 +103,9 @@ export default defineConfig({
     ],
     build: {
       // 数据库线程需要从 ASAR 独立启动；其迁移调度依赖一同打包。
-      externalizeDeps: { exclude: ['umzug', 'zod', '@limea/model-catalog'] },
+      externalizeDeps: {
+        exclude: ['umzug', 'zod', '@limea/model-catalog', '@limea/search-providers'],
+      },
       rolldownOptions: {
         input: {
           index: resolve('src/main/index.ts'),
