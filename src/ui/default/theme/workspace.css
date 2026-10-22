@@ -1421,13 +1421,6 @@ body[data-sidebar-resizing='true'] * {
   max-width: var(--ui-message-width);
   margin-inline: auto;
 }
-/* 助手回合顶部只展示品牌头像；无障碍名称由 article 的 aria-label 提供。 */
-.chat-message-identity {
-  display: flex;
-  align-items: center;
-  gap: var(--ui-space-2);
-  margin-bottom: var(--ui-space-2);
-}
 /* 用户与助手消息共用头像尺寸，圆形裁切。 */
 .chat-message-avatar {
   display: grid;
@@ -1449,19 +1442,18 @@ body[data-sidebar-resizing='true'] * {
   object-fit: cover;
 }
 /* 助手头像悬挂在消息列左外侧的留白里（不占正文列宽），「已工作 x 秒」标签与正文仍对齐消息列左边缘。 */
-.chat-process-trigger > .chat-message-avatar {
+.chat-process-trigger > .chat-message-avatar,
+.chat-process-summary > .chat-message-avatar {
   margin-right: calc(var(--ui-space-1) + var(--ui-space-0-5));
   margin-left: calc(
     -1 * (var(--ui-space-10) + var(--ui-gap-icon) + var(--ui-space-1) + var(--ui-space-0-5))
   );
 }
-.chat-message-identity > .chat-message-avatar {
-  margin-left: calc(-1 * (var(--ui-space-10) + var(--ui-gap-icon)));
-}
+
 /* 容器较窄时两侧没有足够留白，头像退回消息列边缘，避免被裁切或压到回合导航轴。 */
 @container conversation (width < 1056px) {
   .chat-process-trigger > .chat-message-avatar,
-  .chat-message-identity > .chat-message-avatar {
+  .chat-process-summary > .chat-message-avatar {
     margin-left: 0;
   }
   .chat-message-user > .chat-message-avatar {
@@ -1801,7 +1793,8 @@ body[data-sidebar-resizing='true'] * {
   margin-block: var(--ui-space-2) var(--ui-space-3);
   border-bottom: 1px solid color-mix(in oklch, var(--border) 50%, transparent);
 }
-.chat-process-trigger {
+.chat-process-trigger,
+.chat-process-summary {
   display: flex;
   align-items: center;
   gap: var(--ui-gap-icon);
@@ -1814,7 +1807,13 @@ body[data-sidebar-resizing='true'] * {
   color: var(--muted-foreground);
   font-size: var(--ui-text-caption);
   text-align: left;
+}
+.chat-process-trigger {
   cursor: pointer;
+}
+/* 无工具调用时同一行摘要不可展开，不显示可点击反馈。 */
+.chat-process-summary {
+  cursor: default;
 }
 .chat-process-trigger:hover {
   color: var(--foreground);

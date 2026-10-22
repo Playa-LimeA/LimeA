@@ -48,13 +48,22 @@ export const AssistantMessage = memo(function AssistantMessage({
   const [manualOpen, setManualOpen] = useState(() => processPreferences.get(message.messageId));
   const triggerRef = useRef<HTMLButtonElement>(null);
   const focusWithinProcess = useRef(false);
-  const tools = message.parts.filter((part) => part.kind === 'tool' || part.kind === 'search');
   const sources = collectNativeSearchSources(message.parts);
+  // 工具、搜索与思考都属于过程内容，一起收进折叠区；纯文本答复留在折叠区外。
+  const hasProcessParts = message.parts.some(
+    (part) => part.kind === 'tool' || part.kind === 'search' || part.kind === 'reasoning',
+  );
   const answerIndex = findFinalAnswerIndex(message.parts);
-  const processParts =
-    tools.length === 0 ? [] : answerIndex < 0 ? message.parts : message.parts.slice(0, answerIndex);
-  const answerParts =
-    tools.length === 0 ? message.parts : answerIndex < 0 ? [] : message.parts.slice(answerIndex);
+  const processParts = !hasProcessParts
+    ? []
+    : answerIndex < 0
+      ? message.parts
+      : message.parts.slice(0, answerIndex);
+  const answerParts = !hasProcessParts
+    ? message.parts
+    : answerIndex < 0
+      ? []
+      : message.parts.slice(answerIndex);
   // complete 来自已确认的整轮完成事件；单步结束、无新工具、失败或取消都不触发自动收起。
   const autoCollapse = message.status === 'complete' && answerIndex >= 0;
   const open = manualOpen ?? !autoCollapse;
@@ -138,8 +147,16 @@ export const AssistantMessage = memo(function AssistantMessage({
     ) : null;
   };
 
-  // 头像挂在「已工作 x 秒」行左侧；没有该行时（无工具调用）退回答案上方独立一行。
+  // 头像挂在「已工作 x 秒」行左侧。
   const avatarSlot = <CharacterAvatar src={avatarUrl} className="chat-message-avatar" />;
+  const processLabel = t(
+    working
+      ? 'chat.process.working'
+      : message.status === 'complete'
+        ? 'chat.process.worked'
+        : 'chat.process.interrupted',
+    { seconds: elapsedSeconds },
+  );
 
   return (
     <>
@@ -159,16 +176,7 @@ export const AssistantMessage = memo(function AssistantMessage({
           <Collapsible.Trigger className="chat-process-trigger" type="button" ref={triggerRef}>
             {avatarSlot}
             {working ? <LoaderCircle aria-hidden="true" className="chat-process-spinner" /> : null}
-            <span className="chat-process-label">
-              {t(
-                working
-                  ? 'chat.process.working'
-                  : message.status === 'complete'
-                    ? 'chat.process.worked'
-                    : 'chat.process.interrupted',
-                { seconds: elapsedSeconds },
-              )}
-            </span>
+            <span className="chat-process-label">{processLabel}</span>
             <ChevronRight aria-hidden="true" className="chat-process-chevron" />
           </Collapsible.Trigger>
           <Collapsible.Content
@@ -183,7 +191,14 @@ export const AssistantMessage = memo(function AssistantMessage({
           </Collapsible.Content>
         </Collapsible.Root>
       ) : (
-        <div className="chat-message-identity">{avatarSlot}</div>
+        // 无工具调用时保留同一行摘要与分割线，仅去掉展开能力。
+        <div className="chat-process">
+          <div className="chat-process-summary">
+            {avatarSlot}
+            {working ? <LoaderCircle aria-hidden="true" className="chat-process-spinner" /> : null}
+            <span className="chat-process-label">{processLabel}</span>
+          </div>
+        </div>
       )}
       {answerParts.map(renderPart)}
       {sources.length > 0 && <NativeSearchSources sources={sources} />}
