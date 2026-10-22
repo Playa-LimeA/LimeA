@@ -9,6 +9,7 @@ import type {
   ModelSettingsView,
 } from '../../../../shared/contracts/chat';
 import { ConversationViewSubscription } from './message-events';
+import { preloadAssistantMarkdown } from './assistant-markdown';
 import { useWorkspaceChoice } from './use-workspace-choice';
 import type { PermissionMode } from '../../../../shared/contracts/workspaces';
 
@@ -87,6 +88,7 @@ export function useChatWorkspace(services: DesktopApi) {
 
   const setRunning = useCallback((sessionId: string, runId: string | null) => {
     setRunningBySession((previous) => {
+      if ((previous[sessionId] ?? null) === runId) return previous;
       const next = { ...previous };
       if (runId) next[sessionId] = runId;
       else delete next[sessionId];
@@ -113,10 +115,8 @@ export function useChatWorkspace(services: DesktopApi) {
       activeSessionRef.current = sessionId;
       setActiveSessionId(sessionId);
       void markSessionRead(sessionId);
-      choiceRef.current.open(
-        sessionId,
-        sessionsRef.current.find((session) => session.sessionId === sessionId),
-      );
+      const session = sessionsRef.current.find((item) => item.sessionId === sessionId);
+      choiceRef.current.open(sessionId, session);
       setIsLoadingMessages(true);
       setOlderCursor(null);
       if (clear) setMessages([]);
@@ -168,11 +168,15 @@ export function useChatWorkspace(services: DesktopApi) {
       });
       subscriptionRef.current = subscription;
       await subscription.load(
-        services.openConversation({
-          sessionId,
-          subscriptionId,
-          limit: MESSAGE_PAGE_SIZE,
-        }),
+        // 并行准备首屏代码和权威快照，避免数据抵达后再进入正文异步占位。
+        Promise.all([
+          services.openConversation({
+            sessionId,
+            subscriptionId,
+            limit: MESSAGE_PAGE_SIZE,
+          }),
+          preloadAssistantMarkdown(),
+        ]).then(([snapshot]) => snapshot),
       );
       if (!isCurrent()) {
         subscription.close();

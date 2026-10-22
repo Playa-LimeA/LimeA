@@ -4,8 +4,8 @@ import { Bot, Check, CircleAlert, Copy, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ChatMessage, ChatApi } from '../../../../shared/contracts/chat';
 import type { FileReference } from '../../../../shared/file-reference';
-import { Skeleton } from '../../components/ui/skeleton';
 import { AssistantMessage } from './assistant-message';
+import { preloadAssistantMarkdown } from './assistant-markdown';
 import { completedMessageActions } from './message-events';
 import { SpeechButton } from '../speech/speech-button';
 import { ConversationTurnNavigator } from './conversation-turn-navigator';
@@ -68,6 +68,10 @@ export function MessageList({
   onClearError,
 }: MessageListProps) {
   const { t } = useTranslation('shell');
+  useEffect(() => {
+    // 欢迎页阶段预取代码；历史仍按会话分页读取，不提前载入消息。
+    void preloadAssistantMarkdown().catch(() => {});
+  }, []);
   const scrollElementRef = useRef<HTMLDivElement>(null);
   const shouldStickToBottom = useRef(true);
   const preservedScroll = useRef<{ messageId: string; scrollTop: number } | null>(null);
@@ -141,7 +145,11 @@ export function MessageList({
   );
 
   return (
-    <section aria-label={t('chat.conversation')} className="chat-conversation">
+    <section
+      aria-busy={isLoading}
+      aria-label={t('chat.conversation')}
+      className="chat-conversation"
+    >
       <ConversationTurnNavigator
         messages={messages}
         isRunning={isRunning}
@@ -175,13 +183,7 @@ export function MessageList({
               </button>
             </div>
           )}
-          {isLoading && messages.length === 0 ? (
-            <div className="chat-loading-list" aria-label={t('chat.messagesLoading')}>
-              <Skeleton className="chat-loading-line user" />
-              <Skeleton className="chat-loading-line assistant" />
-              <Skeleton className="chat-loading-line user" />
-            </div>
-          ) : messages.length === 0 ? (
+          {isLoading && messages.length === 0 ? null : messages.length === 0 ? (
             <div className="chat-empty">
               <span aria-hidden="true" className="chat-empty-mark">
                 <Bot className="size-icon-lg" strokeWidth={1.5} />

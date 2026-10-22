@@ -1,13 +1,4 @@
-import {
-  lazy,
-  memo,
-  Suspense,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Collapsible } from 'radix-ui';
 import { ChevronRight, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -23,12 +14,7 @@ import {
 import { ReasoningPart } from './reasoning-part';
 import { ToolPart } from './tool-part';
 import { findFinalAnswerIndex } from './message-events';
-
-const AssistantMarkdown = lazy(() =>
-  import('../../components/ai-elements/content').then((module) => ({
-    default: module.AssistantMarkdown,
-  })),
-);
+import { AssistantMarkdown } from './assistant-markdown';
 
 const PROCESS_PREFERENCE_LIMIT = 256;
 

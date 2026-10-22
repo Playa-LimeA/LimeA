@@ -3042,24 +3042,6 @@ body[data-sidebar-resizing='true'] * {
   opacity: 0.55;
   cursor: wait;
 }
-.chat-loading-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ui-space-6);
-  padding: var(--ui-space-8) clamp(var(--ui-space-5), 5vw, var(--ui-space-14));
-}
-.chat-loading-line {
-  height: 56px;
-}
-.chat-loading-line.user {
-  width: 56%;
-  align-self: flex-end;
-}
-.chat-loading-line.assistant {
-  width: 82%;
-  align-self: flex-start;
-  height: 90px;
-}
 .chat-error {
   display: flex;
   align-items: center;

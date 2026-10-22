@@ -3,6 +3,7 @@ import {
   isValidElement,
   useContext,
   useEffect,
+  useMemo,
   useState,
   type ComponentProps,
   type ReactNode,
@@ -261,6 +262,22 @@ const markdownControls: ControlsConfig = {
   table: { copy: true, download: true, fullscreen: false },
 };
 
+let loadedHighlighter: CodeHighlighterPlugin | null = null;
+let loadingHighlighter: Promise<CodeHighlighterPlugin> | undefined;
+const plainMarkdownPlugins = { cjk };
+
+function loadHighlighter(): Promise<CodeHighlighterPlugin> {
+  return (loadingHighlighter ??= import('@streamdown/code')
+    .then(({ code }) => {
+      loadedHighlighter = code;
+      return code;
+    })
+    .catch((error: unknown) => {
+      loadingHighlighter = undefined;
+      throw error;
+    }));
+}
+
 export function AssistantMarkdown({
   content,
   streaming,
@@ -271,13 +288,13 @@ export function AssistantMarkdown({
   fileReferences?: FileReferenceActions | undefined;
 }) {
   const { t } = useTranslation('shell');
-  const [highlighter, setHighlighter] = useState<CodeHighlighterPlugin | null>(null);
+  const [highlighter, setHighlighter] = useState(() => loadedHighlighter);
   const needsCodeHighlighter = /```/.test(content);
   useEffect(() => {
     if (!needsCodeHighlighter || highlighter) return;
     let active = true;
-    void import('@streamdown/code')
-      .then(({ code }) => {
+    void loadHighlighter()
+      .then((code) => {
         if (active) setHighlighter(code);
       })
       .catch(() => {});
@@ -285,6 +302,10 @@ export function AssistantMarkdown({
       active = false;
     };
   }, [highlighter, needsCodeHighlighter]);
+  const plugins = useMemo(
+    () => (highlighter ? { code: highlighter, cjk } : plainMarkdownPlugins),
+    [highlighter],
+  );
   const referencesAvailable = Boolean(fileReferences) && fileReferenceMarkdownAdapter.available;
   useEffect(() => {
     if (fileReferences && !fileReferenceMarkdownAdapter.available)
@@ -307,7 +328,7 @@ export function AssistantMarkdown({
         controls={markdownControls}
         linkSafety={{ enabled: false }}
         mode={streaming ? 'streaming' : 'static'}
-        plugins={highlighter ? { code: highlighter, cjk } : { cjk }}
+        plugins={plugins}
         {...(referencesAvailable
           ? { rehypePlugins: fileReferenceMarkdownAdapter.rehypePlugins }
           : {})}

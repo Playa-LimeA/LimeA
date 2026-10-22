@@ -13,7 +13,11 @@ const electronPath: string = createRequire(import.meta.url)('electron');
 const turnCount = 40;
 
 // page.evaluate / waitForFunction 里的浏览器代码运行在渲染进程。
-declare const window: Window & { limea: DesktopApi; hoverUnsafe?: boolean };
+declare const window: Window & {
+  limea: DesktopApi;
+  hoverUnsafe?: boolean;
+  markdownFallbacks?: number;
+};
 
 function seedConversation(directory: string): void {
   const db = new DatabaseSync(join(directory, 'storage/limea.sqlite'));
@@ -74,6 +78,19 @@ function seedConversation(directory: string): void {
         time + index + 1,
       );
     }
+    db.prepare(
+      'INSERT INTO sessions(session_id,title,created_at,updated_at,is_unread) VALUES (?,?,?,?,1)',
+    ).run('switch-target', '会话切换目标', time, time);
+    db.prepare(
+      "INSERT INTO runs(run_id,session_id,request_key,input_message_id,output_message_id,status,started_at,finished_at) VALUES ('switch-run','switch-target','switch-run','switch-user','switch-answer','completed',?,?)",
+    ).run(time, time);
+    db.prepare(
+      "INSERT INTO messages(message_id,session_id,run_id,sequence,role,status,content,created_at,updated_at) VALUES (?,'switch-target','switch-run',?,?,'complete',?,?,?)",
+    ).run('switch-user', 1, 'user', '目标问题', time, time);
+    db.prepare(
+      "INSERT INTO messages(message_id,session_id,run_id,sequence,role,status,content,created_at,updated_at) VALUES (?,'switch-target','switch-run',?,?,'complete',?,?,?)",
+    ).run('switch-answer', 2, 'assistant', '目标回答', time, time);
+    insertPart.run('switch-answer', 'switch-text', 0, 'text', '目标回答', time, time);
     db.exec('COMMIT');
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
   } finally {
@@ -121,6 +138,19 @@ test('轮次悬停预览、虚拟列表跳转、历史前插、窄视口和键�
     const page = await launch();
     // 空白新会话不展示导航；进入历史后才建立刻度。
     assert.equal(await page.locator('.chat-turn-nav').count(), 0);
+    await page.evaluate(() => {
+      window.markdownFallbacks = 0;
+      new MutationObserver((records) => {
+        for (const record of records)
+          for (const node of record.addedNodes)
+            if (
+              node instanceof Element &&
+              (node.matches('span.chat-markdown-loading') ||
+                node.querySelector('span.chat-markdown-loading'))
+            )
+              window.markdownFallbacks! += 1;
+      }).observe(document.body, { subtree: true, childList: true });
+    });
     await page.locator('.sidebar-session').filter({ hasText: '轮次导航测试' }).click();
     const nav = page.getByRole('navigation', { name: '对话轮次导航' });
     await nav.waitFor({ state: 'visible' });
@@ -129,6 +159,8 @@ test('轮次悬停预览、虚拟列表跳转、历史前插、窄视口和键�
     await page.waitForFunction(
       () => !!document.querySelector('.chat-turn-tick[aria-current="location"]'),
     );
+    await page.locator('.chat-markdown').first().waitFor();
+    assert.equal(await page.evaluate(() => window.markdownFallbacks), 0);
     await lastTick.hover();
     const card = page.locator('.chat-turn-preview');
     await card.waitFor({ state: 'visible' });
@@ -217,6 +249,32 @@ test('轮次悬停预览、虚拟列表跳转、历史前插、窄视口和键�
     );
     await nav.waitFor({ state: 'hidden' });
     await card.waitFor({ state: 'hidden' });
+    // 快速切换必须隔离旧订阅和迟到快照，侧栏选中态、未读状态与正文保持一致。
+    const switchTarget = page.locator('.sidebar-session[title="会话切换目标"]');
+    await switchTarget.waitFor();
+    await page.evaluate(() => {
+      for (const title of ['会话切换目标', '轮次导航测试', '会话切换目标'])
+        document.querySelector<HTMLButtonElement>(`.sidebar-session[title="${title}"]`)!.click();
+    });
+    await page
+      .locator('.chat-message-row[data-message-id="switch-answer"] .chat-markdown')
+      .waitFor();
+    await page.waitForFunction(
+      () => !document.querySelector('.sidebar-session[title="会话切换目标"] .sidebar-unread-dot'),
+    );
+    assert.equal(await switchTarget.getAttribute('aria-current'), 'page');
+    assert.deepEqual(
+      await page
+        .locator('.chat-message-row')
+        .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-message-id'))),
+      ['switch-user', 'switch-answer'],
+    );
+    const saved = await page.evaluate(() => window.limea.listSessions({ limit: 100 }));
+    assert.equal(
+      saved.items.find((session) => session.sessionId === 'switch-target')?.isUnread,
+      false,
+    );
+    assert.equal(await page.evaluate(() => window.markdownFallbacks), 0);
     assert.deepEqual(errors, []);
   } finally {
     await app?.close();

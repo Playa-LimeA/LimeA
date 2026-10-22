@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -321,9 +321,9 @@ function SidebarDropdown({
   );
 }
 
-function SessionRow({
+const SessionRow = memo(function SessionRow({
   session,
-  activeSessionId,
+  selected,
   isRunning,
   compact,
   formatSessionTime,
@@ -331,7 +331,7 @@ function SessionRow({
   onAction,
 }: {
   session: ChatSession;
-  activeSessionId: string | null;
+  selected: boolean;
   isRunning: boolean;
   compact?: boolean;
   formatSessionTime: (updatedAt: number) => string;
@@ -366,7 +366,6 @@ function SessionRow({
       onSelect: () => onAction(session, 'unread'),
     },
   ];
-  const selected = session.sessionId === activeSessionId;
   return (
     <ContextMenuPrimitive.Root>
       <div className="sidebar-session-item" data-selected={selected}>
@@ -434,7 +433,7 @@ function SessionRow({
       </div>
     </ContextMenuPrimitive.Root>
   );
-}
+});
 
 function timeGroup(updatedAt: number, now: number): TimeGroup {
   const today = new Date(now);
@@ -494,24 +493,27 @@ export function WorkspaceSidebar({
   const [actionError, setActionError] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const visibleSessions = archiveMode ? archivedSessions : sessions;
-  const formatSessionTime = (updatedAt: number): string => {
-    const elapsed = now - updatedAt;
-    const minute = 60_000;
-    const hour = 60 * minute;
-    const day = 24 * hour;
-    if (!Number.isFinite(elapsed) || elapsed > 7 * day) return t('chat.longAgo');
-    if (elapsed < minute) return t('chat.justNow');
-    if (elapsed < hour) {
-      const count = Math.floor(elapsed / minute);
-      return t(count === 1 ? 'chat.minuteAgo' : 'chat.minutesAgo', { count });
-    }
-    if (elapsed < day) {
-      const count = Math.floor(elapsed / hour);
-      return t(count === 1 ? 'chat.hourAgo' : 'chat.hoursAgo', { count });
-    }
-    const count = Math.floor(elapsed / day);
-    return t(count === 1 ? 'chat.dayAgo' : 'chat.daysAgo', { count });
-  };
+  const formatSessionTime = useCallback(
+    (updatedAt: number): string => {
+      const elapsed = now - updatedAt;
+      const minute = 60_000;
+      const hour = 60 * minute;
+      const day = 24 * hour;
+      if (!Number.isFinite(elapsed) || elapsed > 7 * day) return t('chat.longAgo');
+      if (elapsed < minute) return t('chat.justNow');
+      if (elapsed < hour) {
+        const count = Math.floor(elapsed / minute);
+        return t(count === 1 ? 'chat.minuteAgo' : 'chat.minutesAgo', { count });
+      }
+      if (elapsed < day) {
+        const count = Math.floor(elapsed / hour);
+        return t(count === 1 ? 'chat.hourAgo' : 'chat.hoursAgo', { count });
+      }
+      const count = Math.floor(elapsed / day);
+      return t(count === 1 ? 'chat.dayAgo' : 'chat.daysAgo', { count });
+    },
+    [now, t],
+  );
   const filteredSessions = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase();
     if (!normalized) return visibleSessions;
@@ -610,24 +612,27 @@ export function WorkspaceSidebar({
     }
   }, [sessionSectionCollapsed]);
 
-  const updateSessionAction = (session: ChatSession, action: SessionAction): void => {
-    setOpenMenuKey(null);
-    setActionError(false);
-    if (action === 'rename') {
-      setEditingSession(session);
-      setRenameValue(session.title);
-      return;
-    }
-    const patch: SessionPatch =
-      action === 'pin'
-        ? { pinned: session.pinnedAt == null }
-        : action === 'archive'
-          ? { archived: session.archivedAt == null }
-          : { unread: !session.isUnread };
-    void onUpdateSession({ sessionId: session.sessionId, ...patch }).catch(() =>
-      setActionError(true),
-    );
-  };
+  const updateSessionAction = useCallback(
+    (session: ChatSession, action: SessionAction): void => {
+      setOpenMenuKey(null);
+      setActionError(false);
+      if (action === 'rename') {
+        setEditingSession(session);
+        setRenameValue(session.title);
+        return;
+      }
+      const patch: SessionPatch =
+        action === 'pin'
+          ? { pinned: session.pinnedAt == null }
+          : action === 'archive'
+            ? { archived: session.archivedAt == null }
+            : { unread: !session.isUnread };
+      void onUpdateSession({ sessionId: session.sessionId, ...patch }).catch(() =>
+        setActionError(true),
+      );
+    },
+    [onUpdateSession],
+  );
 
   const saveRename = async (): Promise<void> => {
     if (!editingSession || renamePending) return;
@@ -780,7 +785,7 @@ export function WorkspaceSidebar({
       >
         {nestedSessions.map((session) => (
           <SessionRow
-            activeSessionId={activeSessionId}
+            selected={session.sessionId === activeSessionId}
             compact
             formatSessionTime={formatSessionTime}
             isRunning={Boolean(runningBySession[session.sessionId])}
@@ -1037,7 +1042,7 @@ export function WorkspaceSidebar({
                       <h2 className="sidebar-session-group-label">{t('chat.pinnedSessions')}</h2>
                       {pinnedSessions.map((session) => (
                         <SessionRow
-                          activeSessionId={activeSessionId}
+                          selected={session.sessionId === activeSessionId}
                           formatSessionTime={formatSessionTime}
                           isRunning={Boolean(runningBySession[session.sessionId])}
                           key={session.sessionId}
@@ -1061,7 +1066,7 @@ export function WorkspaceSidebar({
                           <h2 className="sidebar-session-group-label">{t(`chat.${key}`)}</h2>
                           {group.map((session) => (
                             <SessionRow
-                              activeSessionId={activeSessionId}
+                              selected={session.sessionId === activeSessionId}
                               formatSessionTime={formatSessionTime}
                               isRunning={Boolean(runningBySession[session.sessionId])}
                               key={session.sessionId}
