@@ -1266,6 +1266,12 @@ body[data-sidebar-resizing='true'] * {
   gap: var(--ui-space-1);
   justify-self: end;
 }
+/* 详情栏收起时，侧栏开关会浮到会话区右上角，这里留出它的宽度与间距，避免两个入口重叠。 */
+.workspace-content-layout[data-details-collapsed='true'] .chat-header-actions {
+  padding-inline-end: calc(
+    var(--ui-space-2) + var(--ui-sidebar-toggle-size) + var(--ui-space-2) - var(--ui-space-4)
+  );
+}
 /* 没有沙箱状态时头部退回 flex 布局，把入口推到最右。 */
 .chat-header:not([data-welcome='true']):not(:has(.sandbox-status)) .chat-header-actions {
   margin-inline-start: auto;
