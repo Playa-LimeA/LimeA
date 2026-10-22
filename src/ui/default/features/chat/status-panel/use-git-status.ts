@@ -35,15 +35,16 @@ export function buildSessionStatus(git: GitStatusSummary | null): SessionStatusD
 /**
  * 读取当前会话工作区的 git 快照。
  *
- * 只在面板打开时查询：会话切换、窗口重新获得焦点时各刷新一次。
- * 失败不抛错也不清空上一次结果，避免面板在错误瞬间闪一下空态。
+ * 只在面板打开时查询：打开、切换会话、窗口重新获得焦点时各刷新一次。
+ * 结果连同所属工作区一起存，切换工作区时立即视为“还没数据”，
+ * 既不会短暂显示上一个仓库的分支，也避免用清空状态去打断正在进行的请求。
  */
 export function useGitStatus(
   services: DesktopApi,
   workspaceRoot: string | null,
   enabled: boolean,
 ): GitStatusSummary | null {
-  const [status, setStatus] = useState<GitStatusSummary | null>(null);
+  const [entry, setEntry] = useState<{ root: string; status: GitStatusSummary } | null>(null);
   const requestId = useRef(0);
   const rootRef = useRef(workspaceRoot);
   rootRef.current = workspaceRoot;
@@ -54,7 +55,8 @@ export function useGitStatus(
     try {
       const next = await services.getGitStatus(workspaceRoot);
       // 只接受最后一次请求的结果，避免切会话时旧响应覆盖新仓库。
-      if (current === requestId.current && rootRef.current === workspaceRoot) setStatus(next);
+      if (current === requestId.current && rootRef.current === workspaceRoot)
+        setEntry({ root: workspaceRoot, status: next });
     } catch {
       // 读取失败保持上一次结果，面板照旧展示。
     }
@@ -68,10 +70,5 @@ export function useGitStatus(
     return () => window.removeEventListener('focus', onFocus);
   }, [enabled, workspaceRoot, refresh]);
 
-  useEffect(() => {
-    setStatus(null);
-    requestId.current += 1;
-  }, [workspaceRoot]);
-
-  return status;
+  return entry && entry.root === workspaceRoot ? entry.status : null;
 }

@@ -130,11 +130,13 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
     workspaceLayout.defaultLayout?.details === 0,
   );
   const [statusPanelOpen, setStatusPanelOpen] = useState(false);
-  const gitStatus = useGitStatus(
-    services,
-    chat.activeSession?.workspaceRoot ?? null,
-    statusPanelOpen,
-  );
+  // 老会话可能没有 workspaceRoot，回落到当前选择的工作区，和右侧栏用同一套口径。
+  const statusWorkspaceRoot =
+    chat.activeSession?.workspaceRoot ??
+    chat.workspaceChoice.draft.workspace?.root ??
+    chat.workspaceChoice.selection?.defaultWorkspace.root ??
+    null;
+  const gitStatus = useGitStatus(services, statusWorkspaceRoot, statusPanelOpen);
   const sessionStatus = useMemo(() => buildSessionStatus(gitStatus), [gitStatus]);
   const hasSessionStatusActivity =
     sessionStatus.terminals.length > 0 ||
