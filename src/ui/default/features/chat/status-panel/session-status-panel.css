@@ -171,7 +171,8 @@
   margin-inline: var(--ui-space-1);
   padding-inline: var(--ui-space-2);
   border-radius: var(--ui-radius-sm);
-  font-size: var(--ui-text-caption);
+  /* 条目正文比分区标题（caption）小一级，形成层级但保持紧凑。 */
+  font-size: var(--ui-text-sm);
   color: var(--foreground);
 }
 .session-status-row-button {
