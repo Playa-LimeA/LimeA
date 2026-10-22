@@ -29,7 +29,7 @@ const history: ModelMessage[] = [{ role: 'user', content: '推理测试' }];
 const signal = () => new AbortController().signal;
 const offering = (provider, apiModelId) => {
   const result = getOfferingsOfProvider(provider).find((entry) => entry.apiModelId === apiModelId);
-  assert.ok(result);
+  assert.ok(result, `目录缺少测试模型：${provider}/${apiModelId}`);
   return result;
 };
 const connection = (protocol, record) => ({
@@ -335,7 +335,7 @@ test('未知档位与缺失枚举在发请求前拒绝，协议不匹配的自�
 test('不支持思考或没有可调映射时隐藏控件，旧覆盖不能开放关闭', async () => {
   for (const [providerId, modelId] of [
     ['openai', 'gpt-4.1'],
-    ['minimax-cn', 'MiniMax-M2.7'],
+    ['zhipuai', 'glm-4.7'],
   ]) {
     const record = offering(providerId, modelId);
     const view = getCatalogReasoning(record, getProvider(record.providerId));
@@ -357,11 +357,7 @@ test('不支持思考或没有可调映射时隐藏控件，旧覆盖不能开�
 test('强制思考模型保留目录强度档位，忽略旧映射且拒绝关闭', async () => {
   for (const [providerId, modelId, levels] of [
     ['zhipuai', 'glm-5.3', ['low', 'high', 'max']],
-    [
-      'minimax-cn-coding-plan',
-      'MiniMax-M3.1-Flash-Preview',
-      ['low', 'medium', 'high', 'xhigh', 'max'],
-    ],
+    ['zai-coding-plan', 'glm-5.3-highspeed', ['low', 'high', 'max']],
   ] as const) {
     const record = offering(providerId, modelId);
     const view = getCatalogReasoning(record, getProvider(providerId));
@@ -380,6 +376,31 @@ test('强制思考模型保留目录强度档位，忽略旧映射且拒绝关�
     await consume(await createModelDriver(input, 'high', capture.dependencies));
     assert.equal(capture.values[1].body.thinking, undefined);
     assert.deepEqual(capture.values[1].body.reasoning, { effort: 'high' });
+  }
+});
+
+test('弃用型号仍可投影历史思考能力，但不能再发起模型请求', async () => {
+  for (const [providerId, modelId, levels] of [
+    ['minimax-cn', 'MiniMax-M2.7', []],
+    [
+      'minimax-cn-coding-plan',
+      'MiniMax-M3.1-Flash-Preview',
+      ['low', 'medium', 'high', 'xhigh', 'max'],
+    ],
+  ] as const) {
+    const record = offering(providerId, modelId);
+    assert.equal(record.lifecycle, 'deprecated');
+    const view = getCatalogReasoning(record, getProvider(providerId));
+    assert.equal(view.reasoningCanDisable, 'no');
+    const controls = getModelReasoningControls(view, 'responses', custom('responses'));
+    assert.deepEqual(controls.levels, [...levels]);
+    assert.equal(isModelReasoningVisible(view, controls), levels.length > 0);
+    const capture = requests('responses');
+    await assert.rejects(
+      createModelDriver(connection('responses', record), undefined, capture.dependencies),
+      { code: 'unavailable-model' },
+    );
+    assert.equal(capture.values.length, 0);
   }
 });
 

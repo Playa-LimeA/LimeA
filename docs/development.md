@@ -249,3 +249,9 @@ Read 复用现成 AI SDK 工具参数格式、Zod 校验和 Node.js 文件能力
 - `pnpm test:web-search:electron`：构建后验证真实桌面设置、加密凭据、审批、来源详情与插件重启装载。
 
 测试使用本机模拟端点，不调用外部搜索或模型账号。插件示例见 `examples/search-provider`，公开类型包见 `packages/plugin-api`；说明见 [联网搜索与来源插件](search-plugins.md)。
+
+## Ask（询问）工具
+
+Ask 通过独立的问题服务持有内存等待点，数据库保存提问与答案事实；普通工具注册表、统一调度、主进程设置桥接和默认聊天界面共同接入，不通过审批授权来代替用户作答。接口、恢复与默认行为见 [Ask 工具说明](ask-tool.md)。
+
+专项验证：`pnpm test:ask`、`pnpm test:ask:electron`。完整回归同时包含这两组用例。创建新工作目录后，先按项目构建流程生成模型目录、执行层与数据库产物，再运行依赖这些产物的测试类型检查。

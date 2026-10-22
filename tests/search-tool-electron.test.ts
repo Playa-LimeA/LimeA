@@ -164,7 +164,9 @@ test('桌面三协议搜索、惰性展开、审批拒绝和重启恢复', { tim
         document.querySelector('.chat-assistant-content')?.textContent.includes('搜索完成😀'),
       );
       const process = page.locator('.chat-process-trigger');
-      if ((await process.getAttribute('aria-expanded')) !== 'true') await process.click();
+      // 最终文本先于整轮完成到达；等自动收起后再手动展开，避免完成事件移除卡片。
+      await page.locator('.chat-process-trigger[aria-expanded="false"]').waitFor();
+      await process.click();
       const cards = page.locator('.chat-tool[data-renderer="search"]');
       assert.equal(await cards.count(), 2);
       assert.deepEqual(
@@ -188,6 +190,7 @@ test('桌面三协议搜索、惰性展开、审批拒绝和重启恢复', { tim
       const names = requests.at(-1).body.tools.map((tool) => tool.name ?? tool.function?.name);
       // 图片服务已装配；没有就绪的联网搜索来源，因此不注入 WebSearch。
       assert.deepEqual(names, [
+        'Ask',
         'Read',
         'ReadImage',
         'Glob',
@@ -195,6 +198,7 @@ test('桌面三协议搜索、惰性展开、审批拒绝和重启恢复', { tim
         'Edit',
         'Write',
         'WebFetch',
+        'Skill',
         'shell',
         'job',
       ]);

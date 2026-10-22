@@ -1,3 +1,5 @@
+import { createAskTool } from '../../harness/tools/builtin/ask.ts';
+import type { QuestionServicePort } from '../../harness/ports/question-service.ts';
 import { createCommandTools } from '../../harness/tools/builtin/commands.ts';
 import type { CommandService } from '../../application/commands/command-service.ts';
 import { createReadTool } from '../../harness/tools/builtin/read.ts';
@@ -23,10 +25,12 @@ export function createBuiltinTools(
   webSearch?: SearchService,
   images?: ImageReader,
   skills?: SkillReader,
+  questions?: QuestionServicePort,
 ) {
   const fileMutations = createFileMutationStore();
   const search = createFileSearch({ grepBinary: createRipgrepResolver(searchResources) });
   return [
+    ...(questions ? [createAskTool(questions)] : []),
     createReadTool(createFileReader()),
     ...(images ? [createReadImageTool(images)] : []),
     createGlobTool(search),

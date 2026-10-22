@@ -93,21 +93,30 @@ async function execute(
     stderr = '';
   process.stdout.on('data', (chunk) => (stdout += chunk));
   process.stderr.on('data', (chunk) => (stderr += chunk));
-  await onStart?.(process, saved);
-  const result = await process.ended;
-  check(
-    result.treeExited && (await process.cleanup()),
-    'command tree or sandbox cleanup unconfirmed: ' + stderr,
-  );
-  const receipt = JSON.parse(await readFile(join(control, saved.executionId + '.json'), 'utf8'));
-  check(receipt.environment.path?.length > 0, 'effective PATH missing');
-  check(
-    process.environment?.path === receipt.environment.path,
-    'late environment did not reach process observation',
-  );
-  check(!stdout.includes('LIMEA_'), 'environment frame leaked into command output');
-  check(!JSON.stringify(receipt).includes('http://srt:'), 'proxy credential leaked into receipt');
-  return { ...result, stdout, stderr, saved, process };
+  try {
+    await onStart?.(process, saved);
+    const result = await process.ended;
+    check(
+      result.treeExited && (await process.cleanup()),
+      'command tree or sandbox cleanup unconfirmed: ' + stderr,
+    );
+    if (timeout !== 1000) check(result.reason !== 'timeout', 'unexpected command timeout');
+    const receipt = JSON.parse(await readFile(join(control, saved.executionId + '.json'), 'utf8'));
+    // 一秒截止可能早于解释器环境帧；已确认超时仍须验证清理与回执一致性。
+    if (result.reason !== 'timeout')
+      check(receipt.environment.path?.length > 0, 'effective PATH missing');
+    check(
+      process.environment?.path === receipt.environment.path,
+      'late environment did not reach process observation',
+    );
+    check(!stdout.includes('LIMEA_'), 'environment frame leaked into command output');
+    check(!JSON.stringify(receipt).includes('http://srt:'), 'proxy credential leaked into receipt');
+    return { ...result, stdout, stderr, saved, process };
+  } finally {
+    // 启动回调断言失败也必须结算子进程，避免清理目录的 EBUSY 掩盖原始错误。
+    await process.stop();
+    await process.ended;
+  }
 }
 const server = createServer((_request, response) => response.end('APPROVED_HTTP'));
 server.listen(0, '127.0.0.1');
@@ -115,14 +124,19 @@ await once(server, 'listening');
 const port = (server.address() as AddressInfo).port;
 try {
   const delayed = join(root, 'delayed-startup.ps1');
-  await writeFile(delayed, 'Start-Sleep -Seconds 3; Invoke-Expression $args[0]');
-  const launched = Date.now();
+  const startupGate = join(root, 'startup-release');
+  await writeFile(
+    delayed,
+    `while(!(Test-Path -LiteralPath ${q(startupGate)})){Start-Sleep -Milliseconds 20};Invoke-Expression $args[0]`,
+  );
   const delayedResult = await execute(
     'Write-Output LATE_STARTUP;exit 0',
     {},
     10000,
-    async () => {
-      check(Date.now() - launched < 2500, 'process start waited for startup configuration');
+    async (handle) => {
+      // 由父进程放行，直接证明 start 不等待用户启动配置；不依赖机器快慢。
+      check(handle.environment?.path === null, 'startup gate did not delay environment frame');
+      await writeFile(startupGate, 'release');
     },
     { ...shell, args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-File', delayed] },
   );

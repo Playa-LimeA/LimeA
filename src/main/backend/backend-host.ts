@@ -1,3 +1,4 @@
+import type { AskSettings } from '../../shared/contracts/tools/ask';
 import { join } from 'node:path';
 import { app, utilityProcess, safeStorage } from 'electron';
 import type { UtilityProcess } from 'electron';
@@ -7,6 +8,7 @@ import type { ChatEvent } from '../../shared/contracts/chat';
 import { StorageError } from '../../infrastructure/database/errors';
 
 export function createBackendHost(options: {
+  readAskSettings?: () => Promise<AskSettings>;
   dataDirectory: string;
   onProgress: (value: DatabaseProgress) => void;
   onChatEvent: (event: ChatEvent) => void;
@@ -89,6 +91,18 @@ export function createBackendHost(options: {
       child.stderr?.pipe(process.stderr, { end: false });
       const timeout = setTimeout(() => initialized.reject(new Error('后台启动超时')), 30_000);
       child.on('message', (message: BackendEvent) => {
+        if (message.type === 'ask-settings-request') {
+          void (async () => {
+            let value: AskSettings | null = null;
+            try {
+              value = (await options.readAskSettings?.()) ?? null;
+            } catch {
+              /* 后台收到不可用，不能降级成不限时。 */
+            }
+            if (!closing && !exited) send({ type: 'ask-settings-response', id: message.id, value });
+          })();
+          return;
+        }
         if (message.type === 'file-event') {
           if (message.value.backendEpoch === epoch)
             for (const listener of fileListeners) listener(message.value);

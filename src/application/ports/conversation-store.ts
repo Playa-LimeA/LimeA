@@ -1,3 +1,4 @@
+import type { QuestionStore } from '../../harness/ports/question-store.ts';
 import type { RunRecord, RunStore, SaveOutput } from '../../harness/ports/run-store.ts';
 import type { ToolStore } from '../../harness/ports/tool-store.ts';
 import type { ApprovalStore } from '../../harness/ports/approval-store.ts';
@@ -73,6 +74,7 @@ export interface ConversationStore
     RunStore,
     ToolStore,
     ApprovalStore,
+    QuestionStore,
     ModelAttemptStore,
     CommandStore,
     ImageContextStore,

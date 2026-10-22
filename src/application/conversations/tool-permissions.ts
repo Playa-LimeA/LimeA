@@ -1,3 +1,4 @@
+import { AskError } from '../../shared/contracts/tools/ask.ts';
 import { randomUUID } from 'node:crypto';
 import type { ModelMessage } from 'ai';
 import { realpath, stat } from 'node:fs/promises';
@@ -170,6 +171,7 @@ export function createToolPermissions(
       onPending: () => Promise<void>,
     ): Promise<ToolScope> {
       const base = { workspaceRoot: run.workspaceRoot!, signal };
+      if (signal.aborted && execution.name === 'Ask') throw new AskError('ask-cancelled');
       if (signal.aborted)
         throw new FileReadError(
           execution.name === 'Glob' || execution.name === 'Grep'
@@ -177,7 +179,8 @@ export function createToolPermissions(
             : 'read-cancelled',
         );
       if (!execution.input) throw new FileReadError('read-invalid-input');
-      if (execution.name === 'job' || execution.name === 'Skill') return base;
+      if (execution.name === 'Ask' || execution.name === 'job' || execution.name === 'Skill')
+        return base;
       const session = await store.getSession(run.sessionId);
       const mode =
         (session?.workspaceBoundAt != null ? session.permissionMode : run.permissionMode) ??

@@ -1,3 +1,4 @@
+import { AskError, askSettingsSchema, type AskSettings } from '../../shared/contracts/tools/ask';
 import { FileReadError } from '../../harness/ports/file-reader';
 import { CommandError } from '../../shared/contracts/commands';
 import { SkillError } from '../../shared/contracts/skills';
@@ -15,6 +16,7 @@ import { FileBrowserError, fileResultSchemas } from '../../shared/contracts/file
 function serializeOperationFailure(error: unknown) {
   if (error instanceof StorageError) return error.detail;
   if (
+    error instanceof AskError ||
     error instanceof FileReadError ||
     error instanceof FileBrowserError ||
     error instanceof CommandError ||
@@ -47,12 +49,44 @@ export function startBackend(): void {
     fatalSent = true;
     send({ type: 'fatal', error: serializeFailure(error) });
   };
+  let askSettingsId = 0;
+  const askSettingsRequests = new Map<number, (value: AskSettings | null) => void>();
   let keyId = 0;
   const keyRequests = new Map<number, (value: string | null) => void>();
   let dialogId = 0;
   const dialogRequests = new Map<number, (value: PluginDialogResult) => void>();
   const services = composeServices({
     backendEpoch: epoch,
+    readAskSettings(signal) {
+      return new Promise((resolve, reject) => {
+        if (signal.aborted) {
+          reject(new AskError('ask-cancelled'));
+          return;
+        }
+        const id = ++askSettingsId;
+        const clear = () => {
+          clearTimeout(timer);
+          askSettingsRequests.delete(id);
+          signal.removeEventListener('abort', abort);
+        };
+        const abort = () => {
+          clear();
+          reject(new AskError('ask-cancelled'));
+        };
+        const timer = setTimeout(() => {
+          clear();
+          reject(new AskError('ask-io-failed'));
+        }, 5000);
+        signal.addEventListener('abort', abort, { once: true });
+        askSettingsRequests.set(id, (value) => {
+          clear();
+          const parsed = askSettingsSchema.safeParse(value);
+          if (parsed.success) resolve(parsed.data);
+          else reject(new AskError('ask-io-failed'));
+        });
+        send({ type: 'ask-settings-request', id });
+      });
+    },
     onFileEvent: (value) => send({ type: 'file-event', value }),
     resolveSpeechCredential(request) {
       return new Promise((resolve) => {
@@ -179,6 +213,10 @@ export function startBackend(): void {
         return services.conversations.listModelAttempts(operation.input);
       case 'get-model-attempt':
         return services.conversations.getModelAttempt(operation.input);
+      case 'list-questions':
+        return services.questions.listQuestions(operation.sessionId);
+      case 'answer-question':
+        return services.questions.answerQuestion(operation.input);
       case 'list-approvals':
         return services.conversations.listApprovals(operation.sessionId);
       case 'decide-approval':
@@ -238,6 +276,10 @@ export function startBackend(): void {
     }
   };
   port.on('message', ({ data }: { data: BackendCommand }) => {
+    if (data.type === 'ask-settings-response') {
+      askSettingsRequests.get(data.id)?.(data.value);
+      return;
+    }
     if (data.type === 'search-credential-response' || data.type === 'speech-credential-response') {
       const reply = keyRequests.get(data.id);
       keyRequests.delete(data.id);
@@ -269,6 +311,8 @@ export function startBackend(): void {
       return;
     }
     if (data.type !== 'shutdown' || disposal) return;
+    for (const resolve of askSettingsRequests.values()) resolve(null);
+    askSettingsRequests.clear();
     for (const resolve of keyRequests.values()) resolve(null);
     keyRequests.clear();
     // 未决的对话框请求按取消收尾，避免插件命令挂到进程退出。

@@ -23,6 +23,7 @@ export function mxcFailure(error: unknown, stage: MxcFailure['stage']): MxcFailu
     error instanceof Error
       ? (error as Error & {
           code?: unknown;
+          syscall?: unknown;
           operation?: unknown;
           nativeCode?: unknown;
           details?: { ffiStatus?: unknown };
@@ -36,6 +37,16 @@ export function mxcFailure(error: unknown, stage: MxcFailure['stage']): MxcFailu
     /^[a-zA-Z][a-zA-Z0-9_.]{0,127}$/.test(value.operation)
   )
     result.operation = value.operation;
+  // Node 的代理初始化错误以 syscall 标识绑定或文件操作；只保留固定名称。
+  if (
+    stage === 'proxy' &&
+    !result.operation &&
+    typeof value?.syscall === 'string' &&
+    ['listen', 'bind', 'connect', 'open', 'read', 'write', 'rename', 'mkdir', 'stat'].includes(
+      value.syscall,
+    )
+  )
+    result.operation = value.syscall;
   if (
     typeof value?.nativeCode === 'string' &&
     /^(?:0x[0-9a-fA-F]{1,16}|-?\d{1,20})$/.test(value.nativeCode)
