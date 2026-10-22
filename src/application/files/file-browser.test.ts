@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { spawn } from 'node:child_process';
 import { createFileBrowserService } from './file-browser-service.ts';
 import { createFileNameSearch } from '../../infrastructure/filesystem/file-name-search.ts';
+import { createFileHighlighter } from '../../infrastructure/filesystem/file-highlight.ts';
 import { readBrowserPreview } from '../../infrastructure/filesystem/file-browser-io.ts';
 import {
   normalizeRelativePath,
@@ -309,6 +310,109 @@ test('根快照确认、真实失效事件、跨视图预览绑定与退出后�
     assert.equal(f.events.length, count);
   } finally {
     await f.close();
+  }
+});
+
+test(
+  '代码高亮冷启动覆盖类型与组件语法，重复切换后仍返回当前窗口的标记',
+  { timeout: 30_000 },
+  async () => {
+    const f = await fixture();
+    const sources = {
+      'platform.ts': [
+        "import { platform } from 'node:os';",
+        "type OS = 'windows' | 'macos' | 'linux' | 'unknown';",
+        'interface OSInfo { os: OS; label: string; supported: boolean }',
+        'export function detectOS(): OSInfo {',
+        '  const names: Record<string, OS> = { win32: "windows", darwin: "macos", linux: "linux" };',
+        '  const os = names[platform()] ?? "unknown";',
+        '  return { os, label: `系统：${os} 😀`, supported: os !== "unknown" };',
+        '}',
+        '',
+      ].join('\r\n'),
+      'card.tsx': [
+        "import { useMemo } from 'react';",
+        'interface Props { name: string; active?: boolean }',
+        'export function Card({ name, active = true }: Props) {',
+        '  const label = useMemo(() => `你好 ${name} 😀`, [name]);',
+        '  return <section data-active={active} style={{ color: "#abcdef" }}>',
+        '    <h1>{label}</h1><button onClick={() => console.log(name)}>查看</button>',
+        '  </section>;',
+        '}',
+        '',
+      ].join('\n'),
+    };
+    try {
+      for (const [path, content] of Object.entries(sources))
+        await writeFile(join(f.root, path), content);
+      const view = await f.open();
+      await view.request('ackSnapshot', {
+        initialSnapshotId: view.view.initialSnapshotId,
+        initialSequence: view.view.initialSequence,
+      });
+      for (const path of ['platform.ts', 'card.tsx', 'platform.ts', 'card.tsx']) {
+        const preview = (await view.request('readPreview', {
+          relativePath: path,
+        })) as PreviewResult;
+        const highlight = (await view.request('highlightPreview', {
+          previewId: preview.previewId,
+        })) as HighlightResult;
+        assert.equal(highlight.kind, 'highlighted', `${path}: ${JSON.stringify(highlight)}`);
+        assert.equal(highlight.previewId, preview.previewId);
+        assert.equal(highlight.fileVersion, preview.fileVersion);
+        if (highlight.kind === 'highlighted' && 'content' in preview) {
+          assert.ok(new Set(highlight.tokens.flat().map((token) => token.color)).size > 1);
+          for (const token of highlight.tokens.flat())
+            assert.equal(
+              preview.content.slice(token.offset, token.offset + token.content.length),
+              token.content,
+            );
+          assert.equal(
+            highlight.tokens.map((line) => line.map((token) => token.content).join('')).join('\n'),
+            preview.content.replaceAll('\r\n', '\n'),
+          );
+        }
+        assert.equal(f.service.diagnostics().highlightWorkers, 0);
+      }
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+test('高亮计算超时与取消均等待线程退出', { timeout: 15_000 }, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'limea-highlight-timeout-'));
+  const script = join(root, 'worker.cjs');
+  const highlighter = createFileHighlighter(script);
+  try {
+    await writeFile(
+      script,
+      `const { parentPort } = require('node:worker_threads');
+parentPort.postMessage({ type: 'ready' });
+parentPort.once('message', () => { while (true) {} });`,
+    );
+    await writeFile(join(root, 'sample.ts'), 'export const value = 42;\n');
+    const { result: preview } = await readBrowserPreview(
+      root,
+      'sample.ts',
+      { byteOffset: 0, startLine: 1 },
+      new AbortController().signal,
+    );
+    const timeout = await highlighter.highlight(preview, new AbortController().signal);
+    assert.equal(timeout.kind, 'plain');
+    if (timeout.kind === 'plain') assert.equal(timeout.reason, 'timeout');
+    assert.equal(highlighter.count(), 0);
+    const controller = new AbortController();
+    const pending = highlighter.highlight(preview, controller.signal);
+    await eventually(() => highlighter.count() === 1);
+    controller.abort();
+    const cancelled = await pending;
+    assert.equal(cancelled.kind, 'plain');
+    if (cancelled.kind === 'plain') assert.equal(cancelled.reason, 'cancelled');
+    assert.equal(highlighter.count(), 0);
+  } finally {
+    await highlighter.dispose();
+    await rm(root, { recursive: true, force: true });
   }
 });
 

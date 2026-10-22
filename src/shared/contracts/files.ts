@@ -18,6 +18,8 @@ export const FILE_LIMITS = {
   highlightBytes: 128 * 1024,
   highlightLines: 1000,
   highlightLineLength: 4096,
+  highlightPrepareMs: 2000,
+  highlightExecutionMs: 2000,
   highlightTokens: 40_000,
   highlightOutputBytes: 1024 * 1024,
 } as const;

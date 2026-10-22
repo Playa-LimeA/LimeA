@@ -43,7 +43,10 @@ export function createFileHighlighter(workerPath: string) {
           };
           onAbort = () => finish(plain('cancelled'));
           signal.addEventListener('abort', onAbort, { once: true });
-          timer = setTimeout(() => finish(plain('worker-unavailable')), 2000);
+          timer = setTimeout(
+            () => finish(plain('worker-unavailable')),
+            FILE_LIMITS.highlightPrepareMs,
+          );
           worker.on(
             'message',
             (message: {
@@ -55,7 +58,11 @@ export function createFileHighlighter(workerPath: string) {
               if (settled) return;
               if (message.type === 'ready') {
                 clearTimeout(timer);
-                timer = setTimeout(() => finish(plain('timeout')), 200);
+                // 每次任务都会冷启动；语言规则在首次分词时编译，不能按热启动限时。
+                timer = setTimeout(
+                  () => finish(plain('timeout')),
+                  FILE_LIMITS.highlightExecutionMs,
+                );
                 worker.postMessage({ code: preview.content, language: preview.language });
               } else if (message.type === 'result' && message.tokens) {
                 const tokens = message.tokens;

@@ -133,6 +133,15 @@ test('真实桌面文件树按需展开、预览与搜索，返回后重建视�
       ) + '\n',
     );
     await writeFile(join(root, 'src', 'nested', 'needle.ts'), 'export const needle = 42;\n');
+    await writeFile(
+      join(root, 'src', 'card.tsx'),
+      [
+        'interface Props { name: string; active?: boolean }',
+        'export function Card({ name, active = true }: Props) {',
+        '  return <section data-active={active}><h1>你好 {name} 😀</h1></section>;',
+        '}',
+      ].join('\n'),
+    );
     await writeFile(join(root, 'node_modules', 'needle.ts'), 'ignored');
     await writeFile(join(root, 'binary.bin'), Buffer.from([0, 1, 2]));
     await writeFile(join(root, 'legacy.txt'), Buffer.from([0xff, 0xfe, 0x61, 0]));
@@ -206,6 +215,34 @@ test('真实桌面文件树按需展开、预览与搜索，返回后重建视�
     );
     await mkdir('artifacts', { recursive: true });
     await page.screenshot({ path: 'artifacts/file-browser-real-code.png' });
+    for (let index = 0; index < 3; index++) {
+      await page.locator('[data-key="src/card.tsx"]').click();
+      await page
+        .locator('.file-code-line code')
+        .filter({ hasText: 'export function Card' })
+        .waitFor();
+      await page.waitForFunction(
+        () => !!document.querySelector('.file-code-line code span[style*="color"]'),
+      );
+      if (index === 0)
+        await page.screenshot({ path: 'artifacts/file-browser-real-tsx-highlight.png' });
+      await page.getByRole('tab', { name: 'data.json', exact: true }).click();
+      await page.locator('.file-code-line code').filter({ hasText: '真实中文😀' }).waitFor();
+      await page.waitForFunction(
+        () => !!document.querySelector('.file-code-line code span[style*="color"]'),
+      );
+    }
+    // 源码显示后立即切回，取消仍在初始化的组件高亮；旧结果不能覆盖新标签。
+    await page.getByRole('tab', { name: 'card.tsx', exact: true }).click();
+    await page
+      .locator('.file-code-line code')
+      .filter({ hasText: 'export function Card' })
+      .waitFor();
+    await page.getByRole('tab', { name: 'data.json', exact: true }).click();
+    await page.locator('.file-code-line code').filter({ hasText: '真实中文😀' }).waitFor();
+    await page.waitForFunction(
+      () => !!document.querySelector('.file-code-line code span[style*="color"]'),
+    );
     assert.equal(await page.getByRole('checkbox').count(), 0);
     const markdownView = page.getByRole('combobox', { name: 'Markdown 显示方式', exact: true });
     assert.equal(await markdownView.count(), 0);
@@ -302,6 +339,9 @@ test('真实桌面文件树按需展开、预览与搜索，返回后重建视�
       .getByRole('button', { name: '刷新', exact: true })
       .click();
     await page.locator('.file-code-line code').filter({ hasText: '99' }).waitFor();
+    await page.waitForFunction(
+      () => !!document.querySelector('.file-code-line code span[style*="color"]'),
+    );
     await page.locator('[data-key="binary.bin"]').click();
     await page.getByText('二进制文件无法作为文本预览', { exact: true }).waitFor();
     await page.locator('[data-key="legacy.txt"]').click();
