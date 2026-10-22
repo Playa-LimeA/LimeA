@@ -931,7 +931,7 @@ export const enUS = {
       placeholderAction: 'Placeholder action, not connected yet',
       git: 'Git tools',
       changes: 'Changes',
-      fileCount: '{{count}} files',
+      changedFiles: '{{count}} files changed',
       commitOrPush: 'Commit or push',
       commit: 'Commit',
       push: 'Push',

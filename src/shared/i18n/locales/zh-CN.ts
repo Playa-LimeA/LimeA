@@ -886,7 +886,7 @@ export const zhCN = {
       placeholderAction: '占位操作，尚未接入',
       git: 'Git 工具',
       changes: '更改',
-      fileCount: '{{count}} 个文件',
+      changedFiles: '{{count}} 个文件已更改',
       commitOrPush: '提交或推送',
       commit: '提交',
       push: '推送',

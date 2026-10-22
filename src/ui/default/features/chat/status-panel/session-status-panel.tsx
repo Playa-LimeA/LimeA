@@ -93,10 +93,7 @@ export function SessionStatusPanel({
                 <FileDiff className="session-status-row-icon" aria-hidden="true" />
                 <span className="session-status-row-label">{t('chat.statusPanel.changes')}</span>
                 <span className="session-status-row-value">
-                  <span className="session-status-muted">
-                    {t('chat.statusPanel.fileCount', { count: git.changes.files })}
-                  </span>
-                  <DiffValue added={git.changes.added} removed={git.changes.removed} />
+                  {t('chat.statusPanel.changedFiles', { count: git.changes.files })}
                 </span>
                 <ChevronRight className="session-status-row-chevron" aria-hidden="true" />
               </button>
