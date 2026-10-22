@@ -55,6 +55,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     getCommandSettings: (refresh) => bridge.getCommandSettings(refresh),
     saveCommandSettings: (value) => bridge.saveCommandSettings(value),
     saveDefaultPermission: (mode) => bridge.saveDefaultPermission(mode),
+    getGitStatus: (workspaceRoot) => bridge.getGitStatus(workspaceRoot),
     listCommands: (id) => bridge.listCommands(id),
     controlCommand: (input) => bridge.controlCommand(input),
     listModelAttempts: (input) => bridge.listModelAttempts(input),

@@ -13,7 +13,8 @@ import {
 import { removeSkillInputSchema, setSkillEnabledInputSchema } from '../../shared/contracts/skills';
 import { usageStatsRangeSchema } from '../../shared/contracts/usage-stats';
 import { mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
+import { readGitStatus } from '../git/git-status';
 import { readAvatarImage, toAvatarDataUrl } from '../media/avatar-image';
 import { createSiteIconLoader } from '../../infrastructure/web/site-icon';
 import type { AppInfo } from '../../shared/contracts/app';
@@ -239,6 +240,12 @@ export function registerDesktopIpc(
   ipcMain.handle(DESKTOP_IPC.saveCommandSettings, (event, selected: string) => {
     assertMainFrame(event);
     return backend.request({ type: 'save-command-settings', selected });
+  });
+  ipcMain.handle(DESKTOP_IPC.getGitStatus, (event, workspaceRoot: string) => {
+    assertMainFrame(event);
+    if (typeof workspaceRoot !== 'string' || !isAbsolute(workspaceRoot))
+      throw new Error(tHost('errors.requestSource'));
+    return readGitStatus(workspaceRoot);
   });
   ipcMain.handle(DESKTOP_IPC.listCommands, (event, sessionId: string) => {
     assertMainFrame(event);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Group, Panel, Separator, useDefaultLayout, usePanelRef } from 'react-resizable-panels';
 import { Citrus } from 'lucide-react';
@@ -18,7 +18,7 @@ import { MessageList } from './message-list';
 import { ChatComposer, type ComposerReasoningSelection } from './chat-composer';
 import { RightWorkspacePanel } from './right-workspace-panel';
 import { SessionStatusPanel, SessionStatusToggle } from './status-panel/session-status-panel';
-import { placeholderSessionStatus } from './status-panel/status-panel-placeholder';
+import { buildSessionStatus, useGitStatus } from './status-panel/use-git-status';
 import { ServiceSettingsPage } from '../settings/service-settings-page';
 import { GeneralSettingsPage } from '../settings/general-settings-page';
 import { AppearanceSettingsPage } from '../settings/appearance-settings-page';
@@ -130,7 +130,12 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
     workspaceLayout.defaultLayout?.details === 0,
   );
   const [statusPanelOpen, setStatusPanelOpen] = useState(false);
-  const sessionStatus = placeholderSessionStatus;
+  const gitStatus = useGitStatus(
+    services,
+    chat.activeSession?.workspaceRoot ?? null,
+    statusPanelOpen,
+  );
+  const sessionStatus = useMemo(() => buildSessionStatus(gitStatus), [gitStatus]);
   const hasSessionStatusActivity =
     sessionStatus.terminals.length > 0 ||
     sessionStatus.subagents.some((agent) => agent.state === 'running');

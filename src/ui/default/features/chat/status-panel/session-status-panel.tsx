@@ -111,8 +111,11 @@ export function SessionStatusPanel({
               <GitBranch className="session-status-row-icon" aria-hidden="true" />
               <span className="session-status-row-label">{t('chat.statusPanel.branch')}</span>
               <span className="session-status-row-value">
-                <span className="session-status-branch" title={git.branch}>
-                  {git.branch}
+                <span
+                  className="session-status-branch"
+                  title={git.branch || t('chat.statusPanel.detached')}
+                >
+                  {git.branch || t('chat.statusPanel.detached')}
                 </span>
                 {git.ahead > 0 && (
                   <span

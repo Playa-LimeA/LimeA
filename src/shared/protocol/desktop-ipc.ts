@@ -39,6 +39,7 @@ export const DESKTOP_IPC = {
   getAppearanceSettings: 'limea:appearance:settings:get',
   saveAppearanceSettings: 'limea:appearance:settings:save',
   getSiteIcon: 'limea:web:site-icon',
+  getGitStatus: 'limea:git:status',
   listCommands: 'limea:commands:list',
   controlCommand: 'limea:commands:control',
   listModelAttempts: 'limea:models:attempts:list',
