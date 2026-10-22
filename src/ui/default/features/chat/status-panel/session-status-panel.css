@@ -176,6 +176,8 @@
   color: var(--foreground);
 }
 .session-status-row-button {
+  /* button 默认按内容收缩，不撑满会让右侧值离开行尾、hover 区也跟着变窄。 */
+  width: calc(100% - var(--ui-space-1) * 2);
   border: none;
   background: transparent;
   text-align: start;
