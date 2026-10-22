@@ -933,8 +933,6 @@ export const enUS = {
       changes: 'Changes',
       changedFiles: '{{count}} files changed',
       commitOrPush: 'Commit or push',
-      commit: 'Commit',
-      push: 'Push',
       branch: 'Current branch',
       ahead: '{{count}} commits ahead',
       behind: '{{count}} commits behind',

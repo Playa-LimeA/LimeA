@@ -243,21 +243,6 @@
   color: var(--destructive);
 }
 
-.session-status-action {
-  height: var(--ui-control-xs);
-  padding-inline: var(--ui-space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--ui-radius-xs);
-  background: var(--surface-raised);
-  color: var(--foreground);
-  font-size: var(--ui-text-xs);
-  cursor: pointer;
-  transition: background 150ms ease;
-}
-.session-status-action:hover {
-  background: var(--surface-hover);
-}
-
 .session-status-icon-button {
   display: inline-flex;
   width: var(--ui-control-xs);

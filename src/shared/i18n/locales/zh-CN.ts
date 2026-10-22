@@ -888,8 +888,6 @@ export const zhCN = {
       changes: '更改',
       changedFiles: '{{count}} 个文件已更改',
       commitOrPush: '提交或推送',
-      commit: '提交',
-      push: '推送',
       branch: '当前分支',
       ahead: '领先 {{count}} 个提交',
       behind: '落后 {{count}} 个提交',

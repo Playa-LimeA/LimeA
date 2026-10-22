@@ -98,19 +98,15 @@ export function SessionStatusPanel({
                 <ChevronRight className="session-status-row-chevron" aria-hidden="true" />
               </button>
             )}
-            <div className="session-status-row">
+            <button
+              className="session-status-row session-status-row-button"
+              title={t('chat.statusPanel.placeholderAction')}
+              type="button"
+            >
               <ArrowUpCircle className="session-status-row-icon" aria-hidden="true" />
               <span className="session-status-row-label">{t('chat.statusPanel.commitOrPush')}</span>
-              <span className="session-status-row-value">
-                <button
-                  className="session-status-action"
-                  title={t('chat.statusPanel.placeholderAction')}
-                  type="button"
-                >
-                  {git.dirty ? t('chat.statusPanel.commit') : t('chat.statusPanel.push')}
-                </button>
-              </span>
-            </div>
+              <ChevronRight className="session-status-row-chevron" aria-hidden="true" />
+            </button>
             <div className="session-status-row">
               <GitBranch className="session-status-row-icon" aria-hidden="true" />
               <span className="session-status-row-label">{t('chat.statusPanel.branch')}</span>
