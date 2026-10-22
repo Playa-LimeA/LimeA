@@ -16012,9 +16012,9 @@ const raw: unknown = {
             "max"
           ],
           "forms": [
-            "toggle"
+            "effort"
           ],
-          "canDisable": "yes"
+          "canDisable": "unknown"
         },
         "promptCaching": "supported",
         "sampling": {
@@ -38290,9 +38290,9 @@ const raw: unknown = {
             "max"
           ],
           "forms": [
-            "toggle"
+            "effort"
           ],
-          "canDisable": "yes"
+          "canDisable": "unknown"
         },
         "promptCaching": "supported",
         "sampling": {
@@ -38769,9 +38769,9 @@ const raw: unknown = {
             "max"
           ],
           "forms": [
-            "toggle"
+            "effort"
           ],
-          "canDisable": "yes"
+          "canDisable": "unknown"
         },
         "promptCaching": "supported",
         "sampling": {
@@ -39188,9 +39188,9 @@ const raw: unknown = {
             "max"
           ],
           "forms": [
-            "toggle"
+            "effort"
           ],
-          "canDisable": "yes"
+          "canDisable": "unknown"
         },
         "promptCaching": "supported",
         "sampling": {
@@ -39667,9 +39667,9 @@ const raw: unknown = {
             "max"
           ],
           "forms": [
-            "toggle"
+            "effort"
           ],
-          "canDisable": "yes"
+          "canDisable": "unknown"
         },
         "promptCaching": "supported",
         "sampling": {

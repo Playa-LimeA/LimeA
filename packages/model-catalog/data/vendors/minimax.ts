@@ -31,7 +31,7 @@ export const RULES: ProviderRule[] = [
       },
       promptCaching: 'supported',
       hostedTools: { webSearch: 'supported' },
-      // M3 用 thinking.type=adaptive/disabled 开关思考，可关闭；M3.1-Flash-Preview 见 OFFERING_RULES
+      // M3 用 thinking.type=adaptive/disabled 开关思考，可关闭；M3.1-Flash 全系见 OFFERING_RULES
       reasoning: REASONING.toggleYes,
     },
     confidence: 'verified',
@@ -63,16 +63,17 @@ export const RULES: ProviderRule[] = [
 ];
 
 /**
- * MiniMax 推理形态的例外。M3.1-Flash-Preview 改用 reasoning_effort 档位式，与 M3 的开关式不同。
+ * MiniMax 推理形态的例外。M3.1-Flash 全系（含 -Preview）改用 reasoning_effort 档位式，
+ * 与 M3 的开关式不同；正式版与预览版同族，渠道能力沿用同一份档位表。
  */
 export const OFFERING_RULES: OfferingRule[] = [
   {
     providerId: 'minimax',
-    match: /^MiniMax-M3\.1-Flash-Preview$/,
+    match: /^MiniMax-M3\.1-Flash(?:-Preview)?$/,
     patch: { reasoning: REASONING.effortUnknown },
     confidence: 'verified',
     source:
-      'MiniMax 官方模型页：M3.1-Flash-Preview 用 reasoning_effort（low / medium / high / xhigh / max）档位，与 M3 的 thinking.type 开关式不同，官方未公布关闭方式',
+      'MiniMax 官方模型页：M3.1-Flash-Preview 用 reasoning_effort（low / medium / high / xhigh / max）档位，与 M3 的 thinking.type 开关式不同，官方未公布关闭方式；正式版 M3.1-Flash 的档位集合相同，按同族推断沿用',
   },
 ];
 
