@@ -164,8 +164,7 @@ export function ServiceSettingsPage({
           </>
         ) : (
           <>
-            <div className="settings-model-heading-row">
-              <p className="search-setting-note">{t('webSearch.pluginDescription')}</p>
+            <div className="settings-plugin-toolbar">
               <Button
                 disabled={pending || !settings}
                 onClick={() => void update(() => services.importSearchPlugin())}
@@ -173,7 +172,6 @@ export function ServiceSettingsPage({
                 {t('webSearch.importPlugin')}
               </Button>
             </div>
-            <p className="search-setting-note">{t('webSearch.pluginTrust')}</p>
             <div className="settings-preference-group">
               {!settings?.plugins.length && (
                 <p className="search-plugin-empty">{t('webSearch.noPlugins')}</p>

@@ -1,5 +1,14 @@
-import { useEffect, useState } from 'react';
-import { FolderOpen, RefreshCw, Search, Trash2, Upload, Zap } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import {
+  BadgeCheck,
+  FolderOpen,
+  RefreshCw,
+  Search,
+  Trash2,
+  Upload,
+  UserRound,
+  Zap,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { SkillSettingsView, SkillView, SkillsApi } from '../../../../shared/contracts/skills';
 import { Button } from '../../components/ui/button';
@@ -175,10 +184,13 @@ export function SkillsSettingsPage({ services }: { services: SkillsApi }) {
     ));
   }
 
-  function renderSkillSection(heading: string, skills: SkillView[]) {
+  function renderSkillSection(heading: string, icon: ReactNode, skills: SkillView[]) {
     return (
       <>
-        <h2 className="settings-preference-heading">{heading}</h2>
+        <h2 className="settings-preference-heading">
+          {icon}
+          {heading}
+        </h2>
         {skills.length === 0 ? (
           <div className="settings-preference-group">
             <div className="command-setting-row">
@@ -260,8 +272,17 @@ export function SkillsSettingsPage({ services }: { services: SkillsApi }) {
           </div>
         ) : (
           <>
-            {renderSkillSection(t('skills.officialSection'), officialSkills)}
-            {renderSkillSection(t('skills.userSection'), userSkills)}
+            {renderSkillSection(
+              t('skills.officialSection'),
+              <BadgeCheck aria-hidden="true" className="size-icon-md" />,
+              officialSkills,
+            )}
+            {userSkills.length > 0 &&
+              renderSkillSection(
+                t('skills.userSection'),
+                <UserRound aria-hidden="true" className="size-icon-md" />,
+                userSkills,
+              )}
           </>
         )}
         {settings && settings.warnings.length > 0 ? (

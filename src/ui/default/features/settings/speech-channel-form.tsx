@@ -6,6 +6,7 @@ import type { SpeechLabel, SpeechChannelView } from '../../../../shared/contract
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Select } from '../../components/ui/select';
+import { Slider } from '../../components/ui/slider';
 import { Switch } from '../../components/ui/switch';
 import { useTranslation } from 'react-i18next';
 import { SpeechVoicePicker } from './speech-voice-picker';
@@ -90,6 +91,19 @@ export function SpeechChannelForm({
                   value: v.value,
                   label: speechLabelText(v.label, language),
                 })) ?? []);
+          // 数值字段在声明了上下限时改用滑块，超出范围的旧值按边界显示
+          const sliderRange =
+            field.type === 'number' && field.min !== undefined && field.max !== undefined
+              ? { min: field.min, max: field.max, step: field.step ?? 1 }
+              : null;
+          const rawNumber = typeof value === 'number' ? value : Number(field.default ?? 0);
+          const sliderValue = sliderRange
+            ? Math.min(sliderRange.max, Math.max(sliderRange.min, rawNumber))
+            : 0;
+          const sliderText =
+            sliderRange && sliderRange.step < 1
+              ? sliderValue.toFixed(1).replace(/\.0$/, '')
+              : String(Math.round(sliderValue));
           return (
             <Fragment key={field.key}>
               {field.group &&
@@ -158,6 +172,24 @@ export function SpeechChannelForm({
                       value={String(value ?? '')}
                       onChange={(e) => onEdit(field.key, e.target.value)}
                     />
+                  ) : sliderRange ? (
+                    <div className="speech-number-slider">
+                      <Slider
+                        aria-label={label}
+                        className="speech-number-track"
+                        disabled={disabled}
+                        max={sliderRange.max}
+                        min={sliderRange.min}
+                        onValueChange={(next) => {
+                          const nextValue = next[0];
+                          if (nextValue === undefined) return;
+                          onEdit(field.key, nextValue);
+                        }}
+                        step={sliderRange.step}
+                        value={[sliderValue]}
+                      />
+                      <output className="speech-number-value">{sliderText}</output>
+                    </div>
                   ) : (
                     <Control
                       id={id}

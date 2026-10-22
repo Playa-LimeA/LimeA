@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { RefreshCw, ShieldCheck, SquareTerminal } from 'lucide-react';
+import { RefreshCw, SquareTerminal } from 'lucide-react';
 import type { ChatApi } from '../../../../shared/contracts/chat';
 import type { CommandSettings } from '../../../../shared/contracts/commands';
 import { permissionModeSchema, type PermissionMode } from '../../../../shared/contracts/workspaces';
@@ -102,7 +102,7 @@ export function GeneralSettingsPage({
           <SquareTerminal aria-hidden="true" className="size-icon-md" />
           {t('command.settings.section')}
         </h2>
-        <div className="settings-preference-group">
+        <div className="settings-preference-group settings-command-group">
           <div className="command-setting-row">
             <div>
               <h3 id="command-shell-title">{t('command.settings.title')}</h3>
@@ -130,24 +130,6 @@ export function GeneralSettingsPage({
               </Button>
             </div>
           </div>
-        </div>
-        {settings?.installations.length === 0 && (
-          <p className="command-setting-note">{t('command.settings.none')}</p>
-        )}
-        {settings?.installations.some((item) => item.available && item.dialect === 'bash') && (
-          <p className="command-setting-note">{t('command.settings.bashFullOnly')}</p>
-        )}
-        {settings?.restrictionReason && settings.selectedDialect !== 'bash' && (
-          <p className="command-setting-note">{settings.restrictionReason}</p>
-        )}
-        {settings?.refreshFailed && (
-          <p className="command-setting-note">{t('command.settings.refreshFailed')}</p>
-        )}
-        <h2 className="settings-preference-heading">
-          <ShieldCheck aria-hidden="true" className="size-icon-md" />
-          {t('command.settings.permissionSection')}
-        </h2>
-        <div className="settings-preference-group">
           <div className="command-setting-row">
             <div>
               <h3 id="default-permission-title">{t('command.settings.permissionTitle')}</h3>
@@ -161,6 +143,9 @@ export function GeneralSettingsPage({
                 disabled={pending || !settings}
                 aria-labelledby="default-permission-title"
                 aria-describedby="default-permission-description"
+                {...(settings?.defaultPermissionMode === 'full'
+                  ? { className: 'ui-select-full-access' }
+                  : {})}
                 onValueChange={(value) => void savePermission(permissionModeSchema.parse(value))}
                 options={permissionModeSchema.options.map((mode) => ({
                   value: mode,
@@ -172,6 +157,15 @@ export function GeneralSettingsPage({
             </div>
           </div>
         </div>
+        {settings?.installations.length === 0 && (
+          <p className="command-setting-note">{t('command.settings.none')}</p>
+        )}
+        {settings?.restrictionReason && settings.selectedDialect !== 'bash' && (
+          <p className="command-setting-note">{settings.restrictionReason}</p>
+        )}
+        {settings?.refreshFailed && (
+          <p className="command-setting-note">{t('command.settings.refreshFailed')}</p>
+        )}
         <p role="status" className="command-setting-note">
           {message}
         </p>

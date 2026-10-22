@@ -49,7 +49,8 @@
 .settings-service-heading p {
   margin: 0;
 }
-.settings-service-group > .command-setting-row + .command-setting-row {
+.settings-service-group > .command-setting-row + .command-setting-row,
+.settings-command-group > .command-setting-row + .command-setting-row {
   border-top: 1px solid var(--border);
 }
 .settings-service-group h3:last-child {
@@ -99,6 +100,11 @@
 }
 .search-settings-feedback[data-error='true'] {
   color: var(--destructive);
+}
+.settings-plugin-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--ui-space-4);
 }
 .search-plugin-empty {
   padding: var(--ui-space-5);
@@ -290,7 +296,7 @@
   padding: var(--ui-space-10) var(--ui-space-9) var(--ui-space-12);
 }
 .settings-page-header {
-  margin-bottom: var(--ui-space-8);
+  margin-bottom: var(--ui-space-10);
 }
 .settings-model-heading-row {
   display: flex;
@@ -305,12 +311,6 @@
   font-size: var(--ui-text-title);
   font-weight: var(--ui-weight-semibold);
   letter-spacing: var(--ui-tracking-heading);
-}
-.settings-page-header p {
-  margin: 0;
-  color: var(--muted-foreground);
-  font-size: var(--ui-text-base);
-  line-height: var(--ui-leading-prose);
 }
 .settings-add-service {
   font-size: var(--ui-text-base);
@@ -570,8 +570,9 @@
 .settings-profile-title-copy h1 {
   margin: 0 0 var(--ui-space-1);
   overflow-wrap: anywhere;
-  font-size: var(--ui-text-xl);
-  font-weight: var(--ui-weight-medium);
+  font-size: var(--ui-text-title);
+  font-weight: var(--ui-weight-semibold);
+  letter-spacing: var(--ui-tracking-heading);
   line-height: var(--ui-leading-tight);
 }
 .settings-profile-title-copy p {
@@ -1505,6 +1506,25 @@
 .command-setting-row .speech-number-input {
   width: 100px;
 }
+.speech-number-slider {
+  display: flex;
+  width: 280px;
+  max-width: 100%;
+  flex: 0 1 280px;
+  align-items: center;
+  gap: var(--ui-space-3);
+}
+.speech-number-track {
+  min-width: 0;
+}
+.speech-number-value {
+  min-width: 3ch;
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: var(--ui-text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
 .speech-save-row {
   margin-top: var(--ui-space-3);
 }
@@ -1513,9 +1533,6 @@
 }
 .speech-section {
   margin-top: var(--ui-gap-section);
-}
-.speech-settings-page .settings-page-header p {
-  margin-top: var(--ui-space-2);
 }
 .speech-engine-options {
   display: flex;

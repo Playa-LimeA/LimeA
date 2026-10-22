@@ -172,7 +172,6 @@ export function SpeechSettingsPage() {
       <div className="settings-page-content">
         <header className="settings-page-header">
           <h1>{t('settings.speechSynthesis')}</h1>
-          <p>{t('speech.description')}</p>
         </header>
         {!view && !error && <p role="status">{t('speechPlugins.loading')}</p>}
         {view && (

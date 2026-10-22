@@ -244,9 +244,6 @@ export function CharacterSettingsPage({
       description: t('character.customDescription'),
     },
   ] as const;
-  const savedName =
-    modes.find((mode) => mode.value === view?.state.mode)?.title ?? t('character.neutral');
-
   return (
     <section
       className="settings-page character-settings-page"
@@ -255,7 +252,6 @@ export function CharacterSettingsPage({
       <div className="settings-page-content">
         <header className="settings-page-header">
           <h1 id="character-settings-title">{t('settings.roleManagement')}</h1>
-          <p>{t('character.description')}</p>
         </header>
         {loading ? (
           <div className="character-settings-loading" role="status" aria-busy="true">
@@ -265,7 +261,6 @@ export function CharacterSettingsPage({
           </div>
         ) : view && draft ? (
           <>
-            <div className="character-current">{t('character.current', { name: savedName })}</div>
             <fieldset className="character-options" disabled={Boolean(pending)}>
               <legend className="sr-only">{t('character.choose')}</legend>
               {modes.map((mode) => (

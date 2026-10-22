@@ -81,10 +81,8 @@ export const enUS = {
     readOnly: 'Read only',
   },
   character: {
-    description: 'Choose a character to work with. Saved changes apply from the next turn.',
     loading: 'Loading character settings…',
     choose: 'Choose a character',
-    current: 'Currently using: {{name}}',
     neutral: 'Default assistant',
     neutralDescription: 'Use the LimeA base instructions with a neutral working style.',
     limia: 'Su Xiaoning',
@@ -199,7 +197,6 @@ export const enUS = {
     voicesMore: 'Show {{count}} more',
     voicesSelectNote: 'Selection fills the voice ID. Save settings to apply.',
     voiceChoose: 'Choose {{name}}',
-    description: 'Choose a speech engine, adjust reading behavior, and manage voices.',
     playbackTitle: 'Reading behavior',
     playbackDescription: 'Set automatic reading, playback mode, and sound parameters.',
     engineTitle: 'Speech engine',
@@ -288,10 +285,6 @@ export const enUS = {
     testDescription: 'Save before testing. A connection test uses one search request.',
     testPassed: 'Connected; {{count}} results returned',
     testFailed: 'Test failed. Check the key, remaining credits or network connection.',
-    pluginDescription:
-      'Import a search provider plugin, then select it on the Web search page. Importing does not enable it or change the default.',
-    pluginTrust:
-      'Enabled plugins run as local code you trust. Code updates apply after restarting the app.',
     importPlugin: 'Import plugin',
     noPlugins: 'No search plugins yet. Import a folder containing limea.plugin.json.',
     pickWallpaper: 'Pick wallpaper',
@@ -379,13 +372,10 @@ export const enUS = {
     approvalExecute: 'Allow execution',
     approvalWorkingDirectory: 'Working directory',
     settings: {
-      section: 'Terminal',
+      section: 'Terminal and permissions',
       title: 'Integrated terminal shell',
       description:
-        'The environment used for subsequent commands. Automatic prefers Bash; restricted modes use PowerShell 7, CMD, then PowerShell 5.1.',
-      bashFullOnly:
-        'Bash requires Full access. Restricted modes automatically use another supported shell.',
-      permissionSection: 'Permissions',
+        'Controls the environment used to run commands. Bash requires Full access on Windows.',
       permissionTitle: 'Default permission mode',
       permissionDescription:
         'Used for new windows, conversations, and unsent drafts. Existing conversations keep their settings.',
@@ -1101,8 +1091,6 @@ export const enUS = {
     editService: 'Edit model service',
     editServiceAction: 'Edit',
     servicesDescription: 'Manage your configured model services and choose a connection for chat.',
-    addServiceDescription:
-      'Choose a vendor and plan from the model catalog, then configure the connection.',
     configuredServices: 'Configured model services',
     noServices: 'No model services configured',
     noServicesDescription:
@@ -1124,8 +1112,6 @@ export const enUS = {
       'You can save this connection now. Model calls for this channel will be added later.',
     defaultEndpoint: 'Default endpoint',
     configuredProfiles: 'Configured model profiles',
-    profilesDescription: 'Each profile connects to one provider and can contain multiple models.',
-    profileDescription: 'Models share this connection and keep their own request parameters.',
     noProfiles: 'No model profiles yet',
     editProfile: 'Edit model profile',
     profileSettings: 'Model profile settings',
