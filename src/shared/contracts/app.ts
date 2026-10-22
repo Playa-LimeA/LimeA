@@ -1,3 +1,4 @@
+import type { AskSettings } from './tools/ask';
 import type { DatabaseProgress } from './database';
 import type { ChatApi } from './chat';
 import type { SkillsApi } from './skills';
@@ -37,6 +38,8 @@ export interface DesktopApi extends ChatApi, SpeechApi, CharacterApi, SkillsApi,
   getUserAvatar(): Promise<string | null>;
   chooseUserAvatar(): Promise<ChooseAvatarResult>;
   clearUserAvatar(): Promise<void>;
+  getAskSettings(): Promise<AskSettings>;
+  saveAskSettings(settings: AskSettings): Promise<AskSettings>;
   getAppearanceSettings(): Promise<AppearanceSettings>;
   saveAppearanceSettings(settings: AppearanceSettings): Promise<AppearanceSettings>;
   /** 按 origin 取一次站点 favicon，返回 data URL；不可用时为 null。 */

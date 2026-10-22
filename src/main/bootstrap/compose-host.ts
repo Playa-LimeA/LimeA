@@ -1,3 +1,4 @@
+import { createAskSettingsStore } from '../settings/ask-settings-store';
 import { createPluginResources } from '../plugins/plugin-resources';
 import {
   pluginDialogFiltersSchema,
@@ -45,7 +46,11 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
     filePath: join(app.getPath('userData'), 'settings', 'user-profile.json'),
     avatarPath: join(app.getPath('userData'), 'settings', 'avatar.png'),
   });
+  const askSettings = createAskSettingsStore({
+    filePath: join(app.getPath('userData'), 'settings', 'ask.json'),
+  });
   const backend = createBackendHost({
+    readAskSettings: askSettings.get,
     onSpeechEvent: (value) => {
       const window = windows.getMainWindow();
       if (window && !window.isDestroyed() && !window.webContents.isDestroyed())
@@ -94,6 +99,7 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
     modelSettings,
     userProfile,
     appearanceSettings,
+    askSettings,
   );
 
   const dispose = (): Promise<void> => {
@@ -107,6 +113,7 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
         modelSettings.dispose,
         userProfile.dispose,
         appearanceSettings.dispose,
+        askSettings.dispose,
         disposeIpc,
         // 插件会话注销是同步清理，包一层让它与其余异步清理成员同型。
         async () => resources.dispose(),

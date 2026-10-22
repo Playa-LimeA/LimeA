@@ -294,6 +294,10 @@ export interface ChatApi extends SearchSettingsApi {
   getUsageStats(
     input: import('./usage-stats').UsageStatsRequest,
   ): Promise<import('./usage-stats').UsageStatsSnapshot>;
+  listQuestions(sessionId: string): Promise<import('./tools/ask').ToolQuestion[]>;
+  answerQuestion(
+    input: import('./tools/ask').AnswerQuestionInput,
+  ): Promise<import('./tools/ask').ToolQuestion>;
   listApprovals(sessionId: string): Promise<ToolApproval[]>;
   decideApproval(input: { approvalId: string; approved: boolean }): Promise<ToolApproval>;
   chooseWorkspace(draftId: string): Promise<Workspace | null>;

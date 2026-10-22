@@ -33,6 +33,7 @@ import { createImageUploadRepositories } from './image-uploads.ts';
 import { createCommandRepositories, bindCommandBatch } from './commands.ts';
 import { settleToolRecords } from './tool-record.ts';
 import { createWorkspaceRepositories } from './workspaces.ts';
+import { createQuestionRepositories } from './questions.ts';
 import { createApprovalRepositories } from './approvals.ts';
 import { createModelAttemptRepositories } from './model-attempts.ts';
 import { createSkillRepositories } from './skills.ts';
@@ -283,6 +284,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       db.isTransaction ? action() : transaction(db, action),
     ),
     ...createApprovalRepositories(db, (action) => transaction(db, action)),
+    ...createQuestionRepositories(db, (action) => transaction(db, action)),
     ...workspaces,
     setPermission(value) {
       workspaces.setPermission(value);
@@ -680,6 +682,17 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     interruptRuns(reason) {
       return transaction(db, () => {
         const now = Date.now();
+        if (
+          reason === 'process-interrupted' &&
+          db.prepare("SELECT 1 FROM sqlite_schema WHERE name='tool_questions'").get()
+        ) {
+          db.prepare(
+            "UPDATE tool_executions SET status='cancelled',error_code='ask-expired',finished_at=? WHERE name='Ask' AND status IN ('input-streaming','queued','running')",
+          ).run(now);
+          db.prepare(
+            "UPDATE tool_questions SET status='expired',decided_at=?,answers_json='[]' WHERE status='pending'",
+          ).run(now);
+        }
         const running = db
           .prepare(`SELECT ${RUN} FROM runs WHERE status = 'running'`)
           .all() as unknown as RunRecord[];

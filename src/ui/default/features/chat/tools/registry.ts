@@ -28,10 +28,14 @@ const WebSearchRenderer = lazy(() =>
 const SkillRenderer = lazy(() =>
   import('./renderers/skill').then((module) => ({ default: module.SkillRenderer })),
 );
+const AskRenderer = lazy(() =>
+  import('./renderers/ask').then((module) => ({ default: module.AskRenderer })),
+);
 const CommandRenderer = lazy(() =>
   import('./renderers/command').then((module) => ({ default: module.CommandRenderer })),
 );
 const renderers = new Map<string, ComponentType<ToolRendererProps>>([
+  ['Ask', AskRenderer],
   ['Read', ReadRenderer],
   ['ReadImage', ReadImageRenderer],
   ['Glob', SearchRenderer],

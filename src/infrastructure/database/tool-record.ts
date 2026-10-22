@@ -22,6 +22,14 @@ export function readToolExecution(db: DatabaseSync, executionId: string): ToolEx
   const { inputJson, resultJson, errorCode, errorMessage, ...record } = row;
   return {
     ...record,
+    ...(db.prepare("SELECT 1 FROM sqlite_schema WHERE name='tool_questions'").get() &&
+    db
+      .prepare(
+        "SELECT 1 FROM tool_questions q JOIN runs r ON r.run_id=q.run_id WHERE q.execution_id=? AND q.status='pending' AND r.status='running'",
+      )
+      .get(executionId)
+      ? { questionPending: true }
+      : {}),
     ...(db.prepare("SELECT 1 FROM sqlite_schema WHERE name='tool_approvals'").get() &&
     db
       .prepare("SELECT 1 FROM tool_approvals WHERE execution_id=? AND status='pending'")
@@ -44,6 +52,14 @@ export function toolView(record: ToolExecution, inputText = ''): ChatToolView {
   return { ...view, inputText, ...(summary ? { result: summary } : {}) };
 }
 export function settleToolRecords(db: DatabaseSync, runId: string): void {
+  if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name='tool_questions'").get()) {
+    db.prepare(
+      "UPDATE tool_questions SET status='cancelled',answers_json='[]',decided_at=? WHERE run_id=? AND status='pending'",
+    ).run(Date.now(), runId);
+    db.prepare(
+      "UPDATE tool_executions SET status='cancelled',error_code='ask-cancelled',finished_at=? WHERE run_id=? AND name='Ask' AND status IN ('input-streaming','queued','running')",
+    ).run(Date.now(), runId);
+  }
   if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name='tool_approvals'").get()) {
     db.prepare(
       "UPDATE tool_executions SET status='cancelled',error_code='read-cancelled',finished_at=? WHERE run_id=? AND status='running' AND execution_id IN (SELECT execution_id FROM tool_approvals WHERE status='pending')",

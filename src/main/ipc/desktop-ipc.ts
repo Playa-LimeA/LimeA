@@ -1,3 +1,5 @@
+import { ASK_ERROR_CODES, answerQuestionInputSchema } from '../../shared/contracts/tools/ask';
+import type { createAskSettingsStore } from '../settings/ask-settings-store';
 import { app, ipcMain, dialog, net, safeStorage, shell } from 'electron';
 import { registerSpeechIpc } from './speech-ipc';
 import { registerCharacterIpc } from './character-ipc';
@@ -48,6 +50,7 @@ export function registerDesktopIpc(
   modelSettings: ReturnType<typeof createModelSettingsStore>,
   userProfile: ReturnType<typeof createUserProfileStore>,
   appearanceSettings: ReturnType<typeof createAppearanceSettingsStore>,
+  askSettings: ReturnType<typeof createAskSettingsStore>,
 ): () => Promise<void> {
   const subscriptions = new Map<string, object>();
   let subscriptionOwner: WebContents | undefined;
@@ -258,6 +261,45 @@ export function registerDesktopIpc(
       return backend.request({ type: 'control-command', input });
     },
   );
+  ipcMain.handle(DESKTOP_IPC.listQuestions, (event, sessionId: string) => {
+    assertMainFrame(event);
+    return backend.request({ type: 'list-questions', sessionId });
+  });
+  ipcMain.handle(DESKTOP_IPC.answerQuestion, async (event, raw: unknown) => {
+    assertMainFrame(event);
+    const parsed = answerQuestionInputSchema.safeParse(raw);
+    if (!parsed.success) return { ok: false, code: 'ask-answer-invalid' };
+    try {
+      return {
+        ok: true,
+        value: await backend.request({ type: 'answer-question', input: parsed.data }),
+      };
+    } catch (error) {
+      const detail =
+        error && typeof error === 'object' && 'detail' in error ? error.detail : undefined;
+      const code =
+        detail && typeof detail === 'object' && 'code' in detail
+          ? detail.code
+          : error && typeof error === 'object' && 'code' in error
+            ? error.code
+            : undefined;
+      return {
+        ok: false,
+        code:
+          typeof code === 'string' && (ASK_ERROR_CODES as readonly string[]).includes(code)
+            ? code
+            : 'ask-io-failed',
+      };
+    }
+  });
+  ipcMain.handle(DESKTOP_IPC.getAskSettings, (event) => {
+    assertMainFrame(event);
+    return askSettings.get();
+  });
+  ipcMain.handle(DESKTOP_IPC.saveAskSettings, (event, raw: unknown) => {
+    assertMainFrame(event);
+    return askSettings.save(raw);
+  });
   ipcMain.handle(DESKTOP_IPC.listApprovals, (event, sessionId: string) => {
     assertMainFrame(event);
     return backend.request({ type: 'list-approvals', sessionId });
@@ -708,6 +750,10 @@ export function registerDesktopIpc(
       DESKTOP_IPC.controlCommand,
     ])
       ipcMain.removeHandler(name);
+    ipcMain.removeHandler(DESKTOP_IPC.listQuestions);
+    ipcMain.removeHandler(DESKTOP_IPC.answerQuestion);
+    ipcMain.removeHandler(DESKTOP_IPC.getAskSettings);
+    ipcMain.removeHandler(DESKTOP_IPC.saveAskSettings);
     ipcMain.removeHandler(DESKTOP_IPC.listApprovals);
     ipcMain.removeHandler(DESKTOP_IPC.listModelAttempts);
     ipcMain.removeHandler(DESKTOP_IPC.getModelAttempt);

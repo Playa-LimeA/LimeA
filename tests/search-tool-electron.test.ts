@@ -188,6 +188,7 @@ test('桌面三协议搜索、惰性展开、审批拒绝和重启恢复', { tim
       const names = requests.at(-1).body.tools.map((tool) => tool.name ?? tool.function?.name);
       // 图片服务已装配；没有就绪的联网搜索来源，因此不注入 WebSearch。
       assert.deepEqual(names, [
+        'Ask',
         'Read',
         'ReadImage',
         'Glob',
@@ -195,6 +196,7 @@ test('桌面三协议搜索、惰性展开、审批拒绝和重启恢复', { tim
         'Edit',
         'Write',
         'WebFetch',
+        'Skill',
         'shell',
         'job',
       ]);
