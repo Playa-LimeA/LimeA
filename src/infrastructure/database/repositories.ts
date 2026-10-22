@@ -149,9 +149,7 @@ export function transaction<T>(db: DatabaseSync, action: () => T): T {
 
 export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   [K in keyof (SearchStore & SkillStore & SpeechStore & UsageStore & CharacterStore)]: (
-    ...args: Parameters<
-      (SearchStore & SkillStore & SpeechStore & UsageStore & CharacterStore)[K]
-    >
+    ...args: Parameters<(SearchStore & SkillStore & SpeechStore & UsageStore & CharacterStore)[K]>
   ) => Awaited<
     ReturnType<(SearchStore & SkillStore & SpeechStore & UsageStore & CharacterStore)[K]>
   >;

@@ -201,4 +201,3 @@ async function migrationFixture(directory: string, name: string, lastId: string)
   await writeFile(join(destination, 'manifest.json'), JSON.stringify(manifest));
   return destination;
 }
-
