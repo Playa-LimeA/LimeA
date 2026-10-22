@@ -461,12 +461,13 @@ export function createRunController(options: {
                   }),
                 }
               : {}),
+            // 工作区归属也用于只读文件引用；传递上下文不应取决于模型是否开放工具。
+            ...(input.workspaceRoot ? { workspaceRoot: input.workspaceRoot } : {}),
             ...(enabledTools
               ? {
                   tools: enabledTools.definitions,
                   allowToolCalls:
                     callCount < MAX_RUN_TOOL_CALLS && stepOrdinal < MAX_RUN_MODEL_STEPS - 1,
-                  workspaceRoot: input.workspaceRoot!,
                 }
               : {}),
           })) {

@@ -5,6 +5,7 @@ import { Citrus } from 'lucide-react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { ModelSettingsView } from '../../../../shared/contracts/chat';
 import type { CharacterState } from '../../../../shared/contracts/characters';
+import type { FileNavigationRequest, FileReference } from '../../../../shared/file-reference';
 import { characterAvatarUrl } from '../../components/character-avatar';
 import { TooltipProvider } from '../../components/ui/tooltip';
 import { useChatWorkspace } from './use-chat-workspace';
@@ -52,6 +53,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
   const { t } = useTranslation('shell');
   const chat = useChatWorkspace(services);
   const [requestDetails, setRequestDetails] = useState<RequestDetailsIdentity | null>(null);
+  const [fileNavigation, setFileNavigation] = useState<FileNavigationRequest | null>(null);
   const [requestContainer, setRequestContainer] = useState<HTMLElement | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [nickname, setNickname] = useState('');
@@ -127,6 +129,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
   const isWelcome = chat.messages.length === 0 && !chat.isLoadingMessages;
 
   const openSettings = useCallback(() => {
+    setFileNavigation(null);
     setRequestDetails(null);
     setProfileOpen(false);
     setHasOpenedSettings(true);
@@ -141,6 +144,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
   }, []);
 
   const startNewSession = useCallback(() => {
+    setFileNavigation(null);
     setRequestDetails(null);
     if (modelSavePending.current || characterSavePending.current) return;
     setActiveView('workspace');
@@ -149,6 +153,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
 
   const selectSession = useCallback(
     (sessionId: string) => {
+      setFileNavigation(null);
       setRequestDetails(null);
       setActiveView('workspace');
       void selectChatSession(sessionId);
@@ -187,9 +192,54 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
     if (panel?.isCollapsed()) {
       panel.resize(`${lastDetailsSize.current}%`);
     } else {
+      setFileNavigation(null);
       panel?.collapse();
     }
   }, [detailsPanelRef]);
+
+  const fileOrigin = useRef({
+    sessionId: chat.activeSessionId,
+    workspaceId: chat.activeSession?.workspaceId,
+    activeView,
+  });
+  fileOrigin.current = {
+    sessionId: chat.activeSessionId,
+    workspaceId: chat.activeSession?.workspaceId,
+    activeView,
+  };
+  const openFileReference = useCallback(
+    (reference: FileReference, sourceSessionId: string) => {
+      const sessionId = chat.activeSessionId;
+      const workspaceId = chat.activeSession?.workspaceId;
+      const latest = fileOrigin.current;
+      if (
+        !sessionId ||
+        !workspaceId ||
+        sourceSessionId !== sessionId ||
+        latest.sessionId !== sessionId ||
+        latest.workspaceId !== workspaceId ||
+        latest.activeView !== 'workspace'
+      )
+        return;
+      setFileNavigation({ navigationId: crypto.randomUUID(), sessionId, workspaceId, reference });
+      const panel = detailsPanelRef.current;
+      if (panel?.isCollapsed()) panel.resize(`${lastDetailsSize.current}%`);
+    },
+    [chat.activeSessionId, chat.activeSession?.workspaceId, detailsPanelRef],
+  );
+  const finishFileNavigation = useCallback((navigationId: string) => {
+    setFileNavigation((current) => (current?.navigationId === navigationId ? null : current));
+  }, []);
+  useEffect(() => {
+    setFileNavigation((current) =>
+      current &&
+      (activeView !== 'workspace' ||
+        current.sessionId !== chat.activeSessionId ||
+        current.workspaceId !== chat.activeSession?.workspaceId)
+        ? null
+        : current,
+    );
+  }, [activeView, chat.activeSessionId, chat.activeSession?.workspaceId]);
 
   useEffect(() => {
     let current = true;
@@ -222,6 +272,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
 
   const messageList = (
     <MessageList
+      onOpenFileReference={chat.activeSession?.workspaceId ? openFileReference : undefined}
       error={
         latestRequest &&
         ['api-error', 'request-failed', 'invalid-response', 'model-timeout'].includes(
@@ -536,12 +587,19 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                       maxSize="60%"
                       minSize="220px"
                       onResize={(size, _id, previous) => {
+                        if (previous && previous.inPixels > 0 && size.inPixels === 0)
+                          setFileNavigation(null);
                         if (!previous || (size.inPixels === 0) !== (previous.inPixels === 0))
                           setDetailsCollapsed(size.inPixels === 0);
                       }}
                       panelRef={detailsPanelRef}
                     >
                       <RightWorkspacePanel
+                        key={chat.activeSessionId ?? 'draft'}
+                        pendingNavigation={
+                          fileNavigation?.sessionId === chat.activeSessionId ? fileNavigation : null
+                        }
+                        onNavigationComplete={finishFileNavigation}
                         services={services}
                         workspace={
                           chat.activeSession?.workspaceId && chat.activeSession.workspaceRoot

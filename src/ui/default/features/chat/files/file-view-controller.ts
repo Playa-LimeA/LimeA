@@ -16,6 +16,20 @@ import {
   isNewerWatchStatus,
   selectSubscriptionPaths,
 } from '../../../../../shared/contracts/files.ts';
+import type { FileReference } from '../../../../../shared/file-reference';
+
+export interface TabReadingState {
+  canonicalPath: string;
+  code?: { line: number; offset: number; windowStartLine: number };
+  markdown?: { windowStartLine: number; scrollTop: number };
+}
+
+export interface FileReveal {
+  navigationId: string;
+  line: number;
+  endLine?: number;
+  scroll: boolean;
+}
 
 export interface FileViewState {
   status: 'idle' | 'loading' | 'ready' | 'error';
@@ -36,6 +50,9 @@ export interface FileViewState {
   searching: boolean;
   watches: Map<string, WatchStatus>;
   limited: boolean;
+  markdownMode: 'code' | 'preview';
+  codeOverride: { navigationId: string; canonicalPath: string; mode: 'code' } | null;
+  reveal: FileReveal | null;
 }
 const initial = (): FileViewState => ({
   status: 'idle',
@@ -56,6 +73,9 @@ const initial = (): FileViewState => ({
   searching: false,
   watches: new Map(),
   limited: false,
+  markdownMode: 'preview',
+  codeOverride: null,
+  reveal: null,
 });
 function markFileView(name: string) {
   const key = `file-browser:${name}`;
@@ -87,6 +107,16 @@ export class FileViewController {
   private highlightRequest = '';
   private searchRequest = '';
   private queryTimer: ReturnType<typeof setTimeout> | undefined;
+  private reading = new Map<string, TabReadingState>();
+  private aliases = new Map<string, string>();
+  private intentRevision = 0;
+  private navigation: {
+    navigationId: string;
+    revision: number;
+    reference: FileReference;
+  } | null = null;
+  private failedNavigation: FileReference | null = null;
+  private refreshQueued = false;
   private api: FilesApi['files'];
   constructor(api: FilesApi['files']) {
     this.api = api;
@@ -135,10 +165,18 @@ export class FileViewController {
     this.deactivate();
     this.workspaceId = workspaceId;
     this.active = active;
-    if (changed) this.update(initial());
+    if (changed) {
+      this.reading.clear();
+      this.aliases.clear();
+      this.failedNavigation = null;
+      this.update(initial());
+    }
     if (active && workspaceId) void this.open();
   }
   private deactivate() {
+    this.intentRevision++;
+    this.navigation = null;
+    this.refreshQueued = false;
     this.generation++;
     clearTimeout(this.queryTimer);
     this.stopEvents?.();
@@ -166,6 +204,8 @@ export class FileViewController {
       watches: new Map(),
       previewLoading: false,
       searching: false,
+      codeOverride: null,
+      reveal: null,
     });
   }
   dispose = () => {
@@ -176,6 +216,7 @@ export class FileViewController {
     markFileView('open-start');
     const generation = ++this.generation;
     const workspaceId = this.workspaceId!;
+    const startupIntent = this.intentRevision;
     this.sequence = 0;
     this.subscriptionRevision = 0;
     this.appliedRevision = 0;
@@ -214,7 +255,8 @@ export class FileViewController {
       await this.syncSubscriptions();
       if (generation !== this.generation) return;
       for (const path of this.value.expanded) this.enqueueDirectory(path);
-      if (this.value.current) void this.openFile(this.value.current);
+      if (this.value.current && startupIntent === this.intentRevision && !this.navigation)
+        void this.readFile(this.value.current, this.intentRevision);
       if (this.value.query.trim()) this.scheduleSearch();
     } catch (error) {
       if (generation === this.generation) this.update({ status: 'error', error: code(error) });
@@ -222,8 +264,14 @@ export class FileViewController {
   }
   retry = () => {
     if (this.active && this.workspaceId) {
-      this.deactivate();
-      void this.open();
+      const failed = this.failedNavigation;
+      if (this.value.status === 'error' || !this.context) {
+        this.deactivate();
+        void this.open();
+      }
+      if (failed) void this.navigate(crypto.randomUUID(), failed).catch(() => {});
+      else if (this.value.status === 'ready' && this.value.current)
+        void this.readFile(this.value.current, this.intentRevision);
     }
   };
   private async syncSubscriptions() {
@@ -354,65 +402,274 @@ export class FileViewController {
       }
     }
   };
+  private canonicalPath(path: string) {
+    return this.aliases.get(path) ?? path;
+  }
+  getReadingState = (path: string): TabReadingState | undefined => {
+    const state = this.reading.get(this.canonicalPath(path));
+    return state
+      ? {
+          ...state,
+          ...(state.code ? { code: { ...state.code } } : {}),
+          ...(state.markdown ? { markdown: { ...state.markdown } } : {}),
+        }
+      : undefined;
+  };
+  rememberCodePosition = (path: string, position: NonNullable<TabReadingState['code']>) => {
+    const canonicalPath = this.canonicalPath(path);
+    if (!this.value.tabs.includes(canonicalPath)) return;
+    this.reading.set(canonicalPath, {
+      ...this.reading.get(canonicalPath),
+      canonicalPath,
+      code: { ...position },
+    });
+  };
+  rememberMarkdownPosition = (path: string, position: NonNullable<TabReadingState['markdown']>) => {
+    const canonicalPath = this.canonicalPath(path);
+    if (!this.value.tabs.includes(canonicalPath)) return;
+    this.reading.set(canonicalPath, {
+      ...this.reading.get(canonicalPath),
+      canonicalPath,
+      markdown: { ...position },
+    });
+  };
+  private beginIntent() {
+    this.intentRevision++;
+    this.navigation = null;
+    this.failedNavigation = null;
+    this.refreshQueued = false;
+    this.cancel(this.previewRequest);
+    this.cancel(this.highlightRequest);
+    this.previewRequest = '';
+    this.highlightRequest = '';
+    this.update({ codeOverride: null, reveal: null, previewLoading: false });
+    return this.intentRevision;
+  }
+  cancelNavigation = () => {
+    this.beginIntent();
+  };
+  clearReveal = () => {
+    if (
+      this.value.codeOverride?.canonicalPath === this.value.current &&
+      this.value.markdownMode === 'preview' &&
+      /\.(?:md|markdown|mdown|mkd|mkdn)$/i.test(this.value.current)
+    ) {
+      // 结束临时代码覆盖时，恢复的是预览模式原窗口，不能把深行源码片段套旧滚动量。
+      this.setMarkdownMode('preview');
+      return;
+    }
+    this.update({ reveal: null, codeOverride: null });
+  };
+  consumeReveal = (navigationId: string) => {
+    if (this.value.reveal?.navigationId === navigationId && this.value.reveal.scroll)
+      this.update({ reveal: { ...this.value.reveal, scroll: false } });
+  };
+  setMarkdownMode = (mode: 'code' | 'preview') => {
+    const revision = this.beginIntent();
+    this.update({ markdownMode: mode });
+    if (this.context && this.value.status === 'ready' && this.value.current)
+      void this.readFile(this.value.current, revision);
+  };
+  private async waitForReady(revision: number) {
+    const generation = this.generation;
+    const check = () => {
+      if (revision !== this.intentRevision || generation !== this.generation || !this.active)
+        return 'cancelled';
+      if (this.value.status === 'error') return this.value.error ?? 'io-failed';
+      if (this.value.status === 'ready' && this.context) return 'ready';
+      return null;
+    };
+    const result = check();
+    if (result) return result;
+    return new Promise<'ready' | FileErrorCode>((resolve) => {
+      const stop = this.subscribe(() => {
+        const result = check();
+        if (result) {
+          stop();
+          resolve(result);
+        }
+      });
+    });
+  }
+  navigate = async (navigationId: string, reference: FileReference) => {
+    const revision = this.beginIntent();
+    this.navigation = { navigationId, revision, reference };
+    try {
+      const readiness = await this.waitForReady(revision);
+      if (revision !== this.intentRevision || !this.active) return;
+      if (readiness !== 'ready') {
+        if (readiness !== 'cancelled')
+          throw Object.assign(new Error(readiness), { code: readiness });
+        return;
+      }
+      if (reference.location)
+        this.update({
+          codeOverride: {
+            navigationId,
+            canonicalPath: this.canonicalPath(reference.relativePath),
+            mode: 'code',
+          },
+        });
+      this.expandAncestors(reference.relativePath);
+      await this.readFile(reference.relativePath, revision, undefined, reference.location);
+    } catch (error) {
+      if (revision === this.intentRevision && code(error) !== 'cancelled')
+        this.failedNavigation = reference;
+      throw error;
+    } finally {
+      if (this.navigation?.revision === revision) {
+        this.navigation = null;
+        // 显式导航已经核对本次文件身份；期间的聚焦核对合并进它，不再重读覆盖定位结果。
+        this.refreshQueued = false;
+      }
+    }
+  };
   openFile = async (path: string, cursor?: string) => {
-    if (!this.context) return;
+    const revision = this.beginIntent();
+    if (!this.context || this.value.status !== 'ready') return;
+    await this.readFile(path, revision, cursor);
+  };
+  private restoreLocation(path: string) {
+    const state = this.getReadingState(path);
+    const mode = this.value.codeOverride?.canonicalPath === path ? 'code' : this.value.markdownMode;
+    if (/\.(?:md|markdown|mdown|mkd|mkdn)$/i.test(path) && mode === 'preview')
+      return state?.markdown
+        ? { line: state.markdown.windowStartLine, contextBefore: 0 }
+        : undefined;
+    return state?.code ? { line: state.code.line } : undefined;
+  }
+  private async readFile(
+    requestedPath: string,
+    revision: number,
+    cursor?: string,
+    location?: FileReference['location'],
+  ) {
+    if (!this.context || revision !== this.intentRevision) return;
+    const path = this.canonicalPath(requestedPath);
     this.cancel(this.previewRequest);
     this.cancel(this.highlightRequest);
     const generation = this.generation,
       requestId = `preview:${crypto.randomUUID()}`;
     this.previewRequest = requestId;
-    const tabs = this.value.tabs.includes(path)
-      ? this.value.tabs
-      : [...this.value.tabs.slice(-11), path];
+    this.highlightRequest = '';
+    const sameFile = this.value.preview?.relativePath === path;
     this.update({
-      tabs,
       current: path,
-      preview: null,
-      highlight: null,
+      ...(!sameFile ? { preview: null, highlight: null, previewStale: false } : {}),
       previewLoading: true,
-      previewStale: false,
       error: null,
+      ...(this.value.reveal && !location
+        ? { reveal: { ...this.value.reveal, scroll: false } }
+        : {}),
     });
     void this.syncSubscriptions();
     try {
+      const restoredLocation = cursor ? undefined : (location ?? this.restoreLocation(path));
       const preview = await this.call(
         'readPreview',
-        { relativePath: path, ...(cursor ? { cursor } : {}) },
+        {
+          relativePath: path,
+          ...(cursor ? { cursor } : {}),
+          ...(restoredLocation ? { location: restoredLocation } : {}),
+        },
         requestId,
       );
-      if (generation !== this.generation || this.previewRequest !== requestId) return;
+      if (
+        generation !== this.generation ||
+        this.previewRequest !== requestId ||
+        revision !== this.intentRevision
+      )
+        return;
+      const canonicalPath = preview.relativePath;
+      this.aliases.set(requestedPath, canonicalPath);
+      this.aliases.set(path, canonicalPath);
+      const oldReading = this.reading.get(path);
+      if (canonicalPath !== path && oldReading) {
+        this.reading.delete(path);
+        if (!this.reading.has(canonicalPath))
+          this.reading.set(canonicalPath, { ...oldReading, canonicalPath });
+      }
+      const currentTabs = this.value.tabs.map((tab) => (tab === path ? canonicalPath : tab));
+      const tabs = [...new Set([...currentTabs, canonicalPath])].slice(-12);
+      for (const key of this.reading.keys()) if (!tabs.includes(key)) this.reading.delete(key);
+      for (const [alias, target] of this.aliases)
+        if (!tabs.includes(target)) this.aliases.delete(alias);
+      while (this.aliases.size > 96) this.aliases.delete(this.aliases.keys().next().value!);
+      let reveal = this.value.reveal;
+      if (location) {
+        const found = 'content' in preview ? preview.location : undefined;
+        reveal =
+          found?.kind === 'located' && this.navigation?.revision === revision
+            ? {
+                navigationId: this.navigation.navigationId,
+                line: found.resolvedStartLine,
+                endLine: found.resolvedEndLine,
+                scroll: true,
+              }
+            : null;
+      }
       this.update({
         preview,
+        highlight: null,
         previewLoading: false,
-        current: preview.relativePath,
-        tabs: [
-          ...new Set(this.value.tabs.map((tab) => (tab === path ? preview.relativePath : tab))),
-        ],
+        previewStale: false,
+        current: canonicalPath,
+        tabs,
+        reveal,
+        ...(this.value.codeOverride
+          ? { codeOverride: { ...this.value.codeOverride, canonicalPath } }
+          : {}),
       });
       if (preview.relativePath !== path) void this.syncSubscriptions();
-      const highlightId = `highlight:${crypto.randomUUID()}`;
-      this.highlightRequest = highlightId;
-      const highlight = await this.call(
-        'highlightPreview',
-        { previewId: preview.previewId },
-        highlightId,
-      );
-      if (
-        generation === this.generation &&
-        this.previewRequest === requestId &&
-        this.highlightRequest === highlightId
-      )
-        this.update({ highlight });
+      void this.highlightPreview(preview, generation);
     } catch (error) {
       if (
         generation === this.generation &&
         this.previewRequest === requestId &&
+        revision === this.intentRevision &&
         code(error) !== 'cancelled'
-      )
+      ) {
         this.update({ previewLoading: false, error: code(error) });
+        if (this.navigation?.revision === revision) throw error;
+      }
+    } finally {
+      if (this.previewRequest === requestId) this.previewRequest = '';
+      if (this.refreshQueued && !this.navigation && !this.previewRequest) {
+        this.refreshQueued = false;
+        if (!this.value.error) this.refresh();
+      }
     }
-  };
+  }
+  private async highlightPreview(preview: PreviewResult, generation: number) {
+    if (generation !== this.generation || this.value.preview?.previewId !== preview.previewId)
+      return;
+    const requestId = `highlight:${crypto.randomUUID()}`;
+    this.highlightRequest = requestId;
+    try {
+      const highlight = await this.call(
+        'highlightPreview',
+        { previewId: preview.previewId },
+        requestId,
+      );
+      if (
+        generation === this.generation &&
+        this.highlightRequest === requestId &&
+        highlight.previewId === preview.previewId &&
+        highlight.fileVersion === preview.fileVersion &&
+        this.value.preview?.previewId === preview.previewId &&
+        this.value.preview.fileVersion === preview.fileVersion
+      )
+        this.update({ highlight });
+    } catch {
+      // 高亮是有界预览的增强项；取消、版本变化和后台失败都保留已显示原文。
+    } finally {
+      if (this.highlightRequest === requestId) this.highlightRequest = '';
+    }
+  }
   closeFile = (path: string) => {
+    path = this.canonicalPath(path);
+    this.reading.delete(path);
+    for (const [alias, target] of this.aliases) if (target === path) this.aliases.delete(alias);
     const previous = this.value.tabs,
       tabs = previous.filter((tab) => tab !== path);
     this.update({ tabs });
@@ -420,6 +677,7 @@ export class FileViewController {
       const next = tabs[Math.max(0, previous.indexOf(path) - 1)];
       if (next) void this.openFile(next);
       else {
+        this.beginIntent();
         this.cancel(this.previewRequest);
         this.cancel(this.highlightRequest);
         this.previewRequest = '';
@@ -488,7 +746,7 @@ export class FileViewController {
         this.update({ searching: false, error: code(error) });
     }
   }
-  revealFile = async (path: string) => {
+  private expandAncestors(path: string) {
     const expanded = new Set(this.value.expanded),
       parts = path.split('/');
     parts.pop();
@@ -496,12 +754,16 @@ export class FileViewController {
     this.update({ expanded, query: '', search: null });
     this.setExpanded(expanded);
     for (let i = 1; i <= parts.length; i++) this.enqueueDirectory(parts.slice(0, i).join('/'));
+  }
+  revealFile = async (path: string) => {
+    this.expandAncestors(path);
     await this.openFile(path);
   };
   refresh = () => {
     void this.loadDirectory('.', true);
     for (const path of this.value.expanded) this.enqueueDirectory(path);
-    if (this.value.current) void this.openFile(this.value.current);
+    if (this.navigation || this.previewRequest) this.refreshQueued = true;
+    else if (this.value.current) void this.readFile(this.value.current, this.intentRevision);
     if (this.value.query.trim()) void this.search(true);
   };
   private onEvent(event: FileEvent) {
@@ -514,7 +776,9 @@ export class FileViewController {
       return;
     const invalid = event.changes.find((change) => change.type === 'view-invalidated');
     if (invalid && invalid.type === 'view-invalidated') {
+      const interrupted = this.navigation?.reference;
       this.deactivate();
+      if (interrupted) this.failedNavigation = interrupted;
       this.update({
         status: 'error',
         error:
@@ -527,7 +791,9 @@ export class FileViewController {
       event.sequence !== this.sequence + 1 ||
       event.changes.some((change) => change.type === 'resync-required')
     ) {
-      this.retry();
+      // 事件缺口需要重建订阅与快照，不能复用仅重读当前文件的用户重试入口。
+      this.deactivate();
+      void this.open();
       return;
     }
     this.sequence = event.sequence;

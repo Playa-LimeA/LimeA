@@ -9,8 +9,11 @@ import {
   normalizeRelativePath,
   relativePathSchema,
   type DirectoryEntry,
+  type FileLocation,
+  type PreviewLocation,
   type PreviewResult,
 } from '../../shared/contracts/files.ts';
+import { createFileLineIndex, type FileLineIndex } from './file-line-seek.ts';
 
 export function browserFailure(error: unknown): FileBrowserError {
   if (error instanceof FileBrowserError) return error;
@@ -151,13 +154,23 @@ export interface PreviewPosition {
   startLine: number;
   identity?: string;
 }
+const defaultLineIndex = createFileLineIndex();
 export async function readBrowserPreview(
   root: string,
   requested: string,
   position: PreviewPosition,
   signal: AbortSignal,
+  options: {
+    location?: FileLocation | undefined;
+    lineIndex?: FileLineIndex;
+    seekLimited?: 'queue-timeout';
+    expectedRootIdentity?: string;
+  } = {},
 ): Promise<{ result: PreviewResult; next?: PreviewPosition; identity: string }> {
   signal.throwIfAborted();
+  const rootIdentity = await browserRootIdentity(root);
+  if (options.expectedRootIdentity && options.expectedRootIdentity !== rootIdentity)
+    throw new FileBrowserError('workspace-changed');
   const path = await resolveBrowserPath(root, requested);
   if (!(await stat(path)).isFile()) throw new FileBrowserError('not-regular-file');
   const handle = await open(
@@ -172,6 +185,8 @@ export async function readBrowserPreview(
       throw new FileBrowserError('version-changed');
     const verify = async () => {
       signal.throwIfAborted();
+      if ((await browserRootIdentity(root)) !== rootIdentity)
+        throw new FileBrowserError('workspace-changed');
       if ((await resolveBrowserPath(root, requested)) !== path)
         throw new FileBrowserError('version-changed');
       const current = await stat(path);
@@ -192,8 +207,10 @@ export async function readBrowserPreview(
       FILE_LIMITS.previewBytes,
       FILE_LIMITS.previewBytes + 8192 - Buffer.byteLength(JSON.stringify(base)) - 1024,
     );
+    let commitIndex: (() => void) | undefined;
     const finish = async (result: PreviewResult, next?: PreviewPosition) => {
       await verify();
+      commitIndex?.();
       return { result, identity, ...(next ? { next } : {}) };
     };
     if (
@@ -216,38 +233,113 @@ export async function readBrowserPreview(
         kind: 'binary',
         reason: first.includes(0) ? 'nul' : 'control-characters',
       });
-    const bom =
-      position.byteOffset === 0 && first[0] === 0xef && first[1] === 0xbb && first[2] === 0xbf
-        ? 3
-        : 0;
-    const start = position.byteOffset + bom;
-    const buffer = Buffer.alloc(Math.min(FILE_LIMITS.scanBytes, Math.max(0, before.size - start)));
-    let length = 0;
-    while (length < buffer.length) {
-      signal.throwIfAborted();
-      const read = await handle.read(
-        buffer,
-        length,
-        Math.min(65536, buffer.length - length),
-        start + length,
-      );
-      if (!read.bytesRead) break;
-      length += read.bytesRead;
+    const bom = first[0] === 0xef && first[1] === 0xbb && first[2] === 0xbf ? 3 : 0;
+    let start = position.byteOffset + (position.byteOffset === 0 ? bom : 0);
+    let startLine = position.startLine;
+    let location: PreviewLocation | undefined;
+    let targetStart: { byteOffset: number; line: number } | undefined;
+    if (options.location) {
+      const requested = options.location;
+      if (options.seekLimited) {
+        location = {
+          kind: 'seek-limited',
+          requestedLine: requested.line,
+          reason: options.seekLimited,
+        };
+      } else {
+        const seek = await (options.lineIndex ?? defaultLineIndex).seek({
+          handle,
+          key: `${root}\0${rootIdentity}\0${base.relativePath}`,
+          identity,
+          size: before.size,
+          bom,
+          line: requested.line,
+          contextBefore: requested.contextBefore ?? 20,
+          signal,
+        });
+        commitIndex = seek.commit;
+        if (seek.kind === 'found') {
+          targetStart = seek.target;
+          start = seek.start.byteOffset;
+          startLine = seek.start.line;
+          if (targetStart.byteOffset - start >= FILE_LIMITS.scanBytes) {
+            start = targetStart.byteOffset;
+            startLine = targetStart.line;
+          }
+        } else if (seek.kind === 'eof') {
+          location = {
+            kind: 'line-out-of-range',
+            requestedLine: requested.line,
+            totalLines: seek.totalLines,
+          };
+        } else {
+          location = { kind: 'seek-limited', requestedLine: requested.line, reason: seek.reason };
+        }
+      }
     }
-    const eof = start + length >= before.size;
-    let text: string;
-    try {
-      text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
+    // 每次读取仍保留原有预览扫描上限；定位扫描与它分别计账。
+    const readText = async (start: number) => {
+      const buffer = Buffer.alloc(
+        Math.min(FILE_LIMITS.scanBytes, Math.max(0, before.size - start)),
+      );
+      let length = 0;
+      while (length < buffer.length) {
+        signal.throwIfAborted();
+        const read = await handle.read(
+          buffer,
+          length,
+          Math.min(65536, buffer.length - length),
+          start + length,
+        );
+        if (!read.bytesRead) break;
+        length += read.bytesRead;
+      }
+      const eof = start + length >= before.size;
+      const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
         buffer.subarray(0, length),
         { stream: !eof },
       );
-    } catch {
+      return { text, eof };
+    };
+    let decoded: Awaited<ReturnType<typeof readText>>;
+    try {
+      decoded = await readText(start);
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
       return await finish({
         ...base,
         kind: 'unsupported',
         encodingHint: 'unknown',
         supportedEncodings: ['UTF-8'],
       });
+    }
+    let { text } = decoded;
+    const { eof } = decoded;
+    // 前上下文可收缩；任何超长上下文行不得让目标行被挡在片段之外。
+    if (targetStart && start < targetStart.byteOffset) {
+      const targetIndex = targetStart.line - startLine;
+      let at = 0;
+      let prefixBytes = 0;
+      let unavailable = false;
+      for (let index = 0; index < targetIndex; index++) {
+        const end = text.indexOf('\n', at);
+        if (end < 0) throw new FileBrowserError('version-changed');
+        const line = text.slice(at, end + 1);
+        prefixBytes += Buffer.byteLength(JSON.stringify(line)) - 2;
+        if (
+          Buffer.byteLength(line) > FILE_LIMITS.lineBytes ||
+          prefixBytes + FILE_LIMITS.lineBytes > contentBudget
+        ) {
+          unavailable = true;
+        }
+        at = end + 1;
+      }
+      if (unavailable) {
+        start = targetStart.byteOffset;
+        startLine = targetStart.line;
+        // 行首已经位于本次读取中；裁切现有窗口，不能为收缩上下文再消耗一次扫描预算。
+        text = text.slice(at);
+      }
     }
     let offset = 0,
       outputBytes = 0,
@@ -260,6 +352,10 @@ export async function readBrowserPreview(
       const line = text.slice(offset, end);
       const lineBytes = Buffer.byteLength(line);
       const wireBytes = Buffer.byteLength(JSON.stringify(line)) - 2;
+      if (lines >= FILE_LIMITS.previewLines) {
+        reason = 'lines';
+        break;
+      }
       if (lineBytes > FILE_LIMITS.lineBytes) {
         let prefix = '',
           prefixBytes = 0;
@@ -274,15 +370,12 @@ export async function readBrowserPreview(
           prefixBytes += count;
         }
         content += prefix;
+        lines++;
         reason = 'long-line';
         break;
       }
       if (newline < 0 && !eof) {
         reason = 'scan-limit';
-        break;
-      }
-      if (lines >= FILE_LIMITS.previewLines) {
-        reason = 'lines';
         break;
       }
       if (outputBytes + wireBytes > contentBudget) {
@@ -299,16 +392,34 @@ export async function readBrowserPreview(
       reason && reason !== 'long-line' && offset > 0
         ? {
             byteOffset: start + Buffer.byteLength(text.slice(0, offset)),
-            startLine: position.startLine + lines,
+            startLine: startLine + lines,
             identity,
           }
         : undefined;
+    if (options.location && targetStart) {
+      const resolvedEndLine = Math.min(
+        options.location.endLine ?? options.location.line,
+        startLine + lines - 1,
+      );
+      location = {
+        kind: 'located',
+        requestedLine: options.location.line,
+        ...(options.location.endLine === undefined
+          ? {}
+          : { requestedEndLine: options.location.endLine }),
+        resolvedStartLine: options.location.line,
+        resolvedEndLine,
+        rangeComplete: resolvedEndLine === (options.location.endLine ?? options.location.line),
+      };
+    }
     return await finish(
       {
         ...base,
         kind: reason ? 'truncated' : 'text',
         content,
-        startLine: position.startLine,
+        startLine,
+        lineCount: lines,
+        ...(location ? { location } : {}),
         encoding: 'UTF-8',
         language: languages[extname(path).toLowerCase()] ?? 'text',
         ...(reason ? { reason } : {}),

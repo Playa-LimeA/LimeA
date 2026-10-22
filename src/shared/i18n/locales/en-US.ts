@@ -2,6 +2,21 @@ import type { TranslationShape, zhCN } from './zh-CN';
 
 export const enUS = {
   files: {
+    referenceUnavailable: 'File references are temporarily unavailable',
+    openReference: 'Open file reference: {{path}}',
+    copyPath: 'Copy file path',
+    locationChecking: 'Checking file and reading position…',
+    locating: 'Locating file…',
+    waitingToLocate: 'Waiting to locate…',
+    locatedLine: 'Line {{line}}',
+    locatedRange: 'Lines {{line}}–{{endLine}}',
+    lineOutOfRange: 'Cannot locate line {{line}}; the current file has {{total}} lines',
+    seekLimited: 'Location exceeds the quick preview limit; showing the beginning of the file',
+    notRegularFile: 'The target is not a previewable regular file',
+    currentFile: 'Current file',
+    rangePartial: 'Only the range within this excerpt is highlighted',
+    clearLocation: 'Clear line location',
+    emptyFile: 'This file is empty',
     cacheLimit: 'Close other folders, then retry to load this folder',
     refresh: 'Refresh',
     retry: 'Retry',

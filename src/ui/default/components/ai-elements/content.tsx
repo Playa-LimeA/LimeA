@@ -1,6 +1,7 @@
 import {
   Children,
   isValidElement,
+  useContext,
   useEffect,
   useState,
   type ComponentProps,
@@ -21,6 +22,13 @@ import {
 import { FileIcon } from '../file-icon';
 import { SiteIcon } from '../site-icon';
 import { siteOrigin } from '../site-icon-cache';
+import {
+  formatFileReferenceLabel,
+  formatFileReferencePath,
+  parseRenderedFileReference,
+} from '../../../../shared/file-reference';
+import { FileReferenceContext, type FileReferenceActions } from './file-reference-context';
+import { fileReferenceMarkdownAdapter } from './file-reference-markdown';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -134,8 +142,19 @@ function MarkdownLink({
 }: ComponentProps<'a'> & { node?: unknown }) {
   const { t } = useTranslation('shell');
   const [copied, setCopied] = useState(false);
+  const fileReferences = useContext(FileReferenceContext);
   const url = typeof href === 'string' ? href : '';
   const isExternal = siteOrigin(url) !== null;
+  const reference = fileReferences ? parseRenderedFileReference(url) : null;
+  const referencePath = reference ? formatFileReferencePath(reference) : '';
+  const label = reference ? formatFileReferenceLabel(reference) : '';
+  const sourceLabel = extractCodeText(children);
+  const referenceTitle =
+    referencePath + (sourceLabel && sourceLabel !== label ? ` (${sourceLabel})` : '');
+
+  function openReference() {
+    if (reference) fileReferences?.onOpen(reference);
+  }
 
   function openInBrowser() {
     if (!isExternal) return;
@@ -143,9 +162,10 @@ function MarkdownLink({
   }
 
   async function copyLink() {
-    if (!url) return;
+    const target = reference?.relativePath ?? url;
+    if (!target) return;
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(target);
       setCopied(true);
       setTimeout(() => setCopied(false), 1200);
     } catch {
@@ -157,19 +177,37 @@ function MarkdownLink({
     <ContextMenu>
       <ContextMenuTrigger asChild>
         <a
-          className={className}
+          {...props}
+          aria-label={reference ? t('files.openReference', { path: referencePath }) : undefined}
+          className={reference ? `${className ?? ''} chat-file-token` : className}
           href={url}
           rel="noreferrer"
-          target="_blank"
-          title={isExternal ? url : undefined}
-          {...props}
+          target={reference ? undefined : '_blank'}
+          title={reference ? referenceTitle : isExternal ? url : undefined}
           onClick={(event) => {
             event.preventDefault();
-            openInBrowser();
+            if (reference) openReference();
+            else openInBrowser();
+          }}
+          onAuxClick={(event) => {
+            // 本地地址只走应用导航；中键不得把内部 /path 当成应用页面打开。
+            if (!isExternal) {
+              event.preventDefault();
+              if (event.button === 1) openReference();
+            }
           }}
         >
-          <SiteIcon url={url} />
-          {children}
+          {reference ? (
+            <>
+              <FileIcon path={reference.relativePath} size="var(--ui-icon-sm)" />
+              <span>{label}</span>
+            </>
+          ) : (
+            <>
+              <SiteIcon url={url} />
+              {children}
+            </>
+          )}
         </a>
       </ContextMenuTrigger>
       <ContextMenuContent>
@@ -179,10 +217,13 @@ function MarkdownLink({
             void copyLink();
           }}
         >
-          {copied ? t('chat.messageCopied') : t('chat.copyLink')}
+          {copied ? t('chat.messageCopied') : t(reference ? 'files.copyPath' : 'chat.copyLink')}
         </ContextMenuItem>
-        <ContextMenuItem disabled={!isExternal} onSelect={openInBrowser}>
-          {t('chat.openInBrowser')}
+        <ContextMenuItem
+          disabled={!reference && !isExternal}
+          onSelect={reference ? openReference : openInBrowser}
+        >
+          {reference ? t('files.openReference', { path: referencePath }) : t('chat.openInBrowser')}
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
@@ -220,7 +261,16 @@ const markdownControls: ControlsConfig = {
   table: { copy: true, download: true, fullscreen: false },
 };
 
-export function AssistantMarkdown({ content, streaming }: { content: string; streaming: boolean }) {
+export function AssistantMarkdown({
+  content,
+  streaming,
+  fileReferences,
+}: {
+  content: string;
+  streaming: boolean;
+  fileReferences?: FileReferenceActions | undefined;
+}) {
+  const { t } = useTranslation('shell');
   const [highlighter, setHighlighter] = useState<CodeHighlighterPlugin | null>(null);
   const needsCodeHighlighter = /```/.test(content);
   useEffect(() => {
@@ -235,19 +285,36 @@ export function AssistantMarkdown({ content, streaming }: { content: string; str
       active = false;
     };
   }, [highlighter, needsCodeHighlighter]);
+  const referencesAvailable = Boolean(fileReferences) && fileReferenceMarkdownAdapter.available;
+  useEffect(() => {
+    if (fileReferences && !fileReferenceMarkdownAdapter.available)
+      console.warn('File references disabled: incompatible Markdown cleanup plugin order');
+  }, [fileReferences]);
 
   return (
-    <Streamdown
-      className="chat-markdown"
-      codeBlockMaxHeight="min(80vh, 720px)"
-      components={markdownComponents}
-      controls={markdownControls}
-      linkSafety={{ enabled: false }}
-      mode={streaming ? 'streaming' : 'static'}
-      plugins={highlighter ? { code: highlighter, cjk } : { cjk }}
-      tableMaxHeight="65vh"
-    >
-      {content}
-    </Streamdown>
+    <FileReferenceContext.Provider value={referencesAvailable ? (fileReferences ?? null) : null}>
+      {fileReferences && !fileReferenceMarkdownAdapter.available && (
+        <p className="chat-markdown-loading" role="status">
+          {t('files.referenceUnavailable')}
+        </p>
+      )}
+      <Streamdown
+        // Streamdown 的 memo 不比较 rehypePlugins；上下文启停必须重建清理配置。
+        key={referencesAvailable ? 'file-references' : 'markdown'}
+        className="chat-markdown"
+        codeBlockMaxHeight="min(80vh, 720px)"
+        components={markdownComponents}
+        controls={markdownControls}
+        linkSafety={{ enabled: false }}
+        mode={streaming ? 'streaming' : 'static'}
+        plugins={highlighter ? { code: highlighter, cjk } : { cjk }}
+        {...(referencesAvailable
+          ? { rehypePlugins: fileReferenceMarkdownAdapter.rehypePlugins }
+          : {})}
+        tableMaxHeight="65vh"
+      >
+        {content}
+      </Streamdown>
+    </FileReferenceContext.Provider>
   );
 }

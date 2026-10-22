@@ -10,6 +10,11 @@ export const FILE_LIMITS = {
   previewLines: 2000,
   lineBytes: 8192,
   scanBytes: 1024 * 1024,
+  seekScanBytes: 32 * 1024 * 1024,
+  seekExecutionMs: 1000,
+  seekQueueMs: 2000,
+  seekIndexBytes: 8 * 1024 * 1024,
+  seekIndexFiles: 32,
   highlightBytes: 128 * 1024,
   highlightLines: 1000,
   highlightLineLength: 4096,
@@ -52,6 +57,14 @@ export const fileContextSchema = z.strictObject({
 });
 export type FileContext = z.infer<typeof fileContextSchema>;
 const context = fileContextSchema.shape;
+export const fileLocationSchema = z
+  .strictObject({
+    line: revision.min(1),
+    endLine: revision.min(1).optional(),
+    contextBefore: z.number().int().min(0).max(20).optional(),
+  })
+  .refine((location) => location.endLine === undefined || location.endLine >= location.line);
+export type FileLocation = z.infer<typeof fileLocationSchema>;
 export const fileRequestSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('openView'),
@@ -85,12 +98,15 @@ export const fileRequestSchema = z.discriminatedUnion('type', [
     relativePath: relativePathSchema,
     refresh: z.boolean().optional(),
   }),
-  z.strictObject({
-    type: z.literal('readPreview'),
-    ...context,
-    relativePath: relativePathSchema,
-    cursor: id.optional(),
-  }),
+  z
+    .strictObject({
+      type: z.literal('readPreview'),
+      ...context,
+      relativePath: relativePathSchema,
+      cursor: id.optional(),
+      location: fileLocationSchema.optional(),
+    })
+    .refine((input) => !(input.cursor && input.location)),
   z.strictObject({ type: z.literal('highlightPreview'), ...context, previewId: id }),
   z.strictObject({
     type: z.literal('searchFiles'),
@@ -186,12 +202,46 @@ interface PreviewBase {
   relativePath: string;
   size: number;
 }
+export const previewLocationSchema = z.discriminatedUnion('kind', [
+  z
+    .strictObject({
+      kind: z.literal('located'),
+      requestedLine: revision.min(1),
+      requestedEndLine: revision.min(1).optional(),
+      resolvedStartLine: revision.min(1),
+      resolvedEndLine: revision.min(1),
+      rangeComplete: z.boolean(),
+    })
+    .refine((location) => {
+      const end = location.requestedEndLine ?? location.requestedLine;
+      return (
+        end >= location.requestedLine &&
+        location.resolvedStartLine === location.requestedLine &&
+        location.resolvedEndLine >= location.resolvedStartLine &&
+        location.resolvedEndLine <= end &&
+        location.rangeComplete === (location.resolvedEndLine === end)
+      );
+    }),
+  z.strictObject({
+    kind: z.literal('line-out-of-range'),
+    requestedLine: revision.min(1),
+    totalLines: revision,
+  }),
+  z.strictObject({
+    kind: z.literal('seek-limited'),
+    requestedLine: revision.min(1),
+    reason: z.enum(['byte-budget', 'scan-time-budget', 'queue-timeout']),
+  }),
+]);
+export type PreviewLocation = z.infer<typeof previewLocationSchema>;
 export type PreviewResult = PreviewBase &
   (
     | {
         kind: 'text' | 'truncated';
         content: string;
         startLine: number;
+        lineCount: number;
+        location?: PreviewLocation;
         nextCursor?: string;
         reason?: 'lines' | 'bytes' | 'long-line' | 'scan-limit';
         encoding: 'UTF-8';
@@ -282,6 +332,8 @@ const previewText = {
   ...previewBase,
   content: z.string().max(FILE_LIMITS.previewBytes),
   startLine: revision.min(1),
+  lineCount: revision.max(FILE_LIMITS.previewLines),
+  location: previewLocationSchema.optional(),
   nextCursor: id.optional(),
   encoding: z.literal('UTF-8'),
   language: z.string().max(32),
@@ -303,7 +355,19 @@ export const previewResultSchema = z
       supportedEncodings: z.tuple([z.literal('UTF-8')]),
     }),
   ])
-  .refine((preview) => utf8Bytes(preview) <= FILE_LIMITS.previewBytes + 8192);
+  .refine((preview) => utf8Bytes(preview) <= FILE_LIMITS.previewBytes + 8192)
+  .refine((preview) => {
+    if (!('content' in preview)) return true;
+    const count = preview.content.length
+      ? preview.content.split('\n').length - Number(preview.content.endsWith('\n'))
+      : 0;
+    if (preview.lineCount !== count) return false;
+    return (
+      preview.location?.kind !== 'located' ||
+      (preview.location.resolvedStartLine >= preview.startLine &&
+        preview.location.resolvedEndLine - preview.startLine < count)
+    );
+  });
 const highlightBase = { previewId: id, fileVersion: id };
 const highlightColor = z.string().regex(/^#[\da-f]{6}(?:[\da-f]{2})?$/i);
 export const highlightResultSchema = z

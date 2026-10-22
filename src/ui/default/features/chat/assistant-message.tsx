@@ -1,8 +1,18 @@
-import { lazy, memo, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  lazy,
+  memo,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { Collapsible } from 'radix-ui';
 import { ChevronRight, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ChatApi, ChatMessage, ChatMessagePart } from '../../../../shared/contracts/chat';
+import type { FileReference } from '../../../../shared/file-reference';
 import { CharacterAvatar } from '../../components/character-avatar';
 import {
   collectNativeSearchSources,
@@ -23,6 +33,7 @@ const AssistantMarkdown = lazy(() =>
 const PROCESS_PREFERENCE_LIMIT = 256;
 
 interface AssistantMessageProps {
+  onOpenFileReference?: ((reference: FileReference, sessionId: string) => void) | undefined;
   avatarUrl: string | null;
   message: ChatMessage;
   isStreaming: boolean;
@@ -34,6 +45,7 @@ interface AssistantMessageProps {
 
 /** 只改变展示分组：后台持久顺序、消息正文及下一轮上下文保持由原契约负责。 */
 export const AssistantMessage = memo(function AssistantMessage({
+  onOpenFileReference,
   avatarUrl,
   message,
   isStreaming,
@@ -43,6 +55,10 @@ export const AssistantMessage = memo(function AssistantMessage({
   processPreferences,
 }: AssistantMessageProps) {
   const { t } = useTranslation('shell');
+  const openReference = useCallback(
+    (reference: FileReference) => onOpenFileReference?.(reference, message.sessionId),
+    [onOpenFileReference, message.sessionId],
+  );
   const [manualOpen, setManualOpen] = useState(() => processPreferences.get(message.messageId));
   const triggerRef = useRef<HTMLButtonElement>(null);
   const focusWithinProcess = useRef(false);
@@ -125,6 +141,7 @@ export const AssistantMessage = memo(function AssistantMessage({
             <AssistantMarkdown
               content={part.text}
               streaming={isStreaming && part.state === 'streaming'}
+              fileReferences={onOpenFileReference ? { onOpen: openReference } : undefined}
             />
           </Suspense>
         )}

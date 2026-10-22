@@ -3,6 +3,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { Bot, Check, CircleAlert, Copy, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ChatMessage, ChatApi } from '../../../../shared/contracts/chat';
+import type { FileReference } from '../../../../shared/file-reference';
 import { Skeleton } from '../../components/ui/skeleton';
 import { AssistantMessage } from './assistant-message';
 import { completedMessageActions } from './message-events';
@@ -11,6 +12,7 @@ import { ConversationTurnNavigator } from './conversation-turn-navigator';
 import { modelRequestLabel, type RequestDetailsIdentity } from './model-request-feedback';
 
 interface MessageListProps {
+  onOpenFileReference?: ((reference: FileReference, sessionId: string) => void) | undefined;
   onOpenRequestDetails: (identity: RequestDetailsIdentity) => void;
   messages: ChatMessage[];
   getToolResult: ChatApi['getToolResult'];
@@ -50,6 +52,7 @@ const chatErrorKeys = {
 } as const;
 
 export function MessageList({
+  onOpenFileReference,
   messages,
   onOpenRequestDetails,
   getToolResult,
@@ -214,6 +217,7 @@ export function MessageList({
                     ) : isAssistant ? (
                       <>
                         <AssistantMessage
+                          onOpenFileReference={onOpenFileReference}
                           avatarUrl={assistantAvatarUrl}
                           key={message.messageId}
                           message={message}

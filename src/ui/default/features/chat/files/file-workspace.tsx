@@ -23,13 +23,14 @@ import {
 } from 'lucide-react';
 import type { DesktopApi } from '../../../../../shared/contracts/app';
 import type { Workspace } from '../../../../../shared/contracts/workspaces';
+import type { FileNavigationRequest } from '../../../../../shared/file-reference';
 import { FileIcon } from '../../../components/file-icon';
 import { Button } from '../../../components/ui/button';
 import { Input } from '../../../components/ui/input';
 import { Select } from '../../../components/ui/select';
 import { Tabs, TabsList, TabsTrigger } from '../../../components/ui/tabs';
 import { FileViewController } from './file-view-controller';
-import { FilePreview, type FileReadingPosition } from './file-preview';
+import { FilePreview } from './file-preview';
 import { FileTree } from './file-tree';
 import type { FileTreeNode as TreeNode } from './file-tree-data';
 
@@ -37,30 +38,31 @@ const FileMarkdownPreview = lazy(() =>
   import('./file-markdown-preview').then((module) => ({ default: module.FileMarkdownPreview })),
 );
 
-interface ReadingPositions {
-  code?: FileReadingPosition;
-  preview?: number;
-}
-
 export function FileWorkspace({
   active,
   onBack,
   services,
   workspace,
+  pendingNavigation,
+  onNavigationComplete,
 }: {
   active: boolean;
   onBack: () => void;
   services: DesktopApi;
   workspace: Workspace | null;
+  pendingNavigation: FileNavigationRequest | null;
+  onNavigationComplete: (navigationId: string) => void;
 }) {
   const { t } = useTranslation('shell');
   const controller = useMemo(() => new FileViewController(services.files), [services.files]);
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const currentPath = state.current;
   const workspaceRef = useRef<HTMLDivElement>(null);
-  const readingPositions = useRef(new Map<string, ReadingPositions>());
+  const consumedNavigation = useRef<string | null>(null);
+  const renderedMode = useRef<{ previewId: string; mode: 'code' | 'preview' } | null>(null);
   const [treeVisible, setTreeVisible] = useState(true);
-  const [markdownMode, setMarkdownMode] = useState<'code' | 'preview'>('preview');
+  const markdownMode =
+    state.codeOverride?.canonicalPath === currentPath ? 'code' : state.markdownMode;
   const treeId = useId(),
     searchId = useId();
   const workspaceId = workspace?.workspaceId ?? null;
@@ -68,6 +70,21 @@ export function FileWorkspace({
     controller.setActive(active, workspaceId);
     return controller.dispose;
   }, [controller, active, workspaceId]);
+  useEffect(() => {
+    if (
+      !active ||
+      !pendingNavigation ||
+      pendingNavigation.workspaceId !== workspaceId ||
+      consumedNavigation.current === pendingNavigation.navigationId
+    )
+      return;
+    consumedNavigation.current = pendingNavigation.navigationId;
+    if (workspaceRef.current && workspaceRef.current.clientWidth <= 450) setTreeVisible(false);
+    void controller
+      .navigate(pendingNavigation.navigationId, pendingNavigation.reference)
+      .catch(() => undefined)
+      .finally(() => onNavigationComplete(pendingNavigation.navigationId));
+  }, [active, controller, onNavigationComplete, pendingNavigation, workspaceId]);
   useEffect(() => {
     if (!active) return;
     const focused = () => controller.refresh();
@@ -131,19 +148,20 @@ export function FileWorkspace({
   // 大集合构造放入可中断的后台渲染，输入和按钮反馈不等待整棵可见分支建模。
   const deferredNodes = useDeferredValue(nodes);
   function openFile(path: string) {
+    if (pendingNavigation) onNavigationComplete(pendingNavigation.navigationId);
     void controller.openFile(path);
     if (workspaceRef.current && workspaceRef.current.clientWidth <= 450) setTreeVisible(false);
   }
   const parts = state.current.split('/').filter(Boolean),
     preview = state.preview;
+  if (preview && (!state.previewLoading || renderedMode.current?.previewId !== preview.previewId))
+    renderedMode.current = { previewId: preview.previewId, mode: markdownMode };
+  const visibleMode =
+    preview && renderedMode.current?.previewId === preview.previewId
+      ? renderedMode.current.mode
+      : markdownMode;
   const isMarkdown = /\.(?:md|markdown|mdown|mkd|mkdn)$/i.test(currentPath);
-  function rememberPosition(key: string, patch: ReadingPositions) {
-    const previous = readingPositions.current.get(key);
-    readingPositions.current.delete(key);
-    readingPositions.current.set(key, { ...previous, ...patch });
-    while (readingPositions.current.size > 24)
-      readingPositions.current.delete(readingPositions.current.keys().next().value!);
-  }
+  const reading = controller.getReadingState(preview?.relativePath ?? currentPath);
   const rootLimited = state.directories.get('.')?.kind === 'too-large';
   const limited =
     state.limited ||
@@ -164,7 +182,10 @@ export function FileWorkspace({
           title={t('files.back')}
           variant="ghost"
           size="icon-sm"
-          onClick={onBack}
+          onClick={() => {
+            controller.cancelNavigation();
+            onBack();
+          }}
         >
           <ArrowLeft className="size-icon-sm" />
         </Button>
@@ -181,7 +202,10 @@ export function FileWorkspace({
                   aria-label={t('files.closeFile', { name: path.split('/').at(-1) ?? path })}
                   size="icon-xs"
                   variant="ghost"
-                  onClick={() => controller.closeFile(path)}
+                  onClick={() => {
+                    if (pendingNavigation) onNavigationComplete(pendingNavigation.navigationId);
+                    controller.closeFile(path);
+                  }}
                 >
                   <X size={12} />
                 </Button>
@@ -235,7 +259,7 @@ export function FileWorkspace({
                   <CodeXml className="size-icon-sm" />
                 )
               }
-              onValueChange={setMarkdownMode}
+              onValueChange={controller.setMarkdownMode}
               options={[
                 { value: 'code', label: t('files.codeMode') },
                 { value: 'preview', label: t('files.previewMode') },
@@ -262,7 +286,7 @@ export function FileWorkspace({
             <div className="file-preview-empty">
               <p>{t('files.noWorkspace')}</p>
             </div>
-          ) : state.status === 'loading' || state.previewLoading ? (
+          ) : state.status === 'loading' || (state.previewLoading && !preview) ? (
             <div className="file-workspace-loading" role="status">
               {t('files.loading')}
             </div>
@@ -275,10 +299,15 @@ export function FileWorkspace({
             </div>
           ) : (
             <>
+              {state.previewLoading && preview && (
+                <div className="file-preview-notice" role="status">
+                  <span>{t('files.locationChecking')}</span>
+                </div>
+              )}
               {state.previewStale && (
                 <div className="file-preview-notice" role="status">
                   <span>{t('files.changed')}</span>
-                  <Button size="sm" variant="ghost" onClick={() => openFile(state.current)}>
+                  <Button size="sm" variant="ghost" onClick={controller.refresh}>
                     {t('files.refresh')}
                   </Button>
                 </div>
@@ -288,14 +317,14 @@ export function FileWorkspace({
                   <span>
                     {t(`files.errors.${state.error}`, { defaultValue: t('files.error') })}
                   </span>
-                  <Button size="sm" variant="ghost" onClick={() => openFile(state.current)}>
+                  <Button size="sm" variant="ghost" onClick={controller.retry}>
                     {t('files.retry')}
                   </Button>
                 </div>
               )}
               {preview && 'content' in preview ? (
                 <>
-                  {isMarkdown && markdownMode === 'preview' ? (
+                  {isMarkdown && visibleMode === 'preview' ? (
                     <Suspense
                       fallback={
                         <div className="file-workspace-loading" role="status">
@@ -306,12 +335,12 @@ export function FileWorkspace({
                       <FileMarkdownPreview
                         key={preview.previewId}
                         content={preview.content}
-                        initialScroll={
-                          readingPositions.current.get(`${currentPath}:${preview.startLine}`)
-                            ?.preview ?? 0
-                        }
+                        initialScroll={reading?.markdown?.scrollTop ?? 0}
                         onScroll={(top) =>
-                          rememberPosition(`${currentPath}:${preview.startLine}`, { preview: top })
+                          controller.rememberMarkdownPosition(preview.relativePath, {
+                            windowStartLine: preview.startLine,
+                            scrollTop: top,
+                          })
                         }
                       />
                     </Suspense>
@@ -321,12 +350,61 @@ export function FileWorkspace({
                       preview={preview}
                       highlight={state.highlight}
                       initialScroll={
-                        readingPositions.current.get(`${currentPath}:${preview.startLine}`)?.code
+                        reading?.code
+                          ? {
+                              lineIndex: Math.max(0, reading.code.line - preview.startLine),
+                              offset: reading.code.offset,
+                            }
+                          : undefined
                       }
+                      reveal={state.reveal}
+                      onRevealHandled={controller.consumeReveal}
                       onScroll={(position) =>
-                        rememberPosition(`${currentPath}:${preview.startLine}`, { code: position })
+                        controller.rememberCodePosition(preview.relativePath, {
+                          line: preview.startLine + position.lineIndex,
+                          offset: position.offset,
+                          windowStartLine: preview.startLine,
+                        })
                       }
                     />
+                  )}
+                  {preview.location?.kind === 'located' && state.reveal && (
+                    <div className="file-preview-notice file-location-notice" role="status">
+                      <span>
+                        {t('files.currentFile')} ·{' '}
+                        {state.reveal.endLine === undefined ||
+                        state.reveal.endLine === state.reveal.line
+                          ? t('files.locatedLine', { line: state.reveal.line })
+                          : t('files.locatedRange', {
+                              line: state.reveal.line,
+                              endLine: state.reveal.endLine,
+                            })}
+                        {!preview.location.rangeComplete ? ` · ${t('files.rangePartial')}` : ''}
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={t('files.clearLocation')}
+                        onClick={controller.clearReveal}
+                      >
+                        <X size={12} />
+                      </Button>
+                    </div>
+                  )}
+                  {preview.location?.kind === 'line-out-of-range' && (
+                    <div className="file-preview-notice" role="status">
+                      <span>
+                        {t('files.lineOutOfRange', {
+                          line: preview.location.requestedLine,
+                          total: preview.location.totalLines,
+                        })}
+                      </span>
+                    </div>
+                  )}
+                  {preview.location?.kind === 'seek-limited' && (
+                    <div className="file-preview-notice" role="status">
+                      <span>{t('files.seekLimited')}</span>
+                    </div>
                   )}
                   {preview.kind === 'truncated' && (
                     <div className="file-preview-notice">
@@ -435,6 +513,7 @@ export function FileWorkspace({
                     key={path}
                     title={path}
                     onClick={() => {
+                      if (pendingNavigation) onNavigationComplete(pendingNavigation.navigationId);
                       void controller.revealFile(path);
                       if (workspaceRef.current && workspaceRef.current.clientWidth <= 450)
                         setTreeVisible(false);

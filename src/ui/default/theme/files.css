@@ -301,6 +301,22 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.file-code-line[data-referenced='true'] {
+  background: color-mix(in srgb, var(--primary) 11%, transparent);
+  box-shadow: inset 2px 0 var(--primary);
+}
+.file-code-line[data-referenced='true'] .file-code-number {
+  color: var(--foreground);
+  background: transparent;
+}
+.file-location-notice {
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--primary) 6%, var(--panel));
+}
+.file-location-notice > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .file-code-number {
   position: sticky;
   left: 0;

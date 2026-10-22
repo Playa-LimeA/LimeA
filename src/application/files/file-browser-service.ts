@@ -25,6 +25,10 @@ import {
 import { createBrowserWatchRegistry } from '../../infrastructure/filesystem/file-browser-watch.ts';
 import { createFileHighlighter } from '../../infrastructure/filesystem/file-highlight.ts';
 import { createFileNameSearch } from '../../infrastructure/filesystem/file-name-search.ts';
+import {
+  createFileLineIndex,
+  createFileSeekQueue,
+} from '../../infrastructure/filesystem/file-line-seek.ts';
 
 interface Subscription {
   ready: Promise<void>;
@@ -71,6 +75,7 @@ interface View {
   cursors: Map<string, { relativePath: string; position: PreviewPosition; fileVersion: string }>;
   directoryReads: number;
   highlightRequest?: string;
+  seekRequest?: string;
 }
 export function createFileBrowserService(options: {
   epoch: string;
@@ -83,6 +88,8 @@ export function createFileBrowserService(options: {
   const watches = createBrowserWatchRegistry();
   const highlighter = createFileHighlighter(options.highlightWorkerPath);
   const search = createFileNameSearch(options.searchResourcesDirectory);
+  const lineIndex = createFileLineIndex();
+  const seekQueue = createFileSeekQueue();
   let closing = false;
 
   function assertView(view: View) {
@@ -477,12 +484,24 @@ export function createFileBrowserService(options: {
         const cursor = input.cursor ? view.cursors.get(input.cursor) : undefined;
         if (input.cursor && (!cursor || cursor.relativePath !== input.relativePath))
           throw new FileBrowserError('invalid-cursor');
-        const read = await readBrowserPreview(
-          view.root,
-          input.relativePath,
-          cursor?.position ?? { byteOffset: 0, startLine: 1 },
-          signal,
-        );
+        const lease = input.location ? await seekQueue.acquire(view.id, signal) : undefined;
+        let read: Awaited<ReturnType<typeof readBrowserPreview>>;
+        try {
+          read = await readBrowserPreview(
+            view.root,
+            input.relativePath,
+            cursor?.position ?? { byteOffset: 0, startLine: 1 },
+            signal,
+            {
+              location: input.location,
+              lineIndex,
+              expectedRootIdentity: view.rootIdentity,
+              ...(lease === 'queue-timeout' ? { seekLimited: 'queue-timeout' as const } : {}),
+            },
+          );
+        } finally {
+          if (typeof lease === 'function') lease();
+        }
         assertView(view);
         signal.throwIfAborted();
         if (cursor) read.result.fileVersion = cursor.fileVersion;
@@ -588,6 +607,11 @@ export function createFileBrowserService(options: {
         previousHighlight?.controller.abort(new FileBrowserError('cancelled'));
         view.highlightRequest = input.requestId;
       }
+      if (input.type === 'readPreview' && input.location) {
+        if (view.seekRequest)
+          view.pending.get(view.seekRequest)?.controller.abort(new FileBrowserError('cancelled'));
+        view.seekRequest = input.requestId;
+      }
       const done = Promise.resolve()
         .then(async () => {
           await previousHighlight?.done.catch(() => {});
@@ -613,6 +637,7 @@ export function createFileBrowserService(options: {
           attached.resolve();
           view.pending.delete(input.requestId);
           if (view.highlightRequest === input.requestId) delete view.highlightRequest;
+          if (view.seekRequest === input.requestId) delete view.seekRequest;
         });
       view.pending.set(input.requestId, {
         controller,
@@ -637,6 +662,8 @@ export function createFileBrowserService(options: {
         ),
         previews: [...views.values()].reduce((n, view) => n + view.previews.size, 0),
         highlightWorkers: highlighter.count(),
+        ...lineIndex.diagnostics(),
+        ...seekQueue.diagnostics(),
         ...search.diagnostics(),
       };
     },
@@ -644,6 +671,7 @@ export function createFileBrowserService(options: {
       closing = true;
       await Promise.allSettled([...views.values()].map(disposeView));
       await Promise.all([watches.dispose(), highlighter.dispose(), search.dispose()]);
+      lineIndex.clear();
     },
   };
 }

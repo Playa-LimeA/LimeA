@@ -47,7 +47,7 @@ async function assertReadingLine(page: Page, lineIndex: number, offset?: number)
     .waitForFunction(
       ({ index, offset }) => {
         const viewport = document.querySelector('.file-code-scroll');
-        const row = viewport?.querySelector(`[data-index="${index}"]`);
+        const row = viewport?.querySelector(`[data-line="${index + 1}"]`);
         if (!viewport || !row) return false;
         const top =
           viewport.getBoundingClientRect().top + parseFloat(getComputedStyle(viewport).paddingTop);
@@ -272,7 +272,7 @@ test('真实桌面文件树按需展开、预览与搜索，返回后重建视�
         (element) => element.getBoundingClientRect().bottom > top,
       );
       return {
-        lineIndex: Number(row?.dataset.index),
+        lineIndex: Number(row?.dataset.line) - 1,
         offset: top - row!.getBoundingClientRect().top,
       };
     });
@@ -314,19 +314,35 @@ test('真实桌面文件树按需展开、预览与搜索，返回后重建视�
     await page.waitForFunction(
       () => (document.querySelector('.file-code-scroll')?.scrollTop ?? 0) >= 2390,
     );
+    const absoluteReadingLine = await page.locator('.file-code-scroll').evaluate((viewport) => {
+      const top =
+        viewport.getBoundingClientRect().top + parseFloat(getComputedStyle(viewport).paddingTop);
+      return Number(
+        [...viewport.querySelectorAll<HTMLElement>('.file-code-line')].find(
+          (row) => row.getBoundingClientRect().bottom > top,
+        )?.dataset.line,
+      );
+    });
     assert.ok(
       (await page.locator('.file-code-line').count()) < 100,
       '长文件仍只渲染可见区附近的行',
     );
     await page.getByRole('tab', { name: 'data.json', exact: true }).click();
     await page.getByRole('tab', { name: 'reading.txt', exact: true }).click();
-    await page.waitForFunction(
-      () => (document.querySelector('.file-code-scroll')?.scrollTop ?? 0) >= 2390,
-    );
+    await assertReadingLine(page, absoluteReadingLine - 1);
+    const nextWindowStart = await page
+      .locator('.file-code-line')
+      .first()
+      .evaluate(
+        (row) =>
+          Number((row as HTMLElement).dataset.line) -
+          Number((row as HTMLElement).dataset.index) +
+          2000,
+      );
     await page.getByRole('button', { name: '下一片段', exact: true }).click();
     await page
       .locator('.file-code-number')
-      .filter({ hasText: /^2001$/ })
+      .filter({ hasText: new RegExp(`^${nextWindowStart}$`) })
       .waitFor();
     await page.getByRole('tab', { name: 'legacy.txt', exact: true }).click();
     await page.getByRole('button', { name: '打开设置', exact: true }).first().click();

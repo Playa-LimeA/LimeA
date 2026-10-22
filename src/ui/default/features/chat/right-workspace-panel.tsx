@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   FileStack,
   Globe2,
@@ -15,6 +15,7 @@ import { Button } from '../../components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { Workspace } from '../../../../shared/contracts/workspaces';
+import type { FileNavigationRequest } from '../../../../shared/file-reference';
 
 const WORKSPACE_ENTRIES = [
   { id: 'files', icon: FileStack },
@@ -34,13 +35,37 @@ export function RightWorkspacePanel({
   active = true,
   services,
   workspace,
+  pendingNavigation,
+  onNavigationComplete,
 }: {
   active?: boolean;
   services: DesktopApi;
   workspace: Workspace | null;
+  pendingNavigation: FileNavigationRequest | null;
+  onNavigationComplete: (navigationId: string) => void;
 }) {
   const { t } = useTranslation('shell');
   const [filesOpen, setFilesOpen] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [loadRevision, setLoadRevision] = useState(0);
+  const [retryNavigation, setRetryNavigation] = useState<FileNavigationRequest | null>(null);
+  const failedNavigation = useRef<FileNavigationRequest | null>(null);
+  const navigation =
+    pendingNavigation ??
+    (retryNavigation?.workspaceId === workspace?.workspaceId ? retryNavigation : null);
+  const latestNavigation = useRef(navigation);
+  latestNavigation.current = navigation;
+  const finishNavigation = useCallback(
+    (navigationId: string) => {
+      setRetryNavigation((current) => (current?.navigationId === navigationId ? null : current));
+      onNavigationComplete(navigationId);
+    },
+    [onNavigationComplete],
+  );
+  useEffect(() => {
+    if (active && navigation && workspace && navigation.workspaceId === workspace.workspaceId)
+      setFilesOpen(true);
+  }, [active, navigation, workspace]);
   const [FileWorkspace, setFileWorkspace] = useState<
     (typeof import('./files/file-workspace'))['FileWorkspace'] | null
   >(null);
@@ -49,13 +74,28 @@ export function RightWorkspacePanel({
     let subscribed = true;
     void loadFiles()
       .then((module) => {
-        if (subscribed) setFileWorkspace(() => module.FileWorkspace);
+        if (subscribed) {
+          setFileWorkspace(() => module.FileWorkspace);
+          setLoadError(false);
+        }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!subscribed) return;
+        setLoadError(true);
+        const failed = latestNavigation.current;
+        failedNavigation.current = failed;
+        if (failed) finishNavigation(failed.navigationId);
+      });
     return () => {
       subscribed = false;
     };
-  }, [active]);
+  }, [active, loadRevision, finishNavigation]);
+  useEffect(() => {
+    if (loadError && pendingNavigation) {
+      failedNavigation.current = pendingNavigation;
+      finishNavigation(pendingNavigation.navigationId);
+    }
+  }, [loadError, pendingNavigation, finishNavigation]);
   return (
     <aside aria-label={t('chat.rightPanel')} className="workspace-details">
       {filesOpen ? (
@@ -63,19 +103,51 @@ export function RightWorkspacePanel({
           <FileWorkspace
             key={workspace?.workspaceId ?? 'no-workspace'}
             active={active}
-            onBack={() => setFilesOpen(false)}
+            onBack={() => {
+              if (navigation) finishNavigation(navigation.navigationId);
+              failedNavigation.current = null;
+              setFilesOpen(false);
+            }}
+            pendingNavigation={navigation}
+            onNavigationComplete={finishNavigation}
             services={services}
             workspace={workspace}
           />
         ) : (
           <div className="file-workspace">
             <header className="file-workspace-header">
-              <Button variant="ghost" size="sm" onClick={() => setFilesOpen(false)}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  if (navigation) finishNavigation(navigation.navigationId);
+                  failedNavigation.current = null;
+                  setFilesOpen(false);
+                }}
+              >
                 {t('files.back')}
               </Button>
             </header>
             <div className="file-workspace-loading" role="status">
-              {t('files.loading')}
+              {loadError ? (
+                <>
+                  <span>{t('files.error')}</span>
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      const failed = failedNavigation.current;
+                      if (failed && failed.workspaceId === workspace?.workspaceId)
+                        setRetryNavigation({ ...failed, navigationId: crypto.randomUUID() });
+                      setLoadError(false);
+                      setLoadRevision((revision) => revision + 1);
+                    }}
+                  >
+                    {t('files.retry')}
+                  </Button>
+                </>
+              ) : (
+                t('files.loading')
+              )}
             </div>
           </div>
         )
