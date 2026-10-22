@@ -66,9 +66,7 @@ export function AskSettingsSection({
           <div className="command-setting-control">
             <Select
               value={
-                settings?.askAnswerTimeoutMs === null
-                  ? 'unlimited'
-                  : String(settings?.askAnswerTimeoutMs ?? 60000)
+                settings?.askAnswerTimeoutMs ? String(settings.askAnswerTimeoutMs) : 'unlimited'
               }
               disabled={pending || !settings}
               aria-labelledby="ask-timeout-title"

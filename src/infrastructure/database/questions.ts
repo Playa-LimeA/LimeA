@@ -63,13 +63,13 @@ export function createQuestionRepositories(db: DatabaseSync, transact: <T>(actio
       return transact(() => {
         const execution = db
           .prepare(
-            'SELECT t.name,t.input_json,t.status AS tool_status,t.run_id,r.session_id,r.status FROM tool_executions t JOIN runs r ON r.run_id=t.run_id WHERE t.execution_id=?',
+            'SELECT t.name,t.input_json,t.status AS tool_status,t.run_id,r.session_id,r.status AS run_status FROM tool_executions t JOIN runs r ON r.run_id=t.run_id WHERE t.execution_id=?',
           )
           .get(executionId);
         if (
           !execution ||
           execution['name'] !== 'Ask' ||
-          execution['status'] !== 'running' ||
+          execution['run_status'] !== 'running' ||
           execution['tool_status'] !== 'running'
         )
           fail('ask-expired', '询问运行已失效');

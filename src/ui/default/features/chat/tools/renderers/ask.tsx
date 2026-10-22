@@ -26,13 +26,7 @@ export function AskRenderer(props: ToolRendererProps) {
                   {answer
                     ? [...answer.selected, ...(answer.custom ? [answer.custom] : [])].join('\n') ||
                       t('ask.skipped')
-                    : t(
-                        props.view.questionPending
-                          ? 'ask.pending'
-                          : result?.source === 'timeout'
-                            ? 'ask.timedOut'
-                            : 'ask.unanswered',
-                      )}
+                    : t(props.view.questionPending ? 'ask.pending' : 'ask.unanswered')}
                 </p>
               </div>
             );

@@ -1,8 +1,4 @@
-import {
-  ASK_ERROR_CODES,
-  answerQuestionInputSchema,
-  askSettingsSchema,
-} from '../../shared/contracts/tools/ask';
+import { ASK_ERROR_CODES, answerQuestionInputSchema } from '../../shared/contracts/tools/ask';
 import type { createAskSettingsStore } from '../settings/ask-settings-store';
 import { app, ipcMain, dialog, net, safeStorage, shell } from 'electron';
 import { registerSpeechIpc } from './speech-ipc';
@@ -302,7 +298,7 @@ export function registerDesktopIpc(
   });
   ipcMain.handle(DESKTOP_IPC.saveAskSettings, (event, raw: unknown) => {
     assertMainFrame(event);
-    return askSettings.save(askSettingsSchema.parse(raw));
+    return askSettings.save(raw);
   });
   ipcMain.handle(DESKTOP_IPC.listApprovals, (event, sessionId: string) => {
     assertMainFrame(event);

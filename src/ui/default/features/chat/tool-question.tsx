@@ -37,18 +37,18 @@ function QuestionCard({
   const [drafts, setDrafts] = useState<Map<string, Draft>>(() => new Map());
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
+  // 卡片按 questionId 挂载；后续轮询不重置本地单调时钟的截止点。
+  const [localDeadline] = useState(() =>
+    item.remainingMs === null ? null : performance.now() + item.remainingMs,
+  );
   const [remaining, setRemaining] = useState<number | null>(item.remainingMs);
   useEffect(() => {
-    if (item.remainingMs === null) {
-      setRemaining(null);
-      return;
-    }
-    const start = performance.now();
-    const update = () => setRemaining(Math.max(0, item.remainingMs! - (performance.now() - start)));
+    if (localDeadline === null) return;
+    const update = () => setRemaining(Math.max(0, localDeadline - performance.now()));
     update();
     const timer = setInterval(update, 1000);
     return () => clearInterval(timer);
-  }, [item.remainingMs]);
+  }, [localDeadline]);
   const question = item.questions[index]!;
   const draft = drafts.get(question.id) ?? empty();
   const allComplete = item.questions.every((q) => complete(drafts.get(q.id) ?? empty()));
@@ -225,11 +225,10 @@ function QuestionCard({
               event.stopPropagation();
               advance();
             }
-            if (event.key === 'Escape') {
+            if (event.key === 'Escape' && index > 0) {
               event.preventDefault();
               event.stopPropagation();
-              if (index === 0 || (index === item.questions.length - 1 && allComplete)) onStop();
-              else setIndex((value) => value - 1);
+              setIndex((value) => value - 1);
             }
           }}
         />

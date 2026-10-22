@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer } from 'node:http';
@@ -9,9 +9,10 @@ import type { AddressInfo } from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
 import electronPath from 'electron';
 import { _electron as electron } from 'playwright';
-import { protocolStream } from './fixtures/model-protocol-stream.ts';
+import { protocolStream, stripRuntimeNotices } from './fixtures/model-protocol-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
 import type { DesktopApi } from '../src/shared/contracts/app';
+import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 
 const input = {
   questions: [
@@ -32,7 +33,7 @@ const input = {
 };
 
 test(
-  '真实桌面 Ask 卡片重载、键盘完整性、整批提交、设置快照及停止',
+  '真实桌面 Ask 重载、Esc 回退、整批提交、设置失败、倒计时、停止与超时回显',
   { timeout: 120000 },
   async () => {
     const directory = await mkdtemp(join(tmpdir(), 'limea-ask-desktop-'));
@@ -45,7 +46,8 @@ test(
         const body = JSON.parse(text);
         requests.push(body);
         assert.ok(body.tools.some((tool) => tool.function?.name === 'Ask'));
-        if (requests.length % 2 === 1) {
+        const messages = stripRuntimeNotices(body.messages);
+        if (messages.at(-1)?.role !== 'tool') {
           response.writeHead(200, { 'content-type': 'text/event-stream' });
           response.end(
             readProtocolStream('chat-completions', input, {
@@ -55,18 +57,31 @@ test(
           );
           return;
         }
-        const tool = body.messages.findLast((item) => item.role === 'tool');
-        assert.deepEqual(JSON.parse(tool.content), {
-          type: 'ask-answer',
-          source: 'user',
-          answers: [
-            { id: 'env', selected: ['开发'] },
-            { id: 'features', selected: ['日志'], custom: '保留七天' },
-            { id: 'constructor', selected: [], custom: '修复优先' },
-          ],
-        });
+        const tool = messages.findLast((item) => item.role === 'tool');
+        assert.ok(tool && typeof tool.content === 'string');
+        const result = JSON.parse(tool.content);
+        assert.deepEqual(
+          result,
+          result.source === 'timeout'
+            ? { type: 'ask-answer', source: 'timeout', answers: [] }
+            : {
+                type: 'ask-answer',
+                source: 'user',
+                answers: [
+                  { id: 'env', selected: ['开发'] },
+                  { id: 'features', selected: ['日志'], custom: '保留七天' },
+                  { id: 'constructor', selected: [], custom: '修复优先' },
+                ],
+              },
+        );
         response.writeHead(200, { 'content-type': 'text/event-stream' });
-        response.end(protocolStream('chat-completions', { chunks: ['已收到完整答案，继续任务'] }));
+        response.end(
+          protocolStream('chat-completions', {
+            chunks: [
+              result.source === 'timeout' ? '回答超时，继续任务' : '已收到完整答案，继续任务',
+            ],
+          }),
+        );
       } catch (error) {
         errors.push(error as Error);
         response.writeHead(500);
@@ -136,6 +151,17 @@ test(
           askAnswerTimeoutMs: null,
         },
       );
+      const invalidSettings = await page.evaluate(async () => {
+        try {
+          await (window.limea as unknown as DesktopApi).saveAskSettings({
+            askAnswerTimeoutMs: 1,
+          } as unknown as Parameters<DesktopApi['saveAskSettings']>[0]);
+          return 'unexpected-success';
+        } catch (error) {
+          return error instanceof Error ? error.message : String(error);
+        }
+      });
+      assert.match(invalidSettings, /询问设置字段无效/);
       await page.locator('.cy-composer textarea').fill('桌面询问测试');
       await page.locator('.cy-composer textarea').press('Enter');
       let card = page.locator('.ask-card');
@@ -164,11 +190,28 @@ test(
           .evaluate((field: HTMLTextAreaElement) => field.readOnly),
         true,
       );
+      await card.locator('textarea').fill('Esc 不取消首题草稿');
+      await card.locator('textarea').press('Escape');
+      await writeFile(join(directory, 'settings', 'ask.json'), '{broken');
       await page.reload();
       await page.locator('.sidebar-session').filter({ hasText: '桌面询问测试' }).click();
       card = page.locator('.ask-card');
       await card.waitFor();
       assert.equal(await card.getAttribute('data-question-id'), questionId);
+      const state = new DatabaseSync(join(directory, 'storage', 'limea.sqlite'), {
+        readOnly: true,
+      });
+      try {
+        const saved = state
+          .prepare(
+            'SELECT q.status AS question_status,r.status AS run_status FROM tool_questions q JOIN runs r ON r.run_id=q.run_id WHERE q.question_id=?',
+          )
+          .get(questionId);
+        assert.equal(saved.question_status, 'pending', '首题 Esc 后问题仍可回答');
+        assert.equal(saved.run_status, 'running', '首题 Esc 不能停止整轮');
+      } finally {
+        state.close();
+      }
       assert.equal(requests.length, 1, '重载不能重新请求模型或重复提问');
       const sessionId = await page.evaluate(
         async () => (await window.limea.listSessions()).items[0].sessionId,
@@ -176,12 +219,26 @@ test(
       await page.locator('.sidebar-settings').click();
       await page.getByRole('button', { name: /^(常规|General)$/ }).click();
       const timeout = page.getByRole('combobox', { name: /询问回答时限|Question answer timeout/ });
+      await page
+        .getByRole('alert')
+        .filter({ hasText: /无法读取或保存询问设置|Could not load or save question settings/ })
+        .waitFor();
+      assert.equal(await timeout.isDisabled(), true);
+      assert.match(await timeout.innerText(), /不限时|No timeout/);
+      await writeFile(
+        join(directory, 'settings', 'ask.json'),
+        JSON.stringify({ askAnswerTimeoutMs: null }),
+      );
+      await page
+        .locator('.settings-page:visible')
+        .getByRole('button', { name: /^(重试|Retry)$/ })
+        .click();
       await timeout.click();
-      await page.getByRole('option', { name: /^1 (分钟|minutes|min)$/ }).click();
+      await page.getByRole('option', { name: /^30 (秒|seconds)$/ }).click();
       await page.waitForFunction(
         async () =>
           (await (window.limea as unknown as DesktopApi).getAskSettings()).askAnswerTimeoutMs ===
-          60000,
+          30000,
       );
       const pending = await page.evaluate(
         (id) => (window.limea as unknown as DesktopApi).listQuestions(id),
@@ -205,6 +262,11 @@ test(
       await page.screenshot({ path: resolve('artifacts/ask-tool-pending.png') });
       await card.locator('textarea').press('Enter');
       await card.locator('textarea').fill('修复优先');
+      await card.locator('textarea').press('Escape');
+      await card.locator('.ask-question').filter({ hasText: '选择观测能力' }).waitFor();
+      assert.equal(requests.length, 1, '末题 Esc 回退，不取消或提交');
+      await card.locator('textarea').press('Enter');
+      assert.equal(await card.locator('textarea').inputValue(), '修复优先');
       await card.locator('textarea').press('Enter');
       await card.waitFor({ state: 'hidden' });
       await page
@@ -233,7 +295,54 @@ test(
         (id) => (window.limea as unknown as DesktopApi).listQuestions(id),
         sessionId,
       );
-      assert.equal(second[0].timeoutMs, 60000);
+      assert.equal(second[0].timeoutMs, 30000);
+      const initialSeconds = Number.parseInt(await card.locator('.ask-countdown').innerText());
+      await page.evaluate(() => {
+        const label = document.querySelector('.ask-countdown')!;
+        const values = [Number.parseInt(label.textContent!)];
+        const observer = new MutationObserver(() =>
+          values.push(Number.parseInt(label.textContent!)),
+        );
+        observer.observe(label, { childList: true, characterData: true, subtree: true });
+        Reflect.set(window, 'limeaAskCountdownReview', { observer, values });
+      });
+      await application!.evaluate(
+        ({ ipcMain }, { channel, question }) => {
+          Reflect.set(process, 'limeaAskReviewPolls', 0);
+          ipcMain.removeHandler(channel);
+          ipcMain.handle(channel, () => {
+            Reflect.set(
+              process,
+              'limeaAskReviewPolls',
+              Reflect.get(process, 'limeaAskReviewPolls') + 1,
+            );
+            // 模拟轮询校正后的剩余值增大，同批卡片的本地倒计时不得重新起算。
+            return [{ ...question, remainingMs: 300000 }];
+          });
+        },
+        { channel: DESKTOP_IPC.listQuestions, question: second[0] },
+      );
+      await page.waitForFunction(
+        (initial) =>
+          Number.parseInt(document.querySelector('.ask-countdown')?.textContent ?? '') <=
+          initial - 3,
+        initialSeconds,
+      );
+      const countdown = await page.evaluate(() => {
+        const sample = Reflect.get(window, 'limeaAskCountdownReview');
+        sample.observer.disconnect();
+        Reflect.deleteProperty(window, 'limeaAskCountdownReview');
+        return sample.values as number[];
+      });
+      assert.ok(countdown.length >= 3);
+      assert.ok(
+        countdown.every((value, index) => index === 0 || value < countdown[index - 1]),
+        '轮询不重置或回跳倒计时',
+      );
+      assert.ok(
+        (await application!.evaluate(() => Reflect.get(process, 'limeaAskReviewPolls'))) >= 3,
+      );
+
       await card.getByRole('button', { name: /停止本轮|Stop this run/ }).click();
       await card.waitFor({ state: 'hidden' });
       await page.waitForFunction(
@@ -264,10 +373,41 @@ test(
       assert.deepEqual(
         await page.evaluate(() => (window.limea as unknown as DesktopApi).getAskSettings()),
         {
-          askAnswerTimeoutMs: 60000,
+          askAnswerTimeoutMs: 30000,
         },
       );
       assert.equal(requests.length, 3, '冷启动不重放旧问题');
+      await page.locator('.sidebar-session').filter({ hasText: '桌面询问测试' }).click();
+      await page.waitForFunction(() => {
+        const field = document.querySelector<HTMLTextAreaElement>('.cy-composer textarea');
+        return field && !field.disabled && !field.readOnly;
+      });
+      await page.locator('.cy-composer textarea').fill('等待询问超时');
+      await page.locator('.cy-composer textarea').press('Enter');
+      card = page.locator('.ask-card');
+      await card.waitFor();
+      assert.notEqual(await card.getAttribute('data-question-id'), secondId);
+      assert.ok(
+        Number.parseInt(await card.locator('.ask-countdown').innerText()) <= 30,
+        '新批次重建倒计时',
+      );
+      await card.waitFor({ state: 'hidden', timeout: 45000 });
+      await page.getByTestId('chat').getByText('回答超时，继续任务', { exact: true }).waitFor();
+      await page.locator('.chat-process-trigger[aria-expanded="false"]').last().click();
+      await page
+        .locator('.chat-tool[data-renderer="ask"][data-status="succeeded"]')
+        .last()
+        .locator('.chat-tool-trigger')
+        .click();
+      const history = page.locator('.ask-history').last();
+      assert.equal(
+        await history
+          .getByText(/^(用户未在时限内提交回答|No answer was submitted before the deadline)$/)
+          .count(),
+        1,
+      );
+      assert.equal(await history.getByText(/^(未回答|Unanswered)$/).count(), 3);
+      assert.equal(requests.length, 5, '超时返回空答案后继续模型，不重复提问');
       assert.deepEqual(errors, []);
     } finally {
       await application?.close();
