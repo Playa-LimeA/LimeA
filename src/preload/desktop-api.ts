@@ -5,7 +5,7 @@ import type { ChatEvent } from '../shared/contracts/chat';
 import { DESKTOP_IPC } from '../shared/protocol/desktop-ipc';
 import type { SpeechEvent } from '../shared/contracts/speech';
 
-async function invokeSpeech<T>(channel: string, input?: unknown): Promise<T> {
+async function invokeCoded<T>(channel: string, input?: unknown): Promise<T> {
   const reply = (await ipcRenderer.invoke(channel, input)) as
     { ok: true; value: T } | { ok: false; code: string };
   if (!reply.ok) throw Object.assign(new Error(reply.code), { code: reply.code });
@@ -37,20 +37,20 @@ export function createDesktopApi(): DesktopApi {
     getCharacterSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getCharacterSettings),
     saveCharacterSettings: (input) => ipcRenderer.invoke(DESKTOP_IPC.saveCharacterSettings, input),
     chooseCharacterAvatar: () => ipcRenderer.invoke(DESKTOP_IPC.chooseCharacterAvatar),
-    saveSpeechPreferences: (input) => invokeSpeech(DESKTOP_IPC.saveSpeechPreferences, input),
-    getSpeechChannels: () => invokeSpeech(DESKTOP_IPC.getSpeechChannels),
-    saveSpeechChannel: (input) => invokeSpeech(DESKTOP_IPC.saveSpeechChannel, input),
-    speechChannelAction: (input) => invokeSpeech(DESKTOP_IPC.speechChannelAction, input),
-    chooseSpeechFile: (selection) => invokeSpeech(DESKTOP_IPC.chooseSpeechFile, selection),
-    getSpeechVoices: () => invokeSpeech(DESKTOP_IPC.getSpeechVoices),
-    refreshSpeechVoices: (id) => invokeSpeech(DESKTOP_IPC.refreshSpeechVoices, id),
-    getSpeechSettings: () => invokeSpeech(DESKTOP_IPC.getSpeechSettings),
-    saveSpeechSettings: (input) => invokeSpeech(DESKTOP_IPC.saveSpeechSettings, input),
-    startSpeech: (input) => invokeSpeech(DESKTOP_IPC.startSpeech, input),
-    cancelSpeech: (id) => invokeSpeech(DESKTOP_IPC.cancelSpeech, id),
-    getSpeechAudio: (key) => invokeSpeech(DESKTOP_IPC.getSpeechAudio, key),
-    uploadSpeechAudio: (selection) => invokeSpeech(DESKTOP_IPC.uploadSpeechAudio, selection),
-    cloneSpeechVoice: (input) => invokeSpeech(DESKTOP_IPC.cloneSpeechVoice, input),
+    saveSpeechPreferences: (input) => invokeCoded(DESKTOP_IPC.saveSpeechPreferences, input),
+    getSpeechChannels: () => invokeCoded(DESKTOP_IPC.getSpeechChannels),
+    saveSpeechChannel: (input) => invokeCoded(DESKTOP_IPC.saveSpeechChannel, input),
+    speechChannelAction: (input) => invokeCoded(DESKTOP_IPC.speechChannelAction, input),
+    chooseSpeechFile: (selection) => invokeCoded(DESKTOP_IPC.chooseSpeechFile, selection),
+    getSpeechVoices: () => invokeCoded(DESKTOP_IPC.getSpeechVoices),
+    refreshSpeechVoices: (id) => invokeCoded(DESKTOP_IPC.refreshSpeechVoices, id),
+    getSpeechSettings: () => invokeCoded(DESKTOP_IPC.getSpeechSettings),
+    saveSpeechSettings: (input) => invokeCoded(DESKTOP_IPC.saveSpeechSettings, input),
+    startSpeech: (input) => invokeCoded(DESKTOP_IPC.startSpeech, input),
+    cancelSpeech: (id) => invokeCoded(DESKTOP_IPC.cancelSpeech, id),
+    getSpeechAudio: (key) => invokeCoded(DESKTOP_IPC.getSpeechAudio, key),
+    uploadSpeechAudio: (selection) => invokeCoded(DESKTOP_IPC.uploadSpeechAudio, selection),
+    cloneSpeechVoice: (input) => invokeCoded(DESKTOP_IPC.cloneSpeechVoice, input),
     onSpeechEvent(listener) {
       const handler = (_event: IpcRendererEvent, value: SpeechEvent) => listener(value);
       ipcRenderer.on(DESKTOP_IPC.speechEvent, handler);
@@ -82,6 +82,10 @@ export function createDesktopApi(): DesktopApi {
     listModelAttempts: (input) => ipcRenderer.invoke(DESKTOP_IPC.listModelAttempts, input),
     getModelAttempt: (input) => ipcRenderer.invoke(DESKTOP_IPC.getModelAttempt, input),
     getUsageStats: (input) => ipcRenderer.invoke(DESKTOP_IPC.getUsageStats, input),
+    listQuestions: (sessionId) => ipcRenderer.invoke(DESKTOP_IPC.listQuestions, sessionId),
+    answerQuestion: (input) => invokeCoded(DESKTOP_IPC.answerQuestion, input),
+    getAskSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getAskSettings),
+    saveAskSettings: (input) => ipcRenderer.invoke(DESKTOP_IPC.saveAskSettings, input),
     listApprovals: (sessionId) => ipcRenderer.invoke(DESKTOP_IPC.listApprovals, sessionId),
     decideApproval: (input) => ipcRenderer.invoke(DESKTOP_IPC.decideApproval, input),
     getAppInfo: () => ipcRenderer.invoke(DESKTOP_IPC.getAppInfo),

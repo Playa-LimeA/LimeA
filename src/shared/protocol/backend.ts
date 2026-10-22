@@ -93,6 +93,8 @@ export type BackendOperation =
     }
   | { type: 'list-model-attempts'; input: { sessionId: string; runId: string } }
   | { type: 'get-model-attempt'; input: { sessionId: string; attemptId: string } }
+  | { type: 'list-questions'; sessionId: string }
+  | { type: 'answer-question'; input: import('../contracts/tools/ask').AnswerQuestionInput }
   | { type: 'list-approvals'; sessionId: string }
   | { type: 'decide-approval'; input: { approvalId: string; approved: boolean } }
   | { type: 'get-sandbox-state' }
@@ -162,6 +164,11 @@ export type BackendOperation =
   | { type: 'rescan-skills' };
 
 export type BackendCommand =
+  | {
+      type: 'ask-settings-response';
+      id: number;
+      value: import('../contracts/tools/ask').AskSettings | null;
+    }
   | { type: 'speech-credential-response'; id: number; value: string | null }
   | { type: 'search-credential-response'; id: number; value: string | null }
   | {
@@ -173,6 +180,7 @@ export type BackendCommand =
   | { type: 'finish' }
   | { type: 'request'; id: number; operation: BackendOperation };
 export type BackendEvent =
+  | { type: 'ask-settings-request'; id: number }
   | { type: 'file-event'; value: import('../contracts/files').FileEvent }
   | { type: 'speech-event'; value: import('../contracts/speech').SpeechEvent }
   | {

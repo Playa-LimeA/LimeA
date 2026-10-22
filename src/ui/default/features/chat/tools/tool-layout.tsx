@@ -38,7 +38,9 @@ export function ToolLayout({
   const [open, setOpen] = useState(() => preferences.get(view.executionId) ?? false);
   const [now, setNow] = useState(() => Date.now());
   const active =
-    !view.approvalPending && (view.status === 'input-streaming' || view.status === 'running');
+    !view.approvalPending &&
+    !view.questionPending &&
+    (view.status === 'input-streaming' || view.status === 'running');
   useEffect(() => {
     if (view.status !== 'running' || view.startedAt === null) return;
     const interval = setInterval(() => setNow(Date.now()), 1_000);
@@ -98,9 +100,11 @@ export function ToolLayout({
           className={view.status === 'succeeded' ? 'sr-only' : 'chat-tool-status'}
           aria-live="polite"
         >
-          {view.approvalPending
-            ? t('chat.tools.awaitingApproval')
-            : t(`chat.tools.status_${view.status}`)}
+          {view.questionPending
+            ? t('ask.pending')
+            : view.approvalPending
+              ? t('chat.tools.awaitingApproval')
+              : t(`chat.tools.status_${view.status}`)}
         </span>
         {duration && (
           <span className="chat-tool-duration" title={t('chat.tools.durationHint')}>

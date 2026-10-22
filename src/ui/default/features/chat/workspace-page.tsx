@@ -31,6 +31,7 @@ import { UsageSettingsPage } from '../settings/usage-settings-page';
 import { SpeechProvider } from '../speech/speech-context';
 import { SpeechAutoReader } from '../speech/speech-auto-reader';
 import { SandboxStatus } from './sandbox-status';
+import { ToolQuestionPrompt } from './tool-question';
 import { ToolApprovalPrompt } from './tool-approval';
 import { UserProfileDialog } from './user-profile-dialog';
 import {
@@ -309,6 +310,15 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
         services={services}
         sessionId={chat.activeSessionId}
         running={chat.isRunning}
+      />
+      <ToolQuestionPrompt
+        services={services}
+        sessionId={chat.activeSessionId}
+        running={chat.isRunning}
+        runId={chat.activeRunId}
+        onStop={() => {
+          void chat.stopRun();
+        }}
       />
       <ChatComposer
         centered={isWelcome}

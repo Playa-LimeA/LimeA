@@ -4,6 +4,7 @@ import { CommandError, type CommandScope } from '../../shared/contracts/commands
 import type { ToolDefinition } from '../ports/tool.ts';
 import type { ToolExecution, ToolStore } from '../ports/tool-store.ts';
 import { parseToolInput } from '../../shared/contracts/tools/tool.ts';
+import { AskError } from '../../shared/contracts/tools/ask.ts';
 import { SkillError } from '../../shared/contracts/skills.ts';
 
 export { MAX_RUN_TOOL_CALLS, MAX_RUN_MODEL_STEPS } from '../ports/tool-store.ts';
@@ -42,25 +43,27 @@ export async function dispatchTool(options: {
     parsed = { success: false };
   }
   const prefix =
-    options.record.name === 'ReadImage'
-      ? 'image'
-      : options.record.name === 'Glob'
-        ? 'glob'
-        : options.record.name === 'Grep'
-          ? 'grep'
-          : options.record.name === 'Read'
-            ? 'read'
-            : options.record.name === 'Edit'
-              ? 'edit'
-              : options.record.name === 'Write'
-                ? 'write'
-                : options.record.name === 'WebFetch'
-                  ? 'web-fetch'
-                  : options.record.name === 'WebSearch'
-                    ? 'search'
-                    : options.record.name === 'Skill'
-                      ? 'skill'
-                      : 'command';
+    options.record.name === 'Ask'
+      ? 'ask'
+      : options.record.name === 'ReadImage'
+        ? 'image'
+        : options.record.name === 'Glob'
+          ? 'glob'
+          : options.record.name === 'Grep'
+            ? 'grep'
+            : options.record.name === 'Read'
+              ? 'read'
+              : options.record.name === 'Edit'
+                ? 'edit'
+                : options.record.name === 'Write'
+                  ? 'write'
+                  : options.record.name === 'WebFetch'
+                    ? 'web-fetch'
+                    : options.record.name === 'WebSearch'
+                      ? 'search'
+                      : options.record.name === 'Skill'
+                        ? 'skill'
+                        : 'command';
   const queued = await confirmToolWrite(() =>
     options.store.queueTool({
       executionId: options.record.executionId,
@@ -81,6 +84,8 @@ export async function dispatchTool(options: {
           options.publish(record);
         })
       : { workspaceRoot: options.workspaceRoot, signal: options.signal };
+    if (options.signal.aborted && options.record.name === 'Ask')
+      throw new AskError('ask-cancelled');
     if (options.signal.aborted)
       throw new FileReadError(
         options.record.name === 'Glob' || options.record.name === 'Grep'
@@ -99,6 +104,13 @@ export async function dispatchTool(options: {
     const output = await options.definition.execute(claimed.record.input, {
       ...options.context,
       ...scope,
+      onStateChanged: async () => {
+        const current = await confirmToolWrite(() =>
+          options.store.getToolExecution(queued.executionId),
+        );
+        if (!current) throw new ToolStorageError();
+        options.publish(current);
+      },
       executionId: claimed.record.executionId,
       runId: claimed.record.runId,
       signal: options.signal,
@@ -113,7 +125,10 @@ export async function dispatchTool(options: {
   } catch (error) {
     if (error instanceof ToolStorageError) throw error;
     const code =
-      error instanceof FileReadError || error instanceof CommandError || error instanceof SkillError
+      error instanceof FileReadError ||
+      error instanceof CommandError ||
+      error instanceof SkillError ||
+      error instanceof AskError
         ? error.code
         : prefix + '-io-failed';
     result = await confirmToolWrite(() =>
@@ -121,6 +136,7 @@ export async function dispatchTool(options: {
         executionId: queued.executionId,
         status:
           options.signal.aborted ||
+          code === 'ask-cancelled' ||
           code === 'read-cancelled' ||
           code === 'image-cancelled' ||
           code === 'file-write-cancelled' ||

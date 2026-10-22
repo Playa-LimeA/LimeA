@@ -1,3 +1,5 @@
+import { createQuestionService } from '../../application/conversations/question-service';
+import type { AskSettings } from '../../shared/contracts/tools/ask';
 import { createSearchService } from '../../application/search/search-service';
 import { createSpeechService } from '../../application/speech/speech-service';
 import { createUsageStatsService } from '../../application/usage-stats/usage-stats-service';
@@ -45,6 +47,7 @@ import { createCharacterService } from '../../application/characters/character-s
 import { createFileBrowserService } from '../../application/files/file-browser-service';
 
 export function composeServices(options: {
+  readAskSettings(signal: AbortSignal): Promise<AskSettings>;
   backendEpoch: string;
   onFileEvent: (event: import('../../shared/contracts/files').FileEvent) => void;
   dataDirectory: string;
@@ -78,6 +81,10 @@ export function composeServices(options: {
     workerPath: join(options.entryDirectory, 'database-worker.cjs'),
     onProgress: options.onProgress,
     onFailure: options.onFailure,
+  });
+  const questions = createQuestionService({
+    store: database.store,
+    readAskSettings: options.readAskSettings,
   });
   const stream = createConversationStream({ store: database.store, emit: options.onChatEvent });
   const characters = createCharacterService({
@@ -212,6 +219,7 @@ export function composeServices(options: {
         search,
         images.reader,
         skills,
+        questions,
       ),
       store: database.store,
       authorize: permissions.authorize,
@@ -270,6 +278,7 @@ export function composeServices(options: {
     commands,
     skills,
     conversations: database.store,
+    questions,
     chat,
     async dispose() {
       let failure: unknown;
@@ -280,6 +289,7 @@ export function composeServices(options: {
         failure = error;
       }
       try {
+        await questions.dispose();
         await speech.dispose();
         await search.dispose();
         await commands.dispose();

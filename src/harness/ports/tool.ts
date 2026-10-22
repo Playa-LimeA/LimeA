@@ -7,6 +7,7 @@ import type { ToolPromptLanguage } from '../../shared/contracts/tools/tool-promp
 
 export interface ToolScope
   extends FileSearchScope, Partial<Omit<CommandScope, 'signal' | 'workspaceRoot'>> {
+  onStateChanged?: () => Promise<void>;
   searchPlan?: import('../../shared/contracts/web-search.ts').SearchPlan;
   searchLanguage?: string;
   latestReadSnapshot?: ReadResult | null;

@@ -113,5 +113,10 @@
     "id": "0023_skills",
     "file": "0023_skills.sql",
     "sha256": "c4edbab567a26eada3aad43c6f2dd64d91c4b129953fde84ac1a812a13d7b480"
+  },
+  {
+    "id": "0024_ask",
+    "file": "0024_ask.sql",
+    "sha256": "fb0f6bcd80e50c843aaae764910c7ad76dc3fec0bb44db677560fbc49829faca"
   }
 ]

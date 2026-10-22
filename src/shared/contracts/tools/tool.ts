@@ -1,3 +1,4 @@
+import { parseAskInput, parseAskResult, type AskInput, type AskResult } from './ask.ts';
 import {
   webSearchInputSchema,
   webSearchResultSchema,
@@ -65,6 +66,7 @@ import {
 } from './skill.ts';
 
 export const toolNameSchema = z.enum([
+  'Ask',
   'Read',
   'ReadImage',
   'Glob',
@@ -79,6 +81,7 @@ export const toolNameSchema = z.enum([
 ]);
 export type ToolName = z.infer<typeof toolNameSchema>;
 export type ToolInput =
+  | AskInput
   | ReadInput
   | ImageReadInput
   | GlobInput
@@ -91,6 +94,7 @@ export type ToolInput =
   | ShellInput
   | JobInput;
 export type ToolResult =
+  | AskResult
   | ReadResult
   | ImageReadResult
   | SearchResult
@@ -101,6 +105,7 @@ export type ToolResult =
   | CommandResult
   | JobResult;
 export type ToolResultSummary =
+  | AskResult
   | ReadResultSummary
   | ImageReadResult
   | SearchResultSummary
@@ -111,6 +116,7 @@ export type ToolResultSummary =
   | Omit<CommandResult, 'stdout' | 'stderr'>
   | Omit<JobResult, 'stdout' | 'stderr'>;
 export function parseToolInput(name: ToolName, value: unknown): ToolInput {
+  if (name === 'Ask') return parseAskInput(value);
   if (name === 'ReadImage') return imageReadInputSchema.parse(value);
   if (name === 'WebSearch') return webSearchInputSchema.parse(value);
   if (name === 'Glob') return globInputSchema.parse(value);
@@ -128,6 +134,7 @@ export function parseToolInput(name: ToolName, value: unknown): ToolInput {
           : jobInputSchema.parse(value);
 }
 export function parseToolResult(name: ToolName, value: unknown): ToolResult {
+  if (name === 'Ask') return parseAskResult(value);
   if (name === 'ReadImage') return imageReadResultSchema.parse(value);
   const result =
     name === 'WebSearch'
@@ -152,6 +159,7 @@ export function parseToolResult(name: ToolName, value: unknown): ToolResult {
   return result;
 }
 export function summarizeToolResult(result: ToolResult): ToolResultSummary {
+  if (result.type === 'ask-answer') return result;
   if (result.type === 'image-reference') return result;
   if (result.type === 'web-search') {
     const { sources, ...summary } = result;
@@ -205,6 +213,7 @@ export interface ChatToolView {
   name: ToolName;
   status: ToolStatus;
   approvalPending?: boolean;
+  questionPending?: boolean;
   inputText: string;
   input?: ToolInput;
   result?: ToolResultSummary;
