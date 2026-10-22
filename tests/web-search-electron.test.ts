@@ -246,9 +246,13 @@ test('桌面搜索设置、加密凭据、插件导入、工具审批与重启�
     await page.locator('.cy-composer textarea').press('Enter');
     await page.locator('.tool-approval-prompt').waitFor();
     await page.getByRole('button', { name: '允许本次运行', exact: true }).click();
-    await page.getByText('搜索已完成', { exact: true }).waitFor();
+    await page
+      .locator('.chat-assistant-content')
+      .getByText('搜索已完成', { exact: true })
+      .waitFor();
     const process = page.locator('.chat-process-trigger');
-    if ((await process.getAttribute('aria-expanded')) !== 'true') await process.click();
+    await page.locator('.chat-process-trigger[aria-expanded="false"]').waitFor();
+    await process.click();
     const tool = page.locator('.chat-tool[data-renderer="web-search"]');
     await tool.waitFor();
     assert.equal(await tool.getAttribute('data-status'), 'succeeded');

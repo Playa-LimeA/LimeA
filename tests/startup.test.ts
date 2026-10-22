@@ -508,13 +508,14 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
               .find((channel) => channel.providerId === 'deepseek'),
           );
           const defaultEndpoint = deepseekChannel.protocolBaseURLs['chat-completions'];
+          const defaultProtocol = deepseekChannel.defaultProtocol;
           assert.ok(
             typeof defaultEndpoint === 'string' && defaultEndpoint.length > 0,
             '维护包应提供 DeepSeek Chat 的预设接口根地址',
           );
           assert.equal(
             await page.locator('#model-base-url').inputValue(),
-            defaultEndpoint,
+            deepseekChannel.protocolBaseURLs[defaultProtocol],
             '新建档案应实际填写默认协议的目录预设地址',
           );
           assert.equal(
@@ -995,7 +996,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           );
           assert.equal(
             await page.locator('#model-base-url').inputValue(),
-            defaultEndpoint,
+            deepseekChannel.protocolBaseURLs[defaultProtocol],
             '再次添加同渠道应填写目录预设，不能沿用上次自定义地址草稿',
           );
           assert.equal(
@@ -1014,7 +1015,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           );
           assert.equal(
             await page
-              .locator('.settings-protocol-option[data-protocol="chat-completions"]')
+              .locator(`.settings-protocol-option[data-protocol="${defaultProtocol}"]`)
               .getAttribute('aria-pressed'),
             'true',
           );
@@ -1812,6 +1813,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         assert.equal(info.versions.electron, manifest.devDependencies.electron);
         assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
         assert.deepEqual(await page.evaluate(() => Object.keys(window.limea)), [
+          'files',
           'getCharacterSettings',
           'saveCharacterSettings',
           'chooseCharacterAvatar',
@@ -1830,6 +1832,12 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           'uploadSpeechAudio',
           'cloneSpeechVoice',
           'onSpeechEvent',
+          'getSkills',
+          'setSkillEnabled',
+          'importSkill',
+          'removeSkill',
+          'rescanSkills',
+          'openSkillsFolder',
           'getSearchSettings',
           'selectSearchProvider',
           'saveSearchSource',

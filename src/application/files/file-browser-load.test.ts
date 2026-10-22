@@ -143,8 +143,9 @@ test('257 个期望目录明确降级，启动期间折叠和退出不留下迟�
 
 test(
   '5000 个文件批量变更合并为有界目录失效，快照核对完整且退出无残留',
-  { timeout: 60_000 },
-  async () => {
+  // 验证失效事件与快照边界；文件创建和回收不作为固定机器性能门槛。
+  { timeout: 120_000 },
+  async (t) => {
     const started = performance.now();
     const root = await mkdtemp(join(tmpdir(), 'limea-files-batch-'));
     const events: FileEvent[] = [];
@@ -170,12 +171,15 @@ test(
         },
         'batch',
       );
-      for (let start = 0; start < 5000; start += 64)
+      for (let start = 0; start < 5000; start += 64) {
+        t.signal.throwIfAborted();
         await Promise.all(
           Array.from({ length: Math.min(64, 5000 - start) }, (_, offset) =>
             writeFile(join(root, `batch-${start + offset}.txt`), ''),
           ),
         );
+      }
+      t.signal.throwIfAborted();
       await delay(300);
       assert.ok(
         events.some((event) =>

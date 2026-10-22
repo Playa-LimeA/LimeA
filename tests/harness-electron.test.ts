@@ -440,10 +440,11 @@ test(
           for (const [kind, name, providerId, apiModelId] of [
             ['hidden', '没有思考能力', 'openai', 'gpt-4.1'],
             ['forced', '不能关闭思考', 'zhipuai', 'glm-5.3'],
-            ['hidden', 'MiniMax旧款', 'minimax-cn', 'MiniMax-M2.7'],
+            ['hidden', '固定思考模型', 'zhipuai', 'glm-4.7'],
           ] as const) {
             const channel = catalog.find((item) => item.providerId === providerId);
-            const model = channel.models.find((item) => item.apiModelId === apiModelId);
+            const model = channel?.models.find((item) => item.apiModelId === apiModelId);
+            if (!model) throw new Error(`目录缺少可调用测试模型：${providerId}/${apiModelId}`);
             const settings = await window.limea.saveModelSettings({
               name,
               providerId,

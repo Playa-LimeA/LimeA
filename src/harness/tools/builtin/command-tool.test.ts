@@ -189,6 +189,23 @@ test('MXC 结构化诊断保留原生失败事实，异常正文与代理凭证�
     'cleanup',
   );
   assert.deepEqual(malformed, { stage: 'cleanup', category: 'SANDBOX_EXECUTION_FAILED' });
+  assert.deepEqual(
+    mxcFailure(
+      Object.assign(new Error(secret), {
+        code: 'EACCES',
+        syscall: 'listen',
+        address: '127.0.0.1',
+        port: 60080,
+        path: secret,
+      }),
+      'proxy',
+    ),
+    { stage: 'proxy', category: 'EACCES', operation: 'listen' },
+  );
+  assert.deepEqual(
+    mxcFailure(Object.assign(new Error(secret), { code: 'EACCES', syscall: secret }), 'proxy'),
+    { stage: 'proxy', category: 'EACCES' },
+  );
 });
 
 test('商店版受限解释器在执行意图前拒绝，完全访问仍可明确选用', () =>
@@ -1592,7 +1609,8 @@ test(
 );
 test(
   'Windows 停止会收掉父进程已经退出后的后代进程',
-  { skip: process.platform !== 'win32', timeout: 15000 },
+  // 包含真实解释器探测、启动和 4.1 秒逃逸观察，需为冷启动留出预算。
+  { skip: process.platform !== 'win32', timeout: 45000 },
   () =>
     fixture(
       async ({ start, realShells, commands, root, until }) => {

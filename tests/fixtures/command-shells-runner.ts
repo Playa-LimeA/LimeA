@@ -43,13 +43,17 @@ try {
     const { available, reason, ...shell } = installation;
     const cmd = shell.dialect === 'cmd';
     const q = (v: string) => (cmd ? '"' + v + '"' : "'" + v.replaceAll("'", "''") + "'");
+    let commandIndex = 0;
     // 沙箱只读取授权路径与域名；其余 CommandScope 字段由驱动侧补齐。
     const run = async (
       command: string,
       scope: Partial<Pick<CommandScope, 'readPaths' | 'writePaths' | 'domains'>> = {},
-      timeout = 5000,
+      timeout = 10000,
       stop = false,
     ) => {
+      const index = ++commandIndex;
+      const started = Date.now();
+      console.log(JSON.stringify({ shell: shell.name, commandIndex: index, phase: 'start' }));
       // 驱动只消费执行标识、shell 与时间窗口；类型上补齐 CommandRecord 契约形态。
       const record = {
         executionId: randomUUID(),
@@ -74,6 +78,8 @@ try {
       if (stop) await process.stop();
       const result = await process.ended;
       assert.ok(result.treeExited && (await process.cleanup()), stderr);
+      if (!stop && timeout !== 1000)
+        assert.notEqual(result.reason, 'timeout', `${shell.name} command ${index}: ${stderr}`);
       checks++;
       const receipt = JSON.parse(
         await readFile(join(control, record.executionId + '.json'), 'utf8'),
@@ -81,6 +87,14 @@ try {
       if (!stop && result.reason !== 'timeout')
         assert.ok(receipt.environment.path, '有效PATH必须来自同解释器启动帧');
       assert.ok(!stdout.includes('LIMEA_'), '环境帧不可泄露到输出');
+      console.log(
+        JSON.stringify({
+          shell: shell.name,
+          commandIndex: index,
+          elapsedMs: Date.now() - started,
+          reason: result.reason ?? 'exit',
+        }),
+      );
       return { ...result, stdout, stderr };
     };
     let value = await run(cmd ? 'echo 中文😀& exit /b 7' : "Write-Output '中文😀';exit 7");
