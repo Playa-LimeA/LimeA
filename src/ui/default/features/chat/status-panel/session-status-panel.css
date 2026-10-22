@@ -186,8 +186,8 @@
 }
 .session-status-row-icon {
   flex: 0 0 auto;
-  width: var(--ui-icon-md);
-  height: var(--ui-icon-md);
+  width: var(--ui-icon-sm);
+  height: var(--ui-icon-sm);
   color: var(--subtle-foreground);
 }
 .session-status-row-label {
