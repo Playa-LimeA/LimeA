@@ -1,0 +1,340 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  ArrowUpCircle,
+  Bot,
+  ChevronDown,
+  ChevronRight,
+  Circle,
+  CircleCheck,
+  CircleDot,
+  FileDiff,
+  GitBranch,
+  Globe,
+  ListChecks,
+  LoaderCircle,
+  Square,
+  SquareTerminal,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
+import type { SessionStatusData } from './status-panel-placeholder';
+
+/**
+ * 会话状态面板：只读投影，回答“这轮改了什么 / 什么还在跑 / 下一步做什么”。
+ * 当前是纯 UI，数据全部来自 status-panel-placeholder.ts。
+ */
+export function SessionStatusPanel({
+  data,
+  onClose,
+}: {
+  data: SessionStatusData;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation('shell');
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
+  const { git, terminals, subagents, todos, browser } = data;
+  const hasContent =
+    Boolean(git) ||
+    terminals.length > 0 ||
+    subagents.length > 0 ||
+    todos.length > 0 ||
+    Boolean(browser);
+  if (!hasContent) return null;
+
+  const runningSubagents = subagents.filter((item) => item.state === 'running').length;
+  const doneTodos = todos.filter((item) => item.state === 'done').length;
+
+  return (
+    <aside
+      aria-label={t('chat.statusPanel.title')}
+      className="session-status-panel"
+      id="session-status-panel"
+    >
+      <div className="session-status-panel-head">
+        <span className="session-status-panel-title">{t('chat.statusPanel.title')}</span>
+        <span className="session-status-panel-badge">{t('chat.statusPanel.placeholder')}</span>
+        <button
+          aria-label={t('chat.statusPanel.hide')}
+          className="session-status-icon-button"
+          onClick={onClose}
+          title={t('chat.statusPanel.hide')}
+          type="button"
+        >
+          <X className="size-icon-sm" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="session-status-panel-body">
+        {git && (
+          <StatusSection
+            icon={GitBranch}
+            title={t('chat.statusPanel.git')}
+            trailing={
+              git.changes ? (
+                <DiffValue added={git.changes.added} removed={git.changes.removed} />
+              ) : null
+            }
+          >
+            {git.changes && (
+              <button
+                className="session-status-row session-status-row-button"
+                title={t('chat.statusPanel.placeholderAction')}
+                type="button"
+              >
+                <FileDiff className="session-status-row-icon" aria-hidden="true" />
+                <span className="session-status-row-label">{t('chat.statusPanel.changes')}</span>
+                <span className="session-status-row-value">
+                  <span className="session-status-muted">
+                    {t('chat.statusPanel.fileCount', { count: git.changes.files })}
+                  </span>
+                  <DiffValue added={git.changes.added} removed={git.changes.removed} />
+                </span>
+                <ChevronRight className="session-status-row-chevron" aria-hidden="true" />
+              </button>
+            )}
+            <div className="session-status-row">
+              <ArrowUpCircle className="session-status-row-icon" aria-hidden="true" />
+              <span className="session-status-row-label">{t('chat.statusPanel.commitOrPush')}</span>
+              <span className="session-status-row-value">
+                <button
+                  className="session-status-action"
+                  title={t('chat.statusPanel.placeholderAction')}
+                  type="button"
+                >
+                  {git.dirty ? t('chat.statusPanel.commit') : t('chat.statusPanel.push')}
+                </button>
+              </span>
+            </div>
+            <div className="session-status-row">
+              <GitBranch className="session-status-row-icon" aria-hidden="true" />
+              <span className="session-status-row-label">{t('chat.statusPanel.branch')}</span>
+              <span className="session-status-row-value">
+                <span className="session-status-branch" title={git.branch}>
+                  {git.branch}
+                </span>
+                {git.ahead > 0 && (
+                  <span
+                    className="session-status-muted"
+                    title={t('chat.statusPanel.ahead', { count: git.ahead })}
+                  >
+                    ↑{git.ahead}
+                  </span>
+                )}
+                {git.behind > 0 && (
+                  <span
+                    className="session-status-muted"
+                    title={t('chat.statusPanel.behind', { count: git.behind })}
+                  >
+                    ↓{git.behind}
+                  </span>
+                )}
+              </span>
+            </div>
+          </StatusSection>
+        )}
+
+        {terminals.length > 0 && (
+          <StatusSection
+            icon={SquareTerminal}
+            title={t('chat.statusPanel.terminals')}
+            trailing={t('chat.statusPanel.terminalCount', { count: terminals.length })}
+          >
+            {terminals.map((task) => (
+              <div className="session-status-row" key={task.id}>
+                <LoaderCircle
+                  className="session-status-row-icon session-status-spinner"
+                  aria-label={t('chat.statusPanel.running')}
+                />
+                <span
+                  className="session-status-row-label session-status-ellipsis"
+                  title={task.command}
+                >
+                  {task.command}
+                </span>
+                <span className="session-status-row-value">
+                  <span className="session-status-elapsed">{task.elapsed}</span>
+                  <button
+                    aria-label={t('chat.statusPanel.stop')}
+                    className="session-status-icon-button"
+                    title={t('chat.statusPanel.stop')}
+                    type="button"
+                  >
+                    <Square className="size-icon-xs" aria-hidden="true" />
+                  </button>
+                </span>
+              </div>
+            ))}
+          </StatusSection>
+        )}
+
+        {subagents.length > 0 && (
+          <StatusSection
+            icon={Bot}
+            title={t('chat.statusPanel.subagents')}
+            trailing={
+              runningSubagents > 0
+                ? t('chat.statusPanel.subagentRunning', { count: runningSubagents })
+                : null
+            }
+          >
+            {subagents.map((agent) => (
+              <div className="session-status-row" key={agent.id}>
+                <span aria-hidden="true" className="session-status-dot" data-state={agent.state} />
+                <span
+                  className="session-status-row-label session-status-ellipsis"
+                  title={agent.detail}
+                >
+                  {agent.name}
+                </span>
+                <span className="session-status-row-value">
+                  <span className="session-status-muted">
+                    {t(`chat.statusPanel.subagentState.${agent.state}`)}
+                  </span>
+                </span>
+              </div>
+            ))}
+          </StatusSection>
+        )}
+
+        {todos.length > 0 && (
+          <StatusSection
+            icon={ListChecks}
+            title={t('chat.statusPanel.todos')}
+            trailing={t('chat.statusPanel.todoProgress', {
+              done: doneTodos,
+              total: todos.length,
+            })}
+          >
+            {todos.map((todo) => (
+              <div className="session-status-row" data-state={todo.state} key={todo.id}>
+                <TodoIcon state={todo.state} />
+                <span className="session-status-row-label session-status-ellipsis">
+                  {todo.label}
+                </span>
+              </div>
+            ))}
+          </StatusSection>
+        )}
+
+        {browser && (
+          <StatusSection icon={Globe} title={t('chat.statusPanel.browser')}>
+            <div className="session-status-row">
+              <Globe className="session-status-row-icon" aria-hidden="true" />
+              <span
+                className="session-status-row-label session-status-ellipsis"
+                title={browser.url}
+              >
+                {browser.title}
+              </span>
+              <span className="session-status-row-value">
+                <span className="session-status-muted session-status-ellipsis">{browser.url}</span>
+              </span>
+            </div>
+          </StatusSection>
+        )}
+      </div>
+    </aside>
+  );
+}
+
+/** 右上角入口：点开 / 收起状态面板。 */
+export function SessionStatusToggle({
+  active,
+  onToggle,
+  open,
+}: {
+  active: boolean;
+  onToggle: () => void;
+  open: boolean;
+}) {
+  const { t } = useTranslation('shell');
+  const label = t(open ? 'chat.statusPanel.hide' : 'chat.statusPanel.show');
+
+  return (
+    <button
+      aria-controls="session-status-panel"
+      aria-expanded={open}
+      aria-label={label}
+      className="session-status-toggle"
+      data-active={active}
+      data-open={open}
+      onClick={onToggle}
+      title={label}
+      type="button"
+    >
+      <ListChecks className="size-icon-sm" aria-hidden="true" />
+      {active && !open && <span aria-hidden="true" className="session-status-toggle-dot" />}
+    </button>
+  );
+}
+
+function StatusSection({
+  children,
+  defaultOpen = true,
+  icon: Icon,
+  title,
+  trailing,
+}: {
+  children: ReactNode;
+  defaultOpen?: boolean;
+  icon: LucideIcon;
+  title: string;
+  trailing?: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+
+  return (
+    <section className="session-status-section" data-open={open}>
+      <button
+        aria-expanded={open}
+        className="session-status-section-trigger"
+        onClick={() => setOpen((value) => !value)}
+        type="button"
+      >
+        <Icon className="session-status-section-icon" aria-hidden="true" />
+        <span className="session-status-section-title">{title}</span>
+        {trailing ? <span className="session-status-section-trailing">{trailing}</span> : null}
+        <ChevronDown className="session-status-chevron" aria-hidden="true" />
+      </button>
+      <div className="session-status-section-body">
+        <div className="session-status-section-inner">{children}</div>
+      </div>
+    </section>
+  );
+}
+
+function DiffValue({ added, removed }: { added: number; removed: number }) {
+  return (
+    <span className="session-status-diff">
+      <span className="session-status-diff-add">+{added}</span>
+      <span className="session-status-diff-remove">-{removed}</span>
+    </span>
+  );
+}
+
+function TodoIcon({ state }: { state: 'done' | 'active' | 'pending' }) {
+  if (state === 'done')
+    return (
+      <CircleCheck
+        className="session-status-row-icon session-status-todo-done"
+        aria-hidden="true"
+      />
+    );
+  if (state === 'active')
+    return (
+      <CircleDot
+        className="session-status-row-icon session-status-todo-active"
+        aria-hidden="true"
+      />
+    );
+  return <Circle className="session-status-row-icon" aria-hidden="true" />;
+}

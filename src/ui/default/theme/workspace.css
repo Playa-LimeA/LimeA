@@ -1260,6 +1260,16 @@ body[data-sidebar-resizing='true'] * {
   min-width: 0;
   justify-self: center;
 }
+.chat-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  justify-self: end;
+}
+/* 没有沙箱状态时头部退回 flex 布局，把入口推到最右。 */
+.chat-header:not([data-welcome='true']):not(:has(.sandbox-status)) .chat-header-actions {
+  margin-inline-start: auto;
+}
 .chat-header-title {
   min-width: 0;
   display: flex;

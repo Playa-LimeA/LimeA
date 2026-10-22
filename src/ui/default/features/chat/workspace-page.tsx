@@ -17,6 +17,8 @@ import type { ConversationMode } from './mode-switch';
 import { MessageList } from './message-list';
 import { ChatComposer, type ComposerReasoningSelection } from './chat-composer';
 import { RightWorkspacePanel } from './right-workspace-panel';
+import { SessionStatusPanel, SessionStatusToggle } from './status-panel/session-status-panel';
+import { placeholderSessionStatus } from './status-panel/status-panel-placeholder';
 import { ServiceSettingsPage } from '../settings/service-settings-page';
 import { GeneralSettingsPage } from '../settings/general-settings-page';
 import { AppearanceSettingsPage } from '../settings/appearance-settings-page';
@@ -127,6 +129,11 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
   const [detailsCollapsed, setDetailsCollapsed] = useState(
     workspaceLayout.defaultLayout?.details === 0,
   );
+  const [statusPanelOpen, setStatusPanelOpen] = useState(false);
+  const sessionStatus = placeholderSessionStatus;
+  const hasSessionStatusActivity =
+    sessionStatus.terminals.length > 0 ||
+    sessionStatus.subagents.some((agent) => agent.state === 'running');
   const isWelcome = chat.messages.length === 0 && !chat.isLoadingMessages;
 
   const openSettings = useCallback(() => {
@@ -548,6 +555,13 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                               active={activeView === 'workspace'}
                             />
                           </div>
+                          <div className="chat-header-actions">
+                            <SessionStatusToggle
+                              active={hasSessionStatusActivity}
+                              onToggle={() => setStatusPanelOpen((value) => !value)}
+                              open={statusPanelOpen}
+                            />
+                          </div>
                         </header>
                         <CommandTasks
                           services={services}
@@ -583,6 +597,12 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                               onClose={() => setRequestDetails(null)}
                             />
                           )}
+                        {statusPanelOpen && !isWelcome && (
+                          <SessionStatusPanel
+                            data={sessionStatus}
+                            onClose={() => setStatusPanelOpen(false)}
+                          />
+                        )}
                       </section>
                     </Panel>
                     <Separator className="workspace-separator" disabled={detailsCollapsed} />
