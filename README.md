@@ -54,6 +54,8 @@ pnpm start
 - [模型请求重试与响应详情](docs/model-retry.md)
 - [运行限制与默认值索引](docs/runtime-limits.md)
 - [工作区与会话绑定设计](docs/workspaces.md)
+- [侧边文件树与只读文件预览](docs/file-browser.md)
+- [聊天中的文件引用](docs/file-references.md)
 - [命令沙箱接入与初始化设计](docs/sandbox.md)
 - [命令工具设计与实施验收](docs/command-tool-design.md)
 - [数据库访问方案与验证](docs/database.md)

@@ -147,6 +147,20 @@
 | 首次留边 / 最小尺寸                   | 单边留 16；名义最小宽高 840 / 560；小屏按工作区减 32 后收缩                      | [window-placement.ts](../src/main/windows/window-placement.ts)，`margin` / `minWidth` / `minHeight`        | 随屏幕条件计算，不是固定要求所有屏幕至少达到该尺寸                                            |
 | 保存的窗口坐标 / 尺寸校验             | 坐标 −1,000,000 到 1,000,000；尺寸为正整数且最多 1,000,000                       | [window-state-store.ts](../src/main/windows/window-state-store.ts)，`coordinate` / `dimension`             | 拒绝损坏的窗口偏好；真正窗口还会按当前屏幕边界修正，不是推荐窗口大小                          |
 
+## 文件引用与只读行定位
+
+| 项目         | 上限或行为                                                           | 实现位置                                                                    |
+| ------------ | -------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| 预览窗口     | 256 KiB / 2,000 实际逻辑行，单行显示最多 8 KiB                       | `shared/contracts/files.ts`，`infrastructure/filesystem/file-browser-io.ts` |
+| 普通片段扫描 | 1 MiB，和定位扫描预算分开                                            | `FILE_LIMITS.scanBytes`                                                     |
+| 行定位扫描   | 最多额外 32 MiB，获得执行位后约 1 秒；每 64 KiB 检查取消与耗时       | `seekScanBytes` / `seekExecutionMs`，`file-line-seek.ts`                    |
+| 定位队列     | 单独等待最多 2 秒，后台最多 2 个执行，每视图 1 个在途及最新 1 个等待 | `seekQueueMs`，`file-line-seek.ts`                                          |
+| 稀疏行索引   | 最多 32 个文件、8 MiB 估算内存；按根、实际路径与文件身份核验         | `seekIndexFiles` / `seekIndexBytes`                                         |
+| 上下文       | 目标行前最多 20 个逻辑行，可按预览预算缩减；恢复 Markdown 窗口时为 0 | `fileLocationSchema.contextBefore`                                          |
+| 标签阅读状态 | 最多 12 份，记录绝对行及行内偏移、独立 Markdown 窗口滚动量           | `features/chat/files/file-view-controller.ts`                               |
+
+定位的执行预算不包含排队等待；单次系统读取耗时不能硬性保证在一秒内完成，仍受现有 15 秒文件请求超时与清理路径约束。达到预算不能视为目标行不存在；只有已经核对到文件末尾，才返回带总行数的越界状态。检查点及预览句柄不跨后台实例复用。以上是实现预算，不能代替冷/热点击性能实测。
+
 ## 当前没有设置的总上限
 
 - 内核没有应用级活动运行总数限制；已实现的是每会话一个运行，以及数据库请求队列限制。
