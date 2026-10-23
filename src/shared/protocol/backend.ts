@@ -11,6 +11,17 @@ import type { PermissionMode } from '../contracts/workspaces';
 import type { UserProfile } from '../contracts/user-profile';
 
 export type BackendOperation =
+  | {
+      type: 'choose-character-image';
+      input: import('../contracts/character-library').CharacterImageInput;
+      path: string;
+    }
+  | {
+      type: 'character-library';
+      input: import('../contracts/character-library').CharacterLibraryRequest;
+    }
+  | { type: 'import-character-card'; path: string }
+  | { type: 'export-character-card'; characterId: string; path: string }
   | { type: 'file-browser'; input: import('../contracts/files').FileRequest; epoch: string }
   | { type: 'get-character-settings' }
   | {

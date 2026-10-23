@@ -152,12 +152,24 @@ test(
       await page.getByRole('button', { name: '面板底色', exact: true }).click();
       await page.getByRole('button', { name: '恢复默认', exact: true }).click();
       await waitForSettings(page, DEFAULT_APPEARANCE_SETTINGS);
+      await page.waitForFunction(
+        () =>
+          document.querySelector<HTMLInputElement>(
+            'input.settings-color-input[aria-label="面板底色"]',
+          )?.value === '#121314',
+      );
       assert.equal(
         await page.getByRole('textbox', { name: '面板底色', exact: true }).inputValue(),
         '#121314',
       );
       await page.getByRole('textbox', { name: '面板底色', exact: true }).fill('#12');
       await page.getByRole('button', { name: '恢复默认', exact: true }).click();
+      await page.waitForFunction(
+        () =>
+          document.querySelector<HTMLInputElement>(
+            'input.settings-color-input[aria-label="面板底色"]',
+          )?.value === '#121314',
+      );
       assert.equal(
         await page.getByRole('textbox', { name: '面板底色', exact: true }).inputValue(),
         '#121314',

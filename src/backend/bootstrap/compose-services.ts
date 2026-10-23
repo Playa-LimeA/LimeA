@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { createQuestionService } from '../../application/conversations/question-service';
 import type { AskSettings } from '../../shared/contracts/tools/ask';
 import { createSearchService } from '../../application/search/search-service';
@@ -44,6 +45,7 @@ import {
   type SystemPromptTexts,
 } from '../../infrastructure/filesystem/system-prompts';
 import { createCharacterService } from '../../application/characters/character-service';
+import { createCharacterLibraryService } from './character-library-service';
 import { createFileBrowserService } from '../../application/files/file-browser-service';
 
 export function composeServices(options: {
@@ -91,6 +93,12 @@ export function composeServices(options: {
     store: database.store,
     loadLegacy: () => loadDefaultCharacterPrompts(options.dataDirectory),
     loadBuiltin: () => loadBuiltinCharacterPrompts(options.entryDirectory),
+  });
+  const characterLibrary = createCharacterLibraryService({
+    store: database.store,
+    legacy: () => characters.settings(),
+    builtinAvatar: () =>
+      readFile(join(options.entryDirectory, 'character-prompts/default/avatar.png')),
   });
   const imageFiles = createDeepSeekImageFiles(database.store);
   const images = createImageService(
@@ -190,6 +198,7 @@ export function composeServices(options: {
   });
   const usage = createUsageStatsService({ store: database.store });
   const ready = database.ready
+    .then(() => characterLibrary.initialize())
     .then(() => workspaces.initialize())
     .then(() => images.initialize())
     .then(() => database.store.recoverImageUploads())
@@ -235,7 +244,15 @@ export function composeServices(options: {
     conversations: database.store,
     runs,
     commands,
-    createModelDriver: async (connection, reasoningLevel, userProfile, shellSnapshot) => {
+    characterSnapshots: true,
+    createModelDriver: async (
+      connection,
+      reasoningLevel,
+      userProfile,
+      shellSnapshot,
+      runId,
+      admittedSearchPlan,
+    ) => {
       const [skillSnapshot, systemPrompts] = await Promise.all([
         skills.snapshot(),
         getSystemPrompts(),
@@ -258,8 +275,8 @@ export function composeServices(options: {
         },
         userProfile,
         shellSnapshot,
-        search.externalPlan(),
-        await characters.prompts(),
+        admittedSearchPlan ?? search.externalPlan(),
+        runId ? await database.store.getRunCharacter(runId) : undefined,
         skillSnapshot,
       );
     },
@@ -270,6 +287,7 @@ export function composeServices(options: {
     files,
     ready,
     characters,
+    characterLibrary,
     search,
     speech,
     usage,

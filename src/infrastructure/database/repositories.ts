@@ -1,3 +1,5 @@
+import { createCharacterLibraryRepositories } from './character-library.ts';
+import type { CharacterLibraryStore } from '../../application/ports/character-library-store';
 import { searchPlanSchema } from '../../shared/contracts/web-search.ts';
 import { createSearchRepositories } from './web-search.ts';
 import type { SearchStore } from '../../application/ports/search-store.ts';
@@ -73,6 +75,7 @@ const runInput = z
     sessionId: id,
     runId: id,
     requestKey: id,
+    characterId: id.optional(),
     inputMessageId: id,
     outputMessageId: id,
     content,
@@ -149,12 +152,34 @@ export function transaction<T>(db: DatabaseSync, action: () => T): T {
 }
 
 export function createRepositories(db: DatabaseSync): SyncConversationStore & {
-  [K in keyof (SearchStore & SkillStore & SpeechStore & UsageStore & CharacterStore)]: (
-    ...args: Parameters<(SearchStore & SkillStore & SpeechStore & UsageStore & CharacterStore)[K]>
+  [
+    K in keyof (SearchStore &
+      SkillStore &
+      SpeechStore &
+      UsageStore &
+      CharacterStore &
+      CharacterLibraryStore)
+  ]: (
+    ...args: Parameters<
+      (SearchStore &
+        SkillStore &
+        SpeechStore &
+        UsageStore &
+        CharacterStore &
+        CharacterLibraryStore)[K]
+    >
   ) => Awaited<
-    ReturnType<(SearchStore & SkillStore & SpeechStore & UsageStore & CharacterStore)[K]>
+    ReturnType<
+      (SearchStore &
+        SkillStore &
+        SpeechStore &
+        UsageStore &
+        CharacterStore &
+        CharacterLibraryStore)[K]
+    >
   >;
 } & { interruptRuns(reason: string): number } {
+  const characterLibrary = createCharacterLibraryRepositories(db);
   const columns = db.prepare('PRAGMA table_info(sessions)').all();
   const workspaceAvailable = columns.some((column) => column['name'] === 'workspace_root');
   const projectsAvailable = columns.some((column) => column['name'] === 'workspace_id');
@@ -278,6 +303,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...createSkillRepositories(db),
     ...createSpeechRepositories(db),
     ...createCharacterRepositories(db),
+    ...characterLibrary,
     ...attempts,
     ...createUsageStatsRepositories(db),
     ...createCommandRepositories(db, (action) =>
@@ -430,6 +456,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           ),
         );
         if (previous) {
+          characterLibrary.checkCharacterRetry(previous.runId, input.characterId);
           if (
             getMessage(previous.inputMessageId)!.content !== input.content ||
             previous.modelRef !== (input.modelRef ?? null) ||
@@ -505,6 +532,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           'running',
           now,
         );
+        characterLibrary.admitCharacter(input);
         if (searchAvailable && input.searchPlan)
           db.prepare('UPDATE runs SET search_plan=? WHERE run_id=?').run(
             JSON.stringify(input.searchPlan),
