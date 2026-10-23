@@ -163,6 +163,27 @@ withGit('S5：清单上每个文件的增删行数等于这次提交带走的改
   });
 });
 
+withGit('关掉「包含未暂存的更改」时只提交索引里的内容，未暂存的留在工作区', async () => {
+  await withRepo(async (dir) => {
+    write(dir, 'b.txt', 'b2\n');
+    git(dir, ['add', 'b.txt']);
+    write(dir, 'a.txt', 'a2\n');
+
+    const result = await commitChanges({
+      workspaceRoot: dir,
+      message: 'staged only',
+      // 白名单里故意放了没暂存的 a.txt：这个模式下它不该被 add。
+      includeUnstaged: false,
+      paths: ['a.txt'],
+    });
+
+    assert.equal(result.ok, true, JSON.stringify(result.error));
+    assert.deepEqual(committedFiles(dir), ['b.txt']);
+    assert.equal(committedContent(dir, 'b.txt'), 'b2\n');
+    assert.equal(readFileSync(join(dir, 'a.txt'), 'utf8'), 'a2\n');
+  });
+});
+
 withGit('未跟踪文件仍然要 includeUntracked 才放行，即使它在白名单里', async () => {
   await withRepo(async (dir) => {
     write(dir, '.env', 'SECRET=1\n');

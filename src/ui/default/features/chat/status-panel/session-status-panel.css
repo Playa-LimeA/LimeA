@@ -420,11 +420,23 @@
 .session-status-commit-file-status[data-status='C'] {
   color: var(--primary);
 }
-.session-status-commit-file-path {
+.session-status-commit-file-body {
+  display: flex;
   min-width: 0;
   flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+}
+.session-status-commit-file-path {
   overflow: hidden;
   color: var(--foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-status-commit-file-note {
+  overflow: hidden;
+  color: var(--warning);
+  font-size: var(--ui-text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

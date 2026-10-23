@@ -13,12 +13,12 @@ import {
 import type { GitCommitActions } from './git-actions-types';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../components/ui/popover';
 import { Textarea } from '../../../components/ui/textarea';
+import { isFileChecked, rowState } from './commit-selection';
 import { gitErrorMessage } from './git-error';
-import { isSensitivePath } from './sensitive-path';
+import { sensitiveKind } from './sensitive-path';
 import type { StatusGitFile, StatusGitInfo } from './status-panel-placeholder';
 
 type Mode = 'commit' | 'commitAndPush' | 'push';
-type RowState = 'locked' | 'selectable' | 'excluded';
 
 /** porcelain 的两位状态码里，展示只需要一个字母；未跟踪统一显示 U。 */
 function statusLetter(file: StatusGitFile): string {
@@ -65,28 +65,9 @@ export function CommitEntry({
     [git.changedFiles],
   );
 
-  /**
-   * 每一行在本次提交里的三种身份：
-   *   locked     —— 已经在索引里，`git commit` 提交的是整个索引，取消勾选也没用，所以锁死；
-   *   excluded   —— 这次不会进提交（没开「包含未暂存的更改」，或未跟踪文件没放行）；
-   *   selectable —— 由用户勾选决定。
-   * 清单必须和 git 的实际行为一致，否则用户会以为取消勾选就不提交了。
-   */
-  const rowState = (file: StatusGitFile): RowState => {
-    if (file.staged) return 'locked';
-    if (!includeUnstaged) return 'excluded';
-    if (file.untracked && !includeUntracked) return 'excluded';
-    return 'selectable';
-  };
-
-  const isChecked = (file: StatusGitFile) => {
-    const state = rowState(file);
-    if (state === 'locked') return true;
-    if (state === 'excluded') return false;
-    // 可勾选但还没操作过的文件：已跟踪的默认勾上，未跟踪的默认留空。
-    return overrides[file.path] ?? !file.untracked;
-  };
-
+  // 三态判定在 commit-selection.ts 里，顺序被单测锁着（staged 必须排在 includeUnstaged 前）。
+  const options = { includeUnstaged, includeUntracked, overrides };
+  const isChecked = (file: StatusGitFile) => isFileChecked(file, options);
   const selectedFiles = git.changedFiles.filter(isChecked);
   const selectedPaths = selectedFiles.map((file) => file.path);
   // 计数直接等于「这次会被提交的文件数」，不再分模式算——勾选集就是提交集。
@@ -172,17 +153,16 @@ export function CommitEntry({
   const pushDisabled = pending !== null || !git.branch;
 
   const renderFile = (file: StatusGitFile) => {
-    const state = rowState(file);
+    const state = rowState(file, options);
     const checked = isChecked(file);
     const disabled = state !== 'selectable';
-    const sensitive = isSensitivePath(file.path);
+    const kind = sensitiveKind(file.path);
     const letter = statusLetter(file);
+    const sensitiveText = kind
+      ? t(kind === 'config' ? 'chat.statusPanel.sensitiveConfig' : 'chat.statusPanel.sensitiveFile')
+      : null;
     const hint =
-      state === 'locked'
-        ? t('chat.statusPanel.stagedLocked')
-        : sensitive
-          ? t('chat.statusPanel.sensitiveFile')
-          : file.path;
+      state === 'locked' ? t('chat.statusPanel.stagedLocked') : (sensitiveText ?? file.path);
 
     return (
       <li key={file.path}>
@@ -202,15 +182,20 @@ export function CommitEntry({
           <span className="session-status-commit-file-status" data-status={letter}>
             {letter}
           </span>
-          <span className="session-status-commit-file-path">{file.path}</span>
+          <span className="session-status-commit-file-body">
+            <span className="session-status-commit-file-path">{file.path}</span>
+            {/* 勾选了才提示：tooltip 键盘用户看不到，而「马上要提交它」才是警示有意义的时刻。 */}
+            {kind && sensitiveText && checked && (
+              <span className="session-status-commit-file-note" data-kind={kind}>
+                {sensitiveText}
+              </span>
+            )}
+          </span>
           {state === 'locked' && (
             <Lock className="session-status-commit-file-lock" aria-label={hint} />
           )}
-          {sensitive && (
-            <TriangleAlert
-              aria-label={t('chat.statusPanel.sensitiveFile')}
-              className="session-status-commit-file-warn"
-            />
+          {kind && sensitiveText && (
+            <TriangleAlert aria-label={sensitiveText} className="session-status-commit-file-warn" />
           )}
           {/* 未跟踪文件 git 不给 numstat，与其显示 +0 -0（假的），不如不显示。 */}
           {!file.untracked && (
