@@ -291,7 +291,7 @@ export const enUS = {
   },
   webSearch: {
     nativeDescription:
-      'Native search requires explicit opt-in and a supported connection; otherwise the default external provider is used. Native search runs on the model server and bypasses local per-call tool approvals.',
+      'Available only with the Responses or Anthropic Messages protocol. Enabling it sends a native search tool to the server; the model or provider may reject, ignore, or return an error. Failures do not fall back to the external provider. Search runs on the model server, may incur provider charges, and bypasses local per-call tool approvals.',
     title: 'Web search',
     sources: 'Web search providers',
     enableExternal: 'Enable external search',
@@ -301,7 +301,7 @@ export const enUS = {
     configureDescription: 'Enter an API key to retrieve web search results.',
     defaultSource: 'Default external provider',
     routingDescription:
-      'Use native search when supported and explicitly enabled; otherwise use this provider. Changes apply to the next run.',
+      'When native search is explicitly enabled and the protocol can send its tool, LimeA tries model-hosted search. Unsupported models or request failures do not fall back. Other cases use this provider. Changes apply to the next run.',
     off: 'Disable external search',
     sourceConfiguration: 'Provider configuration',
     endpoint: 'Service URL',

@@ -1,4 +1,4 @@
-import { supportsNativeWebSearch } from '../../shared/models/native-web-search.ts';
+import { canAttemptNativeWebSearch } from '../../shared/models/native-web-search.ts';
 import {
   createOpenAICompatible,
   type OpenAICompatibleProviderSettings,
@@ -46,7 +46,7 @@ export interface ModelBinding {
   protocol: 'openai-chat-completions' | 'anthropic-messages' | 'openai-responses';
   /** 由接入层固定的运行策略，不来自用户参数映射。 */
   providerOptions?: NonNullable<Parameters<typeof streamText>[0]['providerOptions']>;
-  /** 由供应商托管执行；只在已验证的 Responses 模型上提供。 */
+  /** 由供应商托管执行；仅在用户明确开启且当前协议有对应工具格式时提供。 */
   hostedTools?: ToolSet;
 }
 
@@ -93,7 +93,7 @@ const connectionSchema = z
   .strict();
 
 // 只声明当前接通的协议能力；其他路径由目录解析器保持为 unknown。
-// 结构化模式与厂商托管工具尚未开放，不因目录声明支持而自动启用。
+// 搜索工具的显式用户选择与实际服务端支持分开处理，不因目录声明支持而自动启用。
 const adapterCapabilities = {
   streaming: 'supported',
   'tools.calling': 'supported',
@@ -186,13 +186,14 @@ export function createModelBinding(
   let model: LanguageModel;
   let protocol: ModelBinding['protocol'];
   let responsesProvider: ReturnType<typeof createOpenAI> | undefined;
+  let anthropicProvider: ReturnType<typeof createAnthropic> | undefined;
   if (config.protocol === 'anthropic') {
-    const provider = createAnthropic({
+    anthropicProvider = createAnthropic({
       baseURL,
       apiKey: config.apiKey,
       ...(dependencies.fetch === undefined ? {} : { fetch: dependencies.fetch }),
     });
-    model = provider.languageModel(offering.apiModelId);
+    model = anthropicProvider.languageModel(offering.apiModelId);
     protocol = 'anthropic-messages';
   } else if (config.protocol === 'responses') {
     const provider = createOpenAI({
@@ -215,19 +216,19 @@ export function createModelBinding(
     model = provider.chatModel(offering.apiModelId);
     protocol = 'openai-chat-completions';
   }
-  const supportsNativeSearch = supportsNativeWebSearch({
-    providerId: channel.id,
-    protocol: config.protocol,
-    endpoint: baseURL,
-    officialEndpoint: channel.protocolBaseURLs?.[config.protocol],
-  });
+  const canAttemptNativeSearch = canAttemptNativeWebSearch(config.protocol);
   const userDisabled = new Set(config.userDisabled ?? []);
-  if (config.nativeWebSearch !== true) userDisabled.add('hostedTools.webSearch');
+  const nativeSearchEnabled =
+    config.nativeWebSearch === true &&
+    canAttemptNativeSearch &&
+    !userDisabled.has('hostedTools.webSearch');
+  if (!nativeSearchEnabled)
+    userDisabled.add('hostedTools.webSearch');
   const resolved = resolveModel({
     offeringId: offering.id,
     adapter: {
       ...adapterCapabilities,
-      'hostedTools.webSearch': supportsNativeSearch ? 'supported' : 'unsupported',
+      'hostedTools.webSearch': canAttemptNativeSearch ? 'supported' : 'unsupported',
     },
     ...(userDisabled.size === 0 ? {} : { userDisabled: [...userDisabled] }),
   });
@@ -242,9 +243,14 @@ export function createModelBinding(
       conclusion.reason = '适配器已实现，但当前渠道缺少该能力的可核验依据';
     }
   }
+  // 显式开启表示按协议尝试调用；目录中的服务端能力结论不阻止发送工具。
   const hostedTools =
-    resolved.capabilities['hostedTools.webSearch'].status === 'supported' && responsesProvider
-      ? { web_search: responsesProvider.tools.webSearch() }
+    nativeSearchEnabled
+      ? config.protocol === 'responses' && responsesProvider
+        ? { web_search: responsesProvider.tools.webSearch() }
+        : config.protocol === 'anthropic' && anthropicProvider
+          ? { web_search: anthropicProvider.tools.webSearch_20250305() }
+          : undefined
       : undefined;
   return {
     model,

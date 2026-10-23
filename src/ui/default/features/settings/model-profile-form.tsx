@@ -1,4 +1,4 @@
-import { supportsNativeWebSearch } from '../../../../shared/models/native-web-search';
+import { canAttemptNativeWebSearch } from '../../../../shared/models/native-web-search';
 import { useRef, useState } from 'react';
 import {
   Cpu,
@@ -533,12 +533,7 @@ export function ModelProfileForm({
           disabled={isSaving}
           item={editingModelItem}
           protocol={draft.protocol}
-          nativeSearchAvailable={supportsNativeWebSearch({
-            providerId: channel.providerId,
-            protocol: draft.protocol,
-            endpoint: getModelEndpoint(draft, channel),
-            officialEndpoint: channel.protocolBaseURLs[draft.protocol],
-          })}
+          nativeSearchProtocolAvailable={canAttemptNativeWebSearch(draft.protocol)}
           onApply={(value) => {
             setFeedback(null);
             changeModels(

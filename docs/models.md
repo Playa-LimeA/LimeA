@@ -33,7 +33,7 @@
 
 ## 能力声明
 
-目录的“支持”与当前适配器实现分别记录，由目录解析器合并；工厂进一步保持渠道的未知结论，适配器可以表达某个参数不等于实际渠道支持。工厂目前声明文本流式、推理选项、工具调用及四种工具选择的编码能力，包括 `auto`（自动选择）、`required`（必须调用）、`none`（禁止调用）与指定工具；参数编码与解析通过模拟请求验证。DeepSeek 渠道的工具 `none` 结论仍为 `unknown`（未知），不会因编码测试通过而提升为已支持。尚未声明的并行工具、工具参数流式等能力同样保持未知。DeepSeek V4 Pro 的 Responses 协议已接入厂商托管 `web_search`，其他结构化模式与厂商托管工具仍未开放。
+目录的“支持”与当前适配器实现分别记录，由目录解析器合并；工厂进一步保持渠道的未知结论，适配器可以表达某个参数不等于实际渠道支持。工厂目前声明文本流式、推理选项、工具调用及四种工具选择的编码能力，包括 `auto`（自动选择）、`required`（必须调用）、`none`（禁止调用）与指定工具；参数编码与解析通过模拟请求验证。DeepSeek 渠道的工具 `none` 结论仍为 `unknown`（未知），不会因编码测试通过而提升为已支持。尚未声明的并行工具、工具参数流式等能力同样保持未知。Responses 与 Anthropic Messages 协议的模型可由用户显式尝试启用厂商托管搜索；目录支持结论不限制开关，也不保证服务端可用。其他结构化模式与厂商托管工具仍未开放。
 
 有效能力用于执行驱动选择请求方式，不授予工具权限，也不自动移除请求中的工具。当前 Harness（智能体执行内核）通过流式驱动消费文本调用能力，工具调度留待后续接入；模型工厂不包含循环、工具执行、会话保存或中断恢复。
 
@@ -72,7 +72,7 @@
 
 推理配置支持有序档位、默认档位、允许关闭、预设字段格式与逐档静态 JSON 参数映射。映射绑定配置时的协议，改协议不会静默改写它；本地预览只显示该档位的字段，不发网络请求。OpenAI 预设区分 Chat 的 `reasoning_effort` 和 Responses 的 `reasoning.effort`；Anthropic 预设使用 adaptive thinking（自适应推理）。开关格式不区分开启档位，需分档时用自定义映射。格式存在不表示任意模型支持该档位或关闭；具体由模型和接口决定。[OpenAI 推理说明](https://developers.openai.com/api/docs/guides/reasoning)、[Anthropic 推理说明](https://platform.claude.com/docs/en/build-with-claude/adaptive-thinking)
 
-输入类型和结构化输出仍标记“仅保存配置”，输入框图片附件尚未接入；已支持的视觉模型可通过 ReadImage 按路径读取图片，行为见图片路径读取设计。原生搜索对已完成接入的渠道开放：OpenAI、xAI、智谱 / Z.ai、阿里云百炼、火山方舟、MiniMax、DeepSeek 的 Responses 协议，且使用官方模型目录能力；切到 Chat Completions、Anthropic 协议或自定义接口地址后不会发送搜索工具。Anthropic 官方渠道与 MiniMax 的 Anthropic 服务端工具暂未接入：后者返回结果不带 AI SDK 要求的 `encrypted_content`，限制搜索次数还会返回 `pause_turn` 要求续跑；Kimi 的搜索走内置函数，不是 Responses 托管工具。模型参数中的“原生联网搜索”覆盖可以关闭目录继承的能力。DeepSeek 的独立 Search / Fetch HTTP API（网页搜索与抓取接口）尚未直接接入；当前复用 Responses API 内的 `web_search`。推理区已接到输入框的“思考”菜单与实际请求。自定义映射只允许静态 JSON 对象，不执行代码；保存时共同校验请求保留字段、档位覆盖、嵌套深度和字节上限，运行时只允许推理字段。手工开启不能绕过真实模型或接口的支持范围。
+输入类型和结构化输出仍标记“仅保存配置”，输入框图片附件尚未接入；已支持的视觉模型可通过 ReadImage 按路径读取图片，行为见图片路径读取设计。原生搜索开关对 Responses 与 Anthropic Messages 协议开放，不按模型名、渠道或自定义地址筛选；用户明确开启后分别使用现有 OpenAI 与 Anthropic SDK 的协议工具封装。Chat Completions 不发送厂商托管搜索工具。服务端能力仍由模型和服务商决定，可能拒绝、忽略或返回错误；LimeA 不自动回退到第三方来源。Kimi 的内置搜索函数不属于上述协议工具。模型参数中的“原生联网搜索”只表示用户是否尝试请求该能力，不代表目录确认支持。DeepSeek 的独立 Search / Fetch HTTP API（网页搜索与抓取接口）尚未直接接入；Responses 搜索复用协议内的 `web_search`。推理区已接到输入框的“思考”菜单与实际请求。自定义映射只允许静态 JSON 对象，不执行代码；保存时共同校验请求保留字段、档位覆盖、嵌套深度和字节上限，运行时只允许推理字段。
 
 ### 聊天推理强度
 
@@ -166,6 +166,6 @@ pnpm test:model-settings
 
 ## 原生联网搜索
 
-只有 `nativeWebSearch === true` 才启用模型服务端托管搜索，缺省和 false 都使用设置中的第三方来源；模型目录的支持声明不再自动表示用户已启用。目前开放 OpenAI、xAI、智谱 / Z.ai、阿里云百炼、火山方舟、MiniMax 与 DeepSeek 的 Responses 协议，且要求官方接口地址；Chat Completions、Anthropic 协议和自定义网关不能通过勾选提升为支持。
+只有 `nativeWebSearch === true` 才尝试启用模型服务端托管搜索，缺省和 false 都使用设置中的第三方来源。开关可用于所有 Responses 与 Anthropic Messages 模型，不读取模型名称、渠道名单、目录能力或接口地址来阻止用户选择；Chat Completions 没有对应工具格式。适配器只负责按协议序列化工具，服务端是否支持仍由模型和服务商决定，失败不自动改走第三方来源。
 
 模型原生路径和第三方 `WebSearch` 互斥，路径在本轮开始时固定。托管活动和引用来源通过公开模型事件保留并落库，不进入本地执行器。原生搜索无法由本地逐次审批器拦截。配置与插件说明见 [联网搜索与来源插件](search-plugins.md)。

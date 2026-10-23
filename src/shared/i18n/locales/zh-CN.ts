@@ -275,7 +275,7 @@ export const zhCN = {
   },
   webSearch: {
     nativeDescription:
-      '明确开启且当前连接支持时使用原生搜索，否则使用默认第三方来源。原生搜索在模型服务端运行，不经过本地工具的逐次审批。',
+      '仅 Responses 或 Anthropic Messages 协议可开启。开启后会向服务端发送原生搜索工具；具体模型或服务商可能拒绝、忽略或返回错误，失败不会自动切换到第三方来源。搜索由模型服务端执行，可能产生服务商费用，不经过本地工具的逐次审批。',
     title: '联网搜索',
     sources: '联网搜索源',
     enableExternal: '启用第三方搜索',
@@ -285,7 +285,7 @@ export const zhCN = {
     configureDescription: '填写接口密钥，用于获取联网搜索结果。',
     defaultSource: '默认第三方来源',
     routingDescription:
-      '模型支持且开启原生搜索时优先使用原生搜索，否则使用此来源。更改仅影响下一轮。',
+      '明确开启原生搜索且当前协议可发送该工具时尝试使用模型服务端搜索；服务商不支持或请求失败时不会回退。其他情况使用此来源。更改仅影响下一轮。',
     off: '停用第三方搜索',
     sourceConfiguration: '来源配置',
     endpoint: '服务地址',

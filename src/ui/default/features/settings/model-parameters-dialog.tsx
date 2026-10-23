@@ -115,7 +115,7 @@ export function ModelParametersDialog({
   item,
   catalog,
   protocol,
-  nativeSearchAvailable = false,
+  nativeSearchProtocolAvailable = false,
   disabled,
   onApply,
   onClose,
@@ -124,7 +124,7 @@ export function ModelParametersDialog({
   item: ModelProfileModel;
   catalog: ChatModelOption | undefined;
   protocol: ModelApiProtocol;
-  nativeSearchAvailable?: boolean;
+  nativeSearchProtocolAvailable?: boolean;
   disabled: boolean;
   onApply: (value: ModelProfileModel) => void;
   onClose: () => void;
@@ -156,8 +156,7 @@ export function ModelParametersDialog({
       : null;
   const validLevels = splitLevels(levels);
   const protocolMismatch = reasoning !== undefined && reasoning.protocol !== protocol;
-  const nativeWebSearchSupported =
-    nativeSearchAvailable && catalog?.nativeWebSearch === 'supported';
+  const nativeSearchProtocolEnabled = nativeSearchProtocolAvailable;
   const changed = () => setError(null);
   const changeOverride = (key: 'nativeWebSearch' | 'structuredOutput', value: boolean) => {
     changed();
@@ -465,14 +464,10 @@ export function ModelParametersDialog({
                   <CapabilityChoice
                     label={t('settings.nativeWebSearch')}
                     icon={Globe}
-                    disabled={disabled || !nativeWebSearchSupported}
-                    inherited={
-                      nativeWebSearchSupported
-                        ? (catalog?.nativeWebSearch ?? 'unknown')
-                        : 'unsupported'
-                    }
+                    disabled={disabled || !nativeSearchProtocolEnabled}
+                    inherited={catalog?.nativeWebSearch ?? 'unknown'}
                     explicitOptIn
-                    value={nativeWebSearchSupported ? metadata.nativeWebSearch : undefined}
+                    value={nativeSearchProtocolEnabled ? metadata.nativeWebSearch : undefined}
                     onChange={(value) => changeOverride('nativeWebSearch', value)}
                   />
                   <p className="search-setting-note">{t('webSearch.nativeDescription')}</p>
