@@ -525,8 +525,9 @@
   padding: var(--ui-space-5);
   border: 1px solid var(--border);
   border-radius: var(--ui-radius-lg);
-  background: var(--background);
-  color: var(--foreground);
+  /* 用 popover 语义色：--background 在壁纸模式下是透明的，且会跟着用户改的窗口底色走。 */
+  background: var(--popover);
+  color: var(--popover-foreground);
   box-shadow: 0 16px 48px rgb(0 0 0 / 42%);
   outline: none;
 }
@@ -637,8 +638,9 @@
   transform: translate(-50%, -50%);
   border: 1px solid var(--border);
   border-radius: var(--ui-radius-lg);
-  background: var(--background);
-  color: var(--foreground);
+  /* 用 popover 语义色：--background 在壁纸模式下是透明的，且会跟着用户改的窗口底色走。 */
+  background: var(--popover);
+  color: var(--popover-foreground);
   box-shadow: 0 16px 48px rgb(0 0 0 / 42%);
   outline: none;
 }

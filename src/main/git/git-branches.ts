@@ -46,21 +46,25 @@ export async function listBranches(workspaceRoot: string): Promise<GitBranchList
 }
 
 export async function switchBranch(input: GitSwitchBranchInput): Promise<GitActionResult> {
-  const fail = async (error: string): Promise<GitActionResult> => ({
+  const fail = async (
+    errorCode: GitActionResult['errorCode'],
+    error: string | null,
+  ): Promise<GitActionResult> => ({
     ok: false,
+    errorCode,
     error,
     status: await readGitStatus(input.workspaceRoot),
   });
 
   const binary = await resolveGitBinary();
-  if (!binary) return fail('git is not available');
+  if (!binary) return fail('git-unavailable', null);
 
   const root = await resolveRepoRoot(binary, input.workspaceRoot);
-  if (!root) return fail('not a git repository');
+  if (!root) return fail('not-a-repository', null);
 
   if (input.create) {
     const valid = await runGit(binary, ['check-ref-format', '--branch', input.branch], root);
-    if (!valid.ok) return fail(failureMessage(valid));
+    if (!valid.ok) return fail('command-failed', failureMessage(valid));
   }
 
   const result = await runGit(
@@ -69,7 +73,12 @@ export async function switchBranch(input: GitSwitchBranchInput): Promise<GitActi
     root,
     GIT_ACTION_TIMEOUT_MS,
   );
-  if (!result.ok) return fail(failureMessage(result));
+  if (!result.ok) return fail('command-failed', failureMessage(result));
 
-  return { ok: true, error: null, status: await readGitStatus(input.workspaceRoot) };
+  return {
+    ok: true,
+    errorCode: null,
+    error: null,
+    status: await readGitStatus(input.workspaceRoot),
+  };
 }

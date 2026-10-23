@@ -54,6 +54,7 @@ export function layoutGraph(commits: GitGraphCommit[]): GraphRow[] {
     const before = lanes.slice();
     const [firstParent, ...extraParents] = commit.parents;
     const branches: number[] = [];
+    let mergedIntoWaitingLane = false;
 
     if (!firstParent) {
       lanes[lane] = null;
@@ -64,6 +65,8 @@ export function layoutGraph(commits: GitGraphCommit[]): GraphRow[] {
       if (waiting !== -1) {
         lanes[lane] = null;
         branches.push(waiting);
+        // 本车道在这里汇入别的车道，下面那一截由曲线接管，不能再画竖线。
+        mergedIntoWaitingLane = true;
       } else {
         lanes[lane] = firstParent;
       }
@@ -97,7 +100,7 @@ export function layoutGraph(commits: GitGraphCommit[]): GraphRow[] {
       laneCount,
       through,
       fromTop: !isNew,
-      toBottom: Boolean(firstParent),
+      toBottom: Boolean(firstParent) && !mergedIntoWaitingLane,
       branches,
     });
   }

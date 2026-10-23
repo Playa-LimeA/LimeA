@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
+import { gitErrorMessage } from './git-error';
 import type { GitBranchActions } from './git-actions-types';
 
 /**
@@ -48,7 +49,7 @@ export function CreateBranchDialog({
       const result = await actions.switch({ workspaceRoot, branch, create: true });
       actions.onStatus(result.status);
       if (!result.ok) {
-        setError(result.error ?? '');
+        setError(gitErrorMessage(t, result));
         return;
       }
       onClose();

@@ -4,6 +4,7 @@ import { Check, ChevronRight, GitBranch, GitFork, Plus, Search } from 'lucide-re
 import type { GitBranchActions, GitGraphActions } from './git-actions-types';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../components/ui/popover';
 import { CreateBranchDialog } from './create-branch-dialog';
+import { gitErrorMessage } from './git-error';
 import { GitGraphDialog } from './git-graph-dialog';
 import type { StatusGitInfo } from './status-panel-placeholder';
 
@@ -63,7 +64,7 @@ export function BranchEntry({
         const result = await actions.switch({ workspaceRoot, branch, create });
         actions.onStatus(result.status);
         if (!result.ok) {
-          setError(result.error ?? '');
+          setError(gitErrorMessage(t, result));
           return;
         }
         setOpen(false);
@@ -74,7 +75,7 @@ export function BranchEntry({
         setPending(false);
       }
     },
-    [actions, pending, workspaceRoot],
+    [actions, pending, t, workspaceRoot],
   );
 
   const handler = query.trim().toLowerCase();

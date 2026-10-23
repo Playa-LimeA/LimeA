@@ -7,6 +7,8 @@ export interface GitChangedFile {
   indexStatus: string;
   worktreeStatus: string;
   untracked: boolean;
+  /** 合并冲突未解决。这类文件不能被自动暂存，否则冲突标记会被提交进仓库。 */
+  conflicted: boolean;
 }
 
 /**
@@ -42,10 +44,21 @@ export interface GitPushInput {
   workspaceRoot: string;
 }
 
+/** 应用自己产生的失败原因，渲染侧据此本地化；git 原生报错走 detail。 */
+export type GitErrorCode =
+  | 'git-unavailable'
+  | 'not-a-repository'
+  | 'unresolved-conflicts'
+  | 'no-push-remote'
+  | 'command-failed'
+  | 'workspace-denied';
+
 export interface GitActionResult {
   ok: boolean;
-  /** 失败原因，取 git stderr 的第一行有效内容；成功时为 null。 */
+  /** 失败明细：git 原生 stderr，或列出冲突文件；成功时为 null。 */
   error: string | null;
+  /** 失败分类；成功时为 null。 */
+  errorCode: GitErrorCode | null;
   /** 动作执行后重新读取的快照，渲染侧直接拿来刷新，不必再请求一次。 */
   status: GitStatusSummary;
 }

@@ -14,6 +14,8 @@ interface StatusEntry {
   indexStatus: string;
   worktreeStatus: string;
   untracked: boolean;
+  /** `u ` 记录：合并冲突未解决。 */
+  conflicted: boolean;
 }
 
 export interface ParsedStatus {
@@ -66,6 +68,7 @@ export function parseStatus(stdout: string): ParsedStatus {
         indexStatus: '?',
         worktreeStatus: '?',
         untracked: true,
+        conflicted: false,
       });
       continue;
     }
@@ -81,6 +84,7 @@ export function parseStatus(stdout: string): ParsedStatus {
           indexStatus: status[0] ?? '.',
           worktreeStatus: status[1] ?? '.',
           untracked: false,
+          conflicted: false,
         });
       }
       // 下一条记录是重命名前的原路径，跳过。
@@ -99,6 +103,7 @@ export function parseStatus(stdout: string): ParsedStatus {
           indexStatus: status[0] ?? '.',
           worktreeStatus: status[1] ?? '.',
           untracked: false,
+          conflicted: false,
         });
       }
       continue;
@@ -115,6 +120,7 @@ export function parseStatus(stdout: string): ParsedStatus {
           indexStatus: status[0] ?? '.',
           worktreeStatus: status[1] ?? '.',
           untracked: false,
+          conflicted: true,
         });
       }
     }
@@ -211,6 +217,7 @@ export async function readGitStatus(workspaceRoot: string): Promise<GitStatusSum
       indexStatus: entry.indexStatus,
       worktreeStatus: entry.worktreeStatus,
       untracked: entry.untracked,
+      conflicted: entry.conflicted,
     };
   });
 

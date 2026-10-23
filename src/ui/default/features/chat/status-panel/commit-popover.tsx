@@ -11,6 +11,7 @@ import {
 import type { GitCommitActions } from './git-actions-types';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../components/ui/popover';
 import { Textarea } from '../../../components/ui/textarea';
+import { gitErrorMessage } from './git-error';
 import type { StatusGitInfo } from './status-panel-placeholder';
 
 type Mode = 'commit' | 'commitAndPush' | 'push';
@@ -59,7 +60,7 @@ export function CommitEntry({
           });
           actions.onStatus(result.status);
           if (!result.ok) {
-            setError(result.error ?? '');
+            setError(gitErrorMessage(t, result));
             return;
           }
           setMessage('');
@@ -71,7 +72,7 @@ export function CommitEntry({
         const pushed = await actions.push({ workspaceRoot });
         actions.onStatus(pushed.status);
         if (!pushed.ok) {
-          setError(pushed.error ?? '');
+          setError(gitErrorMessage(t, pushed));
           return;
         }
         setOpen(false);
@@ -81,7 +82,7 @@ export function CommitEntry({
         setPending(null);
       }
     },
-    [actions, autoMessage, includeUnstaged, message, pending, workspaceRoot],
+    [actions, autoMessage, includeUnstaged, message, pending, t, workspaceRoot],
   );
 
   const commitDisabled = pending !== null || targetCount === 0;
@@ -151,7 +152,7 @@ export function CommitEntry({
           />
           <span>{t('chat.statusPanel.includeUnstaged')}</span>
           <span className="session-status-commit-count">
-            {t('chat.statusPanel.changedFiles', { count: git.files })}
+            {t('chat.statusPanel.changedFiles', { count: targetCount })}
           </span>
         </label>
 

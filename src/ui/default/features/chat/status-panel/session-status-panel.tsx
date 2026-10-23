@@ -53,7 +53,10 @@ export function SessionStatusPanel({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      // 浮层/弹窗（Radix DismissableLayer）已经处理过这次 Escape，
+      // 不要再把整个面板一起关掉。
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
