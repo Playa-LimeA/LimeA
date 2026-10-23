@@ -42,6 +42,7 @@ export const DESKTOP_IPC = {
   getGitStatus: 'limea:git:status',
   gitCommit: 'limea:git:commit',
   gitPush: 'limea:git:push',
+  gitGraph: 'limea:git:graph',
   gitBranches: 'limea:git:branches',
   gitSwitchBranch: 'limea:git:switch-branch',
   listCommands: 'limea:commands:list',

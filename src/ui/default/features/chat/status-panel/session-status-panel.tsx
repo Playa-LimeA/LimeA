@@ -19,7 +19,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { BranchEntry } from './branch-popover';
-import type { GitBranchActions } from './git-actions-types';
+import type { GitBranchActions, GitGraphActions } from './git-actions-types';
 import { CommitEntry } from './commit-popover';
 import type { GitCommitActions } from './git-actions-types';
 import type { SessionStatusData } from './status-panel-placeholder';
@@ -31,6 +31,7 @@ import type { SessionStatusData } from './status-panel-placeholder';
 export function SessionStatusPanel({
   branchActions,
   commitActions,
+  graphActions,
   container,
   data,
   onClose,
@@ -38,6 +39,8 @@ export function SessionStatusPanel({
 }: {
   /** 分支列举与检出能力。 */
   branchActions?: GitBranchActions | null;
+  /** 提交图谱数据。 */
+  graphActions?: GitGraphActions | null;
   /** git 提交/推送能力；没有仓库或没有 git 时不传，入口照常显示但不可用。 */
   commitActions?: GitCommitActions | null;
   /** 浮层要 portal 到这里，避免后续浏览器 webview 盖住。 */
@@ -133,6 +136,7 @@ export function SessionStatusPanel({
                 actions={branchActions}
                 container={container}
                 git={git}
+                graphActions={graphActions}
                 workspaceRoot={workspaceRoot}
               />
             ) : (

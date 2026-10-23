@@ -58,6 +58,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     getGitStatus: (workspaceRoot) => bridge.getGitStatus(workspaceRoot),
     commitChanges: (input) => bridge.commitChanges(input),
     pushChanges: (input) => bridge.pushChanges(input),
+    getGraph: (workspaceRoot) => bridge.getGraph(workspaceRoot),
     listBranches: (workspaceRoot) => bridge.listBranches(workspaceRoot),
     switchBranch: (input) => bridge.switchBranch(input),
     listCommands: (id) => bridge.listCommands(id),

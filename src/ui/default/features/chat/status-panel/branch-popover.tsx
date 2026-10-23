@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, ChevronRight, GitBranch, Plus, Search } from 'lucide-react';
-import type { GitBranchActions } from './git-actions-types';
+import { Check, ChevronRight, GitBranch, GitFork, Plus, Search } from 'lucide-react';
+import type { GitBranchActions, GitGraphActions } from './git-actions-types';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../components/ui/popover';
 import { CreateBranchDialog } from './create-branch-dialog';
+import { GitGraphDialog } from './git-graph-dialog';
 import type { StatusGitInfo } from './status-panel-placeholder';
 
 /**
@@ -16,11 +17,13 @@ export function BranchEntry({
   actions,
   container,
   git,
+  graphActions,
   workspaceRoot,
 }: {
   actions: GitBranchActions;
   container?: HTMLElement | null | undefined;
   git: StatusGitInfo;
+  graphActions?: GitGraphActions | null | undefined;
   workspaceRoot: string;
 }) {
   const { t } = useTranslation('shell');
@@ -29,6 +32,7 @@ export function BranchEntry({
   const [branches, setBranches] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [graphOpen, setGraphOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -187,6 +191,19 @@ export function BranchEntry({
             <Plus className="session-status-row-icon" aria-hidden="true" />
             <span>{t('chat.statusPanel.createAndCheckout')}</span>
           </button>
+          {graphActions && (
+            <button
+              className="session-status-branch-footer-action"
+              onClick={() => {
+                setOpen(false);
+                setGraphOpen(true);
+              }}
+              type="button"
+            >
+              <GitFork className="session-status-row-icon" aria-hidden="true" />
+              <span>{t('chat.statusPanel.graphTitle')}</span>
+            </button>
+          )}
         </PopoverContent>
       </Popover>
       <CreateBranchDialog
@@ -196,6 +213,15 @@ export function BranchEntry({
         open={createOpen}
         workspaceRoot={workspaceRoot}
       />
+      {graphActions && (
+        <GitGraphDialog
+          actions={graphActions}
+          container={container}
+          onClose={() => setGraphOpen(false)}
+          open={graphOpen}
+          workspaceRoot={workspaceRoot}
+        />
+      )}
     </>
   );
 }

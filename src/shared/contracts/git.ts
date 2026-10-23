@@ -63,11 +63,30 @@ export interface GitSwitchBranchInput {
   create: boolean;
 }
 
+export interface GitGraphCommit {
+  hash: string;
+  shortHash: string;
+  subject: string;
+  author: string;
+  /** 提交时间的 Unix 秒。 */
+  timestamp: number;
+  parents: string[];
+  /** 指向该提交的引用，已去掉 `HEAD -> ` 前缀与 `tag: ` 前缀。 */
+  refs: string[];
+}
+
+export interface GitGraph {
+  /** 按 git 的 date-order 从新到旧。 */
+  commits: GitGraphCommit[];
+  current: string | null;
+}
+
 export interface GitApi {
   /** 读取指定工作区的 git 快照；路径不存在或无权限时按“非仓库”返回，不抛错。 */
   getGitStatus(workspaceRoot: string): Promise<GitStatusSummary>;
   commitChanges(input: GitCommitInput): Promise<GitActionResult>;
   pushChanges(input: GitPushInput): Promise<GitActionResult>;
+  getGraph(workspaceRoot: string): Promise<GitGraph>;
   listBranches(workspaceRoot: string): Promise<GitBranchList>;
   switchBranch(input: GitSwitchBranchInput): Promise<GitActionResult>;
 }

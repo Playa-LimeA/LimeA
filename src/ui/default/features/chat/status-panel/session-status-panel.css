@@ -604,3 +604,146 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* 分支浮层的第二个底部入口（Git 图谱），与「创建并检出新分支」同一套排布但不重复分隔线。 */
+.session-status-branch-footer-action {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-1) var(--ui-space-2);
+  border: none;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+  text-align: start;
+  cursor: pointer;
+}
+.session-status-branch-footer-action:hover {
+  color: var(--foreground);
+}
+
+/* Git 图谱：固定在对话区里的窗口，头部固定、列表独立滚动。 */
+.session-status-graph-dialog {
+  position: absolute;
+  z-index: 81;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  width: min(56rem, calc(100% - var(--ui-space-8)));
+  height: min(34rem, calc(100% - var(--ui-space-8)));
+  flex-direction: column;
+  overflow: hidden;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 42%);
+  outline: none;
+}
+.session-status-graph-header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-3) var(--ui-space-4);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.session-status-graph-header-icon {
+  width: var(--ui-icon-md);
+  height: var(--ui-icon-md);
+  color: var(--muted-foreground);
+}
+.session-status-graph-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  margin-inline-start: auto;
+}
+.session-status-graph-header-actions [data-spinning='true'] {
+  animation: session-status-spin 900ms linear infinite;
+}
+.session-status-graph-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding-block: var(--ui-space-1);
+  overscroll-behavior: contain;
+}
+.session-status-graph-row {
+  display: grid;
+  height: 34px;
+  align-items: center;
+  gap: var(--ui-space-3);
+  padding-inline: var(--ui-space-3) var(--ui-space-4);
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  font-size: var(--ui-text-sm);
+}
+.session-status-graph-row:hover {
+  background: var(--surface-hover);
+}
+.session-status-graph-row[data-head='true'] .session-status-graph-subject {
+  font-weight: var(--ui-weight-medium);
+}
+.session-status-graph-lanes {
+  display: block;
+  flex: 0 0 auto;
+  overflow: visible;
+}
+.session-status-graph-subject {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--ui-space-2);
+  overflow: hidden;
+  color: var(--foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-status-graph-refs {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: var(--ui-space-1);
+}
+.session-status-graph-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px var(--ui-space-1-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--ui-radius-xs);
+  background: var(--surface-raised);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-xs);
+}
+.session-status-graph-ref svg {
+  width: 10px;
+  height: 10px;
+}
+.session-status-graph-date,
+.session-status-graph-author {
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-xs);
+  white-space: nowrap;
+}
+.session-status-graph-author {
+  max-width: 7rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.session-status-graph-hash {
+  color: var(--subtle-foreground);
+  font-family: var(--font-mono);
+  font-size: var(--ui-text-xs);
+}
+.session-status-graph-empty {
+  margin: 0;
+  padding: var(--ui-space-4);
+  color: var(--subtle-foreground);
+  font-size: var(--ui-text-sm);
+}
+@keyframes session-status-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

@@ -2,6 +2,7 @@ import type {
   GitActionResult,
   GitBranchList,
   GitCommitInput,
+  GitGraph,
   GitPushInput,
   GitStatusSummary,
   GitSwitchBranchInput,
@@ -23,4 +24,8 @@ export interface GitBranchActions {
   list(workspaceRoot: string): Promise<GitBranchList>;
   switch(input: GitSwitchBranchInput): Promise<GitActionResult>;
   onStatus(status: GitStatusSummary): void;
+}
+
+export interface GitGraphActions {
+  graph(workspaceRoot: string): Promise<GitGraph>;
 }

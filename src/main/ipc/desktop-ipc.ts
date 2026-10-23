@@ -17,6 +17,7 @@ import { isAbsolute, join } from 'node:path';
 import { readGitStatus } from '../git/git-status';
 import { commitChanges, pushChanges } from '../git/git-actions';
 import { listBranches, switchBranch } from '../git/git-branches';
+import { readGitGraph } from '../git/git-graph';
 import type {
   GitCommitInput,
   GitPushInput,
@@ -271,6 +272,12 @@ export function registerDesktopIpc(
     if (!raw || typeof raw.workspaceRoot !== 'string' || !isAbsolute(raw.workspaceRoot))
       throw new Error(tHost('errors.requestSource'));
     return pushChanges({ workspaceRoot: raw.workspaceRoot });
+  });
+  ipcMain.handle(DESKTOP_IPC.gitGraph, (event, workspaceRoot: string) => {
+    assertMainFrame(event);
+    if (typeof workspaceRoot !== 'string' || !isAbsolute(workspaceRoot))
+      throw new Error(tHost('errors.requestSource'));
+    return readGitGraph(workspaceRoot);
   });
   ipcMain.handle(DESKTOP_IPC.gitBranches, (event, workspaceRoot: string) => {
     assertMainFrame(event);

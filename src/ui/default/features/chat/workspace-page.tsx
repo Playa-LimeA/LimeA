@@ -19,7 +19,11 @@ import { ChatComposer, type ComposerReasoningSelection } from './chat-composer';
 import { RightWorkspacePanel } from './right-workspace-panel';
 import { SessionStatusPanel, SessionStatusToggle } from './status-panel/session-status-panel';
 import { buildSessionStatus, useGitStatus } from './status-panel/use-git-status';
-import type { GitBranchActions, GitCommitActions } from './status-panel/git-actions-types';
+import type {
+  GitBranchActions,
+  GitCommitActions,
+  GitGraphActions,
+} from './status-panel/git-actions-types';
 import { ServiceSettingsPage } from '../settings/service-settings-page';
 import { GeneralSettingsPage } from '../settings/general-settings-page';
 import { AppearanceSettingsPage } from '../settings/appearance-settings-page';
@@ -153,6 +157,10 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
           }
         : null,
     [services, statusWorkspaceRoot, applyGitStatus],
+  );
+  const graphActions = useMemo<GitGraphActions | null>(
+    () => (statusWorkspaceRoot ? { graph: (root) => services.getGraph(root) } : null),
+    [services, statusWorkspaceRoot],
   );
   const commitActions = useMemo<GitCommitActions | null>(
     () =>
@@ -635,6 +643,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                           <SessionStatusPanel
                             branchActions={branchActions}
                             commitActions={commitActions}
+                            graphActions={graphActions}
                             container={requestContainer}
                             data={sessionStatus}
                             onClose={() => setStatusPanelOpen(false)}

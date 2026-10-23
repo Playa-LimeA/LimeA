@@ -80,6 +80,7 @@ export function createDesktopApi(): DesktopApi {
     getGitStatus: (workspaceRoot) => ipcRenderer.invoke(DESKTOP_IPC.getGitStatus, workspaceRoot),
     commitChanges: (input) => ipcRenderer.invoke(DESKTOP_IPC.gitCommit, input),
     pushChanges: (input) => ipcRenderer.invoke(DESKTOP_IPC.gitPush, input),
+    getGraph: (workspaceRoot) => ipcRenderer.invoke(DESKTOP_IPC.gitGraph, workspaceRoot),
     listBranches: (workspaceRoot) => ipcRenderer.invoke(DESKTOP_IPC.gitBranches, workspaceRoot),
     switchBranch: (input) => ipcRenderer.invoke(DESKTOP_IPC.gitSwitchBranch, input),
     listCommands: (sessionId) => ipcRenderer.invoke(DESKTOP_IPC.listCommands, sessionId),

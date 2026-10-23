@@ -955,6 +955,11 @@ export const enUS = {
       branchNamePlaceholder: 'e.g. feature/git-branch-switcher',
       createBranchHint: 'This version only creates from the current HEAD.',
       createAndSwitch: 'Create and switch',
+      graphTitle: 'Git graph',
+      graphDesc:
+        'All commits across branches, newest first. The lines on the left show branches and merges.',
+      graphRefresh: 'Refresh',
+      graphEmpty: 'No commits to show',
       cancel: 'Cancel',
       ahead: '{{count}} commits ahead',
       behind: '{{count}} commits behind',
