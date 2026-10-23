@@ -624,7 +624,7 @@
 
 /* Git 图谱：表头 + 提交表 + 左侧连续车道图。 */
 .session-status-graph-dialog {
-  --graph-meta-columns: minmax(0, 1fr) 6.5rem 7rem 5.5rem;
+  --graph-meta-columns: minmax(0, 1fr) 6.5rem 8rem 6rem;
   position: absolute;
   z-index: 81;
   top: 50%;
@@ -727,10 +727,14 @@
 .session-status-graph-row {
   display: grid;
   align-items: center;
-  padding-inline: var(--ui-space-3);
   grid-template-columns: var(--graph-meta-columns);
   font-size: var(--ui-text-sm);
   color: var(--foreground);
+}
+/* 每个单元格自己带内边距，和表头用同一套值，列分隔线才对得上。 */
+.session-status-graph-row > * {
+  min-width: 0;
+  padding-inline: var(--ui-space-3);
 }
 .session-status-graph-row:hover {
   background: var(--surface-hover);
@@ -785,7 +789,7 @@
 }
 .session-status-graph-date,
 .session-status-graph-author {
-  padding-inline: var(--ui-space-2);
+  display: block;
   overflow: hidden;
   color: var(--muted-foreground);
   font-size: var(--ui-text-xs);
@@ -793,10 +797,13 @@
   white-space: nowrap;
 }
 .session-status-graph-hash {
-  padding-inline: var(--ui-space-2);
+  display: block;
+  overflow: hidden;
   color: var(--subtle-foreground);
   font-family: var(--font-mono);
   font-size: var(--ui-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .session-status-graph-empty {
   margin: 0;
