@@ -1,7 +1,7 @@
-import type { GitGraph } from '../../shared/contracts/git';
-import { resolveRepoRoot, runGit } from './git-command';
-import { resolveGitBinary } from './git-environment';
-import { FIELD, RECORD, parseGraph } from './git-parse';
+import type { GitGraph } from '../../shared/contracts/git.ts';
+import { resolveRepoRoot, runGit } from './git-command.ts';
+import { resolveGitBinary } from './git-environment.ts';
+import { FIELD, RECORD, parseGraph } from './git-parse.ts';
 
 /**
  * 提交图谱的数据源。

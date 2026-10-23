@@ -895,6 +895,7 @@ export const zhCN = {
       untrackedCount: '{{count}} 个未跟踪',
       commitScope: '提交范围',
       sensitiveFile: '疑似凭据文件，提交前请确认',
+      stagedLocked: '已在暂存区，本次会一并提交',
       commitAction: '提交',
       commitAndPush: '提交并推送',
       pushAction: '推送',

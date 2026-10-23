@@ -21,8 +21,6 @@ export function toStatusGitInfo(status: GitStatusSummary | null): StatusGitInfo 
       dirty: false,
       changes: null,
       files: 0,
-      stagedFiles: 0,
-      trackedFiles: 0,
       changedFiles: [],
       error: status.errorCode,
     };
@@ -39,17 +37,19 @@ export function toStatusGitInfo(status: GitStatusSummary | null): StatusGitInfo 
     changes:
       fileCount > 0 ? { added: status.added, removed: status.removed, files: fileCount } : null,
     files: fileCount,
-    stagedFiles: status.files.filter((file) => file.indexStatus !== '.' && file.indexStatus !== '?')
-      .length,
-    trackedFiles: status.files.filter((file) => !file.untracked).length,
-    changedFiles: status.files.map((file) => ({
-      path: file.path,
-      added: file.added,
-      removed: file.removed,
-      status: `${file.indexStatus}${file.worktreeStatus}`,
-      staged: file.indexStatus !== '.' && file.indexStatus !== '?',
-      untracked: file.untracked,
-    })),
+    changedFiles: status.files.map((file) => {
+      const staged = file.indexStatus !== '.' && file.indexStatus !== '?';
+      return {
+        path: file.path,
+        // 每个文件的数字要等于「这次提交会带走的改动」：已进索引的文件提交的是
+        // 索引那一版（不会重新 add），未暂存的部分留在工作区，所以只取 staged 那份。
+        added: staged ? file.stagedAdded : file.added,
+        removed: staged ? file.stagedRemoved : file.removed,
+        status: `${file.indexStatus}${file.worktreeStatus}`,
+        staged,
+        untracked: file.untracked,
+      };
+    }),
     error: null,
   };
 }

@@ -1,7 +1,7 @@
-import type { GitChangedFile, GitStatusSummary } from '../../shared/contracts/git';
-import { resolveRepoRoot, runGit } from './git-command';
-import { resolveGitBinary } from './git-environment';
-import { parseNumstat, parseStatus } from './git-parse';
+import type { GitChangedFile, GitStatusSummary } from '../../shared/contracts/git.ts';
+import { resolveRepoRoot, runGit } from './git-command.ts';
+import { resolveGitBinary } from './git-environment.ts';
+import { parseNumstat, parseStatus } from './git-parse.ts';
 
 /**
  * 读取工作区的 git 快照。
@@ -56,21 +56,20 @@ export async function readGitStatus(workspaceRoot: string): Promise<GitStatusSum
   }
 
   const parsed = parseStatus(status.stdout);
-  const stats = new Map(parseNumstat(unstaged.stdout));
-  for (const [path, value] of parseNumstat(staged.stdout)) {
-    const existing = stats.get(path);
-    stats.set(path, {
-      added: (existing?.added ?? 0) + value.added,
-      removed: (existing?.removed ?? 0) + value.removed,
-    });
-  }
+  // 两份 numstat 分开留：相加得到「工作区 vs HEAD」的总量，单留
+  // 索引那份才能说清「这次提交会带走多少行」。
+  const unstagedStats = new Map(parseNumstat(unstaged.stdout));
+  const stagedStats = new Map(parseNumstat(staged.stdout));
 
   const files: GitChangedFile[] = parsed.entries.map((entry) => {
-    const stat = stats.get(entry.path);
+    const worktree = unstagedStats.get(entry.path);
+    const index = stagedStats.get(entry.path);
     return {
       path: entry.path,
-      added: stat?.added ?? 0,
-      removed: stat?.removed ?? 0,
+      added: (index?.added ?? 0) + (worktree?.added ?? 0),
+      removed: (index?.removed ?? 0) + (worktree?.removed ?? 0),
+      stagedAdded: index?.added ?? 0,
+      stagedRemoved: index?.removed ?? 0,
       indexStatus: entry.indexStatus,
       worktreeStatus: entry.worktreeStatus,
       untracked: entry.untracked,

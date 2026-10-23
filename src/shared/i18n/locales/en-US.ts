@@ -940,6 +940,7 @@ export const enUS = {
       untrackedCount: '{{count}} untracked',
       commitScope: 'Files to commit',
       sensitiveFile: 'Looks like a credential file — check before committing',
+      stagedLocked: 'Already staged — committed with this change',
       commitAction: 'Commit',
       commitAndPush: 'Commit and push',
       pushAction: 'Push',

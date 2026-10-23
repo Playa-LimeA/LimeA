@@ -434,6 +434,12 @@
   flex: 0 0 auto;
   color: var(--warning);
 }
+.session-status-commit-file-lock {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+  color: var(--subtle-foreground);
+}
 .session-status-commit-file-diff {
   flex: 0 0 auto;
   color: var(--subtle-foreground);

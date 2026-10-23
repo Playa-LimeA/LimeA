@@ -1,4 +1,4 @@
-import type { GitGraphCommit } from '../../shared/contracts/git';
+import type { GitGraphCommit } from '../../shared/contracts/git.ts';
 
 /**
  * git 输出的纯解析函数。

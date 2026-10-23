@@ -1,14 +1,14 @@
-import type { GitActionResult, GitCommitInput, GitPushInput } from '../../shared/contracts/git';
+import type { GitActionResult, GitCommitInput, GitPushInput } from '../../shared/contracts/git.ts';
 import {
   GIT_ACTION_TIMEOUT_MS,
   failureMessage,
   resolveRepoRoot,
   runGit,
   type GitRunResult,
-} from './git-command';
-import { resolveGitBinary } from './git-environment';
-import { selectStagingPaths } from './git-stage-select';
-import { readGitStatus } from './git-status';
+} from './git-command.ts';
+import { resolveGitBinary } from './git-environment.ts';
+import { selectStagingPaths } from './git-stage-select.ts';
+import { readGitStatus } from './git-status.ts';
 
 /**
  * 提交与推送。
@@ -89,9 +89,13 @@ export async function commitChanges(input: GitCommitInput): Promise<GitActionRes
 
   const commit = await runGit(binary, ['commit', '-m', input.message], root, GIT_ACTION_TIMEOUT_MS);
   if (!commit.ok) {
-    // 一个文件都没勾选时 git 只会往 stdout 打 "nothing to commit"，
-    // stderr 是空的，按普通失败展示会变成一句没头没尾的报错。
-    if (/nothing to commit|no changes added to commit/i.test(`${commit.stdout}\n${commit.stderr}`))
+    // 没有任何暂存内容时 git 只往 stdout 打一行提示，stderr 是空的，
+    // 按普通失败展示会变成一句没头没尾的「Git 命令执行失败」。三种措辞都要认：
+    //   nothing to commit, working tree clean
+    //   nothing added to commit but untracked files present
+    //   no changes added to commit (use "git add" ...)
+    const output = `${commit.stdout}\n${commit.stderr}`;
+    if (/nothing (?:added )?to commit|no changes added to commit/i.test(output))
       return fail(input.workspaceRoot, 'nothing-to-commit', null);
     return fail(input.workspaceRoot, failureCode(commit), failureMessage(commit));
   }

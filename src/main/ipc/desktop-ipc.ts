@@ -19,7 +19,7 @@ import { commitChanges, pushChanges } from '../git/git-actions';
 import { listBranches, switchBranch } from '../git/git-branches';
 import { readGitGraph } from '../git/git-graph';
 import { isAllowedWorkspace } from '../git/git-workspace';
-import { MAX_SELECTED_PATHS } from '../git/git-stage-select';
+import { normalizeCommitPaths } from '../git/git-stage-select';
 import type {
   GitCommitInput,
   GitPushInput,
@@ -298,14 +298,10 @@ export function registerDesktopIpc(
     const message = typeof raw.message === 'string' ? raw.message.trim() : '';
     if (!message || message.length > 5000) throw new Error(tHost('errors.requestSource'));
     if (!(await isGitWorkspaceAllowed(raw.workspaceRoot, 'write'))) return gitDeniedResult();
-    // 路径白名单来自渲染进程，只接受字符串；数量上限和「只认快照里存在的路径」
-    // 由 commitChanges 再收一次口，这里挡住明显异常的输入。
-    const paths =
-      Array.isArray(raw.paths) && raw.paths.length > 0
-        ? raw.paths
-            .filter((item) => typeof item === 'string' && item.length > 0)
-            .slice(0, MAX_SELECTED_PATHS)
-        : undefined;
+    // paths 只做类型收口；数量上限和「只认快照里存在的路径」由 commitChanges 兜底。
+    // 注意 normalizeCommitPaths 区分「没传」（undefined）和「空数组」（[]）：
+    // 前者表示按开关推导全部，后者表示一个都不提交（空数组在这里是 truthy，会被传下去）。
+    const paths = normalizeCommitPaths(raw.paths);
     return commitChanges({
       workspaceRoot: raw.workspaceRoot,
       message,

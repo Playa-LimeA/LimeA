@@ -1,8 +1,17 @@
 /** 单个改动文件的行数统计。未跟踪文件、二进制文件没有可用行数，记为 0。 */
 export interface GitChangedFile {
   path: string;
+  /**
+   * 工作区相对 HEAD 的总增删行数（已暂存 + 未暂存）。
+   *
+   * 面板上「这份改动有多大」用它；但**提交实际会带走的**是 `stagedAdded`/`stagedRemoved`
+   * 那一份——已进索引的文件不会再 add，未暂存的部分留在工作区。
+   */
   added: number;
   removed: number;
+  /** 索引里的增删行数；没进索引时为 0。 */
+  stagedAdded: number;
+  stagedRemoved: number;
   /** porcelain v2 的状态码：第一位是暂存区，第二位是工作区。 */
   indexStatus: string;
   worktreeStatus: string;

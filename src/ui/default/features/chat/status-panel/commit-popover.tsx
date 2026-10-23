@@ -6,6 +6,7 @@ import {
   CloudUpload,
   GitBranch,
   GitCommitHorizontal,
+  Lock,
   Sparkles,
   TriangleAlert,
 } from 'lucide-react';
@@ -17,6 +18,7 @@ import { isSensitivePath } from './sensitive-path';
 import type { StatusGitFile, StatusGitInfo } from './status-panel-placeholder';
 
 type Mode = 'commit' | 'commitAndPush' | 'push';
+type RowState = 'locked' | 'selectable' | 'excluded';
 
 /** porcelain 的两位状态码里，展示只需要一个字母；未跟踪统一显示 U。 */
 function statusLetter(file: StatusGitFile): string {
@@ -63,15 +65,37 @@ export function CommitEntry({
     [git.changedFiles],
   );
 
+  /**
+   * 每一行在本次提交里的三种身份：
+   *   locked     —— 已经在索引里，`git commit` 提交的是整个索引，取消勾选也没用，所以锁死；
+   *   excluded   —— 这次不会进提交（没开「包含未暂存的更改」，或未跟踪文件没放行）；
+   *   selectable —— 由用户勾选决定。
+   * 清单必须和 git 的实际行为一致，否则用户会以为取消勾选就不提交了。
+   */
+  const rowState = (file: StatusGitFile): RowState => {
+    if (file.staged) return 'locked';
+    if (!includeUnstaged) return 'excluded';
+    if (file.untracked && !includeUntracked) return 'excluded';
+    return 'selectable';
+  };
+
   const isChecked = (file: StatusGitFile) => {
-    // 分组开关关着时，未跟踪文件一律不勾，避免开关和清单给出两个答案。
-    if (file.untracked && !includeUntracked) return false;
+    const state = rowState(file);
+    if (state === 'locked') return true;
+    if (state === 'excluded') return false;
+    // 可勾选但还没操作过的文件：已跟踪的默认勾上，未跟踪的默认留空。
     return overrides[file.path] ?? !file.untracked;
   };
 
-  const selectedPaths = git.changedFiles.filter(isChecked).map((file) => file.path);
-  // 不勾「包含未暂存的更改」时只提交索引里已有的内容，计数也得跟着换。
-  const targetCount = includeUnstaged ? selectedPaths.length : git.stagedFiles;
+  const selectedFiles = git.changedFiles.filter(isChecked);
+  const selectedPaths = selectedFiles.map((file) => file.path);
+  // 计数直接等于「这次会被提交的文件数」，不再分模式算——勾选集就是提交集。
+  const targetCount = selectedPaths.length;
+  // 头部增删也只算选中的那些；每个文件的数字已经是「提交会带走的改动」。
+  const selectedDiff = selectedFiles.reduce(
+    (total, file) => ({ added: total.added + file.added, removed: total.removed + file.removed }),
+    { added: 0, removed: 0 },
+  );
   const autoMessage = useCallback(
     () => t('chat.statusPanel.autoCommitMessage', { count: targetCount }),
     [t, targetCount],
@@ -148,18 +172,26 @@ export function CommitEntry({
   const pushDisabled = pending !== null || !git.branch;
 
   const renderFile = (file: StatusGitFile) => {
+    const state = rowState(file);
     const checked = isChecked(file);
-    const disabled = file.untracked && !includeUntracked;
+    const disabled = state !== 'selectable';
     const sensitive = isSensitivePath(file.path);
     const letter = statusLetter(file);
+    const hint =
+      state === 'locked'
+        ? t('chat.statusPanel.stagedLocked')
+        : sensitive
+          ? t('chat.statusPanel.sensitiveFile')
+          : file.path;
 
     return (
       <li key={file.path}>
         <label
           className="session-status-commit-file"
           data-disabled={disabled}
+          data-state={state}
           data-untracked={file.untracked}
-          title={sensitive ? t('chat.statusPanel.sensitiveFile') : file.path}
+          title={hint}
         >
           <input
             checked={checked}
@@ -171,6 +203,9 @@ export function CommitEntry({
             {letter}
           </span>
           <span className="session-status-commit-file-path">{file.path}</span>
+          {state === 'locked' && (
+            <Lock className="session-status-commit-file-lock" aria-label={hint} />
+          )}
           {sensitive && (
             <TriangleAlert
               aria-label={t('chat.statusPanel.sensitiveFile')}
@@ -211,8 +246,8 @@ export function CommitEntry({
             {git.branch || t('chat.statusPanel.detached')}
           </span>
           <span className="session-status-diff">
-            <span className="session-status-diff-add">+{git.changes?.added ?? 0}</span>
-            <span className="session-status-diff-remove">-{git.changes?.removed ?? 0}</span>
+            <span className="session-status-diff-add">+{selectedDiff.added}</span>
+            <span className="session-status-diff-remove">-{selectedDiff.removed}</span>
           </span>
         </div>
 
@@ -253,7 +288,7 @@ export function CommitEntry({
           </span>
         </label>
 
-        {includeUnstaged && git.changedFiles.length > 0 && (
+        {git.changedFiles.length > 0 && (
           <div className="session-status-commit-scope">
             <ul
               className="session-status-commit-files"
@@ -265,7 +300,7 @@ export function CommitEntry({
               )}
               {untrackedFiles.map(renderFile)}
             </ul>
-            {untrackedFiles.length > 0 && (
+            {includeUnstaged && untrackedFiles.length > 0 && (
               <label className="session-status-commit-untracked">
                 <input
                   checked={includeUntracked}

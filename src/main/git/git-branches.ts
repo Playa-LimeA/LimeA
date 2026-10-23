@@ -2,10 +2,10 @@ import type {
   GitActionResult,
   GitBranchList,
   GitSwitchBranchInput,
-} from '../../shared/contracts/git';
-import { GIT_ACTION_TIMEOUT_MS, failureMessage, resolveRepoRoot, runGit } from './git-command';
-import { resolveGitBinary } from './git-environment';
-import { readGitStatus } from './git-status';
+} from '../../shared/contracts/git.ts';
+import { GIT_ACTION_TIMEOUT_MS, failureMessage, resolveRepoRoot, runGit } from './git-command.ts';
+import { resolveGitBinary } from './git-environment.ts';
+import { readGitStatus } from './git-status.ts';
 
 /**
  * 本地分支的列举与检出。
