@@ -72,7 +72,7 @@
 
 推理配置支持有序档位、默认档位、允许关闭、预设字段格式与逐档静态 JSON 参数映射。映射绑定配置时的协议，改协议不会静默改写它；本地预览只显示该档位的字段，不发网络请求。OpenAI 预设区分 Chat 的 `reasoning_effort` 和 Responses 的 `reasoning.effort`；Anthropic 预设使用 adaptive thinking（自适应推理）。开关格式不区分开启档位，需分档时用自定义映射。格式存在不表示任意模型支持该档位或关闭；具体由模型和接口决定。[OpenAI 推理说明](https://developers.openai.com/api/docs/guides/reasoning)、[Anthropic 推理说明](https://platform.claude.com/docs/en/build-with-claude/adaptive-thinking)
 
-输入类型和结构化输出仍标记“仅保存配置”，输入框图片附件尚未接入；已支持的视觉模型可通过 ReadImage 按路径读取图片，行为见图片路径读取设计。原生搜索目前对 DeepSeek `deepseek-v4-pro` 与 MiniMax 正式版模型（目录标记支持联网搜索的条目）的 Responses 协议开放，且使用官方模型目录能力；切到 Chat Completions、Anthropic 协议或自定义接口地址后不会发送搜索工具。MiniMax 的 Anthropic 服务端工具暂未接入：它的搜索结果不带 AI SDK 要求的 `encrypted_content`，且限制搜索次数会返回 `pause_turn` 要求续跑。模型参数中的“原生联网搜索”覆盖可以关闭目录继承的能力。DeepSeek 的独立 Search / Fetch HTTP API（网页搜索与抓取接口）尚未直接接入；当前复用 Responses API 内的 `web_search`。推理区已接到输入框的“思考”菜单与实际请求。自定义映射只允许静态 JSON 对象，不执行代码；保存时共同校验请求保留字段、档位覆盖、嵌套深度和字节上限，运行时只允许推理字段。手工开启不能绕过真实模型或接口的支持范围。
+输入类型和结构化输出仍标记“仅保存配置”，输入框图片附件尚未接入；已支持的视觉模型可通过 ReadImage 按路径读取图片，行为见图片路径读取设计。原生搜索对已完成接入的渠道开放：OpenAI、xAI、智谱 / Z.ai、阿里云百炼、火山方舟、MiniMax、DeepSeek 的 Responses 协议，且使用官方模型目录能力；切到 Chat Completions、Anthropic 协议或自定义接口地址后不会发送搜索工具。Anthropic 官方渠道与 MiniMax 的 Anthropic 服务端工具暂未接入：后者返回结果不带 AI SDK 要求的 `encrypted_content`，限制搜索次数还会返回 `pause_turn` 要求续跑；Kimi 的搜索走内置函数，不是 Responses 托管工具。模型参数中的“原生联网搜索”覆盖可以关闭目录继承的能力。DeepSeek 的独立 Search / Fetch HTTP API（网页搜索与抓取接口）尚未直接接入；当前复用 Responses API 内的 `web_search`。推理区已接到输入框的“思考”菜单与实际请求。自定义映射只允许静态 JSON 对象，不执行代码；保存时共同校验请求保留字段、档位覆盖、嵌套深度和字节上限，运行时只允许推理字段。手工开启不能绕过真实模型或接口的支持范围。
 
 ### 聊天推理强度
 
@@ -166,6 +166,6 @@ pnpm test:model-settings
 
 ## 原生联网搜索
 
-只有 `nativeWebSearch === true` 才启用模型服务端托管搜索，缺省和 false 都使用设置中的第三方来源；模型目录的支持声明不再自动表示用户已启用。目前开放已经验证的 DeepSeek V4 Pro 与 MiniMax 正式版模型，且都要求 Responses 协议与官方接口地址；Chat Completions、Anthropic 协议和自定义网关不能通过勾选提升为支持。
+只有 `nativeWebSearch === true` 才启用模型服务端托管搜索，缺省和 false 都使用设置中的第三方来源；模型目录的支持声明不再自动表示用户已启用。目前开放 OpenAI、xAI、智谱 / Z.ai、阿里云百炼、火山方舟、MiniMax 与 DeepSeek 的 Responses 协议，且要求官方接口地址；Chat Completions、Anthropic 协议和自定义网关不能通过勾选提升为支持。
 
 模型原生路径和第三方 `WebSearch` 互斥，路径在本轮开始时固定。托管活动和引用来源通过公开模型事件保留并落库，不进入本地执行器。原生搜索无法由本地逐次审批器拦截。配置与插件说明见 [联网搜索与来源插件](search-plugins.md)。
