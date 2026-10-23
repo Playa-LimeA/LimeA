@@ -152,16 +152,20 @@ test(
       await page.getByRole('button', { name: '面板底色', exact: true }).click();
       await page.getByRole('button', { name: '恢复默认', exact: true }).click();
       await waitForSettings(page, DEFAULT_APPEARANCE_SETTINGS);
-      assert.equal(
-        await page.getByRole('textbox', { name: '面板底色', exact: true }).inputValue(),
-        '#121314',
-      );
-      await page.getByRole('textbox', { name: '面板底色', exact: true }).fill('#12');
+      const panelColorInput = page.getByRole('textbox', { name: '面板底色', exact: true });
+      // 数据层已恢复默认，输入框要等下一次渲染提交才同步；轮询到一致再断言。
+      for (let attempt = 0; attempt < 40; attempt += 1) {
+        if ((await panelColorInput.inputValue()) === '#121314') break;
+        await page.waitForTimeout(50);
+      }
+      assert.equal(await panelColorInput.inputValue(), '#121314');
+      await panelColorInput.fill('#12');
       await page.getByRole('button', { name: '恢复默认', exact: true }).click();
-      assert.equal(
-        await page.getByRole('textbox', { name: '面板底色', exact: true }).inputValue(),
-        '#121314',
-      );
+      for (let attempt = 0; attempt < 40; attempt += 1) {
+        if ((await panelColorInput.inputValue()) === '#121314') break;
+        await page.waitForTimeout(50);
+      }
+      assert.equal(await panelColorInput.inputValue(), '#121314');
       await page.keyboard.press('Escape');
       await assertDefaultOverrides(page);
       assert.deepEqual(errors, []);
