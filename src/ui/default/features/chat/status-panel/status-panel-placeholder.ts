@@ -12,6 +12,8 @@
  *   右侧没有打开页面    -> browser: null
  */
 
+import type { GitErrorCode } from '../../../../../shared/contracts/git';
+
 export interface StatusChangeSummary {
   added: number;
   removed: number;
@@ -30,6 +32,8 @@ export interface StatusGitInfo {
   files: number;
   /** 已进入暂存区的文件数，决定不勾选「包含未暂存的更改」时能否提交。 */
   stagedFiles: number;
+  /** 读取失败（如工作区未登记）；面板只显示这一行原因，不显示其它行。 */
+  error: GitErrorCode | null;
 }
 
 export interface StatusTerminalTask {
@@ -73,6 +77,7 @@ export const placeholderSessionStatus: SessionStatusData = {
     changes: { added: 128, removed: 34, files: 6 },
     files: 6,
     stagedFiles: 2,
+    error: null,
   },
   terminals: [
     { id: 'job-1', command: 'npm run dev', elapsed: '12分04秒' },

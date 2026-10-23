@@ -11,6 +11,8 @@ export interface GitRunResult {
   ok: boolean;
   stdout: string;
   stderr: string;
+  /** 被超时杀掉。这类失败 stdout/stderr 通常是空的，不能和普通失败混在一起。 */
+  timedOut: boolean;
 }
 
 export function runGit(
@@ -29,6 +31,7 @@ export function runGit(
           ok: !error,
           stdout: typeof stdout === 'string' ? stdout : '',
           stderr: typeof stderr === 'string' ? stderr : '',
+          timedOut: Boolean(error && (error as { killed?: boolean }).killed),
         }),
     );
   });

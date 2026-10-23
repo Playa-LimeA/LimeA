@@ -18,8 +18,10 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
+import { TriangleAlert } from 'lucide-react';
 import { BranchEntry } from './branch-popover';
 import type { GitBranchActions, GitGraphActions } from './git-actions-types';
+import { gitErrorText } from './git-error';
 import { CommitEntry } from './commit-popover';
 import type { GitCommitActions } from './git-actions-types';
 import type { SessionStatusData } from './status-panel-placeholder';
@@ -100,58 +102,71 @@ export function SessionStatusPanel({
             icon={GitBranch}
             title={t('chat.statusPanel.git')}
             trailing={
-              git.changes ? (
+              git.changes && !git.error ? (
                 <DiffValue added={git.changes.added} removed={git.changes.removed} />
               ) : null
             }
           >
-            {git.changes && (
-              <button
-                className="session-status-row session-status-row-button"
-                title={t('chat.statusPanel.placeholderAction')}
-                type="button"
-              >
-                <FileDiff className="session-status-row-icon" aria-hidden="true" />
-                <span className="session-status-row-label">{t('chat.statusPanel.changes')}</span>
-                <span className="session-status-row-value">
-                  {t('chat.statusPanel.changedFiles', { count: git.changes.files })}
-                </span>
-                <ChevronRight className="session-status-row-chevron" aria-hidden="true" />
-              </button>
-            )}
-            {commitActions && workspaceRoot ? (
-              <CommitEntry
-                actions={commitActions}
-                container={container}
-                git={git}
-                workspaceRoot={workspaceRoot}
-              />
-            ) : (
+            {git.error ? (
               <div className="session-status-row">
-                <ArrowUpCircle className="session-status-row-icon" aria-hidden="true" />
-                <span className="session-status-row-label">
-                  {t('chat.statusPanel.commitOrPush')}
+                <TriangleAlert className="session-status-row-icon" aria-hidden="true" />
+                <span className="session-status-row-label session-status-ellipsis">
+                  {gitErrorText(t, git.error)}
                 </span>
               </div>
-            )}
-            {branchActions && workspaceRoot ? (
-              <BranchEntry
-                actions={branchActions}
-                container={container}
-                git={git}
-                graphActions={graphActions}
-                workspaceRoot={workspaceRoot}
-              />
             ) : (
-              <div className="session-status-row">
-                <GitBranch className="session-status-row-icon" aria-hidden="true" />
-                <span className="session-status-row-label">{t('chat.statusPanel.branch')}</span>
-                <span className="session-status-row-value">
-                  <span className="session-status-branch">
-                    {git.branch || t('chat.statusPanel.detached')}
-                  </span>
-                </span>
-              </div>
+              <>
+                {git.changes && (
+                  <button
+                    className="session-status-row session-status-row-button"
+                    title={t('chat.statusPanel.placeholderAction')}
+                    type="button"
+                  >
+                    <FileDiff className="session-status-row-icon" aria-hidden="true" />
+                    <span className="session-status-row-label">
+                      {t('chat.statusPanel.changes')}
+                    </span>
+                    <span className="session-status-row-value">
+                      {t('chat.statusPanel.changedFiles', { count: git.changes.files })}
+                    </span>
+                    <ChevronRight className="session-status-row-chevron" aria-hidden="true" />
+                  </button>
+                )}
+                {commitActions && workspaceRoot ? (
+                  <CommitEntry
+                    actions={commitActions}
+                    container={container}
+                    git={git}
+                    workspaceRoot={workspaceRoot}
+                  />
+                ) : (
+                  <div className="session-status-row">
+                    <ArrowUpCircle className="session-status-row-icon" aria-hidden="true" />
+                    <span className="session-status-row-label">
+                      {t('chat.statusPanel.commitOrPush')}
+                    </span>
+                  </div>
+                )}
+                {branchActions && workspaceRoot ? (
+                  <BranchEntry
+                    actions={branchActions}
+                    container={container}
+                    git={git}
+                    graphActions={graphActions}
+                    workspaceRoot={workspaceRoot}
+                  />
+                ) : (
+                  <div className="session-status-row">
+                    <GitBranch className="session-status-row-icon" aria-hidden="true" />
+                    <span className="session-status-row-label">{t('chat.statusPanel.branch')}</span>
+                    <span className="session-status-row-value">
+                      <span className="session-status-branch">
+                        {git.branch || t('chat.statusPanel.detached')}
+                      </span>
+                    </span>
+                  </div>
+                )}
+              </>
             )}
           </StatusSection>
         )}

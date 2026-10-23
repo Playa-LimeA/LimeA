@@ -16,10 +16,10 @@ import { readGitStatus } from './git-status';
 
 export async function listBranches(workspaceRoot: string): Promise<GitBranchList> {
   const binary = await resolveGitBinary();
-  if (!binary) return { branches: [], current: null };
+  if (!binary) return { branches: [], current: null, errorCode: null };
 
   const root = await resolveRepoRoot(binary, workspaceRoot);
-  if (!root) return { branches: [], current: null };
+  if (!root) return { branches: [], current: null, errorCode: null };
 
   // %(HEAD) 对当前分支输出 '*'，对其它分支输出空格。
   const result = await runGit(
@@ -27,7 +27,7 @@ export async function listBranches(workspaceRoot: string): Promise<GitBranchList
     ['for-each-ref', '--format=%(HEAD)%(refname:short)', 'refs/heads'],
     root,
   );
-  if (!result.ok) return { branches: [], current: null };
+  if (!result.ok) return { branches: [], current: null, errorCode: null };
 
   const branches: string[] = [];
   let current: string | null = null;
@@ -42,7 +42,7 @@ export async function listBranches(workspaceRoot: string): Promise<GitBranchList
     branches.push(trimmed);
   }
 
-  return { branches, current };
+  return { branches, current, errorCode: null };
 }
 
 export async function switchBranch(input: GitSwitchBranchInput): Promise<GitActionResult> {

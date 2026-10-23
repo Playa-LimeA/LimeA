@@ -970,6 +970,7 @@ export const enUS = {
       gitErrorUnresolved: 'Resolve the merge conflicts before committing',
       gitErrorNoRemote: 'No Git remote is configured',
       gitErrorCommand: 'Git command failed',
+      gitErrorTimeout: 'Git command timed out; check the repository state or network',
       gitErrorDenied: 'This workspace is not registered for Git operations',
       cancel: 'Cancel',
       ahead: '{{count}} commits ahead',
@@ -1399,7 +1400,6 @@ export const enUS = {
   errors: {
     startupTitle: 'LimeA failed to start',
     userDataPath: 'LIMEA_USER_DATA_DIR must be an absolute path',
-    gitWorkspaceDenied: 'This workspace is not registered for Git operations',
     requestSource: 'The request did not originate from the main application interface',
     bridgeMissing: 'The desktop bridge is unavailable. Restart LimeA.',
     hostDisposed: 'The interface host has been disposed',

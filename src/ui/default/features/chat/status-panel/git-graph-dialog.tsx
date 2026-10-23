@@ -5,6 +5,7 @@ import { Dialog as DialogPrimitive } from 'radix-ui';
 import type { GitGraph } from '../../../../../shared/contracts/git';
 import { GRAPH_ROW_HEIGHT, buildGeometry, layoutGraph } from './git-graph-layout';
 import type { GitGraphActions } from './git-actions-types';
+import { gitErrorText } from './git-error';
 
 const LANE_COLORS = 6;
 
@@ -51,13 +52,15 @@ export function GitGraphDialog({
     setLoading(true);
     setError(null);
     try {
-      setGraph(await actions.graph(workspaceRoot));
+      const next = await actions.graph(workspaceRoot);
+      setGraph(next);
+      if (next.errorCode) setError(gitErrorText(t, next.errorCode));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setLoading(false);
     }
-  }, [actions, workspaceRoot]);
+  }, [actions, t, workspaceRoot]);
 
   useEffect(() => {
     if (open) void load();

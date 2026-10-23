@@ -4,7 +4,7 @@ import { Check, ChevronRight, GitBranch, GitFork, Plus, Search } from 'lucide-re
 import type { GitBranchActions, GitGraphActions } from './git-actions-types';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../components/ui/popover';
 import { CreateBranchDialog } from './create-branch-dialog';
-import { gitErrorMessage } from './git-error';
+import { gitErrorMessage, gitErrorText } from './git-error';
 import { GitGraphDialog } from './git-graph-dialog';
 import type { StatusGitInfo } from './status-panel-placeholder';
 
@@ -42,12 +42,13 @@ export function BranchEntry({
     try {
       const result = await actions.list(workspaceRoot);
       setBranches(result.branches);
+      if (result.errorCode) setError(gitErrorText(t, result.errorCode));
     } catch {
       setBranches([]);
     } finally {
       setLoading(false);
     }
-  }, [actions, workspaceRoot]);
+  }, [actions, t, workspaceRoot]);
 
   useEffect(() => {
     if (!open) return;
@@ -170,7 +171,7 @@ export function BranchEntry({
                 </button>
               );
             })}
-            {!loading && visible.length === 0 && (
+            {!loading && visible.length === 0 && !error && (
               <p className="session-status-branch-empty">{t('chat.statusPanel.branchEmpty')}</p>
             )}
           </div>

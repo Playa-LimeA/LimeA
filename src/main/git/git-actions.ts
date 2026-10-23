@@ -1,5 +1,11 @@
 import type { GitActionResult, GitCommitInput, GitPushInput } from '../../shared/contracts/git';
-import { GIT_ACTION_TIMEOUT_MS, failureMessage, resolveRepoRoot, runGit } from './git-command';
+import {
+  GIT_ACTION_TIMEOUT_MS,
+  failureMessage,
+  resolveRepoRoot,
+  runGit,
+  type GitRunResult,
+} from './git-command';
 import { resolveGitBinary } from './git-environment';
 import { readGitStatus } from './git-status';
 
@@ -15,6 +21,11 @@ import { readGitStatus } from './git-status';
 
 /** 一次 add 最多带多少个路径，避免命令行过长。 */
 const STAGE_BATCH = 100;
+
+/** 超时和普通失败要分开：超时的 stdout/stderr 是空的，文案不能说成“命令失败”。 */
+function failureCode(result: GitRunResult): GitActionResult['errorCode'] {
+  return result.timedOut ? 'command-timeout' : 'command-failed';
+}
 
 async function fail(
   workspaceRoot: string,
@@ -64,17 +75,22 @@ export async function commitChanges(input: GitCommitInput): Promise<GitActionRes
     return fail(input.workspaceRoot, 'unresolved-conflicts', conflicted.slice(0, 20).join(', '));
 
   if (input.includeUnstaged) {
-    const paths = before.files.map((file) => file.path);
-    // 只暂存 status 报告过的路径，不做 -A 全盘扫描；路径走 argv，不经过 shell。
+    const paths = before.files
+      // 删除已经进索引（indexStatus='D' 且工作区已无该文件）的条目再 add 会报
+      // "pathspec did not match any files" 并中断整次提交，必须跳过。
+      .filter((file) => !(file.indexStatus === 'D' && file.worktreeStatus === '.'))
+      // ':(literal)' 关掉 pathspec 通配，否则 report[2024].txt 会把 report2.txt 也扫进来。
+      .map((file) => `:(literal)${file.path}`);
+
     for (let index = 0; index < paths.length; index += STAGE_BATCH) {
       const batch = paths.slice(index, index + STAGE_BATCH);
       const add = await runGit(binary, ['add', '-A', '--', ...batch], root, GIT_ACTION_TIMEOUT_MS);
-      if (!add.ok) return fail(input.workspaceRoot, 'command-failed', failureMessage(add));
+      if (!add.ok) return fail(input.workspaceRoot, failureCode(add), failureMessage(add));
     }
   }
 
   const commit = await runGit(binary, ['commit', '-m', input.message], root, GIT_ACTION_TIMEOUT_MS);
-  if (!commit.ok) return fail(input.workspaceRoot, 'command-failed', failureMessage(commit));
+  if (!commit.ok) return fail(input.workspaceRoot, failureCode(commit), failureMessage(commit));
 
   return {
     ok: true,
@@ -108,7 +124,7 @@ export async function pushChanges(input: GitPushInput): Promise<GitActionResult>
     push = await runGit(binary, ['push', '-u', remote, 'HEAD'], root, GIT_ACTION_TIMEOUT_MS);
   }
 
-  if (!push.ok) return fail(input.workspaceRoot, 'command-failed', failureMessage(push));
+  if (!push.ok) return fail(input.workspaceRoot, failureCode(push), failureMessage(push));
 
   return {
     ok: true,

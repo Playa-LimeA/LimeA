@@ -13,16 +13,23 @@ const MESSAGES = {
   'unresolved-conflicts': 'chat.statusPanel.gitErrorUnresolved',
   'no-push-remote': 'chat.statusPanel.gitErrorNoRemote',
   'command-failed': 'chat.statusPanel.gitErrorCommand',
+  'command-timeout': 'chat.statusPanel.gitErrorTimeout',
   'workspace-denied': 'chat.statusPanel.gitErrorDenied',
 } as const satisfies Record<GitErrorCode, ParseKeys<'shell'>>;
+
+export function gitErrorText(
+  t: (key: ParseKeys<'shell'>) => string,
+  code: GitErrorCode | null,
+): string {
+  const key: ParseKeys<'shell'> = code ? MESSAGES[code] : 'chat.statusPanel.gitErrorCommand';
+  return t(key);
+}
 
 export function gitErrorMessage(
   t: (key: ParseKeys<'shell'>) => string,
   result: Pick<GitActionResult, 'error' | 'errorCode'>,
 ): string {
-  const key: ParseKeys<'shell'> = result.errorCode
-    ? MESSAGES[result.errorCode]
-    : 'chat.statusPanel.gitErrorCommand';
-  const message = t(key);
-  return result.error ? `${message}（${result.error}）` : message;
+  const message = gitErrorText(t, result.errorCode);
+  // 分隔符用半角冒号，中英界面都不别扭。
+  return result.error ? `${message}: ${result.error}` : message;
 }

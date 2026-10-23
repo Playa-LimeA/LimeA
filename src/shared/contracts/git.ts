@@ -30,6 +30,8 @@ export interface GitStatusSummary {
   files: GitChangedFile[];
   added: number;
   removed: number;
+  /** 读取失败的原因（如工作区未登记）；正常时为 null。 */
+  errorCode: GitErrorCode | null;
 }
 
 export interface GitCommitInput {
@@ -51,6 +53,7 @@ export type GitErrorCode =
   | 'unresolved-conflicts'
   | 'no-push-remote'
   | 'command-failed'
+  | 'command-timeout'
   | 'workspace-denied';
 
 export interface GitActionResult {
@@ -67,6 +70,7 @@ export interface GitBranchList {
   /** 本地分支名，按 git 的默认顺序（字典序）返回。 */
   branches: string[];
   current: string | null;
+  errorCode: GitErrorCode | null;
 }
 
 export interface GitSwitchBranchInput {
@@ -92,6 +96,7 @@ export interface GitGraph {
   /** 按 git 的 date-order 从新到旧。 */
   commits: GitGraphCommit[];
   current: string | null;
+  errorCode: GitErrorCode | null;
 }
 
 export interface GitApi {

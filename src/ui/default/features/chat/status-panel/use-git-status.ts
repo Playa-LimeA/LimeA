@@ -16,6 +16,19 @@ import {
 export function toStatusGitInfo(status: GitStatusSummary | null): StatusGitInfo | null {
   if (!status || !status.gitAvailable || !status.isRepository) return null;
 
+  if (status.errorCode) {
+    return {
+      branch: '',
+      ahead: 0,
+      behind: 0,
+      dirty: false,
+      changes: null,
+      files: 0,
+      stagedFiles: 0,
+      error: status.errorCode,
+    };
+  }
+
   const fileCount = status.files.length;
   return {
     branch: status.branch ?? '',
@@ -27,6 +40,7 @@ export function toStatusGitInfo(status: GitStatusSummary | null): StatusGitInfo 
     files: fileCount,
     stagedFiles: status.files.filter((file) => file.indexStatus !== '.' && file.indexStatus !== '?')
       .length,
+    error: null,
   };
 }
 

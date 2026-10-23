@@ -165,7 +165,10 @@ export function parseNumstat(stdout: string): Map<string, { added: number; remov
   return stats;
 }
 
-function emptySummary(gitAvailable: boolean): GitStatusSummary {
+export function emptyGitStatus(
+  gitAvailable: boolean,
+  errorCode: GitStatusSummary['errorCode'] = null,
+): GitStatusSummary {
   return {
     gitAvailable,
     isRepository: false,
@@ -176,15 +179,16 @@ function emptySummary(gitAvailable: boolean): GitStatusSummary {
     files: [],
     added: 0,
     removed: 0,
+    errorCode,
   };
 }
 
 export async function readGitStatus(workspaceRoot: string): Promise<GitStatusSummary> {
   const binary = await resolveGitBinary();
-  if (!binary) return emptySummary(false);
+  if (!binary) return emptyGitStatus(false);
 
   const repoRoot = await resolveRepoRoot(binary, workspaceRoot);
-  if (!repoRoot) return emptySummary(true);
+  if (!repoRoot) return emptyGitStatus(true);
 
   const [status, unstaged, staged] = await Promise.all([
     runGit(
@@ -196,7 +200,7 @@ export async function readGitStatus(workspaceRoot: string): Promise<GitStatusSum
     runGit(binary, ['diff', '--cached', '--numstat', '-z', '--find-renames'], repoRoot),
   ]);
 
-  if (!status.ok) return emptySummary(true);
+  if (!status.ok) return emptyGitStatus(true);
 
   const parsed = parseStatus(status.stdout);
   const stats = new Map(parseNumstat(unstaged.stdout));
@@ -231,5 +235,6 @@ export async function readGitStatus(workspaceRoot: string): Promise<GitStatusSum
     files,
     added: files.reduce((total, file) => total + file.added, 0),
     removed: files.reduce((total, file) => total + file.removed, 0),
+    errorCode: null,
   };
 }

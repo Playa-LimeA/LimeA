@@ -923,6 +923,7 @@ export const zhCN = {
       gitErrorUnresolved: '存在未解决的合并冲突，请先处理后再提交',
       gitErrorNoRemote: '没有可用的远端，请先配置 remote',
       gitErrorCommand: 'Git 命令执行失败',
+      gitErrorTimeout: 'Git 命令超时，请检查仓库状态或网络后重试',
       gitErrorDenied: '当前工作区未登记，无法执行 Git 操作',
       cancel: '取消',
       ahead: '领先 {{count}} 个提交',
@@ -1322,7 +1323,6 @@ export const zhCN = {
   errors: {
     startupTitle: 'LimeA 启动失败',
     userDataPath: 'LIMEA_USER_DATA_DIR 必须是绝对路径',
-    gitWorkspaceDenied: '当前工作区未登记，无法执行 Git 操作',
     requestSource: '请求来源不是应用主界面',
     bridgeMissing: '桌面桥接未加载，请重启 LimeA',
     hostDisposed: '界面宿主已关闭',

@@ -51,10 +51,10 @@ export async function readGitGraph(
   limit: number = DEFAULT_LIMIT,
 ): Promise<GitGraph> {
   const binary = await resolveGitBinary();
-  if (!binary) return { commits: [], current: null };
+  if (!binary) return { commits: [], current: null, errorCode: null };
 
   const root = await resolveRepoRoot(binary, workspaceRoot);
-  if (!root) return { commits: [], current: null };
+  if (!root) return { commits: [], current: null, errorCode: null };
 
   const [log, head] = await Promise.all([
     runGit(
@@ -71,11 +71,12 @@ export async function readGitGraph(
     runGit(binary, ['rev-parse', '--abbrev-ref', 'HEAD'], root),
   ]);
 
-  if (!log.ok) return { commits: [], current: null };
+  if (!log.ok) return { commits: [], current: null, errorCode: null };
 
   const current = head.ok ? head.stdout.trim() : '';
   return {
     commits: parseGraph(log.stdout),
     current: current && current !== 'HEAD' ? current : null,
+    errorCode: null,
   };
 }
