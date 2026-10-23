@@ -212,9 +212,12 @@ export function CommitEntry({
               className="session-status-commit-file-warn"
             />
           )}
-          <span className="session-status-commit-file-diff">
-            +{file.added} -{file.removed}
-          </span>
+          {/* 未跟踪文件 git 不给 numstat，与其显示 +0 -0（假的），不如不显示。 */}
+          {!file.untracked && (
+            <span className="session-status-commit-file-diff">
+              +{file.added} -{file.removed}
+            </span>
+          )}
         </label>
       </li>
     );
