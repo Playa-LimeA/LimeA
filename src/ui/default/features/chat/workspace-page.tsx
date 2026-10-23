@@ -4,9 +4,9 @@ import { Group, Panel, Separator, useDefaultLayout, usePanelRef } from 'react-re
 import { Citrus } from 'lucide-react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { ModelSettingsView } from '../../../../shared/contracts/chat';
-import type { CharacterState } from '../../../../shared/contracts/characters';
 import type { FileNavigationRequest, FileReference } from '../../../../shared/file-reference';
 import { characterAvatarUrl } from '../../components/character-avatar';
+import { ConversationCharacterPicker } from './conversation-character-picker';
 import { TooltipProvider } from '../../components/ui/tooltip';
 import { useChatWorkspace } from './use-chat-workspace';
 import { WorkspaceSidebar } from './workspace-sidebar';
@@ -20,7 +20,7 @@ import { RightWorkspacePanel } from './right-workspace-panel';
 import { ServiceSettingsPage } from '../settings/service-settings-page';
 import { GeneralSettingsPage } from '../settings/general-settings-page';
 import { AppearanceSettingsPage } from '../settings/appearance-settings-page';
-import { CharacterSettingsPage } from '../settings/character-settings-page';
+import { CharacterLibraryPage } from '../settings/character-library-page';
 import { CommandUiContext } from './tools/command-context';
 import { CommandTasks } from './command-tasks';
 import { ModelSettingsPage } from '../settings/model-settings-page';
@@ -59,11 +59,6 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
   const [profileOpen, setProfileOpen] = useState(false);
   const [nickname, setNickname] = useState('');
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
-  const [character, setCharacter] = useState<CharacterState | null>(null);
-  const onCharacterChange = useCallback((state: CharacterState) => {
-    // 忽略较早的挂载读取，避免它覆盖用户刚保存的新头像。
-    setCharacter((current) => (current && current.revision > state.revision ? current : state));
-  }, []);
   const requestTrigger = useRef<HTMLElement | null>(null);
   const latestRequest =
     chat.messages.findLast((message) => message.role === 'assistant')?.modelRequest ?? null;
@@ -242,19 +237,6 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
     );
   }, [activeView, chat.activeSessionId, chat.activeSession?.workspaceId]);
 
-  useEffect(() => {
-    let current = true;
-    void services
-      .getCharacterSettings()
-      .then((view) => {
-        if (current) onCharacterChange(view.state);
-      })
-      .catch(() => undefined);
-    return () => {
-      current = false;
-    };
-  }, [services, onCharacterChange]);
-
   const mutateModelSettings = useCallback(
     async (action: () => Promise<ModelSettingsView>) => {
       if (modelSavePending.current) throw new Error('model-settings-save-pending');
@@ -291,7 +273,12 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
       getToolResult={services.getToolResult}
       reasoningPreferences={chat.reasoningPreferences}
       userAvatarUrl={avatarUrl}
-      assistantAvatarUrl={characterAvatarUrl(character)}
+      assistantAvatarUrl={characterAvatarUrl({
+        mode: 'custom',
+        avatar: chat.activeSessionId
+          ? (chat.characterBinding?.character.avatar ?? null)
+          : (chat.selectedCharacter?.avatar ?? null),
+      })}
       onClearError={chat.clearError}
       onLoadOlder={() => {
         void chat.loadOlderMessages();
@@ -321,6 +308,18 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
         }}
       />
       <ChatComposer
+        characterControl={
+          <ConversationCharacterPicker
+            services={services}
+            sessionId={chat.activeSessionId}
+            characters={chat.characters}
+            selectedId={chat.characterId}
+            binding={chat.characterBinding}
+            busy={chat.isRunning || chat.isSending}
+            onSelect={chat.setCharacterId}
+            onRefresh={chat.refreshCharacters}
+          />
+        }
         centered={isWelcome}
         isRunning={chat.isRunning}
         isSending={chat.isSending}
@@ -459,10 +458,10 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                       hidden={settingsPage !== 'characters'}
                       className="character-settings-surface"
                     >
-                      <CharacterSettingsPage
+                      <CharacterLibraryPage
                         services={services}
                         onSavingChange={onCharacterSavingChange}
-                        onStateChange={onCharacterChange}
+                        onChange={() => void chat.refreshCharacters()}
                       />
                     </div>
                     {settingsPage === 'characters' ? null : settingsPage === 'services' ||

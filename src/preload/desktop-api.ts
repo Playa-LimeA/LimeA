@@ -14,6 +14,10 @@ async function invokeCoded<T>(channel: string, input?: unknown): Promise<T> {
 
 export function createDesktopApi(): DesktopApi {
   return {
+    characterLibrary: (input) => ipcRenderer.invoke(DESKTOP_IPC.characterLibrary, input),
+    chooseCharacterImage: (input) => ipcRenderer.invoke(DESKTOP_IPC.chooseCharacterImage, input),
+    importCharacterCard: () => ipcRenderer.invoke(DESKTOP_IPC.importCharacterCard),
+    exportCharacterCard: (id) => ipcRenderer.invoke(DESKTOP_IPC.exportCharacterCard, id),
     files: {
       requestSerialized: (input) => ipcRenderer.invoke(DESKTOP_IPC.filesRequest, input),
       async request(input) {

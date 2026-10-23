@@ -31,5 +31,8 @@ node_modules/
 # 本地插件开发区（后续拆分为独立插件仓库）
 /LimeA-Plugins/
 
+# 本地角色市场（独立 Git 仓库）
+/LimeA-Characters/
+
 # 本机专用的角色设计文件夹
 /.character-design/

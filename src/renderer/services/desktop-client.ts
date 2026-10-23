@@ -6,6 +6,10 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
   if (!bridge) throw new Error(i18n.t('errors.bridgeMissing'));
 
   return {
+    characterLibrary: (input) => bridge.characterLibrary(input),
+    chooseCharacterImage: (input) => bridge.chooseCharacterImage(input),
+    importCharacterCard: () => bridge.importCharacterCard(),
+    exportCharacterCard: (id) => bridge.exportCharacterCard(id),
     files: {
       async request(input) {
         if (!bridge.files.requestSerialized) return bridge.files.request(input);

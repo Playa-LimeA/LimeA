@@ -94,15 +94,25 @@ function fileReferenceInstruction(workspaceRoot: string, language: ToolPromptLan
     : `File reference rules: the current conversation workspace root is ${root}. Reference known workspace files with Markdown links: [file name](workspace-relative-path), a specific location as [file name:line](relative-path#L42), and a range as [file name:start–end](relative-path#L42-L60). Resolve paths against this conversation's workspace root and use / separators; percent-encode spaces, #, ?, %, and parentheses within path segments. Do not use absolute paths, .., file://, or external editor protocols. Lines are 1-based. Cite locations only when confirmed by actual read or search results already available; never invent files, line numbers, or ranges. References open the current file, not a historical snapshot. This format rule still applies when tools are unavailable, but it does not mean you have read files or gained tool access: answer only from available results and never claim a read or search you did not perform. Keep ordinary web references as full web Markdown links.`;
 }
 
+type ModelCharacterPrompts = CharacterPromptSections & {
+  system?: string;
+  worldbook?: Array<{ id: string; name: string; content: string }>;
+};
+
 function buildCharacterPromptInstructions(
-  prompts: CharacterPromptSections | undefined,
+  prompts: ModelCharacterPrompts | undefined,
 ): string | undefined {
   if (!prompts) return undefined;
   const sections: string[] = [];
+  if (prompts.system) sections.push(`【角色工作约定】\n${prompts.system}`);
   if (prompts.soul) sections.push(`【角色基础人设】\n${prompts.soul}`);
   if (prompts.voiceExamples)
     sections.push(
       `【角色台词示例】\n${prompts.voiceExamples}\n台词示例仅用于表达风格参考，不要求照抄，也不改变事实和工具规则。`,
+    );
+  if (prompts.worldbook?.length)
+    sections.push(
+      `【当前会话世界书】\n${prompts.worldbook.map((e) => `## ${e.name}\n${e.content}`).join('\n\n')}`,
     );
   return sections.length ? sections.join('\n\n') : undefined;
 }
@@ -119,7 +129,7 @@ export async function createModelDriver(
   userProfile: UserProfile = DEFAULT_USER_PROFILE,
   shellSnapshot?: ShellSnapshot,
   externalSearchPlan?: import('../../shared/contracts/web-search.ts').SearchPlan,
-  characterPrompts?: CharacterPromptSections,
+  characterPrompts?: ModelCharacterPrompts,
   skills?: readonly SkillEntry[],
 ): Promise<ModelDriver> {
   const connection = structuredClone(savedConnection);

@@ -1,3 +1,8 @@
+import {
+  BLANK_CHARACTER_ID,
+  type CharacterSummary,
+  type ConversationCharacter,
+} from '../../../../shared/contracts/character-library';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type {
@@ -16,6 +21,19 @@ import type { PermissionMode } from '../../../../shared/contracts/workspaces';
 const MESSAGE_PAGE_SIZE = 32;
 
 export function useChatWorkspace(services: DesktopApi) {
+  const [characters, setCharacters] = useState<CharacterSummary[]>([]);
+  const [characterId, setCharacterId] = useState(BLANK_CHARACTER_ID);
+  const [characterBinding, setCharacterBinding] = useState<ConversationCharacter | null>(null);
+  const characterSession = useRef<string | null>(null);
+  const [characterGeneration, setCharacterGeneration] = useState(0);
+  const refreshCharacters = useCallback(async () => {
+    const value = await services.characterLibrary({ type: 'list' });
+    setCharacters(value);
+    setCharacterId((current) =>
+      value.some((c) => c.characterId === current) ? current : BLANK_CHARACTER_ID,
+    );
+    setCharacterGeneration((v) => v + 1);
+  }, [services]);
   const workspaceChoice = useWorkspaceChoice(services);
   const choiceRef = useRef(workspaceChoice);
   useEffect(() => {
@@ -60,6 +78,35 @@ export function useChatWorkspace(services: DesktopApi) {
   const [reasoningPreferences] = useState(() => new Map<string, boolean>());
   const recoverRef = useRef<(sessionId: string) => Promise<void>>(async () => {});
 
+  useEffect(() => {
+    let alive = true;
+    void services
+      .characterLibrary({ type: 'list' })
+      .then((value) => {
+        if (alive) setCharacters(value);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [services]);
+  useEffect(() => {
+    let alive = true;
+    if (characterSession.current !== activeSessionId) {
+      setCharacterBinding(null);
+      characterSession.current = activeSessionId;
+    }
+    if (activeSessionId)
+      void services
+        .characterLibrary({ type: 'binding', sessionId: activeSessionId })
+        .then((value) => {
+          if (alive) setCharacterBinding(value);
+        })
+        .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [services, activeSessionId, characterGeneration, runningBySession]);
   const refreshSessions = useCallback(async () => {
     const page = await services.listSessions({ limit: 100 });
     if (mounted.current) setSessions(page.items);
@@ -300,6 +347,8 @@ export function useChatWorkspace(services: DesktopApi) {
   );
 
   const startNewSession = useCallback(async () => {
+    setCharacterId(BLANK_CHARACTER_ID);
+    setCharacterBinding(null);
     closeSubscription();
     activeSessionRef.current = null;
     setActiveSessionId(null);
@@ -423,6 +472,7 @@ export function useChatWorkspace(services: DesktopApi) {
       try {
         const result = await services.startRun({
           sessionId: targetSession,
+          ...(!targetSession ? { characterId } : {}),
           requestKey: crypto.randomUUID(),
           content: text,
           ...(boundSession?.workspaceBoundAt != null
@@ -476,6 +526,7 @@ export function useChatWorkspace(services: DesktopApi) {
       closeSubscription,
       openSession,
       runningBySession,
+      characterId,
       services,
       setRunning,
       sessions,
@@ -500,6 +551,12 @@ export function useChatWorkspace(services: DesktopApi) {
   );
 
   return {
+    characters,
+    characterId,
+    setCharacterId,
+    characterBinding,
+    refreshCharacters,
+    selectedCharacter: characters.find((c) => c.characterId === characterId) ?? null,
     updateDefaultPermission: (mode: PermissionMode) =>
       choiceRef.current.setDefaultPermission(
         mode,

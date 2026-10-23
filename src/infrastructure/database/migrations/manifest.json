@@ -118,5 +118,15 @@
     "id": "0024_ask",
     "file": "0024_ask.sql",
     "sha256": "fb0f6bcd80e50c843aaae764910c7ad76dc3fec0bb44db677560fbc49829faca"
+  },
+  {
+    "id": "0026_character_library",
+    "file": "0026_character_library.sql",
+    "sha256": "8bc1e639a166769295442391ed734457bc280bf2896a2b0da7216467ccd98e06"
+  },
+  {
+    "id": "0027_conversation_characters",
+    "file": "0027_conversation_characters.sql",
+    "sha256": "384f6ae4b3a81e626998c1bff94ecec8ebfadd18925ce4a080697f4d3a8ec78d"
   }
 ]

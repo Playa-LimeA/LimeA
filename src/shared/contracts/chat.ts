@@ -208,6 +208,7 @@ export interface SaveModelSettingsInput {
 }
 
 export interface StartChatRunInput {
+  characterId?: string;
   workspaceId?: string | undefined;
   permissionMode?: PermissionMode | undefined;
   sessionId: string | null;

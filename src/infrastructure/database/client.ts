@@ -1,3 +1,4 @@
+import type { CharacterLibraryStore } from '../../application/ports/character-library-store';
 import type { SearchStore } from '../../application/ports/search-store.ts';
 import type { SkillStore } from '../../application/ports/skill-store.ts';
 import type { SpeechStore } from '../../application/ports/speech-store.ts';
@@ -99,10 +100,19 @@ export function createDatabaseClient(options: {
     SkillStore &
     SpeechStore &
     UsageStore &
-    CharacterStore = {
+    CharacterStore &
+    CharacterLibraryStore = {
     listSkillPreferences: () => invoke('listSkillPreferences'),
     setSkillEnabled: (input) => invoke('setSkillEnabled', input),
     removeSkillPreference: (skillId) => invoke('removeSkillPreference', skillId),
+    initializeCharacterLibrary: (input) => invoke('initializeCharacterLibrary', input),
+    listCharacters: () => invoke('listCharacters'),
+    getCharacterRevision: (input) => invoke('getCharacterRevision', input),
+    saveCharacterRevision: (input) => invoke('saveCharacterRevision', input),
+    deleteCharacter: (characterId) => invoke('deleteCharacter', characterId),
+    getConversationCharacter: (sessionId) => invoke('getConversationCharacter', sessionId),
+    upgradeConversationCharacter: (input) => invoke('upgradeConversationCharacter', input),
+    getRunCharacter: (runId) => invoke('getRunCharacter', runId),
     getCharacterState: () => invoke('getCharacterState'),
     saveCharacterState: (input) => invoke('saveCharacterState', input),
     findImageUpload: (input) => invoke('findImageUpload', input),

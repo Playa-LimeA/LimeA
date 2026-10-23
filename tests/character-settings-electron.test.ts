@@ -1,19 +1,24 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import electronPath from 'electron';
-import { _electron as electron, type ElectronApplication } from 'playwright';
+import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
+import sharp from 'sharp';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
-import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
+import {
+  writeCharacterArchive,
+  readCharacterArchive,
+} from '../src/infrastructure/filesystem/character-card.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 
 test(
-  '角色管理：启用小柠、预览、导入编辑、失败保留草稿、重启恢复与回到默认助手',
-  { timeout: 90_000 },
+  '角色卡：原生导入、首轮绑定、去重、重启、手动升级、删除回退与默认空白',
+  { timeout: 120_000 },
   async () => {
     const directory = await mkdtemp(join(tmpdir(), 'limea-character-ui-'));
     const env = {
@@ -25,112 +30,152 @@ test(
     delete env['ELECTRON_RENDERER_URL'];
     let app: ElectronApplication | undefined;
     const errors: string[] = [];
+    const logs: string[] = [];
     const requests: { messages: { role: string; content: string }[] }[] = [];
-    let onRequest: ((body: (typeof requests)[number]) => void) | undefined;
-    const server = createServer(async (request, response) => {
+    const server = createServer(async (req, res) => {
       const chunks: Buffer[] = [];
-      for await (const chunk of request) chunks.push(Buffer.from(chunk));
-      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-      requests.push(body);
-      onRequest?.(body);
-      response.writeHead(200, { 'content-type': 'text/event-stream' });
-      response.end(protocolStream('chat-completions'));
+      for await (const chunk of req) chunks.push(Buffer.from(chunk));
+      requests.push(JSON.parse(Buffer.concat(chunks).toString()));
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.end(protocolStream('chat-completions'));
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    const endpoint = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+    const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const image = await sharp({
+      create: { width: 300, height: 500, channels: 3, background: '#c4d7cc' },
+    })
+      .jpeg()
+      .toBuffer();
+    const manifest = {
+      format: 'limea-character',
+      formatVersion: 1,
+      id: 'test.cyrene',
+      version: '1.0.0',
+      name: '昔涟',
+      description: '世界书测试角色',
+      files: [
+        { path: 'system.md', role: 'system' },
+        { path: 'soul.md', role: 'soul' },
+        { path: 'world.md', role: 'worldbook' },
+        { path: 'avatar.jpg', role: 'avatar' },
+        { path: 'cover.jpg', role: 'cover' },
+      ],
+    };
+    const cardPath = join(directory, 'cyrene.limea');
+    await writeFile(
+      cardPath,
+      await writeCharacterArchive(
+        new Map([
+          ['character.json', Buffer.from(JSON.stringify(manifest))],
+          ['system.md', Buffer.from('角色工作约定标记')],
+          ['soul.md', Buffer.from('你是昔涟，人设标记 V1')],
+          [
+            'world.md',
+            Buffer.from(
+              '## A\n- id: a\n- 触发词: 星穹\n- 内容: 世界书唯一正文 A\n\n## B\n- id: b\n- 触发词: 记忆\n- 内容: 世界书唯一正文 B',
+            ),
+          ],
+          ['avatar.jpg', image],
+          ['cover.jpg', image],
+        ]),
+      ),
+    );
+    async function poll(predicate: () => Promise<boolean>) {
+      const deadline = Date.now() + 30_000;
+      while (!(await predicate())) {
+        if (Date.now() > deadline) throw new Error('character-test-condition-timeout');
+        await delay(30);
+      }
+    }
     async function launch() {
       app = await electron.launch({
         executablePath: electronPath as unknown as string,
         args: [resolve('.')],
         env: Object.fromEntries(
-          Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined),
+          Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined),
         ),
       });
+      app.process().stderr?.on('data', (data) => logs.push(String(data)));
+      app.process().stdout?.on('data', (data) => logs.push(String(data)));
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].setBounds({ width: 1280, height: 960 }),
+      );
       const page = await app.firstWindow();
       page.on('pageerror', (error) => errors.push(error.message));
-      await page.waitForFunction(
-        async () =>
-          (await (window as unknown as { limea: DesktopApi }).limea.getStartupState()).phase ===
-          'shell-ready',
+      await page.evaluate(async () => {
+        await (window as unknown as { limea: DesktopApi }).limea.characterLibrary({ type: 'list' });
+      });
+      await poll(() =>
+        page.evaluate(
+          async () =>
+            (await (window as unknown as { limea: DesktopApi }).limea.getStartupState()).phase ===
+            'shell-ready',
+        ),
       );
-      await page.locator('.sidebar-settings').click();
-      await page.getByRole('button', { name: '角色管理', exact: true }).click();
-      await page.getByRole('radio', { name: /默认助手/ }).waitFor();
       return page;
     }
-    const settings = (page: Awaited<ReturnType<typeof launch>>) =>
-      page.evaluate(() =>
-        (window as unknown as { limea: DesktopApi }).limea.getCharacterSettings(),
+    async function openLibrary(page: Page) {
+      await page.locator('.sidebar-settings').click();
+      await page.getByRole('button', { name: '角色管理', exact: true }).click();
+      await page.getByRole('heading', { name: '角色卡', exact: true }).waitFor();
+    }
+    async function waitIdle(page: Page) {
+      await poll(() =>
+        page.evaluate(async () => {
+          const api = (window as unknown as { limea: DesktopApi }).limea;
+          const sessions = await api.listSessions({ limit: 100 });
+          for (const s of sessions.items) {
+            const subscriptionId = crypto.randomUUID();
+            const view = await api.openConversation({ sessionId: s.sessionId, subscriptionId });
+            await api.closeConversation(subscriptionId);
+            if (view.activeRun) return false;
+          }
+          return true;
+        }),
       );
-    async function sendMessage(page: Awaited<ReturnType<typeof launch>>, requestKey: string) {
-      const received = Promise.withResolvers<(typeof requests)[number]>();
-      onRequest = received.resolve;
-      const timeout = setTimeout(
-        () => received.reject(new Error('model-request-not-received')),
-        10_000,
-      );
-      const run = await page.evaluate(
-        async (requestKey) =>
+    }
+    async function send(
+      page: Page,
+      input: { sessionId: string | null; characterId?: string; content: string },
+    ) {
+      const count = requests.length;
+      const result = await page.evaluate(
+        async (input) =>
           (window as unknown as { limea: DesktopApi }).limea.startRun({
-            sessionId: null,
-            requestKey,
-            content: '你好，请简单回复。',
+            ...input,
+            requestKey: crypto.randomUUID(),
           }),
-        requestKey,
+        input,
       );
-      let body: (typeof requests)[number];
-      try {
-        body = await received.promise;
-      } finally {
-        clearTimeout(timeout);
-        onRequest = undefined;
-      }
-      await page.waitForFunction(
-        async (identity) => {
-          const attempts = await (
-            window as unknown as { limea: DesktopApi }
-          ).limea.listModelAttempts(identity);
-          return attempts.some((attempt) => attempt.status === 'succeeded');
-        },
-        { sessionId: run.session.sessionId, runId: run.run.runId },
-      );
-      const system = body.messages.find((message) => message.role === 'system');
-      if (!system) {
-        const diagnostics = await page.evaluate(
-          async ({ sessionId, runId }) => {
+      await poll(() =>
+        page.evaluate(
+          async (id) => {
             const api = (window as unknown as { limea: DesktopApi }).limea;
-            return (await api.listModelAttempts({ sessionId, runId })).map((attempt) => ({
-              status: attempt.status,
-              failure: attempt.failure,
-            }));
+            return (await api.listModelAttempts(id)).some((a) => a.status === 'succeeded');
           },
-          { sessionId: run.session.sessionId, runId: run.run.runId },
-        );
-        assert.fail(
-          JSON.stringify({
-            requestCount: requests.length,
-            roles: requests.at(-1)?.messages.map((message) => message.role),
-            keys: requests.at(-1) ? Object.keys(requests.at(-1)!) : [],
-            diagnostics,
-          }),
-        );
-      }
-      return system.content;
+          { sessionId: result.session.sessionId, runId: result.run.runId },
+        ),
+      );
+      await waitIdle(page);
+      assert.equal(requests.length, count + 1);
+      return {
+        result,
+        system: requests
+          .at(-1)!
+          .messages.filter((m) => m.role === 'system')
+          .map((m) => m.content)
+          .join('\n'),
+      };
     }
     try {
       let page = await launch();
-      assert.equal(await page.getByRole('radio', { name: /默认助手/ }).isChecked(), true);
-      await page.getByRole('radio', { name: /苏小柠/ }).check();
-      await page.getByRole('button', { name: '保存角色设置', exact: true }).click();
-      await page.getByRole('status').filter({ hasText: '角色设置已保存' }).waitFor();
-      assert.equal((await settings(page)).state.mode, 'limia');
+
       await page.evaluate(async (baseURL) => {
         const api = (window as unknown as { limea: DesktopApi }).limea;
         const channel = (await api.listModelServices())
-          .flatMap((vendor) => vendor.channels)
-          .find((channel) => channel.providerId === 'deepseek');
-        const model = channel?.models.find((model) => model.apiModelId === 'deepseek-v4-pro');
-        if (!channel || !model) throw new Error('missing-character-test-model');
+          .flatMap((v) => v.channels)
+          .find((c) => c.providerId === 'deepseek')!;
+        const model = channel.models.find((m) => m.apiModelId === 'deepseek-v4-pro')!;
         await api.saveModelSettings({
           name: 'Character test',
           makeActive: true,
@@ -142,106 +187,175 @@ test(
           baseURL,
         });
       }, endpoint);
-      assert.match(await sendMessage(page, 'character-preset'), /^【角色基础人设】\n# 苏小柠/);
-      await page.locator('.character-prompt-preview summary').first().click();
-      assert.match(
-        await page.locator('.character-prompt-preview pre').first().innerText(),
-        /你是苏小柠/,
+      await page.reload();
+      await page.locator('.cy-composer textarea:not([disabled])').waitFor();
+      await openLibrary(page);
+      await app!.evaluate(({ dialog }, path) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+      }, cardPath);
+      await page.getByRole('button', { name: '导入角色卡', exact: true }).click();
+      await page.getByRole('heading', { name: '昔涟', exact: true }).waitFor();
+      const role = await page.evaluate(async () =>
+        (
+          await (window as unknown as { limea: DesktopApi }).limea.characterLibrary({
+            type: 'list',
+          })
+        ).find((c) => c.name === '昔涟')!,
       );
+      const dimensions = await page
+        .locator('.character-tile')
+        .filter({ hasText: '昔涟' })
+        .locator('.character-tile-art')
+        .evaluate((el) => ({ width: el.clientWidth, height: el.clientHeight }));
+      assert.ok(Math.abs(dimensions.width / dimensions.height - 3 / 4) < 0.02);
       await mkdir(resolve('artifacts'), { recursive: true });
-      await page.screenshot({ path: resolve('artifacts/characters-default.png') });
+      await page.screenshot({ path: resolve('artifacts/character-library.png') });
+      await page.locator('.settings-back').click();
+      await page.getByRole('button', { name: '角色：空白助手', exact: true }).click();
+      const fits = await page.locator('.conversation-character-picker').evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const pane = el.closest('.workspace-chat')!.getBoundingClientRect();
+        return (
+          box.left >= pane.left && box.right <= pane.right + 1 && el.scrollWidth <= el.clientWidth
+        );
+      });
+      assert.ok(fits, 'expanded role picker must remain inside the chat pane');
+      await page
+        .locator('.conversation-character-picker .character-tile')
+        .filter({ hasText: '昔涟' })
+        .click();
+      await page.waitForFunction(
+        () =>
+          document.querySelector<HTMLTextAreaElement>('.cy-composer textarea')?.disabled === false,
+      );
+      const composer = page.locator('.cy-composer textarea');
+      await composer.fill('星穹 星穹 星穹');
+      await composer.press('Enter');
+      await page
+        .locator('.conversation-character')
+        .filter({ hasText: '此会话已绑定角色' })
+        .waitFor();
+      await waitIdle(page);
+      const sessions = await page.evaluate(async () =>
+        (window as unknown as { limea: DesktopApi }).limea.listSessions({ limit: 100 }),
+      );
+      const sessionId = sessions.items[0]!.sessionId;
+      assert.equal(requests.length, 1);
+      const firstSystem = requests[0]!.messages
+        .filter((m) => m.role === 'system')
+        .map((m) => m.content)
+        .join('\n');
+      assert.match(firstSystem, /角色工作约定标记/);
+      assert.match(firstSystem, /人设标记 V1/);
+      assert.equal(firstSystem.split('世界书唯一正文 A').length - 1, 1);
+      const follow = await send(page, { sessionId, content: '你好' });
+      assert.equal(follow.system.split('世界书唯一正文 A').length - 1, 1);
+      const independent = await send(page, {
+        sessionId: null,
+        characterId: role.characterId,
+        content: '你好',
+      });
+      assert.doesNotMatch(independent.system, /世界书唯一正文 A/);
+      const blank = await send(page, { sessionId: null, content: '星穹' });
+      assert.doesNotMatch(blank.system, /人设标记|角色工作约定标记|世界书唯一正文/);
       await app!.close();
       app = undefined;
       page = await launch();
-      assert.equal(await page.getByRole('radio', { name: /苏小柠/ }).isChecked(), true);
-
-      await page.getByRole('button', { name: '复制为自定义', exact: true }).click();
-      assert.match(await page.locator('#character-soul').inputValue(), /苏小柠/);
-      await page.locator('#character-soul').fill('你是我的资料整理伙伴。');
-      await page.locator('input[type="file"][aria-label="导入台词示例文件"]').setInputFiles({
-        name: 'voice-examples.md',
-        mimeType: 'text/markdown',
-        buffer: Buffer.from('好呀，我先把主线理清楚。'),
-      });
-      await page.getByRole('status').filter({ hasText: '文件已载入' }).waitFor();
-      assert.equal(
-        await page.locator('#character-voiceExamples').inputValue(),
-        '好呀，我先把主线理清楚。',
+      const binding = await page.evaluate(
+        async (id) =>
+          (window as unknown as { limea: DesktopApi }).limea.characterLibrary({
+            type: 'binding',
+            sessionId: id,
+          }),
+        sessionId,
       );
-      await page.getByRole('button', { name: '常规', exact: true }).click();
-      await page.getByRole('button', { name: '角色管理', exact: true }).click();
-      assert.equal(await page.locator('#character-soul').inputValue(), '你是我的资料整理伙伴。');
-      await page.getByRole('button', { name: '保存角色设置', exact: true }).click();
-      await page.getByRole('status').filter({ hasText: '角色设置已保存' }).waitFor();
-      const saved = (await settings(page)).state;
-      assert.equal(saved.mode, 'custom');
-      assert.equal(saved.soul, '你是我的资料整理伙伴。');
-      assert.equal(saved.voiceExamples, '好呀，我先把主线理清楚。');
-      assert.ok(
-        (await sendMessage(page, 'character-custom')).startsWith(
-          '【角色基础人设】\n你是我的资料整理伙伴。\n\n【角色台词示例】\n好呀，我先把主线理清楚。',
+      assert.deepEqual(binding.activatedEntryIds, ['a']);
+      const resumed = await send(page, { sessionId, content: '重启后你好' });
+      assert.match(resumed.system, /世界书唯一正文 A/);
+      await openLibrary(page);
+      await page
+        .locator('.character-library-grid .character-tile')
+        .filter({ hasText: '昔涟' })
+        .click();
+      await page.getByLabel('角色卡文件', { exact: true }).selectOption('soul.md');
+      await page.getByLabel('角色卡文件内容', { exact: true }).fill('你是昔涟，人设标记 V2');
+      await page.getByRole('button', { name: '保存新修订', exact: true }).click();
+      await page.getByRole('status').filter({ hasText: '已保存新修订' }).waitFor();
+      const pinned = await send(page, { sessionId, content: '星穹' });
+      assert.match(pinned.system, /人设标记 V1/);
+      assert.doesNotMatch(pinned.system, /人设标记 V2/);
+      await page.locator('.settings-back').click();
+      await page.locator('.sidebar-session').filter({ hasText: '星穹 星穹 星穹' }).first().click();
+      await page.getByRole('button', { name: '升级至修订 2', exact: true }).click();
+      await page.locator('.conversation-character').filter({ hasText: '修订 2' }).waitFor();
+      const upgraded = await send(page, { sessionId, content: '记忆' });
+      assert.match(upgraded.system, /人设标记 V2/);
+      assert.equal(upgraded.system.split('世界书唯一正文 A').length - 1, 1);
+      assert.match(upgraded.system, /世界书唯一正文 B/);
+      await assert.rejects(
+        page.evaluate(
+          async (sessionId) =>
+            (window as unknown as { limea: DesktopApi }).limea.startRun({
+              sessionId,
+              characterId: 'builtin:blank',
+              requestKey: crypto.randomUUID(),
+              content: '换角色',
+            }),
+          sessionId,
         ),
+        /character-bound|不能中途切换/,
       );
-
-      await page.setViewportSize({ width: 850, height: 900 });
-      await page.locator('.character-settings-page').evaluate((element) => {
-        element.scrollTop = 0;
-      });
-      await page.screenshot({ path: resolve('artifacts/characters-custom-narrow.png') });
+      await openLibrary(page);
+      await page
+        .locator('.character-library-grid .character-tile')
+        .filter({ hasText: '昔涟' })
+        .click();
+      const exportPath = join(directory, 'exported.limea');
+      await app!.evaluate(({ dialog }, path) => {
+        dialog.showSaveDialog = async () => ({ canceled: false, filePath: path });
+      }, exportPath);
       assert.equal(
-        await page
-          .locator('.character-settings-page')
-          .evaluate((element) => element.scrollWidth <= element.clientWidth),
+        await page.evaluate(
+          async (id) => (window as unknown as { limea: DesktopApi }).limea.exportCharacterCard(id),
+          role.characterId,
+        ),
         true,
       );
-      await page.locator('input[type="file"][aria-label="导入角色人设文件"]').setInputFiles({
-        name: 'too-large.md',
-        mimeType: 'text/markdown',
-        buffer: Buffer.alloc(256 * 1024 + 1),
-      });
-      await page.getByRole('alert').filter({ hasText: '无法导入' }).waitFor();
-      assert.equal(await page.locator('#character-soul').inputValue(), saved.soul);
-
-      await app!.evaluate(({ ipcMain }, channel) => {
-        ipcMain.removeHandler(channel);
-        ipcMain.handle(channel, () => {
-          throw new Error('character-test-save-failed');
-        });
-      }, DESKTOP_IPC.saveCharacterSettings);
-      await page.locator('#character-soul').fill('这个未保存的草稿应该保留。');
-      await page.getByRole('button', { name: '保存角色设置', exact: true }).click();
-      await page.getByRole('alert').filter({ hasText: '保存失败' }).waitFor();
-      assert.equal(
-        await page.locator('#character-soul').inputValue(),
-        '这个未保存的草稿应该保留。',
+      assert.deepEqual(
+        (await readCharacterArchive(await readFile(exportPath))).get('cover.jpg'),
+        image,
       );
-      assert.deepEqual((await settings(page)).state, saved);
-
-      await app!.close();
-      app = undefined;
-      page = await launch();
-      assert.equal(await page.locator('#character-soul').inputValue(), saved.soul);
-      assert.equal(
-        await page.locator('#character-voiceExamples').inputValue(),
-        saved.voiceExamples,
+      await page.getByRole('button', { name: '删除', exact: true }).click();
+      await page.getByRole('button', { name: '确认删除', exact: true }).click();
+      await page.getByRole('heading', { name: '昔涟', exact: true }).waitFor({ state: 'detached' });
+      const afterDelete = await send(page, { sessionId, content: '星穹' });
+      assert.doesNotMatch(afterDelete.system, /人设标记|角色工作约定标记|世界书唯一正文/);
+      const fallback = await page.evaluate(
+        async (id) =>
+          (window as unknown as { limea: DesktopApi }).limea.characterLibrary({
+            type: 'binding',
+            sessionId: id,
+          }),
+        sessionId,
       );
-      await page.getByRole('radio', { name: /默认助手/ }).check();
-      await page.getByRole('button', { name: '保存角色设置', exact: true }).click();
-      await page.getByRole('status').filter({ hasText: '角色设置已保存' }).waitFor();
-      const neutral = (await settings(page)).state;
-      assert.equal(neutral.mode, 'none');
-      assert.equal(neutral.soul, saved.soul);
-      const neutralInstructions = await sendMessage(page, 'character-neutral');
-      assert.match(neutralInstructions, /^(宿主操作系统：|Host operating system:)/);
-      assert.equal(neutralInstructions.includes('【角色基础人设】'), false);
+      assert.equal(fallback.character.characterId, 'builtin:blank');
+      const history = await page.evaluate(
+        async (id) =>
+          (window as unknown as { limea: DesktopApi }).limea.listMessages({
+            sessionId: id,
+            limit: 100,
+          }),
+        sessionId,
+      );
+      assert.ok(history.items.length >= 12);
       assert.deepEqual(errors, []);
+    } catch (cause) {
+      console.error(logs.join('').slice(-8000));
+      throw cause;
     } finally {
       await app?.close();
-      await new Promise<void>((resolve, reject) =>
-        server.close((error) => (error ? reject(error) : resolve())),
-      );
-      assert.ok(directory.startsWith(join(tmpdir(), 'limea-character-ui-')));
-      await rm(directory, { recursive: true, force: true });
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }
   },
 );
