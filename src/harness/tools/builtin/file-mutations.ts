@@ -1,6 +1,9 @@
 import { structuredPatch } from 'diff';
-import type { FileMutationStore, FileReadScope } from '../../ports/file-reader.ts';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
+import type { FileMutationStore } from '../../ports/file-reader.ts';
 import { FileReadError } from '../../ports/file-reader.ts';
+import type { BeginFileChange, FileChangeRecorder } from '../../ports/file-change-recorder.ts';
+import type { ToolScope } from '../../ports/tool.ts';
 import {
   editInputSchema,
   editInputSchemaForLanguage,
@@ -14,6 +17,14 @@ import { READ_MAX_SCAN_BYTES } from '../../../shared/contracts/tools/read.ts';
 
 function pathMatches(left: string, right: string): boolean {
   return process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
+}
+
+/** 展示用路径：工作区内给相对路径，工作区外保留绝对路径。 */
+function displayPath(workspaceRoot: string, absolutePath: string): string {
+  const relativePath = relative(resolve(workspaceRoot), resolve(absolutePath));
+  if (!relativePath || relativePath.startsWith('..') || isAbsolute(relativePath))
+    return absolutePath;
+  return relativePath.split(sep).join('/');
 }
 
 const FILE_DIFF_PREVIEW_MAX_LINES = 120;
@@ -143,7 +154,44 @@ function replaceExact(content: string, oldString: string, newString: string, all
   return { count, content: result + content.slice(cursor) };
 }
 
-export function createEditTool(files: FileMutationStore) {
+function changeContext(
+  scope: ToolScope,
+): Pick<
+  BeginFileChange,
+  'sessionId' | 'runId' | 'messageId' | 'executionId' | 'stepId' | 'workspaceRoot'
+> {
+  const { sessionId, runId, messageId, executionId, stepId, workspaceRoot } = scope;
+  if (!sessionId || !runId || !messageId || !executionId || !stepId || !workspaceRoot)
+    throw new FileReadError('file-change-record-failed');
+  return { sessionId, runId, messageId, executionId, stepId, workspaceRoot };
+}
+
+/** 先记意图、再写盘、最后确认；任何记录步骤失败都不让写入变得不可追溯。 */
+async function writeWithChange(
+  recorder: FileChangeRecorder | undefined,
+  scope: ToolScope,
+  change: Omit<
+    BeginFileChange,
+    'sessionId' | 'runId' | 'messageId' | 'executionId' | 'stepId' | 'workspaceRoot'
+  >,
+  write: () => Promise<{ filePath: string; bytesWritten: number }>,
+): Promise<{ filePath: string; bytesWritten: number }> {
+  if (!recorder) return write();
+  const { changeId } = await recorder.begin({ ...changeContext(scope), ...change });
+  let written: { filePath: string; bytesWritten: number };
+  try {
+    written = await write();
+  } catch (error) {
+    // 原子写保证失败时目标文件未被我们改动，直接标记未生效，不再查盘。
+    await recorder.abandon(changeId).catch(() => undefined);
+    throw error;
+  }
+  // 文件已落盘；核对失败不影响工具结果，保持 intent 交给启动核对收敛。
+  await recorder.commit(changeId, written.filePath).catch(() => undefined);
+  return written;
+}
+
+export function createEditTool(files: FileMutationStore, recorder?: FileChangeRecorder) {
   return {
     name: 'Edit' as const,
     description:
@@ -154,10 +202,7 @@ export function createEditTool(files: FileMutationStore) {
     },
     inputSchema: editInputSchema,
     inputSchemaByLanguage: { 'zh-CN': editInputSchemaForLanguage('zh-CN') },
-    async execute(
-      value: unknown,
-      scope: FileReadScope & { latestReadSnapshot?: ReadResult | null },
-    ) {
+    async execute(value: unknown, scope: ToolScope) {
       const input = editInputSchema.parse(value);
       const path = scope.approvedFile ?? input.file_path;
       const read = requireFreshRead(scope.latestReadSnapshot, path, false);
@@ -167,7 +212,9 @@ export function createEditTool(files: FileMutationStore) {
       if (normalizeLineEndings(input.old_string) === normalizeLineEndings(input.new_string))
         throw new FileReadError('file-no-change');
 
-      const current = await files.read(path, scope);
+      // 只解析一次：读取、记录与写入都使用同一个真实路径。
+      const target = await files.resolve(path, scope);
+      const current = await files.read(target.path, scope);
       if (!current) throw new FileReadError('read-file-missing');
       if (current.revision !== read.revision) throw new FileReadError('file-read-stale');
       const normalized = normalizeLineEndings(current.content);
@@ -181,7 +228,30 @@ export function createEditTool(files: FileMutationStore) {
       const content =
         lineEnding === '\n' ? replaced.content : replaced.content.replace(/\n/g, lineEnding);
       const diff = buildFileMutationDiff(current.content, content);
-      const written = await files.write({ path, content, expectedRevision: read.revision }, scope);
+      const written = await writeWithChange(
+        recorder,
+        scope,
+        {
+          path: displayPath(scope.workspaceRoot, target.path),
+          absolutePath: target.path,
+          existedBefore: true,
+          beforeContent: current.content,
+          beforeRevision: current.revision,
+          afterContent: content,
+          writeAdded: diff?.lineChanges.added ?? 0,
+          writeDeleted: diff?.lineChanges.removed ?? 0,
+        },
+        () =>
+          files.write(
+            {
+              path: target.path,
+              content,
+              expectedRevision: current.revision,
+              resolvedPath: target.path,
+            },
+            scope,
+          ),
+      );
       return fileMutationResultSchema.parse({
         type: 'file-mutation',
         action: 'edited',
@@ -194,7 +264,7 @@ export function createEditTool(files: FileMutationStore) {
   };
 }
 
-export function createWriteTool(files: FileMutationStore) {
+export function createWriteTool(files: FileMutationStore, recorder?: FileChangeRecorder) {
   return {
     name: 'Write' as const,
     description:
@@ -205,13 +275,11 @@ export function createWriteTool(files: FileMutationStore) {
     },
     inputSchema: writeInputSchema,
     inputSchemaByLanguage: { 'zh-CN': writeInputSchemaForLanguage('zh-CN') },
-    async execute(
-      value: unknown,
-      scope: FileReadScope & { latestReadSnapshot?: ReadResult | null },
-    ) {
+    async execute(value: unknown, scope: ToolScope) {
       const input = writeInputSchema.parse(value);
       const path = scope.approvedFile ?? input.file_path;
-      const current = await files.read(path, scope);
+      const target = await files.resolve(path, scope);
+      const current = await files.read(target.path, scope);
       let expectedRevision: string | null = null;
       let action: 'created' | 'overwritten' = 'created';
       if (current) {
@@ -224,7 +292,30 @@ export function createWriteTool(files: FileMutationStore) {
         throw new FileReadError('file-read-stale');
       }
       const diff = buildFileMutationDiff(current?.content ?? '', input.content);
-      const written = await files.write({ path, content: input.content, expectedRevision }, scope);
+      const written = await writeWithChange(
+        recorder,
+        scope,
+        {
+          path: displayPath(scope.workspaceRoot, target.path),
+          absolutePath: target.path,
+          existedBefore: current !== null,
+          beforeContent: current?.content ?? null,
+          beforeRevision: current?.revision ?? null,
+          afterContent: input.content,
+          writeAdded: diff?.lineChanges.added ?? 0,
+          writeDeleted: diff?.lineChanges.removed ?? 0,
+        },
+        () =>
+          files.write(
+            {
+              path: target.path,
+              content: input.content,
+              expectedRevision,
+              resolvedPath: target.path,
+            },
+            scope,
+          ),
+      );
       return fileMutationResultSchema.parse({
         type: 'file-mutation',
         action,

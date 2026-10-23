@@ -128,5 +128,10 @@
     "id": "0027_conversation_characters",
     "file": "0027_conversation_characters.sql",
     "sha256": "384f6ae4b3a81e626998c1bff94ecec8ebfadd18925ce4a080697f4d3a8ec78d"
+  },
+  {
+    "id": "0028_file_change_checkpoints",
+    "file": "0028_file_change_checkpoints.sql",
+    "sha256": "e662b9243c3a09e529ca517d362c2ee697d341b4749f29efe62562eb796c6858"
   }
 ]

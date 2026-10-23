@@ -109,7 +109,11 @@
 .ui-select-item[data-highlighted].ui-select-item-full-access {
   color: #ce7244;
 }
-.ui-select-item-full-access .ui-select-item-indicator {
+.ui-select-item-full-access .ui-select-item-indicator,
+.ui-select-item-full-access .ui-select-item-description {
+  color: #ce7244;
+}
+.ui-select-full-access .ui-select-value {
   color: #ce7244;
 }
 .ui-select-item[data-highlighted] {

@@ -295,6 +295,18 @@ export interface ChatApi extends SearchSettingsApi {
   getUsageStats(
     input: import('./usage-stats').UsageStatsRequest,
   ): Promise<import('./usage-stats').UsageStatsSnapshot>;
+  /** 按轮读取文件改动卡片；数据全部来自数据库，可跨重启重建。 */
+  getFileChanges(
+    input: import('./file-changes').FileChangeCardRequest,
+  ): Promise<import('./file-changes').FileChangeCard>;
+  /** 撤销前的只读核对：检查这一轮现在能否安全退回。 */
+  previewFileChangesRewind(
+    input: import('./file-changes').FileChangePreviewRequest,
+  ): Promise<import('./file-changes').FileChangePreview>;
+  /** 执行整轮撤销；同 rewindId 重试幂等。 */
+  rewindFileChanges(
+    input: import('./file-changes').FileChangeRewindRequest,
+  ): Promise<import('./file-changes').FileChangeRewind>;
   listQuestions(sessionId: string): Promise<import('./tools/ask').ToolQuestion[]>;
   answerQuestion(
     input: import('./tools/ask').AnswerQuestionInput,

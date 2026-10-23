@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -13,11 +13,15 @@ import test from 'node:test';
 import { openDatabase } from './open-database.ts';
 import { restoreDatabase } from './restore-database.ts';
 import { createDatabaseClient } from './client.ts';
+import { createFileChangeRewindService } from '../../application/files/file-change-rewind.ts';
+import type { FileChangeStore } from '../../application/ports/file-change-store.ts';
+import { createFileMutationStore } from '../filesystem/file-mutation-store.ts';
 import { StorageError } from './errors.ts';
 import type { DatabaseProgress, StorageFailure } from '../../shared/contracts/database.ts';
 import type { DatabaseEvent, StoreMethod } from './protocol.ts';
 import type { BeginRun, FinishRun } from '../../harness/ports/run-store.ts';
 import type { ChatMessagePart, ChatMessagePartState } from '../../shared/contracts/chat.ts';
+import type { FileChangeCard, FileChangePreview } from '../../shared/contracts/file-changes.ts';
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const resources = join(project, 'src/infrastructure/database/migrations');
@@ -69,6 +73,29 @@ async function temporary(
     assert.ok(resolve(directory).startsWith(resolve(join(tmpdir(), 'limea-database-'))));
     await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
+}
+
+/** 直接打开的 store 是同步实现；显式转成异步端口，端口签名变化时这里会编译报错。 */
+function asFileChangeStore(
+  store: Awaited<ReturnType<typeof openDatabase>>['store'],
+): FileChangeStore {
+  return {
+    beginFileChange: async (input) => store.beginFileChange(input),
+    abandonFileChange: async (input) => store.abandonFileChange(input),
+    settleFileChange: async (input) => store.settleFileChange(input),
+    getFileChange: async (input) => store.getFileChange(input),
+    listFileChangeIntents: async (input) => store.listFileChangeIntents(input),
+    listFileChangeRunIntents: async (input) => store.listFileChangeRunIntents(input),
+    queryFileChangeCard: async (input) => store.queryFileChangeCard(input),
+    loadFileChangeRewindContext: async (input) => store.loadFileChangeRewindContext(input),
+    beginFileChangeRewind: async (input) => store.beginFileChangeRewind(input),
+    recordFileChangeRewindJournal: async (input) => store.recordFileChangeRewindJournal(input),
+    settleFileChangeRewindItem: async (input) => store.settleFileChangeRewindItem(input),
+    settleFileChangeRewind: async (input) => store.settleFileChangeRewind(input),
+    getFileChangeRewind: async (input) => store.getFileChangeRewind(input),
+    readFileChangeBlob: async (input) => store.readFileChangeBlob(input),
+    maintainFileChanges: async () => store.maintainFileChanges(),
+  };
 }
 
 // 打开数据库失败一定是 StorageError，校验失败码时先确认这一事实。
@@ -1390,3 +1417,836 @@ test('侧边栏会话状态和项目顺序归档在数据库重启后保留', as
     }
   });
 });
+
+test('文件改动快照：建表、幂等 begin、跨会话外键拦截与孤儿 blob 回收', async () => {
+  await temporary(async (_directory, databasePath) => {
+    const database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    const sha = (value: string) => createHash('sha256').update(value).digest('hex');
+    try {
+      const { store } = database;
+      store.createSession({ sessionId: 'session', title: '改动快照' });
+      store.beginRun(runInput());
+      await store.beginModelStep({ runId: 'run-1', stepId: 'step-1', ordinal: 0 });
+      const inputJson = JSON.stringify({ file_path: 'notes.txt' });
+      await store.beginTool({
+        name: 'Edit',
+        executionId: 'execution-1',
+        runId: 'run-1',
+        stepId: 'step-1',
+        callId: 'call-1',
+        messageId: 'assistant-1',
+        partId: 'tool-1',
+        ordinal: 0,
+        revision: 1,
+        parts: [
+          {
+            partId: 'tool-1',
+            kind: 'tool',
+            ordinal: 0,
+            text: inputJson,
+            state: 'complete',
+            startedAt: 10,
+            endedAt: 11,
+            tool: {
+              executionId: 'execution-1',
+              stepId: 'step-1',
+              callId: 'call-1',
+              name: 'Edit',
+              status: 'input-streaming',
+              inputText: inputJson,
+              startedAt: null,
+              finishedAt: null,
+            },
+          },
+        ],
+      });
+
+      const change = {
+        sessionId: 'session',
+        runId: 'run-1',
+        messageId: 'assistant-1',
+        executionId: 'execution-1',
+        stepId: 'step-1',
+        workspaceRoot: '/workspace',
+        path: 'notes.txt',
+        absolutePath: '/workspace/notes.txt',
+        existedBefore: true,
+        beforeContent: '旧内容',
+        beforeRevision: sha('旧内容'),
+        afterContent: '新内容',
+        writeAdded: 1,
+        writeDeleted: 1,
+      };
+      const first = await store.beginFileChange(change);
+      assert.ok(first.recordable);
+      // 同一执行、同一路径、同一内容重复 begin 复用同一条记录。
+      assert.equal((await store.beginFileChange(change)).changeId, first.changeId);
+      assert.throws(
+        () => store.beginFileChange({ ...change, afterContent: '另一份内容' }),
+        (error: unknown) => failureOf(error).code === 'file-change-duplicate-execution',
+      );
+      assert.equal((await store.listFileChangeIntents({ limit: 10 })).length, 1);
+      await store.settleFileChange({ changeId: first.changeId, state: 'committed' });
+      assert.equal((await store.listFileChangeIntents({ limit: 10 })).length, 0);
+      assert.equal((await store.getFileChange(first.changeId))?.state, 'committed');
+
+      // 快照与会话必须一致；跨会话的行由外键直接拒绝，不依赖应用层校验。
+      store.createSession({ sessionId: 'other', title: '另一个会话' });
+
+      inspect(databasePath, (db) => {
+        const tables = db
+          .prepare(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND (name LIKE 'file_change%' OR name = 'file_content_blobs')",
+          )
+          .all()
+          .map((row) => String(row['name']));
+        assert.deepEqual(tables.sort(), [
+          'file_change_rewind_items',
+          'file_change_rewinds',
+          'file_change_snapshots',
+          'file_content_blobs',
+        ]);
+        db.exec('PRAGMA foreign_keys = ON');
+        db.prepare(
+          'INSERT INTO file_content_blobs(sha256,content,size_bytes,ref_count,created_at) VALUES(?,?,?,0,?)',
+        ).run('a'.repeat(64), Buffer.from('孤儿'), 6, Date.now());
+        // 唯一索引只允许同一 run 最多一次进行中/成功/未知的撤销。
+        assert.throws(
+          () =>
+            db
+              .prepare(
+                "INSERT INTO file_change_rewinds(rewind_id,session_id,run_id,status,plan_json,created_at,finished_at) VALUES('rewind-other','other','run-1','applied','{}',?,?)",
+              )
+              .run(Date.now(), Date.now()),
+          /FOREIGN KEY/i,
+        );
+        const insertRewind = (rewindId: string) =>
+          db
+            .prepare(
+              "INSERT INTO file_change_rewinds(rewind_id,session_id,run_id,status,plan_json,created_at,finished_at) VALUES(?,?,?,'applied','{}',?,?)",
+            )
+            .run(rewindId, 'session', 'run-1', Date.now(), Date.now());
+        insertRewind('rewind-1');
+        assert.throws(() => insertRewind('rewind-2'), /UNIQUE/);
+        // 删除顺序 items → rewinds → snapshots → blobs 在开启外键时不报错。
+        db.prepare(
+          "INSERT INTO file_change_rewind_items(rewind_id,session_id,change_id,action,expected_sha,result) VALUES('rewind-1','session',?,'restore',?,'restored')",
+        ).run(first.changeId, sha('新内容'));
+        db.prepare('DELETE FROM file_change_rewind_items WHERE rewind_id = ?').run('rewind-1');
+        db.prepare('DELETE FROM file_change_rewinds WHERE rewind_id = ?').run('rewind-1');
+        db.prepare('DELETE FROM file_change_snapshots WHERE change_id = ?').run(first.changeId);
+      });
+
+      const maintenance = await store.maintainFileChanges();
+      assert.equal(maintenance.removedBlobs, 1);
+      // 原始删除没有递减引用计数，两个内容 blob 仍保留，只有孤儿被回收。
+      inspect(databasePath, (db) =>
+        assert.equal(
+          Number(db.prepare('SELECT count(*) AS n FROM file_content_blobs').get()['n']),
+          2,
+        ),
+      );
+    } finally {
+      database.close();
+    }
+  });
+});
+
+test('文件改动卡片：按轮聚合、净行数、无变化过滤与分页', async () =>
+  temporary(async (_directory, databasePath) => {
+    const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+    const database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    try {
+      const cardInput = { sessionId: 'session', runId: 'run-1' };
+      database.store.createSession({ sessionId: 'session', title: '改动卡片' });
+      database.store.beginRun(runInput());
+      await database.store.beginModelStep({ runId: 'run-1', stepId: 'step-1', ordinal: 0 });
+      // 直接写入快照行：卡片只读聚合，这里固定数据形态比重复构造工具调用更直接。
+      inspect(databasePath, (db) => {
+        const blob = (text: string): string => {
+          const value = sha(text);
+          db.prepare(
+            'INSERT OR IGNORE INTO file_content_blobs(sha256,content,size_bytes,ref_count,created_at) VALUES(?,?,?,1,?)',
+          ).run(value, Buffer.from(text), Buffer.byteLength(text), 1000);
+          return value;
+        };
+        const snapshot = (input: {
+          id: string;
+          path: string;
+          existedBefore: boolean;
+          before: string | null;
+          beforeSha?: string | null;
+          after: string;
+          state: string;
+        }) => {
+          db.prepare(
+            `INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,created_at,finished_at)
+             VALUES(?, 'run-1', 'step-1', ?, 'assistant-1', ?, 0, 'Edit', 'cancelled', 1000, 1000)`,
+          ).run(`execution-${input.id}`, `call-${input.id}`, `part-${input.id}`);
+          db.prepare(
+            `INSERT INTO file_change_snapshots(change_id,session_id,run_id,message_id,execution_id,workspace_root,path,absolute_path,existed_before,before_sha,after_sha,before_blob,after_blob,write_added,write_deleted,state,created_at,committed_at)
+             VALUES(?, 'session', 'run-1', 'assistant-1', ?, '/workspace', ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, 1000, ?)`,
+          ).run(
+            input.id,
+            `execution-${input.id}`,
+            input.path,
+            `/workspace/${input.path}`,
+            input.existedBefore ? 1 : 0,
+            input.before === null ? (input.beforeSha ?? null) : sha(input.before),
+            sha(input.after),
+            input.before === null ? null : blob(input.before),
+            blob(input.after),
+            input.state,
+            input.state === 'committed' ? 1001 : null,
+          );
+        };
+        // 同一路径两轮编辑：首条 before 与末条 after 决定净变化。
+        snapshot({
+          id: 'c-1',
+          path: 'src/a.txt',
+          existedBefore: true,
+          before: 'one\n',
+          after: 'two\n',
+          state: 'committed',
+        });
+        snapshot({
+          id: 'c-2',
+          path: 'src/a.txt',
+          existedBefore: true,
+          before: 'two\n',
+          after: 'two\nthree\n',
+          state: 'committed',
+        });
+        snapshot({
+          id: 'c-3',
+          path: 'src/new.txt',
+          existedBefore: false,
+          before: null,
+          after: 'hello\n',
+          state: 'committed',
+        });
+        // 改完又改回原内容：不列出。
+        snapshot({
+          id: 'c-4',
+          path: 'src/same.txt',
+          existedBefore: true,
+          before: 'same\n',
+          after: 'x\n',
+          state: 'committed',
+        });
+        snapshot({
+          id: 'c-5',
+          path: 'src/same.txt',
+          existedBefore: true,
+          before: 'x\n',
+          after: 'same\n',
+          state: 'committed',
+        });
+        // intent 状态：整卡 unknown。
+        snapshot({
+          id: 'c-6',
+          path: 'src/pending.txt',
+          existedBefore: true,
+          before: 'p\n',
+          after: 'q\n',
+          state: 'intent',
+        });
+        // abandoned 快照不参与聚合。
+        snapshot({
+          id: 'c-7',
+          path: 'src/gone.txt',
+          existedBefore: true,
+          before: 'g\n',
+          after: 'h\n',
+          state: 'abandoned',
+        });
+        // 改动前内容超限：没有 before blob，列出但不可撤销、无行数。
+        snapshot({
+          id: 'c-8',
+          path: 'src/big.txt',
+          existedBefore: true,
+          before: null,
+          beforeSha: sha('超限内容'),
+          after: 'small\n',
+          state: 'committed',
+        });
+      });
+
+      const card = await database.store.queryFileChangeCard(cardInput);
+      assert.equal(card.status, 'unknown');
+      assert.deepEqual(
+        card.files.map((file) => file.path),
+        ['src/a.txt', 'src/big.txt', 'src/new.txt', 'src/pending.txt'],
+      );
+      assert.equal(card.total, 4);
+      // 合计按文件逐个累加：a +2/−1、new +1、pending +1/−1；big 无行数不计。
+      assert.equal(card.netAdded, 4);
+      assert.equal(card.netDeleted, 2);
+      assert.equal(card.diffMissing, 1);
+
+      const [edited, oversized, created, pending] = card.files;
+      assert.deepEqual(
+        [edited?.netAdded, edited?.netDeleted, edited?.availability, edited?.reason],
+        [2, 1, 'available', null],
+      );
+      assert.deepEqual(
+        [created?.existedBefore, created?.netAdded, created?.netDeleted],
+        [false, 1, 0],
+      );
+      assert.deepEqual(
+        [oversized?.availability, oversized?.diffAvailability, oversized?.netAdded],
+        ['not_undoable', 'unavailable', null],
+      );
+      assert.equal(oversized?.reason, 'rollback-unavailable');
+      assert.equal(pending?.availability, 'unknown');
+      assert.equal(pending?.reason, 'state-unknown');
+
+      // total 与合计覆盖全部文件，offset/limit 只截断列表。
+      const page = await database.store.queryFileChangeCard({ ...cardInput, offset: 1, limit: 2 });
+      assert.deepEqual(
+        page.files.map((file) => file.path),
+        ['src/big.txt', 'src/new.txt'],
+      );
+      assert.equal(page.total, 4);
+      assert.equal(page.netAdded, 4);
+      assert.equal(page.netDeleted, 2);
+
+      // 该轮有 applied 撤销，但仍含未落定的 c-6：未知优先，不能显示为已撤销。
+      inspect(databasePath, (db) => {
+        db.prepare(
+          "INSERT INTO file_change_rewinds(rewind_id,session_id,run_id,status,plan_json,created_at,finished_at) VALUES('rewind-1','session','run-1','applied','{}',1002,1003)",
+        ).run();
+      });
+      const reverted = await database.store.queryFileChangeCard(cardInput);
+      assert.equal(reverted.status, 'unknown');
+      assert.equal(reverted.rewindId, 'rewind-1');
+      // 未落定写入收敛后，卡片才允许显示已撤销。
+      inspect(databasePath, (db) =>
+        db
+          .prepare(
+            "UPDATE file_change_snapshots SET state = 'committed', committed_at = 1001 WHERE change_id = 'c-6'",
+          )
+          .run(),
+      );
+      assert.equal((await database.store.queryFileChangeCard(cardInput)).status, 'reverted');
+    } finally {
+      database.close();
+    }
+    // 重启后同一轮卡片可重建，行数不变。
+    const reopened = await openDatabase({ databasePath, migrationsDirectory: resources });
+    try {
+      const card = await reopened.store.queryFileChangeCard({
+        sessionId: 'session',
+        runId: 'run-1',
+      });
+      assert.equal(card.total, 4);
+      assert.equal(card.netAdded, 4);
+      assert.equal(card.netDeleted, 2);
+      assert.equal(card.status, 'reverted');
+    } finally {
+      reopened.close();
+    }
+  }));
+
+test('文件改动卡片：同路径未落定快照不被改回原样过滤，与撤销预览判定一致', async () =>
+  temporary(async (_directory, databasePath) => {
+    const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+    const database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    try {
+      const { store } = database;
+      store.createSession({ sessionId: 'session', title: '卡片一致' });
+      store.beginRun(runInput());
+      await store.beginModelStep({ runId: 'run-1', stepId: 'step-1', ordinal: 0 });
+      inspect(databasePath, (db) => {
+        for (const id of ['1', '2'])
+          db.prepare(
+            `INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,created_at,finished_at)
+             VALUES(?, 'run-1', 'step-1', ?, 'assistant-1', ?, 0, 'Edit', 'cancelled', 1000, 1000)`,
+          ).run(`execution-${id}`, `call-${id}`, `part-${id}`);
+      });
+      const base = {
+        sessionId: 'session',
+        runId: 'run-1',
+        messageId: 'assistant-1',
+        stepId: 'step-1',
+        workspaceRoot: '/workspace',
+        path: 'src/a.txt',
+        absolutePath: '/workspace/src/a.txt',
+        existedBefore: true,
+        writeAdded: 1,
+        writeDeleted: 1,
+      };
+      const first = await store.beginFileChange({
+        ...base,
+        executionId: 'execution-1',
+        beforeContent: 'one\n',
+        beforeRevision: sha('one\n'),
+        afterContent: 'two\n',
+      });
+      await store.settleFileChange({ changeId: first.changeId, state: 'committed' });
+      const second = await store.beginFileChange({
+        ...base,
+        executionId: 'execution-2',
+        beforeContent: 'two\n',
+        beforeRevision: sha('two\n'),
+        afterContent: 'one\n',
+      });
+
+      // 末条快照尚未落定：卡片必须列出该文件，不能按「改回原样」过滤掉。
+      const card = await store.queryFileChangeCard({ sessionId: 'session', runId: 'run-1' });
+      assert.equal(card.total, 1);
+      assert.equal(card.files[0]?.path, 'src/a.txt');
+      assert.equal(card.files[0]?.availability, 'unknown');
+      assert.equal(card.status, 'unknown');
+
+      await store.settleFileChange({ changeId: second.changeId, state: 'committed' });
+      // 全部落定且内容回到本轮开始前，卡片才为空。
+      const settled = await store.queryFileChangeCard({ sessionId: 'session', runId: 'run-1' });
+      assert.equal(settled.total, 0);
+    } finally {
+      database.close();
+    }
+  }));
+
+test('文件改动卡片：撤销成功与未知写入并存时整卡保持 unknown', async () =>
+  temporary(async (_directory, databasePath) => {
+    const database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    try {
+      const { store } = database;
+      store.createSession({ sessionId: 'session', title: '未知优先' });
+      store.beginRun(runInput());
+      await store.beginModelStep({ runId: 'run-1', stepId: 'step-1', ordinal: 0 });
+      inspect(databasePath, (db) => {
+        for (const id of ['1', '2'])
+          db.prepare(
+            `INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,created_at,finished_at)
+             VALUES(?, 'run-1', 'step-1', ?, 'assistant-1', ?, 0, 'Edit', 'cancelled', 1000, 1000)`,
+          ).run(`execution-${id}`, `call-${id}`, `part-${id}`);
+      });
+      const base = {
+        sessionId: 'session',
+        runId: 'run-1',
+        messageId: 'assistant-1',
+        stepId: 'step-1',
+        workspaceRoot: '/workspace',
+        existedBefore: false,
+        writeAdded: 1,
+        writeDeleted: 0,
+      };
+      const written = await store.beginFileChange({
+        ...base,
+        executionId: 'execution-1',
+        path: 'src/a.txt',
+        absolutePath: '/workspace/src/a.txt',
+        beforeContent: null,
+        beforeRevision: null,
+        afterContent: 'a\n',
+      });
+      await store.settleFileChange({ changeId: written.changeId, state: 'committed' });
+      await store.beginFileChange({
+        ...base,
+        executionId: 'execution-2',
+        path: 'src/b.txt',
+        absolutePath: '/workspace/src/b.txt',
+        beforeContent: null,
+        beforeRevision: null,
+        afterContent: 'b\n',
+      });
+      inspect(databasePath, (db) =>
+        db
+          .prepare(
+            "INSERT INTO file_change_rewinds(rewind_id,session_id,run_id,status,plan_json,created_at,finished_at) VALUES('rewind-1','session','run-1','applied','{}',1002,1003)",
+          )
+          .run(),
+      );
+
+      const card = await store.queryFileChangeCard({ sessionId: 'session', runId: 'run-1' });
+      // 同轮已有 applied 撤销，但仍存在未落定写入：未知优先，不能显示为已撤销。
+      assert.equal(card.status, 'unknown');
+      assert.equal(card.total, 2);
+    } finally {
+      database.close();
+    }
+  }));
+
+test('文件改动卡片：改动后内容超限的文件与预览同判不可撤销', async () =>
+  temporary(async (_directory, databasePath) => {
+    const database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    try {
+      const { store } = database;
+      store.createSession({ sessionId: 'session', title: 'journal 上限' });
+      store.beginRun(runInput());
+      await store.beginModelStep({ runId: 'run-1', stepId: 'step-1', ordinal: 0 });
+      inspect(databasePath, (db) =>
+        db
+          .prepare(
+            `INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,created_at,finished_at)
+             VALUES('execution-1','run-1','step-1','call-1','assistant-1','part-1',0,'Edit','cancelled',1000,1000)`,
+          )
+          .run(),
+      );
+      const written = await store.beginFileChange({
+        sessionId: 'session',
+        runId: 'run-1',
+        messageId: 'assistant-1',
+        stepId: 'step-1',
+        executionId: 'execution-1',
+        workspaceRoot: '/workspace',
+        path: 'src/big.txt',
+        absolutePath: '/workspace/src/big.txt',
+        existedBefore: false,
+        beforeContent: null,
+        beforeRevision: null,
+        afterContent: 'big\n',
+        writeAdded: 1,
+        writeDeleted: 0,
+      });
+      await store.settleFileChange({ changeId: written.changeId, state: 'committed' });
+      // 超限快照没有 after blob，撤销前的磁盘内容无法写进 journal。
+      inspect(databasePath, (db) =>
+        db
+          .prepare('UPDATE file_change_snapshots SET after_blob = NULL WHERE change_id = ?')
+          .run(written.changeId),
+      );
+
+      const card = await store.queryFileChangeCard({ sessionId: 'session', runId: 'run-1' });
+      assert.equal(card.status, 'not_undoable');
+      assert.equal(card.files[0]?.availability, 'not_undoable');
+      assert.equal(card.files[0]?.reason, 'rollback-unavailable');
+    } finally {
+      database.close();
+    }
+  }));
+
+test('文件改动撤销：计划事务、journal 落库、状态机与启动收敛', async () =>
+  temporary(async (_directory, databasePath) => {
+    const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+    const database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    try {
+      const { store } = database;
+      store.createSession({ sessionId: 'session', title: '撤销记录' });
+      store.beginRun(runInput());
+      await store.beginModelStep({ runId: 'run-1', stepId: 'step-1', ordinal: 0 });
+      store.finishRun({ runId: 'run-1', revision: 1, content: '完成 1', status: 'completed' });
+      store.beginRun(runInput(2));
+      await store.beginModelStep({ runId: 'run-2', stepId: 'step-2', ordinal: 0 });
+      store.finishRun({ runId: 'run-2', revision: 1, content: '完成 2', status: 'completed' });
+      inspect(databasePath, (db) => {
+        const snapshot = (input: {
+          id: string;
+          runId: string;
+          messageId: string;
+          path: string;
+        }) => {
+          db.prepare(
+            `INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,created_at,finished_at)
+             VALUES(?, ?, ?, ?, ?, ?, 0, 'Edit', 'cancelled', 1000, 1000)`,
+          ).run(
+            `execution-${input.id}`,
+            input.runId,
+            input.runId === 'run-1' ? 'step-1' : 'step-2',
+            `call-${input.id}`,
+            input.messageId,
+            `part-${input.id}`,
+          );
+          db.prepare(
+            `INSERT INTO file_content_blobs(sha256,content,size_bytes,ref_count,created_at) VALUES(?,?,?,1,?) ON CONFLICT(sha256) DO UPDATE SET ref_count = ref_count + 1`,
+          ).run(sha('after\n'), Buffer.from('after\n'), 6, 1000);
+          db.prepare(
+            `INSERT INTO file_change_snapshots(change_id,session_id,run_id,message_id,execution_id,workspace_root,path,absolute_path,existed_before,before_sha,after_sha,before_blob,after_blob,write_added,write_deleted,state,created_at,committed_at)
+             VALUES(?, 'session', ?, ?, ?, '/workspace', ?, ?, 0, NULL, ?, NULL, ?, 0, 0, 'committed', 1000, 1001)`,
+          ).run(
+            input.id,
+            input.runId,
+            input.messageId,
+            `execution-${input.id}`,
+            input.path,
+            `/workspace/${input.path}`,
+            sha('after\n'),
+            sha('after\n'),
+          );
+        };
+        snapshot({ id: 'c-1', runId: 'run-1', messageId: 'assistant-1', path: 'src/a.txt' });
+        snapshot({ id: 'c-2', runId: 'run-2', messageId: 'assistant-2', path: 'src/b.txt' });
+      });
+
+      const plan = [{ changeId: 'c-1', action: 'delete' as const, expectedSha: sha('after\n') }];
+      assert.equal(
+        await store.beginFileChangeRewind({
+          rewindId: 'rewind-1',
+          sessionId: 'session',
+          runId: 'run-1',
+          plan,
+        }),
+        true,
+      );
+      // 同一 rewindId 幂等返回 false，不重复插计划。
+      assert.equal(
+        await store.beginFileChangeRewind({
+          rewindId: 'rewind-1',
+          sessionId: 'session',
+          runId: 'run-1',
+          plan,
+        }),
+        false,
+      );
+      // 同一 run 已有活动撤销时拒绝第二份计划。
+      assert.throws(
+        () =>
+          store.beginFileChangeRewind({
+            rewindId: 'rewind-2',
+            sessionId: 'session',
+            runId: 'run-1',
+            plan,
+          }),
+        (error: unknown) => failureOf(error).code === 'file-change-rewind-conflict',
+      );
+      const planned = await store.getFileChangeRewind({ rewindId: 'rewind-1' });
+      assert.ok(planned);
+      assert.deepEqual(
+        { ...planned, createdAt: 0 },
+        {
+          rewindId: 'rewind-1',
+          sessionId: 'session',
+          runId: 'run-1',
+          status: 'pending',
+          reason: null,
+          createdAt: 0,
+          finishedAt: null,
+          items: [
+            {
+              changeId: 'c-1',
+              path: 'src/a.txt',
+              absolutePath: '/workspace/src/a.txt',
+              action: 'delete',
+              expectedSha: sha('after\n'),
+              beforeSha: null,
+              afterSha: sha('after\n'),
+              journalSha: null,
+              journalBlob: null,
+              result: 'pending',
+            },
+          ],
+        },
+      );
+
+      await store.recordFileChangeRewindJournal({
+        rewindId: 'rewind-1',
+        changeId: 'c-1',
+        content: 'current\n',
+      });
+      const withJournal = await store.getFileChangeRewind({ rewindId: 'rewind-1' });
+      assert.equal(withJournal?.items[0]?.journalSha, sha('current\n'));
+      // 重复记录 journal 不重复占用 blob 引用。
+      await store.recordFileChangeRewindJournal({
+        rewindId: 'rewind-1',
+        changeId: 'c-1',
+        content: 'current\n',
+      });
+      inspect(databasePath, (db) =>
+        assert.equal(
+          Number(
+            db
+              .prepare('SELECT ref_count AS n FROM file_content_blobs WHERE sha256 = ?')
+              .get(sha('current\n'))['n'],
+          ),
+          1,
+        ),
+      );
+      assert.equal(await store.readFileChangeBlob({ sha: sha('current\n') }), 'current\n');
+
+      await store.settleFileChangeRewindItem({
+        rewindId: 'rewind-1',
+        changeId: 'c-1',
+        result: 'deleted',
+      });
+      // 补偿回滚：已成功项只能收敛为 skipped/unknown，其它终态改写被拒绝。
+      await store.settleFileChangeRewindItem({
+        rewindId: 'rewind-1',
+        changeId: 'c-1',
+        result: 'skipped',
+      });
+      await store.settleFileChangeRewindItem({
+        rewindId: 'rewind-1',
+        changeId: 'c-1',
+        result: 'restored',
+      });
+      assert.equal(
+        (await store.getFileChangeRewind({ rewindId: 'rewind-1' }))?.items[0]?.result,
+        'skipped',
+      );
+      // 已收敛的条目不允许再补 journal。
+      assert.throws(
+        () =>
+          store.recordFileChangeRewindJournal({
+            rewindId: 'rewind-1',
+            changeId: 'c-1',
+            content: 'late\n',
+          }),
+        (error: unknown) => failureOf(error).code === 'file-change-rewind-item-settled',
+      );
+      await store.settleFileChangeRewind({ rewindId: 'rewind-1', status: 'applied', reason: null });
+      // 终态不可回退：再次收敛保持第一次的结果。
+      await store.settleFileChangeRewind({
+        rewindId: 'rewind-1',
+        status: 'failed',
+        reason: 'late',
+      });
+      const applied = await store.getFileChangeRewind({ rewindId: 'rewind-1' });
+      assert.equal(applied?.status, 'applied');
+      assert.equal(applied?.reason, null);
+      assert.equal(applied?.items[0]?.result, 'skipped');
+      assert.ok((applied?.finishedAt ?? 0) > 0);
+
+      // 另一轮处于 pending 的撤销在启动维护时收敛为 unknown，不自动重放。
+      assert.equal(
+        await store.beginFileChangeRewind({
+          rewindId: 'rewind-pending',
+          sessionId: 'session',
+          runId: 'run-2',
+          plan: [{ changeId: 'c-2', action: 'delete', expectedSha: sha('after\n') }],
+        }),
+        true,
+      );
+      await store.maintainFileChanges();
+      const pending = await store.getFileChangeRewind({ rewindId: 'rewind-pending' });
+      assert.equal(pending?.status, 'unknown');
+      assert.equal(pending?.items[0]?.result, 'unknown');
+    } finally {
+      database.close();
+    }
+  }));
+
+test('文件改动：同一批快照的卡片与撤销预览逐文件一致', async () =>
+  temporary(async (directory, databasePath) => {
+    const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+    const workspace = join(directory, 'workspace');
+    await mkdir(join(workspace, 'src'), { recursive: true });
+    const root = await realpath(workspace);
+    const absolute = (name: string) => join(root, 'src', name);
+    await writeFile(absolute('a.txt'), 'a-after\n');
+    await writeFile(absolute('big.txt'), 'big\n');
+    await writeFile(absolute('pending.txt'), 'p\n');
+
+    const database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    try {
+      const { store } = database;
+      store.createSession({ sessionId: 'session', title: '契约一致' });
+      store.beginRun(runInput());
+      await store.beginModelStep({ runId: 'run-1', stepId: 'step-1', ordinal: 0 });
+      store.finishRun({ runId: 'run-1', revision: 1, content: '完成', status: 'completed' });
+      inspect(databasePath, (db) => {
+        for (const id of ['1', '2', '3'])
+          db.prepare(
+            `INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,created_at,finished_at)
+             VALUES(?, 'run-1', 'step-1', ?, 'assistant-1', ?, 0, 'Edit', 'cancelled', 1000, 1000)`,
+          ).run(`execution-${id}`, `call-${id}`, `part-${id}`);
+      });
+      const base = {
+        sessionId: 'session',
+        runId: 'run-1',
+        messageId: 'assistant-1',
+        stepId: 'step-1',
+        workspaceRoot: root,
+        writeAdded: 1,
+        writeDeleted: 1,
+      };
+      const edited = await store.beginFileChange({
+        ...base,
+        executionId: 'execution-1',
+        path: 'src/a.txt',
+        absolutePath: absolute('a.txt'),
+        existedBefore: true,
+        beforeContent: 'a-before\n',
+        beforeRevision: sha('a-before\n'),
+        afterContent: 'a-after\n',
+      });
+      await store.settleFileChange({ changeId: edited.changeId, state: 'committed' });
+      const created = await store.beginFileChange({
+        ...base,
+        executionId: 'execution-2',
+        path: 'src/big.txt',
+        absolutePath: absolute('big.txt'),
+        existedBefore: false,
+        beforeContent: null,
+        beforeRevision: null,
+        afterContent: 'big\n',
+      });
+      await store.settleFileChange({ changeId: created.changeId, state: 'committed' });
+      await store.beginFileChange({
+        ...base,
+        executionId: 'execution-3',
+        path: 'src/pending.txt',
+        absolutePath: absolute('pending.txt'),
+        existedBefore: false,
+        beforeContent: null,
+        beforeRevision: null,
+        afterContent: 'p\n',
+      });
+      // 模拟 after blob 因内容超限或预算驱逐而不存在。
+      inspect(databasePath, (db) =>
+        db
+          .prepare('UPDATE file_change_snapshots SET after_blob = NULL WHERE change_id = ?')
+          .run(created.changeId),
+      );
+
+      const service = createFileChangeRewindService({
+        store: asFileChangeStore(store),
+        files: createFileMutationStore(),
+        recorder: {
+          async reconcileRun() {
+            return { settled: 0 };
+          },
+          isReconciled: () => true,
+        },
+      });
+      const preview = await service.preview({ sessionId: 'session', runId: 'run-1' });
+      const card = await store.queryFileChangeCard({ sessionId: 'session', runId: 'run-1' });
+
+      // 卡片只做静态判据；运行时原因（链断裂、路径变化、文件缺失、外部修改）卡片无从判断。
+      const staticReasons = new Map<string, [string, string]>([
+        ['state_unknown', ['unknown', 'state-unknown']],
+        ['rollback_unavailable', ['not_undoable', 'rollback-unavailable']],
+      ]);
+      const assertConsistent = (nextCard: FileChangeCard, nextPreview: FileChangePreview) => {
+        assert.equal(nextPreview.files.length, nextCard.files.length);
+        for (const previewFile of nextPreview.files) {
+          const cardFile = nextCard.files.find((file) => file.path === previewFile.path);
+          assert.ok(cardFile, `卡片缺少 ${previewFile.path}`);
+          if (previewFile.safe) {
+            assert.equal(cardFile.availability, 'available');
+            assert.equal(cardFile.reason, null);
+            continue;
+          }
+          const expected = staticReasons.get(previewFile.reason ?? '');
+          // 运行时原因只要求预览拒绝，不比对卡片原因码。
+          if (!expected) continue;
+          assert.equal(cardFile.availability, expected[0]);
+          assert.equal(cardFile.reason, expected[1]);
+        }
+      };
+
+      assert.equal(card.total, 3);
+      assert.equal(card.status, 'unknown');
+      assert.equal(preview.status, 'unknown');
+      assert.equal(preview.canApply, false);
+      assertConsistent(card, preview);
+
+      // 去掉 intent 快照：整体状态应一致为 not_undoable。
+      inspect(databasePath, (db) =>
+        db.prepare("DELETE FROM file_change_snapshots WHERE execution_id = 'execution-3'").run(),
+      );
+      const cardWithoutPending = await store.queryFileChangeCard({
+        sessionId: 'session',
+        runId: 'run-1',
+      });
+      const previewWithoutPending = await service.preview({ sessionId: 'session', runId: 'run-1' });
+      assert.equal(cardWithoutPending.status, 'not_undoable');
+      assert.equal(previewWithoutPending.status, 'not_undoable');
+      assert.equal(cardWithoutPending.total, 2);
+      assert.equal(previewWithoutPending.canApply, false);
+      assertConsistent(cardWithoutPending, previewWithoutPending);
+    } finally {
+      database.close();
+    }
+  }));

@@ -265,6 +265,12 @@ export function startBackend(): void {
         return services.chat.listModelServices();
       case 'get-usage-stats':
         return services.usage.appUsage(operation.input);
+      case 'get-file-changes':
+        return services.conversations.queryFileChangeCard(operation.input);
+      case 'preview-file-changes-rewind':
+        return services.fileChanges.preview(operation.input);
+      case 'rewind-file-changes':
+        return services.fileChanges.apply(operation.input);
       case 'start-run':
         return services.chat.startRun(operation.input, operation.connection, operation.userProfile);
       case 'cancel-run':

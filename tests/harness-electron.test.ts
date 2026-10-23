@@ -1000,6 +1000,13 @@ test(
       assert.equal(closedEarly, false, '展示订阅关闭不得取消运行中的模型请求');
       assert.equal(requests.length, 1);
       finish.resolve();
+      // 整轮完成后过程栏自动收起、过程内容随之卸载；重新展开后才能校验思考终态。
+      await page.waitForFunction(
+        () =>
+          document.querySelector('.chat-process-trigger')?.getAttribute('aria-expanded') ===
+          'false',
+      );
+      await page.locator('.chat-process-trigger').click();
       await page.waitForFunction(
         () => document.querySelector('.chat-reasoning')?.getAttribute('data-state') === 'complete',
       );
@@ -1188,6 +1195,10 @@ test(
             ),
           history.at(-1).content,
         );
+        // 一轮完成后过程栏自动收起，需先展开第 index 条消息后再校验思考卡片。
+        const processTrigger = page.locator('.chat-process-trigger').nth(index);
+        assert.equal(await processTrigger.getAttribute('aria-expanded'), 'false');
+        await processTrigger.click();
         const reasoning = page.locator('.chat-reasoning').nth(index);
         assert.equal(
           await reasoning.locator('.chat-reasoning-trigger').getAttribute('aria-expanded'),
@@ -1268,6 +1279,9 @@ test(
         .locator('.sidebar-session')
         .filter({ has: reopened.locator('.sidebar-session-title', { hasText: '第1问' }) })
         .click();
+      // 三条历史消息的过程栏默认收起，展开后思考卡片才会挂载。
+      const processTriggers = reopened.locator('.chat-process-trigger');
+      for (let index = 0; index < 3; index += 1) await processTriggers.nth(index).click();
       await reopened.waitForFunction(
         () => document.querySelectorAll('.chat-reasoning').length === 3,
       );

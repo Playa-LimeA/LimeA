@@ -28,7 +28,7 @@ export async function dispatchTool(options: {
   store: ToolStore;
   workspaceRoot: string;
   signal: AbortSignal;
-  context?: Partial<Omit<CommandScope, 'signal'>>;
+  context?: Partial<Omit<CommandScope, 'signal'>> & { messageId?: string; stepId?: string };
   authorize?: (
     record: ToolExecution,
     signal: AbortSignal,

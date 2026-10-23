@@ -6,6 +6,7 @@ import type { UsageStore } from '../../application/ports/usage-store.ts';
 import type { CharacterStore } from '../../application/ports/character-store.ts';
 import { Worker } from 'node:worker_threads';
 import type { ConversationStore } from '../../application/ports/conversation-store.ts';
+import type { FileChangeStore } from '../../application/ports/file-change-store.ts';
 import type { DatabaseProgress } from '../../shared/contracts/database.ts';
 import type { DatabaseEvent, DatabaseMethods, DatabaseRequest } from './protocol.ts';
 import { StorageError } from './errors.ts';
@@ -101,7 +102,23 @@ export function createDatabaseClient(options: {
     SpeechStore &
     UsageStore &
     CharacterStore &
-    CharacterLibraryStore = {
+    CharacterLibraryStore &
+    FileChangeStore = {
+    beginFileChange: (input) => invoke('beginFileChange', input),
+    abandonFileChange: (changeId) => invoke('abandonFileChange', changeId),
+    settleFileChange: (input) => invoke('settleFileChange', input),
+    getFileChange: (changeId) => invoke('getFileChange', changeId),
+    listFileChangeIntents: (input) => invoke('listFileChangeIntents', input),
+    listFileChangeRunIntents: (input) => invoke('listFileChangeRunIntents', input),
+    queryFileChangeCard: (input) => invoke('queryFileChangeCard', input),
+    loadFileChangeRewindContext: (input) => invoke('loadFileChangeRewindContext', input),
+    beginFileChangeRewind: (input) => invoke('beginFileChangeRewind', input),
+    recordFileChangeRewindJournal: (input) => invoke('recordFileChangeRewindJournal', input),
+    settleFileChangeRewindItem: (input) => invoke('settleFileChangeRewindItem', input),
+    settleFileChangeRewind: (input) => invoke('settleFileChangeRewind', input),
+    getFileChangeRewind: (input) => invoke('getFileChangeRewind', input),
+    readFileChangeBlob: (input) => invoke('readFileChangeBlob', input),
+    maintainFileChanges: () => invoke('maintainFileChanges'),
     listSkillPreferences: () => invoke('listSkillPreferences'),
     setSkillEnabled: (input) => invoke('setSkillEnabled', input),
     removeSkillPreference: (skillId) => invoke('removeSkillPreference', skillId),

@@ -2,16 +2,6 @@
   height: 100%;
 }
 
-.character-settings-page .settings-page-header p {
-  margin-top: var(--ui-space-3);
-}
-
-.character-current {
-  margin-bottom: var(--ui-space-4);
-  color: var(--muted-foreground);
-  font-size: var(--ui-text-sm);
-}
-
 .character-options {
   min-width: 0;
   margin: 0;

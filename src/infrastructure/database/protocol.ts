@@ -5,6 +5,7 @@ import type { SpeechStore } from '../../application/ports/speech-store.ts';
 import type { UsageStore } from '../../application/ports/usage-store.ts';
 import type { CharacterStore } from '../../application/ports/character-store.ts';
 import type { ConversationStore } from '../../application/ports/conversation-store.ts';
+import type { FileChangeStore } from '../../application/ports/file-change-store.ts';
 import type { DatabaseProgress, StorageFailure } from '../../shared/contracts/database.ts';
 
 export type StoreMethod = keyof (ConversationStore &
@@ -13,7 +14,8 @@ export type StoreMethod = keyof (ConversationStore &
   SpeechStore &
   UsageStore &
   CharacterStore &
-  CharacterLibraryStore);
+  CharacterLibraryStore &
+  FileChangeStore);
 export const STORE_METHODS: StoreMethod[] = [
   'listSkillPreferences',
   'setSkillEnabled',
@@ -121,6 +123,21 @@ export const STORE_METHODS: StoreMethod[] = [
   'listMessages',
   'getMessage',
   'queryUsageBuckets',
+  'beginFileChange',
+  'abandonFileChange',
+  'settleFileChange',
+  'getFileChange',
+  'listFileChangeIntents',
+  'listFileChangeRunIntents',
+  'queryFileChangeCard',
+  'loadFileChangeRewindContext',
+  'beginFileChangeRewind',
+  'recordFileChangeRewindJournal',
+  'settleFileChangeRewindItem',
+  'settleFileChangeRewind',
+  'getFileChangeRewind',
+  'readFileChangeBlob',
+  'maintainFileChanges',
 ];
 export interface DatabaseMethods
   extends
@@ -129,8 +146,9 @@ export interface DatabaseMethods
     SkillStore,
     SpeechStore,
     UsageStore,
-    CharacterStore,
-    CharacterLibraryStore {
+    CharacterStore &
+    CharacterLibraryStore &
+    FileChangeStore {
   backup(path: string): Promise<void>;
 }
 export type DatabaseRequest =

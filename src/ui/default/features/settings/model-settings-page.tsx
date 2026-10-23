@@ -121,13 +121,6 @@ export function ModelSettingsPage({
                 </Button>
               )}
             </div>
-            <p>
-              {view === 'list'
-                ? t('settings.profilesDescription')
-                : view === 'choose'
-                  ? t('settings.addServiceDescription')
-                  : t('settings.profileDescription')}
-            </p>
           </header>
         )}
         {message && (

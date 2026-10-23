@@ -415,6 +415,24 @@ test('推理形态：小米全渠道为开关式且可关闭', () => {
   }
 });
 
+test('推理形态：MiniMax-M3.1-Flash 正式版与预览版同为档位式', () => {
+  let seen = 0;
+  for (const providerId of [
+    'minimax',
+    'minimax-cn',
+    'minimax-coding-plan',
+    'minimax-cn-coding-plan',
+  ]) {
+    for (const offering of findOfferings({ providerId })) {
+      if (!/^MiniMax-M3\.1-Flash/.test(offering.apiModelId)) continue;
+      assert.deepEqual(offering.capabilities.reasoning.forms, ['effort'], offering.id);
+      assert.equal(offering.capabilities.reasoning.canDisable, 'unknown', offering.id);
+      seen++;
+    }
+  }
+  assert.ok(seen >= 6, `M3.1-Flash 正式版与预览版应覆盖各渠道，实际命中 ${seen} 条`);
+});
+
 test('推理形态：glm-5.3 各渠道为档位式且不可关闭', () => {
   let seen = 0;
   for (const providerId of [
