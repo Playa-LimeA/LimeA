@@ -396,3 +396,123 @@
   font-family: inherit;
   font-size: var(--ui-text-xs);
 }
+
+/* 分支浮层：搜索 / 分支列表 / 新建入口三段，列表独立滚动，标题不跟着滚。 */
+.ui-popover-content.session-status-branch-popover {
+  display: flex;
+  width: 16rem;
+  max-width: calc(100vw - var(--ui-space-6));
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  padding: var(--ui-space-2);
+}
+.session-status-branch-search,
+.session-status-branch-create {
+  display: flex;
+  height: var(--ui-control-sm);
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding-inline: var(--ui-space-2);
+}
+.session-status-branch-input {
+  min-width: 0;
+  flex: 1 1 auto;
+  border: none;
+  background: transparent;
+  color: var(--foreground);
+  font-size: var(--ui-text-sm);
+  outline: none;
+}
+.session-status-branch-input::placeholder {
+  color: var(--subtle-foreground);
+}
+.session-status-branch-section {
+  margin: 0;
+  padding-inline: var(--ui-space-2);
+  color: var(--subtle-foreground);
+  font-size: var(--ui-text-xs);
+}
+.session-status-branch-list {
+  display: flex;
+  max-height: 15rem;
+  flex-direction: column;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.session-status-branch-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-1) var(--ui-space-2);
+  border: none;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--foreground);
+  font-size: var(--ui-text-sm);
+  text-align: start;
+  cursor: pointer;
+}
+.session-status-branch-item:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--surface-hover);
+}
+.session-status-branch-item[data-current='true'] {
+  background: var(--surface-hover);
+}
+.session-status-branch-item:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.session-status-branch-item-body {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+}
+.session-status-branch-item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-status-branch-item-meta {
+  color: var(--subtle-foreground);
+  font-size: var(--ui-text-xs);
+}
+.session-status-branch-empty {
+  margin: 0;
+  padding: var(--ui-space-2);
+  color: var(--subtle-foreground);
+  font-size: var(--ui-text-xs);
+}
+.session-status-branch-submit {
+  height: var(--ui-control-xs);
+  padding-inline: var(--ui-space-2);
+  border: none;
+  border-radius: var(--ui-radius-xs);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: var(--ui-text-xs);
+  cursor: pointer;
+}
+.session-status-branch-submit:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.session-status-branch-create-trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin-block-start: var(--ui-space-1);
+  padding: var(--ui-space-2) var(--ui-space-2) 0;
+  border: none;
+  border-top: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+  text-align: start;
+  cursor: pointer;
+}
+.session-status-branch-create-trigger:hover {
+  color: var(--foreground);
+}

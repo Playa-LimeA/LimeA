@@ -16,7 +16,12 @@ import { mkdir } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { readGitStatus } from '../git/git-status';
 import { commitChanges, pushChanges } from '../git/git-actions';
-import type { GitCommitInput, GitPushInput } from '../../shared/contracts/git';
+import { listBranches, switchBranch } from '../git/git-branches';
+import type {
+  GitCommitInput,
+  GitPushInput,
+  GitSwitchBranchInput,
+} from '../../shared/contracts/git';
 import { readAvatarImage, toAvatarDataUrl } from '../media/avatar-image';
 import { createSiteIconLoader } from '../../infrastructure/web/site-icon';
 import type { AppInfo } from '../../shared/contracts/app';
@@ -266,6 +271,21 @@ export function registerDesktopIpc(
     if (!raw || typeof raw.workspaceRoot !== 'string' || !isAbsolute(raw.workspaceRoot))
       throw new Error(tHost('errors.requestSource'));
     return pushChanges({ workspaceRoot: raw.workspaceRoot });
+  });
+  ipcMain.handle(DESKTOP_IPC.gitBranches, (event, workspaceRoot: string) => {
+    assertMainFrame(event);
+    if (typeof workspaceRoot !== 'string' || !isAbsolute(workspaceRoot))
+      throw new Error(tHost('errors.requestSource'));
+    return listBranches(workspaceRoot);
+  });
+  ipcMain.handle(DESKTOP_IPC.gitSwitchBranch, (event, raw: GitSwitchBranchInput) => {
+    assertMainFrame(event);
+    if (!raw || typeof raw.workspaceRoot !== 'string' || !isAbsolute(raw.workspaceRoot))
+      throw new Error(tHost('errors.requestSource'));
+    // 分支名合法性交给 git 自己判断（check-ref-format），这里只挡明显的无效输入。
+    const branch = typeof raw.branch === 'string' ? raw.branch.trim() : '';
+    if (!branch || branch.length > 250) throw new Error(tHost('errors.requestSource'));
+    return switchBranch({ workspaceRoot: raw.workspaceRoot, branch, create: raw.create === true });
   });
   ipcMain.handle(DESKTOP_IPC.listCommands, (event, sessionId: string) => {
     assertMainFrame(event);

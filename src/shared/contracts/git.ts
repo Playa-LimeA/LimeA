@@ -50,9 +50,24 @@ export interface GitActionResult {
   status: GitStatusSummary;
 }
 
+export interface GitBranchList {
+  /** 本地分支名，按 git 的默认顺序（字典序）返回。 */
+  branches: string[];
+  current: string | null;
+}
+
+export interface GitSwitchBranchInput {
+  workspaceRoot: string;
+  branch: string;
+  /** true 表示新建并检出。 */
+  create: boolean;
+}
+
 export interface GitApi {
   /** 读取指定工作区的 git 快照；路径不存在或无权限时按“非仓库”返回，不抛错。 */
   getGitStatus(workspaceRoot: string): Promise<GitStatusSummary>;
   commitChanges(input: GitCommitInput): Promise<GitActionResult>;
   pushChanges(input: GitPushInput): Promise<GitActionResult>;
+  listBranches(workspaceRoot: string): Promise<GitBranchList>;
+  switchBranch(input: GitSwitchBranchInput): Promise<GitActionResult>;
 }

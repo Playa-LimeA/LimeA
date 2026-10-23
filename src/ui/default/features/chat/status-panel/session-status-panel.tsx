@@ -18,6 +18,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
+import { BranchEntry, type GitBranchActions } from './branch-popover';
 import { CommitEntry, type GitCommitActions } from './commit-popover';
 import type { SessionStatusData } from './status-panel-placeholder';
 
@@ -26,12 +27,15 @@ import type { SessionStatusData } from './status-panel-placeholder';
  * 当前是纯 UI，数据全部来自 status-panel-placeholder.ts。
  */
 export function SessionStatusPanel({
+  branchActions,
   commitActions,
   container,
   data,
   onClose,
   workspaceRoot,
 }: {
+  /** 分支列举与检出能力。 */
+  branchActions?: GitBranchActions | null;
   /** git 提交/推送能力；没有仓库或没有 git 时不传，入口照常显示但不可用。 */
   commitActions?: GitCommitActions | null;
   /** 浮层要 portal 到这里，避免后续浏览器 webview 盖住。 */
@@ -122,34 +126,24 @@ export function SessionStatusPanel({
                 </span>
               </div>
             )}
-            <div className="session-status-row">
-              <GitBranch className="session-status-row-icon" aria-hidden="true" />
-              <span className="session-status-row-label">{t('chat.statusPanel.branch')}</span>
-              <span className="session-status-row-value">
-                <span
-                  className="session-status-branch"
-                  title={git.branch || t('chat.statusPanel.detached')}
-                >
-                  {git.branch || t('chat.statusPanel.detached')}
+            {branchActions && workspaceRoot ? (
+              <BranchEntry
+                actions={branchActions}
+                container={container}
+                git={git}
+                workspaceRoot={workspaceRoot}
+              />
+            ) : (
+              <div className="session-status-row">
+                <GitBranch className="session-status-row-icon" aria-hidden="true" />
+                <span className="session-status-row-label">{t('chat.statusPanel.branch')}</span>
+                <span className="session-status-row-value">
+                  <span className="session-status-branch">
+                    {git.branch || t('chat.statusPanel.detached')}
+                  </span>
                 </span>
-                {git.ahead > 0 && (
-                  <span
-                    className="session-status-muted"
-                    title={t('chat.statusPanel.ahead', { count: git.ahead })}
-                  >
-                    ↑{git.ahead}
-                  </span>
-                )}
-                {git.behind > 0 && (
-                  <span
-                    className="session-status-muted"
-                    title={t('chat.statusPanel.behind', { count: git.behind })}
-                  >
-                    ↓{git.behind}
-                  </span>
-                )}
-              </span>
-            </div>
+              </div>
+            )}
           </StatusSection>
         )}
 

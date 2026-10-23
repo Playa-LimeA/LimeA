@@ -20,6 +20,7 @@ import { RightWorkspacePanel } from './right-workspace-panel';
 import { SessionStatusPanel, SessionStatusToggle } from './status-panel/session-status-panel';
 import { buildSessionStatus, useGitStatus } from './status-panel/use-git-status';
 import type { GitCommitActions } from './status-panel/commit-popover';
+import type { GitBranchActions } from './status-panel/branch-popover';
 import { ServiceSettingsPage } from '../settings/service-settings-page';
 import { GeneralSettingsPage } from '../settings/general-settings-page';
 import { AppearanceSettingsPage } from '../settings/appearance-settings-page';
@@ -143,6 +144,17 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
     statusPanelOpen,
   );
   const sessionStatus = useMemo(() => buildSessionStatus(gitStatus), [gitStatus]);
+  const branchActions = useMemo<GitBranchActions | null>(
+    () =>
+      statusWorkspaceRoot
+        ? {
+            list: (root) => services.listBranches(root),
+            switch: (input) => services.switchBranch(input),
+            onStatus: applyGitStatus,
+          }
+        : null,
+    [services, statusWorkspaceRoot, applyGitStatus],
+  );
   const commitActions = useMemo<GitCommitActions | null>(
     () =>
       statusWorkspaceRoot
@@ -622,6 +634,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                           )}
                         {statusPanelOpen && !isWelcome && (
                           <SessionStatusPanel
+                            branchActions={branchActions}
                             commitActions={commitActions}
                             container={requestContainer}
                             data={sessionStatus}
