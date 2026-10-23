@@ -146,8 +146,8 @@ export interface DatabaseMethods
     SkillStore,
     SpeechStore,
     UsageStore,
-    CharacterStore &
-    CharacterLibraryStore &
+    CharacterStore,
+    CharacterLibraryStore,
     FileChangeStore {
   backup(path: string): Promise<void>;
 }
