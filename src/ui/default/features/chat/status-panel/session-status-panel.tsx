@@ -18,8 +18,10 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { BranchEntry, type GitBranchActions } from './branch-popover';
-import { CommitEntry, type GitCommitActions } from './commit-popover';
+import { BranchEntry } from './branch-popover';
+import type { GitBranchActions } from './git-actions-types';
+import { CommitEntry } from './commit-popover';
+import type { GitCommitActions } from './git-actions-types';
 import type { SessionStatusData } from './status-panel-placeholder';
 
 /**

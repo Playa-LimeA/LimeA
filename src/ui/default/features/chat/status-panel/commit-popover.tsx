@@ -8,22 +8,10 @@ import {
   GitCommitHorizontal,
   Sparkles,
 } from 'lucide-react';
-import type {
-  GitActionResult,
-  GitCommitInput,
-  GitPushInput,
-  GitStatusSummary,
-} from '../../../../../shared/contracts/git';
+import type { GitCommitActions } from './git-actions-types';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../components/ui/popover';
 import { Textarea } from '../../../components/ui/textarea';
 import type { StatusGitInfo } from './status-panel-placeholder';
-
-export interface GitCommitActions {
-  commit(input: GitCommitInput): Promise<GitActionResult>;
-  push(input: GitPushInput): Promise<GitActionResult>;
-  /** 动作完成后回传最新快照，面板用它直接刷新，不再多请求一次。 */
-  onStatus(status: GitStatusSummary): void;
-}
 
 type Mode = 'commit' | 'commitAndPush' | 'push';
 
