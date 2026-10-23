@@ -1,3 +1,4 @@
+import type { CharacterLibraryStore } from '../../application/ports/character-library-store';
 import type { SearchStore } from '../../application/ports/search-store.ts';
 import type { SkillStore } from '../../application/ports/skill-store.ts';
 import type { SpeechStore } from '../../application/ports/speech-store.ts';
@@ -13,11 +14,20 @@ export type StoreMethod = keyof (ConversationStore &
   SpeechStore &
   UsageStore &
   CharacterStore &
+  CharacterLibraryStore &
   FileChangeStore);
 export const STORE_METHODS: StoreMethod[] = [
   'listSkillPreferences',
   'setSkillEnabled',
   'removeSkillPreference',
+  'initializeCharacterLibrary',
+  'listCharacters',
+  'getCharacterRevision',
+  'saveCharacterRevision',
+  'deleteCharacter',
+  'getConversationCharacter',
+  'upgradeConversationCharacter',
+  'getRunCharacter',
   'getCharacterState',
   'saveCharacterState',
   'findImageUpload',
@@ -136,7 +146,8 @@ export interface DatabaseMethods
     SkillStore,
     SpeechStore,
     UsageStore,
-    CharacterStore,
+    CharacterStore &
+    CharacterLibraryStore &
     FileChangeStore {
   backup(path: string): Promise<void>;
 }

@@ -143,6 +143,14 @@ export function startBackend(): void {
     .catch(notifyFailure);
   const handleOperation = async (operation: BackendOperation): Promise<unknown> => {
     switch (operation.type) {
+      case 'choose-character-image':
+        return services.characterLibrary.chooseImage(operation.input, operation.path);
+      case 'character-library':
+        return services.characterLibrary.request(operation.input);
+      case 'import-character-card':
+        return services.characterLibrary.importFile(operation.path);
+      case 'export-character-card':
+        return services.characterLibrary.exportFile(operation.characterId, operation.path);
       case 'file-browser':
         return fileResultSchemas[operation.input.type].parse(
           await services.files.request(operation.input, operation.epoch),

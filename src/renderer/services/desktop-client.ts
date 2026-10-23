@@ -6,6 +6,10 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
   if (!bridge) throw new Error(i18n.t('errors.bridgeMissing'));
 
   return {
+    characterLibrary: (input) => bridge.characterLibrary(input),
+    chooseCharacterImage: (input) => bridge.chooseCharacterImage(input),
+    importCharacterCard: () => bridge.importCharacterCard(),
+    exportCharacterCard: (id) => bridge.exportCharacterCard(id),
     files: {
       async request(input) {
         if (!bridge.files.requestSerialized) return bridge.files.request(input);
@@ -55,6 +59,12 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     getCommandSettings: (refresh) => bridge.getCommandSettings(refresh),
     saveCommandSettings: (value) => bridge.saveCommandSettings(value),
     saveDefaultPermission: (mode) => bridge.saveDefaultPermission(mode),
+    getGitStatus: (workspaceRoot) => bridge.getGitStatus(workspaceRoot),
+    commitChanges: (input) => bridge.commitChanges(input),
+    pushChanges: (input) => bridge.pushChanges(input),
+    getGraph: (workspaceRoot) => bridge.getGraph(workspaceRoot),
+    listBranches: (workspaceRoot) => bridge.listBranches(workspaceRoot),
+    switchBranch: (input) => bridge.switchBranch(input),
     listCommands: (id) => bridge.listCommands(id),
     controlCommand: (input) => bridge.controlCommand(input),
     listModelAttempts: (input) => bridge.listModelAttempts(input),

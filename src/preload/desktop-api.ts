@@ -14,6 +14,10 @@ async function invokeCoded<T>(channel: string, input?: unknown): Promise<T> {
 
 export function createDesktopApi(): DesktopApi {
   return {
+    characterLibrary: (input) => ipcRenderer.invoke(DESKTOP_IPC.characterLibrary, input),
+    chooseCharacterImage: (input) => ipcRenderer.invoke(DESKTOP_IPC.chooseCharacterImage, input),
+    importCharacterCard: () => ipcRenderer.invoke(DESKTOP_IPC.importCharacterCard),
+    exportCharacterCard: (id) => ipcRenderer.invoke(DESKTOP_IPC.exportCharacterCard, id),
     files: {
       requestSerialized: (input) => ipcRenderer.invoke(DESKTOP_IPC.filesRequest, input),
       async request(input) {
@@ -77,6 +81,12 @@ export function createDesktopApi(): DesktopApi {
     saveCommandSettings: (selected) =>
       ipcRenderer.invoke(DESKTOP_IPC.saveCommandSettings, selected),
     saveDefaultPermission: (mode) => ipcRenderer.invoke(DESKTOP_IPC.saveDefaultPermission, mode),
+    getGitStatus: (workspaceRoot) => ipcRenderer.invoke(DESKTOP_IPC.getGitStatus, workspaceRoot),
+    commitChanges: (input) => ipcRenderer.invoke(DESKTOP_IPC.gitCommit, input),
+    pushChanges: (input) => ipcRenderer.invoke(DESKTOP_IPC.gitPush, input),
+    getGraph: (workspaceRoot) => ipcRenderer.invoke(DESKTOP_IPC.gitGraph, workspaceRoot),
+    listBranches: (workspaceRoot) => ipcRenderer.invoke(DESKTOP_IPC.gitBranches, workspaceRoot),
+    switchBranch: (input) => ipcRenderer.invoke(DESKTOP_IPC.gitSwitchBranch, input),
     listCommands: (sessionId) => ipcRenderer.invoke(DESKTOP_IPC.listCommands, sessionId),
     controlCommand: (input) => ipcRenderer.invoke(DESKTOP_IPC.controlCommand, input),
     listModelAttempts: (input) => ipcRenderer.invoke(DESKTOP_IPC.listModelAttempts, input),

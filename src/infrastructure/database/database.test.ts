@@ -28,8 +28,13 @@ const resources = join(project, 'src/infrastructure/database/migrations');
 const baselineCount: number = JSON.parse(
   await readFile(join(resources, 'manifest.json'), 'utf8'),
 ).length;
+const highestMigrationId = Math.max(
+  ...(JSON.parse(await readFile(join(resources, 'manifest.json'), 'utf8')) as { id: string }[]).map(
+    (m) => Number(m.id.slice(0, 4)),
+  ),
+);
 const nextMigration = (suffix: string, offset = 1): string =>
-  String(baselineCount + offset).padStart(4, '0') + '_' + suffix;
+  String(highestMigrationId + offset).padStart(4, '0') + '_' + suffix;
 const workerPath = join(project, 'src/infrastructure/database/worker.ts');
 // 返回类型带上宽松索引签名：无效快照用例需要携带契约之外的追加字段，
 // 而接口类型本身没有隐式索引签名，无法赋给 ChatMessagePart & Record<string, unknown>。

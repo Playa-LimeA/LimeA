@@ -65,6 +65,11 @@ export class HarnessError extends Error {
 }
 
 export interface StartRun {
+  characterId?: string;
+  prepareModel?: (
+    runId: string,
+    searchPlan?: NonNullable<RunRecord['searchPlan']>,
+  ) => Promise<ModelDriver>;
   shellSnapshot?: import('../../shared/contracts/commands.ts').ShellSnapshot;
   source?: 'user' | 'command-notification';
   notificationExecutions?: string[];
@@ -273,6 +278,12 @@ export function createRunController(options: {
         status = 'cancelled';
         errorCode = undefined;
       } else {
+        if (input.prepareModel)
+          input = {
+            ...input,
+            model: await input.prepareModel(record.runId, record.searchPlan ?? undefined),
+          };
+        if (controller.signal.aborted) return;
         // 先取得同会话运行权，再读历史，避免读完历史后才抢占运行导致上下文陈旧。
         let history: readonly ModelMessage[];
         try {
@@ -836,6 +847,7 @@ export function createRunController(options: {
     const requestedRunId = randomUUID();
     const record = await options.store.beginRun({
       sessionId: input.sessionId,
+      ...(input.characterId ? { characterId: input.characterId } : {}),
       requestKey: input.requestKey,
       content: input.content,
       modelRef: input.modelRef,

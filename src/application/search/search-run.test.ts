@@ -16,6 +16,7 @@ import { ConversationView } from '../../ui/default/features/chat/message-events.
 import type { ChatStreamFrame } from '../../shared/contracts/chat.ts';
 import { retryModelStream } from '../../backend/models/retrying-model-driver.ts';
 import { createChatService } from '../conversations/chat-service.ts';
+import type { SearchPlan } from '../../shared/contracts/web-search.ts';
 
 async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), 'limea-search-run-'));
@@ -307,3 +308,71 @@ test('原生引用与正文共用写入和界面投影，保留步骤与尝试�
     await f.close();
   }
 });
+
+test(
+  '接纳后准备角色模型仍使用已保存搜索计划，不重读变化后的全局配置',
+  { timeout: 10000 },
+  async () => {
+    const f = await fixture();
+    const before: SearchPlan = {
+      mode: 'disabled',
+      reason: 'before-admission',
+      routingPolicyVersion: 1,
+    };
+    const after: SearchPlan = {
+      mode: 'disabled',
+      reason: 'after-admission',
+      routingPolicyVersion: 1,
+    };
+    let globalPlan = before;
+    const selected: SearchPlan[] = [];
+    const ended = Promise.withResolvers<RunEvent>();
+    const runs = createRunController({
+      store: {
+        ...f.store,
+        async beginRun(input) {
+          const record = await f.store.beginRun(input);
+          globalPlan = after;
+          return record;
+        },
+      },
+      emit: (event) => {
+        if (event.type === 'run-finished' || event.type === 'run-unconfirmed') ended.resolve(event);
+      },
+    });
+    const chat = createChatService({
+      conversations: f.store,
+      runs,
+      characterSnapshots: true,
+      createModelDriver: (_connection, _reasoning, _profile, _shell, runId, admitted) => {
+        const plan = admitted ?? globalPlan;
+        if (runId) selected.push(plan);
+        return {
+          searchPlan: plan,
+          async *stream() {
+            yield { type: 'text-start', id: 'result' };
+            yield { type: 'text-delta', id: 'result', delta: '完成' };
+            yield { type: 'text-end', id: 'result' };
+            yield { type: 'finish' };
+          },
+        };
+      },
+    });
+    try {
+      const result = await chat.startRun(
+        { sessionId: null, requestKey: 'character-search-snapshot', content: '你好' },
+        { offeringId: 'fake', apiKey: 'unused-key' },
+      );
+      const terminal = await ended.promise;
+      assert.ok('status' in terminal);
+      assert.equal(terminal.status, 'completed');
+      assert.deepEqual(selected, [before]);
+      assert.deepEqual(globalPlan, after);
+      assert.deepEqual((await f.store.getRun(result.run.runId))?.searchPlan, before);
+    } finally {
+      await chat.dispose();
+      await runs.dispose();
+      await f.close();
+    }
+  },
+);

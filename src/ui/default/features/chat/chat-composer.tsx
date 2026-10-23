@@ -1,4 +1,5 @@
 import { Sender } from '@ant-design/x';
+import type { ReactNode } from 'react';
 import { ConfigProvider, theme as antdTheme } from 'antd';
 import { Brain, Plus, ScanLine, ShieldCheck } from 'lucide-react';
 import type {
@@ -26,6 +27,7 @@ export interface ComposerReasoningSelection {
 }
 
 interface ChatComposerProps {
+  characterControl?: ReactNode;
   modelSettings: ModelSettingsView;
   workspaceBound: boolean;
   workspaceSelection: WorkspaceSelection | null;
@@ -118,6 +120,7 @@ function getComposerTheme() {
  * Cyrene 版权及许可见 LICENSES/Cyrene-LICENSE.txt 和 NOTICE。
  */
 export function ChatComposer({
+  characterControl,
   modelSettings,
   workspaceBound,
   workspaceSelection,
@@ -220,6 +223,7 @@ export function ChatComposer({
     <div className="chat-composer-area" data-centered={centered}>
       <ConfigProvider theme={getComposerTheme()}>
         <div className={`cy-composer-stack${centered ? ' is-centered' : ' is-docked'}`}>
+          {characterControl}
           <div className="cy-composer-shell">
             <Sender
               autoSize={composerAutoSize}

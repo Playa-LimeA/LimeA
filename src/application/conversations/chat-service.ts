@@ -27,6 +27,7 @@ const startInputSchema = z
   .object({
     sessionId: z.string().min(1).max(128).nullable(),
     requestKey: z.string().min(1).max(128),
+    characterId: z.string().min(1).max(128).optional(),
     workspaceId: z.string().min(1).max(128).optional(),
     permissionMode: permissionModeSchema.optional(),
     content: z.string().refine((value) => value.trim().length > 0 && bytes(value) <= 1_048_576),
@@ -62,7 +63,10 @@ export function createChatService(options: {
     reasoningLevel?: string,
     userProfile?: UserProfile,
     shellSnapshot?: ShellSnapshot,
+    runId?: string,
+    searchPlan?: import('../../shared/contracts/web-search.ts').SearchPlan,
   ) => ModelDriver | Promise<ModelDriver>;
+  characterSnapshots?: boolean;
   stream?: ConversationStream;
   workspaces?: WorkspaceService;
 }) {
@@ -255,6 +259,25 @@ export function createChatService(options: {
       title: titleFrom(input.content),
       loadHistory: (inputMessageId) => readHistory(sessionId, inputMessageId),
       model,
+      ...(input.characterId ? { characterId: input.characterId } : {}),
+      ...(options.characterSnapshots
+        ? {
+            prepareModel: (
+              runId: string,
+              searchPlan?: import('../../shared/contracts/web-search.ts').SearchPlan,
+            ) =>
+              Promise.resolve(
+                options.createModelDriver(
+                  connection,
+                  input.reasoningLevel,
+                  userProfile,
+                  shellSnapshot,
+                  runId,
+                  searchPlan,
+                ),
+              ),
+          }
+        : {}),
       ...(shellSnapshot ? { shellSnapshot } : {}),
       ...(notificationExecutions
         ? { source: 'command-notification' as const, notificationExecutions }

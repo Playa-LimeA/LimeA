@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Group, Panel, Separator, useDefaultLayout, usePanelRef } from 'react-resizable-panels';
 import { Citrus } from 'lucide-react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { ModelSettingsView } from '../../../../shared/contracts/chat';
-import type { CharacterState } from '../../../../shared/contracts/characters';
 import type { FileNavigationRequest, FileReference } from '../../../../shared/file-reference';
 import { characterAvatarUrl } from '../../components/character-avatar';
+import { ConversationCharacterPicker } from './conversation-character-picker';
 import { TooltipProvider } from '../../components/ui/tooltip';
 import { useChatWorkspace } from './use-chat-workspace';
 import { WorkspaceSidebar } from './workspace-sidebar';
@@ -17,10 +17,17 @@ import type { ConversationMode } from './mode-switch';
 import { MessageList } from './message-list';
 import { ChatComposer, type ComposerReasoningSelection } from './chat-composer';
 import { RightWorkspacePanel } from './right-workspace-panel';
+import { SessionStatusPanel, SessionStatusToggle } from './status-panel/session-status-panel';
+import { buildSessionStatus, useGitStatus } from './status-panel/use-git-status';
+import type {
+  GitBranchActions,
+  GitCommitActions,
+  GitGraphActions,
+} from './status-panel/git-actions-types';
 import { ServiceSettingsPage } from '../settings/service-settings-page';
 import { GeneralSettingsPage } from '../settings/general-settings-page';
 import { AppearanceSettingsPage } from '../settings/appearance-settings-page';
-import { CharacterSettingsPage } from '../settings/character-settings-page';
+import { CharacterLibraryPage } from '../settings/character-library-page';
 import { CommandUiContext } from './tools/command-context';
 import { CommandTasks } from './command-tasks';
 import { ModelSettingsPage } from '../settings/model-settings-page';
@@ -59,11 +66,6 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
   const [profileOpen, setProfileOpen] = useState(false);
   const [nickname, setNickname] = useState('');
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
-  const [character, setCharacter] = useState<CharacterState | null>(null);
-  const onCharacterChange = useCallback((state: CharacterState) => {
-    // 忽略较早的挂载读取，避免它覆盖用户刚保存的新头像。
-    setCharacter((current) => (current && current.revision > state.revision ? current : state));
-  }, []);
   const requestTrigger = useRef<HTMLElement | null>(null);
   const latestRequest =
     chat.messages.findLast((message) => message.role === 'assistant')?.modelRequest ?? null;
@@ -127,6 +129,48 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
   const [detailsCollapsed, setDetailsCollapsed] = useState(
     workspaceLayout.defaultLayout?.details === 0,
   );
+  const [statusPanelOpen, setStatusPanelOpen] = useState(false);
+  // 老会话可能没有 workspaceRoot，回落到当前选择的工作区，和右侧栏用同一套口径。
+  const statusWorkspaceRoot =
+    chat.activeSession?.workspaceRoot ??
+    chat.workspaceChoice.draft.workspace?.root ??
+    chat.workspaceChoice.selection?.defaultWorkspace.root ??
+    null;
+  const { apply: applyGitStatus, status: gitStatus } = useGitStatus(
+    services,
+    statusWorkspaceRoot,
+    statusPanelOpen,
+  );
+  const sessionStatus = useMemo(() => buildSessionStatus(gitStatus), [gitStatus]);
+  const branchActions = useMemo<GitBranchActions | null>(
+    () =>
+      statusWorkspaceRoot
+        ? {
+            list: (root) => services.listBranches(root),
+            switch: (input) => services.switchBranch(input),
+            onStatus: applyGitStatus,
+          }
+        : null,
+    [services, statusWorkspaceRoot, applyGitStatus],
+  );
+  const graphActions = useMemo<GitGraphActions | null>(
+    () => (statusWorkspaceRoot ? { graph: (root) => services.getGraph(root) } : null),
+    [services, statusWorkspaceRoot],
+  );
+  const commitActions = useMemo<GitCommitActions | null>(
+    () =>
+      statusWorkspaceRoot
+        ? {
+            commit: (input) => services.commitChanges(input),
+            push: (input) => services.pushChanges(input),
+            onStatus: applyGitStatus,
+          }
+        : null,
+    [services, statusWorkspaceRoot, applyGitStatus],
+  );
+  const hasSessionStatusActivity =
+    sessionStatus.terminals.length > 0 ||
+    sessionStatus.subagents.some((agent) => agent.state === 'running');
   const isWelcome = chat.messages.length === 0 && !chat.isLoadingMessages;
 
   const openSettings = useCallback(() => {
@@ -242,19 +286,6 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
     );
   }, [activeView, chat.activeSessionId, chat.activeSession?.workspaceId]);
 
-  useEffect(() => {
-    let current = true;
-    void services
-      .getCharacterSettings()
-      .then((view) => {
-        if (current) onCharacterChange(view.state);
-      })
-      .catch(() => undefined);
-    return () => {
-      current = false;
-    };
-  }, [services, onCharacterChange]);
-
   const mutateModelSettings = useCallback(
     async (action: () => Promise<ModelSettingsView>) => {
       if (modelSavePending.current) throw new Error('model-settings-save-pending');
@@ -291,7 +322,12 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
       getToolResult={services.getToolResult}
       reasoningPreferences={chat.reasoningPreferences}
       userAvatarUrl={avatarUrl}
-      assistantAvatarUrl={characterAvatarUrl(character)}
+      assistantAvatarUrl={characterAvatarUrl({
+        mode: 'custom',
+        avatar: chat.activeSessionId
+          ? (chat.characterBinding?.character.avatar ?? null)
+          : (chat.selectedCharacter?.avatar ?? null),
+      })}
       onClearError={chat.clearError}
       onLoadOlder={() => {
         void chat.loadOlderMessages();
@@ -321,6 +357,18 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
         }}
       />
       <ChatComposer
+        characterControl={
+          <ConversationCharacterPicker
+            services={services}
+            sessionId={chat.activeSessionId}
+            characters={chat.characters}
+            selectedId={chat.characterId}
+            binding={chat.characterBinding}
+            busy={chat.isRunning || chat.isSending}
+            onSelect={chat.setCharacterId}
+            onRefresh={chat.refreshCharacters}
+          />
+        }
         centered={isWelcome}
         isRunning={chat.isRunning}
         isSending={chat.isSending}
@@ -459,10 +507,10 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                       hidden={settingsPage !== 'characters'}
                       className="character-settings-surface"
                     >
-                      <CharacterSettingsPage
+                      <CharacterLibraryPage
                         services={services}
                         onSavingChange={onCharacterSavingChange}
-                        onStateChange={onCharacterChange}
+                        onChange={() => void chat.refreshCharacters()}
                       />
                     </div>
                     {settingsPage === 'characters' ? null : settingsPage === 'services' ||
@@ -548,6 +596,13 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                               active={activeView === 'workspace'}
                             />
                           </div>
+                          <div className="chat-header-actions">
+                            <SessionStatusToggle
+                              active={hasSessionStatusActivity}
+                              onToggle={() => setStatusPanelOpen((value) => !value)}
+                              open={statusPanelOpen}
+                            />
+                          </div>
                         </header>
                         <CommandTasks
                           services={services}
@@ -583,6 +638,17 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                               onClose={() => setRequestDetails(null)}
                             />
                           )}
+                        {statusPanelOpen && !isWelcome && (
+                          <SessionStatusPanel
+                            branchActions={branchActions}
+                            commitActions={commitActions}
+                            graphActions={graphActions}
+                            container={requestContainer}
+                            data={sessionStatus}
+                            onClose={() => setStatusPanelOpen(false)}
+                            workspaceRoot={statusWorkspaceRoot}
+                          />
+                        )}
                       </section>
                     </Panel>
                     <Separator className="workspace-separator" disabled={detailsCollapsed} />
