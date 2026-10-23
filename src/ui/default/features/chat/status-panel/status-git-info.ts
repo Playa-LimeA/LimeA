@@ -23,6 +23,7 @@ export function toStatusGitInfo(status: GitStatusSummary | null): StatusGitInfo 
       files: 0,
       stagedFiles: 0,
       trackedFiles: 0,
+      changedFiles: [],
       error: status.errorCode,
     };
   }
@@ -41,6 +42,14 @@ export function toStatusGitInfo(status: GitStatusSummary | null): StatusGitInfo 
     stagedFiles: status.files.filter((file) => file.indexStatus !== '.' && file.indexStatus !== '?')
       .length,
     trackedFiles: status.files.filter((file) => !file.untracked).length,
+    changedFiles: status.files.map((file) => ({
+      path: file.path,
+      added: file.added,
+      removed: file.removed,
+      status: `${file.indexStatus}${file.worktreeStatus}`,
+      staged: file.indexStatus !== '.' && file.indexStatus !== '?',
+      untracked: file.untracked,
+    })),
     error: null,
   };
 }

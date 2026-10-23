@@ -302,10 +302,10 @@
   text-decoration: line-through;
 }
 
-/* 提交浮层：比面板宽一点，按「分支与增删 / 提交信息 / 勾选范围 / 动作」四段排布。 */
+/* 提交浮层：比面板宽一点，按「分支与增删 / 提交信息 / 提交范围 / 动作」四段排布。 */
 .ui-popover-content.session-status-commit-popover {
   display: flex;
-  width: 21rem;
+  width: 23rem;
   max-width: calc(100vw - var(--ui-space-6));
   flex-direction: column;
   gap: var(--ui-space-2);
@@ -348,14 +348,108 @@
   color: var(--muted-foreground);
   cursor: pointer;
 }
-.session-status-commit-include input {
+.session-status-commit-include input,
+.session-status-commit-untracked input,
+.session-status-commit-file input {
   width: 14px;
   height: 14px;
+  flex: 0 0 auto;
   accent-color: var(--primary);
 }
 .session-status-commit-count {
   margin-inline-start: auto;
   color: var(--subtle-foreground);
+}
+
+/* 提交范围：清单独立滚动，未跟踪分组开关钉在清单底部。 */
+.session-status-commit-scope {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  padding-block-start: var(--ui-space-2);
+  border-top: 1px solid var(--border-subtle);
+}
+.session-status-commit-files {
+  display: flex;
+  max-height: 10rem;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+.session-status-commit-files-divider {
+  margin-block: var(--ui-space-1);
+  border-top: 1px dashed var(--border-subtle);
+}
+.session-status-commit-file {
+  display: flex;
+  min-height: 1.5rem;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding-inline: var(--ui-space-1);
+  border-radius: var(--ui-radius-sm);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-xs);
+  cursor: pointer;
+}
+.session-status-commit-file:hover {
+  background: var(--surface-hover);
+}
+.session-status-commit-file[data-disabled='true'],
+.session-status-commit-file[data-disabled='true']:hover {
+  background: transparent;
+  opacity: 0.55;
+  cursor: default;
+}
+.session-status-commit-file-status {
+  width: 1ch;
+  flex: 0 0 auto;
+  color: var(--subtle-foreground);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.session-status-commit-file-status[data-status='A'],
+.session-status-commit-file-status[data-status='U'] {
+  color: var(--success);
+}
+.session-status-commit-file-status[data-status='D'] {
+  color: var(--destructive);
+}
+.session-status-commit-file-status[data-status='R'],
+.session-status-commit-file-status[data-status='C'] {
+  color: var(--primary);
+}
+.session-status-commit-file-path {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  color: var(--foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-status-commit-file-warn {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+  color: var(--warning);
+}
+.session-status-commit-file-diff {
+  flex: 0 0 auto;
+  color: var(--subtle-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.session-status-commit-untracked {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-2) var(--ui-space-1) 0;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+  cursor: pointer;
 }
 .session-status-commit-error {
   margin: 0;

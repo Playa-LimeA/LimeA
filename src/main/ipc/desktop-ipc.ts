@@ -19,6 +19,7 @@ import { commitChanges, pushChanges } from '../git/git-actions';
 import { listBranches, switchBranch } from '../git/git-branches';
 import { readGitGraph } from '../git/git-graph';
 import { isAllowedWorkspace } from '../git/git-workspace';
+import { MAX_SELECTED_PATHS } from '../git/git-stage-select';
 import type {
   GitCommitInput,
   GitPushInput,
@@ -296,21 +297,28 @@ export function registerDesktopIpc(
       throw new Error(tHost('errors.requestSource'));
     const message = typeof raw.message === 'string' ? raw.message.trim() : '';
     if (!message || message.length > 5000) throw new Error(tHost('errors.requestSource'));
-    if (!(await isGitWorkspaceAllowed(raw.workspaceRoot, 'write')))
-      return gitDeniedResult();
+    if (!(await isGitWorkspaceAllowed(raw.workspaceRoot, 'write'))) return gitDeniedResult();
+    // 路径白名单来自渲染进程，只接受字符串；数量上限和「只认快照里存在的路径」
+    // 由 commitChanges 再收一次口，这里挡住明显异常的输入。
+    const paths =
+      Array.isArray(raw.paths) && raw.paths.length > 0
+        ? raw.paths
+            .filter((item) => typeof item === 'string' && item.length > 0)
+            .slice(0, MAX_SELECTED_PATHS)
+        : undefined;
     return commitChanges({
       workspaceRoot: raw.workspaceRoot,
       message,
       includeUnstaged: raw.includeUnstaged === true,
       includeUntracked: raw.includeUntracked === true,
+      ...(paths ? { paths } : {}),
     });
   });
   ipcMain.handle(DESKTOP_IPC.gitPush, async (event, raw: GitPushInput) => {
     assertMainFrame(event);
     if (!raw || typeof raw.workspaceRoot !== 'string' || !isAbsolute(raw.workspaceRoot))
       throw new Error(tHost('errors.requestSource'));
-    if (!(await isGitWorkspaceAllowed(raw.workspaceRoot, 'write')))
-      return gitDeniedResult();
+    if (!(await isGitWorkspaceAllowed(raw.workspaceRoot, 'write'))) return gitDeniedResult();
     return pushChanges({ workspaceRoot: raw.workspaceRoot });
   });
   ipcMain.handle(DESKTOP_IPC.gitGraph, async (event, workspaceRoot: string) => {
@@ -336,8 +344,7 @@ export function registerDesktopIpc(
     // 分支名合法性交给 git 自己判断（check-ref-format），这里只挡明显的无效输入。
     const branch = typeof raw.branch === 'string' ? raw.branch.trim() : '';
     if (!branch || branch.length > 250) throw new Error(tHost('errors.requestSource'));
-    if (!(await isGitWorkspaceAllowed(raw.workspaceRoot, 'write')))
-      return gitDeniedResult();
+    if (!(await isGitWorkspaceAllowed(raw.workspaceRoot, 'write'))) return gitDeniedResult();
     return switchBranch({ workspaceRoot: raw.workspaceRoot, branch, create: raw.create === true });
   });
   ipcMain.handle(DESKTOP_IPC.listCommands, (event, sessionId: string) => {

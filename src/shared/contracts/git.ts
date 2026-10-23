@@ -38,15 +38,27 @@ export interface GitCommitInput {
   workspaceRoot: string;
   /** 提交信息。渲染侧负责在留空时生成一条，主进程只接受非空值。 */
   message: string;
-  /** 是否把未暂存的改动一并加入本次提交。 */
+  /**
+   * 是否把未暂存的改动一并加入本次提交。
+   *
+   * false 表示只提交索引里已有的内容，一个文件都不 add（`paths` 也就失去意义）。
+   */
   includeUnstaged: boolean;
   /**
    * 是否把未跟踪文件一并提交，默认 false。
    *
    * 未跟踪文件里最容易混进 .env / 凭据 / 构建产物，而它们是否被 ignore
    * 取决于项目自己的配置；默认不提交，需要时显式打开。
+   * 即使某个未跟踪文件出现在 `paths` 里，也要靠这个开关放行。
    */
   includeUntracked?: boolean;
+  /**
+   * 本次要提交的文件白名单。不给就按上面两个开关推导全部改动。
+   *
+   * 主进程只认当前快照里存在的路径，其余静默忽略：渲染侧不能靠这个字段
+   * 把工作区里任意文件塞进提交。
+   */
+  paths?: string[];
 }
 
 export interface GitPushInput {
@@ -59,6 +71,7 @@ export type GitErrorCode =
   | 'not-a-repository'
   | 'unresolved-conflicts'
   | 'no-push-remote'
+  | 'nothing-to-commit'
   | 'command-failed'
   | 'command-timeout'
   | 'workspace-denied';

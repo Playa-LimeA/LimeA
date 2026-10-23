@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowUpCircle,
@@ -7,20 +7,31 @@ import {
   GitBranch,
   GitCommitHorizontal,
   Sparkles,
+  TriangleAlert,
 } from 'lucide-react';
 import type { GitCommitActions } from './git-actions-types';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../components/ui/popover';
 import { Textarea } from '../../../components/ui/textarea';
 import { gitErrorMessage } from './git-error';
-import type { StatusGitInfo } from './status-panel-placeholder';
+import { isSensitivePath } from './sensitive-path';
+import type { StatusGitFile, StatusGitInfo } from './status-panel-placeholder';
 
 type Mode = 'commit' | 'commitAndPush' | 'push';
+
+/** porcelain 的两位状态码里，展示只需要一个字母；未跟踪统一显示 U。 */
+function statusLetter(file: StatusGitFile): string {
+  if (file.untracked) return 'U';
+  return file.status.replace(/\./g, '').charAt(0) || 'M';
+}
 
 /**
  * 「提交或推送」入口：整行可点，点开是提交浮层。
  *
  * 浮层通过 container 渲染到工作区容器里（而不是 document.body），
  * 这样后续接入浏览器 webview 时不会被原生的层盖住。
+ *
+ * 提交范围由文件清单决定：勾了哪些就提交哪些，未跟踪文件默认不勾——
+ * 它们最容易藏着 .env 和凭据，需要先打开分组开关再看清单确认。
  */
 export function CommitEntry({
   actions,
@@ -37,15 +48,46 @@ export function CommitEntry({
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState('');
   const [includeUnstaged, setIncludeUnstaged] = useState(true);
+  const [includeUntracked, setIncludeUntracked] = useState(false);
+  /** 用户逐个文件的勾选结果；没有记录的文件走默认值（未跟踪默认不勾）。 */
+  const [overrides, setOverrides] = useState<Record<string, boolean>>({});
   const [pending, setPending] = useState<Mode | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // 未跟踪文件默认不进提交，计数要对得上真正会被提交的文件。
-  const targetCount = includeUnstaged ? git.trackedFiles : git.stagedFiles;
+  const trackedFiles = useMemo(
+    () => git.changedFiles.filter((file) => !file.untracked),
+    [git.changedFiles],
+  );
+  const untrackedFiles = useMemo(
+    () => git.changedFiles.filter((file) => file.untracked),
+    [git.changedFiles],
+  );
+
+  const isChecked = (file: StatusGitFile) => {
+    // 分组开关关着时，未跟踪文件一律不勾，避免开关和清单给出两个答案。
+    if (file.untracked && !includeUntracked) return false;
+    return overrides[file.path] ?? !file.untracked;
+  };
+
+  const selectedPaths = git.changedFiles.filter(isChecked).map((file) => file.path);
+  // 不勾「包含未暂存的更改」时只提交索引里已有的内容，计数也得跟着换。
+  const targetCount = includeUnstaged ? selectedPaths.length : git.stagedFiles;
   const autoMessage = useCallback(
     () => t('chat.statusPanel.autoCommitMessage', { count: targetCount }),
     [t, targetCount],
   );
+
+  const setFileChecked = (path: string, checked: boolean) =>
+    setOverrides((prev) => ({ ...prev, [path]: checked }));
+
+  const toggleUntrackedGroup = (next: boolean) => {
+    setIncludeUntracked(next);
+    setOverrides((prev) => {
+      const patch = { ...prev };
+      for (const file of untrackedFiles) patch[file.path] = next;
+      return patch;
+    });
+  };
 
   const run = useCallback(
     async (mode: Mode) => {
@@ -58,7 +100,9 @@ export function CommitEntry({
             workspaceRoot,
             message: message.trim() || autoMessage(),
             includeUnstaged,
-            includeUntracked: false,
+            includeUntracked,
+            // 只提交已暂存内容时不传清单：主进程一个文件都不会 add。
+            ...(includeUnstaged ? { paths: selectedPaths } : {}),
           });
           actions.onStatus(result.status);
           if (!result.ok) {
@@ -66,6 +110,9 @@ export function CommitEntry({
             return;
           }
           setMessage('');
+          // 提交成功后回到安全默认值：未跟踪文件重新变成不勾选。
+          setOverrides({});
+          setIncludeUntracked(false);
           if (mode === 'commit') {
             setOpen(false);
             return;
@@ -84,11 +131,59 @@ export function CommitEntry({
         setPending(null);
       }
     },
-    [actions, autoMessage, includeUnstaged, message, pending, t, workspaceRoot],
+    [
+      actions,
+      autoMessage,
+      includeUnstaged,
+      includeUntracked,
+      message,
+      pending,
+      selectedPaths,
+      t,
+      workspaceRoot,
+    ],
   );
 
   const commitDisabled = pending !== null || targetCount === 0;
   const pushDisabled = pending !== null || !git.branch;
+
+  const renderFile = (file: StatusGitFile) => {
+    const checked = isChecked(file);
+    const disabled = file.untracked && !includeUntracked;
+    const sensitive = isSensitivePath(file.path);
+    const letter = statusLetter(file);
+
+    return (
+      <li key={file.path}>
+        <label
+          className="session-status-commit-file"
+          data-disabled={disabled}
+          data-untracked={file.untracked}
+          title={sensitive ? t('chat.statusPanel.sensitiveFile') : file.path}
+        >
+          <input
+            checked={checked}
+            disabled={disabled}
+            onChange={(event) => setFileChecked(file.path, event.target.checked)}
+            type="checkbox"
+          />
+          <span className="session-status-commit-file-status" data-status={letter}>
+            {letter}
+          </span>
+          <span className="session-status-commit-file-path">{file.path}</span>
+          {sensitive && (
+            <TriangleAlert
+              aria-label={t('chat.statusPanel.sensitiveFile')}
+              className="session-status-commit-file-warn"
+            />
+          )}
+          <span className="session-status-commit-file-diff">
+            +{file.added} -{file.removed}
+          </span>
+        </label>
+      </li>
+    );
+  };
 
   return (
     <Popover onOpenChange={setOpen} open={open}>
@@ -157,6 +252,34 @@ export function CommitEntry({
             {t('chat.statusPanel.changedFiles', { count: targetCount })}
           </span>
         </label>
+
+        {includeUnstaged && git.changedFiles.length > 0 && (
+          <div className="session-status-commit-scope">
+            <ul
+              className="session-status-commit-files"
+              aria-label={t('chat.statusPanel.commitScope')}
+            >
+              {trackedFiles.map(renderFile)}
+              {untrackedFiles.length > 0 && (
+                <li className="session-status-commit-files-divider" role="presentation" />
+              )}
+              {untrackedFiles.map(renderFile)}
+            </ul>
+            {untrackedFiles.length > 0 && (
+              <label className="session-status-commit-untracked">
+                <input
+                  checked={includeUntracked}
+                  onChange={(event) => toggleUntrackedGroup(event.target.checked)}
+                  type="checkbox"
+                />
+                <span>{t('chat.statusPanel.includeUntracked')}</span>
+                <span className="session-status-commit-count">
+                  {t('chat.statusPanel.untrackedCount', { count: untrackedFiles.length })}
+                </span>
+              </label>
+            )}
+          </div>
+        )}
 
         {error && (
           <p className="session-status-commit-error" role="alert">

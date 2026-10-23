@@ -12,6 +12,7 @@ const MESSAGES = {
   'not-a-repository': 'chat.statusPanel.gitErrorNotRepository',
   'unresolved-conflicts': 'chat.statusPanel.gitErrorUnresolved',
   'no-push-remote': 'chat.statusPanel.gitErrorNoRemote',
+  'nothing-to-commit': 'chat.statusPanel.gitErrorNothingToCommit',
   'command-failed': 'chat.statusPanel.gitErrorCommand',
   'command-timeout': 'chat.statusPanel.gitErrorTimeout',
   'workspace-denied': 'chat.statusPanel.gitErrorDenied',

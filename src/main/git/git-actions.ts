@@ -7,6 +7,7 @@ import {
   type GitRunResult,
 } from './git-command';
 import { resolveGitBinary } from './git-environment';
+import { selectStagingPaths } from './git-stage-select';
 import { readGitStatus } from './git-status';
 
 /**
@@ -75,24 +76,25 @@ export async function commitChanges(input: GitCommitInput): Promise<GitActionRes
     return fail(input.workspaceRoot, 'unresolved-conflicts', conflicted.slice(0, 20).join(', '));
 
   if (input.includeUnstaged) {
-    const paths = before.files
-      // 删除已经进索引（indexStatus='D' 且工作区已无该文件）的条目再 add 会报
-      // "pathspec did not match any files" 并中断整次提交，必须跳过。
-      .filter((file) => !(file.indexStatus === 'D' && file.worktreeStatus === '.'))
-      // 未跟踪文件默认不提交：.env / 凭据 / 构建产物最容易藏在这里。
-      .filter((file) => input.includeUntracked === true || !file.untracked)
-      // ':(literal)' 关掉 pathspec 通配，否则 report[2024].txt 会把 report2.txt 也扫进来。
-      .map((file) => `:(literal)${file.path}`);
-
+    const paths = selectStagingPaths(before.files, input);
     for (let index = 0; index < paths.length; index += STAGE_BATCH) {
-      const batch = paths.slice(index, index + STAGE_BATCH);
+      const batch = paths
+        .slice(index, index + STAGE_BATCH)
+        // ':(literal)' 关掉 pathspec 通配，否则 report[2024].txt 会把 report2.txt 也扫进来。
+        .map((path) => `:(literal)${path}`);
       const add = await runGit(binary, ['add', '-A', '--', ...batch], root, GIT_ACTION_TIMEOUT_MS);
       if (!add.ok) return fail(input.workspaceRoot, failureCode(add), failureMessage(add));
     }
   }
 
   const commit = await runGit(binary, ['commit', '-m', input.message], root, GIT_ACTION_TIMEOUT_MS);
-  if (!commit.ok) return fail(input.workspaceRoot, failureCode(commit), failureMessage(commit));
+  if (!commit.ok) {
+    // 一个文件都没勾选时 git 只会往 stdout 打 "nothing to commit"，
+    // stderr 是空的，按普通失败展示会变成一句没头没尾的报错。
+    if (/nothing to commit|no changes added to commit/i.test(`${commit.stdout}\n${commit.stderr}`))
+      return fail(input.workspaceRoot, 'nothing-to-commit', null);
+    return fail(input.workspaceRoot, failureCode(commit), failureMessage(commit));
+  }
 
   return {
     ok: true,

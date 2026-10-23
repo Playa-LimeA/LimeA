@@ -20,6 +20,18 @@ export interface StatusChangeSummary {
   files: number;
 }
 
+/** 提交弹窗里一行文件。只留渲染需要的字段，不把整个 git 结构透出去。 */
+export interface StatusGitFile {
+  path: string;
+  added: number;
+  removed: number;
+  /** porcelain v2 的两位状态码，展示时取第一个非 `.` 的字母。 */
+  status: string;
+  /** 已进入暂存区。 */
+  staged: boolean;
+  untracked: boolean;
+}
+
 export interface StatusGitInfo {
   branch: string;
   ahead: number;
@@ -34,6 +46,8 @@ export interface StatusGitInfo {
   stagedFiles: number;
   /** 已跟踪文件的改动数；未跟踪文件默认不进提交，计数用它。 */
   trackedFiles: number;
+  /** 提交弹窗的文件清单。 */
+  changedFiles: StatusGitFile[];
   /** 读取失败（如工作区未登记）；面板只显示这一行原因，不显示其它行。 */
   error: GitErrorCode | null;
 }
@@ -80,6 +94,33 @@ export const placeholderSessionStatus: SessionStatusData = {
     files: 6,
     stagedFiles: 2,
     trackedFiles: 5,
+    changedFiles: [
+      {
+        path: 'src/ui/chat/status-panel.tsx',
+        added: 96,
+        removed: 12,
+        status: 'M.',
+        staged: true,
+        untracked: false,
+      },
+      {
+        path: 'src/ui/chat/status-panel.css',
+        added: 24,
+        removed: 6,
+        status: 'M.',
+        staged: true,
+        untracked: false,
+      },
+      {
+        path: 'src/main/git/git-actions.ts',
+        added: 8,
+        removed: 16,
+        status: '.M',
+        staged: false,
+        untracked: false,
+      },
+      { path: '.env', added: 3, removed: 0, status: '??', staged: false, untracked: true },
+    ],
     error: null,
   },
   terminals: [
