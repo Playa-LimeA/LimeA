@@ -2,6 +2,7 @@ import type { GitActionResult, GitCommitInput, GitPushInput } from '../../shared
 import {
   GIT_ACTION_TIMEOUT_MS,
   failureMessage,
+  isAuthFailure,
   resolveRepoRoot,
   runGit,
   type GitRunResult,
@@ -23,9 +24,16 @@ import { readGitStatus } from './git-status.ts';
 /** 一次 add 最多带多少个路径，避免命令行过长。 */
 const STAGE_BATCH = 100;
 
-/** 超时和普通失败要分开：超时的 stdout/stderr 是空的，文案不能说成“命令失败”。 */
+/**
+ * 失败分类。
+ *
+ * 超时的 stdout/stderr 是空的，凭据失败和仓库本身有问题也是两回事——
+ * 文案要说清「去终端认证」，用户才知道下一步做什么。
+ */
 function failureCode(result: GitRunResult): GitActionResult['errorCode'] {
-  return result.timedOut ? 'command-timeout' : 'command-failed';
+  if (result.timedOut) return 'command-timeout';
+  if (isAuthFailure(result)) return 'auth-failed';
+  return 'command-failed';
 }
 
 async function fail(

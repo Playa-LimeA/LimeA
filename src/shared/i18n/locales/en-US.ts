@@ -976,6 +976,7 @@ export const enUS = {
       gitErrorUnresolved: 'Resolve the merge conflicts before committing',
       gitErrorNoRemote: 'No Git remote is configured',
       gitErrorNothingToCommit: 'Nothing to commit',
+      gitErrorAuth: 'The remote needs authentication. Sign in with Git in a terminal, then retry.',
       gitErrorCommand: 'Git command failed',
       gitErrorTimeout: 'Git command timed out; check the repository state or network',
       gitErrorDenied: 'This workspace is not registered for Git operations',

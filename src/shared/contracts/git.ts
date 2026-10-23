@@ -81,6 +81,7 @@ export type GitErrorCode =
   | 'unresolved-conflicts'
   | 'no-push-remote'
   | 'nothing-to-commit'
+  | 'auth-failed'
   | 'command-failed'
   | 'command-timeout'
   | 'workspace-denied';

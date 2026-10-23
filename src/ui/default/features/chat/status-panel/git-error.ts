@@ -13,6 +13,7 @@ const MESSAGES = {
   'unresolved-conflicts': 'chat.statusPanel.gitErrorUnresolved',
   'no-push-remote': 'chat.statusPanel.gitErrorNoRemote',
   'nothing-to-commit': 'chat.statusPanel.gitErrorNothingToCommit',
+  'auth-failed': 'chat.statusPanel.gitErrorAuth',
   'command-failed': 'chat.statusPanel.gitErrorCommand',
   'command-timeout': 'chat.statusPanel.gitErrorTimeout',
   'workspace-denied': 'chat.statusPanel.gitErrorDenied',

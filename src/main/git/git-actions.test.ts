@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after } from 'node:test';
 import { toStatusGitInfo } from '../../ui/default/features/chat/status-panel/status-git-info.ts';
-import { commitChanges } from './git-actions.ts';
+import { commitChanges, pushChanges } from './git-actions.ts';
 import { resolveGitBinary } from './git-environment.ts';
 import { readGitStatus } from './git-status.ts';
 
@@ -209,4 +211,30 @@ withGit('未跟踪文件仍然要 includeUntracked 才放行，即使它在白�
     assert.equal(allowed.ok, true, JSON.stringify(allowed.error));
     assert.deepEqual(committedFiles(dir), ['.env']);
   });
+});
+
+withGit('S4：远端要求认证时立刻失败，错误码是 auth-failed 而不是一直等提示', async () => {
+  // 一个永远 401 的远端：git 会试图向用户要账号密码。
+  const server = createServer((_request, response) => {
+    response.writeHead(401, { 'WWW-Authenticate': 'Basic realm="limea-test"' });
+    response.end('auth required');
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as AddressInfo).port;
+
+  try {
+    await withRepo(async (dir) => {
+      git(dir, ['remote', 'add', 'origin', `http://127.0.0.1:${port}/repo.git`]);
+      // 本机可能配了 http 代理，localhost 走代理会得到 502，这里强制直连。
+      git(dir, ['config', 'http.proxy', '']);
+      // 关掉凭据助手：Windows 上默认的 GCM 会弹图形窗口等用户输入，测试就会挂住。
+      git(dir, ['config', 'credential.helper', '']);
+      const result = await pushChanges({ workspaceRoot: dir });
+      // 没有 GIT_TERMINAL_PROMPT=0 时这里会挂着等输入，直到 120 秒超时才返回。
+      assert.equal(result.ok, false);
+      assert.equal(result.errorCode, 'auth-failed', result.error ?? '');
+    });
+  } finally {
+    server.close();
+  }
 });

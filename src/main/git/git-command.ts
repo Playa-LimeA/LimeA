@@ -22,10 +22,21 @@ export function runGit(
   timeoutMs: number = GIT_QUERY_TIMEOUT_MS,
 ): Promise<GitRunResult> {
   return new Promise((resolve) => {
-    execFile(
+    const child = execFile(
       binary,
       args,
-      { cwd, timeout: timeoutMs, maxBuffer: MAX_OUTPUT_BYTES, windowsHide: true, encoding: 'utf8' },
+      {
+        cwd,
+        timeout: timeoutMs,
+        maxBuffer: MAX_OUTPUT_BYTES,
+        windowsHide: true,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          // 需要凭据时立刻失败，而不是停下来等用户输入。
+          GIT_TERMINAL_PROMPT: '0',
+        },
+      },
       (error, stdout, stderr) =>
         resolve({
           ok: !error,
@@ -34,7 +45,19 @@ export function runGit(
           timedOut: Boolean(error && (error as { killed?: boolean }).killed),
         }),
     );
+    // execFile 默认给子进程一个**永远不会被关闭**的 stdin 管道：
+    // git / ssh / askpass 读它会一直等数据（不是 EOF），表现就是「点了提交或推送之后
+    // 一直转圈」，用户只能等 120 秒超时。这里立刻关掉，等于给了一个 EOF。
+    child.stdin?.end();
   });
+}
+
+/** git 在拿不到凭据时的几种说法，命中就说明该去终端认证，不是仓库有问题。 */
+const AUTH_FAILURE_PATTERN =
+  /could not read (username|password)|authentication failed|terminal prompts disabled|permission denied \(publickey|http basic: access denied|invalid username or password/i;
+
+export function isAuthFailure(result: GitRunResult): boolean {
+  return AUTH_FAILURE_PATTERN.test(`${result.stderr}\n${result.stdout}`);
 }
 
 /**

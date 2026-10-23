@@ -929,6 +929,7 @@ export const zhCN = {
       gitErrorUnresolved: '存在未解决的合并冲突，请先处理后再提交',
       gitErrorNoRemote: '没有可用的远端，请先配置 remote',
       gitErrorNothingToCommit: '没有可提交的改动',
+      gitErrorAuth: '远端要求认证，请先在终端完成 Git 登录再重试（应用不会代输密码）',
       gitErrorCommand: 'Git 命令执行失败',
       gitErrorTimeout: 'Git 命令超时，请检查仓库状态或网络后重试',
       gitErrorDenied: '当前工作区未登记，无法执行 Git 操作',
