@@ -222,8 +222,7 @@ export function createModelBinding(
     config.nativeWebSearch === true &&
     canAttemptNativeSearch &&
     !userDisabled.has('hostedTools.webSearch');
-  if (!nativeSearchEnabled)
-    userDisabled.add('hostedTools.webSearch');
+  if (!nativeSearchEnabled) userDisabled.add('hostedTools.webSearch');
   const resolved = resolveModel({
     offeringId: offering.id,
     adapter: {
@@ -244,14 +243,13 @@ export function createModelBinding(
     }
   }
   // 显式开启表示按协议尝试调用；目录中的服务端能力结论不阻止发送工具。
-  const hostedTools =
-    nativeSearchEnabled
-      ? config.protocol === 'responses' && responsesProvider
-        ? { web_search: responsesProvider.tools.webSearch() }
-        : config.protocol === 'anthropic' && anthropicProvider
-          ? { web_search: anthropicProvider.tools.webSearch_20250305() }
-          : undefined
-      : undefined;
+  const hostedTools = nativeSearchEnabled
+    ? config.protocol === 'responses' && responsesProvider
+      ? { web_search: responsesProvider.tools.webSearch() }
+      : config.protocol === 'anthropic' && anthropicProvider
+        ? { web_search: anthropicProvider.tools.webSearch_20250305() }
+        : undefined
+    : undefined;
   return {
     model,
     resolved,
