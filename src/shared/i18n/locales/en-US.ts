@@ -831,6 +831,11 @@ export const enUS = {
         'file-match-ambiguous':
           'The original text matched more than once; narrow it or opt into replacing all matches',
         'file-write-conflict': 'The file changed while writing; read it again before retrying',
+        'file-write-path-changed':
+          'The write target changed after resolution; the write was refused',
+        'file-change-record-failed': 'The change could not be recorded, so the write was refused',
+        'file-change-duplicate-execution':
+          'The same tool call repeated a write with different content',
         'file-write-cancelled': 'File writing was cancelled',
         'file-write-io-failed': 'Could not write the file',
         'tool-result-unknown': 'The execution result is unconfirmed; check the saved record',

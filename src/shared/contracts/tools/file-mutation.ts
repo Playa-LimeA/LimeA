@@ -112,6 +112,9 @@ export const FILE_MUTATION_ERROR_CODES = [
   'file-match-not-found',
   'file-match-ambiguous',
   'file-write-conflict',
+  'file-write-path-changed',
+  'file-change-record-failed',
+  'file-change-duplicate-execution',
   'file-write-cancelled',
   'file-write-io-failed',
 ] as const;

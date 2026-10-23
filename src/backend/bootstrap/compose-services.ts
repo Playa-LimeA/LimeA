@@ -45,6 +45,9 @@ import {
 } from '../../infrastructure/filesystem/system-prompts';
 import { createCharacterService } from '../../application/characters/character-service';
 import { createFileBrowserService } from '../../application/files/file-browser-service';
+import { createFileChangeRecorder } from '../../infrastructure/filesystem/file-change-recorder';
+import { createFileMutationStore } from '../../infrastructure/filesystem/file-mutation-store';
+import { createFileChangeRewindService } from '../../application/files/file-change-rewind';
 
 export function composeServices(options: {
   readAskSettings(signal: AbortSignal): Promise<AskSettings>;
@@ -189,7 +192,16 @@ export function composeServices(options: {
       }) ?? Promise.resolve(null),
   });
   const usage = createUsageStatsService({ store: database.store });
+  const fileChanges = createFileChangeRecorder(database.store);
+  const fileMutations = createFileMutationStore();
+  const fileChangeRewinds = createFileChangeRewindService({
+    store: database.store,
+    files: fileMutations,
+    recorder: fileChanges,
+  });
   const ready = database.ready
+    .then(() => database.store.maintainFileChanges())
+    .then(() => fileChanges.reconcile())
     .then(() => workspaces.initialize())
     .then(() => images.initialize())
     .then(() => database.store.recoverImageUploads())
@@ -213,14 +225,16 @@ export function composeServices(options: {
         cleanup.schedule();
     },
     tools: {
-      definitions: createBuiltinTools(
+      definitions: createBuiltinTools({
         commands,
-        join(options.entryDirectory, 'search-resources'),
-        search,
-        images.reader,
+        searchResources: join(options.entryDirectory, 'search-resources'),
+        webSearch: search,
+        images: images.reader,
         skills,
         questions,
-      ),
+        fileChanges,
+        fileMutations,
+      }),
       store: database.store,
       authorize: permissions.authorize,
       modelContext: permissions.modelContext,
@@ -280,6 +294,7 @@ export function composeServices(options: {
     conversations: database.store,
     questions,
     chat,
+    fileChanges: fileChangeRewinds,
     async dispose() {
       let failure: unknown;
       try {

@@ -28,6 +28,8 @@ import {
 } from './message-parts.ts';
 
 import { createToolRepositories } from './tool-executions.ts';
+import { createFileChangeRepositories } from './file-changes.ts';
+import type { FileChangeStore } from '../../application/ports/file-change-store.ts';
 import { createImageContextRepositories } from './image-context.ts';
 import { createImageUploadRepositories } from './image-uploads.ts';
 import { createCommandRepositories, bindCommandBatch } from './commands.ts';
@@ -149,10 +151,21 @@ export function transaction<T>(db: DatabaseSync, action: () => T): T {
 }
 
 export function createRepositories(db: DatabaseSync): SyncConversationStore & {
-  [K in keyof (SearchStore & SkillStore & SpeechStore & UsageStore & CharacterStore)]: (
-    ...args: Parameters<(SearchStore & SkillStore & SpeechStore & UsageStore & CharacterStore)[K]>
+  [
+    K in keyof (SearchStore &
+      SkillStore &
+      SpeechStore &
+      UsageStore &
+      CharacterStore &
+      FileChangeStore)
+  ]: (
+    ...args: Parameters<
+      (SearchStore & SkillStore & SpeechStore & UsageStore & CharacterStore & FileChangeStore)[K]
+    >
   ) => Awaited<
-    ReturnType<(SearchStore & SkillStore & SpeechStore & UsageStore & CharacterStore)[K]>
+    ReturnType<
+      (SearchStore & SkillStore & SpeechStore & UsageStore & CharacterStore & FileChangeStore)[K]
+    >
   >;
 } & { interruptRuns(reason: string): number } {
   const columns = db.prepare('PRAGMA table_info(sessions)').all();
@@ -291,6 +304,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       return getSession(value.sessionId)!;
     },
     ...createToolRepositories(db, (action) => transaction(db, action)),
+    ...createFileChangeRepositories(db, (action) => transaction(db, action)),
     ...createImageContextRepositories(db, (action) => transaction(db, action)),
     ...createImageUploadRepositories(db),
     setSessionWorkspace(value) {

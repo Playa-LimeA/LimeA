@@ -118,5 +118,10 @@
     "id": "0024_ask",
     "file": "0024_ask.sql",
     "sha256": "fb0f6bcd80e50c843aaae764910c7ad76dc3fec0bb44db677560fbc49829faca"
+  },
+  {
+    "id": "0025_file_change_checkpoints",
+    "file": "0025_file_change_checkpoints.sql",
+    "sha256": "e662b9243c3a09e529ca517d362c2ee697d341b4749f29efe62562eb796c6858"
   }
 ]

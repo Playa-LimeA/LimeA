@@ -137,6 +137,18 @@ export type BackendOperation =
       input: import('../contracts/usage-stats').UsageStatsRequest;
     }
   | {
+      type: 'get-file-changes';
+      input: import('../contracts/file-changes').FileChangeCardRequest;
+    }
+  | {
+      type: 'preview-file-changes-rewind';
+      input: import('../contracts/file-changes').FileChangePreviewRequest;
+    }
+  | {
+      type: 'rewind-file-changes';
+      input: import('../contracts/file-changes').FileChangeRewindRequest;
+    }
+  | {
       type: 'start-run';
       input: StartChatRunInput;
       userProfile?: UserProfile;

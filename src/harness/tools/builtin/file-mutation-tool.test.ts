@@ -258,3 +258,100 @@ test('Edit and Write reject symbolic link targets', async () =>
     );
     assert.equal(await readFile(secret, 'utf8'), 'secret');
   }));
+
+const changeScope = (root) => ({
+  ...scopeFor(root),
+  sessionId: 'session',
+  runId: 'run',
+  messageId: 'assistant',
+  executionId: 'execution',
+  stepId: 'step',
+});
+
+function fakeRecorder(mode = 'ok') {
+  const calls = [];
+  return {
+    calls,
+    async begin(input) {
+      calls.push(['begin', input]);
+      if (mode === 'begin-failed')
+        throw Object.assign(new Error('file-change-record-failed'), {
+          code: 'file-change-record-failed',
+        });
+      return { changeId: 'change-1', recordable: true };
+    },
+    async commit(changeId, path) {
+      calls.push(['commit', changeId, path]);
+    },
+    async abandon(changeId) {
+      calls.push(['abandon', changeId]);
+    },
+    async reconcileRun() {
+      return { settled: 0 };
+    },
+  };
+}
+
+test('写入前先记快照意图，写盘后确认；写失败则标记未生效', async () =>
+  fixture(async ({ root }) => {
+    const files = createFileMutationStore();
+    const recorder = fakeRecorder();
+    await writeFile(join(root, 'notes.txt'), 'before\n');
+    const scope = changeScope(root);
+    const snapshot = await createFileReader().read({ file_path: 'notes.txt' }, scope);
+    await createEditTool(files, recorder).execute(
+      { file_path: 'notes.txt', old_string: 'before', new_string: 'after' },
+      { ...scope, approvedFile: snapshot.filePath, latestReadSnapshot: snapshot },
+    );
+    assert.deepEqual(
+      recorder.calls.map((call) => call[0]),
+      ['begin', 'commit'],
+    );
+    const begin = recorder.calls[0][1];
+    assert.equal(begin.path, 'notes.txt');
+    assert.equal(begin.absolutePath, join(root, 'notes.txt'));
+    assert.equal(begin.beforeContent, 'before\n');
+    assert.equal(begin.afterContent, 'after\n');
+    assert.equal(begin.beforeRevision, snapshot.revision);
+    assert.equal(recorder.calls[1][2], join(root, 'notes.txt'));
+    assert.equal(await readFile(join(root, 'notes.txt'), 'utf8'), 'after\n');
+
+    // 写入失败时目标文件未改动，只标记放弃，不产生 committed。
+    const fresh = await createFileReader().read({ file_path: 'notes.txt' }, scope);
+    const failed = fakeRecorder();
+    const refusing = {
+      ...files,
+      write: async () => {
+        throw Object.assign(new Error('file-write-io-failed'), { code: 'file-write-io-failed' });
+      },
+    };
+    await assert.rejects(
+      createWriteTool(refusing, failed).execute(
+        { file_path: 'notes.txt', content: 'discarded\n' },
+        { ...scope, approvedFile: fresh.filePath, latestReadSnapshot: fresh },
+      ),
+      (error: { code?: string }) => error.code === 'file-write-io-failed',
+    );
+    assert.deepEqual(
+      failed.calls.map((call) => call[0]),
+      ['begin', 'abandon'],
+    );
+    assert.equal(await readFile(join(root, 'notes.txt'), 'utf8'), 'after\n');
+  }));
+
+test('记录快照失败时拒绝写入，磁盘保持不变', async () =>
+  fixture(async ({ root }) => {
+    const recorder = fakeRecorder('begin-failed');
+    await assert.rejects(
+      createWriteTool(createFileMutationStore(), recorder).execute(
+        { file_path: 'guarded.txt', content: 'changed\n' },
+        changeScope(root),
+      ),
+      (error: { code?: string }) => error.code === 'file-change-record-failed',
+    );
+    await assert.rejects(readFile(join(root, 'guarded.txt'), 'utf8'));
+    assert.deepEqual(
+      recorder.calls.map((call) => call[0]),
+      ['begin'],
+    );
+  }));

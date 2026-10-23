@@ -6,6 +6,10 @@ function inside(root: string, path: string): boolean {
   const difference = relative(root, path);
   return !isAbsolute(difference) && difference !== '..' && !difference.startsWith(`..${sep}`);
 }
+/** 路径等值判断：Windows 不区分大小写，其余平台按字节比较。 */
+export function pathsMatch(left: string, right: string): boolean {
+  return process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
+}
 export async function canonicalWorkspace(path: string): Promise<string> {
   if (!isAbsolute(path) || path.includes('\0')) throw new FileReadError('workspace-invalid');
   const root = await realpath(path);

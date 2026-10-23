@@ -82,6 +82,10 @@ export function createDesktopApi(): DesktopApi {
     listModelAttempts: (input) => ipcRenderer.invoke(DESKTOP_IPC.listModelAttempts, input),
     getModelAttempt: (input) => ipcRenderer.invoke(DESKTOP_IPC.getModelAttempt, input),
     getUsageStats: (input) => ipcRenderer.invoke(DESKTOP_IPC.getUsageStats, input),
+    getFileChanges: (input) => ipcRenderer.invoke(DESKTOP_IPC.getFileChanges, input),
+    previewFileChangesRewind: (input) =>
+      ipcRenderer.invoke(DESKTOP_IPC.previewFileChangesRewind, input),
+    rewindFileChanges: (input) => ipcRenderer.invoke(DESKTOP_IPC.rewindFileChanges, input),
     listQuestions: (sessionId) => ipcRenderer.invoke(DESKTOP_IPC.listQuestions, sessionId),
     answerQuestion: (input) => invokeCoded(DESKTOP_IPC.answerQuestion, input),
     getAskSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getAskSettings),

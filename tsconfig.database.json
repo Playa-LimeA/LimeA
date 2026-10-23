@@ -19,6 +19,7 @@
     "src/harness/ports/approval-store.ts",
     "src/harness/ports/question-store.ts",
     "src/harness/ports/model-attempt-store.ts",
+    "src/harness/ports/file-change-recorder.ts",
     "src/shared/contracts/tools/*.ts",
     "src/shared/contracts/*.ts"
   ],

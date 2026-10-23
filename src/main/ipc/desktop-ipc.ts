@@ -12,6 +12,11 @@ import {
 } from '../../shared/contracts/web-search';
 import { removeSkillInputSchema, setSkillEnabledInputSchema } from '../../shared/contracts/skills';
 import { usageStatsRangeSchema } from '../../shared/contracts/usage-stats';
+import {
+  fileChangeCardRequestSchema,
+  fileChangePreviewRequestSchema,
+  fileChangeRewindRequestSchema,
+} from '../../shared/contracts/file-changes';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readAvatarImage, toAvatarDataUrl } from '../media/avatar-image';
@@ -331,6 +336,27 @@ export function registerDesktopIpc(
       });
     },
   );
+  ipcMain.handle(DESKTOP_IPC.getFileChanges, (event, raw: unknown) => {
+    assertMainFrame(event);
+    return backend.request({
+      type: 'get-file-changes',
+      input: fileChangeCardRequestSchema.parse(raw),
+    });
+  });
+  ipcMain.handle(DESKTOP_IPC.previewFileChangesRewind, (event, raw: unknown) => {
+    assertMainFrame(event);
+    return backend.request({
+      type: 'preview-file-changes-rewind',
+      input: fileChangePreviewRequestSchema.parse(raw),
+    });
+  });
+  ipcMain.handle(DESKTOP_IPC.rewindFileChanges, (event, raw: unknown) => {
+    assertMainFrame(event);
+    return backend.request({
+      type: 'rewind-file-changes',
+      input: fileChangeRewindRequestSchema.parse(raw),
+    });
+  });
   ipcMain.handle(
     DESKTOP_IPC.decideApproval,
     (event, input: { approvalId: string; approved: boolean }) => {

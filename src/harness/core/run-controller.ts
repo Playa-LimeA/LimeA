@@ -642,6 +642,8 @@ export function createRunController(options: {
                 sessionId: record.sessionId,
                 workspaceId: record.workspaceId ?? null,
                 permissionMode: record.permissionMode ?? 'request',
+                messageId: record.outputMessageId,
+                stepId,
                 ...(record.shellSnapshot ? { shellSnapshot: record.shellSnapshot } : {}),
               },
               store: enabledTools!.store,
