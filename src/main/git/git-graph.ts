@@ -1,6 +1,7 @@
-import type { GitGraph, GitGraphCommit } from '../../shared/contracts/git';
+import type { GitGraph } from '../../shared/contracts/git';
 import { resolveRepoRoot, runGit } from './git-command';
 import { resolveGitBinary } from './git-environment';
+import { FIELD, RECORD, parseGraph } from './git-parse';
 
 /**
  * 提交图谱的数据源。
@@ -10,42 +11,6 @@ import { resolveGitBinary } from './git-environment';
  */
 
 const DEFAULT_LIMIT = 300;
-const FIELD = '\x1f';
-const RECORD = '\x1e';
-
-function cleanRefs(raw: string): string[] {
-  if (!raw) return [];
-  return raw
-    .split(',')
-    .map((item) => item.trim())
-    .map((item) => item.replace(/^HEAD ->\s*/, ''))
-    .map((item) => item.replace(/^tag:\s*/, ''))
-    .filter((item) => item.length > 0 && item !== 'HEAD');
-}
-
-export function parseGraph(stdout: string): GitGraphCommit[] {
-  const commits: GitGraphCommit[] = [];
-  for (const record of stdout.split(RECORD)) {
-    const line = record.trim();
-    if (!line) continue;
-    const fields = line.split(FIELD);
-    if (fields.length < 7) continue;
-    const [hash, shortHash, author, timestamp, subject, parents, refs] = fields;
-    if (!hash) continue;
-    const seconds = Number.parseInt(timestamp ?? '0', 10);
-    commits.push({
-      hash,
-      shortHash: shortHash ?? hash.slice(0, 7),
-      subject: subject ?? '',
-      author: author ?? '',
-      timestamp: Number.isNaN(seconds) ? 0 : seconds,
-      parents: (parents ?? '').split(' ').filter((item) => item.length > 0),
-      refs: cleanRefs(refs ?? ''),
-    });
-  }
-  return commits;
-}
-
 export async function readGitGraph(
   workspaceRoot: string,
   limit: number = DEFAULT_LIMIT,

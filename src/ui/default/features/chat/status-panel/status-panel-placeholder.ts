@@ -32,6 +32,8 @@ export interface StatusGitInfo {
   files: number;
   /** 已进入暂存区的文件数，决定不勾选「包含未暂存的更改」时能否提交。 */
   stagedFiles: number;
+  /** 已跟踪文件的改动数；未跟踪文件默认不进提交，计数用它。 */
+  trackedFiles: number;
   /** 读取失败（如工作区未登记）；面板只显示这一行原因，不显示其它行。 */
   error: GitErrorCode | null;
 }
@@ -77,6 +79,7 @@ export const placeholderSessionStatus: SessionStatusData = {
     changes: { added: 128, removed: 34, files: 6 },
     files: 6,
     stagedFiles: 2,
+    trackedFiles: 5,
     error: null,
   },
   terminals: [

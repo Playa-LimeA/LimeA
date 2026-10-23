@@ -14,11 +14,10 @@ import { removeSkillInputSchema, setSkillEnabledInputSchema } from '../../shared
 import { usageStatsRangeSchema } from '../../shared/contracts/usage-stats';
 import { mkdir } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
-import { readGitStatus } from '../git/git-status';
+import { emptyGitStatus, readGitStatus } from '../git/git-status';
 import { commitChanges, pushChanges } from '../git/git-actions';
 import { listBranches, switchBranch } from '../git/git-branches';
 import { readGitGraph } from '../git/git-graph';
-import { emptyGitStatus } from '../git/git-status';
 import { isAllowedWorkspace } from '../git/git-workspace';
 import type {
   GitCommitInput,
@@ -126,6 +125,14 @@ export function registerDesktopIpc(
    * 拒绝时不抛异常：抛出会把文案钉死在主进程的 tHost（系统语言），
    * 而应用语言是用户可配的。统一返回带 errorCode 的结果，由渲染侧本地化。
    */
+  /** 写操作被白名单拒绝时的统一返回值。 */
+  const gitDeniedResult = () => ({
+    ok: false as const,
+    errorCode: 'workspace-denied' as const,
+    error: null,
+    status: emptyGitStatus(true, 'workspace-denied'),
+  });
+
   async function isGitWorkspaceAllowed(root: string, mode: 'read' | 'write'): Promise<boolean> {
     const selection = await backend.request<WorkspaceSelection>({ type: 'get-workspaces' });
     const roots = [
@@ -290,16 +297,12 @@ export function registerDesktopIpc(
     const message = typeof raw.message === 'string' ? raw.message.trim() : '';
     if (!message || message.length > 5000) throw new Error(tHost('errors.requestSource'));
     if (!(await isGitWorkspaceAllowed(raw.workspaceRoot, 'write')))
-      return {
-        ok: false,
-        errorCode: 'workspace-denied' as const,
-        error: null,
-        status: emptyGitStatus(true, 'workspace-denied'),
-      };
+      return gitDeniedResult();
     return commitChanges({
       workspaceRoot: raw.workspaceRoot,
       message,
       includeUnstaged: raw.includeUnstaged === true,
+      includeUntracked: raw.includeUntracked === true,
     });
   });
   ipcMain.handle(DESKTOP_IPC.gitPush, async (event, raw: GitPushInput) => {
@@ -307,12 +310,7 @@ export function registerDesktopIpc(
     if (!raw || typeof raw.workspaceRoot !== 'string' || !isAbsolute(raw.workspaceRoot))
       throw new Error(tHost('errors.requestSource'));
     if (!(await isGitWorkspaceAllowed(raw.workspaceRoot, 'write')))
-      return {
-        ok: false,
-        errorCode: 'workspace-denied' as const,
-        error: null,
-        status: emptyGitStatus(true, 'workspace-denied'),
-      };
+      return gitDeniedResult();
     return pushChanges({ workspaceRoot: raw.workspaceRoot });
   });
   ipcMain.handle(DESKTOP_IPC.gitGraph, async (event, workspaceRoot: string) => {
@@ -339,12 +337,7 @@ export function registerDesktopIpc(
     const branch = typeof raw.branch === 'string' ? raw.branch.trim() : '';
     if (!branch || branch.length > 250) throw new Error(tHost('errors.requestSource'));
     if (!(await isGitWorkspaceAllowed(raw.workspaceRoot, 'write')))
-      return {
-        ok: false,
-        errorCode: 'workspace-denied' as const,
-        error: null,
-        status: emptyGitStatus(true, 'workspace-denied'),
-      };
+      return gitDeniedResult();
     return switchBranch({ workspaceRoot: raw.workspaceRoot, branch, create: raw.create === true });
   });
   ipcMain.handle(DESKTOP_IPC.listCommands, (event, sessionId: string) => {

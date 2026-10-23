@@ -40,7 +40,8 @@ export function CommitEntry({
   const [pending, setPending] = useState<Mode | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const targetCount = includeUnstaged ? git.files : git.stagedFiles;
+  // 未跟踪文件默认不进提交，计数要对得上真正会被提交的文件。
+  const targetCount = includeUnstaged ? git.trackedFiles : git.stagedFiles;
   const autoMessage = useCallback(
     () => t('chat.statusPanel.autoCommitMessage', { count: targetCount }),
     [t, targetCount],
@@ -57,6 +58,7 @@ export function CommitEntry({
             workspaceRoot,
             message: message.trim() || autoMessage(),
             includeUnstaged,
+            includeUntracked: false,
           });
           actions.onStatus(result.status);
           if (!result.ok) {

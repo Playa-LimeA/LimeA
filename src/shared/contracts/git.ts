@@ -40,6 +40,13 @@ export interface GitCommitInput {
   message: string;
   /** 是否把未暂存的改动一并加入本次提交。 */
   includeUnstaged: boolean;
+  /**
+   * 是否把未跟踪文件一并提交，默认 false。
+   *
+   * 未跟踪文件里最容易混进 .env / 凭据 / 构建产物，而它们是否被 ignore
+   * 取决于项目自己的配置；默认不提交，需要时显式打开。
+   */
+  includeUntracked?: boolean;
 }
 
 export interface GitPushInput {

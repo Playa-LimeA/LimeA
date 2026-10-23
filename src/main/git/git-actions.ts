@@ -79,6 +79,8 @@ export async function commitChanges(input: GitCommitInput): Promise<GitActionRes
       // 删除已经进索引（indexStatus='D' 且工作区已无该文件）的条目再 add 会报
       // "pathspec did not match any files" 并中断整次提交，必须跳过。
       .filter((file) => !(file.indexStatus === 'D' && file.worktreeStatus === '.'))
+      // 未跟踪文件默认不提交：.env / 凭据 / 构建产物最容易藏在这里。
+      .filter((file) => input.includeUntracked === true || !file.untracked)
       // ':(literal)' 关掉 pathspec 通配，否则 report[2024].txt 会把 report2.txt 也扫进来。
       .map((file) => `:(literal)${file.path}`);
 

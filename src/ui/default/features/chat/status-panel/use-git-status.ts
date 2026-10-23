@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DesktopApi } from '../../../../../shared/contracts/app';
 import type { GitStatusSummary } from '../../../../../shared/contracts/git';
-import {
-  placeholderSessionStatus,
-  type SessionStatusData,
-  type StatusGitInfo,
-} from './status-panel-placeholder';
+import { placeholderSessionStatus, type SessionStatusData } from './status-panel-placeholder';
+import { toStatusGitInfo } from './status-git-info';
 
 /**
  * 把 git 快照映射成面板要的形状。
@@ -13,36 +10,7 @@ import {
  * 三种情况都要区分：没有 git / 不在仓库里 -> 整个 Git 分区不出现；
  * 在仓库里但工作区干净     -> 分区保留，但「更改」行不出现。
  */
-export function toStatusGitInfo(status: GitStatusSummary | null): StatusGitInfo | null {
-  if (!status || !status.gitAvailable || !status.isRepository) return null;
-
-  if (status.errorCode) {
-    return {
-      branch: '',
-      ahead: 0,
-      behind: 0,
-      dirty: false,
-      changes: null,
-      files: 0,
-      stagedFiles: 0,
-      error: status.errorCode,
-    };
-  }
-
-  const fileCount = status.files.length;
-  return {
-    branch: status.branch ?? '',
-    ahead: status.ahead,
-    behind: status.behind,
-    dirty: status.dirty,
-    changes:
-      fileCount > 0 ? { added: status.added, removed: status.removed, files: fileCount } : null,
-    files: fileCount,
-    stagedFiles: status.files.filter((file) => file.indexStatus !== '.' && file.indexStatus !== '?')
-      .length,
-    error: null,
-  };
-}
+export { toStatusGitInfo } from './status-git-info';
 
 /** 组装面板数据：git 用真实值，其余分区仍是占位。 */
 export function buildSessionStatus(git: GitStatusSummary | null): SessionStatusData {

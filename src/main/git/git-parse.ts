@@ -1,0 +1,200 @@
+import type { GitGraphCommit } from '../../shared/contracts/git';
+
+/**
+ * git 输出的纯解析函数。
+ *
+ * 故意不 import 任何本目录模块：这样测试可以直接 `import './git-parse.ts'`
+ * 跑起来（Node 的类型擦除不解析无后缀的相对导入），生产侧也不用改导入风格。
+ */
+
+export interface StatusEntry {
+  path: string;
+  indexStatus: string;
+  worktreeStatus: string;
+  untracked: boolean;
+  /** `u ` 记录：合并冲突未解决。 */
+  conflicted: boolean;
+}
+
+export interface ParsedStatus {
+  branch: string | null;
+  ahead: number;
+  behind: number;
+  entries: StatusEntry[];
+}
+
+function parseAheadBehind(value: string): { ahead: number; behind: number } {
+  const ahead = /\+(\d+)/.exec(value);
+  const behind = /-(\d+)/.exec(value);
+  return {
+    ahead: ahead ? Number.parseInt(ahead[1] ?? '0', 10) : 0,
+    behind: behind ? Number.parseInt(behind[1] ?? '0', 10) : 0,
+  };
+}
+
+/**
+ * 解析 `git status --porcelain=v2 --branch -z`。
+ *
+ * 用 -z 是因为它不做路径转义，也不用担心本地化；代价是重命名条目会多出一条
+ * 记录（原路径），遍历时要吃掉它，否则后面的条目全部错位。
+ */
+export function parseStatus(stdout: string): ParsedStatus {
+  const records = stdout.split('\0').filter((record) => record.length > 0);
+  const entries: StatusEntry[] = [];
+  let branch: string | null = null;
+  let ahead = 0;
+  let behind = 0;
+
+  for (let index = 0; index < records.length; index += 1) {
+    const record = records[index] ?? '';
+
+    if (record.startsWith('# ')) {
+      if (record.startsWith('# branch.head ')) {
+        const head = record.slice('# branch.head '.length);
+        branch = head === '(detached)' ? null : head;
+      } else if (record.startsWith('# branch.ab ')) {
+        const parsed = parseAheadBehind(record.slice('# branch.ab '.length));
+        ahead = parsed.ahead;
+        behind = parsed.behind;
+      }
+      continue;
+    }
+
+    if (record.startsWith('? ')) {
+      entries.push({
+        path: record.slice(2),
+        indexStatus: '?',
+        worktreeStatus: '?',
+        untracked: true,
+        conflicted: false,
+      });
+      continue;
+    }
+
+    if (record.startsWith('2 ')) {
+      // 2 <XY> <sub> <mH> <mI> <mW> <hH> <hI> <X><score> <path>
+      const parts = record.split(' ');
+      const status = parts[1] ?? '..';
+      const path = parts.slice(9).join(' ');
+      if (path) {
+        entries.push({
+          path,
+          indexStatus: status[0] ?? '.',
+          worktreeStatus: status[1] ?? '.',
+          untracked: false,
+          conflicted: false,
+        });
+      }
+      // 下一条记录是重命名前的原路径，跳过。
+      index += 1;
+      continue;
+    }
+
+    if (record.startsWith('1 ')) {
+      // 1 <XY> <sub> <mH> <mI> <mW> <hH> <hI> <path>
+      const parts = record.split(' ');
+      const status = parts[1] ?? '..';
+      const path = parts.slice(8).join(' ');
+      if (path) {
+        entries.push({
+          path,
+          indexStatus: status[0] ?? '.',
+          worktreeStatus: status[1] ?? '.',
+          untracked: false,
+          conflicted: false,
+        });
+      }
+      continue;
+    }
+
+    if (record.startsWith('u ')) {
+      // u <XY> <sub> <m1> <m2> <m3> <mW> <h1> <h2> <h3> <path>
+      const parts = record.split(' ');
+      const status = parts[1] ?? '..';
+      const path = parts.slice(10).join(' ');
+      if (path) {
+        entries.push({
+          path,
+          indexStatus: status[0] ?? '.',
+          worktreeStatus: status[1] ?? '.',
+          untracked: false,
+          conflicted: true,
+        });
+      }
+    }
+  }
+
+  return { branch, ahead, behind, entries };
+}
+
+/**
+ * 解析 `git diff --numstat -z`。
+ *
+ * 二进制文件的两列是 `-`，按 0 处理；重命名条目在 -z 下第三段为空，
+ * 后面跟两条路径记录（旧、新），统计只记新路径。
+ */
+export function parseNumstat(stdout: string): Map<string, { added: number; removed: number }> {
+  const stats = new Map<string, { added: number; removed: number }>();
+  const records = stdout.split('\0');
+
+  const toCount = (value: string): number => {
+    if (value === '-') return 0;
+    const parsed = Number.parseInt(value, 10);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  };
+
+  for (let index = 0; index < records.length; index += 1) {
+    const record = records[index] ?? '';
+    if (!record) continue;
+    const parts = record.split('\t');
+    if (parts.length < 2) continue;
+    const added = toCount(parts[0] ?? '');
+    const removed = toCount(parts[1] ?? '');
+    if (parts.length >= 3 && parts[2]) {
+      stats.set(parts[2], { added, removed });
+      continue;
+    }
+    // 重命名：本条只有两列，后面两条记录依次是旧路径、新路径。
+    const nextPath = records[index + 2] ?? '';
+    index += 2;
+    if (nextPath) stats.set(nextPath, { added, removed });
+  }
+
+  return stats;
+}
+
+export const FIELD = '\x1f';
+export const RECORD = '\x1e';
+
+function cleanRefs(raw: string): string[] {
+  if (!raw) return [];
+  return raw
+    .split(',')
+    .map((item) => item.trim())
+    .map((item) => item.replace(/^HEAD ->\s*/, ''))
+    .map((item) => item.replace(/^tag:\s*/, ''))
+    .filter((item) => item.length > 0 && item !== 'HEAD');
+}
+
+export function parseGraph(stdout: string): GitGraphCommit[] {
+  const commits: GitGraphCommit[] = [];
+  for (const record of stdout.split(RECORD)) {
+    const line = record.trim();
+    if (!line) continue;
+    const fields = line.split(FIELD);
+    if (fields.length < 7) continue;
+    const [hash, shortHash, author, timestamp, subject, parents, refs] = fields;
+    if (!hash) continue;
+    const seconds = Number.parseInt(timestamp ?? '0', 10);
+    commits.push({
+      hash,
+      shortHash: shortHash ?? hash.slice(0, 7),
+      subject: subject ?? '',
+      author: author ?? '',
+      timestamp: Number.isNaN(seconds) ? 0 : seconds,
+      parents: (parents ?? '').split(' ').filter((item) => item.length > 0),
+      refs: cleanRefs(refs ?? ''),
+    });
+  }
+  return commits;
+}
