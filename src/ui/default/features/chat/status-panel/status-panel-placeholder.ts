@@ -26,6 +26,10 @@ export interface StatusGitInfo {
   dirty: boolean;
   /** 没有改动时为 null，面板不渲染「更改」行。 */
   changes: StatusChangeSummary | null;
+  /** 改动文件总数，提交弹窗里显示「N 个文件」。 */
+  files: number;
+  /** 已进入暂存区的文件数，决定不勾选「包含未暂存的更改」时能否提交。 */
+  stagedFiles: number;
 }
 
 export interface StatusTerminalTask {
@@ -67,6 +71,8 @@ export const placeholderSessionStatus: SessionStatusData = {
     behind: 0,
     dirty: true,
     changes: { added: 128, removed: 34, files: 6 },
+    files: 6,
+    stagedFiles: 2,
   },
   terminals: [
     { id: 'job-1', command: 'npm run dev', elapsed: '12分04秒' },

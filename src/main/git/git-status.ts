@@ -1,5 +1,5 @@
-import { execFile } from 'node:child_process';
 import type { GitChangedFile, GitStatusSummary } from '../../shared/contracts/git';
+import { resolveRepoRoot, runGit } from './git-command';
 import { resolveGitBinary } from './git-environment';
 
 /**
@@ -8,31 +8,6 @@ import { resolveGitBinary } from './git-environment';
  * 这里的判定原则和 ZCode 一致：git 缺失、目录不是仓库都不是错误，
  * 一律返回结构完整的 summary（两个布尔为假），上层不需要 try/catch。
  */
-
-const COMMAND_TIMEOUT_MS = 5000;
-const MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
-
-interface RunResult {
-  ok: boolean;
-  stdout: string;
-}
-
-function runGit(binary: string, args: string[], cwd: string): Promise<RunResult> {
-  return new Promise((resolve) => {
-    execFile(
-      binary,
-      args,
-      {
-        cwd,
-        timeout: COMMAND_TIMEOUT_MS,
-        maxBuffer: MAX_OUTPUT_BYTES,
-        windowsHide: true,
-        encoding: 'utf8',
-      },
-      (error, stdout) => resolve({ ok: !error, stdout: typeof stdout === 'string' ? stdout : '' }),
-    );
-  });
-}
 
 interface StatusEntry {
   path: string;
@@ -202,8 +177,7 @@ export async function readGitStatus(workspaceRoot: string): Promise<GitStatusSum
   const binary = await resolveGitBinary();
   if (!binary) return emptySummary(false);
 
-  const root = await runGit(binary, ['rev-parse', '--show-toplevel'], workspaceRoot);
-  const repoRoot = root.ok ? root.stdout.trim() : '';
+  const repoRoot = await resolveRepoRoot(binary, workspaceRoot);
   if (!repoRoot) return emptySummary(true);
 
   const [status, unstaged, staged] = await Promise.all([

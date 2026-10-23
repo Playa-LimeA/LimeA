@@ -301,3 +301,98 @@
   color: var(--subtle-foreground);
   text-decoration: line-through;
 }
+
+/* 提交浮层：比面板宽一点，按「分支与增删 / 提交信息 / 勾选范围 / 动作」四段排布。 */
+.ui-popover-content.session-status-commit-popover {
+  display: flex;
+  width: 21rem;
+  max-width: calc(100vw - var(--ui-space-6));
+  flex-direction: column;
+  gap: var(--ui-space-2);
+}
+.session-status-commit-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  font-size: var(--ui-text-sm);
+}
+.session-status-commit-branch {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--ui-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-status-commit-head .session-status-diff {
+  margin-inline-start: auto;
+  font-size: var(--ui-text-xs);
+}
+.session-status-commit-message {
+  position: relative;
+}
+.session-status-commit-textarea {
+  min-height: 5.5rem;
+  resize: none;
+  font-size: var(--ui-text-sm);
+}
+.session-status-commit-generate {
+  position: absolute;
+  inset-block-start: var(--ui-space-1);
+  inset-inline-end: var(--ui-space-1);
+}
+.session-status-commit-include {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  font-size: var(--ui-text-sm);
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.session-status-commit-include input {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--primary);
+}
+.session-status-commit-count {
+  margin-inline-start: auto;
+  color: var(--subtle-foreground);
+}
+.session-status-commit-error {
+  margin: 0;
+  color: var(--destructive);
+  font-size: var(--ui-text-xs);
+}
+.session-status-commit-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-block-start: var(--ui-space-2);
+  border-top: 1px solid var(--border-subtle);
+}
+.session-status-commit-action {
+  display: flex;
+  height: var(--ui-control-md);
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding-inline: var(--ui-space-2);
+  border: none;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--foreground);
+  font-size: var(--ui-text-sm);
+  text-align: start;
+  cursor: pointer;
+}
+.session-status-commit-action:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--surface-hover);
+}
+.session-status-commit-action:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.session-status-commit-kbd {
+  margin-inline-start: auto;
+  color: var(--subtle-foreground);
+  font-family: inherit;
+  font-size: var(--ui-text-xs);
+}

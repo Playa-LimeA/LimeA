@@ -15,6 +15,8 @@ import { usageStatsRangeSchema } from '../../shared/contracts/usage-stats';
 import { mkdir } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { readGitStatus } from '../git/git-status';
+import { commitChanges, pushChanges } from '../git/git-actions';
+import type { GitCommitInput, GitPushInput } from '../../shared/contracts/git';
 import { readAvatarImage, toAvatarDataUrl } from '../media/avatar-image';
 import { createSiteIconLoader } from '../../infrastructure/web/site-icon';
 import type { AppInfo } from '../../shared/contracts/app';
@@ -246,6 +248,24 @@ export function registerDesktopIpc(
     if (typeof workspaceRoot !== 'string' || !isAbsolute(workspaceRoot))
       throw new Error(tHost('errors.requestSource'));
     return readGitStatus(workspaceRoot);
+  });
+  ipcMain.handle(DESKTOP_IPC.gitCommit, (event, raw: GitCommitInput) => {
+    assertMainFrame(event);
+    if (!raw || typeof raw.workspaceRoot !== 'string' || !isAbsolute(raw.workspaceRoot))
+      throw new Error(tHost('errors.requestSource'));
+    const message = typeof raw.message === 'string' ? raw.message.trim() : '';
+    if (!message || message.length > 5000) throw new Error(tHost('errors.requestSource'));
+    return commitChanges({
+      workspaceRoot: raw.workspaceRoot,
+      message,
+      includeUnstaged: raw.includeUnstaged === true,
+    });
+  });
+  ipcMain.handle(DESKTOP_IPC.gitPush, (event, raw: GitPushInput) => {
+    assertMainFrame(event);
+    if (!raw || typeof raw.workspaceRoot !== 'string' || !isAbsolute(raw.workspaceRoot))
+      throw new Error(tHost('errors.requestSource'));
+    return pushChanges({ workspaceRoot: raw.workspaceRoot });
   });
   ipcMain.handle(DESKTOP_IPC.listCommands, (event, sessionId: string) => {
     assertMainFrame(event);

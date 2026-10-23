@@ -24,6 +24,9 @@ export function toStatusGitInfo(status: GitStatusSummary | null): StatusGitInfo 
     dirty: status.dirty,
     changes:
       fileCount > 0 ? { added: status.added, removed: status.removed, files: fileCount } : null,
+    files: fileCount,
+    stagedFiles: status.files.filter((file) => file.indexStatus !== '.' && file.indexStatus !== '?')
+      .length,
   };
 }
 
@@ -43,7 +46,11 @@ export function useGitStatus(
   services: DesktopApi,
   workspaceRoot: string | null,
   enabled: boolean,
-): GitStatusSummary | null {
+): {
+  status: GitStatusSummary | null;
+  refresh: () => Promise<void>;
+  apply: (status: GitStatusSummary) => void;
+} {
   const [entry, setEntry] = useState<{ root: string; status: GitStatusSummary } | null>(null);
   const requestId = useRef(0);
   const rootRef = useRef(workspaceRoot);
@@ -70,5 +77,17 @@ export function useGitStatus(
     return () => window.removeEventListener('focus', onFocus);
   }, [enabled, workspaceRoot, refresh]);
 
-  return entry && entry.root === workspaceRoot ? entry.status : null;
+  /** 提交/推送会带回最新快照，直接落进来，不必再发一次查询。 */
+  const apply = useCallback(
+    (next: GitStatusSummary) => {
+      if (workspaceRoot) setEntry({ root: workspaceRoot, status: next });
+    },
+    [workspaceRoot],
+  );
+
+  return {
+    apply,
+    refresh,
+    status: entry && entry.root === workspaceRoot ? entry.status : null,
+  };
 }

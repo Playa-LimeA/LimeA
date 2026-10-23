@@ -18,6 +18,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
+import { CommitEntry, type GitCommitActions } from './commit-popover';
 import type { SessionStatusData } from './status-panel-placeholder';
 
 /**
@@ -25,11 +26,19 @@ import type { SessionStatusData } from './status-panel-placeholder';
  * 当前是纯 UI，数据全部来自 status-panel-placeholder.ts。
  */
 export function SessionStatusPanel({
+  commitActions,
+  container,
   data,
   onClose,
+  workspaceRoot,
 }: {
+  /** git 提交/推送能力；没有仓库或没有 git 时不传，入口照常显示但不可用。 */
+  commitActions?: GitCommitActions | null;
+  /** 浮层要 portal 到这里，避免后续浏览器 webview 盖住。 */
+  container?: HTMLElement | null;
   data: SessionStatusData;
   onClose: () => void;
+  workspaceRoot?: string | null;
 }) {
   const { t } = useTranslation('shell');
 
@@ -98,15 +107,21 @@ export function SessionStatusPanel({
                 <ChevronRight className="session-status-row-chevron" aria-hidden="true" />
               </button>
             )}
-            <button
-              className="session-status-row session-status-row-button"
-              title={t('chat.statusPanel.placeholderAction')}
-              type="button"
-            >
-              <ArrowUpCircle className="session-status-row-icon" aria-hidden="true" />
-              <span className="session-status-row-label">{t('chat.statusPanel.commitOrPush')}</span>
-              <ChevronRight className="session-status-row-chevron" aria-hidden="true" />
-            </button>
+            {commitActions && workspaceRoot ? (
+              <CommitEntry
+                actions={commitActions}
+                container={container}
+                git={git}
+                workspaceRoot={workspaceRoot}
+              />
+            ) : (
+              <div className="session-status-row">
+                <ArrowUpCircle className="session-status-row-icon" aria-hidden="true" />
+                <span className="session-status-row-label">
+                  {t('chat.statusPanel.commitOrPush')}
+                </span>
+              </div>
+            )}
             <div className="session-status-row">
               <GitBranch className="session-status-row-icon" aria-hidden="true" />
               <span className="session-status-row-label">{t('chat.statusPanel.branch')}</span>

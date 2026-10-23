@@ -30,7 +30,29 @@ export interface GitStatusSummary {
   removed: number;
 }
 
+export interface GitCommitInput {
+  workspaceRoot: string;
+  /** 提交信息。渲染侧负责在留空时生成一条，主进程只接受非空值。 */
+  message: string;
+  /** 是否把未暂存的改动一并加入本次提交。 */
+  includeUnstaged: boolean;
+}
+
+export interface GitPushInput {
+  workspaceRoot: string;
+}
+
+export interface GitActionResult {
+  ok: boolean;
+  /** 失败原因，取 git stderr 的第一行有效内容；成功时为 null。 */
+  error: string | null;
+  /** 动作执行后重新读取的快照，渲染侧直接拿来刷新，不必再请求一次。 */
+  status: GitStatusSummary;
+}
+
 export interface GitApi {
   /** 读取指定工作区的 git 快照；路径不存在或无权限时按“非仓库”返回，不抛错。 */
   getGitStatus(workspaceRoot: string): Promise<GitStatusSummary>;
+  commitChanges(input: GitCommitInput): Promise<GitActionResult>;
+  pushChanges(input: GitPushInput): Promise<GitActionResult>;
 }

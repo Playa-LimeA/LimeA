@@ -19,6 +19,7 @@ import { ChatComposer, type ComposerReasoningSelection } from './chat-composer';
 import { RightWorkspacePanel } from './right-workspace-panel';
 import { SessionStatusPanel, SessionStatusToggle } from './status-panel/session-status-panel';
 import { buildSessionStatus, useGitStatus } from './status-panel/use-git-status';
+import type { GitCommitActions } from './status-panel/commit-popover';
 import { ServiceSettingsPage } from '../settings/service-settings-page';
 import { GeneralSettingsPage } from '../settings/general-settings-page';
 import { AppearanceSettingsPage } from '../settings/appearance-settings-page';
@@ -136,8 +137,23 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
     chat.workspaceChoice.draft.workspace?.root ??
     chat.workspaceChoice.selection?.defaultWorkspace.root ??
     null;
-  const gitStatus = useGitStatus(services, statusWorkspaceRoot, statusPanelOpen);
+  const { apply: applyGitStatus, status: gitStatus } = useGitStatus(
+    services,
+    statusWorkspaceRoot,
+    statusPanelOpen,
+  );
   const sessionStatus = useMemo(() => buildSessionStatus(gitStatus), [gitStatus]);
+  const commitActions = useMemo<GitCommitActions | null>(
+    () =>
+      statusWorkspaceRoot
+        ? {
+            commit: (input) => services.commitChanges(input),
+            push: (input) => services.pushChanges(input),
+            onStatus: applyGitStatus,
+          }
+        : null,
+    [services, statusWorkspaceRoot, applyGitStatus],
+  );
   const hasSessionStatusActivity =
     sessionStatus.terminals.length > 0 ||
     sessionStatus.subagents.some((agent) => agent.state === 'running');
@@ -606,8 +622,11 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                           )}
                         {statusPanelOpen && !isWelcome && (
                           <SessionStatusPanel
+                            commitActions={commitActions}
+                            container={requestContainer}
                             data={sessionStatus}
                             onClose={() => setStatusPanelOpen(false)}
+                            workspaceRoot={statusWorkspaceRoot}
                           />
                         )}
                       </section>
