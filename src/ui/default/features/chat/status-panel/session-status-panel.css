@@ -39,7 +39,7 @@
   position: absolute;
   inset-block-start: calc(var(--ui-pane-header-height) + var(--ui-space-2));
   inset-inline-end: var(--ui-space-3);
-  z-index: 30;
+  z-index: var(--ui-z-panel);
   display: flex;
   width: 20rem;
   max-width: calc(100% - var(--ui-space-6));
@@ -50,9 +50,7 @@
   border-radius: var(--ui-radius-lg);
   background: var(--popover);
   color: var(--popover-foreground);
-  box-shadow:
-    0 18px 40px -18px oklch(0 0 0 / 0.6),
-    0 2px 8px -2px oklch(0 0 0 / 0.35);
+  box-shadow: var(--ui-shadow-popover);
   animation: session-status-panel-in 140ms ease-out;
 }
 @keyframes session-status-panel-in {
@@ -599,14 +597,14 @@
 /* 创建分支弹窗：固定在对话区里（overlay 绝对定位到工作区容器），与「我的信息」同一套视觉。 */
 .session-status-dialog-overlay {
   position: absolute;
-  z-index: 80;
+  z-index: var(--ui-z-dialog-overlay);
   inset: 0;
-  background: rgb(0 0 0 / 48%);
+  background: var(--ui-overlay-scrim);
   backdrop-filter: blur(3px);
 }
 .session-status-dialog {
   position: absolute;
-  z-index: 81;
+  z-index: var(--ui-z-dialog);
   top: 50%;
   left: 50%;
   display: flex;
@@ -622,7 +620,7 @@
   /* 用 popover 语义色：--background 在壁纸模式下是透明的，且会跟着用户改的窗口底色走。 */
   background: var(--popover);
   color: var(--popover-foreground);
-  box-shadow: 0 16px 48px rgb(0 0 0 / 42%);
+  box-shadow: var(--ui-shadow-dialog);
   outline: none;
 }
 .session-status-dialog-header {
@@ -721,7 +719,7 @@
 .session-status-graph-dialog {
   --graph-meta-columns: minmax(0, 1fr) 6.5rem 8rem 6rem;
   position: absolute;
-  z-index: 81;
+  z-index: var(--ui-z-dialog);
   top: 50%;
   left: 50%;
   display: flex;
@@ -735,7 +733,7 @@
   /* 用 popover 语义色：--background 在壁纸模式下是透明的，且会跟着用户改的窗口底色走。 */
   background: var(--popover);
   color: var(--popover-foreground);
-  box-shadow: 0 16px 48px rgb(0 0 0 / 42%);
+  box-shadow: var(--ui-shadow-dialog);
   outline: none;
 }
 .session-status-graph-header {

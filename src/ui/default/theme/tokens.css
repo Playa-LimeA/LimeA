@@ -119,6 +119,18 @@
   --ui-radius-pill: 9999px;
   --radius: var(--ui-radius-md);
 
+  /* 层高表现集中在这里：浮层、弹窗、遮罩各用一条，避免每个组件各写一套 rgb(0 0 0 / x%)。 */
+  --ui-shadow-popover: 0 18px 40px -18px oklch(0 0 0 / 0.6), 0 2px 8px -2px oklch(0 0 0 / 0.35);
+  --ui-shadow-dialog: 0 16px 48px oklch(0 0 0 / 0.42);
+  --ui-overlay-scrim: rgb(0 0 0 / 48%);
+
+  /* 层级阶梯：面板 < 弹窗遮罩 < 弹窗 < 浮层。
+     浮层在最上面是有意的——弹窗里弹出的下拉必须压在弹窗自身之上。 */
+  --ui-z-panel: 30;
+  --ui-z-dialog-overlay: 80;
+  --ui-z-dialog: 81;
+  --ui-z-popover: 90;
+
   /* 外壳比例与输入框叠层是布局参数，独立于通用间距尺度。 */
   --ui-titlebar-height: 48px;
   --ui-sidebar-toggle-size: var(--ui-control-sm);
