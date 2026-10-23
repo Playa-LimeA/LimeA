@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getOfferingsOfProvider } from './catalog.ts';
+import { getModel, getOfferingsOfProvider } from './catalog.ts';
 import { createModelBinding } from './model-factory.ts';
 import { streamModelText } from './text-stream.ts';
 import { createModelDriver } from '../../backend/bootstrap/model-driver.ts';
@@ -174,6 +174,54 @@ test('MiniMax 只在官方 Responses 地址启用原生搜索', () => {
       undefined,
       `${protocol} 尚未接入 MiniMax 服务端工具`,
     );
+});
+
+test('其他已接入的渠道在官方 Responses 地址启用原生搜索', () => {
+  for (const providerId of [
+    'openai',
+    'xai',
+    'zai',
+    'zhipuai',
+    'alibaba',
+    'alibaba-cn',
+    'volcengine',
+    'volcengine-coding-plan',
+  ]) {
+    const offering = getOfferingsOfProvider(providerId).find(
+      (o) => o.lifecycle === 'active' && getModel(o.modelId)?.kind === 'language',
+    );
+    assert.ok(offering, `${providerId} 应有语言模型`);
+    const binding = createModelBinding({
+      offeringId: offering.id,
+      apiKey: 'offline-test-key',
+      protocol: 'responses',
+      nativeWebSearch: true,
+    });
+    assert.ok(binding.hostedTools?.web_search, `${providerId} 应注册托管搜索`);
+    assert.equal(
+      createModelBinding({
+        offeringId: offering.id,
+        apiKey: 'offline-test-key',
+        protocol: 'responses',
+      }).hostedTools,
+      undefined,
+      `${providerId} 未显式开启时不注册托管工具`,
+    );
+  }
+  const kimi = getOfferingsOfProvider('moonshotai').find(
+    (o) => o.lifecycle === 'active' && getModel(o.modelId)?.kind === 'language',
+  );
+  assert.ok(kimi);
+  assert.equal(
+    createModelBinding({
+      offeringId: kimi.id,
+      apiKey: 'offline-test-key',
+      protocol: 'responses',
+      nativeWebSearch: true,
+    }).hostedTools,
+    undefined,
+    'Kimi 的搜索走内置函数，不是 Responses 托管工具',
+  );
 });
 
 test('真实 SDK 保留托管搜索活动与来源，不伪装成本地工具', async () => {
