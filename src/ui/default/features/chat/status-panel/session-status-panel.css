@@ -622,15 +622,16 @@
   color: var(--foreground);
 }
 
-/* Git 图谱：固定在对话区里的窗口，头部固定、列表独立滚动。 */
+/* Git 图谱：表头 + 提交表 + 左侧连续车道图。 */
 .session-status-graph-dialog {
+  --graph-meta-columns: minmax(0, 1fr) 6.5rem 7rem 5.5rem;
   position: absolute;
   z-index: 81;
   top: 50%;
   left: 50%;
   display: flex;
-  width: min(56rem, calc(100% - var(--ui-space-8)));
-  height: min(34rem, calc(100% - var(--ui-space-8)));
+  width: min(58rem, calc(100% - var(--ui-space-8)));
+  height: min(36rem, calc(100% - var(--ui-space-8)));
   flex-direction: column;
   overflow: hidden;
   transform: translate(-50%, -50%);
@@ -647,7 +648,6 @@
   align-items: center;
   gap: var(--ui-space-2);
   padding: var(--ui-space-3) var(--ui-space-4);
-  border-bottom: 1px solid var(--border-subtle);
 }
 .session-status-graph-header-icon {
   width: var(--ui-icon-md);
@@ -663,75 +663,137 @@
 .session-status-graph-header-actions [data-spinning='true'] {
   animation: session-status-spin 900ms linear infinite;
 }
+
+/* 表头：左「图」与右侧四列对齐，分隔线沿用表格风格。 */
+.session-status-graph-head {
+  display: grid;
+  flex: 0 0 auto;
+  border-block: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-medium);
+}
+.session-status-graph-head-cell,
+.session-status-graph-head-meta > span {
+  padding: var(--ui-space-2) var(--ui-space-3);
+}
+.session-status-graph-head-graph {
+  border-inline-end: 1px solid var(--border);
+}
+.session-status-graph-head-meta {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: var(--graph-meta-columns);
+}
+.session-status-graph-head-meta > span:not(:last-child) {
+  border-inline-end: 1px solid var(--border-subtle);
+}
+
 .session-status-graph-body {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
-  padding-block: var(--ui-space-1);
   overscroll-behavior: contain;
+}
+.session-status-graph-table {
+  display: grid;
+  align-items: start;
+}
+.session-status-graph-lanes {
+  position: sticky;
+  inset-inline-start: 0;
+  border-inline-end: 1px solid var(--border);
+  background: color-mix(in oklch, var(--surface) 60%, transparent);
+}
+.session-status-graph-lanes svg {
+  display: block;
+  overflow: visible;
+}
+.session-status-graph-path {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.55;
+}
+.session-status-graph-node {
+  stroke: var(--background);
+  stroke-width: 2;
+}
+.session-status-graph-rows {
+  min-width: 0;
 }
 .session-status-graph-row {
   display: grid;
-  height: 34px;
   align-items: center;
-  gap: var(--ui-space-3);
-  padding-inline: var(--ui-space-3) var(--ui-space-4);
-  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  padding-inline: var(--ui-space-3);
+  grid-template-columns: var(--graph-meta-columns);
   font-size: var(--ui-text-sm);
+  color: var(--foreground);
 }
 .session-status-graph-row:hover {
   background: var(--surface-hover);
-}
-.session-status-graph-row[data-head='true'] .session-status-graph-subject {
-  font-weight: var(--ui-weight-medium);
-}
-.session-status-graph-lanes {
-  display: block;
-  flex: 0 0 auto;
-  overflow: visible;
 }
 .session-status-graph-subject {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: var(--ui-space-2);
+  gap: var(--ui-space-1-5);
   overflow: hidden;
-  color: var(--foreground);
+}
+.session-status-graph-subject-text {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.session-status-graph-refs {
-  display: inline-flex;
-  flex: 0 0 auto;
-  gap: var(--ui-space-1);
+.session-status-graph-row[data-head='true'] .session-status-graph-subject-text {
+  font-weight: var(--ui-weight-medium);
 }
 .session-status-graph-ref {
   display: inline-flex;
+  max-width: 9rem;
+  height: 20px;
+  flex: 0 0 auto;
   align-items: center;
-  gap: 2px;
-  padding: 1px var(--ui-space-1-5);
-  border: 1px solid var(--border-subtle);
+  gap: 3px;
+  overflow: hidden;
+  padding-inline: var(--ui-space-1-5);
+  border: 1px solid var(--border);
   border-radius: var(--ui-radius-xs);
-  background: var(--surface-raised);
-  color: var(--muted-foreground);
+  background: var(--surface);
+  color: var(--subtle-foreground);
   font-size: var(--ui-text-xs);
+  white-space: nowrap;
 }
 .session-status-graph-ref svg {
   width: 10px;
   height: 10px;
+  flex: 0 0 auto;
+}
+.session-status-graph-ref[data-head='true'] {
+  border-color: var(--primary);
+  background: var(--surface-raised);
+  color: var(--foreground);
+}
+.session-status-graph-merge-icon {
+  width: var(--ui-icon-xs);
+  height: var(--ui-icon-xs);
+  flex: 0 0 auto;
+  color: var(--muted-foreground);
 }
 .session-status-graph-date,
 .session-status-graph-author {
+  padding-inline: var(--ui-space-2);
+  overflow: hidden;
   color: var(--muted-foreground);
   font-size: var(--ui-text-xs);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
-.session-status-graph-author {
-  max-width: 7rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .session-status-graph-hash {
+  padding-inline: var(--ui-space-2);
   color: var(--subtle-foreground);
   font-family: var(--font-mono);
   font-size: var(--ui-text-xs);

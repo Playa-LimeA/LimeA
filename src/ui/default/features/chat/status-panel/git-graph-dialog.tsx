@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { GitBranch, GitFork, RotateCw, X } from 'lucide-react';
+import { GitBranch, GitFork, GitMerge, RotateCw, X } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import type { GitGraph } from '../../../../../shared/contracts/git';
-import { GRAPH_LANE_WIDTH, GRAPH_ROW_HEIGHT, layoutGraph } from './git-graph-layout';
+import { GRAPH_ROW_HEIGHT, buildGeometry, layoutGraph } from './git-graph-layout';
 import type { GitGraphActions } from './git-actions-types';
 
 const LANE_COLORS = 6;
@@ -14,19 +14,20 @@ function laneColor(lane: number): string {
 
 function formatDate(timestamp: number): string {
   if (!timestamp) return '';
-  const date = new Date(timestamp * 1000);
-  const month = date.getMonth() + 1;
-  const day = date.getDate();
-  const hour = String(date.getHours()).padStart(2, '0');
-  const minute = String(date.getMinutes()).padStart(2, '0');
-  return `${month}/${day} ${hour}:${minute}`;
+  return new Intl.DateTimeFormat(undefined, {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(timestamp * 1000));
 }
 
 /**
- * Git 图谱：提交列表 + 左侧车道连线。
+ * Git 图谱：表头 + 提交表 + 左侧连续车道图。
  *
- * 数据来自 `git log --all --date-order`，连线由 `layoutGraph` 算出车道，
- * 这里只负责把车道换算成 SVG 坐标。弹窗固定在工作区容器里。
+ * 连线整张图只用一个 SVG，节点单独盖在上面并用背景色描边，
+ * 线不会从圆点里透出来，相邻行之间也不会有拼接缝隙。
+ * 弹窗固定在工作区容器里。
  */
 export function GitGraphDialog({
   actions,
@@ -62,9 +63,14 @@ export function GitGraphDialog({
     if (open) void load();
   }, [open, load]);
 
+  const layout = useMemo(() => {
+    const rows = graph ? layoutGraph(graph.commits) : [];
+    return { rows, geometry: buildGeometry(rows) };
+  }, [graph]);
+
   if (!open || !container) return null;
 
-  const rows = graph ? layoutGraph(graph.commits) : [];
+  const columns = 'var(--graph-column-width) minmax(0, 1fr)';
 
   return (
     <DialogPrimitive.Root open onOpenChange={(next) => (next ? undefined : onClose())}>
@@ -73,6 +79,7 @@ export function GitGraphDialog({
         <DialogPrimitive.Content
           aria-describedby="session-status-graph-desc"
           className="session-status-graph-dialog"
+          style={{ '--graph-column-width': `${layout.geometry.width}px` } as React.CSSProperties}
         >
           <header className="session-status-graph-header">
             <GitFork className="session-status-graph-header-icon" aria-hidden="true" />
@@ -104,99 +111,108 @@ export function GitGraphDialog({
             </div>
           </header>
 
+          <div className="session-status-graph-head" style={{ gridTemplateColumns: columns }}>
+            <span className="session-status-graph-head-cell session-status-graph-head-graph">
+              {t('chat.statusPanel.graphColumnGraph')}
+            </span>
+            <span className="session-status-graph-head-meta">
+              <span>{t('chat.statusPanel.graphColumnDescription')}</span>
+              <span>{t('chat.statusPanel.graphColumnDate')}</span>
+              <span>{t('chat.statusPanel.graphColumnAuthor')}</span>
+              <span>{t('chat.statusPanel.graphColumnCommit')}</span>
+            </span>
+          </div>
+
           <div className="session-status-graph-body">
             {error && (
               <p className="session-status-commit-error" role="alert">
                 {error}
               </p>
             )}
-            {!error && rows.length === 0 && !loading && (
+            {!error && layout.rows.length === 0 && !loading && (
               <p className="session-status-graph-empty">{t('chat.statusPanel.graphEmpty')}</p>
             )}
-            {rows.map((row) => {
-              const x = (lane: number) => lane * GRAPH_LANE_WIDTH + GRAPH_LANE_WIDTH / 2;
-              const mid = GRAPH_ROW_HEIGHT / 2;
-              const width = Math.max(1, row.laneCount) * GRAPH_LANE_WIDTH;
-              const color = laneColor(row.lane);
-              const isHead = Boolean(graph?.current && row.commit.refs.includes(graph.current));
-
-              return (
-                <div className="session-status-graph-row" data-head={isHead} key={row.commit.hash}>
+            {layout.rows.length > 0 && (
+              <div className="session-status-graph-table" style={{ gridTemplateColumns: columns }}>
+                <div
+                  className="session-status-graph-lanes"
+                  style={{ height: layout.geometry.height }}
+                >
                   <svg
                     aria-hidden="true"
-                    className="session-status-graph-lanes"
-                    height={GRAPH_ROW_HEIGHT}
-                    viewBox={`0 0 ${width} ${GRAPH_ROW_HEIGHT}`}
-                    width={width}
+                    height={layout.geometry.height}
+                    viewBox={`0 0 ${layout.geometry.width} ${layout.geometry.height}`}
+                    width={layout.geometry.width}
                   >
-                    {row.through.map((lane) => (
-                      <line
-                        key={`t-${lane}`}
-                        stroke={laneColor(lane)}
-                        strokeWidth={1.5}
-                        x1={x(lane)}
-                        x2={x(lane)}
-                        y1={0}
-                        y2={GRAPH_ROW_HEIGHT}
-                      />
-                    ))}
-                    {row.fromTop && (
-                      <line
-                        stroke={color}
-                        strokeWidth={1.5}
-                        x1={x(row.lane)}
-                        x2={x(row.lane)}
-                        y1={0}
-                        y2={mid}
-                      />
-                    )}
-                    {row.toBottom && (
-                      <line
-                        stroke={color}
-                        strokeWidth={1.5}
-                        x1={x(row.lane)}
-                        x2={x(row.lane)}
-                        y1={mid}
-                        y2={GRAPH_ROW_HEIGHT}
-                      />
-                    )}
-                    {row.branches.map((lane) => (
+                    {layout.geometry.paths.map((path) => (
                       <path
-                        d={`M ${x(row.lane)} ${mid} C ${x(row.lane)} ${mid + GRAPH_ROW_HEIGHT / 4}, ${x(
-                          lane,
-                        )} ${GRAPH_ROW_HEIGHT - GRAPH_ROW_HEIGHT / 4}, ${x(lane)} ${GRAPH_ROW_HEIGHT}`}
-                        fill="none"
-                        key={`b-${lane}`}
-                        stroke={laneColor(lane)}
-                        strokeWidth={1.5}
+                        className="session-status-graph-path"
+                        d={path.d}
+                        key={path.id}
+                        stroke={laneColor(path.lane)}
                       />
                     ))}
-                    <circle cx={x(row.lane)} cy={mid} fill={color} r={isHead ? 4 : 3} />
+                    {layout.geometry.nodes.map((node) => (
+                      <circle
+                        className="session-status-graph-node"
+                        cx={node.x}
+                        cy={node.y}
+                        fill={laneColor(node.lane)}
+                        key={node.hash}
+                        r={4}
+                      />
+                    ))}
                   </svg>
-
-                  <span className="session-status-graph-subject" title={row.commit.subject}>
-                    {row.commit.refs.length > 0 && (
-                      <span className="session-status-graph-refs">
-                        {row.commit.refs.slice(0, 2).map((ref) => (
-                          <span className="session-status-graph-ref" key={ref}>
-                            <GitBranch aria-hidden="true" />
-                            {ref}
-                          </span>
-                        ))}
-                      </span>
-                    )}
-                    {row.commit.subject}
-                  </span>
-                  <span className="session-status-graph-date">
-                    {formatDate(row.commit.timestamp)}
-                  </span>
-                  <span className="session-status-graph-author" title={row.commit.author}>
-                    {row.commit.author}
-                  </span>
-                  <code className="session-status-graph-hash">{row.commit.shortHash}</code>
                 </div>
-              );
-            })}
+
+                <div className="session-status-graph-rows">
+                  {layout.rows.map((row) => {
+                    const isHead = Boolean(
+                      graph?.current && row.commit.refs.includes(graph.current),
+                    );
+                    return (
+                      <div
+                        className="session-status-graph-row"
+                        data-head={isHead}
+                        key={row.commit.hash}
+                        style={{ height: GRAPH_ROW_HEIGHT }}
+                      >
+                        <span className="session-status-graph-subject">
+                          {isHead && (
+                            <span className="session-status-graph-ref" data-head="true">
+                              <GitBranch aria-hidden="true" />
+                              HEAD
+                            </span>
+                          )}
+                          {row.commit.refs.slice(0, 3).map((ref) => (
+                            <span className="session-status-graph-ref" key={ref}>
+                              <GitBranch aria-hidden="true" />
+                              {ref}
+                            </span>
+                          ))}
+                          <span className="session-status-graph-subject-text">
+                            {row.commit.subject}
+                          </span>
+                          {row.commit.parents.length > 1 && (
+                            <GitMerge
+                              aria-hidden="true"
+                              className="session-status-graph-merge-icon"
+                            />
+                          )}
+                        </span>
+                        <span className="session-status-graph-date">
+                          {formatDate(row.commit.timestamp)}
+                        </span>
+                        <span className="session-status-graph-author" title={row.commit.author}>
+                          {row.commit.author}
+                        </span>
+                        <code className="session-status-graph-hash">{row.commit.shortHash}</code>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>

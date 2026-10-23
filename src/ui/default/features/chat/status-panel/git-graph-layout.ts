@@ -12,8 +12,9 @@ import type { GitGraphCommit } from '../../../../../shared/contracts/git';
  *   - 额外父提交（合并）→ 找到已在等待它的车道，否则占一条空车道，并记一条分叉线
  */
 
-export const GRAPH_ROW_HEIGHT = 34;
+export const GRAPH_ROW_HEIGHT = 32;
 export const GRAPH_LANE_WIDTH = 14;
+export const GRAPH_PADDING_X = 12;
 
 export interface GraphRow {
   commit: GitGraphCommit;
@@ -102,4 +103,69 @@ export function layoutGraph(commits: GitGraphCommit[]): GraphRow[] {
   }
 
   return rows;
+}
+
+export interface GraphGeometry {
+  width: number;
+  height: number;
+  /** 所有连线，lane 只用来取颜色。 */
+  paths: Array<{ id: string; lane: number; d: string }>;
+  nodes: Array<{ hash: string; lane: number; x: number; y: number }>;
+}
+
+/**
+ * 把车道布局换算成绝对坐标。
+ *
+ * 整张图只画一个 SVG（而不是每行一个），相邻行的线段严格首尾相接，
+ * 不会因为行与行之间的半像素缝隙出现断点——这也是它看起来“顺滑”的关键。
+ */
+export function buildGeometry(rows: GraphRow[]): GraphGeometry {
+  const laneCount = Math.max(1, ...rows.map((row) => row.laneCount));
+  const width = GRAPH_PADDING_X * 2 + (laneCount - 1) * GRAPH_LANE_WIDTH;
+  const x = (lane: number) => GRAPH_PADDING_X + lane * GRAPH_LANE_WIDTH;
+  const height = rows.length * GRAPH_ROW_HEIGHT;
+  const paths: GraphGeometry['paths'] = [];
+  const nodes: GraphGeometry['nodes'] = [];
+
+  rows.forEach((row, index) => {
+    const top = index * GRAPH_ROW_HEIGHT;
+    const middle = top + GRAPH_ROW_HEIGHT / 2;
+    const bottom = top + GRAPH_ROW_HEIGHT;
+
+    for (const lane of row.through) {
+      paths.push({
+        id: `t${index}-${lane}`,
+        lane,
+        d: `M ${x(lane)} ${top} L ${x(lane)} ${bottom}`,
+      });
+    }
+    if (row.fromTop) {
+      paths.push({
+        id: `u${index}`,
+        lane: row.lane,
+        d: `M ${x(row.lane)} ${top} L ${x(row.lane)} ${middle}`,
+      });
+    }
+    if (row.toBottom) {
+      paths.push({
+        id: `d${index}`,
+        lane: row.lane,
+        d: `M ${x(row.lane)} ${middle} L ${x(row.lane)} ${bottom}`,
+      });
+    }
+    row.branches.forEach((lane, order) => {
+      paths.push({
+        id: `b${index}-${order}`,
+        lane,
+        d:
+          `M ${x(row.lane)} ${middle} ` +
+          `C ${x(row.lane)} ${middle + GRAPH_ROW_HEIGHT * 0.4}, ` +
+          `${x(lane)} ${bottom - GRAPH_ROW_HEIGHT * 0.4}, ${x(lane)} ${bottom}`,
+      });
+    });
+
+    nodes.push({ hash: row.commit.hash, lane: row.lane, x: x(row.lane), y: middle });
+  });
+
+  return { width, height, paths, nodes };
 }
