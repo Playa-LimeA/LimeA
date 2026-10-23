@@ -9,6 +9,7 @@ import type { CharacterApi } from './characters';
 import type { CharacterLibraryApi } from './character-library';
 import type { JsonValue, PluginCommandInput } from './web-search';
 import type { FilesApi } from './files';
+import type { GitApi } from './git';
 
 export type StartupPhase = 'starting' | 'shell-ready' | 'failed' | 'quitting';
 
@@ -34,7 +35,7 @@ export interface WindowState {
 }
 
 export interface DesktopApi
-  extends ChatApi, SpeechApi, CharacterApi, CharacterLibraryApi, SkillsApi, FilesApi {
+  extends ChatApi, SpeechApi, CharacterApi, CharacterLibraryApi, SkillsApi, FilesApi, GitApi {
   getUserProfile(): Promise<UserProfile>;
   saveUserProfile(profile: UserProfile): Promise<UserProfile>;
   getUserAvatar(): Promise<string | null>;

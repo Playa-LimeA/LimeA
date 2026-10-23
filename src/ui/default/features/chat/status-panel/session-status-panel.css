@@ -1,0 +1,930 @@
+/* 会话状态面板：浮在会话右上角的只读卡片，当前数据全部为占位。 */
+.session-status-toggle {
+  position: relative;
+  display: inline-flex;
+  width: var(--ui-control-sm);
+  height: var(--ui-control-sm);
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition:
+    background 150ms ease,
+    color 150ms ease;
+}
+.session-status-toggle:is(:hover, :focus-visible) {
+  background: var(--surface-hover);
+  color: var(--foreground);
+}
+.session-status-toggle[data-open='true'] {
+  background: var(--surface-raised);
+  color: var(--foreground);
+}
+.session-status-toggle-dot {
+  position: absolute;
+  inset-block-start: 5px;
+  inset-inline-end: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 0 2px var(--background);
+}
+
+.session-status-panel {
+  position: absolute;
+  inset-block-start: calc(var(--ui-pane-header-height) + var(--ui-space-2));
+  inset-inline-end: var(--ui-space-3);
+  z-index: var(--ui-z-panel);
+  display: flex;
+  width: 20rem;
+  max-width: calc(100% - var(--ui-space-6));
+  max-height: min(62dvh, 32rem);
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--ui-shadow-popover);
+  animation: session-status-panel-in 140ms ease-out;
+}
+@keyframes session-status-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .session-status-panel {
+    animation: none;
+  }
+}
+
+.session-status-panel-head {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--ui-space-2);
+  height: var(--ui-control-md);
+  padding-inline: var(--ui-space-3) var(--ui-space-2);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.session-status-panel-title {
+  font-size: var(--ui-text-caption);
+  font-weight: var(--ui-weight-medium);
+  color: var(--muted-foreground);
+}
+.session-status-panel-badge {
+  padding: 1px var(--ui-space-1-5);
+  border: 1px dashed var(--border);
+  border-radius: var(--ui-radius-pill);
+  font-size: var(--ui-text-xs);
+  color: var(--subtle-foreground);
+}
+.session-status-panel-head .session-status-icon-button {
+  margin-inline-start: auto;
+}
+
+.session-status-panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-block: var(--ui-space-1) var(--ui-space-2);
+}
+
+.session-status-section + .session-status-section {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.session-status-section-trigger {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border: none;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+  font-weight: var(--ui-weight-medium);
+  text-align: start;
+  cursor: pointer;
+}
+.session-status-section-trigger:is(:hover, :focus-visible) {
+  color: var(--foreground);
+}
+.session-status-section-icon {
+  flex: 0 0 auto;
+  width: var(--ui-icon-md);
+  height: var(--ui-icon-md);
+  color: var(--subtle-foreground);
+}
+.session-status-section-title {
+  flex: 0 0 auto;
+}
+.session-status-section-trailing {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--ui-space-1);
+  margin-inline-start: auto;
+  color: var(--subtle-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.session-status-chevron {
+  flex: 0 0 auto;
+  width: var(--ui-icon-sm);
+  height: var(--ui-icon-sm);
+  color: var(--subtle-foreground);
+  transition: transform 160ms ease;
+}
+.session-status-section[data-open='false'] .session-status-chevron {
+  transform: rotate(-90deg);
+}
+
+.session-status-section-body {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 160ms ease;
+}
+.session-status-section[data-open='false'] .session-status-section-body {
+  grid-template-rows: 0fr;
+}
+.session-status-section-inner {
+  overflow: hidden;
+  padding-block-end: var(--ui-space-1);
+}
+
+.session-status-row {
+  display: flex;
+  min-height: var(--ui-control-md);
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin-inline: var(--ui-space-1);
+  padding-inline: var(--ui-space-2);
+  border-radius: var(--ui-radius-sm);
+  /* 条目正文比分区标题（caption）小一级，形成层级但保持紧凑。 */
+  font-size: var(--ui-text-sm);
+  color: var(--foreground);
+}
+.session-status-row-button {
+  /* button 默认按内容收缩，不撑满会让右侧值离开行尾、hover 区也跟着变窄。 */
+  width: calc(100% - var(--ui-space-1) * 2);
+  border: none;
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+}
+.session-status-row-button:is(:hover, :focus-visible) {
+  background: var(--surface-hover);
+}
+.session-status-row-icon {
+  flex: 0 0 auto;
+  width: var(--ui-icon-sm);
+  height: var(--ui-icon-sm);
+  color: var(--subtle-foreground);
+}
+.session-status-row-label {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.session-status-row-value {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--ui-space-2);
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.session-status-row-chevron {
+  flex: 0 0 auto;
+  width: var(--ui-icon-sm);
+  height: var(--ui-icon-sm);
+  color: var(--subtle-foreground);
+}
+.session-status-ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-status-muted {
+  color: var(--subtle-foreground);
+}
+.session-status-elapsed {
+  color: var(--subtle-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.session-status-branch {
+  max-width: 9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--foreground);
+}
+
+.session-status-diff {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  font-variant-numeric: tabular-nums;
+}
+.session-status-diff-add {
+  color: var(--success);
+}
+.session-status-diff-remove {
+  color: var(--destructive);
+}
+
+.session-status-icon-button {
+  display: inline-flex;
+  width: var(--ui-control-xs);
+  height: var(--ui-control-xs);
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: var(--ui-radius-xs);
+  background: transparent;
+  color: var(--subtle-foreground);
+  cursor: pointer;
+  transition:
+    background 150ms ease,
+    color 150ms ease;
+}
+.session-status-icon-button:is(:hover, :focus-visible) {
+  background: var(--surface-hover);
+  color: var(--foreground);
+}
+
+.session-status-spinner {
+  animation: session-status-spin 1s linear infinite;
+}
+@keyframes session-status-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .session-status-spinner {
+    animation: none;
+  }
+}
+
+.session-status-dot {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--subtle-foreground);
+}
+.session-status-dot[data-state='running'] {
+  background: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary) 18%, transparent);
+}
+
+.session-status-todo-done {
+  color: var(--success);
+}
+.session-status-todo-active {
+  color: var(--primary);
+}
+.session-status-row[data-state='done'] .session-status-row-label {
+  color: var(--subtle-foreground);
+  text-decoration: line-through;
+}
+
+/* 提交浮层：比面板宽一点，按「分支与增删 / 提交信息 / 提交范围 / 动作」四段排布。 */
+.ui-popover-content.session-status-commit-popover {
+  display: flex;
+  width: 23rem;
+  max-width: calc(100vw - var(--ui-space-6));
+  flex-direction: column;
+  gap: var(--ui-space-2);
+}
+.session-status-commit-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  font-size: var(--ui-text-sm);
+}
+.session-status-commit-branch {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--ui-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-status-commit-head .session-status-diff {
+  margin-inline-start: auto;
+  font-size: var(--ui-text-xs);
+}
+.session-status-commit-message {
+  position: relative;
+}
+.session-status-commit-textarea {
+  min-height: 5.5rem;
+  resize: none;
+  font-size: var(--ui-text-sm);
+}
+.session-status-commit-generate {
+  position: absolute;
+  inset-block-start: var(--ui-space-1);
+  inset-inline-end: var(--ui-space-1);
+}
+.session-status-commit-include {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  font-size: var(--ui-text-sm);
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.session-status-commit-include input,
+.session-status-commit-untracked input,
+.session-status-commit-file input {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  accent-color: var(--primary);
+}
+.session-status-commit-count {
+  margin-inline-start: auto;
+  color: var(--subtle-foreground);
+}
+
+/* 提交范围：清单独立滚动，未跟踪分组开关钉在清单底部。 */
+.session-status-commit-scope {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  padding-block-start: var(--ui-space-2);
+  border-top: 1px solid var(--border-subtle);
+}
+.session-status-commit-files {
+  display: flex;
+  max-height: 10rem;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+.session-status-commit-files-divider {
+  margin-block: var(--ui-space-1);
+  border-top: 1px dashed var(--border-subtle);
+}
+.session-status-commit-file {
+  display: flex;
+  min-height: 1.5rem;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding-inline: var(--ui-space-1);
+  border-radius: var(--ui-radius-sm);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-xs);
+  cursor: pointer;
+}
+.session-status-commit-file:hover {
+  background: var(--surface-hover);
+}
+.session-status-commit-file[data-disabled='true'],
+.session-status-commit-file[data-disabled='true']:hover {
+  background: transparent;
+  opacity: 0.55;
+  cursor: default;
+}
+.session-status-commit-file-status {
+  width: 1ch;
+  flex: 0 0 auto;
+  color: var(--subtle-foreground);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.session-status-commit-file-status[data-status='A'],
+.session-status-commit-file-status[data-status='U'] {
+  color: var(--success);
+}
+.session-status-commit-file-status[data-status='D'] {
+  color: var(--destructive);
+}
+.session-status-commit-file-status[data-status='R'],
+.session-status-commit-file-status[data-status='C'] {
+  color: var(--primary);
+}
+.session-status-commit-file-body {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+}
+.session-status-commit-file-path {
+  overflow: hidden;
+  color: var(--foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-status-commit-file-note {
+  overflow: hidden;
+  color: var(--warning);
+  font-size: var(--ui-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-status-commit-file-warn {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+  color: var(--warning);
+}
+.session-status-commit-file-lock {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+  color: var(--subtle-foreground);
+}
+.session-status-commit-file-diff {
+  flex: 0 0 auto;
+  color: var(--subtle-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.session-status-commit-untracked {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-2) var(--ui-space-1) 0;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+  cursor: pointer;
+}
+.session-status-commit-error {
+  margin: 0;
+  color: var(--destructive);
+  font-size: var(--ui-text-xs);
+}
+.session-status-commit-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-block-start: var(--ui-space-2);
+  border-top: 1px solid var(--border-subtle);
+}
+.session-status-commit-action {
+  display: flex;
+  height: var(--ui-control-md);
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding-inline: var(--ui-space-2);
+  border: none;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--foreground);
+  font-size: var(--ui-text-sm);
+  text-align: start;
+  cursor: pointer;
+}
+.session-status-commit-action:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--surface-hover);
+}
+.session-status-commit-action:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.session-status-commit-kbd {
+  margin-inline-start: auto;
+  color: var(--subtle-foreground);
+  font-family: inherit;
+  font-size: var(--ui-text-xs);
+}
+
+/* 分支浮层：搜索 / 分支列表 / 新建入口三段，列表独立滚动，标题不跟着滚。 */
+.ui-popover-content.session-status-branch-popover {
+  display: flex;
+  width: 16rem;
+  max-width: calc(100vw - var(--ui-space-6));
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  padding: var(--ui-space-2);
+}
+.session-status-branch-search {
+  display: flex;
+  height: var(--ui-control-sm);
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding-inline: var(--ui-space-2);
+}
+.session-status-branch-input {
+  min-width: 0;
+  flex: 1 1 auto;
+  border: none;
+  background: transparent;
+  color: var(--foreground);
+  font-size: var(--ui-text-sm);
+  outline: none;
+}
+.session-status-branch-input::placeholder {
+  color: var(--subtle-foreground);
+}
+.session-status-branch-section {
+  margin: 0;
+  padding-inline: var(--ui-space-2);
+  color: var(--subtle-foreground);
+  font-size: var(--ui-text-xs);
+}
+.session-status-branch-list {
+  display: flex;
+  max-height: 15rem;
+  flex-direction: column;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.session-status-branch-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-1) var(--ui-space-2);
+  border: none;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--foreground);
+  font-size: var(--ui-text-sm);
+  text-align: start;
+  cursor: pointer;
+}
+.session-status-branch-item:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--surface-hover);
+}
+.session-status-branch-item[data-current='true'] {
+  background: var(--surface-hover);
+}
+.session-status-branch-item:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.session-status-branch-item-body {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+}
+.session-status-branch-item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-status-branch-item-meta {
+  color: var(--subtle-foreground);
+  font-size: var(--ui-text-xs);
+}
+.session-status-branch-empty {
+  margin: 0;
+  padding: var(--ui-space-2);
+  color: var(--subtle-foreground);
+  font-size: var(--ui-text-xs);
+}
+.session-status-branch-create-trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin-block-start: var(--ui-space-1);
+  padding: var(--ui-space-2) var(--ui-space-2) 0;
+  border: none;
+  border-top: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+  text-align: start;
+  cursor: pointer;
+}
+.session-status-branch-create-trigger:hover {
+  color: var(--foreground);
+}
+
+/* 创建分支弹窗：固定在对话区里（overlay 绝对定位到工作区容器），与「我的信息」同一套视觉。 */
+.session-status-dialog-overlay {
+  position: absolute;
+  z-index: var(--ui-z-dialog-overlay);
+  inset: 0;
+  background: var(--ui-overlay-scrim);
+  backdrop-filter: blur(3px);
+}
+.session-status-dialog {
+  position: absolute;
+  z-index: var(--ui-z-dialog);
+  top: 50%;
+  left: 50%;
+  display: flex;
+  width: min(26rem, calc(100% - var(--ui-space-8)));
+  max-height: calc(100% - var(--ui-space-8));
+  flex-direction: column;
+  gap: var(--ui-space-3);
+  overflow: auto;
+  transform: translate(-50%, -50%);
+  padding: var(--ui-space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-lg);
+  /* 用 popover 语义色：--background 在壁纸模式下是透明的，且会跟着用户改的窗口底色走。 */
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--ui-shadow-dialog);
+  outline: none;
+}
+.session-status-dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+}
+.session-status-dialog-title {
+  font-size: var(--ui-text-lg);
+  font-weight: var(--ui-weight-semibold);
+}
+.session-status-dialog-description {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+  line-height: 1.5;
+}
+.session-status-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+}
+.session-status-dialog-label {
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+}
+.session-status-dialog-input {
+  height: var(--ui-control-md);
+  padding-inline: var(--ui-space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-sm);
+  background: var(--surface-raised);
+  color: var(--foreground);
+  font-size: var(--ui-text-sm);
+  outline: none;
+}
+.session-status-dialog-input::placeholder {
+  color: var(--subtle-foreground);
+}
+.session-status-dialog-input:focus-visible {
+  border-color: var(--primary);
+}
+.session-status-dialog-hint {
+  margin: 0;
+  color: var(--subtle-foreground);
+  font-size: var(--ui-text-xs);
+}
+.session-status-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--ui-space-2);
+  margin-block-start: var(--ui-space-2);
+}
+.session-status-dialog-button {
+  height: var(--ui-control-md);
+  padding-inline: var(--ui-space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-sm);
+  background: var(--surface-raised);
+  color: var(--foreground);
+  font-size: var(--ui-text-sm);
+  cursor: pointer;
+}
+.session-status-dialog-button:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--surface-hover);
+}
+.session-status-dialog-button[data-variant='primary'] {
+  border-color: transparent;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.session-status-dialog-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 分支浮层的第二个底部入口（Git 图谱），与「创建并检出新分支」同一套排布但不重复分隔线。 */
+.session-status-branch-footer-action {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-1) var(--ui-space-2);
+  border: none;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+  text-align: start;
+  cursor: pointer;
+}
+.session-status-branch-footer-action:hover {
+  color: var(--foreground);
+}
+
+/* Git 图谱：表头 + 提交表 + 左侧连续车道图。 */
+.session-status-graph-dialog {
+  --graph-meta-columns: minmax(0, 1fr) 6.5rem 8rem 6rem;
+  position: absolute;
+  z-index: var(--ui-z-dialog);
+  top: 50%;
+  left: 50%;
+  display: flex;
+  width: min(58rem, calc(100% - var(--ui-space-8)));
+  height: min(36rem, calc(100% - var(--ui-space-8)));
+  flex-direction: column;
+  overflow: hidden;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-lg);
+  /* 用 popover 语义色：--background 在壁纸模式下是透明的，且会跟着用户改的窗口底色走。 */
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--ui-shadow-dialog);
+  outline: none;
+}
+.session-status-graph-header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-3) var(--ui-space-4);
+}
+.session-status-graph-header-icon {
+  width: var(--ui-icon-md);
+  height: var(--ui-icon-md);
+  color: var(--muted-foreground);
+}
+.session-status-graph-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  margin-inline-start: auto;
+}
+.session-status-graph-header-actions [data-spinning='true'] {
+  animation: session-status-spin 900ms linear infinite;
+}
+
+/* 表头：左「图」与右侧四列对齐，分隔线沿用表格风格。 */
+.session-status-graph-head {
+  display: grid;
+  flex: 0 0 auto;
+  border-block: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-medium);
+}
+.session-status-graph-head-cell,
+.session-status-graph-head-meta > span {
+  padding: var(--ui-space-2) var(--ui-space-3);
+}
+.session-status-graph-head-graph {
+  border-inline-end: 1px solid var(--border);
+}
+.session-status-graph-head-meta {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: var(--graph-meta-columns);
+}
+.session-status-graph-head-meta > span:not(:last-child) {
+  border-inline-end: 1px solid var(--border-subtle);
+}
+
+.session-status-graph-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.session-status-graph-table {
+  display: grid;
+  align-items: start;
+}
+.session-status-graph-lanes {
+  position: sticky;
+  inset-inline-start: 0;
+  border-inline-end: 1px solid var(--border);
+  background: color-mix(in oklch, var(--surface) 60%, transparent);
+}
+.session-status-graph-lanes svg {
+  display: block;
+  overflow: visible;
+}
+.session-status-graph-path {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.55;
+}
+.session-status-graph-node {
+  stroke: var(--background);
+  stroke-width: 2;
+}
+.session-status-graph-rows {
+  min-width: 0;
+}
+.session-status-graph-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: var(--graph-meta-columns);
+  font-size: var(--ui-text-sm);
+  color: var(--foreground);
+}
+/* 每个单元格自己带内边距，和表头用同一套值，列分隔线才对得上。 */
+.session-status-graph-row > * {
+  min-width: 0;
+  padding-inline: var(--ui-space-3);
+}
+.session-status-graph-row:hover {
+  background: var(--surface-hover);
+}
+.session-status-graph-subject {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--ui-space-1-5);
+  overflow: hidden;
+}
+.session-status-graph-subject-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-status-graph-row[data-head='true'] .session-status-graph-subject-text {
+  font-weight: var(--ui-weight-medium);
+}
+.session-status-graph-ref {
+  display: inline-flex;
+  max-width: 9rem;
+  height: 20px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 3px;
+  overflow: hidden;
+  padding-inline: var(--ui-space-1-5);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-xs);
+  background: var(--surface);
+  color: var(--subtle-foreground);
+  font-size: var(--ui-text-xs);
+  white-space: nowrap;
+}
+.session-status-graph-ref svg {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 auto;
+}
+.session-status-graph-ref[data-head='true'] {
+  border-color: var(--primary);
+  background: var(--surface-raised);
+  color: var(--foreground);
+}
+.session-status-graph-merge-icon {
+  width: var(--ui-icon-xs);
+  height: var(--ui-icon-xs);
+  flex: 0 0 auto;
+  color: var(--muted-foreground);
+}
+.session-status-graph-date,
+.session-status-graph-author {
+  display: block;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-status-graph-hash {
+  display: block;
+  overflow: hidden;
+  color: var(--subtle-foreground);
+  font-family: var(--font-mono);
+  font-size: var(--ui-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-status-graph-empty {
+  margin: 0;
+  padding: var(--ui-space-4);
+  color: var(--subtle-foreground);
+  font-size: var(--ui-text-sm);
+}
+@keyframes session-status-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

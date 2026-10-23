@@ -13,7 +13,18 @@ import {
 import { removeSkillInputSchema, setSkillEnabledInputSchema } from '../../shared/contracts/skills';
 import { usageStatsRangeSchema } from '../../shared/contracts/usage-stats';
 import { mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
+import { emptyGitStatus, readGitStatus } from '../git/git-status';
+import { commitChanges, pushChanges } from '../git/git-actions';
+import { listBranches, switchBranch } from '../git/git-branches';
+import { readGitGraph } from '../git/git-graph';
+import { isAllowedWorkspace } from '../git/git-workspace';
+import { normalizeCommitPaths } from '../git/git-stage-select';
+import type {
+  GitCommitInput,
+  GitPushInput,
+  GitSwitchBranchInput,
+} from '../../shared/contracts/git';
 import { readAvatarImage, toAvatarDataUrl } from '../media/avatar-image';
 import { createSiteIconLoader } from '../../infrastructure/web/site-icon';
 import type { AppInfo } from '../../shared/contracts/app';
@@ -23,7 +34,11 @@ import type { WindowManager } from '../windows/window-manager';
 import { tHost } from '../i18n/host-i18n';
 import { canCallModelProfile, getModelEndpoint } from '../../shared/models/model-endpoint';
 import type { StartupStateStore } from '../lifecycle/startup-state';
-import type { Workspace, PermissionMode } from '../../shared/contracts/workspaces';
+import type {
+  Workspace,
+  WorkspaceSelection,
+  PermissionMode,
+} from '../../shared/contracts/workspaces';
 import type { ChooseAvatarResult } from '../../shared/contracts/user-profile';
 import type { createBackendHost } from '../backend/backend-host';
 import type { createModelSettingsStore } from '../settings/model-settings-store';
@@ -101,6 +116,34 @@ export function registerDesktopIpc(
       throw new Error(tHost('errors.requestSource'));
     }
   };
+  /**
+   * git 通道只允许作用于已登记的工作区。
+   *
+   * 只校验「是绝对路径」不够：渲染进程可以传任意目录，等于把本机所有仓库的
+   * 读写权限交给了渲染层（插件也在渲染层跑）。判定逻辑抽在
+   * `git-workspace.ts` 的纯函数里，便于脱离 Electron 单测。
+   *
+   * 拒绝时不抛异常：抛出会把文案钉死在主进程的 tHost（系统语言），
+   * 而应用语言是用户可配的。统一返回带 errorCode 的结果，由渲染侧本地化。
+   */
+  /** 写操作被白名单拒绝时的统一返回值。 */
+  const gitDeniedResult = () => ({
+    ok: false as const,
+    errorCode: 'workspace-denied' as const,
+    error: null,
+    status: emptyGitStatus(true, 'workspace-denied'),
+  });
+
+  async function isGitWorkspaceAllowed(root: string, mode: 'read' | 'write'): Promise<boolean> {
+    const selection = await backend.request<WorkspaceSelection>({ type: 'get-workspaces' });
+    const roots = [
+      selection.defaultWorkspace.root,
+      ...selection.recent.map((item) => item.root),
+      ...selection.archived.map((item) => item.root),
+    ];
+    return isAllowedWorkspace(roots, root, mode);
+  }
+
   const disposeSpeech = registerSpeechIpc({ windows, backend, assertMainFrame });
   const disposeCharacters = registerCharacterIpc({ windows, backend, assertMainFrame });
   const disposeFiles = registerFilesIpc({ backend, assertMainFrame });
@@ -239,6 +282,66 @@ export function registerDesktopIpc(
   ipcMain.handle(DESKTOP_IPC.saveCommandSettings, (event, selected: string) => {
     assertMainFrame(event);
     return backend.request({ type: 'save-command-settings', selected });
+  });
+  ipcMain.handle(DESKTOP_IPC.getGitStatus, async (event, workspaceRoot: string) => {
+    assertMainFrame(event);
+    if (typeof workspaceRoot !== 'string' || !isAbsolute(workspaceRoot))
+      throw new Error(tHost('errors.requestSource'));
+    if (!(await isGitWorkspaceAllowed(workspaceRoot, 'read')))
+      return emptyGitStatus(true, 'workspace-denied');
+    return readGitStatus(workspaceRoot);
+  });
+  ipcMain.handle(DESKTOP_IPC.gitCommit, async (event, raw: GitCommitInput) => {
+    assertMainFrame(event);
+    if (!raw || typeof raw.workspaceRoot !== 'string' || !isAbsolute(raw.workspaceRoot))
+      throw new Error(tHost('errors.requestSource'));
+    const message = typeof raw.message === 'string' ? raw.message.trim() : '';
+    if (!message || message.length > 5000) throw new Error(tHost('errors.requestSource'));
+    if (!(await isGitWorkspaceAllowed(raw.workspaceRoot, 'write'))) return gitDeniedResult();
+    // paths 只做类型收口；数量上限和「只认快照里存在的路径」由 commitChanges 兜底。
+    // 注意 normalizeCommitPaths 区分「没传」（undefined）和「空数组」（[]）：
+    // 前者表示按开关推导全部，后者表示一个都不提交（空数组在这里是 truthy，会被传下去）。
+    const paths = normalizeCommitPaths(raw.paths);
+    return commitChanges({
+      workspaceRoot: raw.workspaceRoot,
+      message,
+      includeUnstaged: raw.includeUnstaged === true,
+      includeUntracked: raw.includeUntracked === true,
+      ...(paths ? { paths } : {}),
+    });
+  });
+  ipcMain.handle(DESKTOP_IPC.gitPush, async (event, raw: GitPushInput) => {
+    assertMainFrame(event);
+    if (!raw || typeof raw.workspaceRoot !== 'string' || !isAbsolute(raw.workspaceRoot))
+      throw new Error(tHost('errors.requestSource'));
+    if (!(await isGitWorkspaceAllowed(raw.workspaceRoot, 'write'))) return gitDeniedResult();
+    return pushChanges({ workspaceRoot: raw.workspaceRoot });
+  });
+  ipcMain.handle(DESKTOP_IPC.gitGraph, async (event, workspaceRoot: string) => {
+    assertMainFrame(event);
+    if (typeof workspaceRoot !== 'string' || !isAbsolute(workspaceRoot))
+      throw new Error(tHost('errors.requestSource'));
+    if (!(await isGitWorkspaceAllowed(workspaceRoot, 'read')))
+      return { commits: [], current: null, errorCode: 'workspace-denied' as const };
+    return readGitGraph(workspaceRoot);
+  });
+  ipcMain.handle(DESKTOP_IPC.gitBranches, async (event, workspaceRoot: string) => {
+    assertMainFrame(event);
+    if (typeof workspaceRoot !== 'string' || !isAbsolute(workspaceRoot))
+      throw new Error(tHost('errors.requestSource'));
+    if (!(await isGitWorkspaceAllowed(workspaceRoot, 'read')))
+      return { branches: [], current: null, errorCode: 'workspace-denied' as const };
+    return listBranches(workspaceRoot);
+  });
+  ipcMain.handle(DESKTOP_IPC.gitSwitchBranch, async (event, raw: GitSwitchBranchInput) => {
+    assertMainFrame(event);
+    if (!raw || typeof raw.workspaceRoot !== 'string' || !isAbsolute(raw.workspaceRoot))
+      throw new Error(tHost('errors.requestSource'));
+    // 分支名合法性交给 git 自己判断（check-ref-format），这里只挡明显的无效输入。
+    const branch = typeof raw.branch === 'string' ? raw.branch.trim() : '';
+    if (!branch || branch.length > 250) throw new Error(tHost('errors.requestSource'));
+    if (!(await isGitWorkspaceAllowed(raw.workspaceRoot, 'write'))) return gitDeniedResult();
+    return switchBranch({ workspaceRoot: raw.workspaceRoot, branch, create: raw.create === true });
   });
   ipcMain.handle(DESKTOP_IPC.listCommands, (event, sessionId: string) => {
     assertMainFrame(event);

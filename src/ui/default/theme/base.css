@@ -12,6 +12,7 @@
 @import './select.css';
 @import '../features/chat/mode-switch.css';
 @import '../features/chat/sidebar-toggle.css';
+@import '../features/chat/status-panel/session-status-panel.css';
 @source "../components/**/*.tsx";
 @source "../features/**/*.tsx";
 @source "../../../../node_modules/streamdown/dist/*.js";

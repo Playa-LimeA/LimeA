@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Group, Panel, Separator, useDefaultLayout, usePanelRef } from 'react-resizable-panels';
 import { Citrus } from 'lucide-react';
@@ -17,6 +17,13 @@ import type { ConversationMode } from './mode-switch';
 import { MessageList } from './message-list';
 import { ChatComposer, type ComposerReasoningSelection } from './chat-composer';
 import { RightWorkspacePanel } from './right-workspace-panel';
+import { SessionStatusPanel, SessionStatusToggle } from './status-panel/session-status-panel';
+import { buildSessionStatus, useGitStatus } from './status-panel/use-git-status';
+import type {
+  GitBranchActions,
+  GitCommitActions,
+  GitGraphActions,
+} from './status-panel/git-actions-types';
 import { ServiceSettingsPage } from '../settings/service-settings-page';
 import { GeneralSettingsPage } from '../settings/general-settings-page';
 import { AppearanceSettingsPage } from '../settings/appearance-settings-page';
@@ -122,6 +129,48 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
   const [detailsCollapsed, setDetailsCollapsed] = useState(
     workspaceLayout.defaultLayout?.details === 0,
   );
+  const [statusPanelOpen, setStatusPanelOpen] = useState(false);
+  // 老会话可能没有 workspaceRoot，回落到当前选择的工作区，和右侧栏用同一套口径。
+  const statusWorkspaceRoot =
+    chat.activeSession?.workspaceRoot ??
+    chat.workspaceChoice.draft.workspace?.root ??
+    chat.workspaceChoice.selection?.defaultWorkspace.root ??
+    null;
+  const { apply: applyGitStatus, status: gitStatus } = useGitStatus(
+    services,
+    statusWorkspaceRoot,
+    statusPanelOpen,
+  );
+  const sessionStatus = useMemo(() => buildSessionStatus(gitStatus), [gitStatus]);
+  const branchActions = useMemo<GitBranchActions | null>(
+    () =>
+      statusWorkspaceRoot
+        ? {
+            list: (root) => services.listBranches(root),
+            switch: (input) => services.switchBranch(input),
+            onStatus: applyGitStatus,
+          }
+        : null,
+    [services, statusWorkspaceRoot, applyGitStatus],
+  );
+  const graphActions = useMemo<GitGraphActions | null>(
+    () => (statusWorkspaceRoot ? { graph: (root) => services.getGraph(root) } : null),
+    [services, statusWorkspaceRoot],
+  );
+  const commitActions = useMemo<GitCommitActions | null>(
+    () =>
+      statusWorkspaceRoot
+        ? {
+            commit: (input) => services.commitChanges(input),
+            push: (input) => services.pushChanges(input),
+            onStatus: applyGitStatus,
+          }
+        : null,
+    [services, statusWorkspaceRoot, applyGitStatus],
+  );
+  const hasSessionStatusActivity =
+    sessionStatus.terminals.length > 0 ||
+    sessionStatus.subagents.some((agent) => agent.state === 'running');
   const isWelcome = chat.messages.length === 0 && !chat.isLoadingMessages;
 
   const openSettings = useCallback(() => {
@@ -547,6 +596,13 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                               active={activeView === 'workspace'}
                             />
                           </div>
+                          <div className="chat-header-actions">
+                            <SessionStatusToggle
+                              active={hasSessionStatusActivity}
+                              onToggle={() => setStatusPanelOpen((value) => !value)}
+                              open={statusPanelOpen}
+                            />
+                          </div>
                         </header>
                         <CommandTasks
                           services={services}
@@ -582,6 +638,17 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                               onClose={() => setRequestDetails(null)}
                             />
                           )}
+                        {statusPanelOpen && !isWelcome && (
+                          <SessionStatusPanel
+                            branchActions={branchActions}
+                            commitActions={commitActions}
+                            graphActions={graphActions}
+                            container={requestContainer}
+                            data={sessionStatus}
+                            onClose={() => setStatusPanelOpen(false)}
+                            workspaceRoot={statusWorkspaceRoot}
+                          />
+                        )}
                       </section>
                     </Panel>
                     <Separator className="workspace-separator" disabled={detailsCollapsed} />
