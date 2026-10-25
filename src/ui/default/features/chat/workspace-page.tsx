@@ -142,11 +142,28 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
     statusWorkspaceRoot,
     statusPanelOpen,
   );
+  // 模型每写完一次待办，就把「已结束的 Todo 分片」拼成一个指纹，变了就重查。
+  // 只认终态，避免流式过程中每个 delta 都打一次查询。
+  const todoRevision = useMemo(
+    () =>
+      chat.messages
+        .flatMap((message) => message.parts)
+        .filter(
+          (part) =>
+            part.tool?.name === 'Todo' &&
+            (part.tool.status === 'succeeded' ||
+              part.tool.status === 'failed' ||
+              part.tool.status === 'cancelled'),
+        )
+        .map((part) => `${part.partId}:${part.tool?.status}`)
+        .join('|'),
+    [chat.messages],
+  );
   const sessionTodos = useSessionTodos(
     services,
     chat.activeSession?.sessionId,
     statusPanelOpen,
-    chat.isRunning,
+    todoRevision,
   );
   const sessionStatus = useMemo(
     () => buildSessionStatus(gitStatus, sessionTodos),
@@ -178,9 +195,11 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
         : null,
     [services, statusWorkspaceRoot, applyGitStatus],
   );
+  // 只表达「现在还有东西在跑」。待办里的 active 是模型自己写的计划状态，
+  // 运行被中断时它会一直停在 active，算进来的话灯会永远亮着；而且待办数据只在
+  // 面板打开过之后才加载，面板没开过时这里恒为空，语义会随历史操作变化。
   const hasSessionStatusActivity =
     sessionStatus.terminals.length > 0 ||
-    sessionStatus.todos.some((todo) => todo.state === 'active') ||
     sessionStatus.subagents.some((agent) => agent.state === 'running');
   const isWelcome = chat.messages.length === 0 && !chat.isLoadingMessages;
 

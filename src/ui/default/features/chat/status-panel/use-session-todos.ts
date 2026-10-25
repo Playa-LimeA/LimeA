@@ -6,15 +6,17 @@ import type { StatusTodo } from './status-panel-placeholder';
 /**
  * 读取当前会话的待办清单。
  *
- * 面板打开、切换会话、窗口重新获得焦点、以及一轮运行结束时各刷新一次：
- * 最后一条是因为模型常在本轮里用 Todo 工具改列表，跑完不刷就会一直显示上一轮的进度。
+ * 面板打开、切换会话、窗口重新获得焦点、以及**本轮出现新的待办分片**时各刷新一次。
+ * 最后一条是主场景：模型在一轮里可以改好几次待办，等整轮结束才刷会让面板一直是旧进度。
+ * revision 由调用方从消息里的 Todo 工具分片算出（见 workspace-page），
+ * 只统计终态，避免流式过程中每个 delta 都触发一次查询。
  * 结果连同所属会话一起存，切换会话时立刻视为「还没数据」，不会短暂串台。
  */
 export function useSessionTodos(
   services: DesktopApi,
   sessionId: string | null | undefined,
   enabled: boolean,
-  isRunning: boolean,
+  revision: string,
 ): StatusTodo[] {
   const [entry, setEntry] = useState<{ sessionId: string; todos: TodoItem[] } | null>(null);
   const requestId = useRef(0);
@@ -42,10 +44,10 @@ export function useSessionTodos(
     return () => window.removeEventListener('focus', onFocus);
   }, [enabled, sessionId, refresh]);
 
-  // 一轮结束（isRunning 由 true 变 false）时再查一次，接住本轮写进去的待办。
+  // 本轮里每写出一次待办就重查：待办分片的终态一旦变化，revision 就会变。
   useEffect(() => {
-    if (enabled && sessionId && !isRunning) void refresh();
-  }, [enabled, isRunning, sessionId, refresh]);
+    if (enabled && sessionId && revision) void refresh();
+  }, [enabled, revision, sessionId, refresh]);
 
   if (!entry || entry.sessionId !== sessionId) return [];
   return entry.todos.map((todo) => ({ id: todo.id, label: todo.content, state: todo.state }));

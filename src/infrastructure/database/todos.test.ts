@@ -147,6 +147,15 @@ test('0028 升到 0029：重建 tool_executions 时旧数据全部保留，并�
           VALUES ('r1', 's1', 'run-1', 'pending', NULL, '{"items":[]}', 22, NULL);
         INSERT INTO file_change_rewind_items (rewind_id, session_id, change_id, action, expected_sha, journal_sha, journal_blob, result)
           VALUES ('r1', 's1', 'c1', 'restore', NULL, NULL, NULL, 'pending');
+        INSERT INTO tool_approvals (approval_id, execution_id, path, kind, access_mode, input_json, status, automatic, created_at, decided_at)
+          VALUES ('a1', 'execution-1', 'E:/repo/a.txt', 'file', 'write', '{"file_path":"a.txt"}', 'approved', 1, 23, 23);
+        INSERT INTO tool_execution_policies (execution_id, permission_mode, shell_snapshot, captured_at)
+          VALUES ('execution-1', 'request', NULL, 24);
+        INSERT INTO image_context_omissions (execution_id, session_id, omitted_by_run_id, reason, created_at)
+          VALUES ('execution-1', 's1', 'run-1', 'request-budget', 25);
+        INSERT INTO command_executions (execution_id, session_id, origin_run_id, job_id, status, cleanup_state, revision, finished_at, notification, delivery_run_id, logs_cleared_at, payload)
+          VALUES ('execution-1', 's1', 'run-1', NULL, 'exited', 'verified', 1, 26, 'none', NULL, NULL,
+            '{"executionId":"execution-1","sessionId":"s1","originRunId":"run-1","status":"exited","jobId":null,"revision":1,"cleanupState":"verified"}');
       `);
     } finally {
       seed.close();
@@ -216,6 +225,43 @@ test('0028 升到 0029：重建 tool_executions 时旧数据全部保留，并�
       assert.deepEqual(items, [{ id: 't1', content: '升级后的第一条', state: 'active' }]);
     } finally {
       upgraded.close();
+    }
+
+    // 5. 重建过的表都要有真实数据回灌，且整库没有外键悬挂。
+    const check = new DatabaseSync(databasePath);
+    try {
+      const tables = [
+        'tool_executions',
+        'message_parts',
+        'tool_approvals',
+        'command_executions',
+        'tool_execution_policies',
+        'image_context_omissions',
+        'tool_questions',
+        'file_change_snapshots',
+        'file_change_rewind_items',
+      ];
+      for (const table of tables) {
+        const row = check.prepare(`SELECT count(*) AS n FROM ${table}`).get();
+        assert.ok(Number(row?.['n']) >= 1, `${table} 升级后没有数据`);
+      }
+      // 9 张重建表的引用关系整体自洽
+      assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
+      // 触发器跟着重建：策略行不可改
+      assert.throws(
+        () => check.exec("UPDATE tool_execution_policies SET permission_mode = 'full'"),
+        /tool-execution-policy-immutable/,
+      );
+      // 唯一约束跟着重建：同 (execution, path, access_mode) 不能再插
+      assert.throws(
+        () =>
+          check.exec(
+            "INSERT INTO tool_approvals (approval_id, execution_id, path, kind, access_mode, input_json, status, automatic, created_at, decided_at) VALUES ('a2','execution-1','E:/repo/a.txt','file','write','{}','pending',0,27,NULL)",
+          ),
+        /UNIQUE constraint failed/,
+      );
+    } finally {
+      check.close();
     }
   });
 });
