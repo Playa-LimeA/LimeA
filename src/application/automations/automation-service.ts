@@ -13,10 +13,7 @@ import {
   automationCreateInputSchema,
   automationUpdateInputSchema,
 } from '../../shared/contracts/automations.ts';
-import type {
-  StartChatRunInput,
-  StartChatRunResult,
-} from '../../shared/contracts/chat.ts';
+import type { StartChatRunInput, StartChatRunResult } from '../../shared/contracts/chat.ts';
 import type { UserProfile } from '../../shared/contracts/user-profile.ts';
 import type { ChatModelConnection } from '../conversations/chat-service.ts';
 import {
@@ -104,9 +101,7 @@ export function createAutomationService(options: {
           sessionId: null,
           requestKey: `automation-${claim.run.runId}`,
           content: claim.automation.prompt,
-          ...(claim.automation.workspaceId
-            ? { workspaceId: claim.automation.workspaceId }
-            : {}),
+          ...(claim.automation.workspaceId ? { workspaceId: claim.automation.workspaceId } : {}),
           permissionMode: claim.automation.permissionMode,
         },
         context.connection,
@@ -205,7 +200,12 @@ export function createAutomationService(options: {
         throw new AutomationServiceError('automation-cron-invalid', 'cron 表达式不合法');
       return {
         cronExpr,
-        scheduleRule: buildIntervalScheduleRule(input.intervalUnit, input.interval!, cronExpr, stamp),
+        scheduleRule: buildIntervalScheduleRule(
+          input.intervalUnit,
+          input.interval!,
+          cronExpr,
+          stamp,
+        ),
         recurring: true,
         maxRuns: undefined,
       };
@@ -239,10 +239,7 @@ export function createAutomationService(options: {
       throw error;
     }
     if (nextRunAt == null)
-      throw new AutomationServiceError(
-        'automation-schedule-empty',
-        '调度规则没有未来的触发时间',
-      );
+      throw new AutomationServiceError('automation-schedule-empty', '调度规则没有未来的触发时间');
     return nextRunAt;
   };
 
@@ -321,10 +318,7 @@ export function createAutomationService(options: {
         parsed.scheduleRule !== undefined ||
         parsed.intervalUnit !== undefined;
       if (scheduleTouched && previous.dispatchStatus !== 'idle')
-        throw new AutomationServiceError(
-          'automation-busy',
-          '任务正在派发，稍后再修改调度',
-        );
+        throw new AutomationServiceError('automation-busy', '任务正在派发，稍后再修改调度');
       assertValidAutomationIntervalCarrier({
         intervalUnit: parsed.intervalUnit,
         interval: parsed.interval,
@@ -334,7 +328,7 @@ export function createAutomationService(options: {
         maxRuns: parsed.maxRuns,
       });
 
-      let cronExpr = parsed.cronExpr ?? previous.cronExpr;
+      const cronExpr = parsed.cronExpr ?? previous.cronExpr;
       let scheduleRule =
         parsed.scheduleRule === null ? undefined : (parsed.scheduleRule ?? previous.scheduleRule);
       if (parsed.intervalUnit !== undefined) {
@@ -352,9 +346,9 @@ export function createAutomationService(options: {
       const recurring = parsed.recurring ?? previous.recurring;
       const maxRuns = recurring
         ? undefined
-        : (parsed.maxRuns === null
-            ? undefined
-            : (parsed.maxRuns ?? previous.maxRuns ?? 1));
+        : parsed.maxRuns === null
+          ? undefined
+          : (parsed.maxRuns ?? previous.maxRuns ?? 1);
 
       let lifecycleStatus: 'active' | 'paused' | undefined;
       if (parsed.pause) {
@@ -389,9 +383,7 @@ export function createAutomationService(options: {
         cronExpr,
         scheduleRule: scheduleRule ?? null,
         ...(parsed.workspaceId !== undefined ? { workspaceId: parsed.workspaceId } : {}),
-        ...(parsed.permissionMode !== undefined
-          ? { permissionMode: parsed.permissionMode }
-          : {}),
+        ...(parsed.permissionMode !== undefined ? { permissionMode: parsed.permissionMode } : {}),
         recurring,
         maxRuns: maxRuns ?? null,
         endAt: parsed.endAt !== undefined ? parsed.endAt : (previous.endAt ?? null),
@@ -469,7 +461,11 @@ export function createAutomationService(options: {
       errorCode?: string;
     }): void {
       const outcome =
-        event.status === 'completed' ? 'succeeded' : event.status === 'cancelled' ? 'stopped' : 'failed';
+        event.status === 'completed'
+          ? 'succeeded'
+          : event.status === 'cancelled'
+            ? 'stopped'
+            : 'failed';
       void (async () => {
         try {
           await options.store.settleAutomationRun({

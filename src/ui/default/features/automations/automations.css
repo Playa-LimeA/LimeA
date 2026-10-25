@@ -1,0 +1,455 @@
+/* 定时任务管理页：卡片网格、状态徽标、调度编辑表单与运行历史表。 */
+
+.automations-page,
+.automations-edit {
+  display: flex;
+  min-height: 0;
+  width: 100%;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ui-space-5);
+  padding: var(--ui-space-7) var(--ui-space-8);
+  overflow-y: auto;
+}
+
+.automations-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-4);
+}
+
+.automations-header-title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--ui-space-3);
+  color: var(--foreground);
+  font-size: var(--ui-font-size-lg);
+  font-weight: 600;
+}
+
+.automations-header-title svg {
+  color: var(--muted-foreground);
+}
+
+.automations-header-title h1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.automations-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+}
+
+.automations-count {
+  color: var(--muted-foreground);
+  font-size: var(--ui-font-size-sm);
+}
+
+.automations-empty {
+  margin: auto;
+  color: var(--muted-foreground);
+  font-size: var(--ui-font-size-sm);
+  text-align: center;
+}
+
+.automations-filter {
+  display: inline-flex;
+  gap: var(--ui-space-1);
+  align-self: flex-start;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-md);
+  background: var(--surface);
+}
+
+.automations-filter-item {
+  padding: var(--ui-space-1) var(--ui-space-4);
+  border: 0;
+  border-radius: calc(var(--ui-radius-md) - 2px);
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  font-size: var(--ui-font-size-sm);
+}
+
+.automations-filter-item:hover {
+  color: var(--foreground);
+}
+
+.automations-filter-item.is-active {
+  background: color-mix(in oklch, var(--primary) 12%, var(--surface));
+  color: var(--foreground);
+}
+
+.automations-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ui-space-4);
+}
+
+@media (max-width: 960px) {
+  .automations-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.automations-card {
+  position: relative;
+  display: flex;
+  min-height: 132px;
+  padding: var(--ui-space-5);
+  gap: var(--ui-space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--surface);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 120ms ease;
+}
+
+.automations-card:hover {
+  background: var(--surface-hover);
+}
+
+.automations-card:focus-visible {
+  outline: 2px solid var(--ring);
+}
+
+.automations-card.is-completed {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.automations-card.is-completed:hover {
+  background: var(--surface);
+}
+
+.automations-card-body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+}
+
+.automations-card-title {
+  overflow: hidden;
+  padding-right: var(--ui-space-8);
+  font-size: var(--ui-font-size-base);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.automations-card-prompt {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--muted-foreground);
+  font-size: var(--ui-font-size-sm);
+}
+
+.automations-card-meta {
+  display: flex;
+  margin-top: auto;
+  min-width: 0;
+  align-items: center;
+  gap: var(--ui-space-3);
+  font-size: var(--ui-font-size-sm);
+}
+
+.automations-status {
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+}
+
+.automations-status-active {
+  color: var(--success);
+}
+
+.automations-status-failed {
+  color: var(--destructive);
+}
+
+.automations-schedule {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--ui-space-1);
+  overflow: hidden;
+  border-radius: var(--ui-radius-sm);
+  padding: 1px var(--ui-space-2);
+  background: color-mix(in oklch, var(--success) 12%, transparent);
+  color: var(--success);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.automations-schedule[data-dimmed='true'] {
+  opacity: 0.5;
+}
+
+.automations-retry {
+  flex-shrink: 0;
+  color: var(--destructive);
+  font-size: var(--ui-font-size-sm);
+}
+
+.automations-runcount {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+  font-size: var(--ui-font-size-sm);
+}
+
+.automations-card-actions {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+}
+
+.automations-action-error {
+  color: var(--destructive);
+  font-size: var(--ui-font-size-sm);
+}
+
+.automations-templates {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ui-space-5);
+  justify-content: center;
+}
+
+.automations-templates-hint {
+  color: var(--muted-foreground);
+  font-size: var(--ui-font-size-sm);
+  text-align: center;
+}
+
+.automations-template-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--ui-space-4);
+}
+
+.automations-template-card {
+  display: flex;
+  min-height: 148px;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--surface);
+  cursor: pointer;
+  text-align: left;
+}
+
+.automations-template-card:hover {
+  background: var(--surface-hover);
+}
+
+.automations-template-card:focus-visible {
+  outline: 2px solid var(--ring);
+}
+
+.automations-template-title {
+  font-size: var(--ui-font-size-base);
+  font-weight: 600;
+}
+
+.automations-template-schedule {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  align-self: flex-start;
+  border-radius: var(--ui-radius-sm);
+  padding: 1px var(--ui-space-2);
+  background: color-mix(in oklch, var(--success) 12%, transparent);
+  color: var(--success);
+  font-size: var(--ui-font-size-sm);
+}
+
+.automations-template-prompt {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  color: var(--muted-foreground);
+  font-size: var(--ui-font-size-sm);
+}
+
+.automations-template-blank {
+  border-style: dashed;
+  align-items: center;
+  justify-content: center;
+}
+
+.automations-edit-tabs {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ui-space-5);
+}
+
+.automations-leave-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-md);
+  padding: var(--ui-space-3) var(--ui-space-4);
+  background: var(--surface);
+  font-size: var(--ui-font-size-sm);
+}
+
+.automations-form {
+  display: flex;
+  max-width: 720px;
+  flex-direction: column;
+  gap: var(--ui-space-5);
+}
+
+.automations-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.automations-field > span,
+.automations-field > legend {
+  color: var(--muted-foreground);
+  font-size: var(--ui-font-size-sm);
+}
+
+.automations-field-inline {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--ui-space-3);
+}
+
+.automations-form-row {
+  display: flex;
+  gap: var(--ui-space-5);
+}
+
+.automations-form-row .automations-field {
+  flex: 1;
+}
+
+.automations-schedule {
+  gap: var(--ui-space-3);
+}
+
+.automations-schedule-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-3);
+}
+
+.automations-time-sep {
+  color: var(--muted-foreground);
+}
+
+.automations-weekdays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-1);
+}
+
+.automations-weekday {
+  min-width: 2.25rem;
+  padding: var(--ui-space-1) var(--ui-space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-sm);
+  background: var(--surface);
+  color: var(--muted-foreground);
+  cursor: pointer;
+  font-size: var(--ui-font-size-sm);
+}
+
+.automations-weekday.is-active {
+  border-color: color-mix(in oklch, var(--primary) 50%, var(--border));
+  background: color-mix(in oklch, var(--primary) 12%, var(--surface));
+  color: var(--foreground);
+}
+
+.automations-custom {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-3);
+}
+
+.automations-schedule-locked {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  color: var(--muted-foreground);
+  font-size: var(--ui-font-size-sm);
+}
+
+.automations-preview {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  color: var(--muted-foreground);
+  font-size: var(--ui-font-size-sm);
+}
+
+.automations-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--ui-space-3);
+}
+
+.automations-runs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-4);
+}
+
+.automations-runs-table {
+  width: 100%;
+  max-width: 860px;
+  border-collapse: collapse;
+  font-size: var(--ui-font-size-sm);
+}
+
+.automations-runs-table th {
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-weight: 500;
+  text-align: left;
+}
+
+.automations-runs-table td {
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.automations-run-error {
+  display: block;
+  color: var(--destructive);
+  font-size: var(--ui-font-size-xs);
+}
+
+.automations-runs-pager {
+  display: flex;
+  gap: var(--ui-space-2);
+}
