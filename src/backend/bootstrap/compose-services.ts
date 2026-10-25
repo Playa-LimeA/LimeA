@@ -52,6 +52,7 @@ import { createFileChangeRecorder } from '../../infrastructure/filesystem/file-c
 import { createFileMutationStore } from '../../infrastructure/filesystem/file-mutation-store';
 import { createFileChangeRewindService } from '../../application/files/file-change-rewind';
 import { createAutomationService } from '../../application/automations/automation-service';
+import { createAutomationTool } from '../../harness/tools/builtin/automation-tool';
 
 export function composeServices(options: {
   readAskSettings(signal: AbortSignal): Promise<AskSettings>;
@@ -225,6 +226,26 @@ export function composeServices(options: {
     .then(() => skills.initialize())
     .then(() => automations.initialize());
   void ready.then(() => sandbox.prepare()).catch(() => {});
+  // 定时任务服务要在 runs 之前创建：内置工具表需要立即拿到它的依赖面。
+  // 派发用的 startRun 闭包引用后面才定义的 chat，调用发生在初始化之后。
+  const automations = createAutomationService({
+    store: database.store,
+    startRun: (input, connection, profile) => chat.startRun(input, connection, profile),
+    resolveModelConnection: options.resolveModelConnection ?? (async () => null),
+    onError: (error) => console.error('[LimeA] 定时任务调度失败', error),
+  });
+  const automationTool = createAutomationTool({
+    automations,
+    resolveSession: async (sessionId) => {
+      const session = await database.store.getSession(sessionId);
+      return session
+        ? {
+            workspaceId: session.workspaceId ?? null,
+            permissionMode: session.permissionMode ?? null,
+          }
+        : null;
+    },
+  });
   const runs = createRunController({
     store: database.store,
     attempts: database.store,
@@ -252,6 +273,7 @@ export function composeServices(options: {
         fileChanges,
         fileMutations,
         todos: database.store,
+        automationTool,
       }),
       store: database.store,
       authorize: permissions.authorize,
@@ -305,12 +327,6 @@ export function composeServices(options: {
     },
     workspaces,
     stream,
-  });
-  const automations = createAutomationService({
-    store: database.store,
-    startRun: (input, connection, profile) => chat.startRun(input, connection, profile),
-    resolveModelConnection: options.resolveModelConnection ?? (async () => null),
-    onError: (error) => console.error('[LimeA] 定时任务调度失败', error),
   });
   return {
     files,

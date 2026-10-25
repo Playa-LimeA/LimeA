@@ -181,12 +181,14 @@ export function createToolPermissions(
         );
       if (!execution.input) throw new FileReadError('read-invalid-input');
       // 这几个工具不碰工作区：Ask 只是提问，job 是查询后台任务，Skill 只读技能包，
-      // Todo 只写会话内的待办列表。放行时不写审批行，避免每次待办留一条无用记录。
+      // Todo 只写会话内的待办列表，Automation 只写定时任务定义（管理页可见可删）。
+      // 放行时不写审批行，避免每次留一条无用记录。
       if (
         execution.name === 'Ask' ||
         execution.name === 'job' ||
         execution.name === 'Skill' ||
-        execution.name === 'Todo'
+        execution.name === 'Todo' ||
+        execution.name === 'Automation'
       )
         return base;
       const session = await store.getSession(run.sessionId);

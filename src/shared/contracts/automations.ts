@@ -164,3 +164,19 @@ export type AutomationUpdateInput = z.infer<typeof automationUpdateInputSchema>;
 
 /** 会话内工具与管理页共用的手动「立即运行」结果。 */
 export type AutomationRunNowResult = 'queued' | 'duplicate' | 'failed';
+
+/** 定时任务管理 API（渲染进程 → 主进程 → 后台）。 */
+export interface AutomationsApi {
+  listAutomations(): Promise<Automation[]>;
+  createAutomation(input: AutomationCreateInput): Promise<Automation>;
+  updateAutomation(automationId: string, input: AutomationUpdateInput): Promise<Automation>;
+  runAutomationNow(automationId: string): Promise<AutomationRunNowResult>;
+  restartAutomation(automationId: string): Promise<Automation>;
+  deleteAutomation(automationId: string): Promise<void>;
+  listAutomationRuns(input: {
+    automationId: string;
+    limit?: number;
+    before?: { createdAt: number; runId: string } | null;
+  }): Promise<AutomationRunPage>;
+  deleteAutomationRun(runId: string): Promise<void>;
+}

@@ -11,6 +11,7 @@ import type { PluginDialogRequest, PluginDialogResult } from '../../shared/contr
 import { serializeFailure } from '../../infrastructure/database/errors';
 import { StorageError } from '../../infrastructure/database/errors';
 import { ChatServiceError } from '../../application/conversations/chat-service';
+import { AutomationServiceError } from '../../application/automations/automation-service';
 import { HarnessError } from '../../harness';
 import { composeServices } from './compose-services';
 import { randomUUID } from 'node:crypto';
@@ -25,6 +26,7 @@ function serializeOperationFailure(error: unknown) {
     error instanceof CommandError ||
     error instanceof SkillError ||
     error instanceof ChatServiceError ||
+    error instanceof AutomationServiceError ||
     error instanceof HarnessError ||
     (error instanceof Error && error.name === 'ModelConfigurationError' && 'code' in error) ||
     (error instanceof Error && error.name === 'SpeechFailure' && 'code' in error)
@@ -236,6 +238,22 @@ export function startBackend(): void {
         return services.commands.list(operation.sessionId);
       case 'list-session-todos':
         return services.conversations.listSessionTodos(operation.sessionId);
+      case 'list-automations':
+        return services.automations.list();
+      case 'create-automation':
+        return services.automations.create(operation.input);
+      case 'update-automation':
+        return services.automations.update(operation.automationId, operation.input);
+      case 'run-automation-now':
+        return services.automations.runNow(operation.automationId);
+      case 'restart-automation':
+        return services.automations.restart(operation.automationId);
+      case 'delete-automation':
+        return services.automations.delete(operation.automationId);
+      case 'list-automation-runs':
+        return services.automations.listRuns(operation.input);
+      case 'delete-automation-run':
+        return services.automations.deleteRun(operation.runId);
       case 'control-command':
         return services.commands.control(operation.input, new AbortController().signal);
       case 'list-model-attempts':

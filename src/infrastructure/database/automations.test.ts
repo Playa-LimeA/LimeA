@@ -334,6 +334,129 @@ test('定时任务：台账分页与按任务裁剪', async () => {
   });
 });
 
+test('0030 升到 0031：重建 tool_executions 后旧数据保留，Automation 工具名可写', async () => {
+  await temporary(async (databasePath) => {
+    // 造一个只到 0030 的迁移目录，留下一轮带 Todo 工具执行的旧运行。
+    const fixture = join(dirname(databasePath), 'migrations-0030');
+    await cp(migrations, fixture, { recursive: true });
+    const manifest = JSON.parse(await readFile(join(fixture, 'manifest.json'), 'utf8')) as {
+      id: string;
+    }[];
+    await writeFile(
+      join(fixture, 'manifest.json'),
+      JSON.stringify(manifest.filter((entry) => entry.id <= '0030_automations'), null, 2),
+    );
+    const legacy = await openDatabase({ databasePath, migrationsDirectory: fixture });
+    try {
+      const { store } = legacy;
+      store.createSession({ sessionId: 's1', title: '旧会话' });
+      store.beginRun({
+        sessionId: 's1',
+        runId: 'run-1',
+        requestKey: 'request-1',
+        inputMessageId: 'user-1',
+        outputMessageId: 'assistant-1',
+        content: '旧输入',
+        modelRef: 'test/model',
+      });
+      await store.beginModelStep({ runId: 'run-1', stepId: 'step-1', ordinal: 0 });
+      const input = '{"items":[]}';
+      await store.beginTool({
+        name: 'Todo',
+        executionId: 'execution-1',
+        runId: 'run-1',
+        stepId: 'step-1',
+        callId: 'call-1',
+        messageId: 'assistant-1',
+        partId: 'tool-1',
+        ordinal: 0,
+        revision: 1,
+        parts: [
+          {
+            partId: 'tool-1',
+            kind: 'tool',
+            ordinal: 0,
+            text: input,
+            state: 'complete',
+            startedAt: 10,
+            endedAt: 11,
+            tool: {
+              executionId: 'execution-1',
+              stepId: 'step-1',
+              callId: 'call-1',
+              name: 'Todo',
+              status: 'input-streaming',
+              inputText: input,
+              startedAt: null,
+              finishedAt: null,
+            },
+          },
+        ],
+      });
+      const automation = store.insertAutomation(insertInput({ now: Date.now() }));
+      assert.equal(automation.lifecycleStatus, 'active');
+    } finally {
+      legacy.close();
+    }
+
+    const upgraded = await openDatabase({ databasePath, migrationsDirectory: migrations });
+    try {
+      const { store } = upgraded;
+      assert.equal(store.getRun('run-1')?.runId, 'run-1');
+      assert.equal(store.getToolExecution('execution-1')?.name, 'Todo');
+      assert.equal(store.listAutomations().length, 1);
+
+      // 新工具名在枚举里可以写入。
+      store.beginRun({
+        sessionId: 's1',
+        runId: 'run-2',
+        requestKey: 'request-2',
+        inputMessageId: 'user-2',
+        outputMessageId: 'assistant-2',
+        content: '升级后的输入',
+        modelRef: 'test/model',
+      });
+      await store.beginModelStep({ runId: 'run-2', stepId: 'step-2', ordinal: 0 });
+      const input = '{"action":"list"}';
+      await store.beginTool({
+        name: 'Automation',
+        executionId: 'execution-2',
+        runId: 'run-2',
+        stepId: 'step-2',
+        callId: 'call-2',
+        messageId: 'assistant-2',
+        partId: 'tool-2',
+        ordinal: 0,
+        revision: 1,
+        parts: [
+          {
+            partId: 'tool-2',
+            kind: 'tool',
+            ordinal: 0,
+            text: input,
+            state: 'complete',
+            startedAt: 30,
+            endedAt: 31,
+            tool: {
+              executionId: 'execution-2',
+              stepId: 'step-2',
+              callId: 'call-2',
+              name: 'Automation',
+              status: 'input-streaming',
+              inputText: input,
+              startedAt: null,
+              finishedAt: null,
+            },
+          },
+        ],
+      });
+      assert.equal(store.getToolExecution('execution-2')?.name, 'Automation');
+    } finally {
+      upgraded.close();
+    }
+  });
+});
+
 test('0029 升到 0030：新增定时任务表，旧数据不受影响', async () => {
   await temporary(async (databasePath) => {
     // 造一个只到 0029 的迁移目录，先开库再全量升级。

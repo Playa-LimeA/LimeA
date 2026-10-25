@@ -358,6 +358,77 @@ export function registerDesktopIpc(
       throw new Error(tHost('errors.requestSource'));
     return backend.request({ type: 'list-session-todos', sessionId });
   });
+  // 定时任务管理：主进程只做来源与标识长度校验，语义校验在后台服务层。
+  const automationIdInput = (value: unknown): string => {
+    if (typeof value !== 'string' || value.length === 0 || value.length > 192)
+      throw new Error(tHost('errors.requestSource'));
+    return value;
+  };
+  ipcMain.handle(DESKTOP_IPC.listAutomations, (event) => {
+    assertMainFrame(event);
+    return backend.request({ type: 'list-automations' });
+  });
+  ipcMain.handle(
+    DESKTOP_IPC.createAutomation,
+    (event, input: import('../../shared/contracts/automations').AutomationCreateInput) => {
+      assertMainFrame(event);
+      return backend.request({ type: 'create-automation', input });
+    },
+  );
+  ipcMain.handle(
+    DESKTOP_IPC.updateAutomation,
+    (
+      event,
+      automationId: string,
+      input: import('../../shared/contracts/automations').AutomationUpdateInput,
+    ) => {
+      assertMainFrame(event);
+      return backend.request({
+        type: 'update-automation',
+        automationId: automationIdInput(automationId),
+        input,
+      });
+    },
+  );
+  ipcMain.handle(DESKTOP_IPC.runAutomationNow, (event, automationId: string) => {
+    assertMainFrame(event);
+    return backend.request({ type: 'run-automation-now', automationId: automationIdInput(automationId) });
+  });
+  ipcMain.handle(DESKTOP_IPC.restartAutomation, (event, automationId: string) => {
+    assertMainFrame(event);
+    return backend.request({
+      type: 'restart-automation',
+      automationId: automationIdInput(automationId),
+    });
+  });
+  ipcMain.handle(DESKTOP_IPC.deleteAutomation, (event, automationId: string) => {
+    assertMainFrame(event);
+    return backend.request({
+      type: 'delete-automation',
+      automationId: automationIdInput(automationId),
+    });
+  });
+  ipcMain.handle(
+    DESKTOP_IPC.listAutomationRuns,
+    (
+      event,
+      input: {
+        automationId: string;
+        limit?: number;
+        before?: { createdAt: number; runId: string } | null;
+      },
+    ) => {
+      assertMainFrame(event);
+      return backend.request({ type: 'list-automation-runs', input });
+    },
+  );
+  ipcMain.handle(DESKTOP_IPC.deleteAutomationRun, (event, runId: string) => {
+    assertMainFrame(event);
+    return backend.request({
+      type: 'delete-automation-run',
+      runId: automationIdInput(runId),
+    });
+  });
   ipcMain.handle(
     DESKTOP_IPC.saveDefaultPermission,
     (event, mode: import('../../shared/contracts/workspaces').PermissionMode) => {
@@ -883,6 +954,14 @@ export function registerDesktopIpc(
       DESKTOP_IPC.saveDefaultPermission,
       DESKTOP_IPC.listCommands,
       DESKTOP_IPC.listSessionTodos,
+      DESKTOP_IPC.listAutomations,
+      DESKTOP_IPC.createAutomation,
+      DESKTOP_IPC.updateAutomation,
+      DESKTOP_IPC.runAutomationNow,
+      DESKTOP_IPC.restartAutomation,
+      DESKTOP_IPC.deleteAutomation,
+      DESKTOP_IPC.listAutomationRuns,
+      DESKTOP_IPC.deleteAutomationRun,
       DESKTOP_IPC.controlCommand,
     ])
       ipcMain.removeHandler(name);

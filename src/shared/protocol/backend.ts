@@ -116,6 +116,28 @@ export type BackendOperation =
   | { type: 'save-default-permission'; mode: PermissionMode }
   | { type: 'list-commands'; sessionId: string }
   | { type: 'list-session-todos'; sessionId: string }
+  | { type: 'list-automations' }
+  | {
+      type: 'create-automation';
+      input: import('../contracts/automations').AutomationCreateInput;
+    }
+  | {
+      type: 'update-automation';
+      automationId: string;
+      input: import('../contracts/automations').AutomationUpdateInput;
+    }
+  | { type: 'run-automation-now'; automationId: string }
+  | { type: 'restart-automation'; automationId: string }
+  | { type: 'delete-automation'; automationId: string }
+  | {
+      type: 'list-automation-runs';
+      input: {
+        automationId: string;
+        limit?: number;
+        before?: { createdAt: number; runId: string } | null;
+      };
+    }
+  | { type: 'delete-automation-run'; runId: string }
   | {
       type: 'control-command';
       input: { sessionId: string; input: import('../contracts/commands').JobInput };
