@@ -22,6 +22,7 @@ import { createModelDriver } from './model-driver';
 import { createConversationStream } from '../../application/conversations/conversation-stream';
 import type { DatabaseProgress } from '../../shared/contracts/database';
 import type { ChatEvent } from '../../shared/contracts/chat';
+import type { BackendModelContext } from '../../shared/protocol/backend';
 
 import { createBuiltinTools } from './builtin-tools';
 import { canonicalWorkspace } from '../../infrastructure/filesystem/workspace-path';
@@ -50,6 +51,7 @@ import { createFileBrowserService } from '../../application/files/file-browser-s
 import { createFileChangeRecorder } from '../../infrastructure/filesystem/file-change-recorder';
 import { createFileMutationStore } from '../../infrastructure/filesystem/file-mutation-store';
 import { createFileChangeRewindService } from '../../application/files/file-change-rewind';
+import { createAutomationService } from '../../application/automations/automation-service';
 
 export function composeServices(options: {
   readAskSettings(signal: AbortSignal): Promise<AskSettings>;
@@ -75,6 +77,8 @@ export function composeServices(options: {
   pluginDialog?: (
     request: import('../../shared/contracts/web-search').PluginDialogRequest,
   ) => Promise<import('../../shared/contracts/web-search').PluginDialogResult>;
+  /** 定时任务派发前解析模型连接；缺省按无连接退避（测试环境）。 */
+  resolveModelConnection?: () => Promise<BackendModelContext | null>;
   skipSandboxSetup?: boolean;
   modelHttpDebug?: boolean;
 }) {
@@ -218,7 +222,8 @@ export function composeServices(options: {
     .then(() => commands.initialize())
     .then(() => search.initialize())
     .then(() => speech.initialize())
-    .then(() => skills.initialize());
+    .then(() => skills.initialize())
+    .then(() => automations.initialize());
   void ready.then(() => sandbox.prepare()).catch(() => {});
   const runs = createRunController({
     store: database.store,
@@ -226,7 +231,10 @@ export function composeServices(options: {
     ...(diagnose ? { onDiagnostic: diagnose } : {}),
     emit: (event) => {
       stream.apply(event);
-      if (event.type === 'run-finished') chat.notifyCommands(event.sessionId);
+      if (event.type === 'run-finished') {
+        chat.notifyCommands(event.sessionId);
+        automations.onRunFinished(event);
+      }
       if (
         event.type === 'run-finished' ||
         (event.type === 'model-request-updated' && event.state.category !== null)
@@ -298,6 +306,12 @@ export function composeServices(options: {
     workspaces,
     stream,
   });
+  const automations = createAutomationService({
+    store: database.store,
+    startRun: (input, connection, profile) => chat.startRun(input, connection, profile),
+    resolveModelConnection: options.resolveModelConnection ?? (async () => null),
+    onError: (error) => console.error('[LimeA] 定时任务调度失败', error),
+  });
   return {
     files,
     ready,
@@ -310,6 +324,7 @@ export function composeServices(options: {
     permissions,
     commands,
     skills,
+    automations,
     conversations: database.store,
     questions,
     chat,
@@ -318,6 +333,7 @@ export function composeServices(options: {
       let failure: unknown;
       try {
         await files.dispose();
+        await automations.dispose();
         await chat.dispose();
       } catch (error) {
         failure = error;

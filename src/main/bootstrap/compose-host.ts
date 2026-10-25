@@ -77,6 +77,14 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
       if (selected.canceled || !selected.filePaths[0]) return { status: 'canceled' };
       return { status: 'selected', path: selected.filePaths[0] };
     },
+    // 定时任务派发前实时解析当前模型连接与用户档案（与 chatStartRun 同源）。
+    resolveModelConnection: async () => {
+      const [connection, profile] = await Promise.all([
+        modelSettings.getConnection(),
+        userProfile.get(),
+      ]);
+      return { connection, userProfile: profile };
+    },
     onFailure: (error) => {
       void fail(error);
     },

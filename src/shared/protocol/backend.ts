@@ -10,6 +10,23 @@ import type { DatabaseProgress, StorageFailure } from '../contracts/database';
 import type { PermissionMode } from '../contracts/workspaces';
 import type { UserProfile } from '../contracts/user-profile';
 
+/** start-run 与模型连接解析共用的连接快照形状。 */
+export interface BackendModelConnection {
+  offeringId: string;
+  apiKey: string;
+  protocol?: ModelApiProtocol;
+  reasoningOverride?: ModelReasoningOverride;
+  nativeWebSearch?: boolean;
+  baseURL?: string;
+  settings?: { maxOutputTokens?: number; temperature?: number };
+}
+
+/** 后台请求主进程解析当前模型连接的应答；null 表示当前没有可用连接。 */
+export interface BackendModelContext {
+  connection: BackendModelConnection;
+  userProfile: UserProfile;
+}
+
 export type BackendOperation =
   | {
       type: 'choose-character-image';
@@ -164,15 +181,7 @@ export type BackendOperation =
       type: 'start-run';
       input: StartChatRunInput;
       userProfile?: UserProfile;
-      connection: {
-        offeringId: string;
-        apiKey: string;
-        protocol?: ModelApiProtocol;
-        reasoningOverride?: ModelReasoningOverride;
-        nativeWebSearch?: boolean;
-        baseURL?: string;
-        settings?: { maxOutputTokens?: number; temperature?: number };
-      };
+      connection: BackendModelConnection;
     }
   | { type: 'cancel-run'; runId: string }
   | { type: 'get-skills' }
@@ -196,6 +205,11 @@ export type BackendCommand =
   | { type: 'speech-credential-response'; id: number; value: string | null }
   | { type: 'search-credential-response'; id: number; value: string | null }
   | {
+      type: 'model-connection-response';
+      id: number;
+      value: BackendModelContext | null;
+    }
+  | {
       type: 'plugin-dialog-response';
       id: number;
       value: import('../contracts/web-search').PluginDialogResult;
@@ -205,6 +219,7 @@ export type BackendCommand =
   | { type: 'request'; id: number; operation: BackendOperation };
 export type BackendEvent =
   | { type: 'ask-settings-request'; id: number }
+  | { type: 'model-connection-request'; id: number }
   | { type: 'file-event'; value: import('../contracts/files').FileEvent }
   | { type: 'speech-event'; value: import('../contracts/speech').SpeechEvent }
   | {

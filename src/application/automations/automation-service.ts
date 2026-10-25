@@ -1,0 +1,489 @@
+import { randomUUID } from 'node:crypto';
+import type { AutomationStore, DueAutomationClaim } from '../ports/automation-store.ts';
+import type {
+  Automation,
+  AutomationCreateInput,
+  AutomationRunNowResult,
+  AutomationRunPage,
+  AutomationScheduleRule,
+  AutomationUpdateInput,
+} from '../../shared/contracts/automations.ts';
+import {
+  AUTOMATION_CREATE_LIMIT,
+  automationCreateInputSchema,
+  automationUpdateInputSchema,
+} from '../../shared/contracts/automations.ts';
+import type {
+  StartChatRunInput,
+  StartChatRunResult,
+} from '../../shared/contracts/chat.ts';
+import type { UserProfile } from '../../shared/contracts/user-profile.ts';
+import type { ChatModelConnection } from '../conversations/chat-service.ts';
+import {
+  StaleOneShotAutomationScheduleError,
+  assertValidAutomationIntervalCarrier,
+  assertValidAutomationScheduleRule,
+  buildIntervalScheduleRule,
+  buildRelativeDelaySchedule,
+  isOneShotAutomation,
+} from '../../shared/automations/automation-schedule.ts';
+import {
+  computeAutomationNextRunAt,
+  computeInitialAutomationNextRunAt,
+  isValidCronExpr,
+} from '../../shared/automations/automation-cron.ts';
+
+export class AutomationServiceError extends Error {
+  readonly code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = 'AutomationServiceError';
+    this.code = code;
+  }
+}
+
+/** 派发时向主进程实时解析的模型上下文（连接 + 用户档案快照）。 */
+export interface AutomationModelContext {
+  connection: ChatModelConnection;
+  userProfile: UserProfile;
+}
+
+/** 到期轮询间隔；手动操作后 wake() 立即补一轮。 */
+const TICK_MS = 30_000;
+/** 错过触发窗口的宽限；超窗记 skipped 不补跑。 */
+const MISFIRE_GRACE_MS = 60_000;
+/** 派发失败退避序列；耗尽后任务转 failed，等用户重启。 */
+const RETRY_BACKOFF_MS = [60_000, 5 * 60_000, 15 * 60_000] as const;
+/** 每个任务保留的台账行数。 */
+const RUNS_RETENTION = 100;
+const PRUNE_INTERVAL_MS = 3_600_000;
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export function createAutomationService(options: {
+  store: AutomationStore;
+  startRun: (
+    input: StartChatRunInput,
+    connection: ChatModelConnection,
+    profile?: UserProfile,
+  ) => Promise<StartChatRunResult>;
+  resolveModelConnection: () => Promise<AutomationModelContext | null>;
+  now?: () => number;
+  onError?: (error: unknown) => void;
+}) {
+  const clock = options.now ?? Date.now;
+  let closed = false;
+  let ticking = false;
+  let again = false;
+  let interval: ReturnType<typeof setInterval> | undefined;
+  let wakeTimer: ReturnType<typeof setTimeout> | undefined;
+  let work: Promise<void> | undefined;
+  let disposal: Promise<void> | undefined;
+  let lastPruneAt = 0;
+
+  const backoffFor = (attempts: number): number | null =>
+    attempts < RETRY_BACKOFF_MS.length ? clock() + RETRY_BACKOFF_MS[attempts]! : null;
+
+  const dispatchClaim = async (claim: DueAutomationClaim): Promise<boolean> => {
+    const context = await options.resolveModelConnection().catch(() => null);
+    if (!context) {
+      await options.store.markAutomationDispatchFailed({
+        runId: claim.run.runId,
+        error: '当前没有可用的模型连接，已按退避重试',
+        retryAt: backoffFor(claim.automation.dispatchAttempts),
+        now: clock(),
+      });
+      return false;
+    }
+    try {
+      // requestKey 与 runId 一一对应：派发重试命中同一确定性 sessionId，仓储按 request_key 幂等。
+      const result = await options.startRun(
+        {
+          sessionId: null,
+          requestKey: `automation-${claim.run.runId}`,
+          content: claim.automation.prompt,
+          ...(claim.automation.workspaceId
+            ? { workspaceId: claim.automation.workspaceId }
+            : {}),
+          permissionMode: claim.automation.permissionMode,
+        },
+        context.connection,
+        context.userProfile,
+      );
+      await options.store.markAutomationDispatched({
+        runId: claim.run.runId,
+        sessionId: result.session.sessionId,
+        now: clock(),
+      });
+      return true;
+    } catch (error) {
+      await options.store.markAutomationDispatchFailed({
+        runId: claim.run.runId,
+        error: errorMessage(error),
+        retryAt: backoffFor(claim.automation.dispatchAttempts),
+        now: clock(),
+      });
+      return false;
+    }
+  };
+
+  const reportError = (error: unknown): void => {
+    try {
+      options.onError?.(error);
+    } catch {
+      /* 记录回调异常不能反向打断调度循环。 */
+    }
+  };
+
+  const tick = async (): Promise<void> => {
+    if (closed) return;
+    if (ticking) {
+      again = true;
+      return;
+    }
+    ticking = true;
+    try {
+      const claims = await options.store.claimDueAutomations({
+        now: clock(),
+        misfireGraceMs: MISFIRE_GRACE_MS,
+      });
+      for (const claim of claims) {
+        try {
+          await dispatchClaim(claim);
+        } catch (error) {
+          reportError(error);
+        }
+      }
+      const stamp = clock();
+      if (stamp - lastPruneAt > PRUNE_INTERVAL_MS) {
+        lastPruneAt = stamp;
+        await options.store.pruneAutomationRuns({ keepPerAutomation: RUNS_RETENTION });
+      }
+    } catch (error) {
+      reportError(error);
+    } finally {
+      ticking = false;
+      if (again && !closed) {
+        again = false;
+        wake();
+      }
+    }
+  };
+
+  /** 写入或手动运行后立即补一轮，不等下一个轮询窗口。 */
+  function wake(): void {
+    if (closed || wakeTimer) return;
+    wakeTimer = setTimeout(() => {
+      wakeTimer = undefined;
+      work = tick().finally(() => {
+        work = undefined;
+      });
+    }, 0);
+    wakeTimer.unref();
+  }
+
+  const normalizeCreateSchedule = (
+    input: AutomationCreateInput,
+    stamp: number,
+  ): {
+    cronExpr: string;
+    scheduleRule: AutomationScheduleRule | undefined;
+    recurring: boolean;
+    maxRuns: number | undefined;
+  } => {
+    assertValidAutomationIntervalCarrier(input);
+    if (input.relativeDelayMinutes !== undefined) {
+      // 「N 分钟后」是一次性任务：锚定真实时钟，错过即终态。
+      const delay = buildRelativeDelaySchedule(input.relativeDelayMinutes, stamp);
+      return { ...delay, recurring: false, maxRuns: 1 };
+    }
+    if (input.intervalUnit !== undefined) {
+      const cronExpr = input.cronExpr ?? '* * * * *';
+      if (!isValidCronExpr(cronExpr))
+        throw new AutomationServiceError('automation-cron-invalid', 'cron 表达式不合法');
+      return {
+        cronExpr,
+        scheduleRule: buildIntervalScheduleRule(input.intervalUnit, input.interval!, cronExpr, stamp),
+        recurring: true,
+        maxRuns: undefined,
+      };
+    }
+    const cronExpr = input.cronExpr;
+    if (!cronExpr)
+      throw new AutomationServiceError(
+        'automation-schedule-missing',
+        '缺少调度规则：需要 cronExpr、scheduleRule、intervalUnit 或 relativeDelayMinutes 之一',
+      );
+    if (!isValidCronExpr(cronExpr))
+      throw new AutomationServiceError('automation-cron-invalid', 'cron 表达式不合法');
+    const recurring = input.recurring ?? true;
+    const maxRuns = recurring ? undefined : (input.maxRuns ?? 1);
+    return { cronExpr, scheduleRule: input.scheduleRule, recurring, maxRuns };
+  };
+
+  const initialNextRunAt = (definition: {
+    cronExpr: string;
+    recurring: boolean;
+    maxRuns: number | undefined;
+    scheduleRule: AutomationScheduleRule | undefined;
+  }): number => {
+    if (definition.scheduleRule) assertValidAutomationScheduleRule(definition.scheduleRule);
+    let nextRunAt: number | null;
+    try {
+      nextRunAt = computeInitialAutomationNextRunAt(definition, clock());
+    } catch (error) {
+      if (error instanceof StaleOneShotAutomationScheduleError)
+        throw new AutomationServiceError('automation-schedule-stale', error.message);
+      throw error;
+    }
+    if (nextRunAt == null)
+      throw new AutomationServiceError(
+        'automation-schedule-empty',
+        '调度规则没有未来的触发时间',
+      );
+    return nextRunAt;
+  };
+
+  return {
+    /** 启动核对遗留派发，然后进入轮询循环。 */
+    async initialize(): Promise<void> {
+      if (closed || interval) return;
+      await options.store.recoverAutomations({ now: clock() });
+      lastPruneAt = clock();
+      wake();
+      interval = setInterval(() => void tick(), TICK_MS);
+      interval.unref();
+    },
+    wake,
+    async dispose(): Promise<void> {
+      if (disposal) return disposal;
+      closed = true;
+      if (wakeTimer) clearTimeout(wakeTimer);
+      if (interval) clearInterval(interval);
+      disposal = work ?? Promise.resolve();
+      return disposal;
+    },
+    list(): Promise<Automation[]> {
+      return options.store.listAutomations();
+    },
+    async get(automationId: string): Promise<Automation> {
+      const automation = await options.store.getAutomation(automationId);
+      if (!automation) throw new AutomationServiceError('automation-missing', '任务不存在');
+      return automation;
+    },
+    async create(input: AutomationCreateInput): Promise<Automation> {
+      let parsed: AutomationCreateInput;
+      try {
+        parsed = automationCreateInputSchema.parse(input);
+      } catch (error) {
+        throw new AutomationServiceError('automation-input', errorMessage(error));
+      }
+      const existing = await options.store.listAutomations();
+      if (existing.length >= AUTOMATION_CREATE_LIMIT)
+        throw new AutomationServiceError(
+          'automation-limit',
+          `定时任务数量已达上限（${AUTOMATION_CREATE_LIMIT}）`,
+        );
+      const stamp = clock();
+      const schedule = normalizeCreateSchedule(parsed, stamp);
+      const nextRunAt = initialNextRunAt(schedule);
+      const created = await options.store.insertAutomation({
+        automationId: `automation-${randomUUID()}`,
+        title: parsed.title,
+        prompt: parsed.prompt,
+        cronExpr: schedule.cronExpr,
+        ...(schedule.scheduleRule ? { scheduleRule: schedule.scheduleRule } : {}),
+        workspaceId: parsed.workspaceId ?? null,
+        permissionMode: parsed.permissionMode ?? 'auto',
+        origin: parsed.origin ?? 'page',
+        recurring: schedule.recurring,
+        ...(schedule.maxRuns != null ? { maxRuns: schedule.maxRuns } : {}),
+        ...(parsed.endAt != null ? { endAt: parsed.endAt } : {}),
+        nextRunAt,
+        now: stamp,
+      });
+      wake();
+      return created;
+    },
+    async update(automationId: string, input: AutomationUpdateInput): Promise<Automation> {
+      let parsed: AutomationUpdateInput;
+      try {
+        parsed = automationUpdateInputSchema.parse(input);
+      } catch (error) {
+        throw new AutomationServiceError('automation-input', errorMessage(error));
+      }
+      const previous = await this.get(automationId);
+      const stamp = clock();
+      const scheduleTouched =
+        parsed.cronExpr !== undefined ||
+        parsed.scheduleRule !== undefined ||
+        parsed.intervalUnit !== undefined;
+      if (scheduleTouched && previous.dispatchStatus !== 'idle')
+        throw new AutomationServiceError(
+          'automation-busy',
+          '任务正在派发，稍后再修改调度',
+        );
+      assertValidAutomationIntervalCarrier({
+        intervalUnit: parsed.intervalUnit,
+        interval: parsed.interval,
+        scheduleRule: parsed.scheduleRule,
+        cronExpr: parsed.cronExpr,
+        recurring: parsed.recurring ?? previous.recurring,
+        maxRuns: parsed.maxRuns,
+      });
+
+      let cronExpr = parsed.cronExpr ?? previous.cronExpr;
+      let scheduleRule =
+        parsed.scheduleRule === null ? undefined : (parsed.scheduleRule ?? previous.scheduleRule);
+      if (parsed.intervalUnit !== undefined) {
+        if (!isValidCronExpr(cronExpr))
+          throw new AutomationServiceError('automation-cron-invalid', 'cron 表达式不合法');
+        scheduleRule = buildIntervalScheduleRule(
+          parsed.intervalUnit,
+          parsed.interval!,
+          cronExpr,
+          stamp,
+        );
+      } else if (parsed.cronExpr !== undefined && !isValidCronExpr(cronExpr)) {
+        throw new AutomationServiceError('automation-cron-invalid', 'cron 表达式不合法');
+      }
+      const recurring = parsed.recurring ?? previous.recurring;
+      const maxRuns = recurring
+        ? undefined
+        : (parsed.maxRuns === null
+            ? undefined
+            : (parsed.maxRuns ?? previous.maxRuns ?? 1));
+
+      let lifecycleStatus: 'active' | 'paused' | undefined;
+      if (parsed.pause) {
+        if (previous.lifecycleStatus === 'completed' || previous.lifecycleStatus === 'failed')
+          throw new AutomationServiceError('automation-lifecycle', '任务已结束，不能暂停');
+        if (previous.lifecycleStatus === 'paused')
+          throw new AutomationServiceError('automation-lifecycle', '任务已暂停');
+        lifecycleStatus = 'paused';
+      }
+      if (parsed.resume) {
+        if (previous.lifecycleStatus !== 'paused')
+          throw new AutomationServiceError('automation-lifecycle', '只有暂停中的任务可以恢复');
+        lifecycleStatus = 'active';
+      }
+
+      let nextRunAt: number | null | undefined = previous.nextRunAt;
+      let resetDispatch = false;
+      if (scheduleTouched) {
+        nextRunAt = initialNextRunAt({ cronExpr, recurring, maxRuns, scheduleRule });
+        resetDispatch = true;
+      }
+      if (parsed.resume) {
+        // 恢复时按当前时钟重排，避免落回暂停前的过期槽位被记错过。
+        nextRunAt = computeAutomationNextRunAt({ cronExpr, scheduleRule }, stamp);
+        resetDispatch = true;
+      }
+
+      const updated = await options.store.updateAutomation({
+        automationId,
+        ...(parsed.title !== undefined ? { title: parsed.title } : {}),
+        ...(parsed.prompt !== undefined ? { prompt: parsed.prompt } : {}),
+        cronExpr,
+        scheduleRule: scheduleRule ?? null,
+        ...(parsed.workspaceId !== undefined ? { workspaceId: parsed.workspaceId } : {}),
+        ...(parsed.permissionMode !== undefined
+          ? { permissionMode: parsed.permissionMode }
+          : {}),
+        recurring,
+        maxRuns: maxRuns ?? null,
+        endAt: parsed.endAt !== undefined ? parsed.endAt : (previous.endAt ?? null),
+        ...(lifecycleStatus ? { lifecycleStatus } : {}),
+        ...(nextRunAt !== previous.nextRunAt ? { nextRunAt: nextRunAt ?? null } : {}),
+        resetDispatch,
+        now: stamp,
+      });
+      wake();
+      return updated;
+    },
+    async runNow(automationId: string): Promise<AutomationRunNowResult> {
+      const automation = await this.get(automationId);
+      if (automation.dispatchStatus !== 'idle') return 'duplicate';
+      const runId = `${automationId}:manual:${randomUUID()}`;
+      const run = await options.store.insertManualRun({
+        automationId,
+        runId,
+        now: clock(),
+      });
+      if (!run) return 'duplicate';
+      let queued = false;
+      try {
+        queued = await dispatchClaim({ run, automation });
+      } catch (error) {
+        reportError(error);
+      }
+      return queued ? 'queued' : 'failed';
+    },
+    async restart(automationId: string): Promise<Automation> {
+      const previous = await this.get(automationId);
+      const stamp = clock();
+      const nextRunAt = isOneShotAutomation(previous)
+        ? // 一次性任务失败后重启：立即补发一次。
+          stamp
+        : computeAutomationNextRunAt(previous, stamp);
+      if (nextRunAt == null)
+        throw new AutomationServiceError('automation-schedule-empty', '调度规则没有未来的触发时间');
+      const restarted = await options.store.restartAutomation({
+        automationId,
+        nextRunAt,
+        now: stamp,
+      });
+      wake();
+      return restarted;
+    },
+    async delete(automationId: string): Promise<void> {
+      await this.get(automationId);
+      try {
+        await options.store.deleteAutomation(automationId);
+      } catch (error) {
+        // 并发删除（如派发失败路径刚收尾）以任务不存在收场即可。
+        if (error instanceof Error && error.message.includes('任务不存在')) return;
+        throw error;
+      }
+    },
+    listRuns(input: {
+      automationId: string;
+      limit?: number;
+      before?: { createdAt: number; runId: string } | null;
+    }): Promise<AutomationRunPage> {
+      return options.store.listAutomationRuns({
+        automationId: input.automationId,
+        limit: Math.min(Math.max(input.limit ?? 20, 1), 100),
+        ...(input.before ? { before: input.before } : {}),
+      });
+    },
+    deleteRun(runId: string): Promise<void> {
+      return options.store.deleteAutomationRun(runId);
+    },
+    /** 会话运行结束事件：按 sessionId 结算台账 outcome。 */
+    onRunFinished(event: {
+      sessionId: string;
+      status: 'completed' | 'cancelled' | 'failed';
+      errorCode?: string;
+    }): void {
+      const outcome =
+        event.status === 'completed' ? 'succeeded' : event.status === 'cancelled' ? 'stopped' : 'failed';
+      void (async () => {
+        try {
+          await options.store.settleAutomationRun({
+            sessionId: event.sessionId,
+            outcome,
+            ...(event.errorCode ? { error: event.errorCode } : {}),
+            now: clock(),
+          });
+        } catch (error) {
+          reportError(error);
+        }
+      })();
+    },
+  };
+}
+
+export type AutomationService = ReturnType<typeof createAutomationService>;

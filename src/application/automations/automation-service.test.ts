@@ -1,0 +1,199 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { openDatabase } from '../../infrastructure/database/open-database.ts';
+import type { AutomationStore } from '../ports/automation-store.ts';
+import type { StartChatRunInput, StartChatRunResult } from '../../shared/contracts/chat.ts';
+import type { UserProfile } from '../../shared/contracts/user-profile.ts';
+import { createAutomationService } from './automation-service.ts';
+
+const project = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const migrations = join(project, 'src/infrastructure/database/migrations');
+
+type SyncStore = {
+  [Key in keyof AutomationStore]: (
+    ...args: Parameters<AutomationStore[Key]>
+  ) => Awaited<ReturnType<AutomationStore[Key]>>;
+};
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+interface Harness {
+  service: ReturnType<typeof createAutomationService>;
+  /** 已放行的派发输入。 */
+  started: StartChatRunInput[];
+  setConnection(value: boolean): void;
+  advance(ms: number): void;
+  setClock(value: number): void;
+  /** 放行最早一个挂起的 startRun。 */
+  release(): Promise<void>;
+  close(): void;
+}
+
+async function withService(action: (harness: Harness) => Promise<void>): Promise<void> {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-automation-service-'));
+  const database = await openDatabase({
+    databasePath: join(directory, 'limea.sqlite'),
+    migrationsDirectory: migrations,
+  });
+  const state = { clock: Date.now(), connection: true };
+  const started: StartChatRunInput[] = [];
+  const gates: Array<(result: StartChatRunResult) => void> = [];
+  const service = createAutomationService({
+    store: database.store as unknown as SyncStore as unknown as AutomationStore,
+    now: () => state.clock,
+    resolveModelConnection: async () =>
+      state.connection
+        ? {
+            connection: { offeringId: 'test-model', apiKey: 'k' },
+            userProfile: {} as UserProfile,
+          }
+        : null,
+    startRun: (input) =>
+      new Promise<StartChatRunResult>((resolve) => {
+        started.push(input);
+        gates.push(resolve);
+      }),
+    onError: (error) => {
+      throw error;
+    },
+  });
+  const harness: Harness = {
+    service,
+    started,
+    setConnection: (value) => {
+      state.connection = value;
+    },
+    advance: (ms) => {
+      state.clock += ms;
+    },
+    setClock: (value) => {
+      state.clock = value;
+    },
+    async release() {
+      const resolve = gates.shift();
+      if (!resolve) throw new Error('没有挂起的派发');
+      resolve({ session: { sessionId: `session-${started.length}` } } as StartChatRunResult);
+      await wait(10);
+    },
+    close: () => database.close(),
+  };
+  try {
+    await action(harness);
+  } finally {
+    await service.dispose();
+    database.close();
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+}
+
+test('定时任务服务：carrier 归一化、立即运行与结算', async () => {
+  await withService(async ({ service, release }) => {
+    const created = await service.create({
+      title: '喝水提醒',
+      prompt: '提醒我喝水',
+      cronExpr: '*/10 * * * *',
+      intervalUnit: 'minute',
+      interval: 10,
+    });
+    assert.equal(created.scheduleRule?.unit, 'minute');
+    assert.equal(created.scheduleRule?.interval, 10);
+    assert.equal(created.origin, 'page');
+
+    const pending = service.runNow(created.automationId);
+    await wait(10);
+    await release();
+    assert.equal(await pending, 'queued');
+    const runs = await service.listRuns({ automationId: created.automationId });
+    assert.equal(runs.items.length, 1);
+    assert.equal(runs.items[0]!.trigger, 'manual');
+    assert.equal(runs.items[0]!.dispatchStatus, 'dispatched');
+    assert.equal(runs.items[0]!.outcome, 'running');
+    assert.equal(runs.items[0]!.sessionId, 'session-1');
+
+    service.onRunFinished({ sessionId: 'session-1', status: 'completed' });
+    await wait(10);
+    const settled = await service.listRuns({ automationId: created.automationId });
+    assert.equal(settled.items[0]!.outcome, 'succeeded');
+    assert.equal((await service.get(created.automationId)).dispatchStatus, 'idle');
+  });
+});
+
+test('定时任务服务：无连接退避，恢复后到点重试', async () => {
+  await withService(async ({ service, setConnection, advance, release }) => {
+    const created = await service.create({ title: '日报', prompt: '写日报', cronExpr: '0 18 * * *' });
+    setConnection(false);
+    assert.equal(await service.runNow(created.automationId), 'failed');
+    let automation = await service.get(created.automationId);
+    assert.equal(automation.dispatchStatus, 'failed_to_dispatch');
+    assert.ok(automation.retryAt! > automation.updatedAt, '退避时间应指向未来');
+
+    // 连接恢复且退避到期：wake 立即补一轮，重新认领同一条台账并派发。
+    setConnection(true);
+    advance(61_000);
+    service.wake();
+    await wait(30);
+    await release();
+    automation = await service.get(created.automationId);
+    assert.equal(automation.dispatchStatus, 'dispatched');
+    const runs = await service.listRuns({ automationId: created.automationId });
+    assert.equal(runs.items.length, 1, '重试不产生新台账行');
+    assert.equal(runs.items[0]!.outcome, 'running');
+  });
+});
+
+test('定时任务服务：创建上限、非法 cron 与过期一次性目标', async () => {
+  await withService(async ({ service, setClock }) => {
+    await assert.rejects(
+      service.create({ title: '坏cron', prompt: '占位', cronExpr: 'not a cron' }),
+      /cron/,
+    );
+    // 时钟拨到刚错过 1 月 1 日 9:30 的一次性目标：应拒绝而不是滚到下一年。
+    setClock(Date.parse('2026-01-01T09:31:00'));
+    await assert.rejects(
+      service.create({
+        title: '一次性过期',
+        prompt: '占位',
+        cronExpr: '30 9 1 1 *',
+        recurring: false,
+      }),
+      /已过去/,
+    );
+    setClock(Date.now());
+    for (let index = 0; index < 20; index += 1) {
+      await service.create({ title: `任务 ${index}`, prompt: '占位', cronExpr: '0 9 * * *' });
+    }
+    await assert.rejects(
+      service.create({ title: '超限', prompt: '占位', cronExpr: '0 9 * * *' }),
+      /上限/,
+    );
+  });
+});
+
+test('定时任务服务：暂停恢复与派发中的调度编辑被拒绝', async () => {
+  await withService(async ({ service, release }) => {
+    const created = await service.create({
+      title: '每周汇总',
+      prompt: '汇总本周',
+      cronExpr: '0 9 * * 1',
+    });
+    const paused = await service.update(created.automationId, { pause: true });
+    assert.equal(paused.lifecycleStatus, 'paused');
+    const resumed = await service.update(created.automationId, { resume: true });
+    assert.equal(resumed.lifecycleStatus, 'active');
+    assert.ok(resumed.nextRunAt! > Date.now() - 1, '恢复后应按当前时钟重排');
+
+    // runNow 挂起派发（startRun 未放行），期间改调度应被拒绝。
+    const pending = service.runNow(created.automationId);
+    await wait(10);
+    await assert.rejects(
+      service.update(created.automationId, { cronExpr: '0 10 * * 1' }),
+      /派发/,
+    );
+    await release();
+    assert.equal(await pending, 'queued');
+  });
+});

@@ -94,16 +94,15 @@ export class InvalidAutomationIntervalCarrierError extends Error {
  * 避免绕过契约后写入超出语义的间隔；carrier 与直传规则、一次性延迟互斥。
  */
 export function assertValidAutomationIntervalCarrier(input: {
-  intervalUnit?: AutomationScheduleRuleUnit;
-  interval?: number;
-  scheduleRule?: AutomationScheduleRule | null;
-  relativeDelayMinutes?: number;
-  cronExpr?: string;
-  recurring?: boolean;
-  maxRuns?: number | null;
+  intervalUnit?: AutomationScheduleRuleUnit | undefined;
+  interval?: number | undefined;
+  scheduleRule?: AutomationScheduleRule | null | undefined;
+  relativeDelayMinutes?: number | undefined;
+  cronExpr?: string | undefined;
+  recurring?: boolean | undefined;
+  maxRuns?: number | null | undefined;
 }): void {
-  const { intervalUnit, interval, scheduleRule, relativeDelayMinutes, cronExpr, recurring, maxRuns } =
-    input;
+  const { intervalUnit, interval, scheduleRule, relativeDelayMinutes, recurring, maxRuns } = input;
   if ((intervalUnit === undefined) !== (interval === undefined)) {
     throw new InvalidAutomationIntervalCarrierError(
       'intervalUnit 与 interval 必须同时提交或同时省略',
@@ -122,11 +121,8 @@ export function assertValidAutomationIntervalCarrier(input: {
       'intervalUnit carrier 不能与直传 scheduleRule 同时提交',
     );
   }
-  if (intervalUnit !== undefined && cronExpr !== undefined) {
-    throw new InvalidAutomationIntervalCarrierError(
-      'intervalUnit carrier 不能与直传 cronExpr 同时提交',
-    );
-  }
+  // carrier 与 cronExpr 可以共存：cron 只承载展示字段（时/分/星期），
+  // 真实间隔由 carrier 携带并归一化为 scheduleRule。
   // carrier 的真实语义是无限循环；放行有限次会留下规则与生命周期相互矛盾的数据。
   if (intervalUnit !== undefined && recurring === false) {
     throw new InvalidAutomationIntervalCarrierError('intervalUnit carrier 必须使用 recurring=true');
