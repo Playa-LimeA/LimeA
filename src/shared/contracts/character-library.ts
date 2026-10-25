@@ -4,6 +4,24 @@ import type { CharacterAvatar, CharacterPromptSections } from './characters.ts';
 
 export const BLANK_CHARACTER_ID = 'builtin:blank';
 export const LIMIA_CHARACTER_ID = 'builtin:limia';
+export const CHARACTER_AVATAR_BATCH_SIZE = 16;
+export const characterReferenceSchema = z
+  .object({
+    characterId: z.string().min(1).max(128),
+    revision: z.number().int().positive(),
+  })
+  .strict();
+export type CharacterReference = z.infer<typeof characterReferenceSchema>;
+export const characterAvatarReferencesSchema = z
+  .array(characterReferenceSchema)
+  .min(1)
+  .max(CHARACTER_AVATAR_BATCH_SIZE);
+export interface CharacterAvatarRecord extends CharacterReference {
+  avatar: CharacterAvatar | null;
+}
+export function characterAvatarKey(reference: CharacterReference): string {
+  return JSON.stringify([reference.characterId, reference.revision]);
+}
 export const characterFileRoleSchema = z.enum([
   'system',
   'soul',
@@ -88,6 +106,7 @@ export interface CharacterSnapshot extends CharacterRuntime {
   revision: number;
 }
 export const characterLibraryRequestSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('avatars'), references: characterAvatarReferencesSchema }).strict(),
   z.object({ type: z.literal('duplicate'), characterId: z.string().min(1).max(128) }).strict(),
   z.object({ type: z.literal('create'), name: z.string().trim().min(1).max(80) }).strict(),
   z.object({ type: z.literal('list') }).strict(),
@@ -122,6 +141,7 @@ export const characterImageInputSchema = z
   .strict();
 export type CharacterImageInput = z.infer<typeof characterImageInputSchema>;
 export interface CharacterLibraryResults {
+  avatars: CharacterAvatarRecord[];
   duplicate: CharacterDocument;
   create: CharacterDocument;
   list: CharacterSummary[];

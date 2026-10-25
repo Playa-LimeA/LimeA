@@ -1,4 +1,4 @@
-import type { TranslationShape, zhCN } from './zh-CN';
+import { type TranslationShape, zhCN } from './zh-CN';
 
 export const enUS = {
   ask: {
@@ -118,6 +118,16 @@ export const enUS = {
   character: {
     loading: 'Loading character settings…',
     choose: 'Choose a character',
+    carousel: 'Character carousel',
+    selectNamed: 'Choose character: {{name}}',
+    previousCard: 'Previous character',
+    nextCard: 'Next character',
+    cardPosition: '{{current}} / {{total}}',
+    // 英文文案待确认，先复用已确认的中文问候。
+    greetingNamePrefix: zhCN.character.greetingNamePrefix,
+    greetingNameSuffix: zhCN.character.greetingNameSuffix,
+    greetingNoNameSeparator: zhCN.character.greetingNoNameSeparator,
+    greetings: zhCN.character.greetings,
     neutral: 'Default assistant',
     neutralDescription: 'Use the LimeA base instructions with a neutral working style.',
     limia: 'Su Xiaoning',
@@ -681,8 +691,6 @@ export const enUS = {
     modelNotConfiguredShort: 'No model configured',
     modelOfferingUnavailable: 'The configured model is unavailable',
     noSearchMatches: 'No matching conversations',
-    emptyTitle: 'Start here',
-    emptyDescription: 'Describe what you are working on. Conversations stay on this device.',
     messagePlaceholder: 'Ask LimeA…',
     setupPlaceholder: 'Configure a model to start chatting',
     send: 'Send',

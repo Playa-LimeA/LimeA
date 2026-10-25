@@ -59,6 +59,12 @@ import {
 } from 'lucide-react';
 import packageJson from '../../../../../package.json';
 import type { ChatSession } from '../../../../shared/contracts/chat';
+import type { CharacterAvatar as CharacterAvatarData } from '../../../../shared/contracts/characters';
+import {
+  BLANK_CHARACTER_ID,
+  characterAvatarKey,
+} from '../../../../shared/contracts/character-library';
+import { CharacterAvatar, characterAvatarUrl } from '../../components/character-avatar';
 import type { Workspace } from '../../../../shared/contracts/workspaces';
 import { Button } from '../../components/ui/button';
 import {
@@ -249,6 +255,7 @@ interface WorkspaceSidebarProps {
   onSetWorkspaceOrder: (ids: string[]) => void;
   sessions: ChatSession[];
   archivedSessions: ChatSession[];
+  sessionCharacterAvatars: ReadonlyMap<string, CharacterAvatarData | null>;
   activeSessionId: string | null;
   runningBySession: Readonly<Record<string, string>>;
   isLoading: boolean;
@@ -323,6 +330,7 @@ function SidebarDropdown({
 
 const SessionRow = memo(function SessionRow({
   session,
+  avatar,
   selected,
   isRunning,
   compact,
@@ -331,6 +339,7 @@ const SessionRow = memo(function SessionRow({
   onAction,
 }: {
   session: ChatSession;
+  avatar: CharacterAvatarData | null;
   selected: boolean;
   isRunning: boolean;
   compact?: boolean;
@@ -340,6 +349,10 @@ const SessionRow = memo(function SessionRow({
 }) {
   const { t } = useTranslation('shell');
   const archived = session.archivedAt != null;
+  const avatarSrc =
+    session.characterId === BLANK_CHARACTER_ID
+      ? null
+      : characterAvatarUrl({ mode: 'custom', avatar });
   const items: MenuItem[] = [
     {
       key: 'pin',
@@ -374,11 +387,20 @@ const SessionRow = memo(function SessionRow({
             aria-current={selected ? 'page' : undefined}
             className={`sidebar-session${compact ? ' sidebar-project-session' : ''}`}
             data-selected={selected}
+            data-session-id={session.sessionId}
             onClick={() => onSelectSession(session.sessionId)}
             title={session.title}
             type="button"
           >
-            <MessageCircle aria-hidden="true" className="sidebar-session-icon size-icon-sm" />
+            {avatarSrc ? (
+              <CharacterAvatar
+                src={avatarSrc}
+                className="sidebar-session-avatar"
+                fallback={<MessageCircle className="size-icon-sm" />}
+              />
+            ) : (
+              <MessageCircle aria-hidden="true" className="sidebar-session-icon size-icon-sm" />
+            )}
             <span className="sidebar-session-copy">
               <span className="sidebar-session-title">
                 {session.isUnread && (
@@ -451,6 +473,7 @@ function timeGroup(updatedAt: number, now: number): TimeGroup {
 export function WorkspaceSidebar({
   sessions,
   archivedSessions,
+  sessionCharacterAvatars,
   activeSessionId,
   runningBySession,
   isLoading,
@@ -493,6 +516,15 @@ export function WorkspaceSidebar({
   const [actionError, setActionError] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const visibleSessions = archiveMode ? archivedSessions : sessions;
+  const sessionAvatar = (session: ChatSession) =>
+    session.characterId && session.characterRevision
+      ? (sessionCharacterAvatars.get(
+          characterAvatarKey({
+            characterId: session.characterId,
+            revision: session.characterRevision,
+          }),
+        ) ?? null)
+      : null;
   const formatSessionTime = useCallback(
     (updatedAt: number): string => {
       const elapsed = now - updatedAt;
@@ -785,6 +817,7 @@ export function WorkspaceSidebar({
       >
         {nestedSessions.map((session) => (
           <SessionRow
+            avatar={sessionAvatar(session)}
             selected={session.sessionId === activeSessionId}
             compact
             formatSessionTime={formatSessionTime}
@@ -1042,6 +1075,7 @@ export function WorkspaceSidebar({
                       <h2 className="sidebar-session-group-label">{t('chat.pinnedSessions')}</h2>
                       {pinnedSessions.map((session) => (
                         <SessionRow
+                          avatar={sessionAvatar(session)}
                           selected={session.sessionId === activeSessionId}
                           formatSessionTime={formatSessionTime}
                           isRunning={Boolean(runningBySession[session.sessionId])}
@@ -1066,6 +1100,7 @@ export function WorkspaceSidebar({
                           <h2 className="sidebar-session-group-label">{t(`chat.${key}`)}</h2>
                           {group.map((session) => (
                             <SessionRow
+                              avatar={sessionAvatar(session)}
                               selected={session.sessionId === activeSessionId}
                               formatSessionTime={formatSessionTime}
                               isRunning={Boolean(runningBySession[session.sessionId])}

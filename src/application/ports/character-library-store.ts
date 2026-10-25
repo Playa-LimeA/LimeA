@@ -3,6 +3,8 @@ import type {
   CharacterRuntime,
   CharacterSnapshot,
   ConversationCharacter,
+  CharacterReference,
+  CharacterAvatarRecord,
 } from '../../shared/contracts/character-library.ts';
 
 export interface StoredCharacterRevision {
@@ -13,6 +15,7 @@ export interface StoredCharacterRevision {
 export interface CharacterLibraryStore {
   initializeCharacterLibrary(input: StoredCharacterRevision[]): Promise<void>;
   listCharacters(): Promise<CharacterSummary[]>;
+  getCharacterAvatars(references: CharacterReference[]): Promise<CharacterAvatarRecord[]>;
   getCharacterRevision(input: {
     characterId: string;
     revision?: number;

@@ -354,7 +354,7 @@ test(
       assert.equal((await send()).reasoning_effort, undefined);
       await chooseProfile(profiles[1]);
       await page.locator('.sidebar-action-primary').click();
-      await page.locator('.chat-empty').waitFor();
+      await page.locator('.chat-welcome .cy-composer textarea').waitFor();
       answersInCurrentSession = 0;
       assert.equal(await effort.isDisabled(), false);
       assert.match(await effort.textContent(), /关闭/);

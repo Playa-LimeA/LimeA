@@ -391,10 +391,12 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
       <ChatComposer
         characterControl={
           <ConversationCharacterPicker
+            key={chat.activeSessionId ?? 'draft'}
             services={services}
             sessionId={chat.activeSessionId}
             characters={chat.characters}
             selectedId={chat.characterId}
+            nickname={nickname}
             binding={chat.characterBinding}
             busy={chat.isRunning || chat.isSending}
             onSelect={chat.setCharacterId}
@@ -481,6 +483,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                 <WorkspaceSidebar
                   activeSessionId={chat.activeSessionId}
                   archivedSessions={chat.archivedSessions}
+                  sessionCharacterAvatars={chat.sessionCharacterAvatars}
                   archivedWorkspaces={chat.workspaceChoice.selection?.archived ?? []}
                   avatarUrl={avatarUrl}
                   isLoading={chat.isLoading}

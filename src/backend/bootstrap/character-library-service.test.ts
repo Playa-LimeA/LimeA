@@ -119,6 +119,15 @@ test('library initializes once, creates editable cards, exports and reimports im
   assert.equal(copy.builtin, false);
   assert.equal(copy.texts['prompts/soul.md'], '苏小柠');
   assert.notEqual(copy.characterId, 'builtin:limia');
+  const avatars = await service.request({
+    type: 'avatars',
+    references: [
+      { characterId: created.characterId, revision: 1 },
+      { characterId: 'builtin:limia', revision: 1 },
+    ],
+  });
+  assert.equal(avatars[0]?.avatar, null);
+  assert.equal(avatars[1]?.avatar?.kind, 'builtin');
 });
 
 test('legacy custom persona becomes an independent roundtrippable card without settings or images in its runtime', async (t) => {

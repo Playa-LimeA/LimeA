@@ -1,17 +1,19 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type {
   CharacterLibraryApi,
   CharacterSummary,
   ConversationCharacter,
 } from '../../../../shared/contracts/character-library';
-import { CharacterTile } from '../settings/character-library-page';
 import { Button } from '../../components/ui/button';
+import { CharacterCarousel } from './character-carousel';
+import { ConversationGreeting } from './conversation-greeting';
 
 export function ConversationCharacterPicker({
   services,
   sessionId,
   characters,
   selectedId,
+  nickname,
   binding,
   busy,
   onSelect,
@@ -21,18 +23,18 @@ export function ConversationCharacterPicker({
   sessionId: string | null;
   characters: CharacterSummary[];
   selectedId: string;
+  nickname: string;
   binding: ConversationCharacter | null;
   busy: boolean;
   onSelect: (id: string) => void;
   onRefresh: () => Promise<void>;
 }) {
-  const [open, setOpen] = useState(false);
+  const pickerId = useId();
   const [upgrading, setUpgrading] = useState(false);
   const [error, setError] = useState('');
-  const selected = binding?.character ?? characters.find((c) => c.characterId === selectedId);
   return (
-    <div className="conversation-character">
-      {sessionId ? (
+    <div className="conversation-character" data-draft={!sessionId}>
+      {sessionId && (
         <>
           <span>
             {binding
@@ -66,38 +68,23 @@ export function ConversationCharacterPicker({
             </Button>
           )}
         </>
-      ) : (
-        <>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={busy}
-            aria-expanded={open}
-            onClick={() => setOpen(!open)}
-          >
-            角色：{selected?.name ?? '空白助手'}
-          </Button>
-          <span>发送首条消息后绑定</span>
-        </>
       )}
       {error && <span role="alert">{error}</span>}
-      {!sessionId && open && (
+      {!sessionId && characters.length > 0 && (
         <div className="conversation-character-picker">
-          <div className="character-library-grid">
-            {characters.map((character) => (
-              <CharacterTile
-                key={character.characterId}
-                character={character}
-                selected={selectedId === character.characterId}
-                onClick={() => {
-                  onSelect(character.characterId);
-                  setOpen(false);
-                }}
-              />
-            ))}
-          </div>
+          <CharacterCarousel
+            id={pickerId}
+            characters={characters}
+            selectedId={selectedId}
+            disabled={busy}
+            onSelect={(id) => {
+              if (busy) return;
+              onSelect(id);
+            }}
+          />
         </div>
       )}
+      {!sessionId && <ConversationGreeting nickname={nickname} />}
     </div>
   );
 }

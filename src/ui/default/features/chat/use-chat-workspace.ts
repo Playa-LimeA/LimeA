@@ -16,6 +16,7 @@ import type {
 import { ConversationViewSubscription } from './message-events';
 import { preloadAssistantMarkdown } from './assistant-markdown';
 import { useWorkspaceChoice } from './use-workspace-choice';
+import { useSessionCharacterAvatars } from './use-session-character-avatars';
 import type { PermissionMode } from '../../../../shared/contracts/workspaces';
 
 const MESSAGE_PAGE_SIZE = 32;
@@ -26,14 +27,6 @@ export function useChatWorkspace(services: DesktopApi) {
   const [characterBinding, setCharacterBinding] = useState<ConversationCharacter | null>(null);
   const characterSession = useRef<string | null>(null);
   const [characterGeneration, setCharacterGeneration] = useState(0);
-  const refreshCharacters = useCallback(async () => {
-    const value = await services.characterLibrary({ type: 'list' });
-    setCharacters(value);
-    setCharacterId((current) =>
-      value.some((c) => c.characterId === current) ? current : BLANK_CHARACTER_ID,
-    );
-    setCharacterGeneration((v) => v + 1);
-  }, [services]);
   const workspaceChoice = useWorkspaceChoice(services);
   const choiceRef = useRef(workspaceChoice);
   useEffect(() => {
@@ -43,6 +36,12 @@ export function useChatWorkspace(services: DesktopApi) {
   const savingPermission = useRef(false);
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [archivedSessions, setArchivedSessions] = useState<ChatSession[]>([]);
+  const sessionCharacterAvatars = useSessionCharacterAvatars(
+    services,
+    sessions,
+    archivedSessions,
+    characters,
+  );
   const sessionsRef = useRef(sessions);
   useEffect(() => {
     sessionsRef.current = sessions;
@@ -115,6 +114,16 @@ export function useChatWorkspace(services: DesktopApi) {
     const page = await services.listSessions({ limit: 100, archived: true });
     if (mounted.current) setArchivedSessions(page.items);
   }, [services]);
+  const refreshCharacters = useCallback(async () => {
+    const value = await services.characterLibrary({ type: 'list' });
+    if (!mounted.current) return;
+    setCharacters(value);
+    setCharacterId((current) =>
+      value.some((c) => c.characterId === current) ? current : BLANK_CHARACTER_ID,
+    );
+    setCharacterGeneration((v) => v + 1);
+    await Promise.all([refreshSessions(), refreshArchivedSessions()]);
+  }, [services, refreshSessions, refreshArchivedSessions]);
   const markSessionRead = useCallback(
     async (sessionId: string) => {
       try {
@@ -552,6 +561,7 @@ export function useChatWorkspace(services: DesktopApi) {
 
   return {
     characters,
+    sessionCharacterAvatars,
     characterId,
     setCharacterId,
     characterBinding,

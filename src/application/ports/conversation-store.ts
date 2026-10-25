@@ -20,6 +20,8 @@ export type MessageStatus = 'partial' | 'complete' | 'interrupted';
 
 export interface SessionSummary {
   sessionId: string;
+  characterId?: string | null;
+  characterRevision?: number | null;
   workspaceRoot?: string | null;
   workspaceId?: string | null;
   workspaceBoundAt?: number | null;

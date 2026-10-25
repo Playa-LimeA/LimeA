@@ -202,3 +202,12 @@ Item 和 Separator 源码通过 shadcn CLI 4.21.4 从官方注册表生成，使
 引入范围:         本轮文件快照的双栏/单栏差异、行号、词级差异与后台语法高亮
 修改:             上游代码未修改；LimeA 适配有界快照片段、界面主题、变更文件树与加载生命周期
 完整声明:         LICENSES/Pierre-Diffs-LICENSE.txt
+
+================================================================================
+17. Embla Carousel 角色选卡
+================================================================================
+包:               embla-carousel-react 8.6.0、embla-carousel 8.6.0、embla-carousel-reactive-utils 8.6.0
+许可:             MIT License
+来源:             https://github.com/davidjerleke/embla-carousel
+引入范围:         角色卡轮播的拖动、居中吸附、尺寸变化与点击拦截；LimeA 复用现有角色卡并适配视觉与确认逻辑
+完整声明:         LICENSES/Embla-Carousel-LICENSE.txt

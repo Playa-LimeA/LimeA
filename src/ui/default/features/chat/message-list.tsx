@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Bot, Check, CircleAlert, Copy, UserRound } from 'lucide-react';
+import { Check, CircleAlert, Copy, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ChatMessage, ChatApi } from '../../../../shared/contracts/chat';
 import type { FileReference } from '../../../../shared/file-reference';
@@ -204,128 +204,115 @@ export function MessageList({
               </button>
             </div>
           )}
-          {isLoading && messages.length === 0 ? null : messages.length === 0 ? (
-            <div className="chat-empty">
-              <span aria-hidden="true" className="chat-empty-mark">
-                <Bot className="size-icon-lg" strokeWidth={1.5} />
-              </span>
-              <h1>{t('chat.emptyTitle')}</h1>
-              <p>{t('chat.emptyDescription')}</p>
-            </div>
-          ) : (
-            virtualItems.map((item) => {
-              const message = messages[item.index];
-              if (!message) return null;
-              const isAssistant = message.role === 'assistant';
-              const isStreaming = isAssistant && isRunning && message.status === 'partial';
-              const actions =
-                message.source === 'command-notification' ? null : completedMessageActions(message);
-              return (
-                <article
-                  aria-label={isAssistant ? t('chat.assistant') : t('chat.you')}
-                  className="chat-message-row"
-                  data-index={item.index}
-                  data-message-id={message.messageId}
-                  data-run-id={message.runId}
-                  data-role={
-                    message.source === 'command-notification' ? 'notification' : message.role
-                  }
-                  key={item.key}
-                  ref={virtualizer.measureElement}
-                >
-                  <div className="chat-message-body">
-                    {message.source === 'command-notification' ? (
-                      <div className="chat-tool-note" role="status">
-                        后台任务已结束，模型正在处理结果
-                      </div>
-                    ) : isAssistant ? (
-                      <>
-                        <AssistantMessage
-                          onOpenFileReference={onOpenFileReference}
-                          avatarUrl={assistantAvatarUrl}
-                          key={message.messageId}
-                          message={message}
-                          isStreaming={isStreaming}
-                          getToolResult={getToolResult}
-                          reasoningPreferences={reasoningPreferences}
-                          toolPreferences={toolPreferences.current}
-                          processPreferences={processPreferences.current}
-                        />
-                        {isStreaming &&
-                          !message.parts.some(
-                            (part) => part.kind === 'tool' || part.text.trim(),
-                          ) && (
-                            <div className="chat-assistant-content">
-                              <span className="chat-thinking">
-                                <span className="chat-thinking-dot" />
-                                {t('chat.generating')}
-                              </span>
-                            </div>
-                          )}
-                        {message.status === 'interrupted' &&
-                          !message.parts.some((part) => part.state === 'truncated') && (
-                            <div className="chat-message-interrupted">
-                              {message.modelRequest &&
-                              ['failed', 'timeout', 'interrupted', 'cancelled'].includes(
-                                message.modelRequest.state,
-                              )
-                                ? modelRequestLabel(message.modelRequest, t)
-                                : t('chat.runInterrupted')}
-                            </div>
-                          )}
-                        {message.modelRequest &&
-                          (message.status === 'interrupted' ||
-                            message.modelRequest.attempt > 1) && (
-                            <button
-                              type="button"
-                              className="model-request-history"
-                              onClick={() =>
-                                onOpenRequestDetails({
-                                  sessionId: message.sessionId,
-                                  runId: message.runId,
-                                })
-                              }
-                            >
-                              {t('chat.modelRequest.details')}
-                            </button>
-                          )}
-                      </>
-                    ) : (
-                      <div className="chat-message-user">
-                        <div className="chat-message-bubble">{message.content}</div>
-                        <span aria-hidden="true" className="chat-message-avatar">
-                          {userAvatarUrl ? (
-                            <img alt="" draggable={false} src={userAvatarUrl} />
-                          ) : (
-                            <UserRound className="size-icon-md" strokeWidth={1.7} />
-                          )}
-                        </span>
-                      </div>
-                    )}
-                    {actions && (
-                      <MessageActions
-                        sessionId={message.sessionId}
-                        messageId={message.messageId}
-                        isUser={!isAssistant}
-                        content={actions.content}
-                        completedAt={actions.completedAt}
-                      />
-                    )}
-                    {isAssistant && message.source !== 'command-notification' && (
-                      <FileChangeTurn
-                        services={fileChangeServices}
+          {virtualItems.map((item) => {
+            const message = messages[item.index];
+            if (!message) return null;
+            const isAssistant = message.role === 'assistant';
+            const isStreaming = isAssistant && isRunning && message.status === 'partial';
+            const actions =
+              message.source === 'command-notification' ? null : completedMessageActions(message);
+            return (
+              <article
+                aria-label={isAssistant ? t('chat.assistant') : t('chat.you')}
+                className="chat-message-row"
+                data-index={item.index}
+                data-message-id={message.messageId}
+                data-run-id={message.runId}
+                data-role={
+                  message.source === 'command-notification' ? 'notification' : message.role
+                }
+                key={item.key}
+                ref={virtualizer.measureElement}
+              >
+                <div className="chat-message-body">
+                  {message.source === 'command-notification' ? (
+                    <div className="chat-tool-note" role="status">
+                      后台任务已结束，模型正在处理结果
+                    </div>
+                  ) : isAssistant ? (
+                    <>
+                      <AssistantMessage
+                        onOpenFileReference={onOpenFileReference}
+                        avatarUrl={assistantAvatarUrl}
+                        key={message.messageId}
                         message={message}
-                        cache={fileChangeCache.current}
-                        preferences={fileChangePreferences.current}
-                        onOpen={onOpenChanges}
-                        onLayout={onFileChangeLayout}
+                        isStreaming={isStreaming}
+                        getToolResult={getToolResult}
+                        reasoningPreferences={reasoningPreferences}
+                        toolPreferences={toolPreferences.current}
+                        processPreferences={processPreferences.current}
                       />
-                    )}
-                  </div>
-                </article>
-              );
-            })
-          )}
+                      {isStreaming &&
+                        !message.parts.some((part) => part.kind === 'tool' || part.text.trim()) && (
+                          <div className="chat-assistant-content">
+                            <span className="chat-thinking">
+                              <span className="chat-thinking-dot" />
+                              {t('chat.generating')}
+                            </span>
+                          </div>
+                        )}
+                      {message.status === 'interrupted' &&
+                        !message.parts.some((part) => part.state === 'truncated') && (
+                          <div className="chat-message-interrupted">
+                            {message.modelRequest &&
+                            ['failed', 'timeout', 'interrupted', 'cancelled'].includes(
+                              message.modelRequest.state,
+                            )
+                              ? modelRequestLabel(message.modelRequest, t)
+                              : t('chat.runInterrupted')}
+                          </div>
+                        )}
+                      {message.modelRequest &&
+                        (message.status === 'interrupted' || message.modelRequest.attempt > 1) && (
+                          <button
+                            type="button"
+                            className="model-request-history"
+                            onClick={() =>
+                              onOpenRequestDetails({
+                                sessionId: message.sessionId,
+                                runId: message.runId,
+                              })
+                            }
+                          >
+                            {t('chat.modelRequest.details')}
+                          </button>
+                        )}
+                    </>
+                  ) : (
+                    <div className="chat-message-user">
+                      <div className="chat-message-bubble">{message.content}</div>
+                      <span aria-hidden="true" className="chat-message-avatar">
+                        {userAvatarUrl ? (
+                          <img alt="" draggable={false} src={userAvatarUrl} />
+                        ) : (
+                          <UserRound className="size-icon-md" strokeWidth={1.7} />
+                        )}
+                      </span>
+                    </div>
+                  )}
+                  {actions && (
+                    <MessageActions
+                      sessionId={message.sessionId}
+                      messageId={message.messageId}
+                      isUser={!isAssistant}
+                      content={actions.content}
+                      completedAt={actions.completedAt}
+                    />
+                  )}
+                  {isAssistant && message.source !== 'command-notification' && (
+                    <FileChangeTurn
+                      services={fileChangeServices}
+                      message={message}
+                      cache={fileChangeCache.current}
+                      preferences={fileChangePreferences.current}
+                      onOpen={onOpenChanges}
+                      onLayout={onFileChangeLayout}
+                    />
+                  )}
+                </div>
+              </article>
+            );
+          })}
         </div>
       </div>
       {error && (

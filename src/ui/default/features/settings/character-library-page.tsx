@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ComponentProps } from 'react';
+import { Check } from 'lucide-react';
 import type {
   CharacterDocument,
   CharacterLibraryApi,
@@ -13,17 +14,23 @@ import './character-library.css';
 export function CharacterTile({
   character,
   selected,
-  onClick,
+  variant = 'library',
+  ...buttonProps
 }: {
   character: CharacterSummary;
   selected?: boolean;
-  onClick: () => void;
-}) {
+  variant?: 'library' | 'carousel';
+} & Omit<ComponentProps<'button'>, 'children' | 'className'>) {
   return (
-    <button type="button" className="character-tile" aria-pressed={selected} onClick={onClick}>
+    <button
+      {...buttonProps}
+      type="button"
+      className={`character-tile${variant === 'carousel' ? ' character-tile-carousel' : ''}`}
+      aria-pressed={selected}
+    >
       <span className="character-tile-art">
         {character.cover ? (
-          <img src={character.cover} alt="" />
+          <img src={character.cover} alt="" draggable={false} />
         ) : (
           <CharacterAvatar
             src={characterAvatarUrl({ mode: 'custom', avatar: character.avatar })}
@@ -31,8 +38,15 @@ export function CharacterTile({
           />
         )}
       </span>
+      {variant === 'carousel' && selected && (
+        <span className="character-tile-selected" aria-hidden="true">
+          <Check />
+        </span>
+      )}
       <span className="character-tile-name">{character.name}</span>
-      <span className="character-tile-description">{character.description || '自定义角色'}</span>
+      {variant === 'library' && (
+        <span className="character-tile-description">{character.description || '自定义角色'}</span>
+      )}
     </button>
   );
 }

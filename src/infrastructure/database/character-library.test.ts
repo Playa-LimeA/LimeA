@@ -54,15 +54,24 @@ test('character admission, durable deduplication, version pinning, deletion and 
   t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   const path = join(dir, 'limea.sqlite');
   let database = await openDatabase({ databasePath: path, migrationsDirectory });
+  const custom = revision('card:test');
+  custom.summary.avatar = { kind: 'builtin', id: 'limia' };
   database.store.initializeCharacterLibrary([
     revision(BLANK_CHARACTER_ID, 1, []),
     revision(LIMIA_CHARACTER_ID),
-    revision('card:test'),
+    custom,
   ]);
   for (const sessionId of ['one', 'two', 'blank'])
     database.store.createSession({ sessionId, title: '新会话' });
   const first = run('one', 1, '昔涟', 'card:test');
   database.store.beginRun(first);
+  assert.equal(database.store.getSession('one')?.characterId, 'card:test');
+  assert.equal(database.store.getSession('one')?.characterRevision, 1);
+  assert.equal(
+    database.store.listSessions({}).items.find((s) => s.sessionId === 'one')?.characterRevision,
+    1,
+  );
+  assert.equal('avatar' in database.store.getSession('one')!, false, '会话摘要不重复携带图片内容');
   assert.equal(database.store.getRunCharacter(first.runId).soul, 'soul-1');
   assert.deepEqual(database.store.getConversationCharacter('one').activatedEntryIds, ['A']);
   assert.deepEqual(database.store.beginRun(first), database.store.getRun(first.runId));
@@ -95,11 +104,38 @@ test('character admission, durable deduplication, version pinning, deletion and 
     expectedRevision: 1,
   });
   assert.equal(database.store.getConversationCharacter('one').character.revision, 1);
+  assert.deepEqual(
+    database.store.getCharacterAvatars([
+      { characterId: 'card:test', revision: 1 },
+      { characterId: 'card:test', revision: 1 },
+      { characterId: 'card:test', revision: 2 },
+      { characterId: 'missing', revision: 1 },
+    ]),
+    [
+      { characterId: 'card:test', revision: 1, avatar: { kind: 'builtin', id: 'limia' } },
+      { characterId: 'card:test', revision: 2, avatar: null },
+      { characterId: 'missing', revision: 1, avatar: null },
+    ],
+  );
+  assert.throws(() =>
+    database.store.getCharacterAvatars(
+      Array.from({ length: 17 }, () => ({ characterId: 'card:test', revision: 1 })),
+    ),
+  );
   database.close();
   database = await openDatabase({ databasePath: path, migrationsDirectory });
   try {
     assert.deepEqual(database.store.getConversationCharacter('one').activatedEntryIds, ['A']);
     database.store.upgradeConversationCharacter({ sessionId: 'one', expectedRevision: 1 });
+    assert.equal(database.store.getSession('one')?.characterRevision, 2);
+    assert.equal(database.store.getSession('two')?.characterRevision, 1);
+    const archived = database.store.updateSessionSidebar({ sessionId: 'one', archived: true });
+    assert.equal(archived.characterRevision, 2);
+    assert.equal(
+      database.store.listSessions({ archived: true }).items[0]?.characterId,
+      'card:test',
+    );
+    database.store.updateSessionSidebar({ sessionId: 'one', archived: false });
     database.store.beginRun(run('one', 3, '星穹'));
     assert.equal(database.store.getRunCharacter('one-3').soul, 'soul-2');
     assert.deepEqual(
@@ -109,6 +145,11 @@ test('character admission, durable deduplication, version pinning, deletion and 
     assert.throws(() => database.store.deleteCharacter('card:test'), /运行中的会话/);
     database.store.finishRun({ runId: 'one-3', revision: 1, status: 'completed', content: '' });
     database.store.deleteCharacter('card:test');
+    assert.equal(database.store.getSession('one')?.characterId, BLANK_CHARACTER_ID);
+    assert.deepEqual(
+      database.store.getCharacterAvatars([{ characterId: 'card:test', revision: 1 }]),
+      [{ characterId: 'card:test', revision: 1, avatar: null }],
+    );
     const redacted = database.store.getRunCharacter(first.runId);
     assert.equal(redacted.characterId, 'card:test');
     assert.equal(redacted.soul, undefined);

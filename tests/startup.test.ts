@@ -294,9 +294,21 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           await searchInput.evaluate((element) => element === document.activeElement),
           true,
         );
-        await page.locator('.chat-empty').click();
+        await searchInput.blur();
         const startupState = await waitForShellReady(page);
-        assert.equal(await page.locator('.chat-empty h1').textContent(), '从这里开始');
+        assert.equal(
+          await page
+            .locator('.workspace-chat')
+            .getByRole('heading', { name: '从这里开始', exact: true })
+            .count(),
+          0,
+        );
+        assert.equal(
+          await page
+            .getByText('描述你正在做的事。会话会保存在这台设备上。', { exact: true })
+            .count(),
+          0,
+        );
         assert.equal(await page.locator('.cy-composer.ant-sender').count(), 1);
         assert.equal(await page.getByRole('group', { name: '输入工具栏' }).count(), 1);
         assert.equal(await page.getByRole('button', { name: /^选择目录:/ }).isEnabled(), true);

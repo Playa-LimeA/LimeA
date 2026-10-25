@@ -5,10 +5,13 @@ import type {
 } from '../../application/ports/character-library-store.ts';
 import {
   BLANK_CHARACTER_ID,
+  characterAvatarReferencesSchema,
+  characterAvatarKey,
   type CharacterSnapshot,
   type CharacterSummary,
   type CharacterRuntime,
 } from '../../shared/contracts/character-library.ts';
+import { characterAvatarSchema } from '../../shared/contracts/characters.ts';
 import { activateWorldbook } from '../../shared/contracts/character-worldbook.ts';
 import { transaction } from './repositories.ts';
 import { fail } from './errors.ts';
@@ -92,6 +95,36 @@ export function createCharacterLibraryRepositories(db: DatabaseSync): {
         )
         .all()
         .map((row) => JSON.parse(String(row['summary'])) as CharacterSummary);
+    },
+    getCharacterAvatars(value) {
+      const references = [
+        ...new Map(
+          characterAvatarReferencesSchema.parse(value).map((ref) => [characterAvatarKey(ref), ref]),
+        ).values(),
+      ];
+      if (!available) return references.map((ref) => ({ ...ref, avatar: null }));
+      // 只读取小型头像字段；不将角色正文、封面和压缩包带入侧栏查询。
+      const rows = db
+        .prepare(
+          `SELECT character_id AS characterId, revision, json_extract(summary, '$.avatar') AS avatar
+         FROM character_revisions WHERE (character_id, revision) IN (${references.map(() => '(?, ?)').join(',')})`,
+        )
+        .all(...references.flatMap((ref) => [ref.characterId, ref.revision]));
+      const avatars = new Map(
+        rows.map((row) => [
+          characterAvatarKey({
+            characterId: String(row['characterId']),
+            revision: Number(row['revision']),
+          }),
+          row['avatar'] == null
+            ? null
+            : characterAvatarSchema.parse(JSON.parse(String(row['avatar']))),
+        ]),
+      );
+      return references.map((ref) => ({
+        ...ref,
+        avatar: avatars.get(characterAvatarKey(ref)) ?? null,
+      }));
     },
     getCharacterRevision: (input) => get(input.characterId, input.revision, true),
     checkCharacterRetry(runId, characterId) {

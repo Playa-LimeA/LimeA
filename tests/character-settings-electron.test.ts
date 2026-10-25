@@ -167,6 +167,23 @@ test(
           .join('\n'),
       };
     }
+    async function expectAvatar(page: Page, id: string, src?: string, count = 1) {
+      await page.waitForFunction(
+        ({ id, src, count }) => {
+          const rows = Array.from(
+            document.querySelectorAll(`.sidebar-session[data-session-id="${id}"]`),
+          );
+          return (
+            rows.length === count &&
+            rows.every((row) => {
+              const img = row.querySelector<HTMLImageElement>('.sidebar-session-avatar img');
+              return !!img && img.complete && img.naturalWidth > 0 && (!src || img.src === src);
+            })
+          );
+        },
+        { id, src, count },
+      );
+    }
     try {
       let page = await launch();
 
@@ -202,8 +219,10 @@ test(
           })
         ).find((c) => c.name === '昔涟')!,
       );
+      assert.equal(role.avatar?.kind, 'image');
+      const roleAvatar = role.avatar?.kind === 'image' ? role.avatar.dataUrl : '';
       const dimensions = await page
-        .locator('.character-tile')
+        .locator('.settings-page:visible .character-tile')
         .filter({ hasText: '昔涟' })
         .locator('.character-tile-art')
         .evaluate((el) => ({ width: el.clientWidth, height: el.clientHeight }));
@@ -211,7 +230,7 @@ test(
       await mkdir(resolve('artifacts'), { recursive: true });
       await page.screenshot({ path: resolve('artifacts/character-library.png') });
       await page.locator('.settings-back').click();
-      await page.getByRole('button', { name: '角色：空白助手', exact: true }).click();
+      await page.locator('.conversation-character-picker').waitFor();
       const fits = await page.locator('.conversation-character-picker').evaluate((el) => {
         const box = el.getBoundingClientRect();
         const pane = el.closest('.workspace-chat')!.getBoundingClientRect();
@@ -224,6 +243,22 @@ test(
         .locator('.conversation-character-picker .character-tile')
         .filter({ hasText: '昔涟' })
         .click();
+      await page.locator('.character-carousel-details').filter({ hasText: '昔涟' }).waitFor();
+      await page.waitForFunction(
+        () =>
+          document.querySelector('.character-carousel [aria-pressed="true"] .character-tile-name')
+            ?.textContent === '昔涟',
+      );
+      const projectRoot = join(directory, 'avatar-project');
+      await mkdir(projectRoot);
+      await app!.evaluate(({ dialog }, path) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+      }, projectRoot);
+      await page.locator('.chat-workspace-button').click();
+      await page.locator('.workspace-choice-menu .chat-model-menu-action').click();
+      await page.waitForFunction(() =>
+        document.querySelector('.chat-workspace-button')?.textContent?.includes('avatar-project'),
+      );
       await page.waitForFunction(
         () =>
           document.querySelector<HTMLTextAreaElement>('.cy-composer textarea')?.disabled === false,
@@ -235,11 +270,16 @@ test(
         .locator('.conversation-character')
         .filter({ hasText: '此会话已绑定角色' })
         .waitFor();
+      assert.equal(await page.locator('.conversation-greeting').count(), 0);
       await waitIdle(page);
       const sessions = await page.evaluate(async () =>
         (window as unknown as { limea: DesktopApi }).limea.listSessions({ limit: 100 }),
       );
       const sessionId = sessions.items[0]!.sessionId;
+      assert.equal(sessions.items[0]?.characterId, role.characterId);
+      assert.equal(sessions.items[0]?.characterRevision, 1);
+      await expectAvatar(page, sessionId, roleAvatar, 2);
+      await page.screenshot({ path: resolve('artifacts/session-role-avatars.png') });
       assert.equal(requests.length, 1);
       const firstSystem = requests[0]!.messages
         .filter((m) => m.role === 'system')
@@ -258,9 +298,40 @@ test(
       assert.doesNotMatch(independent.system, /世界书唯一正文 A/);
       const blank = await send(page, { sessionId: null, content: '星穹' });
       assert.doesNotMatch(blank.system, /人设标记|角色工作约定标记|世界书唯一正文/);
+      const blankId = blank.result.session.sessionId;
+      const builtin = await send(page, {
+        sessionId: null,
+        characterId: 'builtin:limia',
+        content: '内置头像回归',
+      });
+      // 接口直接创建的后台会话没有本页面订阅；重新载入持久列表后检查其图标。
+      await page.reload();
+      await page.locator('.cy-composer textarea:not([disabled])').waitFor();
+      await page.waitForFunction((id) => {
+        const rows = Array.from(
+          document.querySelectorAll(`.sidebar-session[data-session-id="${id}"]`),
+        );
+        return (
+          rows.length > 0 &&
+          rows.every(
+            (row) => !row.querySelector('img') && row.querySelector('svg.lucide-message-circle'),
+          )
+        );
+      }, blankId);
+      await expectAvatar(page, builtin.result.session.sessionId);
+      await expectAvatar(page, sessionId, roleAvatar, 2);
+      await expectAvatar(page, independent.result.session.sessionId, roleAvatar);
+      await page.screenshot({ path: resolve('artifacts/session-role-avatars.png') });
+      // 图片解码失败时，同一行使用会话图标，不留下破图标记。
+      const firstAvatar = page
+        .locator(`.sidebar-session[data-session-id="${sessionId}"] .sidebar-session-avatar`)
+        .first();
+      await firstAvatar.locator('img').evaluate((img) => img.dispatchEvent(new Event('error')));
+      await firstAvatar.locator('svg.lucide-message-circle').waitFor();
       await app!.close();
       app = undefined;
       page = await launch();
+      await expectAvatar(page, sessionId, roleAvatar, 2);
       const binding = await page.evaluate(
         async (id) =>
           (window as unknown as { limea: DesktopApi }).limea.characterLibrary({
@@ -285,6 +356,10 @@ test(
       assert.match(pinned.system, /人设标记 V1/);
       assert.doesNotMatch(pinned.system, /人设标记 V2/);
       await page.locator('.settings-back').click();
+      // 清空渲染缓存后，仍须读取绑定的旧修订头像，不能依赖角色库的最新版。
+      await page.reload();
+      await page.locator('.cy-composer textarea:not([disabled])').waitFor();
+      await expectAvatar(page, sessionId, roleAvatar, 2);
       await page.locator('.sidebar-session').filter({ hasText: '星穹 星穹 星穹' }).first().click();
       await page.getByRole('button', { name: '升级至修订 2', exact: true }).click();
       await page.locator('.conversation-character').filter({ hasText: '修订 2' }).waitFor();
@@ -348,8 +423,46 @@ test(
         sessionId,
       );
       assert.ok(history.items.length >= 12);
+      await page.locator('.settings-back').click();
+      await page.waitForFunction((id) => {
+        const rows = Array.from(
+          document.querySelectorAll(`.sidebar-session[data-session-id="${id}"]`),
+        );
+        return (
+          rows.length === 2 &&
+          rows.every(
+            (row) => !row.querySelector('img') && row.querySelector('svg.lucide-message-circle'),
+          )
+        );
+      }, sessionId);
       assert.deepEqual(errors, []);
     } catch (cause) {
+      if (app) {
+        const state = await app
+          .firstWindow()
+          .then((page) =>
+            page.evaluate(async () => ({
+              rows: Array.from(document.querySelectorAll('.sidebar-session')).map((row) => ({
+                id: row.getAttribute('data-session-id'),
+                icons: Array.from(row.querySelectorAll('svg'), (icon) =>
+                  icon.getAttribute('class'),
+                ),
+                image: !!row.querySelector('img'),
+              })),
+              sessions: (
+                await (window as unknown as { limea: DesktopApi }).limea.listSessions({
+                  limit: 100,
+                })
+              ).items.map((session) => ({
+                id: session.sessionId,
+                characterId: session.characterId,
+                revision: session.characterRevision,
+              })),
+            })),
+          )
+          .catch(() => null);
+        console.error('sidebar avatar diagnostics', JSON.stringify(state));
+      }
       console.error(logs.join('').slice(-8000));
       throw cause;
     } finally {

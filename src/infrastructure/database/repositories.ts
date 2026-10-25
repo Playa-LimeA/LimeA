@@ -189,6 +189,9 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   const workspaceAvailable = columns.some((column) => column['name'] === 'workspace_root');
   const projectsAvailable = columns.some((column) => column['name'] === 'workspace_id');
   const sidebarAvailable = columns.some((column) => column['name'] === 'pinned_at');
+  const characterBindingsAvailable = Boolean(
+    db.prepare("SELECT 1 FROM sqlite_schema WHERE name='conversation_characters'").get(),
+  );
   const SESSION_BASE = workspaceAvailable
     ? SESSION_COLUMNS
     : SESSION_COLUMNS.replace('workspace_root', 'NULL');
@@ -199,7 +202,10 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       : '') +
     (sidebarAvailable
       ? ', pinned_at AS pinnedAt, archived_at AS archivedAt, is_unread AS isUnread'
-      : ', NULL AS pinnedAt, NULL AS archivedAt, 0 AS isUnread');
+      : ', NULL AS pinnedAt, NULL AS archivedAt, 0 AS isUnread') +
+    (characterBindingsAvailable
+      ? ', (SELECT character_id FROM conversation_characters WHERE session_id=sessions.session_id) AS characterId, (SELECT revision FROM conversation_characters WHERE session_id=sessions.session_id) AS characterRevision'
+      : '');
   const commandsAvailable = db
     .prepare('PRAGMA table_info(runs)')
     .all()
@@ -224,15 +230,17 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   );
   const one = <T>(sql: string, ...args: SQLInputValue[]): T | null =>
     (db.prepare(sql).get(...args) as unknown as T | undefined) ?? null;
-  const normalizeSession = (session: SessionSummary | null): SessionSummary | null =>
-    session
-      ? {
-          ...session,
-          pinnedAt: session.pinnedAt == null ? null : Number(session.pinnedAt),
-          archivedAt: session.archivedAt == null ? null : Number(session.archivedAt),
-          isUnread: Boolean(session.isUnread),
-        }
-      : null;
+  const normalizeSession = (session: SessionSummary | null): SessionSummary | null => {
+    if (!session) return null;
+    const { characterId, characterRevision, ...base } = session;
+    return {
+      ...base,
+      ...(characterId && characterRevision ? { characterId, characterRevision } : {}),
+      pinnedAt: session.pinnedAt == null ? null : Number(session.pinnedAt),
+      archivedAt: session.archivedAt == null ? null : Number(session.archivedAt),
+      isUnread: Boolean(session.isUnread),
+    };
+  };
   const getSession = (sessionId: string): SessionSummary | null =>
     normalizeSession(
       one(`SELECT ${SESSION} FROM sessions WHERE session_id = ?`, id.parse(sessionId)),

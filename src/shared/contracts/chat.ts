@@ -24,6 +24,8 @@ export interface ChatMessagePart {
 export type ChatMessageStatus = 'partial' | 'complete' | 'interrupted';
 export interface ChatSession {
   sessionId: string;
+  characterId?: string | null;
+  characterRevision?: number | null;
   workspaceRoot?: string | null;
   workspaceId?: string | null;
   workspaceBoundAt?: number | null;

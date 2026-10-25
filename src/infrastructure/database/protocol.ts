@@ -22,6 +22,7 @@ export const STORE_METHODS: StoreMethod[] = [
   'removeSkillPreference',
   'initializeCharacterLibrary',
   'listCharacters',
+  'getCharacterAvatars',
   'getCharacterRevision',
   'saveCharacterRevision',
   'deleteCharacter',

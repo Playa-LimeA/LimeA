@@ -152,6 +152,9 @@ export function createCharacterLibraryService(options: {
       const input = characterLibraryRequestSchema.parse(raw);
       let result: CharacterLibraryResults[keyof CharacterLibraryResults];
       switch (input.type) {
+        case 'avatars':
+          result = await options.store.getCharacterAvatars(input.references);
+          break;
         case 'duplicate': {
           const files = await readCharacterArchive((await get(input.characterId)).archive);
           const { manifest } = await inspectCharacterFiles(files);

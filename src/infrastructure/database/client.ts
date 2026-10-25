@@ -126,6 +126,7 @@ export function createDatabaseClient(options: {
     removeSkillPreference: (skillId) => invoke('removeSkillPreference', skillId),
     initializeCharacterLibrary: (input) => invoke('initializeCharacterLibrary', input),
     listCharacters: () => invoke('listCharacters'),
+    getCharacterAvatars: (input) => invoke('getCharacterAvatars', input),
     getCharacterRevision: (input) => invoke('getCharacterRevision', input),
     saveCharacterRevision: (input) => invoke('saveCharacterRevision', input),
     deleteCharacter: (characterId) => invoke('deleteCharacter', characterId),
