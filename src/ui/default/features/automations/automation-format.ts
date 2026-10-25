@@ -370,13 +370,98 @@ function scheduleRuleToBuilder(rule: NonNullable<Automation['scheduleRule']>): C
   };
 }
 
-/** UI 调度 builder 是否能无损回显 cron；固定月日和未知表达式必须走「自定义」替换流程。 */
+/** UI 调度 builder 是否能无损回显 cron；固定月日、`#`/`L` 语法和未知表达式必须走「自定义」替换流程。 */
 export function canVisualizeCronInAutomationEditor(expr: string): boolean {
   const normalizedExpr = expr.trim().replace(/\s+/g, ' ');
+  if (/[#L]/.test(normalizedExpr)) return false;
   if (/^\d+ \d+ \d+ \d+ \*$/.test(normalizedExpr)) return false;
   if (/^\d+ \d+ \d+ \*\/\d+ \*$/.test(normalizedExpr)) return false;
   const builder = parseCronToBuilder(normalizedExpr);
-  return buildCronExpr(builder) === normalizedExpr;
+  // 忽略 rawExpr 恒等回退后仍能重建出同一表达式，builder 才算真正能表达它。
+  return buildCronExpr({ ...builder, rawExpr: '' }) === normalizedExpr;
+}
+
+/**
+ * 从 builder 状态直接构造权威 scheduleRule（不经 cron 反解析）。
+ * 月度 weekday（`1#1`）等 cron 表达不了的语义只有在构造端才不丢失；
+ * anchorAt 用调用方传入的当前时刻（本地桌面应用，渲染层与后台同一时钟）。
+ */
+export function builderScheduleRule(
+  state: CronBuilderState,
+  anchorAt: number,
+): NonNullable<Automation['scheduleRule']> {
+  const interval = Math.max(1, Math.floor(state.customInterval));
+  switch (state.customUnit) {
+    case 'minute': {
+      const anchor = new Date(anchorAt);
+      return {
+        unit: 'minute',
+        interval,
+        hour: anchor.getHours(),
+        minute: anchor.getMinutes(),
+        anchorAt,
+      };
+    }
+    case 'hourly':
+      return { unit: 'hourly', interval, hour: 0, minute: state.minute, anchorAt };
+    case 'daily':
+      return { unit: 'daily', interval, hour: state.hour, minute: state.minute, anchorAt };
+    case 'weekly':
+      return {
+        unit: 'weekly',
+        interval,
+        hour: state.hour,
+        minute: state.minute,
+        weekdays: [...(state.customWeekdays.length > 0 ? state.customWeekdays : [1])],
+        anchorAt,
+      };
+    case 'monthly':
+      return state.customMonthlyMode === 'weekday'
+        ? {
+            unit: 'monthly',
+            interval,
+            hour: state.hour,
+            minute: state.minute,
+            weekdays: [...(state.customWeekdays.length > 0 ? state.customWeekdays : [1])],
+            monthlyMode: 'weekday',
+            anchorAt,
+          }
+        : {
+            unit: 'monthly',
+            interval,
+            hour: state.hour,
+            minute: state.minute,
+            monthDays: [...(state.customMonthDays.length > 0 ? state.customMonthDays : [1])],
+            monthlyMode: 'date',
+            anchorAt,
+          };
+    case 'yearly':
+      return {
+        unit: 'yearly',
+        interval,
+        hour: state.hour,
+        minute: state.minute,
+        months: [Math.min(12, Math.max(1, Math.floor(state.customMonth)))],
+        monthDays: [...(state.customMonthDays.length > 0 ? state.customMonthDays : [1])],
+        anchorAt,
+      };
+    default: {
+      const exhaustive: never = state.customUnit;
+      throw new Error(`Unsupported custom unit: ${String(exhaustive)}`);
+    }
+  }
+}
+
+/**
+ * builder 的调度指纹（不含锚点）：编辑保存前与初始快照比较，
+ * 调度未变就不重发，避免 nextRunAt 重算与间隔规则的锚点漂移。
+ */
+export function builderScheduleFingerprint(state: CronBuilderState): string {
+  const cron = buildCronExpr(state);
+  if (!(state.frequency === 'custom' && state.customUnit !== undefined))
+    return JSON.stringify({ cron });
+  const { anchorAt: _anchorAt, ...definition } = builderScheduleRule(state, 0);
+  return JSON.stringify({ cron, definition });
 }
 
 /** 本地时区偏移 → GMT 文案；支持 GMT+8 与 GMT+5:30 这类半小时时区。 */

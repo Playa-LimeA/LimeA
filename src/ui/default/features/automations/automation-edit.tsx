@@ -10,11 +10,12 @@ import { Input } from '../../components/ui/input';
 import { Textarea } from '../../components/ui/textarea';
 import { Select } from '../../components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
-import { buildIntervalScheduleRule } from '../../../../shared/automations/automation-schedule.ts';
 import { computeAutomationNextRunAt } from '../../../../shared/automations/automation-cron.ts';
 import {
   WEEKDAY_ORDER,
   buildCronExpr,
+  builderScheduleFingerprint,
+  builderScheduleRule,
   canVisualizeCronInAutomationEditor,
   describeAutomationCardSchedule,
   formatDateTime,
@@ -113,8 +114,17 @@ export function AutomationEdit({
   const [title, setTitle] = useState(() => automation?.title ?? draft?.title ?? '');
   const [prompt, setPrompt] = useState(() => automation?.prompt ?? draft?.prompt ?? '');
   const [builder, setBuilder] = useState<CronBuilderState>(() => draftBuilder(draft, automation));
+  // 有权威 scheduleRule 的任务（含 carrier 归一化产物）builder 都能表达；
+  // 没有 rule 且 cron 无法无损反解析的（固定月日、#/L、未知表达式）才锁定调度。
   const scheduleLocked =
-    chatOrigin || (automation != null && !canVisualizeCronInAutomationEditor(automation.cronExpr));
+    chatOrigin ||
+    (automation != null &&
+      automation.scheduleRule == null &&
+      !canVisualizeCronInAutomationEditor(automation.cronExpr));
+  // 调度指纹快照：保存时值比较，未改就不重发（避免 nextRunAt 重算与间隔锚点漂移）。
+  const initialScheduleFingerprint = useRef(
+    automation || draft ? builderScheduleFingerprint(draftBuilder(draft, automation)) : '',
+  );
   const [endKind, setEndKind] = useState<EndKind>(() => {
     if (automation?.maxRuns != null && !automation.recurring) return 'runs';
     if (automation?.endAt != null) return 'date';
@@ -133,13 +143,14 @@ export function AutomationEdit({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const dirty = useRef(false);
   const [workspaces, setWorkspaces] = useState<
     { workspaceId: string; root: string; kind: string }[] | null
   >(null);
 
   useEffect(() => {
-    if (!active || creating) return;
+    if (!active) return;
     let current = true;
     void services
       .getWorkspaces()
@@ -158,7 +169,7 @@ export function AutomationEdit({
     return () => {
       current = false;
     };
-  }, [services, active, creating]);
+  }, [services, active]);
 
   const touch =
     <T,>(setter: (value: T) => void) =>
@@ -178,12 +189,7 @@ export function AutomationEdit({
     const cronExpr = buildCronExpr(builder);
     const scheduleRule =
       builder.frequency === 'custom' && builder.customUnit
-        ? buildIntervalScheduleRule(
-            builder.customUnit,
-            Math.max(1, Math.floor(builder.customInterval)),
-            cronExpr,
-            now,
-          )
+        ? builderScheduleRule(builder, now)
         : undefined;
     const nextRunAt = computeAutomationNextRunAt({ cronExpr, scheduleRule }, now);
     return {
@@ -227,15 +233,21 @@ export function AutomationEdit({
     setSaving(true);
     setError(null);
     try {
+      // 自定义重复直传结构化规则（月度 weekday 等 cron 表达不了的语义不丢失）；
+      // 预设频率用 cron 即可无损表达。锚点用当前时钟，与后台同机。
+      const isCustomSchedule = builder.frequency === 'custom' && builder.customUnit !== undefined;
       const scheduleInput = scheduleLocked
         ? {}
-        : builder.frequency === 'custom' && builder.customUnit
+        : isCustomSchedule
           ? {
               cronExpr: preview.cronExpr,
-              intervalUnit: builder.customUnit,
-              interval: Math.max(1, Math.floor(builder.customInterval)),
+              scheduleRule: builderScheduleRule(builder, Date.now()),
             }
           : { cronExpr: preview.cronExpr };
+      // 调度未变就不重发：nextRunAt 不重算，间隔规则的锚点不漂移。
+      const scheduleChanged =
+        !scheduleLocked &&
+        builderScheduleFingerprint(builder) !== initialScheduleFingerprint.current;
       const endsInput =
         endKind === 'never'
           ? { recurring: true }
@@ -260,7 +272,7 @@ export function AutomationEdit({
       await services.updateAutomation(target.automationId, {
         ...(title.trim() !== target.title ? { title: title.trim() } : {}),
         ...(prompt.trim() !== target.prompt ? { prompt: prompt.trim() } : {}),
-        ...scheduleInput,
+        ...(scheduleChanged ? scheduleInput : {}),
         ...(endsInput.recurring !== target.recurring ||
         endsInput.maxRuns !== target.maxRuns ||
         endsInput.endAt !== target.endAt
@@ -301,22 +313,27 @@ export function AutomationEdit({
           <div className="automations-header-actions">
             <Button
               disabled={saving}
-              onClick={() =>
+              onClick={() => {
+                if (!confirmDelete) {
+                  setConfirmDelete(true);
+                  return;
+                }
                 void (async () => {
                   if (!automation) return;
                   try {
                     await services.deleteAutomation(automation.automationId);
                     onDeleted();
                   } catch {
+                    setConfirmDelete(false);
                     setError(t('chat.automations.actionFailed'));
                   }
-                })()
-              }
+                })();
+              }}
               size="sm"
-              variant="ghost"
+              variant={confirmDelete ? 'destructive' : 'ghost'}
             >
               <Trash2 aria-hidden="true" />
-              {t('chat.automations.delete')}
+              {t(confirmDelete ? 'chat.automations.deleteConfirm' : 'chat.automations.delete')}
             </Button>
           </div>
         )}
