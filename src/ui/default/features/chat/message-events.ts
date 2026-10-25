@@ -198,7 +198,8 @@ function validateParts(parts: Omit<ChatMessagePart, 'text'>[]): void {
                   : tool.name === 'Ask' ||
                       tool.name === 'ReadImage' ||
                       tool.name === 'Edit' ||
-                      tool.name === 'Write'
+                      tool.name === 'Write' ||
+                      tool.name === 'Todo'
                     ? tool.result
                     : tool.name === 'WebFetch'
                       ? { ...tool.result, content: '', contentBytes: 0 }

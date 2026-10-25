@@ -243,6 +243,7 @@ export function composeServices(options: {
         questions,
         fileChanges,
         fileMutations,
+        todos: database.store,
       }),
       store: database.store,
       authorize: permissions.authorize,

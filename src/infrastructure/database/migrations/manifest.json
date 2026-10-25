@@ -133,5 +133,10 @@
     "id": "0028_file_change_checkpoints",
     "file": "0028_file_change_checkpoints.sql",
     "sha256": "e662b9243c3a09e529ca517d362c2ee697d341b4749f29efe62562eb796c6858"
+  },
+  {
+    "id": "0029_session_todos",
+    "file": "0029_session_todos.sql",
+    "sha256": "29d76097c0f6c7c3dcaf3abb5952fd06387d8a2022f01745d3df8f4c9d9d358d"
   }
 ]

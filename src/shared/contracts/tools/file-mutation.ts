@@ -126,6 +126,8 @@ export const TOOL_INPUT_MAX_BYTES: Record<string, number> = {
   job: 16 * 1024,
   Edit: 2 * 1024 * 1024,
   Write: 2 * 1024 * 1024,
+  // 100 条 × 500 字的上限留在 64 KiB 以内，留出 JSON 结构本身的余量。
+  Todo: 64 * 1024,
 };
 
 export function toolInputMaxBytes(name: string): number {

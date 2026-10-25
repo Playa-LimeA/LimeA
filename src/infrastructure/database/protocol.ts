@@ -127,6 +127,8 @@ export const STORE_METHODS: StoreMethod[] = [
   'abandonFileChange',
   'settleFileChange',
   'getFileChange',
+  'replaceSessionTodos',
+  'listSessionTodos',
   'listFileChangeIntents',
   'listFileChangeRunIntents',
   'queryFileChangeCard',

@@ -187,6 +187,8 @@ export function createDatabaseClient(options: {
     createQuestion: (input) => invoke('createQuestion', input),
     getQuestion: (input) => invoke('getQuestion', input),
     listQuestions: (input) => invoke('listQuestions', input),
+    replaceSessionTodos: (input) => invoke('replaceSessionTodos', input),
+    listSessionTodos: (sessionId) => invoke('listSessionTodos', sessionId),
     answerQuestion: (input) => invoke('answerQuestion', input),
     settleQuestion: (input) => invoke('settleQuestion', input),
     createApproval: (input) => invoke('createApproval', input),

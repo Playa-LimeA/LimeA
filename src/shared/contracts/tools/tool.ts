@@ -58,6 +58,13 @@ import {
   type WebFetchResultSummary,
 } from './web-fetch.ts';
 import {
+  todoInputSchema,
+  todoResultSchema,
+  type TodoInput,
+  type TodoResult,
+  type TodoResultSummary,
+} from './todo.ts';
+import {
   skillInputSchema,
   skillResultSchema,
   type SkillInput,
@@ -78,6 +85,7 @@ export const toolNameSchema = z.enum([
   'Skill',
   'shell',
   'job',
+  'Todo',
 ]);
 export type ToolName = z.infer<typeof toolNameSchema>;
 export type ToolInput =
@@ -92,7 +100,8 @@ export type ToolInput =
   | WebFetchInput
   | SkillInput
   | ShellInput
-  | JobInput;
+  | JobInput
+  | TodoInput;
 export type ToolResult =
   | AskResult
   | ReadResult
@@ -103,7 +112,8 @@ export type ToolResult =
   | WebFetchResult
   | SkillResult
   | CommandResult
-  | JobResult;
+  | JobResult
+  | TodoResult;
 export type ToolResultSummary =
   | AskResult
   | ReadResultSummary
@@ -114,7 +124,8 @@ export type ToolResultSummary =
   | WebFetchResultSummary
   | SkillResultSummary
   | Omit<CommandResult, 'stdout' | 'stderr'>
-  | Omit<JobResult, 'stdout' | 'stderr'>;
+  | Omit<JobResult, 'stdout' | 'stderr'>
+  | TodoResultSummary;
 export function parseToolInput(name: ToolName, value: unknown): ToolInput {
   if (name === 'Ask') return parseAskInput(value);
   if (name === 'ReadImage') return imageReadInputSchema.parse(value);
@@ -123,6 +134,7 @@ export function parseToolInput(name: ToolName, value: unknown): ToolInput {
   if (name === 'Grep') return grepInputSchema.parse(value);
   if (name === 'WebFetch') return webFetchInputSchema.parse(value);
   if (name === 'Skill') return skillInputSchema.parse(value);
+  if (name === 'Todo') return todoInputSchema.parse(value);
   return name === 'Read'
     ? readInputSchema.parse(value)
     : name === 'Edit'
@@ -136,6 +148,7 @@ export function parseToolInput(name: ToolName, value: unknown): ToolInput {
 export function parseToolResult(name: ToolName, value: unknown): ToolResult {
   if (name === 'Ask') return parseAskResult(value);
   if (name === 'ReadImage') return imageReadResultSchema.parse(value);
+  if (name === 'Todo') return todoResultSchema.parse(value);
   const result =
     name === 'WebSearch'
       ? webSearchResultSchema.parse(value)
@@ -170,6 +183,7 @@ export function summarizeToolResult(result: ToolResult): ToolResultSummary {
     return summary;
   }
   if (result.type === 'file-mutation') return result;
+  if (result.type === 'todo') return result;
   if (result.type === 'glob') {
     const { files: _files, ...summary } = result;
     return summary;

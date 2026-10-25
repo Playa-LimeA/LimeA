@@ -38,6 +38,7 @@ import { createCommandRepositories, bindCommandBatch } from './commands.ts';
 import { settleToolRecords } from './tool-record.ts';
 import { createWorkspaceRepositories } from './workspaces.ts';
 import { createQuestionRepositories } from './questions.ts';
+import { createTodoRepositories } from './todos.ts';
 import { createApprovalRepositories } from './approvals.ts';
 import { createModelAttemptRepositories } from './model-attempts.ts';
 import { createSkillRepositories } from './skills.ts';
@@ -316,6 +317,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ),
     ...createApprovalRepositories(db, (action) => transaction(db, action)),
     ...createQuestionRepositories(db, (action) => transaction(db, action)),
+    ...createTodoRepositories(db, (action) => transaction(db, action)),
     ...workspaces,
     setPermission(value) {
       workspaces.setPermission(value);
