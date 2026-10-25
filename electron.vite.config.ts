@@ -173,6 +173,8 @@ export default defineConfig({
     root: resolve('src/renderer'),
     // Electron loads the renderer from file:// in packaged builds; keep chunks and icon URLs relative.
     base: './',
+    // 高亮语言按需载入，避免全部语法被内联进单个 Worker。
+    worker: { format: 'es' },
     resolve: { alias: { '@': resolve('src') } },
     plugins: [
       react(),
@@ -180,7 +182,10 @@ export default defineConfig({
       {
         name: 'limea-content-security-policy',
         transformIndexHtml(_html, context) {
-          const scripts = context.server ? "'self' 'unsafe-inline'" : "'self'";
+          // 差异高亮的本地 Oniguruma WASM 需要编译权限，不开放字符串脚本求值。
+          const scripts = context.server
+            ? "'self' 'unsafe-inline' 'wasm-unsafe-eval'"
+            : "'self' 'wasm-unsafe-eval'";
           const connections = context.server ? "'self' ws://localhost:*" : "'self'";
           return [
             {

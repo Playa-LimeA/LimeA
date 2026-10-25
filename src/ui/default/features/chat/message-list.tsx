@@ -10,8 +10,13 @@ import { completedMessageActions } from './message-events';
 import { SpeechButton } from '../speech/speech-button';
 import { ConversationTurnNavigator } from './conversation-turn-navigator';
 import { modelRequestLabel, type RequestDetailsIdentity } from './model-request-feedback';
+import { FileChangeTurn } from './file-change-turn';
+import type { FileChangeCardApi, FileChangeCardCache } from './use-file-change-card';
+import type { FileChangeDetailsIdentity } from './file-change-details';
 
 interface MessageListProps {
+  fileChangeServices: FileChangeCardApi;
+  onOpenChanges: (identity: FileChangeDetailsIdentity) => void;
   onOpenFileReference?: ((reference: FileReference, sessionId: string) => void) | undefined;
   onOpenRequestDetails: (identity: RequestDetailsIdentity) => void;
   messages: ChatMessage[];
@@ -52,6 +57,8 @@ const chatErrorKeys = {
 } as const;
 
 export function MessageList({
+  fileChangeServices,
+  onOpenChanges,
   onOpenFileReference,
   messages,
   onOpenRequestDetails,
@@ -78,6 +85,10 @@ export function MessageList({
   const loadOlderLocked = useRef(false);
   const toolPreferences = useRef(new Map<string, boolean>());
   const processPreferences = useRef(new Map<string, boolean>());
+  const fileChangePreferences = useRef(new Map<string, boolean>());
+  const fileChangeCache = useRef<FileChangeCardCache>(new Map());
+  const messageCount = useRef(messages.length);
+  messageCount.current = messages.length;
   const scrollSession = useRef<string | null>(null);
   const virtualizer = useVirtualizer({
     count: messages.length,
@@ -88,6 +99,16 @@ export function MessageList({
     // 行位置和占位高度交给库直接更新；可见范围不变时，分栏测高不重渲染消息树。
     directDomUpdates: true,
   });
+  const onFileChangeLayout = useCallback(
+    (element: HTMLElement) => {
+      const row = element.closest<HTMLElement>('.chat-message-row');
+      if (row) virtualizer.measureElement(row);
+      // 卡片异步出现时仍遵守用户的贴底意图，阅读历史时不把视口拉回末尾。
+      if (shouldStickToBottom.current && messageCount.current > 0)
+        virtualizer.scrollToIndex(messageCount.current - 1, { align: 'end' });
+    },
+    [virtualizer],
+  );
 
   const onScroll = useCallback(() => {
     const element = scrollElementRef.current;
@@ -205,6 +226,7 @@ export function MessageList({
                   className="chat-message-row"
                   data-index={item.index}
                   data-message-id={message.messageId}
+                  data-run-id={message.runId}
                   data-role={
                     message.source === 'command-notification' ? 'notification' : message.role
                   }
@@ -287,6 +309,16 @@ export function MessageList({
                         isUser={!isAssistant}
                         content={actions.content}
                         completedAt={actions.completedAt}
+                      />
+                    )}
+                    {isAssistant && message.source !== 'command-notification' && (
+                      <FileChangeTurn
+                        services={fileChangeServices}
+                        message={message}
+                        cache={fileChangeCache.current}
+                        preferences={fileChangePreferences.current}
+                        onOpen={onOpenChanges}
+                        onLayout={onFileChangeLayout}
                       />
                     )}
                   </div>

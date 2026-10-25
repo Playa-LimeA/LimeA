@@ -130,6 +130,8 @@ export const STORE_METHODS: StoreMethod[] = [
   'listFileChangeIntents',
   'listFileChangeRunIntents',
   'queryFileChangeCard',
+  'queryLatestFileChangeCard',
+  'queryFileChangeDiff',
   'loadFileChangeRewindContext',
   'beginFileChangeRewind',
   'recordFileChangeRewindJournal',

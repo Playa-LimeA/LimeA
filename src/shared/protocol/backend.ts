@@ -152,6 +152,14 @@ export type BackendOperation =
       input: import('../contracts/file-changes').FileChangeCardRequest;
     }
   | {
+      type: 'get-latest-file-changes';
+      input: import('../contracts/file-changes').LatestFileChangesRequest;
+    }
+  | {
+      type: 'get-file-change-diff';
+      input: import('../contracts/file-change-diff').FileChangeDiffRequest;
+    }
+  | {
       type: 'preview-file-changes-rewind';
       input: import('../contracts/file-changes').FileChangePreviewRequest;
     }

@@ -22,6 +22,10 @@ import type { DatabaseEvent, StoreMethod } from './protocol.ts';
 import type { BeginRun, FinishRun } from '../../harness/ports/run-store.ts';
 import type { ChatMessagePart, ChatMessagePartState } from '../../shared/contracts/chat.ts';
 import type { FileChangeCard, FileChangePreview } from '../../shared/contracts/file-changes.ts';
+import {
+  FILE_CHANGE_DIFF_MAX_BYTES,
+  FILE_CHANGE_DIFF_MAX_LINES,
+} from '../../shared/contracts/file-change-diff.ts';
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const resources = join(project, 'src/infrastructure/database/migrations');
@@ -87,6 +91,8 @@ function asFileChangeStore(
     listFileChangeIntents: async (input) => store.listFileChangeIntents(input),
     listFileChangeRunIntents: async (input) => store.listFileChangeRunIntents(input),
     queryFileChangeCard: async (input) => store.queryFileChangeCard(input),
+    queryLatestFileChangeCard: async (input) => store.queryLatestFileChangeCard(input),
+    queryFileChangeDiff: async (input) => store.queryFileChangeDiff(input),
     loadFileChangeRewindContext: async (input) => store.loadFileChangeRewindContext(input),
     beginFileChangeRewind: async (input) => store.beginFileChangeRewind(input),
     recordFileChangeRewindJournal: async (input) => store.recordFileChangeRewindJournal(input),
@@ -1701,6 +1707,34 @@ test('文件改动卡片：按轮聚合、净行数、无变化过滤与分页',
       assert.equal(pending?.availability, 'unknown');
       assert.equal(pending?.reason, 'state-unknown');
 
+      const diff = await database.store.queryFileChangeDiff({ ...cardInput, path: 'src/a.txt' });
+      assert.equal(diff.status, 'ready');
+      assert.equal(diff.truncated, false);
+      assert.deepEqual([diff.netAdded, diff.netDeleted], [2, 1]);
+      assert.deepEqual(diff.hunks[0]?.lines, ['-one', '+two', '+three']);
+      const newDiff = await database.store.queryFileChangeDiff({
+        ...cardInput,
+        path: 'src/new.txt',
+      });
+      assert.deepEqual(newDiff.hunks[0]?.lines, ['+hello']);
+      for (const [path, reason] of [
+        ['src/big.txt', 'before-missing'],
+        ['src/pending.txt', 'state-unknown'],
+        ['src/gone.txt', 'file-missing'],
+        ['../../outside.txt', 'file-missing'],
+      ]) {
+        const unavailable = await database.store.queryFileChangeDiff({ ...cardInput, path: path! });
+        assert.equal(unavailable.status, 'unavailable');
+        assert.equal(unavailable.reason, reason);
+        assert.deepEqual(unavailable.hunks, []);
+      }
+      const wrongSession = await database.store.queryFileChangeDiff({
+        ...cardInput,
+        sessionId: 'another-session',
+        path: 'src/a.txt',
+      });
+      assert.equal(wrongSession.reason, 'run-missing');
+
       // total 与合计覆盖全部文件，offset/limit 只截断列表。
       const page = await database.store.queryFileChangeCard({ ...cardInput, offset: 1, limit: 2 });
       assert.deepEqual(
@@ -1743,8 +1777,182 @@ test('文件改动卡片：按轮聚合、净行数、无变化过滤与分页',
       assert.equal(card.netAdded, 4);
       assert.equal(card.netDeleted, 2);
       assert.equal(card.status, 'reverted');
+      // 重启后仍显示该轮持久快照，不受磁盘后来修改、撤销状态影响。
+      const diff = await reopened.store.queryFileChangeDiff({
+        sessionId: 'session',
+        runId: 'run-1',
+        path: 'src/a.txt',
+      });
+      assert.equal(diff.status, 'ready');
+      assert.deepEqual(diff.hunks[0]?.lines, ['-one', '+two', '+three']);
     } finally {
       reopened.close();
+    }
+  }));
+
+test('审查入口：按持久轮次选最新非空改动，跳过空轮次且跨会话隔离', async () =>
+  temporary(async (_directory, databasePath) => {
+    const database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    try {
+      const { store } = database;
+      store.createSession({ sessionId: 'session', title: '审查' });
+      store.createSession({ sessionId: 'other', title: '其他会话' });
+      const latest = () => store.queryLatestFileChangeCard({ sessionId: 'session' });
+      assert.equal(await latest(), null);
+      assert.equal(await store.queryLatestFileChangeCard({ sessionId: 'missing' }), null);
+      const addRun = async (
+        index: number,
+        after: string | null,
+        state: 'committed' | 'abandoned' = 'committed',
+        sessionId = 'session',
+      ) => {
+        const run = runInput(index);
+        store.beginRun({ ...run, sessionId });
+        if (after !== null) {
+          await store.beginModelStep({ runId: run.runId, stepId: `step-${index}`, ordinal: 0 });
+          inspect(databasePath, (db) =>
+            db
+              .prepare(
+                `INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,created_at,finished_at)
+                 VALUES(?,?,?,?,?,?,0,'Edit','cancelled',1000,1000)`,
+              )
+              .run(
+                `execution-${index}`,
+                run.runId,
+                `step-${index}`,
+                `call-${index}`,
+                run.outputMessageId,
+                `part-${index}`,
+              ),
+          );
+          const { changeId } = await store.beginFileChange({
+            sessionId,
+            runId: run.runId,
+            messageId: run.outputMessageId,
+            executionId: `execution-${index}`,
+            stepId: `step-${index}`,
+            workspaceRoot: '/workspace',
+            path: `${index}.txt`,
+            absolutePath: `/workspace/${index}.txt`,
+            existedBefore: true,
+            beforeContent: 'before\n',
+            beforeRevision: createHash('sha256').update('before\n').digest('hex'),
+            afterContent: after,
+            writeAdded: 1,
+            writeDeleted: 1,
+          });
+          if (state === 'abandoned') await store.abandonFileChange(changeId);
+          else await store.settleFileChange({ changeId, state });
+        }
+        store.finishRun({ runId: run.runId, revision: 1, content: '', status: 'completed' });
+      };
+      await addRun(1, 'first\n');
+      await addRun(2, null);
+      assert.equal(store.listMessages({ sessionId: 'session', limit: 1 }).items[0]?.runId, 'run-2');
+      assert.equal((await latest())?.runId, 'run-1');
+      await addRun(3, 'before\n');
+      await addRun(4, 'abandoned\n', 'abandoned');
+      assert.equal((await latest())?.runId, 'run-1');
+      await addRun(5, 'latest\n');
+      await addRun(6, 'other session\n', 'committed', 'other');
+      inspect(databasePath, (db) => {
+        db.prepare("UPDATE runs SET started_at=1 WHERE run_id='run-5'").run();
+        db.prepare("UPDATE file_change_snapshots SET created_at=1 WHERE run_id='run-5'").run();
+      });
+      const card = await latest();
+      assert.equal(card?.runId, 'run-5');
+      assert.deepEqual(
+        card?.files.map((file) => file.path),
+        ['5.txt'],
+      );
+      assert.equal((await store.queryLatestFileChangeCard({ sessionId: 'other' }))?.runId, 'run-6');
+    } finally {
+      database.close();
+    }
+    const reopened = await openDatabase({ databasePath, migrationsDirectory: resources });
+    try {
+      assert.equal(
+        (await reopened.store.queryLatestFileChangeCard({ sessionId: 'session' }))?.runId,
+        'run-5',
+      );
+    } finally {
+      reopened.close();
+    }
+  }));
+
+test('文件改动差异：展示预算保留完整行数，丢失快照显式不可用', async () =>
+  temporary(async (_directory, databasePath) => {
+    const database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    try {
+      const { store } = database;
+      store.createSession({ sessionId: 'session', title: '差异预算' });
+      store.beginRun(runInput());
+      await store.beginModelStep({ runId: 'run-1', stepId: 'step-1', ordinal: 0 });
+      inspect(databasePath, (db) => {
+        for (const id of ['lines', 'bytes'])
+          db.prepare(
+            `INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,created_at,finished_at)
+             VALUES(?, 'run-1', 'step-1', ?, 'assistant-1', ?, 0, 'Edit', 'cancelled', 1000, 1000)`,
+          ).run(`execution-${id}`, `call-${id}`, `part-${id}`);
+      });
+      const begin = async (id: string, before: string, after: string) => {
+        const snapshot = await store.beginFileChange({
+          sessionId: 'session',
+          runId: 'run-1',
+          messageId: 'assistant-1',
+          stepId: 'step-1',
+          executionId: `execution-${id}`,
+          workspaceRoot: '/workspace',
+          path: `${id}.txt`,
+          absolutePath: `/workspace/${id}.txt`,
+          existedBefore: true,
+          beforeContent: before,
+          beforeRevision: createHash('sha256').update(before).digest('hex'),
+          afterContent: after,
+          writeAdded: 0,
+          writeDeleted: 0,
+        });
+        await store.settleFileChange({ changeId: snapshot.changeId, state: 'committed' });
+        return snapshot.changeId;
+      };
+      await begin('lines', '', '一行\n'.repeat(FILE_CHANGE_DIFF_MAX_LINES + 1));
+      const lineDiff = await store.queryFileChangeDiff({
+        sessionId: 'session',
+        runId: 'run-1',
+        path: 'lines.txt',
+      });
+      assert.equal(lineDiff.status, 'ready');
+      assert.equal(lineDiff.truncated, true);
+      assert.equal(lineDiff.netAdded, FILE_CHANGE_DIFF_MAX_LINES + 1);
+      assert.equal(
+        lineDiff.hunks.reduce((sum, hunk) => sum + hunk.lines.length, 0),
+        FILE_CHANGE_DIFF_MAX_LINES,
+      );
+
+      const bytesId = await begin('bytes', '甲'.repeat(50_000), '乙'.repeat(50_000));
+      const bytesRequest = { sessionId: 'session', runId: 'run-1', path: 'bytes.txt' };
+      const byteDiff = await store.queryFileChangeDiff(bytesRequest);
+      assert.equal(byteDiff.status, 'ready');
+      assert.equal(byteDiff.truncated, true);
+      assert.deepEqual([byteDiff.netAdded, byteDiff.netDeleted], [1, 1]);
+      assert.ok(
+        byteDiff.hunks.reduce(
+          (sum, hunk) => sum + hunk.lines.reduce((size, line) => size + Buffer.byteLength(line), 0),
+          0,
+        ) <= FILE_CHANGE_DIFF_MAX_BYTES,
+      );
+      inspect(databasePath, (db) =>
+        db
+          .prepare('UPDATE file_change_snapshots SET after_blob = NULL WHERE change_id = ?')
+          .run(bytesId),
+      );
+      const missing = await store.queryFileChangeDiff(bytesRequest);
+      assert.equal(missing.status, 'unavailable');
+      assert.equal(missing.reason, 'after-missing');
+      assert.deepEqual(missing.hunks, []);
+      assert.equal(missing.netAdded, null);
+    } finally {
+      database.close();
     }
   }));
 

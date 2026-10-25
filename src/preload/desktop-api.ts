@@ -93,6 +93,8 @@ export function createDesktopApi(): DesktopApi {
     getModelAttempt: (input) => ipcRenderer.invoke(DESKTOP_IPC.getModelAttempt, input),
     getUsageStats: (input) => ipcRenderer.invoke(DESKTOP_IPC.getUsageStats, input),
     getFileChanges: (input) => ipcRenderer.invoke(DESKTOP_IPC.getFileChanges, input),
+    getLatestFileChanges: (input) => ipcRenderer.invoke(DESKTOP_IPC.getLatestFileChanges, input),
+    getFileChangeDiff: (input) => ipcRenderer.invoke(DESKTOP_IPC.getFileChangeDiff, input),
     previewFileChangesRewind: (input) =>
       ipcRenderer.invoke(DESKTOP_IPC.previewFileChangesRewind, input),
     rewindFileChanges: (input) => ipcRenderer.invoke(DESKTOP_IPC.rewindFileChanges, input),

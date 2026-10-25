@@ -587,3 +587,19 @@ test('标签及阅读状态最多保留十二份，后台规范路径别名不�
   assert.equal(controller.getReadingState('ALIAS.ts'), undefined);
   controller.dispose();
 });
+
+test('外层选择功能标签后关闭当前文件，不隐式读取另一个文件且保留其阅读位置', async () => {
+  const { controller, reads } = fixture();
+  controller.setActive(true, 'workspace');
+  await delay(0);
+  await controller.openFile('one.ts');
+  controller.rememberCodePosition('one.ts', { line: 42, offset: 1, windowStartLine: 22 });
+  await controller.openFile('two.ts');
+  const count = reads().length;
+  controller.closeFile('two.ts', false);
+  assert.equal(reads().length, count);
+  assert.deepEqual(controller.getSnapshot().tabs, ['one.ts']);
+  assert.equal(controller.getSnapshot().current, '');
+  assert.equal(controller.getReadingState('one.ts')?.code?.line, 42);
+  controller.dispose();
+});

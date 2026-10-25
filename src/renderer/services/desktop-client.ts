@@ -71,6 +71,8 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     getModelAttempt: (input) => bridge.getModelAttempt(input),
     getUsageStats: (input) => bridge.getUsageStats(input),
     getFileChanges: (input) => bridge.getFileChanges(input),
+    getLatestFileChanges: (input) => bridge.getLatestFileChanges(input),
+    getFileChangeDiff: (input) => bridge.getFileChangeDiff(input),
     previewFileChangesRewind: (input) => bridge.previewFileChangesRewind(input),
     rewindFileChanges: (input) => bridge.rewindFileChanges(input),
     listQuestions: (id) => bridge.listQuestions(id),

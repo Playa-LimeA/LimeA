@@ -111,6 +111,8 @@ export function createDatabaseClient(options: {
     listFileChangeIntents: (input) => invoke('listFileChangeIntents', input),
     listFileChangeRunIntents: (input) => invoke('listFileChangeRunIntents', input),
     queryFileChangeCard: (input) => invoke('queryFileChangeCard', input),
+    queryLatestFileChangeCard: (input) => invoke('queryLatestFileChangeCard', input),
+    queryFileChangeDiff: (input) => invoke('queryFileChangeDiff', input),
     loadFileChangeRewindContext: (input) => invoke('loadFileChangeRewindContext', input),
     beginFileChangeRewind: (input) => invoke('beginFileChangeRewind', input),
     recordFileChangeRewindJournal: (input) => invoke('recordFileChangeRewindJournal', input),

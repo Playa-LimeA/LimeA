@@ -67,6 +67,11 @@ export const fileChangeCardRequestSchema = z
   .strict();
 export type FileChangeCardRequest = z.input<typeof fileChangeCardRequestSchema>;
 
+export const latestFileChangesRequestSchema = z
+  .object({ sessionId: z.string().min(1).max(192) })
+  .strict();
+export type LatestFileChangesRequest = z.input<typeof latestFileChangesRequestSchema>;
+
 export const FILE_CHANGE_REWIND_ACTIONS = ['restore', 'delete'] as const;
 export type FileChangeRewindAction = (typeof FILE_CHANGE_REWIND_ACTIONS)[number];
 

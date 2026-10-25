@@ -1,7 +1,12 @@
 import type { BeginFileChange } from '../../harness/ports/file-change-recorder.ts';
 import type {
+  FileChangeDiff,
+  FileChangeDiffRequest,
+} from '../../shared/contracts/file-change-diff.ts';
+import type {
   FileChangeCard,
   FileChangeCardRequest,
+  LatestFileChangesRequest,
   FileChangeRewindAction,
   FileChangeRewindItemResult,
   FileChangeRewindStatus,
@@ -89,6 +94,10 @@ export interface FileChangeStore {
   }): Promise<FileChangeRecord[]>;
   /** 按轮聚合卡片：列全部未放弃的快照，非 committed 的整卡不可撤销。 */
   queryFileChangeCard(input: FileChangeCardRequest): Promise<FileChangeCard>;
+  /** 按会话轮次查找最新的非空卡片，不受已加载消息分页影响。 */
+  queryLatestFileChangeCard(input: LatestFileChangesRequest): Promise<FileChangeCard | null>;
+  /** 只读该轮记录的前后快照，不读取磁盘当前内容。 */
+  queryFileChangeDiff(input: FileChangeDiffRequest): Promise<FileChangeDiff>;
   /** 读取撤销预览与执行所需的 run、撤销记录与该轮快照。 */
   loadFileChangeRewindContext(input: {
     sessionId: string;

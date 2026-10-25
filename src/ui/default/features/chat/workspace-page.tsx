@@ -9,6 +9,8 @@ import { characterAvatarUrl } from '../../components/character-avatar';
 import { ConversationCharacterPicker } from './conversation-character-picker';
 import { TooltipProvider } from '../../components/ui/tooltip';
 import { useChatWorkspace } from './use-chat-workspace';
+import { useFileChangeCard } from './use-file-change-card';
+import type { FileChangeDetailsIdentity } from './file-change-details';
 import { WorkspaceSidebar } from './workspace-sidebar';
 import { useWorkspaceSidebarLayout } from './use-workspace-sidebar-layout';
 import { WorkspaceTitlebar } from './workspace-titlebar';
@@ -60,6 +62,13 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
 function WorkspaceContent({ services }: { services: DesktopApi }) {
   const { t } = useTranslation('shell');
   const chat = useChatWorkspace(services);
+  const [changesDetails, setChangesDetails] = useState<{
+    sessionId: string;
+    runId: string;
+    path?: string;
+  } | null>(null);
+  // 详情独立按选中轮次更新，不依赖该轮消息是否仍在虚拟列表视口内。
+  const fileChanges = useFileChangeCard(services, changesDetails, chat.messages);
   const [requestDetails, setRequestDetails] = useState<RequestDetailsIdentity | null>(null);
   const [fileNavigation, setFileNavigation] = useState<FileNavigationRequest | null>(null);
   const [requestContainer, setRequestContainer] = useState<HTMLElement | null>(null);
@@ -238,6 +247,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
       panel.resize(`${lastDetailsSize.current}%`);
     } else {
       setFileNavigation(null);
+      setChangesDetails(null);
       panel?.collapse();
     }
   }, [detailsPanelRef]);
@@ -286,6 +296,26 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
     );
   }, [activeView, chat.activeSessionId, chat.activeSession?.workspaceId]);
 
+  const openChanges = useCallback(
+    (identity: FileChangeDetailsIdentity) => {
+      if (
+        identity.sessionId !== fileOrigin.current.sessionId ||
+        fileOrigin.current.activeView !== 'workspace'
+      )
+        return;
+      setFileNavigation(null);
+      setChangesDetails(identity);
+      const panel = detailsPanelRef.current;
+      if (panel?.isCollapsed()) panel.resize(`${lastDetailsSize.current}%`);
+    },
+    [detailsPanelRef],
+  );
+  useEffect(() => {
+    setChangesDetails((current) =>
+      current && current.sessionId !== chat.activeSessionId ? null : current,
+    );
+  }, [chat.activeSessionId]);
+
   const mutateModelSettings = useCallback(
     async (action: () => Promise<ModelSettingsView>) => {
       if (modelSavePending.current) throw new Error('model-settings-save-pending');
@@ -304,6 +334,8 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
 
   const messageList = (
     <MessageList
+      fileChangeServices={services}
+      onOpenChanges={openChanges}
       onOpenFileReference={chat.activeSession?.workspaceId ? openFileReference : undefined}
       error={
         latestRequest &&
@@ -663,15 +695,33 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                       maxSize="60%"
                       minSize="220px"
                       onResize={(size, _id, previous) => {
-                        if (previous && previous.inPixels > 0 && size.inPixels === 0)
+                        if (previous && previous.inPixels > 0 && size.inPixels === 0) {
                           setFileNavigation(null);
+                        }
                         if (!previous || (size.inPixels === 0) !== (previous.inPixels === 0))
                           setDetailsCollapsed(size.inPixels === 0);
                       }}
                       panelRef={detailsPanelRef}
                     >
                       <RightWorkspacePanel
-                        key={chat.activeSessionId ?? 'draft'}
+                        key={JSON.stringify([
+                          chat.activeSessionId,
+                          chat.activeSession?.workspaceId ??
+                            chat.workspaceChoice.draft.workspace?.workspaceId ??
+                            chat.workspaceChoice.selection?.defaultWorkspace.workspaceId,
+                        ])}
+                        sessionId={chat.activeSessionId}
+                        messages={chat.messages}
+                        changes={
+                          changesDetails?.sessionId === chat.activeSessionId ? changesDetails : null
+                        }
+                        changesRefresh={
+                          changesDetails?.sessionId === fileChanges.card?.sessionId &&
+                          changesDetails?.runId === fileChanges.card?.runId
+                            ? fileChanges.card
+                            : null
+                        }
+                        onCloseChanges={() => setChangesDetails(null)}
                         pendingNavigation={
                           fileNavigation?.sessionId === chat.activeSessionId ? fileNavigation : null
                         }

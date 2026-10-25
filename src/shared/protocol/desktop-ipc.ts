@@ -55,6 +55,8 @@ export const DESKTOP_IPC = {
   getModelAttempt: 'limea:models:attempts:get',
   getUsageStats: 'limea:usage:stats:get',
   getFileChanges: 'limea:files:changes:get',
+  getLatestFileChanges: 'limea:files:changes:latest',
+  getFileChangeDiff: 'limea:files:changes:diff',
   previewFileChangesRewind: 'limea:files:changes:preview',
   rewindFileChanges: 'limea:files:changes:rewind',
   listQuestions: 'limea:questions:list',

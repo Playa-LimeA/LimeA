@@ -19,8 +19,17 @@ import type {
 import {
   fileChangeCardRequestSchema,
   fileChangeCardSchema,
+  latestFileChangesRequestSchema,
 } from '../../shared/contracts/file-changes.ts';
 import { fail } from './errors.ts';
+import {
+  FILE_CHANGE_DIFF_MAX_BYTES,
+  FILE_CHANGE_DIFF_MAX_LINES,
+  fileChangeDiffRequestSchema,
+  fileChangeDiffSchema,
+  type FileChangeDiff,
+  type FileChangeDiffHunk,
+} from '../../shared/contracts/file-change-diff.ts';
 
 /** 单个 blob 上限与写入工具一致，保证恢复内容能再次通过 `files.write`。 */
 export const FILE_CHANGE_BLOB_MAX_BYTES = 256 * 1024;
@@ -254,6 +263,32 @@ export function createFileChangeRepositories(
     },
     queryFileChangeCard(value) {
       return buildFileChangeCard(db, fileChangeCardRequestSchema.parse(value));
+    },
+    queryLatestFileChangeCard(value) {
+      const { sessionId } = latestFileChangesRequestSchema.parse(value);
+      // 按持久消息序号比较轮次，避免同毫秒或系统时钟调整导致顺序不稳定。
+      const candidates = db.prepare(
+        `SELECT r.run_id AS runId FROM runs r
+         JOIN messages m ON m.message_id = r.input_message_id AND m.session_id = r.session_id
+         WHERE r.session_id = ? AND EXISTS (
+           SELECT 1 FROM file_change_snapshots s
+           WHERE s.run_id = r.run_id AND s.session_id = r.session_id AND s.state <> 'abandoned'
+         ) ORDER BY m.sequence DESC`,
+      );
+      for (const row of candidates.iterate(sessionId)) {
+        const card = buildFileChangeCard(db, {
+          sessionId,
+          runId: String(row['runId']),
+          offset: 0,
+          limit: 500,
+        });
+        // 整轮改完又改回原内容时，和消息卡片保持一致，继续找上一轮。
+        if (card.total > 0) return card;
+      }
+      return null;
+    },
+    queryFileChangeDiff(value) {
+      return buildFileChangeDiff(db, fileChangeDiffRequestSchema.parse(value));
     },
     listFileChangeRunIntents(value) {
       const input = z
@@ -597,10 +632,10 @@ interface CardRow {
 const CARD_COLUMNS =
   'change_id AS changeId, path, absolute_path AS absolutePath, existed_before AS existedBefore, before_sha AS beforeSha, after_sha AS afterSha, before_blob AS beforeBlob, after_blob AS afterBlob, state';
 
-function buildFileChangeCard(
+function loadFileChangeGroups(
   db: DatabaseSync,
-  input: { sessionId: string; runId: string; offset: number; limit: number },
-) {
+  input: { sessionId: string; runId: string },
+): Map<string, CardRow[]> {
   const rows = db
     .prepare(
       `SELECT ${CARD_COLUMNS} FROM file_change_snapshots
@@ -623,9 +658,12 @@ function buildFileChangeCard(
     if (group) group.push(row);
     else groups.set(key, [row]);
   }
+  return groups;
+}
 
+function createBlobReader(db: DatabaseSync): (sha: string | null) => string | null {
   const blobs = new Map<string, string | null>();
-  const content = (sha: string | null): string | null => {
+  return (sha: string | null): string | null => {
     if (!sha) return null;
     if (blobs.has(sha)) return blobs.get(sha)!;
     const row = db.prepare('SELECT content FROM file_content_blobs WHERE sha256 = ?').get(sha);
@@ -633,6 +671,14 @@ function buildFileChangeCard(
     blobs.set(sha, value);
     return value;
   };
+}
+
+function buildFileChangeCard(
+  db: DatabaseSync,
+  input: { sessionId: string; runId: string; offset: number; limit: number },
+) {
+  const groups = loadFileChangeGroups(db, input);
+  const content = createBlobReader(db);
 
   const files: FileChangeCardFile[] = [];
   for (const group of groups.values()) {
@@ -717,5 +763,103 @@ function buildFileChangeCard(
     netAdded: files.reduce((sum, file) => sum + (file.netAdded ?? 0), 0),
     netDeleted: files.reduce((sum, file) => sum + (file.netDeleted ?? 0), 0),
     diffMissing: files.filter((file) => file.netAdded === null).length,
+  });
+}
+
+function buildFileChangeDiff(
+  db: DatabaseSync,
+  input: z.output<typeof fileChangeDiffRequestSchema>,
+): FileChangeDiff {
+  const identity = { sessionId: input.sessionId, runId: input.runId, path: input.path };
+  const unavailable = (reason: NonNullable<FileChangeDiff['reason']>): FileChangeDiff =>
+    fileChangeDiffSchema.parse({
+      ...identity,
+      status: 'unavailable',
+      reason,
+      hunks: [],
+      netAdded: null,
+      netDeleted: null,
+      truncated: false,
+    });
+  // runId 不能越过会话边界，路径也只能选中此轮实际记录的一组快照。
+  if (
+    !db
+      .prepare('SELECT 1 FROM runs WHERE run_id = ? AND session_id = ?')
+      .get(input.runId, input.sessionId)
+  )
+    return unavailable('run-missing');
+  const group = [...loadFileChangeGroups(db, input).values()].find(
+    (rows) => rows[0]!.path === input.path,
+  );
+  if (!group) return unavailable('file-missing');
+  if (group.some((row) => row.state !== 'committed')) return unavailable('state-unknown');
+  const first = group[0]!;
+  const last = group[group.length - 1]!;
+  const content = createBlobReader(db);
+  const before = first.existedBefore ? content(first.beforeBlob) : '';
+  const after = content(last.afterBlob);
+  if (before === null) return unavailable('before-missing');
+  if (after === null) return unavailable('after-missing');
+  // diff 的行比较会透传 comparator；不使用其仅 trim 的 ignoreWhitespace，
+  // 也不改写快照文本，确保差异行仍保留原始空白、行号和末尾换行状态。
+  const comparisonOptions = {
+    context: 3,
+    stripTrailingCr: true,
+    timeout: 500,
+    ...(input.ignoreWhitespace
+      ? {
+          comparator: (left: string, right: string): boolean =>
+            left.replace(/[ \t]/g, '') === right.replace(/[ \t]/g, ''),
+        }
+      : {}),
+  };
+  const patch = structuredPatch('', '', before, after, undefined, undefined, comparisonOptions);
+  if (!patch) return unavailable('diff-failed');
+
+  let netAdded = 0;
+  let netDeleted = 0;
+  for (const hunk of patch.hunks) {
+    for (const line of hunk.lines) {
+      if (line.startsWith('+')) netAdded++;
+      else if (line.startsWith('-')) netDeleted++;
+    }
+  }
+  const hunks: FileChangeDiffHunk[] = [];
+  let lineCount = 0;
+  let byteCount = 0;
+  let truncated = false;
+  for (const hunk of patch.hunks) {
+    const lines: string[] = [];
+    for (const line of hunk.lines) {
+      const bytes = Buffer.byteLength(line, 'utf8');
+      if (
+        lineCount >= FILE_CHANGE_DIFF_MAX_LINES ||
+        byteCount + bytes > FILE_CHANGE_DIFF_MAX_BYTES
+      ) {
+        truncated = true;
+        break;
+      }
+      lines.push(line);
+      lineCount++;
+      byteCount += bytes;
+    }
+    if (lines.length > 0)
+      hunks.push({
+        oldStart: hunk.oldStart,
+        oldLines: hunk.oldLines,
+        newStart: hunk.newStart,
+        newLines: hunk.newLines,
+        lines,
+      });
+    if (truncated) break;
+  }
+  return fileChangeDiffSchema.parse({
+    ...identity,
+    status: 'ready',
+    reason: null,
+    hunks,
+    netAdded,
+    netDeleted,
+    truncated,
   });
 }

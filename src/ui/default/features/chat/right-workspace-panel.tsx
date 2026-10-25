@@ -1,76 +1,201 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import {
+  FileDiff,
   FileStack,
   Globe2,
   Grid2X2,
   MessageCirclePlus,
-  ScanLine,
+  Plus,
   SquareDashedMousePointer,
   SquareTerminal,
   X,
 } from 'lucide-react';
-import { Popover as PopoverPrimitive } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
+import { FileIcon } from '../../components/file-icon';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { Workspace } from '../../../../shared/contracts/workspaces';
 import type { FileNavigationRequest } from '../../../../shared/file-reference';
+import type { FileChangeCard } from '../../../../shared/contracts/file-changes';
+import type { ChatMessage } from '../../../../shared/contracts/chat';
+import { FileViewController } from './files/file-view-controller';
+import {
+  WORKSPACE_ENTRY_IDS,
+  filePanelTab,
+  tabAfterClose,
+  workspacePanelTabs,
+  type WorkspaceEntry,
+  type WorkspacePanelTab,
+} from './workspace-panel-tabs';
+import './workspace-panel-tabs.css';
 
-const WORKSPACE_ENTRIES = [
-  { id: 'files', icon: FileStack },
-  { id: 'conversation', icon: MessageCirclePlus },
-  { id: 'browser', icon: Globe2 },
-  { id: 'terminal', icon: SquareTerminal },
-  { id: 'review', icon: ScanLine },
-  { id: 'canvas', icon: SquareDashedMousePointer },
-  { id: 'miniApp', icon: Grid2X2 },
-] as const;
-
-type WorkspaceEntry = (typeof WORKSPACE_ENTRIES)[number]['id'];
-
+const ENTRY_ICONS = {
+  files: FileStack,
+  conversation: MessageCirclePlus,
+  browser: Globe2,
+  terminal: SquareTerminal,
+  review: FileDiff,
+  canvas: SquareDashedMousePointer,
+  miniApp: Grid2X2,
+};
 const loadFiles = () => import('./files/file-workspace');
+const loadChanges = () => import('./file-change-details');
+const FileChangeDetails = lazy(() =>
+  loadChanges().then((module) => ({ default: module.FileChangeDetails })),
+);
+const LatestFileChangeDetails = lazy(() =>
+  loadChanges().then((module) => ({ default: module.LatestFileChangeDetails })),
+);
+type PreviewNavigation = Omit<FileNavigationRequest, 'sessionId'>;
 
 export function RightWorkspacePanel({
   active = true,
   services,
   workspace,
+  sessionId,
+  messages,
+  changes,
+  changesRefresh,
+  onCloseChanges,
   pendingNavigation,
   onNavigationComplete,
 }: {
   active?: boolean;
   services: DesktopApi;
   workspace: Workspace | null;
+  sessionId: string | null;
+  messages: ChatMessage[];
+  changes: { sessionId: string; runId: string; path?: string } | null;
+  changesRefresh: FileChangeCard | null;
+  onCloseChanges: () => void;
   pendingNavigation: FileNavigationRequest | null;
   onNavigationComplete: (navigationId: string) => void;
 }) {
   const { t } = useTranslation('shell');
-  const [filesOpen, setFilesOpen] = useState(false);
+  const controller = useMemo(() => new FileViewController(services.files), [services.files]);
+  const files = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
+  const [entries, setEntries] = useState<WorkspaceEntry[]>([]);
+  const [selected, setSelected] = useState<WorkspacePanelTab | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [localNavigation, setLocalNavigation] = useState<PreviewNavigation | null>(null);
+  const navigation = pendingNavigation ?? localNavigation;
+  const navigationRef = useRef(navigation);
+  navigationRef.current = navigation;
+  const handledNavigation = useRef<string | null>(null);
+  const panel = useRef<HTMLElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  const failedNavigation = useRef<PreviewNavigation | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [loadRevision, setLoadRevision] = useState(0);
-  const [retryNavigation, setRetryNavigation] = useState<FileNavigationRequest | null>(null);
-  const failedNavigation = useRef<FileNavigationRequest | null>(null);
-  const navigation =
-    pendingNavigation ??
-    (retryNavigation?.workspaceId === workspace?.workspaceId ? retryNavigation : null);
-  const latestNavigation = useRef(navigation);
-  latestNavigation.current = navigation;
-  const finishNavigation = useCallback(
-    (navigationId: string) => {
-      setRetryNavigation((current) => (current?.navigationId === navigationId ? null : current));
-      onNavigationComplete(navigationId);
-    },
-    [onNavigationComplete],
-  );
-  useEffect(() => {
-    if (active && navigation && workspace && navigation.workspaceId === workspace.workspaceId)
-      setFilesOpen(true);
-  }, [active, navigation, workspace]);
   const [FileWorkspace, setFileWorkspace] = useState<
     (typeof import('./files/file-workspace'))['FileWorkspace'] | null
   >(null);
+  const fileSelected = selected?.kind === 'file';
+  const fileActive = active && (fileSelected || selected?.id === 'files');
+  const selectedPath = fileSelected ? controller.resolvePath(selected.path) : null;
+  const selectedId = selectedPath ? filePanelTab(selectedPath).id : (selected?.id ?? '');
+  const paths =
+    selectedPath && !files.tabs.includes(selectedPath) ? [...files.tabs, selectedPath] : files.tabs;
+  const tabs = workspacePanelTabs(entries, paths);
+  const hasFileResources = entries.includes('files') || paths.length > 0;
+  const fileSurface = useRef({ id: 'files', mode: 'browser' as 'browser' | 'preview' });
+  if (fileSelected || selected?.id === 'files')
+    fileSurface.current = { id: selectedId, mode: fileSelected ? 'preview' : 'browser' };
+
+  const finishNavigation = useCallback(
+    (id: string) => {
+      setLocalNavigation((current) => (current?.navigationId === id ? null : current));
+      onNavigationComplete(id);
+    },
+    [onNavigationComplete],
+  );
+  const openEntry = useCallback(
+    (id: WorkspaceEntry, latest = true) => {
+      const pending = navigationRef.current;
+      if (pending) {
+        controller.cancelNavigation();
+        finishNavigation(pending.navigationId);
+      }
+      if (id === 'review' && latest) onCloseChanges();
+      setEntries((current) => (current.includes(id) ? current : [...current, id]));
+      setSelected({ kind: 'entry', id });
+      setMenuOpen(false);
+    },
+    [controller, finishNavigation, onCloseChanges],
+  );
+  const previousChanges = useRef<typeof changes>(null);
   useEffect(() => {
-    if (!active) return;
+    if (changes && changes !== previousChanges.current) openEntry('review', false);
+    previousChanges.current = changes;
+  }, [changes, openEntry]);
+  useEffect(() => {
+    if (
+      !active ||
+      !navigation ||
+      navigation.workspaceId !== workspace?.workspaceId ||
+      handledNavigation.current === navigation.navigationId
+    )
+      return;
+    handledNavigation.current = navigation.navigationId;
+    setSelected(filePanelTab(navigation.reference.relativePath));
+  }, [active, navigation, workspace?.workspaceId]);
+
+  const openFile = useCallback(
+    (path: string, reveal = false) => {
+      setSelected(filePanelTab(path));
+      const pending = navigationRef.current;
+      if (pending) finishNavigation(pending.navigationId);
+      if (fileActive && controller.getSnapshot().status === 'ready') {
+        void (reveal ? controller.revealFile(path) : controller.openFile(path));
+      } else if (workspace) {
+        setLocalNavigation({
+          navigationId: crypto.randomUUID(),
+          workspaceId: workspace.workspaceId,
+          reference: { relativePath: path },
+        });
+      }
+    },
+    [controller, fileActive, finishNavigation, workspace],
+  );
+  function activateTab(tab: WorkspacePanelTab) {
+    if (tab.kind === 'file') openFile(tab.path);
+    else openEntry(tab.id, false);
+  }
+  function closeTab(tab: WorkspacePanelTab) {
+    const next = tabAfterClose(tabs, selectedId, tab.id);
+    if (tab.kind === 'file') controller.closeFile(tab.path, false);
+    else {
+      setEntries((current) => current.filter((id) => id !== tab.id));
+      if (tab.id === 'review') onCloseChanges();
+    }
+    if (selectedId === tab.id) {
+      if (next) activateTab(next);
+      else {
+        const pending = navigationRef.current;
+        if (pending) finishNavigation(pending.navigationId);
+        setSelected(null);
+      }
+      requestAnimationFrame(() =>
+        (
+          strip.current?.querySelector<HTMLElement>('[role="tab"][data-state="active"]') ??
+          panel.current?.querySelector<HTMLElement>('.details-launcher-entry')
+        )?.focus(),
+      );
+    }
+  }
+  useEffect(() => {
+    if (!active || !hasFileResources) return;
     let subscribed = true;
     void loadFiles()
       .then((module) => {
@@ -82,165 +207,253 @@ export function RightWorkspacePanel({
       .catch(() => {
         if (!subscribed) return;
         setLoadError(true);
-        const failed = latestNavigation.current;
-        failedNavigation.current = failed;
-        if (failed) finishNavigation(failed.navigationId);
       });
     return () => {
       subscribed = false;
     };
-  }, [active, loadRevision, finishNavigation]);
+  }, [active, hasFileResources, loadRevision]);
   useEffect(() => {
-    if (loadError && pendingNavigation) {
-      failedNavigation.current = pendingNavigation;
-      finishNavigation(pendingNavigation.navigationId);
+    if (loadError && navigation) {
+      failedNavigation.current = navigation;
+      finishNavigation(navigation.navigationId);
     }
-  }, [loadError, pendingNavigation, finishNavigation]);
+  }, [loadError, navigation, finishNavigation]);
+  useEffect(() => () => controller.dispose(), [controller]);
+  useEffect(() => {
+    const root = strip.current;
+    if (!active || !root) return;
+    const reveal = () =>
+      root
+        .querySelector('[role="tab"][data-state="active"]')
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [active, selectedId, tabs.length]);
+  const title = (tab: WorkspacePanelTab) =>
+    tab.kind === 'file'
+      ? (tab.path.split('/').at(-1) ?? tab.path)
+      : t(`chat.workspaceLauncher.${tab.id}.title`);
   return (
-    <aside aria-label={t('chat.rightPanel')} className="workspace-details">
-      {filesOpen ? (
-        FileWorkspace ? (
-          <FileWorkspace
-            key={workspace?.workspaceId ?? 'no-workspace'}
-            active={active}
-            onBack={() => {
-              if (navigation) finishNavigation(navigation.navigationId);
-              failedNavigation.current = null;
-              setFilesOpen(false);
-            }}
-            pendingNavigation={navigation}
-            onNavigationComplete={finishNavigation}
-            services={services}
-            workspace={workspace}
-          />
-        ) : (
-          <div className="file-workspace">
-            <header className="file-workspace-header">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  if (navigation) finishNavigation(navigation.navigationId);
-                  failedNavigation.current = null;
-                  setFilesOpen(false);
-                }}
-              >
-                {t('files.back')}
-              </Button>
-            </header>
-            <div className="file-workspace-loading" role="status">
-              {loadError ? (
-                <>
-                  <span>{t('files.error')}</span>
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      const failed = failedNavigation.current;
-                      if (failed && failed.workspaceId === workspace?.workspaceId)
-                        setRetryNavigation({ ...failed, navigationId: crypto.randomUUID() });
-                      setLoadError(false);
-                      setLoadRevision((revision) => revision + 1);
-                    }}
-                  >
-                    {t('files.retry')}
-                  </Button>
-                </>
-              ) : (
-                t('files.loading')
-              )}
+    <aside aria-label={t('chat.rightPanel')} className="workspace-details" ref={panel}>
+      <Tabs
+        className="workspace-tabs"
+        value={selectedId}
+        onValueChange={(id) => {
+          const target = tabs.find((tab) => tab.id === id);
+          if (target) activateTab(target);
+        }}
+      >
+        {tabs.length > 0 && (
+          <header className="workspace-tabs-header">
+            <div className="workspace-tabs-scroll" ref={strip}>
+              <TabsList className="workspace-tabs-list" aria-label={t('chat.panelTabs.label')}>
+                {tabs.map((tab) => {
+                  const Icon = tab.kind === 'entry' ? ENTRY_ICONS[tab.id] : null;
+                  return (
+                    <div
+                      className="workspace-tab"
+                      key={tab.id}
+                      onMouseDown={(event) => {
+                        if (event.button === 1) event.preventDefault();
+                      }}
+                      onAuxClick={(event) => {
+                        if (event.button === 1) {
+                          event.preventDefault();
+                          closeTab(tab);
+                        }
+                      }}
+                    >
+                      <TabsTrigger
+                        className="workspace-tab-trigger"
+                        value={tab.id}
+                        title={tab.kind === 'file' ? tab.path : title(tab)}
+                        aria-label={title(tab)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Delete') {
+                            event.preventDefault();
+                            closeTab(tab);
+                          }
+                        }}
+                      >
+                        {tab.kind === 'file' ? (
+                          <FileIcon path={tab.path} size={14} />
+                        ) : (
+                          Icon && <Icon size={14} aria-hidden="true" />
+                        )}
+                        <span>{title(tab)}</span>
+                      </TabsTrigger>
+                      <Button
+                        className="workspace-tab-close"
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={t('chat.panelTabs.close', { name: title(tab) })}
+                        onClick={() => closeTab(tab)}
+                      >
+                        <X size={12} aria-hidden="true" />
+                      </Button>
+                    </div>
+                  );
+                })}
+              </TabsList>
             </div>
-          </div>
-        )
-      ) : (
-        <div className="details-launcher">
-          <div className="details-launcher-content">
-            <h2 className="details-launcher-heading">{t('chat.workspaceLauncher.start')}</h2>
-            {active ? <WorkspaceEntries onOpenFiles={() => setFilesOpen(true)} /> : null}
-          </div>
+            <Popover open={menuOpen} onOpenChange={setMenuOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t('chat.panelTabs.add')}
+                  title={t('chat.panelTabs.add')}
+                >
+                  <Plus aria-hidden="true" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="workspace-tab-menu" align="end">
+                <WorkspaceEntries onOpen={openEntry} />
+              </PopoverContent>
+            </Popover>
+          </header>
+        )}
+        <div className="workspace-tab-stack">
+          {!tabs.length && (
+            <div className="details-launcher">
+              <div className="details-launcher-content">
+                <h2 className="details-launcher-heading">{t('chat.workspaceLauncher.start')}</h2>
+                {active && <WorkspaceEntries onOpen={openEntry} />}
+              </div>
+            </div>
+          )}
+          {hasFileResources && (
+            <TabsContent
+              value={fileSurface.current.id}
+              forceMount
+              className="workspace-tab-panel"
+              data-active={fileActive}
+              aria-hidden={!fileActive}
+              inert={!fileActive}
+            >
+              {FileWorkspace ? (
+                <FileWorkspace
+                  controller={controller}
+                  active={fileActive}
+                  mode={fileSurface.current.mode}
+                  onOpenFile={openFile}
+                  workspace={workspace}
+                  pendingNavigation={navigation}
+                  onNavigationComplete={finishNavigation}
+                />
+              ) : (
+                <div className="file-workspace-loading" role="status">
+                  <span>{t(loadError ? 'files.error' : 'files.loading')}</span>
+                  {loadError && (
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        const failed = failedNavigation.current;
+                        if (failed)
+                          setLocalNavigation({ ...failed, navigationId: crypto.randomUUID() });
+                        setLoadError(false);
+                        setLoadRevision((value) => value + 1);
+                      }}
+                    >
+                      {t('files.retry')}
+                    </Button>
+                  )}
+                </div>
+              )}
+            </TabsContent>
+          )}
+          {entries.includes('review') && (
+            <TabsContent
+              value="review"
+              forceMount
+              className="workspace-tab-panel"
+              data-active={active && selectedId === 'review'}
+              aria-hidden={!active || selectedId !== 'review'}
+              inert={!active || selectedId !== 'review'}
+            >
+              <Suspense
+                fallback={
+                  <p className="file-change-empty" role="status">
+                    {t('chat.fileChanges.loading')}
+                  </p>
+                }
+              >
+                {changes ? (
+                  <FileChangeDetails
+                    services={services}
+                    identity={changes}
+                    refreshToken={changesRefresh}
+                    active={active && selectedId === 'review'}
+                  />
+                ) : (
+                  <LatestFileChangeDetails
+                    services={services}
+                    sessionId={sessionId}
+                    messages={messages}
+                    active={active && selectedId === 'review'}
+                  />
+                )}
+              </Suspense>
+            </TabsContent>
+          )}
+          {entries
+            .filter((id) => id !== 'files' && id !== 'review')
+            .map((id) => {
+              const Icon = ENTRY_ICONS[id];
+              return (
+                <TabsContent
+                  key={id}
+                  value={id}
+                  forceMount
+                  className="workspace-tab-panel"
+                  data-active={active && selectedId === id}
+                  aria-hidden={!active || selectedId !== id}
+                  inert={!active || selectedId !== id}
+                >
+                  <div className="workspace-entry-placeholder">
+                    <Icon aria-hidden="true" />
+                    <h2>{t(`chat.workspaceLauncher.${id}.title`)}</h2>
+                    <p>{t('chat.notConnected')}</p>
+                    <p>{t(`chat.workspaceLauncher.${id}.description`)}</p>
+                  </div>
+                </TabsContent>
+              );
+            })}
         </div>
-      )}
+      </Tabs>
     </aside>
   );
 }
 
-function WorkspaceEntries({ onOpenFiles }: { onOpenFiles: () => void }) {
+function WorkspaceEntries({ onOpen }: { onOpen: (entry: WorkspaceEntry) => void }) {
   const { t } = useTranslation('shell');
-  const [selected, setSelected] = useState<WorkspaceEntry | null>(null);
-  const statusId = useId();
-
   return (
     <nav aria-label={t('chat.workspaceLauncher.label')} className="details-launcher-entries">
-      <span className="sr-only" id={statusId}>
-        {t('chat.workspaceLauncher.entryHint')}
-      </span>
-      {WORKSPACE_ENTRIES.map((entry) =>
-        entry.id === 'files' ? (
+      {WORKSPACE_ENTRY_IDS.map((id) => {
+        const Icon = ENTRY_ICONS[id];
+        const preload = () => {
+          if (id === 'files') void loadFiles().catch(() => {});
+          if (id === 'review') void loadChanges().catch(() => {});
+        };
+        return (
           <Button
             className="details-launcher-entry"
-            key={entry.id}
-            onClick={onOpenFiles}
-            onPointerEnter={() => {
-              void loadFiles().catch(() => {});
-            }}
-            onFocus={() => {
-              void loadFiles().catch(() => {});
-            }}
+            key={id}
+            onClick={() => onOpen(id)}
+            onPointerEnter={preload}
+            onFocus={preload}
             type="button"
             variant="ghost"
           >
-            <entry.icon aria-hidden="true" className="size-icon-md" />
+            <Icon aria-hidden="true" className="size-icon-md" />
             <span className="details-launcher-entry-label">
-              {t('chat.workspaceLauncher.files.title')}
+              {t(`chat.workspaceLauncher.${id}.title`)}
             </span>
           </Button>
-        ) : (
-          <Popover
-            key={entry.id}
-            open={selected === entry.id}
-            onOpenChange={(open) => setSelected(open ? entry.id : null)}
-          >
-            <PopoverTrigger asChild>
-              <Button
-                aria-describedby={statusId}
-                className="details-launcher-entry"
-                type="button"
-                variant="ghost"
-              >
-                <entry.icon aria-hidden="true" className="size-icon-md" />
-                <span className="details-launcher-entry-label">
-                  {t(`chat.workspaceLauncher.${entry.id}.title`)}
-                </span>
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent
-              aria-label={t(`chat.workspaceLauncher.${entry.id}.title`)}
-              className="details-launcher-popover"
-              side="bottom"
-            >
-              <div className="details-launcher-popover-header">
-                <span className="details-launcher-popover-title">
-                  {t(`chat.workspaceLauncher.${entry.id}.title`)}
-                </span>
-                <PopoverPrimitive.Close asChild>
-                  <Button
-                    aria-label={t('chat.workspaceLauncher.close')}
-                    className="details-launcher-popover-close"
-                    size="icon-xs"
-                    type="button"
-                    variant="ghost"
-                  >
-                    <X aria-hidden="true" className="size-icon-sm" />
-                  </Button>
-                </PopoverPrimitive.Close>
-              </div>
-              <p className="details-launcher-popover-status">{t('chat.notConnected')}</p>
-              <p className="details-launcher-popover-description">
-                {t(`chat.workspaceLauncher.${entry.id}.description`)}
-              </p>
-            </PopoverContent>
-          </Popover>
-        ),
-      )}
+        );
+      })}
     </nav>
   );
 }

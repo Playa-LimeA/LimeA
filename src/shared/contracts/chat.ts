@@ -299,6 +299,14 @@ export interface ChatApi extends SearchSettingsApi {
   getFileChanges(
     input: import('./file-changes').FileChangeCardRequest,
   ): Promise<import('./file-changes').FileChangeCard>;
+  /** 当前会话最近一轮有记录的文件改动；没有记录时返回 null。 */
+  getLatestFileChanges(
+    input: import('./file-changes').LatestFileChangesRequest,
+  ): Promise<import('./file-changes').FileChangeCard | null>;
+  /** 读取该轮已持久保存的文件快照差异；不读取磁盘当前内容。 */
+  getFileChangeDiff(
+    input: import('./file-change-diff').FileChangeDiffRequest,
+  ): Promise<import('./file-change-diff').FileChangeDiff>;
   /** 撤销前的只读核对：检查这一轮现在能否安全退回。 */
   previewFileChangesRewind(
     input: import('./file-changes').FileChangePreviewRequest,

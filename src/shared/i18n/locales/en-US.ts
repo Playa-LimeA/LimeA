@@ -447,6 +447,64 @@ export const enUS = {
     application: 'Application',
   },
   chat: {
+    fileChanges: {
+      title: 'Changes in this turn',
+      changed: '{{count}} files changed',
+      changed_one: '{{count}} file changed',
+      changed_other: '{{count}} files changed',
+      open: 'View changes in this turn',
+      back: 'Close file change details',
+      files: 'Files changed in this turn',
+      viewOptions: 'Diff display settings',
+      layout: 'Diff layout',
+      split: 'Side by side',
+      unified: 'Unified',
+      ignoreWhitespace: 'Ignore whitespace',
+      wrapLines: 'Wrap lines',
+      ignoreWhitespaceHint:
+        'Ignore spaces and tabs when comparing; line counts still include all changes',
+      collapseAll: 'Collapse all files',
+      expandAll: 'Expand all files',
+      refresh: 'Refresh file changes',
+      toggleTree: 'Show or hide changed files tree',
+      filterFiles: 'Filter changed files',
+      noMatchingFiles: 'No matching changed files',
+      loadedFiles: '{{count}} / {{total}} files loaded. Filtering covers loaded files only',
+      kind: {
+        added: 'Added file',
+        modified: 'Modified file',
+        deleted: 'Deleted file',
+        renamed: 'Renamed file',
+        unknown: 'Unknown change type',
+      },
+      viewAll: 'View all {{count}} files',
+      lineCounts: '{{added}} lines added, {{deleted}} lines deleted',
+      countsUnavailable: 'Line counts unavailable',
+      snapshotUnavailable: 'Incomplete snapshots',
+      partialCounts: 'Partial totals: line counts unavailable for {{count}} files',
+      loading: 'Loading file changes…',
+      loadFailed: 'Unable to load changes in this turn',
+      diffLoadFailed: 'Unable to load the file diff',
+      retry: 'Retry',
+      loadMore: 'Load more files',
+      noFiles: 'No file changes recorded in this turn',
+      noSessionChanges: 'No file changes have been recorded in this conversation',
+      noDiff: 'The before and after contents are identical',
+      diffTruncated: 'This diff is large. Only part is shown; line counts include all changes',
+      status: {
+        not_undoable: 'Undo unavailable',
+        reverted: 'Reverted',
+        unknown: 'Write state needs checking',
+      },
+      diffReason: {
+        'run-missing': 'The run record is unavailable',
+        'file-missing': 'No changes were recorded for this file in this turn',
+        'state-unknown': 'The file write result needs checking before its diff can be shown',
+        'before-missing': 'The before snapshot is unavailable, so the turn diff cannot be shown',
+        'after-missing': 'The after snapshot is unavailable, so the turn diff cannot be shown',
+        'diff-failed': 'Unable to calculate the file diff for this turn',
+      },
+    },
     modelRequest: {
       phases: {
         configuration: 'Local configuration',
@@ -892,7 +950,7 @@ export const enUS = {
       files: {
         title: 'Files',
         description:
-          'File previews and diffs are not connected yet. Use an external editor to edit files.',
+          'Browse workspace files and open read-only previews. Use an external editor to edit files.',
       },
       conversation: {
         title: 'Side chat',
@@ -911,13 +969,17 @@ export const enUS = {
       },
       review: {
         title: 'Review',
-        description:
-          'The review panel is not connected yet. It will bring file changes and review results together here.',
+        description: 'View snapshot differences from the latest file changes in this conversation.',
       },
       canvas: { title: 'Canvas', description: 'The canvas is not connected yet.' },
       miniApp: { title: 'Mini App', description: 'Mini apps are not connected yet.' },
     },
     toggleDetails: 'Show or hide the right panel',
+    panelTabs: {
+      label: 'Right workspace tabs',
+      add: 'Add workspace tab',
+      close: 'Close tab: {{name}}',
+    },
     statusPanel: {
       title: 'Session status',
       show: 'Open session status',

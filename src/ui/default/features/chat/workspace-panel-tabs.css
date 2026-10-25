@@ -1,0 +1,158 @@
+.workspace-tabs[data-slot='tabs'] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.workspace-tabs-header {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  flex: 0 0 var(--ui-pane-header-height);
+  min-width: 0;
+  padding: 0 calc(var(--ui-sidebar-toggle-size) + var(--ui-space-4)) 0 var(--ui-space-2);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.workspace-tabs-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.workspace-tabs-list[data-slot='tabs-list'] {
+  display: flex;
+  justify-content: flex-start;
+  width: max-content;
+  height: auto;
+  gap: var(--ui-space-1);
+  padding: 0;
+  background: transparent;
+}
+
+.workspace-tab {
+  position: relative;
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-sm);
+}
+
+.workspace-tab:has([data-state='active']) {
+  border-color: var(--border-subtle);
+  background: var(--surface-raised);
+}
+
+.workspace-tab-trigger[data-slot='tabs-trigger'] {
+  flex: none;
+  height: 30px;
+  max-width: 190px;
+  gap: var(--ui-space-1-5);
+  padding: 0 26px 0 var(--ui-space-2);
+  border: 0;
+  background: transparent;
+  font-size: var(--ui-text-sm);
+  font-weight: var(--ui-weight-normal);
+  box-shadow: none;
+}
+
+.workspace-tab-trigger > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workspace-tab-close {
+  position: absolute;
+  top: 3px;
+  right: 2px;
+  color: var(--muted-foreground);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.workspace-tab:hover .workspace-tab-close,
+.workspace-tab:focus-within .workspace-tab-close,
+.workspace-tab:has([data-state='active']) .workspace-tab-close {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.workspace-tab-stack {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.workspace-tab-panel[data-slot='tabs-content'] {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+}
+
+/* 保留标签的布局与滚动位置；不可见视图由 active 停止读取，并退出焦点和辅助技术树。 */
+.workspace-tab-panel[data-active='false'] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.ui-popover-content.workspace-tab-menu {
+  width: 208px;
+  padding: var(--ui-space-1);
+}
+
+.workspace-tab-menu .details-launcher-entries {
+  gap: var(--ui-space-0-5);
+}
+
+.workspace-tab-menu .details-launcher-entry {
+  height: var(--ui-space-8);
+  min-height: var(--ui-space-8);
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-1) var(--ui-space-2);
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  font-size: var(--ui-text-caption);
+  font-weight: var(--ui-weight-normal);
+}
+
+.workspace-tab-menu .details-launcher-entry > svg {
+  width: var(--ui-icon-sm);
+  height: var(--ui-icon-sm);
+}
+
+.workspace-entry-placeholder {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-6);
+  text-align: center;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+}
+
+.workspace-entry-placeholder h2,
+.workspace-entry-placeholder p {
+  max-width: 36em;
+  margin: 0;
+  font-size: inherit;
+  font-weight: var(--ui-weight-normal);
+  line-height: var(--ui-leading-description);
+}
+
+.workspace-entry-placeholder h2 {
+  color: var(--foreground);
+}

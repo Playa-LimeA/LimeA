@@ -12,10 +12,12 @@ import {
 } from '../../shared/contracts/web-search';
 import { removeSkillInputSchema, setSkillEnabledInputSchema } from '../../shared/contracts/skills';
 import { usageStatsRangeSchema } from '../../shared/contracts/usage-stats';
+import { fileChangeDiffRequestSchema } from '../../shared/contracts/file-change-diff';
 import {
   fileChangeCardRequestSchema,
   fileChangePreviewRequestSchema,
   fileChangeRewindRequestSchema,
+  latestFileChangesRequestSchema,
 } from '../../shared/contracts/file-changes';
 import { mkdir } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
@@ -444,6 +446,20 @@ export function registerDesktopIpc(
     return backend.request({
       type: 'get-file-changes',
       input: fileChangeCardRequestSchema.parse(raw),
+    });
+  });
+  ipcMain.handle(DESKTOP_IPC.getFileChangeDiff, (event, raw: unknown) => {
+    assertMainFrame(event);
+    return backend.request({
+      type: 'get-file-change-diff',
+      input: fileChangeDiffRequestSchema.parse(raw),
+    });
+  });
+  ipcMain.handle(DESKTOP_IPC.getLatestFileChanges, (event, raw: unknown) => {
+    assertMainFrame(event);
+    return backend.request({
+      type: 'get-latest-file-changes',
+      input: latestFileChangesRequestSchema.parse(raw),
     });
   });
   ipcMain.handle(DESKTOP_IPC.previewFileChangesRewind, (event, raw: unknown) => {

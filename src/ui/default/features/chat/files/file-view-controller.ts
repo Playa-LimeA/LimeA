@@ -405,6 +405,7 @@ export class FileViewController {
   private canonicalPath(path: string) {
     return this.aliases.get(path) ?? path;
   }
+  resolvePath = (path: string) => this.canonicalPath(path);
   getReadingState = (path: string): TabReadingState | undefined => {
     const state = this.reading.get(this.canonicalPath(path));
     return state
@@ -666,7 +667,7 @@ export class FileViewController {
       if (this.highlightRequest === requestId) this.highlightRequest = '';
     }
   }
-  closeFile = (path: string) => {
+  closeFile = (path: string, activateNeighbor = true) => {
     path = this.canonicalPath(path);
     this.reading.delete(path);
     for (const [alias, target] of this.aliases) if (target === path) this.aliases.delete(alias);
@@ -674,7 +675,7 @@ export class FileViewController {
       tabs = previous.filter((tab) => tab !== path);
     this.update({ tabs });
     if (this.value.current === path) {
-      const next = tabs[Math.max(0, previous.indexOf(path) - 1)];
+      const next = activateNeighbor ? tabs[Math.max(0, previous.indexOf(path) - 1)] : undefined;
       if (next) void this.openFile(next);
       else {
         this.beginIntent();

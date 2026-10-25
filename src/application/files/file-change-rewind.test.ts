@@ -75,6 +75,12 @@ function fakeStore(state: FakeState): {
     async queryFileChangeCard() {
       throw new Error('unused');
     },
+    async queryLatestFileChangeCard() {
+      throw new Error('unused');
+    },
+    async queryFileChangeDiff() {
+      throw new Error('unused');
+    },
     async loadFileChangeRewindContext() {
       const active = [...rewinds.values()].find(
         (rewind) => rewind.runId === 'run-1' && rewind.status !== 'failed',

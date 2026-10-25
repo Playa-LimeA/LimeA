@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type ReactNode,
 } from 'react';
 import { useTree } from '@headless-tree/react';
 import {
@@ -28,6 +29,9 @@ interface FileTreeProps {
   onExpandedChange: (keys: Set<string>) => void;
   onOpen: (path: string) => void;
   onRetry: (path: string) => void;
+  renderTrailing?: ((entry: FileTreeNode) => ReactNode) | undefined;
+  ariaLabel?: string;
+  emptyLabel?: string;
 }
 interface TreePosition {
   top: number;
@@ -65,6 +69,9 @@ function VirtualFileTree({
   onExpandedChange,
   onOpen,
   onRetry,
+  renderTrailing,
+  ariaLabel,
+  emptyLabel,
   model,
   position,
 }: FileTreeProps & { model: ReturnType<typeof indexFileTree>; position: TreePosition }) {
@@ -166,7 +173,7 @@ function VirtualFileTree({
   }, [current, positions, virtualizer]);
   return (
     <div
-      {...tree.getContainerProps(t('files.explorer'))}
+      {...tree.getContainerProps(ariaLabel ?? t('files.explorer'))}
       ref={bind}
       className="file-tree file-tree-scroll"
       onScroll={(event) => {
@@ -185,10 +192,13 @@ function VirtualFileTree({
             item={items[row.index]!}
             selected={current === ids[row.index]}
             top={row.start}
+            renderTrailing={renderTrailing}
           />
         ))}
       </div>
-      {items.length === 0 && <p className="file-tree-empty">{t('files.emptyDirectory')}</p>}
+      {items.length === 0 && (
+        <p className="file-tree-empty">{emptyLabel ?? t('files.emptyDirectory')}</p>
+      )}
     </div>
   );
 }
@@ -196,10 +206,12 @@ function FileTreeRow({
   item,
   selected,
   top,
+  renderTrailing,
 }: {
   item: ItemInstance<FileTreeNode>;
   selected: boolean;
   top: number;
+  renderTrailing?: ((entry: FileTreeNode) => ReactNode) | undefined;
 }) {
   const { t } = useTranslation('shell');
   const entry = item.getItemData(),
@@ -266,6 +278,7 @@ function FileTreeRow({
           {entry.name}
         </span>
       </div>
+      {renderTrailing?.(entry)}
     </div>
   );
 }

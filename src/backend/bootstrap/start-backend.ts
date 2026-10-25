@@ -267,6 +267,10 @@ export function startBackend(): void {
         return services.usage.appUsage(operation.input);
       case 'get-file-changes':
         return services.conversations.queryFileChangeCard(operation.input);
+      case 'get-latest-file-changes':
+        return services.conversations.queryLatestFileChangeCard(operation.input);
+      case 'get-file-change-diff':
+        return services.conversations.queryFileChangeDiff(operation.input);
       case 'preview-file-changes-rewind':
         return services.fileChanges.preview(operation.input);
       case 'rewind-file-changes':
