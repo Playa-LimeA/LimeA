@@ -135,10 +135,7 @@ export const placeholderSessionStatus: SessionStatusData = {
       state: 'done',
     },
   ],
-  todos: [
-    { id: 'todo-1', label: '梳理面板分区与占位数据', state: 'done' },
-    { id: 'todo-2', label: '实现分区骨架与折叠交互', state: 'active' },
-    { id: 'todo-3', label: '接入真实数据源', state: 'pending' },
-  ],
+  // 待办已接真实数据（use-session-todos）；占位时留空，避免面板显示别人的计划。
+  todos: [],
   browser: { title: 'LimeA 本地预览', url: 'localhost:5173' },
 };

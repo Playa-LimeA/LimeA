@@ -705,6 +705,9 @@ export const enUS = {
       webFetchEmpty:
         'No readable text was extracted. The page may require JavaScript, sign-in, or an anti-bot check.',
       skill: 'Load skill',
+      todo: 'Update to-dos',
+      todoProgress: '{{done}}/{{total}} to-dos done',
+      todoEmpty: 'Todo list cleared',
       skillReference: 'Resource: {{name}}',
       skillReferences: '{{count}} references',
       skillScripts: '{{count}} scripts',

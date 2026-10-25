@@ -2273,6 +2273,39 @@ body[data-sidebar-resizing='true'] * {
 .chat-tool-note {
   color: var(--muted-foreground);
 }
+/* 待办卡片：一条一行，状态用图标区分，完成项压暗并划线。 */
+.chat-tool-todo-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chat-tool-todo-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ui-space-2);
+  font-size: var(--ui-text-sm);
+}
+.chat-tool-todo-item svg {
+  width: var(--ui-icon-sm);
+  height: var(--ui-icon-sm);
+  flex: 0 0 auto;
+  margin-block-start: 2px;
+  color: var(--subtle-foreground);
+}
+.chat-tool-todo-item[data-state='done'] {
+  color: var(--subtle-foreground);
+  text-decoration: line-through;
+}
+.chat-tool-todo-item[data-state='done'] svg {
+  color: var(--success);
+}
+.chat-tool-todo-item[data-state='active'] svg {
+  color: var(--primary);
+}
+
 .chat-tool-retry {
   padding: var(--ui-space-1-5) var(--ui-space-2);
   border: 1px solid var(--border);

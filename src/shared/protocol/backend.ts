@@ -98,6 +98,7 @@ export type BackendOperation =
   | { type: 'save-command-settings'; selected: string }
   | { type: 'save-default-permission'; mode: PermissionMode }
   | { type: 'list-commands'; sessionId: string }
+  | { type: 'list-session-todos'; sessionId: string }
   | {
       type: 'control-command';
       input: { sessionId: string; input: import('../contracts/commands').JobInput };

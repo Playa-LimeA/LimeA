@@ -352,6 +352,12 @@ export function registerDesktopIpc(
     assertMainFrame(event);
     return backend.request({ type: 'list-commands', sessionId });
   });
+  ipcMain.handle(DESKTOP_IPC.listSessionTodos, (event, sessionId: string) => {
+    assertMainFrame(event);
+    if (typeof sessionId !== 'string' || sessionId.length === 0 || sessionId.length > 192)
+      throw new Error(tHost('errors.requestSource'));
+    return backend.request({ type: 'list-session-todos', sessionId });
+  });
   ipcMain.handle(
     DESKTOP_IPC.saveDefaultPermission,
     (event, mode: import('../../shared/contracts/workspaces').PermissionMode) => {
@@ -876,6 +882,7 @@ export function registerDesktopIpc(
       DESKTOP_IPC.saveCommandSettings,
       DESKTOP_IPC.saveDefaultPermission,
       DESKTOP_IPC.listCommands,
+      DESKTOP_IPC.listSessionTodos,
       DESKTOP_IPC.controlCommand,
     ])
       ipcMain.removeHandler(name);

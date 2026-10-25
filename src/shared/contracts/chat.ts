@@ -286,6 +286,8 @@ export interface ChatApi extends SearchSettingsApi {
   saveCommandSettings(selected: string): Promise<import('./commands').CommandSettings>;
   saveDefaultPermission(mode: PermissionMode): Promise<PermissionMode>;
   listCommands(sessionId: string): Promise<import('./commands').CommandRecord[]>;
+  /** 当前会话的待办清单；数据来自 session_todos，可跨重启重建。 */
+  listSessionTodos(sessionId: string): Promise<import('./tools/todo').TodoItem[]>;
   controlCommand(input: {
     sessionId: string;
     input: import('./commands').JobInput;

@@ -88,6 +88,7 @@ export function createDesktopApi(): DesktopApi {
     listBranches: (workspaceRoot) => ipcRenderer.invoke(DESKTOP_IPC.gitBranches, workspaceRoot),
     switchBranch: (input) => ipcRenderer.invoke(DESKTOP_IPC.gitSwitchBranch, input),
     listCommands: (sessionId) => ipcRenderer.invoke(DESKTOP_IPC.listCommands, sessionId),
+    listSessionTodos: (sessionId) => ipcRenderer.invoke(DESKTOP_IPC.listSessionTodos, sessionId),
     controlCommand: (input) => ipcRenderer.invoke(DESKTOP_IPC.controlCommand, input),
     listModelAttempts: (input) => ipcRenderer.invoke(DESKTOP_IPC.listModelAttempts, input),
     getModelAttempt: (input) => ipcRenderer.invoke(DESKTOP_IPC.getModelAttempt, input),

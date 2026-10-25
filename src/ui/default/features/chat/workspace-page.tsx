@@ -19,6 +19,7 @@ import { ChatComposer, type ComposerReasoningSelection } from './chat-composer';
 import { RightWorkspacePanel } from './right-workspace-panel';
 import { SessionStatusPanel, SessionStatusToggle } from './status-panel/session-status-panel';
 import { buildSessionStatus, useGitStatus } from './status-panel/use-git-status';
+import { useSessionTodos } from './status-panel/use-session-todos';
 import type {
   GitBranchActions,
   GitCommitActions,
@@ -141,7 +142,16 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
     statusWorkspaceRoot,
     statusPanelOpen,
   );
-  const sessionStatus = useMemo(() => buildSessionStatus(gitStatus), [gitStatus]);
+  const sessionTodos = useSessionTodos(
+    services,
+    chat.activeSession?.sessionId,
+    statusPanelOpen,
+    chat.isRunning,
+  );
+  const sessionStatus = useMemo(
+    () => buildSessionStatus(gitStatus, sessionTodos),
+    [gitStatus, sessionTodos],
+  );
   const branchActions = useMemo<GitBranchActions | null>(
     () =>
       statusWorkspaceRoot
@@ -170,6 +180,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
   );
   const hasSessionStatusActivity =
     sessionStatus.terminals.length > 0 ||
+    sessionStatus.todos.some((todo) => todo.state === 'active') ||
     sessionStatus.subagents.some((agent) => agent.state === 'running');
   const isWelcome = chat.messages.length === 0 && !chat.isLoadingMessages;
 

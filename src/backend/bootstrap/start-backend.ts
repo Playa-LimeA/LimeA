@@ -215,6 +215,8 @@ export function startBackend(): void {
         return services.chat.saveDefaultPermission(operation.mode);
       case 'list-commands':
         return services.commands.list(operation.sessionId);
+      case 'list-session-todos':
+        return services.conversations.listSessionTodos(operation.sessionId);
       case 'control-command':
         return services.commands.control(operation.input, new AbortController().signal);
       case 'list-model-attempts':
