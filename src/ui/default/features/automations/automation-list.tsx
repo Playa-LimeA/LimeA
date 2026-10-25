@@ -60,8 +60,13 @@ function useTemplates(): { key: string; draft: AutomationDraft }[] {
 }
 
 function statusKind(automation: Automation): Exclude<StatusFilter, 'all'> {
-  if (hasAutomationFailureState(automation) && automation.lifecycleStatus !== 'completed')
-    return automation.lifecycleStatus === 'failed' ? 'failed' : 'active';
+  // 退避中的任务（active + failed_to_dispatch）与终态失败同桶：失败过滤器里
+  // 也能看到正在重试的任务，状态图标与桶一致。
+  if (
+    automation.lifecycleStatus === 'failed' ||
+    (automation.lifecycleStatus === 'active' && automation.dispatchStatus === 'failed_to_dispatch')
+  )
+    return 'failed';
   return automation.lifecycleStatus;
 }
 
@@ -88,6 +93,7 @@ export function AutomationList({
   const [filter, setFilter] = useState<StatusFilter>('all');
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const templates = useTemplates();
 
   const visible = (items ?? []).filter((item) => filter === 'all' || statusKind(item) === filter);
@@ -275,7 +281,7 @@ export function AutomationList({
                             services.runAutomationNow(automation.automationId),
                           )
                         }
-                        size="icon-xs"
+                        size="icon-sm"
                         title={t('chat.automations.runNow')}
                         variant="ghost"
                       >
@@ -290,7 +296,7 @@ export function AutomationList({
                               services.restartAutomation(automation.automationId),
                             )
                           }
-                          size="icon-xs"
+                          size="icon-sm"
                           title={t('chat.automations.restart')}
                           variant="ghost"
                         >
@@ -312,7 +318,7 @@ export function AutomationList({
                               }),
                             )
                           }
-                          size="icon-xs"
+                          size="icon-sm"
                           title={t(
                             automation.lifecycleStatus === 'paused'
                               ? 'chat.automations.resume'
@@ -326,22 +332,41 @@ export function AutomationList({
                       <Button
                         aria-label={t('chat.automations.edit')}
                         onClick={() => onEdit(automation.automationId)}
-                        size="icon-xs"
+                        size="icon-sm"
                         title={t('chat.automations.edit')}
                         variant="ghost"
                       >
                         <Pencil />
                       </Button>
                       <Button
-                        aria-label={t('chat.automations.delete')}
+                        aria-label={t(
+                          confirmDeleteId === automation.automationId
+                            ? 'chat.automations.deleteConfirm'
+                            : 'chat.automations.delete',
+                        )}
+                        className={
+                          confirmDeleteId === automation.automationId
+                            ? 'text-destructive'
+                            : undefined
+                        }
                         disabled={busy}
-                        onClick={() =>
+                        onClick={() => {
+                          // 删除是级联不可逆操作：第一次点击只进入确认态，再点一次才执行。
+                          if (confirmDeleteId !== automation.automationId) {
+                            setConfirmDeleteId(automation.automationId);
+                            return;
+                          }
+                          setConfirmDeleteId(null);
                           void runAction(automation.automationId, () =>
                             services.deleteAutomation(automation.automationId),
-                          )
-                        }
-                        size="icon-xs"
-                        title={t('chat.automations.delete')}
+                          );
+                        }}
+                        size="icon-sm"
+                        title={t(
+                          confirmDeleteId === automation.automationId
+                            ? 'chat.automations.deleteConfirm'
+                            : 'chat.automations.delete',
+                        )}
                         variant="ghost"
                       >
                         <Trash2 />

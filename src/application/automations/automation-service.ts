@@ -76,7 +76,6 @@ export function createAutomationService(options: {
   let again = false;
   let interval: ReturnType<typeof setInterval> | undefined;
   let wakeTimer: ReturnType<typeof setTimeout> | undefined;
-  let work: Promise<void> | undefined;
   let disposal: Promise<void> | undefined;
   let lastPruneAt = 0;
 
@@ -167,14 +166,21 @@ export function createAutomationService(options: {
     }
   };
 
+  // 所有在途 tick 都登记进来：dispose 要等到最后一轮真实工作收口，而不是只等最新引用。
+  const inFlight = new Set<Promise<void>>();
+  const launch = (): void => {
+    if (closed) return;
+    const task = tick();
+    inFlight.add(task);
+    void task.finally(() => inFlight.delete(task));
+  };
+
   /** 写入或手动运行后立即补一轮，不等下一个轮询窗口。 */
   function wake(): void {
     if (closed || wakeTimer) return;
     wakeTimer = setTimeout(() => {
       wakeTimer = undefined;
-      work = tick().finally(() => {
-        work = undefined;
-      });
+      launch();
     }, 0);
     wakeTimer.unref();
   }
@@ -250,7 +256,7 @@ export function createAutomationService(options: {
       await options.store.recoverAutomations({ now: clock() });
       lastPruneAt = clock();
       wake();
-      interval = setInterval(() => void tick(), TICK_MS);
+      interval = setInterval(launch, TICK_MS);
       interval.unref();
     },
     wake,
@@ -259,7 +265,7 @@ export function createAutomationService(options: {
       closed = true;
       if (wakeTimer) clearTimeout(wakeTimer);
       if (interval) clearInterval(interval);
-      disposal = work ?? Promise.resolve();
+      disposal = Promise.allSettled([...inFlight]).then(() => undefined);
       return disposal;
     },
     list(): Promise<Automation[]> {
@@ -317,6 +323,20 @@ export function createAutomationService(options: {
         parsed.cronExpr !== undefined ||
         parsed.scheduleRule !== undefined ||
         parsed.intervalUnit !== undefined;
+      // 终态任务的调度不会再跑：改了也静默失效，必须在入口拒绝（失败任务走 restart 重新排队）。
+      // 终态判断先于派发中判断：终态是更强的不变量，报错也应优先指向它。
+      const endsTouched =
+        parsed.recurring !== undefined ||
+        parsed.maxRuns !== undefined ||
+        parsed.endAt !== undefined;
+      if (
+        (scheduleTouched || endsTouched) &&
+        (previous.lifecycleStatus === 'completed' || previous.lifecycleStatus === 'failed')
+      )
+        throw new AutomationServiceError(
+          'automation-lifecycle',
+          '任务已结束，调度与结束条件不可修改；请删除重建，失败任务可重新排队',
+        );
       if (scheduleTouched && previous.dispatchStatus !== 'idle')
         throw new AutomationServiceError('automation-busy', '任务正在派发，稍后再修改调度');
       assertValidAutomationIntervalCarrier({
@@ -344,11 +364,8 @@ export function createAutomationService(options: {
         throw new AutomationServiceError('automation-cron-invalid', 'cron 表达式不合法');
       }
       const recurring = parsed.recurring ?? previous.recurring;
-      const maxRuns = recurring
-        ? undefined
-        : parsed.maxRuns === null
-          ? undefined
-          : (parsed.maxRuns ?? previous.maxRuns ?? 1);
+      // recurring=false 时 maxRuns 必须有值（0030 CHECK）；显式 null 清除回退到旧值或 1。
+      const maxRuns = recurring ? undefined : (parsed.maxRuns ?? previous.maxRuns ?? 1);
 
       let lifecycleStatus: 'active' | 'paused' | undefined;
       if (parsed.pause) {

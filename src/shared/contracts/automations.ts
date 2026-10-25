@@ -129,7 +129,7 @@ export const automationCreateInputSchema = z
     relativeDelayMinutes: z
       .number()
       .int()
-      .min(0)
+      .min(1)
       .max(60 * 24 * 365)
       .optional(),
     workspaceId: z.string().min(1).max(128).nullable().optional(),

@@ -9,6 +9,7 @@ import type { AutomationStore } from '../ports/automation-store.ts';
 import type { StartChatRunInput, StartChatRunResult } from '../../shared/contracts/chat.ts';
 import type { UserProfile } from '../../shared/contracts/user-profile.ts';
 import { createAutomationService } from './automation-service.ts';
+import { computeScheduleRuleNextRunAt } from '../../shared/automations/automation-schedule.ts';
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const migrations = join(project, 'src/infrastructure/database/migrations');
@@ -196,5 +197,66 @@ test('定时任务服务：暂停恢复与派发中的调度编辑被拒绝', as
     await assert.rejects(service.update(created.automationId, { cronExpr: '0 10 * * 1' }), /派发/);
     await release();
     assert.equal(await pending, 'queued');
+  });
+});
+
+test('定时任务服务：月度 weekday 规则直传保持语义，改标题不重排调度', async () => {
+  await withService(async ({ service }) => {
+    const anchor = Date.now();
+    const rule = {
+      unit: 'monthly' as const,
+      interval: 1,
+      hour: 9,
+      minute: 0,
+      weekdays: [1],
+      monthlyMode: 'weekday' as const,
+      anchorAt: anchor,
+    };
+    const created = await service.create({
+      title: '月度例会准备',
+      prompt: '整理月度事项',
+      cronExpr: '0 9 * * 1#1',
+      scheduleRule: rule,
+    });
+    // 规则原样落库：weekday 模式不退化成「按日期」，这是 UI 直传规则的关键回归点。
+    assert.equal(created.scheduleRule?.monthlyMode, 'weekday');
+    assert.equal(created.scheduleRule?.monthDays, undefined);
+    assert.deepEqual(created.scheduleRule?.weekdays, [1]);
+    const expectedNext = computeScheduleRuleNextRunAt(rule, anchor)!;
+    assert.equal(created.nextRunAt, expectedNext);
+
+    // 只改标题：nextRunAt 与规则（含锚点）都必须保持原样，不因编辑而重算或漂移。
+    const updated = await service.update(created.automationId, { title: '改名' });
+    assert.equal(updated.title, '改名');
+    assert.equal(updated.nextRunAt, created.nextRunAt);
+    assert.deepEqual(updated.scheduleRule, created.scheduleRule);
+  });
+});
+
+test('定时任务服务：一次性任务跑完后修改调度或结束条件被拒绝', async () => {
+  await withService(async ({ service, release, advance }) => {
+    const created = await service.create({
+      title: '一次性提醒',
+      prompt: '占位',
+      relativeDelayMinutes: 1,
+    });
+    advance(70_000);
+    service.wake();
+    await wait(30);
+    await release();
+    // 派发成功后按会话结束事件结算，释放派发位（真实链路由 run-finished 驱动）。
+    service.onRunFinished({ sessionId: 'session-1', status: 'completed' });
+    await wait(10);
+    const after = await service.get(created.automationId);
+    assert.equal(after.lifecycleStatus, 'completed');
+    assert.equal(after.dispatchStatus, 'idle');
+
+    await assert.rejects(
+      service.update(created.automationId, { cronExpr: '0 10 * * *' }),
+      /已结束/,
+    );
+    await assert.rejects(service.update(created.automationId, { maxRuns: 3 }), /已结束/);
+    // 与未来运行无关的字段（标题）仍允许修改。
+    assert.equal((await service.update(created.automationId, { title: '改名' })).title, '改名');
   });
 });

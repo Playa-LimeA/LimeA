@@ -64,7 +64,7 @@ export const automationToolInputSchemaForLanguage = (language: ToolPromptLanguag
       relativeDelayMinutes: z
         .number()
         .int()
-        .min(0)
+        .min(1)
         .max(60 * 24 * 365)
         .optional()
         .describe(descriptions.relativeDelayMinutes),

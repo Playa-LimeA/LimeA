@@ -567,6 +567,7 @@ export const zhCN = {
       resume: '恢复',
       edit: '编辑',
       delete: '删除',
+      deleteConfirm: '确认删除',
       back: '返回定时任务列表',
       actionFailed: '操作失败，请稍后重试',
       filterEmpty: '没有符合筛选的任务',

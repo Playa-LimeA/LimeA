@@ -590,6 +590,7 @@ export const enUS = {
       resume: 'Resume',
       edit: 'Edit',
       delete: 'Delete',
+      deleteConfirm: 'Confirm delete',
       back: 'Back to scheduled tasks',
       actionFailed: 'Action failed; try again later',
       filterEmpty: 'No tasks match this filter',
