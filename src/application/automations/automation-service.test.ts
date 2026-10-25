@@ -124,7 +124,11 @@ test('定时任务服务：carrier 归一化、立即运行与结算', async () 
 
 test('定时任务服务：无连接退避，恢复后到点重试', async () => {
   await withService(async ({ service, setConnection, advance, release }) => {
-    const created = await service.create({ title: '日报', prompt: '写日报', cronExpr: '0 18 * * *' });
+    const created = await service.create({
+      title: '日报',
+      prompt: '写日报',
+      cronExpr: '0 18 * * *',
+    });
     setConnection(false);
     assert.equal(await service.runNow(created.automationId), 'failed');
     let automation = await service.get(created.automationId);
@@ -189,10 +193,7 @@ test('定时任务服务：暂停恢复与派发中的调度编辑被拒绝', as
     // runNow 挂起派发（startRun 未放行），期间改调度应被拒绝。
     const pending = service.runNow(created.automationId);
     await wait(10);
-    await assert.rejects(
-      service.update(created.automationId, { cronExpr: '0 10 * * 1' }),
-      /派发/,
-    );
+    await assert.rejects(service.update(created.automationId, { cronExpr: '0 10 * * 1' }), /派发/);
     await release();
     assert.equal(await pending, 'queued');
   });

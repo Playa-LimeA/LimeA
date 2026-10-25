@@ -138,7 +138,11 @@ test('定时任务：错过窗口记 skipped 不补跑，有限次跑满直接�
           nextRunAt: now - 30_000,
         }),
       );
-      const manual = store.insertManualRun({ automationId: 'finite', runId: 'finite:manual:1', now })!;
+      const manual = store.insertManualRun({
+        automationId: 'finite',
+        runId: 'finite:manual:1',
+        now,
+      })!;
       assert.equal(manual.trigger, 'manual');
       assert.equal(manual.scheduledAt, undefined);
       store.markAutomationDispatched({ runId: 'finite:manual:1', sessionId: 's1', now });
@@ -146,9 +150,9 @@ test('定时任务：错过窗口记 skipped 不补跑，有限次跑满直接�
       assert.equal(finite.runCount, 1);
       assert.equal(finite.lifecycleStatus, 'completed');
       assert.deepEqual(
-        store.claimDueAutomations({ now, misfireGraceMs: GRACE_MS }).filter(
-          (claim) => claim.automation.automationId === 'finite',
-        ),
+        store
+          .claimDueAutomations({ now, misfireGraceMs: GRACE_MS })
+          .filter((claim) => claim.automation.automationId === 'finite'),
         [],
       );
     } finally {
@@ -210,7 +214,9 @@ test('定时任务：手动运行占位、派发失败退避重试与最终失�
     try {
       const store = database.store as unknown as SyncStore;
       const now = Date.now();
-      store.insertAutomation(insertInput({ automationId: 'retry', now, nextRunAt: now + 3_600_000 }));
+      store.insertAutomation(
+        insertInput({ automationId: 'retry', now, nextRunAt: now + 3_600_000 }),
+      );
 
       const run = store.insertManualRun({ automationId: 'retry', runId: 'retry:manual:u1', now })!;
       assert.equal(run.dispatchStatus, 'claimed');
@@ -221,7 +227,12 @@ test('定时任务：手动运行占位、派发失败退避重试与最终失�
       );
 
       const retryAt = now + 60_000;
-      store.markAutomationDispatchFailed({ runId: 'retry:manual:u1', error: '无可用模型连接', retryAt, now });
+      store.markAutomationDispatchFailed({
+        runId: 'retry:manual:u1',
+        error: '无可用模型连接',
+        retryAt,
+        now,
+      });
       let after = store.getAutomation('retry')!;
       assert.equal(after.dispatchStatus, 'failed_to_dispatch');
       assert.equal(after.dispatchAttempts, 1);
@@ -234,11 +245,20 @@ test('定时任务：手动运行占位、派发失败退避重试与最终失�
       assert.equal(reclaims[0]!.run.runId, 'retry:manual:u1');
 
       // 退避耗尽转终态失败，重启后重新排队。
-      store.markAutomationDispatchFailed({ runId: 'retry:manual:u1', error: '重试耗尽', retryAt: null, now });
+      store.markAutomationDispatchFailed({
+        runId: 'retry:manual:u1',
+        error: '重试耗尽',
+        retryAt: null,
+        now,
+      });
       after = store.getAutomation('retry')!;
       assert.equal(after.lifecycleStatus, 'failed');
       assert.equal(after.lastError, '重试耗尽');
-      const restarted = store.restartAutomation({ automationId: 'retry', nextRunAt: now + 60_000, now });
+      const restarted = store.restartAutomation({
+        automationId: 'retry',
+        nextRunAt: now + 60_000,
+        now,
+      });
       assert.equal(restarted.lifecycleStatus, 'active');
       assert.equal(restarted.dispatchStatus, 'idle');
       assert.equal(restarted.lastError, undefined);
@@ -255,13 +275,19 @@ test('定时任务：重启核对不自动重放，一次性任务槽位消耗�
       const store = database.store as unknown as SyncStore;
       const now = Date.now();
       // claimed：认领后进程中断，派发结果未知。
-      store.insertAutomation(insertInput({ automationId: 'claimed', now, nextRunAt: now - 30_000 }));
+      store.insertAutomation(
+        insertInput({ automationId: 'claimed', now, nextRunAt: now - 30_000 }),
+      );
       store.claimDueAutomations({ now, misfireGraceMs: GRACE_MS });
       // dispatched + running：派发成功但运行被中断。
       store.insertAutomation(
         insertInput({ automationId: 'running', now, nextRunAt: now + 3_600_000 }),
       );
-      const manual = store.insertManualRun({ automationId: 'running', runId: 'running:manual:u1', now })!;
+      const manual = store.insertManualRun({
+        automationId: 'running',
+        runId: 'running:manual:u1',
+        now,
+      })!;
       store.markAutomationDispatched({ runId: manual.runId, sessionId: 'session-9', now });
       // 一次性任务认领后中断。
       store.insertAutomation(
@@ -303,7 +329,9 @@ test('定时任务：台账分页与按任务裁剪', async () => {
     try {
       const store = database.store as unknown as SyncStore;
       const now = Date.now();
-      store.insertAutomation(insertInput({ automationId: 'paged', now, nextRunAt: now + 3_600_000 }));
+      store.insertAutomation(
+        insertInput({ automationId: 'paged', now, nextRunAt: now + 3_600_000 }),
+      );
       for (let index = 0; index < 12; index += 1) {
         const runId = `paged:manual:u${index}`;
         const stamp = now + index;
@@ -344,7 +372,11 @@ test('0030 升到 0031：重建 tool_executions 后旧数据保留，Automation 
     }[];
     await writeFile(
       join(fixture, 'manifest.json'),
-      JSON.stringify(manifest.filter((entry) => entry.id <= '0030_automations'), null, 2),
+      JSON.stringify(
+        manifest.filter((entry) => entry.id <= '0030_automations'),
+        null,
+        2,
+      ),
     );
     const legacy = await openDatabase({ databasePath, migrationsDirectory: fixture });
     try {
@@ -467,7 +499,11 @@ test('0029 升到 0030：新增定时任务表，旧数据不受影响', async (
     }[];
     await writeFile(
       join(fixture, 'manifest.json'),
-      JSON.stringify(manifest.filter((entry) => entry.id <= '0029_session_todos'), null, 2),
+      JSON.stringify(
+        manifest.filter((entry) => entry.id <= '0029_session_todos'),
+        null,
+        2,
+      ),
     );
     const old = await openDatabase({ databasePath, migrationsDirectory: fixture });
     old.store.createSession({ sessionId: 's1', title: '旧会话' });

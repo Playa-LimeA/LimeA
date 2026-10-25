@@ -13,9 +13,7 @@ import {
   type AutomationRunPage,
   type AutomationScheduleRule,
 } from '../../shared/contracts/automations.ts';
-import {
-  isOneShotAutomation,
-} from '../../shared/automations/automation-schedule.ts';
+import { isOneShotAutomation } from '../../shared/automations/automation-schedule.ts';
 import { computeFollowupAutomationNextRunAt } from '../../shared/automations/automation-cron.ts';
 import { fail } from './errors.ts';
 
@@ -60,7 +58,9 @@ function decodeScheduleRule(row: AutomationRow): Automation {
     scheduleRule:
       scheduleRuleJson == null
         ? undefined
-        : (automationScheduleRuleSchema.parse(JSON.parse(scheduleRuleJson)) as AutomationScheduleRule),
+        : (automationScheduleRuleSchema.parse(
+            JSON.parse(scheduleRuleJson),
+          ) as AutomationScheduleRule),
   };
 }
 
@@ -125,7 +125,9 @@ export function createAutomationRepositories(
     listAutomations() {
       return (
         db
-          .prepare(`SELECT ${AUTOMATION_COLUMNS} FROM automations ORDER BY created_at DESC, automation_id DESC`)
+          .prepare(
+            `SELECT ${AUTOMATION_COLUMNS} FROM automations ORDER BY created_at DESC, automation_id DESC`,
+          )
           .all() as unknown as AutomationRow[]
       ).map(decodeScheduleRule);
     },
@@ -248,14 +250,16 @@ export function createAutomationRepositories(
             ).run(now, automation.automationId);
             continue;
           }
-          db.prepare(`UPDATE automation_runs SET dispatch_status='claimed', updated_at=? WHERE run_id=?`).run(
-            now,
-            openRun.runId,
-          );
+          db.prepare(
+            `UPDATE automation_runs SET dispatch_status='claimed', updated_at=? WHERE run_id=?`,
+          ).run(now, openRun.runId);
           db.prepare(
             `UPDATE automations SET dispatch_status='claimed', retry_at=NULL, updated_at=? WHERE automation_id=?`,
           ).run(now, automation.automationId);
-          claims.push({ run: getRun(openRun.runId)!, automation: getAutomation(automation.automationId)! });
+          claims.push({
+            run: getRun(openRun.runId)!,
+            automation: getAutomation(automation.automationId)!,
+          });
         }
 
         // 2. 到期任务：先判终态与错过窗口，再建台账认领。
@@ -306,12 +310,16 @@ export function createAutomationRepositories(
             db.prepare(
               `INSERT INTO automation_runs (run_id, automation_id, trigger_kind, scheduled_at, dispatch_status, attempts, created_at, updated_at)
                VALUES (?, ?, 'schedule', ?, 'skipped', 0, ?, ?) ON CONFLICT(run_id) DO NOTHING`,
-            ).run(`${automation.automationId}:${scheduledAt}`, automation.automationId, scheduledAt, now, now);
-            db.prepare(`UPDATE automations SET next_run_at=?, updated_at=? WHERE automation_id=?`).run(
-              followupNextRunAt(automation, now),
-              now,
+            ).run(
+              `${automation.automationId}:${scheduledAt}`,
               automation.automationId,
+              scheduledAt,
+              now,
+              now,
             );
+            db.prepare(
+              `UPDATE automations SET next_run_at=?, updated_at=? WHERE automation_id=?`,
+            ).run(followupNextRunAt(automation, now), now, automation.automationId);
             continue;
           }
 
@@ -338,14 +346,20 @@ export function createAutomationRepositories(
       return transact(() => {
         const automation = getAutomation(input.automationId);
         if (!automation) fail('automation-missing', '任务不存在');
-        if (automation.dispatchStatus !== 'idle')
+        if (automation.dispatchStatus !== 'idle') return null;
+        if (
+          !insertRunRow({
+            runId: input.runId,
+            automationId: input.automationId,
+            trigger: 'manual',
+            scheduledAt: null,
+            now: input.now,
+          })
+        )
           return null;
-        if (!insertRunRow({ runId: input.runId, automationId: input.automationId, trigger: 'manual', scheduledAt: null, now: input.now }))
-          return null;
-        db.prepare(`UPDATE automations SET dispatch_status='claimed', updated_at=? WHERE automation_id=?`).run(
-          input.now,
-          input.automationId,
-        );
+        db.prepare(
+          `UPDATE automations SET dispatch_status='claimed', updated_at=? WHERE automation_id=?`,
+        ).run(input.now, input.automationId);
         return getRun(input.runId)!;
       });
     },
@@ -421,7 +435,9 @@ export function createAutomationRepositories(
           )
           .get(input.sessionId) as unknown as AutomationRun | undefined;
         if (!run) return false;
-        db.prepare(`UPDATE automation_runs SET outcome=?, error=?, updated_at=? WHERE run_id=?`).run(
+        db.prepare(
+          `UPDATE automation_runs SET outcome=?, error=?, updated_at=? WHERE run_id=?`,
+        ).run(
           input.outcome satisfies Exclude<AutomationRunOutcome, 'running'>,
           input.error?.slice(0, 2048) ?? null,
           input.now,
@@ -435,17 +451,17 @@ export function createAutomationRepositories(
     },
     listAutomationRuns(input) {
       const cursor = input.before ?? null;
-        const rows = db
-          .prepare(
-            `SELECT ${RUN_COLUMNS} FROM automation_runs WHERE automation_id = ?
+      const rows = db
+        .prepare(
+          `SELECT ${RUN_COLUMNS} FROM automation_runs WHERE automation_id = ?
            ${cursor ? 'AND (created_at, run_id) < (?, ?)' : ''}
            ORDER BY created_at DESC, run_id DESC LIMIT ?`,
-          )
-          .all(
-            input.automationId,
-            ...(cursor ? [cursor.createdAt, cursor.runId] : []),
-            input.limit + 1,
-          ) as unknown as AutomationRun[];
+        )
+        .all(
+          input.automationId,
+          ...(cursor ? [cursor.createdAt, cursor.runId] : []),
+          input.limit + 1,
+        ) as unknown as AutomationRun[];
       const more = rows.length > input.limit;
       const items = rows.slice(0, input.limit).map(decodeRun);
       const last = items.at(-1);
@@ -457,7 +473,9 @@ export function createAutomationRepositories(
     },
     deleteAutomationRun(runId: string) {
       return transact(() => {
-        const changes = db.prepare('DELETE FROM automation_runs WHERE run_id = ?').run(runId).changes;
+        const changes = db
+          .prepare('DELETE FROM automation_runs WHERE run_id = ?')
+          .run(runId).changes;
         if (changes === 0) fail('automation-run-missing', '台账行不存在');
       });
     },

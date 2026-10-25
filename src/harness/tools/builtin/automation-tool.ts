@@ -5,10 +5,7 @@ import {
   automationToolResultSchema,
   type AutomationToolItem,
 } from '../../../shared/contracts/tools/automation.ts';
-import type {
-  Automation,
-  AutomationCreateInput,
-} from '../../../shared/contracts/automations.ts';
+import type { Automation, AutomationCreateInput } from '../../../shared/contracts/automations.ts';
 import type { PermissionMode } from '../../../shared/contracts/workspaces.ts';
 
 /** 工具依赖的最小服务面；由装配层注入自动化服务与 会话查询。 */
@@ -52,10 +49,7 @@ export function createAutomationTool(options: {
           type: 'automation',
           action: 'list',
           automations: items.map(toToolItem),
-          message:
-            items.length === 0
-              ? '当前没有定时任务。'
-              : `共 ${items.length} 条定时任务。`,
+          message: items.length === 0 ? '当前没有定时任务。' : `共 ${items.length} 条定时任务。`,
         });
       }
 

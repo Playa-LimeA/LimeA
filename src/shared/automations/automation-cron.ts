@@ -66,7 +66,9 @@ export function computeInitialAutomationNextRunAt(
   const cron = new Cron(automation.cronExpr);
   const previousRun = cron.previousRuns(1, new Date(from))[0]?.getTime();
   const targetAge =
-    previousRun !== undefined && from >= previousRun && from - previousRun <= ONE_SHOT_STALE_TARGET_WINDOW_MS
+    previousRun !== undefined &&
+    from >= previousRun &&
+    from - previousRun <= ONE_SHOT_STALE_TARGET_WINDOW_MS
       ? from - previousRun
       : undefined;
   const rolledToNextCalendarOccurrence =

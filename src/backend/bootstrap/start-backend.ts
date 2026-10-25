@@ -4,9 +4,7 @@ import { CommandError } from '../../shared/contracts/commands';
 import { SkillError } from '../../shared/contracts/skills';
 import { isAbsolute } from 'node:path';
 import type { BackendCommand, BackendEvent, BackendOperation } from '../../shared/protocol/backend';
-import type {
-  BackendModelContext,
-} from '../../shared/protocol/backend';
+import type { BackendModelContext } from '../../shared/protocol/backend';
 import type { PluginDialogRequest, PluginDialogResult } from '../../shared/contracts/web-search';
 import { serializeFailure } from '../../infrastructure/database/errors';
 import { StorageError } from '../../infrastructure/database/errors';

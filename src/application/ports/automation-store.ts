@@ -76,13 +76,13 @@ export interface AutomationStore {
   }): Promise<DueAutomationClaim[]>;
 
   /** 手动「立即运行」：占用派发位并建 manual 台账行；已有未结束派发时返回 null。 */
-  insertManualRun(input: { automationId: string; runId: string; now: number }): Promise<AutomationRun | null>;
-
-  markAutomationDispatched(input: {
+  insertManualRun(input: {
+    automationId: string;
     runId: string;
-    sessionId: string;
     now: number;
-  }): Promise<void>;
+  }): Promise<AutomationRun | null>;
+
+  markAutomationDispatched(input: { runId: string; sessionId: string; now: number }): Promise<void>;
   /** retryAt=null 表示退避耗尽的终态失败：任务转 failed。 */
   markAutomationDispatchFailed(input: {
     runId: string;

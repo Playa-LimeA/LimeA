@@ -392,7 +392,10 @@ export function registerDesktopIpc(
   );
   ipcMain.handle(DESKTOP_IPC.runAutomationNow, (event, automationId: string) => {
     assertMainFrame(event);
-    return backend.request({ type: 'run-automation-now', automationId: automationIdInput(automationId) });
+    return backend.request({
+      type: 'run-automation-now',
+      automationId: automationIdInput(automationId),
+    });
   });
   ipcMain.handle(DESKTOP_IPC.restartAutomation, (event, automationId: string) => {
     assertMainFrame(event);

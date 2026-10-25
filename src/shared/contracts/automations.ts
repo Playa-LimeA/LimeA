@@ -54,10 +54,7 @@ export type AutomationTrigger = 'schedule' | 'manual';
 
 /** 单次触发的派发结果（调度权威，驱动重试）；skipped=错过触发窗口。 */
 export type AutomationRunDispatchStatus =
-  | 'claimed'
-  | 'dispatched'
-  | 'failed_to_dispatch'
-  | 'skipped';
+  'claimed' | 'dispatched' | 'failed_to_dispatch' | 'skipped';
 
 /** 单次触发产出会话后的运行结果（由会话运行完成事件回写，仅用于展示）。 */
 export type AutomationRunOutcome = 'running' | 'succeeded' | 'failed' | 'stopped';
@@ -129,7 +126,12 @@ export const automationCreateInputSchema = z
     intervalUnit: automationScheduleRuleUnitSchema.optional(),
     interval: z.number().int().min(1).max(AUTOMATION_INTERVAL_MAX).optional(),
     /** 一次性「N 分钟后」；由服务层换算为锚定规则，不落库。 */
-    relativeDelayMinutes: z.number().int().min(0).max(60 * 24 * 365).optional(),
+    relativeDelayMinutes: z
+      .number()
+      .int()
+      .min(0)
+      .max(60 * 24 * 365)
+      .optional(),
     workspaceId: z.string().min(1).max(128).nullable().optional(),
     permissionMode: permissionModeSchema.optional(),
     origin: z.enum(['page', 'chat']).optional(),

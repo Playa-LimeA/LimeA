@@ -24,7 +24,8 @@ export const automationToolInputSchemaForLanguage = (language: ToolPromptLanguag
         prompt: '到点后要执行的指令内容（创建必填）：写清楚这一轮要做什么',
         cronExpr:
           '5 段 cron 表达式（分 时 日 月 周，本地时区）。与 intervalUnit/relativeDelayMinutes 互斥',
-        intervalUnit: '「每 N 单位」的单位：minute/hourly/daily/weekly/monthly/yearly，需配 interval',
+        intervalUnit:
+          '「每 N 单位」的单位：minute/hourly/daily/weekly/monthly/yearly，需配 interval',
         interval: `重复间隔（1-${AUTOMATION_INTERVAL_MAX}），需配 intervalUnit`,
         relativeDelayMinutes: '一次性「N 分钟后」执行；与 cronExpr/intervalUnit 互斥',
         recurring: '是否无限重复，默认 true；false 表示有限次（配合 maxRuns）',
@@ -37,9 +38,11 @@ export const automationToolInputSchemaForLanguage = (language: ToolPromptLanguag
         prompt: 'Instructions to run when the task fires (required for create)',
         cronExpr:
           '5-field cron expression (minute hour day-of-month month day-of-week, local timezone). Mutually exclusive with intervalUnit/relativeDelayMinutes',
-        intervalUnit: 'Unit for "every N units": minute/hourly/daily/weekly/monthly/yearly; pair with interval',
+        intervalUnit:
+          'Unit for "every N units": minute/hourly/daily/weekly/monthly/yearly; pair with interval',
         interval: `Repeat interval (1-${AUTOMATION_INTERVAL_MAX}); pair with intervalUnit`,
-        relativeDelayMinutes: 'One-shot "in N minutes"; mutually exclusive with cronExpr/intervalUnit',
+        relativeDelayMinutes:
+          'One-shot "in N minutes"; mutually exclusive with cronExpr/intervalUnit',
         recurring: 'Whether it repeats forever (default true); false means a finite number of runs',
         maxRuns: 'Total runs when recurring=false (default 1)',
         automationId: 'Task ID for delete',
@@ -51,8 +54,20 @@ export const automationToolInputSchemaForLanguage = (language: ToolPromptLanguag
       prompt: z.string().min(1).max(8000).optional().describe(descriptions.prompt),
       cronExpr: z.string().min(1).max(64).optional().describe(descriptions.cronExpr),
       intervalUnit: automationScheduleRuleUnitSchema.optional().describe(descriptions.intervalUnit),
-      interval: z.number().int().min(1).max(AUTOMATION_INTERVAL_MAX).optional().describe(descriptions.interval),
-      relativeDelayMinutes: z.number().int().min(0).max(60 * 24 * 365).optional().describe(descriptions.relativeDelayMinutes),
+      interval: z
+        .number()
+        .int()
+        .min(1)
+        .max(AUTOMATION_INTERVAL_MAX)
+        .optional()
+        .describe(descriptions.interval),
+      relativeDelayMinutes: z
+        .number()
+        .int()
+        .min(0)
+        .max(60 * 24 * 365)
+        .optional()
+        .describe(descriptions.relativeDelayMinutes),
       recurring: z.boolean().optional().describe(descriptions.recurring),
       maxRuns: z.number().int().min(1).max(1000).optional().describe(descriptions.maxRuns),
       automationId: z.string().min(1).max(128).optional().describe(descriptions.automationId),
@@ -61,12 +76,11 @@ export const automationToolInputSchemaForLanguage = (language: ToolPromptLanguag
     .superRefine((value, ctx) => {
       if (value.action === 'create') {
         if (!value.title || !value.prompt)
-          ctx.addIssue({ code: 'custom', message: zh ? '创建需要 title 与 prompt' : 'create requires title and prompt' });
-        if (
-          !value.cronExpr &&
-          !value.intervalUnit &&
-          value.relativeDelayMinutes === undefined
-        )
+          ctx.addIssue({
+            code: 'custom',
+            message: zh ? '创建需要 title 与 prompt' : 'create requires title and prompt',
+          });
+        if (!value.cronExpr && !value.intervalUnit && value.relativeDelayMinutes === undefined)
           ctx.addIssue({
             code: 'custom',
             message: zh
@@ -75,7 +89,10 @@ export const automationToolInputSchemaForLanguage = (language: ToolPromptLanguag
           });
       }
       if (value.action === 'delete' && !value.automationId)
-        ctx.addIssue({ code: 'custom', message: zh ? 'delete 需要 automationId' : 'delete requires automationId' });
+        ctx.addIssue({
+          code: 'custom',
+          message: zh ? 'delete 需要 automationId' : 'delete requires automationId',
+        });
     });
 };
 

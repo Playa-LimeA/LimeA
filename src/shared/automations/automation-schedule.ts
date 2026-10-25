@@ -30,7 +30,7 @@ const AUTOMATION_SCHEDULE_RULE_UNITS = new Set<AutomationScheduleRuleUnit>([
 function hasOnlyIntegersInRange(values: number[] | undefined, min: number, max: number): boolean {
   return Boolean(
     values?.length &&
-      values.every((value) => Number.isInteger(value) && value >= min && value <= max),
+    values.every((value) => Number.isInteger(value) && value >= min && value <= max),
   );
 }
 
