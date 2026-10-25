@@ -39,6 +39,8 @@ import { settleToolRecords } from './tool-record.ts';
 import { createWorkspaceRepositories } from './workspaces.ts';
 import { createQuestionRepositories } from './questions.ts';
 import { createTodoRepositories } from './todos.ts';
+import { createAutomationRepositories } from './automations.ts';
+import type { AutomationStore } from '../../application/ports/automation-store.ts';
 import { createApprovalRepositories } from './approvals.ts';
 import { createModelAttemptRepositories } from './model-attempts.ts';
 import { createSkillRepositories } from './skills.ts';
@@ -162,7 +164,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       UsageStore &
       CharacterStore &
       CharacterLibraryStore &
-      FileChangeStore)
+      FileChangeStore &
+      AutomationStore)
   ]: (
     ...args: Parameters<
       (SearchStore &
@@ -171,7 +174,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         UsageStore &
         CharacterStore &
         CharacterLibraryStore &
-        FileChangeStore)[K]
+        FileChangeStore &
+        AutomationStore)[K]
     >
   ) => Awaited<
     ReturnType<
@@ -181,7 +185,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         UsageStore &
         CharacterStore &
         CharacterLibraryStore &
-        FileChangeStore)[K]
+        FileChangeStore &
+        AutomationStore)[K]
     >
   >;
 } & { interruptRuns(reason: string): number } {
@@ -318,6 +323,9 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...createApprovalRepositories(db, (action) => transaction(db, action)),
     ...createQuestionRepositories(db, (action) => transaction(db, action)),
     ...createTodoRepositories(db, (action) => transaction(db, action)),
+    ...createAutomationRepositories(db, (action) =>
+      db.isTransaction ? action() : transaction(db, action),
+    ),
     ...workspaces,
     setPermission(value) {
       workspaces.setPermission(value);

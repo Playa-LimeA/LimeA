@@ -22,7 +22,8 @@
     "src/harness/ports/model-attempt-store.ts",
     "src/harness/ports/file-change-recorder.ts",
     "src/shared/contracts/tools/*.ts",
-    "src/shared/contracts/*.ts"
+    "src/shared/contracts/*.ts",
+    "src/shared/automations/*.ts"
   ],
   "exclude": ["**/*.test.ts"]
 }
