@@ -43,9 +43,6 @@
   border-color: var(--muted-foreground);
   background: var(--surface-raised);
 }
-.character-tile-carousel[aria-pressed='true'] {
-  border-color: var(--primary);
-}
 .character-tile-carousel .character-tile-art {
   border-radius: var(--ui-radius-md);
   background: var(--surface-raised);
@@ -70,22 +67,6 @@
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.character-tile-selected {
-  position: absolute;
-  top: var(--ui-space-3);
-  right: var(--ui-space-3);
-  display: grid;
-  width: var(--ui-icon-lg);
-  height: var(--ui-icon-lg);
-  place-items: center;
-  border-radius: 50%;
-  color: var(--primary-foreground);
-  background: var(--primary);
-}
-.character-tile-selected > svg {
-  width: var(--ui-icon-sm);
-  height: var(--ui-icon-sm);
 }
 .character-carousel-details {
   display: flex;

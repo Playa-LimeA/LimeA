@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState, type ComponentProps } from 'react';
-import { Check } from 'lucide-react';
 import type {
   CharacterDocument,
   CharacterLibraryApi,
@@ -38,11 +37,6 @@ export function CharacterTile({
           />
         )}
       </span>
-      {variant === 'carousel' && selected && (
-        <span className="character-tile-selected" aria-hidden="true">
-          <Check />
-        </span>
-      )}
       <span className="character-tile-name">{character.name}</span>
       {variant === 'library' && (
         <span className="character-tile-description">{character.description || '自定义角色'}</span>

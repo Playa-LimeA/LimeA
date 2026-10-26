@@ -51,7 +51,7 @@
   flex-direction: column;
   gap: 8px;
 }
-.character-tile[aria-pressed='true'] {
+.character-tile:not(.character-tile-carousel)[aria-pressed='true'] {
   border-color: var(--primary);
   outline: 1px solid var(--primary);
 }
