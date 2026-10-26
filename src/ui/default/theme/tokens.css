@@ -27,11 +27,17 @@
   --ui-scrollbar-track: transparent;
   --ui-scrollbar-thumb: #414141;
 
-  /* 主色三值与 shared/ui/accent-colors.ts 的 lime 预置色保持一致，
+  /* 主色三值与 shared/contracts/appearance.ts 的 lime 预置色保持一致，
      运行时切换主题色会内联覆盖这三个变量。 */
   --primary: #adeb78;
   --primary-foreground: #1c2b12;
   --ring: #c9f59d;
+  /* 思考滑块以重点色为种子，限制过暗/过亮及过艳的输入；默认终点是青蓝色。
+     与用户重点色的值保持联动，浏览器负责 OKLCH 转换，不维护另一份颜色转换算法。 */
+  --ui-reasoning-fill: oklch(from var(--primary) clamp(0.62, l, 0.82) min(c, 0.18) h);
+  --ui-reasoning-peak: #3b9de8;
+  --ui-reasoning-mark: #ffffff;
+  --ui-reasoning-mark-opacity: 0.5;
   /* 图表序列配色：第一档跟随重点色，其余固定高区分度色，避免与面板灰混淆。 */
   --chart-1: var(--primary);
   --chart-2: #8b5cf6;

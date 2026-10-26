@@ -195,8 +195,37 @@ async function selectComposerModel(page: Page, profileId: string, offeringId: st
   await model.click();
 }
 
+async function selectReasoningLevel(page: Page, level: string) {
+  const effort = page.getByRole('button', { name: /^推理强度:/ });
+  if (!(await page.locator('.reasoning-slider-popover').isVisible())) await effort.click();
+  const slider = page.getByRole('slider', { name: '推理强度', exact: true });
+  const levels: string[] = JSON.parse((await slider.getAttribute('data-levels'))!);
+  const index = levels.indexOf(level);
+  assert.ok(index >= 0, `缺少真实档位 ${level}`);
+  const bounds = await slider.boundingBox();
+  assert.ok(bounds);
+  await slider.click({
+    position: { x: 14 + ((bounds.width - 28) * index) / (levels.length - 1), y: 16 },
+  });
+  await slider.press('Escape');
+}
+
+async function captureReasoningSlider(page: Page, path: string) {
+  await page.locator('.reasoning-slider-heading').click();
+  await page.locator('.reasoning-slider').evaluate(async (element) => {
+    const transitions = ['.reasoning-slider-thumb', '.reasoning-slider-fill'].flatMap((selector) =>
+      element
+        .querySelector(selector)!
+        .getAnimations()
+        .filter((animation) => animation.effect!.getTiming().iterations !== Infinity),
+    );
+    await Promise.all(transitions.map((animation) => animation.finished));
+  });
+  await page.locator('.reasoning-slider-popover').screenshot({ path: resolve(path) });
+}
+
 test(
-  '真实思考菜单按模型切换档位，自定义默认、关闭与协议绑定进入请求',
+  '真实思考滑块按模型切换档位，自定义默认、关闭与协议绑定进入请求',
   { timeout: 90000 },
   async () => {
     const directory = await mkdtemp(join(tmpdir(), 'limea-reasoning-electron-'));
@@ -240,6 +269,7 @@ test(
             ['目录档位测试', 'deepseek', 'chat-completions', false],
             ['开关测试', 'minimax-cn', 'anthropic', false],
             ['自定义档位测试', 'minimax-cn', 'anthropic', true],
+            ['单档位测试', 'minimax-cn', 'anthropic', 'single'],
           ] as const) {
             const channel = channels.find((entry) => entry.providerId === providerId);
             const models =
@@ -262,15 +292,18 @@ test(
                       metadata: {
                         reasoning: {
                           protocol,
-                          levels: ['brief', 'deep'],
+                          levels: custom === 'single' ? ['brief'] : ['brief', 'deep'],
                           defaultLevel: 'brief',
-                          allowOff: true,
+                          allowOff: custom !== 'single',
                           mapping: 'custom',
-                          patches: {
-                            brief: { thinking: { type: 'enabled', budget_tokens: 1024 } },
-                            deep: { thinking: { type: 'enabled', budget_tokens: 4096 } },
-                            off: { thinking: { type: 'disabled' } },
-                          },
+                          patches:
+                            custom === 'single'
+                              ? { brief: { thinking: { type: 'enabled', budget_tokens: 1024 } } }
+                              : {
+                                  brief: { thinking: { type: 'enabled', budget_tokens: 1024 } },
+                                  deep: { thinking: { type: 'enabled', budget_tokens: 4096 } },
+                                  off: { thinking: { type: 'disabled' } },
+                                },
                         },
                       },
                     }
@@ -313,7 +346,7 @@ test(
           },
         );
       };
-      const effort = page.getByRole('combobox', { name: /^推理强度:/ });
+      const effort = page.getByRole('button', { name: /^推理强度:/ });
       let answersInCurrentSession = 0;
       const send = async () => {
         const count = requests.length + 1;
@@ -327,20 +360,57 @@ test(
         return requests.at(-1)!.body;
       };
       await chooseProfile(profiles[0]);
+      await effort.filter({ hasText: 'high' }).waitFor();
+      assert.equal((await send()).reasoning_effort, 'high', '未操作滑块时也发送界面显示的初始档位');
       await effort.click();
-      assert.deepEqual(await page.getByRole('option').allTextContents(), [
-        '自动',
+      const slider = page.getByRole('slider', { name: '推理强度', exact: true });
+      assert.deepEqual(JSON.parse((await slider.getAttribute('data-levels'))!), [
         'low',
         'high',
         'max',
       ]);
+      assert.equal(await slider.getAttribute('aria-valuetext'), 'high');
+      assert.equal(
+        await page.getByRole('button', { name: '使用模型默认', exact: true }).count(),
+        0,
+      );
+      await slider.press('Home');
+      assert.match(await effort.textContent(), /low/, 'Home 选择首个真实档位');
+      await slider.press('End');
+      assert.match(await effort.textContent(), /max/);
+      assert.equal(await page.locator('.reasoning-slider-fill').getAttribute('data-max'), 'true');
       await mkdir(resolve('artifacts'), { recursive: true });
+      await slider.press('Escape');
+      await effort.click();
+      const sliderBounds = await slider.boundingBox();
+      assert.ok(sliderBounds);
+      await slider.click({ position: { x: sliderBounds.width - 14, y: 16 } });
+      await captureReasoningSlider(page, 'artifacts/reasoning-slider-preview.png');
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      assert.equal(
+        await page
+          .locator('.reasoning-slider-bubble')
+          .first()
+          .evaluate((element) => getComputedStyle(element).display),
+        'none',
+      );
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
       await page.screenshot({ path: resolve('artifacts/reasoning-menu.png') });
-      await page.getByRole('option', { name: 'high', exact: true }).click();
+      await page.mouse.move(sliderBounds.x + sliderBounds.width - 14, sliderBounds.y + 16);
+      await page.mouse.down();
+      await page.mouse.move(sliderBounds.x + sliderBounds.width / 2, sliderBounds.y + 16, {
+        steps: 8,
+      });
+      await page.mouse.up();
+      assert.equal(await slider.getAttribute('aria-valuetext'), 'high', '实际拖动吸附到模型档位');
+      await selectReasoningLevel(page, 'low');
+      assert.match(await effort.textContent(), /low/, '点击首格选择最低档');
+      await selectReasoningLevel(page, 'high');
       assert.equal((await send()).reasoning_effort, 'high');
       assert.match(await effort.textContent(), /high/, '首次发送后保持显式档位');
       assert.equal((await send()).reasoning_effort, 'high', '下一轮继续使用已选择的档位');
       assert.match(await effort.textContent(), /high/);
+      await selectReasoningLevel(page, 'low');
       const anotherModel = profiles[0].models[1].offeringId;
       await selectComposerModel(page, profiles[0].profileId, anotherModel);
       await page.waitForFunction(
@@ -349,9 +419,9 @@ test(
         anotherModel,
       );
       // 后台已提交不代表渲染进程已完成更新，等待用户实际看到的菜单状态。
-      await effort.filter({ hasText: '自动' }).waitFor();
-      assert.match(await effort.textContent(), /自动/);
-      assert.equal((await send()).reasoning_effort, undefined);
+      await effort.filter({ hasText: 'high' }).waitFor();
+      assert.match(await effort.textContent(), /high/, '切换模型后重算初始档位，不沿用旧的 low');
+      assert.equal((await send()).reasoning_effort, 'high');
       await chooseProfile(profiles[1]);
       await page.locator('.sidebar-action-primary').click();
       await page.locator('.chat-welcome .cy-composer textarea').waitFor();
@@ -359,25 +429,33 @@ test(
       assert.equal(await effort.isDisabled(), false);
       assert.match(await effort.textContent(), /关闭/);
       await effort.click();
-      assert.deepEqual(await page.getByRole('option').allTextContents(), ['开启', '关闭']);
+      assert.deepEqual(JSON.parse((await slider.getAttribute('data-levels'))!), ['off', 'on']);
+      assert.equal(
+        await page.getByRole('button', { name: '使用模型默认', exact: true }).count(),
+        0,
+      );
+      await slider.press('End');
+      await slider.press('Escape');
+      await effort.click();
+      const toggleBounds = await slider.boundingBox();
+      assert.ok(toggleBounds);
+      await slider.click({ position: { x: toggleBounds.width - 14, y: 16 } });
+      await captureReasoningSlider(page, 'artifacts/reasoning-toggle-preview.png');
       await page.screenshot({ path: resolve('artifacts/reasoning-toggle-menu.png') });
-      await page.getByRole('option', { name: '开启', exact: true }).click();
+      await selectReasoningLevel(page, 'on');
       assert.deepEqual((await send()).thinking, { type: 'adaptive' });
       assert.match(await effort.textContent(), /开启/, '新会话首次发送后保持思考开启');
       assert.deepEqual((await send()).thinking, { type: 'adaptive' }, '后续对话保持相同思考参数');
       assert.match(await effort.textContent(), /开启/);
-      await effort.click();
-      await page.getByRole('option', { name: '关闭', exact: true }).click();
+      await selectReasoningLevel(page, 'off');
       assert.deepEqual((await send()).thinking, { type: 'disabled' });
       assert.match(await effort.textContent(), /关闭/, '用户选择关闭后仍保持关闭');
       await chooseProfile(profiles[2]);
       assert.match(await effort.getAttribute('title'), /brief/);
       assert.deepEqual((await send()).thinking, { type: 'enabled', budget_tokens: 1024 });
-      await effort.click();
-      await page.getByRole('option', { name: 'deep', exact: true }).click();
+      await selectReasoningLevel(page, 'deep');
       assert.deepEqual((await send()).thinking, { type: 'enabled', budget_tokens: 4096 });
-      await effort.click();
-      await page.getByRole('option', { name: '关闭', exact: true }).click();
+      await selectReasoningLevel(page, 'off');
       assert.deepEqual((await send()).thinking, { type: 'disabled' });
       await page.evaluate(async (profile) => {
         await window.limea.saveModelSettings({
@@ -396,7 +474,7 @@ test(
       await page.waitForFunction(
         () =>
           document.querySelector<HTMLElement & { disabled: boolean }>(
-            '.chat-composer-reasoning-select [role="combobox"]',
+            '.chat-composer-reasoning-select button',
           )?.disabled === false,
       );
       assert.match(await effort.textContent(), /关闭/);
@@ -416,7 +494,17 @@ test(
         }
       });
       assert.deepEqual(result, { rejected: true, unchanged: true });
-      assert.equal(requests.length, 9);
+      assert.equal(requests.length, 10);
+      await chooseProfile(profiles[3]);
+      await effort.click();
+      assert.equal(await page.getByRole('slider').count(), 0, '单一档位不显示无法调节的滑杆');
+      assert.match(await effort.textContent(), /brief/);
+      assert.equal(await page.locator('.reasoning-slider-heading strong').textContent(), 'brief');
+      assert.equal(
+        await page.getByRole('button', { name: '使用模型默认', exact: true }).count(),
+        0,
+      );
+      await page.locator('.reasoning-slider-popover').press('Escape');
       const capabilityProfiles = await page.evaluate(
         async (baseURL) => {
           const channel = (await window.limea.listModelServices())
@@ -505,14 +593,12 @@ test(
       assert.ok(forcedProfile);
       await chooseProfile(forcedProfile.profile);
       await effort.click();
-      assert.deepEqual(await page.getByRole('option').allTextContents(), [
-        '自动',
+      assert.deepEqual(JSON.parse((await slider.getAttribute('data-levels'))!), [
         'low',
         'high',
         'max',
       ]);
-      assert.equal(await page.getByRole('option', { name: '关闭', exact: true }).count(), 0);
-      await page.getByRole('option', { name: 'high', exact: true }).click();
+      await selectReasoningLevel(page, 'high');
       assert.match(await effort.textContent(), /high/);
       await chooseProfile(profiles[1]);
       assert.match(await effort.textContent(), /关闭/, '切回 M3 使用当前协议默认值');
@@ -534,7 +620,7 @@ test(
       assert.match(await parameters.textContent(), /控制方式：档位；关闭思考：未知/);
       await page.screenshot({ path: resolve('artifacts/catalog-parameters.png') });
       await parameters.getByRole('button', { name: '取消', exact: true }).click();
-      assert.equal(requests.length, 9);
+      assert.equal(requests.length, 10);
     } finally {
       server.closeAllConnections();
       await application?.close();
@@ -880,16 +966,16 @@ test(
         () =>
           document.querySelector<HTMLTextAreaElement>('.cy-composer textarea')?.disabled === false,
       );
-      const effort = page.getByRole('combobox', { name: /^推理强度:/ });
+      const effort = page.getByRole('button', { name: /^推理强度:/ });
       assert.match(await effort.textContent(), /关闭/, '新窗口的思考选择应使用模型默认值');
-      await page.getByRole('combobox', { name: /^推理强度:/ }).click();
-      await page.getByRole('option', { name: '开启', exact: true }).click();
+      await selectReasoningLevel(page, 'on');
       await page.emulateMedia({ reducedMotion: 'no-preference', forcedColors: 'none' });
       await page.locator('.cy-composer textarea').fill('推理展示快照测试');
       await page.locator('.cy-composer textarea').press('Enter');
       await page.waitForFunction(() =>
         document.querySelector('.chat-reasoning-summary')?.textContent?.includes('核实最早上下文'),
       );
+      assert.equal(await effort.isDisabled(), true, '运行中不能通过滑块改动当前请求的思考设置');
       assert.match(await effort.textContent(), /开启/, '首次发送切换布局时不能丢失思考选择');
       const reasoning = page.locator('.chat-reasoning');
       const trigger = reasoning.locator('.chat-reasoning-trigger');

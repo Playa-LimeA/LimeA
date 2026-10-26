@@ -20,6 +20,16 @@ export interface ModelReasoningControls {
     | 'invalid';
 }
 
+/** LimeA 的初始选择策略，不把应用回退值写成厂商声明的默认档位。 */
+export function getDefaultReasoningLevel(
+  controls: Pick<ModelReasoningControls, 'levels' | 'defaultLevel'>,
+): string | undefined {
+  if (controls.defaultLevel !== undefined && controls.levels.includes(controls.defaultLevel))
+    return controls.defaultLevel;
+  if (controls.levels.includes('high')) return 'high';
+  return controls.levels.find((level) => level !== 'off' && level !== 'none') ?? controls.levels[0];
+}
+
 /** 组合目录档位、已核实的协议开关和显式映射，不推导未确认的预算或关闭能力。 */
 export function getModelReasoningControls(
   model:

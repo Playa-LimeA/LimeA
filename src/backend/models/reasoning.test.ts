@@ -5,6 +5,7 @@ import test from 'node:test';
 import type { ModelMessage } from 'ai';
 import { getOfferingsOfProvider, getProvider } from '@limea/model-catalog';
 import {
+  getDefaultReasoningLevel,
   getModelReasoningControls,
   isModelReasoningVisible,
 } from '../../../out/execution/shared/models/model-reasoning.js';
@@ -159,6 +160,24 @@ test('自定义档位与默认项优先，关闭能力显式声明，协议不�
     status: 'protocol-mismatch',
   });
   assert.deepEqual(getModelReasoningControls(model, 'responses').levels, ['low', 'high', 'max']);
+});
+
+test('输入框初始强度优先有效默认值，再选 high 或首个非关闭真实档位', () => {
+  const cases = [
+    { levels: ['brief', 'deep', 'off'], defaultLevel: 'deep', expected: 'deep' },
+    { levels: ['on', 'off'], defaultLevel: 'off', expected: 'off' },
+    { levels: ['none', 'low', 'high', 'max'], expected: 'high' },
+    { levels: ['off', 'low', 'medium', 'xhigh'], expected: 'low' },
+    { levels: ['none', 'vendor-specific'], defaultLevel: 'missing', expected: 'vendor-specific' },
+    { levels: ['brief'], expected: 'brief' },
+    { levels: ['off'], expected: 'off' },
+    { levels: [], expected: undefined },
+  ];
+  for (const { expected, ...controls } of cases) {
+    const before = structuredClone(controls);
+    assert.equal(getDefaultReasoningLevel(controls), expected);
+    assert.deepEqual(controls, before, '应用回退不篡改目录或厂商默认值');
+  }
 });
 
 test('控制形态优先于残留枚举，不把开关、预算和固定思考误显示为档位', () => {

@@ -1,7 +1,7 @@
 import { Sender } from '@ant-design/x';
 import type { ReactNode } from 'react';
 import { ConfigProvider, theme as antdTheme } from 'antd';
-import { Brain, Plus, ScanLine, ShieldCheck } from 'lucide-react';
+import { Plus, ScanLine, ShieldCheck } from 'lucide-react';
 import type {
   PermissionMode,
   Workspace,
@@ -15,11 +15,13 @@ import type {
   ModelSettingsView,
 } from '../../../../shared/contracts/chat';
 import {
+  getDefaultReasoningLevel,
   getModelReasoningControls,
   isModelReasoningVisible,
 } from '../../../../shared/models/model-reasoning';
 import { Select } from '../../components/ui/select';
 import { ModelProfileSelector } from './model-profile-selector';
+import { ReasoningSlider } from './reasoning-slider';
 
 export interface ComposerReasoningSelection {
   key: string;
@@ -174,23 +176,17 @@ export function ChatComposer({
   const showReasoning =
     modelSettings.configured && isModelReasoningVisible(selectedModel, reasoning);
   const reasoningLevel =
-    reasoningSelection.key === reasoningKey &&
-    ((!reasoning.toggle && reasoningSelection.level === '__auto__') ||
-      reasoning.levels.includes(reasoningSelection.level))
+    reasoningSelection.key === reasoningKey && reasoning.levels.includes(reasoningSelection.level)
       ? reasoningSelection.level
-      : reasoning.toggle
-        ? reasoning.defaultLevel!
-        : '__auto__';
+      : (getDefaultReasoningLevel(reasoning) ?? '');
   const reasoningLabel = (level: string) =>
     t('chat.reasoningValue', {
       level:
-        level === '__auto__'
-          ? t('chat.reasoningAuto')
-          : level === 'none' || level === 'off'
-            ? t('chat.reasoningOff')
-            : level === 'on'
-              ? t('chat.reasoningOn')
-              : level,
+        level === 'none' || level === 'off'
+          ? t('chat.reasoningOff')
+          : level === 'on'
+            ? t('chat.reasoningOn')
+            : level || '—',
     });
   const reasoningHint =
     reasoning.status === 'ready'
@@ -198,7 +194,7 @@ export function ChatComposer({
         ? t('chat.reasoningToggle')
         : reasoning.defaultLevel
           ? t('chat.reasoningDefault', { level: reasoning.defaultLevel })
-          : t('chat.reasoningCatalog')
+          : t('chat.reasoningCatalog', { level: getDefaultReasoningLevel(reasoning) ?? '—' })
       : t(`chat.reasoning_${reasoning.status}`);
   const placeholderTitle = t('chat.comingSoon');
 
@@ -213,10 +209,7 @@ export function ChatComposer({
       isSavingPermission
     )
       return;
-    await onSend(
-      content,
-      !showReasoning || reasoningLevel === '__auto__' ? undefined : reasoningLevel,
-    );
+    await onSend(content, showReasoning && reasoningLevel ? reasoningLevel : undefined);
   };
 
   return (
@@ -316,32 +309,21 @@ export function ChatComposer({
               <span aria-hidden="true" className="cy-composer__footer-spacer" />
 
               {showReasoning && (
-                <div className="chat-composer-select chat-composer-reasoning-select cy-composer__thinking">
-                  <Select
-                    aria-label={`${t('chat.reasoningStrength')}: ${reasoningLabel(reasoningLevel)}`}
-                    className="chat-composer-select-trigger"
-                    icon={<Brain aria-hidden="true" className="size-icon-md" />}
-                    disabled={
-                      !modelSettings.configured ||
-                      isSelectingModel ||
-                      isSending ||
-                      isRunning ||
-                      reasoning.levels.length === 0
-                    }
-                    options={(reasoning.toggle
-                      ? reasoning.levels
-                      : ['__auto__', ...reasoning.levels]
-                    ).map((level) => ({
-                      value: level,
-                      label: reasoningLabel(level),
-                    }))}
-                    value={reasoningLevel}
-                    title={`${reasoningLabel(reasoningLevel)} · ${reasoningHint}`}
-                    onValueChange={(level) =>
-                      onReasoningSelectionChange({ key: reasoningKey, level })
-                    }
-                  />
-                </div>
+                <ReasoningSlider
+                  key={reasoningKey}
+                  levels={reasoning.levels}
+                  value={reasoningLevel}
+                  disabled={
+                    !modelSettings.configured ||
+                    isSelectingModel ||
+                    isSending ||
+                    isRunning ||
+                    reasoning.levels.length === 0
+                  }
+                  labelFor={reasoningLabel}
+                  hint={reasoningHint}
+                  onChange={(level) => onReasoningSelectionChange({ key: reasoningKey, level })}
+                />
               )}
             </div>
           </div>

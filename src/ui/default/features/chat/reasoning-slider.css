@@ -1,0 +1,181 @@
+/* Adapted from ZCode composer-thought-slider.css, Apache-2.0.
+   Copyright 2026 Z.AI Co., Ltd. See LICENSES/ZCode-LICENSE.txt.
+   Modified for LimeA theme tokens, popover layout and native input styling. */
+.ui-popover-content.reasoning-slider-popover {
+  width: min(288px, calc(100vw - var(--ui-space-6)));
+  padding: var(--ui-space-3);
+}
+.reasoning-slider-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin-bottom: var(--ui-space-2);
+  font-size: var(--ui-text-sm);
+  color: var(--muted-foreground);
+}
+.reasoning-slider-heading strong {
+  overflow: hidden;
+  font-size: var(--ui-text-base);
+  font-weight: var(--ui-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--foreground);
+}
+.reasoning-slider:has(input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.reasoning-slider {
+  position: relative;
+  height: 32px;
+  width: 100%;
+  border-radius: var(--ui-radius-pill);
+}
+.reasoning-slider[data-disabled='true'] {
+  opacity: 0.5;
+}
+.reasoning-slider-art {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.reasoning-slider-track {
+  position: absolute;
+  inset: 4px 0;
+  overflow: hidden;
+  border-radius: var(--ui-radius-pill);
+  background: var(--surface-hover);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.reasoning-slider-fill {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--ui-reasoning-fill);
+  transition: width 120ms ease-out;
+}
+.reasoning-slider-fill::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg in oklch shorter hue,
+    var(--ui-reasoning-fill),
+    var(--ui-reasoning-peak)
+  );
+  opacity: 0;
+  transition: opacity 200ms ease-out;
+}
+.reasoning-slider-fill[data-max='true']::before {
+  opacity: 1;
+}
+.reasoning-slider-stops {
+  position: absolute;
+  inset: 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.reasoning-slider-stops > span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--subtle-foreground);
+}
+.reasoning-slider-stops > span[data-filled='true'] {
+  background: var(--ui-reasoning-mark);
+  opacity: var(--ui-reasoning-mark-opacity);
+}
+.reasoning-slider-thumb {
+  position: absolute;
+  top: 2px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: white;
+  box-shadow:
+    0 1px 3px rgb(0 0 0 / 18%),
+    0 0 0 1px rgb(0 0 0 / 12%);
+  transition: left 120ms ease-out;
+}
+.reasoning-slider-bubble {
+  position: absolute;
+  inset-inline: 0;
+  top: var(--bubble-top);
+  opacity: 0;
+  animation: reasoning-bubble-flow var(--bubble-duration) linear var(--bubble-delay) infinite;
+}
+.reasoning-slider-bubble > span {
+  display: block;
+  width: var(--bubble-size);
+  height: var(--bubble-size);
+  border-radius: 50%;
+  background: var(--ui-reasoning-mark);
+}
+@keyframes reasoning-bubble-flow {
+  0% {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+  15%,
+  80% {
+    opacity: var(--ui-reasoning-mark-opacity);
+  }
+  100% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+}
+.reasoning-slider-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.reasoning-slider-input:disabled {
+  cursor: default;
+}
+.reasoning-slider-input::-webkit-slider-runnable-track {
+  height: 32px;
+  background: transparent;
+}
+.reasoning-slider-input::-webkit-slider-thumb {
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  margin-top: 2px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reasoning-slider-bubble {
+    display: none;
+    animation: none;
+  }
+  .reasoning-slider-thumb,
+  .reasoning-slider-fill,
+  .reasoning-slider-fill::before {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .reasoning-slider-art {
+    display: none;
+  }
+  .reasoning-slider-input {
+    appearance: auto;
+  }
+  .reasoning-slider-input::-webkit-slider-thumb {
+    appearance: auto;
+    background: ButtonText;
+  }
+}

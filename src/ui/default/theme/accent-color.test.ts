@@ -49,6 +49,19 @@ test('applyAccentColor writes custom triple and clears the default', () => {
     assert.equal(properties.get('--primary'), '#1b2a4a');
     assert.equal(properties.get('--primary-foreground'), '#ffffff');
     assert.ok(properties.has('--ring'));
+    assert.match(properties.get('--ui-reasoning-peak')!, /^oklch\(from var\(--ui-reasoning-fill\)/);
+    assert.equal(properties.get('--ui-reasoning-mark'), '#ffffff');
+
+    applyAccentColor({ accentColorId: 'azure', customAccentColor: '#1b2a4a' });
+    assert.equal(properties.get('--primary'), '#4fb3e8');
+    assert.equal(properties.get('--ui-reasoning-peak'), '#8d80ea');
+
+    applyAccentColor({ accentColorId: 'custom', customAccentColor: '#ffffff' });
+    assert.equal(properties.get('--ui-reasoning-mark'), '#ffffff');
+    assert.match(properties.get('--ui-reasoning-peak')!, /^oklch\(/, '切回自定义色不沿用预设终点');
+
+    applyAccentColor({ accentColorId: 'custom', customAccentColor: '#68ca80' });
+    assert.equal(properties.get('--ui-reasoning-mark'), '#ffffff');
 
     applyAccentColor({ accentColorId: 'lime', customAccentColor: '#1b2a4a' });
     assert.equal(properties.size, 0);

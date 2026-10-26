@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
@@ -16,6 +16,25 @@ import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 declare const window: Window & { limea: DesktopApi };
 const executablePath: string = createRequire(import.meta.url)('electron');
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+async function waitForReady(page: Page) {
+  await page.evaluate(async () => {
+    const ready = Promise.withResolvers<void>();
+    const accept = (state: { phase: string }) => {
+      if (state.phase === 'shell-ready') ready.resolve();
+      else if (['failed', 'quitting'].includes(state.phase)) ready.reject(new Error('宿主未就绪'));
+    };
+    const unsubscribe = window.limea.onStartupStateChanged(accept);
+    const timeout = setTimeout(() => ready.reject(new Error('宿主就绪超时')), 15_000);
+    try {
+      accept(await window.limea.getStartupState());
+      await ready.promise;
+    } finally {
+      clearTimeout(timeout);
+      unsubscribe();
+    }
+  });
+}
 
 async function launch(userData: string) {
   const env = Object.fromEntries(
@@ -31,9 +50,7 @@ async function launch(userData: string) {
     env: { ...env, LIMEA_USER_DATA_DIR: userData, LIMEA_DISABLE_SANDBOX_SETUP: '1' },
   });
   const page = await application.firstWindow();
-  await page.waitForFunction(
-    async () => (await window.limea.getStartupState()).phase === 'shell-ready',
-  );
+  await waitForReady(page);
   return { application, page };
 }
 
@@ -58,6 +75,7 @@ async function assertDefaultOverrides(page: Page) {
       .filter(
         (key) =>
           key.startsWith('--ui-theme-') ||
+          key.startsWith('--ui-reasoning-') ||
           key.startsWith('--ui-message-') ||
           ['--primary', '--primary-foreground', '--ring', '--ui-tracking-prose'].includes(key),
       );
@@ -189,6 +207,219 @@ test(
 );
 
 type SaveProbe = { calls: AppearanceSettings[]; release?: () => void; fail: boolean };
+
+test(
+  '思考滑块随预设及自定义重点色变化，灰阶保持中性且重启恢复配色',
+  { timeout: 90_000 },
+  async () => {
+    const userData = await mkdtemp(join(tmpdir(), 'limea-reasoning-colors-'));
+    let application: ElectronApplication | undefined;
+    try {
+      let current = await launch(userData);
+      application = current.application;
+      let page = current.page;
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      assert.equal(
+        await page.evaluate(() =>
+          CSS.supports('color', 'oklch(from #68ca80 clamp(0.62, l, 0.82) min(c, 0.18) h)'),
+        ),
+        true,
+      );
+      await page.evaluate(async () => {
+        const channel = (await window.limea.listModelServices())
+          .flatMap((vendor) => vendor.channels)
+          .find((entry) => entry.providerId === 'deepseek')!;
+        const offeringId = channel.defaultOfferingId;
+        await window.limea.saveModelSettings({
+          name: '滑块配色测试',
+          providerId: 'deepseek',
+          protocol: 'chat-completions',
+          defaultOfferingId: offeringId,
+          models: [{ offeringId, settings: { maxOutputTokens: 128 } }],
+          apiKey: 'local-colors-test-only',
+          baseURL: 'http://127.0.0.1:1',
+        });
+      });
+      await page.reload();
+      await waitForReady(page);
+      const openSlider = async () => {
+        const trigger = page.getByRole('button', { name: /^推理强度:/ });
+        await trigger.waitFor();
+        await trigger.click();
+        await page.getByRole('slider', { name: '推理强度', exact: true }).press('End');
+        await page.locator('.reasoning-slider-heading').click();
+        await page.locator('.reasoning-slider').evaluate(async (element) => {
+          const animations = element
+            .getAnimations({ subtree: true })
+            .filter((animation) => animation.effect!.getTiming().iterations !== Infinity);
+          await Promise.all(animations.map((animation) => animation.finished));
+        });
+      };
+      const colors = () =>
+        page.locator('.reasoning-slider').evaluate((element) => {
+          const fill = element.querySelector('.reasoning-slider-fill')!;
+          const probe = document.createElement('span');
+          probe.style.color = 'var(--ui-reasoning-peak)';
+          element.appendChild(probe);
+          const peak = getComputedStyle(probe).color;
+          probe.remove();
+          const base = getComputedStyle(fill).backgroundColor;
+          const canvas = document.createElement('canvas');
+          canvas.width = canvas.height = 1;
+          const context = canvas.getContext('2d')!;
+          const pixel = (color: string) => {
+            context.clearRect(0, 0, 1, 1);
+            context.fillStyle = color;
+            context.fillRect(0, 0, 1, 1);
+            return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+          };
+          return {
+            base,
+            peak,
+            basePixel: pixel(base),
+            peakPixel: pixel(peak),
+            gradient: getComputedStyle(fill, '::before').backgroundImage,
+            thumb: getComputedStyle(element.querySelector('.reasoning-slider-thumb')!)
+              .backgroundColor,
+            mark: getComputedStyle(element.querySelector('.reasoning-slider-stops > span')!)
+              .backgroundColor,
+            particle: getComputedStyle(element.querySelector('.reasoning-slider-bubble > span')!)
+              .backgroundColor,
+          };
+        });
+      const previews: { label: string; image: string }[] = [];
+      const presetFills = new Set<string>();
+      const presetPeaks = new Set<string>();
+      await mkdir(resolve('artifacts'), { recursive: true });
+      for (const [id, name] of [
+        ['lime', '青柠绿'],
+        ['indigo', '冷紫蓝'],
+        ['azure', '天青蓝'],
+        ['amber', '琥珀橙'],
+        ['rose', '玫瑰红'],
+        ['mint', '薄荷青'],
+      ] as const) {
+        await openAppearance(page);
+        await page.getByRole('radio', { name, exact: true }).click();
+        await page.getByRole('button', { name: '返回工作区', exact: true }).click();
+        await openSlider();
+        const actual = await colors();
+        assert.equal(actual.thumb, 'rgb(255, 255, 255)');
+        assert.equal(actual.mark, 'rgb(255, 255, 255)');
+        assert.equal(actual.particle, 'rgb(255, 255, 255)');
+        assert.notEqual(actual.gradient, 'none');
+        presetFills.add(actual.base);
+        presetPeaks.add(actual.peak);
+        const screenshot = await page
+          .locator('.reasoning-slider-popover')
+          .screenshot({ path: resolve(`artifacts/reasoning-color-${id}.png`) });
+        previews.push({
+          label: name,
+          image: `data:image/png;base64,${screenshot.toString('base64')}`,
+        });
+        assert.equal(
+          (await page.evaluate(() => window.limea.getAppearanceSettings())).accentColorId,
+          id,
+        );
+        await page.keyboard.press('Escape');
+      }
+      assert.equal(presetFills.size, 6, '每种重点色都改变普通填充');
+      assert.equal(presetPeaks.size, 6, '最高档不再统一使用固定蓝色');
+
+      for (const [hex, name] of [
+        ['#68ca80', '参考绿'],
+        ['#1b2a4a', '深蓝'],
+        ['#fff8e0', '浅米色'],
+        ['#00ff00', '高彩度绿'],
+        ['#000000', '纯黑'],
+        ['#ffffff', '纯白'],
+        ['#808080', '中灰'],
+      ] as const) {
+        await openAppearance(page);
+        await page.getByRole('button', { name: '自定义重点色', exact: true }).click();
+        await page.getByRole('textbox', { name: '自定义重点色', exact: true }).fill(hex);
+        await page.keyboard.press('Escape');
+        await page.getByRole('button', { name: '返回工作区', exact: true }).click();
+        await openSlider();
+        const actual = await colors();
+        const channels = actual.base.match(/^oklch\(([\d.]+)\s+([\d.e+-]+)/);
+        assert.ok(channels, actual.base);
+        assert.ok(Number(channels[1]) >= 0.619 && Number(channels[1]) <= 0.821, '普通填充亮度受限');
+        assert.ok(Number(channels[2]) <= 0.181, '普通填充彩度受限');
+        assert.notEqual(actual.base, actual.peak, '最高档保留明暗或色相变化');
+        assert.equal(actual.thumb, 'rgb(255, 255, 255)');
+        assert.equal(actual.mark, 'rgb(255, 255, 255)');
+        assert.equal(actual.particle, 'rgb(255, 255, 255)');
+        if (['#000000', '#ffffff', '#808080'].includes(hex)) {
+          for (const rgb of [actual.basePixel, actual.peakPixel])
+            assert.ok(Math.max(...rgb) - Math.min(...rgb) <= 2, '灰色不产生彩色色相');
+        }
+        const screenshot = await page.locator('.reasoning-slider-popover').screenshot();
+        previews.push({
+          label: `${name} ${hex}`,
+          image: `data:image/png;base64,${screenshot.toString('base64')}`,
+        });
+        await page.keyboard.press('Escape');
+      }
+
+      // 配色图仅排版真实桌面截图，便于一起检查各组渐变。
+      await page.evaluate((items) => {
+        const sheet = document.createElement('div');
+        sheet.id = 'reasoning-color-proof';
+        sheet.style.cssText =
+          'position:fixed;inset:0 auto auto 0;z-index:999999;display:grid;grid-template-columns:repeat(3,288px);gap:18px;padding:24px;background:#171717;color:#eee;font:14px sans-serif';
+        for (const item of items) {
+          const card = document.createElement('div');
+          const label = document.createElement('p');
+          label.textContent = item.label;
+          label.style.margin = '0 0 8px';
+          const image = document.createElement('img');
+          image.src = item.image;
+          image.style.cssText = 'display:block;width:288px';
+          card.append(label, image);
+          sheet.append(card);
+        }
+        document.body.appendChild(sheet);
+      }, previews);
+      await page
+        .locator('#reasoning-color-proof')
+        .screenshot({ path: resolve('artifacts/reasoning-accent-palettes.png') });
+      await page.locator('#reasoning-color-proof').evaluate((element) => element.remove());
+
+      // 通过真实设置保存，重启后仍由同一重点色推导，而非靠滑块组件缓存颜色。
+      await openAppearance(page);
+      await page.getByRole('button', { name: '自定义重点色', exact: true }).click();
+      await page.getByRole('textbox', { name: '自定义重点色', exact: true }).fill('#68ca80');
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: '返回工作区', exact: true }).click();
+      await openSlider();
+      const beforeRestart = await colors();
+      await application.close();
+      current = await launch(userData);
+      application = current.application;
+      page = current.page;
+      page.on('pageerror', (error) => errors.push(error.message));
+      await openSlider();
+      assert.deepEqual(await colors(), beforeRestart);
+      await page.keyboard.press('Escape');
+      await openAppearance(page);
+      await page.getByRole('button', { name: '恢复全部外观默认值', exact: true }).click();
+      await assertDefaultOverrides(page);
+      await page.getByRole('button', { name: '返回工作区', exact: true }).click();
+      await openSlider();
+      const reset = await colors();
+      assert.ok(presetFills.has(reset.base));
+      assert.equal(reset.peak, 'rgb(59, 157, 232)');
+      assert.deepEqual(errors, []);
+    } finally {
+      await application?.close();
+      assert.equal(resolve(dirname(userData)), resolve(tmpdir()));
+      assert.ok(basename(userData).startsWith('limea-reasoning-colors-'));
+      await rm(userData, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
+    }
+  },
+);
 
 test('旧保存回包不覆盖新编辑或恢复默认，保存失败回退最后成功值', { timeout: 60_000 }, async () => {
   const userData = await mkdtemp(join(tmpdir(), 'limea-appearance-race-'));

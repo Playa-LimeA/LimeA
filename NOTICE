@@ -230,3 +230,15 @@ Item 和 Separator 源码通过 shadcn CLI 4.21.4 从官方注册表生成，使
 来源:             https://github.com/hexagon/croner
 引入范围:         五段 cron 表达式解析与下次触发时间计算（src/shared/automations/automation-cron.ts）
 完整声明:        随依赖分发（node_modules/croner/LICENSE）
+
+================================================================================
+20. ZCode 思考强度滑块
+================================================================================
+许可 / License:   Apache License 2.0
+版权 / Copyright: Copyright 2026 Z.AI Co., Ltd
+源码:             https://github.com/zai-org/ZCode
+上游提交:         3c5b227649371507ddc4eb46ac5133afe6db1cab
+参考文件:         packages/ui/src/chat-input-toolbar/ComposerModelMenu.tsx、composer-thought-slider.css
+复用范围:         原生范围滑块与刻度、白色滑块、最高档渐变和气泡动效，适配为 reasoning-slider.tsx、reasoning-slider.css
+修改:             使用 LimeA 已有弹层、主题与模型能力契约，仅显示真实模型档位并解析应用初始选择；不引入上游模型菜单或模型名称特例
+完整声明:         LICENSES/ZCode-LICENSE.txt

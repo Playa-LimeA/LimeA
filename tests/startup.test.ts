@@ -313,7 +313,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         assert.equal(await page.getByRole('group', { name: '输入工具栏' }).count(), 1);
         assert.equal(await page.getByRole('button', { name: /^选择目录:/ }).isEnabled(), true);
         if (run === 0)
-          assert.equal(await page.getByRole('combobox', { name: /^推理强度:/ }).count(), 0);
+          assert.equal(await page.getByRole('button', { name: /^推理强度:/ }).count(), 0);
         assert.equal(await page.locator('.cy-composer__icon-button:disabled').count(), 2);
         assert.equal(await page.getByRole('combobox', { name: /^权限:/ }).isEnabled(), true);
         if (run === 0) {

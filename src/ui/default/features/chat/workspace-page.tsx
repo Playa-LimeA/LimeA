@@ -121,7 +121,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
   // 欢迎页与对话页会重挂输入框，临时思考选择由稳定的工作区持有。
   const [reasoningSelection, setReasoningSelection] = useState<ComposerReasoningSelection>({
     key: '',
-    level: '__auto__',
+    level: '',
   });
   const detailsPanelRef = usePanelRef();
   const sidebarLayout = useWorkspaceSidebarLayout();
