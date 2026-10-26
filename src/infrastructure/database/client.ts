@@ -7,6 +7,7 @@ import type { CharacterStore } from '../../application/ports/character-store.ts'
 import { Worker } from 'node:worker_threads';
 import type { ConversationStore } from '../../application/ports/conversation-store.ts';
 import type { FileChangeStore } from '../../application/ports/file-change-store.ts';
+import type { AutomationStore } from '../../application/ports/automation-store.ts';
 import type { DatabaseProgress } from '../../shared/contracts/database.ts';
 import type { DatabaseEvent, DatabaseMethods, DatabaseRequest } from './protocol.ts';
 import { StorageError } from './errors.ts';
@@ -103,7 +104,8 @@ export function createDatabaseClient(options: {
     UsageStore &
     CharacterStore &
     CharacterLibraryStore &
-    FileChangeStore = {
+    FileChangeStore &
+    AutomationStore = {
     beginFileChange: (input) => invoke('beginFileChange', input),
     abandonFileChange: (changeId) => invoke('abandonFileChange', changeId),
     settleFileChange: (input) => invoke('settleFileChange', input),
@@ -119,6 +121,21 @@ export function createDatabaseClient(options: {
     getFileChangeRewind: (input) => invoke('getFileChangeRewind', input),
     readFileChangeBlob: (input) => invoke('readFileChangeBlob', input),
     maintainFileChanges: () => invoke('maintainFileChanges'),
+    listAutomations: () => invoke('listAutomations'),
+    getAutomation: (automationId) => invoke('getAutomation', automationId),
+    insertAutomation: (input) => invoke('insertAutomation', input),
+    updateAutomation: (input) => invoke('updateAutomation', input),
+    restartAutomation: (input) => invoke('restartAutomation', input),
+    deleteAutomation: (automationId) => invoke('deleteAutomation', automationId),
+    claimDueAutomations: (input) => invoke('claimDueAutomations', input),
+    insertManualRun: (input) => invoke('insertManualRun', input),
+    markAutomationDispatched: (input) => invoke('markAutomationDispatched', input),
+    markAutomationDispatchFailed: (input) => invoke('markAutomationDispatchFailed', input),
+    recoverAutomations: (input) => invoke('recoverAutomations', input),
+    settleAutomationRun: (input) => invoke('settleAutomationRun', input),
+    listAutomationRuns: (input) => invoke('listAutomationRuns', input),
+    deleteAutomationRun: (runId) => invoke('deleteAutomationRun', runId),
+    pruneAutomationRuns: (input) => invoke('pruneAutomationRuns', input),
     listSkillPreferences: () => invoke('listSkillPreferences'),
     setSkillEnabled: (input) => invoke('setSkillEnabled', input),
     removeSkillPreference: (skillId) => invoke('removeSkillPreference', skillId),

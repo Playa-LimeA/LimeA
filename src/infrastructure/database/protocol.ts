@@ -6,6 +6,7 @@ import type { UsageStore } from '../../application/ports/usage-store.ts';
 import type { CharacterStore } from '../../application/ports/character-store.ts';
 import type { ConversationStore } from '../../application/ports/conversation-store.ts';
 import type { FileChangeStore } from '../../application/ports/file-change-store.ts';
+import type { AutomationStore } from '../../application/ports/automation-store.ts';
 import type { DatabaseProgress, StorageFailure } from '../../shared/contracts/database.ts';
 
 export type StoreMethod = keyof (ConversationStore &
@@ -15,7 +16,8 @@ export type StoreMethod = keyof (ConversationStore &
   UsageStore &
   CharacterStore &
   CharacterLibraryStore &
-  FileChangeStore);
+  FileChangeStore &
+  AutomationStore);
 export const STORE_METHODS: StoreMethod[] = [
   'listSkillPreferences',
   'setSkillEnabled',
@@ -140,6 +142,21 @@ export const STORE_METHODS: StoreMethod[] = [
   'getFileChangeRewind',
   'readFileChangeBlob',
   'maintainFileChanges',
+  'listAutomations',
+  'getAutomation',
+  'insertAutomation',
+  'updateAutomation',
+  'restartAutomation',
+  'deleteAutomation',
+  'claimDueAutomations',
+  'insertManualRun',
+  'markAutomationDispatched',
+  'markAutomationDispatchFailed',
+  'recoverAutomations',
+  'settleAutomationRun',
+  'listAutomationRuns',
+  'deleteAutomationRun',
+  'pruneAutomationRuns',
 ];
 export interface DatabaseMethods
   extends
@@ -150,7 +167,8 @@ export interface DatabaseMethods
     UsageStore,
     CharacterStore,
     CharacterLibraryStore,
-    FileChangeStore {
+    FileChangeStore,
+    AutomationStore {
   backup(path: string): Promise<void>;
 }
 export type DatabaseRequest =

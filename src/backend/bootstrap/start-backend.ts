@@ -4,10 +4,12 @@ import { CommandError } from '../../shared/contracts/commands';
 import { SkillError } from '../../shared/contracts/skills';
 import { isAbsolute } from 'node:path';
 import type { BackendCommand, BackendEvent, BackendOperation } from '../../shared/protocol/backend';
+import type { BackendModelContext } from '../../shared/protocol/backend';
 import type { PluginDialogRequest, PluginDialogResult } from '../../shared/contracts/web-search';
 import { serializeFailure } from '../../infrastructure/database/errors';
 import { StorageError } from '../../infrastructure/database/errors';
 import { ChatServiceError } from '../../application/conversations/chat-service';
+import { AutomationServiceError } from '../../application/automations/automation-service';
 import { HarnessError } from '../../harness';
 import { composeServices } from './compose-services';
 import { randomUUID } from 'node:crypto';
@@ -22,6 +24,7 @@ function serializeOperationFailure(error: unknown) {
     error instanceof CommandError ||
     error instanceof SkillError ||
     error instanceof ChatServiceError ||
+    error instanceof AutomationServiceError ||
     error instanceof HarnessError ||
     (error instanceof Error && error.name === 'ModelConfigurationError' && 'code' in error) ||
     (error instanceof Error && error.name === 'SpeechFailure' && 'code' in error)
@@ -55,6 +58,8 @@ export function startBackend(): void {
   const keyRequests = new Map<number, (value: string | null) => void>();
   let dialogId = 0;
   const dialogRequests = new Map<number, (value: PluginDialogResult) => void>();
+  let modelConnectionId = 0;
+  const modelConnectionRequests = new Map<number, (value: BackendModelContext | null) => void>();
   const services = composeServices({
     backendEpoch: epoch,
     readAskSettings(signal) {
@@ -123,6 +128,20 @@ export function startBackend(): void {
         const id = ++dialogId;
         dialogRequests.set(id, resolve);
         send({ type: 'plugin-dialog-request', id, request });
+      }),
+    // 定时任务派发前向主进程实时解析当前模型连接；超时按无连接处理走退避。
+    resolveModelConnection: () =>
+      new Promise<BackendModelContext | null>((resolve) => {
+        const id = ++modelConnectionId;
+        const timer = setTimeout(() => {
+          modelConnectionRequests.delete(id);
+          resolve(null);
+        }, 10_000);
+        modelConnectionRequests.set(id, (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        });
+        send({ type: 'model-connection-request', id });
       }),
     dataDirectory,
     appVersion:
@@ -217,6 +236,22 @@ export function startBackend(): void {
         return services.commands.list(operation.sessionId);
       case 'list-session-todos':
         return services.conversations.listSessionTodos(operation.sessionId);
+      case 'list-automations':
+        return services.automations.list();
+      case 'create-automation':
+        return services.automations.create(operation.input);
+      case 'update-automation':
+        return services.automations.update(operation.automationId, operation.input);
+      case 'run-automation-now':
+        return services.automations.runNow(operation.automationId);
+      case 'restart-automation':
+        return services.automations.restart(operation.automationId);
+      case 'delete-automation':
+        return services.automations.delete(operation.automationId);
+      case 'list-automation-runs':
+        return services.automations.listRuns(operation.input);
+      case 'delete-automation-run':
+        return services.automations.deleteRun(operation.runId);
       case 'control-command':
         return services.commands.control(operation.input, new AbortController().signal);
       case 'list-model-attempts':
@@ -302,6 +337,12 @@ export function startBackend(): void {
       reply?.(data.value);
       return;
     }
+    if (data.type === 'model-connection-response') {
+      const reply = modelConnectionRequests.get(data.id);
+      modelConnectionRequests.delete(data.id);
+      reply?.(data.value ?? null);
+      return;
+    }
     if (data.type === 'plugin-dialog-response') {
       const reply = dialogRequests.get(data.id);
       dialogRequests.delete(data.id);
@@ -331,6 +372,8 @@ export function startBackend(): void {
     askSettingsRequests.clear();
     for (const resolve of keyRequests.values()) resolve(null);
     keyRequests.clear();
+    for (const resolve of modelConnectionRequests.values()) resolve(null);
+    modelConnectionRequests.clear();
     // 未决的对话框请求按取消收尾，避免插件命令挂到进程退出。
     for (const resolve of dialogRequests.values()) resolve({ status: 'canceled' });
     dialogRequests.clear();

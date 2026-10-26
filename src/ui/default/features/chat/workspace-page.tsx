@@ -36,6 +36,8 @@ import { SettingsSidebar } from '../settings/settings-sidebar';
 import { SpeechSettingsPage } from '../settings/speech-settings-page';
 import { SkillsSettingsPage } from '../settings/skills-settings-page';
 import { UsageSettingsPage } from '../settings/usage-settings-page';
+import { AutomationsPage } from '../automations/automations-page';
+import '../automations/automations.css';
 import { SpeechProvider } from '../speech/speech-context';
 import { SpeechAutoReader } from '../speech/speech-auto-reader';
 import { SandboxStatus } from './sandbox-status';
@@ -48,7 +50,7 @@ import {
   type RequestDetailsIdentity,
 } from './model-request-feedback';
 
-type ActiveView = 'workspace' | 'settings';
+type ActiveView = 'workspace' | 'settings' | 'automations';
 
 export function WorkspacePage({ services }: { services: DesktopApi }) {
   return (
@@ -96,6 +98,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
   >('models');
   const [activeView, setActiveView] = useState<ActiveView>('workspace');
   const [hasOpenedSettings, setHasOpenedSettings] = useState(false);
+  const [hasOpenedAutomations, setHasOpenedAutomations] = useState(false);
   const [settingsOpenRevision, setSettingsOpenRevision] = useState(0);
   const [isSavingModelSettings, setIsSavingModelSettings] = useState(false);
   const [isSavingCharacterSettings, setIsSavingCharacterSettings] = useState(false);
@@ -216,6 +219,13 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
     setRequestDetails(null);
     setActiveView('workspace');
     setProfileOpen(true);
+  }, []);
+
+  const openAutomations = useCallback(() => {
+    setFileNavigation(null);
+    setRequestDetails(null);
+    setHasOpenedAutomations(true);
+    setActiveView('automations');
   }, []);
 
   const startNewSession = useCallback(() => {
@@ -486,6 +496,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                   runningBySession={chat.runningBySession}
                   onNewSession={startNewSession}
                   onOpenSettings={openSettings}
+                  onOpenAutomations={openAutomations}
                   onOpenProfile={openProfile}
                   onSelectSession={selectSession}
                   sessions={chat.sessions}
@@ -581,10 +592,23 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                     )}
                   </div>
                 )}
+                {hasOpenedAutomations && (
+                  <div
+                    className="workspace-single-surface"
+                    data-inactive={activeView !== 'automations'}
+                    inert={activeView !== 'automations'}
+                  >
+                    <AutomationsPage
+                      active={activeView === 'automations'}
+                      onOpenSession={selectSession}
+                      services={services}
+                    />
+                  </div>
+                )}
                 <div
                   className="workspace-workbench"
-                  data-inactive={activeView === 'settings'}
-                  inert={activeView === 'settings'}
+                  data-inactive={activeView !== 'workspace'}
+                  inert={activeView !== 'workspace'}
                 >
                   <Group
                     className="workspace-content-layout"
