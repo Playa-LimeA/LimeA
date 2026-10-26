@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DesktopApi } from '../../../../../shared/contracts/app';
 import type { GitStatusSummary } from '../../../../../shared/contracts/git';
-import { placeholderSessionStatus, type SessionStatusData } from './status-panel-placeholder';
+import {
+  placeholderSessionStatus,
+  type SessionStatusData,
+  type StatusTodo,
+} from './status-panel-placeholder';
 import { toStatusGitInfo } from './status-git-info';
 
 /**
@@ -12,9 +16,12 @@ import { toStatusGitInfo } from './status-git-info';
  */
 export { toStatusGitInfo } from './status-git-info';
 
-/** 组装面板数据：git 用真实值，其余分区仍是占位。 */
-export function buildSessionStatus(git: GitStatusSummary | null): SessionStatusData {
-  return { ...placeholderSessionStatus, git: toStatusGitInfo(git) };
+/** 组装面板数据：git 与待办用真实值，终端 / 子智能体 / 浏览器仍是占位。 */
+export function buildSessionStatus(
+  git: GitStatusSummary | null,
+  todos: StatusTodo[],
+): SessionStatusData {
+  return { ...placeholderSessionStatus, git: toStatusGitInfo(git), todos };
 }
 
 /**

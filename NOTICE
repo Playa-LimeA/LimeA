@@ -211,3 +211,22 @@ Item 和 Separator 源码通过 shadcn CLI 4.21.4 从官方注册表生成，使
 来源:             https://github.com/davidjerleke/embla-carousel
 引入范围:         角色卡轮播的拖动、居中吸附、尺寸变化与点击拦截；LimeA 复用现有角色卡并适配视觉与确认逻辑
 完整声明:         LICENSES/Embla-Carousel-LICENSE.txt
+
+================================================================================
+18. ZCode 定时任务调度与界面交互
+================================================================================
+许可 / License:   Apache License 2.0
+版权 / Copyright: Copyright (c) ZCode Authors
+源码:             ZCode 桌面端源码（Apache-2.0 分发件；packages/shared/src/automation-types.ts、packages/services/src/session/automationCron*.ts 与 automationIntervalCarrier.ts、packages/ui/src/settings/automationFormat.ts 与 automationCardSchedule.ts）
+引入范围:         定时任务的调度语义移植：结构化 scheduleRule 归一化与下次触发计算、一次性任务过期窗口、间隔 carrier 校验（src/shared/automations/）；cron 构建器与人类可读调度短语、相对时间格式化（src/ui/default/features/automations/automation-format.ts）。均为按 LimeA 类型与 i18next 适配后的改写，未整文件复制。
+完整声明:        LICENSES/ZCode-LICENSE.txt
+署名要求:        Apache-2.0 要求保留版权、许可与变更声明；修改文件内已注明来源，许可全文随仓库分发。
+
+================================================================================
+19. croner
+================================================================================
+包:               croner 10.0.1
+许可:             MIT License
+来源:             https://github.com/hexagon/croner
+引入范围:         五段 cron 表达式解析与下次触发时间计算（src/shared/automations/automation-cron.ts）
+完整声明:        随依赖分发（node_modules/croner/LICENSE）

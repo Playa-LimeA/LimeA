@@ -152,3 +152,43 @@ test('Skill 不需要审批并直接返回基础 scope', async () => {
   assert.equal(fake.createApprovalCount, 0);
   assert.equal(result.workspaceRoot, run.workspaceRoot);
 });
+
+test('Todo 只写会话状态：不写审批行，但作用域要带 sessionId', async () => {
+  const fake = makeStore();
+  const permissions = createToolPermissions(fake.store);
+  const result = await permissions.authorize(
+    run,
+    {
+      executionId: 'execution-todo',
+      runId: 'run-1',
+      name: 'Todo',
+      input: { items: [{ content: '一条待办', status: 'pending' }] },
+    } as ToolExecution,
+    new AbortController().signal,
+    async () => assert.fail('Todo 不应该弹审批'),
+  );
+
+  assert.equal(fake.createApprovalCount, 0);
+  // 工具要靠它决定写哪个会话；漏了就会抛 todo-session-missing。
+  assert.equal(result.sessionId, 'session-1');
+});
+
+test('Automation 只写定时任务定义：不写审批行，作用域要带 sessionId', async () => {
+  const fake = makeStore();
+  const permissions = createToolPermissions(fake.store);
+  const result = await permissions.authorize(
+    run,
+    {
+      executionId: 'execution-automation',
+      runId: 'run-1',
+      name: 'Automation',
+      input: { action: 'list' },
+    } as ToolExecution,
+    new AbortController().signal,
+    async () => assert.fail('Automation 不应该弹审批'),
+  );
+
+  assert.equal(fake.createApprovalCount, 0);
+  // 创建定时任务要绑定当前会话的工作区与权限档位。
+  assert.equal(result.sessionId, 'session-1');
+});

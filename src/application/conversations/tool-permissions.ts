@@ -170,7 +170,8 @@ export function createToolPermissions(
       signal: AbortSignal,
       onPending: () => Promise<void>,
     ): Promise<ToolScope> {
-      const base = { workspaceRoot: run.workspaceRoot!, signal };
+      // sessionId 给只写会话状态的工具（Todo）用：它们不碰磁盘，必须知道写哪个会话。
+      const base = { workspaceRoot: run.workspaceRoot!, signal, sessionId: run.sessionId };
       if (signal.aborted && execution.name === 'Ask') throw new AskError('ask-cancelled');
       if (signal.aborted)
         throw new FileReadError(
@@ -179,7 +180,16 @@ export function createToolPermissions(
             : 'read-cancelled',
         );
       if (!execution.input) throw new FileReadError('read-invalid-input');
-      if (execution.name === 'Ask' || execution.name === 'job' || execution.name === 'Skill')
+      // 这几个工具不碰工作区：Ask 只是提问，job 是查询后台任务，Skill 只读技能包，
+      // Todo 只写会话内的待办列表，Automation 只写定时任务定义（管理页可见可删）。
+      // 放行时不写审批行，避免每次留一条无用记录。
+      if (
+        execution.name === 'Ask' ||
+        execution.name === 'job' ||
+        execution.name === 'Skill' ||
+        execution.name === 'Todo' ||
+        execution.name === 'Automation'
+      )
         return base;
       const session = await store.getSession(run.sessionId);
       const mode =

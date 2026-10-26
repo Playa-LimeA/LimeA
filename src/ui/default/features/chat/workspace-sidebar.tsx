@@ -263,6 +263,7 @@ interface WorkspaceSidebarProps {
   onSelectSession: (sessionId: string) => void;
   onUpdateSession: (input: SessionPatch & { sessionId: string }) => Promise<ChatSession>;
   onOpenSettings: () => void;
+  onOpenAutomations: () => void;
   onOpenProfile: () => void;
   nickname: string;
   avatarUrl: string | null;
@@ -481,6 +482,7 @@ export function WorkspaceSidebar({
   onSelectSession,
   onUpdateSession,
   onOpenSettings,
+  onOpenAutomations,
   onOpenProfile,
   nickname,
   avatarUrl,
@@ -860,17 +862,9 @@ export function WorkspaceSidebar({
             <kbd className="sidebar-shortcut">Ctrl+K</kbd>
           </div>
 
-          <Button
-            aria-disabled="true"
-            className="sidebar-action sidebar-action-placeholder"
-            disabled
-            title={t('chat.comingSoon')}
-            variant="ghost"
-            size="sm"
-          >
+          <Button className="sidebar-action" onClick={onOpenAutomations} variant="ghost" size="sm">
             <ClockPlus aria-hidden="true" />
             <span>{t('chat.automation')}</span>
-            <span className="sidebar-placeholder-note">{t('chat.notConnected')}</span>
           </Button>
           <Button
             aria-disabled="true"

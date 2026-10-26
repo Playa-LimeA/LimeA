@@ -17,6 +17,9 @@ import type { SearchService } from '../../application/search/search-service.ts';
 import { createReadImageTool } from '../../harness/tools/builtin/read-image.ts';
 import type { ImageReader } from '../../harness/ports/image-reader.ts';
 import { createSkillTool } from '../../harness/tools/builtin/skill.ts';
+import { createTodoTool } from '../../harness/tools/builtin/todo.ts';
+import type { TodoStore } from '../../harness/ports/todo-store.ts';
+import type { ToolDefinition } from '../../harness/ports/tool.ts';
 import type { SkillReader } from '../../harness/ports/skill-reader.ts';
 import type { FileChangeRecorder } from '../../harness/ports/file-change-recorder.ts';
 import type { FileMutationStore } from '../../harness/ports/file-reader.ts';
@@ -28,15 +31,30 @@ export function createBuiltinTools(options: {
   images?: ImageReader;
   skills?: SkillReader;
   questions?: QuestionServicePort;
+  todos?: TodoStore;
+  /** 装配层构造好的定时任务工具（依赖自动化服务与会话查询）。 */
+  automationTool?: ToolDefinition;
   fileChanges?: FileChangeRecorder;
   /** 与撤销服务共用同一份磁盘写入实现。 */
   fileMutations?: FileMutationStore;
 }) {
-  const { commands, searchResources, webSearch, images, skills, questions, fileChanges } = options;
+  const {
+    commands,
+    searchResources,
+    webSearch,
+    images,
+    skills,
+    questions,
+    fileChanges,
+    todos,
+    automationTool,
+  } = options;
   const fileMutations = options.fileMutations ?? createFileMutationStore();
   const search = createFileSearch({ grepBinary: createRipgrepResolver(searchResources) });
   return [
     ...(questions ? [createAskTool(questions)] : []),
+    ...(todos ? [createTodoTool(todos)] : []),
+    ...(automationTool ? [automationTool] : []),
     createReadTool(createFileReader()),
     ...(images ? [createReadImageTool(images)] : []),
     createGlobTool(search),

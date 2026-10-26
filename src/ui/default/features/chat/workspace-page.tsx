@@ -21,6 +21,7 @@ import { ChatComposer, type ComposerReasoningSelection } from './chat-composer';
 import { RightWorkspacePanel } from './right-workspace-panel';
 import { SessionStatusPanel, SessionStatusToggle } from './status-panel/session-status-panel';
 import { buildSessionStatus, useGitStatus } from './status-panel/use-git-status';
+import { useSessionTodos } from './status-panel/use-session-todos';
 import type {
   GitBranchActions,
   GitCommitActions,
@@ -37,6 +38,8 @@ import { SettingsSidebar } from '../settings/settings-sidebar';
 import { SpeechSettingsPage } from '../settings/speech-settings-page';
 import { SkillsSettingsPage } from '../settings/skills-settings-page';
 import { UsageSettingsPage } from '../settings/usage-settings-page';
+import { AutomationsPage } from '../automations/automations-page';
+import '../automations/automations.css';
 import { SpeechProvider } from '../speech/speech-context';
 import { SpeechAutoReader } from '../speech/speech-auto-reader';
 import { SandboxStatus } from './sandbox-status';
@@ -49,7 +52,7 @@ import {
   type RequestDetailsIdentity,
 } from './model-request-feedback';
 
-type ActiveView = 'workspace' | 'settings';
+type ActiveView = 'workspace' | 'settings' | 'automations';
 
 export function WorkspacePage({ services }: { services: DesktopApi }) {
   return (
@@ -104,6 +107,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
   >('models');
   const [activeView, setActiveView] = useState<ActiveView>('workspace');
   const [hasOpenedSettings, setHasOpenedSettings] = useState(false);
+  const [hasOpenedAutomations, setHasOpenedAutomations] = useState(false);
   const [settingsOpenRevision, setSettingsOpenRevision] = useState(0);
   const [isSavingModelSettings, setIsSavingModelSettings] = useState(false);
   const [isSavingCharacterSettings, setIsSavingCharacterSettings] = useState(false);
@@ -150,7 +154,33 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
     statusWorkspaceRoot,
     statusPanelOpen,
   );
-  const sessionStatus = useMemo(() => buildSessionStatus(gitStatus), [gitStatus]);
+  // 模型每写完一次待办，就把「已结束的 Todo 分片」拼成一个指纹，变了就重查。
+  // 只认终态，避免流式过程中每个 delta 都打一次查询。
+  const todoRevision = useMemo(
+    () =>
+      chat.messages
+        .flatMap((message) => message.parts)
+        .filter(
+          (part) =>
+            part.tool?.name === 'Todo' &&
+            (part.tool.status === 'succeeded' ||
+              part.tool.status === 'failed' ||
+              part.tool.status === 'cancelled'),
+        )
+        .map((part) => `${part.partId}:${part.tool?.status}`)
+        .join('|'),
+    [chat.messages],
+  );
+  const sessionTodos = useSessionTodos(
+    services,
+    chat.activeSession?.sessionId,
+    statusPanelOpen,
+    todoRevision,
+  );
+  const sessionStatus = useMemo(
+    () => buildSessionStatus(gitStatus, sessionTodos),
+    [gitStatus, sessionTodos],
+  );
   const branchActions = useMemo<GitBranchActions | null>(
     () =>
       statusWorkspaceRoot
@@ -177,6 +207,9 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
         : null,
     [services, statusWorkspaceRoot, applyGitStatus],
   );
+  // 只表达「现在还有东西在跑」。待办里的 active 是模型自己写的计划状态，
+  // 运行被中断时它会一直停在 active，算进来的话灯会永远亮着；而且待办数据只在
+  // 面板打开过之后才加载，面板没开过时这里恒为空，语义会随历史操作变化。
   const hasSessionStatusActivity =
     sessionStatus.terminals.length > 0 ||
     sessionStatus.subagents.some((agent) => agent.state === 'running');
@@ -195,6 +228,13 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
     setRequestDetails(null);
     setActiveView('workspace');
     setProfileOpen(true);
+  }, []);
+
+  const openAutomations = useCallback(() => {
+    setFileNavigation(null);
+    setRequestDetails(null);
+    setHasOpenedAutomations(true);
+    setActiveView('automations');
   }, []);
 
   const startNewSession = useCallback(() => {
@@ -491,6 +531,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                   runningBySession={chat.runningBySession}
                   onNewSession={startNewSession}
                   onOpenSettings={openSettings}
+                  onOpenAutomations={openAutomations}
                   onOpenProfile={openProfile}
                   onSelectSession={selectSession}
                   sessions={chat.sessions}
@@ -586,10 +627,23 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                     )}
                   </div>
                 )}
+                {hasOpenedAutomations && (
+                  <div
+                    className="workspace-single-surface"
+                    data-inactive={activeView !== 'automations'}
+                    inert={activeView !== 'automations'}
+                  >
+                    <AutomationsPage
+                      active={activeView === 'automations'}
+                      onOpenSession={selectSession}
+                      services={services}
+                    />
+                  </div>
+                )}
                 <div
                   className="workspace-workbench"
-                  data-inactive={activeView === 'settings'}
-                  inert={activeView === 'settings'}
+                  data-inactive={activeView !== 'workspace'}
+                  inert={activeView !== 'workspace'}
                 >
                   <Group
                     className="workspace-content-layout"

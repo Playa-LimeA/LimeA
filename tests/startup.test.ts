@@ -255,7 +255,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         await page.locator('.settings-page:visible').waitFor();
         await page.locator('.settings-back').click();
         await page.getByRole('complementary', { name: '最近会话' }).waitFor();
-        assert.equal(await page.locator('.sidebar-action-placeholder:disabled').count(), 3);
+        assert.equal(await page.locator('.sidebar-action-placeholder:disabled').count(), 2);
         assert.equal(await page.locator('.sidebar-view-switch-item').count(), 3);
         assert.equal(
           (await page.locator('.sidebar-view-switch-item.is-active').textContent()).trim(),
@@ -1872,6 +1872,15 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           'listBranches',
           'switchBranch',
           'listCommands',
+          'listSessionTodos',
+          'listAutomations',
+          'createAutomation',
+          'updateAutomation',
+          'runAutomationNow',
+          'restartAutomation',
+          'deleteAutomation',
+          'listAutomationRuns',
+          'deleteAutomationRun',
           'controlCommand',
           'listModelAttempts',
           'getModelAttempt',

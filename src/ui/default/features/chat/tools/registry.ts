@@ -31,6 +31,12 @@ const SkillRenderer = lazy(() =>
 const AskRenderer = lazy(() =>
   import('./renderers/ask').then((module) => ({ default: module.AskRenderer })),
 );
+const TodoRenderer = lazy(() =>
+  import('./renderers/todo').then((module) => ({ default: module.TodoRenderer })),
+);
+const AutomationRenderer = lazy(() =>
+  import('./renderers/automation').then((module) => ({ default: module.AutomationRenderer })),
+);
 const CommandRenderer = lazy(() =>
   import('./renderers/command').then((module) => ({ default: module.CommandRenderer })),
 );
@@ -45,6 +51,8 @@ const renderers = new Map<string, ComponentType<ToolRendererProps>>([
   ['WebFetch', WebFetchRenderer],
   ['WebSearch', WebSearchRenderer],
   ['Skill', SkillRenderer],
+  ['Todo', TodoRenderer],
+  ['Automation', AutomationRenderer],
   ['shell', CommandRenderer],
   ['job', CommandRenderer],
 ]);

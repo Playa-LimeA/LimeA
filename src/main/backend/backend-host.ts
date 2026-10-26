@@ -2,7 +2,12 @@ import type { AskSettings } from '../../shared/contracts/tools/ask';
 import { join } from 'node:path';
 import { app, utilityProcess, safeStorage } from 'electron';
 import type { UtilityProcess } from 'electron';
-import type { BackendCommand, BackendEvent, BackendOperation } from '../../shared/protocol/backend';
+import type {
+  BackendCommand,
+  BackendEvent,
+  BackendModelContext,
+  BackendOperation,
+} from '../../shared/protocol/backend';
 import type { DatabaseProgress } from '../../shared/contracts/database';
 import type { ChatEvent } from '../../shared/contracts/chat';
 import { StorageError } from '../../infrastructure/database/errors';
@@ -16,6 +21,8 @@ export function createBackendHost(options: {
   onPluginDialog?: (
     request: import('../../shared/contracts/web-search').PluginDialogRequest,
   ) => Promise<import('../../shared/contracts/web-search').PluginDialogResult>;
+  /** 定时任务派发前解析当前模型连接；缺省返回 null（后台按无连接退避）。 */
+  resolveModelConnection?: () => Promise<BackendModelContext | null>;
   onFailure: (error: Error) => void;
 }) {
   const modelHttpDebug =
@@ -100,6 +107,19 @@ export function createBackendHost(options: {
               /* 后台收到不可用，不能降级成不限时。 */
             }
             if (!closing && !exited) send({ type: 'ask-settings-response', id: message.id, value });
+          })();
+          return;
+        }
+        if (message.type === 'model-connection-request') {
+          void (async () => {
+            let value: BackendModelContext | null = null;
+            try {
+              value = (await options.resolveModelConnection?.()) ?? null;
+            } catch {
+              /* 解析失败按无可用连接处理，让定时任务走退避。 */
+            }
+            if (!closing && !exited)
+              send({ type: 'model-connection-response', id: message.id, value });
           })();
           return;
         }

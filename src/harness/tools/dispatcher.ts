@@ -63,7 +63,11 @@ export async function dispatchTool(options: {
                       ? 'search'
                       : options.record.name === 'Skill'
                         ? 'skill'
-                        : 'command';
+                        : options.record.name === 'Todo'
+                          ? 'todo'
+                          : options.record.name === 'Automation'
+                            ? 'automation'
+                            : 'command';
   const queued = await confirmToolWrite(() =>
     options.store.queueTool({
       executionId: options.record.executionId,

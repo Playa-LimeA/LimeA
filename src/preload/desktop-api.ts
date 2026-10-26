@@ -88,6 +88,19 @@ export function createDesktopApi(): DesktopApi {
     listBranches: (workspaceRoot) => ipcRenderer.invoke(DESKTOP_IPC.gitBranches, workspaceRoot),
     switchBranch: (input) => ipcRenderer.invoke(DESKTOP_IPC.gitSwitchBranch, input),
     listCommands: (sessionId) => ipcRenderer.invoke(DESKTOP_IPC.listCommands, sessionId),
+    listSessionTodos: (sessionId) => ipcRenderer.invoke(DESKTOP_IPC.listSessionTodos, sessionId),
+    listAutomations: () => ipcRenderer.invoke(DESKTOP_IPC.listAutomations),
+    createAutomation: (input) => ipcRenderer.invoke(DESKTOP_IPC.createAutomation, input),
+    updateAutomation: (automationId, input) =>
+      ipcRenderer.invoke(DESKTOP_IPC.updateAutomation, automationId, input),
+    runAutomationNow: (automationId) =>
+      ipcRenderer.invoke(DESKTOP_IPC.runAutomationNow, automationId),
+    restartAutomation: (automationId) =>
+      ipcRenderer.invoke(DESKTOP_IPC.restartAutomation, automationId),
+    deleteAutomation: (automationId) =>
+      ipcRenderer.invoke(DESKTOP_IPC.deleteAutomation, automationId),
+    listAutomationRuns: (input) => ipcRenderer.invoke(DESKTOP_IPC.listAutomationRuns, input),
+    deleteAutomationRun: (runId) => ipcRenderer.invoke(DESKTOP_IPC.deleteAutomationRun, runId),
     controlCommand: (input) => ipcRenderer.invoke(DESKTOP_IPC.controlCommand, input),
     listModelAttempts: (input) => ipcRenderer.invoke(DESKTOP_IPC.listModelAttempts, input),
     getModelAttempt: (input) => ipcRenderer.invoke(DESKTOP_IPC.getModelAttempt, input),

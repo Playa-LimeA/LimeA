@@ -4,6 +4,12 @@
 # 本机专用的 Codex 补充指令
 /.Local.AGENT.md
 
+# 本机专用的 WorkBuddy 工作目录
+/.workbuddy/
+
+# 本机专用的 ZCode 会话计划目录
+/.zcode/
+
 # 本机专用的界面设计上下文
 /PRODUCT.md
 
