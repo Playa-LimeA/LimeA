@@ -600,7 +600,7 @@ export const enUS = {
     approvalApprove: 'Allow for this run',
     approvalReject: 'Deny',
     approvalFailed: 'Approval could not be saved; check the request and retry',
-    ordinaryConversation: 'Not in a workspace',
+    ordinaryConversation: 'Open project',
     selectOtherWorkspace: 'Add',
     removeProject: 'Remove project entry (keep files and history)',
     permission_request: 'Request approval',

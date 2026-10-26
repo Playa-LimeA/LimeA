@@ -644,7 +644,7 @@ test(
       );
       assert.match(
         await page.locator('.chat-workspace-button').textContent(),
-        /不在工作区/,
+        /打开项目/,
         '迟到目录结果不得覆盖新草稿',
       );
       const diagnostics = diagnosticOutput.join('');

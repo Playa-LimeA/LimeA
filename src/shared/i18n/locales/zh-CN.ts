@@ -583,7 +583,7 @@ export const zhCN = {
     approvalApprove: '允许本次运行',
     approvalReject: '拒绝',
     approvalFailed: '审批未能保存，请核对请求状态后重试',
-    ordinaryConversation: '不在工作区',
+    ordinaryConversation: '打开项目',
     selectOtherWorkspace: '添加',
     removeProject: '移除项目入口（保留文件和历史）',
     permission_request: '请求审批',
