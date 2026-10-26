@@ -2444,19 +2444,8 @@ body[data-sidebar-resizing='true'] * {
   border: 1px solid var(--border-subtle);
   border-radius: var(--ui-composer-radius);
   background: var(--surface);
+  /* 输入区浮在底部工具栏上方，保持中性描边与分层投影。 */
   box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
-  transition:
-    border-color 160ms ease,
-    box-shadow 160ms ease;
-}
-.cy-composer.ant-sender:hover {
-  border-color: var(--border);
-}
-.cy-composer.ant-sender:focus-within {
-  border-color: color-mix(in oklch, var(--ring) 48%, var(--border));
-  box-shadow:
-    0 0 0 3px color-mix(in oklch, var(--ring) 18%, transparent),
-    0 2px 8px rgb(0 0 0 / 20%);
 }
 .cy-composer .ant-sender-content {
   align-items: flex-end;
