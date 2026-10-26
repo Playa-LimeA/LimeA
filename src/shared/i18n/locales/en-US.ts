@@ -857,6 +857,8 @@ export const enUS = {
     sidebarSaveFailed: 'Could not save sidebar changes. Try again.',
     workspace: 'Chat workspace',
     conversation: 'Conversation messages',
+    returnToLatest: 'Back to latest',
+    newContentBelow: 'New content',
     rightPanel: 'Right workspace panel',
     noSessions: 'No conversations yet. Your first message will be saved here.',
     modelNotConfiguredShort: 'No model configured',

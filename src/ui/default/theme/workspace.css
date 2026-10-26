@@ -1318,6 +1318,27 @@ body[data-sidebar-resizing='true'] * {
   height: 100%;
   overflow: auto;
   overscroll-behavior: contain;
+  overflow-anchor: none;
+}
+.chat-scroll:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+.chat-scroll-latest {
+  position: absolute;
+  z-index: 11;
+  bottom: var(--ui-space-4);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - var(--ui-space-8));
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-pill);
+  background: var(--popover);
+  box-shadow: var(--ui-shadow-popover);
+}
+.chat-scroll-latest:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 .chat-turn-nav {
   position: absolute;

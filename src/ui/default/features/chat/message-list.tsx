@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Check, CircleAlert, Copy, UserRound } from 'lucide-react';
+import { ArrowDown, Check, CircleAlert, Copy, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Button } from '../../components/ui/button';
 import type { ChatMessage, ChatApi } from '../../../../shared/contracts/chat';
 import type { FileReference } from '../../../../shared/file-reference';
 import { AssistantMessage } from './assistant-message';
@@ -56,6 +57,23 @@ const chatErrorKeys = {
   'chat-service-unavailable': 'chat.errors.serviceUnavailable',
 } as const;
 
+// 代码块、推理详情等内层滚动区先消费自己的向上滚动，不改变主时间线的跟随意图。
+function consumesUpwardScroll(target: EventTarget | null, viewport: HTMLElement) {
+  for (
+    let element = target instanceof Element ? target : null;
+    element && element !== viewport;
+    element = element.parentElement
+  ) {
+    if (
+      element.scrollTop > 0 &&
+      element.scrollHeight > element.clientHeight &&
+      /auto|scroll/.test(getComputedStyle(element).overflowY)
+    )
+      return true;
+  }
+  return false;
+}
+
 export function MessageList({
   fileChangeServices,
   onOpenChanges,
@@ -81,7 +99,11 @@ export function MessageList({
   }, []);
   const scrollElementRef = useRef<HTMLDivElement>(null);
   const shouldStickToBottom = useRef(true);
-  const preservedScroll = useRef<{ messageId: string; scrollTop: number } | null>(null);
+  const returningToLatest = useRef(false);
+  const [awayFromBottom, setAwayFromBottom] = useState(false);
+  const [hasNewContent, setHasNewContent] = useState(false);
+  const lastScroll = useRef({ top: 0, height: 0, client: 0 });
+  const lastTail = useRef<ChatMessage | null>(null);
   const loadOlderLocked = useRef(false);
   const toolPreferences = useRef(new Map<string, boolean>());
   const processPreferences = useRef(new Map<string, boolean>());
@@ -96,6 +118,10 @@ export function MessageList({
     estimateSize: (index) => (messages[index]?.role === 'user' ? 76 : 152),
     getItemKey: (index) => messages[index]?.messageId ?? index,
     overscan: 8,
+    // 复用末端锚定统一处理流式行增长、异步布局和旧页前插，不再手动叠加高度差。
+    anchorTo: 'end',
+    followOnAppend: shouldStickToBottom.current,
+    scrollEndThreshold: 2,
     // 行位置和占位高度交给库直接更新；可见范围不变时，分栏测高不重渲染消息树。
     directDomUpdates: true,
   });
@@ -103,26 +129,49 @@ export function MessageList({
     (element: HTMLElement) => {
       const row = element.closest<HTMLElement>('.chat-message-row');
       if (row) virtualizer.measureElement(row);
-      // 卡片异步出现时仍遵守用户的贴底意图，阅读历史时不把视口拉回末尾。
-      if (shouldStickToBottom.current && messageCount.current > 0)
-        virtualizer.scrollToIndex(messageCount.current - 1, { align: 'end' });
     },
     [virtualizer],
   );
+
+  const pauseFollowing = useCallback(() => {
+    const element = scrollElementRef.current;
+    if (!element || element.scrollTop <= 0) return;
+    shouldStickToBottom.current = false;
+    returningToLatest.current = false;
+    // 中断正在进行的回底平滑滚动；后续补偿仍由虚拟列表处理。
+    virtualizer.scrollToOffset(element.scrollTop);
+    setAwayFromBottom(true);
+  }, [virtualizer]);
 
   const onScroll = useCallback(() => {
     const element = scrollElementRef.current;
     if (!element) return;
     const distanceToBottom = element.scrollHeight - element.clientHeight - element.scrollTop;
-    shouldStickToBottom.current = distanceToBottom < 96;
+    const previous = lastScroll.current;
+    const atBottom = distanceToBottom <= 2;
+    if (atBottom) {
+      shouldStickToBottom.current = true;
+      returningToLatest.current = false;
+      setHasNewContent(false);
+    } else if (
+      element.scrollTop < previous.top - 1 &&
+      element.scrollHeight === previous.height &&
+      element.clientHeight === previous.client
+    ) {
+      // 覆盖滚动条拖动和文本选择滚动；测高导致的位置补偿不视为主动上翻。
+      shouldStickToBottom.current = false;
+    }
+    setAwayFromBottom(!atBottom && !returningToLatest.current);
+    lastScroll.current = {
+      top: element.scrollTop,
+      height: element.scrollHeight,
+      client: element.clientHeight,
+    };
     if (element.scrollTop < 96 && hasOlder && !isLoadingOlder && !loadOlderLocked.current) {
       loadOlderLocked.current = true;
-      const first = messages[0];
-      if (first)
-        preservedScroll.current = { messageId: first.messageId, scrollTop: element.scrollTop };
       onLoadOlder();
     }
-  }, [hasOlder, isLoadingOlder, messages, onLoadOlder]);
+  }, [hasOlder, isLoadingOlder, onLoadOlder]);
 
   useEffect(() => {
     if (!isLoadingOlder) loadOlderLocked.current = false;
@@ -134,22 +183,44 @@ export function MessageList({
     const sessionId = messages[0]?.sessionId ?? null;
     if (scrollSession.current !== sessionId) {
       scrollSession.current = sessionId;
-      preservedScroll.current = null;
       loadOlderLocked.current = false;
       shouldStickToBottom.current = true;
+      returningToLatest.current = false;
+      lastTail.current = null;
+      setAwayFromBottom(false);
+      setHasNewContent(false);
+      if (messages.length > 0) virtualizer.scrollToEnd();
     }
-    if (preservedScroll.current !== null) {
-      const anchor = preservedScroll.current;
-      const index = messages.findIndex((message) => message.messageId === anchor.messageId);
-      if (index > 0) {
-        const offset = virtualizer.getOffsetForIndex(index, 'start')?.[0] ?? 0;
-        element.scrollTop = anchor.scrollTop + offset;
-        preservedScroll.current = null;
-      } else if (!isLoadingOlder) preservedScroll.current = null;
-    } else if (shouldStickToBottom.current && messages.length > 0) {
-      virtualizer.scrollToIndex(messages.length - 1, { align: 'end' });
+    const tail = messages.at(-1) ?? null;
+    // 流式投影每次替换尾消息；持久 revision 不会随每个文本片段增加。
+    if (tail !== lastTail.current && !shouldStickToBottom.current) {
+      setHasNewContent(true);
     }
-  }, [isLoadingOlder, messages, virtualizer]);
+    lastTail.current = tail;
+  }, [messages, virtualizer]);
+
+  useEffect(() => {
+    const element = scrollElementRef.current;
+    if (!element) return;
+    // 输入框增高或窗口缩放改变视口时，保留之前的跟随意图。
+    const observer = new ResizeObserver(() => {
+      if (shouldStickToBottom.current && !returningToLatest.current && messageCount.current > 0)
+        virtualizer.scrollToEnd();
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [virtualizer]);
+
+  const returnToLatest = () => {
+    shouldStickToBottom.current = true;
+    returningToLatest.current = true;
+    setAwayFromBottom(false);
+    setHasNewContent(false);
+    virtualizer.scrollToEnd({
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    });
+    scrollElementRef.current?.focus({ preventScroll: true });
+  };
 
   const virtualItems = virtualizer.getVirtualItems();
   const getVisibleMessages = useCallback(() => virtualizer.getVirtualItems(), [virtualizer]);
@@ -158,7 +229,7 @@ export function MessageList({
       const index = messages.findIndex((message) => message.messageId === messageId);
       if (index < 0) return;
       shouldStickToBottom.current = false;
-      preservedScroll.current = null;
+      returningToLatest.current = false;
       // 动态行高由现有虚拟列表测量并校正，不用估算整段对话的百分比位置。
       virtualizer.scrollToIndex(index, { align: 'start', behavior: 'auto' });
     },
@@ -178,7 +249,34 @@ export function MessageList({
         getVisibleMessages={getVisibleMessages}
         onJump={jumpToMessage}
       />
-      <div className="chat-scroll" onScroll={onScroll} ref={scrollElementRef}>
+      <div
+        className="chat-scroll"
+        onScroll={onScroll}
+        onWheel={(event) => {
+          if (
+            event.deltaY < 0 &&
+            !event.ctrlKey &&
+            !consumesUpwardScroll(event.target, event.currentTarget)
+          )
+            pauseFollowing();
+        }}
+        onKeyDown={(event) => {
+          if (
+            !event.altKey &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            ['ArrowUp', 'PageUp', 'Home', ...(event.shiftKey ? [' '] : [])].includes(event.key) &&
+            !(
+              event.target instanceof Element &&
+              event.target.closest('input, textarea, button, a, [contenteditable="true"]')
+            ) &&
+            !consumesUpwardScroll(event.target, event.currentTarget)
+          )
+            pauseFollowing();
+        }}
+        tabIndex={0}
+        ref={scrollElementRef}
+      >
         <div className="chat-virtual-space" ref={virtualizer.containerRef}>
           {hasOlder && messages.length > 0 && virtualItems[0]?.index === 0 && (
             <div
@@ -190,12 +288,6 @@ export function MessageList({
                 onClick={() => {
                   if (loadOlderLocked.current) return;
                   loadOlderLocked.current = true;
-                  const first = messages[0];
-                  if (first)
-                    preservedScroll.current = {
-                      messageId: first.messageId,
-                      scrollTop: scrollElementRef.current?.scrollTop ?? 0,
-                    };
                   onLoadOlder();
                 }}
                 type="button"
@@ -315,6 +407,17 @@ export function MessageList({
           })}
         </div>
       </div>
+      {awayFromBottom && messages.length > 0 && (
+        <Button
+          className="chat-scroll-latest"
+          variant="secondary"
+          size="sm"
+          onClick={returnToLatest}
+        >
+          <ArrowDown aria-hidden="true" />
+          {t(hasNewContent ? 'chat.newContentBelow' : 'chat.returnToLatest')}
+        </Button>
+      )}
       {error && (
         <div className="chat-error" role="alert">
           <CircleAlert aria-hidden="true" className="size-icon-sm" />

@@ -821,6 +821,8 @@ export const zhCN = {
     sidebarSaveFailed: '侧边栏更改未能保存，请重试',
     workspace: '聊天工作区',
     conversation: '对话消息',
+    returnToLatest: '回到最新',
+    newContentBelow: '有新内容',
     rightPanel: '右侧工作区',
     noSessions: '还没有会话。发送第一条消息后会自动保存。',
     modelNotConfiguredShort: '尚未配置模型',
