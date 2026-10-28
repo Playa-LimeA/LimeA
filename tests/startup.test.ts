@@ -137,7 +137,7 @@ test('沙箱查询等待后台就绪，启动失败通知后停止界面轮询',
   }
 });
 
-test('V4 Pro Responses 官方档案允许显式搜索，自定义地址禁用搜索', { timeout: 45_000 }, async () => {
+test('V4 Pro Responses 官方与自定义地址均允许显式开启原生搜索', { timeout: 45_000 }, async () => {
   const userData = await mkdtemp(join(tmpdir(), 'limea-native-search-settings-'));
   const environment: NodeJS.ProcessEnv = {
     ...process.env,
@@ -199,8 +199,9 @@ test('V4 Pro Responses 官方档案允许显式搜索，自定义地址禁用搜
       const dialog = page.getByRole('dialog');
       const nativeSearch = dialog.getByRole('switch', { name: '原生联网搜索', exact: true });
       assert.equal(await nativeSearch.isChecked(), false, '原生搜索必须显式开启');
-      assert.equal(await nativeSearch.isDisabled(), name === '原生搜索自定义');
-      if (name === '原生搜索官方') await nativeSearch.check();
+      // 门禁只看协议：自定义地址同样可开启，服务端是否支持由用户自行确认。
+      assert.equal(await nativeSearch.isDisabled(), false);
+      await nativeSearch.check();
       await dialog.getByRole('button', { name: '完成', exact: true }).click();
       await page.getByRole('button', { name: '保存设置', exact: true }).click();
       await waitForModelProfileCount(page, 2);
@@ -209,7 +210,7 @@ test('V4 Pro Responses 官方档案允许显式搜索，自定义地址禁用搜
     const official = settings.profiles.find((profile) => profile.name === '原生搜索官方');
     const custom = settings.profiles.find((profile) => profile.name === '原生搜索自定义');
     assert.equal(official.models[0].metadata.nativeWebSearch, true);
-    assert.equal(custom.models[0].metadata?.nativeWebSearch, undefined);
+    assert.equal(custom.models[0].metadata?.nativeWebSearch, true);
   } finally {
     await application?.close();
     assert.ok(

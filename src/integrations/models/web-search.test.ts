@@ -22,7 +22,7 @@ const external: SearchPlan = {
   pluginDigest: 'builtin',
   routingPolicyVersion: 1,
 };
-test('原生必须显式开启；未知、自定义地址和其他协议不能提升能力', async () => {
+test('原生必须显式开启；未开启和其他协议不能提升能力', async () => {
   for (const value of [undefined, false]) {
     const binding = createModelBinding({
       ...base,
@@ -49,10 +49,10 @@ test('原生必须显式开启；未知、自定义地址和其他协议不能�
     external,
   );
   assert.equal(native.searchPlan?.mode, 'native');
-  assert.equal(
+  // 门禁只看协议：自定义地址同样注册托管工具，服务端是否支持由用户自行确认。
+  assert.ok(
     createModelBinding({ ...base, nativeWebSearch: true, baseURL: 'https://example.com/v1' })
-      .hostedTools,
-    undefined,
+      .hostedTools?.web_search,
   );
   assert.equal(
     createModelBinding({ ...base, nativeWebSearch: true, protocol: 'chat-completions' })
@@ -151,7 +151,7 @@ const minimaxBase = {
   protocol: 'responses' as const,
 };
 
-test('MiniMax 只在官方 Responses 地址启用原生搜索', () => {
+test('MiniMax 在 Responses 协议启用原生搜索，自定义地址同样注册', () => {
   const binding = createModelBinding({ ...minimaxBase, nativeWebSearch: true });
   assert.ok(binding.hostedTools?.web_search);
   assert.equal(
@@ -163,20 +163,25 @@ test('MiniMax 只在官方 Responses 地址启用原生搜索', () => {
     createModelBinding({ ...minimaxBase, nativeWebSearch: false }).hostedTools,
     undefined,
   );
-  assert.equal(
+  // 门禁只看协议：自定义地址同样注册托管工具，服务端是否支持由用户自行确认。
+  assert.ok(
     createModelBinding({ ...minimaxBase, nativeWebSearch: true, baseURL: 'https://example.com/v1' })
+      .hostedTools?.web_search,
+  );
+  assert.ok(
+    createModelBinding({ ...minimaxBase, nativeWebSearch: true, protocol: 'anthropic' })
+      .hostedTools?.web_search,
+    'anthropic 协议同样注册托管搜索',
+  );
+  assert.equal(
+    createModelBinding({ ...minimaxBase, nativeWebSearch: true, protocol: 'chat-completions' })
       .hostedTools,
     undefined,
+    'chat-completions 协议不注册托管搜索',
   );
-  for (const protocol of ['anthropic', 'chat-completions'] as const)
-    assert.equal(
-      createModelBinding({ ...minimaxBase, nativeWebSearch: true, protocol }).hostedTools,
-      undefined,
-      `${protocol} 尚未接入 MiniMax 服务端工具`,
-    );
 });
 
-test('其他已接入的渠道在官方 Responses 地址启用原生搜索', () => {
+test('各渠道在 Responses 协议显式开启即注册托管搜索', () => {
   for (const providerId of [
     'openai',
     'xai',
@@ -212,15 +217,14 @@ test('其他已接入的渠道在官方 Responses 地址启用原生搜索', () 
     (o) => o.lifecycle === 'active' && getModel(o.modelId)?.kind === 'language',
   );
   assert.ok(kimi);
-  assert.equal(
+  // 门禁只看协议：Kimi 显式开启时同样注册托管工具，服务端是否支持由用户自行确认。
+  assert.ok(
     createModelBinding({
       offeringId: kimi.id,
       apiKey: 'offline-test-key',
       protocol: 'responses',
       nativeWebSearch: true,
-    }).hostedTools,
-    undefined,
-    'Kimi 的搜索走内置函数，不是 Responses 托管工具',
+    }).hostedTools?.web_search,
   );
 });
 
