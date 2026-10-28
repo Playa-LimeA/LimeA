@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, type ComponentProps } from 'react';
+import { Suspense, useCallback, useEffect, useState, type ComponentProps } from 'react';
+import { useTranslation } from 'react-i18next';
 import type {
   CharacterDocument,
   CharacterLibraryApi,
@@ -7,11 +8,15 @@ import type {
 import {
   BLANK_CHARACTER_ID,
   characterDeclaredFiles,
+  characterExampleFiles,
 } from '../../../../shared/contracts/character-library';
 import { Button } from '../../components/ui/button';
-import { Select } from '../../components/ui/select';
+import { Input } from '../../components/ui/input';
 import { Textarea } from '../../components/ui/textarea';
 import { CharacterAvatar, characterAvatarUrl } from '../../components/character-avatar';
+import { MarkdownViewToggle } from '../../components/markdown-view-toggle';
+import { AssistantMarkdown } from '../chat/assistant-markdown';
+import { CharacterEntryEditor } from './character-entry-editor';
 import './character-library.css';
 
 export function CharacterTile({
@@ -57,9 +62,18 @@ export function CharacterLibraryPage({
   onChange: () => void;
   onSavingChange: (value: boolean) => void;
 }) {
+  const { t } = useTranslation('shell');
   const [characters, setCharacters] = useState<CharacterSummary[]>([]);
   const [document, setDocument] = useState<CharacterDocument | null>(null);
   const [activeFile, setActiveFile] = useState('');
+  const [markdownMode, setMarkdownMode] = useState<'preview' | 'code'>('code');
+  const [listMode, setListMode] = useState(false);
+  const [newFiles, setNewFiles] = useState<
+    Array<{ path: string; kind: 'fixed' | 'worldbook' | 'examples' }>
+  >([]);
+  const [creatingKind, setCreatingKind] = useState<'fixed' | 'worldbook' | 'examples' | null>(null);
+  const [fileName, setFileName] = useState('');
+  const [entryEditing, setEntryEditing] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -99,9 +113,86 @@ export function CharacterLibraryPage({
   };
   const openDocument = (value: CharacterDocument) => {
     setDocument(value);
-    setActiveFile(Object.keys(value.texts)[0] ?? '');
+    const first = characterDeclaredFiles(value.manifest).find((file) => file.path in value.texts);
+    setActiveFile(first?.path ?? '');
+    setListMode(
+      first?.role === 'worldbook' ||
+        first?.role === 'voiceExamples' ||
+        characterExampleFiles(value.manifest).includes(first?.path ?? ''),
+    );
+    setNewFiles([]);
+    setCreatingKind(null);
+    setEntryEditing(false);
     setDirty(false);
     setPendingDelete(false);
+  };
+  const isMarkdown = /\.(?:md|markdown|mdown|mkd|mkdn)$/i.test(activeFile);
+  const previewing = !listMode && isMarkdown && markdownMode === 'preview';
+  const files = document
+    ? characterDeclaredFiles(document.manifest).filter((file) => file.path in document.texts)
+    : [];
+  const examples = document ? characterExampleFiles(document.manifest) : [];
+  const kindOf = (file: (typeof files)[number]) =>
+    file.role === 'worldbook'
+      ? 'worldbook'
+      : file.role === 'voiceExamples' || examples.includes(file.path)
+        ? 'examples'
+        : ['fixed', 'system', 'soul'].includes(file.role)
+          ? 'fixed'
+          : 'other';
+  const activeKind = files.find((file) => file.path === activeFile);
+  const entryKind = activeKind && kindOf(activeKind);
+  const fileLabel = (file: (typeof files)[number]) => {
+    const name = file.path.split('/').at(-1) ?? file.path;
+    const sameName = files.filter(
+      (other) =>
+        kindOf(other) === kindOf(file) &&
+        other.path.split('/').at(-1)?.toLowerCase() === name.toLowerCase(),
+    );
+    return sameName.length > 1
+      ? `${name} (${sameName.findIndex((other) => other.path === file.path) + 1})`
+      : name;
+  };
+  const selectFile = (file: (typeof files)[number]) => {
+    setActiveFile(file.path);
+    setListMode(kindOf(file) === 'worldbook' || kindOf(file) === 'examples');
+  };
+  const createFile = () => {
+    if (!document || !creatingKind) return;
+    const name = fileName.trim().normalize('NFC');
+    if (
+      !name ||
+      name.length > 120 ||
+      /[\\/:*?"<>|]/.test(name) ||
+      [...name].some((character) => character.charCodeAt(0) < 32) ||
+      /[ .]$/.test(name) ||
+      /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name)
+    ) {
+      setError('请输入有效的文件名，不能包含路径或特殊字符');
+      return;
+    }
+    const path = `${creatingKind === 'worldbook' ? 'worldbook' : 'prompts'}/${/\.md$/i.test(name) ? name : `${name}.md`}`;
+    if (files.some((file) => file.path.toLowerCase() === path.toLowerCase())) {
+      setError('文件名已存在');
+      return;
+    }
+    const manifest = structuredClone(document.manifest);
+    if (manifest.prompts)
+      (creatingKind === 'worldbook' ? manifest.prompts.worldbooks : manifest.prompts.fixed).push(
+        path,
+      );
+    else manifest.files.push({ path, role: creatingKind === 'worldbook' ? 'worldbook' : 'fixed' });
+    if (creatingKind === 'examples')
+      manifest.extensions['limea.dialogueExamples'] = [...characterExampleFiles(manifest), path];
+    setDocument({ ...document, manifest, texts: { ...document.texts, [path]: '' } });
+    setNewFiles([...newFiles, { path, kind: creatingKind }]);
+    setActiveFile(path);
+    setListMode(creatingKind !== 'fixed');
+    setMarkdownMode('code');
+    setCreatingKind(null);
+    setFileName('');
+    setError('');
+    setDirty(true);
   };
   return (
     <section className="settings-page character-library-page" aria-label="角色卡">
@@ -113,7 +204,7 @@ export function CharacterLibraryPage({
           </div>
           <div className="character-library-actions">
             <Button
-              disabled={busy || dirty}
+              disabled={busy || dirty || entryEditing}
               variant="outline"
               onClick={() =>
                 void run(async () => {
@@ -127,7 +218,7 @@ export function CharacterLibraryPage({
               新建角色
             </Button>
             <Button
-              disabled={busy || dirty}
+              disabled={busy || dirty || entryEditing}
               onClick={() =>
                 void run(async () => {
                   const value = await services.importCharacterCard();
@@ -157,7 +248,7 @@ export function CharacterLibraryPage({
               character={character}
               selected={document?.characterId === character.characterId}
               onClick={() => {
-                if (busy || dirty) return;
+                if (busy || dirty || entryEditing) return;
                 void run(async () =>
                   openDocument(
                     await services.characterLibrary({
@@ -183,7 +274,7 @@ export function CharacterLibraryPage({
               <div className="character-library-actions">
                 <Button
                   variant="outline"
-                  disabled={busy || dirty}
+                  disabled={busy || dirty || entryEditing}
                   onClick={() =>
                     void run(async () => {
                       const value = await services.characterLibrary({
@@ -202,7 +293,7 @@ export function CharacterLibraryPage({
 
                 <Button
                   variant="outline"
-                  disabled={busy || dirty}
+                  disabled={busy || dirty || entryEditing}
                   onClick={() =>
                     void run(async () => {
                       if (await services.exportCharacterCard(document.characterId))
@@ -215,7 +306,7 @@ export function CharacterLibraryPage({
                 {document.characterId !== BLANK_CHARACTER_ID && (
                   <Button
                     variant="outline"
-                    disabled={busy || dirty}
+                    disabled={busy || dirty || entryEditing}
                     onClick={() => setPendingDelete(true)}
                   >
                     删除
@@ -254,7 +345,7 @@ export function CharacterLibraryPage({
                   <Button
                     key={role}
                     variant="outline"
-                    disabled={busy || dirty}
+                    disabled={busy || dirty || entryEditing}
                     onClick={() =>
                       void run(async () => {
                         const value = await services.chooseCharacterImage({
@@ -304,49 +395,173 @@ export function CharacterLibraryPage({
                 </label>
               </div>
             )}
-            <div className="character-file-select">
-              <span>文件</span>
-              <Select
-                aria-label="角色卡文件"
-                className="character-file-trigger"
-                value={activeFile || undefined}
-                disabled={!activeFile}
-                placeholder="无可编辑文件"
-                onValueChange={setActiveFile}
-                options={characterDeclaredFiles(document.manifest)
-                  .filter((file) => file.path in document.texts)
-                  .map((file) => ({
-                    value: file.path,
-                    label: `${file.path} · ${file.role === 'fixed' ? '固定提示词' : file.role === 'worldbook' ? '世界书' : file.role}`,
-                  }))}
-              />
+            <div className="character-file-groups" aria-label="角色卡文件">
+              {(['fixed', 'worldbook', 'examples', 'other'] as const).map((kind) => {
+                const group = files.filter((file) => kindOf(file) === kind);
+                if (kind === 'other' && !group.length) return null;
+                const title = {
+                  fixed: '固定提示词',
+                  worldbook: '世界书',
+                  examples: '对话示例',
+                  other: '其他文件',
+                }[kind];
+                return (
+                  <section className="character-file-group" key={kind} aria-label={title}>
+                    <div className="character-file-group-heading">
+                      <strong>{title}</strong>
+                      {kind !== 'other' && !document.builtin && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={busy || entryEditing}
+                          onClick={() => {
+                            setCreatingKind(kind);
+                            setFileName('');
+                            setError('');
+                          }}
+                        >
+                          新建文件
+                        </Button>
+                      )}
+                    </div>
+                    {group.length ? (
+                      <div className="character-file-list">
+                        {group.map((file) => (
+                          <button
+                            type="button"
+                            key={file.path}
+                            className="character-file-item"
+                            data-character-file={file.path}
+                            aria-pressed={activeFile === file.path}
+                            disabled={busy || entryEditing}
+                            onClick={() => selectFile(file)}
+                          >
+                            <span>{fileLabel(file)}</span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="character-file-empty">暂无文件</p>
+                    )}
+                    {creatingKind === kind && (
+                      <div className="character-file-create">
+                        <Input
+                          autoFocus
+                          aria-label={`${title}文件名`}
+                          placeholder="输入文件名"
+                          value={fileName}
+                          maxLength={120}
+                          onChange={(event) => setFileName(event.target.value)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                              event.preventDefault();
+                              createFile();
+                            }
+                            if (event.key === 'Escape') setCreatingKind(null);
+                          }}
+                        />
+                        <Button size="sm" onClick={createFile}>
+                          创建
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => setCreatingKind(null)}>
+                          取消
+                        </Button>
+                      </div>
+                    )}
+                  </section>
+                );
+              })}
             </div>
             {activeFile && (
-              <Textarea
-                aria-label="角色卡文件内容"
-                className="character-document-editor"
-                value={document.texts[activeFile] ?? ''}
-                readOnly={document.builtin}
-                disabled={busy}
-                maxLength={1024 * 1024}
-                onChange={(e) => {
-                  setDocument({
-                    ...document,
-                    texts: { ...document.texts, [activeFile]: e.target.value },
-                  });
-                  setDirty(true);
-                }}
-              />
+              <div className="character-file-select">
+                <span className="character-current-file">
+                  {activeKind ? fileLabel(activeKind) : ''}
+                </span>
+                {(entryKind === 'worldbook' || entryKind === 'examples') && (
+                  <Button
+                    size="xs"
+                    variant={listMode ? 'secondary' : 'ghost'}
+                    disabled={entryEditing}
+                    onClick={() => setListMode(true)}
+                  >
+                    列表
+                  </Button>
+                )}
+                {isMarkdown && (
+                  <MarkdownViewToggle
+                    className="character-markdown-toggle"
+                    label={`${t('settings.roleManagement')} · ${t('files.markdownView')}`}
+                    value={listMode ? '' : markdownMode}
+                    disabled={entryEditing}
+                    onValueChange={(value) => {
+                      setMarkdownMode(value);
+                      setListMode(false);
+                    }}
+                  />
+                )}
+              </div>
+            )}
+            {activeFile && (
+              <>
+                {listMode && (entryKind === 'worldbook' || entryKind === 'examples') && (
+                  <CharacterEntryEditor
+                    key={`${document.characterId}:${document.revision}:${activeFile}`}
+                    kind={entryKind}
+                    path={activeFile}
+                    source={document.texts[activeFile] ?? ''}
+                    readOnly={document.builtin}
+                    disabled={busy}
+                    onEditingChange={setEntryEditing}
+                    onChange={(content) => {
+                      setDocument({
+                        ...document,
+                        texts: { ...document.texts, [activeFile]: content },
+                      });
+                      setDirty(true);
+                    }}
+                  />
+                )}
+                <Textarea
+                  aria-label="角色卡文件内容"
+                  className="character-document-editor"
+                  style={{ display: previewing || listMode ? 'none' : undefined }}
+                  value={document.texts[activeFile] ?? ''}
+                  readOnly={document.builtin}
+                  disabled={busy}
+                  maxLength={1024 * 1024}
+                  onChange={(e) => {
+                    setDocument({
+                      ...document,
+                      texts: { ...document.texts, [activeFile]: e.target.value },
+                    });
+                    setDirty(true);
+                  }}
+                />
+                {previewing && (
+                  <div
+                    className="character-document-preview chat-assistant-content"
+                    role="region"
+                    aria-label={t('files.previewMode')}
+                  >
+                    <Suspense fallback={<div role="status">{t('files.loading')}</div>}>
+                      <AssistantMarkdown
+                        content={document.texts[activeFile] ?? ''}
+                        streaming={false}
+                      />
+                    </Suspense>
+                  </div>
+                )}
+              </>
             )}
             <p className="character-document-help">
               {document.builtin
                 ? '内置角色可导出查看。'
-                : '保存会创建新修订，已有会话保持原版本。世界书使用二级标题；支持 id、触发词、常驻、连带触发词和内容。'}
+                : '文件和条目修改会在保存新修订后生效，已有会话保持原版本。'}
             </p>
             {!document.builtin && (
               <div className="character-library-actions">
                 <Button
-                  disabled={busy || !dirty || !document.name.trim()}
+                  disabled={busy || entryEditing || !dirty || !document.name.trim()}
                   onClick={() =>
                     void run(async () => {
                       const value = await services.characterLibrary({
@@ -356,10 +571,12 @@ export function CharacterLibraryPage({
                         name: document.name,
                         description: document.description,
                         texts: document.texts,
+                        newFiles,
                       });
                       const file = activeFile;
                       openDocument(value);
                       setActiveFile(file);
+                      setListMode(listMode);
                       await refresh();
                       onChange();
                       setNotice('已保存新修订，已有会话可以手动升级');
@@ -370,7 +587,7 @@ export function CharacterLibraryPage({
                 </Button>
                 <Button
                   variant="outline"
-                  disabled={busy || !dirty}
+                  disabled={busy || entryEditing || !dirty}
                   onClick={() =>
                     void run(async () =>
                       openDocument(

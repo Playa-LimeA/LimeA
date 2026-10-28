@@ -32,6 +32,7 @@ export const characterFileRoleSchema = z.enum([
   'gallery',
   'readme',
   'license',
+  'fixed',
 ]);
 const characterFilePathSchema = z.string().min(1).max(240);
 export const characterManifestSchema = z
@@ -81,7 +82,7 @@ export const characterManifestSchema = z
     if (
       manifest.prompts &&
       manifest.files.some((file) =>
-        ['system', 'soul', 'voiceExamples', 'worldbook'].includes(file.role),
+        ['system', 'soul', 'voiceExamples', 'worldbook', 'fixed'].includes(file.role),
       )
     ) {
       context.addIssue({ code: 'custom', message: '不能同时使用新旧提示词声明', path: ['files'] });
@@ -98,6 +99,12 @@ export const characterManifestSchema = z
       });
   });
 export type CharacterManifest = z.infer<typeof characterManifestSchema>;
+export function characterExampleFiles(manifest: CharacterManifest): string[] {
+  const value = manifest.extensions['limea.dialogueExamples'];
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : [];
+}
 /** 展开新旧声明，供导入校验和编辑界面使用；固定提示词顺序由清单决定。 */
 export function characterDeclaredFiles(manifest: CharacterManifest): Array<{
   path: string;
@@ -169,6 +176,17 @@ export const characterLibraryRequestSchema = z.discriminatedUnion('type', [
       name: z.string().trim().min(1).max(80),
       description: z.string().max(2000),
       texts: z.record(z.string(), z.string().max(1024 * 1024)),
+      newFiles: z
+        .array(
+          z
+            .object({
+              path: characterFilePathSchema,
+              kind: z.enum(['fixed', 'worldbook', 'examples']),
+            })
+            .strict(),
+        )
+        .max(256)
+        .optional(),
     })
     .strict(),
 ]);

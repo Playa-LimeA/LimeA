@@ -156,7 +156,9 @@ export async function inspectCharacterFiles(
   const manifest = characterManifestSchema.parse(parsedManifest);
   const runtime: CharacterRuntime = {
     worldbook: [],
-    ...(manifest.prompts ? { fixedPrompts: [] } : {}),
+    ...(manifest.prompts || manifest.files.some((file) => file.role === 'fixed')
+      ? { fixedPrompts: [] }
+      : {}),
   };
   const texts = Object.create(null) as Record<string, string>;
   const roles = new Set<string>();

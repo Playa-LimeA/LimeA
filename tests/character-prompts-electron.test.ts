@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
@@ -31,15 +32,19 @@ test('桌面导入多文件角色卡，编辑固定提示词并按会话触发�
     res.end(protocolStream('chat-completions', { chunks: ['完成'] }));
   });
   const cardPath = join(directory, 'multi.limea');
+  const identityText =
+    '# 固定身份\n\n**加粗标记**\n\n<script>window.__characterPreviewUnsafe = true</script>';
+  const personalityDraft = '# 更新的固定性格\n\n**草稿标记**';
   const manifest = {
     format: 'limea-character',
     formatVersion: 1,
     id: 'test.multi',
     version: '1.0.0',
     name: '多文件角色',
+    files: [{ path: 'README.txt', role: 'readme' }],
     prompts: {
       fixed: ['prompts/identity.md', 'prompts/personality.md'],
-      worldbooks: ['world/a.md', 'world/b.md'],
+      worldbooks: ['world/a.md', 'world/b.md', 'world/other/a.md'],
     },
   };
   await writeFile(
@@ -47,10 +52,12 @@ test('桌面导入多文件角色卡，编辑固定提示词并按会话触发�
     await writeCharacterArchive(
       new Map([
         ['character.json', Buffer.from(JSON.stringify(manifest))],
-        ['prompts/identity.md', Buffer.from('固定身份')],
+        ['prompts/identity.md', Buffer.from(identityText)],
         ['prompts/personality.md', Buffer.from('固定性格')],
-        ['world/a.md', Buffer.from('## A\n- id: a\n- 触发词: 星穹\n- 内容: 世界 A')],
+        ['world/a.md', Buffer.from('## A\n- 触发词: 星穹\n- 内容: 世界 A')],
         ['world/b.md', Buffer.from('## B\n- id: b\n- 触发词: 记忆\n- 内容: 世界 B')],
+        ['world/other/a.md', Buffer.from('## C\n- id: c\n- 触发词: 其他\n- 内容: 世界 C')],
+        ['README.txt', Buffer.from('仅普通文本')],
       ]),
     ),
   );
@@ -107,34 +114,122 @@ test('桌面导入多文件角色卡，编辑固定提示词并按会话触发�
     await page.getByRole('button', { name: '角色管理', exact: true }).click();
     await page.getByRole('button', { name: '导入角色卡', exact: true }).click();
     await page.getByRole('heading', { name: '多文件角色', exact: true }).waitFor();
-    const selector = page.getByLabel('角色卡文件', { exact: true });
-    await selector.focus();
-    await selector.press('ArrowDown');
-    assert.deepEqual(await page.getByRole('option').allTextContents(), [
-      'prompts/identity.md · 固定提示词',
-      'prompts/personality.md · 固定提示词',
-      'world/a.md · 世界书',
-      'world/b.md · 世界书',
-    ]);
+    const file = (path: string) => page.locator(`[data-character-file="${path}"]`);
+    const editor = page.getByLabel('角色卡文件内容', { exact: true });
+    const toggle = page.getByRole('radiogroup', { name: '角色管理 · Markdown 显示方式' });
+    const code = toggle.getByRole('radio', { name: '代码' });
+    const preview = toggle.getByRole('radio', { name: '预览' });
+    assert.equal(await code.getAttribute('aria-checked'), 'true');
+    await preview.focus();
+    await preview.press('Space');
+    const rendered = page.getByRole('region', { name: '预览', exact: true });
+    await rendered.getByRole('heading', { name: '固定身份' }).waitFor();
+    assert.equal(await rendered.locator('[data-streamdown="strong"]').innerText(), '加粗标记');
+    assert.equal(await editor.isHidden(), true);
+    assert.equal(await page.evaluate(() => '__characterPreviewUnsafe' in window), false);
+    await preview.focus();
+    await preview.press('ArrowRight');
+    await page.waitForFunction(
+      () =>
+        document.activeElement?.getAttribute('role') === 'radio' &&
+        document.activeElement?.textContent?.trim() === '代码',
+    );
+    await code.press('Space');
+    await editor.evaluate((element) => (element as HTMLTextAreaElement).setSelectionRange(2, 5));
+    await preview.click();
+    await code.click();
+    assert.deepEqual(
+      await editor.evaluate((element) => [
+        (element as HTMLTextAreaElement).selectionStart,
+        (element as HTMLTextAreaElement).selectionEnd,
+      ]),
+      [2, 5],
+    );
+    assert.equal(await page.locator('.character-file-item').count(), 6);
+    assert.equal(await file('world/a.md').innerText(), 'a.md (1)');
+    assert.equal(await file('world/other/a.md').innerText(), 'a.md (2)');
+    assert.equal(await page.locator('.character-current-file').innerText(), 'identity.md');
     await mkdir(resolve('artifacts'), { recursive: true });
     await page.screenshot({ path: resolve('artifacts/character-file-select.png') });
-    await page
-      .getByRole('option', { name: 'prompts/personality.md · 固定提示词', exact: true })
-      .click();
-    await page.getByLabel('角色卡文件内容', { exact: true }).fill('更新的固定性格');
-    await selector.click();
-    await page
-      .getByRole('option', { name: 'prompts/identity.md · 固定提示词', exact: true })
-      .click();
-    assert.equal(await page.getByLabel('角色卡文件内容', { exact: true }).inputValue(), '固定身份');
-    await selector.click();
-    await page
-      .getByRole('option', { name: 'prompts/personality.md · 固定提示词', exact: true })
-      .click();
+    await file('prompts/personality.md').click();
+    await editor.fill(personalityDraft);
+    await preview.click();
+    await rendered.getByRole('heading', { name: '更新的固定性格' }).waitFor();
+    assert.equal(await rendered.locator('[data-streamdown="strong"]').innerText(), '草稿标记');
     assert.equal(
-      await page.getByLabel('角色卡文件内容', { exact: true }).inputValue(),
-      '更新的固定性格',
+      await page.getByRole('button', { name: '保存新修订', exact: true }).isEnabled(),
+      true,
     );
+    await page.locator('.character-file-select').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: resolve('artifacts/character-markdown-preview.png') });
+    await file('prompts/identity.md').click();
+    await rendered.getByRole('heading', { name: '固定身份' }).waitFor();
+    await file('README.txt').click();
+    assert.equal(await toggle.count(), 0);
+    assert.equal(await editor.inputValue(), '仅普通文本');
+    await file('prompts/personality.md').click();
+    await rendered.getByRole('heading', { name: '更新的固定性格' }).waitFor();
+    await code.click();
+    assert.equal(await editor.inputValue(), personalityDraft);
+    await page.screenshot({ path: resolve('artifacts/character-markdown-code.png') });
+    await file('world/a.md').click();
+    await page.getByRole('button', { name: '编辑条目：A' }).click();
+    await page.getByLabel('条目名称', { exact: true }).fill('A 改名');
+    await page.getByRole('button', { name: '完成条目', exact: true }).click();
+    await page.locator('.character-entry-row').filter({ hasText: 'A 改名' }).waitFor();
+    const worldbooks = page.getByRole('region', { name: '世界书', exact: true });
+    await worldbooks.getByRole('button', { name: '新建文件' }).click();
+    await page.getByLabel('世界书文件名').fill('地点');
+    await page.getByRole('button', { name: '创建', exact: true }).click();
+    await page.getByRole('button', { name: '新建条目', exact: true }).click();
+    await page.getByLabel('条目名称', { exact: true }).fill('星穹列车');
+    await page.getByRole('button', { name: '完成条目', exact: true }).click();
+    await page.getByRole('alert').filter({ hasText: '请填写条目名称和内容' }).waitFor();
+    await page.getByLabel('触发词', { exact: true }).fill('列车');
+    await page.getByLabel('内容', { exact: true }).fill('列车是旅行的家。');
+    assert.equal(
+      await page.getByRole('button', { name: '保存新修订', exact: true }).isDisabled(),
+      true,
+    );
+    await page.getByRole('button', { name: '完成条目', exact: true }).click();
+    await page.locator('.character-entry-row').filter({ hasText: '星穹列车' }).waitFor();
+    await page.getByRole('button', { name: '新建条目', exact: true }).click();
+    await page.getByLabel('条目名称', { exact: true }).fill('常驻条目');
+    const permanent = page.getByRole('switch', { name: '常驻' });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(await permanent.getAttribute('aria-checked'), 'false');
+    await permanent.focus();
+    await permanent.press('Space');
+    assert.equal(await permanent.getAttribute('aria-checked'), 'true');
+    await permanent.scrollIntoViewIfNeeded();
+    await page.locator('.character-library-page:visible').evaluate((element) => {
+      element.scrollTop += 300;
+    });
+    await page.screenshot({ path: resolve('artifacts/character-worldbook-switch.png') });
+    await page.getByLabel('内容', { exact: true }).fill('一直生效的设定。');
+    await page.getByRole('button', { name: '完成条目', exact: true }).click();
+    await page.locator('.character-entry-row').filter({ hasText: '常驻条目' }).waitFor();
+    await page.screenshot({ path: resolve('artifacts/character-worldbook-list.png') });
+    const examples = page.getByRole('region', { name: '对话示例', exact: true });
+    await examples.getByRole('button', { name: '新建文件' }).click();
+    await page.getByLabel('对话示例文件名').fill('语录');
+    await page.getByRole('button', { name: '创建', exact: true }).click();
+    await page.getByRole('button', { name: '新建示例', exact: true }).click();
+    await page.getByLabel('描述', { exact: true }).fill('审美 / 粉色的爱');
+    await page.getByLabel('原话', { exact: true }).fill('「没有人能拒绝粉色！」');
+    await page.getByRole('button', { name: '完成示例', exact: true }).click();
+    await page.locator('.character-entry-row').filter({ hasText: '审美 / 粉色的爱' }).waitFor();
+    await page.getByRole('button', { name: '新建示例', exact: true }).click();
+    await page.getByLabel('描述', { exact: true }).fill('临时示例');
+    await page.getByLabel('原话', { exact: true }).fill('稍后删除');
+    await page.getByRole('button', { name: '完成示例', exact: true }).click();
+    await page.getByRole('button', { name: '删除示例：临时示例' }).click();
+    await page.getByRole('button', { name: '确认删除', exact: true }).click();
+    assert.equal(
+      await page.locator('.character-entry-row').filter({ hasText: '临时示例' }).count(),
+      0,
+    );
+    await page.screenshot({ path: resolve('artifacts/character-dialogue-list.png') });
     await page.getByRole('button', { name: '保存新修订', exact: true }).click();
     await page.getByRole('status').filter({ hasText: '已保存新修订' }).waitFor();
     const character = await page.evaluate(async () =>
@@ -142,6 +237,31 @@ test('桌面导入多文件角色卡，编辑固定提示词并按会话触发�
         (item) => item.name === '多文件角色',
       )!,
     );
+    const savedDocument = await page.evaluate(
+      async (characterId) =>
+        (window.limea as unknown as DesktopApi).characterLibrary({ type: 'get', characterId }),
+      character.characterId,
+    );
+    assert.deepEqual(savedDocument.manifest.extensions['limea.dialogueExamples'], [
+      'prompts/语录.md',
+    ]);
+    assert.match(savedDocument.texts['worldbook/地点.md']!, /列车是旅行的家/);
+    assert.match(savedDocument.texts['prompts/语录.md']!, /审美 \/ 粉色的爱/);
+    await page
+      .locator('.character-library-grid .character-tile')
+      .filter({ hasText: '空白助手' })
+      .click();
+    await page
+      .locator('.character-library-grid .character-tile')
+      .filter({ hasText: '多文件角色' })
+      .click();
+    await file('prompts/语录.md').click();
+    await page.locator('.character-entry-row').filter({ hasText: '审美 / 粉色的爱' }).waitFor();
+    await file('worldbook/地点.md').click();
+    await page.locator('.character-entry-row').filter({ hasText: '星穹列车' }).waitFor();
+    await page.getByRole('button', { name: '编辑条目：常驻条目' }).click();
+    assert.equal(await permanent.getAttribute('aria-checked'), 'true');
+    await page.getByRole('button', { name: '取消', exact: true }).click();
     const send = async (sessionId: string | null, content: string) => {
       const result = await page.evaluate(
         async (input) =>
@@ -177,7 +297,7 @@ test('桌面导入多文件角色卡，编辑固定提示词并按会话触发�
       );
       return result.session.sessionId;
     };
-    const sessionId = await send(null, '星穹');
+    const sessionId = await send(null, '星穹和列车');
     const first = requests[0]!.messages
       .filter((item) => item.role === 'system')
       .map((item) => item.content)
@@ -185,7 +305,11 @@ test('桌面导入多文件角色卡，编辑固定提示词并按会话触发�
     assert.ok(first.indexOf('固定身份') < first.indexOf('更新的固定性格'));
     assert.match(first, /固定身份[\s\S]*更新的固定性格/);
     assert.match(first, /世界 A/);
+    assert.match(first, /列车是旅行的家/);
+    assert.match(first, /一直生效的设定/);
+    assert.match(first, /审美 \/ 粉色的爱[\s\S]*没有人能拒绝粉色/);
     assert.doesNotMatch(first, /世界 B/);
+    assert.doesNotMatch(first, /仅普通文本/);
     await send(sessionId, '记忆');
     const second = requests[1]!.messages
       .filter((item) => item.role === 'system')
@@ -199,7 +323,9 @@ test('桌面导入多文件角色卡，编辑固定提示词并按会话触发�
         (window.limea as unknown as DesktopApi).characterLibrary({ type: 'binding', sessionId }),
       sessionId,
     );
-    assert.deepEqual(binding.activatedEntryIds, ['a', 'b']);
+    assert.equal(binding.activatedEntryIds.length, 4);
+    const legacyId = createHash('sha256').update('world/a.md\0A').digest('hex').slice(0, 32);
+    assert.deepEqual(binding.activatedEntryIds.slice(0, 2), [legacyId, 'b']);
   } finally {
     await app?.close().catch(() => {});
     await new Promise<void>((done) => server.close(() => done()));

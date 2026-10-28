@@ -40,8 +40,8 @@ test('library initializes once, creates editable cards, exports and reimports im
   const created = await service.request({ type: 'create', name: '测试角色' });
   assert.equal(created.revision, 1);
   assert.deepEqual(created.manifest.prompts, {
-    fixed: ['prompts/persona.md'],
-    worldbooks: ['worldbook/world.md'],
+    fixed: [],
+    worldbooks: [],
   });
   const saved = await service.request({
     type: 'save',
@@ -49,14 +49,49 @@ test('library initializes once, creates editable cards, exports and reimports im
     expectedRevision: 1,
     name: '昔涟',
     description: '测试',
+    newFiles: [
+      { path: 'prompts/persona.md', kind: 'fixed' },
+      { path: 'worldbook/world.md', kind: 'worldbook' },
+      { path: 'prompts/voice.md', kind: 'examples' },
+    ],
     texts: {
       ...created.texts,
       'prompts/persona.md': '我是昔涟',
       'worldbook/world.md': '## 星穹\n- id: star\n- 触发词: 星穹\n- 内容: 条目内容',
+      'prompts/voice.md': '- **审美 / 粉色的爱**\n\n> 「没有人能拒绝粉色！」\n\n',
     },
   });
   assert.equal(saved.revision, 2);
   assert.equal(saved.entryCount, 1);
+  assert.deepEqual(saved.manifest.extensions['limea.dialogueExamples'], ['prompts/voice.md']);
+  assert.deepEqual(
+    database.store.getCharacterRevision({ characterId: saved.characterId })!.runtime.fixedPrompts,
+    ['我是昔涟', saved.texts['prompts/voice.md']],
+  );
+  await assert.rejects(
+    service.request({
+      type: 'save',
+      characterId: saved.characterId,
+      expectedRevision: saved.revision,
+      name: saved.name,
+      description: '',
+      texts: { ...saved.texts, 'prompts/PERSONA.md': '重复' },
+      newFiles: [{ path: 'prompts/PERSONA.md', kind: 'fixed' }],
+    }),
+    /已存在/,
+  );
+  await assert.rejects(
+    service.request({
+      type: 'save',
+      characterId: saved.characterId,
+      expectedRevision: saved.revision,
+      name: saved.name,
+      description: '',
+      texts: { ...saved.texts, '../unsafe.md': '无效' },
+      newFiles: [{ path: '../unsafe.md', kind: 'fixed' }],
+    }),
+    /路径无效/,
+  );
   await assert.rejects(
     service.request({
       type: 'save',
@@ -118,11 +153,33 @@ test('library initializes once, creates editable cards, exports and reimports im
     characterId: created.characterId,
     revision: 1,
   });
-  assert.deepEqual(previous!.runtime.fixedPrompts, ['']);
+  assert.deepEqual(previous!.runtime.fixedPrompts, []);
   const copy = await service.request({ type: 'duplicate', characterId: 'builtin:limia' });
   assert.equal(copy.builtin, false);
   assert.equal(copy.texts['prompts/soul.md'], '苏小柠');
   assert.notEqual(copy.characterId, 'builtin:limia');
+  const expandedCopy = await service.request({
+    type: 'save',
+    characterId: copy.characterId,
+    expectedRevision: copy.revision,
+    name: copy.name,
+    description: copy.description,
+    texts: {
+      ...copy.texts,
+      'prompts/new.md': '新增提示',
+      'worldbook/new.md': '## 新条目\n- id: legacy-new\n- 触发词: 新\n- 内容: 新内容',
+    },
+    newFiles: [
+      { path: 'prompts/new.md', kind: 'fixed' },
+      { path: 'worldbook/new.md', kind: 'worldbook' },
+    ],
+  });
+  const expandedRuntime = database.store.getCharacterRevision({
+    characterId: copy.characterId,
+  })!.runtime;
+  assert.equal(expandedCopy.entryCount, 1);
+  assert.equal(expandedRuntime.soul, '苏小柠');
+  assert.deepEqual(expandedRuntime.fixedPrompts, ['新增提示']);
   const avatars = await service.request({
     type: 'avatars',
     references: [

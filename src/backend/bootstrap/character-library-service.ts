@@ -21,6 +21,7 @@ import {
   CHARACTER_CARD_MAX_BYTES,
   inspectCharacterFiles,
   readCharacterArchive,
+  safeCharacterPath,
   writeCharacterArchive,
 } from '../../infrastructure/filesystem/character-card.ts';
 
@@ -175,7 +176,7 @@ export function createCharacterLibraryService(options: {
             tags: [],
             extensions: {},
             files: [],
-            prompts: { fixed: ['prompts/persona.md'], worldbooks: ['worldbook/world.md'] },
+            prompts: { fixed: [], worldbooks: [] },
           };
           const files = new Map(
             [...manifest.prompts!.fixed, ...manifest.prompts!.worldbooks].map((path) => [
@@ -210,8 +211,45 @@ export function createCharacterLibraryService(options: {
             throw new Error('角色版本已变化，请重新加载');
           const files = await readCharacterArchive(current.archive);
           const inspected = await inspectCharacterFiles(files);
+          const newFiles = input.newFiles ?? [];
+          const knownPaths = new Set([...files.keys()].map((path) => path.toLowerCase()));
+          for (const file of newFiles) {
+            safeCharacterPath(file.path);
+            if (knownPaths.has(file.path.toLowerCase()))
+              throw new Error(`角色卡文件已存在：${file.path}`);
+            if (!Object.hasOwn(input.texts, file.path))
+              throw new Error(`新文件缺少内容：${file.path}`);
+            knownPaths.add(file.path.toLowerCase());
+            if (inspected.manifest.prompts) {
+              (file.kind === 'worldbook'
+                ? inspected.manifest.prompts.worldbooks
+                : inspected.manifest.prompts.fixed
+              ).push(file.path);
+            } else {
+              inspected.manifest.files.push({
+                path: file.path,
+                role: file.kind === 'worldbook' ? 'worldbook' : 'fixed',
+              });
+            }
+            if (file.kind === 'examples') {
+              const existing = inspected.manifest.extensions['limea.dialogueExamples'];
+              if (
+                existing !== undefined &&
+                (!Array.isArray(existing) || existing.some((path) => typeof path !== 'string'))
+              )
+                throw new Error('对话示例文件声明无效');
+              inspected.manifest.extensions['limea.dialogueExamples'] = [
+                ...(Array.isArray(existing) ? existing : []),
+                file.path,
+              ];
+            }
+            files.set(file.path, Buffer.from(input.texts[file.path]!));
+          }
           for (const [path, text] of Object.entries(input.texts)) {
-            if (!Object.hasOwn(inspected.texts, path))
+            if (
+              !Object.hasOwn(inspected.texts, path) &&
+              !newFiles.some((file) => file.path === path)
+            )
               throw new Error(`不能修改未声明的文本文件：${path}`);
             if (text !== inspected.texts[path]) files.set(path, Buffer.from(text));
           }
