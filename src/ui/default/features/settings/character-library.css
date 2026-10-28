@@ -123,8 +123,7 @@
   flex: 1;
   min-width: 180px;
 }
-.character-document-fields input,
-.character-file-select select {
+.character-document-fields input {
   border: 1px solid var(--border);
   background: var(--background);
   color: var(--foreground);
@@ -137,9 +136,9 @@
   align-items: center;
   gap: 12px;
 }
-.character-file-select select {
+.character-file-select .character-file-trigger {
   min-width: 0;
-  max-width: 100%;
+  width: min(310px, 100%);
 }
 .character-document-editor {
   min-height: 280px;

@@ -4,8 +4,12 @@ import type {
   CharacterLibraryApi,
   CharacterSummary,
 } from '../../../../shared/contracts/character-library';
-import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-library';
+import {
+  BLANK_CHARACTER_ID,
+  characterDeclaredFiles,
+} from '../../../../shared/contracts/character-library';
 import { Button } from '../../components/ui/button';
+import { Select } from '../../components/ui/select';
 import { Textarea } from '../../components/ui/textarea';
 import { CharacterAvatar, characterAvatarUrl } from '../../components/character-avatar';
 import './character-library.css';
@@ -300,22 +304,23 @@ export function CharacterLibraryPage({
                 </label>
               </div>
             )}
-            <label className="character-file-select">
-              文件
-              <select
+            <div className="character-file-select">
+              <span>文件</span>
+              <Select
                 aria-label="角色卡文件"
-                value={activeFile}
-                onChange={(e) => setActiveFile(e.target.value)}
-              >
-                {document.manifest.files
+                className="character-file-trigger"
+                value={activeFile || undefined}
+                disabled={!activeFile}
+                placeholder="无可编辑文件"
+                onValueChange={setActiveFile}
+                options={characterDeclaredFiles(document.manifest)
                   .filter((file) => file.path in document.texts)
-                  .map((file) => (
-                    <option key={file.path} value={file.path}>
-                      {file.path} · {file.role}
-                    </option>
-                  ))}
-              </select>
-            </label>
+                  .map((file) => ({
+                    value: file.path,
+                    label: `${file.path} · ${file.role === 'fixed' ? '固定提示词' : file.role === 'worldbook' ? '世界书' : file.role}`,
+                  }))}
+              />
+            </div>
             {activeFile && (
               <Textarea
                 aria-label="角色卡文件内容"

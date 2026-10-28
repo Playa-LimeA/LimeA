@@ -174,14 +174,15 @@ export function createCharacterLibraryService(options: {
             description: '',
             tags: [],
             extensions: {},
-            files: [
-              { path: 'prompts/system.md', role: 'system' },
-              { path: 'prompts/soul.md', role: 'soul' },
-              { path: 'prompts/voice-examples.md', role: 'voiceExamples' },
-              { path: 'worldbook/world.md', role: 'worldbook' },
-            ],
+            files: [],
+            prompts: { fixed: ['prompts/persona.md'], worldbooks: ['worldbook/world.md'] },
           };
-          const files = new Map(manifest.files.map((file) => [file.path, Buffer.from('')]));
+          const files = new Map(
+            [...manifest.prompts!.fixed, ...manifest.prompts!.worldbooks].map((path) => [
+              path,
+              Buffer.from(''),
+            ]),
+          );
           files.set('character.json', Buffer.from(JSON.stringify(manifest, null, 2)));
           result = await importBytes(await writeCharacterArchive(files));
           break;

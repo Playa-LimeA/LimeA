@@ -33,6 +33,7 @@ export const characterFileRoleSchema = z.enum([
   'readme',
   'license',
 ]);
+const characterFilePathSchema = z.string().min(1).max(240);
 export const characterManifestSchema = z
   .object({
     format: z.literal('limea-character'),
@@ -58,17 +59,56 @@ export const characterManifestSchema = z
       .array(
         z
           .object({
-            path: z.string().min(1).max(240),
+            path: characterFilePathSchema,
             role: characterFileRoleSchema,
             description: z.string().max(500).optional(),
           })
           .strict(),
       )
-      .max(256),
+      .max(256)
+      .default([]),
+    prompts: z
+      .object({
+        fixed: z.array(characterFilePathSchema).max(256),
+        worldbooks: z.array(characterFilePathSchema).max(256),
+      })
+      .strict()
+      .optional(),
     extensions: z.record(z.string(), z.unknown()).default({}),
   })
-  .strict();
+  .strict()
+  .superRefine((manifest, context) => {
+    if (
+      manifest.prompts &&
+      manifest.files.some((file) =>
+        ['system', 'soul', 'voiceExamples', 'worldbook'].includes(file.role),
+      )
+    ) {
+      context.addIssue({ code: 'custom', message: '不能同时使用新旧提示词声明', path: ['files'] });
+    }
+    const count =
+      manifest.files.length +
+      (manifest.prompts?.fixed.length ?? 0) +
+      (manifest.prompts?.worldbooks.length ?? 0);
+    if (count > 256)
+      context.addIssue({
+        code: 'custom',
+        message: '角色卡文件数量不能超过 256',
+        path: ['prompts'],
+      });
+  });
 export type CharacterManifest = z.infer<typeof characterManifestSchema>;
+/** 展开新旧声明，供导入校验和编辑界面使用；固定提示词顺序由清单决定。 */
+export function characterDeclaredFiles(manifest: CharacterManifest): Array<{
+  path: string;
+  role: z.infer<typeof characterFileRoleSchema> | 'fixed';
+}> {
+  return [
+    ...(manifest.prompts?.fixed.map((path) => ({ path, role: 'fixed' as const })) ?? []),
+    ...(manifest.prompts?.worldbooks.map((path) => ({ path, role: 'worldbook' as const })) ?? []),
+    ...manifest.files,
+  ];
+}
 export interface WorldbookEntry {
   id: string;
   name: string;
@@ -79,6 +119,7 @@ export interface WorldbookEntry {
 }
 export interface CharacterRuntime extends CharacterPromptSections {
   system?: string;
+  fixedPrompts?: string[];
   worldbook: WorldbookEntry[];
 }
 export interface CharacterSummary {

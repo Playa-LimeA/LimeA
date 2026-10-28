@@ -12,9 +12,9 @@ LimeA 角色卡对外是一个 `.limea` 文件，作者可以先用文件夹整�
 昔涟.limea
 ├── character.json
 ├── prompts/
-│   ├── system.md
-│   ├── soul.md
-│   └── voice-examples.md
+│   ├── identity.md
+│   ├── personality.md
+│   └── voice.md
 ├── worldbook/
 │   ├── characters.md
 │   └── world.md
@@ -35,12 +35,11 @@ LimeA 角色卡对外是一个 `.limea` 文件，作者可以先用文件夹整�
   "description": "角色简介",
   "author": { "name": "作者" },
   "tags": ["崩坏：星穹铁道"],
+  "prompts": {
+    "fixed": ["prompts/identity.md", "prompts/personality.md", "prompts/voice.md"],
+    "worldbooks": ["worldbook/characters.md", "worldbook/world.md"]
+  },
   "files": [
-    { "path": "prompts/system.md", "role": "system" },
-    { "path": "prompts/soul.md", "role": "soul" },
-    { "path": "prompts/voice-examples.md", "role": "voiceExamples" },
-    { "path": "worldbook/characters.md", "role": "worldbook" },
-    { "path": "worldbook/world.md", "role": "worldbook" },
     { "path": "assets/avatar.png", "role": "avatar" },
     { "path": "assets/cover.jpg", "role": "cover" },
     { "path": "README.md", "role": "readme" }
@@ -62,29 +61,30 @@ JSON（结构化数据格式）的职责是识别格式、稳定身份、内容�
 | `description`         | 可选，简介，最长 2000 字符                                                         |
 | `author`              | 可选，提供时需非空 `name`，最长 120 字符；可附 `url`                               |
 | `tags`                | 可选，最多 32 个，每个最多 40 字符                                                 |
-| `files`               | 必需，用途声明；空白角色或新建模板允许空列表                                       |
+| `prompts`             | 新格式的提示词声明，包含固定文件和世界书文件列表                                   |
+| `prompts.fixed`       | 按顺序在每次模型请求中加载的文本路径，可为空                                       |
+| `prompts.worldbooks`  | 世界书文件路径列表，可为空；条目仍按常驻和触发规则加载                             |
+| `files`               | 图片及说明文件的用途声明；无这些资源时可省略                                       |
 | `files[].path`        | 相对于卡根目录，使用 `/`，最长 240 字符，大小写精确对应                            |
 | `files[].role`        | 下表中的固定用途；每条路径只登记一次                                               |
 | `files[].description` | 可选，给作者阅读的说明，最多 500 字符，不决定程序行为                              |
 | `extensions`          | 可选扩展数据，保留但不执行；建议以组织或插件标识命名键                             |
 
-未知普通字段和用途会报错。已登记的文件必须存在；未登记文件也会报错，避免作者误以为它们已经参与运行。
+未知普通字段和用途会报错。所有路径必须唯一，已声明的文件必须存在；未声明文件也会报错，避免作者误以为它们已经参与运行。新建角色默认创建 `prompts/persona.md` 和 `worldbook/world.md`。目前角色管理页支持编辑已声明文件；添加文件需在角色卡清单中声明后重新导入。
+
+旧格式仍支持将 `system`、`soul`、`voiceExamples` 和 `worldbook` 放在 `files` 中声明，原有注入顺序及台词示例语义保持不变。不要在同一张卡中同时使用 `prompts` 和旧格式提示词声明；图片等非提示词资源仍通过 `files` 声明。旧版应用不认识 `prompts`，新格式角色卡需要支持该格式的版本。
 
 ## 文件用途
 
-| 用途            | 数量     | 行为                             |
-| --------------- | -------- | -------------------------------- |
-| `system`        | 最多一份 | 角色交互与回复约定               |
-| `soul`          | 最多一份 | 人格、性格、关系和偏好           |
-| `voiceExamples` | 最多一份 | 台词与表达示例；只作风格参考     |
-| `worldbook`     | 可以多份 | 按条目激活的背景、世界观与故事   |
-| `avatar`        | 最多一份 | 生成 192×192、1:1 的头像预览     |
-| `cover`         | 最多一份 | 生成 360×480、3:4 的封面预览     |
-| `gallery`       | 可以多份 | 保留的展示图片，第一版不注入模型 |
-| `readme`        | 最多一份 | 说明文本，不注入模型             |
-| `license`       | 最多一份 | 授权文本，不注入模型             |
+| 用途      | 数量     | 行为                             |
+| --------- | -------- | -------------------------------- |
+| `avatar`  | 最多一份 | 生成 192×192、1:1 的头像预览     |
+| `cover`   | 最多一份 | 生成 360×480、3:4 的封面预览     |
+| `gallery` | 可以多份 | 保留的展示图片，第一版不注入模型 |
+| `readme`  | 最多一份 | 说明文本，不注入模型             |
+| `license` | 最多一份 | 授权文本，不注入模型             |
 
-正文使用 Markdown（轻量标记文本），按 `system` → `soul` → `voiceExamples` → 当前会话世界书组织，放在动态环境信息之前。角色内容不能更改工具授权和应用运行边界。普通图片链接、文件包含和模板不展开执行，角色图片不自动成为模型图片输入。
+正文使用 Markdown（轻量标记文本）。新格式先按 `prompts.fixed` 的顺序组合所有非空固定文件，再附加当前会话中已激活的世界书条目，放在动态环境信息之前。角色内容不能更改工具授权和应用运行边界。普通图片链接、文件包含和模板不展开执行，角色图片不自动成为模型图片输入。
 
 原图随角色修订保留，界面预览另行裁切。支持静态 PNG（便携式网络图片）、JPEG（常用照片格式）、WebP（网页图片格式），按图片内容验证，不依赖文件后缀判断。作者提供 1:1 头像和 3:4 封面可减少自动居中裁切造成的变化。
 

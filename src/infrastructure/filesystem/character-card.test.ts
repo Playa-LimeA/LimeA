@@ -55,6 +55,81 @@ test('character card roundtrip preserves originals and derives square avatar and
   broken.delete('soul.md');
   await assert.rejects(inspectCharacterFiles(broken), /缺少声明/);
 });
+
+test('新清单按声明顺序加载多个固定提示词与世界书，并拒绝歧义声明', async () => {
+  const manifest = {
+    format: 'limea-character',
+    formatVersion: 1,
+    id: 'test.multi',
+    version: '1.0.0',
+    name: '多文件',
+    prompts: {
+      fixed: ['prompts/b.md', 'prompts/a.md'],
+      worldbooks: ['world/one.md', 'world/two.md'],
+    },
+  };
+  const original = new Map([
+    ['character.json', Buffer.from(JSON.stringify(manifest))],
+    ['prompts/a.md', Buffer.from('身份')],
+    ['world/two.md', Buffer.from('## B\n- id: b\n- 触发词: 记忆\n- 内容: 记忆正文')],
+    ['prompts/b.md', Buffer.from('性格')],
+    ['world/one.md', Buffer.from('## A\n- id: a\n- 触发词: 星穹\n- 内容: 世界正文')],
+  ]);
+  const roundtrip = await readCharacterArchive(await writeCharacterArchive(original));
+  const card = await inspectCharacterFiles(roundtrip);
+  assert.deepEqual(card.runtime.fixedPrompts, ['性格', '身份']);
+  assert.deepEqual(
+    card.runtime.worldbook.map((entry) => entry.id),
+    ['a', 'b'],
+  );
+  assert.equal(card.texts['prompts/a.md'], '身份');
+  assert.equal(card.manifest.files.length, 0);
+  const changeManifest = (value: unknown) =>
+    new Map([...original, ['character.json', Buffer.from(JSON.stringify(value))]]);
+  await assert.rejects(
+    inspectCharacterFiles(
+      changeManifest({
+        ...manifest,
+        prompts: { ...manifest.prompts, fixed: ['prompts/a.md', 'prompts/A.md'] },
+      }),
+    ),
+    /声明重复/,
+  );
+  await assert.rejects(
+    inspectCharacterFiles(
+      changeManifest({ ...manifest, prompts: { ...manifest.prompts, fixed: ['../bad.md'] } }),
+    ),
+    /路径无效/,
+  );
+  await assert.rejects(
+    inspectCharacterFiles(
+      changeManifest({
+        ...manifest,
+        prompts: { ...manifest.prompts, fixed: ['prompts/missing.md'] },
+      }),
+    ),
+    /缺少声明/,
+  );
+  await assert.rejects(
+    inspectCharacterFiles(
+      changeManifest({ ...manifest, files: [{ path: 'prompts/a.md', role: 'soul' }] }),
+    ),
+    /不能同时使用新旧提示词声明/,
+  );
+  await assert.rejects(
+    inspectCharacterFiles(new Map([...original, ['extra.md', Buffer.from('extra')]])),
+    /未在 character.json 声明/,
+  );
+  await assert.rejects(
+    inspectCharacterFiles(
+      changeManifest({
+        ...manifest,
+        prompts: { ...manifest.prompts, worldbooks: ['prompts/a.md'] },
+      }),
+    ),
+    /声明重复/,
+  );
+});
 test('character archive rejects unsafe names, case collisions, symlinks and oversized payloads', async () => {
   for (const path of [
     '../a',

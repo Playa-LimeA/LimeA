@@ -6,6 +6,7 @@ import sharp from 'sharp';
 import { parseDocument } from 'yaml';
 import {
   characterManifestSchema,
+  characterDeclaredFiles,
   type CharacterManifest,
   type CharacterRuntime,
   type CharacterSummary,
@@ -153,18 +154,22 @@ export async function inspectCharacterFiles(
   const uniqueDocument = parseDocument(manifestText, { uniqueKeys: true, schema: 'json' });
   if (uniqueDocument.errors.length) throw new Error('character.json 包含重复或无效的字段');
   const manifest = characterManifestSchema.parse(parsedManifest);
-  const runtime: CharacterRuntime = { worldbook: [] };
+  const runtime: CharacterRuntime = {
+    worldbook: [],
+    ...(manifest.prompts ? { fixedPrompts: [] } : {}),
+  };
   const texts = Object.create(null) as Record<string, string>;
   const roles = new Set<string>();
   const paths = new Set<string>();
   let avatar: CharacterSummary['avatar'] = null;
   let cover: string | null = null;
-  for (const file of manifest.files) {
+  const declarations = characterDeclaredFiles(manifest);
+  for (const file of declarations) {
     safeCharacterPath(file.path);
     if (file.path === 'character.json' || paths.has(file.path.toLowerCase()))
       throw new Error(`角色卡文件声明重复：${file.path}`);
     paths.add(file.path.toLowerCase());
-    if (roles.has(file.role) && !['worldbook', 'gallery'].includes(file.role))
+    if (roles.has(file.role) && !['fixed', 'worldbook', 'gallery'].includes(file.role))
       throw new Error(`角色卡用途只能声明一次：${file.role}`);
     roles.add(file.role);
     const bytes = files.get(file.path);
@@ -184,14 +189,16 @@ export async function inspectCharacterFiles(
     } else {
       const text = readCharacterText(bytes, file.path);
       texts[file.path] = text;
-      if (file.role === 'worldbook') runtime.worldbook.push(...parseWorldbook(text, file.path));
+      if (file.role === 'fixed') runtime.fixedPrompts!.push(text);
+      else if (file.role === 'worldbook')
+        runtime.worldbook.push(...parseWorldbook(text, file.path));
       else if (file.role === 'system' || file.role === 'soul' || file.role === 'voiceExamples')
         runtime[file.role] = text;
     }
   }
   if (
     [...files.keys()].some(
-      (path) => path !== 'character.json' && !manifest.files.some((file) => file.path === path),
+      (path) => path !== 'character.json' && !declarations.some((file) => file.path === path),
     )
   )
     throw new Error('角色卡包含未在 character.json 声明的文件');

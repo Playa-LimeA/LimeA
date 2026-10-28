@@ -38,7 +38,12 @@ for (const protocol of ['chat-completions', 'anthropic', 'responses'] as const) 
     );
     assert.ok(offering);
     const requests: WireRequest[] = [];
-    const create = (prompts?: CharacterPromptSections) =>
+    const create = (
+      prompts?: CharacterPromptSections & {
+        fixedPrompts?: string[];
+        worldbook?: Array<{ id: string; name: string; content: string }>;
+      },
+    ) =>
       createModelDriver(
         {
           offeringId: offering.id,
@@ -94,5 +99,18 @@ for (const protocol of ['chat-completions', 'anthropic', 'responses'] as const) 
     assert.equal(first.includes('外部修改'), false);
     assert.match(second.slice(stablePrefix.length), /^Host operating system: /);
     assert.match(original, /中文系统指令。/);
+    const fixed = {
+      fixedPrompts: ['第一份固定提示', '第二份固定提示'],
+      worldbook: [{ id: 'a', name: '世界', content: '已激活背景' }],
+    };
+    const fixedDriver = await create(fixed);
+    fixed.fixedPrompts[0] = '修改后不应影响运行';
+    const fixedText = await call(fixedDriver);
+    assert.ok(
+      fixedText.startsWith(
+        '【角色固定提示词】\n第一份固定提示\n\n第二份固定提示\n\n【当前会话世界书】\n## 世界\n已激活背景',
+      ),
+    );
+    assert.doesNotMatch(fixedText, /修改后不应影响运行/);
   });
 }

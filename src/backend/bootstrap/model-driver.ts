@@ -96,6 +96,7 @@ function fileReferenceInstruction(workspaceRoot: string, language: ToolPromptLan
 
 type ModelCharacterPrompts = CharacterPromptSections & {
   system?: string;
+  fixedPrompts?: string[];
   worldbook?: Array<{ id: string; name: string; content: string }>;
 };
 
@@ -104,6 +105,10 @@ function buildCharacterPromptInstructions(
 ): string | undefined {
   if (!prompts) return undefined;
   const sections: string[] = [];
+  if (prompts.fixedPrompts?.some((value) => value.trim()))
+    sections.push(
+      `【角色固定提示词】\n${prompts.fixedPrompts.filter((value) => value.trim()).join('\n\n')}`,
+    );
   if (prompts.system) sections.push(`【角色工作约定】\n${prompts.system}`);
   if (prompts.soul) sections.push(`【角色基础人设】\n${prompts.soul}`);
   if (prompts.voiceExamples)

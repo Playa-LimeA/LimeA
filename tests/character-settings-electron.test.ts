@@ -348,7 +348,8 @@ test(
         .locator('.character-library-grid .character-tile')
         .filter({ hasText: '昔涟' })
         .click();
-      await page.getByLabel('角色卡文件', { exact: true }).selectOption('soul.md');
+      await page.getByLabel('角色卡文件', { exact: true }).click();
+      await page.getByRole('option', { name: 'soul.md · soul', exact: true }).click();
       await page.getByLabel('角色卡文件内容', { exact: true }).fill('你是昔涟，人设标记 V2');
       await page.getByRole('button', { name: '保存新修订', exact: true }).click();
       await page.getByRole('status').filter({ hasText: '已保存新修订' }).waitFor();
