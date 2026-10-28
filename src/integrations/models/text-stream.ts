@@ -172,6 +172,10 @@ async function* streamModelTextAttempt(request: ModelTextRequest): AsyncGenerato
   const hostedSearchCalls = new Set<string>();
   let hasLocalToolCall = false;
   let chunkCount = 0;
+  let reasoningChunks = 0;
+  let reasoningCharacters = 0;
+  let textCharacters = 0;
+  let reasoningTokens: number | null = null;
   let lastPartType: string | undefined;
   const sdkTools =
     request.tools || request.binding.hostedTools
@@ -255,6 +259,11 @@ async function* streamModelTextAttempt(request: ModelTextRequest): AsyncGenerato
           break;
         case 'text-delta':
         case 'reasoning-delta':
+          if (part.type === 'reasoning-delta' && part.text) {
+            reasoningChunks++;
+            reasoningCharacters += part.text.length;
+            if (reasoningChunks === 1) diagnose('reasoning.first-chunk', {});
+          } else if (part.type === 'text-delta') textCharacters += part.text.length;
           yield { type: part.type, id: part.id, delta: part.text };
           break;
         case 'tool-input-start':
@@ -337,6 +346,7 @@ async function* streamModelTextAttempt(request: ModelTextRequest): AsyncGenerato
           yield { type: 'error', code: 'unexpected-output' };
           return;
         case 'finish':
+          reasoningTokens = normalizeUsage(part.totalUsage).reasoningTokens;
           if (part.finishReason === 'error' || part.finishReason === 'other') {
             yield { type: 'error', code: 'invalid-response' };
           } else if (part.finishReason === 'tool-calls' && !sdkTools) {
@@ -403,6 +413,12 @@ async function* streamModelTextAttempt(request: ModelTextRequest): AsyncGenerato
     diagnose('sdk.catch', { error, aborted: signal.aborted });
     yield signal.aborted ? aborted() : failure(error, request.onFailure);
   } finally {
+    diagnose('reasoning.summary', {
+      reasoningChunks,
+      reasoningCharacters,
+      textCharacters,
+      reasoningTokens,
+    });
     diagnose('sdk.close', {
       chunkCount,
       lastPartType,

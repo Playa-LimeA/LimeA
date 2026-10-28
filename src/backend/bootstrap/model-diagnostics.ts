@@ -5,6 +5,50 @@ export type ModelDiagnosticLogger = (event: string, detail: unknown) => void;
 type ModelFetch = NonNullable<ModelFactoryDependencies['fetch']>;
 const MAX_BODY_LOG_BYTES = 64 * 1024;
 
+/** 只摘取思考控制字段，不记录消息、工具、密钥或自定义映射中的其他值。 */
+function requestReasoning(body: BodyInit | null | undefined) {
+  if (typeof body !== 'string') return undefined;
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
+    const input = parsed as Record<string, unknown>;
+    const pick = (value: unknown, keys: readonly string[]) => {
+      const fields: Record<string, string | number | boolean> = {};
+      if (!value || typeof value !== 'object') return fields;
+      for (const key of keys) {
+        const field = (value as Record<string, unknown>)[key];
+        if (
+          typeof field === 'boolean' ||
+          (typeof field === 'number' && Number.isSafeInteger(field) && field >= 0) ||
+          (typeof field === 'string' && /^[\w./:@-]{1,256}$/.test(field))
+        )
+          fields[key] = field;
+      }
+      return fields;
+    };
+    const parameters: Record<string, unknown> = pick(input, [
+      'reasoning_effort',
+      'enable_thinking',
+      'thinking_budget',
+      'max_tokens',
+      'max_output_tokens',
+      'max_completion_tokens',
+    ]);
+    for (const [key, fields] of [
+      ['thinking', ['type', 'budget_tokens']],
+      ['reasoning', ['effort', 'summary']],
+      ['output_config', ['effort']],
+      ['chat_template_kwargs', ['enable_thinking']],
+    ] as const) {
+      const selected = pick(input[key], fields);
+      if (Object.keys(selected).length) parameters[key] = selected;
+    }
+    return { model: pick(input, ['model']).model, parameters };
+  } catch {
+    return undefined;
+  }
+}
+
 /** 面向终端阅读；分片、完整标识与堆栈只在详细模式输出。 */
 function createCompactFormatter(context: Record<string, unknown>) {
   const responses = new Map<unknown, { status: unknown; body: string[] }>();
@@ -18,8 +62,9 @@ function createCompactFormatter(context: Record<string, unknown>) {
     return value === undefined ? '未知错误' : String(value);
   };
   return (event: string, detail: Record<string, unknown>): string | undefined => {
-    const id = String(detail.runId ?? context.driverId ?? '').slice(0, 8);
-    const group = detail.runId ? `运行 ${id}` : context.driverId ? `模型 ${id}` : '后台';
+    const runId = detail.runId ?? context.runId;
+    const id = String(runId ?? context.driverId ?? '').slice(0, 8);
+    const group = runId ? `运行 ${id}` : context.driverId ? `模型 ${id}` : '后台';
     const label = `[${group}${detail.requestId === undefined ? '' : ` / 请求 ${String(detail.requestId)}`}]`;
     let text: string;
     switch (event) {
@@ -31,6 +76,21 @@ function createCompactFormatter(context: Record<string, unknown>) {
         break;
       case 'run.model-step':
         text = `模型调用 · 第 ${Number(detail.stepOrdinal) + 1} 步`;
+        break;
+      case 'reasoning.selection':
+        text = `思考选择 · ${String(detail.model)} · ${String(detail.protocol)} · 界面提交=${String(detail.requestedLevel ?? '未指定')} → 应用档位=${String(detail.level ?? '接口默认')} · ${detail.source === 'custom' ? '自定义映射' : '模型目录'}`;
+        break;
+      case 'http.reasoning':
+        text = `实际思考参数 · ${String(detail.model ?? context.model ?? '未知模型')} · ${JSON.stringify(detail.parameters)}`;
+        break;
+      case 'reasoning.first-chunk':
+        text = '已收到首个思考片段';
+        break;
+      case 'reasoning.summary':
+        text = `思考结果 · 收到 ${String(detail.reasoningChunks)} 个片段 / ${String(detail.reasoningCharacters)} 字符 · 正文 ${String(detail.textCharacters)} 字符 · 适配后思考用量=${String(detail.reasoningTokens ?? '未提供')} token`;
+        break;
+      case 'http.reasoning-response':
+        text = `原始思考返回 · ${detail.complete ? '完整响应' : '部分响应'} · ${String(detail.reasoningChunks)} 个片段 / ${String(detail.reasoningCharacters)} 字符 · 服务端原始思考用量=${String(detail.reasoningTokens ?? '未提供')} token`;
         break;
       case 'http.request':
         responses.set(detail.requestId, { status: undefined, body: [] });
@@ -223,6 +283,8 @@ export function withModelHttpDiagnostics(
       method: init?.method ?? (input instanceof Request ? input.method : 'GET'),
       url: `${url.origin}${url.pathname}`,
     });
+    const reasoning = requestReasoning(init?.body);
+    if (reasoning) report('http.reasoning', reasoning);
     const onAbort = () => report('http.abort', { reason: signal?.reason });
     signal?.addEventListener('abort', onAbort, { once: true });
     const cleanup = () => signal?.removeEventListener('abort', onAbort);
@@ -254,15 +316,77 @@ export function withModelHttpDiagnostics(
     let loggedBytes = 0;
     let pending = '';
     let truncated = false;
+    const eventStream = response.headers.get('content-type')?.includes('text/event-stream');
+    const rawReasoning = {
+      reasoningChunks: 0,
+      reasoningCharacters: 0,
+      reasoningTokens: null as number | null,
+    };
+    let parsedEvent = false;
+    let incompleteEvent = false;
+    let reasoningReported = false;
+    const record = (value: unknown): Record<string, unknown> | undefined =>
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : undefined;
+    const observeLine = (line: string) => {
+      if (!eventStream || !line.startsWith('data:')) return;
+      const json = line.slice(5).trim();
+      if (json === '[DONE]') return;
+      try {
+        const data = record(JSON.parse(json));
+        if (!data) return;
+        parsedEvent = true;
+        const usage = record(data.usage ?? record(data.response)?.usage);
+        const tokens =
+          record(usage?.completion_tokens_details)?.reasoning_tokens ??
+          record(usage?.output_tokens_details)?.reasoning_tokens;
+        if (typeof tokens === 'number' && Number.isSafeInteger(tokens) && tokens >= 0)
+          rawReasoning.reasoningTokens = tokens;
+        const texts: unknown[] = Array.isArray(data.choices)
+          ? data.choices.map((choice: unknown) => {
+              const delta = record(record(choice)?.delta);
+              return delta?.reasoning_content ?? delta?.reasoning;
+            })
+          : [];
+        if (
+          typeof data.type === 'string' &&
+          ['response.reasoning_text.delta', 'response.reasoning_summary_text.delta'].includes(
+            data.type,
+          )
+        )
+          texts.push(data.delta);
+        for (const text of texts) {
+          if (typeof text !== 'string' || !text.length) continue;
+          rawReasoning.reasoningChunks++;
+          rawReasoning.reasoningCharacters += text.length;
+        }
+      } catch {
+        // 多行或非 JSON 的数据不猜测；统计明确标为部分响应。
+        incompleteEvent = true;
+      }
+    };
+    const reportReasoning = (complete: boolean) => {
+      if (!eventStream || reasoningReported) return;
+      reasoningReported = true;
+      report('http.reasoning-response', {
+        ...rawReasoning,
+        complete: complete && parsedEvent && !truncated && !incompleteEvent,
+      });
+    };
     const flushLines = (text: string, final = false) => {
       pending += text;
       let newline: number;
       while ((newline = pending.indexOf('\n')) !== -1) {
         const line = pending.slice(0, newline).replace(/\r$/, '');
         pending = pending.slice(newline + 1);
-        if (line) report('http.body', { text: line });
+        if (line) {
+          observeLine(line);
+          report('http.body', { text: line });
+        }
       }
       if (final && pending) {
+        observeLine(pending);
         report('http.body', { text: pending });
         pending = '';
       }
@@ -274,6 +398,7 @@ export function withModelHttpDiagnostics(
             const next = await reader.read();
             if (next.done) {
               if (!truncated) flushLines(decoder.decode(), true);
+              reportReasoning(true);
               report('http.end', { bytes, truncated });
               cleanup();
               controller.close();
@@ -293,12 +418,14 @@ export function withModelHttpDiagnostics(
             }
             controller.enqueue(next.value);
           } catch (error) {
+            reportReasoning(false);
             report('http.read-error', { error, bytes, aborted: signal?.aborted });
             cleanup();
             controller.error(error);
           }
         },
         async cancel(reason) {
+          reportReasoning(false);
           report('http.cancel', { reason, bytes });
           cleanup();
           await reader.cancel(reason);

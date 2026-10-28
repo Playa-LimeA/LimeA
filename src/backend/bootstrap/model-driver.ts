@@ -265,6 +265,17 @@ export async function createModelDriver(
       policy: deepSeekImages ? DEEPSEEK_IMAGE_REQUEST_POLICY : DEFAULT_IMAGE_REQUEST_POLICY,
     },
     async *stream(input) {
+      try {
+        dependencies.onDiagnostic?.('reasoning.selection', {
+          model: connection.offeringId,
+          protocol,
+          requestedLevel: reasoningLevel ?? null,
+          level: level ?? null,
+          source: controls.source,
+        });
+      } catch {
+        // 诊断接收方失败不改变模型调用。
+      }
       const { tools, workspaceRoot, attemptLifecycle: _lifecycle, ...request } = input;
       const promptLanguage = selectToolPromptLanguage(userProfile.replyLanguage, input.messages);
       const userProfileInstruction = createUserProfilePrompt(userProfile, promptLanguage);

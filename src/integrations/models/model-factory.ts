@@ -1,4 +1,5 @@
 import { canAttemptNativeWebSearch } from '../../shared/models/native-web-search.ts';
+import { withResponsesReasoning } from './responses-reasoning.ts';
 import {
   createOpenAICompatible,
   type OpenAICompatibleProviderSettings,
@@ -199,7 +200,11 @@ export function createModelBinding(
     const provider = createOpenAI({
       baseURL,
       apiKey: config.apiKey,
-      ...(dependencies.fetch === undefined ? {} : { fetch: dependencies.fetch }),
+      ...(['deepseek', 'minimax'].includes(channel.vendor)
+        ? { fetch: withResponsesReasoning(dependencies.fetch) }
+        : dependencies.fetch === undefined
+          ? {}
+          : { fetch: dependencies.fetch }),
     });
     responsesProvider = provider;
     model = provider.responses(offering.apiModelId);

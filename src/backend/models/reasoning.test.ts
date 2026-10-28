@@ -104,6 +104,41 @@ async function consume(driver: ModelDriver) {
   assert.equal(events.at(-1)?.type, 'finish', JSON.stringify(events));
 }
 
+test('DeepSeek 思考诊断贯通提交档位、最终请求参数和返回统计，日志不包含正文', async () => {
+  const record = offering('deepseek', 'deepseek-flash');
+  for (const level of ['low', 'high', 'max']) {
+    const entries: { event: string; detail: Record<string, unknown> }[] = [];
+    const driver = await createModelDriver(connection('chat-completions', record), level, {
+      fetch: async () =>
+        new Response(
+          protocolStream('chat-completions', {
+            reasoning: 'private-reasoning-text',
+            chunks: ['private-answer-text'],
+          }),
+          { headers: { 'content-type': 'text/event-stream' } },
+        ),
+      onDiagnostic: (event, detail) =>
+        entries.push({ event, detail: detail as Record<string, unknown> }),
+    });
+    await consume(driver);
+    const selected = entries.find(({ event }) => event === 'reasoning.selection')!.detail;
+    assert.equal(selected.requestedLevel, level);
+    assert.equal(selected.level, level);
+    const request = entries.find(({ event }) => event === 'http.reasoning')!.detail;
+    assert.equal((request.parameters as Record<string, unknown>).reasoning_effort, level);
+    assert.equal(entries.filter(({ event }) => event === 'reasoning.first-chunk').length, 1);
+    const summary = entries.find(({ event }) => event === 'reasoning.summary')!.detail;
+    assert.equal(summary.reasoningChunks, 1);
+    assert.equal(summary.reasoningCharacters, 'private-reasoning-text'.length);
+    assert.equal(summary.textCharacters, 'private-answer-text'.length);
+    assert.equal(summary.reasoningTokens, 0);
+    assert.doesNotMatch(
+      JSON.stringify(entries.filter(({ event }) => event !== 'http.body')),
+      /private-reasoning-text|private-answer-text/,
+    );
+  }
+});
+
 test('档位来自当前渠道模型，不补齐缺失枚举，不把支持推理等同于可调强度', () => {
   assert.deepEqual(
     getModelReasoningControls(model, 'chat-completions').levels,

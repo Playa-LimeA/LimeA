@@ -331,6 +331,67 @@ for (const protocol of ['chat-completions', 'anthropic', 'responses'] as const) 
   });
 }
 
+for (const offeringId of ['minimax-cn-coding-plan/MiniMax-M3.1-Flash', 'deepseek/deepseek-flash']) {
+  test(`${offeringId}：Responses 原始思考正文按顺序完整解码，不改变无状态请求`, async () => {
+    const captured: Record<string, unknown>[] = [];
+    const reasoning = ['先核实中文🌱', '再确认结论'];
+    const binding = createModelBinding(
+      { ...connection, offeringId, protocol: 'responses', baseURL: 'http://localhost:8123/v1' },
+      {
+        fetch: async (_url, init) => {
+          captured.push(JSON.parse(init.body));
+          return response(
+            protocolStream('responses', { reasoning, reasoningFormat: 'text', chunks: ['答案'] }),
+            { fragmentSize: 1 },
+          );
+        },
+      },
+    );
+    const tools = { Read: tool({ inputSchema: z.object({ file_path: z.string() }) }) };
+    const events = await collect({ binding, messages, tools });
+    const deltas = events.filter((event) => event.type === 'reasoning-delta') as TextDeltaEvent[];
+    assert.deepEqual(
+      deltas.map((event) => event.delta),
+      reasoning,
+    );
+    assert.equal(events.filter((event) => event.type === 'reasoning-start').length, 1);
+    assert.equal(events.filter((event) => event.type === 'reasoning-end').length, 1);
+    assert.ok(events.some((event) => event.type === 'text-delta' && event.delta === '答案'));
+    const finish = last(events) as FinishEvent;
+    assert.equal(finish.type, 'finish');
+    assert.ok(finish.responseMessages?.length);
+    assert.equal(captured[0].store, false);
+    assert.equal(captured[0].previous_response_id, undefined);
+    assert.equal(captured[0].conversation, undefined);
+  });
+}
+
+test('Responses 原始思考的半截流仍可取消，不能伪造正常结束', async () => {
+  const controller = new AbortController();
+  const binding = createModelBinding(
+    { ...connection, offeringId: 'deepseek/deepseek-flash', protocol: 'responses' },
+    {
+      fetch: async (_url, init) =>
+        response(
+          protocolStream('responses', {
+            reasoning: '尚未完成的推理',
+            reasoningFormat: 'text',
+            chunks: [],
+            finish: false,
+          }),
+          { fragmentSize: 1, stalled: true, signal: init.signal },
+        ),
+    },
+  );
+  const events: ModelTextEvent[] = [];
+  for await (const event of streamModelText({ binding, messages, signal: controller.signal })) {
+    events.push(event);
+    if (event.type === 'reasoning-delta') controller.abort();
+  }
+  assert.ok(events.some((event) => event.type === 'reasoning-delta'));
+  assertTerminal(events, { type: 'aborted', reason: 'cancelled' });
+});
+
 test('分段协议与中文字符由 SDK 解析，正文、推理和最终用量只报告一次', async () => {
   let request;
   const usage = {

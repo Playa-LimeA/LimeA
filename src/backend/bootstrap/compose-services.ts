@@ -312,6 +312,7 @@ export function composeServices(options: {
             ? {
                 onDiagnostic: createModelDiagnosticLogger([connection.apiKey], {
                   driverId: randomUUID(),
+                  ...(runId ? { runId } : {}),
                   model: connection.offeringId,
                   protocol: connection.protocol,
                 }),

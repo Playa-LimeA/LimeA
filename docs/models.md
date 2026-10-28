@@ -100,6 +100,8 @@ MiniMax 官方明确 M2 系列无法关闭，M3.1-Flash-Preview 始终思考，�
 
 发送时通过 `StartChatRunInput.reasoningLevel` 传递显式选择，包括开关式的 on/off。主进程只投影当前模型的推理映射和连接到后台，后台再次校验后创建捕获配置的驱动；非法选择在创建会话和运行记录之前拒绝，不发网络请求。协议不匹配的旧映射仍保留，当前协议有内置开关时使用它，否则使用接口默认；旧映射档位不能套到新协议。
 
+MiniMax 与 DeepSeek 的 Responses 接口通过 `response.reasoning_text.delta` 返回思考正文，区别于标准 OpenAI 的思考摘要事件。接入层复用 `@ai-sdk/provider-utils` 的事件流解析器，将正文事件适配为当前 SDK 可消费的推理事件，再进入同一条流式投影与持久化链路；保留正文、工具、用量、取消及错误语义。是否显示思考取决于服务实际返回的内容，不能仅凭界面没有思考块判断模型未思考。
+
 目录档位复用供应商选项：Chat Completions 的 `reasoningEffort` 编码为 `reasoning_effort`；Anthropic 的 `effort` 编码为 `output_config.effort`，不自动补 adaptive 或预算；Responses 编码为 `reasoning.effort`。Responses 使用 `forceReasoning` 避免兼容模型因名称不被识别而丢失档位，同时保留 `store: false`，不额外请求推理摘要。[兼容适配器选项](https://ai-sdk.dev/providers/openai-compatible-providers#chat-model-options)、[Anthropic 推理选项](https://ai-sdk.dev/providers/ai-sdk-providers/anthropic#reasoning)、[Responses 适配器选项](https://ai-sdk.dev/providers/ai-sdk-providers/openai)
 
 手工映射使用预览中的原始请求字段，由 SDK 的自定义请求函数补到编码后的正文，认证、消息、流解析和取消仍由 SDK 管理。运行边界只允许 `reasoning_effort`、`reasoning`、`thinking`、`enable_thinking`、`thinking_budget`、只含 effort 的 `output_config`，以及只含布尔值 enable_thinking 的 `chat_template_kwargs`，不能接管消息、工具、输出预算、`store` 或供应商会话。旧配置格式保持可读取、可编辑，不静默改写；包含其他字段的映射需修改后再运行。自定义预算与格式需要对应模型和端点支持，不能把静态配置校验等同于真实调用验证。
@@ -159,6 +161,8 @@ pnpm test:model-settings
 供应商请求或参数处理的变更在 LimeA 的模型接入层维护，优先升级已有供应商包；如果同时发现通用能力事实变化，再将依据补回 `packages/model-catalog`。出现兼容回归时回到上一个已验证的目录包提交及必要的消费代码，不手工编辑 `src/generated/catalog.ts` 覆盖生成结果。
 
 ## 可见推理展示
+
+开发模式默认开启终端模型诊断。每次实际调用会输出“思考选择”（本轮提交与解析后的档位）、“实际思考参数”（最终发送字段与输出预算）、首次收到思考片段和结束统计；同轮日志使用同一运行编号。“原始思考返回”直接统计响应中的公开思考文本和思考用量，明确区分零用量与字段缺失；“思考结果”统计 SDK 适配后的输出，SDK 可能将缺失用量补零。原始统计复用已有 64 KiB 响应日志预算，超限、无法完整解析、中断时标注“部分响应”，不能据此推断整轮没有思考。参数日志只提取思考控制字段，不输出提示词、工具定义或凭据。PowerShell 可用 `$env:LIMEA_MODEL_HTTP_DEBUG = '1'` 显式启用摘要诊断，再运行 `pnpm dev`；设为 `0` 关闭，`verbose` 保持原有详细诊断模式。
 
 单轮驱动现在把接口公开的正文与可见推理开始、增量和结束分别交给内核；只保留安全内容，不转发签名、加密思维或原始供应商元数据。三个协议共用这条路径，不根据模型名字伪造推理。实际能否得到可见推理取决于厂商、模型与请求配置；没有推理内容时不产生空的思考正文。
 

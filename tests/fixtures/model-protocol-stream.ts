@@ -9,6 +9,7 @@ export interface ProtocolStreamOptions {
   chunks?: string[];
   finish?: boolean;
   reasoning?: string | string[] | undefined;
+  reasoningFormat?: 'summary' | 'text';
 }
 
 /** 模拟厂商线上的三种 SSE 格式，交给真实 SDK 解码。 */
@@ -19,6 +20,7 @@ export function protocolStream(
     chunks = ['你', '好🌱'],
     finish = true,
     reasoning,
+    reasoningFormat = 'summary',
   }: ProtocolStreamOptions = {},
 ): string {
   const text = chunks.join('');
@@ -115,11 +117,19 @@ export function protocolStream(
     );
   }
   if (protocol === 'responses') {
+    const plainReasoning = reasoningFormat === 'text';
+    const partType = plainReasoning ? 'response.content_part' : 'response.reasoning_summary_part';
+    const deltaType = plainReasoning
+      ? 'response.reasoning_text.delta'
+      : 'response.reasoning_summary_text.delta';
+    const indexKey = plainReasoning ? 'content_index' : 'summary_index';
     const textIndex = hasReasoning ? 1 : 0;
     const reasoningItem = {
       id: 'reasoning-local',
       type: 'reasoning',
-      encrypted_content: 'private-encrypted-test-only',
+      ...(plainReasoning
+        ? { summary: [], content: [] }
+        : { encrypted_content: 'private-encrypted-test-only' }),
     };
     const item = {
       id: 'msg-local',
@@ -146,28 +156,32 @@ export function protocolStream(
             output_index: 0,
             item: reasoningItem,
           }) +
-          event('response.reasoning_summary_part.added', {
-            type: 'response.reasoning_summary_part.added',
+          event(`${partType}.added`, {
+            type: `${partType}.added`,
             item_id: reasoningItem.id,
             output_index: 0,
-            summary_index: 0,
+            [indexKey]: 0,
+            ...(plainReasoning ? { part: { type: 'reasoning_text', text: '' } } : {}),
           }) +
           reasoningChunks
             .map((chunk) =>
-              event('response.reasoning_summary_text.delta', {
-                type: 'response.reasoning_summary_text.delta',
+              event(deltaType, {
+                type: deltaType,
                 item_id: reasoningItem.id,
                 output_index: 0,
-                summary_index: 0,
+                [indexKey]: 0,
                 delta: chunk,
               }),
             )
             .join('') +
-          event('response.reasoning_summary_part.done', {
-            type: 'response.reasoning_summary_part.done',
+          event(`${partType}.done`, {
+            type: `${partType}.done`,
             item_id: reasoningItem.id,
             output_index: 0,
-            summary_index: 0,
+            [indexKey]: 0,
+            ...(plainReasoning
+              ? { part: { type: 'reasoning_text', text: reasoningChunks.join('') } }
+              : {}),
           }) +
           event('response.output_item.done', {
             type: 'response.output_item.done',
