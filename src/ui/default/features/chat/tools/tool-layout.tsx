@@ -88,7 +88,9 @@ export function ToolLayout({
           {icon}
         </span>
         <span className="chat-tool-kind">{kindLabel}</span>
-        <span className="chat-tool-name">{primaryText}</span>
+        <span className="chat-tool-name">
+          {typeof primaryText === 'string' ? <span>{primaryText}</span> : primaryText}
+        </span>
         {changeSummary && (
           <span className="chat-tool-line-changes" id={'tool-changes-' + partId}>
             {changeSummary}
