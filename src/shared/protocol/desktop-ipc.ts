@@ -72,6 +72,8 @@ export const DESKTOP_IPC = {
   answerQuestion: 'limea:questions:answer',
   getAskSettings: 'limea:ask:settings:get',
   saveAskSettings: 'limea:ask:settings:save',
+  getModelPreferences: 'limea:preferences:model:get',
+  saveModelPreferences: 'limea:preferences:model:save',
   listApprovals: 'limea:approvals:list',
   decideApproval: 'limea:approvals:decide',
   getWorkspaces: 'limea:workspaces:list',

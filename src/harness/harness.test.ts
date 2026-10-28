@@ -129,6 +129,85 @@ test('终端摘要把 HTTP 和 SDK 的重复服务端错误合为一次，保留
   );
 });
 
+test('思考参数诊断只提取控制字段，不输出消息、工具或嵌套私密字段', async () => {
+  const lines: string[] = [];
+  const logger = createModelDiagnosticLogger([], {}, (line) => lines.push(line), 'verbose');
+  const body = JSON.stringify({
+    model: 'deepseek-flash',
+    reasoning_effort: 'max',
+    max_tokens: 2048,
+    thinking: { type: 'enabled', budget_tokens: 1024, secret: 'private-nested-value' },
+    reasoning: { effort: 'max', summary: 'auto', secret: 'private-other-value' },
+    output_config: { effort: 'high' },
+    enable_thinking: true,
+    chat_template_kwargs: { enable_thinking: true, secret: 'private-template-value' },
+    messages: [{ role: 'user', content: 'private-request-prompt' }],
+    tools: [{ description: 'private-tool-description' }],
+    api_key: 'private-key',
+  });
+  const fetch = withModelHttpDiagnostics(async (_url, init) => {
+    assert.equal(init?.body, body, '日志不能改写发送正文');
+    return new Response('ok');
+  }, logger);
+  assert.equal(
+    await (await fetch('https://example.test/v1', { method: 'POST', body })).text(),
+    'ok',
+  );
+  const reasoning = lines
+    .map((line) => JSON.parse(line.slice('[LimeA model-debug] '.length)))
+    .find((entry) => entry.event === 'http.reasoning');
+  assert.deepEqual(reasoning.detail, {
+    requestId: 1,
+    elapsedMs: reasoning.detail.elapsedMs,
+    model: 'deepseek-flash',
+    parameters: {
+      reasoning_effort: 'max',
+      enable_thinking: true,
+      max_tokens: 2048,
+      thinking: { type: 'enabled', budget_tokens: 1024 },
+      reasoning: { effort: 'max', summary: 'auto' },
+      output_config: { effort: 'high' },
+      chat_template_kwargs: { enable_thinking: true },
+    },
+  });
+  assert.doesNotMatch(lines.join('\n'), /private-|messages|description|api_key/);
+});
+
+test('终端思考摘要关联同一运行，区分服务端零用量与未提供用量', () => {
+  const lines: string[] = [];
+  const logger = createModelDiagnosticLogger(
+    [],
+    { runId: 'run-123456789', driverId: 'other-driver' },
+    (line) => lines.push(line),
+    'compact',
+  );
+  logger('reasoning.selection', {
+    model: 'deepseek-flash',
+    protocol: 'chat-completions',
+    requestedLevel: 'max',
+    level: 'max',
+    source: 'catalog',
+  });
+  logger('reasoning.first-chunk', {});
+  logger('reasoning.summary', {
+    reasoningChunks: 0,
+    reasoningCharacters: 0,
+    textCharacters: 20,
+    reasoningTokens: 0,
+  });
+  logger('reasoning.summary', {
+    reasoningChunks: 2,
+    reasoningCharacters: 12,
+    textCharacters: 20,
+    reasoningTokens: null,
+  });
+  assert.ok(lines.every((line) => line.includes('[运行 run-1234]')));
+  assert.match(lines[0], /界面提交=max → 应用档位=max/);
+  assert.match(lines[1], /已收到首个思考片段/);
+  assert.match(lines[2], /收到 0 个片段 \/ 0 字符.*适配后思考用量=0 token/);
+  assert.match(lines[3], /收到 2 个片段 \/ 12 字符.*适配后思考用量=未提供 token/);
+});
+
 test('HTTP 诊断逐字保留响应且不预读，跨分片脱敏，不记录请求头或消息', async () => {
   const secret = 'diagnostic-secret-key';
   const raw = `data: {"text":"中文😀 ${secret}"}\n\ndata: [DONE]\n\n`;
@@ -239,6 +318,48 @@ test('HTTP 诊断记录非成功响应、读取异常和取消，不改变错误
     },
   );
   assert.equal(await (await unsafeLogger('https://example.test/v1')).text(), 'unchanged');
+});
+
+test('原始思考统计区分字段缺失与零用量，不把原文放进统计日志', async () => {
+  for (const tokens of [undefined, 0, 9]) {
+    const frames = [
+      { choices: [{ delta: { reasoning_content: 'private-thinking-中文🌱' } }] },
+      {
+        usage: {
+          completion_tokens_details: tokens === undefined ? {} : { reasoning_tokens: tokens },
+        },
+      },
+    ];
+    const raw =
+      frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join('') + 'data: [DONE]\n\n';
+    const entries: { event: string; detail: unknown }[] = [];
+    const fetch = withModelHttpDiagnostics(
+      async () => new Response(raw, { headers: { 'content-type': 'text/event-stream' } }),
+      (event, detail) => entries.push({ event, detail }),
+    );
+    assert.equal(await (await fetch('https://example.test/v1')).text(), raw);
+    const summary = entries.find(({ event }) => event === 'http.reasoning-response')!
+      .detail as Record<string, unknown>;
+    assert.equal(summary.complete, true);
+    assert.equal(summary.reasoningChunks, 1);
+    assert.equal(summary.reasoningCharacters, 'private-thinking-中文🌱'.length);
+    assert.equal(summary.reasoningTokens, tokens ?? null);
+    assert.ok(!JSON.stringify(summary).includes('private-thinking'));
+  }
+});
+
+test('原始思考统计超出日志预算时明确标记部分响应，不推断服务端零用量', async () => {
+  const raw = `data: ${JSON.stringify({ choices: [{ delta: { content: 'x'.repeat(80 * 1024) } }] })}\n\n`;
+  const entries: { event: string; detail: unknown }[] = [];
+  const fetch = withModelHttpDiagnostics(
+    async () => new Response(raw, { headers: { 'content-type': 'text/event-stream' } }),
+    (event, detail) => entries.push({ event, detail }),
+  );
+  assert.equal(await (await fetch('https://example.test/v1')).text(), raw);
+  const summary = entries.find(({ event }) => event === 'http.reasoning-response')!
+    .detail as Record<string, unknown>;
+  assert.equal(summary.complete, false);
+  assert.equal(summary.reasoningTokens, null);
 });
 
 test('HTTP 诊断截断日志后仍然完整转发大响应', async () => {

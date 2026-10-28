@@ -162,6 +162,10 @@ export function startBackend(): void {
     .catch(notifyFailure);
   const handleOperation = async (operation: BackendOperation): Promise<unknown> => {
     switch (operation.type) {
+      case 'get-model-preferences':
+        return services.modelPreferences.get();
+      case 'save-model-preferences':
+        return services.modelPreferences.save(operation.input);
       case 'choose-character-image':
         return services.characterLibrary.chooseImage(operation.input, operation.path);
       case 'character-library':

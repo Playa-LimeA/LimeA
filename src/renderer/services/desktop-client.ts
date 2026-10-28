@@ -88,6 +88,8 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     answerQuestion: (input) => bridge.answerQuestion(input),
     getAskSettings: () => bridge.getAskSettings(),
     saveAskSettings: (input) => bridge.saveAskSettings(input),
+    getModelPreferences: () => bridge.getModelPreferences(),
+    saveModelPreferences: (input) => bridge.saveModelPreferences(input),
     listApprovals: (id) => bridge.listApprovals(id),
     decideApproval: (input) => bridge.decideApproval(input),
     getAppInfo: () => bridge.getAppInfo(),

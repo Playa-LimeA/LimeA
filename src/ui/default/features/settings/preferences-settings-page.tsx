@@ -1,0 +1,119 @@
+import { useEffect, useState } from 'react';
+import { Network } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import type { DesktopApi } from '../../../../shared/contracts/app';
+import {
+  MODEL_RETRY_LIMIT,
+  MODEL_TIMEOUT_OPTIONS,
+  type ModelPreferences,
+} from '../../../../shared/contracts/model-preferences';
+import { Select } from '../../components/ui/select';
+import { Button } from '../../components/ui/button';
+import { AskSettingsSection } from './ask-settings-section';
+
+export function PreferencesSettingsPage({
+  services,
+}: {
+  services: Pick<
+    DesktopApi,
+    'getModelPreferences' | 'saveModelPreferences' | 'getAskSettings' | 'saveAskSettings'
+  >;
+}) {
+  const { t } = useTranslation('shell');
+  const [settings, setSettings] = useState<ModelPreferences | null>(null);
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setFailed(false);
+    void services
+      .getModelPreferences()
+      .then((value) => {
+        if (active) setSettings(value);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [services, revision]);
+  async function save(patch: Partial<ModelPreferences>) {
+    if (!settings || pending) return;
+    setPending(true);
+    setFailed(false);
+    try {
+      setSettings(await services.saveModelPreferences({ ...settings, ...patch }));
+    } catch {
+      setFailed(true);
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <section className="settings-page">
+      <div className="settings-page-content">
+        <header className="settings-page-header">
+          <h1>{t('settings.preferences')}</h1>
+        </header>
+        <h2 className="settings-preference-heading">
+          <Network aria-hidden="true" className="size-icon-md" />
+          {t('settings.modelRequestSection')}
+        </h2>
+        <div className="settings-preference-group settings-model-request">
+          <div className="command-setting-row">
+            <div>
+              <h3 id="model-timeout-title">{t('settings.modelRequestTimeout')}</h3>
+              <p id="model-timeout-description">{t('settings.modelRequestTimeoutDescription')}</p>
+            </div>
+            <div className="command-setting-control">
+              <Select
+                value={String(settings?.timeoutMs ?? '')}
+                disabled={!settings || pending}
+                aria-labelledby="model-timeout-title"
+                aria-describedby="model-timeout-description"
+                onValueChange={(value) => void save({ timeoutMs: Number(value) })}
+                options={MODEL_TIMEOUT_OPTIONS.map((value) => ({
+                  value: String(value),
+                  label: t('settings.modelTimeoutMinutes', { count: value / 60_000 }),
+                }))}
+              />
+            </div>
+          </div>
+          <div className="command-setting-row">
+            <div>
+              <h3 id="model-retry-title">{t('settings.modelRetryCount')}</h3>
+              <p id="model-retry-description">{t('settings.modelRetryDescription')}</p>
+            </div>
+            <div className="command-setting-control">
+              <Select
+                value={String(settings?.retryCount ?? '')}
+                disabled={!settings || pending}
+                aria-labelledby="model-retry-title"
+                aria-describedby="model-retry-description"
+                onValueChange={(value) => void save({ retryCount: Number(value) })}
+                options={Array.from({ length: MODEL_RETRY_LIMIT + 1 }, (_, count) => ({
+                  value: String(count),
+                  label:
+                    count === 0
+                      ? t('settings.modelRetryDisabled')
+                      : t('settings.modelRetryTimes', { count }),
+                }))}
+              />
+            </div>
+          </div>
+        </div>
+        {failed && (
+          <p className="command-setting-note" role="alert">
+            {t('settings.modelPreferencesFailed')}
+            <Button size="sm" variant="ghost" onClick={() => setRevision((value) => value + 1)}>
+              {t('ask.retry')}
+            </Button>
+          </p>
+        )}
+        <AskSettingsSection services={services} />
+      </div>
+    </section>
+  );
+}

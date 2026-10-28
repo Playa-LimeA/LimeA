@@ -14,6 +14,7 @@ export interface ModelRetryPlan {
 }
 export interface ModelAttemptLifecycle {
   signal: AbortSignal;
+  maxAttempts: number;
   beforeAttempt(
     attempt: number,
     model: Pick<ModelAttempt, 'providerId' | 'providerName' | 'modelId' | 'modelName' | 'protocol'>,

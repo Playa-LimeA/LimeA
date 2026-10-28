@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RefreshCw, SquareTerminal } from 'lucide-react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
-import { AskSettingsSection } from './ask-settings-section';
 import type { CommandSettings } from '../../../../shared/contracts/commands';
 import { permissionModeSchema, type PermissionMode } from '../../../../shared/contracts/workspaces';
 import { shellLabel, shellPriority } from '../../../../shared/commands/shell-choice';
@@ -15,11 +14,7 @@ export function GeneralSettingsPage({
 }: {
   services: Pick<
     DesktopApi,
-    | 'getCommandSettings'
-    | 'saveCommandSettings'
-    | 'saveDefaultPermission'
-    | 'getAskSettings'
-    | 'saveAskSettings'
+    'getCommandSettings' | 'saveCommandSettings' | 'saveDefaultPermission'
   >;
   onDefaultPermissionChange?: (mode: PermissionMode) => void;
 }) {
@@ -106,7 +101,6 @@ export function GeneralSettingsPage({
         <header className="settings-page-header">
           <h1>{t('settings.general')}</h1>
         </header>
-        <AskSettingsSection services={services} />
         <h2 className="settings-preference-heading">
           <SquareTerminal aria-hidden="true" className="size-icon-md" />
           {t('command.settings.section')}

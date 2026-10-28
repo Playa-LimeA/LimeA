@@ -53,6 +53,7 @@ import { createFileMutationStore } from '../../infrastructure/filesystem/file-mu
 import { createFileChangeRewindService } from '../../application/files/file-change-rewind';
 import { createAutomationService } from '../../application/automations/automation-service';
 import { createAutomationTool } from '../../harness/tools/builtin/automation-tool';
+import { createModelPreferencesStore } from '../models/model-preferences-store';
 
 export function composeServices(options: {
   readAskSettings(signal: AbortSignal): Promise<AskSettings>;
@@ -246,9 +247,13 @@ export function composeServices(options: {
         : null;
     },
   });
+  const modelPreferences = createModelPreferencesStore(
+    join(options.dataDirectory, 'model-preferences.json'),
+  );
   const runs = createRunController({
     store: database.store,
     attempts: database.store,
+    readModelPreferences: modelPreferences.get,
     ...(diagnose ? { onDiagnostic: diagnose } : {}),
     emit: (event) => {
       stream.apply(event);
@@ -330,6 +335,7 @@ export function composeServices(options: {
     stream,
   });
   return {
+    modelPreferences,
     files,
     ready,
     characters,
@@ -352,6 +358,7 @@ export function composeServices(options: {
         await files.dispose();
         await automations.dispose();
         await chat.dispose();
+        await modelPreferences.dispose();
       } catch (error) {
         failure = error;
       }

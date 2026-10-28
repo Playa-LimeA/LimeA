@@ -148,5 +148,10 @@
     "id": "0031_tool_automation",
     "file": "0031_tool_automation.sql",
     "sha256": "54cee016a79acac8323c7fe3609f4517681d54fba94dcb5e76473faa095b97f3"
+  },
+  {
+    "id": "0032_model_retry_limit",
+    "file": "0032_model_retry_limit.sql",
+    "sha256": "9bbf0e3d58ff906e349632486b8e9181bff2790eb463aa50f95601403b460930"
   }
 ]

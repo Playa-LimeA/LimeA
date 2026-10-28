@@ -1,5 +1,6 @@
 import { ASK_ERROR_CODES, answerQuestionInputSchema } from '../../shared/contracts/tools/ask';
 import type { createAskSettingsStore } from '../settings/ask-settings-store';
+import { modelPreferencesSchema } from '../../shared/contracts/model-preferences';
 import { app, ipcMain, dialog, net, safeStorage, shell } from 'electron';
 import { registerSpeechIpc } from './speech-ipc';
 import { registerCharacterIpc } from './character-ipc';
@@ -485,6 +486,17 @@ export function registerDesktopIpc(
   ipcMain.handle(DESKTOP_IPC.getAskSettings, (event) => {
     assertMainFrame(event);
     return askSettings.get();
+  });
+  ipcMain.handle(DESKTOP_IPC.getModelPreferences, async (event) => {
+    assertMainFrame(event);
+    return backend.request({ type: 'get-model-preferences' });
+  });
+  ipcMain.handle(DESKTOP_IPC.saveModelPreferences, async (event, input: unknown) => {
+    assertMainFrame(event);
+    return backend.request({
+      type: 'save-model-preferences',
+      input: modelPreferencesSchema.parse(input),
+    });
   });
   ipcMain.handle(DESKTOP_IPC.saveAskSettings, (event, raw: unknown) => {
     assertMainFrame(event);
@@ -988,6 +1000,8 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.answerQuestion);
     ipcMain.removeHandler(DESKTOP_IPC.getAskSettings);
     ipcMain.removeHandler(DESKTOP_IPC.saveAskSettings);
+    ipcMain.removeHandler(DESKTOP_IPC.getModelPreferences);
+    ipcMain.removeHandler(DESKTOP_IPC.saveModelPreferences);
     ipcMain.removeHandler(DESKTOP_IPC.listApprovals);
     ipcMain.removeHandler(DESKTOP_IPC.listModelAttempts);
     ipcMain.removeHandler(DESKTOP_IPC.getModelAttempt);

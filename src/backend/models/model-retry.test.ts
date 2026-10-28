@@ -28,7 +28,7 @@ type AsyncStore = {
   ) => Promise<Awaited<ReturnType<OpenedDatabase['store'][K]>>>;
 };
 type ControllerOverrides = Partial<
-  Pick<Parameters<typeof createRunController>[0], 'tools' | 'onDiagnostic'>
+  Pick<Parameters<typeof createRunController>[0], 'tools' | 'onDiagnostic' | 'readModelPreferences'>
 >;
 // end 只在终态事件 resolve；run-unconfirmed 没有 status 字段，类型上补可选的
 // undefined 占位，让断言处无需逐个收窄。
@@ -86,11 +86,12 @@ async function fixture(
     const end = Promise.withResolvers<TerminalEvent>();
     const events: RunEvent[] = [];
     let observer: (event: RunEvent) => void = () => {};
+    const overrides = controllerOptions(store);
     const controller = createRunController({
       store,
       attempts: transformAttempts(store),
       retryPolicy: policy,
-      ...controllerOptions(store),
+      ...overrides,
       emit: (event) => {
         events.push(event);
         observer(event);
@@ -115,7 +116,10 @@ async function fixture(
           content: '输入内容',
           loadHistory: async () => [],
           ...runOptions,
-          model: await createModelDriver({ ...connection, ...override }, undefined, { fetch }),
+          model: await createModelDriver({ ...connection, ...override }, undefined, {
+            fetch,
+            onDiagnostic: overrides.onDiagnostic,
+          }),
         } as StartRun),
     });
   } finally {
@@ -132,6 +136,80 @@ function busy(status = 503, code = 'service_unavailable_error') {
     { status, headers: { 'content-type': 'application/json', 'x-request-id': 'request-safe' } },
   );
 }
+
+test('自定义重试次数在运行开始时固定，并持久保存到每次请求', async () => {
+  let preferences = { timeoutMs: 300_000, retryCount: 5 };
+  await fixture(
+    async ({ start, end, store }) => {
+      let calls = 0;
+      const run = await start(async () => {
+        calls++;
+        preferences = { timeoutMs: 60_000, retryCount: 0 };
+        return calls <= 5
+          ? busy()
+          : new Response(protocolStream('chat-completions', { chunks: ['完成'] }), {
+              headers: { 'content-type': 'text/event-stream' },
+            });
+      });
+      assert.equal((await end).status, 'completed');
+      const attempts = await store.listModelAttempts({ sessionId: 'session', runId: run.runId });
+      assert.equal(calls, 6);
+      assert.deepEqual(
+        attempts.map((item) => item.attempt),
+        [1, 2, 3, 4, 5, 6],
+      );
+      assert.ok(attempts.every((item) => item.maxAttempts === 6));
+      assert.equal((await store.getModelRetryState(run.runId)).maxAttempts, 6);
+    },
+    { baseDelayMs: 1, timeoutMs: 2_000 },
+    undefined,
+    () => ({ readModelPreferences: async () => ({ ...preferences }) }),
+  );
+});
+
+test('关闭重试后临时错误只请求一次', async () =>
+  fixture(
+    async ({ start, end, store }) => {
+      let calls = 0;
+      const run = await start(async () => {
+        calls++;
+        return busy();
+      });
+      assert.equal((await end).status, 'failed');
+      assert.equal(calls, 1);
+      const [attempt] = await store.listModelAttempts({ sessionId: 'session', runId: run.runId });
+      assert.equal(attempt.maxAttempts, 1);
+      assert.equal((await store.getModelRetryState(run.runId)).stopReason, 'exhausted');
+    },
+    undefined,
+    undefined,
+    () => ({ readModelPreferences: async () => ({ timeoutMs: 300_000, retryCount: 0 }) }),
+  ));
+
+test('模型步骤使用用户设置的时限', async () => {
+  const budgets: number[] = [];
+  await fixture(
+    async ({ start, end }) => {
+      await start(
+        async () =>
+          new Response(protocolStream('chat-completions', { chunks: ['完成'] }), {
+            headers: { 'content-type': 'text/event-stream' },
+          }),
+      );
+      assert.equal((await end).status, 'completed');
+      assert.equal(budgets.length, 1);
+      assert.ok(budgets[0]! <= 600_000 && budgets[0]! > 590_000);
+    },
+    {},
+    undefined,
+    () => ({
+      readModelPreferences: async () => ({ timeoutMs: 600_000, retryCount: 2 }),
+      onDiagnostic(event, detail) {
+        if (event === 'sdk.start') budgets.push((detail as { timeoutMs: number }).timeoutMs);
+      },
+    }),
+  );
+});
 
 test('503 两次后成功，同一步记录三次尝试，正文不重复且安全详情可查询', async () =>
   fixture(async ({ start, end, store, events }) => {

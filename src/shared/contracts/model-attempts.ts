@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-export const MODEL_MAX_ATTEMPTS = 3;
+export const MODEL_MAX_ATTEMPTS = 6;
+export const MODEL_DEFAULT_ATTEMPTS = 3;
 export const MODEL_STEP_TIMEOUT_MS = 60_000;
 export const MODEL_IMAGE_STEP_TIMEOUT_MS = 180_000;
 export const MODEL_RESPONSE_BODY_BYTES = 16 * 1024;
@@ -71,6 +72,7 @@ export const modelAttemptSchema = z
     stepId: id,
     stepOrdinal: z.number().int().min(0).max(24),
     attempt: z.number().int().min(1).max(MODEL_MAX_ATTEMPTS),
+    maxAttempts: z.number().int().min(1).max(MODEL_MAX_ATTEMPTS).optional(),
     providerId: z.string().max(256),
     providerName: z.string().max(256),
     modelId: z.string().max(256),
@@ -95,7 +97,7 @@ export const modelRetryStateSchema = z
     stepId: id,
     attemptId: id,
     attempt: z.number().int().min(1).max(MODEL_MAX_ATTEMPTS),
-    maxAttempts: z.literal(MODEL_MAX_ATTEMPTS),
+    maxAttempts: z.number().int().min(1).max(MODEL_MAX_ATTEMPTS),
     state: z.enum([
       'requesting',
       'waiting',

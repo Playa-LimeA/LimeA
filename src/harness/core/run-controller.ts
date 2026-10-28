@@ -89,6 +89,9 @@ export interface StartRun {
 export function createRunController(options: {
   attempts?: ModelAttemptStore;
   retryPolicy?: { timeoutMs?: number; baseDelayMs?: number };
+  readModelPreferences?: () => Promise<
+    import('../../shared/contracts/model-preferences.ts').ModelPreferences
+  >;
   store: RunStore;
   emit: (event: RunEvent) => void;
   onDiagnostic?: (event: string, detail: unknown) => void;
@@ -137,6 +140,7 @@ export function createRunController(options: {
     input: StartRun,
     record: RunRecord,
     controller: AbortController,
+    preferences?: import('../../shared/contracts/model-preferences.ts').ModelPreferences,
   ): Promise<void> => {
     let content = '';
     let outputBytes = 0;
@@ -444,6 +448,7 @@ export function createRunController(options: {
           // 图片预处理可能在响应头之前耗尽文本预算；只扩大实际携带图片的这一步。
           const timeoutMs =
             options.retryPolicy?.timeoutMs ??
+            preferences?.timeoutMs ??
             (modelMessages.some(
               (message) =>
                 message.role === 'user' &&
@@ -469,6 +474,7 @@ export function createRunController(options: {
                     signal: controller.signal,
                     ...options.retryPolicy,
                     timeoutMs,
+                    ...(preferences ? { maxAttempts: preferences.retryCount + 1 } : {}),
                   }),
                 }
               : {}),
@@ -844,6 +850,7 @@ export function createRunController(options: {
   };
 
   const admit = async (input: StartRun): Promise<RunRecord> => {
+    const preferences = await options.readModelPreferences?.();
     const requestedRunId = randomUUID();
     const record = await options.store.beginRun({
       sessionId: input.sessionId,
@@ -872,7 +879,7 @@ export function createRunController(options: {
     const controller = new AbortController();
     if (closed) controller.abort();
     const done = Promise.resolve()
-      .then(() => execute(input, record, controller))
+      .then(() => execute(input, record, controller, preferences))
       .finally(() => {
         active.delete(record.runId);
         options.tools?.release?.(record.runId);

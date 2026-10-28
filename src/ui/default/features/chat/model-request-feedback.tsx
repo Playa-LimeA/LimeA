@@ -40,7 +40,7 @@ export function modelRequestLabel(
 function diagnosticText(attempts: ModelAttemptSummary[], detail: ModelAttempt | null): string {
   const lines = attempts.map((item) =>
     [
-      `step=${item.stepOrdinal + 1} attempt=${item.attempt}/3 status=${item.status}`,
+      `step=${item.stepOrdinal + 1} attempt=${item.attempt}/${item.maxAttempts ?? 3} status=${item.status}`,
       `time=${new Date(item.startedAt).toISOString()} durationMs=${item.finishedAt == null ? 'pending' : item.finishedAt - item.startedAt}`,
       `provider=${item.providerId} model=${item.modelId} protocol=${item.protocol}`,
       `http=${item.response.statusCode ?? 'no response'} request=${item.response.requestId ?? '-'} reason=${item.failure?.category ?? '-'} retryable=${item.failure?.retryable ?? false}`,

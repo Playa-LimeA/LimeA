@@ -21,6 +21,7 @@ import type { DatabaseProgress, StorageFailure } from '../../shared/contracts/da
 import type { DatabaseEvent, StoreMethod } from './protocol.ts';
 import type { BeginRun, FinishRun } from '../../harness/ports/run-store.ts';
 import type { ChatMessagePart, ChatMessagePartState } from '../../shared/contracts/chat.ts';
+import { emptyModelResponse } from '../../shared/contracts/model-attempts.ts';
 import type { FileChangeCard, FileChangePreview } from '../../shared/contracts/file-changes.ts';
 import {
   FILE_CHANGE_DIFF_MAX_BYTES,
@@ -223,6 +224,89 @@ test('首建、输入去重、输出版本、终态和序号在整个数据库�
     }
   });
 });
+
+test('模型重试上限迁移保留历史请求、用量和关联状态', async () =>
+  temporary(async (directory, databasePath) => {
+    const migrationsDirectory = await migrationFixture(directory);
+    const manifestPath = join(migrationsDirectory, 'manifest.json');
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as { id: string }[];
+    await writeFile(
+      manifestPath,
+      JSON.stringify(manifest.filter((item) => item.id !== '0032_model_retry_limit')),
+    );
+    let database = await openDatabase({ databasePath, migrationsDirectory });
+    try {
+      const { store } = database;
+      store.createSession({ sessionId: 'session', title: '迁移' });
+      store.beginRun(runInput());
+      const attempt = {
+        attemptId: 'old-attempt',
+        runId: 'run-1',
+        sessionId: 'session',
+        stepId: 'old-step',
+        stepOrdinal: 0,
+        attempt: 1,
+        providerId: 'test',
+        providerName: 'test',
+        modelId: 'test',
+        modelName: 'test',
+        protocol: 'responses',
+        status: 'requesting' as const,
+        startedAt: 10,
+        finishedAt: null,
+        outputCommitted: false,
+        failure: null,
+        response: emptyModelResponse(),
+        usage: null,
+      };
+      store.saveModelAttempt(attempt);
+      store.saveModelAttempt({
+        ...attempt,
+        status: 'succeeded',
+        finishedAt: 20,
+        usage: {
+          inputTokens: 11,
+          outputTokens: 7,
+          totalTokens: 18,
+          reasoningTokens: 3,
+          cacheReadTokens: 2,
+          cacheWriteTokens: null,
+        },
+      });
+      store.saveModelRetryState({
+        runId: 'run-1',
+        stepId: 'old-step',
+        attemptId: 'old-attempt',
+        attempt: 1,
+        maxAttempts: 3,
+        state: 'completed',
+        category: null,
+        statusCode: null,
+        stopReason: null,
+        nextAttemptAt: null,
+      });
+    } finally {
+      database.close();
+    }
+    database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    try {
+      const attempts = database.store.listModelAttempts({ sessionId: 'session', runId: 'run-1' });
+      assert.equal(attempts.length, 1);
+      assert.equal(attempts[0]!.usage?.reasoningTokens, 3);
+      assert.equal(database.store.getModelRetryState('run-1')?.maxAttempts, 3);
+      inspect(databasePath, (db) => {
+        assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+        assert.equal(
+          db
+            .prepare("SELECT reasoning_tokens FROM model_attempts WHERE attempt_id='old-attempt'")
+            .get().reasoning_tokens,
+          3,
+        );
+      });
+    } finally {
+      database.close();
+    }
+  }));
 
 test('文件工具迁移保留旧工具、审批和执行策略记录', async () =>
   temporary(async (directory, databasePath) => {

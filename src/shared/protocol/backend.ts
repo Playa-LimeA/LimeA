@@ -28,6 +28,11 @@ export interface BackendModelContext {
 }
 
 export type BackendOperation =
+  | { type: 'get-model-preferences' }
+  | {
+      type: 'save-model-preferences';
+      input: import('../contracts/model-preferences').ModelPreferences;
+    }
   | {
       type: 'choose-character-image';
       input: import('../contracts/character-library').CharacterImageInput;

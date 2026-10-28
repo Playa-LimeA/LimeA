@@ -5,11 +5,7 @@ import {
   createModelFailureCapture,
   type ModelFailureCapture,
 } from '../../integrations/models/model-failure.ts';
-import {
-  MODEL_MAX_ATTEMPTS,
-  MODEL_STEP_TIMEOUT_MS,
-  type ModelAttempt,
-} from '../../shared/contracts/model-attempts.ts';
+import { MODEL_STEP_TIMEOUT_MS, type ModelAttempt } from '../../shared/contracts/model-attempts.ts';
 
 type DriverInput = Parameters<ModelDriver['stream']>[0];
 type TerminalEvent = Extract<ModelEvent, { type: 'finish' | 'error' | 'aborted' }>;
@@ -80,7 +76,7 @@ export async function* retryModelStream(options: {
     if (!consumerClosed) await writer.write(event);
   };
   const retry = retryWithExponentialBackoff({
-    maxRetries: MODEL_MAX_ATTEMPTS - 1,
+    maxRetries: lifecycle.maxAttempts - 1,
     initialDelayInMs: 2000,
     backoffFactor: 2,
     abortSignal: signal,

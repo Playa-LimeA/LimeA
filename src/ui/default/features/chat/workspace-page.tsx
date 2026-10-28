@@ -29,6 +29,7 @@ import type {
 } from './status-panel/git-actions-types';
 import { ServiceSettingsPage } from '../settings/service-settings-page';
 import { GeneralSettingsPage } from '../settings/general-settings-page';
+import { PreferencesSettingsPage } from '../settings/preferences-settings-page';
 import { AppearanceSettingsPage } from '../settings/appearance-settings-page';
 import { CharacterLibraryPage } from '../settings/character-library-page';
 import { CommandUiContext } from './tools/command-context';
@@ -96,6 +97,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
   );
   const [settingsPage, setSettingsPage] = useState<
     | 'general'
+    | 'preferences'
     | 'appearance'
     | 'models'
     | 'services'
@@ -603,6 +605,8 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                         services={services}
                         onDefaultPermissionChange={chat.updateDefaultPermission}
                       />
+                    ) : settingsPage === 'preferences' ? (
+                      <PreferencesSettingsPage services={services} />
                     ) : settingsPage === 'appearance' ? (
                       <AppearanceSettingsPage services={services} />
                     ) : (

@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createModelPreferencesStore } from './model-preferences-store.ts';
+
+test('模型偏好设置原子保存、重新读取并拒绝无效值', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-model-preferences-'));
+  const file = join(directory, 'settings.json');
+  const store = createModelPreferencesStore(file);
+  try {
+    assert.deepEqual(await store.get(), { timeoutMs: 300_000, retryCount: 2 });
+    const expected = { timeoutMs: 600_000, retryCount: 5 };
+    assert.deepEqual(await store.save(expected), expected);
+    await assert.rejects(store.save({ timeoutMs: 1, retryCount: 6 }));
+    assert.deepEqual(await createModelPreferencesStore(file).get(), expected);
+    assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), expected);
+  } finally {
+    await store.dispose();
+    assert.ok(resolve(directory).startsWith(resolve(join(tmpdir(), 'limea-model-preferences-'))));
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});

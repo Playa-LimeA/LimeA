@@ -25,8 +25,8 @@
 | `MAX_MESSAGE_OUTPUT_BYTES` | 1,048,576 字节，即 1 MiB（二进制容量单位）            | [message-limits.ts](../src/shared/contracts/message-limits.ts)，内核输出与仓储共用                                                                                                    | 限制正文和可见推理的合计规模；超限停止模型，保存预算内完整字符和截断终态。它是文本字节数，不是 Token 数；修改需同步检查本节下方的消息保存约束                           |
 | 快照并发                   | 每个运行最多 1 个在途写入                             | [run-controller.ts](../src/harness/core/run-controller.ts)，`pendingWrite`                                                                                                            | 控制写入积压，末尾保存等待前一个快照结束。属于执行机制，不是用户开关                                                                                                    |
 | 同会话活动运行             | 每个会话最多 1 个 `running`（运行中）记录             | [repositories.ts](../src/infrastructure/database/repositories.ts)，`beginRun`                                                                                                         | 事务内判断忙碌和请求去重；不同会话可并行。不是内存计数，不能只修改内核的活动记录表来放宽                                                                                |
-| 单次模型调用总时限         | 默认 60,000 毫秒；允许正整数，最大 2,147,483,647 毫秒 | [text-stream.ts](../src/integrations/models/text-stream.ts)，`ModelTextRequest.timeoutMs` 与 `streamModelText`                                                                        | 覆盖连接与读取。调用接口已允许参数覆盖，正式后台驱动传入本步骤剩余时限；设置页未提供此选项。这个数值校验上界不是推荐等待时间，也不是未来多步骤任务的总时限              |
-| `maxRetries`               | 0 次                                                  | [text-stream.ts](../src/integrations/models/text-stream.ts)，`streamText` 参数                                                                                                        | AI SDK（模型调用开发工具包）的内置请求重试关闭；应用侧唯一循环最多重试两次，见下一节                                                                                    |
+| 单次模型调用总时限         | 默认 60,000 毫秒；允许正整数，最大 2,147,483,647 毫秒 | [text-stream.ts](../src/integrations/models/text-stream.ts)，`ModelTextRequest.timeoutMs` 与 `streamModelText`                                                                        | 覆盖连接与读取。调用接口允许参数覆盖，正式后台驱动传入偏好设置确定的步骤剩余时限。这个数值校验上界不是推荐等待时间，也不是多步骤任务的总时限                            |
+| `maxRetries`               | 0 次                                                  | [text-stream.ts](../src/integrations/models/text-stream.ts)，`streamText` 参数                                                                                                        | AI SDK（模型调用开发工具包）的内置请求重试关闭；应用侧唯一循环默认重试两次，可在偏好设置中调整为 0–5 次，见下一节                                                       |
 | `streamRetries`            | 0 次                                                  | [text-stream.ts](../src/integrations/models/text-stream.ts)，`streamText` 参数                                                                                                        | 流自动重试关闭，断流不自动重发。不能只调大次数就认为部分回答可以安全续接                                                                                                |
 | 后台输出预算兜底           | 4,096 Token                                           | [model-driver.ts](../src/backend/bootstrap/model-driver.ts)，`connection.settings ?? …`                                                                                               | **仅整个 `settings` 未提供时**注入该预算；已有空对象或只填写温度时，不逐字段补齐。不能把它理解为所有聊天请求默认发送 4,096                                              |
 | 模型最大输出               | 目录值，按渠道和模型不同                              | [model-factory.ts](../src/integrations/models/model-factory.ts)，`createModelBinding`；[desktop-ipc.ts](../src/main/ipc/desktop-ipc.ts)，保存设置校验                                 | 用户可以在模型档案配置请求预算；已知目录上限会参与校验，没有统一硬编码上限。空值沿用接口默认值，受上面整对象兜底条件影响                                                |
@@ -38,18 +38,18 @@
 
 ## 请求重试与诊断保留
 
-| 项目                          | 当前值                                        | 定义或执行位置                                                                  | 边界                                                                                               |
-| ----------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `MODEL_MAX_ATTEMPTS`          | 同一步 3 次尝试，含首次                       | `shared/contracts/model-attempts.ts`、`backend/models/retrying-model-driver.ts` | SDK 内置两类重试仍为零，唯一物理循环使用公开退避函数                                               |
-| `MODEL_STEP_TIMEOUT_MS`       | 60,000 毫秒                                   | 共享契约、`harness/core/model-attempt-lifecycle.ts`                             | 同一步请求、记录与等待共享截止，重试不重置                                                         |
-| `MODEL_IMAGE_STEP_TIMEOUT_MS` | 180,000 毫秒                                  | 同上及 `harness/core/run-controller.ts`                                         | 仅实际携带图片的请求使用；历史图片仍进入请求时继续使用图片预算；没有像素时恢复普通预算，取消仍有效 |
-| 本地退避                      | 2,000／4,000 毫秒                             | 生命周期与退避函数                                                              | 合法服务端建议优先，超过剩余时限不请求                                                             |
-| 暂存空前奏                    | 32 事件／8 KiB                                | `integrations/models/text-stream.ts`                                            | 任一超限即无效响应，不扩大安全重试区间                                                             |
-| `MODEL_RESPONSE_BODY_BYTES`   | 16 KiB                                        | 共享契约、`integrations/models/model-failure.ts`                                | 先脱敏再按完整字符截断；原文超过 65,536 个字符串长度单位直接省略                                   |
-| 正文保留                      | 30 天且最近 1,000 条                          | `infrastructure/database/model-attempts.ts`                                     | 只清正文；活动、等待、终态未确认运行受保护                                                         |
-| 维护调度                      | 启动、失败保存、运行终结、每小时；每批 100 条 | `application/conversations/model-attempt-cleanup.ts`                            | 合并触发，批次短事务，失败不回滚模型结果                                                           |
+| 项目                        | 当前值                                        | 定义或执行位置                                                                  | 边界                                                                     |
+| --------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `MODEL_MAX_ATTEMPTS`        | 同一步最多 6 次尝试，含首次                   | `shared/contracts/model-attempts.ts`、`backend/models/retrying-model-driver.ts` | 偏好设置可选择重试 0–5 次，默认 2 次；SDK 内置重试关闭                   |
+| 模型步骤时限                | 默认 300,000 毫秒，可选 60,000–1,800,000 毫秒 | 偏好设置与 `harness/core/model-attempt-lifecycle.ts`                            | 正式聊天普通和图片请求共用用户设置；一次运行开始时固定，重试和输出不重置 |
+| 独立调用回退时限            | 普通 60,000／图片 180,000 毫秒                | `harness/core/run-controller.ts`                                                | 未注入用户偏好的调用使用回退值；单次模型适配器默认 60 秒                 |
+| 本地退避                    | 初始 2,000 毫秒，随后加倍                     | 生命周期与退避函数                                                              | 合法服务端建议优先，超过剩余时限或 60 秒不请求                           |
+| 暂存空前奏                  | 32 事件／8 KiB                                | `integrations/models/text-stream.ts`                                            | 任一超限即无效响应，不扩大安全重试区间                                   |
+| `MODEL_RESPONSE_BODY_BYTES` | 16 KiB                                        | 共享契约、`integrations/models/model-failure.ts`                                | 先脱敏再按完整字符截断；原文超过 65,536 个字符串长度单位直接省略         |
+| 正文保留                    | 30 天且最近 1,000 条                          | `infrastructure/database/model-attempts.ts`                                     | 只清正文；活动、等待、终态未确认运行受保护                               |
+| 维护调度                    | 启动、失败保存、运行终结、每小时；每批 100 条 | `application/conversations/model-attempt-cleanup.ts`                            | 合并触发，批次短事务，失败不回滚模型结果                                 |
 
-实现与界面说明见[模型请求重试与响应详情](model-retry.md)。最多 25 个模型步骤各自最多 3 次尝试，即带工具运行最多 75 次模型请求；重试不增加步骤数或重跑工具。
+实现与界面说明见[模型请求重试与响应详情](model-retry.md)。最多 25 个模型步骤各自最多 6 次尝试，即带工具运行最多 150 次模型请求；重试不增加步骤数或重跑工具。
 
 ## 消息分块与展示交接
 
@@ -86,13 +86,13 @@
 
 ## 数据库与后台进程
 
-| 项目               | 当前值与单位                          | 定义或执行位置                                                                    | 用途、配置入口与调整影响                                                                         |
-| ------------------ | ------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| 数据库锁等待       | `busy_timeout = 5000`，即 5 秒        | [open-database.ts](../src/infrastructure/database/open-database.ts)，初始化连接   | 写锁忙碌时的等待时限；不是整项数据库操作或整次升级的总超时。目前固定在连接配置                   |
-| 数据库在途请求上限 | 256 个                                | [client.ts](../src/infrastructure/database/client.ts)，`request`                  | 待回执数达到上限时拒绝新普通请求，关闭请求例外。不是允许 256 个并行数据库写事务                  |
-| 升级备份保留       | 最新最多 5 个符合命名规则的升级前备份 | [open-database.ts](../src/infrastructure/database/open-database.ts)，升级备份清理 | 不等于所有用户备份只保留 5 个；不会用这条规则删除任意文件。调小会缩减回退历史                    |
-| 后台启动等待       | 30,000 毫秒                           | [backend-host.ts](../src/main/backend/backend-host.ts)，`start`                   | 等待辅助进程就绪；超时判启动失败。修改需评估数据库锁等待、升级和备份耗时                         |
-| 后台关闭等待       | 15,000 毫秒                           | [backend-host.ts](../src/main/backend/backend-host.ts)，`dispose`                 | 超时判关闭失败并回收进程，不能当作成功取消或成功关库。与模型调用的 60 秒超时分别负责不同生命周期 |
+| 项目               | 当前值与单位                          | 定义或执行位置                                                                    | 用途、配置入口与调整影响                                                                 |
+| ------------------ | ------------------------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| 数据库锁等待       | `busy_timeout = 5000`，即 5 秒        | [open-database.ts](../src/infrastructure/database/open-database.ts)，初始化连接   | 写锁忙碌时的等待时限；不是整项数据库操作或整次升级的总超时。目前固定在连接配置           |
+| 数据库在途请求上限 | 256 个                                | [client.ts](../src/infrastructure/database/client.ts)，`request`                  | 待回执数达到上限时拒绝新普通请求，关闭请求例外。不是允许 256 个并行数据库写事务          |
+| 升级备份保留       | 最新最多 5 个符合命名规则的升级前备份 | [open-database.ts](../src/infrastructure/database/open-database.ts)，升级备份清理 | 不等于所有用户备份只保留 5 个；不会用这条规则删除任意文件。调小会缩减回退历史            |
+| 后台启动等待       | 30,000 毫秒                           | [backend-host.ts](../src/main/backend/backend-host.ts)，`start`                   | 等待辅助进程就绪；超时判启动失败。修改需评估数据库锁等待、升级和备份耗时                 |
+| 后台关闭等待       | 15,000 毫秒                           | [backend-host.ts](../src/main/backend/backend-host.ts)，`dispose`                 | 超时判关闭失败并回收进程，不能当作成功取消或成功关库。与模型调用时限分别负责不同生命周期 |
 
 ## 工作区、审批与沙箱准备
 
@@ -165,7 +165,7 @@
 
 - 内核没有应用级活动运行总数限制；已实现的是每会话一个运行，以及数据库请求队列限制。
 - 模型档案数量和每档案模型数量目前没有 `.max` 数量上限；每个档案的模型清单至少一项，并检查重复及引用完整性。
-- 普通请求 60 秒、实际携带图片的请求 180 秒，是同一模型步骤全部尝试与等待的共享时限，当前没有多步骤任务总时限；工具调用最多 24 次，模型步骤最多 25 个，工具自身不自动重试。
+- 模型请求时限由偏好设置决定，默认 5 分钟，包含同一模型步骤全部尝试与等待；当前没有多步骤任务总时限。工具调用最多 24 次，模型步骤最多 25 个，工具自身不自动重试。
 
 以上是当前实现范围，不表示未来必须无限开放。加入新能力时，明确它的资源预算后再添加相应限制及索引记录。
 
@@ -229,7 +229,7 @@ Windows x64 的受限命令已接 MXC，当前支持常规版 PowerShell 7、CMD
 
 文件行数统计在 `harness/tools/builtin/file-mutations.ts` 的 `countLineChanges` 中复用 jsdiff，单次差异计算最多 200 毫秒；超时只省略展示统计，不阻止写入，也不以零变更代替未知结果。统计随成功工具结果保存，界面不重新读取文件计算历史差异。
 
-正文与可见推理仍共用整次运行的 1 MiB；工具参数与结果使用独立限额。历史请求的 256000 字节预算计入工具调用和已保存结果，调用／结果成组保留或舍弃。完整工具结果不装进消息订阅缓冲，详情按标识单独读取。模型步骤的普通 60 秒／图片 180 秒时限独立于文件读取期限与运行次数上限。
+正文与可见推理仍共用整次运行的 1 MiB；工具参数与结果使用独立限额。历史请求的 256000 字节预算计入工具调用和已保存结果，调用／结果成组保留或舍弃。完整工具结果不装进消息订阅缓冲，详情按标识单独读取。模型步骤的用户设定时限独立于文件读取期限与运行次数上限。
 
 ## 搜索工具
 

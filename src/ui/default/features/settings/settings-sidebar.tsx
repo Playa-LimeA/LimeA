@@ -40,6 +40,7 @@ type SettingsNavItem = {
 
 type SettingsPageId =
   | 'general'
+  | 'preferences'
   | 'appearance'
   | 'models'
   | 'services'
@@ -88,7 +89,12 @@ export function SettingsSidebar({
           page: 'characters',
           active: page === 'characters',
         },
-        { label: t('settings.preferences'), icon: Settings2 },
+        {
+          label: t('settings.preferences'),
+          icon: Settings2,
+          page: 'preferences',
+          active: page === 'preferences',
+        },
       ],
     },
     {

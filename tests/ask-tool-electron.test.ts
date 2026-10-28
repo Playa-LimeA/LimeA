@@ -217,7 +217,7 @@ test(
         async () => (await window.limea.listSessions()).items[0].sessionId,
       );
       await page.locator('.sidebar-settings').click();
-      await page.getByRole('button', { name: /^(常规|General)$/ }).click();
+      await page.getByRole('button', { name: /^(偏好设置|Preferences)$/ }).click();
       const timeout = page.getByRole('combobox', { name: /询问回答时限|Question answer timeout/ });
       await page
         .getByRole('alert')

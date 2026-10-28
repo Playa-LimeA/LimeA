@@ -3,7 +3,7 @@ import type { ModelAttemptStore } from '../ports/model-attempt-store.ts';
 import type { ModelAttemptLifecycle } from '../ports/model-driver.ts';
 import {
   emptyModelResponse,
-  MODEL_MAX_ATTEMPTS,
+  MODEL_DEFAULT_ATTEMPTS,
   MODEL_STEP_TIMEOUT_MS,
   type ModelAttempt,
   type ModelRetryState,
@@ -25,9 +25,11 @@ export function createModelAttemptLifecycle(options: {
   stepOrdinal: number;
   signal: AbortSignal;
   timeoutMs?: number;
+  maxAttempts?: number;
   baseDelayMs?: number;
 }): ModelAttemptLifecycle {
   const budget = options.timeoutMs ?? MODEL_STEP_TIMEOUT_MS;
+  const maxAttempts = options.maxAttempts ?? MODEL_DEFAULT_ATTEMPTS;
   const deadline = performance.now() + budget;
   const timeout = AbortSignal.timeout(budget);
   const signal = AbortSignal.any([options.signal, timeout]);
@@ -54,7 +56,7 @@ export function createModelAttemptLifecycle(options: {
         stepId: options.stepId,
         attemptId: attempt.attemptId,
         attempt: attempt.attempt,
-        maxAttempts: MODEL_MAX_ATTEMPTS,
+        maxAttempts,
         category: attempt.failure?.category ?? null,
         statusCode: attempt.response.statusCode,
         ...patch,
@@ -64,6 +66,7 @@ export function createModelAttemptLifecycle(options: {
   };
   return {
     signal,
+    maxAttempts,
     async beforeAttempt(attempt, model) {
       check();
       current = await save(() =>
@@ -75,6 +78,7 @@ export function createModelAttemptLifecycle(options: {
           stepId: options.stepId,
           stepOrdinal: options.stepOrdinal,
           attempt,
+          maxAttempts,
           status: 'requesting',
           startedAt: Date.now(),
           finishedAt: null,
@@ -126,7 +130,7 @@ export function createModelAttemptLifecycle(options: {
         performance.now() >= deadline ||
         current.outputCommitted ||
         !current.failure?.retryable ||
-        current.attempt >= MODEL_MAX_ATTEMPTS
+        current.attempt >= maxAttempts
       )
         return null;
       const delay =
@@ -178,7 +182,7 @@ export function createModelAttemptLifecycle(options: {
               ? 'output-committed'
               : !current.failure?.retryable
                 ? 'not-retryable'
-                : current.attempt >= MODEL_MAX_ATTEMPTS
+                : current.attempt >= maxAttempts
                   ? 'exhausted'
                   : 'not-retryable',
         nextAttemptAt: null,

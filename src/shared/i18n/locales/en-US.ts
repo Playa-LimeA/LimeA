@@ -1391,6 +1391,17 @@ export const enUS = {
     computerControl: 'Computer control',
     roleManagement: 'Role management',
     preferences: 'Preferences',
+    modelRequestSection: 'Model requests',
+    modelRequestTimeout: 'Request time limit',
+    modelRequestTimeoutDescription:
+      'Maximum time for each model step, including connection, output, and retry delays. Applies to new runs.',
+    modelRetryCount: 'Automatic retries',
+    modelRetryDescription:
+      'Retry temporary connection or service errors before output. The first request is not counted.',
+    modelRetryTimes: '{{count}} times',
+    modelRetryDisabled: 'No retries',
+    modelTimeoutMinutes: '{{count}} min',
+    modelPreferencesFailed: 'Could not load or save preferences. Try again.',
     memory: 'Memory',
     plugins: 'Plugins',
     mcp: 'MCP',

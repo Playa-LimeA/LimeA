@@ -64,6 +64,7 @@ export function createModelAttemptRepositories(
         'stepId',
         'stepOrdinal',
         'attempt',
+        'maxAttempts',
         'providerId',
         'providerName',
         'modelId',
@@ -204,7 +205,7 @@ export function createModelAttemptRepositories(
       if (!available) return [];
       return db
         .prepare(
-          'SELECT attempt_id FROM model_attempts WHERE run_id=? ORDER BY step_ordinal,attempt LIMIT 15',
+          'SELECT attempt_id FROM model_attempts WHERE run_id=? ORDER BY step_ordinal,attempt LIMIT 150',
         )
         .all(input.runId)
         .map((row) => {
