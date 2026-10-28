@@ -302,8 +302,11 @@ test('持久文件引用打开右栏、深行定位、阅读恢复与工作区�
     await referenceLink(page, 'README.md:3').click();
     await assertSourceLine(page, 3, true);
     assert.equal(
-      await page.getByRole('combobox', { name: 'Markdown 显示方式', exact: true }).innerText(),
-      '代码',
+      await page
+        .getByRole('radiogroup', { name: 'Markdown 显示方式', exact: true })
+        .getByRole('radio', { name: '代码', exact: true })
+        .getAttribute('aria-checked'),
+      'true',
     );
     await referenceLink(page, 'README.md').click();
     await page

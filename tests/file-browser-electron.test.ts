@@ -244,10 +244,16 @@ test('真实桌面文件树按需展开、预览与搜索，返回后重建视�
       () => !!document.querySelector('.file-code-line code span[style*="color"]'),
     );
     assert.equal(await page.getByRole('checkbox').count(), 0);
-    const markdownView = page.getByRole('combobox', { name: 'Markdown 显示方式', exact: true });
+    const markdownView = page.getByRole('radiogroup', { name: 'Markdown 显示方式', exact: true });
+    const previewMode = markdownView.getByRole('radio', { name: '预览', exact: true });
+    const codeMode = markdownView.getByRole('radio', { name: '代码', exact: true });
     assert.equal(await markdownView.count(), 0);
     await page.locator('[data-key="README.md"]').click();
     await page.getByRole('heading', { name: '文件阅读预览', exact: true }).waitFor();
+    assert.deepEqual(await markdownView.getByRole('radio').allTextContents(), ['预览', '代码']);
+    assert.equal(await markdownView.locator('button svg[aria-hidden="true"]').count(), 2);
+    assert.equal(await previewMode.getAttribute('aria-checked'), 'true');
+    assert.equal(await codeMode.getAttribute('aria-checked'), 'false');
     assert.equal(
       await page.locator('.file-markdown-content [data-streamdown="strong"]').innerText(),
       'Markdown',
@@ -256,15 +262,20 @@ test('真实桌面文件树按需展开、预览与搜索，返回后重建视�
     await page.locator('.file-markdown-content table').getByText('阅读文档').waitFor();
     await page.locator('.file-markdown-content pre').filter({ hasText: 'readOnly' }).waitFor();
     assert.equal(await page.evaluate(() => '__filePreviewScript' in window), false);
-    await markdownView.click();
-    await page.getByRole('option', { name: '代码', exact: true }).click();
+    await previewMode.focus();
+    await previewMode.press('ArrowRight');
+    assert.equal(await codeMode.evaluate((button) => button === document.activeElement), true);
+    await codeMode.press('Space');
     await page.locator('.file-code-line code').filter({ hasText: '# 文件阅读预览' }).waitFor();
+    assert.equal(await codeMode.getAttribute('aria-checked'), 'true');
+    await codeMode.press('Space');
+    assert.equal(await codeMode.getAttribute('aria-checked'), 'true');
+    await page.screenshot({ path: 'artifacts/file-browser-markdown-code.png' });
     await page.locator('.file-code-scroll').evaluate((viewport) => {
       viewport.scrollTop = 48;
     });
     await assertReadingLine(page, 2, 0);
-    await markdownView.click();
-    await page.getByRole('option', { name: '预览', exact: true }).click();
+    await previewMode.click();
     await page.getByRole('heading', { name: '文件阅读预览', exact: true }).waitFor();
     await page.locator('.file-markdown-scroll').evaluate((viewport) => {
       viewport.scrollTop = 500;
@@ -272,11 +283,9 @@ test('真实桌面文件树按需展开、预览与搜索，返回后重建视�
     await page.waitForFunction(
       () => (document.querySelector('.file-markdown-scroll')?.scrollTop ?? 0) >= 499,
     );
-    await markdownView.click();
-    await page.getByRole('option', { name: '代码', exact: true }).click();
+    await codeMode.click();
     await assertReadingLine(page, 2, 0);
-    await markdownView.click();
-    await page.getByRole('option', { name: '预览', exact: true }).click();
+    await previewMode.click();
     await page.waitForFunction(
       () => (document.querySelector('.file-markdown-scroll')?.scrollTop ?? 0) >= 499,
     );

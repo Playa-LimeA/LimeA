@@ -10,13 +10,13 @@ import {
   Suspense,
 } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ToggleGroup } from 'radix-ui';
 import { ChevronRight, CodeXml, Eye, FolderTree, RefreshCw, Search, X } from 'lucide-react';
 import type { Workspace } from '../../../../../shared/contracts/workspaces';
 import type { FileNavigationRequest } from '../../../../../shared/file-reference';
 import { FileIcon } from '../../../components/file-icon';
 import { Button } from '../../../components/ui/button';
 import { Input } from '../../../components/ui/input';
-import { Select } from '../../../components/ui/select';
 import type { FileViewController } from './file-view-controller';
 import { FilePreview } from './file-preview';
 import { FileTree } from './file-tree';
@@ -168,24 +168,28 @@ export function FileWorkspace({
             <RefreshCw className="size-icon-sm" />
           </Button>
           {mode === 'preview' && isMarkdown && preview && 'content' in preview && (
-            <Select
+            <ToggleGroup.Root
               aria-label={t('files.markdownView')}
-              title={t('files.markdownView')}
-              className="file-view-select"
-              icon={
-                markdownMode === 'preview' ? (
-                  <Eye className="size-icon-sm" />
-                ) : (
-                  <CodeXml className="size-icon-sm" />
-                )
-              }
-              onValueChange={controller.setMarkdownMode}
-              options={[
-                { value: 'code', label: t('files.codeMode') },
-                { value: 'preview', label: t('files.previewMode') },
-              ]}
+              className="file-view-toggle"
+              type="single"
+              onValueChange={(value) => {
+                if (value === 'preview' || value === 'code') controller.setMarkdownMode(value);
+              }}
               value={markdownMode}
-            />
+            >
+              <ToggleGroup.Item asChild value="preview">
+                <Button className="file-view-toggle-button" size="xs" variant="ghost">
+                  <Eye aria-hidden="true" className="size-icon-sm" />
+                  {t('files.previewMode')}
+                </Button>
+              </ToggleGroup.Item>
+              <ToggleGroup.Item asChild value="code">
+                <Button className="file-view-toggle-button" size="xs" variant="ghost">
+                  <CodeXml aria-hidden="true" className="size-icon-sm" />
+                  {t('files.codeMode')}
+                </Button>
+              </ToggleGroup.Item>
+            </ToggleGroup.Root>
           )}
           {mode === 'preview' && (
             <Button
