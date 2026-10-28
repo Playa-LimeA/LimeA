@@ -92,6 +92,9 @@
   border: 1px solid var(--border-subtle);
   background: var(--background);
 }
+.character-settings-surface {
+  height: 100%;
+}
 .workspace-chat {
   position: relative;
   display: flex;
