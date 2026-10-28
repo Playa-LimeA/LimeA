@@ -191,6 +191,8 @@ test('桌面三协议搜索、惰性展开、审批拒绝和重启恢复', { tim
       // 图片服务已装配；没有就绪的联网搜索来源，因此不注入 WebSearch。
       assert.deepEqual(names, [
         'Ask',
+        'Todo',
+        'Automation',
         'Read',
         'ReadImage',
         'Glob',
