@@ -15,6 +15,8 @@ export interface BeginRun {
   workspaceRoot?: string;
   workspaceId?: string;
   permissionMode?: PermissionMode;
+  /** 本轮生效的思考档位；提交时固化进会话，作为后续轮次的会话活值。 */
+  reasoningLevel?: string;
   createSession?: boolean;
   runId: string;
   requestKey: string;

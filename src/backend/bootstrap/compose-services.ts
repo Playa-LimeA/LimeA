@@ -295,6 +295,20 @@ export function composeServices(options: {
     runs,
     commands,
     characterSnapshots: true,
+    // 轮中切换在 step 边界生效：现读主进程模型连接与会话思考档位，无变化则复用 Driver。
+    ...(options.resolveModelConnection
+      ? {
+          resolveStepModel: async (sessionId: string) => {
+            const context = await options.resolveModelConnection!();
+            if (!context) return null;
+            const session = await database.store.getSession(sessionId);
+            return {
+              connection: context.connection,
+              ...(session?.reasoningLevel ? { reasoningLevel: session.reasoningLevel } : {}),
+            };
+          },
+        }
+      : {}),
     createModelDriver: async (
       connection,
       reasoningLevel,

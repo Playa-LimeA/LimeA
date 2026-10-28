@@ -125,6 +125,19 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
     key: '',
     level: '',
   });
+  // 会话切换后本地临时选择即失效，滑块回落到会话固化的档位活值。
+  useEffect(() => {
+    setReasoningSelection({ key: '', level: '' });
+  }, [chat.activeSessionId]);
+  // 切换模型可能使会话档位失效（如 high 切到只有 low/medium 的模型），
+  // 本地选择跟着失效，显示值由 levels 判定回退到新模型默认档位。
+  const onReasoningSelectionChange = useCallback(
+    (selection: ComposerReasoningSelection) => {
+      setReasoningSelection(selection);
+      if (selection.level) void chat.setReasoningLevel(selection.level);
+    },
+    [chat],
+  );
   const detailsPanelRef = usePanelRef();
   const sidebarLayout = useWorkspaceSidebarLayout();
   const sidebarCollapsed = sidebarLayout.collapsed;
@@ -449,7 +462,8 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
         isRunning={chat.isRunning}
         isSending={chat.isSending}
         reasoningSelection={reasoningSelection}
-        onReasoningSelectionChange={setReasoningSelection}
+        onReasoningSelectionChange={onReasoningSelectionChange}
+        sessionReasoningLevel={chat.activeSession?.reasoningLevel ?? null}
         modelSettings={chat.modelSettings}
         workspaceBound={chat.activeSession?.workspaceBoundAt != null}
         workspaceSelection={chat.workspaceChoice.selection}

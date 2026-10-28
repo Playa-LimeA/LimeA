@@ -288,6 +288,8 @@ export function startBackend(): void {
         return services.chat.setWorkspaceOrder(operation.workspaceIds);
       case 'set-permission':
         return services.chat.setPermission(operation.input);
+      case 'set-reasoning-level':
+        return services.chat.setReasoningLevel(operation.input);
       case 'get-tool-result':
         return services.chat.getToolResult(operation.input);
       case 'open-conversation':

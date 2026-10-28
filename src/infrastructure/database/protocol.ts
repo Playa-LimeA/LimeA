@@ -102,6 +102,7 @@ export const STORE_METHODS: StoreMethod[] = [
   'setWorkspaceArchived',
   'setWorkspaceOrder',
   'setPermission',
+  'setReasoningLevel',
   'getSandboxSetup',
   'saveSandboxSetup',
   'setSessionWorkspace',

@@ -54,6 +54,22 @@ function bytes(value: string): number {
   return Buffer.byteLength(value, 'utf8');
 }
 
+/** 逐字段比对连接快照；settings/映射是 IPC 传输的同构对象，序列化比对足够。 */
+function sameConnection(left: ChatModelConnection, right: ChatModelConnection): boolean {
+  return (
+    left.offeringId === right.offeringId &&
+    left.apiKey === right.apiKey &&
+    left.protocol === right.protocol &&
+    left.baseURL === right.baseURL &&
+    left.nativeWebSearch === right.nativeWebSearch &&
+    left.imageInputEnabled === right.imageInputEnabled &&
+    JSON.stringify(left.settings ?? null) === JSON.stringify(right.settings ?? null) &&
+    JSON.stringify(left.reasoningOverride ?? null) ===
+      JSON.stringify(right.reasoningOverride ?? null) &&
+    JSON.stringify(left.userDisabled ?? null) === JSON.stringify(right.userDisabled ?? null)
+  );
+}
+
 export function createChatService(options: {
   conversations: ConversationStore;
   commands?: CommandService;
@@ -69,6 +85,11 @@ export function createChatService(options: {
   characterSnapshots?: boolean;
   stream?: ConversationStream;
   workspaces?: WorkspaceService;
+  /** step 边界现读模型连接与会话思考档位；宿主注入，未注入时整轮复用首步 Driver。 */
+  resolveStepModel?: (sessionId: string) => Promise<{
+    connection: ChatModelConnection;
+    reasoningLevel?: string;
+  } | null>;
 }) {
   const pendingStarts = new Set<Promise<StartChatRunResult>>();
   const pendingNotices = new Set<Promise<void>>();
@@ -213,6 +234,8 @@ export function createChatService(options: {
     const existingSession = input.sessionId
       ? await options.conversations.getSession(input.sessionId)
       : null;
+    // 会话思考档位是活值：已固化值优先（轮中或跨轮切换后保持），未固化时用本次提交值。
+    const reasoningLevel = existingSession?.reasoningLevel ?? input.reasoningLevel;
     const snapshotMode =
       existingSession?.workspaceBoundAt != null
         ? (existingSession.permissionMode ?? 'request')
@@ -222,7 +245,7 @@ export function createChatService(options: {
     const shellSnapshot = await options.commands?.snapshot(snapshotMode).catch(() => undefined);
     const model = await options.createModelDriver(
       connection,
-      input.reasoningLevel,
+      reasoningLevel,
       userProfile,
       shellSnapshot,
     );
@@ -251,6 +274,10 @@ export function createChatService(options: {
         )
       : null;
     const mode = bound ? (session?.permissionMode ?? 'request') : snapshotMode;
+    // step 边界重解析跟踪的首步基线：提交时的连接与档位。
+    let stepConnection = connection;
+    let stepLevel = reasoningLevel ?? null;
+    let stepModel = model;
     const run = await options.runs.start({
       sessionId,
       requestKey: input.requestKey,
@@ -259,23 +286,44 @@ export function createChatService(options: {
       title: titleFrom(input.content),
       loadHistory: (inputMessageId) => readHistory(sessionId, inputMessageId),
       model,
+      ...(reasoningLevel ? { reasoningLevel } : {}),
       ...(input.characterId ? { characterId: input.characterId } : {}),
       ...(options.characterSnapshots
         ? {
-            prepareModel: (
+            prepareModel: async (
               runId: string,
               searchPlan?: import('../../shared/contracts/web-search.ts').SearchPlan,
-            ) =>
-              Promise.resolve(
-                options.createModelDriver(
-                  connection,
-                  input.reasoningLevel,
+              stepOrdinal = 0,
+            ) => {
+              if (stepOrdinal === 0)
+                // 首步带运行快照重建一次（角色、技能、搜索计划在此聚合）。
+                return (stepModel = await options.createModelDriver(
+                  stepConnection,
+                  stepLevel ?? undefined,
                   userProfile,
                   shellSnapshot,
                   runId,
                   searchPlan,
-                ),
-              ),
+                ));
+              // 其后每个 step 开头现读连接与会话档位；解析失败或无变化时复用上一步 Driver。
+              const resolved = options.resolveStepModel
+                ? await options.resolveStepModel(sessionId).catch(() => null)
+                : null;
+              if (!resolved) return stepModel;
+              const nextLevel = resolved.reasoningLevel ?? null;
+              if (sameConnection(resolved.connection, stepConnection) && nextLevel === stepLevel)
+                return stepModel;
+              stepConnection = resolved.connection;
+              stepLevel = nextLevel;
+              return (stepModel = await options.createModelDriver(
+                stepConnection,
+                stepLevel ?? undefined,
+                userProfile,
+                shellSnapshot,
+                runId,
+                searchPlan,
+              ));
+            },
           }
         : {}),
       ...(shellSnapshot ? { shellSnapshot } : {}),
@@ -399,6 +447,9 @@ export function createChatService(options: {
       mode: import('../../shared/contracts/workspaces.ts').PermissionMode;
     }) {
       return options.conversations.setPermission(input);
+    },
+    setReasoningLevel(input: { sessionId: string; level: string }) {
+      return options.conversations.setReasoningLevel(input);
     },
     async saveDefaultPermission(
       mode: import('../../shared/contracts/workspaces.ts').PermissionMode,

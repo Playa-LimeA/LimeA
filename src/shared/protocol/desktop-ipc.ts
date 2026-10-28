@@ -82,6 +82,7 @@ export const DESKTOP_IPC = {
   setWorkspaceArchived: 'limea:workspaces:set-archived',
   setWorkspaceOrder: 'limea:workspaces:set-order',
   setPermission: 'limea:chat:set-permission',
+  setReasoningLevel: 'limea:chat:set-reasoning-level',
   getSandboxState: 'limea:sandbox:state',
   retrySandboxSetup: 'limea:sandbox:retry',
   chatChooseWorkspace: 'limea:chat:choose-workspace',

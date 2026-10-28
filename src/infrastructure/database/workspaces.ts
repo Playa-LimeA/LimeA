@@ -146,6 +146,27 @@ export function createWorkspaceRepositories(db: DatabaseSync, transact: <T>(acti
         );
       });
     },
+    setReasoningLevel(value: { sessionId: string; level: unknown }): void {
+      const input = z
+        .object({
+          sessionId: id,
+          level: z
+            .string()
+            .min(1)
+            .max(64)
+            .regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/),
+        })
+        .strict()
+        .parse(value);
+      transact(() => {
+        if (!db.prepare('SELECT 1 FROM sessions WHERE session_id=?').get(input.sessionId))
+          fail('session-missing', '会话不存在');
+        db.prepare('UPDATE sessions SET reasoning_level=? WHERE session_id=?').run(
+          input.level,
+          input.sessionId,
+        );
+      });
+    },
     getSandboxSetup(): { attempted: boolean; state: SandboxState } | null {
       const row = db
         .prepare(

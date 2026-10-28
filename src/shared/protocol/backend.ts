@@ -19,6 +19,8 @@ export interface BackendModelConnection {
   nativeWebSearch?: boolean;
   baseURL?: string;
   settings?: { maxOutputTokens?: number; temperature?: number };
+  /** 与 start-run 传入的连接快照对齐：档位比对与图片剥离判定需要它。 */
+  imageInputEnabled?: boolean;
 }
 
 /** 后台请求主进程解析当前模型连接的应答；null 表示当前没有可用连接。 */
@@ -160,6 +162,7 @@ export type BackendOperation =
   | { type: 'select-workspace'; workspaceId: string }
   | { type: 'remove-workspace'; workspaceId: string }
   | { type: 'set-permission'; input: { sessionId: string; mode: PermissionMode } }
+  | { type: 'set-reasoning-level'; input: { sessionId: string; level: string } }
   | { type: 'get-tool-result'; input: { sessionId: string; executionId: string } }
   | {
       type: 'open-conversation';

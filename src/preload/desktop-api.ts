@@ -155,6 +155,7 @@ export function createDesktopApi(): DesktopApi {
     setWorkspaceArchived: (input) => ipcRenderer.invoke(DESKTOP_IPC.setWorkspaceArchived, input),
     setWorkspaceOrder: (ids) => ipcRenderer.invoke(DESKTOP_IPC.setWorkspaceOrder, ids),
     setPermission: (input) => ipcRenderer.invoke(DESKTOP_IPC.setPermission, input),
+    setReasoningLevel: (input) => ipcRenderer.invoke(DESKTOP_IPC.setReasoningLevel, input),
     getSandboxState: () => ipcRenderer.invoke(DESKTOP_IPC.getSandboxState),
     retrySandboxSetup: () => ipcRenderer.invoke(DESKTOP_IPC.retrySandboxSetup),
     getToolResult: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatGetToolResult, input),

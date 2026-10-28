@@ -12,7 +12,6 @@ import {
 import type { ModelDriver } from '../../../out/execution/harness/ports/model-driver.js';
 import { getCatalogReasoning } from '../../../out/execution/integrations/models/reasoning-toggles.js';
 import { createModelDriver } from '../../../out/execution/backend/bootstrap/model-driver.js';
-import { createChatService } from '../../../out/execution/application/conversations/chat-service.js';
 import {
   protocolStream,
   conversationTextMessages as textMessages,
@@ -298,13 +297,22 @@ for (const protocol of ['chat-completions', 'anthropic', 'responses']) {
     );
     assert.equal(capture.values[1].body.enable_thinking, undefined);
     assert.equal(capture.values[1].body.reasoning_effort, undefined);
-    await assert.rejects(
-      createModelDriver(connection(protocol, toggle), 'high', capture.dependencies),
-      {
-        code: 'invalid-reasoning-selection',
-      },
+    // 开关模型的残留强度档位（如 high）回退默认关闭，与自动模式一致。
+    await consume(
+      await createModelDriver(connection(protocol, toggle), 'high', capture.dependencies),
     );
-    assert.equal(capture.values.length, 2);
+    assert.deepEqual(
+      capture.values[2].body.thinking,
+      protocol === 'chat-completions'
+        ? { type: 'adaptive' }
+        : protocol === 'anthropic'
+          ? { type: 'disabled' }
+          : undefined,
+    );
+    assert.deepEqual(
+      capture.values[2].body.reasoning,
+      protocol === 'responses' ? { effort: 'none' } : undefined,
+    );
   });
 
   test(`${protocol}：目录档位通过真实 SDK 编码，自动模式不增加推理字段`, async () => {
@@ -369,21 +377,23 @@ for (const protocol of ['chat-completions', 'anthropic', 'responses']) {
   });
 }
 
-test('未知档位与缺失枚举在发请求前拒绝，协议不匹配的自动模式不带旧映射', async () => {
+test('未知档位回退默认档位，协议不匹配的自动模式不带旧映射', async () => {
   const record = offering('minimax-cn', 'MiniMax-M3');
   const capture = requests('responses');
-  await assert.rejects(
-    createModelDriver(connection('responses', record), 'high', capture.dependencies),
-    { code: 'invalid-reasoning-selection' },
+  // 会话档位是跨模型活值，无效值（如残留的 high）回退默认档位，创建即成功。
+  const fallback = await createModelDriver(
+    connection('responses', record),
+    'high',
+    capture.dependencies,
   );
+  await consume(fallback);
+  assert.ok(!JSON.stringify(capture.values[0].body).includes('"high"'));
   const input = { ...connection('responses', record), reasoningOverride: custom('anthropic') };
-  await assert.rejects(createModelDriver(input, 'brief', capture.dependencies), {
-    code: 'invalid-reasoning-selection',
-  });
-  assert.equal(capture.values.length, 0);
+  await createModelDriver(input, 'brief', capture.dependencies);
+  assert.equal(capture.values.length, 1);
   await consume(await createModelDriver(input, undefined, capture.dependencies));
-  assert.equal(capture.values[0].body.thinking, undefined);
-  assert.deepEqual(capture.values[0].body.reasoning, { effort: 'none' });
+  assert.equal(capture.values[1].body.thinking, undefined);
+  assert.deepEqual(capture.values[1].body.reasoning, { effort: 'none' });
 });
 
 test('不支持思考或没有可调映射时隐藏控件，旧覆盖不能开放关闭', async () => {
@@ -398,13 +408,14 @@ test('不支持思考或没有可调映射时隐藏控件，旧覆盖不能开�
     assert.deepEqual(controls.levels, []);
     const capture = requests('responses');
     const input = { ...connection('responses', record), reasoningOverride: custom('responses') };
-    await assert.rejects(createModelDriver(input, 'off', capture.dependencies), {
-      code: 'invalid-reasoning-selection',
-    });
-    assert.equal(capture.values.length, 0);
-    await consume(await createModelDriver(input, undefined, capture.dependencies));
+    // 不支持思考的模型收到残留档位时不报错，回退后请求不带任何思考参数。
+    const disabled = await createModelDriver(input, 'off', capture.dependencies);
+    await consume(disabled);
     assert.equal(capture.values[0].body.thinking, undefined);
     assert.equal(capture.values[0].body.reasoning, undefined);
+    await consume(await createModelDriver(input, undefined, capture.dependencies));
+    assert.equal(capture.values[1].body.thinking, undefined);
+    assert.equal(capture.values[1].body.reasoning, undefined);
   }
 });
 
@@ -420,16 +431,18 @@ test('强制思考模型保留目录强度档位，忽略旧映射且拒绝关�
     assert.deepEqual(controls, { levels: [...levels], source: 'catalog', status: 'ready' });
     const capture = requests('responses');
     const input = { ...connection('responses', record), reasoningOverride: custom('responses') };
-    await assert.rejects(createModelDriver(input, 'off', capture.dependencies), {
-      code: 'invalid-reasoning-selection',
-    });
-    assert.equal(capture.values.length, 0);
-    await consume(await createModelDriver(input, undefined, capture.dependencies));
+    // 强制思考模型收到残留关闭档位时忽略它：回退目录默认（缺省 effort），不真的关闭。
+    const off = await createModelDriver(input, 'off', capture.dependencies);
+    await consume(off);
+    assert.notEqual(String(capture.values[0].body.reasoning?.effort ?? ''), 'off');
+    assert.notEqual(String(capture.values[0].body.reasoning?.effort ?? ''), 'none');
     assert.equal(capture.values[0].body.thinking, undefined);
-    assert.equal(capture.values[0].body.reasoning, undefined);
-    await consume(await createModelDriver(input, 'high', capture.dependencies));
+    await consume(await createModelDriver(input, undefined, capture.dependencies));
     assert.equal(capture.values[1].body.thinking, undefined);
-    assert.deepEqual(capture.values[1].body.reasoning, { effort: 'high' });
+    assert.equal(capture.values[1].body.reasoning, undefined);
+    await consume(await createModelDriver(input, 'high', capture.dependencies));
+    assert.equal(capture.values[2].body.thinking, undefined);
+    assert.deepEqual(capture.values[2].body.reasoning, { effort: 'high' });
   }
 });
 
@@ -567,30 +580,17 @@ test('手工映射不能接管 Responses 会话策略、工具或输出格式', 
   assert.equal(capture.values.length, 0);
 });
 
-test('非法推理选择不会创建会话或持久运行，失败后仍能接受自动模式', async () => {
+test('失效推理档位回退默认档位，不再阻断会话创建', async () => {
   const record = offering('minimax-cn', 'MiniMax-M3');
   const input = connection('anthropic', record);
-  const service = createChatService({
-    conversations: { createSession: () => assert.fail('非法配置不应创建会话') },
-    runs: { start: () => assert.fail('非法配置不应创建运行') },
-    createModelDriver,
-    // 桩只覆盖非法选择会触达的入口，整体断言到服务依赖契约。
-  } as unknown as Parameters<typeof createChatService>[0]);
-  await assert.rejects(
-    service.startRun(
-      {
-        sessionId: null,
-        requestKey: 'invalid-reasoning',
-        content: '输入',
-        reasoningLevel: 'high',
-      },
-      input,
-    ),
-    { code: 'invalid-reasoning-selection' },
-  );
   const capture = requests('anthropic');
-  await consume(await createModelDriver(input, undefined, capture.dependencies));
+  // 会话档位是跨模型活值，切换模型后可能失效；回退默认档位而非报错（配置损坏仍拒绝，见上文映射契约测试）。
+  const driver = await createModelDriver(input, 'high', capture.dependencies);
+  await consume(driver);
   assert.equal(capture.values.length, 1);
+  assert.ok(!JSON.stringify(capture.values[0].body).includes('"high"'));
+  await consume(await createModelDriver(input, undefined, capture.dependencies));
+  assert.equal(capture.values.length, 2);
 });
 
 test(

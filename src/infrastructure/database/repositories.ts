@@ -89,6 +89,12 @@ const runInput = z
     workspaceRoot: z.string().min(1).max(4096).optional(),
     workspaceId: id.optional(),
     permissionMode: permissionModeSchema.optional(),
+    reasoningLevel: z
+      .string()
+      .min(1)
+      .max(64)
+      .regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/)
+      .optional(),
     createSession: z.boolean().optional(),
     onlyExisting: z.boolean().optional(),
     shellSnapshot: shellSnapshotSchema.optional(),
@@ -195,6 +201,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   const workspaceAvailable = columns.some((column) => column['name'] === 'workspace_root');
   const projectsAvailable = columns.some((column) => column['name'] === 'workspace_id');
   const sidebarAvailable = columns.some((column) => column['name'] === 'pinned_at');
+  const reasoningAvailable = columns.some((column) => column['name'] === 'reasoning_level');
   const characterBindingsAvailable = Boolean(
     db.prepare("SELECT 1 FROM sqlite_schema WHERE name='conversation_characters'").get(),
   );
@@ -209,6 +216,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     (sidebarAvailable
       ? ', pinned_at AS pinnedAt, archived_at AS archivedAt, is_unread AS isUnread'
       : ', NULL AS pinnedAt, NULL AS archivedAt, 0 AS isUnread') +
+    (reasoningAvailable ? ', reasoning_level AS reasoningLevel' : ', NULL AS reasoningLevel') +
     (characterBindingsAvailable
       ? ', (SELECT character_id FROM conversation_characters WHERE session_id=sessions.session_id) AS characterId, (SELECT revision FROM conversation_characters WHERE session_id=sessions.session_id) AS characterRevision'
       : '');
@@ -337,6 +345,10 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...workspaces,
     setPermission(value) {
       workspaces.setPermission(value);
+      return getSession(value.sessionId)!;
+    },
+    setReasoningLevel(value) {
+      workspaces.setReasoningLevel(value);
       return getSession(value.sessionId)!;
     },
     ...createToolRepositories(db, (action) => transaction(db, action)),
@@ -544,6 +556,12 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
             input.sessionId,
           );
         }
+        // 提交值固化进会话；未传档位（如通知续跑）不改写已有活值。
+        if (reasoningAvailable && input.reasoningLevel !== undefined)
+          db.prepare('UPDATE sessions SET reasoning_level=? WHERE session_id=?').run(
+            input.reasoningLevel,
+            input.sessionId,
+          );
         db.prepare(
           'INSERT INTO runs(run_id, session_id, request_key, input_message_id, output_message_id, model_ref, status, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         ).run(

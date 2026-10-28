@@ -230,9 +230,10 @@ test('模型重试上限迁移保留历史请求、用量和关联状态', async
     const migrationsDirectory = await migrationFixture(directory);
     const manifestPath = join(migrationsDirectory, 'manifest.json');
     const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as { id: string }[];
+    // 模拟停在 0031 的旧库：滤掉 0032 及其后所有迁移（清单尾部会继续追加）。
     await writeFile(
       manifestPath,
-      JSON.stringify(manifest.filter((item) => item.id !== '0032_model_retry_limit')),
+      JSON.stringify(manifest.filter((item) => item.id < '0032_model_retry_limit')),
     );
     let database = await openDatabase({ databasePath, migrationsDirectory });
     try {
@@ -1420,6 +1421,34 @@ test('未确认后的仅核对准入保留旧请求幂等性，拒绝新请求�
         (error) => (error as StorageError).detail.code === 'conversation-storage-failed',
       );
       assert.equal(store.getRun('run-3'), null);
+    } finally {
+      database.close();
+    }
+  });
+});
+
+test('会话思考档位与权限档位同构：提交固化、即时改写、重启保留并拒绝越界值', async () => {
+  await temporary(async (_directory, databasePath) => {
+    let database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    try {
+      const { store } = database;
+      store.createSession({ sessionId: 'session', title: '档位会话' });
+      store.beginRun({ ...runInput(), reasoningLevel: 'high' });
+      assert.equal(store.getSession('session')?.reasoningLevel, 'high');
+      const updated = store.setReasoningLevel({ sessionId: 'session', level: 'max' });
+      assert.equal(updated.reasoningLevel, 'max');
+      assert.throws(() => store.setReasoningLevel({ sessionId: 'session', level: 'x'.repeat(65) }));
+      assert.throws(() => store.setReasoningLevel({ sessionId: 'missing', level: 'high' }));
+      // 未传档位的后续运行不改写会话活值（通知续跑等无界面路径）。
+      store.finishRun({ runId: 'run-1', revision: 1, content: '完成', status: 'completed' });
+      store.beginRun({ ...runInput(2), runId: 'run-2' });
+      assert.equal(store.getSession('session')?.reasoningLevel, 'max');
+    } finally {
+      database.close();
+    }
+    database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    try {
+      assert.equal(database.store.getSession('session')?.reasoningLevel, 'max');
     } finally {
       database.close();
     }

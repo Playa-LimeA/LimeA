@@ -66,10 +66,14 @@ export class HarnessError extends Error {
 
 export interface StartRun {
   characterId?: string;
+  /** step 边界重建 Driver：stepOrdinal=0 在首步前调用，其后每个 step 开头再调用一次。 */
   prepareModel?: (
     runId: string,
     searchPlan?: NonNullable<RunRecord['searchPlan']>,
+    stepOrdinal?: number,
   ) => Promise<ModelDriver>;
+  /** 本轮生效的思考档位；由存储层固化进会话，作为后续轮次的会话活值。 */
+  reasoningLevel?: string;
   shellSnapshot?: import('../../shared/contracts/commands.ts').ShellSnapshot;
   source?: 'user' | 'command-notification';
   notificationExecutions?: string[];
@@ -285,7 +289,7 @@ export function createRunController(options: {
         if (input.prepareModel)
           input = {
             ...input,
-            model: await input.prepareModel(record.runId, record.searchPlan ?? undefined),
+            model: await input.prepareModel(record.runId, record.searchPlan ?? undefined, 0),
           };
         if (controller.signal.aborted) return;
         // 先取得同会话运行权，再读历史，避免读完历史后才抢占运行导致上下文陈旧。
@@ -299,25 +303,47 @@ export function createRunController(options: {
         }
         if (controller.signal.aborted) return;
         const messages: ModelMessage[] = [...history, { role: 'user', content: input.content }];
-        const enabledTools =
-          input.workspaceRoot && input.model.toolsSupported && options.tools
+        // 特性过滤跟随当前 Driver：轮中换模型后，工具与图片输入能力在下一个 step 重判。
+        const enabledToolsFor = (driver: ModelDriver) =>
+          input.workspaceRoot && driver.toolsSupported && options.tools
             ? {
                 ...options.tools,
                 definitions: options.tools.definitions.filter(
                   (tool) =>
                     (tool.name !== 'WebSearch' || record.searchPlan?.mode === 'external') &&
-                    (tool.name !== 'ReadImage' || input.model.imageInputSupported === true),
+                    (tool.name !== 'ReadImage' || driver.imageInputSupported === true),
                 ),
               }
             : undefined;
+        let enabledTools = enabledToolsFor(input.model);
         let callCount = 0;
         const maximumSteps = enabledTools ? MAX_RUN_MODEL_STEPS : 1;
         for (let stepOrdinal = 0; stepOrdinal < maximumSteps; stepOrdinal++) {
+          // 轮中切换在 step 边界生效：重解析只发生在下一次模型调用前，进行中的调用不受影响。
+          if (stepOrdinal > 0 && input.prepareModel) {
+            input = {
+              ...input,
+              model: await input.prepareModel(
+                record.runId,
+                record.searchPlan ?? undefined,
+                stepOrdinal,
+              ),
+            };
+            enabledTools = enabledToolsFor(input.model);
+            trace('run.step-model', {
+              stepOrdinal,
+              tools: input.model.toolsSupported,
+              images: input.model.imageInputSupported === true,
+            });
+          }
+          if (controller.signal.aborted) break;
           status = 'failed';
           errorCode = 'invalid-response';
+          // 闭包里不能安全收窄可变的 enabledTools，先固定为本步快照。
+          const stepTools = enabledTools;
           modelParts.clear();
           const stepId = randomUUID();
-          trace('run.model-step', { stepId, stepOrdinal, tools: !!enabledTools, callCount });
+          trace('run.model-step', { stepId, stepOrdinal, tools: !!stepTools, callCount });
           const stepStart = parts.length;
           const calls = new Map<
             string,
@@ -331,9 +357,9 @@ export function createRunController(options: {
           >();
           let finished = false;
           let responseMessages: ModelMessage[] | undefined;
-          if (enabledTools)
+          if (stepTools)
             await confirmToolWrite(() =>
-              enabledTools.store.beginModelStep({
+              stepTools.store.beginModelStep({
                 runId: record.runId,
                 stepId,
                 ordinal: stepOrdinal,
@@ -431,7 +457,7 @@ export function createRunController(options: {
             notify({ ...identity, type: 'part-started', part: structuredClone(part) });
             return entry;
           };
-          const modelContext = (await enabledTools?.modelContext?.(record)) ?? [];
+          const modelContext = (await stepTools?.modelContext?.(record)) ?? [];
           const preparedMessages = options.tools?.prepareModelMessages
             ? await options.tools.prepareModelMessages(
                 record,
@@ -480,9 +506,9 @@ export function createRunController(options: {
               : {}),
             // 工作区归属也用于只读文件引用；传递上下文不应取决于模型是否开放工具。
             ...(input.workspaceRoot ? { workspaceRoot: input.workspaceRoot } : {}),
-            ...(enabledTools
+            ...(stepTools
               ? {
-                  tools: enabledTools.definitions,
+                  tools: stepTools.definitions,
                   allowToolCalls:
                     callCount < MAX_RUN_TOOL_CALLS && stepOrdinal < MAX_RUN_MODEL_STEPS - 1,
                 }
@@ -641,9 +667,10 @@ export function createRunController(options: {
             break;
           }
           await checkpoint();
-          if (enabledTools)
-            await confirmToolWrite(() => enabledTools.store.finishModelStep(stepId));
+          if (stepTools) await confirmToolWrite(() => stepTools.store.finishModelStep(stepId));
           if (!calls.size) break;
+          // 工具调用只能在有工具时产生；此守卫只为类型收窄，正常不可达。
+          if (!stepTools) break;
           const results: ModelMessage[] = [];
           for (const entry of calls.values()) {
             if (controller.signal.aborted) break;
@@ -652,7 +679,7 @@ export function createRunController(options: {
               record: entry.record,
               input: entry.input,
               invalid: entry.invalid,
-              definition: enabledTools!.definitions.find(
+              definition: stepTools.definitions.find(
                 (definition) => definition.name === entry.record.name,
               )!,
               context: {
@@ -663,16 +690,16 @@ export function createRunController(options: {
                 stepId,
                 ...(record.shellSnapshot ? { shellSnapshot: record.shellSnapshot } : {}),
               },
-              store: enabledTools!.store,
+              store: stepTools.store,
               workspaceRoot: input.workspaceRoot!,
               signal: controller.signal,
-              ...(enabledTools?.authorize
+              ...(stepTools?.authorize
                 ? {
                     authorize: (
                       execution: ToolExecution,
                       signal: AbortSignal,
                       onPending: () => Promise<void>,
-                    ) => enabledTools.authorize!(record, execution, signal, onPending),
+                    ) => stepTools.authorize!(record, execution, signal, onPending),
                   }
                 : {}),
               publish(value) {
@@ -862,6 +889,7 @@ export function createRunController(options: {
       ...(input.workspaceRoot ? { workspaceRoot: input.workspaceRoot } : {}),
       ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
       ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
+      ...(input.reasoningLevel ? { reasoningLevel: input.reasoningLevel } : {}),
       ...(input.createSession ? { createSession: true } : {}),
       ...(input.shellSnapshot ? { shellSnapshot: input.shellSnapshot } : {}),
       ...(input.model.searchPlan ? { searchPlan: input.model.searchPlan } : {}),

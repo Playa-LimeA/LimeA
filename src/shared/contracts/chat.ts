@@ -30,6 +30,8 @@ export interface ChatSession {
   workspaceId?: string | null;
   workspaceBoundAt?: number | null;
   permissionMode?: PermissionMode;
+  /** 会话思考档位活值；null 表示尚未固化，提交时随请求值写入。 */
+  reasoningLevel?: string | null;
   title: string;
   preview: string;
   createdAt: number;
@@ -332,6 +334,7 @@ export interface ChatApi extends SearchSettingsApi {
   setWorkspaceArchived(input: { workspaceId: string; archived: boolean }): Promise<void>;
   setWorkspaceOrder(workspaceIds: string[]): Promise<void>;
   setPermission(input: { sessionId: string; mode: PermissionMode }): Promise<ChatSession>;
+  setReasoningLevel(input: { sessionId: string; level: string }): Promise<ChatSession>;
   getSandboxState(): Promise<SandboxState>;
   retrySandboxSetup(): Promise<SandboxState>;
   getToolResult(input: { sessionId: string; executionId: string }): Promise<ToolResult | null>;

@@ -50,6 +50,8 @@ interface ChatComposerProps {
   isRunning: boolean;
   reasoningSelection: ComposerReasoningSelection;
   onReasoningSelectionChange: (selection: ComposerReasoningSelection) => void;
+  /** 会话固化的思考档位活值；轮中切换模型后档位失效时由 levels 判定自然回退默认档位。 */
+  sessionReasoningLevel?: string | null;
   centered?: boolean;
   onSend: (content: string, reasoningLevel?: string) => Promise<boolean>;
   onStop: () => Promise<void>;
@@ -143,6 +145,7 @@ export function ChatComposer({
   isRunning,
   reasoningSelection,
   onReasoningSelectionChange,
+  sessionReasoningLevel = null,
   centered = false,
   onSend,
   onStop,
@@ -175,10 +178,13 @@ export function ChatComposer({
   ]);
   const showReasoning =
     modelSettings.configured && isModelReasoningVisible(selectedModel, reasoning);
+  // 显示优先级：当前模型下的用户选择 > 会话活值 > 模型默认；档位不在新模型列表内即回退。
   const reasoningLevel =
     reasoningSelection.key === reasoningKey && reasoning.levels.includes(reasoningSelection.level)
       ? reasoningSelection.level
-      : (getDefaultReasoningLevel(reasoning) ?? '');
+      : sessionReasoningLevel && reasoning.levels.includes(sessionReasoningLevel)
+        ? sessionReasoningLevel
+        : (getDefaultReasoningLevel(reasoning) ?? '');
   const reasoningLabel = (level: string) =>
     t('chat.reasoningValue', {
       level:
@@ -299,7 +305,7 @@ export function ChatComposer({
               </div>
 
               <ModelProfileSelector
-                disabled={isSelectingModel || isSending || isRunning}
+                disabled={isSelectingModel || isSending}
                 onSelect={onSelectModel}
                 onOpenSettings={onOpenSettings}
                 settings={modelSettings}
@@ -317,7 +323,6 @@ export function ChatComposer({
                     !modelSettings.configured ||
                     isSelectingModel ||
                     isSending ||
-                    isRunning ||
                     reasoning.levels.length === 0
                   }
                   labelFor={reasoningLabel}

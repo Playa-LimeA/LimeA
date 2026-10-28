@@ -224,6 +224,7 @@ export function createDatabaseClient(options: {
     setWorkspaceArchived: (input) => invoke('setWorkspaceArchived', input),
     setWorkspaceOrder: (ids) => invoke('setWorkspaceOrder', ids),
     setPermission: (input) => invoke('setPermission', input),
+    setReasoningLevel: (input) => invoke('setReasoningLevel', input),
     getSandboxSetup: () => invoke('getSandboxSetup'),
     saveSandboxSetup: (input) => invoke('saveSandboxSetup', input),
     setSessionWorkspace: (input) => invoke('setSessionWorkspace', input),

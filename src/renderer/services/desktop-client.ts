@@ -114,6 +114,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     setWorkspaceArchived: (input) => bridge.setWorkspaceArchived(input),
     setWorkspaceOrder: (ids) => bridge.setWorkspaceOrder(ids),
     setPermission: (input) => bridge.setPermission(input),
+    setReasoningLevel: (input) => bridge.setReasoningLevel(input),
     getSandboxState: () => bridge.getSandboxState(),
     retrySandboxSetup: () => bridge.retrySandboxSetup(),
     getToolResult: (input) => bridge.getToolResult(input),

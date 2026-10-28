@@ -622,6 +622,13 @@ export function registerDesktopIpc(
       return backend.request({ type: 'set-permission', input });
     },
   );
+  ipcMain.handle(
+    DESKTOP_IPC.setReasoningLevel,
+    (event, input: { sessionId: string; level: string }) => {
+      assertMainFrame(event);
+      return backend.request({ type: 'set-reasoning-level', input });
+    },
+  );
   ipcMain.handle(DESKTOP_IPC.getSandboxState, (event) => {
     assertMainFrame(event);
     const phase = startup.getSnapshot().phase;
@@ -1012,6 +1019,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.setWorkspaceArchived);
     ipcMain.removeHandler(DESKTOP_IPC.setWorkspaceOrder);
     ipcMain.removeHandler(DESKTOP_IPC.setPermission);
+    ipcMain.removeHandler(DESKTOP_IPC.setReasoningLevel);
     ipcMain.removeHandler(DESKTOP_IPC.getSandboxState);
     ipcMain.removeHandler(DESKTOP_IPC.retrySandboxSetup);
     ipcMain.removeHandler(DESKTOP_IPC.chatGetToolResult);

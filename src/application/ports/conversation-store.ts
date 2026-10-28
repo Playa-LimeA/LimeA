@@ -27,6 +27,7 @@ export interface SessionSummary {
   workspaceId?: string | null;
   workspaceBoundAt?: number | null;
   permissionMode?: PermissionMode;
+  reasoningLevel?: string | null;
   title: string;
   preview: string;
   createdAt: number;
@@ -97,6 +98,7 @@ export interface ConversationStore
   setWorkspaceArchived(input: { workspaceId: string; archived: boolean }): Promise<void>;
   setWorkspaceOrder(workspaceIds: string[]): Promise<void>;
   setPermission(input: { sessionId: string; mode: PermissionMode }): Promise<SessionSummary>;
+  setReasoningLevel(input: { sessionId: string; level: string }): Promise<SessionSummary>;
   getSandboxSetup(): Promise<{ attempted: boolean; state: SandboxState } | null>;
   saveSandboxSetup(input: { attempted: boolean; state: SandboxState }): Promise<void>;
   setSessionWorkspace(input: { sessionId: string; workspaceRoot: string }): Promise<SessionSummary>;

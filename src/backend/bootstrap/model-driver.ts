@@ -173,12 +173,14 @@ export async function createModelDriver(
     reasoningOverride,
     connection.baseURL,
   );
-  if (
-    controls.status === 'invalid' ||
-    (reasoningLevel !== undefined && !controls.levels.includes(reasoningLevel))
-  )
-    throw new ChatServiceError('invalid-reasoning-selection', '当前模型或协议不支持所选推理档位');
-  const level = reasoningLevel ?? controls.defaultLevel;
+  // 映射配置损坏（违反补丁契约）仍快速失败；档位失效是切换模型后的正常状态
+  // （会话活值可能来自旧模型），回退当前模型默认档位，不报错不中断。
+  if (controls.status === 'invalid')
+    throw new ChatServiceError('invalid-reasoning-selection', '推理映射配置无效');
+  const level =
+    reasoningLevel !== undefined && controls.levels.includes(reasoningLevel)
+      ? reasoningLevel
+      : controls.defaultLevel;
   const patch =
     controls.source === 'custom' && reasoningOverride && level !== undefined
       ? previewReasoningPatch(reasoningOverride, level, protocol)
