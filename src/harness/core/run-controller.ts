@@ -304,21 +304,24 @@ export function createRunController(options: {
         if (controller.signal.aborted) return;
         const messages: ModelMessage[] = [...history, { role: 'user', content: input.content }];
         // 特性过滤跟随当前 Driver：轮中换模型后，工具与图片输入能力在下一个 step 重判。
+        // WebSearch 的开关与本步 Driver 的搜索计划同源（运行记录的 searchPlan 取自首步
+        // Driver），换模型后搜索方式跟随新连接，工具列表与系统提示词不会各说各话。
         const enabledToolsFor = (driver: ModelDriver) =>
           input.workspaceRoot && driver.toolsSupported && options.tools
             ? {
                 ...options.tools,
                 definitions: options.tools.definitions.filter(
                   (tool) =>
-                    (tool.name !== 'WebSearch' || record.searchPlan?.mode === 'external') &&
+                    (tool.name !== 'WebSearch' || driver.searchPlan?.mode === 'external') &&
                     (tool.name !== 'ReadImage' || driver.imageInputSupported === true),
                 ),
               }
             : undefined;
         let enabledTools = enabledToolsFor(input.model);
         let callCount = 0;
-        const maximumSteps = enabledTools ? MAX_RUN_MODEL_STEPS : 1;
-        for (let stepOrdinal = 0; stepOrdinal < maximumSteps; stepOrdinal++) {
+        // 步数上界不按首步能力冻结：单步轮次（无工具或纯文本模型）在首步 finish 后
+        // 自然退出（calls 为空即 break），多步轮次中切换模型不会因首步无工具被锁死。
+        for (let stepOrdinal = 0; stepOrdinal < MAX_RUN_MODEL_STEPS; stepOrdinal++) {
           // 轮中切换在 step 边界生效：重解析只发生在下一次模型调用前，进行中的调用不受影响。
           if (stepOrdinal > 0 && input.prepareModel) {
             input = {

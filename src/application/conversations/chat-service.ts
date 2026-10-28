@@ -234,8 +234,9 @@ export function createChatService(options: {
     const existingSession = input.sessionId
       ? await options.conversations.getSession(input.sessionId)
       : null;
-    // 会话思考档位是活值：已固化值优先（轮中或跨轮切换后保持），未固化时用本次提交值。
-    const reasoningLevel = existingSession?.reasoningLevel ?? input.reasoningLevel;
+    // 档位取值：本次提交值优先（用户刚改完滑块立即发送时，提交 IPC 与保存 IPC 无顺序
+    // 保证，提交值是更新的真相），未携带档位时回落会话活值（通知续跑等无界面路径）。
+    const reasoningLevel = input.reasoningLevel ?? existingSession?.reasoningLevel ?? undefined;
     const snapshotMode =
       existingSession?.workspaceBoundAt != null
         ? (existingSession.permissionMode ?? 'request')
@@ -315,13 +316,15 @@ export function createChatService(options: {
                 return stepModel;
               stepConnection = resolved.connection;
               stepLevel = nextLevel;
+              // 只透传外部搜索计划：搜索方式跟随新连接重判，避免旧的托管计划被误当成
+              // 外部计划展开（工具开关与系统提示词都以新 Driver 的判定为准）。
               return (stepModel = await options.createModelDriver(
                 stepConnection,
                 stepLevel ?? undefined,
                 userProfile,
                 shellSnapshot,
                 runId,
-                searchPlan,
+                searchPlan?.mode === 'external' ? searchPlan : undefined,
               ));
             },
           }

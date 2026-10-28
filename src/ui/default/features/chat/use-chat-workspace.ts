@@ -35,6 +35,7 @@ export function useChatWorkspace(services: DesktopApi) {
   const [isSavingPermission, setIsSavingPermission] = useState(false);
   const savingPermission = useRef(false);
   const savingReasoning = useRef(false);
+  const pendingReasoning = useRef<string | null>(null);
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [archivedSessions, setArchivedSessions] = useState<ChatSession[]>([]);
   const sessionCharacterAvatars = useSessionCharacterAvatars(
@@ -435,19 +436,30 @@ export function useChatWorkspace(services: DesktopApi) {
 
   // 思考档位是会话级活值：绑定会话即时保存（轮中切换在下一个模型步骤生效），
   // 未绑定会话由工作区本地的临时选择持有，随下次提交固化。
+  // 滑块拖动会连续触发变更：保存采用「最后一次生效」，在途期间的新值排队补存，
+  // 不能静默丢弃，否则会话固化的档位与界面显示不一致。
   const setReasoningLevel = useCallback(
     async (level: string) => {
-      if (savingReasoning.current || sending.current || !level) return;
+      if (sending.current || !level) return;
       const target = activeSessionRef.current;
       if (!target || !sessions.find((session) => session.sessionId === target)?.workspaceBoundAt)
         return;
+      if (sessions.find((session) => session.sessionId === target)?.reasoningLevel === level)
+        return;
+      pendingReasoning.current = level;
+      if (savingReasoning.current) return;
       savingReasoning.current = true;
       try {
-        const session = await services.setReasoningLevel({ sessionId: target, level });
-        setSessions((previous) =>
-          previous.map((item) => (item.sessionId === session.sessionId ? session : item)),
-        );
+        while (pendingReasoning.current !== null) {
+          const next = pendingReasoning.current;
+          pendingReasoning.current = null;
+          const session = await services.setReasoningLevel({ sessionId: target, level: next });
+          setSessions((previous) =>
+            previous.map((item) => (item.sessionId === session.sessionId ? session : item)),
+          );
+        }
       } catch {
+        pendingReasoning.current = null;
         if (activeSessionRef.current === target) setError('reasoning-save-failed');
       } finally {
         savingReasoning.current = false;

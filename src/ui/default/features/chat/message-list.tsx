@@ -41,6 +41,8 @@ const chatErrorKeys = {
   'image-request-limit': 'chat.tools.errors.image-request-limit',
   'image-dimensions-exceeded': 'chat.tools.errors.image-dimensions-exceeded',
   'invalid-reasoning-selection': 'chat.errors.invalidReasoning',
+  'reasoning-save-failed': 'chat.errors.reasoningSaveFailed',
+  'permission-save-failed': 'chat.errors.permissionSaveFailed',
   'workspace-invalid': 'chat.errors.workspaceInvalid',
   'sidebar-save-failed': 'chat.sidebarSaveFailed',
   'session-busy': 'chat.errors.sessionBusy',

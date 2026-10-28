@@ -803,9 +803,9 @@ export const enUS = {
     modePlaceholder: 'Mode selection is a placeholder until these capabilities are connected',
     modeWork: 'Work',
     modeChat: 'Chat',
-    modeCode: 'Code',
     modeLearn: 'Learn',
     modeCraft: 'Craft',
+    modeGroup: 'Group',
     allView: 'All',
     sidebarViewLabel: 'Sidebar view',
     projects: 'Projects',
@@ -1245,6 +1245,8 @@ export const enUS = {
       toolInputTooLarge: 'Tool input exceeded the capacity limit',
       invalidReasoning:
         'This reasoning level or mapping cannot be used with the current model and protocol. Check the model parameters.',
+      reasoningSaveFailed: 'Could not save the reasoning level. Try again.',
+      permissionSaveFailed: 'Could not save the permission level. Try again.',
       modelTimeout:
         'The model response timed out. Generated text has been saved; you can try again.',
       modelRequestFailed:

@@ -8,6 +8,7 @@ import { setImmediate as tick } from 'node:timers/promises';
 import type { ChildProcess } from 'node:child_process';
 import test from 'node:test';
 import type { ModelMessage } from 'ai';
+import { z } from 'zod';
 import { getOfferingsOfProvider } from '@limea/model-catalog';
 import type {
   ModelDriver,
@@ -16,6 +17,7 @@ import type {
   RunEvent,
   StartRun,
 } from '../../out/execution/harness/index.js';
+import type { ToolDefinition } from '../../out/execution/harness/ports/tool.js';
 import type {
   ConversationStore,
   MessageRecord,
@@ -64,6 +66,15 @@ type TestStore = Pick<
   | 'finishRun'
   | 'listMessages'
   | 'getMessage'
+  | 'captureToolPolicy'
+  | 'beginModelStep'
+  | 'finishModelStep'
+  | 'beginTool'
+  | 'queueTool'
+  | 'claimTool'
+  | 'finishTool'
+  | 'getToolExecution'
+  | 'getLatestReadSnapshot'
 >;
 type ControllerOptions = Parameters<typeof createRunController>[0];
 // 终态等待只关心两类结束事件的状态、错误码和分块投影。
@@ -405,6 +416,15 @@ async function fixture(action: (context: FixtureContext) => Promise<void>) {
       finishRun: async (input) => db.store.finishRun(input),
       listMessages: async (input) => db.store.listMessages(input),
       getMessage: async (messageId) => db.store.getMessage(messageId),
+      captureToolPolicy: async (input) => db.store.captureToolPolicy(input),
+      beginModelStep: async (input) => db.store.beginModelStep(input),
+      finishModelStep: async (stepId) => db.store.finishModelStep(stepId),
+      beginTool: async (input) => db.store.beginTool(input),
+      queueTool: async (input) => db.store.queueTool(input),
+      claimTool: async (executionId) => db.store.claimTool(executionId),
+      finishTool: async (input) => db.store.finishTool(input),
+      getToolExecution: async (executionId) => db.store.getToolExecution(executionId),
+      getLatestReadSnapshot: async (input) => db.store.getLatestReadSnapshot(input),
     };
     const events: RunEvent[] = [];
     const terminals: PromiseWithResolvers<TerminalEvent>[] = [];
@@ -1946,3 +1966,174 @@ test('界面重放早到的增量不重复快照正文，终态和未确认状�
   assert.equal(unconfirmed[0].status, 'interrupted');
   assert.equal(unconfirmed[0].content, '你🙂好');
 });
+
+test('轮中切换模型在下一个模型调用生效，工具与图片能力跟随重判', { timeout: 5000 }, async () => {
+  await fixture(async ({ create, store, events, terminal }) => {
+    const glob: ToolDefinition = {
+      name: 'Glob',
+      description: '测试用文件查找',
+      inputSchema: z.object({ pattern: z.string() }),
+      execute: async () => ({
+        type: 'glob' as const,
+        rootPath: '/',
+        files: [],
+        visitedEntries: 0,
+        matchedFiles: 0,
+        scanComplete: true,
+        truncated: false,
+        truncationReason: null,
+      }),
+    };
+    const readImage: ToolDefinition = {
+      name: 'ReadImage',
+      description: '测试用图片读取',
+      inputSchema: z.object({}),
+      execute: async () => {
+        throw new Error('不应执行');
+      },
+    };
+    // A 支持工具与图片输入，step0 发起工具调用；切换到 B 后 step1 只保留工具能力。
+    const steps: { driver: string; tools: string[] | undefined }[] = [];
+    const driverFor = (id: string, images: boolean, first: boolean): ModelDriver => ({
+      toolsSupported: true,
+      imageInputSupported: images,
+      async *stream(input) {
+        steps.push({ driver: id, tools: input.tools?.map((tool) => tool.name) });
+        if (first) {
+          yield { type: 'tool-call', id: 'call-1', name: 'Glob', input: { pattern: '**/*.ts' } };
+          yield {
+            type: 'finish',
+            toolCalls: true,
+            responseMessages: [
+              {
+                role: 'assistant',
+                content: [
+                  {
+                    type: 'tool-call',
+                    toolCallId: 'call-1',
+                    toolName: 'Glob',
+                    input: { pattern: '**/*.ts' },
+                  },
+                ],
+              },
+            ],
+          };
+        } else {
+          yield { type: 'text-delta', delta: '切换后回答' };
+          yield { type: 'finish' };
+        }
+      },
+    });
+    const first = driverFor('A', true, true);
+    const second = driverFor('B', false, false);
+    // 工具落库走真实数据库存储：queueTool/finishTool 返回的记录形状就是 saveOutput
+    // 校验所接受的形状，多步轮次的持久化路径与生产一致。
+    const runs = create({ tools: { definitions: [glob, readImage], store } });
+    await runs.start({
+      ...defaults,
+      model: first,
+      workspaceRoot: process.cwd(),
+      prepareModel: async (_runId, _plan, stepOrdinal) => (stepOrdinal === 0 ? first : second),
+    });
+    while (!events.some((event) => event.type === 'run-finished')) await tick();
+    assert.equal((await terminal()).status, 'completed');
+    assert.deepEqual(steps, [
+      { driver: 'A', tools: ['Glob', 'ReadImage'] },
+      { driver: 'B', tools: ['Glob'] },
+    ]);
+  });
+});
+
+test('无工作区的单步轮次只在首步解析一次模型', { timeout: 5000 }, async () => {
+  await fixture(async ({ create, events, terminal }) => {
+    const ordinals: number[] = [];
+    const model: ModelDriver = {
+      async *stream() {
+        yield { type: 'text-delta', delta: '答' };
+        yield { type: 'finish' };
+      },
+    };
+    const runs = create();
+    await runs.start({
+      ...defaults,
+      model,
+      prepareModel: async (_runId, _plan, stepOrdinal = 0) => {
+        ordinals.push(stepOrdinal);
+        return model;
+      },
+    });
+    while (!events.some((event) => event.type === 'run-finished')) await tick();
+    assert.equal((await terminal()).status, 'completed');
+    assert.deepEqual(ordinals, [0]);
+  });
+});
+
+test(
+  '步边界解析：连接或档位变化重建 Driver，无变化与解析失败复用上一步',
+  { timeout: 5000 },
+  async () => {
+    await fixture(async ({ create, store, events }) => {
+      const created: { offeringId: string; level?: string }[] = [];
+      let resolved: {
+        connection: { offeringId: string; apiKey: string };
+        reasoningLevel?: string;
+      } | null = null;
+      const baseConnection = { offeringId: 'test/model', apiKey: 'fake' };
+      const otherConnection = { offeringId: 'other/model', apiKey: 'fake' };
+      const model: ModelDriver = {
+        async *stream() {
+          yield { type: 'text-delta', delta: '答' };
+          yield { type: 'finish' };
+        },
+      };
+      const realRuns = create();
+      const started: { prepareModel?: NonNullable<StartRun['prepareModel']> }[] = [];
+      const runs = {
+        ...realRuns,
+        start: (input: StartRun) => {
+          started.push(input);
+          return realRuns.start(input);
+        },
+      } as RunController;
+      const service = createChatService({
+        conversations: store as ConversationStore,
+        runs,
+        characterSnapshots: true,
+        resolveStepModel: async () => resolved,
+        createModelDriver: async (connection, reasoningLevel) => {
+          created.push({ offeringId: connection.offeringId, level: reasoningLevel });
+          return model;
+        },
+      });
+      await service.startRun(
+        { sessionId: null, requestKey: 'step-model', content: '问' },
+        baseConnection,
+      );
+      while (!events.some((event) => event.type === 'run-finished')) await tick();
+      const prepareModel = started[0].prepareModel!;
+      // 提交创建一次 + 首步快照重建一次，这是当前的成本基线。
+      assert.deepEqual(created, [
+        { offeringId: 'test/model', level: undefined },
+        { offeringId: 'test/model', level: undefined },
+      ]);
+      // 解析失败（宿主超时或异常）：复用上一步 Driver，不重建。
+      resolved = null;
+      await prepareModel('run', undefined, 1);
+      assert.equal(created.length, 2);
+      // 连接与档位都未变化：复用。
+      resolved = { connection: { ...baseConnection } };
+      await prepareModel('run', undefined, 2);
+      assert.equal(created.length, 2);
+      // 连接变化：重建。
+      resolved = { connection: otherConnection };
+      await prepareModel('run', undefined, 3);
+      assert.equal(created.length, 3);
+      assert.deepEqual(created.at(-1), { offeringId: 'other/model', level: undefined });
+      // 仅档位变化：重建。
+      resolved = { connection: { ...otherConnection }, reasoningLevel: 'high' };
+      await prepareModel('run', undefined, 4);
+      assert.equal(created.length, 4);
+      assert.deepEqual(created.at(-1), { offeringId: 'other/model', level: 'high' });
+    });
+  },
+);
