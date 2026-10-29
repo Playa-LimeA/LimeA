@@ -46,7 +46,7 @@ Read references/editing.md before editing an existing PDF.
 
 同名技能由用户目录覆盖官方目录。官方技能在安装包内只读，`Skill` 工具直接读取；用户技能位于 `<userData>/storage/skills`（Windows 通常是 `%APPDATA%\LimeA\storage\skills`），该目录可写、可删除。通过设置页导入的目录会经过 10 MiB 上限、符号链接拒绝和并发导入临时目录清理；如果用户或 agent 直接把文件放进这个目录，这条路径**不经过导入校验**，只受扫描器规则约束（跳过符号链接目录和超大 `SKILL.md`）。目录名以 `.` 开头或没有 `SKILL.md` 的目录会被跳过；单个技能的 `references/`、`scripts/`、`assets/` 只列出直接子文件。技能定义留在磁盘，启用状态保存在 SQLite 的 `skills` 表。
 
-官方目前包含两个示例：`skill-creator` 用于创建/修改技能；`limea-guide` 是 LimeA 基础使用教程，并在 `references/` 中提供 MiniMax 音色复刻和错误码说明。
+官方技能包括：`skill-creator` 用于创建/修改技能；`limea-guide` 提供 LimeA 基础使用教程；`limea-character-creator` 指导角色卡制作、世界书与台词编写、音色绑定及已有作品资料整理。详细内容按需从各技能的 `references/` 加载。
 
 ## 目录注入
 
