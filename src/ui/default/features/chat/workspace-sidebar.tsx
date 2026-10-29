@@ -850,7 +850,7 @@ export function WorkspaceSidebar({
           </Button>
 
           <div className="sidebar-search">
-            <Search aria-hidden="true" className="sidebar-search-icon size-icon-sm" />
+            <Search aria-hidden="true" className="sidebar-search-icon size-icon-md" />
             <Input
               ref={searchInputRef}
               aria-keyshortcuts="Control+K Meta+K"
@@ -951,6 +951,7 @@ export function WorkspaceSidebar({
                 type="button"
               >
                 <ChevronDown aria-hidden="true" className="sidebar-section-chevron size-icon-sm" />
+                <Folder aria-hidden="true" className="size-icon-sm" />
                 <span>{archiveMode ? t('chat.archivedProjects') : t('chat.projects')}</span>
               </button>
               {!archiveMode && (
