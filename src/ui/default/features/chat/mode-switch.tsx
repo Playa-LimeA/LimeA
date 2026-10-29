@@ -1,8 +1,8 @@
 import { SegmentedControl } from '@mantine/core';
-import { BookOpen, Code, MessageCircle, Monitor, PencilSparkles } from 'lucide-react';
+import { BookOpen, MessageCircle, Monitor, PencilSparkles, UsersRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-export type ConversationMode = 'work' | 'chat' | 'code' | 'learn' | 'craft';
+export type ConversationMode = 'work' | 'chat' | 'learn' | 'craft' | 'group';
 
 interface ModeSwitchProps {
   value: ConversationMode;
@@ -50,15 +50,6 @@ export function ModeSwitch({ value, onChange }: ModeSwitchProps) {
           ),
         },
         {
-          value: 'code',
-          label: (
-            <>
-              <Code {...iconProps} />
-              <span className="cy-mode-switch__text">{t('chat.modeCode')}</span>
-            </>
-          ),
-        },
-        {
           value: 'learn',
           label: (
             <>
@@ -73,6 +64,15 @@ export function ModeSwitch({ value, onChange }: ModeSwitchProps) {
             <>
               <PencilSparkles {...iconProps} />
               <span className="cy-mode-switch__text">{t('chat.modeCraft')}</span>
+            </>
+          ),
+        },
+        {
+          value: 'group',
+          label: (
+            <>
+              <UsersRound {...iconProps} />
+              <span className="cy-mode-switch__text">{t('chat.modeGroup')}</span>
             </>
           ),
         },
