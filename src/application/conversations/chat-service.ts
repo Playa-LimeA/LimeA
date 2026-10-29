@@ -31,6 +31,10 @@ const startInputSchema = z
     workspaceId: z.string().min(1).max(128).optional(),
     permissionMode: permissionModeSchema.optional(),
     content: z.string().refine((value) => value.trim().length > 0 && bytes(value) <= 1_048_576),
+    // 隐式不变式：只有 UI 提交路径会携带 reasoningLevel；程序化调用方（命令通知
+    // 续跑、定时任务派发）一律不传、回落会话活值。这是「无效档位静默回退」决议
+    // 成立的前提——若将来开放显式传参的 API/插件入口，须同步引入档位来源标记
+    // （显式传参拒绝 / 会话携带回退），否则调用方会被静默改写而不自知。
     reasoningLevel: z
       .string()
       .min(1)
@@ -236,6 +240,8 @@ export function createChatService(options: {
       : null;
     // 档位取值：本次提交值优先（用户刚改完滑块立即发送时，提交 IPC 与保存 IPC 无顺序
     // 保证，提交值是更新的真相），未携带档位时回落会话活值（通知续跑等无界面路径）。
+    // 提交值会随运行固化进会话：模型 A 切到 B 再切回 A 时，A 下原有的档位不自动恢复
+    // （活值跟随最后一次提交），这是「界面显示的就是当前生效值」的既定取舍。
     const reasoningLevel = input.reasoningLevel ?? existingSession?.reasoningLevel ?? undefined;
     const snapshotMode =
       existingSession?.workspaceBoundAt != null
@@ -317,7 +323,9 @@ export function createChatService(options: {
               stepConnection = resolved.connection;
               stepLevel = nextLevel;
               // 只透传外部搜索计划：搜索方式跟随新连接重判，避免旧的托管计划被误当成
-              // 外部计划展开（工具开关与系统提示词都以新 Driver 的判定为准）。
+              // 外部计划展开（工具开关与系统提示词都以新 Driver 的判定为准）。新模型
+              // 无托管搜索时由 Driver 端回落：已准入的外部计划优先，其次外部搜索配置，
+              // 都没有才 disabled——与该模型下 WebSearch 工具开关的判定一致。
               return (stepModel = await options.createModelDriver(
                 stepConnection,
                 stepLevel ?? undefined,

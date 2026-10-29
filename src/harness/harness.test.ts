@@ -25,7 +25,10 @@ import type {
 } from '../../out/execution/application/ports/conversation-store.js';
 import type { ChatMessage } from '../../out/execution/shared/contracts/chat.js';
 import { createRunController } from '../../out/execution/harness/index.js';
-import { createChatService } from '../../out/execution/application/conversations/chat-service.js';
+import {
+  createChatService,
+  type ChatModelConnection,
+} from '../../out/execution/application/conversations/chat-service.js';
 import { createModelDriver } from '../../out/execution/backend/bootstrap/model-driver.js';
 import {
   createModelDiagnosticLogger,
@@ -2026,9 +2029,21 @@ test('轮中切换模型在下一个模型调用生效，工具与图片能力�
     });
     const first = driverFor('A', true, true);
     const second = driverFor('B', false, false);
+    // 图片剥离真正生效的位置是 prepareModelMessages 的 imageInputSupported 参数：
+    // 探针记录每步收到的能力值，断言跟随新 Driver 从 true 变 false。
+    const imageFlags: boolean[] = [];
     // 工具落库走真实数据库存储：queueTool/finishTool 返回的记录形状就是 saveOutput
     // 校验所接受的形状，多步轮次的持久化路径与生产一致。
-    const runs = create({ tools: { definitions: [glob, readImage], store } });
+    const runs = create({
+      tools: {
+        definitions: [glob, readImage],
+        store,
+        prepareModelMessages: async (_run, messages, _signal, imageInputSupported) => {
+          imageFlags.push(imageInputSupported);
+          return messages;
+        },
+      },
+    });
     await runs.start({
       ...defaults,
       model: first,
@@ -2041,6 +2056,7 @@ test('轮中切换模型在下一个模型调用生效，工具与图片能力�
       { driver: 'A', tools: ['Glob', 'ReadImage'] },
       { driver: 'B', tools: ['Glob'] },
     ]);
+    assert.deepEqual(imageFlags, [true, false]);
   });
 });
 
@@ -2068,18 +2084,49 @@ test('无工作区的单步轮次只在首步解析一次模型', { timeout: 500
   });
 });
 
+test('模型不支持工具调用时即便绑定工作区也只运行单步', { timeout: 5000 }, async () => {
+  await fixture(async ({ create, store, events, terminal }) => {
+    const ordinals: number[] = [];
+    const model: ModelDriver = {
+      toolsSupported: false,
+      async *stream(input) {
+        // 无工具能力即不注入工具定义，模型无从发起工具调用。
+        assert.equal(input.tools, undefined);
+        yield { type: 'text-delta', delta: '答' };
+        yield { type: 'finish' };
+      },
+    };
+    const runs = create({ tools: { definitions: [], store } });
+    await runs.start({
+      ...defaults,
+      model,
+      workspaceRoot: process.cwd(),
+      prepareModel: async (_runId, _plan, stepOrdinal = 0) => {
+        ordinals.push(stepOrdinal);
+        return model;
+      },
+    });
+    while (!events.some((event) => event.type === 'run-finished')) await tick();
+    assert.equal((await terminal()).status, 'completed');
+    assert.deepEqual(ordinals, [0]);
+  });
+});
+
 test(
   '步边界解析：连接或档位变化重建 Driver，无变化与解析失败复用上一步',
   { timeout: 5000 },
   async () => {
     await fixture(async ({ create, store, events }) => {
       const created: { offeringId: string; level?: string }[] = [];
-      let resolved: {
-        connection: { offeringId: string; apiKey: string };
-        reasoningLevel?: string;
-      } | null = null;
-      const baseConnection = { offeringId: 'test/model', apiKey: 'fake' };
-      const otherConnection = { offeringId: 'other/model', apiKey: 'fake' };
+      let resolved: { connection: ChatModelConnection; reasoningLevel?: string } | null = null;
+      const baseConnection: ChatModelConnection = {
+        offeringId: 'test/model',
+        apiKey: 'fake',
+      };
+      const otherConnection: ChatModelConnection = {
+        offeringId: 'other/model',
+        apiKey: 'fake',
+      };
       const model: ModelDriver = {
         async *stream() {
           yield { type: 'text-delta', delta: '答' };
@@ -2134,6 +2181,29 @@ test(
       await prepareModel('run', undefined, 4);
       assert.equal(created.length, 4);
       assert.deepEqual(created.at(-1), { offeringId: 'other/model', level: 'high' });
+      // 逐字段比对：任一连接字段变化都应重建（同一模型换钥、换协议、换网关等）。
+      const variations: { note: string; connection: ChatModelConnection }[] = [
+        { note: 'apiKey 轮换应重建', connection: { ...otherConnection, apiKey: 'rotated' } },
+        { note: '协议变化应重建', connection: { ...otherConnection, protocol: 'responses' } },
+        {
+          note: '网关地址变化应重建',
+          connection: { ...otherConnection, baseURL: 'https://proxy.example' },
+        },
+        {
+          note: '托管搜索开关应重建',
+          connection: { ...otherConnection, nativeWebSearch: true },
+        },
+        {
+          note: '调用参数变化应重建',
+          connection: { ...otherConnection, settings: { temperature: 0.2 } },
+        },
+      ];
+      for (const { note, connection } of variations) {
+        const before = created.length;
+        resolved = { connection };
+        await prepareModel('run', undefined, 5);
+        assert.equal(created.length, before + 1, note);
+      }
     });
   },
 );

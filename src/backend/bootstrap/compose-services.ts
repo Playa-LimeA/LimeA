@@ -301,16 +301,23 @@ export function composeServices(options: {
           resolveStepModel: async (sessionId: string) => {
             // 步边界解析超时即回退上一步 Driver（连接不变语义），不阻塞模型调用：
             // 复用的宿主通道超时是自动化量级（10 秒），聊天步骤等不了那么久。
-            const context = await Promise.race([
-              options.resolveModelConnection!(),
-              new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000)),
-            ]);
-            if (!context) return null;
-            const session = await database.store.getSession(sessionId);
-            return {
-              connection: context.connection,
-              ...(session?.reasoningLevel ? { reasoningLevel: session.reasoningLevel } : {}),
-            };
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            try {
+              const context = await Promise.race([
+                options.resolveModelConnection!(),
+                new Promise<null>((resolve) => {
+                  timer = setTimeout(() => resolve(null), 3000);
+                }),
+              ]);
+              if (!context) return null;
+              const session = await database.store.getSession(sessionId);
+              return {
+                connection: context.connection,
+                ...(session?.reasoningLevel ? { reasoningLevel: session.reasoningLevel } : {}),
+              };
+            } finally {
+              clearTimeout(timer);
+            }
           },
         }
       : {}),

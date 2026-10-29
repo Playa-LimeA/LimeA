@@ -35,7 +35,7 @@ export function useChatWorkspace(services: DesktopApi) {
   const [isSavingPermission, setIsSavingPermission] = useState(false);
   const savingPermission = useRef(false);
   const savingReasoning = useRef(false);
-  const pendingReasoning = useRef<string | null>(null);
+  const pendingReasoning = useRef<{ sessionId: string; level: string } | null>(null);
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [archivedSessions, setArchivedSessions] = useState<ChatSession[]>([]);
   const sessionCharacterAvatars = useSessionCharacterAvatars(
@@ -444,23 +444,37 @@ export function useChatWorkspace(services: DesktopApi) {
       const target = activeSessionRef.current;
       if (!target || !sessions.find((session) => session.sessionId === target)?.workspaceBoundAt)
         return;
-      if (sessions.find((session) => session.sessionId === target)?.reasoningLevel === level)
+      // 短路必须同时看在途待存值：保存未落库时会话里仍是旧值，只比已存值会在
+      // 「拖走又拖回原值」时把最终档位丢在队列外（显示与生效不一致）。
+      if (pendingReasoning.current?.level === level) return;
+      if (
+        pendingReasoning.current === null &&
+        sessions.find((session) => session.sessionId === target)?.reasoningLevel === level
+      )
         return;
-      pendingReasoning.current = level;
+      // 待存值携带目标会话：保存循环按 pending 自己的目标写入，切会话后新会话
+      // 的档位不会写进旧会话；被更新的目标覆盖即在途 pending 视为用户已放弃。
+      pendingReasoning.current = { sessionId: target, level };
       if (savingReasoning.current) return;
       savingReasoning.current = true;
       try {
         while (pendingReasoning.current !== null) {
           const next = pendingReasoning.current;
           pendingReasoning.current = null;
-          const session = await services.setReasoningLevel({ sessionId: target, level: next });
-          setSessions((previous) =>
-            previous.map((item) => (item.sessionId === session.sessionId ? session : item)),
-          );
+          try {
+            const session = await services.setReasoningLevel({
+              sessionId: next.sessionId,
+              level: next.level,
+            });
+            setSessions((previous) =>
+              previous.map((item) => (item.sessionId === session.sessionId ? session : item)),
+            );
+          } catch {
+            pendingReasoning.current = null;
+            if (activeSessionRef.current === next.sessionId) setError('reasoning-save-failed');
+            return;
+          }
         }
-      } catch {
-        pendingReasoning.current = null;
-        if (activeSessionRef.current === target) setError('reasoning-save-failed');
       } finally {
         savingReasoning.current = false;
       }
