@@ -10,6 +10,7 @@ import { speechErrorCode, speechError } from '../../../../shared/contracts/speec
 import { SpeechPanel } from '../../../../plugins/renderer/speech-panel';
 import { Button } from '../../components/ui/button';
 import { Switch } from '../../components/ui/switch';
+import { Input } from '../../components/ui/input';
 import {
   Dialog,
   DialogContent,
@@ -40,6 +41,9 @@ export function SpeechSettingsPage() {
   const { api, refresh, playback } = useSpeech();
   const [view, setView] = useState<SpeechChannelsView | null>(null),
     [selected, setSelected] = useState('');
+  const [profileId, setProfileId] = useState<string>(() => crypto.randomUUID());
+  const [profileName, setProfileName] = useState('');
+  const [deleting, setDeleting] = useState(false);
   const [draft, setDraft] = useState<Record<string, JsonValue>>({}),
     [secrets, setSecrets] = useState<Record<string, string | null>>({});
   const [preferences, setPreferences] = useState({
@@ -56,18 +60,28 @@ export function SpeechSettingsPage() {
   const language = i18n.resolvedLanguage ?? i18n.language;
   const channel = view?.channels.find((c) => c.descriptor.id === selected);
   const selectedScope = useRef('');
-  const apply = (value: SpeechChannelsView) => {
+  const apply = (value: SpeechChannelsView, preferred?: string) => {
+    const profile =
+      value.profiles.find((item) => item.profileId === preferred) ?? value.profiles[0];
+    const providerId = profile?.providerId ?? value.selectedProviderId;
+    const editorProfileId = profile?.profileId ?? crypto.randomUUID();
     selectedScope.current =
-      value.selectedProviderId +
+      editorProfileId +
       ':' +
-      (value.channels.find((c) => c.descriptor.id === value.selectedProviderId)?.configuration
-        .revision ?? 0);
+      providerId +
+      ':' +
+      (value.channels.find((c) => c.descriptor.id === providerId)?.configuration.revision ?? 0);
     setView(value);
-    setSelected(value.selectedProviderId);
+    setSelected(providerId);
+    setProfileId(editorProfileId);
+    setProfileName(profile?.name ?? '');
+    setDeleting(false);
+    setSaved(false);
     setDraft(
       structuredClone(
-        value.channels.find((c) => c.descriptor.id === value.selectedProviderId)?.configuration
-          .options ?? {},
+        profile?.options ??
+          value.channels.find((c) => c.descriptor.id === providerId)?.configuration.options ??
+          {},
       ),
     );
     setSecrets({});
@@ -96,14 +110,38 @@ export function SpeechSettingsPage() {
   const changed = Boolean(
     view &&
     channel &&
-    (selected !== view.selectedProviderId ||
-      JSON.stringify(draft) !== JSON.stringify(channel.configuration.options) ||
+    (selected !==
+      (view.profiles.find((item) => item.profileId === profileId)?.providerId ??
+        view.selectedProviderId) ||
+      profileName !== (view.profiles.find((item) => item.profileId === profileId)?.name ?? '') ||
+      JSON.stringify(draft) !==
+        JSON.stringify(
+          view.profiles.find((item) => item.profileId === profileId)?.options ??
+            channel.configuration.options,
+        ) ||
       Object.keys(secrets).length ||
       (['enabled', 'autoRead', 'streaming'] as const).some((k) => preferences[k] !== view[k])),
   );
+  const needsActivation = Boolean(
+    view &&
+    channel &&
+    (selected !== view.selectedProviderId ||
+      JSON.stringify(draft) !== JSON.stringify(channel.configuration.options)),
+  );
   const select = (id: string) => {
+    if (id.startsWith('profile:')) {
+      void api
+        .getSpeechChannels()
+        .then((value) => apply(value, id.slice(8)))
+        .catch((cause: unknown) => setError(speechErrorCode(cause)));
+      return;
+    }
     selectedScope.current =
-      id + ':' + (view?.channels.find((c) => c.descriptor.id === id)?.configuration.revision ?? 0);
+      profileId +
+      ':' +
+      id +
+      ':' +
+      (view?.channels.find((c) => c.descriptor.id === id)?.configuration.revision ?? 0);
     setSelected(id);
     setDraft(
       structuredClone(
@@ -118,6 +156,10 @@ export function SpeechSettingsPage() {
   };
   const save = async (): Promise<boolean> => {
     if (!view || !channel) return false;
+    if (!profileName.trim() && !['missing', 'disabled', 'failed'].includes(channel.status)) {
+      setError('speech-config-required');
+      return false;
+    }
     setPending(true);
     setError('');
     setSaved(false);
@@ -131,8 +173,9 @@ export function SpeechSettingsPage() {
             ...preferences,
             options: draft,
             secrets,
+            ...(profileName.trim() ? { profile: { profileId, name: profileName } } : {}),
           });
-      apply(value);
+      apply(value, profileId);
       await refresh();
       setSaved(true);
       return true;
@@ -160,7 +203,8 @@ export function SpeechSettingsPage() {
     view &&
     channel &&
     selected === view.selectedProviderId &&
-    !changed &&
+    JSON.stringify(draft) === JSON.stringify(channel.configuration.options) &&
+    !Object.keys(secrets).length &&
     !pending &&
     !['missing', 'disabled', 'failed', 'invalid'].includes(channel.status),
   );
@@ -212,6 +256,147 @@ export function SpeechSettingsPage() {
                     </div>
                   ))}
                 </div>
+              </section>
+              <div className="speech-save-row">
+                <Button
+                  type="button"
+                  disabled={
+                    pending ||
+                    !(['enabled', 'autoRead', 'streaming'] as const).some(
+                      (key) => preferences[key] !== view[key],
+                    )
+                  }
+                  onClick={() => {
+                    setPending(true);
+                    setError('');
+                    void api
+                      .saveSpeechPreferences({ expectedRevision: view.revision, ...preferences })
+                      .then(async (value) => {
+                        setView(value);
+                        await refresh();
+                      })
+                      .catch((cause: unknown) => setError(speechErrorCode(cause)))
+                      .finally(() => setPending(false));
+                  }}
+                >
+                  {t('speechProfiles.globalSave')}
+                </Button>
+              </div>
+              <section className="speech-section" aria-label={t('speechProfiles.title')}>
+                <div className="settings-service-heading">
+                  <h2 className="settings-preference-heading">{t('speechProfiles.title')}</h2>
+                  <p className="search-setting-note">{t('speechProfiles.description')}</p>
+                </div>
+                <div className="speech-engine-options">
+                  {view.profiles.map((profile) => (
+                    <Button
+                      type="button"
+                      key={profile.profileId}
+                      className="speech-engine-card"
+                      variant="outline"
+                      aria-pressed={profileId === profile.profileId}
+                      disabled={pending}
+                      onClick={() => {
+                        if (changed) setSwitchTo(`profile:${profile.profileId}`);
+                        else apply(view, profile.profileId);
+                      }}
+                    >
+                      <span className="speech-engine-copy">
+                        <span>{profile.name}</span>
+                        <small>
+                          {String(
+                            profile.options[
+                              view.channels.find(
+                                (item) => item.descriptor.id === profile.providerId,
+                              )?.descriptor.modelField ?? 'model'
+                            ] ?? profile.providerId,
+                          )}
+                        </small>
+                        <small>
+                          {String(
+                            profile.options[
+                              view.channels.find(
+                                (item) => item.descriptor.id === profile.providerId,
+                              )?.descriptor.voiceField ?? 'voiceId'
+                            ] ?? '',
+                          )}
+                        </small>
+                      </span>
+                    </Button>
+                  ))}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={pending}
+                    onClick={() => {
+                      if (changed) {
+                        setError('speech-settings-conflict');
+                        return;
+                      }
+                      const nextProfileId = crypto.randomUUID();
+                      setProfileId(nextProfileId);
+                      selectedScope.current = `${nextProfileId}:${selected}:${channel?.configuration.revision ?? 0}`;
+                      setProfileName('');
+                      setSecrets({});
+                      setDraft(structuredClone(channel?.configuration.options ?? {}));
+                      setSaved(false);
+                      setDeleting(false);
+                    }}
+                  >
+                    {t('speechProfiles.create')}
+                  </Button>
+                </div>
+                {!view.profiles.length && (
+                  <p className="search-setting-note">{t('speechProfiles.empty')}</p>
+                )}
+                <label className="speech-profile-name">
+                  {t('speechProfiles.name')}
+                  <Input
+                    value={profileName}
+                    maxLength={80}
+                    disabled={pending}
+                    onChange={(event) => {
+                      setProfileName(event.target.value);
+                      setSaved(false);
+                    }}
+                  />
+                </label>
+                {view.profiles.some((profile) => profile.profileId === profileId) && (
+                  <div className="speech-save-row">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={pending || changed}
+                      onClick={() => setDeleting(true)}
+                    >
+                      {t('speechProfiles.delete')}
+                    </Button>
+                    {deleting && (
+                      <>
+                        <p>{t('speechProfiles.deleteNote')}</p>
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          disabled={pending}
+                          onClick={() => {
+                            setPending(true);
+                            void api
+                              .speechProfileCommand({
+                                type: 'delete',
+                                expectedRevision: view.revision,
+                                profileId,
+                              })
+                              .then((value) => apply(value))
+                              .catch((cause: unknown) => setError(speechErrorCode(cause)))
+                              .finally(() => setPending(false));
+                          }}
+                        >
+                          {t('speechProfiles.confirmDelete')}
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                )}
               </section>
               <section className="speech-section" aria-labelledby="speech-engine-heading">
                 <div className="settings-service-heading">
@@ -288,6 +473,7 @@ export function SpeechSettingsPage() {
                     <>
                       {channel.descriptor.panel && !fallback ? (
                         <SpeechPanel
+                          key={`${profileId}:${selected}`}
                           disabled={pending}
                           channel={channel}
                           language={language}
@@ -300,7 +486,7 @@ export function SpeechSettingsPage() {
                             requireSaved();
                             if (!view.enabled || channel.status !== 'ready')
                               throw speechError('speech-config-required');
-                            await playback.play({ text });
+                            await playback.play({ text, profileId });
                           }}
                           stopPlayback={() => playback.stop()}
                           chooseFile={async () => {
@@ -367,7 +553,12 @@ export function SpeechSettingsPage() {
                         />
                       )}
                       <div className="speech-save-row">
-                        <Button type="submit" disabled={pending || !changed}>
+                        <Button
+                          type="submit"
+                          disabled={
+                            pending || (!changed && !needsActivation) || !profileName.trim()
+                          }
+                        >
                           {t('webSearch.save')}
                         </Button>
                         {saved && (
@@ -384,15 +575,21 @@ export function SpeechSettingsPage() {
             </form>
             {channel && !['missing', 'disabled', 'failed'].includes(channel.status) && (
               <SpeechChannelTools
-                key={`${selected}:${channel.configuration.revision}`}
+                key={`${profileId}:${selected}:${channel.configuration.revision}`}
                 channel={channel}
+                profileId={profileId}
                 canAct={
                   canAct &&
                   channel.descriptor.fields
                     .filter((f) => f.type === 'secret' && f.required)
                     .every((f) => channel.configuration.credentials[f.key])
                 }
-                canPreview={canAct && view.enabled && channel.status === 'ready'}
+                canPreview={
+                  !changed &&
+                  view.profiles.some((profile) => profile.profileId === profileId) &&
+                  view.enabled &&
+                  channel.status === 'ready'
+                }
                 onVoice={(voice) => {
                   if (channel.descriptor.voiceField) edit(channel.descriptor.voiceField, voice);
                 }}

@@ -9,12 +9,14 @@ import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 export function SpeechChannelTools({
   channel,
+  profileId,
   canAct,
   canPreview,
   onVoice,
   onModels,
 }: {
   channel: SpeechChannelView;
+  profileId?: string;
   canAct: boolean;
   canPreview: boolean;
   onVoice: (voice: string) => void;
@@ -100,7 +102,7 @@ export function SpeechChannelTools({
             type="button"
             variant="outline"
             disabled={(!canPreview || pending || !text.trim()) && !active}
-            onClick={() => void playback.toggle({ text })}
+            onClick={() => void playback.toggle({ text, ...(profileId ? { profileId } : {}) })}
           >
             {active ? (
               state.status === 'playing' ? (

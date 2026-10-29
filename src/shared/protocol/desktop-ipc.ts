@@ -10,6 +10,7 @@ export const DESKTOP_IPC = {
   chooseCharacterAvatar: 'limea:characters:avatar:choose',
   saveSpeechPreferences: 'limea:speech:preferences:save',
   getSpeechChannels: 'limea:speech:channels:get',
+  speechProfileCommand: 'limea:speech:profiles:command',
   saveSpeechChannel: 'limea:speech:channels:save',
   speechChannelAction: 'limea:speech:channels:action',
   chooseSpeechFile: 'limea:speech:channels:file',

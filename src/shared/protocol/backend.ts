@@ -58,6 +58,10 @@ export type BackendOperation =
     }
   | { type: 'get-speech-channels' }
   | {
+      type: 'speech-profile-command';
+      input: import('../contracts/speech-channels').SpeechProfileCommand;
+    }
+  | {
       type: 'prepare-speech-channel';
       input: import('../contracts/speech-channels').SaveSpeechChannelInput;
     }

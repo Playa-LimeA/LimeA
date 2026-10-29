@@ -38,6 +38,8 @@ export const SPEECH_CHANNEL_ERRORS = [
 ] as const;
 
 const knownSpeechCodes = new Set<string>([
+  'speech-character-unbound',
+  'speech-profile-unavailable',
   ...SPEECH_CHANNEL_ERRORS,
   'speech-busy',
   'speech-cache-invalid',

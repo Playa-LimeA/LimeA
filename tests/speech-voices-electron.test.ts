@@ -57,6 +57,8 @@ test(
       await page.locator('.sidebar-settings').click();
       await page.getByRole('button', { name: '语音合成', exact: true }).click();
       await page.locator('#speech-voice:not(:disabled)').waitFor();
+      if (!(await page.getByRole('textbox', { name: '档案名称', exact: true }).inputValue()))
+        await page.getByRole('textbox', { name: '档案名称', exact: true }).fill('列表测试音色');
     }
     try {
       let page = await launch();

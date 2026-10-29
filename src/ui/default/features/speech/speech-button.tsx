@@ -26,23 +26,30 @@ export function SpeechButton({
           : 'speech.read',
   );
   return (
-    <button
-      className="chat-message-copy"
-      type="button"
-      aria-label={label}
-      title={status === 'error' ? speechFeedback(t, state.error ?? '') : label}
-      data-speech-state={status}
-      onClick={() => void playback.toggle({ text, sessionId, messageId })}
-    >
-      {status === 'playing' ? (
-        <Pause className="size-icon-sm" aria-hidden="true" />
-      ) : status === 'paused' ? (
-        <Play className="size-icon-sm" aria-hidden="true" />
-      ) : status === 'synthesizing' ? (
-        <Square className="size-icon-sm" aria-hidden="true" />
-      ) : (
-        <Volume2 className="size-icon-sm" aria-hidden="true" />
+    <>
+      <button
+        className="chat-message-copy"
+        type="button"
+        aria-label={label}
+        title={status === 'error' ? speechFeedback(t, state.error ?? '') : label}
+        data-speech-state={status}
+        onClick={() => void playback.toggle({ text, sessionId, messageId })}
+      >
+        {status === 'playing' ? (
+          <Pause className="size-icon-sm" aria-hidden="true" />
+        ) : status === 'paused' ? (
+          <Play className="size-icon-sm" aria-hidden="true" />
+        ) : status === 'synthesizing' ? (
+          <Square className="size-icon-sm" aria-hidden="true" />
+        ) : (
+          <Volume2 className="size-icon-sm" aria-hidden="true" />
+        )}
+      </button>
+      {status === 'error' && (
+        <span role="status" className="search-setting-note">
+          {speechFeedback(t, state.error ?? '')}
+        </span>
       )}
-    </button>
+    </>
   );
 }

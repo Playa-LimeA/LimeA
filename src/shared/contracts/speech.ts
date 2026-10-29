@@ -60,6 +60,7 @@ export const startSpeechSchema = z
     sessionId: z.string().min(1).max(192).optional(),
     messageId: z.string().min(1).max(192).optional(),
     automatic: z.boolean().optional(),
+    profileId: z.string().uuid().optional(),
   })
   .strict()
   .refine((v) => Boolean(v.sessionId) === Boolean(v.messageId));

@@ -65,6 +65,17 @@ test(
           voiceId: 'local-test-voice',
           apiKey: 'local-test-key',
         });
+        const view = await api.getSpeechChannels();
+        await api.saveSpeechChannel({
+          expectedRevision: view.revision,
+          providerId: 'limea.minimax',
+          enabled: true,
+          autoRead: false,
+          streaming: true,
+          options: view.channels[0]!.configuration.options,
+          secrets: {},
+          profile: { profileId: crypto.randomUUID(), name: '试听档案' },
+        });
       }, DEFAULT_SPEECH_CONFIG);
       // 只替换供应商结果；页面、预加载桥接、播放控制和浏览器解码器全部真实运行。
       await app.evaluate(

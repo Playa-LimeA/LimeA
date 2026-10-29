@@ -29,6 +29,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     getSiteIcon: (url) => bridge.getSiteIcon(url),
     saveSpeechPreferences: (input) => bridge.saveSpeechPreferences(input),
     getSpeechChannels: () => bridge.getSpeechChannels(),
+    speechProfileCommand: (input) => bridge.speechProfileCommand(input),
     saveSpeechChannel: (input) => bridge.saveSpeechChannel(input),
     speechChannelAction: (input) => bridge.speechChannelAction(input),
     chooseSpeechFile: (selection) => bridge.chooseSpeechFile(selection),

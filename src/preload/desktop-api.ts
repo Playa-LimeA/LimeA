@@ -43,6 +43,7 @@ export function createDesktopApi(): DesktopApi {
     chooseCharacterAvatar: () => ipcRenderer.invoke(DESKTOP_IPC.chooseCharacterAvatar),
     saveSpeechPreferences: (input) => invokeCoded(DESKTOP_IPC.saveSpeechPreferences, input),
     getSpeechChannels: () => invokeCoded(DESKTOP_IPC.getSpeechChannels),
+    speechProfileCommand: (input) => invokeCoded(DESKTOP_IPC.speechProfileCommand, input),
     saveSpeechChannel: (input) => invokeCoded(DESKTOP_IPC.saveSpeechChannel, input),
     speechChannelAction: (input) => invokeCoded(DESKTOP_IPC.speechChannelAction, input),
     chooseSpeechFile: (selection) => invokeCoded(DESKTOP_IPC.chooseSpeechFile, selection),

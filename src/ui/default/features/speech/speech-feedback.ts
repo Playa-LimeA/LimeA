@@ -1,6 +1,8 @@
 import { SPEECH_CHANNEL_ERRORS } from '../../../../shared/contracts/speech-error';
 import type { TFunction } from 'i18next';
 export function speechFeedback(t: TFunction<'shell'>, code: string): string {
+  if (code === 'speech-character-unbound') return t('speechProfiles.unbound');
+  if (code === 'speech-profile-unavailable') return t('speechProfiles.unavailable');
   if (SPEECH_CHANNEL_ERRORS.includes(code as (typeof SPEECH_CHANNEL_ERRORS)[number]))
     return t(`speechPlugins.errors.${code as (typeof SPEECH_CHANNEL_ERRORS)[number]}`);
   if (code === 'speech-text-invalid') return t('speech.textInvalid');

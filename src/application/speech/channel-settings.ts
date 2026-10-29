@@ -15,6 +15,8 @@ import {
   type SpeechChannelsView,
   type SaveSpeechChannelInput,
   type StoredSpeechConfiguration,
+  speechProfileCommandSchema,
+  type SpeechProfileCommand,
 } from '../../shared/contracts/speech-channels.ts';
 import { speechError } from '../../shared/contracts/speech-error.ts';
 import {
@@ -130,7 +132,11 @@ export function createSpeechChannels(options: {
         for (const descriptor of record.manifest.speech) {
           if (
             channels.some((c) => c.descriptor.id === descriptor.id) ||
-            (!record.enabled && descriptor.id !== library.selectedProviderId)
+            (!record.enabled &&
+              descriptor.id !== library.selectedProviderId &&
+              !Object.values(library.profiles).some(
+                (profile) => profile.providerId === descriptor.id,
+              ))
           )
             continue;
           channels.push({
@@ -164,8 +170,12 @@ export function createSpeechChannels(options: {
           ? Number.MAX_SAFE_INTEGER
           : order.indexOf(b.descriptor.id)),
     );
-    if (!channels.some((c) => c.descriptor.id === library.selectedProviderId)) {
-      const saved = library.configurations[library.selectedProviderId];
+    for (const providerId of new Set([
+      library.selectedProviderId,
+      ...Object.values(library.profiles).map((profile) => profile.providerId),
+    ])) {
+      if (channels.some((c) => c.descriptor.id === providerId)) continue;
+      const saved = library.configurations[providerId];
       if (saved)
         channels.push({
           descriptor: {
@@ -200,6 +210,8 @@ export function createSpeechChannels(options: {
       streaming: library.streaming,
       selectedProviderId: library.selectedProviderId,
       channels,
+      profiles: Object.values(library.profiles).map((profile) => structuredClone(profile)),
+      characterBindings: { ...library.characterBindings },
     };
   };
   const prepare = (input: SaveSpeechChannelInput, credentials?: Record<string, string | null>) => {
@@ -253,6 +265,8 @@ export function createSpeechChannels(options: {
             credentials: { apiKey: old.credential },
           },
         },
+        profiles: {},
+        characterBindings: {},
       };
       speechLibrarySchema.parse(library);
       await reconcile();
@@ -290,8 +304,20 @@ export function createSpeechChannels(options: {
         if (Object.keys(credentials).some((k) => !Object.hasOwn(input.secrets, k)))
           throw speechError('speech-config-invalid');
         const { next } = prepare(input, credentials);
+        const profiles = { ...library.profiles };
+        if (input.profile) {
+          const previous = profiles[input.profile.profileId];
+          profiles[input.profile.profileId] = {
+            ...input.profile,
+            providerId: input.providerId,
+            revision: (previous?.revision ?? 0) + 1,
+            schemaVersion: next.schemaVersion,
+            options: structuredClone(next.options),
+          };
+        }
         await persist({
           ...library,
+          profiles,
           selectedProviderId: input.providerId,
           enabled: input.enabled,
           autoRead: input.autoRead,
@@ -301,11 +327,42 @@ export function createSpeechChannels(options: {
         return view();
       });
     },
-    async capture() {
+    profileCommand(raw: SpeechProfileCommand) {
+      return mutate(async () => {
+        const input = speechProfileCommandSchema.parse(raw);
+        if (input.expectedRevision !== library.revision)
+          throw speechError('speech-settings-conflict');
+        if (input.type === 'delete') {
+          if (!library.profiles[input.profileId]) throw speechError('speech-profile-unavailable');
+          const profiles = { ...library.profiles };
+          delete profiles[input.profileId];
+          await persist({ ...library, profiles });
+        } else {
+          if (input.profileId && !library.profiles[input.profileId])
+            throw speechError('speech-profile-unavailable');
+          const characterBindings = { ...library.characterBindings };
+          if (input.profileId) characterBindings[input.characterId] = input.profileId;
+          else delete characterBindings[input.characterId];
+          await persist({ ...library, characterBindings });
+        }
+        return view();
+      });
+    },
+    async capture(profileId?: string) {
       await reconcile();
-      const entry = options.host.speechProviders.get(library.selectedProviderId);
+      const profile = profileId ? library.profiles[profileId] : undefined;
+      if (profileId && !profile) throw speechError('speech-profile-unavailable');
+      const entry = options.host.speechProviders.get(
+        profile?.providerId ?? library.selectedProviderId,
+      );
       if (!entry) throw speechError('speech-provider-unavailable');
       const configuration = structuredClone(configFor(entry));
+      if (profile) {
+        if (profile.schemaVersion !== entry.descriptor.schemaVersion)
+          throw speechError('speech-config-migration-failed');
+        configuration.options = structuredClone(profile.options);
+        // Service credentials retain their original configuration binding.
+      }
       if (configuration.schemaVersion !== entry.descriptor.schemaVersion)
         throw speechError('speech-config-migration-failed');
       return {
@@ -315,6 +372,7 @@ export function createSpeechChannels(options: {
         enabled: library.enabled,
         autoRead: library.autoRead,
         streaming: library.streaming,
+        ...(profile ? { profileId: profile.profileId, profileRevision: profile.revision } : {}),
       };
     },
     requireReady(entry: RegisteredSpeechProvider, configuration: StoredSpeechConfiguration) {

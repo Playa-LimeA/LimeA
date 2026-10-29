@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import electronPath from 'electron';
@@ -46,6 +46,7 @@ test('语音桌面设置保存、密钥加密、文件选择取消与重启恢�
       .getByRole('textbox', { name: 'MiniMax 密钥', exact: true })
       .fill('local-secret-not-a-real-key');
     await page.getByRole('textbox', { name: '音色 ID', exact: true }).fill('test-voice');
+    await page.getByRole('textbox', { name: '档案名称', exact: true }).fill('昔涟');
     await page.getByRole('switch', { name: '自动朗读', exact: true }).click();
     await page.getByRole('button', { name: '保存', exact: true }).click();
     await page.getByRole('status').filter({ hasText: '语音设置已保存' }).waitFor();
@@ -56,6 +57,48 @@ test('语音桌面设置保存、密钥加密、文件选择取消与重启恢�
     assert.equal(settings.autoRead, true);
     assert.equal(settings.credentialConfigured, true);
     assert.equal(JSON.stringify(settings).includes('local-secret'), false);
+    let profiles = await page.evaluate(() =>
+      (window.limea as unknown as DesktopApi).getSpeechChannels(),
+    );
+    const cyrene = profiles.profiles.find((profile) => profile.name === '昔涟')!;
+    assert.equal(cyrene.options['voiceId'], 'test-voice');
+    await page.getByRole('button', { name: '新建音色档案', exact: true }).click();
+    await page.getByRole('textbox', { name: '档案名称', exact: true }).fill('小柠');
+    await page.getByRole('textbox', { name: '音色 ID', exact: true }).fill('limia-voice');
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    await page.getByRole('status').filter({ hasText: '语音设置已保存' }).waitFor();
+    profiles = await page.evaluate(() =>
+      (window.limea as unknown as DesktopApi).getSpeechChannels(),
+    );
+    assert.equal(profiles.profiles.length, 2);
+    assert.equal(profiles.autoRead, true);
+    await mkdir(resolve('artifacts'), { recursive: true });
+    await page.locator('.settings-page:visible').evaluate((element) => {
+      element.scrollTop = 0;
+    });
+    await page.screenshot({ path: resolve('artifacts/speech-voice-profiles.png') });
+    await page.getByRole('button', { name: '角色管理', exact: true }).click();
+    await page
+      .locator('.character-library-grid .character-tile')
+      .filter({ hasText: '苏小柠' })
+      .click();
+    await page.getByRole('combobox', { name: '朗读音色', exact: true }).click();
+    await page.getByRole('option', { name: '昔涟', exact: true }).click();
+    await page.getByRole('button', { name: '保存音色绑定', exact: true }).click();
+    await page.getByRole('status').filter({ hasText: '音色绑定已保存' }).waitFor();
+    assert.equal(
+      (await page.evaluate(() => (window.limea as unknown as DesktopApi).getSpeechChannels()))
+        .characterBindings['builtin:limia'],
+      cyrene.profileId,
+    );
+    await page.screenshot({ path: resolve('artifacts/character-voice-binding.png') });
+    await page.getByRole('button', { name: '语音合成', exact: true }).click();
+    await page
+      .getByRole('region', { name: '音色档案', exact: true })
+      .getByRole('button', { name: /昔涟/ })
+      .click();
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    await page.getByRole('status').filter({ hasText: '语音设置已保存' }).waitFor();
     await app!.evaluate(({ dialog }) => {
       dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] });
     });
@@ -88,6 +131,11 @@ test('语音桌面设置保存、密钥加密、文件选择取消与重启恢�
       false,
     );
     page = await launch();
+    assert.equal(
+      (await page.evaluate(() => (window.limea as unknown as DesktopApi).getSpeechChannels()))
+        .characterBindings['builtin:limia'],
+      cyrene.profileId,
+    );
     assert.equal(
       await page.getByRole('textbox', { name: '音色 ID', exact: true }).inputValue(),
       'test-voice',

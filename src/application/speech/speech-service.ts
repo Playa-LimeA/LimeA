@@ -50,6 +50,8 @@ async function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T
 }
 
 export function createSpeechService(options: {
+  characterForSession?: (sessionId: string) => Promise<string>;
+  characterExists?: (characterId: string) => Promise<boolean>;
   store: SpeechStore & Pick<ConversationStore, 'getMessage'>;
   dataDirectory: string;
   provider: SpeechProvider;
@@ -140,9 +142,9 @@ export function createSpeechService(options: {
     return untilAborted(work, signal);
   };
   const settings = () => channels.legacy();
-  const checked = async () => {
+  const checked = async (profileId?: string) => {
     if (disposed) throw speechError('speech-closed');
-    const c = await channels.capture();
+    const c = await channels.capture(profileId);
     if (quarantined.has(c.entry.provider.id)) throw speechError('speech-provider-unavailable');
     return c;
   };
@@ -481,6 +483,17 @@ export function createSpeechService(options: {
     );
   }
   return {
+    async profileCommand(
+      input: import('../../shared/contracts/speech-channels.ts').SpeechProfileCommand,
+    ) {
+      if (disposed) throw speechError('speech-closed');
+      if (
+        input.type === 'bind' &&
+        (!options.characterExists || !(await options.characterExists(input.characterId)))
+      )
+        throw speechError('speech-invalid-input');
+      return channels.profileCommand(input);
+    },
     settings,
     channels: async () => {
       if (disposed) throw speechError('speech-closed');
@@ -563,12 +576,10 @@ export function createSpeechService(options: {
     },
     async start(raw: StartSpeechInput) {
       const input = startSpeechSchema.parse(raw);
-      const captured = await checked();
-      if (!captured.enabled || (input.automatic && !captured.autoRead))
-        throw speechError('speech-disabled');
-      channels.requireReady(captured.entry, captured.configuration);
+      let profileId = input.profileId;
       let text = input.text;
       if (input.messageId) {
+        if (profileId) throw speechError('speech-invalid-input');
         const message = await store.getMessage(input.messageId);
         if (
           !message ||
@@ -585,7 +596,21 @@ export function createSpeechService(options: {
         if (!last || last.kind !== 'text' || last.state !== 'complete')
           throw speechError('speech-message-unavailable');
         text = last.text;
+        const characterId = await options.characterForSession?.(message.sessionId);
+        profileId = characterId ? channels.state.characterBindings[characterId] : undefined;
+        if (!profileId) {
+          if (input.automatic) {
+            emit({ requestId: input.requestId, type: 'cancelled' });
+            return { requestId: input.requestId };
+          }
+          throw speechError('speech-character-unbound');
+        }
       }
+      if (input.automatic && !input.messageId) throw speechError('speech-invalid-input');
+      const captured = await checked(profileId);
+      if (!captured.enabled || (input.automatic && !captured.autoRead))
+        throw speechError('speech-disabled');
+      channels.requireReady(captured.entry, captured.configuration);
       const converted = markdownToSpeechText(text);
       if (!converted.text || converted.text.length > 8000) throw speechError('speech-text-invalid');
       const sound = Object.fromEntries(
@@ -596,6 +621,7 @@ export function createSpeechService(options: {
         .update(
           JSON.stringify({
             provider: captured.entry.provider.id,
+            profileId: captured.profileId,
             configurationId: captured.configuration.configurationId,
             version: captured.entry.version,
             digest: captured.entry.digest,
@@ -622,6 +648,9 @@ export function createSpeechService(options: {
           pluginId: captured.entry.pluginId,
           configurationId: captured.configuration.configurationId,
           configurationRevision: captured.configuration.revision,
+          ...(captured.profileId
+            ? { profileId: captured.profileId, profileRevision: captured.profileRevision }
+            : {}),
           pluginVersion: captured.entry.version,
           pluginDigest: captured.entry.digest,
           cacheKey,

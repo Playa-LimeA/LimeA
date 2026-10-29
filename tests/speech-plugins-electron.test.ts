@@ -66,7 +66,11 @@ test(
       );
       await page.getByRole('button', { name: '本机提示音', exact: true }).click();
       await page.getByRole('switch', { name: '启用语音合成', exact: true }).click();
-      await page.getByRole('spinbutton', { name: '时长', exact: true }).fill('0.2');
+      const duration = page.getByRole('slider', { name: '时长', exact: true });
+      await duration.press('Home');
+      await duration.press('ArrowRight');
+      assert.equal(await duration.getAttribute('aria-valuenow'), '0.2');
+      await page.getByRole('textbox', { name: '档案名称', exact: true }).fill('本机提示音档案');
       await page.getByRole('button', { name: '保存', exact: true }).click();
       await page.getByRole('status').filter({ hasText: '语音设置已保存' }).waitFor();
       const audio = await page.evaluate(async () => {

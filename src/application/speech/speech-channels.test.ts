@@ -153,6 +153,52 @@ test('真实安装包贡献两个渠道，重启元数据一致，停用保留�
   assert.equal((await f.service.audio(result.cacheKey)).base64, audio.base64);
 });
 
+test('音色档案固定所属渠道，编辑其他渠道或停用插件时不会更换合成引擎', async (t) => {
+  const f = await fixture(t);
+  await f.search.import(resolve('examples/speech-plugin'));
+  await f.search.enable('example.speech', true);
+  const profileId = crypto.randomUUID();
+  let view = await f.service.channels();
+  await f.service.saveChannel(
+    {
+      expectedRevision: view.revision,
+      providerId: 'example.speech.form',
+      enabled: true,
+      autoRead: false,
+      streaming: false,
+      options: { frequency: 440, duration: 0.1, model: 'sine' },
+      secrets: {},
+      profile: { profileId, name: '本机音色' },
+    },
+    {},
+  );
+  let otherCalls = 0;
+  f.register({
+    synthesize: async () => {
+      otherCalls++;
+      return { audio: Uint8Array.of(1), format: 'mp3' };
+    },
+  });
+  await f.select('test.speech.channel');
+  const requestId = crypto.randomUUID();
+  await f.service.start({ requestId, text: '试听', profileId });
+  const result = await f.terminal(requestId);
+  assert.equal(result.type, 'complete');
+  assert.equal(otherCalls, 0);
+  await f.search.enable('example.speech', false);
+  view = await f.service.channels();
+  assert.equal(view.profiles[0]?.name, '本机音色');
+  assert.equal(
+    view.channels.find((channel) => channel.descriptor.id === 'example.speech.form')?.status,
+    'disabled',
+  );
+  await assert.rejects(
+    f.service.start({ requestId: crypto.randomUUID(), text: '再试听', profileId }),
+    { code: 'speech-provider-unavailable' },
+  );
+  assert.equal(otherCalls, 0);
+});
+
 test('启用卡片与语音开关分离，配置和密钥状态不会串到另一渠道', async (t) => {
   const f = await fixture(t);
   f.register();

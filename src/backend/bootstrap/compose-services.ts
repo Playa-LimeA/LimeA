@@ -192,6 +192,10 @@ export function composeServices(options: {
     userDirectory: join(options.dataDirectory, 'skills'),
   });
   const speech = createSpeechService({
+    characterForSession: async (sessionId) =>
+      (await database.store.getConversationCharacter(sessionId)).character.characterId,
+    characterExists: async (characterId) =>
+      Boolean(await database.store.getCharacterRevision({ characterId })),
     store: database.store,
     dataDirectory: options.dataDirectory,
     provider: createMiniMaxProvider(),

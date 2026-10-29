@@ -1540,6 +1540,13 @@
   flex-wrap: wrap;
   gap: var(--ui-space-3);
 }
+.speech-profile-name {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+  max-width: 420px;
+}
 .speech-engine-card {
   width: 172px;
   max-width: 100%;

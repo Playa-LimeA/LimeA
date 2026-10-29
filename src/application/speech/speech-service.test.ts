@@ -56,6 +56,9 @@ async function fixture(t: test.TestContext, changes: Partial<SpeechProvider> = {
   const events: SpeechEvent[] = [];
   const waiters = new Map<string, (event: SpeechEvent) => void>();
   const options = {
+    characterForSession: async (sessionId: string) =>
+      sessionId === 'speech-other' ? 'test-other' : 'test-character',
+    characterExists: async (id: string) => ['test-other', 'test-character'].includes(id),
     store,
     provider,
     dataDirectory: directory,
@@ -252,6 +255,27 @@ test('消息朗读从数据库提取最终答复，同一消息不会重复自�
       return Uint8Array.of(1);
     },
   });
+  const profileId = crypto.randomUUID();
+  let view = await f.service.channels();
+  view = await f.service.saveChannel(
+    {
+      expectedRevision: view.revision,
+      providerId: 'limea.minimax',
+      enabled: true,
+      autoRead: true,
+      streaming: true,
+      options: view.channels[0]!.configuration.options,
+      secrets: {},
+      profile: { profileId, name: '测试音色' },
+    },
+    {},
+  );
+  await f.service.profileCommand({
+    type: 'bind',
+    expectedRevision: view.revision,
+    characterId: 'test-character',
+    profileId,
+  });
   f.db.store.beginRun({
     sessionId: 'speech-session',
     createSession: true,
@@ -315,6 +339,163 @@ test('消息朗读从数据库提取最终答复，同一消息不会重复自�
   await f.service.start({ ...input, requestId: manual, automatic: false });
   assert.equal((await f.terminal(manual)).type, 'complete');
   assert.equal(spoken.length, 1, '手动读取复用已经生成的缓存');
+});
+
+test('角色只使用绑定的音色档案，未绑定、删除和重启均不回退到其他声音', async (t) => {
+  const voices: string[] = [];
+  const f = await fixture(t, {
+    async synthesize(input) {
+      voices.push(input.config.voiceId);
+      return Uint8Array.of(1);
+    },
+  });
+  for (const [sessionId, suffix] of [
+    ['speech-session', 'a'],
+    ['speech-other', 'b'],
+  ]) {
+    f.db.store.beginRun({
+      sessionId: sessionId!,
+      createSession: true,
+      runId: `profile-run-${suffix}`,
+      requestKey: `profile-key-${suffix}`,
+      inputMessageId: `profile-input-${suffix}`,
+      outputMessageId: `profile-output-${suffix}`,
+      content: '测试',
+    });
+    f.db.store.finishRun({
+      runId: `profile-run-${suffix}`,
+      revision: 1,
+      status: 'completed',
+      content: '角色答复',
+    });
+  }
+  const message = { text: '界面文本', sessionId: 'speech-session', messageId: 'profile-output-a' };
+  await assert.rejects(f.service.start({ ...message, requestId: crypto.randomUUID() }), {
+    code: 'speech-character-unbound',
+  });
+  const skipped = crypto.randomUUID();
+  await f.service.start({ ...message, automatic: true, requestId: skipped });
+  assert.equal((await f.terminal(skipped)).type, 'cancelled');
+  assert.deepEqual(voices, []);
+  let view = await f.service.channels();
+  const first = crypto.randomUUID(),
+    second = crypto.randomUUID();
+  for (const [profileId, voiceId, name] of [
+    [first, 'cyrene01', '昔涟'],
+    [second, 'limia02', '小柠'],
+  ]) {
+    view = await f.service.saveChannel(
+      {
+        expectedRevision: view.revision,
+        providerId: 'limea.minimax',
+        enabled: true,
+        autoRead: true,
+        streaming: false,
+        options: { ...view.channels[0]!.configuration.options, voiceId: voiceId! },
+        secrets: {},
+        profile: { profileId: profileId!, name: name! },
+      },
+      {},
+    );
+  }
+  view = await f.service.profileCommand({
+    type: 'bind',
+    expectedRevision: view.revision,
+    characterId: 'test-character',
+    profileId: first,
+  });
+  await f.service.profileCommand({
+    type: 'bind',
+    expectedRevision: view.revision,
+    characterId: 'test-other',
+    profileId: second,
+  });
+  await f.restart();
+  for (const [sessionId, messageId] of [
+    ['speech-session', 'profile-output-a'],
+    ['speech-other', 'profile-output-b'],
+  ]) {
+    const requestId = crypto.randomUUID();
+    await f.service.start({
+      text: '答复',
+      sessionId: sessionId!,
+      messageId: messageId!,
+      requestId,
+    });
+    assert.equal((await f.terminal(requestId)).type, 'complete');
+  }
+  assert.deepEqual(voices, ['cyrene01', 'limia02']);
+  view = await f.service.channels();
+  const originalProfile = view.profiles.find((profile) => profile.profileId === first)!;
+  view = await f.service.saveChannel(
+    {
+      expectedRevision: view.revision,
+      providerId: originalProfile.providerId,
+      enabled: true,
+      autoRead: true,
+      streaming: false,
+      options: originalProfile.options,
+      secrets: {},
+      profile: { profileId: first, name: '昔涟（重命名）' },
+    },
+    {},
+  );
+  assert.equal(view.characterBindings['test-character'], first);
+  const replay = crypto.randomUUID();
+  await f.service.start({ ...message, requestId: replay });
+  assert.equal((await f.terminal(replay)).type, 'complete');
+  assert.deepEqual(voices, ['cyrene01', 'limia02'], '重命名档案不重复调用供应商');
+  const beforePreferences = structuredClone(view.profiles);
+  view = await f.service.savePreferences({
+    expectedRevision: view.revision,
+    enabled: false,
+    autoRead: true,
+    streaming: false,
+  });
+  await assert.rejects(f.service.start({ ...message, requestId: crypto.randomUUID() }), {
+    code: 'speech-disabled',
+  });
+  view = await f.service.savePreferences({
+    expectedRevision: view.revision,
+    enabled: true,
+    autoRead: false,
+    streaming: false,
+  });
+  await assert.rejects(
+    f.service.start({ ...message, requestId: crypto.randomUUID(), automatic: true }),
+    { code: 'speech-disabled' },
+  );
+  assert.deepEqual(view.profiles, beforePreferences, '全局行为设置不改写音色档案');
+  await assert.rejects(
+    f.service.start({ ...message, profileId: second, requestId: crypto.randomUUID() }),
+    { code: 'speech-invalid-input' },
+  );
+  view = await f.service.channels();
+  view = await f.service.profileCommand({
+    type: 'delete',
+    expectedRevision: view.revision,
+    profileId: first,
+  });
+  await assert.rejects(f.service.start({ ...message, requestId: crypto.randomUUID() }), {
+    code: 'speech-profile-unavailable',
+  });
+  assert.deepEqual(voices, ['cyrene01', 'limia02']);
+  view = await f.service.profileCommand({
+    type: 'bind',
+    expectedRevision: view.revision,
+    characterId: 'test-other',
+    profileId: null,
+  });
+  assert.equal(view.characterBindings['test-other'], undefined);
+  await assert.rejects(
+    f.service.profileCommand({
+      type: 'bind',
+      expectedRevision: view.revision - 1,
+      characterId: 'test-character',
+      profileId: second,
+    }),
+    { code: 'speech-settings-conflict' },
+  );
 });
 
 test('运行中保存新设置不改变当前请求，后续请求使用新声音参数', async (t) => {

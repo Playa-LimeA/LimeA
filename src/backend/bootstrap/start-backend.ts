@@ -186,6 +186,8 @@ export function startBackend(): void {
         return services.speech.savePreferences(operation.input);
       case 'get-speech-channels':
         return services.speech.channels();
+      case 'speech-profile-command':
+        return services.speech.profileCommand(operation.input);
       case 'prepare-speech-channel':
         return services.speech.prepareChannel(operation.input);
       case 'save-speech-channel':

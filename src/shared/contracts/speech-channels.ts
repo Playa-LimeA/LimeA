@@ -124,6 +124,35 @@ export const storedSpeechConfigurationSchema = z
   })
   .strict();
 export type StoredSpeechConfiguration = z.infer<typeof storedSpeechConfigurationSchema>;
+export const speechProfileSchema = z
+  .object({
+    profileId: z.string().uuid(),
+    name: z.string().trim().min(1).max(80),
+    providerId: channelId,
+    revision: z.number().int().positive(),
+    schemaVersion: z.number().int().positive(),
+    options: speechOptions,
+  })
+  .strict();
+export type SpeechProfile = z.infer<typeof speechProfileSchema>;
+export const speechProfileCommandSchema = z.discriminatedUnion('type', [
+  z
+    .object({
+      type: z.literal('delete'),
+      expectedRevision: z.number().int().nonnegative(),
+      profileId: z.string().uuid(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('bind'),
+      expectedRevision: z.number().int().nonnegative(),
+      characterId: z.string().min(1).max(128),
+      profileId: z.string().uuid().nullable(),
+    })
+    .strict(),
+]);
+export type SpeechProfileCommand = z.infer<typeof speechProfileCommandSchema>;
 export const speechLibrarySchema = z
   .object({
     revision: z.number().int().nonnegative(),
@@ -132,6 +161,8 @@ export const speechLibrarySchema = z
     streaming: z.boolean(),
     selectedProviderId: channelId,
     configurations: z.record(channelId, storedSpeechConfigurationSchema),
+    profiles: z.record(z.string().uuid(), speechProfileSchema).default({}),
+    characterBindings: z.record(z.string().min(1).max(128), z.string().uuid()).default({}),
   })
   .strict();
 export type SpeechLibrary = z.infer<typeof speechLibrarySchema>;
@@ -143,6 +174,10 @@ export const saveSpeechChannelSchema = z
     autoRead: z.boolean(),
     streaming: z.boolean(),
     options: speechOptions,
+    profile: z
+      .object({ profileId: z.string().uuid(), name: z.string().trim().min(1).max(80) })
+      .strict()
+      .optional(),
     secrets: z
       .record(fieldKey, z.string().min(1).max(8192).nullable())
       .refine((v) => Object.keys(v).length <= 16)
@@ -168,6 +203,8 @@ export interface SpeechChannelsView {
   streaming: boolean;
   selectedProviderId: string;
   channels: SpeechChannelView[];
+  profiles: SpeechProfile[];
+  characterBindings: Record<string, string>;
 }
 export const speechPreferencesSchema = z
   .object({
@@ -183,6 +220,7 @@ export const speechSelectionSchema = z
   .strict();
 export type SpeechSelection = z.infer<typeof speechSelectionSchema>;
 export interface SpeechChannelsApi {
+  speechProfileCommand(input: SpeechProfileCommand): Promise<SpeechChannelsView>;
   saveSpeechPreferences(input: SaveSpeechPreferencesInput): Promise<SpeechChannelsView>;
   getSpeechChannels(): Promise<SpeechChannelsView>;
   saveSpeechChannel(input: SaveSpeechChannelInput): Promise<SpeechChannelsView>;

@@ -17,6 +17,7 @@ import { CharacterAvatar, characterAvatarUrl } from '../../components/character-
 import { MarkdownViewToggle } from '../../components/markdown-view-toggle';
 import { AssistantMarkdown } from '../chat/assistant-markdown';
 import { CharacterEntryEditor } from './character-entry-editor';
+import { CharacterSpeechBinding } from './character-speech-binding';
 import './character-library.css';
 
 export function CharacterTile({
@@ -395,6 +396,7 @@ export function CharacterLibraryPage({
                 </label>
               </div>
             )}
+            <CharacterSpeechBinding key={document.characterId} characterId={document.characterId} />
             <div className="character-file-groups" aria-label="角色卡文件">
               {(['fixed', 'worldbook', 'examples', 'other'] as const).map((kind) => {
                 const group = files.filter((file) => kindOf(file) === kind);

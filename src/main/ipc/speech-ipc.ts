@@ -1,5 +1,6 @@
 import {
   saveSpeechChannelSchema,
+  speechProfileCommandSchema,
   channelId,
   speechPreferencesSchema,
   speechSelectionSchema,
@@ -81,6 +82,12 @@ export function registerSpeechIpc(options: {
     }),
   );
   handle(DESKTOP_IPC.getSpeechChannels, () => backend.request({ type: 'get-speech-channels' }));
+  handle(DESKTOP_IPC.speechProfileCommand, (_event, raw) =>
+    backend.request({
+      type: 'speech-profile-command',
+      input: speechProfileCommandSchema.parse(raw),
+    }),
+  );
   handle(DESKTOP_IPC.saveSpeechChannel, async (_event, raw) => {
     const input = saveSpeechChannelSchema.parse(raw);
     const sealed = {

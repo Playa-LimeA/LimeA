@@ -1,6 +1,27 @@
 import { type TranslationShape, zhCN } from './zh-CN';
 
 export const enUS = {
+  speechProfiles: {
+    title: 'Voice profiles',
+    name: 'Profile name',
+    create: 'New voice profile',
+    empty: 'Create and name a voice profile, then bind it in role management.',
+    description: 'Save model, voice and reference audio settings for a character.',
+    delete: 'Delete profile',
+    confirmDelete: 'Confirm deletion',
+    deleteNote: 'Characters bound to this profile will no longer be able to read aloud.',
+    binding: 'Reading voice',
+    none: 'No voice (do not read aloud)',
+    saveBinding: 'Save voice binding',
+    bindingSaved: 'Voice binding saved',
+    bindingNote:
+      'Voice bindings are local and are not exported with character cards. Unbound characters do not read aloud.',
+    unbound: 'This character has no voice. Bind one in role management.',
+    unavailable: 'The bound voice profile is missing or unavailable. Rebind it in role management.',
+    globalSave: 'Save reading behavior',
+    unsaved: 'Save or discard the current voice profile changes first.',
+    missing: 'Unavailable profile',
+  },
   ask: {
     title: 'Question for you',
     pending: 'Waiting for your answer',
@@ -243,14 +264,15 @@ export const enUS = {
     voicesSelectNote: 'Selection fills the voice ID. Save settings to apply.',
     voiceChoose: 'Choose {{name}}',
     playbackTitle: 'Reading behavior',
-    playbackDescription: 'Set automatic reading, playback mode, and sound parameters.',
+    playbackDescription: 'Global controls for speech, automatic reading and playback mode.',
     engineTitle: 'Speech engine',
-    engineDescription: 'Choose the speech service used to read answers.',
+    engineDescription: 'Choose the speech service for this voice profile.',
     cloudService: 'Cloud service',
     minimaxTitle: 'MiniMax configuration',
     minimaxDescription: 'Configure the key, voice, and speech model.',
     enable: 'Enable speech synthesis',
-    enableDescription: 'Read final assistant answers with the saved speech channel.',
+    enableDescription:
+      'Read final answers with the character’s bound voice. Unbound characters do not read aloud.',
     key: 'MiniMax API key',
     voice: 'Voice ID',
     voiceDescription: 'Enter a MiniMax system voice or a cloned voice ID.',
