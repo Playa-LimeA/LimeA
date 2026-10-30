@@ -149,6 +149,29 @@ test('桌面展示真实用量并在阈值触发后保存摘要', { timeout: 900
     assert.ok(requests[5]!.includes('保留的旧对话摘要'));
     assert.ok(!requests[5]!.includes('桌面问题1'));
     assert.ok(requests[5]!.includes('桌面问题2'));
+
+    // 先形成较长的已完成历史，再降低阈值，验证桌面直接提示且不发摘要请求。
+    const resumedInput = reopened.locator('.cy-composer textarea');
+    await resumedInput.fill('a'.repeat(300000));
+    await resumedInput.press('Enter');
+    await reopened.getByTestId('chat').getByText('桌面回答5', { exact: true }).waitFor();
+    await resumedInput.fill('形成完整的近期一轮');
+    await resumedInput.press('Enter');
+    await reopened.getByTestId('chat').getByText('桌面回答6', { exact: true }).waitFor();
+    await reopened.evaluate(async () => {
+      const api = window.limea as unknown as DesktopApi;
+      const settings = await api.getModelPreferences();
+      await api.saveModelPreferences({ ...settings, contextCompactThresholdPercent: 10 });
+    });
+    const beforeLimit = requests.length;
+    await resumedInput.fill('请继续');
+    await resumedInput.press('Enter');
+    await reopened.getByText(/历史需要过多摘要请求/).waitFor();
+    assert.equal(requests.length, beforeLimit, '预检超限不得发送模型请求');
+    await reopened.reload();
+    await reopened.locator('.sidebar-session').filter({ hasText: '桌面问题1' }).click();
+    await reopened.getByText(/历史需要过多摘要请求/).waitFor();
+    assert.equal(requests.length, beforeLimit, '重新打开会话不得重放模型请求');
   } finally {
     await app?.close();
     server.close();

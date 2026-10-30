@@ -3,6 +3,10 @@ import { retryWithExponentialBackoff } from '@ai-sdk/provider-utils';
 import type { ModelDriver } from '../../harness/ports/model-driver.ts';
 import { MODEL_STEP_TIMEOUT_MS } from '../../shared/contracts/model-attempts.ts';
 
+/** 一轮对话内所有摘要请求（包括重试）共用的上限。 */
+export const MAX_CONTEXT_COMPACTION_REQUESTS = 64;
+export type ContextCompactionBudget = { remaining: number };
+
 export class ContextCompactionError extends Error {
   readonly retryable: boolean;
   readonly usage: import('../../shared/contracts/model-attempts.ts').ModelTokenUsage | undefined;
@@ -14,6 +18,14 @@ export class ContextCompactionError extends Error {
     this.name = 'ContextCompactionError';
     this.retryable = retryable;
     this.usage = usage;
+  }
+}
+
+export class ContextCompactionLimitError extends ContextCompactionError {
+  constructor() {
+    super();
+    this.message = 'context-compaction-limit';
+    this.name = 'ContextCompactionLimitError';
   }
 }
 
@@ -46,6 +58,7 @@ export async function summarizeContext(input: {
   signal: AbortSignal;
   timeoutMs?: number;
   retryCount?: number;
+  requestBudget?: ContextCompactionBudget;
   onRetry?: (
     usage?: import('../../shared/contracts/model-attempts.ts').ModelTokenUsage,
   ) => Promise<void>;
@@ -71,13 +84,17 @@ export async function summarizeContext(input: {
     ...(input.previousSummary ? [`此前的历史摘要：${input.previousSummary}\n`] : []),
     ...input.history.map((message) => `${JSON.stringify(message)}\n`),
   ];
+  const requestBudget = input.requestBudget ?? { remaining: MAX_CONTEXT_COMPACTION_REQUESTS };
+  const totalBytes = records.reduce((sum, record) => sum + Buffer.byteLength(record, 'utf8'), 0);
+  // 先用每段理论最大容量计算最少请求数：必然超限时不发请求，也不创建虚假的请求记录。
+  if (Math.ceil(totalBytes / Math.floor(window * 0.4)) > requestBudget.remaining)
+    throw new ContextCompactionLimitError();
   let previous = '';
   let recordIndex = 0;
   let recordOffset = 0;
   let chunkIndex = 0;
   const budget = input.timeoutMs ?? MODEL_STEP_TIMEOUT_MS;
   let usage: import('../../shared/contracts/model-attempts.ts').ModelTokenUsage | undefined;
-  let totalAttempts = 0;
   while (recordIndex < records.length) {
     const deadline = performance.now() + budget;
     const signal = AbortSignal.any([input.signal, AbortSignal.timeout(budget)]);
@@ -130,13 +147,16 @@ export async function summarizeContext(input: {
           if (!(error instanceof ContextCompactionError) || !error.retryable || signal.aborted)
             return false;
           await input.onRetry?.(error.usage);
+          if (requestBudget.remaining <= 0) throw new ContextCompactionLimitError();
           return true;
         },
         createRetryError: ({ errors }) => errors.at(-1) ?? new ContextCompactionError(),
       });
       const result = await retry(async () => {
         attempts++;
-        if (totalAttempts++ > 0) await input.onAttemptStart?.();
+        if (requestBudget.remaining <= 0) throw new ContextCompactionLimitError();
+        await input.onAttemptStart?.();
+        requestBudget.remaining--;
         let text = '';
         let finished = false;
         let requestUsage: typeof usage;
@@ -168,7 +188,8 @@ export async function summarizeContext(input: {
             throw new ContextCompactionError();
           }
         }
-        if (!finished || !text.trim() || signal.aborted) throw new ContextCompactionError();
+        if (!finished || !text.trim() || signal.aborted)
+          throw new ContextCompactionError(false, requestUsage);
         const summary = text.trim();
         if (Buffer.byteLength(summary, 'utf8') > maxSummaryBytes)
           throw new ContextCompactionError(true, requestUsage);

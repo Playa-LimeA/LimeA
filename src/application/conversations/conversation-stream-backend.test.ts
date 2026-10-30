@@ -132,6 +132,41 @@ function finish(
   stream.apply({ ...identity(run), type: 'run-finished', parts: [value], status: 'completed' });
 }
 
+test('订阅建立前快速失败时从持久运行恢复错误，后续成功不会继承旧提示', async () => {
+  await fixture(async ({ database, stream }) => {
+    const first = database.store.beginRun(runInput());
+    database.store.finishRun({
+      runId: first.runId,
+      revision: 1,
+      content: '',
+      status: 'failed',
+      errorCode: 'context-compaction-limit',
+    });
+    stream.apply({
+      ...identity(first),
+      type: 'run-finished',
+      status: 'failed',
+      errorCode: 'context-compaction-limit',
+      parts: [],
+    });
+    const failed = await stream.open({ sessionId: 'session', subscriptionId: 'after-failure' });
+    assert.equal(failed.errorCode, 'context-compaction-limit');
+    assert.equal(failed.activeRun, null);
+    stream.close('after-failure');
+
+    const next = database.store.beginRun(runInput(2));
+    database.store.finishRun({
+      runId: next.runId,
+      revision: 1,
+      content: '完成',
+      status: 'completed',
+    });
+    stream.apply({ ...identity(next), type: 'run-finished', status: 'completed', parts: [] });
+    const completed = await stream.open({ sessionId: 'session', subscriptionId: 'after-success' });
+    assert.equal(completed.errorCode, undefined);
+  });
+});
+
 test(
   '异步打开期间数据库快照落后于实时尾部，返回内容与实际水位一致',
   { timeout: 5_000 },

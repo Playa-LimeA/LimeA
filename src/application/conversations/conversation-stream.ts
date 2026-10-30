@@ -293,6 +293,12 @@ export function createConversationStream(options: {
               return structuredClone(value);
             }),
           );
+          // 快速失败可能发生在新订阅建立之前；从持久化的最新运行恢复错误提示。
+          const latest = items.at(-1);
+          const latestRun =
+            latest?.role === 'assistant' && latest.status === 'interrupted'
+              ? await options.store.getRun?.(latest.runId)
+              : null;
           if (closed || subscriptions.get(subscriptionId)?.token !== token)
             throw new ChatServiceError('subscription-closed', '会话订阅已关闭');
           // 读取途中可能刚产生下一轮。不能声称含有尚未装入消息页的增量。
@@ -357,6 +363,13 @@ export function createConversationStream(options: {
           const output = active
             ? messages.find((message) => message.messageId === active.outputMessageId)
             : undefined;
+          const recoveredError =
+            latest &&
+            latestRun?.sessionId === sessionId &&
+            latestRun.outputMessageId === latest.messageId &&
+            latestRun.status === 'failed'
+              ? latestRun.errorCode
+              : null;
           return {
             sessionId,
             subscriptionId,
@@ -364,7 +377,13 @@ export function createConversationStream(options: {
             sequence,
             messages: { items: messages, nextCursor: page.nextCursor },
             activeRun: active && output?.status === 'partial' ? active : null,
-            ...(live?.unconfirmed && live.errorCode ? { errorCode: live.errorCode } : {}),
+            ...(live?.errorCode &&
+            (live.unconfirmed ||
+              (live.status !== 'partial' && live.messageId === latest?.messageId))
+              ? { errorCode: live.errorCode }
+              : recoveredError
+                ? { errorCode: recoveredError }
+                : {}),
           };
         }
         throw new ChatServiceError('snapshot-changed', '会话快照正在变化，请重新打开');

@@ -1284,6 +1284,8 @@ export const enUS = {
       storageFailed: 'The conversation could not be saved. Check local disk space and try again.',
       contextCompactionFailed:
         'Context compaction failed. The original conversation is preserved; check the model connection and retry.',
+      contextCompactionLimit:
+        'This history requires too many summary requests. The original conversation is preserved; switch to a model with a larger context window or start a new conversation.',
       contextHistoryTooLarge:
         'The uncompacted history is too large to load. The original conversation is preserved; start a new conversation to continue.',
       contextNoCompressibleHistory:

@@ -2143,6 +2143,123 @@ test('摘要输出截断失败仍记录模型报告的用量', { timeout: 10000 
   });
 });
 
+for (const scenario of ['保存冲突', '保存前取消'] as const) {
+  test(`摘要完成后${scenario}仍记录已报告用量`, { timeout: 10000 }, async () => {
+    await fixture(async ({ create, store, events, database }) => {
+      const sessionId = `compact-usage-${scenario}`;
+      await store.createSession({ sessionId, title: scenario });
+      for (let index = 0; index < 3; index++)
+        await savedTurn(
+          store,
+          sessionId,
+          index,
+          `问题${index}`.repeat(40),
+          `回答${index}`.repeat(40),
+        );
+      const runs = create({
+        readModelPreferences: async () => ({
+          timeoutMs: 300000,
+          retryCount: 0,
+          contextCompactThresholdPercent: 10,
+        }),
+      });
+      const conversations = {
+        ...store,
+        async saveContextCompaction(input: { runId: string }) {
+          if (scenario === '保存前取消') assert.equal(runs.cancel(input.runId), true);
+          throw new Error('模拟摘要边界保存失败');
+        },
+      };
+      const service = createChatService({
+        conversations: conversations as unknown as ConversationStore,
+        runs,
+        createModelDriver: () => ({
+          contextWindow: 4096,
+          async *stream() {
+            yield { type: 'text-delta', delta: '摘要' };
+            yield {
+              type: 'finish',
+              finishReason: 'stop',
+              usage: {
+                inputTokens: 700,
+                outputTokens: 100,
+                totalTokens: 800,
+                reasoningTokens: null,
+                cacheReadTokens: null,
+                cacheWriteTokens: null,
+              },
+            };
+          },
+        }),
+      });
+      try {
+        const started = await service.startRun(
+          { sessionId, requestKey: scenario, content: '继续' },
+          { offeringId: 'test/model', apiKey: 'fake' },
+        );
+        while (
+          !events.some(
+            (event) => event.type === 'run-finished' && event.runId === started.run.runId,
+          )
+        )
+          await tick();
+        assert.equal(
+          (await store.getRun(started.run.runId)).status,
+          scenario === '保存前取消' ? 'cancelled' : 'failed',
+        );
+        assert.equal(await store.getContextCompaction(sessionId), null);
+        const [bucket] = database.store.queryUsageBuckets(0);
+        assert.equal(bucket?.totalRequests, 1);
+        assert.equal(bucket?.failedRequests, scenario === '保存冲突' ? 1 : 0);
+        assert.equal(bucket?.inputTokens, 700);
+        assert.equal(bucket?.outputTokens, 100);
+        assert.equal(bucket?.totalTokens, 800);
+      } finally {
+        await service.dispose();
+      }
+    });
+  });
+}
+
+test('历史必然超过摘要请求上限时提示并保留原始对话', { timeout: 10000 }, async () => {
+  await fixture(async ({ create, store, events, database }) => {
+    const sessionId = 'compact-request-limit';
+    await store.createSession({ sessionId, title: '摘要次数上限' });
+    await savedTurn(store, sessionId, 0, 'a'.repeat(100000), '旧回答');
+    await savedTurn(store, sessionId, 1, '近期问题', '近期回答');
+    let calls = 0;
+    const service = createChatService({
+      conversations: store as ConversationStore,
+      runs: create(),
+      createModelDriver: () => ({
+        contextWindow: 2048,
+        async *stream() {
+          calls++;
+          yield { type: 'text-delta', delta: '不应调用' };
+          yield { type: 'finish', finishReason: 'stop' };
+        },
+      }),
+    });
+    try {
+      const started = await service.startRun(
+        { sessionId, requestKey: 'limit', content: '继续' },
+        { offeringId: 'test/model', apiKey: 'fake' },
+      );
+      while (
+        !events.some((event) => event.type === 'run-finished' && event.runId === started.run.runId)
+      )
+        await tick();
+      assert.equal((await store.getRun(started.run.runId)).errorCode, 'context-compaction-limit');
+      assert.equal(calls, 0);
+      assert.equal(await store.getContextCompaction(sessionId), null);
+      assert.equal((await store.getMessage(`${sessionId}-0-input`)).content.length, 100000);
+      assert.equal(database.store.queryUsageBuckets(0).length, 0);
+    } finally {
+      await service.dispose();
+    }
+  });
+});
+
 test('工具结果膨胀超出读取预算时分批压缩最早的完整历史', { timeout: 60000 }, async () => {
   await fixture(async ({ create, store, events }) => {
     const sessionId = 'compact-expanded-tools';

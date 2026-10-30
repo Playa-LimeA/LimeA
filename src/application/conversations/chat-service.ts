@@ -21,7 +21,9 @@ import {
   ContextHistoryTooLargeError,
   ContextNoBoundaryError,
   ContextOutputLimitError,
+  MAX_CONTEXT_COMPACTION_REQUESTS,
   summarizeContext,
+  type ContextCompactionBudget,
 } from './context-compaction.ts';
 import { compactionThreshold, estimateContextTokens } from '../../harness/core/context-usage.ts';
 
@@ -137,6 +139,7 @@ export function createChatService(options: {
       observedTokens?: number;
       additionalTokens?: number;
       skipPreviousUsage?: boolean;
+      compactionBudget: ContextCompactionBudget;
     },
     oldestOnly = false,
   ): Promise<ModelMessage[]> => {
@@ -363,19 +366,16 @@ export function createChatService(options: {
         boundaryIndex--;
       if (oldestOnly && boundaryIndex < 0) throw new ContextHistoryTooLargeError();
       if (boundaryIndex >= 0) {
-        let attemptId: string | null = randomUUID();
-        await options.conversations.beginContextCompactionAttempt({
-          attemptId,
-          sessionId,
-          runId: context.runId,
-          modelId: context.model.modelId ?? context.modelRef,
-        });
+        let attemptId: string | null = null;
+        let completedUsage:
+          import('../../shared/contracts/model-attempts.ts').ModelTokenUsage | undefined;
         try {
           const result = await summarizeContext({
             model: context.model,
             history: ordered.slice(0, boundaryIndex + 1).flat(),
             ...(stored?.summary ? { previousSummary: stored.summary } : {}),
             signal: context.signal,
+            requestBudget: context.compactionBudget,
             ...(context.preferences ? { timeoutMs: context.preferences.timeoutMs } : {}),
             ...(context.preferences ? { retryCount: context.preferences.retryCount } : {}),
             onRetry: async (usage) => {
@@ -389,6 +389,7 @@ export function createChatService(options: {
               attemptId = null;
             },
             onAttemptStart: async () => {
+              if (attemptId) throw new ContextCompactionError();
               attemptId = randomUUID();
               await options.conversations.beginContextCompactionAttempt({
                 attemptId,
@@ -407,6 +408,7 @@ export function createChatService(options: {
               attemptId = null;
             },
           });
+          completedUsage = result.usage;
           if (context.signal.aborted || !attemptId) throw new ContextCompactionError();
           await options.conversations.saveContextCompaction({
             attemptId,
@@ -426,15 +428,17 @@ export function createChatService(options: {
           }
           return withSummary(result.text, ordered.slice(boundaryIndex + 1).flat());
         } catch (error) {
+          const reportedUsage =
+            error instanceof ContextCompactionError
+              ? (error.usage ?? completedUsage)
+              : completedUsage;
           if (attemptId)
             await options.conversations
               .failContextCompactionAttempt({
                 attemptId,
                 runId: context.runId,
                 status: context.signal.aborted ? 'cancelled' : 'failed',
-                ...(error instanceof ContextCompactionError && error.usage
-                  ? { usage: error.usage }
-                  : {}),
+                ...(reportedUsage ? { usage: reportedUsage } : {}),
               })
               .catch(() => {});
           throw error;
@@ -511,6 +515,9 @@ export function createChatService(options: {
     let stepConnection = connection;
     let stepLevel = reasoningLevel ?? null;
     let stepModel = model;
+    const compactionBudget: ContextCompactionBudget = {
+      remaining: MAX_CONTEXT_COMPACTION_REQUESTS,
+    };
     const run = await options.runs.start({
       sessionId,
       requestKey: input.requestKey,
@@ -522,6 +529,7 @@ export function createChatService(options: {
           ...context,
           inputContent: input.content,
           modelRef: connection.offeringId,
+          compactionBudget,
         }),
       model,
       ...(reasoningLevel ? { reasoningLevel } : {}),

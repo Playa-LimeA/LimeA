@@ -1,12 +1,118 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ContextCompactionError, summarizeContext } from './context-compaction.ts';
+import {
+  ContextCompactionError,
+  ContextCompactionLimitError,
+  MAX_CONTEXT_COMPACTION_REQUESTS,
+  summarizeContext,
+} from './context-compaction.ts';
 import { compactionThreshold } from '../../harness/core/context-usage.ts';
 
 test('触发点为普通输出及窗口保留余量', () => {
   assert.equal(compactionThreshold(32000, 100, 8192), 20608);
   assert.equal(compactionThreshold(32000, 20, 8192), 6400);
   assert.equal(compactionThreshold(32000, 80, 32000), 0);
+});
+
+test('历史必然超过请求上限时在请求前停止', async () => {
+  let calls = 0;
+  let attempts = 0;
+  await assert.rejects(
+    summarizeContext({
+      model: {
+        contextWindow: 2048,
+        async *stream() {
+          calls++;
+          yield { type: 'finish', finishReason: 'stop' };
+        },
+      },
+      history: [{ role: 'user', content: 'a'.repeat(MAX_CONTEXT_COMPACTION_REQUESTS * 819) }],
+      signal: new AbortController().signal,
+      onAttemptStart: async () => {
+        attempts++;
+      },
+    }),
+    ContextCompactionLimitError,
+  );
+  assert.equal(calls, 0);
+  assert.equal(attempts, 0);
+});
+
+test('同一轮次共享请求预算，摘要增长导致超限也不多发请求', async () => {
+  let calls = 0;
+  let intermediate = 0;
+  const requestBudget = { remaining: 2 };
+  await assert.rejects(
+    summarizeContext({
+      model: {
+        contextWindow: 2048,
+        async *stream() {
+          calls++;
+          yield { type: 'text-delta', delta: '中'.repeat(136) };
+          yield { type: 'finish', finishReason: 'stop' };
+        },
+      },
+      history: [{ role: 'user', content: 'a'.repeat(1200) }],
+      signal: new AbortController().signal,
+      requestBudget,
+      onIntermediate: async () => {
+        intermediate++;
+      },
+    }),
+    ContextCompactionLimitError,
+  );
+  assert.equal(calls, 2);
+  assert.equal(intermediate, 2);
+  assert.equal(requestBudget.remaining, 0);
+  await assert.rejects(
+    summarizeContext({
+      model: {
+        contextWindow: 2048,
+        async *stream() {
+          calls++;
+          yield { type: 'finish', finishReason: 'stop' };
+        },
+      },
+      history: [{ role: 'user', content: '短内容' }],
+      signal: new AbortController().signal,
+      requestBudget,
+    }),
+    ContextCompactionLimitError,
+  );
+  assert.equal(calls, 2);
+});
+
+test('重试使用同一请求预算，耗尽后不创建新尝试', async () => {
+  const requestBudget = { remaining: 1 };
+  let attempts = 0;
+  let calls = 0;
+  let failures = 0;
+  await assert.rejects(
+    summarizeContext({
+      model: {
+        contextWindow: 8192,
+        async *stream() {
+          calls++;
+          yield { type: 'error', code: 'api-error', retryable: true };
+        },
+      },
+      history: [{ role: 'user', content: '短历史' }],
+      signal: new AbortController().signal,
+      retryCount: 1,
+      requestBudget,
+      onAttemptStart: async () => {
+        attempts++;
+      },
+      onRetry: async () => {
+        failures++;
+      },
+    }),
+    ContextCompactionLimitError,
+  );
+  assert.equal(calls, 1);
+  assert.equal(attempts, 1);
+  assert.equal(failures, 1);
+  assert.equal(requestBudget.remaining, 0);
 });
 
 test('摘要拒绝被截断或不完整的模型输出', async () => {
@@ -25,6 +131,32 @@ test('摘要拒绝被截断或不完整的模型输出', async () => {
       ContextCompactionError,
     );
   }
+});
+
+test('摘要结束后立即取消，仍保留已报告的用量', async () => {
+  const controller = new AbortController();
+  const usage = {
+    inputTokens: 100,
+    outputTokens: 20,
+    totalTokens: 120,
+    reasoningTokens: null,
+    cacheReadTokens: null,
+    cacheWriteTokens: null,
+  };
+  await assert.rejects(
+    summarizeContext({
+      model: {
+        async *stream() {
+          yield { type: 'text-delta', delta: '摘要' };
+          yield { type: 'finish', finishReason: 'stop', usage };
+          controller.abort();
+        },
+      },
+      history: [{ role: 'user', content: '旧对话' }],
+      signal: controller.signal,
+    }),
+    (error) => error instanceof ContextCompactionError && error.usage?.totalTokens === 120,
+  );
 });
 
 test('长历史按模型窗口分段摘要，逐段传递摘要并记账', async () => {

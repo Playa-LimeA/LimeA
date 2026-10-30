@@ -1216,6 +1216,8 @@ export const zhCN = {
       modelRequestFailed: '模型请求失败，请检查接口配置和网络连接。',
       storageFailed: '会话内容保存失败。请检查本地磁盘空间后重试。',
       contextCompactionFailed: '上下文压缩失败，原对话仍然保留。请检查模型连接后重试。',
+      contextCompactionLimit:
+        '历史需要过多摘要请求，本轮已停止，原对话仍然保留。请切换到上下文窗口更大的模型或新建会话。',
       contextHistoryTooLarge: '尚未压缩的历史过多，无法载入；原对话仍然保留。请新建会话继续。',
       contextNoCompressibleHistory:
         '上下文接近模型窗口上限，但没有可压缩的完整历史。请缩短输入、调低模型最大输出或新建会话。',

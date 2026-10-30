@@ -220,7 +220,7 @@ test('用量快照组装总览、热力图、趋势与占比', async () => {
   assert.ok(todayCell);
 });
 
-test('摘要失败请求的已报告用量按模型和日期合并', async () => {
+test('摘要失败或取消请求的已报告用量按模型和日期合并', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-usage-compact-'));
   try {
     const db = await createSchema(join(directory, 'limea.sqlite'));
@@ -243,13 +243,17 @@ test('摘要失败请求的已报告用量按模型和日期合并', async () =>
       `INSERT INTO context_compaction_attempts(attempt_id,session_id,run_id,model_id,status,started_at,finished_at,input_tokens)
        VALUES(?,?,?,?,?,?,?,?)`,
     ).run('failed', 'session', 'run-failed', 'model-a', 'failed', now, now, 900);
+    db.prepare(
+      `INSERT INTO context_compaction_attempts(attempt_id,session_id,run_id,model_id,status,started_at,finished_at,input_tokens,output_tokens,total_tokens)
+       VALUES(?,?,?,?,?,?,?,?,?,?)`,
+    ).run('cancelled', 'session', 'run-cancelled', 'model-a', 'cancelled', now, now, 30, 5, 35);
     const [bucket] = createUsageStatsRepositories(db).queryUsageBuckets(0);
-    assert.equal(bucket?.totalRequests, 3);
+    assert.equal(bucket?.totalRequests, 4);
     assert.equal(bucket?.succeededRequests, 2);
     assert.equal(bucket?.failedRequests, 1);
-    assert.equal(bucket?.inputTokens, 1080);
-    assert.equal(bucket?.outputTokens, 30);
-    assert.equal(bucket?.totalTokens, 210);
+    assert.equal(bucket?.inputTokens, 1110);
+    assert.equal(bucket?.outputTokens, 35);
+    assert.equal(bucket?.totalTokens, 245);
     db.close();
   } finally {
     await rm(directory, { recursive: true, force: true });
