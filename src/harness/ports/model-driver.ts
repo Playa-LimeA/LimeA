@@ -70,12 +70,13 @@ export type ModelEvent =
       usage?: import('../../shared/contracts/model-attempts.ts').ModelTokenUsage;
     }
   | { type: 'aborted'; reason: 'cancelled' | 'timeout' }
-  | { type: 'error'; code: ModelFailureCode };
+  | { type: 'error'; code: ModelFailureCode; retryable?: boolean };
 
 /** 已配置好的单次调用。实现必须响应取消；凭据及供应商对象不进入核心。 */
 export interface ModelDriver {
   modelId?: string;
   contextWindow?: number | undefined;
+  maxOutputTokens?: number | undefined;
   searchPlan?: import('../../shared/contracts/web-search.ts').SearchPlan;
   supportsRequestRetry?: boolean;
   toolsSupported?: boolean;
@@ -91,6 +92,8 @@ export interface ModelDriver {
     allowToolCalls?: boolean;
     /** 摘要请求不注册任何本地或供应商托管工具。 */
     contextSummary?: boolean;
+    /** 仅摘要调用可覆盖输出预算，不影响用户配置的正常回答长度。 */
+    summaryMaxOutputTokens?: number;
     workspaceRoot?: string;
   }): AsyncIterable<ModelEvent>;
 }

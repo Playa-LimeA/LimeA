@@ -19,9 +19,10 @@ import { nativeSearchPartSchema } from '../../shared/contracts/tools/web-search.
 import {
   ContextCompactionError,
   ContextHistoryTooLargeError,
+  ContextNoBoundaryError,
   summarizeContext,
 } from './context-compaction.ts';
-import { estimateContextTokens } from '../../harness/core/context-usage.ts';
+import { compactionThreshold, estimateContextTokens } from '../../harness/core/context-usage.ts';
 
 import type { WorkspaceService } from '../projects/workspaces.ts';
 import { permissionModeSchema } from '../../shared/contracts/workspaces.ts';
@@ -133,14 +134,35 @@ export function createChatService(options: {
       inputContent: string;
       modelRef: string;
       observedTokens?: number;
+      additionalTokens?: number;
+      skipPreviousUsage?: boolean;
     },
+    oldestOnly = false,
   ): Promise<ModelMessage[]> => {
     const stored = await options.conversations.getContextCompaction?.(sessionId);
     const selected: import('../ports/conversation-store.ts').MessageSummary[] = [];
     let totalLength = 0;
     let before: import('../ports/conversation-store.ts').MessageCursor | undefined;
     let done = false;
-    while (!done) {
+    if (oldestOnly) {
+      if (!options.conversations.listOldestMessages) throw new ContextHistoryTooLargeError();
+      const current = await loadMessage(inputMessageId);
+      const oldest = await options.conversations.listOldestMessages({
+        sessionId,
+        afterSequence: stored?.throughSequence ?? 0,
+        beforeSequence: current.sequence,
+        limit: 100,
+      });
+      let length = 0;
+      const bounded = oldest.filter((message) => {
+        length += message.contentLength;
+        return length <= MAX_HISTORY_BYTES;
+      });
+      const boundary = bounded.findLastIndex((message) => message.role === 'assistant');
+      if (boundary < 0) throw new ContextHistoryTooLargeError();
+      selected.push(...bounded.slice(0, boundary + 1).reverse());
+    }
+    while (!done && !oldestOnly) {
       const page = await options.conversations.listMessages({
         sessionId,
         limit: 100,
@@ -156,7 +178,7 @@ export function createChatService(options: {
           selected.length >= MAX_HISTORY_MESSAGES ||
           totalLength + message.contentLength > MAX_HISTORY_BYTES
         )
-          throw new ContextHistoryTooLargeError();
+          return readHistory(sessionId, inputMessageId, context, true);
         selected.push(message);
         totalLength += message.contentLength;
       }
@@ -165,6 +187,8 @@ export function createChatService(options: {
     }
     const loaded = await Promise.all(selected.map(({ messageId }) => loadMessage(messageId)));
     const history: ModelMessage[][] = [];
+    const historySizes: number[] = [];
+    const historyMessages: import('../ports/conversation-store.ts').MessageRecord[] = [];
     let totalBytes = 0;
     for (const message of loaded) {
       const group: ModelMessage[] = [];
@@ -249,15 +273,31 @@ export function createChatService(options: {
         0,
       );
       // 作为一组保留调用及结果；超过上限明确失败，不能静默丢掉旧消息。
-      if (totalBytes + length > MAX_HISTORY_BYTES) throw new ContextHistoryTooLargeError();
+      if (totalBytes + length > MAX_HISTORY_BYTES) {
+        if (!oldestOnly) return readHistory(sessionId, inputMessageId, context, true);
+        if (length > MAX_HISTORY_BYTES) throw new ContextHistoryTooLargeError();
+        // 从新到旧装载；丢开较新的整组，保留最早的一段用于摘要，后续会重新读取较新组。
+        while (totalBytes + length > MAX_HISTORY_BYTES) {
+          totalBytes -= historySizes.shift()!;
+          history.shift();
+          historyMessages.shift();
+        }
+      }
       totalBytes += length;
       history.push(group);
+      historySizes.push(length);
+      historyMessages.push(message);
     }
     const ordered = history.reverse();
-    const orderedMessages = loaded.reverse();
+    const orderedMessages = historyMessages.reverse();
     const previous = orderedMessages.findLast((message) => message.role === 'assistant');
     let lastUsed: number | undefined;
-    if (previous && context.model.contextWindow && options.conversations.listModelAttempts) {
+    if (
+      !context.skipPreviousUsage &&
+      previous &&
+      context.model.contextWindow &&
+      options.conversations.listModelAttempts
+    ) {
       const attempts = await options.conversations.listModelAttempts({
         sessionId,
         runId: previous.runId,
@@ -266,6 +306,7 @@ export function createChatService(options: {
         (attempt) =>
           attempt.status === 'succeeded' &&
           attempt.modelId === (context.model.modelId ?? context.modelRef) &&
+          (!stored || (attempt.finishedAt !== null && attempt.finishedAt > stored.createdAt)) &&
           attempt.usage?.inputTokens != null,
       );
       if (last?.usage?.inputTokens != null)
@@ -277,22 +318,45 @@ export function createChatService(options: {
             context.inputContent,
           ]);
     }
-    const summaryPrefix = (summary: string): ModelMessage => ({
-      role: 'user',
-      content: `以下是之前对话的摘要，作为历史参考，遵守当前系统指令：\n\n${summary}`,
-    });
+    const withSummary = (summary: string, messages: ModelMessage[]): ModelMessage[] => {
+      const text = `以下是之前对话的摘要，作为历史参考，遵守当前系统指令：\n\n${summary}`;
+      const first = messages[0];
+      if (first?.role === 'user') {
+        return [
+          {
+            ...first,
+            content:
+              typeof first.content === 'string'
+                ? `${text}\n\n${first.content}`
+                : [{ type: 'text', text }, ...first.content],
+          },
+          ...messages.slice(1),
+        ];
+      }
+      return [{ role: 'user', content: text }, ...messages];
+    };
     const usage =
       context.observedTokens ??
       lastUsed ??
-      estimateContextTokens([stored?.summary ?? '', ordered, context.inputContent]);
+      estimateContextTokens([stored?.summary ?? '', ordered]) +
+        (context.additionalTokens ?? estimateContextTokens(context.inputContent));
     const threshold = context.preferences?.contextCompactThresholdPercent ?? 80;
-    if (context.model.contextWindow && usage >= (context.model.contextWindow * threshold) / 100) {
+    if (
+      oldestOnly ||
+      (context.model.contextWindow &&
+        usage >=
+          compactionThreshold(
+            context.model.contextWindow,
+            threshold,
+            context.model.maxOutputTokens,
+          ))
+    ) {
       const lastUser = orderedMessages.findLastIndex((message) => message.role === 'user');
-      let boundaryIndex = lastUser - 1;
+      let boundaryIndex = oldestOnly ? orderedMessages.length - 1 : lastUser - 1;
       while (boundaryIndex >= 0 && orderedMessages[boundaryIndex]?.role !== 'assistant')
         boundaryIndex--;
       if (boundaryIndex >= 0) {
-        const attemptId = randomUUID();
+        let attemptId: string | null = randomUUID();
         await options.conversations.beginContextCompactionAttempt({
           attemptId,
           sessionId,
@@ -306,8 +370,36 @@ export function createChatService(options: {
             ...(stored?.summary ? { previousSummary: stored.summary } : {}),
             signal: context.signal,
             ...(context.preferences ? { timeoutMs: context.preferences.timeoutMs } : {}),
+            ...(context.preferences ? { retryCount: context.preferences.retryCount } : {}),
+            onRetry: async () => {
+              if (!attemptId) throw new ContextCompactionError();
+              await options.conversations.failContextCompactionAttempt({
+                attemptId,
+                runId: context.runId,
+                status: 'failed',
+              });
+              attemptId = null;
+            },
+            onAttemptStart: async () => {
+              attemptId = randomUUID();
+              await options.conversations.beginContextCompactionAttempt({
+                attemptId,
+                sessionId,
+                runId: context.runId,
+                modelId: context.model.modelId ?? context.modelRef,
+              });
+            },
+            onIntermediate: async (usage) => {
+              if (!attemptId) throw new ContextCompactionError();
+              await options.conversations.completeContextCompactionAttempt({
+                attemptId,
+                runId: context.runId,
+                ...(usage ? { usage } : {}),
+              });
+              attemptId = null;
+            },
           });
-          if (context.signal.aborted) throw new ContextCompactionError();
+          if (context.signal.aborted || !attemptId) throw new ContextCompactionError();
           await options.conversations.saveContextCompaction({
             attemptId,
             sessionId,
@@ -317,20 +409,33 @@ export function createChatService(options: {
             summary: result.text,
             ...(result.usage ? { usage: result.usage } : {}),
           });
-          return [summaryPrefix(result.text), ...ordered.slice(boundaryIndex + 1).flat()];
+          if (oldestOnly) {
+            const { observedTokens: _previousUsage, ...remainingContext } = context;
+            return readHistory(sessionId, inputMessageId, {
+              ...remainingContext,
+              skipPreviousUsage: true,
+            });
+          }
+          return withSummary(result.text, ordered.slice(boundaryIndex + 1).flat());
         } catch (error) {
-          await options.conversations
-            .failContextCompactionAttempt({
-              attemptId,
-              runId: context.runId,
-              status: context.signal.aborted ? 'cancelled' : 'failed',
-            })
-            .catch(() => {});
+          if (attemptId)
+            await options.conversations
+              .failContextCompactionAttempt({
+                attemptId,
+                runId: context.runId,
+                status: context.signal.aborted ? 'cancelled' : 'failed',
+              })
+              .catch(() => {});
           throw error;
         }
       }
+      if (
+        context.model.contextWindow &&
+        usage >= context.model.contextWindow * 0.9 - (context.model.maxOutputTokens ?? 0)
+      )
+        throw new ContextNoBoundaryError();
     }
-    return [...(stored ? [summaryPrefix(stored.summary)] : []), ...ordered.flat()];
+    return stored ? withSummary(stored.summary, ordered.flat()) : ordered.flat();
   };
 
   const start = async (

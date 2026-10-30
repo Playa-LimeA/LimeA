@@ -81,7 +81,11 @@ export function ContextUsage({
         </button>
       </TooltipTrigger>
       <TooltipContent>
-        {current?.output === null ? t('chat.contextUsageInputOnly') : t('chat.contextUsageHint')}
+        {current && !contextWindow
+          ? t('chat.contextUsageNoWindowHint')
+          : current?.output === null
+            ? t('chat.contextUsageInputOnly')
+            : t('chat.contextUsageHint')}
       </TooltipContent>
     </Tooltip>
   );

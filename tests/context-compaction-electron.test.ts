@@ -15,11 +15,17 @@ test('桌面展示真实用量并在阈值触发后保存摘要', { timeout: 900
   const directory = await mkdtemp(join(tmpdir(), 'limea-compact-ui-'));
   const requests: string[] = [];
   let normalRequests = 0;
+  let summaryFailures = 0;
   const server = createServer(async (request, response) => {
     let body = '';
     for await (const chunk of request) body += chunk;
     requests.push(body);
     const summary = body.includes('请将以下历史压缩成供后续对话继续使用的准确摘要');
+    if (summary && summaryFailures++ === 0) {
+      response.writeHead(429, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({ error: { message: 'temporary rate limit' } }));
+      return;
+    }
     const text = summary ? '保留的旧对话摘要' : `桌面回答${++normalRequests}`;
     response.writeHead(200, { 'content-type': 'text/event-stream' });
     response.end(
@@ -91,20 +97,31 @@ test('桌面展示真实用量并在阈值触发后保存摘要', { timeout: 900
       await page.getByTestId('chat').getByText(`桌面回答${index}`, { exact: true }).waitFor();
       await page.getByRole('button', { name: /上下文.*82\.0%/ }).waitFor();
     }
-    assert.equal(requests.length, 4);
+    assert.equal(requests.length, 5);
     assert.ok(requests[2]!.includes('请将以下历史压缩成供后续对话继续使用的准确摘要'));
-    assert.ok(requests[3]!.includes('保留的旧对话摘要'));
-    assert.ok(!requests[3]!.includes('桌面问题1'));
-    assert.ok(requests[3]!.includes('桌面问题2'));
+    assert.ok(requests[3]!.includes('请将以下历史压缩成供后续对话继续使用的准确摘要'));
+    const summaryRequest = JSON.parse(requests[2]!) as {
+      max_tokens: number;
+      tools?: unknown;
+      messages: Array<{ role: string }>;
+    };
+    assert.ok(summaryRequest.max_tokens > 128);
+    assert.ok(summaryRequest.max_tokens <= 1500);
+    assert.equal(summaryRequest.tools, undefined);
+    assert.ok(summaryRequest.messages.every((message) => message.role !== 'system'));
+    assert.ok(requests[4]!.includes('保留的旧对话摘要'));
+    assert.ok(!requests[4]!.includes('桌面问题1'));
+    assert.ok(requests[4]!.includes('桌面问题2'));
     let usage;
     for (let attempt = 0; attempt < 100; attempt++) {
       usage = await page.evaluate(() =>
         (window.limea as unknown as DesktopApi).getUsageStats({ range: 'all' }),
       );
-      if (usage.summary.totalRequests === 4) break;
+      if (usage.summary.totalRequests === 5) break;
       await page.waitForTimeout(50);
     }
-    assert.equal(usage?.summary.totalRequests, 4);
+    assert.equal(usage?.summary.totalRequests, 5);
+    assert.equal(usage?.summary.successRequests, 4);
     assert.equal(usage?.summary.inputTokens, 32000);
     assert.equal(usage?.summary.outputTokens, 800);
     await page.screenshot({ path: resolve('artifacts/context-usage.png') });
@@ -126,10 +143,10 @@ test('桌面展示真实用量并在阈值触发后保存摘要', { timeout: 900
     await reopened.locator('.cy-composer textarea').fill('桌面问题4');
     await reopened.locator('.cy-composer textarea').press('Enter');
     await reopened.getByTestId('chat').getByText('桌面回答4', { exact: true }).waitFor();
-    assert.equal(requests.length, 5);
-    assert.ok(requests[4]!.includes('保留的旧对话摘要'));
-    assert.ok(!requests[4]!.includes('桌面问题1'));
-    assert.ok(requests[4]!.includes('桌面问题2'));
+    assert.equal(requests.length, 6);
+    assert.ok(requests[5]!.includes('保留的旧对话摘要'));
+    assert.ok(!requests[5]!.includes('桌面问题1'));
+    assert.ok(requests[5]!.includes('桌面问题2'));
   } finally {
     await app?.close();
     server.close();

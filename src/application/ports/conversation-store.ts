@@ -87,12 +87,18 @@ export interface ConversationStore
   getContextCompaction(sessionId: string): Promise<{
     throughSequence: number;
     summary: string;
+    createdAt: number;
   } | null>;
   beginContextCompactionAttempt(input: {
     attemptId: string;
     sessionId: string;
     runId: string;
     modelId: string;
+  }): Promise<void>;
+  completeContextCompactionAttempt(input: {
+    attemptId: string;
+    runId: string;
+    usage?: import('../../shared/contracts/model-attempts.ts').ModelTokenUsage;
   }): Promise<void>;
   failContextCompactionAttempt(input: {
     attemptId: string;
@@ -148,6 +154,13 @@ export interface ConversationStore
     limit?: number;
     before?: MessageCursor;
   }): Promise<Page<MessageSummary, MessageCursor>>;
+  /** 从已压缩边界向后读取最早的完整历史，供超过加载上限的旧会话恢复。 */
+  listOldestMessages(input: {
+    sessionId: string;
+    afterSequence: number;
+    beforeSequence: number;
+    limit: number;
+  }): Promise<MessageSummary[]>;
   getMessage(messageId: string): Promise<MessageRecord | null>;
 }
 

@@ -13,7 +13,7 @@ import {
   MAX_MESSAGE_PARTS,
 } from '../../shared/contracts/message-limits.ts';
 import type { ModelDriver } from '../ports/model-driver.ts';
-import { estimateContextTokens } from './context-usage.ts';
+import { compactionThreshold, estimateContextTokens } from './context-usage.ts';
 import type { ModelAttemptStore } from '../ports/model-attempt-store.ts';
 import {
   createModelAttemptLifecycle,
@@ -90,6 +90,7 @@ export interface StartRun {
       model: ModelDriver;
       signal: AbortSignal;
       observedTokens?: number;
+      additionalTokens?: number;
       preferences?: import('../../shared/contracts/model-preferences.ts').ModelPreferences;
     },
   ) => Promise<readonly ModelMessage[]>;
@@ -321,16 +322,17 @@ export function createRunController(options: {
           errorCode =
             error instanceof Error && error.name === 'ContextHistoryTooLargeError'
               ? 'context-history-too-large'
-              : error instanceof Error && error.name === 'ContextCompactionError'
-                ? 'context-compaction-failed'
-                : 'conversation-storage-failed';
+              : error instanceof Error && error.name === 'ContextNoBoundaryError'
+                ? 'context-no-compressible-history'
+                : error instanceof Error && error.name === 'ContextCompactionError'
+                  ? 'context-compaction-failed'
+                  : 'conversation-storage-failed';
           return;
         }
         if (controller.signal.aborted) return;
         const messages: ModelMessage[] = [...history, { role: 'user', content: input.content }];
         let historyLength = history.length;
         let observedTokens: number | undefined;
-        let observedModel: ModelDriver | undefined;
         // 特性过滤跟随当前 Driver：轮中换模型后，工具与图片输入能力在下一个 step 重判。
         // WebSearch 的开关与本步 Driver 的搜索计划同源（运行记录的 searchPlan 取自首步
         // Driver），换模型后搜索方式跟随新连接，工具列表与系统提示词不会各说各话。
@@ -370,20 +372,23 @@ export function createRunController(options: {
           if (controller.signal.aborted) break;
           status = 'failed';
           errorCode = 'invalid-response';
+          const estimatedTokens = Math.max(observedTokens ?? 0, estimateContextTokens(messages));
           if (
             stepOrdinal > 0 &&
-            observedTokens !== undefined &&
-            observedModel === input.model &&
             input.model.contextWindow &&
-            observedTokens >=
-              (input.model.contextWindow * (preferences?.contextCompactThresholdPercent ?? 80)) /
-                100
+            estimatedTokens >=
+              compactionThreshold(
+                input.model.contextWindow,
+                preferences?.contextCompactThresholdPercent ?? 80,
+                input.model.maxOutputTokens,
+              )
           ) {
             const nextHistory = await input.loadHistory(record.inputMessageId, {
               runId: record.runId,
               model: input.model,
               signal: controller.signal,
-              observedTokens,
+              observedTokens: estimatedTokens,
+              additionalTokens: estimateContextTokens(messages.slice(historyLength)),
               ...(preferences ? { preferences } : {}),
             });
             messages.splice(0, historyLength, ...nextHistory);
@@ -680,7 +685,6 @@ export function createRunController(options: {
                 event.usage?.inputTokens == null
                   ? undefined
                   : event.usage.inputTokens + (event.usage.outputTokens ?? 0);
-              observedModel = input.model;
               trace('run.model-finish', {
                 stepId,
                 stepOrdinal,
@@ -838,9 +842,11 @@ export function createRunController(options: {
             ? error.code
             : error instanceof Error && error.name === 'ContextHistoryTooLargeError'
               ? 'context-history-too-large'
-              : error instanceof Error && error.name === 'ContextCompactionError'
-                ? 'context-compaction-failed'
-                : 'request-failed');
+              : error instanceof Error && error.name === 'ContextNoBoundaryError'
+                ? 'context-no-compressible-history'
+                : error instanceof Error && error.name === 'ContextCompactionError'
+                  ? 'context-compaction-failed'
+                  : 'request-failed');
     } finally {
       clearInterval(timer);
       await pendingWrite;

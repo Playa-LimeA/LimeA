@@ -854,9 +854,10 @@ export const zhCN = {
     stop: '停止',
     sendHint: 'Enter 发送 · Shift+Enter 换行',
     composerTools: '输入工具栏',
-    contextUsageUnknown: '上下文 --',
-    contextUsageValue: '上下文 {{used}} / {{total}}（{{percent}}%）',
-    contextUsageNoWindow: '上下文 {{used}}',
+    contextUsageUnknown: '上次上下文 --',
+    contextUsageValue: '上次上下文 {{used}} / {{total}}（{{percent}}%）',
+    contextUsageNoWindow: '上次上下文 {{used}}',
+    contextUsageNoWindowHint: '模型未提供上下文窗口大小，无法计算占比。',
     contextUsageHint: '上次模型请求的输入与输出用量；新消息和工具结果会改变下次占用。',
     contextUsageInputOnly: '仅显示上次请求的输入用量，模型未返回输出用量。',
     comingSoon: '功能接入后可用',
@@ -1216,6 +1217,8 @@ export const zhCN = {
       storageFailed: '会话内容保存失败。请检查本地磁盘空间后重试。',
       contextCompactionFailed: '上下文压缩失败，原对话仍然保留。请检查模型连接后重试。',
       contextHistoryTooLarge: '尚未压缩的历史过多，无法载入；原对话仍然保留。请新建会话继续。',
+      contextNoCompressibleHistory:
+        '上下文接近模型窗口上限，但没有可压缩的完整历史。请缩短本次输入或新建会话。',
       runUnconfirmed:
         '回答已停止，但结束状态未能确认保存。请检查本地存储；重启后会核对运行状态，不会自动重发请求。',
       outputTooLarge: '回答超过本地保存上限，已停止并保留上限内的内容。',
@@ -1354,7 +1357,7 @@ export const zhCN = {
     contextCompactSection: '上下文压缩',
     contextCompactThreshold: '自动压缩阈值（%）',
     contextCompactDescription:
-      '上下文占模型窗口的比例达到此值时，自动摘要较早的对话。可设置 10%–100%。',
+      '上下文占模型窗口的比例达到此值时，自动摘要较早的对话。为预留回答空间，可能提前触发。可设置 10%–100%。',
     contextCompactSave: '保存',
     modelRequestTimeout: '请求总时限',
     modelRequestTimeoutDescription:

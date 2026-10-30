@@ -68,9 +68,11 @@ type TestStore = Pick<
   | 'saveOutput'
   | 'finishRun'
   | 'listMessages'
+  | 'listOldestMessages'
   | 'getMessage'
   | 'getContextCompaction'
   | 'beginContextCompactionAttempt'
+  | 'completeContextCompactionAttempt'
   | 'failContextCompactionAttempt'
   | 'saveContextCompaction'
   | 'listModelAttempts'
@@ -423,9 +425,12 @@ async function fixture(action: (context: FixtureContext) => Promise<void>) {
       saveOutput: async (input) => db.store.saveOutput(input),
       finishRun: async (input) => db.store.finishRun(input),
       listMessages: async (input) => db.store.listMessages(input),
+      listOldestMessages: async (input) => db.store.listOldestMessages(input),
       getMessage: async (messageId) => db.store.getMessage(messageId),
       getContextCompaction: async (sessionId) => db.store.getContextCompaction(sessionId),
       beginContextCompactionAttempt: async (input) => db.store.beginContextCompactionAttempt(input),
+      completeContextCompactionAttempt: async (input) =>
+        db.store.completeContextCompactionAttempt(input),
       failContextCompactionAttempt: async (input) => db.store.failContextCompactionAttempt(input),
       saveContextCompaction: async (input) => db.store.saveContextCompaction(input),
       listModelAttempts: async (input) => db.store.listModelAttempts(input),
@@ -1763,18 +1768,18 @@ test('自动压缩保存摘要和边界，重开数据库后保留近期历史�
     }
     const requests: StreamInput[] = [];
     const model: ModelDriver = {
-      contextWindow: 100,
+      contextWindow: 2048,
       async *stream(input) {
         requests.push(input);
         yield { type: 'text-delta', delta: input.contextSummary ? '压缩后的历史摘要' : '正常回答' };
-        yield { type: 'finish' };
+        yield { type: 'finish', finishReason: 'stop' };
       },
     };
     const runs = create({
       readModelPreferences: async () => ({
         timeoutMs: 300000,
         retryCount: 0,
-        contextCompactThresholdPercent: 80,
+        contextCompactThresholdPercent: 10,
       }),
     });
     const service = createChatService({
@@ -1792,14 +1797,15 @@ test('自动压缩保存摘要和边界，重开数据库后保留近期历史�
       )
         await tick();
       assert.equal((await store.getRun(started.run.runId)).status, 'completed');
-      assert.equal(requests.length, 2);
+      assert.ok(requests.length >= 2);
       assert.equal(requests[0]!.contextSummary, true);
       assert.equal(requests[0]!.tools, undefined);
-      assert.match(JSON.stringify(requests[0]!.messages), /旧问题0/);
-      assert.doesNotMatch(JSON.stringify(requests[0]!.messages), /旧问题2/);
-      assert.match(JSON.stringify(requests[1]!.messages), /压缩后的历史摘要/);
-      assert.match(JSON.stringify(requests[1]!.messages), /旧问题2/);
-      assert.doesNotMatch(JSON.stringify(requests[1]!.messages), /旧问题0/);
+      const summaryRequests = requests.filter((request) => request.contextSummary);
+      assert.match(JSON.stringify(summaryRequests), /旧问题0/);
+      assert.doesNotMatch(JSON.stringify(summaryRequests), /旧问题2/);
+      assert.match(JSON.stringify(requests.at(-1)!.messages), /压缩后的历史摘要/);
+      assert.match(JSON.stringify(requests.at(-1)!.messages), /旧问题2/);
+      assert.doesNotMatch(JSON.stringify(requests.at(-1)!.messages), /旧问题0/);
       const reopened = await openDatabase({ databasePath, migrationsDirectory: resources });
       try {
         assert.equal(
@@ -1823,9 +1829,9 @@ test('自动压缩保存摘要和边界，重开数据库后保留近期历史�
       )
         await tick();
       assert.equal((await store.getRun(resumed.run.runId)).status, 'completed');
-      assert.match(JSON.stringify(requests[2]!.messages), /压缩后的历史摘要/);
-      assert.match(JSON.stringify(requests[2]!.messages), /旧问题2/);
-      assert.doesNotMatch(JSON.stringify(requests[2]!.messages), /旧问题0/);
+      assert.match(JSON.stringify(requests.at(-1)!.messages), /压缩后的历史摘要/);
+      assert.match(JSON.stringify(requests.at(-1)!.messages), /旧问题2/);
+      assert.doesNotMatch(JSON.stringify(requests.at(-1)!.messages), /旧问题0/);
     } finally {
       await service.dispose();
     }
@@ -1848,14 +1854,14 @@ test('摘要请求失败不保存压缩边界或发送正常模型请求', { tim
       readModelPreferences: async () => ({
         timeoutMs: 300000,
         retryCount: 0,
-        contextCompactThresholdPercent: 80,
+        contextCompactThresholdPercent: 10,
       }),
     });
     const service = createChatService({
       conversations: store as ConversationStore,
       runs,
       createModelDriver: () => ({
-        contextWindow: 100,
+        contextWindow: 2048,
         async *stream() {
           calls++;
           yield { type: 'error', code: 'api-error' };
@@ -1900,14 +1906,14 @@ test('取消正在生成的摘要不写入压缩边界', { timeout: 10000 }, asy
       readModelPreferences: async () => ({
         timeoutMs: 300000,
         retryCount: 0,
-        contextCompactThresholdPercent: 80,
+        contextCompactThresholdPercent: 10,
       }),
     });
     const service = createChatService({
       conversations: store as ConversationStore,
       runs,
       createModelDriver: () => ({
-        contextWindow: 100,
+        contextWindow: 2048,
         async *stream(input) {
           entered.resolve();
           if (!input.signal.aborted) await once(input.signal, 'abort');
@@ -1965,6 +1971,215 @@ test('启动核对将遗留摘要请求记为中断，不重放模型', { timeou
       }),
     );
     assert.equal(await store.getContextCompaction('session'), null);
+  });
+});
+
+test('未知模型窗口的超长会话先压缩最老历史再继续', { timeout: 60000 }, async () => {
+  await fixture(async ({ create, store, events, database }) => {
+    const sessionId = 'compact-overflow';
+    await store.createSession({ sessionId, title: '超长会话' });
+    for (let index = 0; index < 1025; index++)
+      await savedTurn(store, sessionId, index, `问题${index}`, `回答${index}`);
+    const requests: StreamInput[] = [];
+    const service = createChatService({
+      conversations: store as ConversationStore,
+      runs: create(),
+      createModelDriver: () => ({
+        async *stream(input) {
+          requests.push(input);
+          yield { type: 'text-delta', delta: input.contextSummary ? '最早历史摘要' : '继续回答' };
+          yield { type: 'finish', finishReason: 'stop' };
+        },
+      }),
+    });
+    try {
+      const started = await service.startRun(
+        { sessionId, requestKey: 'overflow', content: '继续' },
+        { offeringId: 'test/model', apiKey: 'fake' },
+      );
+      while (
+        !events.some((event) => event.type === 'run-finished' && event.runId === started.run.runId)
+      )
+        await tick();
+      assert.equal((await store.getRun(started.run.runId)).status, 'completed');
+      assert.ok(requests.some((request) => request.contextSummary));
+      const final = requests.at(-1)!;
+      assert.match(JSON.stringify(final.messages), /最早历史摘要/);
+      assert.match(JSON.stringify(final.messages), /问题1024/);
+      assert.doesNotMatch(JSON.stringify(final.messages), /问题0/);
+      assert.equal((await store.getMessage(`${sessionId}-0-input`)).content, '问题0');
+      assert.ok(database.store.getContextCompaction(sessionId));
+      assert.equal(
+        database.store.queryUsageBuckets(0).reduce((sum, bucket) => sum + bucket.totalRequests, 0),
+        requests.filter((request) => request.contextSummary).length,
+      );
+    } finally {
+      await service.dispose();
+    }
+  });
+});
+
+test('分段摘要后续请求失败时保留原边界并记录已完成请求', { timeout: 10000 }, async () => {
+  await fixture(async ({ create, store, events, database }) => {
+    const sessionId = 'compact-segment-fail';
+    await store.createSession({ sessionId, title: '分段失败' });
+    for (let index = 0; index < 3; index++)
+      await savedTurn(
+        store,
+        sessionId,
+        index,
+        `问题${index}`.repeat(100),
+        `回答${index}`.repeat(100),
+      );
+    let calls = 0;
+    const service = createChatService({
+      conversations: store as ConversationStore,
+      runs: create({
+        readModelPreferences: async () => ({
+          timeoutMs: 300000,
+          retryCount: 0,
+          contextCompactThresholdPercent: 10,
+        }),
+      }),
+      createModelDriver: () => ({
+        contextWindow: 4096,
+        async *stream() {
+          calls++;
+          if (calls === 1) {
+            yield { type: 'text-delta', delta: '部分摘要' };
+            yield { type: 'finish', finishReason: 'stop' };
+          } else yield { type: 'error', code: 'api-error' };
+        },
+      }),
+    });
+    try {
+      const started = await service.startRun(
+        { sessionId, requestKey: 'fail-second', content: '继续' },
+        { offeringId: 'test/model', apiKey: 'fake' },
+      );
+      while (
+        !events.some((event) => event.type === 'run-finished' && event.runId === started.run.runId)
+      )
+        await tick();
+      assert.equal((await store.getRun(started.run.runId)).errorCode, 'context-compaction-failed');
+      assert.equal(await store.getContextCompaction(sessionId), null);
+      const buckets = database.store.queryUsageBuckets(0);
+      assert.equal(
+        buckets.reduce((sum, bucket) => sum + bucket.succeededRequests, 0),
+        1,
+      );
+      assert.equal(
+        buckets.reduce((sum, bucket) => sum + bucket.failedRequests, 0),
+        1,
+      );
+      assert.equal((await store.getMessage(`${sessionId}-0-input`)).content, '问题0'.repeat(100));
+    } finally {
+      await service.dispose();
+    }
+  });
+});
+
+test('工具结果膨胀超出读取预算时分批压缩最早的完整历史', { timeout: 60000 }, async () => {
+  await fixture(async ({ create, store, events }) => {
+    const sessionId = 'compact-expanded-tools';
+    await store.createSession({ sessionId, title: '工具结果膨胀' });
+    for (let index = 0; index < 10; index++)
+      await savedTurn(store, sessionId, index, `问题${index}`, `回答${index}`);
+    const toolText = 'x'.repeat(1024 * 1024);
+    const conversations = {
+      ...store,
+      async getMessage(messageId: string) {
+        const message = await store.getMessage(messageId);
+        if (message.role !== 'assistant' || !message.runId.startsWith(`${sessionId}-`))
+          return message;
+        return {
+          ...message,
+          parts: [{ kind: 'tool', text: '{}', tool: { executionId: message.runId } }],
+        };
+      },
+      async getToolExecution(executionId: string) {
+        return {
+          status: 'succeeded',
+          callId: executionId,
+          name: 'Read',
+          input: {},
+          result: { type: 'command', stdout: toolText },
+        };
+      },
+      async listModelAttempts() {
+        return [
+          {
+            status: 'succeeded',
+            modelId: 'test/model',
+            finishedAt: 1,
+            usage: { inputTokens: 99_000_000, outputTokens: 0 },
+          },
+        ];
+      },
+    };
+    let summaries = 0;
+    const service = createChatService({
+      conversations: conversations as unknown as ConversationStore,
+      runs: create(),
+      createModelDriver: () => ({
+        contextWindow: 100_000_000,
+        async *stream(input) {
+          if (input.contextSummary) summaries++;
+          yield { type: 'text-delta', delta: input.contextSummary ? '旧工具结果摘要' : '继续回答' };
+          yield { type: 'finish', finishReason: 'stop' };
+        },
+      }),
+    });
+    try {
+      const started = await service.startRun(
+        { sessionId, requestKey: 'expanded', content: '继续' },
+        { offeringId: 'test/model', apiKey: 'fake' },
+      );
+      while (
+        !events.some((event) => event.type === 'run-finished' && event.runId === started.run.runId)
+      )
+        await tick();
+      assert.equal((await store.getRun(started.run.runId)).status, 'completed');
+      assert.ok(await store.getContextCompaction(sessionId));
+      assert.equal(summaries, 1, '压缩后不能继续使用压缩前的模型用量');
+      assert.equal((await store.getMessage(`${sessionId}-0-input`)).content, '问题0');
+    } finally {
+      await service.dispose();
+    }
+  });
+});
+
+test('上下文接近窗口上限且无完整压缩边界时提示用户', { timeout: 10000 }, async () => {
+  await fixture(async ({ create, store, events }) => {
+    let calls = 0;
+    const service = createChatService({
+      conversations: store as ConversationStore,
+      runs: create(),
+      createModelDriver: () => ({
+        contextWindow: 2048,
+        async *stream() {
+          calls++;
+          yield { type: 'finish', finishReason: 'stop' };
+        },
+      }),
+    });
+    try {
+      const started = await service.startRun(
+        { sessionId: null, requestKey: 'too-large-first-input', content: '中'.repeat(4000) },
+        { offeringId: 'test/model', apiKey: 'fake' },
+      );
+      while (
+        !events.some((event) => event.type === 'run-finished' && event.runId === started.run.runId)
+      )
+        await tick();
+      assert.equal(
+        (await store.getRun(started.run.runId)).errorCode,
+        'context-no-compressible-history',
+      );
+      assert.equal(calls, 0);
+    } finally {
+      await service.dispose();
+    }
   });
 });
 
@@ -2406,6 +2621,72 @@ test('工具步骤达到阈值时重新压缩历史并保留本轮工具调用�
     assert.equal(replay[3]?.role, 'tool');
   });
 });
+
+for (const scenario of ['切换小窗口模型', '供应商未返回用量'] as const) {
+  test(`工具步骤${scenario}时仍会检查上下文`, { timeout: 5000 }, async () => {
+    await fixture(async ({ create, store, events, terminal }) => {
+      const glob: ToolDefinition = {
+        name: 'Glob',
+        description: '测试',
+        inputSchema: z.object({ pattern: z.string() }),
+        execute: async () => ({
+          type: 'glob' as const,
+          rootPath: '/',
+          files: [],
+          visitedEntries: 0,
+          matchedFiles: 0,
+          scanComplete: true,
+          truncated: false,
+          truncationReason: null,
+        }),
+      };
+      let historyLoads = 0;
+      const requests: StreamInput[] = [];
+      const next: ModelDriver = {
+        contextWindow: 100,
+        toolsSupported: true,
+        async *stream(input) {
+          requests.push(input);
+          yield { type: 'text-delta', delta: '完成' };
+          yield { type: 'finish' };
+        },
+      };
+      const first: ModelDriver = {
+        contextWindow: scenario === '切换小窗口模型' ? 100000 : 100,
+        toolsSupported: true,
+        async *stream(input) {
+          requests.push(input);
+          if (requests.length === 1) {
+            yield { type: 'tool-call', id: 'call-1', name: 'Glob', input: { pattern: '*' } };
+            yield { type: 'finish', toolCalls: true };
+          } else {
+            yield { type: 'text-delta', delta: '完成' };
+            yield { type: 'finish' };
+          }
+        },
+      };
+      const runs = create({ tools: { definitions: [glob], store } });
+      await runs.start({
+        ...defaults,
+        model: first,
+        workspaceRoot: process.cwd(),
+        prepareModel: async (_runId, _plan, step) =>
+          step === 0 || scenario === '供应商未返回用量' ? first : next,
+        loadHistory: async (_id, context) => {
+          historyLoads++;
+          if (historyLoads === 1) return [{ role: 'user', content: '旧历史'.repeat(100) }];
+          assert.ok((context.observedTokens ?? 0) >= 80);
+          return [{ role: 'user', content: '历史摘要' }];
+        },
+      });
+      while (!events.some((event) => event.type === 'run-finished')) await tick();
+      assert.equal((await terminal()).status, 'completed');
+      assert.equal(historyLoads, 2);
+      assert.equal(requests[1]!.messages[0]?.content, '历史摘要');
+      assert.equal(requests[1]!.messages.at(-1)?.role, 'tool');
+    });
+  });
+}
 
 test('无工作区的单步轮次只在首步解析一次模型', { timeout: 5000 }, async () => {
   await fixture(async ({ create, events, terminal }) => {

@@ -329,10 +329,16 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   return {
     getContextCompaction(sessionId) {
       const row = db
-        .prepare('SELECT through_sequence, summary FROM context_compactions WHERE session_id=?')
+        .prepare(
+          'SELECT through_sequence, summary, created_at FROM context_compactions WHERE session_id=?',
+        )
         .get(id.parse(sessionId));
       return row
-        ? { throughSequence: Number(row['through_sequence']), summary: String(row['summary']) }
+        ? {
+            throughSequence: Number(row['through_sequence']),
+            summary: String(row['summary']),
+            createdAt: Number(row['created_at']),
+          }
         : null;
     },
     beginContextCompactionAttempt(value) {
@@ -347,6 +353,32 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         db.prepare(
           "INSERT INTO context_compaction_attempts(attempt_id,session_id,run_id,model_id,status,started_at) VALUES(?,?,?,?,'requesting',?)",
         ).run(input.attemptId, input.sessionId, input.runId, input.modelId, Date.now());
+      });
+    },
+    completeContextCompactionAttempt(value) {
+      const input = z
+        .object({ attemptId: id, runId: id, usage: modelTokenUsageSchema.optional() })
+        .strict()
+        .parse(value);
+      transaction(db, () => {
+        const run = requireRun(input.runId);
+        if (run.status !== 'running') fail('run-finished', '运行已结束');
+        const result = db
+          .prepare(
+            "UPDATE context_compaction_attempts SET status='succeeded',finished_at=?,input_tokens=?,output_tokens=?,reasoning_tokens=?,cache_read_tokens=?,cache_write_tokens=?,total_tokens=? WHERE attempt_id=? AND run_id=? AND status='requesting'",
+          )
+          .run(
+            Date.now(),
+            input.usage?.inputTokens ?? null,
+            input.usage?.outputTokens ?? null,
+            input.usage?.reasoningTokens ?? null,
+            input.usage?.cacheReadTokens ?? null,
+            input.usage?.cacheWriteTokens ?? null,
+            input.usage?.totalTokens ?? null,
+            input.attemptId,
+            input.runId,
+          );
+        if (Number(result.changes) !== 1) fail('attempt-conflict', '上下文压缩请求已结束');
       });
     },
     failContextCompactionAttempt(value) {
@@ -827,6 +859,27 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           db.prepare('UPDATE sessions SET is_unread=1 WHERE session_id=?').run(run.sessionId);
         return requireRun(input.runId);
       });
+    },
+    listOldestMessages(value) {
+      const input = z
+        .object({
+          sessionId: id,
+          afterSequence: z.number().int().nonnegative(),
+          beforeSequence: z.number().int().positive(),
+          limit: z.number().int().min(1).max(100),
+        })
+        .strict()
+        .parse(value);
+      return db
+        .prepare(
+          `SELECT ${MESSAGE} FROM messages WHERE session_id=? AND sequence>? AND sequence<? AND status='complete' ORDER BY sequence ASC, message_id ASC LIMIT ?`,
+        )
+        .all(
+          input.sessionId,
+          input.afterSequence,
+          input.beforeSequence,
+          input.limit,
+        ) as unknown as MessageSummary[];
     },
     listMessages(value) {
       const input = messagePage.parse(value);

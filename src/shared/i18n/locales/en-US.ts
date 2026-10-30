@@ -892,9 +892,11 @@ export const enUS = {
     stop: 'Stop',
     sendHint: 'Enter to send · Shift+Enter for a new line',
     composerTools: 'Composer toolbar',
-    contextUsageUnknown: 'Context --',
-    contextUsageValue: 'Context {{used}} / {{total}} ({{percent}}%)',
-    contextUsageNoWindow: 'Context {{used}}',
+    contextUsageUnknown: 'Last context --',
+    contextUsageValue: 'Last context {{used}} / {{total}} ({{percent}}%)',
+    contextUsageNoWindow: 'Last context {{used}}',
+    contextUsageNoWindowHint:
+      'The model context window is unknown, so the percentage is unavailable.',
     contextUsageHint:
       'Input and output from the last model request. New messages and tool results change the next request.',
     contextUsageInputOnly: 'Last input only; the model did not report output usage.',
@@ -1284,6 +1286,8 @@ export const enUS = {
         'Context compaction failed. The original conversation is preserved; check the model connection and retry.',
       contextHistoryTooLarge:
         'The uncompacted history is too large to load. The original conversation is preserved; start a new conversation to continue.',
+      contextNoCompressibleHistory:
+        'The context is near the model window limit, but no complete history can be summarized. Shorten the input or start a new conversation.',
       runUnconfirmed:
         'The response stopped, but its final state could not be confirmed in storage. Check local storage. Restarting will reconcile the run without resending the request.',
       outputTooLarge:
@@ -1429,7 +1433,7 @@ export const enUS = {
     contextCompactSection: 'Context compaction',
     contextCompactThreshold: 'Automatic compaction threshold (%)',
     contextCompactDescription:
-      'Summarize older conversation when context reaches this percentage of the model window. Choose 10%–100%.',
+      'Summarize older conversation at this percentage of the model window. It may start earlier to reserve room for a response. Choose 10%–100%.',
     contextCompactSave: 'Save',
     modelRequestTimeout: 'Request time limit',
     modelRequestTimeoutDescription:

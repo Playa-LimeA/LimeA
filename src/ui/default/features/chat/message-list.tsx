@@ -55,6 +55,7 @@ const chatErrorKeys = {
   'conversation-storage-failed': 'chat.errors.storageFailed',
   'context-compaction-failed': 'chat.errors.contextCompactionFailed',
   'context-history-too-large': 'chat.errors.contextHistoryTooLarge',
+  'context-no-compressible-history': 'chat.errors.contextNoCompressibleHistory',
   'run-state-unconfirmed': 'chat.errors.runUnconfirmed',
   'model-output-too-large': 'chat.errors.outputTooLarge',
   'messages-load-failed': 'chat.errors.messagesLoadFailed',

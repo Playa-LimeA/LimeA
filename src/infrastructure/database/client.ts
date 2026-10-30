@@ -200,6 +200,7 @@ export function createDatabaseClient(options: {
     saveModelAttempt: (input) => invoke('saveModelAttempt', input),
     getContextCompaction: (sessionId) => invoke('getContextCompaction', sessionId),
     beginContextCompactionAttempt: (input) => invoke('beginContextCompactionAttempt', input),
+    completeContextCompactionAttempt: (input) => invoke('completeContextCompactionAttempt', input),
     failContextCompactionAttempt: (input) => invoke('failContextCompactionAttempt', input),
     saveContextCompaction: (input) => invoke('saveContextCompaction', input),
     saveModelRetryState: (input) => invoke('saveModelRetryState', input),
@@ -251,6 +252,7 @@ export function createDatabaseClient(options: {
     saveOutput: (input) => invoke('saveOutput', input),
     finishRun: (input) => invoke('finishRun', input),
     listMessages: (input) => invoke('listMessages', input),
+    listOldestMessages: (input) => invoke('listOldestMessages', input),
     getMessage: (id) => invoke('getMessage', id),
   };
   return {
