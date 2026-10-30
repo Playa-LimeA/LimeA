@@ -47,6 +47,7 @@ import {
 } from '../../infrastructure/filesystem/system-prompts';
 import { createCharacterService } from '../../application/characters/character-service';
 import { createCharacterLibraryService } from './character-library-service';
+import { createCharacterMarketService } from './character-market-service';
 import { createFileBrowserService } from '../../application/files/file-browser-service';
 import { createFileChangeRecorder } from '../../infrastructure/filesystem/file-change-recorder';
 import { createFileMutationStore } from '../../infrastructure/filesystem/file-mutation-store';
@@ -109,6 +110,7 @@ export function composeServices(options: {
     builtinAvatar: () =>
       readFile(join(options.entryDirectory, 'character-prompts/default/avatar.png')),
   });
+  const characterMarket = createCharacterMarketService({ library: characterLibrary });
   const imageFiles = createDeepSeekImageFiles(database.store);
   const images = createImageService(
     database.store,
@@ -370,6 +372,7 @@ export function composeServices(options: {
     ready,
     characters,
     characterLibrary,
+    characterMarket,
     search,
     speech,
     usage,

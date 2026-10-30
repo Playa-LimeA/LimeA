@@ -8,6 +8,11 @@ import { readAvatarImage } from '../media/avatar-image';
 import type { ChooseAvatarResult } from '../../shared/contracts/avatars';
 import { z } from 'zod';
 import {
+  characterMarketInstallSchema,
+  characterMarketCommentsSchema,
+  characterMarketLikesSchema,
+} from '../../shared/contracts/character-market';
+import {
   characterLibraryRequestSchema,
   characterImageInputSchema,
 } from '../../shared/contracts/character-library';
@@ -40,6 +45,47 @@ export function registerCharacterIpc(options: {
     await options.backend.start();
     options.assertMainFrame(event);
     return options.backend.request({ type: 'character-library', input });
+  });
+  ipcMain.handle(DESKTOP_IPC.characterMarketList, async (event) => {
+    options.assertMainFrame(event);
+    await options.backend.start();
+    options.assertMainFrame(event);
+    return options.backend.request({ type: 'character-market-list' });
+  });
+  ipcMain.handle(DESKTOP_IPC.characterMarketLikes, async (event, raw: unknown) => {
+    options.assertMainFrame(event);
+    const input = characterMarketLikesSchema.parse(raw);
+    await options.backend.start();
+    options.assertMainFrame(event);
+    return options.backend.request({ type: 'character-market-likes', input });
+  });
+  ipcMain.handle(DESKTOP_IPC.characterMarketComments, async (event, raw: unknown) => {
+    options.assertMainFrame(event);
+    const input = characterMarketCommentsSchema.parse(raw);
+    await options.backend.start();
+    options.assertMainFrame(event);
+    return options.backend.request({ type: 'character-market-comments', input });
+  });
+  ipcMain.handle(DESKTOP_IPC.characterMarketDetail, async (event, raw: unknown) => {
+    options.assertMainFrame(event);
+    const input = characterMarketInstallSchema.parse(raw);
+    await options.backend.start();
+    options.assertMainFrame(event);
+    return options.backend.request({ type: 'character-market-detail', input });
+  });
+  ipcMain.handle(DESKTOP_IPC.characterMarketCover, async (event, raw: unknown) => {
+    options.assertMainFrame(event);
+    const input = characterMarketInstallSchema.parse(raw);
+    await options.backend.start();
+    options.assertMainFrame(event);
+    return options.backend.request({ type: 'character-market-cover', input });
+  });
+  ipcMain.handle(DESKTOP_IPC.characterMarketInstall, async (event, raw: unknown) => {
+    options.assertMainFrame(event);
+    const input = characterMarketInstallSchema.parse(raw);
+    await options.backend.start();
+    options.assertMainFrame(event);
+    return options.backend.request({ type: 'character-market-install', input });
   });
   ipcMain.handle(DESKTOP_IPC.importCharacterCard, async (event) => {
     options.assertMainFrame(event);
@@ -100,6 +146,12 @@ export function registerCharacterIpc(options: {
   return () => {
     ipcMain.removeHandler(DESKTOP_IPC.chooseCharacterImage);
     ipcMain.removeHandler(DESKTOP_IPC.characterLibrary);
+    ipcMain.removeHandler(DESKTOP_IPC.characterMarketList);
+    ipcMain.removeHandler(DESKTOP_IPC.characterMarketDetail);
+    ipcMain.removeHandler(DESKTOP_IPC.characterMarketComments);
+    ipcMain.removeHandler(DESKTOP_IPC.characterMarketLikes);
+    ipcMain.removeHandler(DESKTOP_IPC.characterMarketCover);
+    ipcMain.removeHandler(DESKTOP_IPC.characterMarketInstall);
     ipcMain.removeHandler(DESKTOP_IPC.importCharacterCard);
     ipcMain.removeHandler(DESKTOP_IPC.exportCharacterCard);
     ipcMain.removeHandler(DESKTOP_IPC.chooseCharacterAvatar);

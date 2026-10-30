@@ -214,6 +214,22 @@ export interface CharacterLibraryApi {
   characterLibrary<T extends CharacterLibraryRequest>(
     input: T,
   ): Promise<CharacterLibraryResults[T['type']]>;
+  listCharacterMarket(): Promise<import('./character-market').CharacterMarketWork[]>;
+  getCharacterMarketLikes(
+    input: import('./character-market').CharacterMarketLikesInput,
+  ): Promise<import('./character-market').CharacterMarketLikes>;
+  getCharacterMarketComments(
+    input: import('./character-market').CharacterMarketCommentsInput,
+  ): Promise<import('./character-market').CharacterMarketComments>;
+  getCharacterMarketDetail(
+    input: import('./character-market').CharacterMarketInstall,
+  ): Promise<import('./character-market').CharacterMarketDetail>;
+  getCharacterMarketCover(
+    input: import('./character-market').CharacterMarketInstall,
+  ): Promise<string | null>;
+  installMarketCharacter(
+    input: import('./character-market').CharacterMarketInstall,
+  ): Promise<CharacterDocument>;
   importCharacterCard(): Promise<CharacterDocument | null>;
   exportCharacterCard(characterId: string): Promise<boolean>;
   chooseCharacterImage(input: CharacterImageInput): Promise<CharacterDocument | null>;

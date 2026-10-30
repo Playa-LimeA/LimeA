@@ -1,0 +1,423 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createHash } from 'node:crypto';
+import sharp from 'sharp';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createCharacterMarketService } from './character-market-service.ts';
+import { createCharacterLibraryService } from './character-library-service.ts';
+import { openDatabase } from '../../infrastructure/database/open-database.ts';
+import { writeCharacterArchive } from '../../infrastructure/filesystem/character-card.ts';
+import type { CharacterLibraryStore } from '../../application/ports/character-library-store.ts';
+
+async function fixture() {
+  const dir = await mkdtemp(join(tmpdir(), 'limea-market-test-'));
+  const database = await openDatabase({
+    databasePath: join(dir, 'test.sqlite'),
+    migrationsDirectory: resolve('src/infrastructure/database/migrations'),
+  });
+  const library = createCharacterLibraryService({
+    store: database.store as unknown as CharacterLibraryStore,
+    legacy: async () => ({
+      state: { revision: 0, mode: 'none', soul: '', voiceExamples: '', avatar: null },
+      builtin: { soul: '默认角色', voiceExamples: '' },
+    }),
+  });
+  await library.initialize();
+  const manifest = {
+    format: 'limea-character',
+    formatVersion: 1,
+    id: 'test.cyrene',
+    version: '1.0.0',
+    name: '昔涟',
+    description: '测试',
+    author: { name: 'Playa', url: 'https://github.com/Playa-0v0' },
+    prompts: { fixed: ['prompts/soul.md'], worldbooks: [] },
+    files: [],
+  };
+  const archive = await writeCharacterArchive(
+    new Map([
+      ['character.json', Buffer.from(JSON.stringify(manifest))],
+      ['prompts/soul.md', Buffer.from('原始人设')],
+    ]),
+  );
+  const sha256 = createHash('sha256').update(archive).digest('hex');
+  const entry = {
+    id: manifest.id,
+    name: manifest.name,
+    description: manifest.description,
+    archive: 'honkai-star-rail/cyrene.limea',
+    sha256,
+  };
+  const catalog = {
+    version: 1,
+    works: [
+      { id: 'empty-work', name: '空作品', characters: [] },
+      { id: 'honkai-star-rail', name: '星穹铁道', characters: [entry] },
+    ],
+  };
+  const fetcher: typeof fetch = async (url) => {
+    if (String(url).endsWith('community.json')) return new Response(null, { status: 404 });
+    return new Response(
+      String(url).endsWith('catalog.json') ? JSON.stringify(catalog) : new Uint8Array(archive),
+    );
+  };
+  return {
+    archive,
+    entry,
+    catalog,
+    manifest,
+    library,
+    market: createCharacterMarketService({ library, fetch: fetcher }),
+    close: async () => {
+      database.close();
+      await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    },
+  };
+}
+
+test('商店隐藏空作品，安装后显示已安装并保护本地修改', async () => {
+  const f = await fixture();
+  try {
+    const list = await f.market.list();
+    assert.equal(list.length, 1);
+    assert.equal(list[0]!.characters[0]!.installed, false);
+    const input = { workId: 'honkai-star-rail', characterId: f.entry.id, sha256: f.entry.sha256 };
+    const installed = await f.market.install(input);
+    assert.equal(installed.name, '昔涟');
+    assert.equal((await f.market.list())[0]!.characters[0]!.installed, true);
+    const edited = await f.library.request({
+      type: 'save',
+      characterId: installed.characterId,
+      expectedRevision: installed.revision,
+      name: installed.name,
+      description: installed.description,
+      texts: { ...installed.texts, 'prompts/soul.md': '本地修改' },
+    });
+    await assert.rejects(f.market.install(input), /已安装/);
+    assert.equal(
+      (await f.library.request({ type: 'get', characterId: edited.characterId })).texts[
+        'prompts/soul.md'
+      ],
+      '本地修改',
+    );
+  } finally {
+    await f.close();
+  }
+});
+
+test('商店拒绝路径逃逸、文件不匹配和过期的清单', async () => {
+  const f = await fixture();
+  try {
+    const invalid = structuredClone(f.catalog);
+    invalid.works[1]!.characters[0]!.archive = '../cyrene.limea';
+    const badPath = createCharacterMarketService({
+      library: f.library,
+      fetch: async () => new Response(JSON.stringify(invalid)),
+    });
+    await assert.rejects(badPath.list());
+    const input = { workId: 'honkai-star-rail', characterId: f.entry.id, sha256: f.entry.sha256 };
+    await assert.rejects(f.market.install({ ...input, sha256: '0'.repeat(64) }), /已变化/);
+    const badBytes = createCharacterMarketService({
+      library: f.library,
+      fetch: async (url) =>
+        new Response(String(url).endsWith('catalog.json') ? JSON.stringify(f.catalog) : 'changed'),
+    });
+    await assert.rejects(badBytes.install(input), /校验失败/);
+    const changedName = structuredClone(f.catalog);
+    changedName.works[1]!.characters[0]!.name = '其他角色';
+    const badName = createCharacterMarketService({
+      library: f.library,
+      fetch: async (url) =>
+        new Response(
+          String(url).endsWith('catalog.json')
+            ? JSON.stringify(changedName)
+            : new Uint8Array(f.archive),
+        ),
+    });
+    await assert.rejects(badName.install(input), /清单不一致/);
+  } finally {
+    await f.close();
+  }
+});
+
+test('清单不存在时为空，其他网络错误与过大文件明确失败', async () => {
+  const f = await fixture();
+  try {
+    const absent = createCharacterMarketService({
+      library: f.library,
+      fetch: async () => new Response(null, { status: 404 }),
+    });
+    assert.deepEqual(await absent.list(), []);
+    const unavailable = createCharacterMarketService({
+      library: f.library,
+      fetch: async () => new Response(null, { status: 503 }),
+    });
+    await assert.rejects(unavailable.list(), /503/);
+    const oversized = createCharacterMarketService({
+      library: f.library,
+      fetch: async () => new Response('x'.repeat(1024 * 1024 + 1)),
+    });
+    await assert.rejects(oversized.list(), /大小限制/);
+  } finally {
+    await f.close();
+  }
+});
+
+test('商店封面按清单校验并限制图片格式，缺图不影响角色', async () => {
+  const f = await fixture();
+  try {
+    const preview = await sharp({
+      create: { width: 24, height: 32, channels: 3, background: '#ee99bb' },
+    })
+      .webp()
+      .toBuffer();
+    const checksum = createHash('sha256').update(preview).digest('hex');
+    const catalog = structuredClone(f.catalog);
+    const entry = catalog.works[1]!.characters[0]! as typeof f.entry & {
+      cover?: { path: string; sha256: string };
+    };
+    entry.cover = { path: 'honkai-star-rail/cyrene-cover.webp', sha256: checksum };
+    const market = createCharacterMarketService({
+      library: f.library,
+      fetch: async (url) =>
+        new Response(
+          String(url).endsWith('catalog.json') ? JSON.stringify(catalog) : new Uint8Array(preview),
+        ),
+    });
+    assert.equal((await market.list())[0]!.characters[0]!.coverSha256, checksum);
+    const input = { workId: 'honkai-star-rail', characterId: f.entry.id, sha256: checksum };
+    assert.match((await market.cover(input))!, /^data:image\/webp;base64,/);
+    assert.equal(await market.cover({ ...input, sha256: '0'.repeat(64) }), null);
+    const altered = createCharacterMarketService({
+      library: f.library,
+      fetch: async (url) =>
+        new Response(String(url).endsWith('catalog.json') ? JSON.stringify(catalog) : 'tampered'),
+    });
+    assert.equal(await altered.cover(input), null);
+    entry.cover.path = 'other-work/cyrene.webp';
+    await assert.rejects(market.list());
+  } finally {
+    await f.close();
+  }
+});
+
+test('查看详情读取经校验的角色卡，不安装或更改本地角色库', async () => {
+  const f = await fixture();
+  try {
+    const input = { workId: 'honkai-star-rail', characterId: f.entry.id, sha256: f.entry.sha256 };
+    const before = await f.library.request({ type: 'list' });
+    const detail = await f.market.detail(input);
+    assert.equal(detail.name, '昔涟');
+    assert.equal(detail.description, '测试');
+    assert.equal(detail.version, '1.0.0');
+    assert.equal(detail.author, 'Playa');
+    assert.equal(detail.authorUrl, 'https://github.com/Playa-0v0');
+    assert.equal(detail.worldbookEntryCount, 0);
+    assert.equal(detail.cover, null);
+    assert.equal(detail.issueNumber, null);
+    assert.deepEqual(await f.library.request({ type: 'list' }), before);
+    await assert.rejects(f.market.detail({ ...input, sha256: '0'.repeat(64) }), /已变化/);
+
+    // 作者主页只接受 http(s) 地址，其他协议不下发给界面。
+    const unsafeManifest = {
+      ...f.manifest,
+      author: { name: 'Playa', url: 'javascript:alert(1)' },
+    };
+    const unsafeArchive = await writeCharacterArchive(
+      new Map([
+        ['character.json', Buffer.from(JSON.stringify(unsafeManifest))],
+        ['prompts/soul.md', Buffer.from('原始人设')],
+      ]),
+    );
+    const unsafeSha = createHash('sha256').update(unsafeArchive).digest('hex');
+    const unsafeCatalog = {
+      version: 1,
+      works: [
+        {
+          id: 'honkai-star-rail',
+          name: '星穹铁道',
+          characters: [{ ...f.entry, sha256: unsafeSha }],
+        },
+      ],
+    };
+    const unsafeMarket = createCharacterMarketService({
+      library: f.library,
+      fetch: async (url) =>
+        new Response(
+          String(url).endsWith('catalog.json')
+            ? JSON.stringify(unsafeCatalog)
+            : new Uint8Array(unsafeArchive),
+        ),
+    });
+    const unsafeDetail = await unsafeMarket.detail({
+      workId: 'honkai-star-rail',
+      characterId: f.entry.id,
+      sha256: unsafeSha,
+    });
+    assert.equal(unsafeDetail.author, 'Playa');
+    assert.equal(unsafeDetail.authorUrl, null);
+    const altered = createCharacterMarketService({
+      library: f.library,
+      fetch: async (url) =>
+        new Response(String(url).endsWith('catalog.json') ? JSON.stringify(f.catalog) : 'changed'),
+    });
+    await assert.rejects(altered.detail(input), /校验失败/);
+  } finally {
+    await f.close();
+  }
+});
+
+test('角色议题评论只读分页、限制地址并缓存，未绑定议题时不请求 GitHub', async () => {
+  const f = await fixture();
+  try {
+    const input = {
+      workId: 'honkai-star-rail',
+      characterId: f.entry.id,
+      sha256: f.entry.sha256,
+      page: 1,
+    };
+    assert.deepEqual(await f.market.comments(input), {
+      configured: false,
+      issueNumber: null,
+      comments: [],
+      hasNext: false,
+    });
+    const catalog = structuredClone(f.catalog);
+    const community = { version: 1, issues: { [f.entry.id]: 42 } };
+    const calls: string[] = [];
+    const market = createCharacterMarketService({
+      library: f.library,
+      fetch: async (url, init) => {
+        const address = new URL(String(url));
+        if (address.hostname === 'raw.githubusercontent.com') {
+          if (address.pathname.endsWith('.limea')) return new Response(new Uint8Array(f.archive));
+          return new Response(
+            JSON.stringify(address.pathname.endsWith('community.json') ? community : catalog),
+          );
+        }
+        assert.equal(address.hostname, 'api.github.com');
+        assert.equal(address.pathname, '/repos/Playa-0v0/LimeA-Characters/issues/42/comments');
+        assert.equal(address.searchParams.get('per_page'), '20');
+        assert.equal(init?.method, undefined);
+        assert.equal(
+          (init?.headers as Record<string, string>).accept,
+          'application/vnd.github.text+json',
+        );
+        calls.push(address.searchParams.get('page')!);
+        const first = address.searchParams.get('page') === '1';
+        return new Response(
+          JSON.stringify([
+            {
+              id: first ? 1 : 2,
+              user: first ? { login: 'reader' } : null,
+              body_text: first ? '评论 <script>alert(1)</script>' : '第二页',
+              created_at: '2026-10-29T12:00:00Z',
+            },
+          ]),
+          { headers: first ? { link: '<https://api.github.com/next>; rel="next"' } : {} },
+        );
+      },
+    });
+    const first = await market.comments(input);
+    assert.equal(first.configured, true);
+    assert.equal(first.issueNumber, 42);
+    assert.equal(
+      (
+        await market.detail({
+          workId: input.workId,
+          characterId: input.characterId,
+          sha256: input.sha256,
+        })
+      ).issueNumber,
+      42,
+    );
+    assert.equal(first.hasNext, true);
+    assert.equal(first.comments[0]!.author, 'reader');
+    assert.equal(first.comments[0]!.text, '评论 <script>alert(1)</script>');
+    assert.deepEqual(await market.comments(input), first);
+    const second = await market.comments({ ...input, page: 2 });
+    assert.equal(second.hasNext, false);
+    assert.equal(second.comments[0]!.author, null);
+    assert.deepEqual(calls, ['1', '2']);
+    await assert.rejects(market.comments({ ...input, page: 0 }));
+    await assert.rejects(market.comments({ ...input, sha256: '0'.repeat(64) }), /已变化/);
+    const failed = createCharacterMarketService({
+      library: f.library,
+      fetch: async (url) =>
+        String(url).endsWith('.limea')
+          ? new Response(new Uint8Array(f.archive))
+          : String(url).includes('catalog.json')
+            ? new Response(JSON.stringify(catalog))
+            : String(url).includes('community.json')
+              ? new Response(JSON.stringify(community))
+              : new Response(null, { status: 403 }),
+    });
+    await assert.rejects(failed.comments(input), /403/);
+    assert.equal(
+      (
+        await failed.detail({
+          workId: input.workId,
+          characterId: input.characterId,
+          sha256: input.sha256,
+        })
+      ).issueNumber,
+      42,
+    );
+  } finally {
+    await f.close();
+  }
+});
+
+test('角色点赞数读取 GitHub 议题、缓存并支持返回后刷新', async () => {
+  const f = await fixture();
+  try {
+    const input = { workId: 'honkai-star-rail', characterId: f.entry.id, sha256: f.entry.sha256 };
+    assert.equal(await f.market.likes(input), null);
+    const community = { version: 1, issues: { [f.entry.id]: 42 } };
+    let count = 8;
+    let requests = 0;
+    const market = createCharacterMarketService({
+      library: f.library,
+      fetch: async (url, init) => {
+        const address = new URL(String(url));
+        if (address.hostname === 'raw.githubusercontent.com')
+          return new Response(
+            JSON.stringify(address.pathname.endsWith('community.json') ? community : f.catalog),
+          );
+        assert.equal(address.hostname, 'api.github.com');
+        assert.equal(address.pathname, '/repos/Playa-0v0/LimeA-Characters/issues/42');
+        assert.equal(init?.method, undefined);
+        requests++;
+        return new Response(JSON.stringify({ number: 42, reactions: { '+1': count } }));
+      },
+    });
+    assert.deepEqual(await market.likes(input), { issueNumber: 42, count: 8 });
+    count = 9;
+    assert.deepEqual(await market.likes(input), { issueNumber: 42, count: 8 });
+    assert.deepEqual(await market.likes({ ...input, refresh: true }), {
+      issueNumber: 42,
+      count: 9,
+    });
+    assert.deepEqual(await market.likes(input), { issueNumber: 42, count: 9 });
+    assert.equal(requests, 2);
+    await assert.rejects(market.likes({ ...input, sha256: '0'.repeat(64) }), /已变化/);
+    const wrong = createCharacterMarketService({
+      library: f.library,
+      fetch: async (url) => {
+        const address = new URL(String(url));
+        if (address.hostname === 'raw.githubusercontent.com')
+          return new Response(
+            JSON.stringify(address.pathname.endsWith('community.json') ? community : f.catalog),
+          );
+        return new Response(
+          JSON.stringify({ number: 42, pull_request: {}, reactions: { '+1': 5 } }),
+        );
+      },
+    });
+    await assert.rejects(wrong.likes(input), /议题无效/);
+  } finally {
+    await f.close();
+  }
+});

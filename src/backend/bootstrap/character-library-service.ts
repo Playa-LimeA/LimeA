@@ -65,12 +65,13 @@ export function createCharacterLibraryService(options: {
     if (!stored) throw new Error('角色不存在');
     return stored;
   };
-  const importBytes = async (bytes: Uint8Array) => {
+  const importBytes = async (bytes: Uint8Array, mustBeNew = false) => {
     const files = await readCharacterArchive(bytes);
     const inspected = await inspectCharacterFiles(files);
     const current = await options.store.getCharacterRevision({
       characterId: inspected.summary.characterId,
     });
+    if (current && mustBeNew) throw new Error('角色已安装，请在角色管理中查看');
     if (current && Buffer.from(current.archive).equals(Buffer.from(bytes)))
       return document(current);
     const revision = (current?.summary.revision ?? 0) + 1;
@@ -271,6 +272,9 @@ export function createCharacterLibraryService(options: {
         }
       }
       return result as CharacterLibraryResults[T['type']];
+    },
+    importNewBytes(bytes: Uint8Array) {
+      return importBytes(bytes, true);
     },
     async importFile(path: string) {
       return importBytes(await readBounded(path, CHARACTER_CARD_MAX_BYTES));

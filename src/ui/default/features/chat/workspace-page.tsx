@@ -33,6 +33,7 @@ import { GeneralSettingsPage } from '../settings/general-settings-page';
 import { PreferencesSettingsPage } from '../settings/preferences-settings-page';
 import { AppearanceSettingsPage } from '../settings/appearance-settings-page';
 import { CharacterLibraryPage } from '../settings/character-library-page';
+import { CharacterMarketPage } from '../settings/character-market-page';
 import { CommandUiContext } from './tools/command-context';
 import { CommandTasks } from './command-tasks';
 import { ModelSettingsPage } from '../settings/model-settings-page';
@@ -107,11 +108,13 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
     | 'speech'
     | 'usage'
     | 'characters'
+    | 'character-market'
   >('models');
   const [activeView, setActiveView] = useState<ActiveView>('workspace');
   const [hasOpenedSettings, setHasOpenedSettings] = useState(false);
   const [hasOpenedAutomations, setHasOpenedAutomations] = useState(false);
   const [settingsOpenRevision, setSettingsOpenRevision] = useState(0);
+  const [characterLibraryRevision, setCharacterLibraryRevision] = useState(0);
   const [isSavingModelSettings, setIsSavingModelSettings] = useState(false);
   const [isSavingCharacterSettings, setIsSavingCharacterSettings] = useState(false);
   const characterSavePending = useRef(false);
@@ -619,6 +622,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                     >
                       <CharacterLibraryPage
                         services={services}
+                        refreshRevision={characterLibraryRevision}
                         onSavingChange={onCharacterSavingChange}
                         onChange={() => void chat.refreshCharacters()}
                       />
@@ -626,6 +630,14 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                     {settingsPage === 'characters' ? null : settingsPage === 'services' ||
                       settingsPage === 'plugins' ? (
                       <ServiceSettingsPage services={services} page={settingsPage} />
+                    ) : settingsPage === 'character-market' ? (
+                      <CharacterMarketPage
+                        services={services}
+                        onChange={() => {
+                          setCharacterLibraryRevision((revision) => revision + 1);
+                          void chat.refreshCharacters();
+                        }}
+                      />
                     ) : settingsPage === 'speech' ? (
                       <SpeechSettingsPage />
                     ) : settingsPage === 'skills' ? (

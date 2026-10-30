@@ -170,6 +170,18 @@ export function startBackend(): void {
         return services.characterLibrary.chooseImage(operation.input, operation.path);
       case 'character-library':
         return services.characterLibrary.request(operation.input);
+      case 'character-market-list':
+        return services.characterMarket.list();
+      case 'character-market-likes':
+        return services.characterMarket.likes(operation.input);
+      case 'character-market-comments':
+        return services.characterMarket.comments(operation.input);
+      case 'character-market-detail':
+        return services.characterMarket.detail(operation.input);
+      case 'character-market-cover':
+        return services.characterMarket.cover(operation.input);
+      case 'character-market-install':
+        return services.characterMarket.install(operation.input);
       case 'import-character-card':
         return services.characterLibrary.importFile(operation.path);
       case 'export-character-card':

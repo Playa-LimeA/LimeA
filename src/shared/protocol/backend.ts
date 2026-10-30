@@ -45,6 +45,27 @@ export type BackendOperation =
       type: 'character-library';
       input: import('../contracts/character-library').CharacterLibraryRequest;
     }
+  | { type: 'character-market-list' }
+  | {
+      type: 'character-market-likes';
+      input: import('../contracts/character-market').CharacterMarketLikesInput;
+    }
+  | {
+      type: 'character-market-comments';
+      input: import('../contracts/character-market').CharacterMarketCommentsInput;
+    }
+  | {
+      type: 'character-market-detail';
+      input: import('../contracts/character-market').CharacterMarketInstall;
+    }
+  | {
+      type: 'character-market-cover';
+      input: import('../contracts/character-market').CharacterMarketInstall;
+    }
+  | {
+      type: 'character-market-install';
+      input: import('../contracts/character-market').CharacterMarketInstall;
+    }
   | { type: 'import-character-card'; path: string }
   | { type: 'export-character-card'; characterId: string; path: string }
   | { type: 'file-browser'; input: import('../contracts/files').FileRequest; epoch: string }

@@ -18,6 +18,7 @@ import {
   SlidersHorizontal,
   Smartphone,
   Sparkles,
+  Store,
   Speech,
   Terminal,
   ToggleLeft,
@@ -48,7 +49,8 @@ type SettingsPageId =
   | 'skills'
   | 'speech'
   | 'usage'
-  | 'characters';
+  | 'characters'
+  | 'character-market';
 
 export function SettingsSidebar({
   onBack,
@@ -88,6 +90,12 @@ export function SettingsSidebar({
           icon: UserRoundGroup,
           page: 'characters',
           active: page === 'characters',
+        },
+        {
+          label: t('settings.characterMarket'),
+          icon: Store,
+          page: 'character-market',
+          active: page === 'character-market',
         },
         {
           label: t('settings.preferences'),

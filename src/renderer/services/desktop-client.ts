@@ -7,6 +7,12 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
 
   return {
     characterLibrary: (input) => bridge.characterLibrary(input),
+    listCharacterMarket: () => bridge.listCharacterMarket(),
+    getCharacterMarketLikes: (input) => bridge.getCharacterMarketLikes(input),
+    getCharacterMarketComments: (input) => bridge.getCharacterMarketComments(input),
+    getCharacterMarketDetail: (input) => bridge.getCharacterMarketDetail(input),
+    getCharacterMarketCover: (input) => bridge.getCharacterMarketCover(input),
+    installMarketCharacter: (input) => bridge.installMarketCharacter(input),
     chooseCharacterImage: (input) => bridge.chooseCharacterImage(input),
     importCharacterCard: () => bridge.importCharacterCard(),
     exportCharacterCard: (id) => bridge.exportCharacterCard(id),

@@ -15,6 +15,15 @@ async function invokeCoded<T>(channel: string, input?: unknown): Promise<T> {
 export function createDesktopApi(): DesktopApi {
   return {
     characterLibrary: (input) => ipcRenderer.invoke(DESKTOP_IPC.characterLibrary, input),
+    listCharacterMarket: () => ipcRenderer.invoke(DESKTOP_IPC.characterMarketList),
+    getCharacterMarketLikes: (input) => ipcRenderer.invoke(DESKTOP_IPC.characterMarketLikes, input),
+    getCharacterMarketComments: (input) =>
+      ipcRenderer.invoke(DESKTOP_IPC.characterMarketComments, input),
+    getCharacterMarketDetail: (input) =>
+      ipcRenderer.invoke(DESKTOP_IPC.characterMarketDetail, input),
+    getCharacterMarketCover: (input) => ipcRenderer.invoke(DESKTOP_IPC.characterMarketCover, input),
+    installMarketCharacter: (input) =>
+      ipcRenderer.invoke(DESKTOP_IPC.characterMarketInstall, input),
     chooseCharacterImage: (input) => ipcRenderer.invoke(DESKTOP_IPC.chooseCharacterImage, input),
     importCharacterCard: () => ipcRenderer.invoke(DESKTOP_IPC.importCharacterCard),
     exportCharacterCard: (id) => ipcRenderer.invoke(DESKTOP_IPC.exportCharacterCard, id),

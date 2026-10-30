@@ -1,5 +1,11 @@
 export const DESKTOP_IPC = {
   characterLibrary: 'limea:characters:library',
+  characterMarketList: 'limea:characters:market:list',
+  characterMarketDetail: 'limea:characters:market:detail',
+  characterMarketComments: 'limea:characters:market:comments',
+  characterMarketLikes: 'limea:characters:market:likes',
+  characterMarketCover: 'limea:characters:market:cover',
+  characterMarketInstall: 'limea:characters:market:install',
   chooseCharacterImage: 'limea:characters:image',
   importCharacterCard: 'limea:characters:import',
   exportCharacterCard: 'limea:characters:export',

@@ -58,10 +58,12 @@ export function CharacterLibraryPage({
   services,
   onChange,
   onSavingChange,
+  refreshRevision,
 }: {
   services: CharacterLibraryApi;
   onChange: () => void;
   onSavingChange: (value: boolean) => void;
+  refreshRevision: number;
 }) {
   const { t } = useTranslation('shell');
   const [characters, setCharacters] = useState<CharacterSummary[]>([]);
@@ -97,7 +99,7 @@ export function CharacterLibraryPage({
     return () => {
       alive = false;
     };
-  }, [services]);
+  }, [services, refreshRevision]);
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
     onSavingChange(true);
