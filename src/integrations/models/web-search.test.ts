@@ -169,8 +169,8 @@ test('MiniMax 在 Responses 协议启用原生搜索，自定义地址同样注�
       .hostedTools?.web_search,
   );
   assert.ok(
-    createModelBinding({ ...minimaxBase, nativeWebSearch: true, protocol: 'anthropic' })
-      .hostedTools?.web_search,
+    createModelBinding({ ...minimaxBase, nativeWebSearch: true, protocol: 'anthropic' }).hostedTools
+      ?.web_search,
     'anthropic 协议同样注册托管搜索',
   );
   assert.equal(
