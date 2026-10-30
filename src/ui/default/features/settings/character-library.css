@@ -294,9 +294,16 @@
   color: var(--destructive);
 }
 .character-delete-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   padding: 16px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
+}
+.character-delete-confirm p {
+  flex-basis: 100%;
+  margin: 0;
 }
 .conversation-character {
   width: 100%;
