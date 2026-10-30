@@ -1218,7 +1218,8 @@ export const zhCN = {
       contextCompactionFailed: '上下文压缩失败，原对话仍然保留。请检查模型连接后重试。',
       contextHistoryTooLarge: '尚未压缩的历史过多，无法载入；原对话仍然保留。请新建会话继续。',
       contextNoCompressibleHistory:
-        '上下文接近模型窗口上限，但没有可压缩的完整历史。请缩短本次输入或新建会话。',
+        '上下文接近模型窗口上限，但没有可压缩的完整历史。请缩短输入、调低模型最大输出或新建会话。',
+      contextOutputLimitTooLarge: '模型最大输出占用的窗口过大，请在模型设置中调低最大输出后重试。',
       runUnconfirmed:
         '回答已停止，但结束状态未能确认保存。请检查本地存储；重启后会核对运行状态，不会自动重发请求。',
       outputTooLarge: '回答超过本地保存上限，已停止并保留上限内的内容。',

@@ -1287,7 +1287,9 @@ export const enUS = {
       contextHistoryTooLarge:
         'The uncompacted history is too large to load. The original conversation is preserved; start a new conversation to continue.',
       contextNoCompressibleHistory:
-        'The context is near the model window limit, but no complete history can be summarized. Shorten the input or start a new conversation.',
+        'The context is near the model window limit, but no complete history can be summarized. Shorten the input, lower the model output limit, or start a new conversation.',
+      contextOutputLimitTooLarge:
+        'The model output limit leaves too little room in the context window. Lower the output limit in model settings and retry.',
       runUnconfirmed:
         'The response stopped, but its final state could not be confirmed in storage. Check local storage. Restarting will reconcile the run without resending the request.',
       outputTooLarge:

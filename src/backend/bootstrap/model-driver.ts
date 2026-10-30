@@ -211,6 +211,7 @@ export async function createModelDriver(
           summaryMaxOutputTokens === undefined
             ? (connection.settings ?? { maxOutputTokens: 4096 })
             : {
+                ...connection.settings,
                 maxOutputTokens: Math.min(
                   summaryMaxOutputTokens,
                   offering?.limits.maxOutputTokens ?? summaryMaxOutputTokens,

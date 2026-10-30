@@ -324,9 +324,11 @@ export function createRunController(options: {
               ? 'context-history-too-large'
               : error instanceof Error && error.name === 'ContextNoBoundaryError'
                 ? 'context-no-compressible-history'
-                : error instanceof Error && error.name === 'ContextCompactionError'
-                  ? 'context-compaction-failed'
-                  : 'conversation-storage-failed';
+                : error instanceof Error && error.name === 'ContextOutputLimitError'
+                  ? 'context-output-limit-too-large'
+                  : error instanceof Error && error.name === 'ContextCompactionError'
+                    ? 'context-compaction-failed'
+                    : 'conversation-storage-failed';
           return;
         }
         if (controller.signal.aborted) return;
@@ -844,9 +846,11 @@ export function createRunController(options: {
               ? 'context-history-too-large'
               : error instanceof Error && error.name === 'ContextNoBoundaryError'
                 ? 'context-no-compressible-history'
-                : error instanceof Error && error.name === 'ContextCompactionError'
-                  ? 'context-compaction-failed'
-                  : 'request-failed');
+                : error instanceof Error && error.name === 'ContextOutputLimitError'
+                  ? 'context-output-limit-too-large'
+                  : error instanceof Error && error.name === 'ContextCompactionError'
+                    ? 'context-compaction-failed'
+                    : 'request-failed');
     } finally {
       clearInterval(timer);
       await pendingWrite;

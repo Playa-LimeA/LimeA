@@ -83,7 +83,7 @@ test('桌面展示真实用量并在阈值触发后保存摘要', { timeout: 900
         models: [
           {
             offeringId: model.offeringId,
-            settings: { maxOutputTokens: 128 },
+            settings: { maxOutputTokens: 128, temperature: 0.25 },
             metadata: { contextWindow: 10000 },
           },
         ],
@@ -103,11 +103,13 @@ test('桌面展示真实用量并在阈值触发后保存摘要', { timeout: 900
     const summaryRequest = JSON.parse(requests[2]!) as {
       max_tokens: number;
       tools?: unknown;
+      temperature?: number;
       messages: Array<{ role: string }>;
     };
     assert.ok(summaryRequest.max_tokens > 128);
     assert.ok(summaryRequest.max_tokens <= 1500);
     assert.equal(summaryRequest.tools, undefined);
+    assert.equal(summaryRequest.temperature, 0.25);
     assert.ok(summaryRequest.messages.every((message) => message.role !== 'system'));
     assert.ok(requests[4]!.includes('保留的旧对话摘要'));
     assert.ok(!requests[4]!.includes('桌面问题1'));

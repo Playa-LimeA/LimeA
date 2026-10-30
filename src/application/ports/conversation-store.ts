@@ -104,6 +104,7 @@ export interface ConversationStore
     attemptId: string;
     runId: string;
     status: 'failed' | 'cancelled';
+    usage?: import('../../shared/contracts/model-attempts.ts').ModelTokenUsage;
   }): Promise<void>;
   saveContextCompaction(input: {
     attemptId: string;

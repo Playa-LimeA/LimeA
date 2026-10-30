@@ -59,17 +59,77 @@ test('长历史按模型窗口分段摘要，逐段传递摘要并记账', async
   }
 });
 
+test('小窗口中文摘要为下一段留空间，字数限制不超过输出预算', async () => {
+  for (const contextWindow of [4096, 8192]) {
+    let calls = 0;
+    const result = await summarizeContext({
+      model: {
+        contextWindow,
+        async *stream(input) {
+          calls++;
+          const prompt = String(input.messages[0]?.content);
+          const limit = Number(/最多 (\d+) 字/u.exec(prompt)?.[1]);
+          assert.ok(limit > 0 && limit <= input.summaryMaxOutputTokens! * 0.65);
+          assert.ok(
+            Buffer.byteLength(prompt) + input.summaryMaxOutputTokens! <= contextWindow * 0.8,
+          );
+          yield { type: 'text-delta', delta: '中'.repeat(limit) };
+          yield { type: 'finish', finishReason: 'stop' };
+        },
+      },
+      history: [{ role: 'user', content: '历史'.repeat(5000) }],
+      signal: new AbortController().signal,
+    });
+    assert.ok(calls > 2);
+    assert.ok(result.text.length > 0);
+  }
+});
+
+test('摘要超过预留空间时重试，不将过长摘要用于下一段', async () => {
+  let calls = 0;
+  let retries = 0;
+  const result = await summarizeContext({
+    model: {
+      contextWindow: 4096,
+      async *stream(input) {
+        calls++;
+        const prompt = String(input.messages[0]?.content);
+        if (calls > 1) assert.doesNotMatch(prompt, /中{400}/u);
+        yield { type: 'text-delta', delta: calls === 1 ? '中'.repeat(400) : '短摘要' };
+        yield { type: 'finish', finishReason: 'stop' };
+      },
+    },
+    history: [{ role: 'user', content: '历史'.repeat(1000) }],
+    signal: new AbortController().signal,
+    retryCount: 1,
+    onRetry: async () => {
+      retries++;
+    },
+  });
+  assert.equal(retries, 1);
+  assert.equal(result.text, '短摘要');
+});
+
 test('可重试失败和输出截断会重新请求摘要，认证等不可重试失败不会重试', async () => {
   for (const reason of ['transient', 'length', 'not-retryable'] as const) {
     let calls = 0;
     let retries = 0;
+    const reportedUsage = {
+      inputTokens: 100,
+      outputTokens: 20,
+      totalTokens: 120,
+      reasoningTokens: null,
+      cacheReadTokens: null,
+      cacheWriteTokens: null,
+    };
     const operation = summarizeContext({
       model: {
         contextWindow: 8192,
         async *stream() {
           calls++;
           if (calls === 1) {
-            if (reason === 'length') yield { type: 'finish', finishReason: 'length' };
+            if (reason === 'length')
+              yield { type: 'finish', finishReason: 'length', usage: reportedUsage };
             else yield { type: 'error', code: 'api-error', retryable: reason === 'transient' };
           } else {
             yield { type: 'text-delta', delta: '摘要' };
@@ -80,8 +140,9 @@ test('可重试失败和输出截断会重新请求摘要，认证等不可重�
       history: [{ role: 'user', content: '历史' }],
       signal: new AbortController().signal,
       retryCount: 1,
-      onRetry: async () => {
+      onRetry: async (usage) => {
         retries++;
+        if (reason === 'length') assert.deepEqual(usage, reportedUsage);
       },
     });
     if (reason === 'not-retryable') {

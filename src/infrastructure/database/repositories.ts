@@ -383,15 +383,31 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     },
     failContextCompactionAttempt(value) {
       const input = z
-        .object({ attemptId: id, runId: id, status: z.enum(['failed', 'cancelled']) })
+        .object({
+          attemptId: id,
+          runId: id,
+          status: z.enum(['failed', 'cancelled']),
+          usage: modelTokenUsageSchema.optional(),
+        })
         .strict()
         .parse(value);
       transaction(db, () => {
         const result = db
           .prepare(
-            "UPDATE context_compaction_attempts SET status=?,finished_at=? WHERE attempt_id=? AND run_id=? AND status='requesting'",
+            "UPDATE context_compaction_attempts SET status=?,finished_at=?,input_tokens=?,output_tokens=?,reasoning_tokens=?,cache_read_tokens=?,cache_write_tokens=?,total_tokens=? WHERE attempt_id=? AND run_id=? AND status='requesting'",
           )
-          .run(input.status, Date.now(), input.attemptId, input.runId);
+          .run(
+            input.status,
+            Date.now(),
+            input.usage?.inputTokens ?? null,
+            input.usage?.outputTokens ?? null,
+            input.usage?.reasoningTokens ?? null,
+            input.usage?.cacheReadTokens ?? null,
+            input.usage?.cacheWriteTokens ?? null,
+            input.usage?.totalTokens ?? null,
+            input.attemptId,
+            input.runId,
+          );
         if (Number(result.changes) !== 1) fail('attempt-conflict', '上下文压缩请求已结束');
       });
     },
@@ -905,7 +921,6 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       return transaction(db, () => {
         const now = Date.now();
         if (
-          reason === 'process-interrupted' &&
           db.prepare("SELECT 1 FROM sqlite_schema WHERE name='context_compaction_attempts'").get()
         )
           db.prepare(

@@ -16,7 +16,7 @@ const bucketSchema = z.object({
   totalTokens: z.number().int().nonnegative(),
 });
 
-/** 只读聚合：token 只计入成功请求；历史行没有用量列时按 0 处理。 */
+/** 普通请求计入成功用量；摘要失败时若有供应商报告的用量，也计入消耗。 */
 export function createUsageStatsRepositories(db: DatabaseSync): {
   [K in keyof UsageStore]: (
     ...args: Parameters<UsageStore[K]>
@@ -35,7 +35,7 @@ export function createUsageStatsRepositories(db: DatabaseSync): {
     );
     const compactionUnion = hasCompactions
       ? `UNION ALL SELECT finished_at,model_id,status,input_tokens,output_tokens,
-          reasoning_tokens,cache_read_tokens,cache_write_tokens,total_tokens
+          reasoning_tokens,cache_read_tokens,cache_write_tokens,total_tokens,1 AS is_compaction
          FROM context_compaction_attempts WHERE finished_at IS NOT NULL`
       : '';
     const rows = db
@@ -45,15 +45,15 @@ export function createUsageStatsRepositories(db: DatabaseSync): {
         SUM(CASE WHEN status='succeeded' THEN 1 ELSE 0 END) AS succeeded_requests,
         SUM(CASE WHEN status IN ('failed','timeout') THEN 1 ELSE 0 END) AS failed_requests,
         COUNT(*) AS total_requests,
-        SUM(CASE WHEN status='succeeded' THEN coalesce(input_tokens,0) ELSE 0 END) AS input_tokens,
-        SUM(CASE WHEN status='succeeded' THEN coalesce(output_tokens,0) ELSE 0 END) AS output_tokens,
-        SUM(CASE WHEN status='succeeded' THEN coalesce(reasoning_tokens,0) ELSE 0 END) AS reasoning_tokens,
-        SUM(CASE WHEN status='succeeded' THEN coalesce(cache_read_tokens,0) ELSE 0 END) AS cache_read_tokens,
-        SUM(CASE WHEN status='succeeded' THEN coalesce(cache_write_tokens,0) ELSE 0 END) AS cache_write_tokens,
-        SUM(CASE WHEN status='succeeded' THEN coalesce(total_tokens,0) ELSE 0 END) AS total_tokens
+        SUM(CASE WHEN status='succeeded' OR (is_compaction=1 AND status='failed') THEN coalesce(input_tokens,0) ELSE 0 END) AS input_tokens,
+        SUM(CASE WHEN status='succeeded' OR (is_compaction=1 AND status='failed') THEN coalesce(output_tokens,0) ELSE 0 END) AS output_tokens,
+        SUM(CASE WHEN status='succeeded' OR (is_compaction=1 AND status='failed') THEN coalesce(reasoning_tokens,0) ELSE 0 END) AS reasoning_tokens,
+        SUM(CASE WHEN status='succeeded' OR (is_compaction=1 AND status='failed') THEN coalesce(cache_read_tokens,0) ELSE 0 END) AS cache_read_tokens,
+        SUM(CASE WHEN status='succeeded' OR (is_compaction=1 AND status='failed') THEN coalesce(cache_write_tokens,0) ELSE 0 END) AS cache_write_tokens,
+        SUM(CASE WHEN status='succeeded' OR (is_compaction=1 AND status='failed') THEN coalesce(total_tokens,0) ELSE 0 END) AS total_tokens
       FROM (
         SELECT finished_at,model_id,status,input_tokens,output_tokens,reasoning_tokens,
-          cache_read_tokens,cache_write_tokens,total_tokens
+          cache_read_tokens,cache_write_tokens,total_tokens,0 AS is_compaction
         FROM model_attempts WHERE finished_at IS NOT NULL
         ${compactionUnion}
       )

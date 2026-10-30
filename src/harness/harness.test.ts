@@ -1942,37 +1942,39 @@ test('取消正在生成的摘要不写入压缩边界', { timeout: 10000 }, asy
   });
 });
 
-test('启动核对将遗留摘要请求记为中断，不重放模型', { timeout: 5000 }, async () => {
-  await fixture(async ({ store, database }) => {
-    await store.beginRun({
-      sessionId: 'session',
-      runId: 'interrupted-compact',
-      requestKey: 'interrupted-compact',
-      inputMessageId: 'interrupted-compact-input',
-      outputMessageId: 'interrupted-compact-output',
-      content: '输入',
-      modelRef: 'test/model',
-    });
-    await store.beginContextCompactionAttempt({
-      attemptId: 'interrupted-attempt',
-      sessionId: 'session',
-      runId: 'interrupted-compact',
-      modelId: 'test/model',
-    });
-    database.store.interruptRuns('process-interrupted');
-    assert.equal((await store.getRun('interrupted-compact')).status, 'interrupted');
-    assert.equal(database.store.queryUsageBuckets(0)[0]?.totalRequests, 1);
-    assert.equal(database.store.queryUsageBuckets(0)[0]?.failedRequests, 0);
-    await assert.rejects(
-      store.failContextCompactionAttempt({
-        attemptId: 'interrupted-attempt',
+for (const reason of ['process-interrupted', 'app-shutdown'] as const) {
+  test(`${reason} 将未完成摘要请求记为中断，不重放模型`, { timeout: 5000 }, async () => {
+    await fixture(async ({ store, database }) => {
+      await store.beginRun({
+        sessionId: 'session',
         runId: 'interrupted-compact',
-        status: 'failed',
-      }),
-    );
-    assert.equal(await store.getContextCompaction('session'), null);
+        requestKey: 'interrupted-compact',
+        inputMessageId: 'interrupted-compact-input',
+        outputMessageId: 'interrupted-compact-output',
+        content: '输入',
+        modelRef: 'test/model',
+      });
+      await store.beginContextCompactionAttempt({
+        attemptId: 'interrupted-attempt',
+        sessionId: 'session',
+        runId: 'interrupted-compact',
+        modelId: 'test/model',
+      });
+      database.store.interruptRuns(reason);
+      assert.equal((await store.getRun('interrupted-compact')).status, 'interrupted');
+      assert.equal(database.store.queryUsageBuckets(0)[0]?.totalRequests, 1);
+      assert.equal(database.store.queryUsageBuckets(0)[0]?.failedRequests, 0);
+      await assert.rejects(
+        store.failContextCompactionAttempt({
+          attemptId: 'interrupted-attempt',
+          runId: 'interrupted-compact',
+          status: 'failed',
+        }),
+      );
+      assert.equal(await store.getContextCompaction('session'), null);
+    });
   });
-});
+}
 
 test('未知模型窗口的超长会话先压缩最老历史再继续', { timeout: 60000 }, async () => {
   await fixture(async ({ create, store, events, database }) => {
@@ -2079,6 +2081,68 @@ test('分段摘要后续请求失败时保留原边界并记录已完成请求',
   });
 });
 
+test('摘要输出截断失败仍记录模型报告的用量', { timeout: 10000 }, async () => {
+  await fixture(async ({ create, store, events, database }) => {
+    const sessionId = 'compact-truncated-usage';
+    await store.createSession({ sessionId, title: '截断用量' });
+    for (let index = 0; index < 3; index++)
+      await savedTurn(
+        store,
+        sessionId,
+        index,
+        `问题${index}`.repeat(50),
+        `回答${index}`.repeat(50),
+      );
+    const service = createChatService({
+      conversations: store as ConversationStore,
+      runs: create({
+        readModelPreferences: async () => ({
+          timeoutMs: 300000,
+          retryCount: 0,
+          contextCompactThresholdPercent: 10,
+        }),
+      }),
+      createModelDriver: () => ({
+        contextWindow: 4096,
+        async *stream() {
+          yield { type: 'text-delta', delta: '不完整摘要' };
+          yield {
+            type: 'finish',
+            finishReason: 'length',
+            usage: {
+              inputTokens: 700,
+              outputTokens: 100,
+              totalTokens: 800,
+              reasoningTokens: null,
+              cacheReadTokens: null,
+              cacheWriteTokens: null,
+            },
+          };
+        },
+      }),
+    });
+    try {
+      const started = await service.startRun(
+        { sessionId, requestKey: 'truncated', content: '继续' },
+        { offeringId: 'test/model', apiKey: 'fake' },
+      );
+      while (
+        !events.some((event) => event.type === 'run-finished' && event.runId === started.run.runId)
+      )
+        await tick();
+      assert.equal((await store.getRun(started.run.runId)).errorCode, 'context-compaction-failed');
+      assert.equal(await store.getContextCompaction(sessionId), null);
+      const [bucket] = database.store.queryUsageBuckets(0);
+      assert.equal(bucket?.failedRequests, 1);
+      assert.equal(bucket?.inputTokens, 700);
+      assert.equal(bucket?.outputTokens, 100);
+      assert.equal(bucket?.totalTokens, 800);
+    } finally {
+      await service.dispose();
+    }
+  });
+});
+
 test('工具结果膨胀超出读取预算时分批压缩最早的完整历史', { timeout: 60000 }, async () => {
   await fixture(async ({ create, store, events }) => {
     const sessionId = 'compact-expanded-tools';
@@ -2149,6 +2213,61 @@ test('工具结果膨胀超出读取预算时分批压缩最早的完整历史',
   });
 });
 
+test('超长历史裁去较新组后没有助手边界时拒绝发送部分历史', { timeout: 30000 }, async () => {
+  await fixture(async ({ create, store, events }) => {
+    const sessionId = 'compact-no-old-boundary';
+    await store.createSession({ sessionId, title: '没有完整边界' });
+    await savedTurn(store, sessionId, 0, 'u'.repeat(700000), '旧回答');
+    await savedTurn(store, sessionId, 1, '较新的问题', '较新的回答');
+    const conversations = {
+      ...store,
+      async getMessage(messageId: string) {
+        const message = await store.getMessage(messageId);
+        if (messageId !== `${sessionId}-0-output`) return message;
+        return {
+          ...message,
+          parts: [{ kind: 'tool', text: '{}', tool: { executionId: 'oversized-result' } }],
+        };
+      },
+      async getToolExecution() {
+        return {
+          status: 'succeeded',
+          callId: 'oversized-result',
+          name: 'Read',
+          input: {},
+          result: { type: 'command', stdout: 'x'.repeat(8 * 1024 * 1024 - 300000) },
+        };
+      },
+    };
+    let calls = 0;
+    const service = createChatService({
+      conversations: conversations as unknown as ConversationStore,
+      runs: create(),
+      createModelDriver: () => ({
+        async *stream() {
+          calls++;
+          yield { type: 'finish', finishReason: 'stop' };
+        },
+      }),
+    });
+    try {
+      const started = await service.startRun(
+        { sessionId, requestKey: 'no-boundary', content: '继续' },
+        { offeringId: 'test/model', apiKey: 'fake' },
+      );
+      while (
+        !events.some((event) => event.type === 'run-finished' && event.runId === started.run.runId)
+      )
+        await tick();
+      assert.equal((await store.getRun(started.run.runId)).errorCode, 'context-history-too-large');
+      assert.equal(calls, 0);
+      assert.equal((await store.getMessage(`${sessionId}-1-input`)).content, '较新的问题');
+    } finally {
+      await service.dispose();
+    }
+  });
+});
+
 test('上下文接近窗口上限且无完整压缩边界时提示用户', { timeout: 10000 }, async () => {
   await fixture(async ({ create, store, events }) => {
     let calls = 0;
@@ -2175,6 +2294,41 @@ test('上下文接近窗口上限且无完整压缩边界时提示用户', { tim
       assert.equal(
         (await store.getRun(started.run.runId)).errorCode,
         'context-no-compressible-history',
+      );
+      assert.equal(calls, 0);
+    } finally {
+      await service.dispose();
+    }
+  });
+});
+
+test('模型最大输出占满窗口时提示调整，不反复请求摘要', { timeout: 10000 }, async () => {
+  await fixture(async ({ create, store, events }) => {
+    let calls = 0;
+    const service = createChatService({
+      conversations: store as ConversationStore,
+      runs: create(),
+      createModelDriver: () => ({
+        contextWindow: 2048,
+        maxOutputTokens: 2048,
+        async *stream() {
+          calls++;
+          yield { type: 'finish', finishReason: 'stop' };
+        },
+      }),
+    });
+    try {
+      const started = await service.startRun(
+        { sessionId: null, requestKey: 'output-too-large', content: '你好' },
+        { offeringId: 'test/model', apiKey: 'fake' },
+      );
+      while (
+        !events.some((event) => event.type === 'run-finished' && event.runId === started.run.runId)
+      )
+        await tick();
+      assert.equal(
+        (await store.getRun(started.run.runId)).errorCode,
+        'context-output-limit-too-large',
       );
       assert.equal(calls, 0);
     } finally {

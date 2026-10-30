@@ -220,7 +220,7 @@ test('用量快照组装总览、热力图、趋势与占比', async () => {
   assert.ok(todayCell);
 });
 
-test('摘要请求与普通请求按模型和日期合并，失败不计入 token', async () => {
+test('摘要失败请求的已报告用量按模型和日期合并', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-usage-compact-'));
   try {
     const db = await createSchema(join(directory, 'limea.sqlite'));
@@ -247,7 +247,7 @@ test('摘要请求与普通请求按模型和日期合并，失败不计入 toke
     assert.equal(bucket?.totalRequests, 3);
     assert.equal(bucket?.succeededRequests, 2);
     assert.equal(bucket?.failedRequests, 1);
-    assert.equal(bucket?.inputTokens, 180);
+    assert.equal(bucket?.inputTokens, 1080);
     assert.equal(bucket?.outputTokens, 30);
     assert.equal(bucket?.totalTokens, 210);
     db.close();

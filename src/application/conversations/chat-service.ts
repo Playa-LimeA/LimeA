@@ -20,6 +20,7 @@ import {
   ContextCompactionError,
   ContextHistoryTooLargeError,
   ContextNoBoundaryError,
+  ContextOutputLimitError,
   summarizeContext,
 } from './context-compaction.ts';
 import { compactionThreshold, estimateContextTokens } from '../../harness/core/context-usage.ts';
@@ -342,6 +343,11 @@ export function createChatService(options: {
         (context.additionalTokens ?? estimateContextTokens(context.inputContent));
     const threshold = context.preferences?.contextCompactThresholdPercent ?? 80;
     if (
+      context.model.contextWindow &&
+      (context.model.maxOutputTokens ?? 0) >= context.model.contextWindow * 0.9
+    )
+      throw new ContextOutputLimitError();
+    if (
       oldestOnly ||
       (context.model.contextWindow &&
         usage >=
@@ -355,6 +361,7 @@ export function createChatService(options: {
       let boundaryIndex = oldestOnly ? orderedMessages.length - 1 : lastUser - 1;
       while (boundaryIndex >= 0 && orderedMessages[boundaryIndex]?.role !== 'assistant')
         boundaryIndex--;
+      if (oldestOnly && boundaryIndex < 0) throw new ContextHistoryTooLargeError();
       if (boundaryIndex >= 0) {
         let attemptId: string | null = randomUUID();
         await options.conversations.beginContextCompactionAttempt({
@@ -371,12 +378,13 @@ export function createChatService(options: {
             signal: context.signal,
             ...(context.preferences ? { timeoutMs: context.preferences.timeoutMs } : {}),
             ...(context.preferences ? { retryCount: context.preferences.retryCount } : {}),
-            onRetry: async () => {
+            onRetry: async (usage) => {
               if (!attemptId) throw new ContextCompactionError();
               await options.conversations.failContextCompactionAttempt({
                 attemptId,
                 runId: context.runId,
                 status: 'failed',
+                ...(usage ? { usage } : {}),
               });
               attemptId = null;
             },
@@ -424,6 +432,9 @@ export function createChatService(options: {
                 attemptId,
                 runId: context.runId,
                 status: context.signal.aborted ? 'cancelled' : 'failed',
+                ...(error instanceof ContextCompactionError && error.usage
+                  ? { usage: error.usage }
+                  : {}),
               })
               .catch(() => {});
           throw error;
