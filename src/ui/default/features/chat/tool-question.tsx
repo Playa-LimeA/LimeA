@@ -1,5 +1,11 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, MessageCircleQuestion } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  MessageCircleQuestion,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { AskAnswer, ToolQuestion } from '../../../../shared/contracts/tools/ask';
@@ -18,11 +24,13 @@ function QuestionCard({
   services,
   onAnswered,
   onStop,
+  onCollapse,
 }: {
   item: ToolQuestion;
   services: DesktopApi;
   onAnswered(id: string): void;
   onStop(): void;
+  onCollapse(): void;
 }) {
   const { t } = useTranslation('shell');
   const [index, setIndex] = useState(0);
@@ -105,31 +113,42 @@ function QuestionCard({
             {t('ask.seconds', { count: Math.ceil(remaining / 1000) })}
           </span>
         )}
-        {item.questions.length > 1 && (
-          <div className="ask-pager">
-            <Button
-              size="icon"
-              variant="ghost"
-              disabled={pending || index === 0}
-              aria-label={t('ask.previous')}
-              onClick={() => setIndex((value) => value - 1)}
-            >
-              <ChevronLeft className="size-icon-sm" />
-            </Button>
-            <span>
-              {index + 1} / {item.questions.length}
-            </span>
-            <Button
-              size="icon"
-              variant="ghost"
-              disabled={pending || index === item.questions.length - 1}
-              aria-label={t('ask.next')}
-              onClick={() => setIndex((value) => value + 1)}
-            >
-              <ChevronRight className="size-icon-sm" />
-            </Button>
-          </div>
-        )}
+        <div className="ask-heading-actions">
+          {item.questions.length > 1 && (
+            <div className="ask-pager">
+              <Button
+                size="icon"
+                variant="ghost"
+                disabled={pending || index === 0}
+                aria-label={t('ask.previous')}
+                onClick={() => setIndex((value) => value - 1)}
+              >
+                <ChevronLeft className="size-icon-sm" />
+              </Button>
+              <span>
+                {index + 1} / {item.questions.length}
+              </span>
+              <Button
+                size="icon"
+                variant="ghost"
+                disabled={pending || index === item.questions.length - 1}
+                aria-label={t('ask.next')}
+                onClick={() => setIndex((value) => value + 1)}
+              >
+                <ChevronRight className="size-icon-sm" />
+              </Button>
+            </div>
+          )}
+          <Button
+            size="icon"
+            variant="ghost"
+            className="ask-collapse"
+            aria-label={t('ask.collapse')}
+            onClick={onCollapse}
+          >
+            <ChevronDown className="size-icon-sm" />
+          </Button>
+        </div>
       </div>
       <div className="ask-body" ref={bodyRef} aria-busy={pending}>
         {question.header && <p className="ask-header">{question.header}</p>}
@@ -298,12 +317,14 @@ export function ToolQuestionPrompt({
   running,
   runId,
   onStop,
+  onActiveChange,
 }: {
   services: DesktopApi;
   sessionId: string | null;
   running: boolean;
   runId: string | null;
   onStop(): void;
+  onActiveChange?: (active: boolean) => void;
 }) {
   const { t } = useTranslation('shell');
   const [items, setItems] = useState<ToolQuestion[]>([]);
@@ -332,21 +353,45 @@ export function ToolQuestionPrompt({
   const visible = running
     ? items.filter((item) => item.sessionId === sessionId && item.runId === runId)
     : [];
+  const visibleIds = visible.map((item) => item.questionId).join('|');
+  const [collapsed, setCollapsed] = useState(false);
+  // 新一批问题到达时恢复卡片，避免用户以为询问已经结束。
+  useEffect(() => {
+    setCollapsed(false);
+  }, [visibleIds]);
+  useEffect(() => {
+    onActiveChange?.(visible.length > 0);
+  }, [onActiveChange, visible.length]);
+  useEffect(() => () => onActiveChange?.(false), [onActiveChange]);
   if (!visible.length) return null;
   return (
     <section className="tool-approval-prompt ask-prompt" aria-label={t('ask.title')}>
-      {visible.map((item) => (
-        <QuestionCard
-          key={item.questionId}
-          item={item}
-          services={services}
-          onStop={onStop}
-          onAnswered={(id) =>
-            setItems((previous) => previous.filter((value) => value.questionId !== id))
-          }
-        />
-      ))}
-      <p className="ask-composer-hint">{t('ask.composerHint')}</p>
+      <div className="ask-cards" data-collapsed={collapsed}>
+        {visible.map((item) => (
+          <QuestionCard
+            key={item.questionId}
+            item={item}
+            services={services}
+            onStop={onStop}
+            onCollapse={() => setCollapsed(true)}
+            onAnswered={(id) =>
+              setItems((previous) => previous.filter((value) => value.questionId !== id))
+            }
+          />
+        ))}
+      </div>
+      {collapsed && (
+        <button
+          type="button"
+          className="ask-resume"
+          aria-label={t('ask.expand')}
+          onClick={() => setCollapsed(false)}
+        >
+          <span className="ask-resume-dot" aria-hidden="true" />
+          <span>{t('ask.pendingCard', { count: visible.length })}</span>
+          <ChevronUp className="size-icon-sm" aria-hidden="true" />
+        </button>
+      )}
     </section>
   );
 }

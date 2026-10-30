@@ -190,6 +190,24 @@ test(
           .evaluate((field: HTMLTextAreaElement) => field.readOnly),
         true,
       );
+      assert.equal(
+        await page.locator('.cy-composer textarea').isVisible(),
+        false,
+        '询问卡出现时输入框收起',
+      );
+      await card.locator('textarea').fill('收起前的草稿');
+      await card.locator('.ask-collapse').click();
+      await card.waitFor({ state: 'hidden' });
+      await page.locator('.ask-resume').waitFor();
+      assert.equal(
+        await page.locator('.cy-composer textarea').isVisible(),
+        false,
+        '收起询问卡后输入框保持隐藏',
+      );
+      await page.locator('.ask-resume').click();
+      await card.waitFor();
+      assert.equal(await card.getAttribute('data-question-id'), questionId);
+      assert.equal(await card.locator('textarea').inputValue(), '收起前的草稿', '收起不丢失草稿');
       await card.locator('textarea').fill('Esc 不取消首题草稿');
       await card.locator('textarea').press('Escape');
       await writeFile(join(directory, 'settings', 'ask.json'), '{broken');
@@ -269,6 +287,7 @@ test(
       assert.equal(await card.locator('textarea').inputValue(), '修复优先');
       await card.locator('textarea').press('Enter');
       await card.waitFor({ state: 'hidden' });
+      await page.locator('.cy-composer textarea').waitFor({ state: 'visible' });
       await page
         .getByTestId('chat')
         .getByText('已收到完整答案，继续任务', { exact: true })

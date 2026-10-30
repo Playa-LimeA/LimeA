@@ -162,6 +162,8 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
     workspaceLayout.defaultLayout?.details === 0,
   );
   const [statusPanelOpen, setStatusPanelOpen] = useState(false);
+  // 询问卡改为底部浮层：出现时收起输入框，卡片覆盖在消息上而不是把正文顶上去。
+  const [askActive, setAskActive] = useState(false);
   // 老会话可能没有 workspaceRoot，回落到当前选择的工作区，和右侧栏用同一套口径。
   const statusWorkspaceRoot =
     chat.activeSession?.workspaceRoot ??
@@ -437,15 +439,6 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
         services={services}
         sessionId={chat.activeSessionId}
         running={chat.isRunning}
-      />
-      <ToolQuestionPrompt
-        services={services}
-        sessionId={chat.activeSessionId}
-        running={chat.isRunning}
-        runId={chat.activeRunId}
-        onStop={() => {
-          void chat.stopRun();
-        }}
       />
       <ChatComposer
         contextUsage={
@@ -723,6 +716,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                       <section
                         aria-label={t('chat.workspace')}
                         className="workspace-chat"
+                        data-ask-active={askActive ? 'true' : undefined}
                         ref={setRequestContainer}
                         tabIndex={-1}
                       >
@@ -763,6 +757,18 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                             {composer}
                           </>
                         )}
+                        <div className="chat-question-layer">
+                          <ToolQuestionPrompt
+                            services={services}
+                            sessionId={chat.activeSessionId}
+                            running={chat.isRunning}
+                            runId={chat.activeRunId}
+                            onStop={() => {
+                              void chat.stopRun();
+                            }}
+                            onActiveChange={setAskActive}
+                          />
+                        </div>
                         {requestDetails &&
                           requestContainer &&
                           requestDetails.sessionId === chat.activeSessionId &&
