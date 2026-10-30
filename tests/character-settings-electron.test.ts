@@ -266,12 +266,11 @@ test(
       const composer = page.locator('.cy-composer textarea');
       await composer.fill('星穹 星穹 星穹');
       await composer.press('Enter');
-      await page
-        .locator('.conversation-character')
-        .filter({ hasText: '此会话已绑定角色' })
-        .waitFor();
-      assert.equal(await page.locator('.conversation-greeting').count(), 0);
+      await page.locator('.conversation-greeting').waitFor({ state: 'detached' });
       await waitIdle(page);
+      assert.equal(await page.locator('.conversation-greeting').count(), 0);
+      assert.equal(await page.getByText('此会话已绑定角色', { exact: true }).count(), 0);
+      assert.equal(await page.getByText('昔涟 · 修订 1', { exact: true }).count(), 0);
       const sessions = await page.evaluate(async () =>
         (window as unknown as { limea: DesktopApi }).limea.listSessions({ limit: 100 }),
       );
@@ -361,8 +360,18 @@ test(
       await page.locator('.cy-composer textarea:not([disabled])').waitFor();
       await expectAvatar(page, sessionId, roleAvatar, 2);
       await page.locator('.sidebar-session').filter({ hasText: '星穹 星穹 星穹' }).first().click();
-      await page.getByRole('button', { name: '升级至修订 2', exact: true }).click();
-      await page.locator('.conversation-character').filter({ hasText: '修订 2' }).waitFor();
+      const upgrade = page.getByRole('button', { name: '升级至修订 2', exact: true });
+      await upgrade.click();
+      await upgrade.waitFor({ state: 'hidden' });
+      const currentBinding = await page.evaluate(
+        (id) =>
+          (window as unknown as { limea: DesktopApi }).limea.characterLibrary({
+            type: 'binding',
+            sessionId: id,
+          }),
+        sessionId,
+      );
+      assert.equal(currentBinding.character.revision, 2);
       const upgraded = await send(page, { sessionId, content: '记忆' });
       assert.match(upgraded.system, /人设标记 V2/);
       assert.equal(upgraded.system.split('世界书唯一正文 A').length - 1, 1);

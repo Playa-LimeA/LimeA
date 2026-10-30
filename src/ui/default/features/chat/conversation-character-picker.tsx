@@ -32,19 +32,12 @@ export function ConversationCharacterPicker({
   const pickerId = useId();
   const [upgrading, setUpgrading] = useState(false);
   const [error, setError] = useState('');
+  if (sessionId && !error && (!binding || binding.latestRevision <= binding.character.revision))
+    return null;
   return (
     <div className="conversation-character" data-draft={!sessionId}>
       {sessionId && (
         <>
-          <span>
-            {binding
-              ? `${binding.character.name} · 修订 ${binding.character.revision}`
-              : '读取会话角色…'}
-          </span>
-          <span>此会话已绑定角色</span>
-          {binding && binding.activatedEntryIds.length > 0 && (
-            <span>世界书已激活 {binding.activatedEntryIds.length} 条</span>
-          )}
           {binding && binding.latestRevision > binding.character.revision && (
             <Button
               variant="outline"
