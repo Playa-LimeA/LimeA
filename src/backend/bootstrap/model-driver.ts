@@ -24,6 +24,7 @@ import { buildSkillCatalog } from '../../application/skills/skill-catalog.ts';
 import type { SkillEntry } from '../../application/skills/types.ts';
 import type { CharacterPromptSections } from '../../shared/contracts/characters.ts';
 import type { SystemPromptTexts } from '../../infrastructure/filesystem/system-prompts.ts';
+import { estimateRequestBreakdown } from '../models/context-breakdown.ts';
 
 const hostOperatingSystem =
   process.platform === 'win32'
@@ -327,6 +328,21 @@ export async function createModelDriver(
       )
         .filter((value): value is string => Boolean(value))
         .join('\n\n');
+      const breakdown =
+        contextSummary || !input.attemptLifecycle
+          ? undefined
+          : await estimateRequestBreakdown({
+              messages: input.messages,
+              ...(tools ? { tools } : {}),
+              language: promptLanguage,
+              system: instructions.slice(
+                0,
+                skillCatalog
+                  ? -(skillCatalog.length + (instructions === skillCatalog ? 0 : 2))
+                  : undefined,
+              ),
+              ...(skillCatalog ? { skills: skillCatalog } : {}),
+            });
       const sensitive = [connection.apiKey, ...(instructions ? [instructions] : [])];
       const collect = (value: unknown): void => {
         if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) return;
@@ -345,6 +361,7 @@ export async function createModelDriver(
           modelId: connection.offeringId,
           modelName: getModel(offering!.modelId)?.name ?? connection.offeringId,
           protocol,
+          ...(breakdown ? { contextBreakdown: breakdown } : {}),
         },
         secrets: sensitive,
         async *runAttempt({ signal, timeoutMs, capture }) {

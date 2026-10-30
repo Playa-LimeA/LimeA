@@ -2588,14 +2588,114 @@ body[data-sidebar-resizing='true'] * {
   flex: 1;
 }
 .cy-composer__context-usage {
+  display: grid;
+  width: var(--ui-control-sm);
+  height: var(--ui-control-sm);
   flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
   color: var(--muted-foreground);
-  font-size: var(--ui-text-sm);
-  white-space: nowrap;
+  cursor: help;
 }
 .cy-composer__context-usage:hover,
 .cy-composer__context-usage:focus-visible {
   color: var(--primary);
+}
+.cy-composer__context-usage:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+.cy-composer__context-usage .ant-progress {
+  display: flex;
+  line-height: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cy-composer__context-usage svg path {
+    transition: none;
+  }
+}
+[data-slot='tooltip-content'].cy-composer__context-panel {
+  width: min(320px, calc(100vw - 24px));
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--popover);
+  color: var(--popover-foreground);
+}
+.cy-composer__context-tooltip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+}
+.cy-composer__context-tooltip-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+}
+.cy-composer__context-tooltip-amount {
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.cy-composer__context-tooltip .ant-progress {
+  line-height: 1;
+}
+.cy-composer__context-bar {
+  display: flex;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-hover);
+}
+.cy-composer__context-bar > span {
+  height: 100%;
+}
+.cy-composer__context-color-0 {
+  background: var(--primary);
+}
+.cy-composer__context-color-1 {
+  background: color-mix(in srgb, var(--primary) 75%, var(--surface-hover));
+}
+.cy-composer__context-color-2 {
+  background: color-mix(in srgb, var(--primary) 55%, var(--surface-hover));
+}
+.cy-composer__context-color-3 {
+  background: color-mix(in srgb, var(--primary) 35%, var(--surface-hover));
+}
+.cy-composer__context-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cy-composer__context-breakdown-label {
+  color: var(--muted-foreground);
+}
+.cy-composer__context-breakdown-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted-foreground);
+}
+.cy-composer__context-breakdown-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+}
+.cy-composer__context-breakdown-percent {
+  margin-left: auto;
+  color: var(--popover-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.cy-composer__context-tooltip-status {
+  color: var(--popover-foreground);
+}
+.cy-composer__context-tooltip-hint {
+  color: var(--muted-foreground);
+  line-height: 1.5;
 }
 .chat-composer-model-selector {
   display: flex;

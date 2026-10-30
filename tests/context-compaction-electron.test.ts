@@ -16,6 +16,9 @@ test('桌面展示真实用量并在阈值触发后保存摘要', { timeout: 900
   const requests: string[] = [];
   let normalRequests = 0;
   let summaryFailures = 0;
+  const releaseFirstResponse = Promise.withResolvers<void>();
+  const releaseFirstChunk = Promise.withResolvers<void>();
+  const releaseSecondResponse = Promise.withResolvers<void>();
   const server = createServer(async (request, response) => {
     let body = '';
     for await (const chunk of request) body += chunk;
@@ -28,12 +31,33 @@ test('桌面展示真实用量并在阈值触发后保存摘要', { timeout: 900
     }
     const text = summary ? '保留的旧对话摘要' : `桌面回答${++normalRequests}`;
     response.writeHead(200, { 'content-type': 'text/event-stream' });
-    response.end(
-      protocolStream('chat-completions', { chunks: [text] }).replace(
-        '"prompt_tokens":10,"completion_tokens":3,"total_tokens":13',
-        '"prompt_tokens":8000,"completion_tokens":200,"total_tokens":8200',
-      ),
+    const isStreamingTest = !summary && normalRequests === 2;
+    const options = {
+      chunks: [text],
+      ...(isStreamingTest ? { reasoning: ['想'.repeat(50), '想'.repeat(1150)] } : {}),
+    };
+    const complete = protocolStream('chat-completions', options).replace(
+      '"prompt_tokens":10,"completion_tokens":3,"total_tokens":13',
+      isStreamingTest
+        ? '"prompt_tokens":8500,"completion_tokens":100,"total_tokens":8600'
+        : '"prompt_tokens":8000,"completion_tokens":200,"total_tokens":8200',
     );
+    if (isStreamingTest) {
+      const first = protocolStream('chat-completions', {
+        chunks: [],
+        reasoning: ['想'.repeat(50)],
+        finish: false,
+      });
+      const partial = protocolStream('chat-completions', { ...options, finish: false });
+      response.write(first);
+      await releaseFirstChunk.promise;
+      response.write(partial.slice(first.length));
+      await releaseSecondResponse.promise;
+      response.end(complete.slice(partial.length));
+    } else {
+      if (!summary && normalRequests === 1) await releaseFirstResponse.promise;
+      response.end(complete);
+    }
   });
   const env: NodeJS.ProcessEnv = {
     ...process.env,
@@ -91,11 +115,79 @@ test('桌面展示真实用量并在阈值触发后保存摘要', { timeout: 900
     }, `http://127.0.0.1:${port}/v1`);
     await page.reload();
     const input = page.locator('.cy-composer textarea');
+    const unknown = page.getByRole('button', { name: /上次上下文 --/ });
+    await input.waitFor();
+    assert.equal(await page.locator('.cy-composer__context-usage').count(), 0);
     for (let index = 1; index <= 3; index++) {
       await input.fill(`桌面问题${index}`);
       await input.press('Enter');
+      if (index === 1) {
+        await unknown.waitFor();
+        assert.equal(await unknown.getAttribute('data-context-state'), 'unknown');
+        releaseFirstResponse.resolve();
+      }
+      if (index === 2) {
+        const estimated = page.getByRole('button', { name: /估算上下文/ });
+        await estimated.waitFor();
+        const initialProgress = Number(
+          await estimated.locator('[role="progressbar"]').getAttribute('aria-valuenow'),
+        );
+        releaseFirstChunk.resolve();
+        await page.waitForFunction(() => {
+          const button = document.querySelector('[data-context-state="estimated"]');
+          const progress = button?.querySelector('[role="progressbar"]');
+          return Number(progress?.getAttribute('aria-valuenow')) > 82;
+        });
+        assert.ok(
+          Number(await estimated.locator('[role="progressbar"]').getAttribute('aria-valuenow')) >
+            initialProgress,
+        );
+        assert.equal(await estimated.locator('svg').count(), 1);
+        assert.equal((await estimated.textContent())?.trim(), '');
+        await estimated.hover();
+        await page.getByRole('tooltip').getByText('估算值', { exact: true }).first().waitFor();
+        await page.waitForFunction(() => {
+          const panel = document.querySelector('.cy-composer__context-panel');
+          return panel && getComputedStyle(panel).opacity === '1';
+        });
+        const colors = await page.evaluate(() => {
+          const root = document.documentElement;
+          const previous = root.style.getPropertyValue('--primary');
+          root.style.setProperty('--primary', '#e85999');
+          const dot = document.querySelector('.cy-composer__context-breakdown-dot');
+          const segment = document.querySelector('.cy-composer__context-bar > span');
+          const result = [dot, segment].map((element) =>
+            element ? getComputedStyle(element).backgroundColor : '',
+          );
+          if (previous) root.style.setProperty('--primary', previous);
+          else root.style.removeProperty('--primary');
+          return result;
+        });
+        assert.deepEqual(colors, ['rgb(232, 89, 153)', 'rgb(232, 89, 153)']);
+        await page.screenshot({ path: resolve('artifacts/context-usage-live.png') });
+        releaseSecondResponse.resolve();
+      }
       await page.getByTestId('chat').getByText(`桌面回答${index}`, { exact: true }).waitFor();
-      await page.getByRole('button', { name: /上下文.*82\.0%/ }).waitFor();
+      const measured = page.getByRole('button', {
+        name: index === 2 ? /上次上下文.*86\.0%/ : /上次上下文.*82\.0%/,
+      });
+      await measured.waitFor();
+      assert.equal(await measured.getAttribute('data-context-state'), 'measured');
+      if (index === 3) {
+        await measured.focus();
+        await page
+          .getByRole('tooltip')
+          .getByText('各项占比为估算值', { exact: true })
+          .first()
+          .waitFor();
+        assert.equal(await page.getByText('上次实际值', { exact: true }).count(), 0);
+        assert.ok((await page.locator('.cy-composer__context-breakdown-row').count()) > 0);
+        assert.equal(
+          await page.getByText('上次模型请求的输入与输出用量', { exact: false }).count(),
+          0,
+        );
+        await page.keyboard.press('Escape');
+      }
     }
     assert.equal(requests.length, 5);
     assert.ok(requests[2]!.includes('请将以下历史压缩成供后续对话继续使用的准确摘要'));
@@ -124,8 +216,8 @@ test('桌面展示真实用量并在阈值触发后保存摘要', { timeout: 900
     }
     assert.equal(usage?.summary.totalRequests, 5);
     assert.equal(usage?.summary.successRequests, 4);
-    assert.equal(usage?.summary.inputTokens, 32000);
-    assert.equal(usage?.summary.outputTokens, 800);
+    assert.equal(usage?.summary.inputTokens, 32500);
+    assert.equal(usage?.summary.outputTokens, 700);
     await page.screenshot({ path: resolve('artifacts/context-usage.png') });
     await app.close();
     app = await electron.launch({
@@ -137,6 +229,12 @@ test('桌面展示真实用量并在阈值触发后保存摘要', { timeout: 900
     reopened.setDefaultTimeout(30000);
     await reopened.locator('.sidebar-session').filter({ hasText: '桌面问题1' }).click();
     await reopened.getByRole('button', { name: /上下文.*82\.0%/ }).waitFor();
+    await reopened.getByRole('button', { name: /上下文.*82\.0%/ }).hover();
+    await reopened
+      .getByRole('tooltip')
+      .getByText('各项占比为估算值', { exact: true })
+      .first()
+      .waitFor();
     await reopened.evaluate(async () => {
       const api = window.limea as unknown as DesktopApi;
       const settings = await api.getModelPreferences();
@@ -173,6 +271,9 @@ test('桌面展示真实用量并在阈值触发后保存摘要', { timeout: 900
     await reopened.getByText(/历史需要过多摘要请求/).waitFor();
     assert.equal(requests.length, beforeLimit, '重新打开会话不得重放模型请求');
   } finally {
+    releaseFirstResponse.resolve();
+    releaseFirstChunk.resolve();
+    releaseSecondResponse.resolve();
     await app?.close();
     server.close();
     await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });

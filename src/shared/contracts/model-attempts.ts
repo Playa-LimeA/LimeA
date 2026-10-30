@@ -43,6 +43,17 @@ export const modelTokenUsageSchema = z
   .strict();
 export type ModelTokenUsage = z.infer<typeof modelTokenUsageSchema>;
 
+/** 请求各部分的本地估算，仅保存数量，不保存请求内容。 */
+export const contextBreakdownSchema = z
+  .object({
+    messages: z.number().int().nonnegative(),
+    tools: z.number().int().nonnegative(),
+    system: z.number().int().nonnegative(),
+    skills: z.number().int().nonnegative(),
+  })
+  .strict();
+export type ContextBreakdown = z.infer<typeof contextBreakdownSchema>;
+
 const id = z.string().min(1).max(128);
 const time = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 export const modelResponseSchema = z
@@ -85,6 +96,7 @@ export const modelAttemptSchema = z
     failure: modelFailureSchema.nullable(),
     response: modelResponseSchema,
     usage: modelTokenUsageSchema.nullable(),
+    contextBreakdown: contextBreakdownSchema.optional(),
   })
   .strict();
 export type ModelAttempt = z.infer<typeof modelAttemptSchema>;

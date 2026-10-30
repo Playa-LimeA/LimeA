@@ -452,7 +452,11 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
           <ContextUsage
             services={services}
             sessionId={chat.activeSessionId}
-            runId={chat.messages.findLast((message) => message.role === 'assistant')?.runId ?? null}
+            runId={
+              chat.activeRunId ??
+              chat.messages.findLast((message) => message.role === 'assistant')?.runId ??
+              null
+            }
             revision={latestRequest?.revision ?? 0}
             modelId={chat.modelSettings.offeringId}
             contextWindow={
@@ -463,6 +467,8 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
               selectedModel?.contextWindow ??
               null
             }
+            messages={chat.messages}
+            running={chat.isRunning}
           />
         }
         characterControl={

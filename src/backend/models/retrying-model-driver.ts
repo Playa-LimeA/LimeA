@@ -42,7 +42,10 @@ class RetryFailure extends Error {
 /** 唯一物理重试循环；通过内核注入回调获得准入和已提交事实，自己不访问数据库。 */
 export async function* retryModelStream(options: {
   input: DriverInput;
-  model: Pick<ModelAttempt, 'providerId' | 'providerName' | 'modelId' | 'modelName' | 'protocol'>;
+  model: Pick<
+    ModelAttempt,
+    'providerId' | 'providerName' | 'modelId' | 'modelName' | 'protocol' | 'contextBreakdown'
+  >;
   secrets: readonly string[];
   runAttempt: (request: {
     signal: AbortSignal;

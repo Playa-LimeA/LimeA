@@ -17,7 +17,10 @@ export interface ModelAttemptLifecycle {
   maxAttempts: number;
   beforeAttempt(
     attempt: number,
-    model: Pick<ModelAttempt, 'providerId' | 'providerName' | 'modelId' | 'modelName' | 'protocol'>,
+    model: Pick<
+      ModelAttempt,
+      'providerId' | 'providerName' | 'modelId' | 'modelName' | 'protocol' | 'contextBreakdown'
+    >,
   ): Promise<{ state: ModelRetryState; timeoutMs: number }>;
   commitOutput(): Promise<void>;
   finishAttempt(result: {
