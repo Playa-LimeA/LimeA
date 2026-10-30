@@ -16,6 +16,7 @@ export interface BackendModelConnection {
   apiKey: string;
   protocol?: ModelApiProtocol;
   reasoningOverride?: ModelReasoningOverride;
+  contextWindow?: number;
   nativeWebSearch?: boolean;
   baseURL?: string;
   settings?: { maxOutputTokens?: number; temperature?: number };

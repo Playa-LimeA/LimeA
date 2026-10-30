@@ -373,6 +373,9 @@ export function createModelSettingsStore(options: {
         apiKey: decrypt(active),
         ...(active.baseURL === undefined ? {} : { baseURL: active.baseURL }),
         settings: { ...selectedModel.settings },
+        ...(selectedModel.metadata?.contextWindow === undefined
+          ? {}
+          : { contextWindow: selectedModel.metadata.contextWindow }),
         ...(selectedModel.metadata?.input?.image === undefined
           ? {}
           : { imageInputEnabled: selectedModel.metadata.input.image }),

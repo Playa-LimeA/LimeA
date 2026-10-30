@@ -13,6 +13,7 @@ import {
   MAX_MESSAGE_PARTS,
 } from '../../shared/contracts/message-limits.ts';
 import type { ModelDriver } from '../ports/model-driver.ts';
+import { estimateContextTokens } from './context-usage.ts';
 import type { ModelAttemptStore } from '../ports/model-attempt-store.ts';
 import {
   createModelAttemptLifecycle,
@@ -82,7 +83,16 @@ export interface StartRun {
   requestKey: string;
   content: string;
   modelRef: string;
-  loadHistory: (inputMessageId: string) => Promise<readonly ModelMessage[]>;
+  loadHistory: (
+    inputMessageId: string,
+    context: {
+      runId: string;
+      model: ModelDriver;
+      signal: AbortSignal;
+      observedTokens?: number;
+      preferences?: import('../../shared/contracts/model-preferences.ts').ModelPreferences;
+    },
+  ) => Promise<readonly ModelMessage[]>;
   model: ModelDriver;
   workspaceRoot?: string;
   workspaceId?: string;
@@ -295,14 +305,32 @@ export function createRunController(options: {
         // 先取得同会话运行权，再读历史，避免读完历史后才抢占运行导致上下文陈旧。
         let history: readonly ModelMessage[];
         try {
-          history = await input.loadHistory(record.inputMessageId);
+          history = await input.loadHistory(record.inputMessageId, {
+            runId: record.runId,
+            model: input.model,
+            signal: controller.signal,
+            ...(preferences ? { preferences } : {}),
+          });
         } catch (error) {
+          if (controller.signal.aborted) {
+            status = 'cancelled';
+            errorCode = undefined;
+            return;
+          }
           trace('run.load-history-error', { error });
-          errorCode = 'conversation-storage-failed';
+          errorCode =
+            error instanceof Error && error.name === 'ContextHistoryTooLargeError'
+              ? 'context-history-too-large'
+              : error instanceof Error && error.name === 'ContextCompactionError'
+                ? 'context-compaction-failed'
+                : 'conversation-storage-failed';
           return;
         }
         if (controller.signal.aborted) return;
         const messages: ModelMessage[] = [...history, { role: 'user', content: input.content }];
+        let historyLength = history.length;
+        let observedTokens: number | undefined;
+        let observedModel: ModelDriver | undefined;
         // 特性过滤跟随当前 Driver：轮中换模型后，工具与图片输入能力在下一个 step 重判。
         // WebSearch 的开关与本步 Driver 的搜索计划同源（运行记录的 searchPlan 取自首步
         // Driver），换模型后搜索方式跟随新连接，工具列表与系统提示词不会各说各话。
@@ -342,6 +370,25 @@ export function createRunController(options: {
           if (controller.signal.aborted) break;
           status = 'failed';
           errorCode = 'invalid-response';
+          if (
+            stepOrdinal > 0 &&
+            observedTokens !== undefined &&
+            observedModel === input.model &&
+            input.model.contextWindow &&
+            observedTokens >=
+              (input.model.contextWindow * (preferences?.contextCompactThresholdPercent ?? 80)) /
+                100
+          ) {
+            const nextHistory = await input.loadHistory(record.inputMessageId, {
+              runId: record.runId,
+              model: input.model,
+              signal: controller.signal,
+              observedTokens,
+              ...(preferences ? { preferences } : {}),
+            });
+            messages.splice(0, historyLength, ...nextHistory);
+            historyLength = nextHistory.length;
+          }
           // 闭包里不能安全收窄可变的 enabledTools，先固定为本步快照。
           const stepTools = enabledTools;
           modelParts.clear();
@@ -629,6 +676,11 @@ export function createRunController(options: {
               continue;
             }
             if (event.type === 'finish') {
+              observedTokens =
+                event.usage?.inputTokens == null
+                  ? undefined
+                  : event.usage.inputTokens + (event.usage.outputTokens ?? 0);
+              observedModel = input.model;
               trace('run.model-finish', {
                 stepId,
                 stepOrdinal,
@@ -749,6 +801,7 @@ export function createRunController(options: {
             });
           }
           if (controller.signal.aborted) break;
+          if (observedTokens !== undefined) observedTokens += estimateContextTokens(results);
           // 同一次运行的厂商签名仅沿后台 SDK 消息续传；不进入数据库或界面。
           messages.push(
             ...(responseMessages ?? [
@@ -780,7 +833,14 @@ export function createRunController(options: {
         errorCode = 'conversation-storage-failed';
       } else
         errorCode =
-          boundaryError ?? (error instanceof FileReadError ? error.code : 'request-failed');
+          boundaryError ??
+          (error instanceof FileReadError
+            ? error.code
+            : error instanceof Error && error.name === 'ContextHistoryTooLargeError'
+              ? 'context-history-too-large'
+              : error instanceof Error && error.name === 'ContextCompactionError'
+                ? 'context-compaction-failed'
+                : 'request-failed');
     } finally {
       clearInterval(timer);
       await pendingWrite;

@@ -68,6 +68,8 @@ test('桌面偏好设置保存重启恢复，并控制真实模型请求次数',
     await page.getByRole('option', { name: '10 分钟', exact: true }).click();
     await retry.click();
     await page.getByRole('option', { name: '不重试', exact: true }).click();
+    await page.getByRole('spinbutton', { name: '自动压缩阈值（%）' }).fill('73');
+    await page.getByRole('button', { name: '保存', exact: true }).click();
     const askTimeout = page.getByRole('combobox', { name: '询问回答时限' });
     await askTimeout.click();
     await page.getByRole('option', { name: '1 分钟', exact: true }).click();
@@ -85,6 +87,7 @@ test('桌面偏好设置保存重启恢复，并控制真实模型请求次数',
       {
         timeoutMs: 600_000,
         retryCount: 0,
+        contextCompactThresholdPercent: 73,
       },
     );
     await mkdir(resolve('artifacts'), { recursive: true });
@@ -97,12 +100,17 @@ test('桌面偏好设置保存重启恢复，并控制真实模型请求次数',
       {
         timeoutMs: 600_000,
         retryCount: 0,
+        contextCompactThresholdPercent: 73,
       },
     );
     await page.getByRole('button', { name: '打开设置', exact: true }).first().click();
     await page.getByRole('button', { name: '偏好设置', exact: true }).click();
     await page.getByRole('combobox', { name: '请求总时限' }).getByText('10 分钟').waitFor();
     await page.getByRole('combobox', { name: '自动重试次数' }).getByText('不重试').waitFor();
+    assert.equal(
+      await page.getByRole('spinbutton', { name: '自动压缩阈值（%）' }).inputValue(),
+      '73',
+    );
     await page.getByRole('combobox', { name: '询问回答时限' }).getByText('1 分钟').waitFor();
     await page.evaluate(async (baseURL) => {
       const channel = (await window.limea.listModelServices())

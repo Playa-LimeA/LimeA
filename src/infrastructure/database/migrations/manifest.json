@@ -158,5 +158,10 @@
     "id": "0033_session_reasoning_level",
     "file": "0033_session_reasoning_level.sql",
     "sha256": "4148ea4cf7eb9b73708ce065f7aeb11cb5e90182a9b3bad21841ecdc301d21e9"
+  },
+  {
+    "id": "0034_context_compaction",
+    "file": "0034_context_compaction.sql",
+    "sha256": "dce9ae460843fb7c499b89e5035dfdd541bc5c8a35d5b4620fc772a2841ab998"
   }
 ]

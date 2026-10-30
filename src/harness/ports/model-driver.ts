@@ -64,6 +64,7 @@ export type ModelEvent =
   | { type: 'tool-call'; id: string; name: string; input: unknown; invalid?: boolean }
   | {
       type: 'finish';
+      finishReason?: string;
       toolCalls?: boolean;
       responseMessages?: ModelMessage[];
       usage?: import('../../shared/contracts/model-attempts.ts').ModelTokenUsage;
@@ -73,6 +74,8 @@ export type ModelEvent =
 
 /** 已配置好的单次调用。实现必须响应取消；凭据及供应商对象不进入核心。 */
 export interface ModelDriver {
+  modelId?: string;
+  contextWindow?: number | undefined;
   searchPlan?: import('../../shared/contracts/web-search.ts').SearchPlan;
   supportsRequestRetry?: boolean;
   toolsSupported?: boolean;
@@ -86,6 +89,8 @@ export interface ModelDriver {
     attemptLifecycle?: ModelAttemptLifecycle;
     tools?: readonly ToolDefinition[];
     allowToolCalls?: boolean;
+    /** 摘要请求不注册任何本地或供应商托管工具。 */
+    contextSummary?: boolean;
     workspaceRoot?: string;
   }): AsyncIterable<ModelEvent>;
 }

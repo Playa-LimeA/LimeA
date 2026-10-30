@@ -161,7 +161,7 @@ export async function createModelDriver(
     import('../../integrations/models/reasoning-request.ts'),
     import('../models/retrying-model-driver.ts'),
   ]);
-  const { reasoningOverride, ...modelConnection } = connection;
+  const { reasoningOverride, contextWindow, ...modelConnection } = connection;
   const protocol = connection.protocol ?? 'chat-completions';
   const offering = getOffering(connection.offeringId);
   const provider = offering ? getProvider(offering.providerId) : undefined;
@@ -257,6 +257,8 @@ export async function createModelDriver(
         : { mode: 'disabled', reason: 'search-not-configured', routingPolicyVersion: 1 }
       : { mode: 'disabled', reason: 'search-tools-unavailable', routingPolicyVersion: 1 };
   return {
+    modelId: connection.offeringId,
+    contextWindow: contextWindow ?? offering?.limits.contextWindow ?? undefined,
     supportsRequestRetry: true,
     searchPlan,
     toolsSupported: binding.resolved.capabilities['tools.calling'].status === 'supported',
@@ -278,7 +280,13 @@ export async function createModelDriver(
       } catch {
         // 诊断接收方失败不改变模型调用。
       }
-      const { tools, workspaceRoot, attemptLifecycle: _lifecycle, ...request } = input;
+      const {
+        tools,
+        workspaceRoot,
+        attemptLifecycle: _lifecycle,
+        contextSummary,
+        ...request
+      } = input;
       const promptLanguage = selectToolPromptLanguage(userProfile.replyLanguage, input.messages);
       const userProfileInstruction = createUserProfilePrompt(userProfile, promptLanguage);
       const shellInstruction = commandShellInstruction(shellSnapshot, promptLanguage);
@@ -326,7 +334,11 @@ export async function createModelDriver(
         secrets: sensitive,
         async *runAttempt({ signal, timeoutMs, capture }) {
           for await (const event of streamModelText({
-            binding: createBinding(capture),
+            binding: contextSummary
+              ? (({ hostedTools: _hostedTools, ...withoutTools }) => withoutTools)(
+                  createBinding(capture),
+                )
+              : createBinding(capture),
             ...request,
             signal,
             timeoutMs,
@@ -351,6 +363,7 @@ export async function createModelDriver(
             else if (event.type === 'finish')
               yield {
                 type: 'finish',
+                finishReason: event.finishReason,
                 usage: event.usage,
                 ...(tools
                   ? {

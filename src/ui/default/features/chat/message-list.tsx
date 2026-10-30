@@ -53,6 +53,8 @@ const chatErrorKeys = {
   'model-timeout': 'chat.errors.modelTimeout',
   'model-request-failed': 'chat.errors.modelRequestFailed',
   'conversation-storage-failed': 'chat.errors.storageFailed',
+  'context-compaction-failed': 'chat.errors.contextCompactionFailed',
+  'context-history-too-large': 'chat.errors.contextHistoryTooLarge',
   'run-state-unconfirmed': 'chat.errors.runUnconfirmed',
   'model-output-too-large': 'chat.errors.outputTooLarge',
   'messages-load-failed': 'chat.errors.messagesLoadFailed',

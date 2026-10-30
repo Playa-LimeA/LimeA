@@ -5,10 +5,12 @@ import type { DesktopApi } from '../../../../shared/contracts/app';
 import {
   MODEL_RETRY_LIMIT,
   MODEL_TIMEOUT_OPTIONS,
+  DEFAULT_MODEL_PREFERENCES,
   type ModelPreferences,
 } from '../../../../shared/contracts/model-preferences';
 import { Select } from '../../components/ui/select';
 import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
 import { AskSettingsSection } from './ask-settings-section';
 
 export function PreferencesSettingsPage({
@@ -24,13 +26,17 @@ export function PreferencesSettingsPage({
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [threshold, setThreshold] = useState('80');
   useEffect(() => {
     let active = true;
     setFailed(false);
     void services
       .getModelPreferences()
       .then((value) => {
-        if (active) setSettings(value);
+        if (active) {
+          setSettings(value);
+          setThreshold(String(value.contextCompactThresholdPercent ?? 80));
+        }
       })
       .catch(() => {
         if (active) setFailed(true);
@@ -101,6 +107,44 @@ export function PreferencesSettingsPage({
                       : t('settings.modelRetryTimes', { count }),
                 }))}
               />
+            </div>
+          </div>
+        </div>
+        <h2 className="settings-preference-heading">{t('settings.contextCompactSection')}</h2>
+        <div className="settings-preference-group">
+          <div className="command-setting-row">
+            <div>
+              <h3 id="context-compact-title">{t('settings.contextCompactThreshold')}</h3>
+              <p id="context-compact-description">{t('settings.contextCompactDescription')}</p>
+            </div>
+            <div className="command-setting-control">
+              <Input
+                type="number"
+                min={10}
+                max={100}
+                step={1}
+                value={threshold}
+                disabled={!settings || pending}
+                aria-labelledby="context-compact-title"
+                aria-describedby="context-compact-description"
+                onChange={(event) => setThreshold(event.target.value)}
+              />
+              <Button
+                variant="outline"
+                disabled={
+                  !settings ||
+                  pending ||
+                  !/^\d+$/.test(threshold) ||
+                  Number(threshold) < 10 ||
+                  Number(threshold) > 100 ||
+                  Number(threshold) ===
+                    (settings.contextCompactThresholdPercent ??
+                      DEFAULT_MODEL_PREFERENCES.contextCompactThresholdPercent)
+                }
+                onClick={() => void save({ contextCompactThresholdPercent: Number(threshold) })}
+              >
+                {t('settings.contextCompactSave')}
+              </Button>
             </div>
           </div>
         </div>

@@ -18,6 +18,7 @@ import { SidebarToggle } from './sidebar-toggle';
 import type { ConversationMode } from './mode-switch';
 import { MessageList } from './message-list';
 import { ChatComposer, type ComposerReasoningSelection } from './chat-composer';
+import { ContextUsage } from './context-usage';
 import { RightWorkspacePanel } from './right-workspace-panel';
 import { SessionStatusPanel, SessionStatusToggle } from './status-panel/session-status-panel';
 import { buildSessionStatus, useGitStatus } from './status-panel/use-git-status';
@@ -444,6 +445,23 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
         }}
       />
       <ChatComposer
+        contextUsage={
+          <ContextUsage
+            services={services}
+            sessionId={chat.activeSessionId}
+            runId={chat.messages.findLast((message) => message.role === 'assistant')?.runId ?? null}
+            revision={latestRequest?.revision ?? 0}
+            modelId={chat.modelSettings.offeringId}
+            contextWindow={
+              chat.modelSettings.profiles
+                .find((profile) => profile.profileId === chat.modelSettings.activeProfileId)
+                ?.models.find((model) => model.offeringId === selectedModel?.offeringId)?.metadata
+                ?.contextWindow ??
+              selectedModel?.contextWindow ??
+              null
+            }
+          />
+        }
         characterControl={
           <ConversationCharacterPicker
             key={chat.activeSessionId ?? 'draft'}

@@ -2587,6 +2587,16 @@ body[data-sidebar-resizing='true'] * {
 .cy-composer__footer-spacer {
   flex: 1;
 }
+.cy-composer__context-usage {
+  flex: none;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+  white-space: nowrap;
+}
+.cy-composer__context-usage:hover,
+.cy-composer__context-usage:focus-visible {
+  color: var(--primary);
+}
 .chat-composer-model-selector {
   display: flex;
   min-width: 0;

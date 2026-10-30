@@ -30,6 +30,7 @@ export interface ComposerReasoningSelection {
 
 interface ChatComposerProps {
   characterControl?: ReactNode;
+  contextUsage?: ReactNode;
   modelSettings: ModelSettingsView;
   workspaceBound: boolean;
   workspaceSelection: WorkspaceSelection | null;
@@ -125,6 +126,7 @@ function getComposerTheme() {
  */
 export function ChatComposer({
   characterControl,
+  contextUsage,
   modelSettings,
   workspaceBound,
   workspaceSelection,
@@ -313,6 +315,8 @@ export function ChatComposer({
               />
 
               <span aria-hidden="true" className="cy-composer__footer-spacer" />
+
+              {contextUsage}
 
               {showReasoning && (
                 <ReasoningSlider

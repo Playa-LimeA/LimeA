@@ -12,7 +12,12 @@ export const modelPreferencesSchema = z
       .int()
       .refine((value) => MODEL_TIMEOUT_OPTIONS.some((option) => option === value)),
     retryCount: z.number().int().min(0).max(MODEL_RETRY_LIMIT),
+    contextCompactThresholdPercent: z.number().int().min(10).max(100).optional(),
   })
   .strict();
 export type ModelPreferences = z.infer<typeof modelPreferencesSchema>;
-export const DEFAULT_MODEL_PREFERENCES: ModelPreferences = { timeoutMs: 300_000, retryCount: 2 };
+export const DEFAULT_MODEL_PREFERENCES: ModelPreferences = {
+  timeoutMs: 300_000,
+  retryCount: 2,
+  contextCompactThresholdPercent: 80,
+};

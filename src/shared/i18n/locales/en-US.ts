@@ -892,6 +892,12 @@ export const enUS = {
     stop: 'Stop',
     sendHint: 'Enter to send · Shift+Enter for a new line',
     composerTools: 'Composer toolbar',
+    contextUsageUnknown: 'Context --',
+    contextUsageValue: 'Context {{used}} / {{total}} ({{percent}}%)',
+    contextUsageNoWindow: 'Context {{used}}',
+    contextUsageHint:
+      'Input and output from the last model request. New messages and tool results change the next request.',
+    contextUsageInputOnly: 'Last input only; the model did not report output usage.',
     comingSoon: 'Available when this feature is connected',
     notConnected: 'Not connected',
     attachmentsPlaceholder: 'Add attachments',
@@ -1274,6 +1280,10 @@ export const enUS = {
       modelRequestFailed:
         'The model request failed. Check the endpoint settings and network connection.',
       storageFailed: 'The conversation could not be saved. Check local disk space and try again.',
+      contextCompactionFailed:
+        'Context compaction failed. The original conversation is preserved; check the model connection and retry.',
+      contextHistoryTooLarge:
+        'The uncompacted history is too large to load. The original conversation is preserved; start a new conversation to continue.',
       runUnconfirmed:
         'The response stopped, but its final state could not be confirmed in storage. Check local storage. Restarting will reconcile the run without resending the request.',
       outputTooLarge:
@@ -1416,6 +1426,11 @@ export const enUS = {
     roleManagement: 'Role management',
     preferences: 'Preferences',
     modelRequestSection: 'Model requests',
+    contextCompactSection: 'Context compaction',
+    contextCompactThreshold: 'Automatic compaction threshold (%)',
+    contextCompactDescription:
+      'Summarize older conversation when context reaches this percentage of the model window. Choose 10%–100%.',
+    contextCompactSave: 'Save',
     modelRequestTimeout: 'Request time limit',
     modelRequestTimeoutDescription:
       'Maximum time for each model step, including connection, output, and retry delays. Applies to new runs.',

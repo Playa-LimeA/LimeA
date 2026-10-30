@@ -30,6 +30,14 @@ export function createUsageStatsRepositories(db: DatabaseSync): {
         .all()
         .some((column) => column['name'] === 'started_at');
     if (!available) return [];
+    const hasCompactions = Boolean(
+      db.prepare("SELECT 1 FROM sqlite_schema WHERE name='context_compaction_attempts'").get(),
+    );
+    const compactionUnion = hasCompactions
+      ? `UNION ALL SELECT finished_at,model_id,status,input_tokens,output_tokens,
+          reasoning_tokens,cache_read_tokens,cache_write_tokens,total_tokens
+         FROM context_compaction_attempts WHERE finished_at IS NOT NULL`
+      : '';
     const rows = db
       .prepare(
         `SELECT CAST((finished_at + ?) / 86400000 AS INTEGER) AS day_index,
@@ -43,7 +51,12 @@ export function createUsageStatsRepositories(db: DatabaseSync): {
         SUM(CASE WHEN status='succeeded' THEN coalesce(cache_read_tokens,0) ELSE 0 END) AS cache_read_tokens,
         SUM(CASE WHEN status='succeeded' THEN coalesce(cache_write_tokens,0) ELSE 0 END) AS cache_write_tokens,
         SUM(CASE WHEN status='succeeded' THEN coalesce(total_tokens,0) ELSE 0 END) AS total_tokens
-      FROM model_attempts WHERE finished_at IS NOT NULL
+      FROM (
+        SELECT finished_at,model_id,status,input_tokens,output_tokens,reasoning_tokens,
+          cache_read_tokens,cache_write_tokens,total_tokens
+        FROM model_attempts WHERE finished_at IS NOT NULL
+        ${compactionUnion}
+      )
       GROUP BY day_index, model_id`,
       )
       .all(Math.trunc(offsetMs) as SQLInputValue);

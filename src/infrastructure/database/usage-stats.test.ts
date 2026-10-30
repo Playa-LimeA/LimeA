@@ -191,7 +191,7 @@ test('用量快照组装总览、热力图、趋势与占比', async () => {
   const service = createUsageStatsService({
     store: { queryUsageBuckets: async () => buckets },
   });
-  const snapshot = await service.appUsage({ range: '7d' });
+  const snapshot = await service.appUsage({ range: '7d', timeZone: 'UTC' });
   // 总览按全量历史统计。
   assert.equal(snapshot.summary.totalTokens, 300 + 100 + 200 + 900);
   assert.equal(snapshot.summary.totalRequests, 4);
@@ -218,6 +218,42 @@ test('用量快照组装总览、热力图、趋势与占比', async () => {
   assert.ok(lastWeek);
   const todayCell = lastWeek.days.find((day) => day?.totalTokens === 400);
   assert.ok(todayCell);
+});
+
+test('摘要请求与普通请求按模型和日期合并，失败不计入 token', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-usage-compact-'));
+  try {
+    const db = await createSchema(join(directory, 'limea.sqlite'));
+    db.exec(await readFile(join(migrationsDirectory, '0034_context_compaction.sql'), 'utf8'));
+    const now = Date.now();
+    insertAttempt(db, {
+      attemptId: 'normal',
+      modelId: 'model-a',
+      status: 'succeeded',
+      finishedAt: now,
+      inputTokens: 100,
+      outputTokens: 20,
+      totalTokens: 120,
+    });
+    db.prepare(
+      `INSERT INTO context_compaction_attempts(attempt_id,session_id,run_id,model_id,status,started_at,finished_at,input_tokens,output_tokens,total_tokens)
+       VALUES(?,?,?,?,?,?,?,?,?,?)`,
+    ).run('summary', 'session', 'run-summary', 'model-a', 'succeeded', now, now, 80, 10, 90);
+    db.prepare(
+      `INSERT INTO context_compaction_attempts(attempt_id,session_id,run_id,model_id,status,started_at,finished_at,input_tokens)
+       VALUES(?,?,?,?,?,?,?,?)`,
+    ).run('failed', 'session', 'run-failed', 'model-a', 'failed', now, now, 900);
+    const [bucket] = createUsageStatsRepositories(db).queryUsageBuckets(0);
+    assert.equal(bucket?.totalRequests, 3);
+    assert.equal(bucket?.succeededRequests, 2);
+    assert.equal(bucket?.failedRequests, 1);
+    assert.equal(bucket?.inputTokens, 180);
+    assert.equal(bucket?.outputTokens, 30);
+    assert.equal(bucket?.totalTokens, 210);
+    db.close();
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 test('空库快照提供零值与全空热力图', async () => {

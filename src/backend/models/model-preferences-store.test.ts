@@ -10,10 +10,15 @@ test('模型偏好设置原子保存、重新读取并拒绝无效值', async ()
   const file = join(directory, 'settings.json');
   const store = createModelPreferencesStore(file);
   try {
-    assert.deepEqual(await store.get(), { timeoutMs: 300_000, retryCount: 2 });
-    const expected = { timeoutMs: 600_000, retryCount: 5 };
+    assert.deepEqual(await store.get(), {
+      timeoutMs: 300_000,
+      retryCount: 2,
+      contextCompactThresholdPercent: 80,
+    });
+    const expected = { timeoutMs: 600_000, retryCount: 5, contextCompactThresholdPercent: 73 };
     assert.deepEqual(await store.save(expected), expected);
     await assert.rejects(store.save({ timeoutMs: 1, retryCount: 6 }));
+    await assert.rejects(store.save({ ...expected, contextCompactThresholdPercent: 101 }));
     assert.deepEqual(await createModelPreferencesStore(file).get(), expected);
     assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), expected);
   } finally {

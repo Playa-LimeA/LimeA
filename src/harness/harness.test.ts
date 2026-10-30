@@ -69,6 +69,11 @@ type TestStore = Pick<
   | 'finishRun'
   | 'listMessages'
   | 'getMessage'
+  | 'getContextCompaction'
+  | 'beginContextCompactionAttempt'
+  | 'failContextCompactionAttempt'
+  | 'saveContextCompaction'
+  | 'listModelAttempts'
   | 'captureToolPolicy'
   | 'beginModelStep'
   | 'finishModelStep'
@@ -419,6 +424,11 @@ async function fixture(action: (context: FixtureContext) => Promise<void>) {
       finishRun: async (input) => db.store.finishRun(input),
       listMessages: async (input) => db.store.listMessages(input),
       getMessage: async (messageId) => db.store.getMessage(messageId),
+      getContextCompaction: async (sessionId) => db.store.getContextCompaction(sessionId),
+      beginContextCompactionAttempt: async (input) => db.store.beginContextCompactionAttempt(input),
+      failContextCompactionAttempt: async (input) => db.store.failContextCompactionAttempt(input),
+      saveContextCompaction: async (input) => db.store.saveContextCompaction(input),
+      listModelAttempts: async (input) => db.store.listModelAttempts(input),
       captureToolPolicy: async (input) => db.store.captureToolPolicy(input),
       beginModelStep: async (input) => db.store.beginModelStep(input),
       finishModelStep: async (stepId) => db.store.finishModelStep(stepId),
@@ -1678,76 +1688,339 @@ test('失败和取消的部分回答仍能查看，但不混入下一轮模型�
   });
 });
 
-test(
-  '历史保留最近 64 条完整消息，256000 字节边界按中文实际字节裁剪',
-  { timeout: 5000 },
-  async () => {
-    await fixture(async ({ create, store, events }) => {
-      await store.createSession({ sessionId: 'count', title: '数量上限' });
-      for (let index = 0; index < 40; index++) {
-        await savedTurn(store, 'count', index, `问${index}`, `答${index}`);
-      }
-      const expected = Array.from({ length: 32 }, (_, index) => [
-        { role: 'user', content: `问${index + 8}` },
-        { role: 'assistant', content: `答${index + 8}` },
-      ]).flat();
-      const contexts: (readonly ModelMessage[])[] = [];
-      const service = createChatService({
-        conversations: store as ConversationStore,
-        runs: create(),
-        createModelDriver: () => ({
-          async *stream({ messages }) {
-            contexts.push(messages);
-            yield { type: 'finish' };
-          },
-        }),
-      });
-      const run = async (sessionId: string) => {
-        const started = await service.startRun(
-          {
-            sessionId,
-            requestKey: 'bounded',
-            content: '当前输入',
-          },
-          { offeringId: 'test/model', apiKey: 'fake' },
-        );
-        while (
-          !events.some(
-            (event) => event.type === 'run-finished' && event.runId === started.run.runId,
-          )
-        )
-          await tick();
-        return contexts.at(-1)!;
-      };
-      try {
-        assert.deepEqual(await run('count'), [...expected, { role: 'user', content: '当前输入' }]);
-        for (const extra of [0, 1]) {
-          const sessionId = `bytes-${extra}`;
-          await store.createSession({ sessionId, title: '字节边界' });
-          await savedTurn(store, sessionId, 0, '较早问题', '较早回答');
-          const input = 'a'.repeat(100000);
-          const answer = '中'.repeat(52000 + extra);
-          await savedTurn(store, sessionId, 1, input, answer);
-          const history = (await run(sessionId)).slice(0, -1);
-          assert.deepEqual(history, [
-            ...(extra === 0 ? [{ role: 'user', content: input }] : []),
-            { role: 'assistant', content: answer },
-          ]);
-          assert.ok(
-            history.reduce(
-              (total, message) => total + Buffer.byteLength(message.content as string, 'utf8'),
-              0,
-            ) <= 256000,
-          );
-          const saved = (await store.getMessage(`${sessionId}-1-output`))!;
-          assert.equal(saved.content, answer, '裁剪模型历史不能改写已保存的消息');
-        }
-      } finally {
-        await service.dispose();
-      }
+test('历史读取不再按 64 条或 256000 字节静默丢弃旧消息', { timeout: 5000 }, async () => {
+  await fixture(async ({ create, store, events }) => {
+    await store.createSession({ sessionId: 'count', title: '数量上限' });
+    for (let index = 0; index < 40; index++) {
+      await savedTurn(store, 'count', index, `问${index}`, `答${index}`);
+    }
+    const expected = Array.from({ length: 40 }, (_, index) => [
+      { role: 'user', content: `问${index}` },
+      { role: 'assistant', content: `答${index}` },
+    ]).flat();
+    const contexts: (readonly ModelMessage[])[] = [];
+    const service = createChatService({
+      conversations: store as ConversationStore,
+      runs: create(),
+      createModelDriver: () => ({
+        async *stream({ messages }) {
+          contexts.push(messages);
+          yield { type: 'finish' };
+        },
+      }),
     });
-  },
-);
+    const run = async (sessionId: string) => {
+      const started = await service.startRun(
+        {
+          sessionId,
+          requestKey: 'bounded',
+          content: '当前输入',
+        },
+        { offeringId: 'test/model', apiKey: 'fake' },
+      );
+      while (
+        !events.some((event) => event.type === 'run-finished' && event.runId === started.run.runId)
+      )
+        await tick();
+      return contexts.at(-1)!;
+    };
+    try {
+      assert.deepEqual(await run('count'), [...expected, { role: 'user', content: '当前输入' }]);
+      for (const extra of [0, 1]) {
+        const sessionId = `bytes-${extra}`;
+        await store.createSession({ sessionId, title: '字节边界' });
+        await savedTurn(store, sessionId, 0, '较早问题', '较早回答');
+        const input = 'a'.repeat(100000);
+        const answer = '中'.repeat(52000 + extra);
+        await savedTurn(store, sessionId, 1, input, answer);
+        const history = (await run(sessionId)).slice(0, -1);
+        assert.deepEqual(history, [
+          { role: 'user', content: '较早问题' },
+          { role: 'assistant', content: '较早回答' },
+          { role: 'user', content: input },
+          { role: 'assistant', content: answer },
+        ]);
+        const saved = (await store.getMessage(`${sessionId}-1-output`))!;
+        assert.equal(saved.content, answer, '裁剪模型历史不能改写已保存的消息');
+      }
+    } finally {
+      await service.dispose();
+    }
+  });
+});
+
+test('自动压缩保存摘要和边界，重开数据库后保留近期历史与原始记录', { timeout: 10000 }, async () => {
+  await fixture(async ({ create, store, databasePath, events }) => {
+    await store.createSession({ sessionId: 'compact-test', title: '压缩测试' });
+    for (let index = 0; index < 3; index++) {
+      await savedTurn(
+        store,
+        'compact-test',
+        index,
+        `旧问题${index}`.repeat(20),
+        `旧回答${index}`.repeat(20),
+      );
+    }
+    const requests: StreamInput[] = [];
+    const model: ModelDriver = {
+      contextWindow: 100,
+      async *stream(input) {
+        requests.push(input);
+        yield { type: 'text-delta', delta: input.contextSummary ? '压缩后的历史摘要' : '正常回答' };
+        yield { type: 'finish' };
+      },
+    };
+    const runs = create({
+      readModelPreferences: async () => ({
+        timeoutMs: 300000,
+        retryCount: 0,
+        contextCompactThresholdPercent: 80,
+      }),
+    });
+    const service = createChatService({
+      conversations: store as ConversationStore,
+      runs,
+      createModelDriver: () => model,
+    });
+    try {
+      const started = await service.startRun(
+        { sessionId: 'compact-test', requestKey: 'compact-now', content: '新的问题' },
+        { offeringId: 'test/model', apiKey: 'fake' },
+      );
+      while (
+        !events.some((event) => event.type === 'run-finished' && event.runId === started.run.runId)
+      )
+        await tick();
+      assert.equal((await store.getRun(started.run.runId)).status, 'completed');
+      assert.equal(requests.length, 2);
+      assert.equal(requests[0]!.contextSummary, true);
+      assert.equal(requests[0]!.tools, undefined);
+      assert.match(JSON.stringify(requests[0]!.messages), /旧问题0/);
+      assert.doesNotMatch(JSON.stringify(requests[0]!.messages), /旧问题2/);
+      assert.match(JSON.stringify(requests[1]!.messages), /压缩后的历史摘要/);
+      assert.match(JSON.stringify(requests[1]!.messages), /旧问题2/);
+      assert.doesNotMatch(JSON.stringify(requests[1]!.messages), /旧问题0/);
+      const reopened = await openDatabase({ databasePath, migrationsDirectory: resources });
+      try {
+        assert.equal(
+          reopened.store.getContextCompaction('compact-test')?.summary,
+          '压缩后的历史摘要',
+        );
+        assert.equal(
+          reopened.store.getMessage('compact-test-0-input')?.content,
+          '旧问题0'.repeat(20),
+        );
+      } finally {
+        reopened.close();
+      }
+      model.contextWindow = 1_000_000;
+      const resumed = await service.startRun(
+        { sessionId: 'compact-test', requestKey: 'resume', content: '继续提问' },
+        { offeringId: 'test/model', apiKey: 'fake' },
+      );
+      while (
+        !events.some((event) => event.type === 'run-finished' && event.runId === resumed.run.runId)
+      )
+        await tick();
+      assert.equal((await store.getRun(resumed.run.runId)).status, 'completed');
+      assert.match(JSON.stringify(requests[2]!.messages), /压缩后的历史摘要/);
+      assert.match(JSON.stringify(requests[2]!.messages), /旧问题2/);
+      assert.doesNotMatch(JSON.stringify(requests[2]!.messages), /旧问题0/);
+    } finally {
+      await service.dispose();
+    }
+  });
+});
+
+test('摘要请求失败不保存压缩边界或发送正常模型请求', { timeout: 10000 }, async () => {
+  await fixture(async ({ create, store, events, database }) => {
+    await store.createSession({ sessionId: 'compact-fail', title: '压缩失败' });
+    for (let index = 0; index < 3; index++)
+      await savedTurn(
+        store,
+        'compact-fail',
+        index,
+        `问题${index}`.repeat(30),
+        `回答${index}`.repeat(30),
+      );
+    let calls = 0;
+    const runs = create({
+      readModelPreferences: async () => ({
+        timeoutMs: 300000,
+        retryCount: 0,
+        contextCompactThresholdPercent: 80,
+      }),
+    });
+    const service = createChatService({
+      conversations: store as ConversationStore,
+      runs,
+      createModelDriver: () => ({
+        contextWindow: 100,
+        async *stream() {
+          calls++;
+          yield { type: 'error', code: 'api-error' };
+        },
+      }),
+    });
+    try {
+      const started = await service.startRun(
+        { sessionId: 'compact-fail', requestKey: 'fail', content: '新问题' },
+        { offeringId: 'test/model', apiKey: 'fake' },
+      );
+      while (
+        !events.some((event) => event.type === 'run-finished' && event.runId === started.run.runId)
+      )
+        await tick();
+      const run = await store.getRun(started.run.runId);
+      assert.equal(run.status, 'failed');
+      assert.equal(run.errorCode, 'context-compaction-failed');
+      assert.equal(calls, 1);
+      assert.equal(await store.getContextCompaction('compact-fail'), null);
+      assert.equal(database.store.queryUsageBuckets(0)[0]?.failedRequests, 1);
+      assert.equal((await store.getMessage('compact-fail-0-input')).content, '问题0'.repeat(30));
+    } finally {
+      await service.dispose();
+    }
+  });
+});
+
+test('取消正在生成的摘要不写入压缩边界', { timeout: 10000 }, async () => {
+  await fixture(async ({ create, store, events, database }) => {
+    await store.createSession({ sessionId: 'compact-cancel', title: '取消压缩' });
+    for (let index = 0; index < 3; index++)
+      await savedTurn(
+        store,
+        'compact-cancel',
+        index,
+        `问题${index}`.repeat(30),
+        `回答${index}`.repeat(30),
+      );
+    const entered = Promise.withResolvers<void>();
+    const runs = create({
+      readModelPreferences: async () => ({
+        timeoutMs: 300000,
+        retryCount: 0,
+        contextCompactThresholdPercent: 80,
+      }),
+    });
+    const service = createChatService({
+      conversations: store as ConversationStore,
+      runs,
+      createModelDriver: () => ({
+        contextWindow: 100,
+        async *stream(input) {
+          entered.resolve();
+          if (!input.signal.aborted) await once(input.signal, 'abort');
+          yield { type: 'aborted', reason: 'cancelled' };
+        },
+      }),
+    });
+    try {
+      const started = await service.startRun(
+        { sessionId: 'compact-cancel', requestKey: 'cancel', content: '新问题' },
+        { offeringId: 'test/model', apiKey: 'fake' },
+      );
+      await entered.promise;
+      assert.equal(runs.cancel(started.run.runId), true);
+      while (
+        !events.some((event) => event.type === 'run-finished' && event.runId === started.run.runId)
+      )
+        await tick();
+      assert.equal((await store.getRun(started.run.runId)).status, 'cancelled');
+      assert.equal(await store.getContextCompaction('compact-cancel'), null);
+      assert.equal(database.store.queryUsageBuckets(0)[0]?.totalRequests, 1);
+      assert.equal(database.store.queryUsageBuckets(0)[0]?.failedRequests, 0);
+    } finally {
+      await service.dispose();
+    }
+  });
+});
+
+test('启动核对将遗留摘要请求记为中断，不重放模型', { timeout: 5000 }, async () => {
+  await fixture(async ({ store, database }) => {
+    await store.beginRun({
+      sessionId: 'session',
+      runId: 'interrupted-compact',
+      requestKey: 'interrupted-compact',
+      inputMessageId: 'interrupted-compact-input',
+      outputMessageId: 'interrupted-compact-output',
+      content: '输入',
+      modelRef: 'test/model',
+    });
+    await store.beginContextCompactionAttempt({
+      attemptId: 'interrupted-attempt',
+      sessionId: 'session',
+      runId: 'interrupted-compact',
+      modelId: 'test/model',
+    });
+    database.store.interruptRuns('process-interrupted');
+    assert.equal((await store.getRun('interrupted-compact')).status, 'interrupted');
+    assert.equal(database.store.queryUsageBuckets(0)[0]?.totalRequests, 1);
+    assert.equal(database.store.queryUsageBuckets(0)[0]?.failedRequests, 0);
+    await assert.rejects(
+      store.failContextCompactionAttempt({
+        attemptId: 'interrupted-attempt',
+        runId: 'interrupted-compact',
+        status: 'failed',
+      }),
+    );
+    assert.equal(await store.getContextCompaction('session'), null);
+  });
+});
+
+test('历史超过读取上限时明确失败，不调用模型或截断历史', { timeout: 5000 }, async () => {
+  await fixture(async ({ store, create, events }) => {
+    const conversations = {
+      ...store,
+      async listMessages() {
+        return {
+          items: [
+            {
+              messageId: 'old',
+              sessionId: 'session',
+              runId: 'old-run',
+              sequence: 1,
+              role: 'user' as const,
+              status: 'complete' as const,
+              revision: 1,
+              preview: '',
+              contentLength: 9 * 1024 * 1024,
+              createdAt: 1,
+              updatedAt: 1,
+            },
+          ],
+          nextCursor: null,
+        };
+      },
+    };
+    let calls = 0;
+    const runs = create();
+    const service = createChatService({
+      conversations: conversations as unknown as ConversationStore,
+      runs,
+      createModelDriver: () => ({
+        async *stream() {
+          calls++;
+          yield { type: 'finish' };
+        },
+      }),
+    });
+    try {
+      const started = await service.startRun(
+        { sessionId: 'session', requestKey: 'too-large', content: '输入' },
+        { offeringId: 'test/model', apiKey: 'fake' },
+      );
+      while (
+        !events.some((event) => event.type === 'run-finished' && event.runId === started.run.runId)
+      )
+        await tick();
+      assert.equal((await store.getRun(started.run.runId)).errorCode, 'context-history-too-large');
+      assert.equal(calls, 0);
+    } finally {
+      await service.dispose();
+    }
+  });
+});
 
 test(
   '真实进程中断后重启保留已提交片段，标为中断且同请求不自动重放',
@@ -2057,6 +2330,80 @@ test('轮中切换模型在下一个模型调用生效，工具与图片能力�
       { driver: 'B', tools: ['Glob'] },
     ]);
     assert.deepEqual(imageFlags, [true, false]);
+  });
+});
+
+test('工具步骤达到阈值时重新压缩历史并保留本轮工具调用与结果', { timeout: 5000 }, async () => {
+  await fixture(async ({ create, store, events, terminal }) => {
+    const glob: ToolDefinition = {
+      name: 'Glob',
+      description: '测试',
+      inputSchema: z.object({ pattern: z.string() }),
+      execute: async () => ({
+        type: 'glob' as const,
+        rootPath: '/',
+        files: [],
+        visitedEntries: 0,
+        matchedFiles: 0,
+        scanComplete: true,
+        truncated: false,
+        truncationReason: null,
+      }),
+    };
+    const requests: StreamInput[] = [];
+    let historyLoads = 0;
+    const model: ModelDriver = {
+      contextWindow: 100,
+      toolsSupported: true,
+      async *stream(input) {
+        requests.push(input);
+        if (requests.length === 1) {
+          yield { type: 'tool-call', id: 'call-compact', name: 'Glob', input: { pattern: '*' } };
+          yield {
+            type: 'finish',
+            toolCalls: true,
+            usage: {
+              inputTokens: 78,
+              outputTokens: 5,
+              totalTokens: 83,
+              reasoningTokens: null,
+              cacheReadTokens: null,
+              cacheWriteTokens: null,
+            },
+          };
+        } else {
+          yield { type: 'text-delta', delta: '完成' };
+          yield { type: 'finish' };
+        }
+      },
+    };
+    const runs = create({
+      tools: { definitions: [glob], store },
+      readModelPreferences: async () => ({
+        timeoutMs: 300000,
+        retryCount: 0,
+        contextCompactThresholdPercent: 80,
+      }),
+    });
+    await runs.start({
+      ...defaults,
+      model,
+      workspaceRoot: process.cwd(),
+      loadHistory: async (_id, context) => {
+        historyLoads++;
+        if (historyLoads === 1) return [{ role: 'user', content: '旧历史' }];
+        assert.ok((context.observedTokens ?? 0) >= 80);
+        return [{ role: 'user', content: '历史摘要' }];
+      },
+    });
+    while (!events.some((event) => event.type === 'run-finished')) await tick();
+    assert.equal((await terminal()).status, 'completed');
+    assert.equal(historyLoads, 2);
+    const replay = requests[1]!.messages;
+    assert.equal(replay[0]?.content, '历史摘要');
+    assert.equal(replay[1]?.content, '本次输入');
+    assert.equal(replay[2]?.role, 'assistant');
+    assert.equal(replay[3]?.role, 'tool');
   });
 });
 

@@ -84,6 +84,30 @@ export interface ConversationStore
     TodoStore,
     ImageContextStore,
     ImageUploadStore {
+  getContextCompaction(sessionId: string): Promise<{
+    throughSequence: number;
+    summary: string;
+  } | null>;
+  beginContextCompactionAttempt(input: {
+    attemptId: string;
+    sessionId: string;
+    runId: string;
+    modelId: string;
+  }): Promise<void>;
+  failContextCompactionAttempt(input: {
+    attemptId: string;
+    runId: string;
+    status: 'failed' | 'cancelled';
+  }): Promise<void>;
+  saveContextCompaction(input: {
+    attemptId: string;
+    sessionId: string;
+    runId: string;
+    throughSequence: number;
+    expectedThroughSequence: number;
+    summary: string;
+    usage?: import('../../shared/contracts/model-attempts.ts').ModelTokenUsage;
+  }): Promise<void>;
   registerWorkspace(input: {
     workspaceId: string;
     root: string;

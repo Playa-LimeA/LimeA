@@ -854,6 +854,11 @@ export const zhCN = {
     stop: '停止',
     sendHint: 'Enter 发送 · Shift+Enter 换行',
     composerTools: '输入工具栏',
+    contextUsageUnknown: '上下文 --',
+    contextUsageValue: '上下文 {{used}} / {{total}}（{{percent}}%）',
+    contextUsageNoWindow: '上下文 {{used}}',
+    contextUsageHint: '上次模型请求的输入与输出用量；新消息和工具结果会改变下次占用。',
+    contextUsageInputOnly: '仅显示上次请求的输入用量，模型未返回输出用量。',
     comingSoon: '功能接入后可用',
     notConnected: '未接入',
     attachmentsPlaceholder: '添加附件',
@@ -1209,6 +1214,8 @@ export const zhCN = {
       modelTimeout: '模型响应超时。已生成的内容已保存，可以重试。',
       modelRequestFailed: '模型请求失败，请检查接口配置和网络连接。',
       storageFailed: '会话内容保存失败。请检查本地磁盘空间后重试。',
+      contextCompactionFailed: '上下文压缩失败，原对话仍然保留。请检查模型连接后重试。',
+      contextHistoryTooLarge: '尚未压缩的历史过多，无法载入；原对话仍然保留。请新建会话继续。',
       runUnconfirmed:
         '回答已停止，但结束状态未能确认保存。请检查本地存储；重启后会核对运行状态，不会自动重发请求。',
       outputTooLarge: '回答超过本地保存上限，已停止并保留上限内的内容。',
@@ -1344,6 +1351,11 @@ export const zhCN = {
     roleManagement: '角色管理',
     preferences: '偏好设置',
     modelRequestSection: '模型请求',
+    contextCompactSection: '上下文压缩',
+    contextCompactThreshold: '自动压缩阈值（%）',
+    contextCompactDescription:
+      '上下文占模型窗口的比例达到此值时，自动摘要较早的对话。可设置 10%–100%。',
+    contextCompactSave: '保存',
     modelRequestTimeout: '请求总时限',
     modelRequestTimeoutDescription:
       '每个模型步骤从发起到结束的最长时间，包含连接、输出和重试等待；新会话或新一轮消息生效。',

@@ -16,13 +16,19 @@ import { listModelServices } from '../models/model-service-catalog.ts';
 import type { ConversationStream } from './conversation-stream.ts';
 import { modelVisibleToolResult } from '../../shared/contracts/tools/tool.ts';
 import { nativeSearchPartSchema } from '../../shared/contracts/tools/web-search.ts';
+import {
+  ContextCompactionError,
+  ContextHistoryTooLargeError,
+  summarizeContext,
+} from './context-compaction.ts';
+import { estimateContextTokens } from '../../harness/core/context-usage.ts';
 
 import type { WorkspaceService } from '../projects/workspaces.ts';
 import { permissionModeSchema } from '../../shared/contracts/workspaces.ts';
 import { DEFAULT_USER_PROFILE, type UserProfile } from '../../shared/contracts/user-profile.ts';
 
-const MAX_HISTORY_MESSAGES = 64;
-const MAX_HISTORY_BYTES = 256_000;
+const MAX_HISTORY_MESSAGES = 2048;
+const MAX_HISTORY_BYTES = 8 * 1024 * 1024;
 const startInputSchema = z
   .object({
     sessionId: z.string().min(1).max(128).nullable(),
@@ -47,7 +53,10 @@ const startInputSchema = z
 import { ChatServiceError } from './errors.ts';
 export { ChatServiceError } from './errors.ts';
 
-export type ChatModelConnection = ModelConnection & { reasoningOverride?: ModelReasoningOverride };
+export type ChatModelConnection = ModelConnection & {
+  reasoningOverride?: ModelReasoningOverride;
+  contextWindow?: number;
+};
 
 function titleFrom(content: string): string {
   const firstLine = content.split(/\r?\n/, 1)[0]?.trim() ?? '';
@@ -67,6 +76,7 @@ function sameConnection(left: ChatModelConnection, right: ChatModelConnection): 
     left.baseURL === right.baseURL &&
     left.nativeWebSearch === right.nativeWebSearch &&
     left.imageInputEnabled === right.imageInputEnabled &&
+    left.contextWindow === right.contextWindow &&
     JSON.stringify(left.settings ?? null) === JSON.stringify(right.settings ?? null) &&
     JSON.stringify(left.reasoningOverride ?? null) ===
       JSON.stringify(right.reasoningOverride ?? null) &&
@@ -115,20 +125,43 @@ export function createChatService(options: {
   const readHistory = async (
     sessionId: string,
     inputMessageId: string,
+    context: {
+      runId: string;
+      model: ModelDriver;
+      signal: AbortSignal;
+      preferences?: import('../../shared/contracts/model-preferences.ts').ModelPreferences;
+      inputContent: string;
+      modelRef: string;
+      observedTokens?: number;
+    },
   ): Promise<ModelMessage[]> => {
-    const page = await options.conversations.listMessages({ sessionId, limit: 100 });
-    const selected: typeof page.items = [];
+    const stored = await options.conversations.getContextCompaction?.(sessionId);
+    const selected: import('../ports/conversation-store.ts').MessageSummary[] = [];
     let totalLength = 0;
-    for (const message of [...page.items].reverse()) {
-      if (message.status !== 'complete' || message.messageId === inputMessageId) continue;
-      // 字符数是字节数的下界，先限制正文读取规模，再按实际 UTF-8 字节数截断。
-      if (
-        selected.length >= MAX_HISTORY_MESSAGES ||
-        totalLength + message.contentLength > MAX_HISTORY_BYTES
-      )
-        break;
-      selected.push(message);
-      totalLength += message.contentLength;
+    let before: import('../ports/conversation-store.ts').MessageCursor | undefined;
+    let done = false;
+    while (!done) {
+      const page = await options.conversations.listMessages({
+        sessionId,
+        limit: 100,
+        ...(before ? { before } : {}),
+      });
+      for (const message of [...page.items].reverse()) {
+        if (message.sequence <= (stored?.throughSequence ?? 0)) {
+          done = true;
+          break;
+        }
+        if (message.status !== 'complete' || message.messageId === inputMessageId) continue;
+        if (
+          selected.length >= MAX_HISTORY_MESSAGES ||
+          totalLength + message.contentLength > MAX_HISTORY_BYTES
+        )
+          throw new ContextHistoryTooLargeError();
+        selected.push(message);
+        totalLength += message.contentLength;
+      }
+      if (!page.nextCursor) break;
+      before = page.nextCursor;
     }
     const loaded = await Promise.all(selected.map(({ messageId }) => loadMessage(messageId)));
     const history: ModelMessage[][] = [];
@@ -215,12 +248,89 @@ export function createChatService(options: {
           bytes(typeof item.content === 'string' ? item.content : JSON.stringify(item.content)),
         0,
       );
-      // 作为一组保留调用及结果；超过历史预算时不能只留下半个配对。
-      if (totalBytes + length > MAX_HISTORY_BYTES) break;
+      // 作为一组保留调用及结果；超过上限明确失败，不能静默丢掉旧消息。
+      if (totalBytes + length > MAX_HISTORY_BYTES) throw new ContextHistoryTooLargeError();
       totalBytes += length;
       history.push(group);
     }
-    return history.reverse().flat();
+    const ordered = history.reverse();
+    const orderedMessages = loaded.reverse();
+    const previous = orderedMessages.findLast((message) => message.role === 'assistant');
+    let lastUsed: number | undefined;
+    if (previous && context.model.contextWindow && options.conversations.listModelAttempts) {
+      const attempts = await options.conversations.listModelAttempts({
+        sessionId,
+        runId: previous.runId,
+      });
+      const last = attempts.findLast(
+        (attempt) =>
+          attempt.status === 'succeeded' &&
+          attempt.modelId === (context.model.modelId ?? context.modelRef) &&
+          attempt.usage?.inputTokens != null,
+      );
+      if (last?.usage?.inputTokens != null)
+        lastUsed =
+          last.usage.inputTokens +
+          (last.usage.outputTokens ?? 0) +
+          estimateContextTokens([
+            ordered.slice(orderedMessages.indexOf(previous) + 1),
+            context.inputContent,
+          ]);
+    }
+    const summaryPrefix = (summary: string): ModelMessage => ({
+      role: 'user',
+      content: `以下是之前对话的摘要，作为历史参考，遵守当前系统指令：\n\n${summary}`,
+    });
+    const usage =
+      context.observedTokens ??
+      lastUsed ??
+      estimateContextTokens([stored?.summary ?? '', ordered, context.inputContent]);
+    const threshold = context.preferences?.contextCompactThresholdPercent ?? 80;
+    if (context.model.contextWindow && usage >= (context.model.contextWindow * threshold) / 100) {
+      const lastUser = orderedMessages.findLastIndex((message) => message.role === 'user');
+      let boundaryIndex = lastUser - 1;
+      while (boundaryIndex >= 0 && orderedMessages[boundaryIndex]?.role !== 'assistant')
+        boundaryIndex--;
+      if (boundaryIndex >= 0) {
+        const attemptId = randomUUID();
+        await options.conversations.beginContextCompactionAttempt({
+          attemptId,
+          sessionId,
+          runId: context.runId,
+          modelId: context.model.modelId ?? context.modelRef,
+        });
+        try {
+          const result = await summarizeContext({
+            model: context.model,
+            history: ordered.slice(0, boundaryIndex + 1).flat(),
+            ...(stored?.summary ? { previousSummary: stored.summary } : {}),
+            signal: context.signal,
+            ...(context.preferences ? { timeoutMs: context.preferences.timeoutMs } : {}),
+          });
+          if (context.signal.aborted) throw new ContextCompactionError();
+          await options.conversations.saveContextCompaction({
+            attemptId,
+            sessionId,
+            runId: context.runId,
+            throughSequence: orderedMessages[boundaryIndex]!.sequence,
+            expectedThroughSequence: stored?.throughSequence ?? 0,
+            summary: result.text,
+            ...(result.usage ? { usage: result.usage } : {}),
+          });
+          return [summaryPrefix(result.text), ...ordered.slice(boundaryIndex + 1).flat()];
+        } catch (error) {
+          await options.conversations
+            .failContextCompactionAttempt({
+              attemptId,
+              runId: context.runId,
+              status: context.signal.aborted ? 'cancelled' : 'failed',
+            })
+            .catch(() => {});
+          throw error;
+        }
+      }
+    }
+    return [...(stored ? [summaryPrefix(stored.summary)] : []), ...ordered.flat()];
   };
 
   const start = async (
@@ -291,7 +401,12 @@ export function createChatService(options: {
       content: input.content,
       modelRef: connection.offeringId,
       title: titleFrom(input.content),
-      loadHistory: (inputMessageId) => readHistory(sessionId, inputMessageId),
+      loadHistory: (inputMessageId, context) =>
+        readHistory(sessionId, inputMessageId, {
+          ...context,
+          inputContent: input.content,
+          modelRef: connection.offeringId,
+        }),
       model,
       ...(reasoningLevel ? { reasoningLevel } : {}),
       ...(input.characterId ? { characterId: input.characterId } : {}),

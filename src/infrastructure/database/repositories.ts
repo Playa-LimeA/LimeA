@@ -48,6 +48,7 @@ import { createUsageStatsRepositories } from './usage-stats.ts';
 import type { UsageStore } from '../../application/ports/usage-store.ts';
 import { shellSnapshotSchema } from '../../shared/contracts/commands.ts';
 import { permissionModeSchema } from '../../shared/contracts/workspaces.ts';
+import { modelTokenUsageSchema } from '../../shared/contracts/model-attempts.ts';
 
 const id = z.string().min(1).max(128);
 const timestamp = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
@@ -326,6 +327,104 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   };
 
   return {
+    getContextCompaction(sessionId) {
+      const row = db
+        .prepare('SELECT through_sequence, summary FROM context_compactions WHERE session_id=?')
+        .get(id.parse(sessionId));
+      return row
+        ? { throughSequence: Number(row['through_sequence']), summary: String(row['summary']) }
+        : null;
+    },
+    beginContextCompactionAttempt(value) {
+      const input = z
+        .object({ attemptId: id, sessionId: id, runId: id, modelId: z.string().min(1).max(256) })
+        .strict()
+        .parse(value);
+      transaction(db, () => {
+        const run = requireRun(input.runId);
+        if (run.status !== 'running' || run.sessionId !== input.sessionId)
+          fail('run-finished', '运行已结束，无法开始上下文压缩');
+        db.prepare(
+          "INSERT INTO context_compaction_attempts(attempt_id,session_id,run_id,model_id,status,started_at) VALUES(?,?,?,?,'requesting',?)",
+        ).run(input.attemptId, input.sessionId, input.runId, input.modelId, Date.now());
+      });
+    },
+    failContextCompactionAttempt(value) {
+      const input = z
+        .object({ attemptId: id, runId: id, status: z.enum(['failed', 'cancelled']) })
+        .strict()
+        .parse(value);
+      transaction(db, () => {
+        const result = db
+          .prepare(
+            "UPDATE context_compaction_attempts SET status=?,finished_at=? WHERE attempt_id=? AND run_id=? AND status='requesting'",
+          )
+          .run(input.status, Date.now(), input.attemptId, input.runId);
+        if (Number(result.changes) !== 1) fail('attempt-conflict', '上下文压缩请求已结束');
+      });
+    },
+    saveContextCompaction(value) {
+      const input = z
+        .object({
+          sessionId: id,
+          runId: id,
+          attemptId: id,
+          throughSequence: z.number().int().positive(),
+          expectedThroughSequence: z.number().int().nonnegative(),
+          summary: z.string().min(1).max(262144),
+          usage: modelTokenUsageSchema.optional(),
+        })
+        .strict()
+        .parse(value);
+      transaction(db, () => {
+        const run = requireRun(input.runId);
+        if (run.sessionId !== input.sessionId || run.status !== 'running')
+          fail('run-finished', '运行已结束，无法保存上下文摘要');
+        const attempt = db
+          .prepare(
+            "SELECT attempt_id FROM context_compaction_attempts WHERE attempt_id=? AND run_id=? AND session_id=? AND status='requesting'",
+          )
+          .get(input.attemptId, input.runId, input.sessionId);
+        if (!attempt) fail('attempt-conflict', '上下文压缩请求不存在或已结束');
+        const previous = db
+          .prepare('SELECT through_sequence FROM context_compactions WHERE session_id=?')
+          .get(input.sessionId);
+        if (Number(previous?.['through_sequence'] ?? 0) !== input.expectedThroughSequence)
+          fail('attempt-conflict', '上下文摘要已变化');
+        const boundary = db
+          .prepare(
+            "SELECT sequence FROM messages WHERE session_id=? AND sequence=? AND role='assistant' AND status='complete'",
+          )
+          .get(input.sessionId, input.throughSequence);
+        const current = getMessage(run.inputMessageId);
+        if (
+          !boundary ||
+          !current ||
+          input.throughSequence >= current.sequence ||
+          input.throughSequence <= input.expectedThroughSequence
+        )
+          fail('attempt-conflict', '上下文摘要边界无效');
+        const now = Date.now();
+        db.prepare(
+          `INSERT INTO context_compactions(session_id,through_sequence,summary,run_id,created_at)
+           VALUES(?,?,?,?,?) ON CONFLICT(session_id) DO UPDATE SET
+           through_sequence=excluded.through_sequence,summary=excluded.summary,
+           run_id=excluded.run_id,created_at=excluded.created_at`,
+        ).run(input.sessionId, input.throughSequence, input.summary, input.runId, now);
+        db.prepare(
+          "UPDATE context_compaction_attempts SET status='succeeded',finished_at=?,input_tokens=?,output_tokens=?,reasoning_tokens=?,cache_read_tokens=?,cache_write_tokens=?,total_tokens=? WHERE attempt_id=?",
+        ).run(
+          now,
+          input.usage?.inputTokens ?? null,
+          input.usage?.outputTokens ?? null,
+          input.usage?.reasoningTokens ?? null,
+          input.usage?.cacheReadTokens ?? null,
+          input.usage?.cacheWriteTokens ?? null,
+          input.usage?.totalTokens ?? null,
+          input.attemptId,
+        );
+      });
+    },
     ...createSearchRepositories(db),
     ...createSkillRepositories(db),
     ...createSpeechRepositories(db),
@@ -752,6 +851,13 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     interruptRuns(reason) {
       return transaction(db, () => {
         const now = Date.now();
+        if (
+          reason === 'process-interrupted' &&
+          db.prepare("SELECT 1 FROM sqlite_schema WHERE name='context_compaction_attempts'").get()
+        )
+          db.prepare(
+            "UPDATE context_compaction_attempts SET status='interrupted',finished_at=? WHERE status='requesting'",
+          ).run(now);
         if (
           reason === 'process-interrupted' &&
           db.prepare("SELECT 1 FROM sqlite_schema WHERE name='tool_questions'").get()
