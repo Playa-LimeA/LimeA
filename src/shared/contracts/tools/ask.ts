@@ -95,6 +95,13 @@ export const askAnswerSchema = z
       .max(2000)
       .refine((value) => value.trim().length > 0)
       .optional(),
+    // 补充说明：对所选选项或 custom 自由答案的附加文字，不代表单独答案。
+    note: z
+      .string()
+      .min(1)
+      .max(2000)
+      .refine((value) => value.trim().length > 0)
+      .optional(),
   })
   .strict();
 
@@ -215,6 +222,7 @@ export function normalizeAskAnswers(
         .filter((option) => selected.has(option.label))
         .map((option) => option.label),
       ...(answer.custom !== undefined ? { custom: answer.custom } : {}),
+      ...(answer.note !== undefined ? { note: answer.note } : {}),
     };
   });
   parseAskResult({ type: 'ask-answer', source: 'user', answers: result });

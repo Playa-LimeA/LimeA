@@ -69,7 +69,7 @@ test(
                 source: 'user',
                 answers: [
                   { id: 'env', selected: ['开发'] },
-                  { id: 'features', selected: ['日志'], custom: '保留七天' },
+                  { id: 'features', selected: ['日志'], custom: '其他观测', note: '保留七天' },
                   { id: 'constructor', selected: [], custom: '修复优先' },
                 ],
               },
@@ -272,18 +272,39 @@ test(
       await card.locator('textarea').press('Enter');
       await card.locator('.ask-question').filter({ hasText: '选择部署环境' }).waitFor();
       assert.equal(requests.length, 1, '最后一题 Enter 不能绕过未完成题目');
+      // 界面在模型选项后补一个同级的「其他」项：选中后清空普通选项并展开自填答案。
+      assert.equal(await card.locator('.ask-option').count(), 3);
+      await card
+        .locator('.ask-option')
+        .filter({ hasText: /其他（自行填写）|Other \(enter your own\)/ })
+        .click();
+      assert.equal(await card.locator(`#ask-other-${questionId}`).count(), 1);
+      await card.locator(`#ask-other-${questionId}`).fill('自填环境');
       await card.locator('.ask-option').filter({ hasText: '开发' }).click();
+      await card.locator('.ask-question').filter({ hasText: '选择部署环境' }).waitFor();
+      assert.equal(
+        await card.locator(`#ask-other-${questionId}`).count(),
+        0,
+        '单选切回普通选项后隐藏自填答案',
+      );
+      assert.equal(await card.locator(`#ask-custom-${questionId}`).inputValue(), '');
+      await card.getByRole('button', { name: /^(继续|Continue)$/ }).click();
       await card.locator('.ask-question').filter({ hasText: '选择观测能力' }).waitFor();
       await card.locator('.ask-option').filter({ hasText: '日志' }).click();
-      await card.locator('textarea').fill('保留七天');
+      await card
+        .locator('.ask-option')
+        .filter({ hasText: /其他（自行填写）|Other \(enter your own\)/ })
+        .click();
+      await card.locator(`#ask-other-${questionId}`).fill('其他观测');
+      await card.locator(`#ask-custom-${questionId}`).fill('保留七天');
       await mkdir(resolve('artifacts'), { recursive: true });
       await page.screenshot({ path: resolve('artifacts/ask-tool-pending.png') });
-      await card.locator('textarea').press('Enter');
+      await card.locator(`#ask-custom-${questionId}`).press('Enter');
       await card.locator('textarea').fill('修复优先');
       await card.locator('textarea').press('Escape');
       await card.locator('.ask-question').filter({ hasText: '选择观测能力' }).waitFor();
       assert.equal(requests.length, 1, '末题 Esc 回退，不取消或提交');
-      await card.locator('textarea').press('Enter');
+      await card.locator(`#ask-custom-${questionId}`).press('Enter');
       assert.equal(await card.locator('textarea').inputValue(), '修复优先');
       await card.locator('textarea').press('Enter');
       await card.waitFor({ state: 'hidden' });
@@ -295,6 +316,7 @@ test(
       await page.locator('.chat-process-trigger[aria-expanded="false"]').click();
       await page.locator('.chat-tool[data-renderer="ask"] .chat-tool-trigger').click();
       await page.locator('.ask-history').getByText('保留七天', { exact: false }).waitFor();
+      await page.locator('.ask-history').getByText('其他观测', { exact: false }).waitFor();
       await page.reload();
       await page.locator('.sidebar-session').filter({ hasText: '桌面询问测试' }).click();
       await page.locator('.chat-process-trigger[aria-expanded="false"]').click();

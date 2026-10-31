@@ -24,8 +24,11 @@ export function AskRenderer(props: ToolRendererProps) {
                 <h4>{question.question}</h4>
                 <p>
                   {answer
-                    ? [...answer.selected, ...(answer.custom ? [answer.custom] : [])].join('\n') ||
-                      t('ask.skipped')
+                    ? [
+                        ...answer.selected,
+                        ...(answer.custom ? [answer.custom] : []),
+                        ...(answer.note ? [`${t('ask.notePrefix')}${answer.note}`] : []),
+                      ].join('\n') || t('ask.skipped')
                     : t(props.view.questionPending ? 'ask.pending' : 'ask.unanswered')}
                 </p>
               </div>

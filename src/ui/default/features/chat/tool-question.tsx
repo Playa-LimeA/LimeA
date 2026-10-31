@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
   ChevronDown,
   ChevronLeft,
@@ -8,16 +8,31 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
-import type { AskAnswer, ToolQuestion } from '../../../../shared/contracts/tools/ask';
+import type {
+  AskAnswer,
+  AskQuestionView,
+  ToolQuestion,
+} from '../../../../shared/contracts/tools/ask';
 import { Item } from '../../components/ui/item';
 import { Button } from '../../components/ui/button';
 import { Textarea } from '../../components/ui/textarea';
 import { AssistantMarkdown } from './assistant-markdown';
 
-type Draft = { selected: string[]; custom: string; skipped: boolean };
-const empty = (): Draft => ({ selected: [], custom: '', skipped: false });
-const complete = (draft: Draft) =>
-  draft.skipped || draft.selected.length > 0 || draft.custom.trim().length > 0;
+type Draft = {
+  selected: string[];
+  /** 「其他」的自填答案；text 题直接作为回答。 */
+  custom: string;
+  /** 对所选选项或自填答案的补充说明。 */
+  note: string;
+  other: boolean;
+  skipped: boolean;
+};
+const empty = (): Draft => ({ selected: [], custom: '', note: '', other: false, skipped: false });
+const complete = (draft: Draft, type: AskQuestionView['type']) => {
+  if (draft.skipped) return true;
+  if (type === 'text') return draft.custom.trim().length > 0;
+  return draft.other ? draft.custom.trim().length > 0 : draft.selected.length > 0;
+};
 
 function QuestionCard({
   item,
@@ -59,7 +74,12 @@ function QuestionCard({
   }, [localDeadline]);
   const question = item.questions[index]!;
   const draft = drafts.get(question.id) ?? empty();
-  const allComplete = item.questions.every((q) => complete(drafts.get(q.id) ?? empty()));
+  const allComplete = item.questions.every((q) => complete(drafts.get(q.id) ?? empty(), q.type));
+  useEffect(() => {
+    // 选中「其他」后直接聚焦自填答案，少一次点击。
+    if (draft.other)
+      bodyRef.current?.querySelector<HTMLTextAreaElement>(`#ask-other-${item.questionId}`)?.focus();
+  }, [draft.other, index, item.questionId]);
   const change = (value: Draft) => {
     setFailed(false);
     setDrafts((previous) => new Map(previous).set(question.id, value));
@@ -67,16 +87,18 @@ function QuestionCard({
   const submit = async () => {
     if (pending) return;
     if (!allComplete) {
-      setIndex(item.questions.findIndex((q) => !complete(drafts.get(q.id) ?? empty())));
+      setIndex(item.questions.findIndex((q) => !complete(drafts.get(q.id) ?? empty(), q.type)));
       return;
     }
     const answers: AskAnswer[] = item.questions.map((q) => {
       const value = drafts.get(q.id)!;
-      return {
+      const answer: AskAnswer = {
         id: q.id,
-        selected: value.selected,
-        ...(value.custom.trim() ? { custom: value.custom } : {}),
+        selected: q.type === 'text' ? [] : value.selected,
       };
+      if (value.custom.trim() && (q.type === 'text' || value.other)) answer.custom = value.custom;
+      if (value.note.trim()) answer.note = value.note;
+      return answer;
     });
     setPending(true);
     setFailed(false);
@@ -94,7 +116,29 @@ function QuestionCard({
       void submit();
       return;
     }
-    if (complete(draft)) setIndex((value) => value + 1);
+    if (complete(draft, question.type)) setIndex((value) => value + 1);
+  };
+  const onTextKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (
+      event.nativeEvent.isComposing ||
+      event.keyCode === 229 ||
+      event.repeat ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey
+    )
+      return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      event.stopPropagation();
+      advance();
+    }
+    if (event.key === 'Escape' && index > 0) {
+      event.preventDefault();
+      event.stopPropagation();
+      setIndex((value) => value - 1);
+    }
   };
   return (
     <Item
@@ -158,10 +202,7 @@ function QuestionCard({
           </Suspense>
         </div>
         {question.options.length > 0 && (
-          <fieldset
-            className="ask-options"
-            disabled={pending || (question.type === 'single' && draft.custom.trim().length > 0)}
-          >
+          <fieldset className="ask-options" disabled={pending}>
             <legend className="sr-only">{question.question}</legend>
             {question.options.map((option, optionIndex) => (
               <label
@@ -173,14 +214,6 @@ function QuestionCard({
                   type={question.type === 'multi' ? 'checkbox' : 'radio'}
                   name={`${item.questionId}-${question.id}`}
                   checked={draft.selected.includes(option.label)}
-                  onClick={() => {
-                    if (
-                      question.type === 'single' &&
-                      draft.selected.includes(option.label) &&
-                      index < item.questions.length - 1
-                    )
-                      setIndex((value) => value + 1);
-                  }}
                   onChange={() => {
                     const selected =
                       question.type === 'multi'
@@ -188,9 +221,13 @@ function QuestionCard({
                           ? draft.selected.filter((value) => value !== option.label)
                           : [...draft.selected, option.label]
                         : [option.label];
-                    change({ ...draft, selected, skipped: false });
-                    if (question.type === 'single' && index < item.questions.length - 1)
-                      setIndex((value) => value + 1);
+                    change({
+                      ...draft,
+                      selected,
+                      // 单选里「其他」与普通选项同级互斥，切回选项时丢弃自填答案。
+                      ...(question.type === 'single' ? { other: false, custom: '' } : {}),
+                      skipped: false,
+                    });
                   }}
                 />
                 <span className="ask-option-number" aria-hidden="true">
@@ -209,49 +246,87 @@ function QuestionCard({
                 </span>
               </label>
             ))}
+            {/* 界面补的「其他」与模型选项同级；选中后展开自填答案。 */}
+            <label className="ask-option" data-selected={draft.other}>
+              <input
+                type={question.type === 'multi' ? 'checkbox' : 'radio'}
+                name={`${item.questionId}-${question.id}`}
+                checked={draft.other}
+                onChange={() => {
+                  if (question.type === 'single')
+                    change({ ...draft, selected: [], other: true, skipped: false });
+                  else
+                    change({
+                      ...draft,
+                      other: !draft.other,
+                      // 取消勾选时清掉自填内容，避免提交界面上已隐藏的答案。
+                      custom: draft.other ? '' : draft.custom,
+                      skipped: false,
+                    });
+                }}
+              />
+              <span className="ask-option-number" aria-hidden="true">
+                {question.options.length + 1}
+              </span>
+              <span className="ask-option-copy">
+                <span className="ask-option-title">{t('ask.other')}</span>
+              </span>
+            </label>
           </fieldset>
         )}
-        <label className="ask-custom-label" htmlFor={`ask-custom-${item.questionId}`}>
-          {t(question.type === 'text' ? 'ask.textAnswer' : 'ask.custom')}
-        </label>
-        <Textarea
-          id={`ask-custom-${item.questionId}`}
-          value={draft.custom}
-          maxLength={2000}
-          rows={2}
-          disabled={pending || (question.type === 'single' && draft.selected.length > 0)}
-          onChange={(event) =>
-            change({
-              ...draft,
-              custom: event.target.value,
-              selected: question.type === 'single' ? [] : draft.selected,
-              skipped: false,
-            })
-          }
-          onKeyDown={(event) => {
-            if (
-              event.nativeEvent.isComposing ||
-              event.keyCode === 229 ||
-              event.repeat ||
-              event.altKey ||
-              event.ctrlKey ||
-              event.metaKey ||
-              event.shiftKey
-            )
-              return;
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              event.stopPropagation();
-              advance();
-            }
-            if (event.key === 'Escape' && index > 0) {
-              event.preventDefault();
-              event.stopPropagation();
-              setIndex((value) => value - 1);
-            }
-          }}
-        />
-        {(draft.selected.length > 0 || draft.custom.length > 0 || draft.skipped) && (
+        {question.type === 'text' && (
+          <>
+            <label className="ask-custom-label" htmlFor={`ask-custom-${item.questionId}`}>
+              {t('ask.textAnswer')}
+            </label>
+            <Textarea
+              id={`ask-custom-${item.questionId}`}
+              value={draft.custom}
+              maxLength={2000}
+              rows={2}
+              disabled={pending}
+              onChange={(event) => change({ ...draft, custom: event.target.value, skipped: false })}
+              onKeyDown={onTextKeyDown}
+            />
+          </>
+        )}
+        {question.type !== 'text' && draft.other && (
+          <>
+            <label className="ask-custom-label" htmlFor={`ask-other-${item.questionId}`}>
+              {t('ask.textAnswer')}
+            </label>
+            <Textarea
+              id={`ask-other-${item.questionId}`}
+              value={draft.custom}
+              maxLength={2000}
+              rows={2}
+              disabled={pending}
+              onChange={(event) => change({ ...draft, custom: event.target.value, skipped: false })}
+              onKeyDown={onTextKeyDown}
+            />
+          </>
+        )}
+        {question.type !== 'text' && (
+          <>
+            <label className="ask-custom-label" htmlFor={`ask-custom-${item.questionId}`}>
+              {t('ask.custom')}
+            </label>
+            <Textarea
+              id={`ask-custom-${item.questionId}`}
+              value={draft.note}
+              maxLength={2000}
+              rows={2}
+              disabled={pending}
+              onChange={(event) => change({ ...draft, note: event.target.value, skipped: false })}
+              onKeyDown={onTextKeyDown}
+            />
+          </>
+        )}
+        {(draft.selected.length > 0 ||
+          draft.custom.length > 0 ||
+          draft.note.length > 0 ||
+          draft.other ||
+          draft.skipped) && (
           <Button size="sm" variant="ghost" disabled={pending} onClick={() => change(empty())}>
             {t('ask.clear')}
           </Button>
@@ -273,7 +348,7 @@ function QuestionCard({
               aria-current={i === index ? 'step' : undefined}
               onClick={() => setIndex(i)}
             >
-              {complete(drafts.get(q.id) ?? empty()) ? '✓' : '○'} {i + 1}
+              {complete(drafts.get(q.id) ?? empty(), q.type) ? '✓' : '○'} {i + 1}
             </button>
           ))}
         </div>
@@ -285,7 +360,7 @@ function QuestionCard({
           variant="outline"
           disabled={pending}
           onClick={() => {
-            change({ selected: [], custom: '', skipped: true });
+            change({ ...empty(), skipped: true });
             if (index < item.questions.length - 1) setIndex((value) => value + 1);
           }}
         >
@@ -294,7 +369,8 @@ function QuestionCard({
         <Button
           size="sm"
           disabled={
-            pending || (index === item.questions.length - 1 ? !allComplete : !complete(draft))
+            pending ||
+            (index === item.questions.length - 1 ? !allComplete : !complete(draft, question.type))
           }
           onClick={advance}
         >

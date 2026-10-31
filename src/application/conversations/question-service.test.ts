@@ -172,6 +172,19 @@ test('Ask 输入标识与规范标签必须唯一，单选与开放题的答案�
   assert.deepEqual(normalizeAskAnswers(publication, [{ id: 'env', selected: [] }]), [
     { id: 'env', selected: [] },
   ]);
+  assert.deepEqual(
+    normalizeAskAnswers(publication, [{ id: 'env', selected: ['开发'], note: '补充说明' }]),
+    [{ id: 'env', selected: ['开发'], note: '补充说明' }],
+  );
+  assert.deepEqual(
+    normalizeAskAnswers(publication, [
+      { id: 'env', selected: [], custom: '自定义答案', note: '补充说明' },
+    ]),
+    [{ id: 'env', selected: [], custom: '自定义答案', note: '补充说明' }],
+  );
+  assert.throws(() =>
+    normalizeAskAnswers(publication, [{ id: 'env', selected: ['开发'], note: '   ' }]),
+  );
   assert.equal(
     askResultSchema.safeParse({ type: 'ask-answer', source: 'cancelled', answers: [] }).success,
     false,
