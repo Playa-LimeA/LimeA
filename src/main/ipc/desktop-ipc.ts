@@ -1,4 +1,5 @@
 import { ASK_ERROR_CODES, answerQuestionInputSchema } from '../../shared/contracts/tools/ask';
+import { continuePopQuizInputSchema } from '../../shared/contracts/tools/pop-quiz';
 import type { createAskSettingsStore } from '../settings/ask-settings-store';
 import { modelPreferencesSchema } from '../../shared/contracts/model-preferences';
 import { app, ipcMain, dialog, net, safeStorage, shell } from 'electron';
@@ -456,33 +457,41 @@ export function registerDesktopIpc(
     assertMainFrame(event);
     return backend.request({ type: 'list-questions', sessionId });
   });
-  ipcMain.handle(DESKTOP_IPC.answerQuestion, async (event, raw: unknown) => {
-    assertMainFrame(event);
-    const parsed = answerQuestionInputSchema.safeParse(raw);
-    if (!parsed.success) return { ok: false, code: 'ask-answer-invalid' };
-    try {
-      return {
-        ok: true,
-        value: await backend.request({ type: 'answer-question', input: parsed.data }),
-      };
-    } catch (error) {
-      const detail =
-        error && typeof error === 'object' && 'detail' in error ? error.detail : undefined;
-      const code =
-        detail && typeof detail === 'object' && 'code' in detail
-          ? detail.code
-          : error && typeof error === 'object' && 'code' in error
-            ? error.code
-            : undefined;
-      return {
-        ok: false,
-        code:
-          typeof code === 'string' && (ASK_ERROR_CODES as readonly string[]).includes(code)
-            ? code
-            : 'ask-io-failed',
-      };
-    }
-  });
+  for (const action of ['answerQuestion', 'continuePopQuiz'] as const)
+    ipcMain.handle(DESKTOP_IPC[action], async (event, raw: unknown) => {
+      assertMainFrame(event);
+      try {
+        const parsed =
+          action === 'answerQuestion'
+            ? answerQuestionInputSchema
+                .transform((input) => ({ type: 'answer-question' as const, input }))
+                .safeParse(raw)
+            : continuePopQuizInputSchema
+                .transform((input) => ({ type: 'continue-pop-quiz' as const, input }))
+                .safeParse(raw);
+        if (!parsed.success) return { ok: false, code: 'ask-answer-invalid' };
+        return {
+          ok: true,
+          value: await backend.request(parsed.data),
+        };
+      } catch (error) {
+        const detail =
+          error && typeof error === 'object' && 'detail' in error ? error.detail : undefined;
+        const code =
+          detail && typeof detail === 'object' && 'code' in detail
+            ? detail.code
+            : error && typeof error === 'object' && 'code' in error
+              ? error.code
+              : undefined;
+        return {
+          ok: false,
+          code:
+            typeof code === 'string' && (ASK_ERROR_CODES as readonly string[]).includes(code)
+              ? code
+              : 'ask-io-failed',
+        };
+      }
+    });
   ipcMain.handle(DESKTOP_IPC.getAskSettings, (event) => {
     assertMainFrame(event);
     return askSettings.get();
@@ -1021,6 +1030,7 @@ export function registerDesktopIpc(
       ipcMain.removeHandler(name);
     ipcMain.removeHandler(DESKTOP_IPC.listQuestions);
     ipcMain.removeHandler(DESKTOP_IPC.answerQuestion);
+    ipcMain.removeHandler(DESKTOP_IPC.continuePopQuiz);
     ipcMain.removeHandler(DESKTOP_IPC.getAskSettings);
     ipcMain.removeHandler(DESKTOP_IPC.saveAskSettings);
     ipcMain.removeHandler(DESKTOP_IPC.getModelPreferences);

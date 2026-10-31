@@ -2,6 +2,11 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { ToolExecution } from '../../harness/ports/tool-store.ts';
 import { type ChatToolView } from '../../shared/contracts/tools/read.ts';
 import {
+  popQuizGradesSchema,
+  type PopQuizInput,
+  type PopQuizGrade,
+} from '../../shared/contracts/tools/pop-quiz.ts';
+import {
   parseToolInput,
   parseToolResult,
   summarizeToolResult,
@@ -20,8 +25,41 @@ export function readToolExecution(db: DatabaseSync, executionId: string): ToolEx
     .get(executionId);
   if (!row) return null;
   const { inputJson, resultJson, errorCode, errorMessage, ...record } = row;
+  const input = inputJson
+    ? parseToolInput(record.name as ToolName, JSON.parse(String(inputJson)))
+    : undefined;
+  const quizInput = record.name === 'PopQuiz' ? (input as PopQuizInput | undefined) : undefined;
+  let savedQuizGrades: PopQuizGrade[] | undefined;
+  if (
+    !resultJson &&
+    quizInput?.action === 'grade' &&
+    db
+      .prepare('PRAGMA table_info(tool_questions)')
+      .all()
+      .some((column) => column['name'] === 'quiz_grades_json')
+  ) {
+    const quiz = db
+      .prepare(
+        "SELECT quiz_grades_json FROM tool_questions WHERE question_id=? AND run_id=? AND status='answered'",
+      )
+      .get(quizInput.quizId!, String(record.runId));
+    if (quiz?.['quiz_grades_json'] != null) {
+      const grades = popQuizGradesSchema.parse(JSON.parse(String(quiz['quiz_grades_json'])));
+      // 失败或未保存的模型输入不能冒充结果；必须逐题匹配同一运行已保存的批改。
+      if (
+        grades.length === quizInput.grades!.length &&
+        grades.every(
+          (grade) =>
+            JSON.stringify(grade) ===
+            JSON.stringify(quizInput.grades!.find((value) => value.id === grade.id)),
+        )
+      )
+        savedQuizGrades = grades;
+    }
+  }
   return {
     ...record,
+    ...(savedQuizGrades ? { savedQuizGrades } : {}),
     ...(db.prepare("SELECT 1 FROM sqlite_schema WHERE name='tool_questions'").get() &&
     db
       .prepare(
@@ -36,9 +74,7 @@ export function readToolExecution(db: DatabaseSync, executionId: string): ToolEx
       .get(executionId)
       ? { approvalPending: true }
       : {}),
-    ...(inputJson
-      ? { input: parseToolInput(record.name as ToolName, JSON.parse(String(inputJson))) }
-      : {}),
+    ...(input ? { input } : {}),
     result: resultJson
       ? parseToolResult(record.name as ToolName, JSON.parse(String(resultJson)))
       : null,
@@ -57,7 +93,7 @@ export function settleToolRecords(db: DatabaseSync, runId: string): void {
       "UPDATE tool_questions SET status='cancelled',answers_json='[]',decided_at=? WHERE run_id=? AND status='pending'",
     ).run(Date.now(), runId);
     db.prepare(
-      "UPDATE tool_executions SET status='cancelled',error_code='ask-cancelled',finished_at=? WHERE run_id=? AND name='Ask' AND status IN ('input-streaming','queued','running')",
+      "UPDATE tool_executions SET status='cancelled',error_code='ask-cancelled',finished_at=? WHERE run_id=? AND name IN ('Ask','PopQuiz') AND status IN ('input-streaming','queued','running')",
     ).run(Date.now(), runId);
   }
   if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name='tool_approvals'").get()) {

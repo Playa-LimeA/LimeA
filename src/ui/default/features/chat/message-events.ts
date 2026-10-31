@@ -15,6 +15,7 @@ import {
 } from '../../../../shared/contracts/tools/tool.ts';
 import { modelRetryStateSchema } from '../../../../shared/contracts/model-attempts.ts';
 import type { SkillResultSummary } from '../../../../shared/contracts/tools/skill.ts';
+import { popQuizGradesSchema } from '../../../../shared/contracts/tools/pop-quiz.ts';
 
 /** 只缓存当前展示订阅；溢出后重取快照，不丢弃一部分后继续拼接。 */
 export const CONVERSATION_FRAME_BUFFER_LIMIT = 64;
@@ -185,6 +186,10 @@ function validateParts(parts: Omit<ChatMessagePart, 'text'>[]): void {
         throw new ConversationViewError('invalid-stream');
       try {
         if (tool.input) parseToolInput(tool.name, tool.input);
+        if (tool.savedQuizGrades) {
+          if (tool.name !== 'PopQuiz') throw new Error('invalid-quiz-review');
+          popQuizGradesSchema.parse(tool.savedQuizGrades);
+        }
         if (tool.result) {
           if (tool.status !== 'succeeded') throw new Error('invalid-tool-status');
           parseToolResult(
@@ -196,6 +201,7 @@ function validateParts(parts: Omit<ChatMessagePart, 'text'>[]): void {
                 : tool.name === 'Grep'
                   ? { ...tool.result, files: [], entries: [] }
                   : tool.name === 'Ask' ||
+                      tool.name === 'PopQuiz' ||
                       tool.name === 'ReadImage' ||
                       tool.name === 'Edit' ||
                       tool.name === 'Write' ||

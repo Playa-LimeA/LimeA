@@ -123,6 +123,7 @@ export function createDesktopApi(): DesktopApi {
     rewindFileChanges: (input) => ipcRenderer.invoke(DESKTOP_IPC.rewindFileChanges, input),
     listQuestions: (sessionId) => ipcRenderer.invoke(DESKTOP_IPC.listQuestions, sessionId),
     answerQuestion: (input) => invokeCoded(DESKTOP_IPC.answerQuestion, input),
+    continuePopQuiz: (input) => invokeCoded(DESKTOP_IPC.continuePopQuiz, input),
     getAskSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getAskSettings),
     saveAskSettings: (input) => ipcRenderer.invoke(DESKTOP_IPC.saveAskSettings, input),
     getModelPreferences: () => ipcRenderer.invoke(DESKTOP_IPC.getModelPreferences),

@@ -67,7 +67,7 @@ test('旧会话归 Work；模式过滤在分页前生效，归档、重启和重
       store.createSession({
         sessionId: 'future',
         title: '占位',
-        conversationMode: 'learn' as 'work',
+        conversationMode: 'group' as 'work',
       }),
     );
     database.close();
@@ -75,6 +75,24 @@ test('旧会话归 Work；模式过滤在分页前生效，归档、重启和重
     store = database.store;
     assert.equal(store.getRun('run-chat')?.conversationMode, 'chat');
     assert.equal(store.getRun('run-chat')?.status, 'interrupted');
+    store.createSession({ sessionId: 'learn', title: '抽查', conversationMode: 'learn' });
+    store.beginRun({
+      ...input,
+      sessionId: 'learn',
+      runId: 'run-learn',
+      inputMessageId: 'user-learn',
+      outputMessageId: 'assistant-learn',
+      conversationMode: 'learn',
+    });
+    database.close();
+    database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    store = database.store;
+    assert.equal(store.getSession('learn')?.conversationMode, 'learn');
+    assert.equal(store.getRun('run-learn')?.conversationMode, 'learn');
+    assert.deepEqual(
+      store.listSessions({ conversationMode: 'learn' }).items.map((s) => s.sessionId),
+      ['learn'],
+    );
     assert.equal(store.listSessions({ conversationMode: 'chat' }).items.length, 3);
     assert.equal(store.listSessions({}).items.length, 1);
   } finally {

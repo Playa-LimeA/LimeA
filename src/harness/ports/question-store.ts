@@ -7,10 +7,20 @@ export interface QuestionStore {
   createQuestion(input: {
     questionId: string;
     executionId: string;
+    toolName?: 'Ask' | 'PopQuiz';
     questions: AskInput;
     timeoutMs: number | null;
   }): Promise<ToolQuestion>;
   getQuestion(questionId: string): Promise<ToolQuestion | null>;
+  continuePopQuiz(
+    input: import('../../shared/contracts/tools/pop-quiz.ts').ContinuePopQuizInput,
+  ): Promise<ToolQuestion>;
+  gradePopQuiz(input: {
+    questionId: string;
+    executionId: string;
+    runId: string;
+    grades: import('../../shared/contracts/tools/pop-quiz.ts').PopQuizGrade[];
+  }): Promise<ToolQuestion>;
   listQuestions(sessionId: string): Promise<ToolQuestion[]>;
   answerQuestion(input: AnswerQuestionInput): Promise<ToolQuestion>;
   settleQuestion(input: {

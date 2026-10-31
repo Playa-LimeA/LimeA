@@ -91,6 +91,8 @@ export const STORE_METHODS: StoreMethod[] = [
   'pruneModelAttemptBodies',
   'createQuestion',
   'getQuestion',
+  'gradePopQuiz',
+  'continuePopQuiz',
   'listQuestions',
   'answerQuestion',
   'settleQuestion',

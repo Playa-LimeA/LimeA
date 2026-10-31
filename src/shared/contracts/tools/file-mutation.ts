@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ASK_INPUT_MAX_BYTES } from './ask.ts';
+import { POP_QUIZ_INPUT_MAX_BYTES } from './pop-quiz.ts';
 import type { ToolPromptLanguage } from './tool-prompt-language.ts';
 
 export const FILE_MUTATION_MAX_BYTES = 256 * 1024;
@@ -121,6 +122,7 @@ export const FILE_MUTATION_ERROR_CODES = [
 
 export const TOOL_INPUT_MAX_BYTES: Record<string, number> = {
   Ask: ASK_INPUT_MAX_BYTES,
+  PopQuiz: POP_QUIZ_INPUT_MAX_BYTES,
   Read: 16 * 1024,
   shell: 16 * 1024,
   job: 16 * 1024,

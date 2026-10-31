@@ -56,8 +56,13 @@ export function ModeSwitch({ value, onChange }: ModeSwitchProps) {
           label: (
             <>
               <BookOpen {...iconProps} />
-              <span className="cy-mode-switch__text" title={t('chat.modeUnavailable')}>
-                {t('chat.modeLearn')} · {t('chat.modeUnavailable')}
+              <span
+                className="cy-mode-switch__text"
+                title={MODE_CONFIG.learn.available ? undefined : t('chat.modeUnavailable')}
+              >
+                {MODE_CONFIG.learn.available
+                  ? t('chat.modeLearn')
+                  : `${t('chat.modeLearn')} · ${t('chat.modeUnavailable')}`}
               </span>
             </>
           ),

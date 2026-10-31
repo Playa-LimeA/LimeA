@@ -15,6 +15,13 @@ import {
   type AnswerQuestionInput,
   type AskErrorCode,
 } from '../../shared/contracts/tools/ask.ts';
+import {
+  parsePopQuizInput,
+  parsePopQuizResult,
+  continuePopQuizInputSchema,
+  type ContinuePopQuizInput,
+  type PopQuizInput,
+} from '../../shared/contracts/tools/pop-quiz.ts';
 
 export function createQuestionService(options: {
   store: QuestionStore;
@@ -22,6 +29,7 @@ export function createQuestionService(options: {
 }) {
   type Waiter = { wake(): void; refresh(): Promise<void>; failure?: unknown };
   const waiting = new Map<string, Waiter>();
+  const reviewing = new Map<string, Waiter>();
   let closed = false;
   async function stored<T>(call: () => Promise<T>): Promise<T> {
     try {
@@ -47,96 +55,163 @@ export function createQuestionService(options: {
       entry.wake();
     }
   }
-  return {
-    async ask(raw: AskInput, scope: ToolScope): Promise<AskResult> {
-      if (closed || scope.signal.aborted) throw new AskError('ask-cancelled');
-      if (!scope.executionId || !scope.runId) throw new AskError('ask-invalid-input');
-      const input = parseAskInput(raw);
-      let settings: AskSettings;
-      try {
-        settings = askSettingsSchema.parse(await options.readAskSettings(scope.signal));
-      } catch (error) {
-        if (scope.signal.aborted) throw new AskError('ask-cancelled');
-        throw new AskError('ask-io-failed', error instanceof Error ? error.message : undefined);
-      }
-      if (scope.signal.aborted || closed) throw new AskError('ask-cancelled');
-      // One publication per execution, including retries before the creation receipt is observed.
-      const questionId = scope.executionId;
-      if (waiting.has(questionId)) throw new AskError('ask-answer-conflict');
-      const notification = Promise.withResolvers<void>();
-      const entry: Waiter = {
-        wake: notification.resolve,
-        refresh: scope.onStateChanged ?? (async () => {}),
-      };
-      waiting.set(questionId, entry);
-      const abort = () => notification.resolve();
-      scope.signal.addEventListener('abort', abort, { once: true });
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      let created = false;
-      let completed = false;
-      function schedule(record: ToolQuestion) {
-        if (record.status !== 'pending' || record.deadlineAt === null) return;
-        timer = setTimeout(
-          () => {
-            void expire();
-          },
-          Math.max(1, record.deadlineAt - Date.now()),
-        );
-      }
-      async function expire() {
-        try {
-          const record = await stored(() =>
-            options.store.settleQuestion({ questionId, reason: 'timeout' }),
-          );
-          if (record.status === 'pending') {
-            schedule(record);
-            return;
-          }
-          await changed(entry);
-        } catch (error) {
-          entry.failure = error;
-          entry.wake();
-        }
-      }
+  async function waitForAnswers(
+    raw: AskInput,
+    scope: ToolScope,
+    toolName: 'Ask' | 'PopQuiz',
+  ): Promise<AskResult> {
+    if (closed || scope.signal.aborted) throw new AskError('ask-cancelled');
+    if (!scope.executionId || !scope.runId) throw new AskError('ask-invalid-input');
+    const input = parseAskInput(raw);
+    let settings: AskSettings;
+    try {
+      settings = askSettingsSchema.parse(await options.readAskSettings(scope.signal));
+    } catch (error) {
+      if (scope.signal.aborted) throw new AskError('ask-cancelled');
+      throw new AskError('ask-io-failed', error instanceof Error ? error.message : undefined);
+    }
+    if (scope.signal.aborted || closed) throw new AskError('ask-cancelled');
+    // One publication per execution, including retries before the creation receipt is observed.
+    const questionId = scope.executionId;
+    if (waiting.has(questionId)) throw new AskError('ask-answer-conflict');
+    const notification = Promise.withResolvers<void>();
+    const entry: Waiter = {
+      wake: notification.resolve,
+      refresh: scope.onStateChanged ?? (async () => {}),
+    };
+    waiting.set(questionId, entry);
+    const abort = () => notification.resolve();
+    scope.signal.addEventListener('abort', abort, { once: true });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let created = false;
+    let completed = false;
+    function schedule(record: ToolQuestion) {
+      if (record.status !== 'pending' || record.deadlineAt === null) return;
+      timer = setTimeout(
+        () => {
+          void expire();
+        },
+        Math.max(1, record.deadlineAt - Date.now()),
+      );
+    }
+    async function expire() {
       try {
         const record = await stored(() =>
-          options.store.createQuestion({
-            questionId,
-            executionId: scope.executionId!,
-            questions: input,
-            timeoutMs: settings.askAnswerTimeoutMs,
-          }),
+          options.store.settleQuestion({ questionId, reason: 'timeout' }),
         );
-        created = true;
-        await entry.refresh();
-        if (record.status === 'pending' && !scope.signal.aborted) {
+        if (record.status === 'pending') {
           schedule(record);
-          await notification.promise;
+          return;
         }
-        if (scope.signal.aborted || closed) throw new AskError('ask-cancelled');
-        if (entry.failure) throw entry.failure;
-        const saved = await stored(() => options.store.getQuestion(questionId));
-        if (!saved || (saved.status !== 'answered' && saved.status !== 'timeout'))
-          throw new AskError('ask-expired');
-        const result = parseAskResult({
-          type: 'ask-answer',
-          source: saved.status === 'answered' ? 'user' : 'timeout',
-          answers: saved.answers,
-        });
-        completed = true;
-        return result;
-      } finally {
-        if (timer) clearTimeout(timer);
-        scope.signal.removeEventListener('abort', abort);
-        waiting.delete(questionId);
-        if (created && !completed) {
-          await stored(() => options.store.settleQuestion({ questionId, reason: 'cancelled' }));
+        await changed(entry);
+      } catch (error) {
+        entry.failure = error;
+        entry.wake();
+      }
+    }
+    try {
+      const record = await stored(() =>
+        options.store.createQuestion({
+          questionId,
+          executionId: scope.executionId!,
+          toolName,
+          questions: input,
+          timeoutMs: settings.askAnswerTimeoutMs,
+        }),
+      );
+      created = true;
+      await entry.refresh();
+      if (record.status === 'pending' && !scope.signal.aborted) {
+        schedule(record);
+        await notification.promise;
+      }
+      if (scope.signal.aborted || closed) throw new AskError('ask-cancelled');
+      if (entry.failure) throw entry.failure;
+      const saved = await stored(() => options.store.getQuestion(questionId));
+      if (!saved || (saved.status !== 'answered' && saved.status !== 'timeout'))
+        throw new AskError('ask-expired');
+      const result = parseAskResult({
+        type: 'ask-answer',
+        source: saved.status === 'answered' ? 'user' : 'timeout',
+        answers: saved.answers,
+      });
+      completed = true;
+      return result;
+    } finally {
+      if (timer) clearTimeout(timer);
+      scope.signal.removeEventListener('abort', abort);
+      waiting.delete(questionId);
+      if (created && !completed) {
+        await stored(() => options.store.settleQuestion({ questionId, reason: 'cancelled' }));
+        await entry.refresh();
+      }
+    }
+  }
+  return {
+    ask(raw: AskInput, scope: ToolScope): Promise<AskResult> {
+      return waitForAnswers(raw, scope, 'Ask');
+    },
+    async popQuiz(raw: PopQuizInput, scope: ToolScope) {
+      const input = parsePopQuizInput(raw);
+      if (scope.signal.aborted || closed) throw new AskError('ask-cancelled');
+      if (input.action === 'grade') {
+        if (!scope.runId || !scope.executionId) throw new AskError('ask-invalid-input');
+        const questionId = input.quizId!;
+        if (reviewing.has(questionId)) throw new AskError('ask-answer-conflict');
+        const notification = Promise.withResolvers<void>();
+        const entry: Waiter = {
+          wake: notification.resolve,
+          refresh: scope.onStateChanged ?? (async () => {}),
+        };
+        // 先注册等待，再发布结果，避免用户快速确认时丢失唤醒。
+        reviewing.set(questionId, entry);
+        const abort = () => entry.wake();
+        scope.signal.addEventListener('abort', abort, { once: true });
+        try {
+          const record = await stored(() =>
+            options.store.gradePopQuiz({
+              questionId,
+              executionId: scope.executionId!,
+              runId: scope.runId!,
+              grades: input.grades!,
+            }),
+          );
           await entry.refresh();
+          if (record.review!.continuedAt === null && !scope.signal.aborted && !closed)
+            await notification.promise;
+          if (scope.signal.aborted || closed) throw new AskError('ask-cancelled');
+          if (entry.failure) throw entry.failure;
+          const saved = await stored(() => options.store.getQuestion(questionId));
+          if (saved?.review?.continuedAt == null) throw new AskError('ask-expired');
+          return parsePopQuizResult({
+            type: 'pop-quiz-graded',
+            quizId: questionId,
+            grades: saved.review.grades,
+          });
+        } finally {
+          scope.signal.removeEventListener('abort', abort);
+          reviewing.delete(questionId);
         }
       }
+      const result = await waitForAnswers({ questions: input.questions! }, scope, 'PopQuiz');
+      return parsePopQuizResult({
+        type: 'pop-quiz-answer',
+        quizId: scope.executionId,
+        answers: result.answers,
+        source: result.source,
+      });
     },
     listQuestions(sessionId: string): Promise<ToolQuestion[]> {
       return stored(() => options.store.listQuestions(sessionId));
+    },
+    async continuePopQuiz(raw: ContinuePopQuizInput): Promise<ToolQuestion> {
+      if (closed) throw new AskError('ask-expired');
+      const input = continuePopQuizInputSchema.safeParse(raw);
+      if (!input.success) throw new AskError('ask-answer-invalid');
+      const record = await stored(() => options.store.continuePopQuiz(input.data));
+      const entry = reviewing.get(record.questionId);
+      if (entry) await changed(entry);
+      return record;
     },
     async answerQuestion(raw: AnswerQuestionInput): Promise<ToolQuestion> {
       if (closed) throw new AskError('ask-expired');
@@ -150,6 +225,10 @@ export function createQuestionService(options: {
     },
     async dispose() {
       closed = true;
+      for (const entry of reviewing.values()) {
+        entry.failure = new AskError('ask-cancelled');
+        entry.wake();
+      }
       await Promise.all(
         [...waiting.entries()].map(async ([questionId, entry]) => {
           entry.failure = new AskError('ask-cancelled');

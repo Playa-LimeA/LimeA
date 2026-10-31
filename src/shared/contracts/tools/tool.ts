@@ -1,5 +1,11 @@
 import { parseAskInput, parseAskResult, type AskInput, type AskResult } from './ask.ts';
 import {
+  parsePopQuizInput,
+  parsePopQuizResult,
+  type PopQuizInput,
+  type PopQuizResult,
+} from './pop-quiz.ts';
+import {
   webSearchInputSchema,
   webSearchResultSchema,
   type WebSearchInput,
@@ -81,6 +87,7 @@ import {
 
 export const toolNameSchema = z.enum([
   'Ask',
+  'PopQuiz',
   'Read',
   'ReadImage',
   'Glob',
@@ -98,6 +105,7 @@ export const toolNameSchema = z.enum([
 export type ToolName = z.infer<typeof toolNameSchema>;
 export type ToolInput =
   | AskInput
+  | PopQuizInput
   | ReadInput
   | ImageReadInput
   | GlobInput
@@ -113,6 +121,7 @@ export type ToolInput =
   | AutomationToolInput;
 export type ToolResult =
   | AskResult
+  | PopQuizResult
   | ReadResult
   | ImageReadResult
   | SearchResult
@@ -126,6 +135,7 @@ export type ToolResult =
   | AutomationToolResult;
 export type ToolResultSummary =
   | AskResult
+  | PopQuizResult
   | ReadResultSummary
   | ImageReadResult
   | SearchResultSummary
@@ -139,6 +149,7 @@ export type ToolResultSummary =
   | AutomationToolResultSummary;
 export function parseToolInput(name: ToolName, value: unknown): ToolInput {
   if (name === 'Ask') return parseAskInput(value);
+  if (name === 'PopQuiz') return parsePopQuizInput(value);
   if (name === 'ReadImage') return imageReadInputSchema.parse(value);
   if (name === 'WebSearch') return webSearchInputSchema.parse(value);
   if (name === 'Glob') return globInputSchema.parse(value);
@@ -159,6 +170,7 @@ export function parseToolInput(name: ToolName, value: unknown): ToolInput {
 }
 export function parseToolResult(name: ToolName, value: unknown): ToolResult {
   if (name === 'Ask') return parseAskResult(value);
+  if (name === 'PopQuiz') return parsePopQuizResult(value);
   if (name === 'ReadImage') return imageReadResultSchema.parse(value);
   if (name === 'Todo') return todoResultSchema.parse(value);
   if (name === 'Automation') return automationToolResultSchema.parse(value);
@@ -185,7 +197,12 @@ export function parseToolResult(name: ToolName, value: unknown): ToolResult {
   return result;
 }
 export function summarizeToolResult(result: ToolResult): ToolResultSummary {
-  if (result.type === 'ask-answer') return result;
+  if (
+    result.type === 'ask-answer' ||
+    result.type === 'pop-quiz-answer' ||
+    result.type === 'pop-quiz-graded'
+  )
+    return result;
   if (result.type === 'image-reference') return result;
   if (result.type === 'web-search') {
     const { sources, ...summary } = result;
@@ -242,6 +259,8 @@ export interface ChatToolView {
   status: ToolStatus;
   approvalPending?: boolean;
   questionPending?: boolean;
+  /** 仅用于展示数据库已确认的批改；中断等待不抹掉已保存结果。 */
+  savedQuizGrades?: import('./pop-quiz.ts').PopQuizGrade[];
   inputText: string;
   input?: ToolInput;
   result?: ToolResultSummary;

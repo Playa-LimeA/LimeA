@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  GraduationCap,
   MessageCircleQuestion,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -17,6 +18,7 @@ import { Item } from '../../components/ui/item';
 import { Button } from '../../components/ui/button';
 import { Textarea } from '../../components/ui/textarea';
 import { AssistantMarkdown } from './assistant-markdown';
+import { PopQuizReviewCard } from './pop-quiz-review';
 
 type Draft = {
   selected: string[];
@@ -40,12 +42,14 @@ function QuestionCard({
   onAnswered,
   onStop,
   onCollapse,
+  onDismiss,
 }: {
   item: ToolQuestion;
   services: DesktopApi;
-  onAnswered(id: string): void;
+  onAnswered(record: ToolQuestion): void;
   onStop(): void;
   onCollapse(): void;
+  onDismiss(): void;
 }) {
   const { t } = useTranslation('shell');
   const [index, setIndex] = useState(0);
@@ -73,6 +77,7 @@ function QuestionCard({
     return () => clearInterval(timer);
   }, [localDeadline]);
   const question = item.questions[index]!;
+  const isQuiz = item.purpose === 'pop-quiz';
   const draft = drafts.get(question.id) ?? empty();
   const allComplete = item.questions.every((q) => complete(drafts.get(q.id) ?? empty(), q.type));
   useEffect(() => {
@@ -103,8 +108,8 @@ function QuestionCard({
     setPending(true);
     setFailed(false);
     try {
-      await services.answerQuestion({ questionId: item.questionId, answers });
-      onAnswered(item.questionId);
+      const saved = await services.answerQuestion({ questionId: item.questionId, answers });
+      onAnswered(saved);
     } catch {
       setFailed(true);
     } finally {
@@ -140,6 +145,18 @@ function QuestionCard({
       setIndex((value) => value - 1);
     }
   };
+  if (isQuiz && item.review)
+    return (
+      <PopQuizReviewCard
+        item={item}
+        onStop={onStop}
+        onContinue={async () => {
+          await services.continuePopQuiz({ questionId: item.questionId });
+          onDismiss();
+        }}
+        onCollapse={onCollapse}
+      />
+    );
   return (
     <Item
       variant="outline"
@@ -149,8 +166,12 @@ function QuestionCard({
     >
       <div className="ask-heading">
         <h3>
-          <MessageCircleQuestion aria-hidden="true" className="size-icon-sm" />
-          {t('ask.title')}
+          {isQuiz ? (
+            <GraduationCap aria-hidden="true" className="size-icon-sm" />
+          ) : (
+            <MessageCircleQuestion aria-hidden="true" className="size-icon-sm" />
+          )}
+          {t(isQuiz ? 'popQuiz.title' : 'ask.title')}
         </h3>
         {remaining !== null && (
           <span className="ask-countdown" aria-label={t('ask.timeRemaining')}>
@@ -187,7 +208,7 @@ function QuestionCard({
             size="icon"
             variant="ghost"
             className="ask-collapse"
-            aria-label={t('ask.collapse')}
+            aria-label={t(isQuiz ? 'popQuiz.collapse' : 'ask.collapse')}
             onClick={onCollapse}
           >
             <ChevronDown className="size-icon-sm" />
@@ -404,18 +425,38 @@ export function ToolQuestionPrompt({
 }) {
   const { t } = useTranslation('shell');
   const [items, setItems] = useState<ToolQuestion[]>([]);
+  const [dismissed, setDismissed] = useState<Set<string>>(() => new Set());
+  const dismiss = (id: string) =>
+    setDismissed((previous) => new Set([...previous, id].slice(-256)));
   useEffect(() => {
-    if (!sessionId || !running) return;
+    if (!sessionId) return;
     let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       try {
         const result = await services.listQuestions(sessionId);
-        if (!disposed) setItems(result);
+        if (!disposed)
+          setItems((previous) =>
+            result.map((item) => {
+              const saved = previous.find((value) => value.questionId === item.questionId);
+              if (saved?.status === 'answered' && item.status === 'pending') return saved;
+              if (saved?.review?.status === 'graded' && item.review?.status === 'checking')
+                return saved;
+              return item;
+            }),
+          );
       } catch {
         /* 重读持久记录，不重新执行提问。 */
+        if (!disposed && !running)
+          setItems((previous) =>
+            previous.map((item) =>
+              item.review?.status === 'checking'
+                ? { ...item, review: { ...item.review, status: 'interrupted' } }
+                : item,
+            ),
+          );
       }
-      if (!disposed)
+      if (!disposed && running)
         timer = setTimeout(() => {
           void poll();
         }, 500);
@@ -426,9 +467,14 @@ export function ToolQuestionPrompt({
       clearTimeout(timer);
     };
   }, [services, sessionId, running, runId]);
-  const visible = running
-    ? items.filter((item) => item.sessionId === sessionId && item.runId === runId)
-    : [];
+  const visible = items.filter(
+    (item) =>
+      item.sessionId === sessionId &&
+      !dismissed.has(item.questionId) &&
+      item.review?.continuedAt == null &&
+      ((item.purpose === 'pop-quiz' && item.status === 'answered') ||
+        (running && item.runId === runId && item.status === 'pending')),
+  );
   const visibleIds = visible.map((item) => item.questionId).join('|');
   const [collapsed, setCollapsed] = useState(false);
   // 新一批问题到达时恢复卡片，避免用户以为询问已经结束。
@@ -441,7 +487,12 @@ export function ToolQuestionPrompt({
   useEffect(() => () => onActiveChange?.(false), [onActiveChange]);
   if (!visible.length) return null;
   return (
-    <section className="tool-approval-prompt ask-prompt" aria-label={t('ask.title')}>
+    <section
+      className="tool-approval-prompt ask-prompt"
+      aria-label={t(
+        visible.every((item) => item.purpose === 'pop-quiz') ? 'popQuiz.title' : 'ask.title',
+      )}
+    >
       <div className="ask-cards" data-collapsed={collapsed}>
         {visible.map((item) => (
           <QuestionCard
@@ -450,8 +501,15 @@ export function ToolQuestionPrompt({
             services={services}
             onStop={onStop}
             onCollapse={() => setCollapsed(true)}
-            onAnswered={(id) =>
-              setItems((previous) => previous.filter((value) => value.questionId !== id))
+            onDismiss={() => dismiss(item.questionId)}
+            onAnswered={(record) =>
+              setItems((previous) =>
+                record.purpose === 'pop-quiz'
+                  ? previous.map((value) =>
+                      value.questionId === record.questionId ? record : value,
+                    )
+                  : previous.filter((value) => value.questionId !== record.questionId),
+              )
             }
           />
         ))}
@@ -460,11 +518,20 @@ export function ToolQuestionPrompt({
         <button
           type="button"
           className="ask-resume"
-          aria-label={t('ask.expand')}
+          aria-label={t(
+            visible.every((item) => item.purpose === 'pop-quiz') ? 'popQuiz.expand' : 'ask.expand',
+          )}
           onClick={() => setCollapsed(false)}
         >
           <span className="ask-resume-dot" aria-hidden="true" />
-          <span>{t('ask.pendingCard', { count: visible.length })}</span>
+          <span>
+            {t(
+              visible.every((item) => item.purpose === 'pop-quiz')
+                ? 'popQuiz.cards'
+                : 'ask.pendingCard',
+              { count: visible.length },
+            )}
+          </span>
           <ChevronUp className="size-icon-sm" aria-hidden="true" />
         </button>
       )}

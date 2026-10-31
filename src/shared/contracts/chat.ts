@@ -325,6 +325,9 @@ export interface ChatApi extends SearchSettingsApi {
     input: import('./file-changes').FileChangeRewindRequest,
   ): Promise<import('./file-changes').FileChangeRewind>;
   listQuestions(sessionId: string): Promise<import('./tools/ask').ToolQuestion[]>;
+  continuePopQuiz(
+    input: import('./tools/pop-quiz').ContinuePopQuizInput,
+  ): Promise<import('./tools/ask').ToolQuestion>;
   answerQuestion(
     input: import('./tools/ask').AnswerQuestionInput,
   ): Promise<import('./tools/ask').ToolQuestion>;

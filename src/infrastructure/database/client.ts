@@ -211,6 +211,8 @@ export function createDatabaseClient(options: {
     queryUsageBuckets: (offsetMs) => invoke('queryUsageBuckets', offsetMs),
     createQuestion: (input) => invoke('createQuestion', input),
     getQuestion: (input) => invoke('getQuestion', input),
+    gradePopQuiz: (input) => invoke('gradePopQuiz', input),
+    continuePopQuiz: (input) => invoke('continuePopQuiz', input),
     listQuestions: (input) => invoke('listQuestions', input),
     replaceSessionTodos: (input) => invoke('replaceSessionTodos', input),
     listSessionTodos: (sessionId) => invoke('listSessionTodos', sessionId),

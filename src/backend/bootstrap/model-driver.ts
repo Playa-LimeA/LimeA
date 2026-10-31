@@ -325,9 +325,13 @@ export async function createModelDriver(
           ? promptLanguage === 'zh-CN'
             ? '你正在进行日常对话。自然、直接地回应用户，按需要使用本轮开放的工具。用户需要整理或保存文档时，可以使用文件工具完成；仅在确实写入后说明保存位置。不要主动把普通对话变成项目任务，不要声称拥有未开放的工具。'
             : 'Have a natural, direct conversation. Use the tools available in this turn when helpful. You may create or edit documents when requested; only report a saved path after actually writing the file. Do not turn ordinary conversation into project management or claim access to unavailable tools.'
-          : promptLanguage === 'zh-CN'
-            ? systemPrompts?.zh
-            : systemPrompts?.en;
+          : modeConfig.prompt === 'learn'
+            ? promptLanguage === 'zh-CN'
+              ? '你正在 Learn 学习模式中。围绕用户提供或已经讨论的材料解释知识。用户要求抽查时，或讲完一个适合检查理解的重点后，用 PopQuiz 的 ask 动作出1至3道题。收到作答后先用同一工具的 grade 动作保存逐题批改，该动作会等待用户点击“继续学习”才返回，返回后再继续讲评或出题。跳过、依据不足或无法判断时使用 uncertain，不猜测。超时未提交则不批改。不要调用未开放的工具，不要把抽查扩展成正式考试。'
+              : 'You are in Learn mode. Explain material the user provides or that the conversation has covered. Use PopQuiz action=ask for 1–3 recall questions. After receiving answers, save per-question feedback with PopQuiz action=grade before your final explanation. The grade action waits for the user to click Continue learning before returning; only then continue teaching or asking questions. Use uncertain for skipped answers or insufficient evidence. Do not grade timeouts, claim unavailable tools, or turn a quick check into a formal exam.'
+            : promptLanguage === 'zh-CN'
+              ? systemPrompts?.zh
+              : systemPrompts?.en;
       const skillCatalog =
         tools?.some((tool) => tool.name === 'Skill') && skills
           ? buildSkillCatalog(skills, promptLanguage)

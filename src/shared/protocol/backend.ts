@@ -179,6 +179,7 @@ export type BackendOperation =
   | { type: 'get-model-attempt'; input: { sessionId: string; attemptId: string } }
   | { type: 'list-questions'; sessionId: string }
   | { type: 'answer-question'; input: import('../contracts/tools/ask').AnswerQuestionInput }
+  | { type: 'continue-pop-quiz'; input: import('../contracts/tools/pop-quiz').ContinuePopQuizInput }
   | { type: 'list-approvals'; sessionId: string }
   | { type: 'decide-approval'; input: { approvalId: string; approved: boolean } }
   | { type: 'get-sandbox-state' }

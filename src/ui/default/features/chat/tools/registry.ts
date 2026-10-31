@@ -31,6 +31,9 @@ const SkillRenderer = lazy(() =>
 const AskRenderer = lazy(() =>
   import('./renderers/ask').then((module) => ({ default: module.AskRenderer })),
 );
+const PopQuizRenderer = lazy(() =>
+  import('./renderers/pop-quiz').then((module) => ({ default: module.PopQuizRenderer })),
+);
 const TodoRenderer = lazy(() =>
   import('./renderers/todo').then((module) => ({ default: module.TodoRenderer })),
 );
@@ -42,6 +45,7 @@ const CommandRenderer = lazy(() =>
 );
 const renderers = new Map<string, ComponentType<ToolRendererProps>>([
   ['Ask', AskRenderer],
+  ['PopQuiz', PopQuizRenderer],
   ['Read', ReadRenderer],
   ['ReadImage', ReadImageRenderer],
   ['Glob', SearchRenderer],

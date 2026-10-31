@@ -174,7 +174,8 @@ export function createToolPermissions(
     ): Promise<ToolScope> {
       // sessionId 给只写会话状态的工具（Todo）用：它们不碰磁盘，必须知道写哪个会话。
       const base = { workspaceRoot: run.workspaceRoot!, signal, sessionId: run.sessionId };
-      if (signal.aborted && execution.name === 'Ask') throw new AskError('ask-cancelled');
+      if (signal.aborted && (execution.name === 'Ask' || execution.name === 'PopQuiz'))
+        throw new AskError('ask-cancelled');
       if (signal.aborted)
         throw new FileReadError(
           execution.name === 'Glob' || execution.name === 'Grep'
@@ -187,6 +188,7 @@ export function createToolPermissions(
       // 放行时不写审批行，避免每次留一条无用记录。
       if (
         execution.name === 'Ask' ||
+        execution.name === 'PopQuiz' ||
         execution.name === 'job' ||
         execution.name === 'Skill' ||
         execution.name === 'Todo' ||
