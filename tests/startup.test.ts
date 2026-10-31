@@ -482,8 +482,9 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         await page.mouse.move(afterDrag.x + afterDrag.width / 2 + 60, dragY, { steps: 6 });
         await page.mouse.up();
         await page.mouse.move(40, 25);
-        await page.locator('.cy-mode-switch__label').filter({ hasText: 'Code' }).click();
-        assert.equal(await page.getByRole('radio', { name: 'Code' }).isChecked(), true);
+        assert.equal(await page.getByRole('radio', { name: /^Learn/ }).isDisabled(), true);
+        assert.equal(await page.getByRole('radio', { name: /^Group/ }).isDisabled(), true);
+        assert.equal(await page.getByRole('radio', { name: 'Craft' }).count(), 0);
         await page.locator('.cy-mode-switch__label').filter({ hasText: 'Work' }).click();
         await page.getByRole('button', { name: '最大化' }).click();
         await page.getByRole('button', { name: '还原' }).waitFor();
@@ -1827,6 +1828,12 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
         assert.deepEqual(await page.evaluate(() => Object.keys(window.limea)), [
           'characterLibrary',
+          'listCharacterMarket',
+          'getCharacterMarketLikes',
+          'getCharacterMarketComments',
+          'getCharacterMarketDetail',
+          'getCharacterMarketCover',
+          'installMarketCharacter',
           'chooseCharacterImage',
           'importCharacterCard',
           'exportCharacterCard',
@@ -1836,6 +1843,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           'chooseCharacterAvatar',
           'saveSpeechPreferences',
           'getSpeechChannels',
+          'speechProfileCommand',
           'saveSpeechChannel',
           'speechChannelAction',
           'chooseSpeechFile',
@@ -1922,6 +1930,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           'setWorkspaceArchived',
           'setWorkspaceOrder',
           'setPermission',
+          'setReasoningLevel',
           'getSandboxState',
           'retrySandboxSetup',
           'getToolResult',

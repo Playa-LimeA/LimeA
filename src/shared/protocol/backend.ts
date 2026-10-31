@@ -192,12 +192,22 @@ export type BackendOperation =
   | { type: 'get-tool-result'; input: { sessionId: string; executionId: string } }
   | {
       type: 'open-conversation';
-      input: { sessionId: string; subscriptionId: string; limit?: number };
+      input: {
+        sessionId: string;
+        subscriptionId: string;
+        limit?: number;
+        conversationMode?: import('../conversation-modes').ActiveConversationMode;
+      };
     }
   | { type: 'close-conversation'; subscriptionId: string }
   | {
       type: 'list-sessions';
-      input?: { limit?: number; before?: ChatSessionCursor; archived?: boolean };
+      input?: {
+        limit?: number;
+        before?: ChatSessionCursor;
+        archived?: boolean;
+        conversationMode?: import('../conversation-modes').ActiveConversationMode;
+      };
     }
   | {
       type: 'update-session-sidebar';

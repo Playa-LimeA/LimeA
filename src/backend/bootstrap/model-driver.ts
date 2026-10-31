@@ -1,3 +1,8 @@
+import {
+  MODE_CONFIG,
+  modeAllowsTool,
+  type ActiveConversationMode,
+} from '../../shared/conversation-modes.ts';
 import type { ShellSnapshot } from '../../shared/contracts/commands.ts';
 import type { ModelMessage } from 'ai';
 import { MAX_RUN_TOOL_CALLS } from '../../harness/ports/tool-store.ts';
@@ -137,12 +142,23 @@ export async function createModelDriver(
   externalSearchPlan?: import('../../shared/contracts/web-search.ts').SearchPlan,
   characterPrompts?: ModelCharacterPrompts,
   skills?: readonly SkillEntry[],
+  conversationMode: ActiveConversationMode = 'work',
 ): Promise<ModelDriver> {
   const connection = structuredClone(savedConnection);
   userProfile = structuredClone(userProfile);
   shellSnapshot = shellSnapshot ? structuredClone(shellSnapshot) : undefined;
   externalSearchPlan = externalSearchPlan ? structuredClone(externalSearchPlan) : undefined;
+  // 托管搜索不经过本地工具调度，同样必须遵循模式配置。
+  if (!modeAllowsTool(conversationMode, 'WebSearch')) {
+    connection.nativeWebSearch = false;
+    externalSearchPlan = {
+      mode: 'disabled',
+      reason: 'search-tools-unavailable',
+      routingPolicyVersion: 1,
+    };
+  }
   const { systemPrompts } = dependencies;
+  const modeConfig = MODE_CONFIG[conversationMode];
   const characterPromptInstructions = buildCharacterPromptInstructions(
     characterPrompts ? structuredClone(characterPrompts) : undefined,
   );
@@ -301,9 +317,21 @@ export async function createModelDriver(
       } = input;
       const promptLanguage = selectToolPromptLanguage(userProfile.replyLanguage, input.messages);
       const userProfileInstruction = createUserProfilePrompt(userProfile, promptLanguage);
-      const shellInstruction = commandShellInstruction(shellSnapshot, promptLanguage);
-      const systemInstruction = promptLanguage === 'zh-CN' ? systemPrompts?.zh : systemPrompts?.en;
-      const skillCatalog = tools && skills ? buildSkillCatalog(skills, promptLanguage) : undefined;
+      const shellInstruction = modeAllowsTool(conversationMode, 'shell')
+        ? commandShellInstruction(shellSnapshot, promptLanguage)
+        : '';
+      const systemInstruction =
+        modeConfig.prompt === 'chat'
+          ? promptLanguage === 'zh-CN'
+            ? '你正在进行日常对话。自然、直接地回应用户，按需要使用本轮开放的工具。用户需要整理或保存文档时，可以使用文件工具完成；仅在确实写入后说明保存位置。不要主动把普通对话变成项目任务，不要声称拥有未开放的工具。'
+            : 'Have a natural, direct conversation. Use the tools available in this turn when helpful. You may create or edit documents when requested; only report a saved path after actually writing the file. Do not turn ordinary conversation into project management or claim access to unavailable tools.'
+          : promptLanguage === 'zh-CN'
+            ? systemPrompts?.zh
+            : systemPrompts?.en;
+      const skillCatalog =
+        tools?.some((tool) => tool.name === 'Skill') && skills
+          ? buildSkillCatalog(skills, promptLanguage)
+          : undefined;
       const instructions = (
         contextSummary
           ? []

@@ -687,7 +687,15 @@ export function registerDesktopIpc(
   });
   ipcMain.handle(
     DESKTOP_IPC.chatOpenConversation,
-    async (event, input: { sessionId: string; subscriptionId: string; limit?: number }) => {
+    async (
+      event,
+      input: {
+        sessionId: string;
+        subscriptionId: string;
+        limit?: number;
+        conversationMode?: import('../../shared/conversation-modes').ActiveConversationMode;
+      },
+    ) => {
       assertMainFrame(event);
       if (
         typeof input?.subscriptionId !== 'string' ||
@@ -732,7 +740,15 @@ export function registerDesktopIpc(
   });
   ipcMain.handle(
     DESKTOP_IPC.chatListSessions,
-    (event, input?: { limit?: number; before?: ChatSessionCursor; archived?: boolean }) => {
+    (
+      event,
+      input?: {
+        limit?: number;
+        before?: ChatSessionCursor;
+        archived?: boolean;
+        conversationMode?: import('../../shared/conversation-modes').ActiveConversationMode;
+      },
+    ) => {
       assertMainFrame(event);
       return backend.request<ChatPage<ChatSession, ChatSessionCursor>>({
         type: 'list-sessions',

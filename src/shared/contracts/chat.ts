@@ -23,6 +23,7 @@ export interface ChatMessagePart {
 
 export type ChatMessageStatus = 'partial' | 'complete' | 'interrupted';
 export interface ChatSession {
+  conversationMode?: import('../conversation-modes').ActiveConversationMode;
   sessionId: string;
   characterId?: string | null;
   characterRevision?: number | null;
@@ -70,6 +71,7 @@ export interface ChatMessage {
   parts: ChatMessagePart[];
 }
 export interface ChatRun {
+  conversationMode?: import('../conversation-modes').ActiveConversationMode;
   searchPlan?: import('./web-search.ts').SearchPlan | null;
   source?: 'user' | 'command-notification';
   shellSnapshot?: import('./commands.ts').ShellSnapshot | null;
@@ -212,6 +214,7 @@ export interface SaveModelSettingsInput {
 }
 
 export interface StartChatRunInput {
+  conversationMode?: import('../conversation-modes').ActiveConversationMode;
   characterId?: string;
   workspaceId?: string | undefined;
   permissionMode?: PermissionMode | undefined;
@@ -339,12 +342,14 @@ export interface ChatApi extends SearchSettingsApi {
   retrySandboxSetup(): Promise<SandboxState>;
   getToolResult(input: { sessionId: string; executionId: string }): Promise<ToolResult | null>;
   openConversation(input: {
+    conversationMode?: import('../conversation-modes').ActiveConversationMode;
     sessionId: string;
     subscriptionId: string;
     limit?: number;
   }): Promise<ChatConversationSnapshot>;
   closeConversation(subscriptionId: string): Promise<void>;
   listSessions(input?: {
+    conversationMode?: import('../conversation-modes').ActiveConversationMode;
     limit?: number;
     before?: ChatSessionCursor;
     archived?: boolean;

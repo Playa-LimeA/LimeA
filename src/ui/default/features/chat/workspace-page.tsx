@@ -15,7 +15,13 @@ import { WorkspaceSidebar } from './workspace-sidebar';
 import { useWorkspaceSidebarLayout } from './use-workspace-sidebar-layout';
 import { WorkspaceTitlebar } from './workspace-titlebar';
 import { SidebarToggle } from './sidebar-toggle';
-import type { ConversationMode } from './mode-switch';
+import {
+  ACTIVE_CONVERSATION_MODES,
+  MODE_CONFIG,
+  isActiveConversationMode,
+  type ActiveConversationMode,
+  type ConversationMode,
+} from '../../../../shared/conversation-modes';
 import { MessageList } from './message-list';
 import { ChatComposer, type ComposerReasoningSelection } from './chat-composer';
 import { ContextUsage } from './context-usage';
@@ -58,16 +64,42 @@ import {
 type ActiveView = 'workspace' | 'settings' | 'automations';
 
 export function WorkspacePage({ services }: { services: DesktopApi }) {
+  const [mode, setMode] = useState<ActiveConversationMode>('work');
+  const [visited, setVisited] = useState<readonly ActiveConversationMode[]>(['work']);
+  const changeMode = useCallback((next: ConversationMode) => {
+    if (!isActiveConversationMode(next)) return;
+    setVisited((previous) => (previous.includes(next) ? previous : [...previous, next]));
+    setMode(next);
+  }, []);
   return (
     <SpeechProvider api={services}>
-      <WorkspaceContent services={services} />
+      {ACTIVE_CONVERSATION_MODES.filter((item) => visited.includes(item)).map((item) => (
+        <WorkspaceContent
+          key={item}
+          services={services}
+          conversationMode={item}
+          active={mode === item}
+          onModeChange={changeMode}
+        />
+      ))}
     </SpeechProvider>
   );
 }
 
-function WorkspaceContent({ services }: { services: DesktopApi }) {
+function WorkspaceContent({
+  services,
+  conversationMode,
+  active,
+  onModeChange,
+}: {
+  services: DesktopApi;
+  conversationMode: ActiveConversationMode;
+  active: boolean;
+  onModeChange: (mode: ConversationMode) => void;
+}) {
+  const modeConfig = MODE_CONFIG[conversationMode];
   const { t } = useTranslation('shell');
-  const chat = useChatWorkspace(services);
+  const chat = useChatWorkspace(services, conversationMode, active);
   const [changesDetails, setChangesDetails] = useState<{
     sessionId: string;
     runId: string;
@@ -123,7 +155,6 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
     setIsSavingCharacterSettings(pending);
   }, []);
   const modelSavePending = useRef(false);
-  const [conversationMode, setConversationMode] = useState<ConversationMode>('work');
   // 欢迎页与对话页会重挂输入框，临时思考选择由稳定的工作区持有。
   const [reasoningSelection, setReasoningSelection] = useState<ComposerReasoningSelection>({
     key: '',
@@ -146,12 +177,12 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
   const sidebarLayout = useWorkspaceSidebarLayout();
   const sidebarCollapsed = sidebarLayout.collapsed;
   const workspaceLayout = useDefaultLayout({
-    id: 'limea-workspace-v2',
+    id: `limea-workspace-v2${conversationMode === 'work' ? '' : `-${conversationMode}`}`,
     panelIds: ['chat', 'details'],
     storage: localStorage,
   });
   const expandedWorkspaceLayout = useDefaultLayout({
-    id: 'limea-workspace-expanded-v1',
+    id: `limea-workspace-expanded-v1${conversationMode === 'work' ? '' : `-${conversationMode}`}`,
     panelIds: ['chat', 'details'],
     storage: localStorage,
   });
@@ -159,7 +190,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
     workspaceLayout.defaultLayout?.details || expandedWorkspaceLayout.defaultLayout?.details || 50,
   );
   const [detailsCollapsed, setDetailsCollapsed] = useState(
-    workspaceLayout.defaultLayout?.details === 0,
+    (workspaceLayout.defaultLayout?.details ?? (modeConfig.detailsInitiallyOpen ? 50 : 0)) === 0,
   );
   const [statusPanelOpen, setStatusPanelOpen] = useState(false);
   // 询问卡改为底部浮层：出现时收起输入框，卡片覆盖在消息上而不是把正文顶上去。
@@ -173,7 +204,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
   const { apply: applyGitStatus, status: gitStatus } = useGitStatus(
     services,
     statusWorkspaceRoot,
-    statusPanelOpen,
+    active && statusPanelOpen,
   );
   // 模型每写完一次待办，就把「已结束的 Todo 分片」拼成一个指纹，变了就重查。
   // 只认终态，避免流式过程中每个 delta 都打一次查询。
@@ -195,7 +226,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
   const sessionTodos = useSessionTodos(
     services,
     chat.activeSession?.sessionId,
-    statusPanelOpen,
+    active && statusPanelOpen,
     todoRevision,
   );
   const sessionStatus = useMemo(
@@ -277,6 +308,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
   );
 
   useEffect(() => {
+    if (!active) return;
     const onKeyDown = (event: KeyboardEvent): void => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'n')
         return;
@@ -285,7 +317,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [startNewSession]);
+  }, [startNewSession, active]);
 
   useEffect(() => {
     // 挂载时并行读取昵称与头像，失败时静默保留默认值。
@@ -441,6 +473,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
         running={chat.isRunning}
       />
       <ChatComposer
+        showWorkspaceSelector={modeConfig.projects}
         contextUsage={
           <ContextUsage
             services={services}
@@ -522,12 +555,18 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
 
   return (
     <CommandUiContext.Provider value={services}>
-      <SpeechAutoReader sessionId={chat.activeSessionId} messages={chat.messages} />
+      {active && <SpeechAutoReader sessionId={chat.activeSessionId} messages={chat.messages} />}
       <TooltipProvider>
-        <main className="workspace-root">
+        <main
+          className="workspace-root"
+          data-conversation-mode={conversationMode}
+          hidden={!active}
+          inert={!active}
+          style={active ? undefined : { display: 'none' }}
+        >
           <WorkspaceTitlebar
             mode={conversationMode}
-            onModeChange={setConversationMode}
+            onModeChange={onModeChange}
             onToggleSidebar={sidebarLayout.toggleSidebar}
             services={services}
             showModes={activeView === 'workspace'}
@@ -557,6 +596,9 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                 />
               ) : (
                 <WorkspaceSidebar
+                  active={active}
+                  showProjects={modeConfig.projects}
+                  showAutomations={modeConfig.automations}
                   activeSessionId={chat.activeSessionId}
                   archivedSessions={chat.archivedSessions}
                   sessionCharacterAvatars={chat.sessionCharacterAvatars}
@@ -681,7 +723,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                     inert={activeView !== 'automations'}
                   >
                     <AutomationsPage
-                      active={activeView === 'automations'}
+                      active={active && activeView === 'automations'}
                       onOpenSession={selectSession}
                       services={services}
                     />
@@ -695,8 +737,13 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                   <Group
                     className="workspace-content-layout"
                     data-details-collapsed={detailsCollapsed}
-                    defaultLayout={workspaceLayout.defaultLayout ?? { chat: 50, details: 50 }}
-                    id="limea-workspace-v2"
+                    defaultLayout={
+                      workspaceLayout.defaultLayout ??
+                      (modeConfig.detailsInitiallyOpen
+                        ? { chat: 50, details: 50 }
+                        : { chat: 100, details: 0 })
+                    }
+                    id={`limea-workspace-v2${conversationMode === 'work' ? '' : `-${conversationMode}`}`}
                     onLayoutChanged={(layout, meta) => {
                       workspaceLayout.onLayoutChanged(layout, meta);
                       const detailsSize = layout.details;
@@ -728,24 +775,30 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                             </span>
                           </div>
                           <div className="chat-header-status">
-                            <SandboxStatus
-                              services={services}
-                              active={activeView === 'workspace'}
-                            />
+                            {modeConfig.sessionStatus && (
+                              <SandboxStatus
+                                services={services}
+                                active={active && activeView === 'workspace'}
+                              />
+                            )}
                           </div>
                           <div className="chat-header-actions">
-                            <SessionStatusToggle
-                              active={hasSessionStatusActivity}
-                              onToggle={() => setStatusPanelOpen((value) => !value)}
-                              open={statusPanelOpen}
-                            />
+                            {modeConfig.sessionStatus && (
+                              <SessionStatusToggle
+                                active={hasSessionStatusActivity}
+                                onToggle={() => setStatusPanelOpen((value) => !value)}
+                                open={statusPanelOpen}
+                              />
+                            )}
                           </div>
                         </header>
-                        <CommandTasks
-                          services={services}
-                          sessionId={chat.activeSessionId}
-                          active={activeView === 'workspace'}
-                        />
+                        {modeConfig.sessionStatus && (
+                          <CommandTasks
+                            services={services}
+                            sessionId={chat.activeSessionId}
+                            active={active && activeView === 'workspace'}
+                          />
+                        )}
                         {isWelcome ? (
                           <div className="chat-welcome">
                             {messageList}
@@ -772,6 +825,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                         {requestDetails &&
                           requestContainer &&
                           requestDetails.sessionId === chat.activeSessionId &&
+                          active &&
                           activeView === 'workspace' && (
                             <ModelRequestDetails
                               key={`${requestDetails.sessionId}/${requestDetails.runId}`}
@@ -787,7 +841,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                               onClose={() => setRequestDetails(null)}
                             />
                           )}
-                        {statusPanelOpen && !isWelcome && (
+                        {active && statusPanelOpen && !isWelcome && (
                           <SessionStatusPanel
                             branchActions={branchActions}
                             commitActions={commitActions}
@@ -821,6 +875,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                       panelRef={detailsPanelRef}
                     >
                       <RightWorkspacePanel
+                        availableEntries={modeConfig.panels}
                         key={JSON.stringify([
                           chat.activeSessionId,
                           chat.activeSession?.workspaceId ??
@@ -857,7 +912,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
                               chat.workspaceChoice.selection?.defaultWorkspace ??
                               null)
                         }
-                        active={activeView === 'workspace' && !detailsCollapsed}
+                        active={active && activeView === 'workspace' && !detailsCollapsed}
                       />
                     </Panel>
                   </Group>
@@ -872,7 +927,7 @@ function WorkspaceContent({ services }: { services: DesktopApi }) {
           </div>
           <UserProfileDialog
             container={requestContainer}
-            open={profileOpen}
+            open={active && profileOpen}
             services={services}
             avatarUrl={avatarUrl}
             onAvatarChange={setAvatarUrl}

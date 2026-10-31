@@ -3106,3 +3106,67 @@ test(
     });
   },
 );
+
+test(
+  'Chat 依据持久模式筛选工具，误调用办公工具被拒绝且不污染 Work',
+  { timeout: 5000 },
+  async () => {
+    await fixture(async ({ database, create, store, events }) => {
+      database.store.createSession({
+        sessionId: 'chat-mode',
+        title: '聊天',
+        conversationMode: 'chat',
+      });
+      let executions = 0;
+      const definitions: ToolDefinition[] = ['Read', 'Write', 'shell', 'Automation'].map(
+        (name) => ({
+          name: name as ToolDefinition['name'],
+          description: '边界测试',
+          inputSchema: z.object({}),
+          execute: async () => {
+            executions++;
+            throw new Error('不应执行');
+          },
+        }),
+      );
+      const requests: string[][] = [];
+      const model: ModelDriver = {
+        toolsSupported: true,
+        async *stream(input) {
+          requests.push(input.tools?.map((tool) => tool.name) ?? []);
+          if (requests.length === 1)
+            yield { type: 'tool-call', id: 'forbidden', name: 'shell', input: {} };
+          else yield { type: 'text-delta', delta: '工作回答' };
+          yield { type: 'finish' };
+        },
+      };
+      const runs = create({ tools: { definitions, store } });
+      // 不传 mode，仍必须按存储中的 Chat 执行，不能回落到 Work 的工具集。
+      await runs.start({
+        ...defaults,
+        sessionId: 'chat-mode',
+        workspaceRoot: process.cwd(),
+        model,
+      });
+      while (!events.some((event) => event.type === 'run-finished')) await tick();
+      assert.equal(
+        database.store.getRun(events.find((event) => event.type === 'run-finished')!.runId)
+          .errorCode,
+        'tool-unavailable',
+      );
+      await runs.start({
+        ...defaults,
+        requestKey: 'work-after-chat',
+        workspaceRoot: process.cwd(),
+        model,
+      });
+      while (events.filter((event) => event.type === 'run-finished').length < 2) await tick();
+      assert.deepEqual(requests, [
+        ['Read', 'Write'],
+        ['Read', 'Write', 'shell', 'Automation'],
+      ]);
+      assert.equal(executions, 0);
+      assert.equal(definitions.length, 4);
+    });
+  },
+);

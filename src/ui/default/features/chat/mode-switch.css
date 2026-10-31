@@ -11,6 +11,7 @@
 
 .cy-mode-switch__control {
   display: flex;
+  flex: 0 0 auto;
   min-width: 0;
   align-items: stretch;
 }
@@ -35,8 +36,12 @@
 .cy-mode-switch__label[data-active] {
   color: var(--ui-mode-selected-foreground);
 }
-.cy-mode-switch__label:not([data-active]):hover {
+.cy-mode-switch__label:not([data-active]):not([data-disabled]):hover {
   color: var(--ui-mode-hover-foreground);
+}
+.cy-mode-switch__label[data-disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 .cy-mode-switch__content {
   display: inline-flex;

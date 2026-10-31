@@ -61,6 +61,7 @@ type PreviewNavigation = Omit<FileNavigationRequest, 'sessionId'>;
 
 export function RightWorkspacePanel({
   active = true,
+  availableEntries = WORKSPACE_ENTRY_IDS,
   services,
   workspace,
   sessionId,
@@ -72,6 +73,7 @@ export function RightWorkspacePanel({
   onNavigationComplete,
 }: {
   active?: boolean;
+  availableEntries?: readonly WorkspaceEntry[];
   services: DesktopApi;
   workspace: Workspace | null;
   sessionId: string | null;
@@ -310,7 +312,7 @@ export function RightWorkspacePanel({
                 </Button>
               </PopoverTrigger>
               <PopoverContent className="workspace-tab-menu" align="end">
-                <WorkspaceEntries onOpen={openEntry} />
+                <WorkspaceEntries entries={availableEntries} onOpen={openEntry} />
               </PopoverContent>
             </Popover>
           </header>
@@ -320,7 +322,7 @@ export function RightWorkspacePanel({
             <div className="details-launcher">
               <div className="details-launcher-content">
                 <h2 className="details-launcher-heading">{t('chat.workspaceLauncher.start')}</h2>
-                {active && <WorkspaceEntries onOpen={openEntry} />}
+                {active && <WorkspaceEntries entries={availableEntries} onOpen={openEntry} />}
               </div>
             </div>
           )}
@@ -427,11 +429,17 @@ export function RightWorkspacePanel({
   );
 }
 
-function WorkspaceEntries({ onOpen }: { onOpen: (entry: WorkspaceEntry) => void }) {
+function WorkspaceEntries({
+  entries,
+  onOpen,
+}: {
+  entries: readonly WorkspaceEntry[];
+  onOpen: (entry: WorkspaceEntry) => void;
+}) {
   const { t } = useTranslation('shell');
   return (
     <nav aria-label={t('chat.workspaceLauncher.label')} className="details-launcher-entries">
-      {WORKSPACE_ENTRY_IDS.map((id) => {
+      {entries.map((id) => {
         const Icon = ENTRY_ICONS[id];
         const preload = () => {
           if (id === 'files') void loadFiles().catch(() => {});

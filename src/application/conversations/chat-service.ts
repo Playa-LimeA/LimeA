@@ -1,3 +1,8 @@
+import {
+  ACTIVE_CONVERSATION_MODES,
+  modeAllowsTool,
+  type ActiveConversationMode,
+} from '../../shared/conversation-modes.ts';
 import type { CommandService } from '../commands/command-service.ts';
 import type { ShellSnapshot } from '../../shared/contracts/commands.ts';
 import { createHash, randomUUID } from 'node:crypto';
@@ -36,6 +41,7 @@ const MAX_HISTORY_BYTES = 8 * 1024 * 1024;
 const startInputSchema = z
   .object({
     sessionId: z.string().min(1).max(128).nullable(),
+    conversationMode: z.enum(ACTIVE_CONVERSATION_MODES).optional(),
     requestKey: z.string().min(1).max(128),
     characterId: z.string().min(1).max(128).optional(),
     workspaceId: z.string().min(1).max(128).optional(),
@@ -99,6 +105,7 @@ export function createChatService(options: {
     shellSnapshot?: ShellSnapshot,
     runId?: string,
     searchPlan?: import('../../shared/contracts/web-search.ts').SearchPlan,
+    conversationMode?: ActiveConversationMode,
   ) => ModelDriver | Promise<ModelDriver>;
   characterSnapshots?: boolean;
   stream?: ConversationStream;
@@ -468,6 +475,9 @@ export function createChatService(options: {
     const existingSession = input.sessionId
       ? await options.conversations.getSession(input.sessionId)
       : null;
+    const conversationMode = input.conversationMode ?? existingSession?.conversationMode ?? 'work';
+    if (existingSession && conversationMode !== (existingSession.conversationMode ?? 'work'))
+      throw new ChatServiceError('conversation-mode-conflict', '会话模式不能更改');
     // 档位取值：本次提交值优先（用户刚改完滑块立即发送时，提交 IPC 与保存 IPC 无顺序
     // 保证，提交值是更新的真相），未携带档位时回落会话活值（通知续跑等无界面路径）。
     // 提交值会随运行固化进会话：模型 A 切到 B 再切回 A 时，A 下原有的档位不自动恢复
@@ -479,12 +489,17 @@ export function createChatService(options: {
         : (input.permissionMode ??
           (await options.conversations.getDefaultPermission?.()) ??
           'auto');
-    const shellSnapshot = await options.commands?.snapshot(snapshotMode).catch(() => undefined);
+    const shellSnapshot = modeAllowsTool(conversationMode, 'shell')
+      ? await options.commands?.snapshot(snapshotMode).catch(() => undefined)
+      : undefined;
     const model = await options.createModelDriver(
       connection,
       reasoningLevel,
       userProfile,
       shellSnapshot,
+      undefined,
+      undefined,
+      conversationMode,
     );
     if (disposed) throw new ChatServiceError('chat-service-closed', '聊天服务正在关闭');
     const sessionId =
@@ -493,7 +508,11 @@ export function createChatService(options: {
         ? `session-${createHash('sha256').update(input.requestKey).digest('hex').slice(0, 40)}`
         : randomUUID());
     if (!input.sessionId && !options.workspaces)
-      await options.conversations.createSession({ sessionId, title: titleFrom(input.content) });
+      await options.conversations.createSession({
+        sessionId,
+        title: titleFrom(input.content),
+        conversationMode,
+      });
     const session = existingSession ?? (await options.conversations.getSession(sessionId));
     if (input.sessionId && !session)
       throw new ChatServiceError('session-missing', '目标会话不存在');
@@ -520,6 +539,7 @@ export function createChatService(options: {
     };
     const run = await options.runs.start({
       sessionId,
+      conversationMode,
       requestKey: input.requestKey,
       content: input.content,
       modelRef: connection.offeringId,
@@ -550,6 +570,7 @@ export function createChatService(options: {
                   shellSnapshot,
                   runId,
                   searchPlan,
+                  conversationMode,
                 ));
               // 其后每个 step 开头现读连接与会话档位；解析失败或无变化时复用上一步 Driver。
               const resolved = options.resolveStepModel
@@ -572,6 +593,7 @@ export function createChatService(options: {
                 shellSnapshot,
                 runId,
                 searchPlan?.mode === 'external' ? searchPlan : undefined,
+                conversationMode,
               ));
             },
           }
@@ -719,15 +741,29 @@ export function createChatService(options: {
         throw new ChatServiceError('tool-missing', '工具记录不存在');
       return record.result;
     },
-    openConversation(input: { sessionId: string; subscriptionId: string; limit?: number }) {
+    async openConversation(value: {
+      sessionId: string;
+      subscriptionId: string;
+      limit?: number;
+      conversationMode?: ActiveConversationMode;
+    }) {
       if (disposed || !options.stream)
-        return Promise.reject(new ChatServiceError('chat-service-closed', '会话订阅不可用'));
+        throw new ChatServiceError('chat-service-closed', '会话订阅不可用');
+      const { conversationMode, ...input } = value;
+      if (conversationMode !== undefined) {
+        z.enum(ACTIVE_CONVERSATION_MODES).parse(conversationMode);
+        const session = await options.conversations.getSession(input.sessionId);
+        if (!session) throw new ChatServiceError('session-missing', '目标会话不存在');
+        if ((session.conversationMode ?? 'work') !== conversationMode)
+          throw new ChatServiceError('conversation-mode-conflict', '会话不属于当前模式');
+      }
       return options.stream.open(input);
     },
     closeConversation(subscriptionId: string): void {
       options.stream?.close(subscriptionId);
     },
     async listSessions(input?: {
+      conversationMode?: ActiveConversationMode;
       limit?: number;
       before?: { updatedAt: number; sessionId: string };
       archived?: boolean;

@@ -1,8 +1,9 @@
 import { SegmentedControl } from '@mantine/core';
-import { BookOpen, MessageCircle, Monitor, PencilSparkles, UsersRound } from 'lucide-react';
+import { BookOpen, MessageCircle, Monitor, UsersRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-export type ConversationMode = 'work' | 'chat' | 'learn' | 'craft' | 'group';
+import { MODE_CONFIG, type ConversationMode } from '../../../../shared/conversation-modes';
+export type { ConversationMode } from '../../../../shared/conversation-modes';
 
 interface ModeSwitchProps {
   value: ConversationMode;
@@ -51,35 +52,33 @@ export function ModeSwitch({ value, onChange }: ModeSwitchProps) {
         },
         {
           value: 'learn',
+          disabled: !MODE_CONFIG.learn.available,
           label: (
             <>
               <BookOpen {...iconProps} />
-              <span className="cy-mode-switch__text">{t('chat.modeLearn')}</span>
-            </>
-          ),
-        },
-        {
-          value: 'craft',
-          label: (
-            <>
-              <PencilSparkles {...iconProps} />
-              <span className="cy-mode-switch__text">{t('chat.modeCraft')}</span>
+              <span className="cy-mode-switch__text" title={t('chat.modeUnavailable')}>
+                {t('chat.modeLearn')} · {t('chat.modeUnavailable')}
+              </span>
             </>
           ),
         },
         {
           value: 'group',
+          disabled: !MODE_CONFIG.group.available,
           label: (
             <>
               <UsersRound {...iconProps} />
-              <span className="cy-mode-switch__text">{t('chat.modeGroup')}</span>
+              <span className="cy-mode-switch__text" title={t('chat.modeUnavailable')}>
+                {t('chat.modeGroup')} · {t('chat.modeUnavailable')}
+              </span>
             </>
           ),
         },
       ]}
-      name="conversation-mode"
-      onChange={(mode) => onChange(mode as ConversationMode)}
-      title={t('chat.modePlaceholder')}
+      name={`conversation-mode-${value}`}
+      onChange={(mode) => {
+        if (MODE_CONFIG[mode as ConversationMode]?.available) onChange(mode as ConversationMode);
+      }}
       value={value}
       vars={() => ({
         root: {

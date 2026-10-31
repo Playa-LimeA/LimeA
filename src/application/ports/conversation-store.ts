@@ -20,6 +20,7 @@ export type {
 export type MessageStatus = 'partial' | 'complete' | 'interrupted';
 
 export interface SessionSummary {
+  conversationMode?: import('../../shared/conversation-modes.ts').ActiveConversationMode;
   sessionId: string;
   characterId?: string | null;
   characterRevision?: number | null;
@@ -69,6 +70,7 @@ export interface MessageCursor {
   messageId: string;
 }
 export interface CreateSession {
+  conversationMode?: import('../../shared/conversation-modes.ts').ActiveConversationMode;
   sessionId: string;
   title: string;
 }
@@ -136,6 +138,7 @@ export interface ConversationStore
   createSession(input: CreateSession): Promise<SessionSummary>;
   getSession(sessionId: string): Promise<SessionSummary | null>;
   listSessions(input: {
+    conversationMode?: import('../../shared/conversation-modes.ts').ActiveConversationMode;
     limit?: number;
     before?: SessionCursor;
     archived?: boolean;

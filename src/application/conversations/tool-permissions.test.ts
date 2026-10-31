@@ -192,3 +192,15 @@ test('Automation 只写定时任务定义：不写审批行，作用域要带 se
   // 创建定时任务要绑定当前会话的工作区与权限档位。
   assert.equal(result.sessionId, 'session-1');
 });
+
+test('Chat 保留时间上下文但不解析或注入命令环境', async () => {
+  const fake = makeStore();
+  let shellReads = 0;
+  const permissions = createToolPermissions(fake.store, undefined, async () => {
+    shellReads++;
+    throw new Error('Chat 不应读取命令环境');
+  });
+  const messages = await permissions.modelContext({ ...run, conversationMode: 'chat' });
+  assert.equal(messages.length, 1);
+  assert.equal(shellReads, 0);
+});

@@ -29,6 +29,7 @@ export interface ComposerReasoningSelection {
 }
 
 interface ChatComposerProps {
+  showWorkspaceSelector?: boolean;
   characterControl?: ReactNode;
   contextUsage?: ReactNode;
   modelSettings: ModelSettingsView;
@@ -128,6 +129,7 @@ export function ChatComposer({
   characterControl,
   contextUsage,
   modelSettings,
+  showWorkspaceSelector = true,
   workspaceBound,
   workspaceSelection,
   selectedWorkspace,
@@ -167,7 +169,7 @@ export function ChatComposer({
     override,
     activeProfile?.baseURL,
   );
-  // 档案/模型/协议/映射变化即失效，不能把上个模型的档位带入新请求。
+  // 档案/模型/协议/映射变化使临时选择失效；会话档位另按新模型支持范围复用。
   const reasoningKey = JSON.stringify([
     activeProfile?.profileId,
     selectedModel?.offeringId,
@@ -277,7 +279,7 @@ export function ChatComposer({
             />
 
             <div aria-label={t('chat.composerTools')} className="cy-composer__footer" role="group">
-              {!workspaceBound && (
+              {showWorkspaceSelector && !workspaceBound && (
                 <WorkspaceSelector
                   selection={workspaceSelection}
                   selected={selectedWorkspace}

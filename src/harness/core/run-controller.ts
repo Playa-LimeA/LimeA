@@ -1,3 +1,4 @@
+import { modeAllowsTool } from '../../shared/conversation-modes.ts';
 import { nativeSearchObservationSchema } from '../../shared/contracts/tools/web-search.ts';
 import { randomUUID } from 'node:crypto';
 import type { ModelMessage } from 'ai';
@@ -66,6 +67,7 @@ export class HarnessError extends Error {
 }
 
 export interface StartRun {
+  conversationMode?: import('../../shared/conversation-modes.ts').ActiveConversationMode;
   characterId?: string;
   /** step 边界重建 Driver：stepOrdinal=0 在首步前调用，其后每个 step 开头再调用一次。 */
   prepareModel?: (
@@ -346,6 +348,10 @@ export function createRunController(options: {
                 ...options.tools,
                 definitions: options.tools.definitions.filter(
                   (tool) =>
+                    modeAllowsTool(
+                      record.conversationMode ?? input.conversationMode ?? 'work',
+                      tool.name,
+                    ) &&
                     (tool.name !== 'WebSearch' || driver.searchPlan?.mode === 'external') &&
                     (tool.name !== 'ReadImage' || driver.imageInputSupported === true),
                 ),
@@ -957,6 +963,7 @@ export function createRunController(options: {
     const preferences = await options.readModelPreferences?.();
     const requestedRunId = randomUUID();
     const record = await options.store.beginRun({
+      ...(input.conversationMode ? { conversationMode: input.conversationMode } : {}),
       sessionId: input.sessionId,
       ...(input.characterId ? { characterId: input.characterId } : {}),
       requestKey: input.requestKey,

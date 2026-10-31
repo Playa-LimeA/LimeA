@@ -246,6 +246,9 @@ function ProjectDragPreview({
 }
 
 interface WorkspaceSidebarProps {
+  active?: boolean;
+  showProjects?: boolean;
+  showAutomations?: boolean;
   workspaces: Workspace[];
   archivedWorkspaces: Workspace[];
   onSelectWorkspace: (id: string) => void;
@@ -472,6 +475,9 @@ function timeGroup(updatedAt: number, now: number): TimeGroup {
 }
 
 export function WorkspaceSidebar({
+  active = true,
+  showProjects = true,
+  showAutomations = true,
   sessions,
   archivedSessions,
   sessionCharacterAvatars,
@@ -602,6 +608,7 @@ export function WorkspaceSidebar({
   }, [filteredSessions, now]);
 
   useEffect(() => {
+    if (!active) return;
     const onKeyDown = (event: KeyboardEvent): void => {
       if (
         !(event.ctrlKey || event.metaKey) ||
@@ -615,7 +622,7 @@ export function WorkspaceSidebar({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [active]);
 
   useEffect(() => {
     const intervalId = window.setInterval(() => setNow(Date.now()), 60_000);
@@ -862,10 +869,17 @@ export function WorkspaceSidebar({
             <kbd className="sidebar-shortcut">Ctrl+K</kbd>
           </div>
 
-          <Button className="sidebar-action" onClick={onOpenAutomations} variant="ghost" size="sm">
-            <ClockPlus aria-hidden="true" />
-            <span>{t('chat.automation')}</span>
-          </Button>
+          {showAutomations && (
+            <Button
+              className="sidebar-action"
+              onClick={onOpenAutomations}
+              variant="ghost"
+              size="sm"
+            >
+              <ClockPlus aria-hidden="true" />
+              <span>{t('chat.automation')}</span>
+            </Button>
+          )}
           <Button
             aria-disabled="true"
             className="sidebar-action sidebar-action-placeholder"
@@ -893,7 +907,13 @@ export function WorkspaceSidebar({
         </nav>
 
         <div className="sidebar-view-toolbar">
-          <div aria-label={t('chat.sidebarViewLabel')} className="sidebar-view-switch" role="group">
+          {!showProjects && <span>{t('chat.sessionsView')}</span>}
+          <div
+            aria-label={t('chat.sidebarViewLabel')}
+            className="sidebar-view-switch"
+            role="group"
+            style={showProjects ? undefined : { display: 'none' }}
+          >
             <button
               aria-pressed={sidebarView === 'all'}
               className={`sidebar-view-switch-item${sidebarView === 'all' ? ' is-active' : ''}`}
@@ -940,7 +960,7 @@ export function WorkspaceSidebar({
           </div>
         </div>
 
-        {sidebarView !== 'sessions' && (
+        {showProjects && sidebarView !== 'sessions' && (
           <>
             <div className="sidebar-project-heading">
               <button

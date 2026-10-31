@@ -23,7 +23,8 @@
     "src/harness/ports/file-change-recorder.ts",
     "src/shared/contracts/tools/*.ts",
     "src/shared/contracts/*.ts",
-    "src/shared/automations/*.ts"
+    "src/shared/automations/*.ts",
+    "src/shared/conversation-modes.ts"
   ],
   "exclude": ["**/*.test.ts"]
 }

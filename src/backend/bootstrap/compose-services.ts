@@ -334,6 +334,7 @@ export function composeServices(options: {
       shellSnapshot,
       runId,
       admittedSearchPlan,
+      conversationMode,
     ) => {
       const [skillSnapshot, systemPrompts] = await Promise.all([
         skills.snapshot(),
@@ -361,6 +362,7 @@ export function composeServices(options: {
         admittedSearchPlan ?? search.externalPlan(),
         runId ? await database.store.getRunCharacter(runId) : undefined,
         skillSnapshot,
+        conversationMode,
       );
     },
     workspaces,

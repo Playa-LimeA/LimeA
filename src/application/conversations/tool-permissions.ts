@@ -1,5 +1,6 @@
 import { AskError } from '../../shared/contracts/tools/ask.ts';
 import { randomUUID } from 'node:crypto';
+import { modeAllowsTool } from '../../shared/conversation-modes.ts';
 import type { ModelMessage } from 'ai';
 import { realpath, stat } from 'node:fs/promises';
 import { resolve, relative, isAbsolute } from 'node:path';
@@ -137,7 +138,8 @@ export function createToolPermissions(
     async modelContext(run: RunRecord): Promise<readonly ModelMessage[]> {
       // 时间不依赖命令能力，即使没有 shell 也始终注入。
       const timeNotice = deviceTimeNotice();
-      if (!resolveCommandShell) return [timeNotice];
+      if (!resolveCommandShell || !modeAllowsTool(run.conversationMode ?? 'work', 'shell'))
+        return [timeNotice];
       const session = await confirmToolWrite(() => store.getSession(run.sessionId));
       const mode =
         (session?.workspaceBoundAt != null ? session.permissionMode : run.permissionMode) ??

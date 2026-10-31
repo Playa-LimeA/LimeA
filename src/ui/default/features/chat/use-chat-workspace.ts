@@ -1,3 +1,4 @@
+import type { ActiveConversationMode } from '../../../../shared/conversation-modes';
 import {
   BLANK_CHARACTER_ID,
   type CharacterSummary,
@@ -21,7 +22,13 @@ import type { PermissionMode } from '../../../../shared/contracts/workspaces';
 
 const MESSAGE_PAGE_SIZE = 32;
 
-export function useChatWorkspace(services: DesktopApi) {
+export function useChatWorkspace(
+  services: DesktopApi,
+  conversationMode: ActiveConversationMode = 'work',
+  active = true,
+) {
+  const visibleRef = useRef(active);
+  visibleRef.current = active;
   const [characters, setCharacters] = useState<CharacterSummary[]>([]);
   const [characterId, setCharacterId] = useState(BLANK_CHARACTER_ID);
   const [characterBinding, setCharacterBinding] = useState<ConversationCharacter | null>(null);
@@ -109,13 +116,13 @@ export function useChatWorkspace(services: DesktopApi) {
     };
   }, [services, activeSessionId, characterGeneration, runningBySession]);
   const refreshSessions = useCallback(async () => {
-    const page = await services.listSessions({ limit: 100 });
+    const page = await services.listSessions({ limit: 100, conversationMode });
     if (mounted.current) setSessions(page.items);
-  }, [services]);
+  }, [services, conversationMode]);
   const refreshArchivedSessions = useCallback(async () => {
-    const page = await services.listSessions({ limit: 100, archived: true });
+    const page = await services.listSessions({ limit: 100, archived: true, conversationMode });
     if (mounted.current) setArchivedSessions(page.items);
-  }, [services]);
+  }, [services, conversationMode]);
   const refreshCharacters = useCallback(async () => {
     const value = await services.characterLibrary({ type: 'list' });
     if (!mounted.current) return;
@@ -172,7 +179,6 @@ export function useChatWorkspace(services: DesktopApi) {
       const currentGeneration = generation.current;
       activeSessionRef.current = sessionId;
       setActiveSessionId(sessionId);
-      void markSessionRead(sessionId);
       const session = sessionsRef.current.find((item) => item.sessionId === sessionId);
       choiceRef.current.open(sessionId, session);
       setIsLoadingMessages(true);
@@ -186,6 +192,7 @@ export function useChatWorkspace(services: DesktopApi) {
       const subscription = new ConversationViewSubscription(sessionId, subscriptionId, {
         onSnapshot(snapshot, currentMessages) {
           if (!isCurrent()) return;
+          if (visibleRef.current) void markSessionRead(sessionId);
           setMessages(currentMessages);
           setOlderCursor(snapshot.messages.nextCursor);
           setRunning(sessionId, snapshot.activeRun?.runId ?? null);
@@ -229,6 +236,7 @@ export function useChatWorkspace(services: DesktopApi) {
         // 并行准备首屏代码和权威快照，避免数据抵达后再进入正文异步占位。
         Promise.all([
           services.openConversation({
+            conversationMode,
             sessionId,
             subscriptionId,
             limit: MESSAGE_PAGE_SIZE,
@@ -242,7 +250,7 @@ export function useChatWorkspace(services: DesktopApi) {
         void services.closeConversation(subscriptionId).catch(() => {});
       }
     },
-    [closeSubscription, markSessionRead, refreshSessions, services, setRunning],
+    [closeSubscription, markSessionRead, refreshSessions, services, setRunning, conversationMode],
   );
   useEffect(() => {
     recoverRef.current = (sessionId) => openSession(sessionId, false);
@@ -256,12 +264,12 @@ export function useChatWorkspace(services: DesktopApi) {
       if (disposed || loading) return;
       loading = true;
       void Promise.all([
-        services.listSessions({ limit: 100 }),
+        services.listSessions({ limit: 100, conversationMode }),
         services.listChatModels(),
         services.getModelSettings(),
         services.listModelServices(),
         services.getWorkspaces(),
-        services.listSessions({ limit: 100, archived: true }),
+        services.listSessions({ limit: 100, archived: true, conversationMode }),
       ])
         .then(([sessionPage, options, settings, catalog, workspaceChoices, archivedPage]) => {
           if (disposed) return;
@@ -302,7 +310,8 @@ export function useChatWorkspace(services: DesktopApi) {
           return next;
         });
         void refreshSessions().catch(() => {});
-        if (activeSessionRef.current === event.sessionId) void markSessionRead(event.sessionId);
+        if (visibleRef.current && activeSessionRef.current === event.sessionId)
+          void markSessionRead(event.sessionId);
       }
     });
     const unsubscribeStartup = services.onStartupStateChanged(onStartupState);
@@ -322,15 +331,48 @@ export function useChatWorkspace(services: DesktopApi) {
       unsubscribeChat();
       unsubscribeStartup();
     };
-  }, [closeSubscription, markSessionRead, refreshSessions, services]);
+  }, [closeSubscription, markSessionRead, refreshSessions, services, conversationMode]);
+
+  // 首次加载由启动流程负责；重新显示时刷新其他模式可能修改的全局配置。
+  const wasActive = useRef(active);
+  useEffect(() => {
+    const reactivated = active && !wasActive.current;
+    wasActive.current = active;
+    if (!reactivated) return;
+    if (activeSessionRef.current && subscriptionRef.current)
+      void markSessionRead(activeSessionRef.current);
+    let current = true;
+    void Promise.all([
+      services.getModelSettings(),
+      services.listChatModels(),
+      services.listModelServices(),
+      services.getWorkspaces(),
+    ])
+      .then(([settings, models, catalog, selection]) => {
+        if (!current) return;
+        setModelSettings(settings);
+        setModelOptions(models);
+        setModelServices(catalog);
+        choiceRef.current.applySelection(selection);
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [active, services, markSessionRead]);
 
   const selectSession = useCallback(
     async (sessionId: string) => {
+      // 已加载列表先快速拒绝跨模式；未加载的定时任务会话由后台核验归属。
+      const known = [...sessions, ...archivedSessions].find(
+        (session) => session.sessionId === sessionId,
+      );
+      if (known && (known.conversationMode ?? 'work') !== conversationMode) return;
       if (activeSessionRef.current === sessionId && subscriptionRef.current) return;
       setError(null);
       await openSession(sessionId, true);
     },
-    [openSession],
+    [openSession, sessions, archivedSessions, conversationMode],
   );
 
   const updateSessionSidebar = useCallback(
@@ -530,6 +572,7 @@ export function useChatWorkspace(services: DesktopApi) {
       const requestGeneration = generation.current;
       try {
         const result = await services.startRun({
+          conversationMode,
           sessionId: targetSession,
           ...(!targetSession ? { characterId } : {}),
           requestKey: crypto.randomUUID(),
@@ -585,6 +628,7 @@ export function useChatWorkspace(services: DesktopApi) {
       closeSubscription,
       openSession,
       runningBySession,
+      conversationMode,
       characterId,
       services,
       setRunning,

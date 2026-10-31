@@ -1,3 +1,4 @@
+import { ACTIVE_CONVERSATION_MODES } from '../../shared/conversation-modes.ts';
 import { createCharacterLibraryRepositories } from './character-library.ts';
 import type { CharacterLibraryStore } from '../../application/ports/character-library-store';
 import { searchPlanSchema } from '../../shared/contracts/web-search.ts';
@@ -59,7 +60,13 @@ const content = z
     '单条消息超过 1 MiB',
   );
 const pageSize = z.number().int().min(1).max(100).default(50);
-const sessionInput = z.object({ sessionId: id, title: z.string().max(256) }).strict();
+const sessionInput = z
+  .object({
+    sessionId: id,
+    title: z.string().max(256),
+    conversationMode: z.enum(ACTIVE_CONVERSATION_MODES).default('work'),
+  })
+  .strict();
 const sessionSidebarInput = z
   .object({
     sessionId: id,
@@ -80,6 +87,7 @@ const runInput = z
   .object({
     sessionId: id,
     runId: id,
+    conversationMode: z.enum(ACTIVE_CONVERSATION_MODES).optional(),
     requestKey: id,
     characterId: id.optional(),
     inputMessageId: id,
@@ -122,6 +130,7 @@ const finishInput = z.union([
 ]);
 const sessionPage = z
   .object({
+    conversationMode: z.enum(ACTIVE_CONVERSATION_MODES).default('work'),
     limit: pageSize,
     before: z.object({ updatedAt: timestamp, sessionId: id }).strict().optional(),
     archived: z.boolean().default(false),
@@ -199,6 +208,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
 } & { interruptRuns(reason: string): number } {
   const characterLibrary = createCharacterLibraryRepositories(db);
   const columns = db.prepare('PRAGMA table_info(sessions)').all();
+  const modesAvailable = columns.some((column) => column['name'] === 'conversation_mode');
   const workspaceAvailable = columns.some((column) => column['name'] === 'workspace_root');
   const projectsAvailable = columns.some((column) => column['name'] === 'workspace_id');
   const sidebarAvailable = columns.some((column) => column['name'] === 'pinned_at');
@@ -211,6 +221,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     : SESSION_COLUMNS.replace('workspace_root', 'NULL');
   const SESSION =
     SESSION_BASE +
+    (modesAvailable ? ', conversation_mode AS conversationMode' : ", 'work' AS conversationMode") +
     (projectsAvailable
       ? ', workspace_id AS workspaceId, workspace_bound_at AS workspaceBoundAt, permission_mode AS permissionMode'
       : '') +
@@ -236,7 +247,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       ? ', workspace_id AS workspaceId, permission_mode AS permissionMode, policy_version AS policyVersion'
       : '') +
     (commandsAvailable ? ', shell_snapshot AS shellSnapshot, source' : '') +
-    (searchAvailable ? ', search_plan AS searchPlan' : '');
+    (searchAvailable ? ', search_plan AS searchPlan' : '') +
+    (modesAvailable ? ', conversation_mode AS conversationMode' : " , 'work' AS conversationMode");
   const partsAvailable = Boolean(
     db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'message_parts'").get(),
   );
@@ -552,13 +564,24 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       return transaction(db, () => {
         const previous = getSession(input.sessionId);
         if (previous) {
-          if (previous.title !== input.title) fail('session-conflict', '会话标识已用于不同内容');
+          if (
+            previous.title !== input.title ||
+            previous.conversationMode !== input.conversationMode
+          )
+            fail('session-conflict', '会话标识已用于不同内容');
           return previous;
         }
         const now = Date.now();
         db.prepare(
           'INSERT INTO sessions(session_id, title, created_at, updated_at) VALUES (?, ?, ?, ?)',
         ).run(input.sessionId, input.title, now, now);
+        if (modesAvailable)
+          db.prepare('UPDATE sessions SET conversation_mode=? WHERE session_id=?').run(
+            input.conversationMode,
+            input.sessionId,
+          );
+        else if (input.conversationMode !== 'work')
+          fail('mode-storage-unavailable', '模式存储尚未准备');
         return getSession(input.sessionId)!;
       });
     },
@@ -572,12 +595,17 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         : input.archived
           ? '0'
           : '1';
-      const filters = [archiveFilter, ...(cursor ? ['(updated_at, session_id) < (?, ?)'] : [])];
+      const filters = [
+        archiveFilter,
+        modesAvailable ? 'conversation_mode = ?' : input.conversationMode === 'work' ? '1' : '0',
+        ...(cursor ? ['(updated_at, session_id) < (?, ?)'] : []),
+      ];
       const rows = db
         .prepare(
           `SELECT ${SESSION} FROM sessions WHERE ${filters.join(' AND ')} ORDER BY updated_at DESC, session_id DESC LIMIT ?`,
         )
         .all(
+          ...(modesAvailable ? [input.conversationMode] : []),
           ...(cursor ? [cursor.updatedAt, cursor.sessionId] : []),
           input.limit + 1,
         ) as unknown as SessionSummary[];
@@ -639,6 +667,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           ),
         );
         if (previous) {
+          if (input.conversationMode && input.conversationMode !== previous.conversationMode)
+            fail('conversation-mode-conflict', '会话模式不能更改');
           characterLibrary.checkCharacterRetry(previous.runId, input.characterId);
           if (
             getMessage(previous.inputMessageId)!.content !== input.content ||
@@ -658,11 +688,19 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           db.prepare(
             'INSERT INTO sessions(session_id,title,created_at,updated_at) VALUES (?,?,?,?)',
           ).run(input.sessionId, input.title ?? '新会话', now, now);
+          if (modesAvailable)
+            db.prepare('UPDATE sessions SET conversation_mode=? WHERE session_id=?').run(
+              input.conversationMode ?? 'work',
+              input.sessionId,
+            );
         }
         const session = db
           .prepare('SELECT next_sequence FROM sessions WHERE session_id = ?')
           .get(input.sessionId);
         if (!session) fail('session-missing', '会话不存在');
+        const conversationMode = getSession(input.sessionId)!.conversationMode ?? 'work';
+        if (input.conversationMode && input.conversationMode !== conversationMode)
+          fail('conversation-mode-conflict', '会话模式不能更改');
         const sequence = Number(session['next_sequence']);
         if (sequence === 1 && input.title && getSession(input.sessionId)?.title === '新会话')
           db.prepare('UPDATE sessions SET title = ? WHERE session_id = ?').run(
@@ -721,6 +759,11 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           'running',
           now,
         );
+        if (modesAvailable)
+          db.prepare('UPDATE runs SET conversation_mode=? WHERE run_id=?').run(
+            conversationMode,
+            input.runId,
+          );
         characterLibrary.admitCharacter(input);
         if (searchAvailable && input.searchPlan)
           db.prepare('UPDATE runs SET search_plan=? WHERE run_id=?').run(
