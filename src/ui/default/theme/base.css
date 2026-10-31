@@ -16,6 +16,7 @@
 @source "../components/**/*.tsx";
 @source "../features/**/*.tsx";
 @source "../../../../node_modules/streamdown/dist/*.js";
+@source "../../../../node_modules/@streamdown/math/dist/*.js";
 
 :root {
   font-family: var(--font-ui);

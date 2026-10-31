@@ -11,6 +11,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { WrapText } from 'lucide-react';
 import { cjk } from '@streamdown/cjk';
+import 'katex/dist/katex.min.css';
 import {
   CodeBlock as StreamdownCodeBlock,
   CodeBlockCopyButton,
@@ -30,6 +31,7 @@ import {
 } from '../../../../shared/file-reference';
 import { FileReferenceContext, type FileReferenceActions } from './file-reference-context';
 import { fileReferenceMarkdownAdapter } from './file-reference-markdown';
+import { math } from './markdown-math';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -264,7 +266,7 @@ const markdownControls: ControlsConfig = {
 
 let loadedHighlighter: CodeHighlighterPlugin | null = null;
 let loadingHighlighter: Promise<CodeHighlighterPlugin> | undefined;
-const plainMarkdownPlugins = { cjk };
+const plainMarkdownPlugins = { cjk, math };
 
 function loadHighlighter(): Promise<CodeHighlighterPlugin> {
   return (loadingHighlighter ??= import('@streamdown/code')
@@ -303,7 +305,7 @@ export function AssistantMarkdown({
     };
   }, [highlighter, needsCodeHighlighter]);
   const plugins = useMemo(
-    () => (highlighter ? { code: highlighter, cjk } : plainMarkdownPlugins),
+    () => (highlighter ? { code: highlighter, cjk, math } : plainMarkdownPlugins),
     [highlighter],
   );
   const referencesAvailable = Boolean(fileReferences) && fileReferenceMarkdownAdapter.available;

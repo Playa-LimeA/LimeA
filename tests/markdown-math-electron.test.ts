@@ -1,0 +1,330 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createServer, type ServerResponse } from 'node:http';
+import { createRequire } from 'node:module';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
+import test from 'node:test';
+import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
+import type { DesktopApi } from '../src/shared/contracts/app.ts';
+import { protocolStream } from './fixtures/model-protocol-stream.ts';
+
+declare const window: Window & { limea: DesktopApi };
+
+async function waitForReady(page: Page) {
+  await page.evaluate(async () => {
+    const ready = Promise.withResolvers<void>();
+    const accept = (state: { phase: string }) => {
+      if (state.phase === 'shell-ready') ready.resolve();
+      else if (['failed', 'quitting'].includes(state.phase)) ready.reject(new Error('宿主未就绪'));
+    };
+    const unsubscribe = window.limea.onStartupStateChanged(accept);
+    const timeout = setTimeout(() => ready.reject(new Error('宿主就绪超时')), 15_000);
+    try {
+      accept(await window.limea.getStartupState());
+      await ready.promise;
+    } finally {
+      clearTimeout(timeout);
+      unsubscribe();
+    }
+  });
+  await page.locator('.chat-composer-model-trigger').waitFor();
+}
+
+test('数学公式流式渲染、排版与持久历史回放', { timeout: 90_000 }, async (t) => {
+  const profile = await mkdtemp(join(tmpdir(), 'limea-markdown-math-'));
+  const received = Promise.withResolvers<ServerResponse>();
+  let requestCount = 0;
+  const server = createServer(async (request, response) => {
+    await Array.fromAsync(request);
+    requestCount += 1;
+    response.writeHead(200, { 'content-type': 'text/event-stream' });
+    response.flushHeaders();
+    received.resolve(response);
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    LIMEA_USER_DATA_DIR: profile,
+    LIMEA_DISABLE_SANDBOX_SETUP: '1',
+  };
+  delete env.ELECTRON_RUN_AS_NODE;
+  delete env.ELECTRON_RENDERER_URL;
+  let application: ElectronApplication | undefined;
+  const errors: string[] = [];
+  const processOutput: string[] = [];
+  const failedFonts: string[] = [];
+  const launch = async () => {
+    application = await electron.launch({
+      executablePath: createRequire(import.meta.url)('electron') as string,
+      args: [resolve('.')],
+      env,
+    });
+    application
+      .process()
+      .stdout?.on('data', (chunk: Buffer) => processOutput.push(chunk.toString()));
+    application
+      .process()
+      .stderr?.on('data', (chunk: Buffer) => processOutput.push(chunk.toString()));
+    const page = await application.firstWindow();
+    page.setDefaultTimeout(10_000);
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('requestfailed', (request) => {
+      if (request.resourceType() === 'font') failedFonts.push(request.url());
+    });
+    await waitForReady(page);
+    return page;
+  };
+  try {
+    let page = await launch();
+    await page.evaluate(
+      async (baseURL) => {
+        const channel = (await window.limea.listModelServices())
+          .flatMap((vendor) => vendor.channels)
+          .find((entry) => entry.providerId === 'deepseek')!;
+        await window.limea.saveModelSettings({
+          name: '公式回归',
+          providerId: 'deepseek',
+          protocol: 'chat-completions',
+          defaultOfferingId: channel.defaultOfferingId,
+          models: [{ offeringId: channel.defaultOfferingId, settings: { maxOutputTokens: 8192 } }],
+          apiKey: 'local-math-test-only',
+          baseURL,
+        });
+      },
+      `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    );
+    await page.reload();
+    await waitForReady(page);
+    await page.waitForFunction(
+      () =>
+        document.querySelector<HTMLTextAreaElement>('.cy-composer textarea')?.disabled === false,
+    );
+    await page.locator('.cy-composer textarea').fill('验证数学公式');
+    await page.locator('.cy-composer textarea').press('Enter');
+    const response = await received.promise;
+    let content = '';
+    const append = (chunk: string) => {
+      content += chunk;
+      response.write(protocolStream('chat-completions', { chunks: [chunk], finish: false }));
+    };
+    const markdown = () => page.locator('.chat-assistant-content .chat-markdown');
+
+    await t.test('未闭合块公式提前排版，半个命令恢复后不残留错误节点', async () => {
+      append('行内公式 $e^{i\\pi}+1=0$。\n\n$$\n\\frac{1}{');
+      await markdown().locator('.katex-error').waitFor();
+      assert.equal(await markdown().locator('.katex').count(), 1);
+      append('2}');
+      await markdown().locator('.katex-display .katex').waitFor();
+      assert.equal(await markdown().locator('.katex').count(), 2);
+      assert.equal(await markdown().locator('.katex-error').count(), 0);
+      assert.equal(await page.getByRole('button', { name: '停止', exact: true }).count(), 1);
+      assert.equal(
+        await markdown().locator('.katex-display annotation').textContent(),
+        '\\frac{1}{2}',
+      );
+      await mkdir(resolve('artifacts'), { recursive: true });
+      await markdown().screenshot({ path: resolve('artifacts/markdown-math-streaming.png') });
+    });
+
+    await t.test('公式与代码、转义金额、文件引用和错误公式共存', async () => {
+      append('\n$$\n\n比较：\n\n$$\n\\sum_{j<k} x_j > 0\n$$\n\n');
+      append('矩阵：\n\n$$\n\\begin{bmatrix}1 & 2 \\\\ 3 & 4\\end{bmatrix}\n$$\n\n');
+      append('带编号的短公式：\n\n$$\nE=mc^2\\tag{A.12}\n$$\n\n');
+      append(
+        `长公式：\n\n$$\n${Array.from({ length: 60 }, (_, index) => `x_{${index}}`).join(' + ')}\\tag{1}\n$$\n\n`,
+      );
+      append('金额 \\$5 到 \\$10；单个金额 $20。\n\n');
+      append('行内代码 `$x^2$`。\n\n```text\n$$x^2$$\n```\n\n[源码](src/example.ts#L2)\n\n');
+      append('错误公式：\n\n$$\n\\frac{1}{\n$$\n\n后续正文仍然可读。');
+      await markdown().getByText('后续正文仍然可读。', { exact: true }).waitFor();
+      await markdown()
+        .locator('.chat-code-block [data-streamdown="code-block-body"] code')
+        .waitFor();
+      assert.equal(await markdown().locator('.katex').count(), 6);
+      assert.equal(await markdown().locator('.katex-error').count(), 1);
+      assert.equal(await markdown().locator('.chat-code-block .katex').count(), 0);
+      assert.match(await markdown().locator('.chat-code-block').textContent(), /\$\$x\^2\$\$/);
+      assert.equal(await markdown().locator('p > code').filter({ hasText: '$x^2$' }).count(), 1);
+      const money = markdown().locator('p').filter({ hasText: '金额 $5 到 $10；单个金额 $20。' });
+      assert.equal(await money.count(), 1);
+      assert.equal(await money.locator('.katex').count(), 0);
+      assert.equal(
+        await markdown()
+          .getByRole('link', { name: '打开文件引用：src/example.ts:2', exact: true })
+          .count(),
+        1,
+      );
+      assert.deepEqual(await markdown().locator('.katex annotation').allTextContents(), [
+        'e^{i\\pi}+1=0',
+        '\\frac{1}{2}',
+        '\\sum_{j<k} x_j > 0',
+        '\\begin{bmatrix}1 & 2 \\\\ 3 & 4\\end{bmatrix}',
+        'E=mc^2\\tag{A.12}',
+        Array.from({ length: 60 }, (_, index) => `x_{${index}}`).join(' + ') + '\\tag{1}',
+      ]);
+      response.end(protocolStream('chat-completions', { chunks: [] }));
+      await page.getByRole('button', { name: '停止', exact: true }).waitFor({ state: 'hidden' });
+      assert.equal(await markdown().locator('.katex').count(), 6);
+    });
+
+    await t.test('离线字体加载、窄窗口长公式滚动和正文样式继承', async () => {
+      await application!.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0]!.setBounds({ width: 1000, height: 800 }),
+      );
+      const collapse = page.getByRole('button', { name: '收起右侧栏', exact: true });
+      if (await collapse.count()) await collapse.click();
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        await Promise.all(
+          document.body.getAnimations({ subtree: true }).map((animation) => animation.finished),
+        );
+      });
+      const font = await markdown()
+        .locator('.katex')
+        .first()
+        .evaluate((element) => ({
+          family: getComputedStyle(element).fontFamily,
+          mathmlPosition: getComputedStyle(element.querySelector('.katex-mathml')!).position,
+          loaded: document.fonts.check('16px KaTeX_Main'),
+        }));
+      assert.match(font.family, /KaTeX_Main/);
+      assert.equal(font.mathmlPosition, 'absolute', '辅助数学表示不可重复显示');
+      assert.equal(font.loaded, true);
+      assert.deepEqual(failedFonts, []);
+      const long = markdown().locator('.katex-display').last();
+      await long.scrollIntoViewIfNeeded();
+      const size = await long.evaluate((element) => {
+        element.scrollLeft = 100;
+        return {
+          client: element.clientWidth,
+          scroll: element.scrollWidth,
+          left: element.scrollLeft,
+          overflow: getComputedStyle(element).overflowX,
+        };
+      });
+      assert.ok(size.scroll > size.client);
+      assert.ok(size.left > 0);
+      assert.equal(size.overflow, 'auto');
+      const numbered = markdown()
+        .locator('.katex-display')
+        .filter({ has: page.locator('.tag') });
+      assert.equal(await numbered.count(), 2);
+      for (const left of [false, true]) {
+        const layouts = await numbered.evaluateAll(
+          (elements, left) =>
+            elements.map((element) => {
+              // leqno 是 KaTeX 的左编号布局类；不改变公式源内容。
+              element.classList.toggle('leqno', left);
+              element.scrollLeft = left ? 0 : element.scrollWidth;
+              const expression = element
+                .querySelector('.chat-math-expression')!
+                .getBoundingClientRect();
+              const tag = element.querySelector('.tag')!.getBoundingClientRect();
+              const container = element.getBoundingClientRect();
+              return {
+                gap: left ? expression.left - tag.right : tag.left - expression.right,
+                centered: Math.abs(
+                  (expression.left + expression.right) / 2 - (container.left + container.right) / 2,
+                ),
+              };
+            }),
+          left,
+        );
+        assert.ok(
+          layouts.every(({ gap }) => gap >= 10),
+          '编号与公式本体至少保留可见间距',
+        );
+        assert.ok(layouts[0]!.centered <= 1, '短公式在左右编号下均保持居中');
+      }
+      await numbered.evaluateAll((elements) =>
+        elements.forEach((element) => element.classList.remove('leqno')),
+      );
+      await numbered
+        .first()
+        .screenshot({ path: resolve('artifacts/markdown-math-numbered-short.png') });
+      await long.evaluate((element) => {
+        element.scrollLeft = element.scrollWidth;
+      });
+      await long.screenshot({ path: resolve('artifacts/markdown-math-numbered-long.png') });
+      const overflow = await markdown().evaluate((element) => {
+        const formula = element.querySelectorAll('.katex-display');
+        const right = element.getBoundingClientRect().right;
+        return {
+          content: element.scrollWidth - element.clientWidth,
+          formula: Math.max(
+            ...[...formula].map((node) => node.getBoundingClientRect().right - right),
+          ),
+        };
+      });
+      assert.ok(overflow.content <= 2, `长公式不能撑宽正文：${overflow.content}`);
+      assert.ok(overflow.formula <= 2, `公式滚动区域不能超出正文：${overflow.formula}`);
+      await markdown().locator('.katex').first().scrollIntoViewIfNeeded();
+      const colors = await markdown().evaluate((element) => ({
+        text: getComputedStyle(element).color,
+        formula: getComputedStyle(element.querySelector('.katex')!).color,
+      }));
+      assert.equal(colors.formula, colors.text);
+      await page.screenshot({ path: resolve('artifacts/markdown-math-desktop.png') });
+      const sizes = await markdown().evaluate((element) => {
+        const formula = element.querySelector('.katex')!;
+        const before = parseFloat(getComputedStyle(formula).fontSize);
+        const content = element.closest<HTMLElement>('.chat-assistant-content')!;
+        content.style.setProperty('--ui-message-font-size', '20px');
+        const after = parseFloat(getComputedStyle(formula).fontSize);
+        content.style.removeProperty('--ui-message-font-size');
+        return { before, after };
+      });
+      assert.ok(sizes.after > sizes.before, '公式跟随正文放大字号');
+    });
+
+    await t.test('重启后按原始公式回放且不重复请求模型', async () => {
+      const sessionId = await page.evaluate(
+        async () => (await window.limea.listSessions()).items[0]!.sessionId,
+      );
+      const saved = await page.evaluate(
+        async (sessionId) =>
+          (await window.limea.listMessages({ sessionId })).items.find(
+            (message) => message.role === 'assistant',
+          )!,
+        sessionId,
+      );
+      assert.equal(saved.content, content);
+      assert.equal(saved.status, 'complete');
+      const annotations = await markdown().locator('.katex annotation').allTextContents();
+      await application!.close();
+      page = await launch();
+      await page.locator('.sidebar-session').filter({ hasText: '验证数学公式' }).click();
+      await markdown().getByText('后续正文仍然可读。', { exact: true }).waitFor();
+      assert.deepEqual(
+        await markdown().locator('.katex annotation').allTextContents(),
+        annotations,
+      );
+      assert.equal(await markdown().locator('.katex-error').count(), 1);
+      const replay = await page.evaluate(
+        async (sessionId) =>
+          (await window.limea.listMessages({ sessionId })).items.find(
+            (message) => message.role === 'assistant',
+          )!,
+        sessionId,
+      );
+      assert.deepEqual(replay, saved);
+      assert.equal(requestCount, 1);
+    });
+    assert.deepEqual(errors, []);
+  } catch (error) {
+    await mkdir(resolve('artifacts'), { recursive: true });
+    await writeFile(resolve('artifacts/markdown-math-process.log'), processOutput.join(''));
+    throw error;
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((done) => server.close(() => done()));
+    await application?.close();
+    assert.equal(resolve(dirname(profile)), resolve(tmpdir()));
+    assert.ok(basename(profile).startsWith('limea-markdown-math-'));
+    await rm(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
+  }
+});
