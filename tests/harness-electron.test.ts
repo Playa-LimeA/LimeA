@@ -85,6 +85,7 @@ type BridgeSession = {
   sessionId: string;
   workspaceRoot?: string;
   permissionMode?: string;
+  reasoningLevel?: string | null;
 };
 type BridgeCommandRecord = {
   sessionId: string;
@@ -411,6 +412,10 @@ test(
       assert.equal((await send()).reasoning_effort, 'high', '下一轮继续使用已选择的档位');
       assert.match(await effort.textContent(), /high/);
       await selectReasoningLevel(page, 'low');
+      await page.waitForFunction(async () => {
+        const sessions = await window.limea.listSessions();
+        return sessions.items[0]?.reasoningLevel === 'low';
+      });
       const anotherModel = profiles[0].models[1].offeringId;
       await selectComposerModel(page, profiles[0].profileId, anotherModel);
       await page.waitForFunction(
@@ -419,9 +424,9 @@ test(
         anotherModel,
       );
       // 后台已提交不代表渲染进程已完成更新，等待用户实际看到的菜单状态。
-      await effort.filter({ hasText: 'high' }).waitFor();
-      assert.match(await effort.textContent(), /high/, '切换模型后重算初始档位，不沿用旧的 low');
-      assert.equal((await send()).reasoning_effort, 'high');
+      await effort.filter({ hasText: 'low' }).waitFor();
+      assert.match(await effort.textContent(), /low/, '切换模型后保留新模型支持的会话档位');
+      assert.equal((await send()).reasoning_effort, 'low');
       await chooseProfile(profiles[1]);
       await page.locator('.sidebar-action-primary').click();
       await page.locator('.chat-welcome .cy-composer textarea').waitFor();
@@ -451,6 +456,10 @@ test(
       assert.deepEqual((await send()).thinking, { type: 'disabled' });
       assert.match(await effort.textContent(), /关闭/, '用户选择关闭后仍保持关闭');
       await chooseProfile(profiles[2]);
+      assert.match(await effort.textContent(), /关闭/, '自定义映射支持 off 时保留会话选择');
+      await page.locator('.sidebar-action-primary').click();
+      await page.locator('.chat-welcome .cy-composer textarea').waitFor();
+      answersInCurrentSession = 0;
       assert.match(await effort.getAttribute('title'), /brief/);
       assert.deepEqual((await send()).thinking, { type: 'enabled', budget_tokens: 1024 });
       await selectReasoningLevel(page, 'deep');
@@ -485,7 +494,7 @@ test(
             sessionId: null,
             requestKey: 'illegal-effort',
             content: '不能发起',
-            reasoningLevel: 'deep',
+            reasoningLevel: 'invalid level',
           });
           return { rejected: false };
         } catch {
@@ -998,12 +1007,21 @@ for (const protocol of ['anthropic', 'chat-completions', 'responses'] as const) 
             .querySelector('.chat-reasoning-summary')
             ?.textContent?.includes('核实最早上下文'),
         );
-        assert.equal(await effort.isDisabled(), true, '运行中不能通过滑块改动当前请求的思考设置');
+        assert.equal(await effort.isDisabled(), false, '运行中允许调整后续模型步骤的思考设置');
         assert.match(
           await effort.textContent(),
           protocol === 'anthropic' ? /开启/ : /max/,
           '首次发送切换布局时不能丢失思考选择',
         );
+        const nextLevel = protocol === 'anthropic' ? 'off' : 'low';
+        await selectReasoningLevel(page, nextLevel);
+        await page.waitForFunction(async (level) => {
+          const sessions = await window.limea.listSessions();
+          return sessions.items[0]?.reasoningLevel === level;
+        }, nextLevel);
+        assert.match(await effort.textContent(), protocol === 'anthropic' ? /关闭/ : /low/);
+        assert.equal(requests.length, 1, '改档位不重发已经开始的模型请求');
+        assert.equal(closedEarly, false, '改档位不取消当前请求');
         const reasoning = page.locator('.chat-reasoning');
         const trigger = reasoning.locator('.chat-reasoning-trigger');
         assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
@@ -1107,6 +1125,11 @@ for (const protocol of ['anthropic', 'chat-completions', 'responses'] as const) 
         await session.click();
         await page.waitForFunction(() =>
           document.querySelector('.chat-reasoning-summary')?.textContent?.includes('第二段推理🌱'),
+        );
+        assert.match(
+          await effort.textContent(),
+          protocol === 'anthropic' ? /关闭/ : /low/,
+          '刷新后从会话恢复轮中保存的档位',
         );
         assert.equal(await reasoning.getAttribute('data-part-id'), partId);
         assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
