@@ -292,6 +292,14 @@ test(
       await ready(page, configured);
       return page;
     };
+    // waitForFunction 的异步谓词返回 Promise，会被当作 truthy 立即通过；桥接轮询只能放在 Node 侧。
+    const pollUntil = async (check: () => Promise<boolean>, message: string) => {
+      for (let attempt = 0; attempt < 100; attempt++) {
+        if (await check()) return;
+        await new Promise((accept) => setTimeout(accept, 200));
+      }
+      assert.fail(message);
+    };
     const expectSummary = async (
       page: Page,
       total: number,
@@ -391,25 +399,30 @@ test(
       await page.locator('.cy-composer textarea').fill(changePrompt);
       await page.locator('.cy-composer textarea').press('Enter');
 
-      const firstSummary = await expectSummary(page, 1);
-      assert.match(await firstSummary.innerText(), /\+1/);
-      assert.match(await firstSummary.innerText(), /-1/);
-      assert.equal(await page.getByRole('button', { name: '停止', exact: true }).isVisible(), true);
-      await firstSummary.locator('.file-change-summary-toggle').click();
-      await firstSummary.locator('.file-change-file[title="notes.txt"]').waitFor();
-      assert.equal(await firstSummary.locator('.file-change-file').count(), 1);
+      // 整轮结束前不出现改动卡片；等界面进入本轮、Edit 快照落库后，再打开审查面板验证实时改动。
+      await page.getByRole('button', { name: '停止', exact: true }).waitFor();
+      await page.locator('.chat-message-row[data-role="assistant"]').first().waitFor();
+      let firstCard = null;
+      for (let attempt = 0; attempt < 100 && !firstCard; attempt++) {
+        firstCard = await page.evaluate(async () => {
+          const session = (await window.limea.listSessions()).items[0];
+          return session
+            ? await window.limea.getLatestFileChanges({ sessionId: session.sessionId })
+            : null;
+        });
+        if (!firstCard) await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+      assert.ok(firstCard, 'Edit 快照未在整轮结束前写入');
       await page.getByRole('button', { name: '审查', exact: true }).click();
       await expectSnapshot(page);
       assert.equal(await page.locator('.file-change-review-file-heading').count(), 1);
-      continueAfterEdit.resolve();
-
-      const summary = await expectSummary(page, 2);
-      assert.match(await summary.innerText(), /\+3/);
-      assert.match(await summary.innerText(), /-1/);
       assert.equal(await page.getByRole('button', { name: '停止', exact: true }).isVisible(), true);
+      assert.equal(await page.locator('.file-change-summary').count(), 0);
+      continueAfterEdit.resolve();
       // 详情在 Write 前已经打开，新文件须自动出现，不能依赖用户关闭后重开。
       await page.locator('.file-change-review-file-heading[title="created.txt"]').waitFor();
       assert.equal(await page.locator('.file-change-review-file-heading').count(), 2);
+      finishAfterWrite.resolve();
       const identity = await page.evaluate(async () => {
         const session = (await window.limea.listSessions()).items[0];
         const message = (await window.limea.listMessages({ sessionId: session.sessionId })).items
@@ -421,6 +434,24 @@ test(
           messageId: message.messageId,
         };
       });
+      await pollUntil(
+        () =>
+          page.evaluate(async ({ sessionId, runId }) => {
+            const api = (window as unknown as { limea: DesktopApi }).limea;
+            return (await api.listMessages({ sessionId })).items.some(
+              (message) => message.runId === runId && message.status === 'complete',
+            );
+          }, identity),
+        '本轮未进入完成终态',
+      );
+      await page.getByRole('button', { name: '停止', exact: true }).waitFor({ state: 'hidden' });
+      const summary = await expectSummary(page, 2);
+      assert.match(await summary.innerText(), /\+3/);
+      assert.match(await summary.innerText(), /-1/);
+      await summary.locator('.file-change-summary-toggle').click();
+      await summary.locator('.file-change-file[title="notes.txt"]').waitFor();
+      await summary.locator('.file-change-file[title="created.txt"]').waitFor();
+      assert.equal(await summary.locator('.file-change-file').count(), 2);
       const card = await page.evaluate(
         ({ sessionId, runId }) => window.limea.getFileChanges({ sessionId, runId }),
         identity,
@@ -458,16 +489,6 @@ test(
       assert.ok(countsBounds.y >= toggleBounds.y + toggleBounds.height);
       await mkdir(resolve('artifacts'), { recursive: true });
       await page.screenshot({ path: resolve('artifacts/file-change-card.png') });
-      finishAfterWrite.resolve();
-      await page.waitForFunction(
-        async ({ sessionId }) =>
-          (await window.limea.listMessages({ sessionId })).items.some(
-            (message) => message.role === 'assistant' && message.status === 'complete',
-          ),
-        identity,
-      );
-      await page.getByRole('button', { name: '停止', exact: true }).waitFor({ state: 'hidden' });
-      await expectSummary(page, 2);
 
       await page.getByRole('button', { name: '关闭标签：审查', exact: true }).click();
       await page.getByRole('button', { name: '审查', exact: true }).click();
@@ -681,13 +702,32 @@ test(
         await page.getByRole('button', { name: /^新建会话/ }).click();
         await page.locator('.cy-composer textarea').fill(prompt);
         await page.locator('.cy-composer textarea').press('Enter');
-        await expectSummary(page, 1);
+        // 卡片要等整轮结束才出现，这里用已落库的 Write 终态确认文件写入。
+        await pollUntil(
+          () =>
+            page.evaluate(async (title) => {
+              const api = (window as unknown as { limea: DesktopApi }).limea;
+              const session = (await api.listSessions()).items.find(
+                (session) => session.title === title,
+              );
+              if (!session) return false;
+              const message = (await api.listMessages({ sessionId: session.sessionId })).items
+                .filter((message) => message.role === 'assistant')
+                .at(-1);
+              return Boolean(
+                message?.parts.some(
+                  (part) => part.tool?.name === 'Write' && part.tool.status === 'succeeded',
+                ),
+              );
+            }, prompt),
+          'Write 工具终态未在整轮结束前落库',
+        );
         const terminalIdentity = await page.evaluate(async (title) => {
-          const api = window.limea as unknown as DesktopApi;
+          const api = (window as unknown as { limea: DesktopApi }).limea;
           const session = (await api.listSessions()).items.find(
             (session) => session.title === title,
           )!;
-          const message = (await window.limea.listMessages({ sessionId: session.sessionId })).items
+          const message = (await api.listMessages({ sessionId: session.sessionId })).items
             .filter((message) => message.role === 'assistant')
             .at(-1)!;
           return { sessionId: session.sessionId, runId: message.runId };
@@ -696,12 +736,15 @@ test(
           await page.getByRole('button', { name: '停止', exact: true }).click();
           continueAfterCancel.resolve();
         } else continueBeforeFailure.resolve();
-        await page.waitForFunction(
-          async ({ sessionId }) =>
-            (await window.limea.listMessages({ sessionId })).items.some(
-              (message) => message.role === 'assistant' && message.status === 'interrupted',
-            ),
-          terminalIdentity,
+        await pollUntil(
+          () =>
+            page.evaluate(async ({ sessionId }) => {
+              const api = (window as unknown as { limea: DesktopApi }).limea;
+              return (await api.listMessages({ sessionId })).items.some(
+                (message) => message.role === 'assistant' && message.status === 'interrupted',
+              );
+            }, terminalIdentity),
+          '本轮未进入中断终态',
         );
         await page.getByRole('button', { name: '停止', exact: true }).waitFor({ state: 'hidden' });
         await expectSummary(page, 1);

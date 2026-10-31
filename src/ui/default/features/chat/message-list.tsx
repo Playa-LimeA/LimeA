@@ -398,16 +398,19 @@ export function MessageList({
                       completedAt={actions.completedAt}
                     />
                   )}
-                  {isAssistant && message.source !== 'command-notification' && (
-                    <FileChangeTurn
-                      services={fileChangeServices}
-                      message={message}
-                      cache={fileChangeCache.current}
-                      preferences={fileChangePreferences.current}
-                      onOpen={onOpenChanges}
-                      onLayout={onFileChangeLayout}
-                    />
-                  )}
+                  {/* 改动卡片代表本轮最终结果，消息转为终态后才挂载；运行中可在审查面板看实时改动。 */}
+                  {isAssistant &&
+                    message.source !== 'command-notification' &&
+                    message.status !== 'partial' && (
+                      <FileChangeTurn
+                        services={fileChangeServices}
+                        message={message}
+                        cache={fileChangeCache.current}
+                        preferences={fileChangePreferences.current}
+                        onOpen={onOpenChanges}
+                        onLayout={onFileChangeLayout}
+                      />
+                    )}
                 </div>
               </article>
             );
