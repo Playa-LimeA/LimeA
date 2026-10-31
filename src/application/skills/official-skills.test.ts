@@ -71,7 +71,11 @@ test('角色制作技能可按需加载参考，示例角色卡通过真实导�
   });
   await service.initialize();
   const body = await service.load({ name: 'limea-character-creator' });
-  assert.deepEqual(body.references, ['character-files.md', 'voice-and-research.md']);
+  assert.deepEqual(body.references, [
+    'character-files.md',
+    'publishing.md',
+    'voice-and-research.md',
+  ]);
   const files = await service.load({
     name: 'limea-character-creator',
     reference: 'character-files.md',
@@ -80,8 +84,16 @@ test('角色制作技能可按需加载参考，示例角色卡通过真实导�
     name: 'limea-character-creator',
     reference: 'voice-and-research.md',
   });
+  const publishing = await service.load({
+    name: 'limea-character-creator',
+    reference: 'publishing.md',
+  });
   assert.equal(files.truncated, false);
   assert.equal(voice.truncated, false);
+  assert.equal(publishing.truncated, false);
+  assert.match(body.content, /reference: publishing\.md/);
+  assert.match(publishing.content, /# 发布角色卡到角色仓库/);
+  assert.match(publishing.content, /catalog\.json/);
   assert.match(voice.content, /不随.*导出/);
   const section = (heading: string, language: string) => {
     const start = files.content.indexOf(`### ${heading}`);
