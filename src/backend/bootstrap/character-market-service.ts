@@ -21,6 +21,7 @@ import {
   readCharacterArchive,
 } from '../../infrastructure/filesystem/character-card.ts';
 import type { createCharacterLibraryService } from './character-library-service.ts';
+import type { createCharacterWorkService } from './character-work-service.ts';
 
 const ROOT = 'https://raw.githubusercontent.com/Playa-0v0/LimeA-Characters/main/';
 const CATALOG_LIMIT = 1024 * 1024;
@@ -38,7 +39,11 @@ function authorHomepage(raw: string | undefined): string | null {
     return null;
   }
 }
-export function createCharacterMarketService(options: { library: Library; fetch?: typeof fetch }) {
+export function createCharacterMarketService(options: {
+  library: Library;
+  fetch?: typeof fetch;
+  works?: ReturnType<typeof createCharacterWorkService>;
+}) {
   const fetcher = options.fetch ?? fetch;
   async function readResponse(response: Response, maxBytes: number): Promise<Buffer> {
     if (!response.ok || !response.body) throw new Error(`角色商店请求失败 (${response.status})`);
@@ -125,9 +130,10 @@ export function createCharacterMarketService(options: { library: Library; fetch?
   }
   return {
     async list() {
-      const [data, local] = await Promise.all([
+      const [data, local, registry] = await Promise.all([
         catalog(),
         options.library.request({ type: 'list' }),
+        options.works?.registry(true),
       ]);
       const installed = new Set(local.map((item) => item.characterId));
       return data.works
@@ -135,6 +141,9 @@ export function createCharacterMarketService(options: { library: Library; fetch?
         .map((work) => ({
           id: work.id,
           name: work.name,
+          ...(registry?.works.find((item) => item.id === work.id)?.icon
+            ? { iconSha256: registry.works.find((item) => item.id === work.id)!.icon!.sha256 }
+            : {}),
           characters: work.characters.map(({ id, name, description, sha256, cover }) => ({
             id,
             name,

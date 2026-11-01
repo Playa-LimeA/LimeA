@@ -52,6 +52,10 @@ export type BackendOperation =
     }
   | { type: 'character-market-list' }
   | {
+      type: 'character-work-icon';
+      input: import('../contracts/character-work').CharacterWorkIconInput;
+    }
+  | {
       type: 'character-market-likes';
       input: import('../contracts/character-market').CharacterMarketLikesInput;
     }

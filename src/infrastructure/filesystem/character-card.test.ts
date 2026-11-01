@@ -9,6 +9,35 @@ import {
   safeCharacterPath,
 } from './character-card.ts';
 
+test('作品扩展随角色卡导入导出，旧卡继续可用且作品资料不注入模型', async () => {
+  const manifest = {
+    format: 'limea-character',
+    formatVersion: 1,
+    id: 'test.work',
+    version: '1.0.0',
+    name: '角色',
+    extensions: { 'limea.work': { id: 'new-work', name: '新作品' } },
+  };
+  const files = new Map([['character.json', Buffer.from(JSON.stringify(manifest))]]);
+  const result = await inspectCharacterFiles(
+    await readCharacterArchive(await writeCharacterArchive(files)),
+  );
+  assert.deepEqual(result.summary.work, { id: 'new-work', name: '新作品' });
+  assert.equal(JSON.stringify(result.runtime).includes('新作品'), false);
+  files.set('character.json', Buffer.from(JSON.stringify({ ...manifest, extensions: {} })));
+  assert.equal((await inspectCharacterFiles(files)).summary.work, undefined);
+  files.set(
+    'character.json',
+    Buffer.from(
+      JSON.stringify({
+        ...manifest,
+        extensions: { 'limea.work': { id: '../escape', name: '无效' } },
+      }),
+    ),
+  );
+  await assert.rejects(inspectCharacterFiles(files), /作品声明无效/);
+});
+
 test('character card roundtrip preserves originals and derives square avatar and 3:4 cover', async () => {
   const image = await sharp({
     create: { width: 600, height: 900, channels: 3, background: '#ddeeff' },

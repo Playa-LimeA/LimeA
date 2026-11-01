@@ -50,6 +50,7 @@ import { createCharacterService } from '../../application/characters/character-s
 import { createCharacterLibraryService } from './character-library-service';
 import { createPluginMarketService } from './plugin-market-service';
 import { createCharacterMarketService } from './character-market-service';
+import { createCharacterWorkService } from './character-work-service';
 import { createFileBrowserService } from '../../application/files/file-browser-service';
 import { createFileChangeRecorder } from '../../infrastructure/filesystem/file-change-recorder';
 import { createFileMutationStore } from '../../infrastructure/filesystem/file-mutation-store';
@@ -112,7 +113,13 @@ export function composeServices(options: {
     builtinAvatar: () =>
       readFile(join(options.entryDirectory, 'character-prompts/default/avatar.png')),
   });
-  const characterMarket = createCharacterMarketService({ library: characterLibrary });
+  const characterWorks = createCharacterWorkService({
+    cacheDirectory: join(options.dataDirectory, 'cache/character-works'),
+  });
+  const characterMarket = createCharacterMarketService({
+    library: characterLibrary,
+    works: characterWorks,
+  });
   const imageFiles = createDeepSeekImageFiles(database.store);
   const images = createImageService(
     database.store,
@@ -404,6 +411,7 @@ export function composeServices(options: {
     characters,
     characterLibrary,
     characterMarket,
+    characterWorks,
     pluginMarket,
     search,
     speech,

@@ -54,6 +54,14 @@
   background: var(--muted);
   padding: 14px;
 }
+.character-market-work-icon:has(img) {
+  padding: 0;
+  background: transparent;
+}
+.character-market-work-icon > svg {
+  width: 28px;
+  height: 28px;
+}
 .character-market-work strong,
 .character-market-work small {
   display: block;

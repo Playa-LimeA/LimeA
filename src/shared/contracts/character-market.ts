@@ -112,6 +112,7 @@ export type CharacterMarketDetail = {
   cover: string | null;
 };
 export type CharacterMarketWork = {
+  iconSha256?: string;
   id: string;
   name: string;
   characters: Array<{

@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import electronPath from 'electron';
 import { _electron as electron, type ElectronApplication } from 'playwright';
+import { writeCharacterArchive } from '../src/infrastructure/filesystem/character-card.ts';
+import type { CharacterLibraryApi } from '../src/shared/contracts/character-library';
 
 test('角色商店在设置中按作品展示并安装角色', { timeout: 90_000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-market-ui-'));
@@ -17,7 +19,7 @@ test('角色商店在设置中按作品展示并安装角色', { timeout: 90_000
   try {
     app = await electron.launch({
       executablePath: electronPath as unknown as string,
-      args: [resolve('.')],
+      args: [resolve(process.env['LIMEA_TEST_APP_DIR'] ?? '.')],
       env: Object.fromEntries(
         Object.entries(env).filter((item): item is [string, string] => item[1] !== undefined),
       ),
@@ -27,12 +29,17 @@ test('角色商店在设置中按作品展示并安装角色', { timeout: 90_000
         Reflect.set(globalThis, '__marketOpenedUrl', url);
       };
       BrowserWindow.getAllWindows()[0]!.setBounds({ width: 1280, height: 960 });
+      ipcMain.removeHandler('limea:characters:work:icon');
+      ipcMain.handle('limea:characters:work:icon', (_event, input) => {
+        if (input.workId !== 'new-community-work') throw new Error('wrong work icon');
+        return 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+      });
       ipcMain.removeHandler('limea:characters:market:list');
       ipcMain.removeHandler('limea:characters:market:install');
       ipcMain.handle('limea:characters:market:list', () => [
         { id: 'empty-work', name: '空作品', characters: [] },
         {
-          id: 'honkai-star-rail',
+          id: 'new-community-work',
           name: '崩坏：星穹铁道',
           characters: [
             {
@@ -49,7 +56,7 @@ test('角色商店在设置中按作品展示并安装角色', { timeout: 90_000
       ipcMain.removeHandler('limea:characters:market:cover');
       ipcMain.handle('limea:characters:market:cover', (_event, input) => {
         if (
-          input.workId !== 'honkai-star-rail' ||
+          input.workId !== 'new-community-work' ||
           input.characterId !== 'test.cyrene' ||
           input.sha256 !== 'b'.repeat(64)
         )
@@ -61,7 +68,7 @@ test('角色商店在设置中按作品展示并安装角色', { timeout: 90_000
       ipcMain.handle('limea:characters:market:detail', (_event, input) => {
         if (detailRequests++ === 0) throw new Error('temporary network error');
         if (
-          input.workId !== 'honkai-star-rail' ||
+          input.workId !== 'new-community-work' ||
           input.characterId !== 'test.cyrene' ||
           input.sha256 !== 'a'.repeat(64)
         )
@@ -84,7 +91,7 @@ test('角色商店在设置中按作品展示并安装角色', { timeout: 90_000
       ipcMain.removeHandler('limea:characters:market:likes');
       ipcMain.handle('limea:characters:market:likes', (_event, input) => {
         if (
-          input.workId !== 'honkai-star-rail' ||
+          input.workId !== 'new-community-work' ||
           input.characterId !== 'test.cyrene' ||
           input.sha256 !== 'a'.repeat(64)
         )
@@ -96,7 +103,7 @@ test('角色商店在设置中按作品展示并安装角色', { timeout: 90_000
       ipcMain.handle('limea:characters:market:comments', (_event, input) => {
         if (commentRequests++ === 0) throw new Error('rate limited');
         if (
-          input.workId !== 'honkai-star-rail' ||
+          input.workId !== 'new-community-work' ||
           input.characterId !== 'test.cyrene' ||
           input.sha256 !== 'a'.repeat(64)
         )
@@ -125,7 +132,7 @@ test('角色商店在设置中按作品展示并安装角色', { timeout: 90_000
             };
       });
       ipcMain.handle('limea:characters:market:install', (_event, input) => {
-        if (input.workId !== 'honkai-star-rail' || input.characterId !== 'test.cyrene')
+        if (input.workId !== 'new-community-work' || input.characterId !== 'test.cyrene')
           throw new Error('wrong character');
         return {};
       });
@@ -139,6 +146,7 @@ test('角色商店在设置中按作品展示并安装角色', { timeout: 90_000
     assert(labels.indexOf('角色商店') < labels.indexOf('偏好设置'));
     await page.getByRole('button', { name: '角色商店', exact: true }).click();
     await page.getByRole('button', { name: /崩坏：星穹铁道/ }).waitFor();
+    await page.locator('.character-market-work-icon img').waitFor();
     assert.equal(await page.getByText('空作品').count(), 0);
     await page.screenshot({ path: join(directory, 'character-market-works.png') });
     await page.getByRole('button', { name: /崩坏：星穹铁道/ }).click();
@@ -253,3 +261,95 @@ test('角色商店在设置中按作品展示并安装角色', { timeout: 90_000
     await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
+
+test(
+  '本地导入的未知作品保持归属，重启后从角色修订恢复并显示共享图标',
+  { timeout: 90_000 },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'limea-work-library-'));
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      LIMEA_USER_DATA_DIR: directory,
+      LIMEA_DISABLE_SANDBOX_SETUP: '1',
+    };
+    delete env.ELECTRON_RUN_AS_NODE;
+    delete env.ELECTRON_RENDERER_URL;
+    const card = join(directory, 'new-character.limea');
+    await writeFile(
+      card,
+      await writeCharacterArchive(
+        new Map([
+          [
+            'character.json',
+            Buffer.from(
+              JSON.stringify({
+                format: 'limea-character',
+                formatVersion: 1,
+                id: 'test.unknown-work',
+                name: '作品归属测试',
+                version: '1.0.0',
+                extensions: { 'limea.work': { id: 'future-work', name: '未来作品' } },
+              }),
+            ),
+          ],
+        ]),
+      ),
+    );
+    let app: ElectronApplication | undefined;
+    try {
+      async function launch() {
+        app = await electron.launch({
+          executablePath: electronPath as unknown as string,
+          args: [resolve(process.env['LIMEA_TEST_APP_DIR'] ?? '.')],
+          env,
+        });
+        await app.evaluate(({ ipcMain, dialog, BrowserWindow }, card) => {
+          BrowserWindow.getAllWindows()[0]!.setBounds({ width: 1280, height: 960 });
+          dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [card] });
+          ipcMain.removeHandler('limea:characters:work:icon');
+          ipcMain.handle('limea:characters:work:icon', (_event, input) => {
+            assertWork(input);
+            return 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+          });
+          function assertWork(input: { workId: string }) {
+            if (input.workId !== 'future-work') throw new Error('wrong work');
+          }
+        }, card);
+        const page = await app.firstWindow();
+        await page.waitForFunction(
+          async () => (await window.limea.getStartupState()).phase === 'shell-ready',
+        );
+        return page;
+      }
+      let page = await launch();
+      const imported = await page.evaluate(() =>
+        (window.limea as unknown as CharacterLibraryApi).importCharacterCard(),
+      );
+      assert.deepEqual(imported?.work, { id: 'future-work', name: '未来作品' });
+      await app!.close();
+      app = undefined;
+      page = await launch();
+      const list = await page.evaluate(() =>
+        (window.limea as unknown as CharacterLibraryApi).characterLibrary({ type: 'list' }),
+      );
+      assert.deepEqual(list.find((item) => item.name === '作品归属测试')?.work, {
+        id: 'future-work',
+        name: '未来作品',
+      });
+      await page.locator('.sidebar-settings').click();
+      await page
+        .locator('.settings-navigation:visible')
+        .getByRole('button', { name: '角色管理', exact: true })
+        .click();
+      const tile = page.locator('.character-tile').filter({ hasText: '作品归属测试' });
+      await tile.getByText('未来作品').waitFor();
+      await tile.locator('.character-tile-work img').waitFor();
+      await mkdir(resolve('artifacts'), { recursive: true });
+      await page.screenshot({ path: resolve('artifacts/character-work-library.png') });
+    } finally {
+      await app?.close();
+      assert.ok(resolve(directory).startsWith(resolve(join(tmpdir(), 'limea-work-library-'))));
+      await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  },
+);

@@ -7,6 +7,7 @@ import type { WindowManager } from '../windows/window-manager';
 import { readAvatarImage } from '../media/avatar-image';
 import type { ChooseAvatarResult } from '../../shared/contracts/avatars';
 import { z } from 'zod';
+import { characterWorkIconInputSchema } from '../../shared/contracts/character-work';
 import {
   characterMarketInstallSchema,
   characterMarketCommentsSchema,
@@ -51,6 +52,13 @@ export function registerCharacterIpc(options: {
     await options.backend.start();
     options.assertMainFrame(event);
     return options.backend.request({ type: 'character-market-list' });
+  });
+  ipcMain.handle(DESKTOP_IPC.characterWorkIcon, async (event, raw: unknown) => {
+    options.assertMainFrame(event);
+    const input = characterWorkIconInputSchema.parse(raw);
+    await options.backend.start();
+    options.assertMainFrame(event);
+    return options.backend.request({ type: 'character-work-icon', input });
   });
   ipcMain.handle(DESKTOP_IPC.characterMarketLikes, async (event, raw: unknown) => {
     options.assertMainFrame(event);
@@ -147,6 +155,7 @@ export function registerCharacterIpc(options: {
     ipcMain.removeHandler(DESKTOP_IPC.chooseCharacterImage);
     ipcMain.removeHandler(DESKTOP_IPC.characterLibrary);
     ipcMain.removeHandler(DESKTOP_IPC.characterMarketList);
+    ipcMain.removeHandler(DESKTOP_IPC.characterWorkIcon);
     ipcMain.removeHandler(DESKTOP_IPC.characterMarketDetail);
     ipcMain.removeHandler(DESKTOP_IPC.characterMarketComments);
     ipcMain.removeHandler(DESKTOP_IPC.characterMarketLikes);

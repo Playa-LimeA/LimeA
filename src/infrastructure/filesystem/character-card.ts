@@ -6,6 +6,7 @@ import { parseDocument } from 'yaml';
 import {
   characterManifestSchema,
   characterDeclaredFiles,
+  characterWork,
   type CharacterManifest,
   type CharacterRuntime,
   type CharacterSummary,
@@ -132,6 +133,7 @@ export async function inspectCharacterFiles(
       name: manifest.name,
       description: manifest.description,
       version: manifest.version,
+      ...(characterWork(manifest) ? { work: characterWork(manifest)! } : {}),
       avatar,
       cover,
       builtin: false,

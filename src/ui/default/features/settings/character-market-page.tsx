@@ -4,25 +4,9 @@ import { useTranslation } from 'react-i18next';
 import type { CharacterLibraryApi } from '../../../../shared/contracts/character-library';
 import type { CharacterMarketWork } from '../../../../shared/contracts/character-market';
 import { Button } from '../../components/ui/button';
-import honkai3 from '../../assets/character-works/honkai-impact-3rd.webp?url';
-import starRail from '../../assets/character-works/honkai-star-rail.webp?url';
-import zenless from '../../assets/character-works/zenless-zone-zero.webp?url';
-import wuthering from '../../assets/character-works/wuthering-waves.webp?url';
-import aether from '../../assets/character-works/aether-gazer.webp?url';
-import ananta from '../../assets/character-works/ananta.webp?url';
-import genshin from '../../assets/character-works/genshin-impact.webp?url';
+import { CharacterWorkIcon } from '../../components/character-work-icon';
 import { CharacterMarketDetailPage } from './character-market-detail';
 import './character-market.css';
-
-const icons: Record<string, string> = {
-  'honkai-impact-3rd': honkai3,
-  'honkai-star-rail': starRail,
-  'zenless-zone-zero': zenless,
-  'wuthering-waves': wuthering,
-  'aether-gazer': aether,
-  ananta,
-  'genshin-impact': genshin,
-};
 
 function MarketCover({
   services,
@@ -204,11 +188,7 @@ export function CharacterMarketPage({
               {t('settings.marketBack')}
             </Button>
             <div className="character-market-work-heading">
-              {icons[work.id] ? (
-                <img src={icons[work.id]} alt="" />
-              ) : (
-                <BookOpen aria-hidden="true" />
-              )}
+              <CharacterWorkIcon services={services} workId={work.id} revision={work.iconSha256} />
               <div>
                 <h2>{work.name}</h2>
                 <p>{t('settings.marketCount', { count: work.characters.length })}</p>
@@ -263,13 +243,13 @@ export function CharacterMarketPage({
                 className="character-market-work"
                 onClick={() => setSelected(item.id)}
               >
-                {icons[item.id] ? (
-                  <img src={icons[item.id]} alt="" />
-                ) : (
-                  <span className="character-market-work-icon">
-                    <BookOpen aria-hidden="true" />
-                  </span>
-                )}
+                <span className="character-market-work-icon">
+                  <CharacterWorkIcon
+                    services={services}
+                    workId={item.id}
+                    revision={item.iconSha256}
+                  />
+                </span>
                 <span>
                   <strong>{item.name}</strong>
                   <small>{t('settings.marketCount', { count: item.characters.length })}</small>

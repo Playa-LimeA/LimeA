@@ -178,6 +178,8 @@ export function startBackend(): void {
         return services.pluginMarket.install(operation.input);
       case 'character-market-list':
         return services.characterMarket.list();
+      case 'character-work-icon':
+        return services.characterWorks.icon(operation.input);
       case 'character-market-likes':
         return services.characterMarket.likes(operation.input);
       case 'character-market-comments':
