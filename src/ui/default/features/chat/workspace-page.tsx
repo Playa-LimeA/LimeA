@@ -672,7 +672,11 @@ function WorkspaceContent({
                     </div>
                     {settingsPage === 'characters' ? null : settingsPage === 'services' ||
                       settingsPage === 'plugins' ? (
-                      <ServiceSettingsPage services={services} page={settingsPage} />
+                      <ServiceSettingsPage
+                        services={services}
+                        page={settingsPage}
+                        onOpenPluginMarket={() => setSettingsPage('plugin-market')}
+                      />
                     ) : settingsPage === 'plugin-market' ? (
                       <PluginMarketPage
                         services={services}

@@ -189,6 +189,16 @@ export function pluginPermissions(manifest: SearchPluginManifest): string[] {
 export function pluginPanels(manifest: SearchPluginManifest) {
   return 'panels' in manifest ? manifest.panels : [];
 }
+/** 管理页使用清单中首个图片图标；停用时也可展示，不包含可执行资源。 */
+export function pluginIconResource(manifest: SearchPluginManifest): string | undefined {
+  const candidates = [
+    ...pluginPanels(manifest).map((panel) => panel.icon),
+    ...('speech' in manifest ? manifest.speech.map((channel) => channel.icon) : []),
+  ];
+  return candidates.find((path) => path && /\.(?:png|jpe?g|webp|svg)$/i.test(path));
+}
+export type PluginCapability =
+  'search' | 'speech' | 'background' | 'miniGame' | 'miniApp' | 'tools';
 // —— 插件命令通道：渲染侧 → 主进程 → 后台插件主进程侧的受控调用 ——
 export const pluginMethodName = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
 export const pluginCommandInputSchema = z
@@ -270,6 +280,8 @@ export interface SearchSettingsView {
     reason?: string;
     // 由后台拼好的受控资源地址（limea-plugin://），渲染侧不自行拼接。
     backgroundUrl?: string;
+    iconUrl?: string;
+    capabilities?: PluginCapability[];
     panels?: PluginPanelView[];
     permissions?: string[];
   }[];

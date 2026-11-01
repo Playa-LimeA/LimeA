@@ -215,7 +215,7 @@ export function startBackend(): void {
       case 'choose-speech-file':
         return services.speech.chooseFile(operation.path, operation.selection);
       case 'get-plugin-resources':
-        return services.search.resources();
+        return services.search.resources({ includeInactiveIcons: true });
       case 'plugin-command':
         return services.search.command(operation.input);
       case 'get-speech-voices':

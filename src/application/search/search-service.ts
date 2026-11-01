@@ -18,6 +18,7 @@ import {
   searchProviderId,
   pluginBackgroundResource,
   pluginPanels,
+  pluginIconResource,
   pluginPermissions,
   pluginCommandInputSchema,
   type PluginCommandInput,
@@ -27,6 +28,7 @@ import {
   type SearchSettingsView,
   type SearchCredentialRequest,
   type PublicSearchConfig,
+  type PluginCapability,
 } from '../../shared/contracts/web-search.ts';
 import {
   WEB_SEARCH_TIMEOUT_MS,
@@ -132,12 +134,21 @@ export function createSearchService(options: {
       })),
       plugins: state.plugins.map((p) => {
         const background = pluginBackgroundResource(p.manifest);
+        const icon = pluginIconResource(p.manifest);
+        const capabilities = new Set<PluginCapability>();
+        if (p.manifest.providers.length) capabilities.add('search');
+        if ('speech' in p.manifest && p.manifest.speech.length) capabilities.add('speech');
+        if (background) capabilities.add('background');
+        for (const panel of pluginPanels(p.manifest)) capabilities.add(panel.placement);
+        if ('tools' in p.manifest && p.manifest.tools.length) capabilities.add('tools');
         const loadable = p.enabled && !p.pendingUpdate && !host.failures.has(p.manifest.id);
         return {
           id: p.manifest.id,
           name: p.manifest.name,
           version: p.manifest.version,
           enabled: p.enabled,
+          ...(icon ? { iconUrl: `limea-plugin://${p.digest}/${icon}` } : {}),
+          capabilities: [...capabilities],
           status: p.pendingUpdate
             ? 'pending-restart'
             : !p.enabled
@@ -345,13 +356,22 @@ export function createSearchService(options: {
   };
   return {
     host,
-    resources: () =>
-      state.plugins
-        .filter((p) => p.enabled)
-        .flatMap((p) => {
-          const active = host.records.get(p.manifest.id);
-          return active ? [active] : [];
-        }),
+    resources: (options?: { includeInactiveIcons?: boolean }) =>
+      options?.includeInactiveIcons
+        ? state.plugins.map((record) =>
+            record.enabled &&
+            !record.pendingUpdate &&
+            !host.failures.has(record.manifest.id) &&
+            host.records.has(record.manifest.id)
+              ? host.records.get(record.manifest.id)!
+              : { ...record, enabled: false },
+          )
+        : state.plugins
+            .filter((p) => p.enabled)
+            .flatMap((p) => {
+              const active = host.records.get(p.manifest.id);
+              return active ? [active] : [];
+            }),
     settings,
     externalPlan,
     execute,

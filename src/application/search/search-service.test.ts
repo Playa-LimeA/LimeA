@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, rm, mkdir, writeFile, readdir } from 'node:fs/promises';
+import { mkdtemp, rm, mkdir, writeFile, readFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { openDatabase } from '../../infrastructure/database/open-database.ts';
@@ -32,6 +32,66 @@ const scope = (plan: SearchPlan, signal = new AbortController().signal): ToolSco
   approvedWebOrigin: plan.mode === 'external' ? new URL(plan.publicConfig.endpoint).origin : '',
   workspaceRoot: process.cwd(),
   signal,
+});
+
+test('插件管理元数据在停用时保留图标与能力，常规运行资源仍要求启用', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-plugin-metadata-'));
+  const source = join(directory, 'source');
+  await mkdir(source);
+  const service = createSearchService({
+    store: memoryStore(),
+    dataDirectory: directory,
+    resolveCredential: async () => null,
+  });
+  try {
+    await writeFile(
+      join(source, 'limea.plugin.json'),
+      JSON.stringify({
+        id: 'fixture.metadata',
+        name: 'Metadata',
+        version: '1.0.0',
+        apiVersion: 5,
+        hostVersion: '>=0.1.0 <1',
+        entry: 'backend.mjs',
+        panels: [
+          {
+            id: 'fixture.metadata.play',
+            name: 'Play',
+            placement: 'miniGame',
+            modes: ['chat'],
+            entry: 'panel.mjs',
+            icon: 'icon.png',
+          },
+        ],
+      }),
+    );
+    await writeFile(join(source, 'backend.mjs'), 'export async function apply() {}');
+    await writeFile(join(source, 'panel.mjs'), 'export function mount() {}');
+    await writeFile(join(source, 'icon.png'), new Uint8Array([1, 2, 3]));
+    await service.initialize();
+    await service.import(source);
+    const plugin = service.settings().plugins[0]!;
+    assert.match(plugin.iconUrl!, /^limea-plugin:\/\/[a-f0-9]{64}\/icon.png$/);
+    assert.deepEqual(plugin.capabilities, ['miniGame']);
+    assert.equal(service.resources().length, 0);
+    assert.equal(service.resources({ includeInactiveIcons: true })[0]?.enabled, false);
+    await service.enable(plugin.id, true);
+    assert.equal(service.settings().plugins[0]?.panels?.length, 1);
+    await service.enable(plugin.id, false);
+    assert.equal(service.settings().plugins[0]?.iconUrl, plugin.iconUrl);
+    assert.equal(service.resources().length, 0);
+    await service.enable(plugin.id, true);
+    const manifestPath = join(source, 'limea.plugin.json');
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as { version: string };
+    manifest.version = '1.1.0';
+    await writeFile(manifestPath, JSON.stringify(manifest));
+    await service.import(source, plugin.id);
+    assert.equal(service.settings().plugins[0]?.status, 'pending-restart');
+    assert.equal(service.resources({ includeInactiveIcons: true })[0]?.enabled, false);
+  } finally {
+    await service.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 test('没有密钥时来源不可用；显式停用不偷偷换回内置来源', async () => {

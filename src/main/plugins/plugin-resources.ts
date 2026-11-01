@@ -6,6 +6,7 @@ import { inspectSearchPlugin, pluginDataDirectory } from '../../plugins/backend/
 import {
   pluginBackgroundResource,
   pluginPanels,
+  pluginIconResource,
   type SearchPluginRecord,
 } from '../../shared/contracts/web-search';
 
@@ -91,10 +92,14 @@ export function createPluginResources(options: {
             name.split('/').some((p) => !p || p === '..' || p === '.')
           )
             return new Response(null, { status: 403 });
-          const record = (await options.records()).find(
-            (p) => p.enabled && !p.pendingUpdate && p.digest === url.hostname,
-          );
+          const record = (await options.records()).find((p) => p.digest === url.hostname);
           if (!record) return new Response(null, { status: 403 });
+          // 管理页可读取停用或待重启插件的图标，其余脚本、模型与运行数据仍要求启用。
+          if (
+            (!record.enabled || record.pendingUpdate) &&
+            name !== pluginIconResource(record.manifest)
+          )
+            return new Response(null, { status: 403 });
           const checked = await inspectSearchPlugin(record.directory);
           if (
             checked.digest !== record.digest ||

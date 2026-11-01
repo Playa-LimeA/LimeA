@@ -31,6 +31,7 @@ test(
             id: `${id}.game`,
             name: '外部小游戏',
             entry: 'panel.mjs',
+            icon: 'icon.png',
             placement: 'miniGame',
             modes: ['chat', 'work'],
           },
@@ -40,6 +41,10 @@ test(
       }),
     );
     await writeFile(join(plugin, 'asset.glb'), new Uint8Array([1, 2, 3, 4]));
+    await writeFile(
+      join(plugin, 'icon.png'),
+      await readFile(resolve('src/ui/default/assets/assistant-avatar.png')),
+    );
     await writeFile(
       join(plugin, 'backend.mjs'),
       `
@@ -114,6 +119,18 @@ test(
         (await page.evaluate(() => window.limea.getSearchSettings())).plugins[0]!.panels?.length,
         0,
       );
+      const inactiveResources = async () =>
+        page.evaluate(async () => {
+          const icon = (await window.limea.getSearchSettings()).plugins[0]!.iconUrl!;
+          return Promise.all(
+            [
+              icon,
+              new URL('panel.mjs', icon).href,
+              new URL('__data__/current.json', icon).href,
+            ].map(async (url) => (await fetch(url)).status),
+          );
+        });
+      assert.deepEqual(await inactiveResources(), [200, 403, 403], '停用时只可读取图标');
       await page.evaluate(async (pluginId) => {
         await window.limea.setSearchPluginEnabled({ pluginId, enabled: true });
         await window.limea.characterLibrary({ type: 'create', name: '陪玩角色甲' });
@@ -173,10 +190,12 @@ test(
       manifest.version = '1.1.0';
       await writeFile(manifestPath, JSON.stringify(manifest));
       await settings.getByRole('button', { name: '从目录升级', exact: true }).click();
+      await settings.getByText('v1.1.0', { exact: true }).waitFor();
       await page.waitForFunction(
         async () =>
           (await window.limea.getSearchSettings()).plugins[0]?.status === 'pending-restart',
       );
+      assert.deepEqual(await inactiveResources(), [200, 403, 403], '待重启时只可读取新安装包图标');
       await app!.close();
       app = undefined;
       page = await launch();
@@ -203,6 +222,7 @@ test(
         (await page.evaluate(() => window.limea.getSearchSettings())).plugins[0]!.panels?.length,
         0,
       );
+      assert.deepEqual(await inactiveResources(), [200, 403, 403]);
       assert.deepEqual(errors, []);
     } finally {
       await app?.close();
