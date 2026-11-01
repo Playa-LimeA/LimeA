@@ -17,6 +17,7 @@ asarUnpack:
   - '**/node_modules/sharp/**/*'
   - '**/node_modules/@img/**/*'
   - out/main/database-worker.cjs
+  - out/main/plugin-database-worker.cjs
   - out/main/highlight-worker.cjs
   - out/main/database-migrations/**
   - out/main/sandbox-resources/srt-win/**

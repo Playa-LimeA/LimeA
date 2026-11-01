@@ -21,6 +21,7 @@ export interface ModelTextRequest {
   binding: ModelBinding;
   tools?: ToolSet;
   allowToolCalls?: boolean;
+  toolChoice?: { type: 'tool'; toolName: string };
   messages: readonly ModelMessage[];
   instructions?: string;
   signal?: AbortSignal;
@@ -204,10 +205,13 @@ async function* streamModelTextAttempt(request: ModelTextRequest): AsyncGenerato
       ...(sdkTools
         ? {
             tools: sdkTools,
+            // 思考模式可能不接受强制工具选择，保留收窄的工具列表和补充说明。
             toolChoice:
               request.allowToolCalls === false && !request.binding.hostedTools
                 ? ('none' as const)
-                : ('auto' as const),
+                : request.binding.protocol === 'anthropic-messages'
+                  ? ('auto' as const)
+                  : (request.toolChoice ?? ('auto' as const)),
           }
         : {}),
       maxRetries: 0,

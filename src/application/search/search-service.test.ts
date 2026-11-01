@@ -322,7 +322,12 @@ test('插件更新等待重启，当前版本不被替换，重启不执行旧�
     await service.select('test.update');
     const oldPlan = service.externalPlan();
     await writeVersion('2.0.0');
-    await service.import(source);
+    await assert.rejects(service.import(source), { code: 'search-plugin-duplicate-id' });
+    assert.equal(service.settings().plugins[0]?.version, '1.0.0');
+    await assert.rejects(service.import(source, 'different.plugin'), {
+      code: 'search-plugin-update-target',
+    });
+    await service.import(source, 'test.update');
     assert.equal(service.settings().plugins[0]?.status, 'pending-restart');
     assert.equal(
       (await service.execute({ query: 'test' }, scope(oldPlan))).sources[0]?.title,
@@ -383,7 +388,7 @@ test('越界入口、重复声明与被修改的插件产物不会启用', async
     await assert.rejects(service.import(source));
     await writeFile(join(source, 'limea.plugin.json'), JSON.stringify(manifest));
     await service.import(source);
-    await service.import(source);
+    await assert.rejects(service.import(source), { code: 'search-plugin-duplicate-id' });
     assert.equal(
       (await readdir(join(directory, 'search-plugins'))).some((name) =>
         name.startsWith('.import-'),

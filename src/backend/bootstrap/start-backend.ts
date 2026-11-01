@@ -170,6 +170,12 @@ export function startBackend(): void {
         return services.characterLibrary.chooseImage(operation.input, operation.path);
       case 'character-library':
         return services.characterLibrary.request(operation.input);
+      case 'plugin-market-list':
+        return services.pluginMarket.list();
+      case 'plugin-market-icon':
+        return services.pluginMarket.icon(operation.input);
+      case 'plugin-market-install':
+        return services.pluginMarket.install(operation.input);
       case 'character-market-list':
         return services.characterMarket.list();
       case 'character-market-likes':
@@ -239,7 +245,7 @@ export function startBackend(): void {
       case 'test-search-provider':
         return services.search.test(operation.providerId);
       case 'import-search-plugin':
-        return services.search.import(operation.directory);
+        return services.search.import(operation.directory, operation.updatePluginId);
       case 'set-search-plugin-enabled':
         return services.search.enable(operation.pluginId, operation.enabled);
       case 'remove-search-plugin':

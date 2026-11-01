@@ -1,3 +1,4 @@
+import { isPluginToolName } from '../../shared/contracts/tools/plugin.ts';
 import { readFile } from 'node:fs/promises';
 import { createQuestionService } from '../../application/conversations/question-service';
 import type { AskSettings } from '../../shared/contracts/tools/ask';
@@ -47,6 +48,7 @@ import {
 } from '../../infrastructure/filesystem/system-prompts';
 import { createCharacterService } from '../../application/characters/character-service';
 import { createCharacterLibraryService } from './character-library-service';
+import { createPluginMarketService } from './plugin-market-service';
 import { createCharacterMarketService } from './character-market-service';
 import { createFileBrowserService } from '../../application/files/file-browser-service';
 import { createFileChangeRecorder } from '../../infrastructure/filesystem/file-change-recorder';
@@ -182,11 +184,17 @@ export function composeServices(options: {
     completed: (sessionId) => chat.notifyCommands(sessionId),
   });
   const search = createSearchService({
+    pluginDatabaseWorkerPath: join(options.entryDirectory, 'plugin-database-worker.cjs'),
+    isSessionRunning: async (sessionId) => Boolean(await database.store.getActiveRun(sessionId)),
     store: database.store,
     dataDirectory: options.dataDirectory,
     ...(options.appVersion ? { hostVersion: options.appVersion } : {}),
     resolveCredential: options.resolveSearchCredential ?? (async () => null),
     ...(options.pluginDialog ? { pluginDialog: options.pluginDialog } : {}),
+  });
+  const pluginMarket = createPluginMarketService({
+    plugins: search,
+    hostVersion: options.appVersion ?? '0.1.0',
   });
   const skills = createSkillService({
     store: database.store,
@@ -287,7 +295,28 @@ export function composeServices(options: {
         automationTool,
       }),
       store: database.store,
-      authorize: permissions.authorize,
+      dynamicDefinitions: (run) =>
+        search.host.tools.definitions({
+          runId: run.runId,
+          sessionId: run.sessionId,
+          mode: run.conversationMode ?? 'work',
+        }),
+      interactionPolicy: (run) =>
+        search.host.tools.policy({
+          runId: run.runId,
+          sessionId: run.sessionId,
+          mode: run.conversationMode ?? 'work',
+        }),
+      finished: (run) =>
+        search.host.tools.finished({
+          runId: run.runId,
+          sessionId: run.sessionId,
+          mode: run.conversationMode ?? 'work',
+        }),
+      authorize: (run, record, signal, pending) =>
+        isPluginToolName(record.name)
+          ? Promise.resolve({ workspaceRoot: run.workspaceRoot ?? '', signal })
+          : permissions.authorize(run, record, signal, pending),
       modelContext: permissions.modelContext,
       prepareModelMessages: images.prepareModelMessages,
       release: permissions.release,
@@ -375,6 +404,7 @@ export function composeServices(options: {
     characters,
     characterLibrary,
     characterMarket,
+    pluginMarket,
     search,
     speech,
     usage,

@@ -356,6 +356,14 @@ export const enUS = {
     testDescription: 'Save before testing. A connection test uses one search request.',
     testPassed: 'Connected; {{count}} results returned',
     testFailed: 'Test failed. Check the key, remaining credits or network connection.',
+    duplicatePlugin:
+      'This plugin ID already exists. Change the new plugin ID or choose Update from folder for the installed plugin.',
+    updateTargetMismatch: 'This folder does not match the plugin being updated.',
+    updateVersionInvalid:
+      'An update must have a higher version. Same-version replacement and downgrades are not allowed.',
+    databaseFailed:
+      'Plugin database is unavailable ({{code}}). Existing data is preserved; check the plugin version or migrations.',
+    updatePlugin: 'Update from folder',
     importPlugin: 'Import plugin',
     noPlugins: 'No search plugins yet. Import a folder containing limea.plugin.json.',
     pickWallpaper: 'Pick wallpaper',
@@ -481,6 +489,55 @@ export const enUS = {
       'The window, process bridge, default interface, and local database are connected. Workspace UI and agent capabilities will be added next.',
     footnote: 'This is a startup verification page. The workspace interface comes next.',
     application: 'Application',
+  },
+  pluginMarket: {
+    description: 'Discover plugins and add new possibilities to LimeA.',
+    manage: 'Manage plugins',
+    loadFailed: 'Could not connect to the marketplace. Check your connection and refresh.',
+    installedNotice: 'Installed. Enable it in Manage plugins to start using it.',
+    updated: 'Update downloaded. Restart LimeA to apply it.',
+    installFailed:
+      'Installation failed. Refresh and try again. Packages must match the catalog and support this version of LimeA.',
+    pendingRestart: 'Restart required',
+    installing: 'Installing…',
+    incompatible: 'Incompatible',
+    update: 'Update',
+    install: 'Install',
+    back: 'Back to plugins',
+    compatibility: 'Requires',
+    currentVersion: 'Installed version',
+    notInstalled: 'Not installed',
+    permissions: 'Declared capabilities',
+    noPermissions: 'None declared',
+    trust:
+      'Enabling a plugin trusts its code to extend the interface and local capabilities. Capability declarations describe its purpose; they are not a sandbox.',
+    search: 'Search plugins, authors or features',
+    categories: 'Plugin categories',
+    all: 'All',
+    installed: 'Installed',
+    games: 'Games',
+    appearance: 'Appearance',
+    tools: 'Tools',
+    other: 'Other',
+    noMatches: 'No matching plugins',
+    empty: 'No plugins published yet',
+    searchHint: 'Try another keyword or category.',
+    emptyHint: 'Published plugins will appear here. Refresh to get the latest catalog.',
+    details: 'View {{name}} details',
+    source: 'Plugin repository',
+  },
+  pluginPanels: {
+    loading: 'Loading plugin…',
+    failed: 'The plugin could not be opened',
+    retry: 'Retry',
+    back: 'Back to list',
+    manage: 'Manage plugins',
+    add: 'Add plugins',
+    empty: 'No plugins available yet',
+    emptyDescription: 'Import and enable plugins in settings to open them here.',
+    trust:
+      'Enabling a plugin trusts its code. Plugins can run backend code and access local resources; declared permissions describe their capabilities.',
+    permissions: 'Declared permissions: {{permissions}}',
   },
   chat: {
     fileChanges: {
@@ -969,6 +1026,7 @@ export const enUS = {
     selectWorkspace: 'Select folder',
     choosingWorkspace: 'Selecting…',
     tools: {
+      pluginInteraction: 'Plugin interaction',
       awaitingApproval: 'Awaiting approval',
       read: 'Read',
       readImage: 'View image',
@@ -1207,6 +1265,10 @@ export const enUS = {
       },
       canvas: { title: 'Canvas', description: 'The canvas is not connected yet.' },
       miniApp: { title: 'Mini App', description: 'Mini apps are not connected yet.' },
+      miniGame: {
+        title: 'Mini games',
+        description: 'Install game plugins to start a quick activity here.',
+      },
     },
     toggleDetails: 'Show or hide the right panel',
     panelTabs: {
@@ -1289,6 +1351,9 @@ export const enUS = {
       workspaceInvalid: 'The selected workspace is unavailable',
       sessionBusy: 'The workspace cannot change during a run',
       toolLimit: 'The Read call limit was reached; results were saved',
+      pluginToolRequired:
+        'The character could not complete the move. Play is paused; continue from the game panel to retry.',
+      pluginToolUnavailable: 'The game plugin is disabled or unavailable. Play has stopped.',
       toolUnavailable: 'Read is not available for this model or run',
       toolInputTooLarge: 'Tool input exceeded the capacity limit',
       invalidReasoning:

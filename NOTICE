@@ -242,3 +242,12 @@ Item 和 Separator 源码通过 shadcn CLI 4.21.4 从官方注册表生成，使
 复用范围:         原生范围滑块与刻度、白色滑块、最高档渐变和气泡动效，适配为 reasoning-slider.tsx、reasoning-slider.css
 修改:             使用 LimeA 已有弹层、主题与模型能力契约，仅显示真实模型档位并解析应用初始选择；不引入上游模型菜单或模型名称特例
 完整声明:         LICENSES/ZCode-LICENSE.txt
+
+================================================================================
+21. GitHub Octicons
+================================================================================
+许可 / License:   MIT License
+版权 / Copyright: Copyright (c) 2026 GitHub Inc.
+来源:             https://github.com/primer/octicons
+复用范围:         插件市场仓库入口的 mark-github-16 图标；以 currentColor 适配主题色
+完整声明:         LICENSES/GitHub-Octicons-LICENSE.txt

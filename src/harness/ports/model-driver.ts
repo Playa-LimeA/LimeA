@@ -93,6 +93,9 @@ export interface ModelDriver {
     attemptLifecycle?: ModelAttemptLifecycle;
     tools?: readonly ToolDefinition[];
     allowToolCalls?: boolean;
+    exclusiveTools?: boolean;
+    interactionInstructions?: string;
+    toolChoice?: { type: 'tool'; toolName: string };
     /** 摘要请求不注册任何本地或供应商托管工具。 */
     contextSummary?: boolean;
     /** 仅摘要调用可覆盖输出预算，不影响用户配置的正常回答长度。 */

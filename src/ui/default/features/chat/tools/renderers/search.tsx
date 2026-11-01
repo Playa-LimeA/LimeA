@@ -1,3 +1,4 @@
+import { builtinToolInput } from '../types';
 import { useEffect, useState } from 'react';
 import { FolderSearch, SearchCode } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -114,7 +115,8 @@ function SearchDetails({ view, sessionId, getToolResult }: ToolRendererProps) {
 }
 export function SearchRenderer(props: ToolRendererProps) {
   const { t } = useTranslation('shell');
-  const input = props.view.input && 'pattern' in props.view.input ? props.view.input : undefined;
+  const rawInput = builtinToolInput(props.view);
+  const input = rawInput && 'pattern' in rawInput ? rawInput : undefined;
   const result = props.view.result;
   const summary =
     result?.type === 'glob'

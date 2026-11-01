@@ -50,7 +50,8 @@ type SettingsPageId =
   | 'speech'
   | 'usage'
   | 'characters'
-  | 'character-market';
+  | 'character-market'
+  | 'plugin-market';
 
 export function SettingsSidebar({
   onBack,
@@ -110,6 +111,12 @@ export function SettingsSidebar({
       items: [
         { label: t('settings.memory'), icon: Brain },
         { label: t('chat.subagentTab'), icon: Bot },
+        {
+          label: t('chat.pluginMarket'),
+          icon: Store,
+          page: 'plugin-market',
+          active: page === 'plugin-market',
+        },
         { label: t('settings.plugins'), icon: Blocks, page: 'plugins', active: page === 'plugins' },
         { label: t('settings.mcp'), iconSrc: modelContextProtocol },
         {

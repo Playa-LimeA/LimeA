@@ -97,6 +97,7 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
         .waitFor();
     };
     assert.equal(await visible().getByText('Craft', { exact: true }).count(), 0);
+    assert.equal(await visible().getByRole('button', { name: '小游戏', exact: true }).count(), 0);
     assert.equal(await visible().getByRole('radio', { name: /Learn/ }).isDisabled(), true);
     assert.equal(await visible().getByRole('radio', { name: /Group/ }).isDisabled(), true);
     await textarea().fill('Work 的草稿');
@@ -159,7 +160,15 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await visible().locator('.cy-sidebar-toggle[data-side=right]').click();
     await visible().getByRole('button', { name: '文件', exact: true }).waitFor();
     assert.equal(await visible().getByRole('button', { name: '终端', exact: true }).count(), 0);
-    await visible().getByRole('button', { name: '审查', exact: true }).click();
+    await visible().getByRole('button', { name: '小游戏', exact: true }).click();
+    await visible().getByRole('heading', { name: '还没有可用的插件', exact: true }).waitFor();
+    await visible().getByText('在设置中导入并启用插件，即可在这里打开。').waitFor();
+    assert.equal(await visible().getByRole('tab', { name: '小游戏', exact: true }).count(), 1);
+    await mkdir(resolve('artifacts'), { recursive: true });
+    await page.screenshot({ path: resolve('artifacts/conversation-modes-mini-game.png') });
+    await visible().getByRole('button', { name: '添加工作区标签', exact: true }).click();
+    // 浮层入口挂到文档根节点，不属于工作区容器。
+    await page.getByRole('button', { name: '审查', exact: true }).click();
     await mkdir(resolve('artifacts'), { recursive: true });
     await visible().locator('.file-change-empty:not([aria-busy=true])').waitFor();
     await page.screenshot({ path: resolve('artifacts/conversation-modes-chat.png') });

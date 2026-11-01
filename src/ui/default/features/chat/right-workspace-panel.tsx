@@ -11,6 +11,7 @@ import {
 import {
   FileDiff,
   FileStack,
+  Gamepad2,
   Globe2,
   Grid2X2,
   MessageCirclePlus,
@@ -29,6 +30,8 @@ import type { Workspace } from '../../../../shared/contracts/workspaces';
 import type { FileNavigationRequest } from '../../../../shared/file-reference';
 import type { FileChangeCard } from '../../../../shared/contracts/file-changes';
 import type { ChatMessage } from '../../../../shared/contracts/chat';
+import type { ConversationMode } from '../../../../shared/conversation-modes';
+import { PluginLauncher } from './plugin-launcher';
 import { FileViewController } from './files/file-view-controller';
 import {
   WORKSPACE_ENTRY_IDS,
@@ -48,6 +51,7 @@ const ENTRY_ICONS = {
   review: FileDiff,
   canvas: SquareDashedMousePointer,
   miniApp: Grid2X2,
+  miniGame: Gamepad2,
 };
 const loadFiles = () => import('./files/file-workspace');
 const loadChanges = () => import('./file-change-details');
@@ -61,6 +65,12 @@ type PreviewNavigation = Omit<FileNavigationRequest, 'sessionId'>;
 
 export function RightWorkspacePanel({
   active = true,
+  conversationMode,
+  onManagePlugins,
+  busy = false,
+  characterName = null,
+  onStartPluginRun,
+  onReveal,
   availableEntries = WORKSPACE_ENTRY_IDS,
   services,
   workspace,
@@ -73,6 +83,12 @@ export function RightWorkspacePanel({
   onNavigationComplete,
 }: {
   active?: boolean;
+  busy?: boolean;
+  characterName?: string | null;
+  onStartPluginRun?: (toolName: string, message: string) => Promise<boolean>;
+  onReveal?: () => void;
+  conversationMode: ConversationMode;
+  onManagePlugins: () => void;
   availableEntries?: readonly WorkspaceEntry[];
   services: DesktopApi;
   workspace: Workspace | null;
@@ -136,6 +152,41 @@ export function RightWorkspacePanel({
     },
     [controller, finishNavigation, onCloseChanges],
   );
+  const [autoOpenTool, setAutoOpenTool] = useState<string>();
+  const openedPluginRun = useRef<string | null>(null);
+  const latestMessage = messages.at(-1);
+  const latestRunId = latestMessage?.runId;
+  const activePluginTool = busy
+    ? latestMessage?.parts?.find((part) => part.tool?.name.startsWith('plugin_'))?.tool?.name
+    : undefined;
+  const revealRef = useRef(onReveal);
+  revealRef.current = onReveal;
+  useEffect(() => {
+    if (!activePluginTool || !latestRunId || openedPluginRun.current === latestRunId) return;
+    let disposed = false;
+    void services
+      .getSearchSettings()
+      .then((settings) => {
+        if (disposed) return;
+        const panel = settings.plugins
+          .flatMap((plugin) => plugin.panels ?? [])
+          .find((panel) => panel.tools?.some((tool) => tool.name === activePluginTool));
+        if (
+          !panel ||
+          !availableEntries.includes(panel.placement) ||
+          !panel.modes.includes(conversationMode)
+        )
+          return;
+        openedPluginRun.current = latestRunId;
+        setAutoOpenTool(activePluginTool);
+        openEntry(panel.placement);
+        revealRef.current?.();
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+    };
+  }, [activePluginTool, latestRunId, services, availableEntries, conversationMode, openEntry]);
   const previousChanges = useRef<typeof changes>(null);
   useEffect(() => {
     if (changes && changes !== previousChanges.current) openEntry('review', false);
@@ -414,12 +465,28 @@ export function RightWorkspacePanel({
                   aria-hidden={!active || selectedId !== id}
                   inert={!active || selectedId !== id}
                 >
-                  <div className="workspace-entry-placeholder">
-                    <Icon aria-hidden="true" />
-                    <h2>{t(`chat.workspaceLauncher.${id}.title`)}</h2>
-                    <p>{t('chat.notConnected')}</p>
-                    <p>{t(`chat.workspaceLauncher.${id}.description`)}</p>
-                  </div>
+                  {id === 'miniGame' || id === 'miniApp' ? (
+                    <PluginLauncher
+                      busy={busy}
+                      characterName={characterName}
+                      {...(autoOpenTool ? { autoOpenTool } : {})}
+                      {...(onStartPluginRun ? { onStartRun: onStartPluginRun } : {})}
+                      placement={id}
+                      mode={conversationMode}
+                      services={services}
+                      sessionId={sessionId}
+                      workspaceId={workspace?.workspaceId ?? null}
+                      active={active && selectedId === id}
+                      onManage={onManagePlugins}
+                    />
+                  ) : (
+                    <div className="workspace-entry-placeholder">
+                      <Icon aria-hidden="true" />
+                      <h2>{t(`chat.workspaceLauncher.${id}.title`)}</h2>
+                      <p>{t('chat.notConnected')}</p>
+                      <p>{t(`chat.workspaceLauncher.${id}.description`)}</p>
+                    </div>
+                  )}
                 </TabsContent>
               );
             })}

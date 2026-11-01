@@ -1,5 +1,6 @@
 import type { BackgroundModule } from '@limea/plugin-api/browser';
 import type { DesktopApi } from '../../shared/contracts/app';
+import { notifyPluginsChanged } from './plugin-events';
 
 // 背景层是追加式插槽：宿主持有这个 fixed 图层，插件背景页挂进来，
 // 不参与 UI 插件的整体替换。渲染失败静默回退到默认界面背景。
@@ -16,6 +17,7 @@ const changeListeners = new Set<() => void>();
 
 /** 插件状态变化后由设置页调用，驱动背景层重新对齐当前激活的背景插件。 */
 export function notifyBackgroundChanged(): void {
+  notifyPluginsChanged();
   for (const listener of changeListeners) listener();
 }
 

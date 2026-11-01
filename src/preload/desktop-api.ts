@@ -14,6 +14,9 @@ async function invokeCoded<T>(channel: string, input?: unknown): Promise<T> {
 
 export function createDesktopApi(): DesktopApi {
   return {
+    listPluginMarket: () => ipcRenderer.invoke(DESKTOP_IPC.pluginMarketList),
+    getPluginMarketIcon: (input) => ipcRenderer.invoke(DESKTOP_IPC.pluginMarketIcon, input),
+    installMarketPlugin: (input) => ipcRenderer.invoke(DESKTOP_IPC.pluginMarketInstall, input),
     characterLibrary: (input) => ipcRenderer.invoke(DESKTOP_IPC.characterLibrary, input),
     listCharacterMarket: () => ipcRenderer.invoke(DESKTOP_IPC.characterMarketList),
     getCharacterMarketLikes: (input) => ipcRenderer.invoke(DESKTOP_IPC.characterMarketLikes, input),
@@ -82,7 +85,8 @@ export function createDesktopApi(): DesktopApi {
     selectSearchProvider: (input) => ipcRenderer.invoke(DESKTOP_IPC.selectSearchProvider, input),
     saveSearchSource: (input) => ipcRenderer.invoke(DESKTOP_IPC.saveSearchSource, input),
     testSearchProvider: (input) => ipcRenderer.invoke(DESKTOP_IPC.testSearchProvider, input),
-    importSearchPlugin: () => ipcRenderer.invoke(DESKTOP_IPC.importSearchPlugin),
+    importSearchPlugin: (updatePluginId) =>
+      ipcRenderer.invoke(DESKTOP_IPC.importSearchPlugin, updatePluginId),
     setSearchPluginEnabled: (input) =>
       ipcRenderer.invoke(DESKTOP_IPC.setSearchPluginEnabled, input),
     removeSearchPlugin: (input) => ipcRenderer.invoke(DESKTOP_IPC.removeSearchPlugin, input),

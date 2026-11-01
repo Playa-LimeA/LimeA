@@ -1,0 +1,209 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createHash } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { ZipFile } from 'yazl';
+import { createPluginMarketService } from './plugin-market-service.ts';
+import { createSearchService } from '../../application/search/search-service.ts';
+import { openDatabase } from '../../infrastructure/database/open-database.ts';
+import { pluginMarketCatalogSchema } from '../../shared/contracts/plugin-market.ts';
+import type { SearchStore } from '../../application/ports/search-store.ts';
+
+async function archive(version = '1.0.0', permissions = ['fs:plugin-data']) {
+  const manifest = {
+    id: 'fixture.market',
+    name: '市场测试',
+    version,
+    apiVersion: 4,
+    hostVersion: '>=0.1.0 <1',
+    entry: 'backend.mjs',
+    permissions,
+    panels: [
+      {
+        id: 'fixture.market.panel',
+        name: '测试面板',
+        entry: 'panel.mjs',
+        placement: 'miniGame',
+        modes: ['chat'],
+      },
+    ],
+  };
+  const zip = new ZipFile();
+  zip.addBuffer(Buffer.from(JSON.stringify(manifest)), 'limea.plugin.json');
+  zip.addBuffer(
+    Buffer.from('export function apply(ctx) { ctx.commands.register("ping", () => "pong"); }'),
+    'backend.mjs',
+  );
+  zip.addBuffer(Buffer.from('export function mount() {}'), 'panel.mjs');
+  zip.end();
+  const chunks = [];
+  for await (const chunk of zip.outputStream) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks);
+}
+async function fixture() {
+  const root = await mkdtemp(join(tmpdir(), 'limea-plugin-market-test-'));
+  const database = await openDatabase({
+    databasePath: join(root, 'db.sqlite'),
+    migrationsDirectory: resolve('src/infrastructure/database/migrations'),
+  });
+  const options = {
+    store: database.store as unknown as SearchStore,
+    dataDirectory: root,
+    resolveCredential: async () => null,
+  };
+  let plugins = createSearchService(options);
+  await plugins.initialize();
+  let bytes: Buffer = await archive();
+  const entry = {
+    id: 'fixture.market',
+    name: '市场测试',
+    version: '1.0.0',
+    hostVersion: '>=0.1.0 <1',
+    permissions: ['fs:plugin-data'],
+    author: '测试作者',
+    description: '测试插件',
+    category: 'games',
+    archive: 'packages/fixture.market/1.0.0.zip',
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+  };
+  let response: number | null = null;
+  const fetcher: typeof fetch = async (url) => {
+    assert.match(
+      String(url),
+      /^https:\/\/raw\.githubusercontent\.com\/Playa-0v0\/LimeA-Plugins\/main\//,
+    );
+    if (response) return new Response(null, { status: response });
+    return new Response(
+      String(url).endsWith('catalog.json')
+        ? JSON.stringify({ version: 1, plugins: [entry] })
+        : new Uint8Array(bytes),
+    );
+  };
+  const market = () => createPluginMarketService({ plugins, hostVersion: '0.1.0', fetch: fetcher });
+  return {
+    entry,
+    market,
+    plugins: () => plugins,
+    response: (status: number | null) => {
+      response = status;
+    },
+    bytes: (value: Buffer) => {
+      bytes = value;
+    },
+    async version(version: string) {
+      bytes = await archive(version);
+      entry.version = version;
+      entry.sha256 = createHash('sha256').update(bytes).digest('hex');
+    },
+    async restart() {
+      await plugins.dispose();
+      plugins = createSearchService(options);
+      await plugins.initialize();
+    },
+    async close() {
+      await plugins.dispose();
+      database.close();
+      await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    },
+  };
+}
+
+test('市场安装不执行代码；启用、更新、重启状态由现有插件库持久保存', async () => {
+  const f = await fixture();
+  try {
+    const selected = () => ({ id: f.entry.id, sha256: f.entry.sha256 });
+    assert.equal((await f.market().list())[0]?.installedVersion, null);
+    const installed = await f.market().install(selected());
+    assert.equal(installed.plugins[0]?.status, 'disabled');
+    assert.equal(f.plugins().host.records.size, 0);
+    await f.restart();
+    assert.equal((await f.market().list())[0]?.installedVersion, '1.0.0');
+    await f.plugins().enable(f.entry.id, true);
+    assert.equal(
+      (await f.plugins().command({ pluginId: f.entry.id, method: 'ping' })).result,
+      'pong',
+    );
+    await f.version('1.1.0');
+    assert.equal((await f.market().list())[0]?.updateAvailable, true);
+    await assert.rejects(() => f.market().install(selected()), /标识已存在/);
+    assert.equal(
+      (await f.market().install({ ...selected(), update: true })).plugins[0]?.status,
+      'pending-restart',
+    );
+    await f.restart();
+    const entry = (await f.market().list())[0]!;
+    assert.equal(entry.installedVersion, '1.1.0');
+    assert.equal(entry.installedStatus, 'active');
+    assert.equal(entry.updateAvailable, false);
+    await f.version('1.0.0');
+    await assert.rejects(() => f.market().install({ ...selected(), update: true }), /降级/);
+  } finally {
+    await f.close();
+  }
+});
+
+test('清单漂移、下载损坏、权限不一致及不兼容均不改变已安装状态', async () => {
+  const f = await fixture();
+  try {
+    const market = f.market();
+    const selected = () => ({ id: f.entry.id, sha256: f.entry.sha256 });
+    await assert.rejects(
+      () => market.install({ id: f.entry.id, sha256: 'a'.repeat(64) }),
+      /内容已变化/,
+    );
+    f.bytes(Buffer.from('corrupted'));
+    await assert.rejects(() => market.install(selected()), /校验失败/);
+    await f.version('1.0.0');
+    f.entry.permissions = ['net:any'];
+    await assert.rejects(() => market.install(selected()), /清单与市场信息不一致/);
+    f.entry.permissions = ['fs:plugin-data'];
+    f.entry.hostVersion = '>=2';
+    assert.equal((await market.list())[0]?.compatible, false);
+    await assert.rejects(() => market.install(selected()), /不兼容/);
+    assert.equal(f.plugins().settings().plugins.length, 0);
+    f.entry.hostVersion = '>=0.1.0 <1';
+    await market.install(selected()); // A failed install must release its lock.
+    assert.equal(f.plugins().settings().plugins.length, 1);
+  } finally {
+    await f.close();
+  }
+});
+
+test('空仓库、网络错误和超限响应分别处理；市场目录拒绝外部路径和重复标识', async () => {
+  const f = await fixture();
+  try {
+    f.response(404);
+    assert.deepEqual(await f.market().list(), []);
+    f.response(503);
+    await assert.rejects(() => f.market().list(), /503/);
+    const huge = createPluginMarketService({
+      plugins: f.plugins(),
+      hostVersion: '0.1.0',
+      fetch: async () => new Response(new Uint8Array(1024 * 1024 + 1)),
+    });
+    await assert.rejects(() => huge.list(), /大小限制/);
+    for (const path of [
+      '../bad.zip',
+      '/absolute.zip',
+      'https://evil.test/p.zip',
+      'packages/%2e.zip',
+      'packages\\bad.zip',
+    ]) {
+      assert.equal(
+        pluginMarketCatalogSchema.safeParse({
+          version: 1,
+          plugins: [{ ...f.entry, archive: path }],
+        }).success,
+        false,
+      );
+    }
+    assert.equal(
+      pluginMarketCatalogSchema.safeParse({ version: 1, plugins: [f.entry, f.entry] }).success,
+      false,
+    );
+  } finally {
+    await f.close();
+  }
+});

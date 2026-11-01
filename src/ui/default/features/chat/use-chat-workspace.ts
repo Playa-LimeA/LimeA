@@ -550,7 +550,7 @@ export function useChatWorkspace(
   }, [olderCursor, services]);
 
   const sendMessage = useCallback(
-    async (content: string, reasoningLevel?: string) => {
+    async (content: string, reasoningLevel?: string, pluginTool?: string) => {
       const text = content.trim();
       const targetSession = activeSessionRef.current;
       const selectedDraft = choiceRef.current.current.current;
@@ -573,6 +573,7 @@ export function useChatWorkspace(
       try {
         const result = await services.startRun({
           conversationMode,
+          ...(pluginTool ? { pluginTool } : {}),
           sessionId: targetSession,
           ...(!targetSession ? { characterId } : {}),
           requestKey: crypto.randomUUID(),
@@ -588,7 +589,10 @@ export function useChatWorkspace(
           ...(reasoningLevel === undefined ? {} : { reasoningLevel }),
         });
         if (!mounted.current) return true;
-        choiceRef.current.update(selectedDraft.id, { content: '', accepted: true });
+        choiceRef.current.update(selectedDraft.id, {
+          ...(pluginTool ? {} : { content: '' }),
+          accepted: true,
+        });
         setSessions((previous) => [
           result.session,
           ...previous.filter((session) => session.sessionId !== result.session.sessionId),
@@ -653,7 +657,17 @@ export function useChatWorkspace(
     [],
   );
 
+  const currentCharacter = activeSessionId
+    ? characterSession.current === activeSessionId
+      ? characterBinding?.character
+      : null
+    : characters.find((character) => character.characterId === characterId);
+
   return {
+    activeCharacterName:
+      currentCharacter && currentCharacter.characterId !== BLANK_CHARACTER_ID
+        ? currentCharacter.name
+        : null,
     characters,
     sessionCharacterAvatars,
     characterId,

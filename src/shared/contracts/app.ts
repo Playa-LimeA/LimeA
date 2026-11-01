@@ -11,6 +11,7 @@ import type { CharacterLibraryApi } from './character-library';
 import type { JsonValue, PluginCommandInput } from './web-search';
 import type { FilesApi } from './files';
 import type { GitApi } from './git';
+import type { PluginMarketApi } from './plugin-market';
 import type { AutomationsApi } from './automations';
 
 export type StartupPhase = 'starting' | 'shell-ready' | 'failed' | 'quitting';
@@ -42,6 +43,7 @@ export interface DesktopApi
     SpeechApi,
     CharacterApi,
     CharacterLibraryApi,
+    PluginMarketApi,
     SkillsApi,
     FilesApi,
     GitApi,

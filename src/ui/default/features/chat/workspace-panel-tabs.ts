@@ -6,6 +6,7 @@ export const WORKSPACE_ENTRY_IDS = [
   'review',
   'canvas',
   'miniApp',
+  'miniGame',
 ] as const;
 export type WorkspaceEntry = (typeof WORKSPACE_ENTRY_IDS)[number];
 export type WorkspacePanelTab =

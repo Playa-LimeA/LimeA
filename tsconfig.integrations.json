@@ -17,6 +17,8 @@
     "src/shared/contracts/tools/tool-prompt-language.ts",
     "src/plugins/backend/search-api.ts",
     "src/shared/contracts/web-search.ts",
+    "src/shared/contracts/plugin-panels.ts",
+    "src/shared/contracts/conversation-mode.ts",
     "src/shared/contracts/tools/web-search.ts",
     "src/shared/models/native-web-search.ts",
     "src/shared/contracts/speech.ts",

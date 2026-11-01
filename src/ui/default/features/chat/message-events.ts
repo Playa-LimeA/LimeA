@@ -225,7 +225,9 @@ function validateParts(parts: Omit<ChatMessagePart, 'text'>[]): void {
                                 assets: [],
                               };
                             })()
-                          : { ...tool.result, stdout: '', stderr: '' },
+                          : tool.name === 'shell' || tool.name === 'job'
+                            ? { ...tool.result, stdout: '', stderr: '' }
+                            : tool.result,
           );
         }
       } catch {

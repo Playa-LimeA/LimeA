@@ -61,9 +61,17 @@ export function ServiceSettingsPage({
       }
       // 插件启停/移除/导入都会改变背景插件集合，让背景层重新对齐。
       notifyBackgroundChanged();
-    } catch {
+    } catch (error) {
       setFailed(true);
-      setMessage(t('webSearch.saveFailed'));
+      const message = error instanceof Error ? error.message : '';
+      const key = message.includes('search-plugin-duplicate-id')
+        ? 'duplicatePlugin'
+        : message.includes('search-plugin-update-target')
+          ? 'updateTargetMismatch'
+          : message.includes('search-plugin-update-version')
+            ? 'updateVersionInvalid'
+            : 'saveFailed';
+      setMessage(t(`webSearch.${key}`));
     } finally {
       setPending(false);
     }
@@ -172,6 +180,7 @@ export function ServiceSettingsPage({
                 {t('webSearch.importPlugin')}
               </Button>
             </div>
+            <p className="search-setting-note">{t('pluginPanels.trust')}</p>
             <div className="settings-preference-group">
               {!settings?.plugins.length && (
                 <p className="search-plugin-empty">{t('webSearch.noPlugins')}</p>
@@ -183,8 +192,27 @@ export function ServiceSettingsPage({
                       {plugin.name} <span className="search-setting-note">{plugin.version}</span>
                     </h3>
                     <p>{t(`webSearch.pluginStatus.${plugin.status}`)}</p>
+                    {plugin.reason?.startsWith('plugin-database-') && (
+                      <p className="search-setting-note">
+                        {t('webSearch.databaseFailed', { code: plugin.reason })}
+                      </p>
+                    )}
+                    {!!plugin.permissions?.length && (
+                      <p className="search-setting-note">
+                        {t('pluginPanels.permissions', {
+                          permissions: plugin.permissions.join('、'),
+                        })}
+                      </p>
+                    )}
                   </div>
                   <div className="search-settings-actions">
+                    <Button
+                      variant="ghost"
+                      disabled={pending}
+                      onClick={() => void update(() => services.importSearchPlugin(plugin.id))}
+                    >
+                      {t('webSearch.updatePlugin')}
+                    </Button>
                     {plugin.backgroundUrl && (
                       <>
                         <Button

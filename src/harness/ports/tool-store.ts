@@ -11,9 +11,6 @@ export interface ToolExecutionPolicy {
   shellSnapshot?: ShellSnapshot | undefined;
 }
 
-export const MAX_RUN_TOOL_CALLS = 24;
-export const MAX_RUN_MODEL_STEPS = 25;
-
 export interface ToolExecution extends Omit<ChatToolView, 'inputText' | 'result'> {
   runId: string;
   messageId: string;

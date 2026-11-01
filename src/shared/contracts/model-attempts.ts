@@ -81,7 +81,7 @@ export const modelAttemptSchema = z
     runId: id,
     sessionId: id,
     stepId: id,
-    stepOrdinal: z.number().int().min(0).max(24),
+    stepOrdinal: z.number().int().min(0),
     attempt: z.number().int().min(1).max(MODEL_MAX_ATTEMPTS),
     maxAttempts: z.number().int().min(1).max(MODEL_MAX_ATTEMPTS).optional(),
     providerId: z.string().max(256),

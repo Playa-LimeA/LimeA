@@ -7,7 +7,6 @@ import { DatabaseSync } from 'node:sqlite';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { getOfferingsOfProvider } from '@limea/model-catalog';
-import { MAX_RUN_TOOL_CALLS } from '../../ports/tool-store.ts';
 import type { ToolStore } from '../../ports/tool-store.ts';
 import type { ToolDefinition } from '../../ports/tool.ts';
 import type { ConversationStore } from '../../../application/ports/conversation-store.ts';
@@ -538,37 +537,78 @@ test('工具参数容量截断保留片段，不执行，也不能被取消信�
     assert.equal(part.state, 'truncated');
     assert.equal(Buffer.byteLength(part.text), 16_384);
   }));
-test('达到工具预算后最终步骤禁用新工具；同一调用 ID 跨步骤仍有独立执行标识', async () =>
+test('连续 40 次工具调用后仍可自然完成；同一调用 ID 跨步骤仍有独立执行标识', async () =>
   fixture(async ({ create, database }) => {
     let requests = 0;
     const runner = create({
       toolsSupported: true,
       async *stream(input) {
         requests++;
-        if (requests <= MAX_RUN_TOOL_CALLS) {
+        assert.equal(input.allowToolCalls, true);
+        if (requests <= 40) {
           yield* callEvents({ file_path: 'notes.txt', offset: 1, limit: 1 }, 'same-id');
           yield { type: 'finish', toolCalls: true };
         } else {
-          assert.equal(input.allowToolCalls, false);
-          yield* textEvents('完成四次读取');
+          yield* textEvents('完成四十次读取');
         }
       },
     });
     await runner.start();
     assert.equal((await runner.terminal()).status, 'completed');
-    assert.equal(requests, MAX_RUN_TOOL_CALLS + 1);
+    assert.equal(requests, 40 + 1);
     assert.equal(
       narrow<{ n: number }>(database.db.prepare('SELECT count(*) AS n FROM tool_executions').get())
         .n,
-      MAX_RUN_TOOL_CALLS,
+      40,
     );
     assert.equal(
       narrow<{ n: number }>(
         database.db.prepare('SELECT count(DISTINCT execution_id) AS n FROM tool_executions').get(),
       ).n,
-      MAX_RUN_TOOL_CALLS,
+      40,
     );
   }));
+test('超过原次数上限的运行仍可取消，不再发起下一次模型请求', async () =>
+  fixture(async ({ create, database }) => {
+    const waiting = Promise.withResolvers<void>();
+    let requests = 0;
+    const runner = create({
+      toolsSupported: true,
+      async *stream({ signal }) {
+        requests++;
+        if (requests <= 30) {
+          yield* callEvents({ file_path: 'notes.txt', offset: 1, limit: 1 }, 'same-id');
+          yield { type: 'finish', toolCalls: true };
+        } else {
+          const aborted = new Promise<void>((resolve) =>
+            signal.addEventListener('abort', () => resolve(), { once: true }),
+          );
+          waiting.resolve();
+          await aborted;
+        }
+      },
+    });
+    const run = await runner.start();
+    await waiting.promise;
+    runner.runs.cancel(run.runId);
+    assert.equal((await runner.terminal()).status, 'cancelled');
+    assert.equal(requests, 31);
+    assert.equal(
+      narrow<{ n: number }>(
+        database.db
+          .prepare("SELECT count(*) AS n FROM tool_executions WHERE status='succeeded'")
+          .get(),
+      ).n,
+      30,
+    );
+    assert.equal(
+      narrow<{ status: string }>(
+        database.db.prepare('SELECT status FROM model_steps WHERE ordinal=30').get(),
+      ).status,
+      'interrupted',
+    );
+  }));
+
 test('成功结果回执丢失时不继续模型、不重读；已提交结果在重新查询后可核对', async () =>
   fixture(async ({ create, store, database }) => {
     let requests = 0,

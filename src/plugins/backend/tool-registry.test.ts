@@ -1,0 +1,388 @@
+import { z } from 'zod';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { resolve } from 'node:path';
+import { setImmediate as tick } from 'node:timers/promises';
+import { createPluginToolRegistry, pluginToolName } from './tool-registry.ts';
+import { searchPluginManifestSchema } from '../../shared/contracts/web-search.ts';
+import { loadMigrations, migrateDatabase } from '../../infrastructure/database/migrations.ts';
+import { createRepositories } from '../../infrastructure/database/repositories.ts';
+import { createRunController } from '../../harness/core/run-controller.ts';
+import type { ModelDriver } from '../../harness/ports/model-driver.ts';
+import type { RunStore, RunRecord } from '../../harness/ports/run-store.ts';
+import type { ToolStore } from '../../harness/ports/tool-store.ts';
+import type { RunEvent } from '../../harness/ports/run-events.ts';
+
+const manifest = searchPluginManifestSchema.parse({
+  id: 'fixture.game',
+  name: 'Game',
+  version: '1.0.0',
+  apiVersion: 6,
+  hostVersion: '>=0.1.0',
+  entry: 'backend.mjs',
+  tools: [
+    {
+      id: 'start',
+      name: '陪玩',
+      description: 'Start game',
+      modes: ['chat'],
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    },
+  ],
+});
+const context = { runId: 'run', sessionId: 'session', mode: 'chat' as const };
+const runtimeContext = (run: RunRecord) => ({
+  runId: run.runId,
+  sessionId: run.sessionId,
+  mode: run.conversationMode ?? ('work' as const),
+});
+const name = pluginToolName(manifest.id, 'start');
+
+test('插件工具声明、命名空间、输入校验、模式隔离和停用撤销', async () => {
+  const registry = createPluginToolRegistry();
+  let alive = true;
+  const api = registry.facade(manifest, () => alive);
+  api.register('start', async () => ({ ok: true }));
+  assert.throws(() => api.register('undeclared', async () => null));
+  assert.throws(() => api.register('start', async () => null));
+  assert.notEqual(name, pluginToolName('other.game', 'start'));
+  assert.equal(registry.definitions({ ...context, mode: 'work' }).length, 0);
+  assert.equal(registry.definitions({ ...context, mode: 'learn' }).length, 0);
+  const tool = registry.definitions(context)[0]!;
+  const scope = {
+    workspaceRoot: resolve('.'),
+    sessionId: 'session',
+    runId: 'run',
+    executionId: 'execution',
+    conversationMode: 'chat' as const,
+    signal: new AbortController().signal,
+  };
+  await assert.rejects(tool.execute({ extra: 1 }, scope), /plugin-tool-invalid-input/);
+  assert.deepEqual((await tool.execute({}, scope)).type, 'plugin');
+  await assert.rejects(
+    tool.execute({}, { ...scope, conversationMode: 'work' }),
+    /plugin-tool-unavailable/,
+  );
+  alive = false;
+  registry.remove(manifest.id);
+  assert.equal(registry.definitions(context).length, 0);
+  await assert.rejects(tool.execute({}, scope), /plugin-tool-unavailable/);
+});
+
+async function database() {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys=ON');
+  await migrateDatabase(
+    db,
+    loadMigrations(resolve('src/infrastructure/database/migrations')),
+    () => {},
+    async () => {},
+  );
+  const repository = createRepositories(db);
+  repository.createSession({ sessionId: 'session', title: 'Game', conversationMode: 'chat' });
+  const store = new Proxy(repository, {
+    get(target, key) {
+      const value = Reflect.get(target, key);
+      return typeof value === 'function'
+        ? async (...args: unknown[]) => Reflect.apply(value, target, args)
+        : value;
+    },
+  }) as unknown as RunStore & ToolStore;
+  return { db, repository, store };
+}
+
+test(
+  '漏调用补一次指定工具，等待玩家期间不请求模型，结果后收尾持久保存',
+  { timeout: 10000 },
+  async () => {
+    const { db, repository, store } = await database();
+    const registry = createPluginToolRegistry();
+    const api = registry.facade(manifest, () => true);
+    const entered = Promise.withResolvers<void>(),
+      player = Promise.withResolvers<void>(),
+      terminal = Promise.withResolvers<RunEvent>();
+    let ended = false,
+      requests = 0;
+    api.register('start', async () => {
+      entered.resolve();
+      await player.promise;
+      ended = true;
+      return { ended: true, reason: 'user-ended' };
+    });
+    api.interaction({
+      policy: async () =>
+        ended
+          ? {
+              revision: 'ended',
+              toolIds: [],
+              required: false,
+              instruction: '用户手动结束，请告别。',
+            }
+          : null,
+      finished: async () => {},
+    });
+    const model: ModelDriver = {
+      toolsSupported: true,
+      async *stream(input) {
+        requests++;
+        if (requests === 2) {
+          assert.deepEqual(input.toolChoice, { type: 'tool', toolName: name });
+          yield { type: 'tool-call', id: 'call', name, input: {} };
+          yield { type: 'finish', toolCalls: true };
+        } else {
+          if (requests === 3) {
+            assert.ok(ended);
+            assert.equal(input.tools?.length, 0);
+            assert.ok(input.interactionInstructions?.includes('用户手动结束'));
+          }
+          yield { type: 'text-delta', delta: requests === 1 ? '来玩吧' : '下次再玩' };
+          yield { type: 'finish' };
+        }
+      },
+    };
+    const controller = createRunController({
+      store,
+      emit: (e) => {
+        if (e.type === 'run-finished') terminal.resolve(e);
+      },
+      tools: {
+        definitions: [],
+        store,
+        dynamicDefinitions: (r) => registry.definitions(runtimeContext(r)),
+        interactionPolicy: (r) => registry.policy(runtimeContext(r)),
+        finished: (r) => registry.finished(runtimeContext(r)),
+      },
+    });
+    try {
+      const run = await controller.start({
+        sessionId: 'session',
+        requestKey: 'start',
+        conversationMode: 'chat',
+        requiredTool: name,
+        content: '一起玩',
+        modelRef: 'fixture',
+        model,
+        workspaceRoot: resolve('.'),
+        loadHistory: async () => [],
+      });
+      await Promise.race([
+        entered.promise,
+        terminal.promise.then(() => {
+          throw new Error('ended-before-tool');
+        }),
+      ]);
+      await tick();
+      assert.equal(requests, 2);
+      assert.equal(repository.getRun(run.runId)?.status, 'running');
+      player.resolve();
+      const final = await terminal.promise;
+      assert.equal(final.type === 'run-finished' && final.status, 'completed');
+      assert.equal(requests, 3);
+      const output = repository.getMessage(run.outputMessageId)!;
+      const part = output.parts.find((p) => p.kind === 'tool')!;
+      assert.equal(part.tool?.status, 'succeeded');
+      assert.equal(part.tool?.result?.type, 'plugin');
+      assert.equal(part.tool?.name, name);
+    } finally {
+      player.resolve();
+      await controller.dispose();
+      db.close();
+    }
+  },
+);
+
+test('连续两次漏调用停止空转，工作模式不能借入口启用聊天工具', { timeout: 10000 }, async () => {
+  for (const mode of ['chat', 'work'] as const) {
+    const { db, repository, store } = await database();
+    if (mode === 'work') repository.createSession({ sessionId: 'work', title: 'Work' });
+    const registry = createPluginToolRegistry();
+    registry
+      .facade(manifest, () => true)
+      .register('start', async () => {
+        throw new Error('must-not-execute');
+      });
+    let requests = 0;
+    const terminal = Promise.withResolvers<RunEvent>();
+    const model: ModelDriver = {
+      toolsSupported: true,
+      async *stream() {
+        requests++;
+        yield { type: 'text-delta', delta: '没有调用工具' };
+        yield { type: 'finish' };
+      },
+    };
+    const controller = createRunController({
+      store,
+      emit: (e) => {
+        if (e.type === 'run-finished') terminal.resolve(e);
+      },
+      tools: {
+        definitions: [],
+        store,
+        dynamicDefinitions: (r) => registry.definitions(runtimeContext(r)),
+      },
+    });
+    try {
+      await controller.start({
+        sessionId: mode === 'work' ? 'work' : 'session',
+        requestKey: mode,
+        conversationMode: mode,
+        requiredTool: name,
+        content: 'play',
+        modelRef: 'fixture',
+        model,
+        workspaceRoot: resolve('.'),
+        loadHistory: async () => [],
+      });
+      const final = await terminal.promise;
+      assert.equal(final.type === 'run-finished' && final.errorCode, 'plugin-tool-required');
+      assert.equal(requests, mode === 'chat' ? 2 : 0);
+    } finally {
+      await controller.dispose();
+      db.close();
+    }
+  }
+});
+
+test('工具父表升级保留未知级联子表，失败迁移回滚且恢复外键约束', async () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys=ON');
+  const migrations = loadMigrations(resolve('src/infrastructure/database/migrations'));
+  try {
+    await migrateDatabase(
+      db,
+      migrations.slice(0, -1),
+      () => {},
+      async () => {},
+    );
+    const repository = createRepositories(db);
+    repository.createSession({ sessionId: 's', title: 's' });
+    repository.beginRun({
+      sessionId: 's',
+      runId: 'r',
+      requestKey: 'k',
+      inputMessageId: 'i',
+      outputMessageId: 'o',
+      content: 'test',
+    });
+    repository.beginModelStep({ runId: 'r', stepId: 'step', ordinal: 0 });
+    db.exec(`INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,created_at,finished_at) VALUES ('e','r','step','call','o','part',0,'Ask','failed',1,2);
+    CREATE TABLE feature_child(execution_id TEXT REFERENCES tool_executions(execution_id) ON DELETE CASCADE,payload TEXT);
+    INSERT INTO feature_child VALUES ('e','keep');`);
+    await migrateDatabase(
+      db,
+      migrations,
+      () => {},
+      async () => {},
+    );
+    assert.equal(db.prepare('SELECT payload FROM feature_child').get()?.payload, 'keep');
+    assert.equal(db.prepare('PRAGMA foreign_keys').get()?.foreign_keys, 1);
+    assert.equal(db.prepare('PRAGMA foreign_key_check').get(), undefined);
+    await assert.rejects(
+      migrateDatabase(
+        db,
+        [
+          ...migrations,
+          {
+            id: '0042_bad',
+            checksum: 'f'.repeat(64),
+            sql: "INSERT INTO feature_child VALUES ('missing','bad');",
+          },
+        ],
+        () => {},
+        async () => {},
+      ),
+    );
+    assert.equal(db.prepare('SELECT count(*) AS n FROM feature_child').get()?.n, 1);
+    assert.equal(db.prepare('PRAGMA foreign_keys').get()?.foreign_keys, 1);
+  } finally {
+    db.close();
+  }
+});
+
+test('AI 主动开始交互后同条回复夹带的工具不执行', { timeout: 10000 }, async () => {
+  const { db, repository, store } = await database();
+  const registry = createPluginToolRegistry(),
+    api = registry.facade(manifest, () => true);
+  let started = false,
+    unwanted = 0,
+    requests = 0;
+  api.register('start', async () => {
+    started = true;
+    return { ended: true };
+  });
+  api.interaction({
+    policy: async () =>
+      started ? { revision: 'ended', toolIds: [], required: false, instruction: '结束。' } : null,
+    finished: async () => {},
+  });
+  const terminal = Promise.withResolvers<RunEvent>();
+  const model: ModelDriver = {
+    toolsSupported: true,
+    async *stream() {
+      requests++;
+      if (requests === 1) {
+        yield { type: 'tool-call', id: 'start', name, input: {} };
+        yield {
+          type: 'tool-call',
+          id: 'extra',
+          name: 'Read',
+          input: { file_path: 'unwanted.txt' },
+        };
+        yield { type: 'finish', toolCalls: true };
+      } else {
+        yield { type: 'text-delta', delta: '结束。' };
+        yield { type: 'finish' };
+      }
+    },
+  };
+  const controller = createRunController({
+    store,
+    emit: (event) => {
+      if (event.type === 'run-finished') terminal.resolve(event);
+    },
+    tools: {
+      store,
+      definitions: [
+        {
+          name: 'Read',
+          description: 'Read',
+          inputSchema: z.object({ file_path: z.string() }),
+          execute: async () => {
+            unwanted++;
+            throw new Error('must-not-run');
+          },
+        },
+      ],
+      dynamicDefinitions: (run) => registry.definitions(runtimeContext(run)),
+      interactionPolicy: (run) => registry.policy(runtimeContext(run)),
+    },
+  });
+  try {
+    const run = await controller.start({
+      sessionId: 'session',
+      conversationMode: 'chat',
+      requestKey: 'auto',
+      content: '玩游戏',
+      modelRef: 'fixture',
+      model,
+      workspaceRoot: resolve('.'),
+      loadHistory: async () => [],
+    });
+    const final = await terminal.promise;
+    assert.equal(final.type === 'run-finished' && final.status, 'completed');
+    assert.equal(unwanted, 0);
+    assert.equal(requests, 2);
+    const tools = repository
+      .getMessage(run.outputMessageId)!
+      .parts.filter((part) => part.kind === 'tool');
+    assert.deepEqual(
+      tools.map((part) => part.tool?.status),
+      ['succeeded', 'failed'],
+    );
+  } finally {
+    await controller.dispose();
+    db.close();
+  }
+});

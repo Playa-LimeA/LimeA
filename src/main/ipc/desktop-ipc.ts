@@ -4,6 +4,7 @@ import { modelPreferencesSchema } from '../../shared/contracts/model-preferences
 import { app, ipcMain, dialog, net, safeStorage, shell } from 'electron';
 import { registerSpeechIpc } from './speech-ipc';
 import { registerCharacterIpc } from './character-ipc';
+import { registerPluginMarketIpc } from './plugin-market-ipc';
 import { registerFilesIpc } from './files-ipc';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import {
@@ -153,6 +154,7 @@ export function registerDesktopIpc(
   }
 
   const disposeSpeech = registerSpeechIpc({ windows, backend, assertMainFrame });
+  const disposePluginMarket = registerPluginMarketIpc({ backend, assertMainFrame });
   const disposeCharacters = registerCharacterIpc({ windows, backend, assertMainFrame });
   const disposeFiles = registerFilesIpc({ backend, assertMainFrame });
   ipcMain.handle(DESKTOP_IPC.getSearchSettings, async (event) => {
@@ -203,14 +205,20 @@ export function registerDesktopIpc(
       providerId: searchProviderId.parse(providerId),
     });
   });
-  ipcMain.handle(DESKTOP_IPC.importSearchPlugin, async (event) => {
+  ipcMain.handle(DESKTOP_IPC.importSearchPlugin, async (event, updatePluginId?: string) => {
     assertMainFrame(event);
     const result = await dialog.showOpenDialog(windows.getMainWindow()!, {
       properties: ['openDirectory'],
     });
     assertMainFrame(event);
     if (result.canceled || !result.filePaths[0]) return null;
-    return backend.request({ type: 'import-search-plugin', directory: result.filePaths[0] });
+    return backend.request({
+      type: 'import-search-plugin',
+      directory: result.filePaths[0],
+      ...(updatePluginId === undefined
+        ? {}
+        : { updatePluginId: searchProviderId.parse(updatePluginId) }),
+    });
   });
   ipcMain.handle(
     DESKTOP_IPC.setSearchPluginEnabled,
@@ -983,6 +991,7 @@ export function registerDesktopIpc(
     await disposeFiles();
     disposeSpeech();
     disposeCharacters();
+    disposePluginMarket();
     unbindOwner();
     await clearSubscriptions();
     unsubscribe();

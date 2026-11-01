@@ -256,7 +256,14 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         await page.locator('.settings-page:visible').waitFor();
         await page.locator('.settings-back').click();
         await page.getByRole('complementary', { name: '最近会话' }).waitFor();
-        assert.equal(await page.locator('.sidebar-action-placeholder:disabled').count(), 2);
+        assert.equal(await page.locator('.sidebar-action-placeholder:disabled').count(), 1);
+        assert.equal(
+          await page
+            .locator('.workspace-sidebar')
+            .getByRole('button', { name: '插件市场', exact: true })
+            .count(),
+          0,
+        );
         assert.equal(await page.locator('.sidebar-view-switch-item').count(), 3);
         assert.equal(
           (await page.locator('.sidebar-view-switch-item.is-active').textContent()).trim(),
@@ -1827,6 +1834,9 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         assert.equal(info.versions.electron, manifest.devDependencies.electron);
         assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
         assert.deepEqual(await page.evaluate(() => Object.keys(window.limea)), [
+          'listPluginMarket',
+          'getPluginMarketIcon',
+          'installMarketPlugin',
           'characterLibrary',
           'listCharacterMarket',
           'getCharacterMarketLikes',

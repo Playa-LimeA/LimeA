@@ -39,6 +39,7 @@ import { GeneralSettingsPage } from '../settings/general-settings-page';
 import { PreferencesSettingsPage } from '../settings/preferences-settings-page';
 import { AppearanceSettingsPage } from '../settings/appearance-settings-page';
 import { CharacterLibraryPage } from '../settings/character-library-page';
+import { PluginMarketPage } from '../settings/plugin-market-page';
 import { CharacterMarketPage } from '../settings/character-market-page';
 import { CommandUiContext } from './tools/command-context';
 import { CommandTasks } from './command-tasks';
@@ -141,6 +142,7 @@ function WorkspaceContent({
     | 'usage'
     | 'characters'
     | 'character-market'
+    | 'plugin-market'
   >('models');
   const [activeView, setActiveView] = useState<ActiveView>('workspace');
   const [hasOpenedSettings, setHasOpenedSettings] = useState(false);
@@ -671,6 +673,11 @@ function WorkspaceContent({
                     {settingsPage === 'characters' ? null : settingsPage === 'services' ||
                       settingsPage === 'plugins' ? (
                       <ServiceSettingsPage services={services} page={settingsPage} />
+                    ) : settingsPage === 'plugin-market' ? (
+                      <PluginMarketPage
+                        services={services}
+                        onManage={() => setSettingsPage('plugins')}
+                      />
                     ) : settingsPage === 'character-market' ? (
                       <CharacterMarketPage
                         services={services}
@@ -875,6 +882,17 @@ function WorkspaceContent({
                       panelRef={detailsPanelRef}
                     >
                       <RightWorkspacePanel
+                        busy={chat.isRunning || chat.isSending}
+                        characterName={chat.activeCharacterName}
+                        onStartPluginRun={(toolName, message) =>
+                          chat.sendMessage(message, undefined, toolName)
+                        }
+                        onReveal={() => detailsPanelRef.current?.expand()}
+                        conversationMode={conversationMode}
+                        onManagePlugins={() => {
+                          setSettingsPage('plugins');
+                          openSettings();
+                        }}
                         availableEntries={modeConfig.panels}
                         key={JSON.stringify([
                           chat.activeSessionId,

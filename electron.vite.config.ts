@@ -149,6 +149,7 @@ export default defineConfig({
           index: resolve('src/main/index.ts'),
           backend: resolve('src/backend/index.ts'),
           'database-worker': resolve('src/infrastructure/database/worker.ts'),
+          'plugin-database-worker': resolve('src/plugins/backend/database-worker.ts'),
           'mxc-command-host': resolve('src/infrastructure/commands/mxc-command-host.ts'),
         },
         output: {
@@ -192,7 +193,7 @@ export default defineConfig({
               tag: 'meta',
               attrs: {
                 'http-equiv': 'Content-Security-Policy',
-                content: `default-src 'self'; script-src ${scripts} limea-plugin:; style-src 'self' 'unsafe-inline' limea-plugin:; img-src 'self' data: limea-plugin:; font-src 'self' limea-plugin:; media-src 'self' blob:; connect-src ${connections}; object-src 'none'; base-uri 'self'`,
+                content: `default-src 'self'; script-src ${scripts} limea-plugin:; style-src 'self' 'unsafe-inline' limea-plugin:; img-src 'self' data: limea-plugin:; font-src 'self' limea-plugin:; media-src 'self' blob: limea-plugin:; connect-src ${connections} limea-plugin:; object-src 'none'; base-uri 'self'`,
               },
               injectTo: 'head-prepend',
             },

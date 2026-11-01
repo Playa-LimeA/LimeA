@@ -13,7 +13,13 @@ export function FallbackRenderer(props: ToolRendererProps) {
       renderer="fallback"
       icon={<Wrench />}
       kindLabel={t('chat.tools.tool')}
-      primaryText={props.view.name}
+      primaryText={
+        props.view.result?.type === 'plugin'
+          ? props.view.result.title
+          : props.view.name.startsWith('plugin_')
+            ? t('chat.tools.pluginInteraction')
+            : props.view.name
+      }
       renderContent={() => (
         <>
           <ToolInput

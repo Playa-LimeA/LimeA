@@ -29,7 +29,6 @@ import {
   ArchiveRestore,
   ArrowDown,
   ArrowUp,
-  Blocks,
   Bug,
   Check,
   ChevronDown,
@@ -890,18 +889,6 @@ export function WorkspaceSidebar({
           >
             <TreePalm aria-hidden="true" />
             <span>{t('chat.moments')}</span>
-            <span className="sidebar-placeholder-note">{t('chat.notConnected')}</span>
-          </Button>
-          <Button
-            aria-disabled="true"
-            className="sidebar-action sidebar-action-placeholder"
-            disabled
-            title={t('chat.comingSoon')}
-            variant="ghost"
-            size="sm"
-          >
-            <Blocks aria-hidden="true" />
-            <span>{t('chat.pluginMarket')}</span>
             <span className="sidebar-placeholder-note">{t('chat.notConnected')}</span>
           </Button>
         </nav>

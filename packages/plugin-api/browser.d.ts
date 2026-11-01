@@ -32,3 +32,28 @@ export interface BackgroundModule {
     context: BackgroundContext,
   ): void | (() => void) | Promise<void | (() => void)>;
 }
+
+/** 可信插件的工作区面板；样式隔离不构成系统权限沙箱。 */
+export interface WorkspacePanelContext {
+  /** 当前会话绑定的角色卡姓名；草稿使用所选角色。每次读取返回最新值，无角色时为 null。 */
+  readonly characterName?: string | null;
+  /** Uses the current conversation's model, character and reasoning settings. */
+  startRun(toolId: string, message: string): Promise<boolean>;
+  onRunStateChange(listener: (running: boolean) => void): () => void;
+  language: string;
+  mode: 'work' | 'chat' | 'learn' | 'group';
+  sessionId: string | null;
+  workspaceId: string | null;
+  resourceBase: string;
+  signal: AbortSignal;
+  /** 注册时立即收到当前状态；隐藏时插件应暂停动画和声音。 */
+  onVisibilityChange(listener: (visible: boolean) => void): () => void;
+  /** 调用自身插件的后台命令，复用插件启停与生命周期管理。 */
+  command(method: string, payload?: JsonValue): Promise<JsonValue>;
+}
+export interface WorkspacePanelModule {
+  mount(
+    container: HTMLElement,
+    context: WorkspacePanelContext,
+  ): void | (() => void) | Promise<void | (() => void)>;
+}

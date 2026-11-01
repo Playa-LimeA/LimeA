@@ -97,7 +97,11 @@ export async function migrateDatabase(
     progress = { ...progress, ...patch };
     report(progress);
   };
+  const foreignKeys = db.prepare('PRAGMA foreign_keys').get()!['foreign_keys'] === 1;
   try {
+    // SQLite documented table-rebuild procedure: disable before BEGIN, validate before COMMIT.
+    // This preserves referencing tables, including features added on other branches.
+    db.exec('PRAGMA foreign_keys=OFF');
     update({ phase: 'waiting-for-lock' });
     // 写锁先于账本检查。整个升级批次和账本在一个事务内提交。
     db.exec('BEGIN IMMEDIATE');
@@ -147,6 +151,8 @@ export async function migrateDatabase(
     });
     await migrator.up();
     update({ phase: 'committing' });
+    if (db.prepare('PRAGMA foreign_key_check').get())
+      fail('migration-foreign-key', '迁移后的外键校验失败');
     db.exec('COMMIT');
     update({ committed: migrations.length });
   } catch (cause) {
@@ -171,5 +177,7 @@ export async function migrateDatabase(
       { ...detail, ...(secondaryErrors.length ? { secondaryErrors } : {}) },
       cause,
     );
+  } finally {
+    if (foreignKeys && !db.isTransaction) db.exec('PRAGMA foreign_keys=ON');
   }
 }

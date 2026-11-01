@@ -1,0 +1,163 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createRequire } from 'node:module';
+import { _electron as electron, type ElectronApplication } from 'playwright';
+import type { PluginMarketItem } from '../src/shared/contracts/plugin-market.ts';
+
+test('设置页插件市场支持失败重试、筛选详情、安装更新及管理入口', { timeout: 90_000 }, async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-plugin-market-ui-'));
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    LIMEA_USER_DATA_DIR: directory,
+    LIMEA_DISABLE_SANDBOX_SETUP: '1',
+  };
+  delete env.ELECTRON_RUN_AS_NODE;
+  delete env.ELECTRON_RENDERER_URL;
+  let app: ElectronApplication | undefined;
+  const errors: string[] = [];
+  const base: PluginMarketItem = {
+    id: 'fixture.game',
+    name: '测试小游戏',
+    description: '按下牙齿开始游戏',
+    author: '社区作者',
+    category: 'games',
+    version: '1.0.0',
+    hostVersion: '>=0.1.0 <1',
+    permissions: ['fs:plugin-data'],
+    archive: 'game.zip',
+    sha256: 'a'.repeat(64),
+    compatible: true,
+    installedVersion: null,
+    installedStatus: null,
+    updateAvailable: false,
+  };
+  try {
+    app = await electron.launch({
+      executablePath: createRequire(import.meta.url)('electron') as string,
+      args: [resolve(process.env['LIMEA_TEST_APP_DIR'] ?? '.')],
+      env,
+    });
+    await app.evaluate(({ ipcMain, BrowserWindow }, base) => {
+      BrowserWindow.getAllWindows()[0]!.setBounds({ width: 1280, height: 960 });
+      let calls = 0;
+      const entries = [
+        base,
+        {
+          ...base,
+          id: 'fixture.wallpaper',
+          name: '测试壁纸',
+          category: 'appearance',
+          installedVersion: '0.9.0',
+          installedStatus: 'active',
+          updateAvailable: true,
+        },
+        {
+          ...base,
+          id: 'fixture.future',
+          name: '未来工具',
+          category: 'tools',
+          compatible: false,
+          hostVersion: '>=2',
+        },
+      ];
+      ipcMain.removeHandler('limea:plugins:market:list');
+      ipcMain.handle('limea:plugins:market:list', () => {
+        if (++calls === 1) throw new Error('temporary network failure');
+        if (calls === 2) return [];
+        return entries;
+      });
+      let failed = false;
+      ipcMain.removeHandler('limea:plugins:market:install');
+      ipcMain.handle('limea:plugins:market:install', (_event, input) => {
+        const item = entries.find(
+          (entry) => entry.id === input.id && entry.sha256 === input.sha256,
+        );
+        if (!item) throw new Error('invalid selection');
+        if (!failed) {
+          failed = true;
+          throw new Error('download failed');
+        }
+        item.installedStatus = item.installedVersion ? 'pending-restart' : 'disabled';
+        item.installedVersion = item.version;
+        item.updateAvailable = false;
+        return {
+          revision: 1,
+          selectedProviderId: null,
+          providers: [],
+          plugins: entries
+            .filter((entry) => entry.installedVersion)
+            .map((entry) => ({
+              id: entry.id,
+              name: entry.name,
+              version: entry.installedVersion,
+              enabled: entry.installedStatus !== 'disabled',
+              status: entry.installedStatus,
+            })),
+        };
+      });
+    }, base);
+    const page = await app.firstWindow();
+    page.setDefaultTimeout(15000);
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.locator('.workspace-root:visible .sidebar-settings').click();
+    await page
+      .locator('.settings-navigation:visible')
+      .getByRole('button', { name: '插件市场', exact: true })
+      .click();
+    const market = page.locator('.plugin-market-page:visible');
+    await market.getByRole('alert').waitFor();
+    await market.getByRole('button', { name: '刷新', exact: true }).click();
+    await market.getByText('插件市场还没有上架内容').waitFor();
+    await market.getByRole('button', { name: '刷新', exact: true }).click();
+    await market.getByRole('button', { name: '查看 测试小游戏 详情' }).waitFor();
+    assert.equal(await market.locator('.plugin-market-card').count(), 3);
+    assert.equal(await market.getByRole('button', { name: '版本不兼容' }).isDisabled(), true);
+    await market.getByRole('searchbox').fill('不存在');
+    await market.getByText('没有找到匹配的插件').waitFor();
+    await market.getByRole('searchbox').fill('');
+    await market.getByRole('button', { name: '外观', exact: true }).click();
+    assert.equal(await market.locator('.plugin-market-card').count(), 1);
+    await market.getByRole('button', { name: '小游戏', exact: true }).click();
+    await market.getByRole('button', { name: '查看 测试小游戏 详情' }).click();
+    await market.getByText('fs:plugin-data', { exact: true }).waitFor();
+    await market.getByRole('button', { name: '安装', exact: true }).click();
+    await market.getByRole('alert').waitFor();
+    await market.getByRole('button', { name: '安装', exact: true }).click();
+    await market.getByText('安装完成，到“管理插件”启用后即可使用。').waitFor();
+    await market.getByRole('button', { name: '返回插件列表' }).click();
+    await market.getByRole('button', { name: '已安装', exact: true }).click();
+    assert.equal(await market.locator('.plugin-market-card').count(), 2);
+    await market.getByRole('button', { name: '更新', exact: true }).click();
+    await market.getByText('更新已下载，重启 LimeA 后生效。').waitFor();
+    assert.equal(await market.getByRole('button', { name: '重启后生效' }).isDisabled(), true);
+    assert.equal(
+      await market
+        .locator('header')
+        .getByRole('link', { name: '插件仓库', exact: true })
+        .getAttribute('href'),
+      'https://github.com/Playa-0v0/LimeA-Plugins',
+    );
+    await mkdir(resolve('artifacts'), { recursive: true });
+    await market.screenshot({ path: resolve('artifacts/plugin-market-repository.png') });
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]!.setBounds({ width: 950, height: 760 }),
+    );
+    assert.equal(
+      await market.evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
+      true,
+    );
+    await market.screenshot({ path: resolve('artifacts/plugin-market-repository-narrow.png') });
+    await market.getByRole('button', { name: '管理插件', exact: true }).first().click();
+    await page
+      .locator('.settings-page:visible')
+      .getByRole('heading', { name: '插件', exact: true })
+      .waitFor();
+    assert.deepEqual(errors, []);
+  } finally {
+    await app?.close();
+    await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});

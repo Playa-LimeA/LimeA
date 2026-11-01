@@ -17,6 +17,8 @@
     "index.d.ts",
     "README.md",
     "speech.d.ts",
-    "browser.d.ts"
+    "storage.d.ts",
+    "browser.d.ts",
+    "tools.d.ts"
   ]
 }
