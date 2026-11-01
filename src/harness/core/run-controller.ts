@@ -367,7 +367,7 @@ export function createRunController(options: {
         let callCount = 0;
         let initialTool = input.requiredTool;
         let policyRevision: string | undefined;
-        let policyAttempts = 0;
+        let consecutiveMissingToolCalls = 0;
         // 不按固定次数截断；无工具调用时自然完成，取消与失败沿各自路径结束。
         for (let stepOrdinal = 0; !controller.signal.aborted; stepOrdinal++) {
           // 轮中切换在 step 边界生效：重解析只发生在下一次模型调用前，进行中的调用不受影响。
@@ -425,7 +425,7 @@ export function createRunController(options: {
               : null);
           if (interaction?.revision !== policyRevision) {
             policyRevision = interaction?.revision;
-            policyAttempts = 0;
+            consecutiveMissingToolCalls = 0;
           }
           if (interaction) {
             if (enabledTools)
@@ -437,7 +437,7 @@ export function createRunController(options: {
               };
             if (
               interaction.required &&
-              (!enabledTools?.definitions.length || policyAttempts >= 2)
+              (!enabledTools?.definitions.length || consecutiveMissingToolCalls >= 2)
             ) {
               boundaryError = 'plugin-tool-required';
               throw new Error(boundaryError);
@@ -593,12 +593,12 @@ export function createRunController(options: {
                   exclusiveTools: true,
                   interactionInstructions:
                     interaction.instruction +
-                    (policyAttempts > 0
+                    (consecutiveMissingToolCalls > 0
                       ? '\n上一条响应未完成本回合动作。请调用当前开放的工具，使用最新状态参数，不要只回复文字。'
                       : ''),
                 }
               : {}),
-            ...(interaction?.required && policyAttempts > 0
+            ...(interaction?.required && consecutiveMissingToolCalls > 0
               ? { toolChoice: { type: 'tool' as const, toolName: interaction.toolNames[0]! } }
               : {}),
             signal: controller.signal,
@@ -785,7 +785,10 @@ export function createRunController(options: {
           }
           await checkpoint();
           if (stepTools) await confirmToolWrite(() => stepTools.store.finishModelStep(stepId));
-          if (interaction?.required) policyAttempts++;
+          // A failed tool call still participates in the normal tool-result loop.
+          // Only consecutive replies with no call consume the missing-call allowance.
+          if (interaction?.required)
+            consecutiveMissingToolCalls = calls.size ? 0 : consecutiveMissingToolCalls + 1;
           if (!calls.size) {
             const latest = await options.tools?.interactionPolicy?.(record);
             if (interaction?.required || (latest && latest.revision !== interaction?.revision)) {

@@ -245,6 +245,136 @@ test('连续两次漏调用停止空转，工作模式不能借入口启用聊�
   }
 });
 
+for (const actions of [
+  ['invalid', 'failed', 'correct'],
+  ['missing', 'invalid', 'missing', 'failed', 'correct'],
+] as const) {
+  test(
+    `工具失败继续反馈并纠正，漏调用单独计数：${actions.join(' → ')}`,
+    { timeout: 10000 },
+    async () => {
+      const { db, repository, store } = await database();
+      const registry = createPluginToolRegistry();
+      const api = registry.facade(manifest, () => true);
+      const terminal = Promise.withResolvers<RunEvent>();
+      let started = false,
+        ended = false,
+        requests = 0;
+      let currentAction: string;
+      const executionIds = new Set<string>();
+      api.register('start', async (_input, context) => {
+        assert.ok(
+          !executionIds.has(context.executionId),
+          'each corrected call has its own execution',
+        );
+        executionIds.add(context.executionId);
+        if (currentAction === 'failed') throw new Error('fixture-execution-failed');
+        if (!started) started = true;
+        else ended = true;
+        return { ended };
+      });
+      api.interaction({
+        policy: async () =>
+          !started
+            ? null
+            : {
+                revision: ended ? 'ended' : 'same-board',
+                required: !ended,
+                toolIds: ended ? [] : ['start'],
+                instruction: ended ? '游戏已结束，请告别。' : '请完成本回合动作。',
+              },
+        finished: async () => {},
+      });
+      const model: ModelDriver = {
+        toolsSupported: true,
+        async *stream(input) {
+          requests++;
+          assert.ok(
+            requests <= actions.length + 2,
+            'stop after the corrected action and final reply',
+          );
+          const previous = actions[requests - 3];
+          if (previous === 'invalid' || previous === 'failed') {
+            const last = input.messages.at(-1)!;
+            assert.equal(last.role, 'tool');
+            assert.ok(
+              JSON.stringify(last.content).includes(
+                previous === 'invalid' ? 'plugin-invalid-input' : 'plugin-io-failed',
+              ),
+              'the next request must receive the persisted failure',
+            );
+          }
+          if (previous === 'missing')
+            assert.deepEqual(input.toolChoice, { type: 'tool', toolName: name });
+          else assert.equal(input.toolChoice, undefined);
+          currentAction = requests === 1 ? 'start' : (actions[requests - 2] ?? 'finish');
+          if (currentAction === 'missing' || currentAction === 'finish') {
+            if (currentAction === 'finish') assert.ok(ended);
+            yield {
+              type: 'text-delta',
+              delta: currentAction === 'missing' ? '我想想' : '下次再玩',
+            };
+            yield { type: 'finish' };
+          } else {
+            yield {
+              type: 'tool-call',
+              id: `call-${requests}`,
+              name,
+              input: currentAction === 'invalid' ? { extra: true } : {},
+              invalid: currentAction === 'invalid',
+            };
+            yield { type: 'finish', toolCalls: true };
+          }
+        },
+      };
+      const controller = createRunController({
+        store,
+        emit: (event) => {
+          if (event.type === 'run-finished') terminal.resolve(event);
+        },
+        tools: {
+          definitions: [],
+          store,
+          dynamicDefinitions: (run) => registry.definitions(runtimeContext(run)),
+          interactionPolicy: (run) => registry.policy(runtimeContext(run)),
+          finished: (run) => registry.finished(runtimeContext(run)),
+        },
+      });
+      try {
+        const run = await controller.start({
+          sessionId: 'session',
+          requestKey: 'retry-failed-call',
+          conversationMode: 'chat',
+          requiredTool: name,
+          content: 'play',
+          modelRef: 'fixture',
+          model,
+          workspaceRoot: resolve('.'),
+          loadHistory: async () => [],
+        });
+        const final = await terminal.promise;
+        assert.equal(final.type === 'run-finished' && final.status, 'completed');
+        assert.equal(requests, actions.length + 2);
+        const parts = repository
+          .getMessage(run.outputMessageId)!
+          .parts.filter((p) => p.kind === 'tool');
+        assert.deepEqual(
+          parts.map((p) => p.tool?.status),
+          ['succeeded', 'failed', 'failed', 'succeeded'],
+        );
+        assert.deepEqual(
+          parts.filter((p) => p.tool?.status === 'failed').map((p) => p.tool?.errorCode),
+          ['plugin-invalid-input', 'plugin-io-failed'],
+        );
+        assert.equal(executionIds.size, 3, 'invalid parameters do not execute the handler');
+      } finally {
+        await controller.dispose();
+        db.close();
+      }
+    },
+  );
+}
+
 test('工具父表升级保留未知级联子表，失败迁移回滚且恢复外键约束', async () => {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys=ON');
