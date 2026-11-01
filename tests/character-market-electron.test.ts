@@ -9,7 +9,7 @@ import { _electron as electron, type ElectronApplication } from 'playwright';
 import { writeCharacterArchive } from '../src/infrastructure/filesystem/character-card.ts';
 import type { CharacterLibraryApi } from '../src/shared/contracts/character-library';
 
-test('角色商店在设置中按作品展示并安装角色', { timeout: 90_000 }, async () => {
+test('角色商店展示封面、组合筛选并保留详情返回与安装状态', { timeout: 90_000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-market-ui-'));
   const env = { ...process.env, LIMEA_USER_DATA_DIR: directory, LIMEA_DISABLE_SANDBOX_SETUP: '1' };
   delete env['ELECTRON_RUN_AS_NODE'];
@@ -49,6 +49,19 @@ test('角色商店在设置中按作品展示并安装角色', { timeout: 90_000
               sha256: 'a'.repeat(64),
               coverSha256: 'b'.repeat(64),
               installed: false,
+            },
+          ],
+        },
+        {
+          id: 'another-work',
+          name: '另一个作品',
+          characters: [
+            {
+              id: 'test.installed',
+              name: '已收藏角色',
+              description: '没有封面的角色',
+              sha256: 'c'.repeat(64),
+              installed: true,
             },
           ],
         },
@@ -148,6 +161,20 @@ test('角色商店在设置中按作品展示并安装角色', { timeout: 90_000
     await page.getByRole('button', { name: /崩坏：星穹铁道/ }).waitFor();
     await page.locator('.character-market-work-icon img').waitFor();
     assert.equal(await page.getByText('空作品').count(), 0);
+    assert.equal(await page.locator('.character-market-character').count(), 2);
+    const search = page.getByRole('searchbox', { name: '搜索角色、作品或简介' });
+    await page.getByRole('button', { name: '只看已安装', exact: true }).click();
+    assert.deepEqual(
+      await page.locator('.character-market-card-heading strong').allTextContents(),
+      ['已收藏角色'],
+    );
+    await search.fill('昔涟');
+    await page.getByText('没有找到符合条件的角色').waitFor();
+    await page.getByRole('button', { name: '清除筛选' }).click();
+    assert.equal(await search.inputValue(), '');
+    assert.equal(await page.locator('.character-market-character').count(), 2);
+    await search.fill('角色简介');
+    assert.equal(await page.locator('.character-market-character').count(), 1);
     await page.screenshot({ path: join(directory, 'character-market-works.png') });
     await page.getByRole('button', { name: /崩坏：星穹铁道/ }).click();
     await page.locator('.character-market-avatar img').waitFor();
@@ -206,6 +233,11 @@ test('角色商店在设置中按作品展示并安装角色', { timeout: 90_000
     );
     await page.screenshot({ path: join(directory, 'character-market.png') });
     await page.getByRole('button', { name: '返回角色' }).click();
+    assert.equal(await search.inputValue(), '角色简介');
+    assert.equal(
+      await page.getByRole('button', { name: /崩坏：星穹铁道/ }).getAttribute('aria-pressed'),
+      'true',
+    );
     assert.equal(
       await page.getByRole('button', { name: '已安装', exact: true }).isDisabled(),
       true,
@@ -239,8 +271,18 @@ test('角色商店在设置中按作品展示并安装角色', { timeout: 90_000
     assert.equal(await page.getByRole('link', { name: '前往评论' }).count(), 0);
     assert.equal(await page.getByRole('link', { name: /前往点赞/ }).count(), 0);
     await page.getByRole('button', { name: '返回角色' }).click();
-    await page.getByRole('button', { name: '返回作品' }).click();
+    await page.getByRole('button', { name: '全部作品', exact: true }).click();
     assert.equal(await page.getByRole('button', { name: /崩坏：星穹铁道/ }).count(), 1);
+    await app.evaluate(({ ipcMain }) => {
+      ipcMain.removeHandler('limea:characters:market:list');
+      ipcMain.handle('limea:characters:market:list', () => {
+        throw new Error('offline with existing results');
+      });
+    });
+    await page.getByRole('button', { name: '刷新' }).click();
+    await page.getByRole('alert').getByText('角色商店加载失败，请检查网络后重试。').waitFor();
+    assert.equal(await page.locator('.character-market-character').count(), 1);
+    assert.equal(await search.inputValue(), '角色简介');
     await app.evaluate(({ ipcMain }) => {
       ipcMain.removeHandler('limea:characters:market:list');
       ipcMain.handle('limea:characters:market:list', () => []);

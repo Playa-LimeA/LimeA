@@ -5,121 +5,253 @@
   gap: 16px;
 }
 .character-market-header p,
-.character-market-work-heading p,
-.character-market-character p,
 .character-market-empty p {
   margin: 8px 0 0;
   color: var(--muted-foreground);
   font-size: var(--ui-text-sm);
 }
-.character-market-works {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
-  gap: 12px;
+.character-market-page .character-market-content {
+  width: min(100%, 1080px);
+  max-width: 1080px;
 }
-.character-market-work {
+.character-market-page .character-market-header {
+  flex-wrap: wrap;
+}
+.character-market-actions,
+.character-market-toolbar {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 8px;
+}
+.character-market-actions {
+  flex-wrap: wrap;
+}
+.character-market-toolbar {
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.character-market-search {
+  position: relative;
+  flex: 1;
   min-width: 0;
-  padding: 14px;
+}
+.character-market-search > svg {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+.character-market-search input {
+  padding-left: 38px;
+}
+.character-market-works {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.character-market-work {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 6px 12px;
   text-align: left;
-  color: var(--foreground);
-  background: var(--background);
-  border: 1px solid var(--border);
+  color: var(--muted-foreground);
+  background: transparent;
+  border: 1px solid transparent;
   border-radius: var(--radius);
+  font-size: var(--ui-text-sm);
   cursor: pointer;
+  transition:
+    background-color 150ms ease-out,
+    color 150ms ease-out,
+    border-color 150ms ease-out;
 }
 .character-market-work:hover {
-  background: var(--surface-hover);
+  background: var(--muted);
+  color: var(--foreground);
 }
-.character-market-work:focus-visible {
+.character-market-work[aria-pressed='true'] {
+  color: var(--foreground);
+  border-color: color-mix(in oklch, var(--primary) 32%, var(--border));
+  background: color-mix(in oklch, var(--primary) 8%, var(--background));
+}
+.character-market-work:focus-visible,
+.character-market-card-preview:focus-visible,
+.character-market-page [data-slot='button']:focus-visible,
+.character-market-search input:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
-.character-market-work img,
-.character-market-work-icon,
-.character-market-work-heading img,
-.character-market-work-heading > svg {
-  width: 56px;
-  height: 56px;
-  border-radius: var(--ui-radius-md);
+.character-market-work > svg {
+  width: 18px;
+  height: 18px;
   flex: none;
-  object-fit: cover;
 }
-.character-market-work-icon,
-.character-market-work-heading > svg {
+.character-market-work-icon {
   display: grid;
   place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  overflow: hidden;
+  border-radius: var(--ui-radius-sm);
   background: var(--muted);
-  padding: 14px;
 }
-.character-market-work-icon:has(img) {
-  padding: 0;
-  background: transparent;
+.character-market-work-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 .character-market-work-icon > svg {
-  width: 28px;
-  height: 28px;
+  width: 16px;
+  height: 16px;
 }
-.character-market-work strong,
-.character-market-work small {
-  display: block;
+.character-market-work > span {
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 .character-market-work small {
-  margin-top: 6px;
+  margin-left: 4px;
   color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+  font-variant-numeric: tabular-nums;
 }
 .character-market-back {
   margin-bottom: 18px;
 }
-.character-market-work-heading {
+.character-market-results-heading {
   display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-bottom: 22px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 24px 0 16px;
 }
-.character-market-work-heading h2,
-.character-market-character h3,
+.character-market-results-heading h2,
 .character-market-empty h2 {
   margin: 0;
   font-size: var(--ui-text-lg);
   font-weight: var(--ui-weight-semibold);
 }
-.character-market-characters {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+.character-market-results-heading > span {
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+}
+.character-market-characters,
+.character-market-skeletons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, min(200px, 100%));
+  gap: 16px;
+}
+.character-market-character,
+.character-market-skeletons > div {
+  max-width: 200px;
 }
 .character-market-character {
   display: flex;
-  align-items: center;
-  gap: 14px;
+  flex-direction: column;
   min-width: 0;
-  padding: 14px;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--ui-radius-lg);
+  background: var(--background);
+  transition: border-color 180ms ease-out;
 }
-.character-market-character-info {
-  flex: 1;
+.character-market-character:hover,
+.character-market-character:focus-within {
+  border-color: var(--muted-foreground);
+}
+.character-market-card-preview {
+  display: block;
+  width: 100%;
   min-width: 0;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: var(--ui-radius-lg) var(--ui-radius-lg) 0 0;
+  cursor: pointer;
+}
+.character-market-card-heading {
+  display: block;
+  padding: 12px 12px 0;
+}
+.character-market-card-heading small,
+.character-market-card-heading strong {
+  display: block;
   overflow-wrap: anywhere;
+}
+.character-market-card-heading small {
+  margin-bottom: 6px;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+}
+.character-market-card-heading strong {
+  font-weight: var(--ui-weight-semibold);
+  font-size: var(--ui-text-lg);
+}
+.character-market-card-description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  min-height: 3.4em;
+  margin: 8px 12px 12px;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+  line-height: 1.7;
+}
+.character-market-character footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding: 0 12px 12px;
+}
+.character-market-character footer > [data-variant='ghost'] {
+  margin-left: -8px;
+  padding-inline: 8px;
+  color: var(--muted-foreground);
 }
 .character-market-avatar {
   display: grid;
   place-items: center;
-  width: 72px;
-  height: 96px;
-  flex: none;
+  width: 100%;
+  aspect-ratio: 3 / 4;
   overflow: hidden;
-  border-radius: var(--ui-radius-md);
+  border-radius: var(--ui-radius-lg) var(--ui-radius-lg) 0 0;
   background: var(--muted);
 }
 .character-market-avatar img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  transition: transform 200ms ease-out;
+}
+.character-market-card-preview:hover img {
+  transform: scale(1.025);
+}
+.character-market-avatar > svg {
+  width: 40px;
+  height: 40px;
+  color: var(--muted-foreground);
+}
+.character-market-skeletons > div {
+  aspect-ratio: 3 / 5;
+  border-radius: var(--ui-radius-lg);
+  background: var(--muted);
 }
 .character-market-empty {
   padding: 56px 20px;
@@ -135,12 +267,29 @@
 .character-market-notice {
   color: var(--muted-foreground);
 }
+.character-market-empty > [data-slot='button'] {
+  margin-top: 20px;
+}
 @media (max-width: 520px) {
   .character-market-header {
     flex-wrap: wrap;
   }
-  .character-market-character {
+  .character-market-toolbar {
     flex-wrap: wrap;
+    gap: 8px;
+  }
+  .character-market-search {
+    flex-basis: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .character-market-work,
+  .character-market-character,
+  .character-market-avatar img {
+    transition: none;
+  }
+  .character-market-card-preview:hover img {
+    transform: none;
   }
 }
 
