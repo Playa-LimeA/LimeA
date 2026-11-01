@@ -138,37 +138,44 @@ const storagePluginManifestSchema = backgroundPluginManifestSchema
       new Set(v.panels.map((p) => p.id)).size === v.panels.length &&
       v.panels.every((p) => p.id.startsWith(v.id + '.')),
   );
-const toolPluginManifestSchema = backgroundPluginManifestSchema
+const toolPluginManifestBase = backgroundPluginManifestSchema.extend({
+  apiVersion: z.literal(6),
+  background: localAsset.optional(),
+  panels: z.array(pluginPanelDescriptorSchema).max(32).default([]),
+  tools: z
+    .array(
+      z
+        .object({
+          id: z.string().regex(/^[a-z][a-z0-9_]{0,31}$/),
+          name: z.string().min(1).max(128),
+          description: z.string().min(1).max(8000),
+          inputSchema: z.record(z.string(), jsonValue),
+          modes: z
+            .array(z.enum(['work', 'chat', 'learn', 'group']))
+            .min(1)
+            .max(4),
+          panelId: z.string().max(128).optional(),
+        })
+        .strict(),
+    )
+    .min(1)
+    .max(32),
+});
+const validToolContributions = (
+  v: Pick<z.infer<typeof toolPluginManifestBase>, 'id' | 'tools' | 'panels'>,
+) =>
+  new Set(v.tools.map((t) => t.id)).size === v.tools.length &&
+  new Set(v.panels.map((p) => p.id)).size === v.panels.length &&
+  v.panels.every((p) => p.id.startsWith(v.id + '.')) &&
+  v.tools.every((t) => !t.panelId || v.panels.some((p) => p.id === t.panelId));
+const toolPluginManifestSchema = toolPluginManifestBase.refine(validToolContributions);
+const settingsPluginManifestSchema = toolPluginManifestBase
   .extend({
-    apiVersion: z.literal(6),
-    background: localAsset.optional(),
-    panels: z.array(pluginPanelDescriptorSchema).max(32).default([]),
-    tools: z
-      .array(
-        z
-          .object({
-            id: z.string().regex(/^[a-z][a-z0-9_]{0,31}$/),
-            name: z.string().min(1).max(128),
-            description: z.string().min(1).max(8000),
-            inputSchema: z.record(z.string(), jsonValue),
-            modes: z
-              .array(z.enum(['work', 'chat', 'learn', 'group']))
-              .min(1)
-              .max(4),
-            panelId: z.string().max(128).optional(),
-          })
-          .strict(),
-      )
-      .min(1)
-      .max(32),
+    apiVersion: z.literal(7),
+    settings: localAsset.refine((value) => /\.m?js$/.test(value)),
+    tools: z.array(toolPluginManifestBase.shape.tools.element).max(32).default([]),
   })
-  .refine(
-    (v) =>
-      new Set(v.tools.map((t) => t.id)).size === v.tools.length &&
-      new Set(v.panels.map((p) => p.id)).size === v.panels.length &&
-      v.panels.every((p) => p.id.startsWith(v.id + '.')) &&
-      v.tools.every((t) => !t.panelId || v.panels.some((p) => p.id === t.panelId)),
-  );
+  .refine(validToolContributions);
 export const searchPluginManifestSchema = z.union([
   legacySearchPluginManifestSchema,
   abilityPluginManifestSchema,
@@ -176,6 +183,7 @@ export const searchPluginManifestSchema = z.union([
   panelPluginManifestSchema,
   storagePluginManifestSchema,
   toolPluginManifestSchema,
+  settingsPluginManifestSchema,
 ]);
 export type SearchPluginManifest = z.infer<typeof searchPluginManifestSchema>;
 /** 背景页资源路径：接口版本 3 及以上可声明。 */
@@ -189,6 +197,10 @@ export function pluginPermissions(manifest: SearchPluginManifest): string[] {
 export function pluginPanels(manifest: SearchPluginManifest) {
   return 'panels' in manifest ? manifest.panels : [];
 }
+/** 独立于工作区和会话的插件设置界面，接口版本 7 提供。 */
+export function pluginSettingsResource(manifest: SearchPluginManifest): string | undefined {
+  return 'settings' in manifest ? manifest.settings : undefined;
+}
 /** 管理页使用清单中首个图片图标；停用时也可展示，不包含可执行资源。 */
 export function pluginIconResource(manifest: SearchPluginManifest): string | undefined {
   const candidates = [
@@ -198,7 +210,7 @@ export function pluginIconResource(manifest: SearchPluginManifest): string | und
   return candidates.find((path) => path && /\.(?:png|jpe?g|webp|svg)$/i.test(path));
 }
 export type PluginCapability =
-  'search' | 'speech' | 'background' | 'miniGame' | 'miniApp' | 'tools';
+  'search' | 'speech' | 'background' | 'miniGame' | 'miniApp' | 'tools' | 'settings';
 // —— 插件命令通道：渲染侧 → 主进程 → 后台插件主进程侧的受控调用 ——
 export const pluginMethodName = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
 export const pluginCommandInputSchema = z
@@ -283,6 +295,7 @@ export interface SearchSettingsView {
     iconUrl?: string;
     capabilities?: PluginCapability[];
     panels?: PluginPanelView[];
+    settingsPanel?: { entry: string; resourceBase: string };
     permissions?: string[];
   }[];
 }

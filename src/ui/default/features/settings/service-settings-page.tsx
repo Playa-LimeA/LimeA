@@ -16,10 +16,12 @@ export function ServiceSettingsPage({
   services,
   page,
   onOpenPluginMarket,
+  active = true,
 }: {
   services: SearchSettingsApi;
   page: 'services' | 'plugins';
   onOpenPluginMarket?: () => void;
+  active?: boolean;
 }) {
   const { t } = useTranslation('shell');
   const [settings, setSettings] = useState<SearchSettingsView | null>(null);
@@ -107,6 +109,8 @@ export function ServiceSettingsPage({
   if (page === 'plugins')
     return (
       <PluginManagementPage
+        active={active}
+        services={services}
         settings={settings}
         pending={pending}
         message={message}

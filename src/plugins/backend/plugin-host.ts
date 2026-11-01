@@ -14,6 +14,7 @@ import {
   pluginBackgroundResource,
   pluginPermissions,
   pluginPanels,
+  pluginSettingsResource,
   pluginMethodName,
   pluginDialogFiltersSchema,
   type PluginDialogRequest,
@@ -463,6 +464,7 @@ export async function inspectPlugin(directory: string) {
       throw searchError('speech-plugin-load-failed');
   }
   const background = pluginBackgroundResource(manifest);
+  const settingsEntry = pluginSettingsResource(manifest);
   if (manifest.apiVersion === 1 && manifestBytes > 16384)
     throw searchError('search-plugin-invalid-manifest');
   const entry = resolve(root, manifest.entry);
@@ -494,6 +496,12 @@ export async function inspectPlugin(directory: string) {
   }
   await walk(root);
   if (!files.includes(entryRelative)) throw searchError('search-plugin-invalid-entry');
+  if (
+    settingsEntry &&
+    (settingsEntry === entryRelative.replaceAll('\\', '/') ||
+      !files.some((file) => file.replaceAll('\\', '/') === settingsEntry))
+  )
+    throw searchError('speech-resource-denied');
   // 背景页是渲染侧入口，与 speech 面板同待遇：必须出现在插件文件清单内。
   if (background && !files.some((f) => f.replaceAll('\\', '/') === background))
     throw searchError('speech-resource-denied');

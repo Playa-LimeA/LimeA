@@ -6,6 +6,7 @@ import { inspectSearchPlugin, pluginDataDirectory } from '../../plugins/backend/
 import {
   pluginBackgroundResource,
   pluginPanels,
+  pluginSettingsResource,
   pluginIconResource,
   type SearchPluginRecord,
 } from '../../shared/contracts/web-search';
@@ -70,7 +71,7 @@ export function createPluginResources(options: {
             !page ||
             !['GET', 'HEAD'].includes(request.method) ||
             url.search ||
-            url.hash ||
+            (url.hash && !/^#retry-\d{1,6}$/.test(url.hash)) ||
             !/^[a-f0-9]{64}$/.test(url.hostname)
           )
             return new Response(null, { status: 403 });
@@ -101,6 +102,9 @@ export function createPluginResources(options: {
           )
             return new Response(null, { status: 403 });
           const checked = await inspectSearchPlugin(record.directory);
+          // Only the declared settings module may change its module-cache key for retry.
+          if (url.hash && name !== pluginSettingsResource(checked.manifest))
+            return new Response(null, { status: 403 });
           if (
             checked.digest !== record.digest ||
             JSON.stringify(checked.manifest) !== JSON.stringify(record.manifest)
@@ -131,6 +135,8 @@ export function createPluginResources(options: {
           const declared = new Set(
             'resources' in checked.manifest ? checked.manifest.resources : [],
           );
+          const settingsEntry = pluginSettingsResource(checked.manifest);
+          if (settingsEntry) declared.add(settingsEntry);
           if ('speech' in checked.manifest)
             for (const file of checked.manifest.speech)
               for (const path of [file.panel, file.icon]) if (path) declared.add(path);

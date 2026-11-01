@@ -527,6 +527,9 @@ export const enUS = {
     source: 'Plugin repository',
   },
   pluginManager: {
+    openSettings: 'Settings',
+    settingsTitle: '{{name}} · Settings',
+    settingsDescription: 'Configure this plugin’s options.',
     description: 'Manage installed plugins, turn them on or off, and update from local folders.',
     search: 'Search installed plugins or capabilities',
     filters: 'Plugin status',
@@ -544,6 +547,7 @@ export const enUS = {
       miniGame: 'Games',
       miniApp: 'Apps',
       tools: 'Model tools',
+      settings: 'Settings panel',
     },
     localData: 'Plugin data',
     noPermissions: 'No additional permissions declared',

@@ -505,6 +505,9 @@ export const zhCN = {
     source: '插件仓库',
   },
   pluginManager: {
+    openSettings: '设置',
+    settingsTitle: '{{name}} · 设置',
+    settingsDescription: '配置此插件的选项。',
     description: '管理已安装的插件，按需启停或从本地目录升级。',
     search: '搜索已安装的插件或能力',
     filters: '插件状态',
@@ -522,6 +525,7 @@ export const zhCN = {
       miniGame: '小游戏',
       miniApp: '小应用',
       tools: '模型工具',
+      settings: '设置界面',
     },
     localData: '插件数据',
     noPermissions: '未声明额外权限',

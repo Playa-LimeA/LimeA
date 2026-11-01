@@ -18,6 +18,7 @@ import {
   searchProviderId,
   pluginBackgroundResource,
   pluginPanels,
+  pluginSettingsResource,
   pluginIconResource,
   pluginPermissions,
   pluginCommandInputSchema,
@@ -134,11 +135,13 @@ export function createSearchService(options: {
       })),
       plugins: state.plugins.map((p) => {
         const background = pluginBackgroundResource(p.manifest);
+        const settingsEntry = pluginSettingsResource(p.manifest);
         const icon = pluginIconResource(p.manifest);
         const capabilities = new Set<PluginCapability>();
         if (p.manifest.providers.length) capabilities.add('search');
         if ('speech' in p.manifest && p.manifest.speech.length) capabilities.add('speech');
         if (background) capabilities.add('background');
+        if (settingsEntry) capabilities.add('settings');
         for (const panel of pluginPanels(p.manifest)) capabilities.add(panel.placement);
         if ('tools' in p.manifest && p.manifest.tools.length) capabilities.add('tools');
         const loadable = p.enabled && !p.pendingUpdate && !host.failures.has(p.manifest.id);
@@ -164,6 +167,14 @@ export function createSearchService(options: {
             ? { backgroundUrl: `limea-plugin://${p.digest}/${background}` }
             : {}),
           permissions: pluginPermissions(p.manifest),
+          ...(loadable && settingsEntry
+            ? {
+                settingsPanel: {
+                  entry: settingsEntry,
+                  resourceBase: `limea-plugin://${p.digest}/`,
+                },
+              }
+            : {}),
           panels: loadable
             ? pluginPanels(p.manifest).map((panel) => ({
                 ...panel,

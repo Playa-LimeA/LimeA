@@ -673,6 +673,7 @@ function WorkspaceContent({
                     {settingsPage === 'characters' ? null : settingsPage === 'services' ||
                       settingsPage === 'plugins' ? (
                       <ServiceSettingsPage
+                        active={activeView === 'settings'}
                         services={services}
                         page={settingsPage}
                         onOpenPluginMarket={() => setSettingsPage('plugin-market')}

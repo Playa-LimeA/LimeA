@@ -57,3 +57,17 @@ export interface WorkspacePanelModule {
     context: WorkspacePanelContext,
   ): void | (() => void) | Promise<void | (() => void)>;
 }
+
+/** 插件管理页中的独立设置界面；不绑定聊天、不启动模型运行。 */
+export interface SettingsPanelContext {
+  language: string;
+  resourceBase: string;
+  signal: AbortSignal;
+  command(method: string, payload?: JsonValue): Promise<JsonValue>;
+}
+export interface SettingsPanelModule {
+  mount(
+    container: HTMLElement,
+    context: SettingsPanelContext,
+  ): void | (() => void) | Promise<void | (() => void)>;
+}

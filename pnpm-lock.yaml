@@ -319,6 +319,9 @@ importers:
       streamdown:
         specifier: 2.7.0
         version: 2.7.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)
+      tabbable:
+        specifier: 6.5.0
+        version: 6.5.0
       umzug:
         specifier: 3.8.3
         version: 3.8.3(@types/node@24.19.1)

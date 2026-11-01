@@ -8,6 +8,7 @@ import {
   searchPluginManifestSchema,
   pluginPanels,
   pluginPermissions,
+  pluginSettingsResource,
 } from '../../shared/contracts/web-search.ts';
 import { panelAvailableInMode } from '../../shared/conversation-modes.ts';
 
@@ -31,6 +32,37 @@ const manifest = {
   ],
   resources: ['model.glb'],
 };
+test('独立设置声明使用版本7，拒绝无效路径和后台入口，保留旧插件兼容', async () => {
+  const settingsManifest = { ...manifest, apiVersion: 7, panels: [], settings: 'settings.mjs' };
+  assert.equal(
+    pluginSettingsResource(searchPluginManifestSchema.parse(settingsManifest)),
+    'settings.mjs',
+  );
+  assert.equal(pluginSettingsResource(searchPluginManifestSchema.parse(manifest)), undefined);
+  for (const settings of ['../bad.mjs', 'https://example.com/a.mjs', 'image.png'])
+    assert.equal(
+      searchPluginManifestSchema.safeParse({ ...settingsManifest, settings }).success,
+      false,
+    );
+  const directory = await mkdtemp(join(tmpdir(), 'limea-settings-contract-'));
+  try {
+    await writeFile(
+      join(directory, 'limea.plugin.json'),
+      JSON.stringify({ ...settingsManifest, resources: [] }),
+    );
+    await writeFile(join(directory, 'backend.mjs'), 'export function apply() {}');
+    await assert.rejects(inspectPlugin(directory));
+    await writeFile(join(directory, 'settings.mjs'), 'export function mount() {}');
+    assert.equal((await inspectPlugin(directory)).manifest.apiVersion, 7);
+    await writeFile(
+      join(directory, 'limea.plugin.json'),
+      JSON.stringify({ ...settingsManifest, resources: [], settings: 'backend.mjs' }),
+    );
+    await assert.rejects(inspectPlugin(directory));
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 test('面板声明与宿主模式取交集，拒绝越界入口、重复标识和其他插件的标识', () => {
   const parsed = searchPluginManifestSchema.parse(manifest);
   const panel = pluginPanels(parsed)[0]!;

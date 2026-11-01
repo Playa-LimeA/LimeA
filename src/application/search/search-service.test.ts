@@ -50,7 +50,8 @@ test('插件管理元数据在停用时保留图标与能力，常规运行资�
         id: 'fixture.metadata',
         name: 'Metadata',
         version: '1.0.0',
-        apiVersion: 5,
+        apiVersion: 7,
+        settings: 'settings.mjs',
         hostVersion: '>=0.1.0 <1',
         entry: 'backend.mjs',
         panels: [
@@ -67,18 +68,26 @@ test('插件管理元数据在停用时保留图标与能力，常规运行资�
     );
     await writeFile(join(source, 'backend.mjs'), 'export async function apply() {}');
     await writeFile(join(source, 'panel.mjs'), 'export function mount() {}');
+    await writeFile(join(source, 'settings.mjs'), 'export function mount() {}');
     await writeFile(join(source, 'icon.png'), new Uint8Array([1, 2, 3]));
     await service.initialize();
     await service.import(source);
     const plugin = service.settings().plugins[0]!;
     assert.match(plugin.iconUrl!, /^limea-plugin:\/\/[a-f0-9]{64}\/icon.png$/);
-    assert.deepEqual(plugin.capabilities, ['miniGame']);
+    assert.deepEqual(plugin.capabilities, ['settings', 'miniGame']);
+    assert.equal(plugin.settingsPanel, undefined);
     assert.equal(service.resources().length, 0);
     assert.equal(service.resources({ includeInactiveIcons: true })[0]?.enabled, false);
     await service.enable(plugin.id, true);
     assert.equal(service.settings().plugins[0]?.panels?.length, 1);
+    assert.equal(service.settings().plugins[0]?.settingsPanel?.entry, 'settings.mjs');
+    assert.match(
+      service.settings().plugins[0]?.settingsPanel?.resourceBase ?? '',
+      /^limea-plugin:\/\/[a-f0-9]{64}\/$/,
+    );
     await service.enable(plugin.id, false);
     assert.equal(service.settings().plugins[0]?.iconUrl, plugin.iconUrl);
+    assert.equal(service.settings().plugins[0]?.settingsPanel, undefined);
     assert.equal(service.resources().length, 0);
     await service.enable(plugin.id, true);
     const manifestPath = join(source, 'limea.plugin.json');
@@ -87,6 +96,7 @@ test('插件管理元数据在停用时保留图标与能力，常规运行资�
     await writeFile(manifestPath, JSON.stringify(manifest));
     await service.import(source, plugin.id);
     assert.equal(service.settings().plugins[0]?.status, 'pending-restart');
+    assert.equal(service.settings().plugins[0]?.settingsPanel, undefined);
     assert.equal(service.resources({ includeInactiveIcons: true })[0]?.enabled, false);
   } finally {
     await service.dispose();

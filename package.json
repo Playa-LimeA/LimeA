@@ -102,7 +102,7 @@
     "test:todos": "node --test src/harness/tools/builtin/todo-tool.test.ts src/infrastructure/database/todos.test.ts src/application/conversations/tool-permissions.test.ts",
     "test:plugin-storage": "node --test src/plugins/backend/database-service.test.ts src/plugins/backend/database-plugin.test.ts",
     "test:plugins": "node --test src/plugins/backend/plugin-host.test.ts src/plugins/backend/background-plugin.test.ts src/plugins/backend/panel-plugin.test.ts",
-    "test:plugins:electron": "pnpm build && node --test tests/workspace-plugins-electron.test.ts",
+    "test:plugins:electron": "pnpm build && node --test --test-concurrency=1 tests/workspace-plugins-electron.test.ts tests/plugin-settings-electron.test.ts",
     "test:plugin-market": "node --test src/backend/bootstrap/plugin-market-service.test.ts",
     "test:plugin-market:electron": "pnpm build && node --test --test-concurrency=1 tests/plugin-market-electron.test.ts tests/plugin-management-electron.test.ts"
   },
@@ -158,6 +158,7 @@
     "sharp": "0.35.5",
     "shiki": "4.5.0",
     "streamdown": "2.7.0",
+    "tabbable": "6.5.0",
     "umzug": "3.8.3",
     "undici": "7.30.0",
     "ws": "8.21.0",

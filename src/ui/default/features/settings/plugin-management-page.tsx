@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Blocks,
   FolderInput,
@@ -7,11 +7,16 @@ import {
   ImageOff,
   Info,
   Search,
+  Settings2,
   Store,
   Trash2,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { SearchSettingsView } from '../../../../shared/contracts/web-search';
+import type {
+  SearchSettingsView,
+  SearchSettingsApi,
+} from '../../../../shared/contracts/web-search';
+import { PluginSettingsDialog } from '../../../../plugins/renderer/settings-dialog';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Skeleton } from '../../components/ui/skeleton';
@@ -53,8 +58,12 @@ export function PluginManagementPage({
   onCommand,
   onRetry,
   onOpenMarket,
+  services,
+  active,
 }: {
   settings: SearchSettingsView | null;
+  services: SearchSettingsApi;
+  active: boolean;
   pending: boolean;
   message: string;
   failed: boolean;
@@ -68,7 +77,17 @@ export function PluginManagementPage({
   const { t } = useTranslation('shell');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
+  const [settingsId, setSettingsId] = useState<string | null>(null);
+  const settingsTrigger = useRef<HTMLButtonElement | null>(null);
   const plugins = settings?.plugins ?? [];
+  const settingsPlugin = active
+    ? plugins.find(
+        (plugin) => plugin.id === settingsId && plugin.settingsPanel && plugin.status === 'active',
+      )
+    : undefined;
+  useEffect(() => {
+    if (settingsId && !settingsPlugin) setSettingsId(null);
+  }, [settingsId, settingsPlugin]);
   const matchesFilter = (plugin: InstalledPlugin, value: Filter) =>
     value === 'all' ||
     (value === 'attention'
@@ -270,6 +289,22 @@ export function PluginManagementPage({
                         <span>{t('pluginManager.toggle')}</span>
                       </label>
                       <div className="plugin-manager-actions">
+                        {plugin.capabilities?.includes('settings') && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={
+                              pending || !plugin.settingsPanel || plugin.status !== 'active'
+                            }
+                            onClick={(event) => {
+                              settingsTrigger.current = event.currentTarget;
+                              setSettingsId(plugin.id);
+                            }}
+                          >
+                            <Settings2 aria-hidden="true" />
+                            {t('pluginManager.openSettings')}
+                          </Button>
+                        )}
                         <Button
                           variant="outline"
                           size="sm"
@@ -325,6 +360,14 @@ export function PluginManagementPage({
             <Info aria-hidden="true" />
             <span>{t('pluginPanels.trust')}</span>
           </p>
+        )}
+        {settingsPlugin && (
+          <PluginSettingsDialog
+            plugin={settingsPlugin}
+            services={services}
+            onClose={() => setSettingsId(null)}
+            onRestoreFocus={() => settingsTrigger.current?.focus()}
+          />
         )}
       </div>
     </section>

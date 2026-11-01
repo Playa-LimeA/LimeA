@@ -13,3 +13,9 @@
 `AbilityPluginContext.tools` 提供声明式注册，`sessions.isRunning()` 用于确认会话是否忙碌。处理器上下文由宿主确定，等待必须响应撤销信号。`WorkspacePanelContext.startRun()` 复用当前会话配置，`onRunStateChange()` 提供忙碌通知。详见 `tools.d.ts` 和主仓库 `docs/workspace-plugins.md`。
 
 面板的只读 `characterName` 提供当前会话绑定版本的角色卡姓名；草稿使用所选角色，空白角色或尚未加载时为 `null`。它在每次读取时返回最新值，不会因为姓名变化重新挂载面板。兼容旧宿主时应处理该字段缺省的情况。
+
+## 版本 7：插件设置界面
+
+清单声明 `"apiVersion": 7, "settings": "settings.mjs"`，即可在「设置 → 插件」卡片显示「设置」按钮。模块导出 `SettingsPanelModule.mount(container, context)`；上下文提供语言、资源基址、撤销信号和自身插件的 `command`。设置不绑定会话或模式，不会自动启动模型；保存复用插件既有后台命令和托管数据库。
+
+宿主提供弹窗、加载失败重试及关闭清理，插件只渲染设置内容，无需自行再弹出窗口。关闭、换语言或重试会撤销旧实例并调用清理函数；异步挂载应处理撤销。入口必须是包内 `.js` 或 `.mjs`，不得复用后台入口。仅启用且加载成功、无需重启的插件可打开，资源继续校验声明与摘要。版本 1—6 保持兼容，声明版本 7 的插件需要更新后的宿主。
