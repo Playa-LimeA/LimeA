@@ -526,6 +526,66 @@ body[data-sidebar-resizing='true'] * {
   align-items: center;
   gap: 1px;
 }
+.ui-select-trigger.sidebar-character-filter {
+  width: auto;
+  max-width: calc(100% - var(--ui-control-xs) - var(--ui-space-1));
+  height: var(--ui-control-sm);
+  padding-inline: var(--ui-space-2);
+  border-color: transparent;
+  background: transparent;
+  font-size: var(--ui-text-sm);
+}
+.ui-select-trigger.sidebar-character-filter:hover {
+  background: var(--panel);
+}
+.sidebar-character-filter > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.ui-select-content.sidebar-character-filter-menu {
+  min-width: min(240px, calc(100vw - 24px));
+  max-width: min(320px, calc(100vw - 24px));
+}
+.sidebar-character-filter-menu .ui-select-item-copy,
+.sidebar-character-filter-menu .ui-select-item-label {
+  width: 100%;
+}
+.sidebar-character-option {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+.sidebar-character-avatar {
+  display: inline-flex;
+  width: var(--ui-icon-md);
+  height: var(--ui-icon-md);
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 50%;
+  color: var(--muted-foreground);
+}
+.sidebar-character-avatar img,
+.sidebar-character-avatar svg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sidebar-character-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar-character-count {
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
 .sidebar-toolbar-placeholder {
   height: var(--ui-control-xs);
   color: var(--muted-foreground);

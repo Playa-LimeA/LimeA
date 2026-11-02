@@ -62,6 +62,7 @@ import type { CharacterAvatar as CharacterAvatarData } from '../../../../shared/
 import {
   BLANK_CHARACTER_ID,
   characterAvatarKey,
+  type CharacterSummary,
 } from '../../../../shared/contracts/character-library';
 import { CharacterAvatar, characterAvatarUrl } from '../../components/character-avatar';
 import type { Workspace } from '../../../../shared/contracts/workspaces';
@@ -74,6 +75,11 @@ import {
   DialogTitle,
 } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
+import {
+  ALL_SESSION_CHARACTERS,
+  SessionCharacterFilter,
+  sessionCharacterId,
+} from './session-character-filter';
 
 type SessionPatch = { pinned?: boolean; title?: string; archived?: boolean; unread?: boolean };
 type SessionAction = 'pin' | 'rename' | 'archive' | 'unread';
@@ -248,6 +254,8 @@ interface WorkspaceSidebarProps {
   active?: boolean;
   showProjects?: boolean;
   showAutomations?: boolean;
+  showCharacterFilter?: boolean;
+  characters?: CharacterSummary[];
   workspaces: Workspace[];
   archivedWorkspaces: Workspace[];
   onSelectWorkspace: (id: string) => void;
@@ -477,6 +485,8 @@ export function WorkspaceSidebar({
   active = true,
   showProjects = true,
   showAutomations = true,
+  showCharacterFilter = false,
+  characters = [],
   sessions,
   archivedSessions,
   sessionCharacterAvatars,
@@ -504,6 +514,7 @@ export function WorkspaceSidebar({
     ? t('settings.profileMenu.english')
     : t('settings.profileMenu.simplifiedChinese');
   const [query, setQuery] = useState('');
+  const [characterFilter, setCharacterFilter] = useState(ALL_SESSION_CHARACTERS);
   const [archiveMode, setArchiveMode] = useState(false);
   const [sidebarView, setSidebarView] = useState<SidebarView>('all');
   const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
@@ -523,6 +534,15 @@ export function WorkspaceSidebar({
   const [actionError, setActionError] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const visibleSessions = archiveMode ? archivedSessions : sessions;
+  const allSessions = useMemo(
+    () => [...sessions, ...archivedSessions],
+    [sessions, archivedSessions],
+  );
+  const effectiveCharacterFilter =
+    showCharacterFilter &&
+    allSessions.some((session) => sessionCharacterId(session) === characterFilter)
+      ? characterFilter
+      : ALL_SESSION_CHARACTERS;
   const sessionAvatar = (session: ChatSession) =>
     session.characterId && session.characterRevision
       ? (sessionCharacterAvatars.get(
@@ -555,11 +575,14 @@ export function WorkspaceSidebar({
   );
   const filteredSessions = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase();
-    if (!normalized) return visibleSessions;
-    return visibleSessions.filter((session) =>
-      `${session.title}\n${session.preview}`.toLocaleLowerCase().includes(normalized),
+    return visibleSessions.filter(
+      (session) =>
+        (effectiveCharacterFilter === ALL_SESSION_CHARACTERS ||
+          sessionCharacterId(session) === effectiveCharacterFilter) &&
+        (!normalized ||
+          `${session.title}\n${session.preview}`.toLocaleLowerCase().includes(normalized)),
     );
-  }, [query, visibleSessions]);
+  }, [query, visibleSessions, effectiveCharacterFilter]);
   const visibleWorkspaces = archiveMode ? archivedWorkspaces : workspaces;
   const runningWorkspaceIds = useMemo(() => {
     const workspaceIds = new Set<string>();
@@ -894,7 +917,18 @@ export function WorkspaceSidebar({
         </nav>
 
         <div className="sidebar-view-toolbar">
-          {!showProjects && <span>{t('chat.sessionsView')}</span>}
+          {showCharacterFilter ? (
+            <SessionCharacterFilter
+              sessions={visibleSessions}
+              allSessions={allSessions}
+              characters={characters}
+              avatars={sessionCharacterAvatars}
+              value={effectiveCharacterFilter}
+              onValueChange={setCharacterFilter}
+            />
+          ) : !showProjects ? (
+            <span>{t('chat.sessionsView')}</span>
+          ) : null}
           <div
             aria-label={t('chat.sidebarViewLabel')}
             className="sidebar-view-switch"
@@ -1061,7 +1095,7 @@ export function WorkspaceSidebar({
                 </div>
               ) : filteredSessions.length === 0 ? (
                 <div className="sidebar-empty">
-                  {query
+                  {query || effectiveCharacterFilter !== ALL_SESSION_CHARACTERS
                     ? t('chat.noSearchMatches')
                     : archiveMode
                       ? t('chat.noArchivedSessions')

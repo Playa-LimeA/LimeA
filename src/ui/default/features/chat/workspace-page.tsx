@@ -601,6 +601,8 @@ function WorkspaceContent({
                   active={active}
                   showProjects={modeConfig.projects}
                   showAutomations={modeConfig.automations}
+                  showCharacterFilter={conversationMode === 'chat'}
+                  characters={chat.characters}
                   activeSessionId={chat.activeSessionId}
                   archivedSessions={chat.archivedSessions}
                   sessionCharacterAvatars={chat.sessionCharacterAvatars}
