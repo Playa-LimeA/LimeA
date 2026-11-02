@@ -134,6 +134,7 @@ export const AssistantMessage = memo(function AssistantMessage({
             }
           >
             <AssistantMarkdown
+              outputViews
               content={part.text}
               streaming={isStreaming && part.state === 'streaming'}
               fileReferences={onOpenFileReference ? { onOpen: openReference } : undefined}

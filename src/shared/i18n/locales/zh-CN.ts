@@ -980,6 +980,13 @@ export const zhCN = {
     reasoningCatalog: '使用当前渠道模型支持的档位；初始档位：{{level}}',
     copyMessage: '复制消息',
     copyCode: '复制代码',
+    outputView: {
+      pending: '正在整理…',
+      incomplete: '内容未完成，已保留原始数据。',
+      invalid: '暂时无法展示这段内容，可查看原始数据。',
+      total: '合计',
+      data: '查看数据',
+    },
     copyLink: '复制链接',
     openInBrowser: '用默认浏览器打开',
     wrapCode: '切换代码自动换行',

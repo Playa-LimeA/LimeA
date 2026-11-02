@@ -1,3 +1,4 @@
+import { selectOutputViewPrompt } from '../models/output-view-prompt.ts';
 import {
   MODE_CONFIG,
   modeAllowsTool,
@@ -348,6 +349,11 @@ export async function createModelDriver(
                 characterPromptInstructions,
                 `${hostEnvironmentInstruction(promptLanguage)} ${shellInstruction}`,
                 systemInstruction,
+                promptLanguage === 'zh-CN' ? systemPrompts?.output.zh : systemPrompts?.output.en,
+                selectOutputViewPrompt(
+                  promptLanguage === 'zh-CN' ? systemPrompts?.views.zh : systemPrompts?.views.en,
+                  modeConfig.outputViews,
+                ),
                 userProfileInstruction,
                 searchPlan.mode === 'disabled'
                   ? promptLanguage === 'zh-CN'

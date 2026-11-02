@@ -1,5 +1,6 @@
 import {
   Children,
+  createContext,
   isValidElement,
   useContext,
   useEffect,
@@ -11,11 +12,15 @@ import {
 import { useTranslation } from 'react-i18next';
 import { WrapText } from 'lucide-react';
 import { cjk } from '@streamdown/cjk';
+import { marked } from 'marked';
 import 'katex/dist/katex.min.css';
 import {
   CodeBlock as StreamdownCodeBlock,
+  Block as StreamdownBlock,
+  type BlockProps,
   CodeBlockCopyButton,
   Streamdown,
+  parseMarkdownIntoBlocks,
   useIsCodeFenceIncomplete,
   type CodeHighlighterPlugin,
   type Components,
@@ -32,6 +37,9 @@ import {
 import { FileReferenceContext, type FileReferenceActions } from './file-reference-context';
 import { fileReferenceMarkdownAdapter } from './file-reference-markdown';
 import { math } from './markdown-math';
+import { readOutputViewBlock } from '../../../../shared/output-view-markdown';
+import { parseOutputView } from '../../../../shared/contracts/output-view';
+import { OutputViewContent } from './output-view';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -267,6 +275,42 @@ const markdownControls: ControlsConfig = {
 let loadedHighlighter: CodeHighlighterPlugin | null = null;
 let loadingHighlighter: Promise<CodeHighlighterPlugin> | undefined;
 const plainMarkdownPlugins = { cjk, math };
+const OutputStreamingContext = createContext(false);
+
+/** 库按块解析时缺少整篇的引用定义；前置定义保持引用式链接可用，也不会补写未闭合代码。 */
+function parseOutputMarkdownIntoBlocks(content: string): string[] {
+  const blocks = parseMarkdownIntoBlocks(content);
+  const definitions = marked
+    .lexer(content)
+    .filter((token) => token.type === 'def')
+    .map((token) => token.raw)
+    .join('\n');
+  return definitions ? blocks.map((block) => `${definitions}\n\n${block}`) : blocks;
+}
+
+/** 复用库的块解析；检查真实围栏，不以 isIncomplete（静态模式恒为 false）判断数据完成。 */
+function AssistantContentBlock(props: BlockProps) {
+  const streaming = useContext(OutputStreamingContext);
+  const { t } = useTranslation('shell');
+  const block = useMemo(() => readOutputViewBlock(props.content), [props.content]);
+  const view = useMemo(() => (block?.closed ? parseOutputView(block.code) : null), [block]);
+  if (!block) return <StreamdownBlock {...props} />;
+  if (!block.closed && streaming)
+    return (
+      <div className="chat-output-status chat-output-pending" role="status">
+        {t('chat.outputView.pending')}
+      </div>
+    );
+  if (view) return <OutputViewContent view={view} code={block.code} />;
+  return (
+    <div className="chat-output-fallback">
+      <p className="chat-output-status">
+        {t(block.closed ? 'chat.outputView.invalid' : 'chat.outputView.incomplete')}
+      </p>
+      <MarkdownCodeBlock code={block.code} language="json" />
+    </div>
+  );
+}
 
 function loadHighlighter(): Promise<CodeHighlighterPlugin> {
   return (loadingHighlighter ??= import('@streamdown/code')
@@ -284,10 +328,13 @@ export function AssistantMarkdown({
   content,
   streaming,
   fileReferences,
+  outputViews = false,
 }: {
   content: string;
   streaming: boolean;
   fileReferences?: FileReferenceActions | undefined;
+  /** 仅助手正文启用，文件预览、角色说明和工具问题保持普通 Markdown。 */
+  outputViews?: boolean;
 }) {
   const { t } = useTranslation('shell');
   const [highlighter, setHighlighter] = useState(() => loadedHighlighter);
@@ -309,6 +356,7 @@ export function AssistantMarkdown({
     [highlighter],
   );
   const referencesAvailable = Boolean(fileReferences) && fileReferenceMarkdownAdapter.available;
+  const useOutputBlocks = outputViews && content.includes('limea-view');
   useEffect(() => {
     if (fileReferences && !fileReferenceMarkdownAdapter.available)
       console.warn('File references disabled: incompatible Markdown cleanup plugin order');
@@ -321,23 +369,34 @@ export function AssistantMarkdown({
           {t('files.referenceUnavailable')}
         </p>
       )}
-      <Streamdown
-        // Streamdown 的 memo 不比较 rehypePlugins；上下文启停必须重建清理配置。
-        key={referencesAvailable ? 'file-references' : 'markdown'}
-        className="chat-markdown"
-        codeBlockMaxHeight="min(80vh, 720px)"
-        components={markdownComponents}
-        controls={markdownControls}
-        linkSafety={{ enabled: false }}
-        mode={streaming ? 'streaming' : 'static'}
-        plugins={plugins}
-        {...(referencesAvailable
-          ? { rehypePlugins: fileReferenceMarkdownAdapter.rehypePlugins }
-          : {})}
-        tableMaxHeight="65vh"
-      >
-        {content}
-      </Streamdown>
+      <OutputStreamingContext.Provider value={streaming}>
+        <Streamdown
+          // Streamdown 的 memo 不比较 rehypePlugins；上下文启停必须重建清理配置。
+          key={referencesAvailable ? 'file-references' : 'markdown'}
+          className="chat-markdown"
+          codeBlockMaxHeight="min(80vh, 720px)"
+          components={markdownComponents}
+          controls={markdownControls}
+          linkSafety={{ enabled: false }}
+          // 自定义 BlockComponent 仅在 streaming 模式被库调用；静态回放关闭未完成文本补全。
+          mode={streaming || useOutputBlocks ? 'streaming' : 'static'}
+          parseIncompleteMarkdown={streaming}
+          isAnimating={streaming}
+          {...(useOutputBlocks
+            ? {
+                BlockComponent: AssistantContentBlock,
+                parseMarkdownIntoBlocksFn: parseOutputMarkdownIntoBlocks,
+              }
+            : {})}
+          plugins={plugins}
+          {...(referencesAvailable
+            ? { rehypePlugins: fileReferenceMarkdownAdapter.rehypePlugins }
+            : {})}
+          tableMaxHeight="65vh"
+        >
+          {content}
+        </Streamdown>
+      </OutputStreamingContext.Provider>
     </FileReferenceContext.Provider>
   );
 }

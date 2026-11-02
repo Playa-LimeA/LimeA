@@ -31,4 +31,6 @@ $$
 
 运行 `pnpm test:markdown:electron`，构建后在隔离数据目录中启动真实 Electron（桌面应用框架）。本地模拟模型分段输出，检查半个公式恢复、行内与块公式、矩阵、比较符号、代码与转义金额、文件引用、错误公式、离线字体、长公式滚动、正文颜色与字号继承及重启回放；不使用外部模型账号。
 
+同一回归还检查 HTTPS（加密网络连接）图片在正文中显示、窄窗口尺寸和重启后的图片回放；图片响应由本地测试夹具模拟，不依赖外网。模型输出格式与图文示例见 [输出示例](../prompts/output-examples.md)。
+
 参考：[Streamdown 官方数学插件文档](https://streamdown.ai/docs/plugins/math)、[KaTeX 支持的功能](https://katex.org/docs/supported)。

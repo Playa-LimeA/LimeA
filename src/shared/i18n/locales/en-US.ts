@@ -1031,6 +1031,13 @@ export const enUS = {
     reasoningCatalog: 'Use the levels supported by this channel model; initial level: {{level}}',
     copyMessage: 'Copy message',
     copyCode: 'Copy code',
+    outputView: {
+      pending: 'Preparing…',
+      incomplete: 'Content is incomplete. The original data is preserved.',
+      invalid: 'This content could not be displayed. You can view the original data.',
+      total: 'Total',
+      data: 'View data',
+    },
     copyLink: 'Copy link',
     openInBrowser: 'Open in browser',
     wrapCode: 'Toggle code line wrapping',
