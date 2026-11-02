@@ -976,7 +976,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           db.prepare("SELECT 1 FROM sqlite_schema WHERE name='tool_questions'").get()
         ) {
           db.prepare(
-            "UPDATE tool_executions SET status='cancelled',error_code='ask-expired',finished_at=? WHERE name='Ask' AND status IN ('input-streaming','queued','running')",
+            "UPDATE tool_executions SET status='cancelled',error_code='ask-expired',finished_at=? WHERE name IN ('Ask','PopQuiz') AND status IN ('input-streaming','queued','running')",
           ).run(now);
           db.prepare(
             "UPDATE tool_questions SET status='expired',decided_at=?,answers_json='[]' WHERE status='pending'",

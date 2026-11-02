@@ -1,0 +1,222 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { checkLedger, loadMigrations, migrateDatabase } from './migrations.ts';
+import { openDatabase } from './open-database.ts';
+import { createRepositories } from './repositories.ts';
+
+const resources = fileURLToPath(new URL('./migrations', import.meta.url));
+const migrations = loadMigrations(resources);
+const plugin = 'plugin_0123456789abcdef_move';
+const grades = JSON.stringify([{ id: 'q1', verdict: 'correct', explanation: '回答正确' }]);
+const answers = JSON.stringify([{ id: 'q1', selected: [], text: '原答案' }]);
+
+// 从实际冻结 SQL 建立两个分支的旧数据库，不伪造迁移摘要或修改版本号。
+function history(tip: number) {
+  return migrations.filter((entry) => {
+    const version = Number(entry.id.slice(0, 4));
+    return version <= tip && !(tip >= 40 && version >= 36 && version <= 39);
+  });
+}
+
+async function legacy(db: DatabaseSync, tip: number) {
+  db.exec('PRAGMA foreign_keys=ON');
+  await migrateDatabase(
+    db,
+    history(tip),
+    () => {},
+    async () => assert.fail('新库无需备份'),
+  );
+  const mode = tip >= 37 && tip <= 39 ? 'learn' : 'chat';
+  const store = createRepositories(db);
+  store.createSession({ sessionId: 'session', title: '合并前的对话', conversationMode: mode });
+  store.beginRun({
+    sessionId: 'session',
+    runId: 'run',
+    requestKey: 'request',
+    inputMessageId: 'input',
+    outputMessageId: 'output',
+    content: '保留我的记录',
+    modelRef: 'test/model',
+    conversationMode: mode,
+  });
+  store.beginModelStep({ runId: 'run', stepId: 'step', ordinal: 0 });
+  const name = tip >= 41 ? plugin : tip >= 36 && tip <= 39 ? 'PopQuiz' : 'Ask';
+  db.prepare(
+    `INSERT INTO tool_executions
+    (execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,created_at,finished_at)
+    VALUES ('tool','run','step','call','output','part',0,?,'cancelled',1,2)`,
+  ).run(name);
+  db.exec(`INSERT INTO message_parts
+    (message_id,part_id,ordinal,kind,content,state,started_at,ended_at,tool_execution_id)
+    VALUES ('output','part',0,'tool','','cancelled',1,2,'tool')`);
+  db.prepare(
+    `INSERT INTO tool_questions
+    (question_id,execution_id,run_id,session_id,questions_json,status,answers_json,created_at,decided_at)
+    VALUES ('question','tool','run','session','[]','answered',?,1,2)`,
+  ).run(answers);
+  if (tip === 38 || tip === 39) {
+    db.prepare("UPDATE tool_questions SET quiz_grades_json=?,quiz_reviewer_name='旧角色'").run(
+      grades,
+    );
+  }
+  if (tip === 39) db.exec('UPDATE tool_questions SET quiz_continued_at=3');
+  if (tip === 42) {
+    db.exec(`INSERT INTO message_image_blobs VALUES ('hash','{}');
+      INSERT INTO message_images VALUES ('output','preview.png','{}','hash');`);
+  }
+  return { mode, name };
+}
+
+function verify(db: DatabaseSync, tip: number, expected: { mode: string; name: string }) {
+  assert.equal(
+    db.prepare('SELECT conversation_mode FROM sessions').get()?.['conversation_mode'],
+    expected.mode,
+  );
+  assert.equal(
+    db.prepare('SELECT conversation_mode FROM runs').get()?.['conversation_mode'],
+    expected.mode,
+  );
+  assert.equal(db.prepare('SELECT name FROM tool_executions').get()?.['name'], expected.name);
+  assert.equal(
+    db.prepare("SELECT tool_execution_id FROM message_parts WHERE part_id='part'").get()?.[
+      'tool_execution_id'
+    ],
+    'tool',
+  );
+  const question = db.prepare('SELECT * FROM tool_questions').get()!;
+  assert.equal(question['answers_json'], answers);
+  assert.equal(question['quiz_grades_json'], tip === 38 || tip === 39 ? grades : null);
+  assert.equal(question['quiz_reviewer_name'], tip === 38 || tip === 39 ? '旧角色' : 'LimeA');
+  assert.equal(question['quiz_continued_at'], tip === 39 ? 3 : null);
+  if (tip === 42)
+    assert.equal(db.prepare('SELECT sha256 FROM message_images').get()?.['sha256'], 'hash');
+  assert.equal(db.prepare('PRAGMA foreign_key_check').get(), undefined);
+  assert.equal(checkLedger(db, migrations).length, migrations.length);
+  // 升级后两种工具和 Learn 模式约束必须同时有效。
+  db.exec(
+    "UPDATE sessions SET conversation_mode='learn'; UPDATE runs SET conversation_mode='learn'",
+  );
+  db.prepare('UPDATE tool_executions SET name=?').run(plugin);
+  db.exec("UPDATE tool_executions SET name='PopQuiz'");
+  db.prepare('UPDATE tool_executions SET name=?').run(expected.name);
+  db.prepare('UPDATE sessions SET conversation_mode=?').run(expected.mode);
+  db.prepare('UPDATE runs SET conversation_mode=?').run(expected.mode);
+}
+
+for (const tip of [35, 36, 37, 38, 39, 40, 41, 42]) {
+  test(`分支迁移：从 ${tip} 升级，保留历史、生成真实备份且重启不重复迁移`, async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'limea-branch-upgrade-'));
+    const databasePath = join(directory, 'limea.sqlite');
+    try {
+      const old = new DatabaseSync(databasePath);
+      let expected;
+      try {
+        expected = await legacy(old, tip);
+      } finally {
+        old.close();
+      }
+      const upgraded = await openDatabase({ databasePath, migrationsDirectory: resources });
+      upgraded.close();
+      const backups = await readdir(join(directory, 'backups'));
+      assert.equal(backups.length, 1);
+      const backup = new DatabaseSync(join(directory, 'backups', backups[0]!), { readOnly: true });
+      try {
+        assert.deepEqual(
+          checkLedger(backup, migrations).map((entry) => entry.id),
+          history(tip).map((entry) => entry.id),
+        );
+        assert.equal(
+          backup.prepare('SELECT name FROM tool_executions').get()?.['name'],
+          expected.name,
+        );
+      } finally {
+        backup.close();
+      }
+      const current = new DatabaseSync(databasePath);
+      try {
+        verify(current, tip, expected);
+      } finally {
+        current.close();
+      }
+      const reopened = await openDatabase({ databasePath, migrationsDirectory: resources });
+      reopened.close();
+      assert.deepEqual(await readdir(join(directory, 'backups')), backups);
+    } finally {
+      assert.ok(resolve(directory).startsWith(resolve(join(tmpdir(), 'limea-branch-upgrade-'))));
+      await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+  });
+}
+
+test('分支迁移：备份失败和补齐中途失败均整体回滚，修复后可再次升级', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    const expected = await legacy(db, 42);
+    const before = db.prepare('SELECT * FROM _limea_migrations ORDER BY id').all();
+    const upgrade = (backup: () => Promise<void>) =>
+      migrateDatabase(db, migrations, () => {}, backup);
+    await assert.rejects(
+      upgrade(async () => {
+        throw new Error('备份失败');
+      }),
+      /备份失败/,
+    );
+    assert.deepEqual(db.prepare('SELECT * FROM _limea_migrations ORDER BY id').all(), before);
+    db.exec(`CREATE TRIGGER fail_backfill BEFORE INSERT ON _limea_migrations
+      WHEN NEW.id='0037_learn_mode' BEGIN SELECT RAISE(ABORT,'补齐失败'); END`);
+    await assert.rejects(
+      upgrade(async () => {}),
+      /补齐失败/,
+    );
+    assert.deepEqual(db.prepare('SELECT * FROM _limea_migrations ORDER BY id').all(), before);
+    assert.equal(db.prepare('PRAGMA foreign_keys').get()?.['foreign_keys'], 1);
+    assert.throws(
+      () => db.exec("UPDATE sessions SET conversation_mode='learn'"),
+      /CHECK constraint/,
+    );
+    assert.equal(db.prepare('SELECT name FROM tool_executions').get()?.['name'], plugin);
+    db.exec('DROP TRIGGER fail_backfill');
+    await upgrade(async () => {});
+    verify(db, 42, expected);
+  } finally {
+    db.close();
+  }
+});
+
+for (const [label, mutation] of [
+  [
+    '摘要篡改',
+    "UPDATE _limea_migrations SET checksum=printf('%064d',0) WHERE id='0041_plugin_tools'",
+  ],
+  ['公共历史缺号', "DELETE FROM _limea_migrations WHERE id='0035_conversation_modes'"],
+  ['插件历史缺号', "DELETE FROM _limea_migrations WHERE id='0041_plugin_tools'"],
+  [
+    '部分伪造 Learn 历史',
+    "INSERT INTO _limea_migrations SELECT '0036_pop_quiz',checksum,applied_at,execution_ms FROM _limea_migrations WHERE id='0041_plugin_tools'",
+  ],
+  ['未来缺号历史', "INSERT INTO _limea_migrations VALUES ('0043_future',printf('%064d',0),1,0)"],
+] as const) {
+  test(`分支迁移：不放宽 ${label} 的拒绝规则`, async () => {
+    const db = new DatabaseSync(':memory:');
+    try {
+      await legacy(db, 42);
+      db.exec(mutation);
+      await assert.rejects(
+        migrateDatabase(
+          db,
+          migrations,
+          () => {},
+          async () => assert.fail('无效历史不得开始备份'),
+        ),
+        /迁移历史不兼容/,
+      );
+    } finally {
+      db.close();
+    }
+  });
+}

@@ -10,13 +10,16 @@ import type { AddressInfo } from 'node:net';
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
+import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
 
 declare const window: Window & { limea: DesktopApi };
 
 test('模式侧栏、草稿、后台流式回复、共享面板与重启回放', { timeout: 90000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-modes-ui-'));
-  const requests: { tools?: { function: { name: string } }[]; messages: { content: unknown }[] }[] =
-    [];
+  const requests: {
+    tools?: { function: { name: string } }[];
+    messages: { role?: string; content: unknown }[];
+  }[] = [];
   const pending: ServerResponse[] = [];
   const server = createServer(async (request, response) => {
     let body = '';
@@ -98,7 +101,10 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     };
     assert.equal(await visible().getByText('Craft', { exact: true }).count(), 0);
     assert.equal(await visible().getByRole('button', { name: '小游戏', exact: true }).count(), 0);
-    assert.equal(await visible().getByRole('radio', { name: /Learn/ }).isDisabled(), true);
+    assert.equal(
+      await visible().getByRole('radio', { name: 'Learn', exact: true }).isDisabled(),
+      false,
+    );
     assert.equal(await visible().getByRole('radio', { name: /Group/ }).isDisabled(), true);
     await textarea().fill('Work 的草稿');
     await switchTo('Chat');
@@ -253,7 +259,7 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
         }),
         window.limea.startRun({
           sessionId: null,
-          conversationMode: 'learn' as 'work',
+          conversationMode: 'group' as 'work',
           content: '占位模式',
           requestKey: 'future-mode',
         }),
@@ -262,6 +268,161 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     });
     assert.deepEqual(rejected, ['rejected', 'rejected', 'rejected']);
     assert.equal(requests.length, 4);
+    await page.evaluate(() => window.limea.characterLibrary({ type: 'create', name: '学习搭档' }));
+    await switchTo('Learn');
+    await visible()
+      .getByRole('button', { name: /学习搭档/ })
+      .click();
+    await visible()
+      .locator('.character-tile[aria-pressed=true]')
+      .filter({ hasText: '学习搭档' })
+      .waitFor();
+    await textarea().fill('抽查数据库知识');
+    await textarea().press('Enter');
+    for (let attempt = 0; pending.length < 5 && attempt < 150; attempt++)
+      await page.waitForTimeout(100);
+    assert.equal(pending.length, 5);
+    assert.deepEqual(
+      requests[4]!.tools!.map((tool) => tool.function.name),
+      ['PopQuiz'],
+    );
+    pending[4]!.end(
+      readProtocolStream(
+        'chat-completions',
+        {
+          topic: '数据库',
+          questions: [
+            {
+              id: 'database',
+              question: '哪个是关系数据库？',
+              type: 'single',
+              options: [{ label: 'SQLite' }, { label: 'Markdown' }],
+            },
+            { id: 'reason', question: '描述另一个用途', type: 'text', options: [] },
+            { id: 'skip', question: '解释事务的隔离性', type: 'text', options: [] },
+          ],
+        },
+        { name: 'PopQuiz', callId: 'quiz-1' },
+      ),
+    );
+    const quiz = visible().locator('.ask-card');
+    await quiz.getByText('正在抽查', { exact: true }).waitFor();
+    const quizId = await quiz.getAttribute('data-question-id');
+    await quiz.locator('input[type=radio]').first().check();
+    await quiz.locator('textarea').fill('通过 SQL 查询关系数据');
+    await quiz.getByRole('button', { name: '继续', exact: true }).click();
+    await quiz.locator('textarea').fill('只能用来编辑图片');
+    await quiz.getByRole('button', { name: '继续', exact: true }).click();
+    await quiz.getByRole('button', { name: '暂不回答', exact: true }).click();
+    await quiz.getByRole('button', { name: '提交', exact: true }).click();
+    for (let attempt = 0; pending.length < 6 && attempt < 150; attempt++)
+      await page.waitForTimeout(100);
+    assert.equal(pending.length, 6);
+    const submitted = requests[5]!.messages.findLast((message) => message.role === 'tool');
+    assert.deepEqual(JSON.parse(submitted!.content as string), {
+      type: 'pop-quiz-answer',
+      quizId,
+      source: 'user',
+      answers: [
+        { id: 'database', selected: ['SQLite'], note: '通过 SQL 查询关系数据' },
+        { id: 'reason', selected: [], custom: '只能用来编辑图片' },
+        { id: 'skip', selected: [] },
+      ],
+    });
+    await quiz.getByText('学习搭档 正在检查你的作答', { exact: true }).waitFor();
+    assert.equal(await quiz.getAttribute('data-question-id'), quizId);
+    assert.equal(await quiz.locator('.quiz-review-spinner').count(), 1);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(
+      await quiz
+        .locator('.quiz-review-spinner')
+        .evaluate((element) => getComputedStyle(element).animationName),
+      'none',
+    );
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await quiz.getByRole('button', { name: '收起抽查卡片', exact: true }).click();
+    await visible().getByRole('button', { name: '展开抽查卡片', exact: true }).click();
+    await quiz.getByText('学习搭档 正在检查你的作答', { exact: true }).waitFor();
+    assert.equal(await quiz.getAttribute('data-question-id'), quizId);
+    await page.screenshot({ path: resolve('artifacts/learn-quiz-checking.png') });
+    pending[5]!.end(
+      readProtocolStream(
+        'chat-completions',
+        {
+          action: 'grade',
+          quizId,
+          grades: [
+            { id: 'database', verdict: 'correct', explanation: 'SQLite 是关系数据库。' },
+            {
+              id: 'reason',
+              verdict: 'incorrect',
+              explanation: '数据库可以保存和查询结构化数据，不是图片编辑器。',
+              referenceAnswer: '保存与查询结构化数据',
+            },
+            { id: 'skip', verdict: 'uncertain', explanation: '这题暂未作答，无法判断掌握情况。' },
+          ],
+        },
+        { name: 'PopQuiz', callId: 'grade-quiz-1' },
+      ),
+    );
+    await quiz.getByText('学习搭档 已检查你的作答', { exact: true }).waitFor();
+    assert.deepEqual(await quiz.locator('.quiz-verdict').allTextContents(), [
+      '正确',
+      '错误',
+      '不确定',
+    ]);
+    assert.equal(await quiz.locator('.quiz-review-spinner').count(), 0);
+    await quiz.getByText('补充说明：通过 SQL 查询关系数据', { exact: false }).waitFor();
+    await page.screenshot({ path: resolve('artifacts/conversation-modes-learn.png') });
+    await quiz.getByText('已暂停，点击“继续学习”后继续', { exact: true }).waitFor();
+    await page.waitForTimeout(750);
+    assert.equal(requests.length, 6, '未点击继续学习时不得请求模型');
+    // 收起、展开以及切换模式都不能绕过后台等待。
+    await quiz.getByRole('button', { name: '收起抽查卡片', exact: true }).click();
+    await switchTo('Chat');
+    await switchTo('Learn');
+    await visible().getByRole('button', { name: '展开抽查卡片', exact: true }).click();
+    assert.equal(requests.length, 6);
+    await quiz.getByRole('button', { name: '继续学习', exact: true }).click();
+    for (let attempt = 0; pending.length < 7 && attempt < 150; attempt++)
+      await page.waitForTimeout(100);
+    assert.equal(pending.length, 7);
+    const grading = requests[6]!.messages.findLast((message) => message.role === 'tool');
+    assert.equal(JSON.parse(grading!.content as string).type, 'pop-quiz-graded');
+    await quiz.waitFor({ state: 'hidden' });
+    // 用户确认后，同一轮才可以发下一批题；第二批结果停留时重启。
+    pending[6]!.end(
+      readProtocolStream(
+        'chat-completions',
+        {
+          questions: [{ id: 'next', question: '继续学习后的下一题', type: 'text', options: [] }],
+        },
+        { name: 'PopQuiz', callId: 'quiz-2' },
+      ),
+    );
+    await quiz.getByText('继续学习后的下一题', { exact: true }).waitFor();
+    const nextQuizId = await quiz.getAttribute('data-question-id');
+    assert.notEqual(nextQuizId, quizId);
+    assert.equal(await visible().locator('.ask-card').count(), 1);
+    await quiz.locator('textarea').first().fill('用于保存和查询数据');
+    await quiz.getByRole('button', { name: '提交', exact: true }).click();
+    for (let attempt = 0; pending.length < 8 && attempt < 150; attempt++)
+      await page.waitForTimeout(100);
+    assert.equal(pending.length, 8);
+    pending[7]!.end(
+      readProtocolStream(
+        'chat-completions',
+        {
+          action: 'grade',
+          quizId: nextQuizId,
+          grades: [{ id: 'next', verdict: 'correct', explanation: '回答正确，已掌握。' }],
+        },
+        { name: 'PopQuiz', callId: 'grade-quiz-2' },
+      ),
+    );
+    await quiz.getByText('已暂停，点击“继续学习”后继续', { exact: true }).waitFor();
+    assert.equal(await visible().locator('.ask-card').count(), 1);
+    assert.equal(requests.length, 8);
     await app!.close();
     app = undefined;
     page = await launch();
@@ -273,7 +434,25 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
       .getByText('聊天回复完成', { exact: true })
       .waitFor();
     assert.equal(await visible().locator('.sidebar-session').count(), 1);
-    assert.equal(requests.length, 4);
+    await switchTo('Learn');
+    await visible().locator('.sidebar-session').first().click();
+    const restoredQuiz = visible().locator('.quiz-review-card');
+    await restoredQuiz.getByText('学习搭档 已检查你的作答', { exact: true }).waitFor();
+    assert.deepEqual(await restoredQuiz.locator('.quiz-verdict').allTextContents(), ['正确']);
+    await page.waitForTimeout(750);
+    assert.equal(requests.length, 8, '重启不得自动请求模型');
+    await restoredQuiz.getByRole('button', { name: '继续学习', exact: true }).click();
+    await restoredQuiz.waitFor({ state: 'hidden' });
+    const processTrigger = visible().locator('.chat-process-trigger').last();
+    if ((await processTrigger.getAttribute('aria-expanded')) === 'false')
+      await processTrigger.click();
+    const savedGrading = visible().locator('[data-renderer="pop-quiz-grading"]').last();
+    await savedGrading.waitFor();
+    assert.equal(await savedGrading.getAttribute('data-status'), 'cancelled');
+    await savedGrading.locator('.chat-tool-trigger').click();
+    await savedGrading.getByText('回答正确，已掌握。', { exact: true }).waitFor();
+    assert.deepEqual(await savedGrading.locator('.quiz-verdict').allTextContents(), ['正确']);
+    assert.equal(requests.length, 8);
     assert.deepEqual(errors, []);
   } finally {
     await mkdir(resolve('artifacts'), { recursive: true });

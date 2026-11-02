@@ -402,11 +402,13 @@ test('真实桌面文件树按需展开、预览与搜索，返回后重建视�
     await page.locator('[data-key="created-later.txt"]').waitFor();
     await mkdir('artifacts', { recursive: true });
     await page.screenshot({ path: 'artifacts/file-browser-real-wide.png' });
+    // 窄窗口会自动收起文件树；先从仍可见的树选择文件，再验证窄屏预览。
+    await page.locator('[data-key="src/data.json"]').click();
+    await page.locator('.file-code-line code').filter({ hasText: '真实中文😀' }).waitFor();
     await application.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0]?.setSize(1000, 760),
     );
-    await page.locator('[data-key="src/data.json"]').click();
-    await page.locator('.file-code-line code').filter({ hasText: '真实中文😀' }).waitFor();
+    await page.getByRole('tree', { name: '文件', exact: true }).waitFor({ state: 'hidden' });
     assert.equal(await page.getByRole('tree', { name: '文件', exact: true }).count(), 0);
     await page.screenshot({ path: 'artifacts/file-browser-real-narrow.png' });
     await page.getByRole('tab', { name: 'wrapping.ts', exact: true }).click();

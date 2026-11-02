@@ -1,4 +1,5 @@
 import { createAskTool } from '../../harness/tools/builtin/ask.ts';
+import { createPopQuizTool } from '../../harness/tools/builtin/pop-quiz.ts';
 import type { QuestionServicePort } from '../../harness/ports/question-service.ts';
 import { createCommandTools } from '../../harness/tools/builtin/commands.ts';
 import type { CommandService } from '../../application/commands/command-service.ts';
@@ -53,6 +54,7 @@ export function createBuiltinTools(options: {
   const search = createFileSearch({ grepBinary: createRipgrepResolver(searchResources) });
   return [
     ...(questions ? [createAskTool(questions)] : []),
+    ...(questions ? [createPopQuizTool(questions)] : []),
     ...(todos ? [createTodoTool(todos)] : []),
     ...(automationTool ? [automationTool] : []),
     createReadTool(createFileReader()),

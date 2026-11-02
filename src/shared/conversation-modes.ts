@@ -4,7 +4,7 @@ import type { OutputViewType } from './contracts/output-view.ts';
 export { CONVERSATION_MODES, type ConversationMode } from './contracts/conversation-mode.ts';
 
 /** 模式只组合共享能力；文件权限、沙箱和高影响操作确认仍由原有边界处理。 */
-export const ACTIVE_CONVERSATION_MODES = ['work', 'chat'] as const;
+export const ACTIVE_CONVERSATION_MODES = ['work', 'chat', 'learn'] as const;
 export type ActiveConversationMode = (typeof ACTIVE_CONVERSATION_MODES)[number];
 export type WorkspaceCapability =
   'files' | 'conversation' | 'browser' | 'terminal' | 'review' | 'canvas' | 'miniApp' | 'miniGame';
@@ -18,7 +18,7 @@ export interface ConversationModeConfig {
   panels: readonly WorkspaceCapability[];
   /** 新工具须在目标模式中显式启用，不能因注册到共享工具库而自动泄漏。 */
   tools: readonly ToolName[];
-  prompt: 'work' | 'chat';
+  prompt: 'work' | 'chat' | 'learn';
   outputViews: readonly OutputViewType[];
 }
 
@@ -61,15 +61,15 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
     outputViews: ['image-list', 'timeline', 'distribution'],
   },
   learn: {
-    available: false,
+    available: true,
     projects: false,
     automations: false,
     sessionStatus: false,
     detailsInitiallyOpen: false,
-    panels: [],
-    tools: [],
-    prompt: 'chat',
-    outputViews: [],
+    panels: ['conversation'],
+    tools: ['PopQuiz'],
+    prompt: 'learn',
+    outputViews: ['image-list', 'timeline', 'distribution'],
   },
   group: {
     available: false,
@@ -85,7 +85,7 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
 };
 
 export function isActiveConversationMode(value: unknown): value is ActiveConversationMode {
-  return value === 'work' || value === 'chat';
+  return value === 'work' || value === 'chat' || value === 'learn';
 }
 
 export function modeAllowsTool(mode: ConversationMode, name: string): boolean {

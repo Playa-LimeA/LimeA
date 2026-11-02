@@ -170,6 +170,26 @@
     "sha256": "f9fb9164cb2fb354ed7644c880aa92391f4affe4bafa733511f333b11545568d"
   },
   {
+    "id": "0036_pop_quiz",
+    "file": "0036_pop_quiz.sql",
+    "sha256": "2a86535260f266e1217db0d7a86c29fc5ca69fd2db823f53272c9d9f5131b22e"
+  },
+  {
+    "id": "0037_learn_mode",
+    "file": "0037_learn_mode.sql",
+    "sha256": "8443b56f84b00c8136cf2f36997dc3769c832d4435147dce8d227e5dda0a051c"
+  },
+  {
+    "id": "0038_pop_quiz_grading",
+    "file": "0038_pop_quiz_grading.sql",
+    "sha256": "2cbf5614eb7fae93c5daa32348cc0c0271964c7444f46b8e7d27517dab7fdfb6"
+  },
+  {
+    "id": "0039_pop_quiz_continue",
+    "file": "0039_pop_quiz_continue.sql",
+    "sha256": "f8dcda7707060bb0879b3ca18968b884f4b9dd199783fb3495345efb243a8838"
+  },
+  {
     "id": "0040_unbounded_model_steps",
     "file": "0040_unbounded_model_steps.sql",
     "sha256": "e98621d64b20c7571520a2e4e4d70040aa26c8d600007937ac223e102e37379d"

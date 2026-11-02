@@ -6,6 +6,7 @@ import { Umzug } from 'umzug';
 import { z } from 'zod';
 import type { DatabaseProgress } from '../../shared/contracts/database.ts';
 import { StorageError, fail } from './errors.ts';
+import { migrationHistoryCandidates } from './migration-lineage.ts';
 
 export const APPLICATION_ID = 0x4c494d41;
 export interface Migration {
@@ -67,6 +68,15 @@ export function checkLedger(db: DatabaseSync, migrations: Migration[]): LedgerRo
   const rows = db
     .prepare('SELECT id, checksum FROM _limea_migrations ORDER BY id')
     .all() as unknown as LedgerRow[];
+  if (
+    migrationHistoryCandidates(migrations, rows.at(-1)?.id).some((candidate) =>
+      rows.every((row, index) => {
+        const expected = candidate[index];
+        return expected?.id === row.id && expected.checksum === row.checksum;
+      }),
+    )
+  )
+    return rows;
   for (const [index, row] of rows.entries()) {
     const expected = migrations[index];
     if (!expected || expected.id !== row.id || expected.checksum !== row.checksum) {
@@ -115,9 +125,11 @@ export async function migrateDatabase(
         execution_ms INTEGER NOT NULL CHECK (execution_ms >= 0)
       ) STRICT;`);
     const history = checkLedger(db, migrations);
+    const applied = new Set(history.map((entry) => entry.id));
+    const pending = migrations.filter((entry) => !applied.has(entry.id));
     update({ committed: history.length });
     if (history.length > 0 && history.length < migrations.length) {
-      update({ phase: 'backing-up', migrationId: migrations[history.length]!.id });
+      update({ phase: 'backing-up', migrationId: pending[0]!.id });
       await backupBeforeUpgrade(history.at(-1)!.id, migrations.at(-1)!.id);
     }
     const timings = new Map<string, number>();
@@ -130,7 +142,11 @@ export async function migrateDatabase(
         async up({ context }) {
           update({ phase: 'migrating', migrationId: migration.id });
           const start = performance.now();
-          context.exec(migration.sql);
+          // 0041 的冻结表结构已包含 PopQuiz 及插件工具约束，覆盖 0036 的效果。
+          // 从旧 Chat 升级时补记其已覆盖能力；重放 0036 会拒绝已有插件记录。
+          // 此分支只在完整历史和摘要校验、升级备份之后进入，并与补齐其他迁移同事务。
+          if (!(migration.id === '0036_pop_quiz' && applied.has('0041_plugin_tools')))
+            context.exec(migration.sql);
           timings.set(migration.id, Math.round(performance.now() - start));
         },
       })),

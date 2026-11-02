@@ -290,6 +290,8 @@ export function startBackend(): void {
         return services.questions.listQuestions(operation.sessionId);
       case 'answer-question':
         return services.questions.answerQuestion(operation.input);
+      case 'continue-pop-quiz':
+        return services.questions.continuePopQuiz(operation.input);
       case 'list-approvals':
         return services.conversations.listApprovals(operation.sessionId);
       case 'decide-approval':

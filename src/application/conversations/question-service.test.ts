@@ -13,6 +13,9 @@ import { createDatabaseClient } from '../../infrastructure/database/client.ts';
 import { createQuestionService } from './question-service.ts';
 import { createRunController } from '../../harness/core/run-controller.ts';
 import { createAskTool } from '../../harness/tools/builtin/ask.ts';
+import { createPopQuizTool } from '../../harness/tools/builtin/pop-quiz.ts';
+import type { PopQuizGrade } from '../../shared/contracts/tools/pop-quiz.ts';
+import type { ActiveConversationMode } from '../../shared/conversation-modes.ts';
 import { createReadTool } from '../../harness/tools/builtin/read.ts';
 import { createFileReader } from '../../infrastructure/filesystem/file-reader.ts';
 import { createToolPermissions } from './tool-permissions.ts';
@@ -60,6 +63,7 @@ async function fixture(
     databasePath: string;
     db: Awaited<ReturnType<typeof openDatabase>>;
   }) => Promise<void>,
+  conversationMode: ActiveConversationMode = 'work',
 ) {
   const directory = await mkdtemp(join(tmpdir(), 'limea-ask-'));
   await mkdir(join(directory, 'workspace'));
@@ -75,7 +79,7 @@ async function fixture(
       ]),
   ) as unknown as ConversationStore;
   try {
-    await store.createSession({ sessionId: 'session', title: '询问' });
+    await store.createSession({ sessionId: 'session', title: '询问', conversationMode });
     await store.setSessionWorkspace({ sessionId: 'session', workspaceRoot: root });
     await store.setPermission({ sessionId: 'session', mode: 'auto' });
     await action({ store, root, databasePath, db });
@@ -88,8 +92,9 @@ async function prepare(
   store: ConversationStore,
   root: string,
   input: ToolInput = questions,
-  name: 'Ask' | 'Read' = 'Ask',
+  name: 'Ask' | 'PopQuiz' | 'Read' = 'Ask',
   sessionId = 'session',
+  workspaceId?: string,
 ) {
   const run = await store.beginRun({
     sessionId,
@@ -99,6 +104,7 @@ async function prepare(
     outputMessageId: randomUUID(),
     content: '询问',
     workspaceRoot: root,
+    ...(workspaceId ? { workspaceId } : {}),
     permissionMode: 'auto',
   });
   const stepId = randomUUID(),
@@ -191,205 +197,482 @@ test('Ask 输入标识与规范标签必须唯一，单选与开放题的答案�
   );
 });
 
-test('真实工具循环发布等待状态，整批答案持久化后可实时展示和历史回放', { timeout: 20000 }, () =>
-  fixture(async ({ store, root }) => {
-    const service = createQuestionService({
-      store,
-      readAskSettings: async () => ({ askAnswerTimeoutMs: null }),
-    });
-    const events: RunEvent[] = [];
-    const frames: ChatStreamFrame[] = [];
-    const stream = createConversationStream({
-      store,
-      emit: (event) => {
-        if (event.type === 'message-stream') frames.push(event);
-      },
-    });
-    const finished = Promise.withResolvers<RunEvent>();
-    let step = 0;
-    const driver: ModelDriver = {
-      toolsSupported: true,
-      async *stream({ messages }): AsyncGenerator<ModelEvent> {
-        if (step++ === 0) {
-          yield { type: 'tool-call', id: 'ask-1', name: 'Ask', input: questions };
-          yield { type: 'finish', toolCalls: true };
-          return;
-        }
-        const body = JSON.parse(JSON.stringify(messages));
-        const output = body.find((message) => message.role === 'tool').content[0].output;
-        assert.deepEqual(JSON.parse(output.value), {
-          type: 'ask-answer',
-          source: 'user',
-          answers: valid,
-        });
-        yield { type: 'text-delta', delta: '继续完成任务' };
-        yield { type: 'finish' };
-      },
+test('抽查批改拒绝跨运行、漏题和跳过题误判，幂等保存后重启保留', { timeout: 15000 }, () =>
+  fixture(async ({ store, root, databasePath, db }) => {
+    const input: AskInput = {
+      questions: [
+        ...questions.questions,
+        { id: 'short', question: '说明理由', type: 'text', options: [] },
+      ],
     };
-    const permissions = createToolPermissions(store);
-    const runs = createRunController({
-      store,
-      tools: { store, definitions: [createAskTool(service)], authorize: permissions.authorize },
-      emit: (event) => {
-        events.push(event);
-        stream.apply(event);
-        if (event.type === 'run-finished' || event.type === 'run-unconfirmed')
-          finished.resolve(event);
-      },
+    const { run, executionId } = await prepare(store, root, input, 'PopQuiz');
+    await store.createQuestion({
+      questionId: executionId,
+      executionId,
+      toolName: 'PopQuiz',
+      questions: input,
+      timeoutMs: null,
     });
-    try {
-      const run = await runs.start({
-        sessionId: 'session',
-        requestKey: randomUUID(),
-        content: '帮我选环境',
-        modelRef: 'test',
-        workspaceRoot: root,
-        loadHistory: async () => [],
-        model: driver,
+    await store.answerQuestion({
+      questionId: executionId,
+      answers: [...valid, { id: 'short', selected: [] }],
+    });
+    const sql = new DatabaseSync(databasePath);
+    const grades: PopQuizGrade[] = [
+      { id: 'env', verdict: 'correct', explanation: '适合先验证。' },
+      { id: 'short', verdict: 'uncertain', explanation: '未作答，无法判断。' },
+    ];
+    let lastGradingId = '';
+    const grade = async (values: PopQuizGrade[], runId = run.runId) => {
+      const gradingId = randomUUID();
+      lastGradingId = gradingId;
+      sql
+        .prepare(
+          "INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,input_json,created_at,started_at) SELECT ?,run_id,step_id,?,message_id,?,ordinal+1,'PopQuiz','running',?,created_at,started_at FROM tool_executions WHERE execution_id=?",
+        )
+        .run(
+          gradingId,
+          gradingId,
+          gradingId,
+          JSON.stringify({ action: 'grade', quizId: executionId, grades: values }),
+          executionId,
+        );
+      return store.gradePopQuiz({
+        questionId: executionId,
+        executionId: gradingId,
+        runId,
+        grades: values,
       });
-      const question = await until(async () => (await service.listQuestions('session'))[0]);
-      assert.equal(question.timeoutMs, null);
-      assert.ok(
-        events.some((event) => event.type === 'tool-updated' && event.part.tool?.questionPending),
-      );
-      const snap = await stream.open({ sessionId: 'session', subscriptionId: 'live' });
-      const live = new ConversationView(snap);
-      await live.initialize();
-      const before = frames.length;
-      await assert.rejects(
-        () =>
-          service.answerQuestion({
-            questionId: question.questionId,
-            answers: [{ id: 'env', selected: ['伪造'] }],
-          }),
-        (error) => error instanceof AskError && error.code === 'ask-answer-invalid',
-      );
-      assert.equal((await service.listQuestions('session')).length, 1);
-      await service.answerQuestion({ questionId: question.questionId, answers: valid });
-      const end = await finished.promise;
-      assert.equal(end.type === 'run-finished' && end.status, 'completed');
-      for (const frame of frames.slice(before)) await live.apply(frame);
-      assert.ok(live.getMessages().some((message) => message.content === '继续完成任务'));
-      live.close();
-      stream.close('live');
-      const saved = await store.getToolExecution(question.executionId);
-      assert.deepEqual(saved?.result, { type: 'ask-answer', source: 'user', answers: valid });
-      assert.equal(saved?.questionPending, undefined);
-      assert.equal((await store.getRun(run.runId))?.status, 'completed');
-      await service.answerQuestion({ questionId: question.questionId, answers: valid });
-      await assert.rejects(
-        () =>
-          service.answerQuestion({
-            questionId: question.questionId,
-            answers: [{ id: 'env', selected: ['生产'] }],
-          }),
-        (error) => error instanceof AskError && error.code === 'ask-answer-conflict',
-      );
-      const restored = new ConversationView(
-        await stream.open({ sessionId: 'session', subscriptionId: 'restored' }),
-      );
-      await restored.initialize();
-      assert.ok(restored.getMessages().some((message) => message.content === '继续完成任务'));
-      restored.close();
+    };
+    try {
+      await assert.rejects(() => grade(grades, 'another-run'));
+      await assert.rejects(() => grade(grades.slice(0, 1)));
+      await assert.rejects(() => grade([grades[0]!, { ...grades[1]!, verdict: 'incorrect' }]));
+      assert.equal((await store.getQuestion(executionId))?.review?.status, 'checking');
+      assert.equal((await store.getToolExecution(lastGradingId))?.savedQuizGrades, undefined);
+      assert.deepEqual((await grade(grades)).review?.grades, grades);
+      assert.deepEqual((await store.getToolExecution(lastGradingId))?.savedQuizGrades, grades);
+      assert.deepEqual((await grade(grades)).review?.grades, grades);
+      await assert.rejects(() => grade([{ ...grades[0]!, verdict: 'incorrect' }, grades[1]!]));
+      assert.equal((await store.getToolExecution(lastGradingId))?.savedQuizGrades, undefined);
     } finally {
-      await runs.dispose();
-      await service.dispose();
-      stream.dispose();
+      sql.close();
+    }
+    db.close();
+    const reopened = await openDatabase({ databasePath, migrationsDirectory });
+    try {
+      const saved = reopened.store.getQuestion(executionId)!;
+      assert.equal(saved.review?.status, 'graded');
+      assert.equal(saved.review?.reviewerName, 'LimeA');
+      assert.deepEqual(saved.review?.grades, grades);
+      assert.deepEqual(saved.answers, [...valid, { id: 'short', selected: [] }]);
+    } finally {
+      reopened.close();
     }
   }),
 );
 
-test('不限时提问可取消，取消不生成工具结果，也不请求下一步模型', { timeout: 15000 }, () =>
-  fixture(async ({ store, root }) => {
-    const service = createQuestionService({
-      store,
-      readAskSettings: async () => ({ askAnswerTimeoutMs: null }),
-    });
-    const finished = Promise.withResolvers<RunEvent>();
-    let calls = 0;
-    const driver: ModelDriver = {
-      toolsSupported: true,
-      async *stream(): AsyncGenerator<ModelEvent> {
-        calls++;
-        yield { type: 'tool-call', id: 'ask', name: 'Ask', input: questions };
-        yield { type: 'finish', toolCalls: true };
-      },
-    };
-    const runs = createRunController({
-      store,
-      tools: { store, definitions: [createAskTool(service)] },
-      emit: (event) => {
-        if (event.type === 'run-finished' || event.type === 'run-unconfirmed')
-          finished.resolve(event);
-      },
-    });
-    try {
-      const run = await runs.start({
-        sessionId: 'session',
-        requestKey: randomUUID(),
-        content: '问一下',
-        modelRef: 'test',
-        workspaceRoot: root,
-        loadHistory: async () => [],
-        model: driver,
-      });
-      const question = await until(async () => (await service.listQuestions('session'))[0]);
-      assert.ok(runs.cancel(run.runId));
-      const end = await finished.promise;
-      assert.equal(end.type === 'run-finished' && end.status, 'cancelled');
-      assert.equal(calls, 1);
-      const saved = await store.getToolExecution(question.executionId);
-      assert.equal(saved?.status, 'cancelled');
-      assert.equal(saved?.errorCode, 'ask-cancelled');
-      assert.equal(saved?.result, null);
-      assert.equal((await store.getQuestion(question.questionId))?.status, 'cancelled');
-    } finally {
-      await runs.dispose();
-      await service.dispose();
-    }
-  }),
-);
-
-test('超时由后端定时器结算，没有界面轮询也可返回空答案', { timeout: 15000 }, () =>
-  fixture(async ({ store, root, databasePath }) => {
-    const { executionId } = await prepare(store, root);
-    const connection = new DatabaseSync(databasePath);
-    const timedStore = {
-      ...store,
-      async createQuestion(input: Parameters<ConversationStore['createQuestion']>[0]) {
-        const saved = await store.createQuestion(input);
-        // Simulate a full timeout interval having elapsed before the creation receipt arrives.
-        connection
-          .prepare(
-            'UPDATE tool_questions SET created_at=created_at-30001,deadline_at=deadline_at-30001 WHERE question_id=?',
-          )
-          .run(saved.questionId);
-        return (await store.getQuestion(saved.questionId))!;
-      },
-    };
-    const service = createQuestionService({
-      store: timedStore,
-      readAskSettings: async () => ({ askAnswerTimeoutMs: 30000 }),
-    });
-    try {
-      const result = await service.ask(questions, {
-        workspaceRoot: root,
+for (const action of ['cancel', 'dispose', 'immediate-continue'] as const)
+  test(`抽查结果等待期间 ${action} 不丢失批改或提前返回`, { timeout: 15000 }, () =>
+    fixture(async ({ store, root, databasePath, db }) => {
+      const { run, executionId } = await prepare(store, root, questions, 'PopQuiz');
+      await store.createQuestion({
+        questionId: executionId,
         executionId,
-        runId: 'present',
-        signal: new AbortController().signal,
+        toolName: 'PopQuiz',
+        questions,
+        timeoutMs: null,
       });
-      assert.deepEqual(result, { type: 'ask-answer', source: 'timeout', answers: [] });
-      assert.equal((await store.getQuestion(executionId))?.status, 'timeout');
-      await assert.rejects(
-        () => service.answerQuestion({ questionId: executionId, answers: valid }),
-        (error) => error instanceof AskError && error.code === 'ask-expired',
+      const service = createQuestionService({
+        store,
+        readAskSettings: async () => ({ askAnswerTimeoutMs: null }),
+      });
+      await assert.rejects(() => service.continuePopQuiz({ questionId: executionId }));
+      await service.answerQuestion({ questionId: executionId, answers: valid });
+      await assert.rejects(() => service.continuePopQuiz({ questionId: executionId }));
+      const grades: PopQuizGrade[] = [
+        { id: 'env', verdict: 'correct', explanation: '适合先验证。' },
+      ];
+      const gradingId = randomUUID();
+      const input = { action: 'grade' as const, quizId: executionId, grades };
+      const sql = new DatabaseSync(databasePath);
+      try {
+        sql
+          .prepare(
+            "INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,input_json,created_at,started_at) SELECT ?,run_id,step_id,?,message_id,?,ordinal+1,'PopQuiz','running',?,created_at,started_at FROM tool_executions WHERE execution_id=?",
+          )
+          .run(gradingId, gradingId, gradingId, JSON.stringify(input), executionId);
+      } finally {
+        sql.close();
+      }
+      const controller = new AbortController();
+      let returned = false;
+      let firstRefresh = true;
+      const grading = service.popQuiz(input, {
+        workspaceRoot: root,
+        signal: controller.signal,
+        executionId: gradingId,
+        runId: run.runId,
+        onStateChanged: async () => {
+          if (firstRefresh && action === 'immediate-continue') {
+            firstRefresh = false;
+            await service.continuePopQuiz({ questionId: executionId });
+          }
+        },
+      });
+      void grading.then(
+        () => {
+          returned = true;
+        },
+        () => {},
       );
-    } finally {
-      await service.dispose();
-      connection.close();
-    }
-  }),
-);
+      try {
+        await until(
+          async () => (await store.getQuestion(executionId))?.review?.status === 'graded',
+        );
+        if (action === 'immediate-continue') {
+          assert.equal((await grading).type, 'pop-quiz-graded');
+          assert.ok((await store.getQuestion(executionId))?.review?.continuedAt);
+        } else {
+          await setImmediate();
+          assert.equal(returned, false);
+          const rejected = assert.rejects(
+            grading,
+            (error) => error instanceof AskError && error.code === 'ask-cancelled',
+          );
+          if (action === 'cancel') controller.abort();
+          else await service.dispose();
+          await rejected;
+          assert.equal((await store.getQuestion(executionId))?.review?.continuedAt, null);
+        }
+        assert.deepEqual((await store.getQuestion(executionId))?.review?.grades, grades);
+        // 运行已停止或进程重启后只能确认已保存结果，不重放工具。
+        const message = await store.getMessage(run.outputMessageId);
+        await store.finishRun({
+          runId: run.runId,
+          revision: 2,
+          parts: message!.parts.map((part) =>
+            part.state === 'streaming'
+              ? { ...part, state: 'cancelled', endedAt: Date.now() }
+              : part,
+          ),
+          status: 'cancelled',
+        });
+        db.close();
+        const reopened = await openDatabase({ databasePath, migrationsDirectory });
+        try {
+          const saved = reopened.store.getQuestion(executionId)!;
+          assert.deepEqual(saved.review?.grades, grades);
+          assert.equal(saved.review?.awaitingContinue, false);
+          const confirmed = reopened.store.continuePopQuiz({ questionId: executionId });
+          assert.ok(confirmed.review?.continuedAt);
+          assert.equal(
+            reopened.store.continuePopQuiz({ questionId: executionId }).review?.continuedAt,
+            confirmed.review?.continuedAt,
+          );
+          const history = reopened.store.getToolExecution(gradingId)!;
+          assert.equal(history.status, 'cancelled');
+          assert.equal(history.result, null);
+          assert.deepEqual(history.savedQuizGrades, grades);
+        } finally {
+          reopened.close();
+        }
+      } finally {
+        controller.abort();
+        await service.dispose();
+        await grading.catch(() => {});
+      }
+    }),
+  );
+
+for (const toolName of ['Ask', 'PopQuiz'] as const) {
+  const mode = toolName === 'PopQuiz' ? 'learn' : 'work';
+  const resultType = toolName === 'PopQuiz' ? 'pop-quiz-answer' : 'ask-answer';
+  const input = toolName === 'PopQuiz' ? { topic: '环境选择', ...questions } : questions;
+  test(
+    `${toolName} 真实工具循环发布等待状态，整批答案持久化后可实时展示和历史回放`,
+    { timeout: 20000 },
+    () =>
+      fixture(async ({ store, root }) => {
+        const service = createQuestionService({
+          store,
+          readAskSettings: async () => ({ askAnswerTimeoutMs: null }),
+        });
+        const events: RunEvent[] = [];
+        const frames: ChatStreamFrame[] = [];
+        const stream = createConversationStream({
+          store,
+          emit: (event) => {
+            if (event.type === 'message-stream') frames.push(event);
+          },
+        });
+        const finished = Promise.withResolvers<RunEvent>();
+        let step = 0;
+        const driver: ModelDriver = {
+          toolsSupported: true,
+          async *stream({ messages, tools }): AsyncGenerator<ModelEvent> {
+            assert.deepEqual(
+              tools?.map((tool) => tool.name),
+              [toolName],
+            );
+            if (step++ === 0) {
+              yield { type: 'tool-call', id: 'ask-1', name: toolName, input };
+              yield { type: 'finish', toolCalls: true };
+              return;
+            }
+            const body = JSON.parse(JSON.stringify(messages));
+            const output = JSON.parse(
+              body.findLast((message) => message.role === 'tool').content[0].output.value,
+            );
+            if (toolName === 'PopQuiz' && output.type === 'pop-quiz-graded') {
+              assert.equal(output.grades[0].verdict, 'correct');
+            } else {
+              assert.deepEqual(output, {
+                type: resultType,
+                source: 'user',
+                answers: valid,
+                ...(toolName === 'PopQuiz' ? { quizId: output.quizId } : {}),
+              });
+              if (toolName === 'PopQuiz') {
+                const pending = await store.getQuestion(output.quizId);
+                assert.equal(pending?.review?.status, 'checking');
+                assert.equal(pending.review.reviewerName, 'LimeA');
+                yield {
+                  type: 'tool-call',
+                  id: 'grade-1',
+                  name: 'PopQuiz',
+                  input: {
+                    action: 'grade',
+                    quizId: output.quizId,
+                    grades: [
+                      { id: 'env', verdict: 'correct', explanation: '开发环境适合先验证。' },
+                    ],
+                  },
+                };
+                yield { type: 'finish', toolCalls: true };
+                return;
+              }
+            }
+            yield { type: 'text-delta', delta: '继续完成任务' };
+            yield { type: 'finish' };
+          },
+        };
+        const permissions = createToolPermissions(store);
+        const runs = createRunController({
+          store,
+          tools: {
+            store,
+            definitions: [createAskTool(service), createPopQuizTool(service)],
+            authorize: permissions.authorize,
+          },
+          emit: (event) => {
+            events.push(event);
+            stream.apply(event);
+            if (event.type === 'run-finished' || event.type === 'run-unconfirmed')
+              finished.resolve(event);
+          },
+        });
+        try {
+          const run = await runs.start({
+            sessionId: 'session',
+            requestKey: randomUUID(),
+            content: '帮我选环境',
+            modelRef: 'test',
+            workspaceRoot: root,
+            loadHistory: async () => [],
+            model: driver,
+          });
+          const question = await until(async () => (await service.listQuestions('session'))[0]);
+          assert.equal(question.timeoutMs, null);
+          assert.equal(question.purpose, toolName === 'PopQuiz' ? 'pop-quiz' : 'ask');
+          assert.ok(
+            events.some(
+              (event) => event.type === 'tool-updated' && event.part.tool?.questionPending,
+            ),
+          );
+          const snap = await stream.open({ sessionId: 'session', subscriptionId: 'live' });
+          const live = new ConversationView(snap);
+          await live.initialize();
+          const before = frames.length;
+          await assert.rejects(
+            () =>
+              service.answerQuestion({
+                questionId: question.questionId,
+                answers: [{ id: 'env', selected: ['伪造'] }],
+              }),
+            (error) => error instanceof AskError && error.code === 'ask-answer-invalid',
+          );
+          assert.equal((await service.listQuestions('session')).length, 1);
+          await service.answerQuestion({ questionId: question.questionId, answers: valid });
+          if (toolName === 'PopQuiz') {
+            await until(
+              async () => (await store.getQuestion(question.questionId))?.review?.awaitingContinue,
+            );
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            assert.equal(step, 2, '批改完成但未确认时不得再次请求模型');
+            assert.equal((await store.getRun(run.runId))?.status, 'running');
+            for (const frame of frames.slice(before)) await live.apply(frame);
+            assert.ok(
+              live
+                .getMessages()
+                .some((message) =>
+                  message.parts.some(
+                    (part) => part.tool?.savedQuizGrades?.[0]?.verdict === 'correct',
+                  ),
+                ),
+            );
+            const confirmed = await service.continuePopQuiz({ questionId: question.questionId });
+            assert.ok(confirmed.review?.continuedAt);
+            assert.equal(confirmed.review?.awaitingContinue, false);
+            const retried = await service.continuePopQuiz({ questionId: question.questionId });
+            assert.equal(retried.review?.continuedAt, confirmed.review?.continuedAt);
+          }
+          const end = await finished.promise;
+          assert.equal(end.type === 'run-finished' && end.status, 'completed');
+          assert.equal(step, toolName === 'PopQuiz' ? 3 : 2);
+          for (const frame of frames.slice(before)) await live.apply(frame);
+          assert.ok(live.getMessages().some((message) => message.content === '继续完成任务'));
+          live.close();
+          stream.close('live');
+          const saved = await store.getToolExecution(question.executionId);
+          assert.deepEqual(saved?.result, {
+            type: resultType,
+            source: 'user',
+            answers: valid,
+            ...(toolName === 'PopQuiz' ? { quizId: question.questionId } : {}),
+          });
+          if (toolName === 'PopQuiz')
+            assert.equal((await store.getQuestion(question.questionId))?.review?.status, 'graded');
+          assert.equal(saved?.questionPending, undefined);
+          assert.equal((await store.getRun(run.runId))?.status, 'completed');
+          await service.answerQuestion({ questionId: question.questionId, answers: valid });
+          await assert.rejects(
+            () =>
+              service.answerQuestion({
+                questionId: question.questionId,
+                answers: [{ id: 'env', selected: ['生产'] }],
+              }),
+            (error) => error instanceof AskError && error.code === 'ask-answer-conflict',
+          );
+          const restored = new ConversationView(
+            await stream.open({ sessionId: 'session', subscriptionId: 'restored' }),
+          );
+          await restored.initialize();
+          assert.ok(restored.getMessages().some((message) => message.content === '继续完成任务'));
+          restored.close();
+        } finally {
+          await runs.dispose();
+          await service.dispose();
+          stream.dispose();
+        }
+      }, mode),
+  );
+}
+
+for (const toolName of ['Ask', 'PopQuiz'] as const) {
+  test(`${toolName} 不限时等待可取消，不生成工具结果，也不请求下一步模型`, { timeout: 15000 }, () =>
+    fixture(
+      async ({ store, root }) => {
+        const service = createQuestionService({
+          store,
+          readAskSettings: async () => ({ askAnswerTimeoutMs: null }),
+        });
+        const finished = Promise.withResolvers<RunEvent>();
+        let calls = 0;
+        const driver: ModelDriver = {
+          toolsSupported: true,
+          async *stream(): AsyncGenerator<ModelEvent> {
+            calls++;
+            yield { type: 'tool-call', id: 'ask', name: toolName, input: questions };
+            yield { type: 'finish', toolCalls: true };
+          },
+        };
+        const runs = createRunController({
+          store,
+          tools: {
+            store,
+            definitions: [toolName === 'Ask' ? createAskTool(service) : createPopQuizTool(service)],
+          },
+          emit: (event) => {
+            if (event.type === 'run-finished' || event.type === 'run-unconfirmed')
+              finished.resolve(event);
+          },
+        });
+        try {
+          const run = await runs.start({
+            sessionId: 'session',
+            requestKey: randomUUID(),
+            content: '问一下',
+            modelRef: 'test',
+            workspaceRoot: root,
+            loadHistory: async () => [],
+            model: driver,
+          });
+          const question = await until(async () => (await service.listQuestions('session'))[0]);
+          assert.ok(runs.cancel(run.runId));
+          const end = await finished.promise;
+          assert.equal(end.type === 'run-finished' && end.status, 'cancelled');
+          assert.equal(calls, 1);
+          const saved = await store.getToolExecution(question.executionId);
+          assert.equal(saved?.status, 'cancelled');
+          assert.equal(saved?.errorCode, 'ask-cancelled');
+          assert.equal(saved?.result, null);
+          assert.equal((await store.getQuestion(question.questionId))?.status, 'cancelled');
+        } finally {
+          await runs.dispose();
+          await service.dispose();
+        }
+      },
+      toolName === 'PopQuiz' ? 'learn' : 'work',
+    ),
+  );
+
+  test(`${toolName} 超时由后端定时器结算，没有界面轮询也可返回空答案`, { timeout: 15000 }, () =>
+    fixture(async ({ store, root, databasePath }) => {
+      const { executionId } = await prepare(store, root, questions, toolName);
+      const connection = new DatabaseSync(databasePath);
+      const timedStore = {
+        ...store,
+        async createQuestion(input: Parameters<ConversationStore['createQuestion']>[0]) {
+          const saved = await store.createQuestion(input);
+          // Simulate a full timeout interval having elapsed before the creation receipt arrives.
+          connection
+            .prepare(
+              'UPDATE tool_questions SET created_at=created_at-30001,deadline_at=deadline_at-30001 WHERE question_id=?',
+            )
+            .run(saved.questionId);
+          return (await store.getQuestion(saved.questionId))!;
+        },
+      };
+      const service = createQuestionService({
+        store: timedStore,
+        readAskSettings: async () => ({ askAnswerTimeoutMs: 30000 }),
+      });
+      try {
+        const result = await service[toolName === 'Ask' ? 'ask' : 'popQuiz'](questions, {
+          workspaceRoot: root,
+          executionId,
+          runId: 'present',
+          signal: new AbortController().signal,
+        });
+        assert.deepEqual(result, {
+          type: toolName === 'Ask' ? 'ask-answer' : 'pop-quiz-answer',
+          ...(toolName === 'PopQuiz' ? { quizId: executionId } : {}),
+          source: 'timeout',
+          answers: [],
+        });
+        assert.equal((await store.getQuestion(executionId))?.status, 'timeout');
+        await assert.rejects(
+          () => service.answerQuestion({ questionId: executionId, answers: valid }),
+          (error) => error instanceof AskError && error.code === 'ask-expired',
+        );
+      } finally {
+        await service.dispose();
+        connection.close();
+      }
+    }),
+  );
+}
 
 test('设置只在创建时快照，同一步后续工具等待答案而不提前执行', { timeout: 15000 }, () =>
   fixture(async ({ store, root }) => {
@@ -461,40 +744,45 @@ test('设置只在创建时快照，同一步后续工具等待答案而不提�
   }),
 );
 
-for (const answered of [false, true])
-  test(
-    `后台启动全局核对保留已存答案并清理终止运行遗留问题 answered=${answered}`,
-    { timeout: 15000 },
-    () =>
-      fixture(async ({ store, root, databasePath, db }) => {
-        const { run, executionId } = await prepare(store, root);
-        const record = await store.createQuestion({
-          questionId: executionId,
-          executionId,
-          questions,
-          timeoutMs: null,
-        });
-        if (answered) await store.answerQuestion({ questionId: record.questionId, answers: valid });
-        const connection = new DatabaseSync(databasePath);
-        connection
-          .prepare("UPDATE runs SET status='failed',finished_at=? WHERE run_id=?")
-          .run(Date.now(), run.runId);
-        connection.close();
-        db.close();
-        const reopened = await openDatabase({ databasePath, migrationsDirectory });
-        try {
-          const saved = reopened.store.getQuestion(record.questionId)!;
-          assert.equal(saved.status, answered ? 'answered' : 'expired');
-          assert.deepEqual(saved.answers, answered ? valid : []);
-          const tool = reopened.store.getToolExecution(executionId)!;
-          assert.equal(tool.status, 'cancelled');
-          assert.equal(tool.result, null);
-          assert.equal(tool.errorCode, 'ask-expired');
-        } finally {
-          reopened.close();
-        }
-      }),
-  );
+for (const toolName of ['Ask', 'PopQuiz'] as const)
+  for (const answered of [false, true])
+    test(
+      `${toolName} 后台启动核对保留已存答案并清理终止运行遗留问题 answered=${answered}`,
+      { timeout: 15000 },
+      () =>
+        fixture(async ({ store, root, databasePath, db }) => {
+          const { run, executionId } = await prepare(store, root, questions, toolName);
+          const record = await store.createQuestion({
+            questionId: executionId,
+            executionId,
+            toolName,
+            questions,
+            timeoutMs: null,
+          });
+          if (answered)
+            await store.answerQuestion({ questionId: record.questionId, answers: valid });
+          const connection = new DatabaseSync(databasePath);
+          connection
+            .prepare("UPDATE runs SET status='failed',finished_at=? WHERE run_id=?")
+            .run(Date.now(), run.runId);
+          connection.close();
+          db.close();
+          const reopened = await openDatabase({ databasePath, migrationsDirectory });
+          try {
+            const saved = reopened.store.getQuestion(record.questionId)!;
+            assert.equal(saved.status, answered ? 'answered' : 'expired');
+            if (toolName === 'PopQuiz' && answered)
+              assert.equal(saved.review?.status, 'interrupted');
+            assert.deepEqual(saved.answers, answered ? valid : []);
+            const tool = reopened.store.getToolExecution(executionId)!;
+            assert.equal(tool.status, 'cancelled');
+            assert.equal(tool.result, null);
+            assert.equal(tool.errorCode, 'ask-expired');
+          } finally {
+            reopened.close();
+          }
+        }),
+    );
 
 test('数据库线程代理注册完整，重复创建保持执行唯一性，回答回执可重读', { timeout: 20000 }, () =>
   fixture(async ({ root, databasePath, db }) => {
@@ -675,76 +963,153 @@ test('两个会话各自等待，回答或取消其中一个不影响另一个',
   }),
 );
 
-test('从含工具记录的 0023 旧库升级保留结果，新增复合外键拒绝跨运行关联', { timeout: 20000 }, () =>
-  fixture(async ({ databasePath, root }) => {
-    const directory = dirname(databasePath),
-      oldMigrations = join(directory, 'old-migrations');
-    await mkdir(oldMigrations);
-    const manifest = JSON.parse(
-      await readFile(join(migrationsDirectory, 'manifest.json'), 'utf8'),
-    ).slice(0, -1);
-    await writeFile(join(oldMigrations, 'manifest.json'), JSON.stringify(manifest));
-    for (const entry of manifest)
-      await copyFile(join(migrationsDirectory, entry.file), join(oldMigrations, entry.file));
-    const legacyPath = join(directory, 'legacy.sqlite');
-    const legacy = await openDatabase({
-      databasePath: legacyPath,
-      migrationsDirectory: oldMigrations,
-    });
-    const wrap = (opened: typeof legacy) =>
-      Object.fromEntries(
-        Object.entries(opened.store)
-          .filter(([, v]) => typeof v === 'function')
-          .map(([key, value]) => [
-            key,
-            async (...args: unknown[]) => Reflect.apply(value, opened.store, args),
-          ]),
-      ) as unknown as ConversationStore;
-    const oldStore = wrap(legacy);
-    await oldStore.createSession({ sessionId: 'session', title: '旧会话' });
-    await oldStore.setSessionWorkspace({ sessionId: 'session', workspaceRoot: root });
-    await writeFile(join(root, 'migration.txt'), '旧结果必须保留');
-    const input = { file_path: 'migration.txt' };
-    const oldTool = await prepare(oldStore, root, input, 'Read');
-    const result = await createReadTool(createFileReader()).execute(input, {
-      workspaceRoot: root,
-      signal: new AbortController().signal,
-    });
-    await oldStore.finishTool({ executionId: oldTool.executionId, status: 'succeeded', result });
-    legacy.close();
-    const upgraded = await openDatabase({ databasePath: legacyPath, migrationsDirectory });
-    try {
-      assert.deepEqual(upgraded.store.getToolExecution(oldTool.executionId)?.result, result);
-      const store = wrap(upgraded);
-      const current = await prepare(store, root);
-      await store.createQuestion({
-        questionId: current.executionId,
-        executionId: current.executionId,
-        questions,
-        timeoutMs: null,
-      });
-      await store.createSession({ sessionId: 'other-session', title: '关联约束' });
-      await store.setSessionWorkspace({ sessionId: 'other-session', workspaceRoot: root });
-      const other = await prepare(store, root, questions, 'Ask', 'other-session');
-      const sql = new DatabaseSync(legacyPath);
-      sql.exec('PRAGMA foreign_keys=ON');
-      try {
-        assert.throws(
-          () =>
-            sql
-              .prepare('UPDATE tool_questions SET run_id=?,session_id=? WHERE question_id=?')
-              .run(other.run.runId, 'other-session', current.executionId),
-          /FOREIGN KEY/,
+for (const baseline of ['0023', '0035'])
+  test(
+    `从含工具记录的 ${baseline} 旧库升级保留结果和模式，拒绝跨运行关联`,
+    { timeout: 20000 },
+    () =>
+      fixture(async ({ databasePath, root }) => {
+        const directory = dirname(databasePath),
+          oldMigrations = join(directory, 'old-migrations');
+        await mkdir(oldMigrations);
+        const manifest = JSON.parse(
+          await readFile(join(migrationsDirectory, 'manifest.json'), 'utf8'),
+        ).filter((entry: { id: string }) => entry.id.slice(0, 4) <= baseline);
+        await writeFile(join(oldMigrations, 'manifest.json'), JSON.stringify(manifest));
+        for (const entry of manifest)
+          await copyFile(join(migrationsDirectory, entry.file), join(oldMigrations, entry.file));
+        const legacyPath = join(directory, 'legacy.sqlite');
+        const legacy = await openDatabase({
+          databasePath: legacyPath,
+          migrationsDirectory: oldMigrations,
+        });
+        const wrap = (opened: typeof legacy) =>
+          Object.fromEntries(
+            Object.entries(opened.store)
+              .filter(([, v]) => typeof v === 'function')
+              .map(([key, value]) => [
+                key,
+                async (...args: unknown[]) => Reflect.apply(value, opened.store, args),
+              ]),
+          ) as unknown as ConversationStore;
+        const oldStore = wrap(legacy);
+        const conversationMode = baseline === '0035' ? 'chat' : 'work';
+        await oldStore.createSession({ sessionId: 'session', title: '旧会话', conversationMode });
+        await oldStore.setSessionWorkspace({ sessionId: 'session', workspaceRoot: root });
+        await writeFile(join(root, 'migration.txt'), '旧结果必须保留');
+        const input = { file_path: 'migration.txt' };
+        const oldTool = await prepare(
+          oldStore,
+          root,
+          input,
+          'Read',
+          'session',
+          (await oldStore.getSession('session'))!.workspaceId!,
         );
-        assert.deepEqual(sql.prepare('PRAGMA foreign_key_check').all(), []);
-      } finally {
-        sql.close();
-      }
-    } finally {
-      upgraded.close();
-    }
-  }),
-);
+        const result = await createReadTool(createFileReader()).execute(input, {
+          workspaceRoot: root,
+          signal: new AbortController().signal,
+        });
+        await oldStore.finishTool({
+          executionId: oldTool.executionId,
+          status: 'succeeded',
+          result,
+        });
+        let oldQuestion: { executionId: string } | undefined;
+        if (baseline === '0035') {
+          await oldStore.createSession({
+            sessionId: 'legacy-ask',
+            title: '旧提问',
+            conversationMode: 'chat',
+          });
+          await oldStore.setSessionWorkspace({ sessionId: 'legacy-ask', workspaceRoot: root });
+          oldQuestion = await prepare(oldStore, root, questions, 'Ask', 'legacy-ask');
+          await oldStore.createQuestion({
+            questionId: oldQuestion.executionId,
+            executionId: oldQuestion.executionId,
+            questions,
+            timeoutMs: null,
+          });
+          await oldStore.answerQuestion({ questionId: oldQuestion.executionId, answers: valid });
+          await oldStore.finishTool({
+            executionId: oldQuestion.executionId,
+            status: 'succeeded',
+            result: { type: 'ask-answer', source: 'user', answers: valid },
+          });
+        }
+        legacy.close();
+        const upgraded = await openDatabase({ databasePath: legacyPath, migrationsDirectory });
+        try {
+          assert.deepEqual(upgraded.store.getToolExecution(oldTool.executionId)?.result, result);
+          assert.equal(upgraded.store.getSession('session')?.conversationMode, conversationMode);
+          assert.equal(
+            upgraded.store.getRun(oldTool.run.runId)?.conversationMode,
+            conversationMode,
+          );
+          const store = wrap(upgraded);
+          if (oldQuestion) {
+            assert.equal(upgraded.store.getQuestion(oldQuestion.executionId)?.purpose, 'ask');
+            assert.deepEqual(upgraded.store.getQuestion(oldQuestion.executionId)?.answers, valid);
+            assert.deepEqual(upgraded.store.getToolExecution(oldQuestion.executionId)?.result, {
+              type: 'ask-answer',
+              source: 'user',
+              answers: valid,
+            });
+          }
+          const current = await prepare(store, root);
+          await store.createQuestion({
+            questionId: current.executionId,
+            executionId: current.executionId,
+            questions,
+            timeoutMs: null,
+          });
+          await store.createSession({ sessionId: 'other-session', title: '关联约束' });
+          await store.setSessionWorkspace({ sessionId: 'other-session', workspaceRoot: root });
+          const other = await prepare(store, root, questions, 'Ask', 'other-session');
+          const sql = new DatabaseSync(legacyPath);
+          sql.exec('PRAGMA foreign_keys=ON');
+          try {
+            assert.throws(
+              () =>
+                sql
+                  .prepare(
+                    "UPDATE sessions SET conversation_mode='group' WHERE session_id='session'",
+                  )
+                  .run(),
+              /CHECK/,
+            );
+            assert.throws(
+              () =>
+                sql
+                  .prepare("UPDATE runs SET conversation_mode='group' WHERE run_id=?")
+                  .run(oldTool.run.runId),
+              /CHECK/,
+            );
+            assert.throws(
+              () =>
+                sql
+                  .prepare(
+                    "UPDATE sessions SET workspace_root='changed' WHERE session_id='session'",
+                  )
+                  .run(),
+              /workspace-binding-immutable/,
+            );
+            assert.throws(
+              () =>
+                sql
+                  .prepare('UPDATE tool_questions SET run_id=?,session_id=? WHERE question_id=?')
+                  .run(other.run.runId, 'other-session', current.executionId),
+              /FOREIGN KEY/,
+            );
+            assert.deepEqual(sql.prepare('PRAGMA foreign_key_check').all(), []);
+          } finally {
+            sql.close();
+          }
+        } finally {
+          upgraded.close();
+        }
+      }),
+  );
 
 test('超过旧字节上限的合法中文输入和多选答案贯穿执行、落库与界面回放', { timeout: 15000 }, () =>
   fixture(async ({ store, root }) => {

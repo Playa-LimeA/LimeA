@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { migrationHistoryCandidates } from '../src/infrastructure/database/migration-lineage.ts';
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const relative = 'src/infrastructure/database/migrations';
@@ -44,9 +45,15 @@ try {
 }
 if (original) {
   const history = JSON.parse(original);
-  assert.deepEqual(
-    manifest.slice(0, history.length),
-    history,
+  assert.ok(
+    migrationHistoryCandidates(manifest, history.at(-1)?.id).some((candidate) => {
+      try {
+        assert.deepEqual(candidate.slice(0, history.length), history);
+        return true;
+      } catch {
+        return false;
+      }
+    }),
     '已发布迁移清单不可改动、删除或重排',
   );
   for (const entry of history) {

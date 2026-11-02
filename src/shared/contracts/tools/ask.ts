@@ -155,6 +155,8 @@ export interface ToolQuestion {
   executionId: string;
   runId: string;
   sessionId: string;
+  purpose: 'ask' | 'pop-quiz';
+  review?: import('./pop-quiz.ts').PopQuizReview;
   questions: AskQuestionView[];
   timeoutMs: number | null;
   deadlineAt: number | null;

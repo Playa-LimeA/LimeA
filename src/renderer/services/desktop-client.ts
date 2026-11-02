@@ -97,6 +97,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     rewindFileChanges: (input) => bridge.rewindFileChanges(input),
     listQuestions: (id) => bridge.listQuestions(id),
     answerQuestion: (input) => bridge.answerQuestion(input),
+    continuePopQuiz: (input) => bridge.continuePopQuiz(input),
     getAskSettings: () => bridge.getAskSettings(),
     saveAskSettings: (input) => bridge.saveAskSettings(input),
     getModelPreferences: () => bridge.getModelPreferences(),

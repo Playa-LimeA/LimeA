@@ -82,6 +82,7 @@ export const DESKTOP_IPC = {
   rewindFileChanges: 'limea:files:changes:rewind',
   listQuestions: 'limea:questions:list',
   answerQuestion: 'limea:questions:answer',
+  continuePopQuiz: 'limea:questions:continue-quiz',
   getAskSettings: 'limea:ask:settings:get',
   saveAskSettings: 'limea:ask:settings:save',
   getModelPreferences: 'limea:preferences:model:get',

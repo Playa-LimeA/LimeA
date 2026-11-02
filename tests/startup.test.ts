@@ -489,7 +489,10 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         await page.mouse.move(afterDrag.x + afterDrag.width / 2 + 60, dragY, { steps: 6 });
         await page.mouse.up();
         await page.mouse.move(40, 25);
-        assert.equal(await page.getByRole('radio', { name: /^Learn/ }).isDisabled(), true);
+        assert.equal(
+          await page.getByRole('radio', { name: 'Learn', exact: true }).isDisabled(),
+          false,
+        );
         assert.equal(await page.getByRole('radio', { name: /^Group/ }).isDisabled(), true);
         assert.equal(await page.getByRole('radio', { name: 'Craft' }).count(), 0);
         await page.locator('.cy-mode-switch__label').filter({ hasText: 'Work' }).click();
@@ -1839,6 +1842,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           'installMarketPlugin',
           'characterLibrary',
           'listCharacterMarket',
+          'getCharacterWorkIcon',
           'getCharacterMarketLikes',
           'getCharacterMarketComments',
           'getCharacterMarketDetail',
@@ -1905,13 +1909,13 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           'getModelAttempt',
           'getUsageStats',
           'getFileChanges',
-          'getMessageImage',
           'getLatestFileChanges',
           'getFileChangeDiff',
           'previewFileChangesRewind',
           'rewindFileChanges',
           'listQuestions',
           'answerQuestion',
+          'continuePopQuiz',
           'getAskSettings',
           'saveAskSettings',
           'getModelPreferences',
@@ -1945,6 +1949,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           'getSandboxState',
           'retrySandboxSetup',
           'getToolResult',
+          'getMessageImage',
           'listSessions',
           'updateSessionSidebar',
           'openConversation',

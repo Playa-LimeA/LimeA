@@ -3758,6 +3758,97 @@ body[data-sidebar-resizing='true'] * {
 .ask-error {
   color: var(--destructive);
 }
+.quiz-review-status {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-3) 0 var(--ui-space-4);
+  color: var(--foreground);
+}
+.quiz-review-spinner {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  color: var(--primary);
+  animation: quiz-review-spin 1.2s linear infinite;
+}
+.quiz-review-results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-3);
+}
+.quiz-review-question {
+  padding: var(--ui-space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--ui-radius-sm);
+  overflow-wrap: anywhere;
+}
+.quiz-review-question[data-verdict='correct'],
+.quiz-verdict[data-verdict='correct'] {
+  --quiz-state: var(--success);
+}
+.quiz-review-question[data-verdict='incorrect'],
+.quiz-verdict[data-verdict='incorrect'] {
+  --quiz-state: var(--destructive);
+}
+.quiz-review-question[data-verdict='uncertain'],
+.quiz-verdict[data-verdict='uncertain'] {
+  --quiz-state: var(--warning);
+}
+.quiz-review-question[data-verdict] {
+  border-color: color-mix(in oklab, var(--quiz-state) 40%, var(--border-subtle));
+  background: color-mix(in oklab, var(--quiz-state) 8%, transparent);
+}
+.quiz-review-question-heading,
+.quiz-verdict {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+.quiz-review-question-heading {
+  justify-content: space-between;
+  margin-bottom: var(--ui-space-2);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+}
+.quiz-verdict {
+  display: inline-flex;
+  padding: var(--ui-space-1) var(--ui-space-2);
+  border-radius: var(--ui-radius-xs);
+  color: var(--foreground);
+  background: color-mix(in oklab, var(--quiz-state) 15%, transparent);
+  font-weight: var(--ui-weight-medium);
+}
+.quiz-verdict svg {
+  color: var(--quiz-state);
+}
+.quiz-review-answer {
+  margin-top: var(--ui-space-3);
+}
+.quiz-review-answer > span {
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+}
+.quiz-review-answer p {
+  margin: var(--ui-space-1) 0;
+  white-space: pre-wrap;
+}
+.quiz-review-explanation {
+  margin-top: var(--ui-space-3);
+}
+.quiz-review-actions {
+  justify-content: flex-end;
+}
+@keyframes quiz-review-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quiz-review-spinner {
+    animation: none;
+  }
+}
 .ask-history h4 {
   margin: var(--ui-space-2) 0 var(--ui-space-1);
   font-weight: var(--ui-weight-medium);
