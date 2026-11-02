@@ -77,11 +77,33 @@ export function createPluginToolRegistry() {
                 if (interactions.has(manifest.id)) owners.set(context.runId, manifest.id);
                 const signal = AbortSignal.any([scope.signal, controller.signal]);
                 signal.throwIfAborted();
-                const data = await handler(pluginToolInputSchema.parse(parsed.data), {
-                  ...context,
-                  executionId: scope.executionId,
-                  signal,
-                });
+                const lifetime = new AbortController();
+                let data;
+                try {
+                  data = await handler(pluginToolInputSchema.parse(parsed.data), {
+                    ...context,
+                    executionId: scope.executionId,
+                    signal,
+                    ...(manifest.apiVersion === 8 && scope.privateModel
+                      ? {
+                          privateModel: {
+                            imageInputSupported: scope.privateModel.imageInputSupported,
+                            request: (input, cancellation) =>
+                              scope.privateModel!.request(
+                                input,
+                                AbortSignal.any([
+                                  signal,
+                                  lifetime.signal,
+                                  ...(cancellation ? [cancellation] : []),
+                                ]),
+                              ),
+                          },
+                        }
+                      : {}),
+                  });
+                } finally {
+                  lifetime.abort();
+                }
                 return pluginToolResultSchema.parse({
                   type: 'plugin',
                   pluginId: manifest.id,

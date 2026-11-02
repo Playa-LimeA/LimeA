@@ -13,6 +13,7 @@ import type { ModelDriver } from '../../harness/ports/model-driver.ts';
 import type { RunStore, RunRecord } from '../../harness/ports/run-store.ts';
 import type { ToolStore } from '../../harness/ports/tool-store.ts';
 import type { RunEvent } from '../../harness/ports/run-events.ts';
+import { createPrivateModel } from '../../harness/core/private-model.ts';
 
 const manifest = searchPluginManifestSchema.parse({
   id: 'fixture.game',
@@ -38,6 +39,53 @@ const runtimeContext = (run: RunRecord) => ({
   mode: run.conversationMode ?? ('work' as const),
 });
 const name = pluginToolName(manifest.id, 'start');
+
+test('接口8私有模型能力只存在于本次工具执行，公开结果不带私有响应', async () => {
+  const registry = createPluginToolRegistry();
+  const current = searchPluginManifestSchema.parse({ ...manifest, apiVersion: 8 });
+  let retained: import('@limea/plugin-api').PluginPrivateModel | undefined;
+  const request = {
+    inheritCharacter: false,
+    prompt: 'private-word',
+    outputSchema: {
+      type: 'object',
+      properties: { secret: { type: 'string' } },
+      required: ['secret'],
+      additionalProperties: false,
+    },
+  };
+  registry
+    .facade(current, () => true)
+    .register('start', async (_input, context) => {
+      retained = context.privateModel;
+      assert.ok(retained);
+      assert.deepEqual((await retained.request(request)).value, { secret: 'word-secret' });
+      return { status: 'finished' };
+    });
+  const signal = new AbortController().signal;
+  const privateModel = createPrivateModel(
+    {
+      async *stream() {
+        yield { type: 'text-delta', delta: '{"secret":"word-secret"}' };
+        yield { type: 'finish' };
+      },
+    },
+    signal,
+  );
+  const result = await registry.definitions(context)[0]!.execute(
+    {},
+    {
+      ...context,
+      conversationMode: 'chat',
+      executionId: 'execution',
+      workspaceRoot: resolve('.'),
+      signal,
+      privateModel,
+    },
+  );
+  assert.doesNotMatch(JSON.stringify(result), /word-secret|private-word/);
+  await assert.rejects(retained!.request(request));
+});
 
 test('插件工具声明、命名空间、输入校验、模式隔离和停用撤销', async () => {
   const registry = createPluginToolRegistry();

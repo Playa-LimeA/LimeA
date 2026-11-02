@@ -17,5 +17,6 @@ minimumReleaseAgeExclude:
   - '@ai-sdk/provider-utils@5.0.58'
   - '@ai-sdk/provider@4.0.26'
   - ai@7.0.137
+  - konva@10.9.1
 saveExact: true
 strictPeerDependencies: true

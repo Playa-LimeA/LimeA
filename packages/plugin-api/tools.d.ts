@@ -7,6 +7,8 @@ export interface PluginRunContext {
 export interface PluginToolContext extends PluginRunContext {
   executionId: string;
   signal: AbortSignal;
+  /** Interface 8: isolated, host-managed model calls; never written to public chat. */
+  privateModel?: import('./private-model.d.ts').PluginPrivateModel;
 }
 export interface PluginInteractionPolicy {
   /** Changes whenever a player move or decision changes the required model action. */

@@ -11,6 +11,9 @@
     },
     "./browser": {
       "types": "./browser.d.ts"
+    },
+    "./canvas": {
+      "types": "./canvas.d.ts"
     }
   },
   "files": [
@@ -19,6 +22,8 @@
     "speech.d.ts",
     "storage.d.ts",
     "browser.d.ts",
-    "tools.d.ts"
+    "tools.d.ts",
+    "private-model.d.ts",
+    "canvas.d.ts"
   ]
 }

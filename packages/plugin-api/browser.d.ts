@@ -35,6 +35,8 @@ export interface BackgroundModule {
 
 /** 可信插件的工作区面板；样式隔离不构成系统权限沙箱。 */
 export interface WorkspacePanelContext {
+  /** Host-owned reusable canvas; plugins persist documents through managed storage. */
+  canvas?: import('./canvas.d.ts').CanvasService;
   /** 当前会话绑定的角色卡姓名；草稿使用所选角色。每次读取返回最新值，无角色时为 null。 */
   readonly characterName?: string | null;
   /** Uses the current conversation's model, character and reasoning settings. */

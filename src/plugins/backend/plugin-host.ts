@@ -1,4 +1,5 @@
 import { createPluginToolRegistry } from './tool-registry.ts';
+import { canvasDocumentSchema } from '../../shared/canvas.ts';
 import { Context, type Fiber } from '@deepseek-ai/cordis';
 import { readFile, readdir, lstat, mkdir, copyFile, realpath, rename, rm } from 'node:fs/promises';
 import { join, resolve, relative, isAbsolute } from 'node:path';
@@ -165,6 +166,7 @@ export function createAbilityPluginHost(
             });
             ctx.effect(() => () => storage.dispose());
             const facade: AbilityPluginContext = {
+              canvas: { validate: (value) => canvasDocumentSchema.parse(value) },
               storage,
               tools: tools.facade(manifest, () => token.active),
               sessions: {

@@ -1,4 +1,5 @@
 import { modeAllowsTool } from '../../shared/conversation-modes.ts';
+import { createPrivateModel } from './private-model.ts';
 import { nativeSearchObservationSchema } from '../../shared/contracts/tools/web-search.ts';
 import { randomUUID } from 'node:crypto';
 import type { ModelMessage } from 'ai';
@@ -829,6 +830,11 @@ export function createRunController(options: {
                 (definition) => definition.name === entry.record.name,
               )!,
               context: {
+                privateModel: createPrivateModel(
+                  input.model,
+                  controller.signal,
+                  preferences?.timeoutMs,
+                ),
                 conversationMode: record.conversationMode ?? input.conversationMode ?? 'work',
                 sessionId: record.sessionId,
                 workspaceId: record.workspaceId ?? null,

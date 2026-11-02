@@ -38,3 +38,4 @@ export type * from './speech.d.ts';
 export type * from './storage.d.ts';
 
 export type * from './tools.d.ts';
+export type * from './private-model.d.ts';

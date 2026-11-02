@@ -89,6 +89,16 @@ export function PluginWorkspacePanel({
       if (controller.signal.aborted) return;
       if (typeof module.mount !== 'function') throw new Error('插件面板缺少 mount 入口');
       const result = await module.mount(content, {
+        canvas: {
+          async mount(container, options) {
+            controller.signal.throwIfAborted();
+            const { mountCanvas } = await import('../../ui/default/features/canvas/canvas-editor');
+            controller.signal.throwIfAborted();
+            const editor = mountCanvas(container, options);
+            controller.signal.addEventListener('abort', () => editor.destroy(), { once: true });
+            return editor;
+          },
+        },
         get characterName() {
           return hostRef.current.characterName;
         },

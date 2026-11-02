@@ -1,0 +1,126 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+* {
+  box-sizing: border-box;
+}
+.canvas-editor {
+  overflow: hidden;
+  border: 1px solid var(--border, #353535);
+  border-radius: 10px;
+}
+.canvas-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  background: var(--background, #171717);
+}
+button {
+  border: 1px solid var(--border, #353535);
+  border-radius: 6px;
+  color: var(--foreground, #eee);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  cursor: pointer;
+}
+button:hover:not(:disabled),
+button[aria-pressed='true'] {
+  color: var(--primary-foreground, #172612);
+  background: var(--primary, #adeb78);
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+button:focus-visible,
+input:focus-visible,
+[data-slot='slider-thumb']:focus-visible {
+  outline: 2px solid var(--primary, #adeb78);
+  outline-offset: 2px;
+}
+input[type='color'] {
+  width: 32px;
+  height: 32px;
+  padding: 3px;
+  border: 1px solid var(--border, #353535);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+.canvas-tool-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.canvas-history {
+  border-inline-start: 1px solid var(--border, #353535);
+  padding-inline-start: 6px;
+}
+.canvas-width {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 154px;
+  padding-inline: 6px;
+}
+.canvas-width output {
+  min-width: 32px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--muted-foreground, #aaa);
+}
+[data-slot='slider'] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 32px;
+  touch-action: none;
+  user-select: none;
+}
+[data-slot='slider-track'] {
+  position: relative;
+  flex-grow: 1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--border, #353535);
+}
+[data-slot='slider-range'] {
+  position: absolute;
+  height: 100%;
+  background: var(--primary, #adeb78);
+}
+[data-slot='slider-thumb'] {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--primary, #adeb78);
+  border-radius: 50%;
+  background: var(--background, #171717);
+  cursor: ew-resize;
+}
+.canvas-surface:focus-visible {
+  outline: 2px solid var(--primary, #adeb78);
+  outline-offset: -2px;
+}
+.canvas-surface {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: white;
+  touch-action: none;
+}
+[hidden] {
+  display: none !important;
+}

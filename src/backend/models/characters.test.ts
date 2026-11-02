@@ -112,5 +112,17 @@ for (const protocol of ['chat-completions', 'anthropic', 'responses'] as const) 
       ),
     );
     assert.doesNotMatch(fixedText, /修改后不应影响运行/);
+    for (const inheritCharacter of [false, true]) {
+      for await (const event of driver.stream({
+        messages: [{ role: 'user', content: '私有任务，不继承任何聊天历史' }],
+        signal: new AbortController().signal,
+        privateTask: { inheritCharacter },
+      }))
+        assert.notEqual(event.type, 'error');
+      const privateSystem = systemText(requests.at(-1)!);
+      if (inheritCharacter) assert.match(privateSystem, /你是小柠/);
+      else assert.equal(privateSystem, '');
+      assert.doesNotMatch(privateSystem, /中文系统指令|宿主操作系统|Host operating system/);
+    }
   });
 }

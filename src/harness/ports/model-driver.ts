@@ -98,6 +98,8 @@ export interface ModelDriver {
     toolChoice?: { type: 'tool'; toolName: string };
     /** 摘要请求不注册任何本地或供应商托管工具。 */
     contextSummary?: boolean;
+    /** Isolated plugin task: no host/workspace instructions or public history. */
+    privateTask?: { inheritCharacter: boolean };
     /** 仅摘要调用可覆盖输出预算，不影响用户配置的正常回答长度。 */
     summaryMaxOutputTokens?: number;
     workspaceRoot?: string;
