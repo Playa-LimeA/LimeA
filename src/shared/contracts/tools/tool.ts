@@ -1,3 +1,10 @@
+import {
+  pluginToolNameSchema,
+  pluginToolInputSchema,
+  pluginToolResultSchema,
+  isPluginToolName,
+  type PluginToolResult,
+} from './plugin.ts';
 import { parseAskInput, parseAskResult, type AskInput, type AskResult } from './ask.ts';
 import {
   webSearchInputSchema,
@@ -79,7 +86,7 @@ import {
   type SkillResultSummary,
 } from './skill.ts';
 
-export const toolNameSchema = z.enum([
+const builtinToolNameSchema = z.enum([
   'Ask',
   'Read',
   'ReadImage',
@@ -95,8 +102,9 @@ export const toolNameSchema = z.enum([
   'Todo',
   'Automation',
 ]);
+export const toolNameSchema = z.union([builtinToolNameSchema, pluginToolNameSchema]);
 export type ToolName = z.infer<typeof toolNameSchema>;
-export type ToolInput =
+export type BuiltinToolInput =
   | AskInput
   | ReadInput
   | ImageReadInput
@@ -111,6 +119,7 @@ export type ToolInput =
   | JobInput
   | TodoInput
   | AutomationToolInput;
+export type ToolInput = BuiltinToolInput | Record<string, import('@limea/plugin-api').JsonValue>;
 export type ToolResult =
   | AskResult
   | ReadResult
@@ -123,7 +132,8 @@ export type ToolResult =
   | CommandResult
   | JobResult
   | TodoResult
-  | AutomationToolResult;
+  | AutomationToolResult
+  | PluginToolResult;
 export type ToolResultSummary =
   | AskResult
   | ReadResultSummary
@@ -136,8 +146,10 @@ export type ToolResultSummary =
   | Omit<CommandResult, 'stdout' | 'stderr'>
   | Omit<JobResult, 'stdout' | 'stderr'>
   | TodoResultSummary
-  | AutomationToolResultSummary;
+  | AutomationToolResultSummary
+  | PluginToolResult;
 export function parseToolInput(name: ToolName, value: unknown): ToolInput {
+  if (isPluginToolName(name)) return pluginToolInputSchema.parse(value);
   if (name === 'Ask') return parseAskInput(value);
   if (name === 'ReadImage') return imageReadInputSchema.parse(value);
   if (name === 'WebSearch') return webSearchInputSchema.parse(value);
@@ -158,6 +170,7 @@ export function parseToolInput(name: ToolName, value: unknown): ToolInput {
           : jobInputSchema.parse(value);
 }
 export function parseToolResult(name: ToolName, value: unknown): ToolResult {
+  if (isPluginToolName(name)) return pluginToolResultSchema.parse(value);
   if (name === 'Ask') return parseAskResult(value);
   if (name === 'ReadImage') return imageReadResultSchema.parse(value);
   if (name === 'Todo') return todoResultSchema.parse(value);
@@ -185,6 +198,7 @@ export function parseToolResult(name: ToolName, value: unknown): ToolResult {
   return result;
 }
 export function summarizeToolResult(result: ToolResult): ToolResultSummary {
+  if (result.type === 'plugin') return result;
   if (result.type === 'ask-answer') return result;
   if (result.type === 'image-reference') return result;
   if (result.type === 'web-search') {

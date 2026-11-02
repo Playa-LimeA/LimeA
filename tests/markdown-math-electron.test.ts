@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type ServerResponse } from 'node:http';
 import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
@@ -33,10 +33,12 @@ async function waitForReady(page: Page) {
   await page.locator('.chat-composer-model-trigger').waitFor();
 }
 
-test('数学公式流式渲染、排版与持久历史回放', { timeout: 90_000 }, async (t) => {
+test('数学公式与图片流式渲染、排版与持久历史回放', { timeout: 90_000 }, async (t) => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-markdown-math-'));
   const received = Promise.withResolvers<ServerResponse>();
   let requestCount = 0;
+  const image = await readFile(resolve('src/ui/default/assets/assistant-avatar.png'));
+  const imageUrl = 'https://images.limea.test/example.png';
   const server = createServer(async (request, response) => {
     await Array.fromAsync(request);
     requestCount += 1;
@@ -57,10 +59,11 @@ test('数学公式流式渲染、排版与持久历史回放', { timeout: 90_000
   const errors: string[] = [];
   const processOutput: string[] = [];
   const failedFonts: string[] = [];
+  const imageDiagnostics: string[] = [];
   const launch = async () => {
     application = await electron.launch({
       executablePath: createRequire(import.meta.url)('electron') as string,
-      args: [resolve('.')],
+      args: [resolve(process.env['LIMEA_TEST_APP_DIR'] ?? '.')],
       env,
     });
     application
@@ -71,9 +74,20 @@ test('数学公式流式渲染、排版与持久历史回放', { timeout: 90_000
       .stderr?.on('data', (chunk: Buffer) => processOutput.push(chunk.toString()));
     const page = await application.firstWindow();
     page.setDefaultTimeout(10_000);
+    // 模拟普通 HTTPS 图片，不依赖外网，也不绕过实际应用的内容安全策略。
+    await page.route(imageUrl, async (route) => {
+      imageDiagnostics.push(`fixture: ${route.request().url()}`);
+      await route.fulfill({ contentType: 'image/png', body: image });
+    });
+    page.on('console', (message) => {
+      if (message.type() === 'error' && message.text().includes(imageUrl))
+        imageDiagnostics.push(message.text());
+    });
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('requestfailed', (request) => {
       if (request.resourceType() === 'font') failedFonts.push(request.url());
+      if (request.resourceType() === 'image')
+        imageDiagnostics.push(`${request.url()}: ${request.failure()?.errorText}`);
     });
     await waitForReady(page);
     return page;
@@ -166,9 +180,64 @@ test('数学公式流式渲染、排版与持久历史回放', { timeout: 90_000
         'E=mc^2\\tag{A.12}',
         Array.from({ length: 60 }, (_, index) => `x_{${index}}`).join(' + ') + '\\tag{1}',
       ]);
-      response.end(protocolStream('chat-completions', { chunks: [] }));
-      await page.getByRole('button', { name: '停止', exact: true }).waitFor({ state: 'hidden' });
+    });
+
+    const assertImageLoaded = async () => {
+      await markdown().locator('img[alt="LimeA 示例图片"]').waitFor({ state: 'attached' });
+      await page.waitForFunction(() => {
+        const image = document.querySelector<HTMLImageElement>(
+          '.chat-markdown img[alt="LimeA 示例图片"]',
+        );
+        return image?.complete;
+      });
+      assert.ok(
+        await markdown()
+          .locator('img[alt="LimeA 示例图片"]')
+          .evaluate((image: HTMLImageElement) => image.naturalWidth > 0),
+        imageDiagnostics.join('\n'),
+      );
+      await markdown()
+        .getByRole('img', { name: 'LimeA 示例图片', exact: true })
+        .scrollIntoViewIfNeeded();
+      const size = await markdown()
+        .getByRole('img', { name: 'LimeA 示例图片', exact: true })
+        .evaluate((element) => {
+          const content = element.closest('.chat-markdown')!.getBoundingClientRect();
+          const image = element.getBoundingClientRect();
+          return { width: image.width, overflow: image.right - content.right };
+        });
+      assert.ok(size.width > 0);
+      assert.ok(size.overflow <= 2, '图片不能撑出正文');
+    };
+
+    await t.test('图片语法分段完成后直接在正文展示，代码示例保持原文', async () => {
+      try {
+        append('\n\n图片示例：\n\n![LimeA 示例图片](');
+        append(`${imageUrl})\n\n`);
+        append('语法示例：`![图片说明](图片直链)`。\n\n图片后继续解释。');
+        await assertImageLoaded();
+        assert.equal(await markdown().locator('img[alt="LimeA 示例图片"]').count(), 1);
+        assert.equal(
+          await markdown().locator('code').filter({ hasText: '![图片说明](图片直链)' }).count(),
+          1,
+        );
+        await markdown().getByText('图片后继续解释。', { exact: true }).waitFor();
+      } catch (error) {
+        await page.screenshot({ path: resolve('artifacts/markdown-inline-image-failure.png') });
+        await writeFile(
+          resolve('artifacts/markdown-inline-image-failure.html'),
+          await markdown().innerHTML(),
+        );
+        throw error;
+      } finally {
+        response.end(protocolStream('chat-completions', { chunks: [] }));
+        await page.getByRole('button', { name: '停止', exact: true }).waitFor({ state: 'hidden' });
+      }
       assert.equal(await markdown().locator('.katex').count(), 6);
+      await markdown()
+        .getByRole('img', { name: 'LimeA 示例图片', exact: true })
+        .scrollIntoViewIfNeeded();
+      await page.screenshot({ path: resolve('artifacts/markdown-inline-image.png') });
     });
 
     await t.test('离线字体加载、窄窗口长公式滚动和正文样式继承', async () => {
@@ -262,6 +331,7 @@ test('数学公式流式渲染、排版与持久历史回放', { timeout: 90_000
       });
       assert.ok(overflow.content <= 2, `长公式不能撑宽正文：${overflow.content}`);
       assert.ok(overflow.formula <= 2, `公式滚动区域不能超出正文：${overflow.formula}`);
+      await assertImageLoaded();
       await markdown().locator('.katex').first().scrollIntoViewIfNeeded();
       const colors = await markdown().evaluate((element) => ({
         text: getComputedStyle(element).color,
@@ -304,6 +374,7 @@ test('数学公式流式渲染、排版与持久历史回放', { timeout: 90_000
         annotations,
       );
       assert.equal(await markdown().locator('.katex-error').count(), 1);
+      await assertImageLoaded();
       const replay = await page.evaluate(
         async (sessionId) =>
           (await window.limea.listMessages({ sessionId })).items.find(

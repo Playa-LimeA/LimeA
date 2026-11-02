@@ -1,3 +1,4 @@
+import { builtinToolInput } from '../types';
 import { FilePen, Pencil } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -87,7 +88,8 @@ function FileMutationDetails({ view }: ToolRendererProps) {
 
 function FileMutationRenderer(props: ToolRendererProps & { operation: 'edit' | 'write' }) {
   const { t } = useTranslation('shell');
-  const input = props.view.input && 'file_path' in props.view.input ? props.view.input : undefined;
+  const rawInput = builtinToolInput(props.view);
+  const input = rawInput && 'file_path' in rawInput ? rawInput : undefined;
   const path = (input?.file_path ?? '').replace(/\\/g, '/');
   const separator = path.lastIndexOf('/');
   const name = path.slice(separator + 1);

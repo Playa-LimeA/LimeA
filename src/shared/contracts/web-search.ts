@@ -1,10 +1,11 @@
 import { speechDescriptorSchema, localAsset } from './speech-channels.ts';
 import { z } from 'zod';
 import { searchUrlSchema } from './tools/web-search.ts';
+import { pluginPanelDescriptorSchema, type PluginPanelView } from './plugin-panels.ts';
 
 export type JsonValue =
   null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
-const jsonValue: z.ZodType<JsonValue> = z.lazy(() =>
+export const jsonValue: z.ZodType<JsonValue> = z.lazy(() =>
   z.union([
     z.null(),
     z.boolean(),
@@ -114,20 +115,109 @@ const backgroundPluginManifestSchema = legacySearchPluginManifestSchema.extend({
   background: localAsset,
   permissions: z.array(pluginPermissionId).max(32).default([]),
 });
+const panelPluginManifestSchema = backgroundPluginManifestSchema
+  .extend({
+    apiVersion: z.literal(4),
+    background: localAsset.optional(),
+    panels: z.array(pluginPanelDescriptorSchema).min(1).max(32),
+  })
+  .refine(
+    (v) =>
+      new Set(v.panels.map((p) => p.id)).size === v.panels.length &&
+      v.panels.every((p) => p.id.startsWith(v.id + '.')),
+  );
+// 版本 5 标识宿主托管存储能力；允许只注册后台命令的插件。
+const storagePluginManifestSchema = backgroundPluginManifestSchema
+  .extend({
+    apiVersion: z.literal(5),
+    background: localAsset.optional(),
+    panels: z.array(pluginPanelDescriptorSchema).max(32).default([]),
+  })
+  .refine(
+    (v) =>
+      new Set(v.panels.map((p) => p.id)).size === v.panels.length &&
+      v.panels.every((p) => p.id.startsWith(v.id + '.')),
+  );
+const toolPluginManifestBase = backgroundPluginManifestSchema.extend({
+  apiVersion: z.literal(6),
+  background: localAsset.optional(),
+  panels: z.array(pluginPanelDescriptorSchema).max(32).default([]),
+  tools: z
+    .array(
+      z
+        .object({
+          id: z.string().regex(/^[a-z][a-z0-9_]{0,31}$/),
+          name: z.string().min(1).max(128),
+          description: z.string().min(1).max(8000),
+          inputSchema: z.record(z.string(), jsonValue),
+          modes: z
+            .array(z.enum(['work', 'chat', 'learn', 'group']))
+            .min(1)
+            .max(4),
+          panelId: z.string().max(128).optional(),
+        })
+        .strict(),
+    )
+    .min(1)
+    .max(32),
+});
+const validToolContributions = (
+  v: Pick<z.infer<typeof toolPluginManifestBase>, 'id' | 'tools' | 'panels'>,
+) =>
+  new Set(v.tools.map((t) => t.id)).size === v.tools.length &&
+  new Set(v.panels.map((p) => p.id)).size === v.panels.length &&
+  v.panels.every((p) => p.id.startsWith(v.id + '.')) &&
+  v.tools.every((t) => !t.panelId || v.panels.some((p) => p.id === t.panelId));
+const toolPluginManifestSchema = toolPluginManifestBase.refine(validToolContributions);
+const settingsPluginManifestSchema = toolPluginManifestBase
+  .extend({
+    apiVersion: z.literal(7),
+    settings: localAsset.refine((value) => /\.m?js$/.test(value)),
+    tools: z.array(toolPluginManifestBase.shape.tools.element).max(32).default([]),
+  })
+  .refine(validToolContributions);
+const canvasPluginManifestSchema = toolPluginManifestBase
+  .extend({
+    apiVersion: z.literal(8),
+    settings: localAsset.refine((value) => /\.m?js$/.test(value)).optional(),
+  })
+  .refine(validToolContributions);
 export const searchPluginManifestSchema = z.union([
   legacySearchPluginManifestSchema,
   abilityPluginManifestSchema,
   backgroundPluginManifestSchema,
+  panelPluginManifestSchema,
+  storagePluginManifestSchema,
+  toolPluginManifestSchema,
+  settingsPluginManifestSchema,
+  canvasPluginManifestSchema,
 ]);
 export type SearchPluginManifest = z.infer<typeof searchPluginManifestSchema>;
-/** 背景页资源路径：仅背景插件（apiVersion 3）声明。 */
+/** 背景页资源路径：接口版本 3 及以上可声明。 */
 export function pluginBackgroundResource(manifest: SearchPluginManifest): string | undefined {
-  return manifest.apiVersion === 3 ? manifest.background : undefined;
+  return 'background' in manifest ? manifest.background : undefined;
 }
 /** 声明式权限列表：旧版本插件视为空。 */
 export function pluginPermissions(manifest: SearchPluginManifest): string[] {
-  return manifest.apiVersion === 3 ? manifest.permissions : [];
+  return 'permissions' in manifest ? manifest.permissions : [];
 }
+export function pluginPanels(manifest: SearchPluginManifest) {
+  return 'panels' in manifest ? manifest.panels : [];
+}
+/** 独立于工作区和会话的插件设置界面，接口版本 7 提供。 */
+export function pluginSettingsResource(manifest: SearchPluginManifest): string | undefined {
+  return 'settings' in manifest ? manifest.settings : undefined;
+}
+/** 管理页使用清单中首个图片图标；停用时也可展示，不包含可执行资源。 */
+export function pluginIconResource(manifest: SearchPluginManifest): string | undefined {
+  const candidates = [
+    ...pluginPanels(manifest).map((panel) => panel.icon),
+    ...('speech' in manifest ? manifest.speech.map((channel) => channel.icon) : []),
+  ];
+  return candidates.find((path) => path && /\.(?:png|jpe?g|webp|svg)$/i.test(path));
+}
+export type PluginCapability =
+  'search' | 'speech' | 'background' | 'miniGame' | 'miniApp' | 'tools' | 'settings';
 // —— 插件命令通道：渲染侧 → 主进程 → 后台插件主进程侧的受控调用 ——
 export const pluginMethodName = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
 export const pluginCommandInputSchema = z
@@ -173,7 +263,13 @@ export const searchStateSchema = z
     revision: z.number().int().nonnegative(),
     selectedProviderId: searchProviderId.nullable(),
     sources: z.record(searchProviderId, storedSearchSourceSchema),
-    plugins: z.array(searchPluginRecordSchema).max(64),
+    plugins: z
+      .array(searchPluginRecordSchema)
+      .max(64)
+      .refine(
+        (items) => new Set(items.map((item) => item.manifest.id)).size === items.length,
+        '插件标识重复',
+      ),
   })
   .strict();
 export type SearchState = z.infer<typeof searchStateSchema>;
@@ -203,6 +299,11 @@ export interface SearchSettingsView {
     reason?: string;
     // 由后台拼好的受控资源地址（limea-plugin://），渲染侧不自行拼接。
     backgroundUrl?: string;
+    iconUrl?: string;
+    capabilities?: PluginCapability[];
+    panels?: PluginPanelView[];
+    settingsPanel?: { entry: string; resourceBase: string };
+    permissions?: string[];
   }[];
 }
 export const saveSearchSourceSchema = z
@@ -220,7 +321,7 @@ export interface SearchSettingsApi {
   selectSearchProvider(providerId: string | null): Promise<SearchSettingsView>;
   saveSearchSource(input: SaveSearchSourceInput): Promise<SearchSettingsView>;
   testSearchProvider(providerId: string): Promise<{ sourceCount: number }>;
-  importSearchPlugin(): Promise<SearchSettingsView | null>;
+  importSearchPlugin(updatePluginId?: string): Promise<SearchSettingsView | null>;
   setSearchPluginEnabled(input: {
     pluginId: string;
     enabled: boolean;

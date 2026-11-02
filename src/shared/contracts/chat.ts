@@ -214,6 +214,7 @@ export interface SaveModelSettingsInput {
 }
 
 export interface StartChatRunInput {
+  pluginTool?: string;
   conversationMode?: import('../conversation-modes').ActiveConversationMode;
   characterId?: string;
   workspaceId?: string | undefined;

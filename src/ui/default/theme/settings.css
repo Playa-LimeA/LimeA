@@ -101,16 +101,6 @@
 .search-settings-feedback[data-error='true'] {
   color: var(--destructive);
 }
-.settings-plugin-toolbar {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: var(--ui-space-4);
-}
-.search-plugin-empty {
-  padding: var(--ui-space-5);
-  color: var(--muted-foreground);
-  font-size: var(--ui-text-base);
-}
 .web-search-sources {
   display: grid;
   gap: var(--ui-space-3);

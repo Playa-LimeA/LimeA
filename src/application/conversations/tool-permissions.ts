@@ -1,3 +1,5 @@
+import { isPluginToolName } from '../../shared/contracts/tools/plugin.ts';
+import type { BuiltinToolInput } from '../../shared/contracts/tools/tool.ts';
 import { AskError } from '../../shared/contracts/tools/ask.ts';
 import { randomUUID } from 'node:crypto';
 import { modeAllowsTool } from '../../shared/conversation-modes.ts';
@@ -181,7 +183,9 @@ export function createToolPermissions(
             ? 'search-cancelled'
             : 'read-cancelled',
         );
-      if (!execution.input) throw new FileReadError('read-invalid-input');
+      if (!execution.input || isPluginToolName(execution.name))
+        throw new FileReadError('read-invalid-input');
+      const builtinInput = execution.input as BuiltinToolInput;
       // 这几个工具不碰工作区：Ask 只是提问，job 是查询后台任务，Skill 只读技能包，
       // Todo 只写会话内的待办列表，Automation 只写定时任务定义（管理页可见可删）。
       // 放行时不写审批行，避免每次留一条无用记录。
@@ -241,7 +245,7 @@ export function createToolPermissions(
             `本次命令尚未执行。用户切换权限或终端后，当前解释器为 ${actual.name}（${actual.dialect}，${actual.version}），权限为 ${policy.permissionMode}。请按此实际方言重新生成命令，不要原样重放旧解释器脚本，也不要自行提高权限。`,
           );
         assertCommandMode?.(run.permissionMode ?? 'request');
-        const input = shellInputSchema.parse(execution.input);
+        const input = shellInputSchema.parse(builtinInput);
         if (
           input.shell &&
           input.shell !== 'auto' &&
@@ -330,10 +334,10 @@ export function createToolPermissions(
         };
       }
       if (execution.name === 'WebFetch') {
-        if (!('url' in execution.input)) throw new FileReadError('web-fetch-invalid-url');
+        if (!('url' in builtinInput)) throw new FileReadError('web-fetch-invalid-url');
         let origin: string;
         try {
-          const url = new URL(execution.input.url);
+          const url = new URL(builtinInput.url);
           if (
             (url.protocol !== 'http:' && url.protocol !== 'https:') ||
             !url.hostname ||
@@ -360,8 +364,8 @@ export function createToolPermissions(
         };
       }
       if (execution.name === 'Glob' || execution.name === 'Grep') {
-        if (!('pattern' in execution.input)) throw new FileSearchError('search-invalid-pattern');
-        const inputPath = execution.input.path ?? '.';
+        if (!('pattern' in builtinInput)) throw new FileSearchError('search-invalid-pattern');
+        const inputPath = builtinInput.path ?? '.';
         const target = await resolveSearchTarget(
           inputPath,
           { ...base, fullAccess: true },
@@ -391,14 +395,14 @@ export function createToolPermissions(
         };
       }
       const imageReference =
-        execution.name === 'ReadImage' && 'image_ref_id' in execution.input
-          ? execution.input.image_ref_id
+        execution.name === 'ReadImage' && 'image_ref_id' in builtinInput
+          ? builtinInput.image_ref_id
           : undefined;
       const filePath =
         imageReference && resolveImagePath
           ? await resolveImagePath(imageReference, run.sessionId)
-          : 'file_path' in execution.input
-            ? execution.input.file_path
+          : 'file_path' in builtinInput
+            ? builtinInput.file_path
             : undefined;
       if (!filePath) throw new FileReadError('read-invalid-input');
       const isMutation = execution.name === 'Edit' || execution.name === 'Write';

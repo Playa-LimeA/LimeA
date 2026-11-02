@@ -1,3 +1,5 @@
+import { createPluginToolRegistry } from './tool-registry.ts';
+import { canvasDocumentSchema } from '../../shared/canvas.ts';
 import { Context, type Fiber } from '@deepseek-ai/cordis';
 import { readFile, readdir, lstat, mkdir, copyFile, realpath, rename, rm } from 'node:fs/promises';
 import { join, resolve, relative, isAbsolute } from 'node:path';
@@ -12,6 +14,8 @@ import {
   searchProviderId,
   pluginBackgroundResource,
   pluginPermissions,
+  pluginPanels,
+  pluginSettingsResource,
   pluginMethodName,
   pluginDialogFiltersSchema,
   type PluginDialogRequest,
@@ -19,6 +23,8 @@ import {
   type SearchPluginRecord,
 } from '../../shared/contracts/web-search.ts';
 import { searchError } from '../../infrastructure/web/search-http.ts';
+import { createPluginStorage } from './database-service.ts';
+import { pluginStorageId } from './database-protocol.ts';
 
 export interface RegisteredSearchProvider {
   provider: WebSearchProvider;
@@ -37,9 +43,11 @@ export interface RegisteredSpeechProvider {
 export const PLUGIN_COMMAND_TIMEOUT_MS = 120_000;
 /** 插件数据目录：storage 根下按插件 ID 隔离；ID 已由清单校验，不含路径分隔符。 */
 export function pluginDataDirectory(storageRoot: string, pluginId: string): string {
-  return join(storageRoot, 'plugin-data', pluginId);
+  return join(storageRoot, 'plugin-data', pluginStorageId.parse(pluginId));
 }
 export interface PluginHostBridge {
+  isSessionRunning?: (sessionId: string) => Promise<boolean>;
+  databaseWorkerPath?: string;
   /** 后台进程没有对话框能力，选择文件的请求经主进程桥接完成。 */
   dialog?: (request: PluginDialogRequest) => Promise<PluginDialogResult>;
   /** 插件数据目录的 storage 根；缺省时 facade 不分配数据目录。 */
@@ -69,6 +77,7 @@ export function createAbilityPluginHost(
   bridge: PluginHostBridge = {},
 ) {
   const context = new Context();
+  const tools = createPluginToolRegistry();
   const providers = new Map<string, RegisteredSearchProvider>();
   const speechProviders = new Map<string, RegisteredSpeechProvider>();
   const commands = new Map<
@@ -90,6 +99,7 @@ export function createAbilityPluginHost(
     };
   };
   return {
+    tools,
     providers,
     speechProviders,
     records,
@@ -148,7 +158,24 @@ export function createAbilityPluginHost(
         const fiber = context.plugin({
           name: manifest.id,
           async apply(ctx) {
+            const storage = createPluginStorage({
+              directory: bridge.dataRoot ? pluginDataDirectory(bridge.dataRoot, manifest.id) : '',
+              pluginId: manifest.id,
+              isActive: () => token.active,
+              ...(bridge.databaseWorkerPath ? { workerPath: bridge.databaseWorkerPath } : {}),
+            });
+            ctx.effect(() => () => storage.dispose());
             const facade: AbilityPluginContext = {
+              canvas: { validate: (value) => canvasDocumentSchema.parse(value) },
+              storage,
+              tools: tools.facade(manifest, () => token.active),
+              sessions: {
+                isRunning: async (sessionId) => {
+                  if (!token.active || !bridge.isSessionRunning)
+                    throw new Error('plugin-session-unavailable');
+                  return bridge.isSessionRunning(sessionId);
+                },
+              },
               speech: {
                 register(provider) {
                   if (!token.active) throw searchError('search-plugin-restart-required');
@@ -304,6 +331,7 @@ export function createAbilityPluginHost(
         });
         active.set(manifest.id, fiber);
         await guard(fiber);
+        tools.assertRegistered(manifest);
         if ('speech' in manifest && manifest.speech.some((d) => !speechProviders.has(d.id)))
           throw searchError('speech-plugin-load-failed');
         // 权限模型当前是审计层而非沙箱层：声明即文档，留作未来强制化的锚点。
@@ -314,6 +342,7 @@ export function createAbilityPluginHost(
         failures.delete(manifest.id);
       } catch (error) {
         token.active = false;
+        tools.remove(manifest.id);
         if (
           error &&
           typeof error === 'object' &&
@@ -337,11 +366,18 @@ export function createAbilityPluginHost(
           if (entry.pluginId === manifest.id) commands.delete(key);
         failures.set(
           manifest.id,
-          blocked.has(manifest.id) ? 'search-plugin-restart-required' : 'search-plugin-load-failed',
+          blocked.has(manifest.id)
+            ? 'search-plugin-restart-required'
+            : error instanceof Error &&
+                'code' in error &&
+                String(error.code).startsWith('plugin-database-')
+              ? String(error.code)
+              : 'search-plugin-load-failed',
         );
       }
     },
     async unload(pluginId: string) {
+      tools.remove(pluginId);
       const token = tokens.get(pluginId);
       if (token) token.active = false;
       records.delete(pluginId);
@@ -362,7 +398,10 @@ export function createAbilityPluginHost(
     },
     async dispose() {
       for (const id of active.keys()) for (const listener of listeners) listener(id);
-      for (const token of tokens.values()) token.active = false;
+      for (const [id, token] of tokens) {
+        token.active = false;
+        tools.remove(id);
+      }
       await within(context.fiber.dispose(), lifecycleTimeoutMs).catch(() => {});
       providers.clear();
       speechProviders.clear();
@@ -411,6 +450,7 @@ export async function inspectPlugin(directory: string) {
   const manifest = searchPluginManifestSchema.parse(
     JSON.parse(await readFile(manifestPath, 'utf8')),
   );
+  pluginStorageId.parse(manifest.id);
   if (
     !semver.valid(manifest.version) ||
     !semver.validRange(manifest.hostVersion) ||
@@ -426,6 +466,7 @@ export async function inspectPlugin(directory: string) {
       throw searchError('speech-plugin-load-failed');
   }
   const background = pluginBackgroundResource(manifest);
+  const settingsEntry = pluginSettingsResource(manifest);
   if (manifest.apiVersion === 1 && manifestBytes > 16384)
     throw searchError('search-plugin-invalid-manifest');
   const entry = resolve(root, manifest.entry);
@@ -457,9 +498,23 @@ export async function inspectPlugin(directory: string) {
   }
   await walk(root);
   if (!files.includes(entryRelative)) throw searchError('search-plugin-invalid-entry');
+  if (
+    settingsEntry &&
+    (settingsEntry === entryRelative.replaceAll('\\', '/') ||
+      !files.some((file) => file.replaceAll('\\', '/') === settingsEntry))
+  )
+    throw searchError('speech-resource-denied');
   // 背景页是渲染侧入口，与 speech 面板同待遇：必须出现在插件文件清单内。
   if (background && !files.some((f) => f.replaceAll('\\', '/') === background))
     throw searchError('speech-resource-denied');
+  for (const panel of pluginPanels(manifest))
+    for (const asset of [panel.entry, panel.icon])
+      if (
+        asset &&
+        (asset === entryRelative.replaceAll('\\', '/') ||
+          !files.some((f) => f.replaceAll('\\', '/') === asset))
+      )
+        throw searchError('speech-resource-denied');
   if (
     'resources' in manifest &&
     manifest.resources.some((p) => !files.some((f) => f.replaceAll('\\', '/') === p))

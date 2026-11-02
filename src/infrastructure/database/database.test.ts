@@ -309,6 +309,84 @@ test('模型重试上限迁移保留历史请求、用量和关联状态', async
     }
   }));
 
+test('长运行的步骤和请求超过旧上限后仍完整保存，重启查询不截断', async () =>
+  temporary(async (_directory, databasePath) => {
+    let database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    try {
+      const { store } = database;
+      store.createSession({ sessionId: 'session', title: '长运行' });
+      store.beginRun(runInput());
+      for (let ordinal = 0; ordinal < 151; ordinal++) {
+        const stepId = `step-${ordinal}`;
+        await store.beginModelStep({ runId: 'run-1', stepId, ordinal });
+        const attempt = {
+          attemptId: `attempt-${ordinal}`,
+          runId: 'run-1',
+          sessionId: 'session',
+          stepId,
+          stepOrdinal: ordinal,
+          attempt: 1,
+          providerId: 'test',
+          providerName: 'test',
+          modelId: 'test',
+          modelName: 'test',
+          protocol: 'responses',
+          status: 'requesting' as const,
+          startedAt: ordinal * 10,
+          finishedAt: null,
+          outputCommitted: false,
+          failure: null,
+          response: emptyModelResponse(),
+          usage: null,
+        };
+        store.saveModelAttempt(attempt);
+        store.saveModelAttempt({ ...attempt, status: 'succeeded', finishedAt: ordinal * 10 + 1 });
+        await store.finishModelStep(stepId);
+      }
+      store.saveModelRetryState({
+        runId: 'run-1',
+        stepId: 'step-150',
+        attemptId: 'attempt-150',
+        attempt: 1,
+        maxAttempts: 3,
+        state: 'completed',
+        category: null,
+        statusCode: null,
+        stopReason: null,
+        nextAttemptAt: null,
+      });
+      store.finishRun({ runId: 'run-1', revision: 1, content: '完成', status: 'completed' });
+    } finally {
+      database.close();
+    }
+    database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    try {
+      const attempts = database.store.listModelAttempts({ sessionId: 'session', runId: 'run-1' });
+      assert.equal(attempts.length, 151);
+      assert.equal(attempts[150]!.stepOrdinal, 150);
+      assert.equal(attempts[150]!.status, 'succeeded');
+      assert.equal(database.store.getModelRetryState('run-1')?.stepId, 'step-150');
+      inspect(databasePath, (db) => {
+        assert.equal(db.prepare('SELECT count(*) AS n FROM model_steps').get().n, 151);
+        assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+        assert.throws(
+          () => db.exec('UPDATE model_steps SET ordinal=-1 WHERE ordinal=150'),
+          /CHECK/,
+        );
+        assert.throws(
+          () => db.exec('UPDATE model_attempts SET step_ordinal=-1 WHERE step_ordinal=150'),
+          /CHECK/,
+        );
+        assert.throws(
+          () => db.exec('UPDATE model_attempts SET attempt=7 WHERE step_ordinal=150'),
+          /CHECK/,
+        );
+      });
+    } finally {
+      database.close();
+    }
+  }));
+
 test('文件工具迁移保留旧工具、审批和执行策略记录', async () =>
   temporary(async (directory, databasePath) => {
     const migrationsDirectory = await migrationFixture(directory);

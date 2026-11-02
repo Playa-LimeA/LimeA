@@ -118,6 +118,11 @@ export interface PluginFileFilter {
 }
 export type PluginDialogResult = { status: 'canceled' } | { status: 'selected'; path: string };
 export interface AbilityPluginContext {
+  canvas?: { validate(value: unknown): import('./canvas.d.ts').CanvasDocument };
+  tools: import('./tools.d.ts').PluginTools;
+  sessions: { isRunning(sessionId: string): Promise<boolean> };
+  /** 宿主管理的独立数据库、迁移和连接生命周期。 */
+  storage: import('./storage.d.ts').PluginStorage;
   webSearch: import('./index.d.ts').SearchPluginContext['webSearch'];
   speech: { register(provider: SpeechChannelProvider): () => void };
   /** 渲染侧可调用的插件命令：方法名自动限定在本插件 ID 命名空间内。 */

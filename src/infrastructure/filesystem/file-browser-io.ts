@@ -2,6 +2,8 @@ import { constants } from 'node:fs';
 import { lstat, open, opendir, stat } from 'node:fs/promises';
 import { join, relative, sep, extname } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { fileTypeFromBuffer } from 'file-type';
+import { preparePreviewImage } from '../images/preview-image.ts';
 import { canonicalWorkspace, resolveWorkspaceFile } from './workspace-path.ts';
 import {
   FileBrowserError,
@@ -213,6 +215,32 @@ export async function readBrowserPreview(
       commitIndex?.();
       return { result, identity, ...(next ? { next } : {}) };
     };
+    const detected = await fileTypeFromBuffer(first).catch(() => undefined);
+    if (
+      detected &&
+      ['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(detected.mime)
+    ) {
+      if (before.size > 32 * 1024 * 1024) throw new FileBrowserError('image-too-large');
+      const bytes = Buffer.alloc(before.size);
+      let offset = 0;
+      while (offset < bytes.length) {
+        signal.throwIfAborted();
+        const read = await handle.read(
+          bytes,
+          offset,
+          Math.min(65536, bytes.length - offset),
+          offset,
+        );
+        if (!read.bytesRead) throw new FileBrowserError('version-changed');
+        offset += read.bytesRead;
+      }
+      await verify();
+      const image = await preparePreviewImage(bytes, signal).catch(() => {
+        signal.throwIfAborted();
+        throw new FileBrowserError('image-invalid');
+      });
+      return await finish({ ...base, kind: 'image', image });
+    }
     if (
       first.length >= 2 &&
       ((first[0] === 0xff && first[1] === 0xfe) || (first[0] === 0xfe && first[1] === 0xff))

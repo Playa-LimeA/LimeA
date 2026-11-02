@@ -1,3 +1,4 @@
+import { pluginToolNameSchema } from '../../shared/contracts/tools/plugin.ts';
 import {
   ACTIVE_CONVERSATION_MODES,
   modeAllowsTool,
@@ -40,6 +41,7 @@ const MAX_HISTORY_MESSAGES = 2048;
 const MAX_HISTORY_BYTES = 8 * 1024 * 1024;
 const startInputSchema = z
   .object({
+    pluginTool: pluginToolNameSchema.optional(),
     sessionId: z.string().min(1).max(128).nullable(),
     conversationMode: z.enum(ACTIVE_CONVERSATION_MODES).optional(),
     requestKey: z.string().min(1).max(128),
@@ -538,6 +540,7 @@ export function createChatService(options: {
       remaining: MAX_CONTEXT_COMPACTION_REQUESTS,
     };
     const run = await options.runs.start({
+      ...(input.pluginTool ? { requiredTool: input.pluginTool } : {}),
       sessionId,
       conversationMode,
       requestKey: input.requestKey,

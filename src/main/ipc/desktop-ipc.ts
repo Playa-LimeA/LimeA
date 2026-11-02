@@ -4,7 +4,9 @@ import { modelPreferencesSchema } from '../../shared/contracts/model-preferences
 import { app, ipcMain, dialog, net, safeStorage, shell } from 'electron';
 import { registerSpeechIpc } from './speech-ipc';
 import { registerCharacterIpc } from './character-ipc';
+import { registerPluginMarketIpc } from './plugin-market-ipc';
 import { registerFilesIpc } from './files-ipc';
+import { messageImageInputSchema } from '../../shared/contracts/local-images';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import {
   saveSearchSourceSchema,
@@ -153,6 +155,7 @@ export function registerDesktopIpc(
   }
 
   const disposeSpeech = registerSpeechIpc({ windows, backend, assertMainFrame });
+  const disposePluginMarket = registerPluginMarketIpc({ backend, assertMainFrame });
   const disposeCharacters = registerCharacterIpc({ windows, backend, assertMainFrame });
   const disposeFiles = registerFilesIpc({ backend, assertMainFrame });
   ipcMain.handle(DESKTOP_IPC.getSearchSettings, async (event) => {
@@ -203,14 +206,20 @@ export function registerDesktopIpc(
       providerId: searchProviderId.parse(providerId),
     });
   });
-  ipcMain.handle(DESKTOP_IPC.importSearchPlugin, async (event) => {
+  ipcMain.handle(DESKTOP_IPC.importSearchPlugin, async (event, updatePluginId?: string) => {
     assertMainFrame(event);
     const result = await dialog.showOpenDialog(windows.getMainWindow()!, {
       properties: ['openDirectory'],
     });
     assertMainFrame(event);
     if (result.canceled || !result.filePaths[0]) return null;
-    return backend.request({ type: 'import-search-plugin', directory: result.filePaths[0] });
+    return backend.request({
+      type: 'import-search-plugin',
+      directory: result.filePaths[0],
+      ...(updatePluginId === undefined
+        ? {}
+        : { updatePluginId: searchProviderId.parse(updatePluginId) }),
+    });
   });
   ipcMain.handle(
     DESKTOP_IPC.setSearchPluginEnabled,
@@ -486,6 +495,10 @@ export function registerDesktopIpc(
   ipcMain.handle(DESKTOP_IPC.getAskSettings, (event) => {
     assertMainFrame(event);
     return askSettings.get();
+  });
+  ipcMain.handle(DESKTOP_IPC.messageImage, (event, raw: unknown) => {
+    assertMainFrame(event);
+    return backend.request({ type: 'message-image', input: messageImageInputSchema.parse(raw) });
   });
   ipcMain.handle(DESKTOP_IPC.getModelPreferences, async (event) => {
     assertMainFrame(event);
@@ -983,6 +996,7 @@ export function registerDesktopIpc(
     await disposeFiles();
     disposeSpeech();
     disposeCharacters();
+    disposePluginMarket();
     unbindOwner();
     await clearSubscriptions();
     unsubscribe();
@@ -1039,6 +1053,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.getSandboxState);
     ipcMain.removeHandler(DESKTOP_IPC.retrySandboxSetup);
     ipcMain.removeHandler(DESKTOP_IPC.chatGetToolResult);
+    ipcMain.removeHandler(DESKTOP_IPC.messageImage);
     ipcMain.removeHandler(DESKTOP_IPC.getAppInfo);
     ipcMain.removeHandler(DESKTOP_IPC.getStartupState);
     ipcMain.removeHandler(DESKTOP_IPC.windowGetState);

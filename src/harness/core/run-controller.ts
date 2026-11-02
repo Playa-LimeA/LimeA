@@ -1,4 +1,5 @@
 import { modeAllowsTool } from '../../shared/conversation-modes.ts';
+import { createPrivateModel } from './private-model.ts';
 import { nativeSearchObservationSchema } from '../../shared/contracts/tools/web-search.ts';
 import { randomUUID } from 'node:crypto';
 import type { ModelMessage } from 'ai';
@@ -33,13 +34,7 @@ import type { FinishRun, RunRecord, RunStore } from '../ports/run-store.ts';
 import type { ToolDefinition } from '../ports/tool.ts';
 import type { ToolExecution, ToolStore } from '../ports/tool-store.ts';
 import { toolInputMaxBytes } from '../../shared/contracts/tools/file-mutation.ts';
-import {
-  dispatchTool,
-  confirmToolWrite,
-  ToolStorageError,
-  MAX_RUN_TOOL_CALLS,
-  MAX_RUN_MODEL_STEPS,
-} from '../tools/dispatcher.ts';
+import { dispatchTool, confirmToolWrite, ToolStorageError } from '../tools/dispatcher.ts';
 
 const PERSIST_INTERVAL_MS = 250;
 
@@ -67,6 +62,7 @@ export class HarnessError extends Error {
 }
 
 export interface StartRun {
+  requiredTool?: string;
   conversationMode?: import('../../shared/conversation-modes.ts').ActiveConversationMode;
   characterId?: string;
   /** step 边界重建 Driver：stepOrdinal=0 在首步前调用，其后每个 step 开头再调用一次。 */
@@ -114,6 +110,14 @@ export function createRunController(options: {
   onDiagnostic?: (event: string, detail: unknown) => void;
   tools?: {
     definitions: readonly ToolDefinition[];
+    dynamicDefinitions?: (run: RunRecord) => readonly ToolDefinition[];
+    interactionPolicy?: (run: RunRecord) => Promise<{
+      revision: string;
+      toolNames: string[];
+      required: boolean;
+      instruction: string;
+    } | null>;
+    finished?: (run: RunRecord) => Promise<void>;
     store: ToolStore;
     modelContext?: (run: RunRecord) => Promise<readonly ModelMessage[]>;
     prepareModelMessages?: (
@@ -346,22 +350,27 @@ export function createRunController(options: {
           input.workspaceRoot && driver.toolsSupported && options.tools
             ? {
                 ...options.tools,
-                definitions: options.tools.definitions.filter(
-                  (tool) =>
-                    modeAllowsTool(
-                      record.conversationMode ?? input.conversationMode ?? 'work',
-                      tool.name,
-                    ) &&
-                    (tool.name !== 'WebSearch' || driver.searchPlan?.mode === 'external') &&
-                    (tool.name !== 'ReadImage' || driver.imageInputSupported === true),
-                ),
+                definitions: [
+                  ...options.tools.definitions.filter(
+                    (tool) =>
+                      modeAllowsTool(
+                        record.conversationMode ?? input.conversationMode ?? 'work',
+                        tool.name,
+                      ) &&
+                      (tool.name !== 'WebSearch' || driver.searchPlan?.mode === 'external') &&
+                      (tool.name !== 'ReadImage' || driver.imageInputSupported === true),
+                  ),
+                  ...(options.tools.dynamicDefinitions?.(record) ?? []),
+                ],
               }
             : undefined;
         let enabledTools = enabledToolsFor(input.model);
         let callCount = 0;
-        // 步数上界不按首步能力冻结：单步轮次（无工具或纯文本模型）在首步 finish 后
-        // 自然退出（calls 为空即 break），多步轮次中切换模型不会因首步无工具被锁死。
-        for (let stepOrdinal = 0; stepOrdinal < MAX_RUN_MODEL_STEPS; stepOrdinal++) {
+        let initialTool = input.requiredTool;
+        let policyRevision: string | undefined;
+        let consecutiveMissingToolCalls = 0;
+        // 不按固定次数截断；无工具调用时自然完成，取消与失败沿各自路径结束。
+        for (let stepOrdinal = 0; !controller.signal.aborted; stepOrdinal++) {
           // 轮中切换在 step 边界生效：重解析只发生在下一次模型调用前，进行中的调用不受影响。
           if (stepOrdinal > 0 && input.prepareModel) {
             input = {
@@ -403,6 +412,37 @@ export function createRunController(options: {
             });
             messages.splice(0, historyLength, ...nextHistory);
             historyLength = nextHistory.length;
+          }
+          enabledTools = enabledToolsFor(input.model);
+          const interaction =
+            (await options.tools?.interactionPolicy?.(record)) ??
+            (initialTool
+              ? {
+                  revision: `initial:${initialTool}`,
+                  toolNames: [initialTool],
+                  required: true,
+                  instruction: '用户通过插件入口请求开始交互。请调用指定工具开始。',
+                }
+              : null);
+          if (interaction?.revision !== policyRevision) {
+            policyRevision = interaction?.revision;
+            consecutiveMissingToolCalls = 0;
+          }
+          if (interaction) {
+            if (enabledTools)
+              enabledTools = {
+                ...enabledTools,
+                definitions: enabledTools.definitions.filter((tool) =>
+                  interaction.toolNames.includes(tool.name),
+                ),
+              };
+            if (
+              interaction.required &&
+              (!enabledTools?.definitions.length || consecutiveMissingToolCalls >= 2)
+            ) {
+              boundaryError = 'plugin-tool-required';
+              throw new Error(boundaryError);
+            }
           }
           // 闭包里不能安全收窄可变的 enabledTools，先固定为本步快照。
           const stepTools = enabledTools;
@@ -448,12 +488,9 @@ export function createRunController(options: {
               !enabledTools ||
               !enabledTools.definitions.some((definition) => definition.name === name) ||
               !id ||
-              id.length > 192 ||
-              callCount >= MAX_RUN_TOOL_CALLS ||
-              stepOrdinal === MAX_RUN_MODEL_STEPS - 1
+              id.length > 192
             ) {
-              boundaryError =
-                callCount >= MAX_RUN_TOOL_CALLS ? 'tool-call-limit' : 'tool-unavailable';
+              boundaryError = 'tool-unavailable';
               throw new Error(boundaryError);
             }
             if (parts.length >= MAX_MESSAGE_PARTS) throw new Error('invalid-content-sequence');
@@ -522,7 +559,7 @@ export function createRunController(options: {
             notify({ ...identity, type: 'part-started', part: structuredClone(part) });
             return entry;
           };
-          const modelContext = (await stepTools?.modelContext?.(record)) ?? [];
+          const modelContext = [...((await stepTools?.modelContext?.(record)) ?? [])];
           const preparedMessages = options.tools?.prepareModelMessages
             ? await options.tools.prepareModelMessages(
                 record,
@@ -552,6 +589,19 @@ export function createRunController(options: {
               : MODEL_STEP_TIMEOUT_MS);
           for await (const event of input.model.stream({
             messages: modelMessages,
+            ...(interaction
+              ? {
+                  exclusiveTools: true,
+                  interactionInstructions:
+                    interaction.instruction +
+                    (consecutiveMissingToolCalls > 0
+                      ? '\n上一条响应未完成本回合动作。请调用当前开放的工具，使用最新状态参数，不要只回复文字。'
+                      : ''),
+                }
+              : {}),
+            ...(interaction?.required && consecutiveMissingToolCalls > 0
+              ? { toolChoice: { type: 'tool' as const, toolName: interaction.toolNames[0]! } }
+              : {}),
             signal: controller.signal,
             timeoutMs,
             ...(options.attempts && input.model.supportsRequestRetry
@@ -574,8 +624,7 @@ export function createRunController(options: {
             ...(stepTools
               ? {
                   tools: stepTools.definitions,
-                  allowToolCalls:
-                    callCount < MAX_RUN_TOOL_CALLS && stepOrdinal < MAX_RUN_MODEL_STEPS - 1,
+                  allowToolCalls: true,
                 }
               : {}),
           })) {
@@ -737,21 +786,56 @@ export function createRunController(options: {
           }
           await checkpoint();
           if (stepTools) await confirmToolWrite(() => stepTools.store.finishModelStep(stepId));
-          if (!calls.size) break;
+          // A failed tool call still participates in the normal tool-result loop.
+          // Only consecutive replies with no call consume the missing-call allowance.
+          if (interaction?.required)
+            consecutiveMissingToolCalls = calls.size ? 0 : consecutiveMissingToolCalls + 1;
+          if (!calls.size) {
+            const latest = await options.tools?.interactionPolicy?.(record);
+            if (interaction?.required || (latest && latest.revision !== interaction?.revision)) {
+              messages.push(
+                ...(responseMessages ?? [
+                  {
+                    role: 'assistant' as const,
+                    content: parts
+                      .slice(stepStart)
+                      .filter((p) => p.kind === 'text')
+                      .map((p) => p.text)
+                      .join(''),
+                  },
+                ]),
+              );
+              continue;
+            }
+            break;
+          }
           // 工具调用只能在有工具时产生；此守卫只为类型收窄，正常不可达。
           if (!stepTools) break;
           const results: ModelMessage[] = [];
           for (const entry of calls.values()) {
             if (controller.signal.aborted) break;
+            // Earlier calls in this same response may have opened an interaction or advanced it.
+            // Recheck before queuing side effects; an interactive move requires a fresh model step.
+            const currentInteraction = await options.tools?.interactionPolicy?.(record);
+            const outOfTurn = Boolean(
+              currentInteraction &&
+              (results.length > 0 || !currentInteraction.toolNames.includes(entry.record.name)),
+            );
             trace('run.tool-dispatch', { executionId: entry.record.executionId, stepId });
             const updated = await dispatchTool({
               record: entry.record,
               input: entry.input,
-              invalid: entry.invalid,
+              invalid: entry.invalid || outOfTurn,
               definition: stepTools.definitions.find(
                 (definition) => definition.name === entry.record.name,
               )!,
               context: {
+                privateModel: createPrivateModel(
+                  input.model,
+                  controller.signal,
+                  preferences?.timeoutMs,
+                ),
+                conversationMode: record.conversationMode ?? input.conversationMode ?? 'work',
                 sessionId: record.sessionId,
                 workspaceId: record.workspaceId ?? null,
                 permissionMode: record.permissionMode ?? 'request',
@@ -789,6 +873,8 @@ export function createRunController(options: {
                 notify({ ...identity, type: 'tool-updated', part: structuredClone(entry.part) });
               },
             });
+            if (updated.status === 'succeeded' && updated.name === initialTool)
+              initialTool = undefined;
             if (updated.status === 'cancelled' || updated.status === 'queued') break;
             results.push({
               role: 'tool',
@@ -992,7 +1078,12 @@ export function createRunController(options: {
     if (closed) controller.abort();
     const done = Promise.resolve()
       .then(() => execute(input, record, controller, preferences))
-      .finally(() => {
+      .finally(async () => {
+        try {
+          await options.tools?.finished?.(record);
+        } catch (error) {
+          diagnose('plugin.finish-error', { error });
+        }
         active.delete(record.runId);
         options.tools?.release?.(record.runId);
       });

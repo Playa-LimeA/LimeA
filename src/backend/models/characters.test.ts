@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { resolve } from 'node:path';
 import { getOfferingsOfProvider } from '@limea/model-catalog';
 import { createModelDriver } from '../bootstrap/model-driver.ts';
 import { DEFAULT_USER_PROFILE } from '../../shared/contracts/user-profile.ts';
 import type { ModelApiProtocol } from '../../shared/contracts/chat.ts';
 import type { CharacterPromptSections } from '../../shared/contracts/characters.ts';
 import { protocolStream } from '../../../tests/fixtures/model-protocol-stream.ts';
+import { loadSystemPrompts } from '../../infrastructure/filesystem/system-prompts.ts';
+import { ACTIVE_CONVERSATION_MODES } from '../../shared/conversation-modes.ts';
 
 interface WireMessage {
   role: string;
@@ -32,6 +35,75 @@ function systemText(body: WireRequest): string {
 }
 
 for (const protocol of ['chat-completions', 'anthropic', 'responses'] as const) {
+  test(
+    protocol + ' 输出规则按回复语言在各模式中注入一次，完整示例、压缩与私有任务不受影响',
+    async () => {
+      const offering = getOfferingsOfProvider('deepseek').find(
+        (record) => record.apiModelId === 'deepseek-v4-pro',
+      );
+      assert.ok(offering);
+      const prompts = await loadSystemPrompts(resolve('.'));
+      for (const mode of ACTIVE_CONVERSATION_MODES) {
+        for (const language of ['zh-CN', 'en-US'] as const) {
+          const requests: WireRequest[] = [];
+          const driver = await createModelDriver(
+            {
+              offeringId: offering.id,
+              apiKey: 'output-prompt-test-only',
+              protocol,
+              baseURL: 'http://127.0.0.1:8199/custom',
+              settings: { maxOutputTokens: 128 },
+            },
+            undefined,
+            {
+              systemPrompts: prompts,
+              fetch: async (_url, init) => {
+                requests.push(JSON.parse(String(init?.body)));
+                return new Response(protocolStream(protocol), {
+                  headers: { 'content-type': 'text/event-stream' },
+                });
+              },
+            },
+            { ...DEFAULT_USER_PROFILE, replyLanguage: language },
+            undefined,
+            undefined,
+            { soul: '保留角色语气。' },
+            undefined,
+            mode,
+          );
+          const output = language === 'zh-CN' ? prompts.output.zh : prompts.output.en;
+          const otherOutput = language === 'zh-CN' ? prompts.output.en : prompts.output.zh;
+          const system = language === 'zh-CN' ? prompts.zh : prompts.en;
+          for (const kind of ['normal', 'summary', 'private'] as const) {
+            const contextSummary = kind === 'summary';
+            const excluded = kind !== 'normal';
+            const events = [];
+            for await (const event of driver.stream({
+              messages: [{ role: 'user', content: language === 'zh-CN' ? '你好' : 'Hello' }],
+              signal: new AbortController().signal,
+              ...(contextSummary ? { contextSummary: true } : {}),
+              ...(kind === 'private' ? { privateTask: { inheritCharacter: false } } : {}),
+            }))
+              events.push(event);
+            assert.equal(events.at(-1)?.type, 'finish');
+            const instructions = systemText(requests.at(-1)!);
+            assert.equal(instructions.split(output).length - 1, excluded ? 0 : 1);
+            assert.equal(instructions.includes(otherOutput), false);
+            const views = language === 'zh-CN' ? prompts.views.zh : prompts.views.en;
+            assert.equal(instructions.split(views).length - 1, excluded ? 0 : 1);
+            assert.equal(
+              instructions.includes(language === 'zh-CN' ? prompts.views.en : prompts.views.zh),
+              false,
+            );
+            assert.equal(instructions.includes(system), !excluded && mode === 'work');
+            assert.equal(instructions.includes('保留角色语气。'), !excluded);
+            assert.doesNotMatch(instructions, /raw\.githubusercontent\.com|输出示例与首版范围/);
+          }
+        }
+      }
+    },
+  );
+
   test(protocol + ' 角色层固定在动态信息之前，同一驱动快照不变，空角色与原请求一致', async () => {
     const offering = getOfferingsOfProvider('deepseek').find(
       (record) => record.apiModelId === 'deepseek-v4-pro',
@@ -63,6 +135,8 @@ for (const protocol of ['chat-completions', 'anthropic', 'responses'] as const) 
           systemPrompts: {
             zh: '中文系统指令。',
             en: 'English system instruction.',
+            output: { zh: '中文输出规则。', en: 'English output rules.' },
+            views: { zh: '中文展示规则。', en: 'English presentation rules.' },
           },
         },
         { ...DEFAULT_USER_PROFILE, replyLanguage: 'auto' },
@@ -112,5 +186,20 @@ for (const protocol of ['chat-completions', 'anthropic', 'responses'] as const) 
       ),
     );
     assert.doesNotMatch(fixedText, /修改后不应影响运行/);
+    for (const inheritCharacter of [false, true]) {
+      for await (const event of driver.stream({
+        messages: [{ role: 'user', content: '私有任务，不继承任何聊天历史' }],
+        signal: new AbortController().signal,
+        privateTask: { inheritCharacter },
+      }))
+        assert.notEqual(event.type, 'error');
+      const privateSystem = systemText(requests.at(-1)!);
+      if (inheritCharacter) assert.match(privateSystem, /你是小柠/);
+      else assert.equal(privateSystem, '');
+      assert.doesNotMatch(
+        privateSystem,
+        /中文系统指令|中文输出规则|English output rules|宿主操作系统|Host operating system/,
+      );
+    }
   });
 }

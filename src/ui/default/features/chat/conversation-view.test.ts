@@ -685,3 +685,77 @@ test('历史快照中的 Skill summary 可以重建并保留工具块', { timeou
     view.close();
   }
 });
+
+test('插件结果同时支持持久历史重建与实时工具结果投影', { timeout }, async () => {
+  const toolPart: ChatMessagePart = {
+    partId: 'plugin-part',
+    kind: 'tool',
+    ordinal: 0,
+    text: '{}',
+    state: 'complete',
+    startedAt: 100,
+    endedAt: 200,
+    tool: {
+      executionId: 'execution',
+      stepId: 'step',
+      callId: 'call',
+      name: 'plugin_0123456789abcdef_start',
+      status: 'succeeded',
+      inputText: '{}',
+      input: {},
+      startedAt: 100,
+      finishedAt: 200,
+      result: {
+        type: 'plugin',
+        pluginId: 'fixture.game',
+        toolId: 'start',
+        title: '游戏',
+        data: { score: 1 },
+      },
+    },
+  };
+  for (const live of [false, true]) {
+    const authoritative = snapshot();
+    authoritative.messages.items[0] = {
+      ...authoritative.messages.items[0]!,
+      content: '',
+      contentLength: 0,
+      parts: live ? [] : [toolPart],
+    };
+    const view = new ConversationView(authoritative);
+    try {
+      await view.initialize();
+      if (live)
+        await view.apply(
+          frame(
+            [
+              {
+                type: 'tool-input-start',
+                toolCallId: 'plugin-part',
+                toolName: toolPart.tool!.name,
+                dynamic: true,
+              },
+              { type: 'tool-input-delta', toolCallId: 'plugin-part', inputTextDelta: '{}' },
+              {
+                type: 'tool-input-available',
+                toolCallId: 'plugin-part',
+                toolName: toolPart.tool!.name,
+                input: {},
+                dynamic: true,
+              },
+              {
+                type: 'tool-output-available',
+                toolCallId: 'plugin-part',
+                output: toolPart.tool!.result,
+                dynamic: true,
+              },
+            ],
+            [toolPart],
+          ),
+        );
+      assert.deepEqual(view.getMessages()[0]!.parts[0]!.tool?.result, toolPart.tool!.result);
+    } finally {
+      view.close();
+    }
+  }
+});

@@ -1,13 +1,12 @@
 import { FileReadError } from '../ports/file-reader.ts';
 import type { ToolScope } from '../ports/tool.ts';
-import { CommandError, type CommandScope } from '../../shared/contracts/commands.ts';
+import { CommandError } from '../../shared/contracts/commands.ts';
 import type { ToolDefinition } from '../ports/tool.ts';
 import type { ToolExecution, ToolStore } from '../ports/tool-store.ts';
 import { parseToolInput } from '../../shared/contracts/tools/tool.ts';
 import { AskError } from '../../shared/contracts/tools/ask.ts';
 import { SkillError } from '../../shared/contracts/skills.ts';
 
-export { MAX_RUN_TOOL_CALLS, MAX_RUN_MODEL_STEPS } from '../ports/tool-store.ts';
 export class ToolStorageError extends Error {
   constructor() {
     super('conversation-storage-failed');
@@ -28,7 +27,7 @@ export async function dispatchTool(options: {
   store: ToolStore;
   workspaceRoot: string;
   signal: AbortSignal;
-  context?: Partial<Omit<CommandScope, 'signal'>> & { messageId?: string; stepId?: string };
+  context?: Partial<ToolScope>;
   authorize?: (
     record: ToolExecution,
     signal: AbortSignal,
@@ -42,8 +41,9 @@ export async function dispatchTool(options: {
   } catch {
     parsed = { success: false };
   }
-  const prefix =
-    options.record.name === 'Ask'
+  const prefix = options.record.name.startsWith('plugin_')
+    ? 'plugin'
+    : options.record.name === 'Ask'
       ? 'ask'
       : options.record.name === 'ReadImage'
         ? 'image'

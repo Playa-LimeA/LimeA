@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { valid } from 'semver';
 import type { CharacterAvatar, CharacterPromptSections } from './characters.ts';
+import { characterWorkSchema, type CharacterWork } from './character-work.ts';
 
 export const BLANK_CHARACTER_ID = 'builtin:blank';
 export const LIMIA_CHARACTER_ID = 'builtin:limia';
@@ -79,6 +80,13 @@ export const characterManifestSchema = z
   })
   .strict()
   .superRefine((manifest, context) => {
+    const work = manifest.extensions['limea.work'];
+    if (work !== undefined && !characterWorkSchema.safeParse(work).success)
+      context.addIssue({
+        code: 'custom',
+        message: '作品声明无效',
+        path: ['extensions', 'limea.work'],
+      });
     if (
       manifest.prompts &&
       manifest.files.some((file) =>
@@ -99,6 +107,10 @@ export const characterManifestSchema = z
       });
   });
 export type CharacterManifest = z.infer<typeof characterManifestSchema>;
+export function characterWork(manifest: CharacterManifest): CharacterWork | undefined {
+  const result = characterWorkSchema.safeParse(manifest.extensions['limea.work']);
+  return result.success ? result.data : undefined;
+}
 export function characterExampleFiles(manifest: CharacterManifest): string[] {
   const value = manifest.extensions['limea.dialogueExamples'];
   return Array.isArray(value)
@@ -130,6 +142,7 @@ export interface CharacterRuntime extends CharacterPromptSections {
   worldbook: WorldbookEntry[];
 }
 export interface CharacterSummary {
+  work?: CharacterWork;
   characterId: string;
   revision: number;
   name: string;
@@ -211,6 +224,9 @@ export interface CharacterLibraryResults {
   save: CharacterDocument;
 }
 export interface CharacterLibraryApi {
+  getCharacterWorkIcon(
+    input: import('./character-work').CharacterWorkIconInput,
+  ): Promise<string | null>;
   characterLibrary<T extends CharacterLibraryRequest>(
     input: T,
   ): Promise<CharacterLibraryResults[T['type']]>;

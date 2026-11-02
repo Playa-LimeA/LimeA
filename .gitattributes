@@ -13,6 +13,7 @@
 /src/**/*.tsx text eol=lf
 /src/ui/default/theme/*.css text eol=lf
 /src/ui/default/features/**/*.css text eol=lf
+/src/ui/default/components/**/*.css text eol=lf
 /src/renderer/index.html text eol=lf
 /scripts/** text eol=lf
 /tests/** text eol=lf

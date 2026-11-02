@@ -19,6 +19,8 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { createPackage } from '@electron/asar';
+import { createDatabaseClient } from '../src/infrastructure/database/client.ts';
+import { createSearchService } from '../src/application/search/search-service.ts';
 
 const electronPath: string = createRequire(import.meta.url)('electron');
 
@@ -124,6 +126,60 @@ test(
         assert.equal(row.n, migrations.length);
       } finally {
         database.close();
+      }
+      // 安装并启用真实托管存储插件，再由 ASAR 内后台启动它的数据库线程。
+      const plugin = join(directory, 'plugin');
+      await mkdir(plugin);
+      await writeFile(
+        join(plugin, 'limea.plugin.json'),
+        JSON.stringify({
+          id: 'fixture.packaged-db',
+          name: '打包存储',
+          version: '1.0.0',
+          apiVersion: 5,
+          hostVersion: '>=0.1.0 <1',
+          entry: 'backend.mjs',
+        }),
+      );
+      await writeFile(
+        join(plugin, 'backend.mjs'),
+        `export async function apply(ctx) {
+          const db = await ctx.storage.openDatabase({name:'state',migrations:[{id:'1000_initial',sql:'CREATE TABLE launches(value INTEGER); INSERT INTO launches VALUES(0);'}]});
+          await db.run('UPDATE launches SET value=value+1');
+        }`,
+      );
+      const seed = createDatabaseClient({
+        workerPath: join(project, 'src/infrastructure/database/worker.ts'),
+        databasePath: join(data, 'limea.sqlite'),
+        migrationsDirectory: join(project, 'src/infrastructure/database/migrations'),
+      });
+      const plugins = createSearchService({
+        dataDirectory: data,
+        store: seed.store,
+        resolveCredential: async () => null,
+      });
+      try {
+        await seed.ready;
+        await plugins.initialize();
+        await plugins.import(plugin);
+        await plugins.enable('fixture.packaged-db', true);
+        assert.equal(plugins.settings().plugins[0]?.status, 'active');
+      } finally {
+        await plugins.dispose();
+        await seed.close();
+      }
+      for (const expected of [2, 3]) {
+        const launched = await run(archive, data, 'normal');
+        assert.equal(launched.acknowledged, true);
+        const saved = new DatabaseSync(
+          join(data, 'plugin-data/fixture.packaged-db/databases/state.sqlite'),
+          { readOnly: true },
+        );
+        try {
+          assert.equal(saved.prepare('SELECT value FROM launches').get()?.['value'], expected);
+        } finally {
+          saved.close();
+        }
       }
       const early = await run(archive, join(directory, 'early-data'), 'early-stop');
       assert.equal(early.acknowledged, true);

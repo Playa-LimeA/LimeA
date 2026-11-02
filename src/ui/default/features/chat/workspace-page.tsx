@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Group, Panel, Separator, useDefaultLayout, usePanelRef } from 'react-resizable-panels';
 import { Citrus } from 'lucide-react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
+import type { MessageImageNavigation } from '../../../../shared/contracts/local-images';
+import { LocalImageHostContext } from '../../components/ai-elements/local-image';
 import type { ModelSettingsView } from '../../../../shared/contracts/chat';
 import type { FileNavigationRequest, FileReference } from '../../../../shared/file-reference';
 import { characterAvatarUrl } from '../../components/character-avatar';
@@ -39,6 +41,7 @@ import { GeneralSettingsPage } from '../settings/general-settings-page';
 import { PreferencesSettingsPage } from '../settings/preferences-settings-page';
 import { AppearanceSettingsPage } from '../settings/appearance-settings-page';
 import { CharacterLibraryPage } from '../settings/character-library-page';
+import { PluginMarketPage } from '../settings/plugin-market-page';
 import { CharacterMarketPage } from '../settings/character-market-page';
 import { CommandUiContext } from './tools/command-context';
 import { CommandTasks } from './command-tasks';
@@ -141,6 +144,7 @@ function WorkspaceContent({
     | 'usage'
     | 'characters'
     | 'character-market'
+    | 'plugin-market'
   >('models');
   const [activeView, setActiveView] = useState<ActiveView>('workspace');
   const [hasOpenedSettings, setHasOpenedSettings] = useState(false);
@@ -425,39 +429,61 @@ function WorkspaceContent({
     [updateModelSettings],
   );
 
-  const messageList = (
-    <MessageList
-      fileChangeServices={services}
-      onOpenChanges={openChanges}
-      onOpenFileReference={chat.activeSession?.workspaceId ? openFileReference : undefined}
-      error={
-        latestRequest &&
-        ['api-error', 'request-failed', 'invalid-response', 'model-timeout'].includes(
-          chat.error ?? '',
+  const [imageNavigation, setImageNavigation] = useState<MessageImageNavigation | null>(null);
+  const imageHost = useMemo(
+    () => ({
+      get: services.getMessageImage,
+      open: (
+        input: MessageImageNavigation['input'],
+        snapshot: MessageImageNavigation['snapshot'],
+      ) => {
+        if (
+          fileOrigin.current.sessionId !== input.sessionId ||
+          fileOrigin.current.activeView !== 'workspace'
         )
-          ? null
-          : chat.error
-      }
-      onOpenRequestDetails={openRequestDetails}
-      hasOlder={Boolean(chat.olderCursor)}
-      isLoading={chat.isLoadingMessages}
-      isLoadingOlder={chat.isLoadingOlder}
-      isRunning={chat.isRunning}
-      messages={chat.messages}
-      getToolResult={services.getToolResult}
-      reasoningPreferences={chat.reasoningPreferences}
-      userAvatarUrl={avatarUrl}
-      assistantAvatarUrl={characterAvatarUrl({
-        mode: 'custom',
-        avatar: chat.activeSessionId
-          ? (chat.characterBinding?.character.avatar ?? null)
-          : (chat.selectedCharacter?.avatar ?? null),
-      })}
-      onClearError={chat.clearError}
-      onLoadOlder={() => {
-        void chat.loadOlderMessages();
-      }}
-    />
+          return;
+        setImageNavigation({ navigationId: crypto.randomUUID(), input, snapshot });
+        if (detailsPanelRef.current?.isCollapsed())
+          detailsPanelRef.current.resize(`${lastDetailsSize.current}%`);
+      },
+    }),
+    [services, detailsPanelRef],
+  );
+  const messageList = (
+    <LocalImageHostContext.Provider value={imageHost}>
+      <MessageList
+        fileChangeServices={services}
+        onOpenChanges={openChanges}
+        onOpenFileReference={chat.activeSession?.workspaceId ? openFileReference : undefined}
+        error={
+          latestRequest &&
+          ['api-error', 'request-failed', 'invalid-response', 'model-timeout'].includes(
+            chat.error ?? '',
+          )
+            ? null
+            : chat.error
+        }
+        onOpenRequestDetails={openRequestDetails}
+        hasOlder={Boolean(chat.olderCursor)}
+        isLoading={chat.isLoadingMessages}
+        isLoadingOlder={chat.isLoadingOlder}
+        isRunning={chat.isRunning}
+        messages={chat.messages}
+        getToolResult={services.getToolResult}
+        reasoningPreferences={chat.reasoningPreferences}
+        userAvatarUrl={avatarUrl}
+        assistantAvatarUrl={characterAvatarUrl({
+          mode: 'custom',
+          avatar: chat.activeSessionId
+            ? (chat.characterBinding?.character.avatar ?? null)
+            : (chat.selectedCharacter?.avatar ?? null),
+        })}
+        onClearError={chat.clearError}
+        onLoadOlder={() => {
+          void chat.loadOlderMessages();
+        }}
+      />
+    </LocalImageHostContext.Provider>
   );
   const composer = (
     <>
@@ -599,6 +625,8 @@ function WorkspaceContent({
                   active={active}
                   showProjects={modeConfig.projects}
                   showAutomations={modeConfig.automations}
+                  showCharacterFilter={conversationMode === 'chat'}
+                  characters={chat.characters}
                   activeSessionId={chat.activeSessionId}
                   archivedSessions={chat.archivedSessions}
                   sessionCharacterAvatars={chat.sessionCharacterAvatars}
@@ -670,7 +698,17 @@ function WorkspaceContent({
                     </div>
                     {settingsPage === 'characters' ? null : settingsPage === 'services' ||
                       settingsPage === 'plugins' ? (
-                      <ServiceSettingsPage services={services} page={settingsPage} />
+                      <ServiceSettingsPage
+                        active={activeView === 'settings'}
+                        services={services}
+                        page={settingsPage}
+                        onOpenPluginMarket={() => setSettingsPage('plugin-market')}
+                      />
+                    ) : settingsPage === 'plugin-market' ? (
+                      <PluginMarketPage
+                        services={services}
+                        onManage={() => setSettingsPage('plugins')}
+                      />
                     ) : settingsPage === 'character-market' ? (
                       <CharacterMarketPage
                         services={services}
@@ -875,6 +913,17 @@ function WorkspaceContent({
                       panelRef={detailsPanelRef}
                     >
                       <RightWorkspacePanel
+                        busy={chat.isRunning || chat.isSending}
+                        characterName={chat.activeCharacterName}
+                        onStartPluginRun={(toolName, message) =>
+                          chat.sendMessage(message, undefined, toolName)
+                        }
+                        onReveal={() => detailsPanelRef.current?.expand()}
+                        conversationMode={conversationMode}
+                        onManagePlugins={() => {
+                          setSettingsPage('plugins');
+                          openSettings();
+                        }}
                         availableEntries={modeConfig.panels}
                         key={JSON.stringify([
                           chat.activeSessionId,
@@ -898,6 +947,12 @@ function WorkspaceContent({
                           fileNavigation?.sessionId === chat.activeSessionId ? fileNavigation : null
                         }
                         onNavigationComplete={finishFileNavigation}
+                        imageNavigation={
+                          imageNavigation?.input.sessionId === chat.activeSessionId
+                            ? imageNavigation
+                            : null
+                        }
+                        onImageNavigationComplete={() => setImageNavigation(null)}
                         services={services}
                         workspace={
                           chat.activeSession?.workspaceId && chat.activeSession.workspaceRoot

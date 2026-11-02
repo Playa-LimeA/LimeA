@@ -1,3 +1,4 @@
+import { builtinToolInput } from '../types';
 import { Image } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { IMAGE_ERROR_CODES } from '../../../../../../shared/contracts/tools/image-read';
@@ -11,7 +12,7 @@ export function ReadImageRenderer(props: ToolRendererProps) {
   const { t } = useTranslation('shell');
   const { view } = props;
   const result = view.result?.type === 'image-reference' ? view.result : undefined;
-  const input = view.input;
+  const input = builtinToolInput(view);
   const filePath =
     result?.filePath ?? (input && 'file_path' in input ? input.file_path : undefined);
   const path = (filePath ?? '').replace(/\\/g, '/');

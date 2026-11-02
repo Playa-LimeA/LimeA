@@ -31,6 +31,7 @@ export interface BackendModelContext {
 }
 
 export type BackendOperation =
+  | { type: 'message-image'; input: import('../contracts/local-images').MessageImageInput }
   | { type: 'get-model-preferences' }
   | {
       type: 'save-model-preferences';
@@ -45,7 +46,16 @@ export type BackendOperation =
       type: 'character-library';
       input: import('../contracts/character-library').CharacterLibraryRequest;
     }
+  | { type: 'plugin-market-list' }
+  | {
+      type: 'plugin-market-icon' | 'plugin-market-install';
+      input: import('../contracts/plugin-market').PluginMarketSelection;
+    }
   | { type: 'character-market-list' }
+  | {
+      type: 'character-work-icon';
+      input: import('../contracts/character-work').CharacterWorkIconInput;
+    }
   | {
       type: 'character-market-likes';
       input: import('../contracts/character-market').CharacterMarketLikesInput;
@@ -141,7 +151,7 @@ export type BackendOperation =
       };
     }
   | { type: 'test-search-provider'; providerId: string }
-  | { type: 'import-search-plugin'; directory: string }
+  | { type: 'import-search-plugin'; directory: string; updatePluginId?: string }
   | { type: 'set-search-plugin-enabled'; pluginId: string; enabled: boolean }
   | { type: 'remove-search-plugin'; pluginId: string }
   | { type: 'get-command-settings'; refresh?: boolean }

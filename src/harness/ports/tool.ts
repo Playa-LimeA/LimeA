@@ -7,6 +7,7 @@ import type { ToolPromptLanguage } from '../../shared/contracts/tools/tool-promp
 
 export interface ToolScope
   extends FileSearchScope, Partial<Omit<CommandScope, 'signal' | 'workspaceRoot'>> {
+  conversationMode?: import('../../shared/conversation-modes.ts').ConversationMode;
   onStateChanged?: () => Promise<void>;
   searchPlan?: import('../../shared/contracts/web-search.ts').SearchPlan;
   searchLanguage?: string;
@@ -15,6 +16,7 @@ export interface ToolScope
   /** 本轮产出的助手消息；文件改动快照按消息与步骤归属。 */
   messageId?: string;
   stepId?: string;
+  privateModel?: import('@limea/plugin-api').PluginPrivateModel;
 }
 
 export interface ToolDefinition {

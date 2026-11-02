@@ -1,6 +1,7 @@
 import { marked, type Token, type Tokens } from 'marked';
+import { outputViewsToMarkdown } from '../../shared/output-view-markdown.ts';
 
-export const SPEECH_TEXT_CONVERTER_VERSION = 'markdown-v2';
+export const SPEECH_TEXT_CONVERTER_VERSION = 'markdown-v3';
 
 export interface SpeechTextOptions {
   mode?: 'default' | 'learn';
@@ -303,7 +304,7 @@ export function markdownToSpeechText(
   const warnings: string[] = [];
   let tokens: Token[];
   try {
-    tokens = marked.lexer(markdown, { gfm: true, breaks: false });
+    tokens = marked.lexer(outputViewsToMarkdown(markdown), { gfm: true, breaks: false });
   } catch {
     addWarning(warnings, 'markdown-parse-failed');
     return {

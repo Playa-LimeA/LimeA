@@ -671,3 +671,43 @@ test('收到正文后网络读取失败时保留部分结果，不重发请求',
   assert.ok(diagnostics.some(({ event }) => event === 'sdk.error' || event === 'sdk.catch'));
   assert.ok(diagnostics.some(({ event }) => event === 'sdk.close'));
 });
+
+for (const protocol of ['chat-completions', 'anthropic', 'responses'] as const) {
+  test(
+    `${protocol}：插件工具重试沿真实协议发送，思考协议不强制选择`,
+    { timeout: 5000 },
+    async () => {
+      const selected = required(
+        getOfferingsOfProvider('minimax-cn').find((item) => item.apiModelId === 'MiniMax-M3'),
+      );
+      const name = 'plugin_0123456789abcdef_start';
+      let wire: Record<string, unknown> = {};
+      const binding = createModelBinding(
+        { ...connection, offeringId: selected.id, protocol, baseURL: 'http://127.0.0.1:8181/v1' },
+        {
+          fetch: async (_url, init) => {
+            wire = JSON.parse(String(init?.body)) as Record<string, unknown>;
+            return response(readProtocolStream(protocol, {}, { name }));
+          },
+        },
+      );
+      const events = await collect({
+        binding,
+        messages,
+        instructions: '请调用当前游戏工具。',
+        tools: { [name]: tool({ description: '开始游戏', inputSchema: z.object({}) }) },
+        toolChoice: { type: 'tool', toolName: name },
+      });
+      assert.equal(last(events).type, 'finish');
+      assert.ok(events.some((event) => event.type === 'tool-call' && event.name === name));
+      assert.deepEqual(
+        wire.tool_choice,
+        protocol === 'anthropic'
+          ? { type: 'auto' }
+          : protocol === 'responses'
+            ? { type: 'function', name }
+            : { type: 'function', function: { name } },
+      );
+    },
+  );
+}

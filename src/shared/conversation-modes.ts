@@ -1,12 +1,13 @@
 import type { ToolName } from './contracts/tools/tool.ts';
+import type { ConversationMode } from './contracts/conversation-mode.ts';
+import type { OutputViewType } from './contracts/output-view.ts';
+export { CONVERSATION_MODES, type ConversationMode } from './contracts/conversation-mode.ts';
 
 /** 模式只组合共享能力；文件权限、沙箱和高影响操作确认仍由原有边界处理。 */
-export const CONVERSATION_MODES = ['work', 'chat', 'learn', 'group'] as const;
-export type ConversationMode = (typeof CONVERSATION_MODES)[number];
 export const ACTIVE_CONVERSATION_MODES = ['work', 'chat'] as const;
 export type ActiveConversationMode = (typeof ACTIVE_CONVERSATION_MODES)[number];
 export type WorkspaceCapability =
-  'files' | 'conversation' | 'browser' | 'terminal' | 'review' | 'canvas' | 'miniApp';
+  'files' | 'conversation' | 'browser' | 'terminal' | 'review' | 'canvas' | 'miniApp' | 'miniGame';
 
 export interface ConversationModeConfig {
   available: boolean;
@@ -18,6 +19,7 @@ export interface ConversationModeConfig {
   /** 新工具须在目标模式中显式启用，不能因注册到共享工具库而自动泄漏。 */
   tools: readonly ToolName[];
   prompt: 'work' | 'chat';
+  outputViews: readonly OutputViewType[];
 }
 
 export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConfig>> = {
@@ -45,6 +47,7 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
       'job',
     ],
     prompt: 'work',
+    outputViews: ['image-list', 'timeline', 'distribution'],
   },
   chat: {
     available: true,
@@ -52,9 +55,10 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
     automations: false,
     sessionStatus: false,
     detailsInitiallyOpen: false,
-    panels: ['files', 'review'],
+    panels: ['files', 'review', 'miniGame'],
     tools: ['Ask', 'Read', 'ReadImage', 'Glob', 'Grep', 'Write', 'Edit', 'WebFetch', 'WebSearch'],
     prompt: 'chat',
+    outputViews: ['image-list', 'timeline', 'distribution'],
   },
   learn: {
     available: false,
@@ -65,6 +69,7 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
     panels: [],
     tools: [],
     prompt: 'chat',
+    outputViews: [],
   },
   group: {
     available: false,
@@ -75,6 +80,7 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
     panels: [],
     tools: [],
     prompt: 'work',
+    outputViews: [],
   },
 };
 
@@ -85,4 +91,16 @@ export function isActiveConversationMode(value: unknown): value is ActiveConvers
 export function modeAllowsTool(mode: ConversationMode, name: string): boolean {
   const config = MODE_CONFIG[mode];
   return config.available && config.tools.some((tool) => tool === name);
+}
+
+/** 模式配置与插件声明取交集；插件安装本身不会新增模式能力。 */
+export function panelAvailableInMode(
+  panel: { placement: WorkspaceCapability; modes: readonly ConversationMode[] },
+  mode: ConversationMode,
+): boolean {
+  return (
+    MODE_CONFIG[mode].available &&
+    MODE_CONFIG[mode].panels.includes(panel.placement) &&
+    panel.modes.includes(mode)
+  );
 }

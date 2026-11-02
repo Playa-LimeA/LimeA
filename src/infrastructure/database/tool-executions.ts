@@ -1,7 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import type { ToolStore } from '../../harness/ports/tool-store.ts';
-import { MAX_RUN_TOOL_CALLS, MAX_RUN_MODEL_STEPS } from '../../harness/ports/tool-store.ts';
 import {
   parseToolInput,
   parseToolResult,
@@ -53,11 +52,7 @@ export function createToolRepositories(
         .object({
           runId: id,
           stepId: id,
-          ordinal: z
-            .number()
-            .int()
-            .min(0)
-            .max(MAX_RUN_MODEL_STEPS - 1),
+          ordinal: z.number().int().min(0),
         })
         .strict()
         .parse(value);
@@ -104,14 +99,6 @@ export function createToolRepositories(
             .get(input.stepId, input.runId)?.['status'] !== 'streaming'
         )
           fail('tool-identity-conflict', '工具不属于当前模型步骤');
-        if (
-          Number(
-            db
-              .prepare('SELECT count(*) AS n FROM tool_executions WHERE run_id = ?')
-              .get(input.runId)!['n'],
-          ) >= MAX_RUN_TOOL_CALLS
-        )
-          fail('tool-call-limit', '工具调用达到上限');
         db.prepare(
           "INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,created_at) VALUES (?,?,?,?,?,?,?,?,'input-streaming',?)",
         ).run(

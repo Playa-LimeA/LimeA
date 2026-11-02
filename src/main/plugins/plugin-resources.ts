@@ -5,6 +5,9 @@ import { resolve, relative, isAbsolute, extname } from 'node:path';
 import { inspectSearchPlugin, pluginDataDirectory } from '../../plugins/backend/search-host';
 import {
   pluginBackgroundResource,
+  pluginPanels,
+  pluginSettingsResource,
+  pluginIconResource,
   type SearchPluginRecord,
 } from '../../shared/contracts/web-search';
 
@@ -27,6 +30,14 @@ const types: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
+  '.bin': 'application/octet-stream',
+  '.json': 'application/json',
+  '.wasm': 'application/wasm',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
 };
 // __data__/ 运行时状态的放行范围：插件自己的 current.json 与图片/视频媒体。
 const dataTypes: Record<string, string> = {
@@ -60,7 +71,7 @@ export function createPluginResources(options: {
             !page ||
             !['GET', 'HEAD'].includes(request.method) ||
             url.search ||
-            url.hash ||
+            (url.hash && !/^#retry-\d{1,6}$/.test(url.hash)) ||
             !/^[a-f0-9]{64}$/.test(url.hostname)
           )
             return new Response(null, { status: 403 });
@@ -82,11 +93,18 @@ export function createPluginResources(options: {
             name.split('/').some((p) => !p || p === '..' || p === '.')
           )
             return new Response(null, { status: 403 });
-          const record = (await options.records()).find(
-            (p) => p.enabled && !p.pendingUpdate && p.digest === url.hostname,
-          );
+          const record = (await options.records()).find((p) => p.digest === url.hostname);
           if (!record) return new Response(null, { status: 403 });
+          // 管理页可读取停用或待重启插件的图标，其余脚本、模型与运行数据仍要求启用。
+          if (
+            (!record.enabled || record.pendingUpdate) &&
+            name !== pluginIconResource(record.manifest)
+          )
+            return new Response(null, { status: 403 });
           const checked = await inspectSearchPlugin(record.directory);
+          // Only the declared settings module may change its module-cache key for retry.
+          if (url.hash && name !== pluginSettingsResource(checked.manifest))
+            return new Response(null, { status: 403 });
           if (
             checked.digest !== record.digest ||
             JSON.stringify(checked.manifest) !== JSON.stringify(record.manifest)
@@ -117,11 +135,15 @@ export function createPluginResources(options: {
           const declared = new Set(
             'resources' in checked.manifest ? checked.manifest.resources : [],
           );
+          const settingsEntry = pluginSettingsResource(checked.manifest);
+          if (settingsEntry) declared.add(settingsEntry);
           if ('speech' in checked.manifest)
             for (const file of checked.manifest.speech)
               for (const path of [file.panel, file.icon]) if (path) declared.add(path);
           const background = pluginBackgroundResource(checked.manifest);
           if (background) declared.add(background);
+          for (const panel of pluginPanels(checked.manifest))
+            for (const asset of [panel.entry, panel.icon]) if (asset) declared.add(asset);
           if (!declared.has(name)) return new Response(null, { status: 403 });
           const type = types[extname(name)];
           if (

@@ -1,3 +1,4 @@
+import { isPluginToolName } from '../../shared/contracts/tools/plugin.ts';
 import { readFile } from 'node:fs/promises';
 import { createQuestionService } from '../../application/conversations/question-service';
 import type { AskSettings } from '../../shared/contracts/tools/ask';
@@ -34,6 +35,7 @@ import { randomUUID } from 'node:crypto';
 import { createModelDiagnosticLogger } from './model-diagnostics';
 import { createModelAttemptCleanup } from '../../application/conversations/model-attempt-cleanup';
 import { createImageService } from '../../application/images/image-service';
+import { createMessageImageService } from '../../application/images/message-image-service.ts';
 import { createImageFiles } from '../../infrastructure/filesystem/image-files';
 import { createDeepSeekImageFiles } from '../../integrations/models/deepseek-image-files';
 import { createSkillService } from '../../application/skills/skill-service';
@@ -47,7 +49,9 @@ import {
 } from '../../infrastructure/filesystem/system-prompts';
 import { createCharacterService } from '../../application/characters/character-service';
 import { createCharacterLibraryService } from './character-library-service';
+import { createPluginMarketService } from './plugin-market-service';
 import { createCharacterMarketService } from './character-market-service';
+import { createCharacterWorkService } from './character-work-service';
 import { createFileBrowserService } from '../../application/files/file-browser-service';
 import { createFileChangeRecorder } from '../../infrastructure/filesystem/file-change-recorder';
 import { createFileMutationStore } from '../../infrastructure/filesystem/file-mutation-store';
@@ -110,7 +114,13 @@ export function composeServices(options: {
     builtinAvatar: () =>
       readFile(join(options.entryDirectory, 'character-prompts/default/avatar.png')),
   });
-  const characterMarket = createCharacterMarketService({ library: characterLibrary });
+  const characterWorks = createCharacterWorkService({
+    cacheDirectory: join(options.dataDirectory, 'cache/character-works'),
+  });
+  const characterMarket = createCharacterMarketService({
+    library: characterLibrary,
+    works: characterWorks,
+  });
   const imageFiles = createDeepSeekImageFiles(database.store);
   const images = createImageService(
     database.store,
@@ -182,11 +192,17 @@ export function composeServices(options: {
     completed: (sessionId) => chat.notifyCommands(sessionId),
   });
   const search = createSearchService({
+    pluginDatabaseWorkerPath: join(options.entryDirectory, 'plugin-database-worker.cjs'),
+    isSessionRunning: async (sessionId) => Boolean(await database.store.getActiveRun(sessionId)),
     store: database.store,
     dataDirectory: options.dataDirectory,
     ...(options.appVersion ? { hostVersion: options.appVersion } : {}),
     resolveCredential: options.resolveSearchCredential ?? (async () => null),
     ...(options.pluginDialog ? { pluginDialog: options.pluginDialog } : {}),
+  });
+  const pluginMarket = createPluginMarketService({
+    plugins: search,
+    hostVersion: options.appVersion ?? '0.1.0',
   });
   const skills = createSkillService({
     store: database.store,
@@ -256,8 +272,21 @@ export function composeServices(options: {
   const modelPreferences = createModelPreferencesStore(
     join(options.dataDirectory, 'model-preferences.json'),
   );
+  const messageImages = createMessageImageService(database.store);
   const runs = createRunController({
-    store: database.store,
+    store: {
+      ...database.store,
+      async saveOutput(input) {
+        const saved = await database.store.saveOutput(input);
+        messageImages.schedule(saved.messageId);
+        return saved;
+      },
+      async finishRun(input) {
+        const run = await database.store.finishRun(input);
+        messageImages.schedule(run.outputMessageId);
+        return run;
+      },
+    },
     attempts: database.store,
     readModelPreferences: modelPreferences.get,
     ...(diagnose ? { onDiagnostic: diagnose } : {}),
@@ -287,7 +316,28 @@ export function composeServices(options: {
         automationTool,
       }),
       store: database.store,
-      authorize: permissions.authorize,
+      dynamicDefinitions: (run) =>
+        search.host.tools.definitions({
+          runId: run.runId,
+          sessionId: run.sessionId,
+          mode: run.conversationMode ?? 'work',
+        }),
+      interactionPolicy: (run) =>
+        search.host.tools.policy({
+          runId: run.runId,
+          sessionId: run.sessionId,
+          mode: run.conversationMode ?? 'work',
+        }),
+      finished: (run) =>
+        search.host.tools.finished({
+          runId: run.runId,
+          sessionId: run.sessionId,
+          mode: run.conversationMode ?? 'work',
+        }),
+      authorize: (run, record, signal, pending) =>
+        isPluginToolName(record.name)
+          ? Promise.resolve({ workspaceRoot: run.workspaceRoot ?? '', signal })
+          : permissions.authorize(run, record, signal, pending),
       modelContext: permissions.modelContext,
       prepareModelMessages: images.prepareModelMessages,
       release: permissions.release,
@@ -370,11 +420,14 @@ export function composeServices(options: {
   });
   return {
     modelPreferences,
+    messageImages,
     files,
     ready,
     characters,
     characterLibrary,
     characterMarket,
+    characterWorks,
+    pluginMarket,
     search,
     speech,
     usage,
@@ -404,6 +457,15 @@ export function composeServices(options: {
         await commands.dispose();
         await cleanup.dispose();
         await sandbox.dispose();
+      } catch (error) {
+        failure ??= error;
+      }
+      try {
+        await messageImages.dispose();
+      } catch (error) {
+        failure ??= error;
+      }
+      try {
         await database.close();
       } catch (error) {
         failure ??= error;

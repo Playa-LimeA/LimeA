@@ -9,14 +9,19 @@ import { Button } from '../../components/ui/button';
 import { Select } from '../../components/ui/select';
 import { Switch } from '../../components/ui/switch';
 import { SearchSourceDialog } from './search-source-dialog';
+import { PluginManagementPage } from './plugin-management-page';
 import { notifyBackgroundChanged } from '../../../../plugins/renderer/background-layer';
 
 export function ServiceSettingsPage({
   services,
   page,
+  onOpenPluginMarket,
+  active = true,
 }: {
   services: SearchSettingsApi;
   page: 'services' | 'plugins';
+  onOpenPluginMarket?: () => void;
+  active?: boolean;
 }) {
   const { t } = useTranslation('shell');
   const [settings, setSettings] = useState<SearchSettingsView | null>(null);
@@ -24,10 +29,14 @@ export function ServiceSettingsPage({
   const [selectedSource, setSelectedSource] = useState('limea.anysearch');
   const sourceTrigger = useRef<HTMLButtonElement | null>(null);
   const [pending, setPending] = useState(false);
+  const pendingRef = useRef(false);
+  const [loadRevision, setLoadRevision] = useState(0);
   const [message, setMessage] = useState('');
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let current = true;
+    setFailed(false);
+    setMessage('');
     void services
       .getSearchSettings()
       .then((value) => {
@@ -45,10 +54,12 @@ export function ServiceSettingsPage({
     return () => {
       current = false;
     };
-  }, [services, t]);
+  }, [services, t, loadRevision]);
   const provider = settings?.providers.find((p) => p.id === editing);
   const selectedProvider = settings?.providers.find((p) => p.id === selectedSource);
   async function update(action: () => Promise<SearchSettingsView | null>) {
+    if (pendingRef.current) return;
+    pendingRef.current = true;
     setPending(true);
     setMessage('');
     setFailed(false);
@@ -57,19 +68,30 @@ export function ServiceSettingsPage({
       if (result) {
         setSettings(result);
         if (result.selectedProviderId) setSelectedSource(result.selectedProviderId);
-        setMessage(t('webSearch.saved'));
+        setMessage(t(page === 'plugins' ? 'pluginManager.saved' : 'webSearch.saved'));
       }
       // 插件启停/移除/导入都会改变背景插件集合，让背景层重新对齐。
       notifyBackgroundChanged();
-    } catch {
+    } catch (error) {
       setFailed(true);
-      setMessage(t('webSearch.saveFailed'));
+      const message = error instanceof Error ? error.message : '';
+      const key = message.includes('search-plugin-duplicate-id')
+        ? 'duplicatePlugin'
+        : message.includes('search-plugin-update-target')
+          ? 'updateTargetMismatch'
+          : message.includes('search-plugin-update-version')
+            ? 'updateVersionInvalid'
+            : 'saveFailed';
+      setMessage(t(`webSearch.${key}`));
     } finally {
+      pendingRef.current = false;
       setPending(false);
     }
   }
   // 插件命令不返回设置视图，单独跑：成功失败都只更新提示文案。
   async function runCommand(pluginId: string, method: string) {
+    if (pendingRef.current) return;
+    pendingRef.current = true;
     setPending(true);
     setMessage('');
     setFailed(false);
@@ -80,152 +102,101 @@ export function ServiceSettingsPage({
       setFailed(true);
       setMessage(t('webSearch.commandFailed'));
     } finally {
+      pendingRef.current = false;
       setPending(false);
     }
   }
+  if (page === 'plugins')
+    return (
+      <PluginManagementPage
+        active={active}
+        services={services}
+        settings={settings}
+        pending={pending}
+        message={message}
+        failed={failed}
+        onOpenMarket={onOpenPluginMarket}
+        onImport={(id) => void update(() => services.importSearchPlugin(id))}
+        onToggle={(pluginId, enabled) =>
+          void update(() => services.setSearchPluginEnabled({ pluginId, enabled }))
+        }
+        onRemove={(id) => void update(() => services.removeSearchPlugin(id))}
+        onCommand={(pluginId, method) => void runCommand(pluginId, method)}
+        onRetry={() => setLoadRevision((revision) => revision + 1)}
+      />
+    );
   return (
     <section className="settings-page">
       <div className="settings-page-content">
         <header className="settings-page-header">
-          <h1>{t(page === 'services' ? 'settings.serviceConfiguration' : 'settings.plugins')}</h1>
+          <h1>{t('settings.serviceConfiguration')}</h1>
         </header>
-        {page === 'services' ? (
-          <>
-            <div className="settings-service-heading">
-              <h2 className="settings-preference-heading">
-                <Search aria-hidden="true" className="size-icon-md" />
-                {t('webSearch.title')}
-              </h2>
-              <p className="command-setting-note">{t('webSearch.routingDescription')}</p>
+        <div className="settings-service-heading">
+          <h2 className="settings-preference-heading">
+            <Search aria-hidden="true" className="size-icon-md" />
+            {t('webSearch.title')}
+          </h2>
+          <p className="command-setting-note">{t('webSearch.routingDescription')}</p>
+        </div>
+        <div className="settings-preference-group settings-service-group">
+          <div className="command-setting-row">
+            <div>
+              <h3 id="search-enabled-label">{t('webSearch.enableExternal')}</h3>
             </div>
-            <div className="settings-preference-group settings-service-group">
-              <div className="command-setting-row">
-                <div>
-                  <h3 id="search-enabled-label">{t('webSearch.enableExternal')}</h3>
-                </div>
-                <Switch
-                  aria-labelledby="search-enabled-label"
-                  checked={Boolean(settings?.selectedProviderId)}
-                  disabled={pending || !settings}
-                  onCheckedChange={(enabled) =>
-                    void update(() =>
-                      services.selectSearchProvider(enabled ? selectedSource : null),
-                    )
-                  }
-                />
-              </div>
-              <div className="command-setting-row">
-                <div>
-                  <h3 id="search-default-label">{t('webSearch.sources')}</h3>
-                </div>
-                <Select
-                  aria-labelledby="search-default-label"
-                  className="search-default-source"
-                  disabled={pending || !settings}
-                  value={selectedSource}
-                  onValueChange={(value) => {
-                    if (settings?.selectedProviderId)
-                      void update(() => services.selectSearchProvider(value));
-                    else setSelectedSource(value);
-                  }}
-                  options={
-                    settings?.providers.map((p) => ({
-                      value: p.id,
-                      label: p.name,
-                      description: t(`webSearch.status.${p.status}`),
-                    })) ?? []
-                  }
-                />
-              </div>
-              <div className="command-setting-row">
-                <div>
-                  <h3>
-                    {t('webSearch.providerKey', { name: selectedProvider?.name ?? 'AnySearch' })}
-                  </h3>
-                  {selectedProvider && <p>{t(`webSearch.status.${selectedProvider.status}`)}</p>}
-                </div>
-                <Button
-                  ref={sourceTrigger}
-                  type="button"
-                  variant="outline"
-                  aria-label={t('webSearch.configureProvider', {
-                    name: selectedProvider?.name ?? 'AnySearch',
-                  })}
-                  disabled={pending || !selectedProvider}
-                  onClick={() => {
-                    setMessage('');
-                    setEditing(selectedSource);
-                  }}
-                >
-                  {t('webSearch.configure')}
-                </Button>
-              </div>
+            <Switch
+              aria-labelledby="search-enabled-label"
+              checked={Boolean(settings?.selectedProviderId)}
+              disabled={pending || !settings}
+              onCheckedChange={(enabled) =>
+                void update(() => services.selectSearchProvider(enabled ? selectedSource : null))
+              }
+            />
+          </div>
+          <div className="command-setting-row">
+            <div>
+              <h3 id="search-default-label">{t('webSearch.sources')}</h3>
             </div>
-          </>
-        ) : (
-          <>
-            <div className="settings-plugin-toolbar">
-              <Button
-                disabled={pending || !settings}
-                onClick={() => void update(() => services.importSearchPlugin())}
-              >
-                {t('webSearch.importPlugin')}
-              </Button>
+            <Select
+              aria-labelledby="search-default-label"
+              className="search-default-source"
+              disabled={pending || !settings}
+              value={selectedSource}
+              onValueChange={(value) => {
+                if (settings?.selectedProviderId)
+                  void update(() => services.selectSearchProvider(value));
+                else setSelectedSource(value);
+              }}
+              options={
+                settings?.providers.map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                  description: t(`webSearch.status.${p.status}`),
+                })) ?? []
+              }
+            />
+          </div>
+          <div className="command-setting-row">
+            <div>
+              <h3>{t('webSearch.providerKey', { name: selectedProvider?.name ?? 'AnySearch' })}</h3>
+              {selectedProvider && <p>{t(`webSearch.status.${selectedProvider.status}`)}</p>}
             </div>
-            <div className="settings-preference-group">
-              {!settings?.plugins.length && (
-                <p className="search-plugin-empty">{t('webSearch.noPlugins')}</p>
-              )}
-              {settings?.plugins.map((plugin) => (
-                <div className="command-setting-row" key={plugin.id}>
-                  <div>
-                    <h3>
-                      {plugin.name} <span className="search-setting-note">{plugin.version}</span>
-                    </h3>
-                    <p>{t(`webSearch.pluginStatus.${plugin.status}`)}</p>
-                  </div>
-                  <div className="search-settings-actions">
-                    {plugin.backgroundUrl && (
-                      <>
-                        <Button
-                          variant="ghost"
-                          disabled={pending}
-                          onClick={() => void runCommand(plugin.id, 'pick')}
-                        >
-                          {t('webSearch.pickWallpaper')}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          disabled={pending}
-                          onClick={() => void runCommand(plugin.id, 'clear')}
-                        >
-                          {t('webSearch.clearWallpaper')}
-                        </Button>
-                      </>
-                    )}
-                    <Switch
-                      aria-label={t('webSearch.enablePlugin', { name: plugin.name })}
-                      checked={plugin.enabled}
-                      disabled={pending}
-                      onCheckedChange={(enabled) =>
-                        void update(() =>
-                          services.setSearchPluginEnabled({ pluginId: plugin.id, enabled }),
-                        )
-                      }
-                    />
-                    <Button
-                      variant="ghost"
-                      disabled={pending}
-                      onClick={() => void update(() => services.removeSearchPlugin(plugin.id))}
-                    >
-                      {t('webSearch.remove')}
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </>
-        )}
+            <Button
+              ref={sourceTrigger}
+              type="button"
+              variant="outline"
+              aria-label={t('webSearch.configureProvider', {
+                name: selectedProvider?.name ?? 'AnySearch',
+              })}
+              disabled={pending || !selectedProvider}
+              onClick={() => {
+                setMessage('');
+                setEditing(selectedSource);
+              }}
+            >
+              {t('webSearch.configure')}
+            </Button>
+          </div>
+        </div>
         {!settings && !failed && (
           <p className="search-setting-note" role="status">
             {t('webSearch.loading')}

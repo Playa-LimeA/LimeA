@@ -18,6 +18,7 @@ export function CharacterMarketDetailPage({
   work,
   character,
   busy,
+  refreshing,
   onBack,
   onInstall,
 }: {
@@ -25,6 +26,7 @@ export function CharacterMarketDetailPage({
   work: CharacterMarketWork;
   character: Character;
   busy: boolean;
+  refreshing: boolean;
   onBack: () => void;
   onInstall: () => void;
 }) {
@@ -120,7 +122,7 @@ export function CharacterMarketDetailPage({
                   </div>
                 </dl>
                 <div className="character-market-detail-actions">
-                  <Button disabled={character.installed || busy} onClick={onInstall}>
+                  <Button disabled={character.installed || busy || refreshing} onClick={onInstall}>
                     {!character.installed && <Download aria-hidden="true" />}
                     {character.installed
                       ? t('settings.marketInstalled')

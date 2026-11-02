@@ -1,5 +1,9 @@
 import { defaultRehypePlugins, type StreamdownProps } from 'streamdown';
 import { formatFileReferenceHref, parseFileReference } from '../../../../shared/file-reference.ts';
+import {
+  isLocalImageSource,
+  LOCAL_IMAGE_PREFIX,
+} from '../../../../shared/local-image-reference.ts';
 
 interface MarkdownElement {
   type?: string;
@@ -8,10 +12,15 @@ interface MarkdownElement {
   children?: MarkdownElement[];
 }
 
-/** 在 harden 丢失原始相对路径之前核对；图片保留原有独立处理。 */
+/** 在 harden 丢失本地路径之前转为内部引用；实际读盘仍由后端核对消息与权限。 */
 function fileReferencePlugin() {
   return (tree: MarkdownElement) => {
     const visit = (node: MarkdownElement) => {
+      if (node.type === 'element' && node.tagName === 'img' && node.properties) {
+        const source = node.properties.src;
+        if (typeof source === 'string' && isLocalImageSource(source))
+          node.properties.src = LOCAL_IMAGE_PREFIX + encodeURIComponent(source);
+      }
       if (node.type === 'element' && node.tagName === 'a' && node.properties) {
         const href = node.properties.href;
         if (typeof href === 'string' && !/^https?:\/\//i.test(href) && !href.startsWith('#')) {

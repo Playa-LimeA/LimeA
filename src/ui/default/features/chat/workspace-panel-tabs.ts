@@ -1,3 +1,5 @@
+import type { MessageImage, MessageImageInput } from '../../../../shared/contracts/local-images';
+
 export const WORKSPACE_ENTRY_IDS = [
   'files',
   'conversation',
@@ -6,10 +8,26 @@ export const WORKSPACE_ENTRY_IDS = [
   'review',
   'canvas',
   'miniApp',
+  'miniGame',
 ] as const;
 export type WorkspaceEntry = (typeof WORKSPACE_ENTRY_IDS)[number];
 export type WorkspacePanelTab =
-  { kind: 'entry'; id: WorkspaceEntry } | { kind: 'file'; id: string; path: string };
+  | { kind: 'entry'; id: WorkspaceEntry }
+  | { kind: 'file'; id: string; path: string }
+  | { kind: 'image'; id: string; path: string; input: MessageImageInput; snapshot: MessageImage };
+
+export function imagePanelTab(
+  input: MessageImageInput,
+  snapshot: MessageImage,
+): Extract<WorkspacePanelTab, { kind: 'image' }> {
+  return {
+    kind: 'image',
+    id: JSON.stringify(['image', input.sessionId, input.messageId, input.source]),
+    path: snapshot.path ?? input.source,
+    input,
+    snapshot,
+  };
+}
 
 export function filePanelTab(path: string): WorkspacePanelTab {
   return { kind: 'file', id: JSON.stringify(['file', path]), path };

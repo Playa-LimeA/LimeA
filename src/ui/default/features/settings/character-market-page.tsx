@@ -1,28 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, BookOpen, Download, RefreshCw, UserRound } from 'lucide-react';
+import {
+  BookOpen,
+  Check,
+  Download,
+  ExternalLink,
+  RefreshCw,
+  Search,
+  UserRound,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { CharacterLibraryApi } from '../../../../shared/contracts/character-library';
 import type { CharacterMarketWork } from '../../../../shared/contracts/character-market';
 import { Button } from '../../components/ui/button';
-import honkai3 from '../../assets/character-works/honkai-impact-3rd.webp?url';
-import starRail from '../../assets/character-works/honkai-star-rail.webp?url';
-import zenless from '../../assets/character-works/zenless-zone-zero.webp?url';
-import wuthering from '../../assets/character-works/wuthering-waves.webp?url';
-import aether from '../../assets/character-works/aether-gazer.webp?url';
-import ananta from '../../assets/character-works/ananta.webp?url';
-import genshin from '../../assets/character-works/genshin-impact.webp?url';
+import { Input } from '../../components/ui/input';
+import { CharacterWorkIcon } from '../../components/character-work-icon';
 import { CharacterMarketDetailPage } from './character-market-detail';
 import './character-market.css';
-
-const icons: Record<string, string> = {
-  'honkai-impact-3rd': honkai3,
-  'honkai-star-rail': starRail,
-  'zenless-zone-zero': zenless,
-  'wuthering-waves': wuthering,
-  'aether-gazer': aether,
-  ananta,
-  'genshin-impact': genshin,
-};
 
 function MarketCover({
   services,
@@ -63,7 +56,11 @@ function MarketCover({
   const src = preview && preview.sha256 === sha256 ? preview.src : null;
   return (
     <span ref={element} className="character-market-avatar">
-      {src ? <img src={src} alt="" loading="lazy" /> : <UserRound aria-hidden="true" />}
+      {src ? (
+        <img src={src} alt="" loading="lazy" onError={() => setPreview(null)} />
+      ) : (
+        <UserRound aria-hidden="true" />
+      )}
     </span>
   );
 }
@@ -79,32 +76,62 @@ export function CharacterMarketPage({
   const [works, setWorks] = useState<CharacterMarketWork[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [selectedCharacter, setSelectedCharacter] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [installedOnly, setInstalledOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
+  const busyRef = useRef(false);
+  const request = useRef(0);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const value = await services.listCharacterMarket();
-      setWorks(value.filter((work) => work.characters.length > 0));
-      setSelected((current) =>
-        value.some((work) => work.id === current && work.characters.length > 0) ? current : null,
-      );
-    } catch {
-      setError(t('settings.marketLoadFailed'));
-    } finally {
-      setLoading(false);
-    }
-  }, [services, t]);
+  const load = useCallback(
+    async (signal?: AbortSignal) => {
+      const revision = ++request.current;
+      setLoading(true);
+      setError('');
+      try {
+        const value = await services.listCharacterMarket();
+        if (signal?.aborted || revision !== request.current) return;
+        setWorks(value.filter((work) => work.characters.length > 0));
+        setSelected((current) =>
+          value.some((work) => work.id === current && work.characters.length > 0) ? current : null,
+        );
+      } catch {
+        if (!signal?.aborted && revision === request.current)
+          setError(t('settings.marketLoadFailed'));
+      } finally {
+        if (!signal?.aborted && revision === request.current) setLoading(false);
+      }
+    },
+    [services, t],
+  );
   useEffect(() => {
-    void load();
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
   }, [load]);
-  const work = works.find((item) => item.id === selected);
+  const work = works.find((item) => item.characters.some((item) => item.id === selectedCharacter));
   const character = work?.characters.find((item) => item.id === selectedCharacter);
-  const install = async (character: CharacterMarketWork['characters'][number]) => {
-    if (!work || busy) return;
+  const selectedWork = works.find((item) => item.id === selected);
+  const search = query.trim().toLocaleLowerCase();
+  const visible = works.flatMap((work) =>
+    work.characters
+      .filter(
+        (character) =>
+          (!selected || selected === work.id) &&
+          (!installedOnly || character.installed) &&
+          `${work.name} ${character.name} ${character.description}`
+            .toLocaleLowerCase()
+            .includes(search),
+      )
+      .map((character) => ({ work, character })),
+  );
+  const install = async (
+    work: CharacterMarketWork,
+    character: CharacterMarketWork['characters'][number],
+  ) => {
+    if (busyRef.current || loading) return;
+    busyRef.current = true;
     setBusy(character.id);
     setError('');
     setNotice('');
@@ -131,6 +158,7 @@ export function CharacterMarketPage({
     } catch {
       setError(t('settings.marketInstallFailed'));
     } finally {
+      busyRef.current = false;
       setBusy(null);
     }
   };
@@ -145,15 +173,27 @@ export function CharacterMarketPage({
             <h1 id="character-market-heading">{t('settings.marketTitle')}</h1>
             <p>{t('settings.marketDescription')}</p>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={loading || Boolean(busy)}
-            onClick={() => void load()}
-          >
-            <RefreshCw aria-hidden="true" />
-            {t('settings.marketRefresh')}
-          </Button>
+          <div className="character-market-actions">
+            <Button variant="outline" size="sm" asChild>
+              <a
+                href="https://github.com/Playa-0v0/LimeA-Characters"
+                target="_blank"
+                rel="noreferrer"
+              >
+                <ExternalLink aria-hidden="true" />
+                {t('settings.marketRepository')}
+              </a>
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={loading || Boolean(busy)}
+              onClick={() => void load()}
+            >
+              <RefreshCw aria-hidden="true" />
+              {t('settings.marketRefresh')}
+            </Button>
+          </div>
         </header>
         {error && (
           <p role="alert" className="character-library-error">
@@ -165,9 +205,14 @@ export function CharacterMarketPage({
             {notice}
           </p>
         )}
-        {loading ? (
+        {loading && !works.length ? (
           <div role="status" aria-busy="true" className="character-market-loading">
-            {t('settings.marketLoading')}
+            <span className="sr-only">{t('settings.marketLoading')}</span>
+            <div className="character-market-skeletons" aria-hidden="true">
+              {[0, 1, 2].map((item) => (
+                <div key={item} />
+              ))}
+            </div>
           </div>
         ) : !works.length && !error ? (
           <div className="character-market-empty">
@@ -182,102 +227,157 @@ export function CharacterMarketPage({
             work={work}
             character={character}
             busy={Boolean(busy)}
+            refreshing={loading}
             onBack={() => {
               setSelectedCharacter(null);
               setNotice('');
             }}
-            onInstall={() => void install(character)}
+            onInstall={() => void install(work, character)}
           />
-        ) : work ? (
+        ) : works.length > 0 ? (
           <>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="character-market-back"
-              onClick={() => {
-                setSelected(null);
-                setSelectedCharacter(null);
-                setNotice('');
-              }}
-            >
-              <ArrowLeft aria-hidden="true" />
-              {t('settings.marketBack')}
-            </Button>
-            <div className="character-market-work-heading">
-              {icons[work.id] ? (
-                <img src={icons[work.id]} alt="" />
-              ) : (
-                <BookOpen aria-hidden="true" />
-              )}
-              <div>
-                <h2>{work.name}</h2>
-                <p>{t('settings.marketCount', { count: work.characters.length })}</p>
+            <div className="character-market-toolbar">
+              <div className="character-market-search">
+                <Search aria-hidden="true" />
+                <Input
+                  type="search"
+                  aria-label={t('settings.marketSearch')}
+                  placeholder={t('settings.marketSearch')}
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                />
               </div>
+              <Button
+                variant={installedOnly ? 'secondary' : 'ghost'}
+                size="sm"
+                aria-pressed={installedOnly}
+                onClick={() => setInstalledOnly((value) => !value)}
+              >
+                <Check aria-hidden="true" />
+                {t('settings.marketInstalledOnly')}
+              </Button>
             </div>
-            <div className="character-market-characters">
-              {work.characters.map((character) => (
-                <article className="character-market-character" key={character.id}>
-                  <MarketCover
-                    services={services}
-                    workId={work.id}
-                    characterId={character.id}
-                    sha256={character.coverSha256}
-                  />
-                  <div className="character-market-character-info">
-                    <h3>{character.name}</h3>
-                    <p>{character.description}</p>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setSelectedCharacter(character.id);
-                      setNotice('');
-                    }}
-                  >
-                    {t('settings.marketViewDetail')}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={character.installed ? 'outline' : 'default'}
-                    disabled={character.installed || Boolean(busy)}
-                    onClick={() => void install(character)}
-                  >
-                    {!character.installed && <Download aria-hidden="true" />}
-                    {character.installed
-                      ? t('settings.marketInstalled')
-                      : busy === character.id
-                        ? t('settings.marketInstalling')
-                        : t('settings.marketInstall')}
-                  </Button>
-                </article>
-              ))}
-            </div>
-          </>
-        ) : (
-          <div className="character-market-works">
-            {works.map((item) => (
+            <div
+              className="character-market-works"
+              role="group"
+              aria-label={t('settings.marketWorks')}
+            >
               <button
                 type="button"
-                key={item.id}
                 className="character-market-work"
-                onClick={() => setSelected(item.id)}
+                aria-pressed={!selected}
+                onClick={() => setSelected(null)}
               >
-                {icons[item.id] ? (
-                  <img src={icons[item.id]} alt="" />
-                ) : (
-                  <span className="character-market-work-icon">
-                    <BookOpen aria-hidden="true" />
-                  </span>
-                )}
-                <span>
-                  <strong>{item.name}</strong>
-                  <small>{t('settings.marketCount', { count: item.characters.length })}</small>
-                </span>
+                <BookOpen aria-hidden="true" />
+                {t('settings.marketAllWorks')}
               </button>
-            ))}
-          </div>
-        )}
+              {works.map((item) => (
+                <button
+                  type="button"
+                  key={item.id}
+                  className="character-market-work"
+                  aria-pressed={selected === item.id}
+                  onClick={() => setSelected(item.id)}
+                >
+                  <span className="character-market-work-icon">
+                    <CharacterWorkIcon
+                      services={services}
+                      workId={item.id}
+                      revision={item.iconSha256}
+                    />
+                  </span>
+                  <span>{item.name}</span>
+                  <small>{item.characters.length}</small>
+                </button>
+              ))}
+            </div>
+            <div className="character-market-results-heading">
+              <h2>{selectedWork?.name ?? t('settings.marketAllCharacters')}</h2>
+              <span role="status">
+                {loading
+                  ? t('settings.marketLoading')
+                  : t('settings.marketCount', { count: visible.length })}
+              </span>
+            </div>
+            {visible.length ? (
+              <div className="character-market-characters" aria-busy={loading}>
+                {visible.map(({ work, character }) => (
+                  <article className="character-market-character" key={character.id}>
+                    <button
+                      type="button"
+                      className="character-market-card-preview"
+                      aria-label={t('settings.marketCharacterDetail', { name: character.name })}
+                      onClick={() => {
+                        setSelectedCharacter(character.id);
+                        setNotice('');
+                      }}
+                    >
+                      <MarketCover
+                        services={services}
+                        workId={work.id}
+                        characterId={character.id}
+                        sha256={character.coverSha256}
+                      />
+                      <span className="character-market-card-heading">
+                        <small>{work.name}</small>
+                        <strong>{character.name}</strong>
+                      </span>
+                    </button>
+                    <p className="character-market-card-description">
+                      {character.description || t('settings.marketNoDescription')}
+                    </p>
+                    <footer>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setSelectedCharacter(character.id);
+                          setNotice('');
+                        }}
+                      >
+                        {t('settings.marketViewDetail')}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant={character.installed ? 'secondary' : 'default'}
+                        disabled={character.installed || Boolean(busy) || loading}
+                        onClick={() => void install(work, character)}
+                      >
+                        {character.installed ? (
+                          <Check aria-hidden="true" />
+                        ) : (
+                          <Download aria-hidden="true" />
+                        )}
+                        {character.installed
+                          ? t('settings.marketInstalled')
+                          : busy === character.id
+                            ? t('settings.marketInstalling')
+                            : t('settings.marketInstall')}
+                      </Button>
+                    </footer>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <div className="character-market-empty">
+                <Search aria-hidden="true" />
+                <h2>{t('settings.marketNoMatches')}</h2>
+                <p>{t('settings.marketSearchHint')}</p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setQuery('');
+                    setSelected(null);
+                    setInstalledOnly(false);
+                  }}
+                >
+                  {t('settings.marketClearFilters')}
+                </Button>
+              </div>
+            )}
+          </>
+        ) : null}
       </div>
     </section>
   );

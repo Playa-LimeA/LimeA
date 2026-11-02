@@ -9,3 +9,13 @@ export interface ToolRendererProps {
   getToolResult: ChatApi['getToolResult'];
   preferences: Map<string, boolean>;
 }
+
+/** Built-in renderers are selected by the registry; plugin arguments remain opaque. */
+export function builtinToolInput(
+  view: ToolRendererProps['view'],
+): import('../../../../../shared/contracts/tools/tool').BuiltinToolInput | undefined {
+  return view.name.startsWith('plugin_')
+    ? undefined
+    : (view.input as
+        import('../../../../../shared/contracts/tools/tool').BuiltinToolInput | undefined);
+}

@@ -6,8 +6,12 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
   if (!bridge) throw new Error(i18n.t('errors.bridgeMissing'));
 
   return {
+    listPluginMarket: () => bridge.listPluginMarket(),
+    getPluginMarketIcon: (input) => bridge.getPluginMarketIcon(input),
+    installMarketPlugin: (input) => bridge.installMarketPlugin(input),
     characterLibrary: (input) => bridge.characterLibrary(input),
     listCharacterMarket: () => bridge.listCharacterMarket(),
+    getCharacterWorkIcon: (input) => bridge.getCharacterWorkIcon(input),
     getCharacterMarketLikes: (input) => bridge.getCharacterMarketLikes(input),
     getCharacterMarketComments: (input) => bridge.getCharacterMarketComments(input),
     getCharacterMarketDetail: (input) => bridge.getCharacterMarketDetail(input),
@@ -59,7 +63,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     selectSearchProvider: (id) => bridge.selectSearchProvider(id),
     saveSearchSource: (input) => bridge.saveSearchSource(input),
     testSearchProvider: (id) => bridge.testSearchProvider(id),
-    importSearchPlugin: () => bridge.importSearchPlugin(),
+    importSearchPlugin: (updatePluginId) => bridge.importSearchPlugin(updatePluginId),
     setSearchPluginEnabled: (input) => bridge.setSearchPluginEnabled(input),
     removeSearchPlugin: (id) => bridge.removeSearchPlugin(id),
     pluginCommand: (input) => bridge.pluginCommand(input),
@@ -125,6 +129,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     getSandboxState: () => bridge.getSandboxState(),
     retrySandboxSetup: () => bridge.retrySandboxSetup(),
     getToolResult: (input) => bridge.getToolResult(input),
+    getMessageImage: (input) => bridge.getMessageImage(input),
     listSessions: (input) => bridge.listSessions(input),
     updateSessionSidebar: (input) => bridge.updateSessionSidebar(input),
     listMessages: (input) => bridge.listMessages(input),

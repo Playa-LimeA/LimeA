@@ -1,3 +1,4 @@
+import { builtinToolInput } from '../types';
 import { useEffect, useState } from 'react';
 import { Globe } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -103,7 +104,8 @@ function WebFetchDetails({ view, sessionId, getToolResult }: ToolRendererProps) 
 
 export function WebFetchRenderer(props: ToolRendererProps) {
   const { t } = useTranslation('shell');
-  const input = props.view.input && 'url' in props.view.input ? props.view.input : undefined;
+  const rawInput = builtinToolInput(props.view);
+  const input = rawInput && 'url' in rawInput ? rawInput : undefined;
   const result = props.view.result?.type === 'web-fetch' ? props.view.result : undefined;
   return (
     <ToolLayout

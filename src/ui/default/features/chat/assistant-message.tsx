@@ -15,6 +15,7 @@ import { ReasoningPart } from './reasoning-part';
 import { ToolPart } from './tool-part';
 import { findFinalAnswerIndex } from './message-events';
 import { AssistantMarkdown } from './assistant-markdown';
+import { LocalImageMessageContext } from '../../components/ai-elements/local-image';
 
 const PROCESS_PREFERENCE_LIMIT = 256;
 
@@ -133,11 +134,20 @@ export const AssistantMessage = memo(function AssistantMessage({
               </span>
             }
           >
-            <AssistantMarkdown
-              content={part.text}
-              streaming={isStreaming && part.state === 'streaming'}
-              fileReferences={onOpenFileReference ? { onOpen: openReference } : undefined}
-            />
+            <LocalImageMessageContext.Provider
+              value={{
+                sessionId: message.sessionId,
+                messageId: message.messageId,
+                streaming: isStreaming,
+              }}
+            >
+              <AssistantMarkdown
+                outputViews
+                content={part.text}
+                streaming={isStreaming && part.state === 'streaming'}
+                fileReferences={onOpenFileReference ? { onOpen: openReference } : undefined}
+              />
+            </LocalImageMessageContext.Provider>
           </Suspense>
         )}
         {part.state === 'truncated' && (

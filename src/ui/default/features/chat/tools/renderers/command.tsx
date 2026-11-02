@@ -1,3 +1,4 @@
+import { builtinToolInput } from '../types';
 import { useTranslation } from 'react-i18next';
 import { useContext, useEffect, useState } from 'react';
 import { SquareTerminal, Activity } from 'lucide-react';
@@ -175,7 +176,7 @@ function CommandDetails({ view, sessionId, getToolResult }: ToolRendererProps) {
 }
 export function CommandRenderer(props: ToolRendererProps) {
   const { t } = useTranslation('shell');
-  const input = props.view.input;
+  const input = builtinToolInput(props.view);
   const command =
     input && 'command' in input
       ? input.command

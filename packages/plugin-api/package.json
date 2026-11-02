@@ -11,12 +11,19 @@
     },
     "./browser": {
       "types": "./browser.d.ts"
+    },
+    "./canvas": {
+      "types": "./canvas.d.ts"
     }
   },
   "files": [
     "index.d.ts",
     "README.md",
     "speech.d.ts",
-    "browser.d.ts"
+    "storage.d.ts",
+    "browser.d.ts",
+    "tools.d.ts",
+    "private-model.d.ts",
+    "canvas.d.ts"
   ]
 }

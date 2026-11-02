@@ -14,8 +14,12 @@ async function invokeCoded<T>(channel: string, input?: unknown): Promise<T> {
 
 export function createDesktopApi(): DesktopApi {
   return {
+    listPluginMarket: () => ipcRenderer.invoke(DESKTOP_IPC.pluginMarketList),
+    getPluginMarketIcon: (input) => ipcRenderer.invoke(DESKTOP_IPC.pluginMarketIcon, input),
+    installMarketPlugin: (input) => ipcRenderer.invoke(DESKTOP_IPC.pluginMarketInstall, input),
     characterLibrary: (input) => ipcRenderer.invoke(DESKTOP_IPC.characterLibrary, input),
     listCharacterMarket: () => ipcRenderer.invoke(DESKTOP_IPC.characterMarketList),
+    getCharacterWorkIcon: (input) => ipcRenderer.invoke(DESKTOP_IPC.characterWorkIcon, input),
     getCharacterMarketLikes: (input) => ipcRenderer.invoke(DESKTOP_IPC.characterMarketLikes, input),
     getCharacterMarketComments: (input) =>
       ipcRenderer.invoke(DESKTOP_IPC.characterMarketComments, input),
@@ -82,7 +86,8 @@ export function createDesktopApi(): DesktopApi {
     selectSearchProvider: (input) => ipcRenderer.invoke(DESKTOP_IPC.selectSearchProvider, input),
     saveSearchSource: (input) => ipcRenderer.invoke(DESKTOP_IPC.saveSearchSource, input),
     testSearchProvider: (input) => ipcRenderer.invoke(DESKTOP_IPC.testSearchProvider, input),
-    importSearchPlugin: () => ipcRenderer.invoke(DESKTOP_IPC.importSearchPlugin),
+    importSearchPlugin: (updatePluginId) =>
+      ipcRenderer.invoke(DESKTOP_IPC.importSearchPlugin, updatePluginId),
     setSearchPluginEnabled: (input) =>
       ipcRenderer.invoke(DESKTOP_IPC.setSearchPluginEnabled, input),
     removeSearchPlugin: (input) => ipcRenderer.invoke(DESKTOP_IPC.removeSearchPlugin, input),
@@ -169,6 +174,7 @@ export function createDesktopApi(): DesktopApi {
     getSandboxState: () => ipcRenderer.invoke(DESKTOP_IPC.getSandboxState),
     retrySandboxSetup: () => ipcRenderer.invoke(DESKTOP_IPC.retrySandboxSetup),
     getToolResult: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatGetToolResult, input),
+    getMessageImage: (input) => ipcRenderer.invoke(DESKTOP_IPC.messageImage, input),
     listSessions: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatListSessions, input),
     updateSessionSidebar: (input) =>
       ipcRenderer.invoke(DESKTOP_IPC.chatUpdateSessionSidebar, input),

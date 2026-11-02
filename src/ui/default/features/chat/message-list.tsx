@@ -47,6 +47,8 @@ const chatErrorKeys = {
   'sidebar-save-failed': 'chat.sidebarSaveFailed',
   'session-busy': 'chat.errors.sessionBusy',
   'tool-call-limit': 'chat.errors.toolLimit',
+  'plugin-tool-required': 'chat.errors.pluginToolRequired',
+  'plugin-tool-unavailable': 'chat.errors.pluginToolUnavailable',
   'tool-unavailable': 'chat.errors.toolUnavailable',
   'tools-unavailable': 'chat.errors.toolUnavailable',
   'tool-input-too-large': 'chat.errors.toolInputTooLarge',

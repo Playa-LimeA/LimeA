@@ -1,3 +1,4 @@
+import { builtinToolInput } from '../types';
 import { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -67,7 +68,8 @@ function Details({ view, sessionId, getToolResult }: ToolRendererProps) {
 }
 export function WebSearchRenderer(props: ToolRendererProps) {
   const { t } = useTranslation('shell');
-  const input = props.view.input && 'query' in props.view.input ? props.view.input : undefined;
+  const rawInput = builtinToolInput(props.view);
+  const input = rawInput && 'query' in rawInput ? rawInput : undefined;
   const result = props.view.result?.type === 'web-search' ? props.view.result : undefined;
   return (
     <ToolLayout

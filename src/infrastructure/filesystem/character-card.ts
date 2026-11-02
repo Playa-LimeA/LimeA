@@ -1,12 +1,12 @@
-import { crc32 } from 'node:zlib';
 import { createHash } from 'node:crypto';
-import { fromBuffer, type Entry } from 'yauzl';
+import { readBoundedArchive, safeArchivePath } from './bounded-archive.ts';
 import { ZipFile } from 'yazl';
 import sharp from 'sharp';
 import { parseDocument } from 'yaml';
 import {
   characterManifestSchema,
   characterDeclaredFiles,
+  characterWork,
   type CharacterManifest,
   type CharacterRuntime,
   type CharacterSummary,
@@ -17,98 +17,15 @@ export const CHARACTER_CARD_MAX_BYTES = 32 * 1024 * 1024;
 const MAX_EXPANDED = 64 * 1024 * 1024;
 const MAX_FILE = 16 * 1024 * 1024;
 export function safeCharacterPath(path: string): string {
-  if (
-    path !== path.normalize('NFC') ||
-    path.length > 240 ||
-    path.includes('\\') ||
-    /[<>"|?*]/.test(path) ||
-    [...path].some((c) => c.charCodeAt(0) < 32 || c === ':') ||
-    path.startsWith('/') ||
-    path
-      .split('/')
-      .some(
-        (p) =>
-          !p ||
-          p === '.' ||
-          p === '..' ||
-          /[ .]$/.test(p) ||
-          /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(p),
-      )
-  )
-    throw new Error(`角色卡路径无效：${path}`);
-  return path;
+  return safeArchivePath(path, '角色卡');
 }
 export async function readCharacterArchive(bytes: Uint8Array): Promise<Map<string, Buffer>> {
-  if (bytes.byteLength > CHARACTER_CARD_MAX_BYTES) throw new Error('角色卡文件不能超过 32 MiB');
-  return new Promise((resolve, reject) => {
-    fromBuffer(
-      Buffer.from(bytes),
-      { lazyEntries: true, strictFileNames: true, validateEntrySizes: true },
-      (error, zip) => {
-        if (error || !zip) {
-          reject(error ?? new Error('角色卡容器无效'));
-          return;
-        }
-        const files = new Map<string, Buffer>();
-        const paths = new Set<string>();
-        let expanded = 0;
-        let count = 0;
-        const fail = (cause: unknown) => {
-          zip.close();
-          reject(cause);
-        };
-        zip.on('error', fail);
-        zip.on('end', () => resolve(files));
-        zip.on('entry', (entry: Entry) => {
-          void (async () => {
-            if (++count > 256) throw new Error('角色卡文件数量不能超过 256');
-            const directory = entry.fileName.endsWith('/');
-            const name = safeCharacterPath(
-              directory ? entry.fileName.slice(0, -1) : entry.fileName,
-            );
-            const key = name.toLocaleLowerCase('en-US');
-            if (paths.has(key)) throw new Error(`角色卡路径重复：${name}`);
-            paths.add(key);
-            const mode = (entry.externalFileAttributes >>> 16) & 0xf000;
-            if (
-              (mode && mode !== 0x8000 && mode !== 0x4000) ||
-              entry.generalPurposeBitFlag & 1 ||
-              ![0, 8].includes(entry.compressionMethod)
-            )
-              throw new Error('角色卡包含不支持的文件类型或加密内容');
-            if (directory) {
-              zip.readEntry();
-              return;
-            }
-            if (
-              entry.uncompressedSize > MAX_FILE ||
-              expanded + entry.uncompressedSize > MAX_EXPANDED
-            )
-              throw new Error('角色卡解压大小超过限制');
-            const stream = await new Promise<import('node:stream').Readable>((res, rej) =>
-              zip.openReadStream(entry, (err, value) => (err || !value ? rej(err) : res(value))),
-            );
-            const chunks: Buffer[] = [];
-            let length = 0;
-            for await (const raw of stream) {
-              const chunk = Buffer.from(raw as Uint8Array);
-              length += chunk.length;
-              expanded += chunk.length;
-              if (length > MAX_FILE || expanded > MAX_EXPANDED) {
-                stream.destroy();
-                throw new Error('角色卡解压大小超过限制');
-              }
-              chunks.push(chunk);
-            }
-            const content = Buffer.concat(chunks);
-            if (crc32(content) !== entry.crc32) throw new Error(`角色卡文件校验失败：${name}`);
-            files.set(name, content);
-            zip.readEntry();
-          })().catch(fail);
-        });
-        zip.readEntry();
-      },
-    );
+  return readBoundedArchive(bytes, {
+    label: '角色卡',
+    maxBytes: CHARACTER_CARD_MAX_BYTES,
+    maxExpanded: MAX_EXPANDED,
+    maxFile: MAX_FILE,
+    maxEntries: 256,
   });
 }
 export async function writeCharacterArchive(files: Map<string, Buffer>): Promise<Buffer> {
@@ -216,6 +133,7 @@ export async function inspectCharacterFiles(
       name: manifest.name,
       description: manifest.description,
       version: manifest.version,
+      ...(characterWork(manifest) ? { work: characterWork(manifest)! } : {}),
       avatar,
       cover,
       builtin: false,

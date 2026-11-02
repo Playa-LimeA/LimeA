@@ -363,3 +363,18 @@
     flex-wrap: wrap;
   }
 }
+.character-tile-work {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+}
+.character-tile-work img,
+.character-tile-work svg {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  flex: none;
+}

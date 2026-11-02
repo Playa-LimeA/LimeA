@@ -14,6 +14,7 @@ import {
   toolNameSchema,
 } from '../../../../shared/contracts/tools/tool.ts';
 import { modelRetryStateSchema } from '../../../../shared/contracts/model-attempts.ts';
+import { outputViewsToMarkdown } from '../../../../shared/output-view-markdown.ts';
 import type { SkillResultSummary } from '../../../../shared/contracts/tools/skill.ts';
 
 /** 只缓存当前展示订阅；溢出后重取快照，不丢弃一部分后继续拼接。 */
@@ -66,7 +67,7 @@ export function completedMessageActions(
       : null;
   const answer = message.parts[findFinalAnswerIndex(message.parts)];
   if (!answer || answer.state !== 'complete' || answer.endedAt === null) return null;
-  return { content: answer.text, completedAt: answer.endedAt };
+  return { content: outputViewsToMarkdown(answer.text), completedAt: answer.endedAt };
 }
 
 export class ConversationViewError extends Error {
@@ -225,7 +226,9 @@ function validateParts(parts: Omit<ChatMessagePart, 'text'>[]): void {
                                 assets: [],
                               };
                             })()
-                          : { ...tool.result, stdout: '', stderr: '' },
+                          : tool.name === 'shell' || tool.name === 'job'
+                            ? { ...tool.result, stdout: '', stderr: '' }
+                            : tool.result,
           );
         }
       } catch {

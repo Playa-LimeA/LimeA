@@ -18,17 +18,20 @@ import { MarkdownViewToggle } from '../../components/markdown-view-toggle';
 import { AssistantMarkdown } from '../chat/assistant-markdown';
 import { CharacterEntryEditor } from './character-entry-editor';
 import { CharacterSpeechBinding } from './character-speech-binding';
+import { CharacterWorkIcon } from '../../components/character-work-icon';
 import './character-library.css';
 
 export function CharacterTile({
   character,
   selected,
   variant = 'library',
+  services,
   ...buttonProps
 }: {
   character: CharacterSummary;
   selected?: boolean;
   variant?: 'library' | 'carousel';
+  services?: CharacterLibraryApi;
 } & Omit<ComponentProps<'button'>, 'children' | 'className'>) {
   return (
     <button
@@ -48,6 +51,12 @@ export function CharacterTile({
         )}
       </span>
       <span className="character-tile-name">{character.name}</span>
+      {variant === 'library' && !character.builtin && services && (
+        <span className="character-tile-work">
+          <CharacterWorkIcon services={services} workId={character.work?.id} />
+          {character.work?.name ?? '未分类'}
+        </span>
+      )}
       {variant === 'library' && (
         <span className="character-tile-description">{character.description || '自定义角色'}</span>
       )}
@@ -247,6 +256,7 @@ export function CharacterLibraryPage({
         <div className="character-library-grid">
           {characters.map((character) => (
             <CharacterTile
+              services={services}
               key={character.characterId}
               character={character}
               selected={document?.characterId === character.characterId}

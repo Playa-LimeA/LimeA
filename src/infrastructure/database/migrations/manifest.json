@@ -168,5 +168,20 @@
     "id": "0035_conversation_modes",
     "file": "0035_conversation_modes.sql",
     "sha256": "f9fb9164cb2fb354ed7644c880aa92391f4affe4bafa733511f333b11545568d"
+  },
+  {
+    "id": "0040_unbounded_model_steps",
+    "file": "0040_unbounded_model_steps.sql",
+    "sha256": "e98621d64b20c7571520a2e4e4d70040aa26c8d600007937ac223e102e37379d"
+  },
+  {
+    "id": "0041_plugin_tools",
+    "file": "0041_plugin_tools.sql",
+    "sha256": "d6dc55401d917fa8476e3f793142f71a9a1121d8efe284cbe560150ca6ad6181"
+  },
+  {
+    "id": "0042_message_images",
+    "file": "0042_message_images.sql",
+    "sha256": "fc75c3846ca2adc79c232debfec10a376fc9bc83de9443f243a4d9bc80ea152c"
   }
 ]

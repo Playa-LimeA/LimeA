@@ -1,8 +1,14 @@
+import { pluginToolName } from '../../plugins/backend/tool-registry.ts';
+import semver from 'semver';
 import { join } from 'node:path';
 import type { SearchStore } from '../ports/search-store.ts';
 import type { ToolScope } from '../../harness/ports/tool.ts';
 import { builtinSearchProviders } from '@limea/search-providers';
-import { createSearchPluginHost, importSearchPlugin } from '../../plugins/backend/search-host.ts';
+import {
+  createSearchPluginHost,
+  importSearchPlugin,
+  inspectSearchPlugin,
+} from '../../plugins/backend/search-host.ts';
 import { PLUGIN_STARTUP_BUDGET_MS } from '../../plugins/backend/plugin-host.ts';
 import { createSearchHttp, searchError } from '../../infrastructure/web/search-http.ts';
 import { abortable } from '../../infrastructure/web/network.ts';
@@ -11,6 +17,10 @@ import {
   publicSearchConfigSchema,
   searchProviderId,
   pluginBackgroundResource,
+  pluginPanels,
+  pluginSettingsResource,
+  pluginIconResource,
+  pluginPermissions,
   pluginCommandInputSchema,
   type PluginCommandInput,
   type PluginDialogRequest,
@@ -19,6 +29,7 @@ import {
   type SearchSettingsView,
   type SearchCredentialRequest,
   type PublicSearchConfig,
+  type PluginCapability,
 } from '../../shared/contracts/web-search.ts';
 import {
   WEB_SEARCH_TIMEOUT_MS,
@@ -49,6 +60,8 @@ export function createSearchService(options: {
   store: SearchStore;
   dataDirectory: string;
   hostVersion?: string;
+  pluginDatabaseWorkerPath?: string;
+  isSessionRunning?: (sessionId: string) => Promise<boolean>;
   resolveCredential(request: SearchCredentialRequest): Promise<string | null>;
   /** 插件文件选择桥接：转发到主进程对话框，路径只回给插件不回给渲染进程。 */
   pluginDialog?: (request: PluginDialogRequest) => Promise<PluginDialogResult>;
@@ -57,6 +70,10 @@ export function createSearchService(options: {
   const host = createSearchPluginHost(options.hostVersion, undefined, {
     ...(options.pluginDialog ? { dialog: options.pluginDialog } : {}),
     dataRoot: options.dataDirectory,
+    ...(options.isSessionRunning ? { isSessionRunning: options.isSessionRunning } : {}),
+    ...(options.pluginDatabaseWorkerPath
+      ? { databaseWorkerPath: options.pluginDatabaseWorkerPath }
+      : {}),
   });
   const builtinEndpoints = new Map(
     builtinSearchProviders.map(({ provider, endpoint }) => [provider.id, endpoint] as const),
@@ -118,12 +135,23 @@ export function createSearchService(options: {
       })),
       plugins: state.plugins.map((p) => {
         const background = pluginBackgroundResource(p.manifest);
+        const settingsEntry = pluginSettingsResource(p.manifest);
+        const icon = pluginIconResource(p.manifest);
+        const capabilities = new Set<PluginCapability>();
+        if (p.manifest.providers.length) capabilities.add('search');
+        if ('speech' in p.manifest && p.manifest.speech.length) capabilities.add('speech');
+        if (background) capabilities.add('background');
+        if (settingsEntry) capabilities.add('settings');
+        for (const panel of pluginPanels(p.manifest)) capabilities.add(panel.placement);
+        if ('tools' in p.manifest && p.manifest.tools.length) capabilities.add('tools');
         const loadable = p.enabled && !p.pendingUpdate && !host.failures.has(p.manifest.id);
         return {
           id: p.manifest.id,
           name: p.manifest.name,
           version: p.manifest.version,
           enabled: p.enabled,
+          ...(icon ? { iconUrl: `limea-plugin://${p.digest}/${icon}` } : {}),
+          capabilities: [...capabilities],
           status: p.pendingUpdate
             ? 'pending-restart'
             : !p.enabled
@@ -138,6 +166,33 @@ export function createSearchService(options: {
           ...(loadable && background
             ? { backgroundUrl: `limea-plugin://${p.digest}/${background}` }
             : {}),
+          permissions: pluginPermissions(p.manifest),
+          ...(loadable && settingsEntry
+            ? {
+                settingsPanel: {
+                  entry: settingsEntry,
+                  resourceBase: `limea-plugin://${p.digest}/`,
+                },
+              }
+            : {}),
+          panels: loadable
+            ? pluginPanels(p.manifest).map((panel) => ({
+                ...panel,
+                pluginId: p.manifest.id,
+                resourceBase: `limea-plugin://${p.digest}/`,
+                ...('tools' in p.manifest
+                  ? {
+                      tools: p.manifest.tools
+                        .filter((tool) => tool.panelId === panel.id)
+                        .map((tool) => ({
+                          id: tool.id,
+                          name: pluginToolName(p.manifest.id, tool.id),
+                          title: tool.name,
+                        })),
+                    }
+                  : {}),
+              }))
+            : [],
         };
       }),
     };
@@ -312,13 +367,22 @@ export function createSearchService(options: {
   };
   return {
     host,
-    resources: () =>
-      state.plugins
-        .filter((p) => p.enabled)
-        .flatMap((p) => {
-          const active = host.records.get(p.manifest.id);
-          return active ? [active] : [];
-        }),
+    resources: (options?: { includeInactiveIcons?: boolean }) =>
+      options?.includeInactiveIcons
+        ? state.plugins.map((record) =>
+            record.enabled &&
+            !record.pendingUpdate &&
+            !host.failures.has(record.manifest.id) &&
+            host.records.has(record.manifest.id)
+              ? host.records.get(record.manifest.id)!
+              : { ...record, enabled: false },
+          )
+        : state.plugins
+            .filter((p) => p.enabled)
+            .flatMap((p) => {
+              const active = host.records.get(p.manifest.id);
+              return active ? [active] : [];
+            }),
     settings,
     externalPlan,
     execute,
@@ -386,14 +450,25 @@ export function createSearchService(options: {
         return settings();
       });
     },
-    import(directory: string) {
+    import(directory: string, updatePluginId?: string) {
       return mutate(async () => {
+        const checked = await inspectSearchPlugin(directory);
+        const previous = state.plugins.find((p) => p.manifest.id === checked.manifest.id);
+        if (updatePluginId !== undefined) {
+          searchProviderId.parse(updatePluginId);
+          if (checked.manifest.id !== updatePluginId || !previous)
+            throw searchError('search-plugin-update-target');
+          if (previous.digest === checked.digest) return settings();
+          if (!semver.gt(checked.manifest.version, previous.manifest.version))
+            throw searchError('search-plugin-update-version');
+        } else if (previous) throw searchError('search-plugin-duplicate-id');
         const record = await importSearchPlugin(
           directory,
           join(options.dataDirectory, 'search-plugins'),
           options.hostVersion,
         );
-        const old = state.plugins.find((p) => p.manifest.id === record.manifest.id);
+        if (record.digest !== checked.digest) throw searchError('search-plugin-changed');
+        const old = previous;
         if (
           state.plugins.some(
             (p) =>
