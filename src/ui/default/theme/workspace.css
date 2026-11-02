@@ -1735,13 +1735,18 @@ body[data-sidebar-resizing='true'] * {
   color: var(--muted-foreground);
   border-left: 1px solid var(--border);
 }
-.chat-assistant-content :not(pre) > code {
-  padding: 0.16em 0.35em;
-  border: 1px solid var(--border-subtle);
+.chat-assistant-content code.chat-inline-code {
+  padding: 0.12em 0.32em;
+  border: 0;
   border-radius: var(--ui-radius-xs);
-  background: var(--surface);
+  background: color-mix(in oklch, var(--foreground) 7%, transparent);
+  color: var(--primary);
   font-family: var(--font-mono);
   font-size: var(--code-font-size);
+  font-weight: inherit;
+  overflow-wrap: anywhere;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 .chat-assistant-content pre {
   max-width: 100%;
@@ -1852,6 +1857,29 @@ body[data-sidebar-resizing='true'] * {
   border-color: color-mix(in oklch, var(--primary) 45%, var(--border-subtle));
   background: var(--surface-hover);
 }
+/* 正文链接保持文字的节奏；展示组件的来源标签继续使用自己的外观。 */
+.chat-assistant-content a.chat-inline-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-weight: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  transition: background-color 120ms ease-out;
+}
+.chat-assistant-content a.chat-inline-link:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+.chat-assistant-content a.chat-file-token {
+  padding: 0.12em 0.32em;
+  background: color-mix(in oklch, var(--foreground) 7%, transparent);
+  text-decoration: none;
+}
+.chat-assistant-content a.chat-file-token:hover {
+  background: color-mix(in oklch, var(--foreground) 12%, transparent);
+}
 .chat-assistant-content table {
   width: max-content;
   min-width: 100%;
@@ -1897,15 +1925,13 @@ body[data-sidebar-resizing='true'] * {
   font-weight: var(--ui-weight-medium);
 }
 .chat-file-token {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ui-space-1);
-  color: var(--primary);
-  font-family: var(--font-mono);
+  display: inline;
+  white-space: normal;
 }
-.chat-file-token img {
+.chat-file-token > :is(img, svg, .file-icon-fallback) {
   display: inline-block;
-  vertical-align: -2px;
+  margin-inline-end: 0.3em;
+  vertical-align: -0.12em;
 }
 .site-icon {
   display: inline-block;

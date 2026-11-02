@@ -94,12 +94,12 @@ function MarkdownInlineCode({
     (path.includes('/') || path.includes('\\') || /\.[a-z0-9]{1,12}$/i.test(path));
 
   return looksLikeFile ? (
-    <code {...props} className={`${className ?? ''} chat-file-token`}>
+    <code {...props} className={`${className ?? ''} chat-inline-code chat-file-token`}>
       <FileIcon path={path} size="var(--ui-icon-sm)" />
       <span>{children}</span>
     </code>
   ) : (
-    <code {...props} className={className}>
+    <code {...props} className={`${className ?? ''} chat-inline-code`}>
       {children}
     </code>
   );
@@ -193,7 +193,7 @@ function MarkdownLink({
         <a
           {...props}
           aria-label={reference ? t('files.openReference', { path: referencePath }) : undefined}
-          className={reference ? `${className ?? ''} chat-file-token` : className}
+          className={`${className ?? ''} chat-inline-link${reference ? ' chat-file-token' : ''}`}
           href={url}
           rel="noreferrer"
           target={reference ? undefined : '_blank'}
