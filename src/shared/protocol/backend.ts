@@ -31,6 +31,7 @@ export interface BackendModelContext {
 }
 
 export type BackendOperation =
+  | { type: 'subagents'; input: import('../contracts/subagents').AgentRequest }
   | { type: 'message-image'; input: import('../contracts/local-images').MessageImageInput }
   | { type: 'get-model-preferences' }
   | {
@@ -304,7 +305,11 @@ export type BackendCommand =
   | { type: 'request'; id: number; operation: BackendOperation };
 export type BackendEvent =
   | { type: 'ask-settings-request'; id: number }
-  | { type: 'model-connection-request'; id: number }
+  | {
+      type: 'model-connection-request';
+      id: number;
+      selection?: { profileId: string; offeringId: string };
+    }
   | { type: 'file-event'; value: import('../contracts/files').FileEvent }
   | { type: 'speech-event'; value: import('../contracts/speech').SpeechEvent }
   | {

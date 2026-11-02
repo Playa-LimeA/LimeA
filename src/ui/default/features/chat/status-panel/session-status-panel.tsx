@@ -37,6 +37,7 @@ export function SessionStatusPanel({
   container,
   data,
   onClose,
+  onOpenAgent,
   workspaceRoot,
 }: {
   /** 分支列举与检出能力。 */
@@ -49,6 +50,7 @@ export function SessionStatusPanel({
   container?: HTMLElement | null;
   data: SessionStatusData;
   onClose: () => void;
+  onOpenAgent?: (id: string) => void;
   workspaceRoot?: string | null;
 }) {
   const { t } = useTranslation('shell');
@@ -73,7 +75,9 @@ export function SessionStatusPanel({
     Boolean(browser);
   if (!hasContent) return null;
 
-  const runningSubagents = subagents.filter((item) => item.state === 'running').length;
+  const runningSubagents = subagents.filter((item) =>
+    ['running', 'waitingApproval', 'waitingWrite', 'stopping'].includes(item.state),
+  ).length;
   const doneTodos = todos.filter((item) => item.state === 'done').length;
 
   return (
@@ -216,7 +220,12 @@ export function SessionStatusPanel({
             }
           >
             {subagents.map((agent) => (
-              <div className="session-status-row" key={agent.id}>
+              <button
+                type="button"
+                className="session-status-row w-full text-left"
+                onClick={() => onOpenAgent?.(agent.id)}
+                key={agent.id}
+              >
                 <span aria-hidden="true" className="session-status-dot" data-state={agent.state} />
                 <span
                   className="session-status-row-label session-status-ellipsis"
@@ -225,11 +234,9 @@ export function SessionStatusPanel({
                   {agent.name}
                 </span>
                 <span className="session-status-row-value">
-                  <span className="session-status-muted">
-                    {t(`chat.statusPanel.subagentState.${agent.state}`)}
-                  </span>
+                  <span className="session-status-muted">{t(`subagents.${agent.state}`)}</span>
                 </span>
-              </div>
+              </button>
             ))}
           </StatusSection>
         )}

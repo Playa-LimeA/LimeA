@@ -21,7 +21,7 @@ export function buildSessionStatus(
   git: GitStatusSummary | null,
   todos: StatusTodo[],
 ): SessionStatusData {
-  return { ...placeholderSessionStatus, git: toStatusGitInfo(git), todos };
+  return { ...placeholderSessionStatus, git: toStatusGitInfo(git), todos, subagents: [] };
 }
 
 /**

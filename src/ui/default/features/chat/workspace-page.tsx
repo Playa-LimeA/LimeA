@@ -1,3 +1,6 @@
+import { SubagentUiContext } from './subagent-context';
+import { SubagentSettingsPage } from '../settings/subagent-settings-page';
+import { useSubagents, SubagentDetails } from './subagents';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Group, Panel, Separator, useDefaultLayout, usePanelRef } from 'react-resizable-panels';
@@ -133,6 +136,7 @@ function WorkspaceContent({
     (option) => option.offeringId === chat.modelSettings.offeringId,
   );
   const [settingsPage, setSettingsPage] = useState<
+    | 'subagents'
     | 'general'
     | 'preferences'
     | 'appearance'
@@ -233,9 +237,28 @@ function WorkspaceContent({
     active && statusPanelOpen,
     todoRevision,
   );
+  const agents = useSubagents(
+    services,
+    chat.activeSessionId,
+    active && conversationMode === 'work',
+  );
+  const [agentDetail, setAgentDetail] = useState<string | null>(null);
+  const [steerError, setSteerError] = useState(false);
+  useEffect(() => {
+    setAgentDetail(null);
+    setSteerError(false);
+  }, [chat.activeSessionId]);
   const sessionStatus = useMemo(
-    () => buildSessionStatus(gitStatus, sessionTodos),
-    [gitStatus, sessionTodos],
+    () => ({
+      ...buildSessionStatus(gitStatus, sessionTodos),
+      subagents: agents.tasks.map((task) => ({
+        id: task.taskId,
+        name: task.title,
+        detail: task.result ?? task.task,
+        state: task.phase ?? task.status,
+      })),
+    }),
+    [gitStatus, sessionTodos, agents],
   );
   const branchActions = useMemo<GitBranchActions | null>(
     () =>
@@ -268,7 +291,9 @@ function WorkspaceContent({
   // 面板打开过之后才加载，面板没开过时这里恒为空，语义会随历史操作变化。
   const hasSessionStatusActivity =
     sessionStatus.terminals.length > 0 ||
-    sessionStatus.subagents.some((agent) => agent.state === 'running');
+    sessionStatus.subagents.some((agent) =>
+      ['queued', 'running', 'waitingApproval', 'waitingWrite', 'stopping'].includes(agent.state),
+    );
   const isWelcome = chat.messages.length === 0 && !chat.isLoadingMessages;
 
   const openSettings = useCallback(() => {
@@ -451,38 +476,40 @@ function WorkspaceContent({
   );
   const messageList = (
     <LocalImageHostContext.Provider value={imageHost}>
-      <MessageList
-        fileChangeServices={services}
-        onOpenChanges={openChanges}
-        onOpenFileReference={chat.activeSession?.workspaceId ? openFileReference : undefined}
-        error={
-          latestRequest &&
-          ['api-error', 'request-failed', 'invalid-response', 'model-timeout'].includes(
-            chat.error ?? '',
-          )
-            ? null
-            : chat.error
-        }
-        onOpenRequestDetails={openRequestDetails}
-        hasOlder={Boolean(chat.olderCursor)}
-        isLoading={chat.isLoadingMessages}
-        isLoadingOlder={chat.isLoadingOlder}
-        isRunning={chat.isRunning}
-        messages={chat.messages}
-        getToolResult={services.getToolResult}
-        reasoningPreferences={chat.reasoningPreferences}
-        userAvatarUrl={avatarUrl}
-        assistantAvatarUrl={characterAvatarUrl({
-          mode: 'custom',
-          avatar: chat.activeSessionId
-            ? (chat.characterBinding?.character.avatar ?? null)
-            : (chat.selectedCharacter?.avatar ?? null),
-        })}
-        onClearError={chat.clearError}
-        onLoadOlder={() => {
-          void chat.loadOlderMessages();
-        }}
-      />
+      <SubagentUiContext.Provider value={{ snapshot: agents, open: setAgentDetail }}>
+        <MessageList
+          fileChangeServices={services}
+          onOpenChanges={openChanges}
+          onOpenFileReference={chat.activeSession?.workspaceId ? openFileReference : undefined}
+          error={
+            latestRequest &&
+            ['api-error', 'request-failed', 'invalid-response', 'model-timeout'].includes(
+              chat.error ?? '',
+            )
+              ? null
+              : chat.error
+          }
+          onOpenRequestDetails={openRequestDetails}
+          hasOlder={Boolean(chat.olderCursor)}
+          isLoading={chat.isLoadingMessages}
+          isLoadingOlder={chat.isLoadingOlder}
+          isRunning={chat.isRunning}
+          messages={chat.messages}
+          getToolResult={services.getToolResult}
+          reasoningPreferences={chat.reasoningPreferences}
+          userAvatarUrl={avatarUrl}
+          assistantAvatarUrl={characterAvatarUrl({
+            mode: 'custom',
+            avatar: chat.activeSessionId
+              ? (chat.characterBinding?.character.avatar ?? null)
+              : (chat.selectedCharacter?.avatar ?? null),
+          })}
+          onClearError={chat.clearError}
+          onLoadOlder={() => {
+            void chat.loadOlderMessages();
+          }}
+        />
+      </SubagentUiContext.Provider>
     </LocalImageHostContext.Provider>
   );
   const composer = (
@@ -498,6 +525,7 @@ function WorkspaceContent({
         sessionId={chat.activeSessionId}
         running={chat.isRunning}
       />
+      {steerError && <p role="alert">{t('subagents.failedAction')}</p>}
       <ChatComposer
         showWorkspaceSelector={modeConfig.projects}
         contextUsage={
@@ -539,6 +567,7 @@ function WorkspaceContent({
         }
         centered={isWelcome}
         isRunning={chat.isRunning}
+        acceptingSteer={agents.waiting && chat.isRunning}
         isSending={chat.isSending}
         reasoningSelection={reasoningSelection}
         onReasoningSelectionChange={onReasoningSelectionChange}
@@ -573,7 +602,24 @@ function WorkspaceContent({
         }
         selectedModel={selectedModel}
         onOpenSettings={openSettings}
-        onSend={chat.sendMessage}
+        onSend={async (content, reasoning) => {
+          if (!agents.waiting || !chat.isRunning || !chat.activeSessionId)
+            return chat.sendMessage(content, reasoning);
+          setSteerError(false);
+          try {
+            await services.subagentRequest({
+              action: 'steer',
+              sessionId: chat.activeSessionId,
+              message: content,
+              requestKey: crypto.randomUUID(),
+            });
+            chat.workspaceChoice.setContent('');
+            return true;
+          } catch {
+            setSteerError(true);
+            return false;
+          }
+        }}
         onStop={chat.stopRun}
       />
     </>
@@ -581,6 +627,15 @@ function WorkspaceContent({
 
   return (
     <CommandUiContext.Provider value={services}>
+      {active && activeView === 'workspace' && agentDetail && chat.activeSessionId && (
+        <SubagentDetails
+          key={agentDetail}
+          services={services}
+          sessionId={chat.activeSessionId}
+          taskId={agentDetail}
+          onClose={() => setAgentDetail(null)}
+        />
+      )}
       {active && <SpeechAutoReader sessionId={chat.activeSessionId} messages={chat.messages} />}
       <TooltipProvider>
         <main
@@ -696,7 +751,13 @@ function WorkspaceContent({
                         onChange={() => void chat.refreshCharacters()}
                       />
                     </div>
-                    {settingsPage === 'characters' ? null : settingsPage === 'services' ||
+                    {settingsPage === 'subagents' ? (
+                      <SubagentSettingsPage
+                        services={services}
+                        models={chat.modelSettings}
+                        vendors={chat.modelServices}
+                      />
+                    ) : settingsPage === 'characters' ? null : settingsPage === 'services' ||
                       settingsPage === 'plugins' ? (
                       <ServiceSettingsPage
                         active={activeView === 'settings'}
@@ -886,6 +947,7 @@ function WorkspaceContent({
                             graphActions={graphActions}
                             container={requestContainer}
                             data={sessionStatus}
+                            onOpenAgent={setAgentDetail}
                             onClose={() => setStatusPanelOpen(false)}
                             workspaceRoot={statusWorkspaceRoot}
                           />

@@ -31,6 +31,17 @@ import {
   type FileChangeDiffHunk,
 } from '../../shared/contracts/file-change-diff.ts';
 
+function treeSource(db: DatabaseSync) {
+  const enabled = Boolean(
+    db.prepare("SELECT 1 FROM sqlite_schema WHERE name='subagent_file_changes'").get(),
+  );
+  return {
+    table: enabled ? 'subagent_file_changes' : 'file_change_snapshots',
+    session: enabled ? 'owner_session_id' : 'session_id',
+    run: enabled ? 'owner_run_id' : 'run_id',
+  };
+}
+
 /** 单个 blob 上限与写入工具一致，保证恢复内容能再次通过 `files.write`。 */
 export const FILE_CHANGE_BLOB_MAX_BYTES = 256 * 1024;
 export const FILE_CHANGE_GLOBAL_BUDGET_BYTES = 512 * 1024 * 1024;
@@ -267,12 +278,13 @@ export function createFileChangeRepositories(
     queryLatestFileChangeCard(value) {
       const { sessionId } = latestFileChangesRequestSchema.parse(value);
       // 按持久消息序号比较轮次，避免同毫秒或系统时钟调整导致顺序不稳定。
+      const tree = treeSource(db);
       const candidates = db.prepare(
         `SELECT r.run_id AS runId FROM runs r
          JOIN messages m ON m.message_id = r.input_message_id AND m.session_id = r.session_id
          WHERE r.session_id = ? AND EXISTS (
-           SELECT 1 FROM file_change_snapshots s
-           WHERE s.run_id = r.run_id AND s.session_id = r.session_id AND s.state <> 'abandoned'
+           SELECT 1 FROM ${tree.table} s
+           WHERE s.${tree.run} = r.run_id AND s.${tree.session} = r.session_id AND s.state <> 'abandoned'
          ) ORDER BY m.sequence DESC`,
       );
       for (const row of candidates.iterate(sessionId)) {
@@ -299,16 +311,18 @@ export function createFileChangeRepositories(
         })
         .strict()
         .parse(value);
+      const tree = treeSource(db);
       return db
         .prepare(
-          `SELECT ${SNAPSHOT_COLUMNS} FROM file_change_snapshots
-           WHERE session_id = ? AND run_id = ? AND state = 'intent'
+          `SELECT ${SNAPSHOT_COLUMNS} FROM ${tree.table}
+           WHERE ${tree.session} = ? AND ${tree.run} = ? AND state = 'intent'
            ORDER BY created_at, change_id LIMIT ?`,
         )
         .all(input.sessionId, input.runId, input.limit)
         .map(toRecord);
     },
     loadFileChangeRewindContext(value) {
+      const tree = treeSource(db);
       const input = z.object({ sessionId: identifier, runId: identifier }).strict().parse(value);
       const run = db
         .prepare('SELECT status FROM runs WHERE run_id = ? AND session_id = ?')
@@ -318,8 +332,8 @@ export function createFileChangeRepositories(
         .get(input.sessionId);
       const latest = db
         .prepare(
-          `SELECT run_id AS runId FROM file_change_snapshots
-           WHERE session_id = ? AND state = 'committed'
+          `SELECT ${tree.run} AS runId FROM ${tree.table}
+           WHERE ${tree.session} = ? AND state = 'committed'
            ORDER BY created_at DESC, change_id DESC LIMIT 1`,
         )
         .get(input.sessionId);
@@ -337,8 +351,8 @@ export function createFileChangeRepositories(
         .get(input.sessionId);
       const changes = db
         .prepare(
-          `SELECT ${SNAPSHOT_COLUMNS} FROM file_change_snapshots
-           WHERE session_id = ? AND run_id = ? AND state <> 'abandoned'
+          `SELECT ${SNAPSHOT_COLUMNS} FROM ${tree.table}
+           WHERE ${tree.session} = ? AND ${tree.run} = ? AND state <> 'abandoned'
            ORDER BY created_at, change_id`,
         )
         .all(input.sessionId, input.runId)
@@ -512,7 +526,7 @@ export function createFileChangeRepositories(
                   i.journal_sha AS journalSha, i.journal_blob AS journalBlob, i.result,
                   s.path, s.absolute_path AS absolutePath, s.before_sha AS beforeSha, s.after_sha AS afterSha
            FROM file_change_rewind_items i
-           JOIN file_change_snapshots s ON s.change_id = i.change_id AND s.session_id = i.session_id
+           JOIN file_change_snapshots s ON s.change_id = i.change_id
            WHERE i.rewind_id = ?
            ORDER BY s.created_at DESC, i.change_id`,
         )
@@ -618,6 +632,7 @@ function lineDelta(before: string, after: string): { added: number; removed: num
 }
 
 interface CardRow {
+  sourceTask: string | null;
   changeId: string;
   path: string;
   absolutePath: string;
@@ -636,10 +651,11 @@ function loadFileChangeGroups(
   db: DatabaseSync,
   input: { sessionId: string; runId: string },
 ): Map<string, CardRow[]> {
+  const tree = treeSource(db);
   const rows = db
     .prepare(
-      `SELECT ${CARD_COLUMNS} FROM file_change_snapshots
-       WHERE run_id = ? AND session_id = ? AND state <> 'abandoned'
+      `SELECT ${CARD_COLUMNS},${tree.table === 'subagent_file_changes' ? '(SELECT title FROM subagent_tasks WHERE child_run_id=subagent_file_changes.run_id)' : 'NULL'} AS sourceTask FROM ${tree.table}
+       WHERE ${tree.run} = ? AND ${tree.session} = ? AND state <> 'abandoned'
        ORDER BY created_at, change_id`,
     )
     .all(input.runId, input.sessionId) as unknown as Array<
@@ -726,7 +742,13 @@ function buildFileChangeCard(
       }
     }
 
+    const sourceTasks = [
+      ...new Set(
+        group.map((row) => row.sourceTask).filter((title): title is string => Boolean(title)),
+      ),
+    ];
     files.push({
+      ...(sourceTasks.length ? { sourceTasks } : {}),
       path: first.path,
       existedBefore,
       availability,

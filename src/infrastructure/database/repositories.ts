@@ -1,3 +1,5 @@
+import { createSubagentRepositories } from './subagents.ts';
+import type { SubagentStore } from '../../application/ports/subagent-store.ts';
 import { ACTIVE_CONVERSATION_MODES } from '../../shared/conversation-modes.ts';
 import { createCharacterLibraryRepositories } from './character-library.ts';
 import type { CharacterLibraryStore } from '../../application/ports/character-library-store';
@@ -86,6 +88,8 @@ const sessionSidebarInput = z
   );
 const runInput = z
   .object({
+    origin: z.literal('automation').optional(),
+    agentTaskId: id.optional(),
     sessionId: id,
     runId: id,
     conversationMode: z.enum(ACTIVE_CONVERSATION_MODES).optional(),
@@ -182,7 +186,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       CharacterStore &
       CharacterLibraryStore &
       FileChangeStore &
-      AutomationStore)
+      AutomationStore &
+      SubagentStore)
   ]: (
     ...args: Parameters<
       (SearchStore &
@@ -192,7 +197,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         CharacterStore &
         CharacterLibraryStore &
         FileChangeStore &
-        AutomationStore)[K]
+        AutomationStore &
+        SubagentStore)[K]
     >
   ) => Awaited<
     ReturnType<
@@ -203,11 +209,15 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         CharacterStore &
         CharacterLibraryStore &
         FileChangeStore &
-        AutomationStore)[K]
+        AutomationStore &
+        SubagentStore)[K]
     >
   >;
 } & { interruptRuns(reason: string): number } {
   const characterLibrary = createCharacterLibraryRepositories(db);
+  const agentsAvailable = Boolean(
+    db.prepare("SELECT 1 FROM sqlite_schema WHERE name='subagent_tasks'").get(),
+  );
   const columns = db.prepare('PRAGMA table_info(sessions)').all();
   const modesAvailable = columns.some((column) => column['name'] === 'conversation_mode');
   const workspaceAvailable = columns.some((column) => column['name'] === 'workspace_root');
@@ -498,6 +508,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ),
     ...createApprovalRepositories(db, (action) => transaction(db, action)),
     ...createQuestionRepositories(db, (action) => transaction(db, action)),
+    ...createSubagentRepositories(db, (action) => transaction(db, action)),
     ...createTodoRepositories(db, (action) => transaction(db, action)),
     ...createAutomationRepositories(db, (action) =>
       db.isTransaction ? action() : transaction(db, action),
@@ -599,6 +610,11 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           : '1';
       const filters = [
         archiveFilter,
+        ...(agentsAvailable
+          ? [
+              'NOT EXISTS(SELECT 1 FROM subagent_sessions a WHERE a.child_session_id=sessions.session_id)',
+            ]
+          : []),
         modesAvailable ? 'conversation_mode = ?' : input.conversationMode === 'work' ? '1' : '0',
         ...(cursor ? ['(updated_at, session_id) < (?, ?)'] : []),
       ];
@@ -624,6 +640,16 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       if (!sidebarAvailable) fail('sidebar-storage-unavailable', '会话列表状态尚未准备');
       return transaction(db, () => {
         if (!getSession(input.sessionId)) fail('session-missing', '会话不存在');
+        if (
+          input.archived &&
+          agentsAvailable &&
+          db
+            .prepare(
+              "SELECT 1 FROM subagent_tasks WHERE root_session_id=? AND status IN ('queued','running')",
+            )
+            .get(input.sessionId)
+        )
+          fail('session-busy', '先停止整轮并核对子任务，再归档会话');
         if (
           input.archived &&
           db
@@ -696,6 +722,22 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
               input.sessionId,
             );
         }
+        if (input.agentTaskId) {
+          if (!agentsAvailable) fail('subagent-unavailable', '子任务未准备');
+          const t = db
+            .prepare(
+              'SELECT t.*,r.status parent_status FROM subagent_tasks t JOIN runs r ON r.run_id=t.parent_run_id WHERE task_id=?',
+            )
+            .get(input.agentTaskId);
+          if (
+            !t ||
+            t.child_session_id !== input.sessionId ||
+            t.status !== 'queued' ||
+            t.stop_requested ||
+            t.parent_status !== 'running'
+          )
+            fail('subagent-admission-conflict', '子任务已停止或父运行不再活跃');
+        }
         const session = db
           .prepare('SELECT next_sequence FROM sessions WHERE session_id = ?')
           .get(input.sessionId);
@@ -766,6 +808,14 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
             conversationMode,
             input.runId,
           );
+        if (input.agentTaskId) {
+          db.prepare(
+            "UPDATE subagent_tasks SET child_run_id=?,status='running' WHERE task_id=?",
+          ).run(input.runId, input.agentTaskId);
+          db.prepare("INSERT INTO run_origins VALUES(?,'subagent')").run(input.runId);
+        }
+        if (agentsAvailable && input.origin)
+          db.prepare('INSERT INTO run_origins VALUES(?,?)').run(input.runId, input.origin);
         characterLibrary.admitCharacter(input);
         if (searchAvailable && input.searchPlan)
           db.prepare('UPDATE runs SET search_plan=? WHERE run_id=?').run(
@@ -928,12 +978,13 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           afterSequence: z.number().int().nonnegative(),
           beforeSequence: z.number().int().positive(),
           limit: z.number().int().min(1).max(100),
+          includeInterrupted: z.boolean().optional(),
         })
         .strict()
         .parse(value);
       return db
         .prepare(
-          `SELECT ${MESSAGE} FROM messages WHERE session_id=? AND sequence>? AND sequence<? AND status='complete' ORDER BY sequence ASC, message_id ASC LIMIT ?`,
+          `SELECT ${MESSAGE} FROM messages WHERE session_id=? AND sequence>? AND sequence<? AND ${input.includeInterrupted ? "status IN ('complete','interrupted')" : "status='complete'"} ORDER BY sequence ASC, message_id ASC LIMIT ?`,
         )
         .all(
           input.sessionId,

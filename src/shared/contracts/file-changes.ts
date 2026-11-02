@@ -29,6 +29,7 @@ export const FILE_CHANGE_REASONS = [
 export type FileChangeReason = (typeof FILE_CHANGE_REASONS)[number];
 
 export const fileChangeCardFileSchema = z.object({
+  sourceTasks: z.array(z.string()).optional(),
   /** 展示用路径：工作区内为相对路径，区外为绝对路径。 */
   path: z.string().min(1).max(4096),
   existedBefore: z.boolean(),

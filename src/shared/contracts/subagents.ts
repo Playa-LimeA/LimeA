@@ -1,0 +1,252 @@
+import { z } from 'zod';
+import type { ChatMessage, ChatMessageCursor } from './chat.ts';
+import type { ModelTokenUsage } from './model-attempts.ts';
+
+const id = z.string().min(1).max(128);
+export const AGENT_TOOLS = [
+  'SpawnAgent',
+  'GetAgent',
+  'SendAgent',
+  'WaitAgents',
+  'StopAgent',
+] as const;
+export type AgentToolName = (typeof AGENT_TOOLS)[number];
+export const isAgentTool = (name: string): name is AgentToolName =>
+  (AGENT_TOOLS as readonly string[]).includes(name);
+export const AGENT_READ_TOOLS = [
+  'Read',
+  'ReadImage',
+  'Glob',
+  'Grep',
+  'WebFetch',
+  'WebSearch',
+  'Skill',
+] as const;
+export const agentPresetSchema = z
+  .object({
+    id: z.enum(['explore', 'review', 'execute']),
+    name: z.string().trim().min(1).max(80),
+    instructions: z.string().max(4000),
+    modelId: z
+      .string()
+      .max(512)
+      .refine((value) => {
+        try {
+          const v = JSON.parse(value);
+          return (
+            typeof v.profileId === 'string' &&
+            typeof v.offeringId === 'string' &&
+            Object.keys(v).length === 2
+          );
+        } catch {
+          return false;
+        }
+      })
+      .nullable()
+      .default(null),
+    reasoningLevel: z.string().max(64).nullable().default(null),
+    tools: z.array(z.enum([...AGENT_READ_TOOLS, 'Write', 'Edit', 'shell', 'job'])).max(11),
+  })
+  .strict();
+export type AgentPreset = z.infer<typeof agentPresetSchema>;
+export const subagentSettingsSchema = z
+  .object({
+    enabled: z.boolean(),
+    concurrency: z.number().int().min(1).max(8),
+    presets: z
+      .array(agentPresetSchema)
+      .length(3)
+      .refine((v) => new Set(v.map((p) => p.id)).size === 3),
+  })
+  .strict();
+export type SubagentSettings = z.infer<typeof subagentSettingsSchema>;
+export const DEFAULT_SUBAGENT_SETTINGS: SubagentSettings = {
+  enabled: true,
+  concurrency: 3,
+  presets: [
+    {
+      id: 'explore',
+      name: '探索',
+      instructions: '调查任务，提供具体证据与结论。',
+      modelId: null,
+      reasoningLevel: null,
+      tools: [...AGENT_READ_TOOLS],
+    },
+    {
+      id: 'review',
+      name: '审查',
+      instructions: '优先发现可复现的问题、回归和验证缺口，提供文件位置与证据。',
+      modelId: null,
+      reasoningLevel: null,
+      tools: [...AGENT_READ_TOOLS],
+    },
+    {
+      id: 'execute',
+      name: '执行',
+      instructions: '完成明确的子任务，核对文件最新内容，验证后报告改动与限制。',
+      modelId: null,
+      reasoningLevel: null,
+      tools: [...AGENT_READ_TOOLS, 'Write', 'Edit', 'shell', 'job'],
+    },
+  ],
+};
+export const spawnAgentSchema = z
+  .object({
+    title: z.string().trim().min(1).max(120),
+    task: z.string().trim().min(1).max(16000),
+    presetId: z.enum(['explore', 'review', 'execute']).default('explore'),
+    context: z.string().max(16000).optional(),
+    history: z
+      .array(z.object({ messageId: id, revision: z.number().int().nonnegative() }).strict())
+      .max(4)
+      .optional(),
+  })
+  .strict();
+export const getAgentSchema = z.object({ agentId: id.optional(), taskId: id.optional() }).strict();
+export const sendAgentSchema = z
+  .object({ agentId: id, message: z.string().trim().min(1).max(16000) })
+  .strict();
+export const waitAgentsSchema = z
+  .object({
+    taskIds: z.array(id).min(1).max(32),
+    afterCursor: z.number().int().nonnegative().optional(),
+  })
+  .strict();
+export const stopAgentSchema = z
+  .object({ taskId: id, reason: z.string().max(1000).optional() })
+  .strict();
+export type AgentToolInput =
+  | z.infer<typeof spawnAgentSchema>
+  | z.infer<typeof getAgentSchema>
+  | z.infer<typeof sendAgentSchema>
+  | z.infer<typeof waitAgentsSchema>
+  | z.infer<typeof stopAgentSchema>;
+export const agentTaskSchema = z.object({
+  taskId: id,
+  agentId: id,
+  rootSessionId: id,
+  childSessionId: id,
+  parentRunId: id,
+  childRunId: id.nullable(),
+  executionId: id,
+  title: z.string(),
+  task: z.string(),
+  preset: agentPresetSchema,
+  modelId: z.string().nullable(),
+  status: z.enum(['queued', 'running', 'completed', 'failed', 'cancelled', 'interrupted']),
+  phase: z
+    .enum([
+      'queued',
+      'running',
+      'waitingApproval',
+      'waitingWrite',
+      'stopping',
+      'completed',
+      'failed',
+      'cancelled',
+      'interrupted',
+    ])
+    .optional(),
+  stopRequested: z.boolean(),
+  createdAt: z.number(),
+  finishedAt: z.number().nullable(),
+  result: z.string().nullable(),
+  errorCode: z.string().nullable(),
+});
+export type AgentTask = z.infer<typeof agentTaskSchema>;
+export const agentToolResultSchema = z.object({
+  type: z.literal('subagents'),
+  tasks: z.array(
+    agentTaskSchema.pick({
+      taskId: true,
+      agentId: true,
+      title: true,
+      status: true,
+      modelId: true,
+      result: true,
+      errorCode: true,
+    }),
+  ),
+  cursor: z.number().int().nonnegative(),
+  note: z.string().optional(),
+});
+export type AgentToolResult = z.infer<typeof agentToolResultSchema>;
+export interface AgentEvent {
+  eventId: number;
+  runId: string;
+  taskId: string | null;
+  kind: 'result' | 'steer';
+  text: string;
+  deliveredStep: string | null;
+  beforePartOrdinal: number | null;
+  acknowledged: boolean;
+}
+export interface AgentSnapshot {
+  tasks: AgentTask[];
+  waiting: boolean;
+  cursor: number;
+}
+export type AgentRequest =
+  | { action: 'settings' }
+  | { action: 'save-settings'; settings: SubagentSettings }
+  | { action: 'list'; sessionId: string }
+  | { action: 'detail'; sessionId: string; taskId: string; before?: ChatMessageCursor | undefined }
+  | { action: 'stop'; sessionId: string; taskId: string }
+  | { action: 'send'; sessionId: string; agentId: string; message: string; requestKey: string }
+  | { action: 'steer'; sessionId: string; message: string; requestKey: string };
+export interface AgentUsage {
+  requests: number;
+  summaryRequests: number;
+  tokens: ModelTokenUsage;
+}
+export interface AgentUsageReport {
+  entries: (AgentUsage & { runId: string; taskId: string | null; title: string })[];
+  total: AgentUsage;
+}
+export interface AgentDetail {
+  parentActive: boolean;
+  task: AgentTask;
+  messages: ChatMessage[];
+  nextCursor: ChatMessageCursor | null;
+  usage: AgentUsage;
+  treeUsage: AgentUsageReport;
+}
+export type AgentResponse =
+  SubagentSettings | AgentSnapshot | AgentDetail | AgentTask | { accepted: true };
+export interface SubagentApi {
+  subagentRequest(input: AgentRequest): Promise<AgentResponse>;
+}
+export const agentRequestSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('settings') }).strict(),
+  z.object({ action: z.literal('save-settings'), settings: subagentSettingsSchema }).strict(),
+  z.object({ action: z.literal('list'), sessionId: id }).strict(),
+  z
+    .object({
+      action: z.literal('detail'),
+      sessionId: id,
+      taskId: id,
+      before: z
+        .object({ sequence: z.number().int().nonnegative(), messageId: id })
+        .strict()
+        .optional(),
+    })
+    .strict(),
+  z.object({ action: z.literal('stop'), sessionId: id, taskId: id }).strict(),
+  z
+    .object({
+      action: z.literal('send'),
+      sessionId: id,
+      agentId: id,
+      message: z.string().trim().min(1).max(16000),
+      requestKey: id,
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('steer'),
+      sessionId: id,
+      message: z.string().trim().min(1).max(16000),
+      requestKey: id,
+    })
+    .strict(),
+]);

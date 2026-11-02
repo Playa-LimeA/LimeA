@@ -1,3 +1,4 @@
+import type { SubagentStore } from '../../application/ports/subagent-store.ts';
 import type { CharacterLibraryStore } from '../../application/ports/character-library-store';
 import type { SearchStore } from '../../application/ports/search-store.ts';
 import type { SkillStore } from '../../application/ports/skill-store.ts';
@@ -17,8 +18,31 @@ export type StoreMethod = keyof (ConversationStore &
   CharacterStore &
   CharacterLibraryStore &
   FileChangeStore &
-  AutomationStore);
+  AutomationStore &
+  SubagentStore);
 export const STORE_METHODS: StoreMethod[] = [
+  'getAgentUsage',
+  'setAgentWriteWaiting',
+  'getSubagentSettings',
+  'saveSubagentSettings',
+  'createAgentTask',
+  'listAgentTasks',
+  'getAgentTask',
+  'bindAgentRun',
+  'finishAgentTask',
+  'cancelAgentTask',
+  'cancelAgentChildren',
+  'getAgentSend',
+  'addAgentEvent',
+  'pendingAgentEvents',
+  'readAgentEvents',
+  'stageAgentEvents',
+  'acknowledgeAgentEvents',
+  'setAgentWaiting',
+  'isAgentWaiting',
+  'closeAgentInbox',
+  'recoverAgentTasks',
+
   'getSavedMessageImage',
   'saveMessageImage',
   'findReadableImage',
@@ -183,7 +207,8 @@ export interface DatabaseMethods
     CharacterStore,
     CharacterLibraryStore,
     FileChangeStore,
-    AutomationStore {
+    AutomationStore,
+    SubagentStore {
   backup(path: string): Promise<void>;
 }
 export type DatabaseRequest =

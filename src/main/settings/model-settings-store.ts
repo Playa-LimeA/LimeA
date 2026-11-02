@@ -358,12 +358,14 @@ export function createModelSettingsStore(options: {
       await pendingMutations;
       return toView(await read());
     },
-    async getConnection() {
+    async getConnection(selection?: { profileId: string; offeringId: string }) {
       await pendingMutations;
       const value = await read();
-      const active = value?.profiles.find((profile) => profile.profileId === value.activeProfileId);
+      const active = value?.profiles.find(
+        (profile) => profile.profileId === (selection?.profileId ?? value.activeProfileId),
+      );
       const selectedModel = active?.models.find(
-        (model) => model.offeringId === value?.activeOfferingId,
+        (model) => model.offeringId === (selection?.offeringId ?? value?.activeOfferingId),
       );
       if (!active || !selectedModel)
         throw new ModelSettingsError('model-not-configured', '请先配置并选用模型服务');

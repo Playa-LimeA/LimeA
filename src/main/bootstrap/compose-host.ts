@@ -78,9 +78,9 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
       return { status: 'selected', path: selected.filePaths[0] };
     },
     // 定时任务派发前实时解析当前模型连接与用户档案（与 chatStartRun 同源）。
-    resolveModelConnection: async () => {
+    resolveModelConnection: async (selection) => {
       const [connection, profile] = await Promise.all([
-        modelSettings.getConnection(),
+        modelSettings.getConnection(selection),
         userProfile.get(),
       ]);
       return { connection, userProfile: profile };

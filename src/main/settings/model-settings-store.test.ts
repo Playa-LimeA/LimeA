@@ -1244,3 +1244,33 @@ test('退出排空已接受的修改，拒绝新的修改且可以重复退出',
   assert.deepEqual(await restarted.getView(), persistedView);
   await restarted.dispose();
 });
+
+test('子代理解析指定模型不切换主会话所选档案，已删除的指定模型不得回落', async (t) => {
+  const { store } = await fixture(t);
+  const offeringId = 'deepseek/deepseek-flash';
+  const first = await saveSingle(store, {
+    name: 'main',
+    offeringId,
+    protocol: 'chat-completions',
+    apiKey: 'first-only-for-test',
+  });
+  const mainProfile = first.activeProfileId!;
+  const second = await saveSingle(store, {
+    name: 'child',
+    offeringId,
+    protocol: 'chat-completions',
+    apiKey: 'second-only-for-test',
+  });
+  const childProfile = second.profiles.find((p) => p.name === 'child')!.profileId;
+  await store.selectProfile(mainProfile, offeringId);
+  const before = await store.getView();
+  const chosen = await store.getConnection({ profileId: childProfile, offeringId });
+  assert.equal(chosen.apiKey, 'second-only-for-test');
+  assert.equal((await store.getConnection()).apiKey, 'first-only-for-test');
+  assert.deepEqual(await store.getView(), before);
+  await assert.rejects(
+    store.getConnection({ profileId: 'deleted', offeringId }),
+    errorCode('model-not-configured'),
+  );
+  assert.deepEqual(await store.getView(), before);
+});

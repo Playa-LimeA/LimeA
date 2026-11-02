@@ -140,6 +140,11 @@ export function FileChangeSummary({
                       {file.path.split(/[\\/]/).at(-1) || file.path}
                     </span>
                     <span className="file-change-location">{file.path}</span>
+                    {file.sourceTasks?.length ? (
+                      <span className="file-change-location">
+                        {t('subagents.title')} · {file.sourceTasks.join('、')}
+                      </span>
+                    ) : null}
                   </span>
                   <FileChangeFileState file={file} />
                   <FileChangeCounts added={file.netAdded} deleted={file.netDeleted} />

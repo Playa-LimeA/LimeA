@@ -43,7 +43,13 @@ const AutomationRenderer = lazy(() =>
 const CommandRenderer = lazy(() =>
   import('./renderers/command').then((module) => ({ default: module.CommandRenderer })),
 );
+const SubagentsRenderer = lazy(() =>
+  import('./renderers/subagents').then((module) => ({ default: module.SubagentsRenderer })),
+);
 const renderers = new Map<string, ComponentType<ToolRendererProps>>([
+  ...['SpawnAgent', 'GetAgent', 'SendAgent', 'WaitAgents', 'StopAgent'].map(
+    (name) => [name, SubagentsRenderer] as [string, ComponentType<ToolRendererProps>],
+  ),
   ['Ask', AskRenderer],
   ['PopQuiz', PopQuizRenderer],
   ['Read', ReadRenderer],

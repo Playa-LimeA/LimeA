@@ -1,4 +1,5 @@
 export const DESKTOP_IPC = {
+  subagentRequest: 'limea:subagents:request',
   pluginMarketList: 'limea:plugins:market:list',
   pluginMarketIcon: 'limea:plugins:market:icon',
   pluginMarketInstall: 'limea:plugins:market:install',

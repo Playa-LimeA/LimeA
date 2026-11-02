@@ -1,3 +1,4 @@
+import type { SubagentApi } from './subagents';
 import type { AskSettings } from './tools/ask';
 import type { ModelPreferences } from './model-preferences';
 import type { DatabaseProgress } from './database';
@@ -41,6 +42,7 @@ export interface WindowState {
 export interface DesktopApi
   extends
     ChatApi,
+    SubagentApi,
     SpeechApi,
     CharacterApi,
     CharacterLibraryApi,

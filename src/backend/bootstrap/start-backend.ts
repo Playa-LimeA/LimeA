@@ -130,7 +130,7 @@ export function startBackend(): void {
         send({ type: 'plugin-dialog-request', id, request });
       }),
     // 定时任务派发前向主进程实时解析当前模型连接；超时按无连接处理走退避。
-    resolveModelConnection: () =>
+    resolveModelConnection: (selection) =>
       new Promise<BackendModelContext | null>((resolve) => {
         const id = ++modelConnectionId;
         const timer = setTimeout(() => {
@@ -141,7 +141,7 @@ export function startBackend(): void {
           clearTimeout(timer);
           resolve(value);
         });
-        send({ type: 'model-connection-request', id });
+        send({ type: 'model-connection-request', id, ...(selection ? { selection } : {}) });
       }),
     dataDirectory,
     appVersion:
@@ -162,6 +162,8 @@ export function startBackend(): void {
     .catch(notifyFailure);
   const handleOperation = async (operation: BackendOperation): Promise<unknown> => {
     switch (operation.type) {
+      case 'subagents':
+        return services.agents.request(operation.input);
       case 'get-model-preferences':
         return services.modelPreferences.get();
       case 'save-model-preferences':

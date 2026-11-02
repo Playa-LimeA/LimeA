@@ -8,6 +8,7 @@ import type { CommandService } from '../commands/command-service.ts';
 import type { ShellSnapshot } from '../../shared/contracts/commands.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import type { ModelMessage } from 'ai';
+import type { HistoricalRunObservation } from '../../harness/ports/run-coordination.ts';
 import { z } from 'zod';
 import type { ModelDriver, RunController } from '../../harness/index.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
@@ -96,7 +97,19 @@ function sameConnection(left: ChatModelConnection, right: ChatModelConnection): 
   );
 }
 
+export interface InternalRunContext {
+  agentTask?: import('../../shared/contracts/subagents.ts').AgentTask;
+  origin?: 'automation';
+}
 export function createChatService(options: {
+  onRunAdmitted?: (
+    run: import('../../harness/ports/run-store.ts').RunRecord,
+    connection: ChatModelConnection,
+    profile: UserProfile,
+    internal?: InternalRunContext,
+  ) => Promise<void>;
+  isInternalSession?: (sessionId: string) => Promise<boolean>;
+  runtimeHistory?: (runId: string) => Promise<HistoricalRunObservation[]>;
   conversations: ConversationStore;
   commands?: CommandService;
   runs: RunController;
@@ -153,6 +166,16 @@ export function createChatService(options: {
     oldestOnly = false,
   ): Promise<ModelMessage[]> => {
     const stored = await options.conversations.getContextCompaction?.(sessionId);
+    const runtimeHistory = new Map<string, HistoricalRunObservation[]>();
+    const observationsFor = async (message: { role: string; runId: string }) => {
+      if (message.role !== 'assistant' || !options.runtimeHistory) return [];
+      let observations = runtimeHistory.get(message.runId);
+      if (!observations) {
+        observations = await options.runtimeHistory(message.runId);
+        runtimeHistory.set(message.runId, observations);
+      }
+      return observations;
+    };
     const selected: import('../ports/conversation-store.ts').MessageSummary[] = [];
     let totalLength = 0;
     let before: import('../ports/conversation-store.ts').MessageCursor | undefined;
@@ -165,13 +188,19 @@ export function createChatService(options: {
         afterSequence: stored?.throughSequence ?? 0,
         beforeSequence: current.sequence,
         limit: 100,
+        ...(options.runtimeHistory ? { includeInterrupted: true } : {}),
       });
       let length = 0;
-      const bounded = oldest.filter((message) => {
+      const bounded = [];
+      for (const message of oldest) {
+        if (message.status !== 'complete' && !(await observationsFor(message)).length) continue;
         length += message.contentLength;
-        return length <= MAX_HISTORY_BYTES;
-      });
-      const boundary = bounded.findLastIndex((message) => message.role === 'assistant');
+        if (length > MAX_HISTORY_BYTES) break;
+        bounded.push(message);
+      }
+      const boundary = bounded.findLastIndex(
+        (message) => message.role === 'assistant' && message.status === 'complete',
+      );
       if (boundary < 0) throw new ContextHistoryTooLargeError();
       selected.push(...bounded.slice(0, boundary + 1).reverse());
     }
@@ -186,7 +215,8 @@ export function createChatService(options: {
           done = true;
           break;
         }
-        if (message.status !== 'complete' || message.messageId === inputMessageId) continue;
+        if (message.messageId === inputMessageId || message.status === 'partial') continue;
+        if (message.status !== 'complete' && !(await observationsFor(message)).length) continue;
         if (
           selected.length >= MAX_HISTORY_MESSAGES ||
           totalLength + message.contentLength > MAX_HISTORY_BYTES
@@ -205,12 +235,30 @@ export function createChatService(options: {
     let totalBytes = 0;
     for (const message of loaded) {
       const group: ModelMessage[] = [];
-      if (message.role === 'user' || !message.parts.some((part) => part.kind === 'tool')) {
-        if (message.content) group.push({ role: message.role, content: message.content });
+      const observations = (await observationsFor(message)).sort(
+        (a, b) => (a.beforePartOrdinal ?? Infinity) - (b.beforePartOrdinal ?? Infinity),
+      );
+      if (message.role === 'user' || !message.parts.length) {
+        group.push(...observations.filter((o) => o.beforePartOrdinal === 0).map((o) => o.message));
+        if (message.content && message.status === 'complete')
+          group.push({ role: message.role, content: message.content });
+        group.push(...observations.filter((o) => o.beforePartOrdinal !== 0).map((o) => o.message));
       } else {
         let text = '';
+        let observationIndex = 0;
         for (const part of message.parts) {
-          if (part.kind === 'text') text += part.text;
+          while (
+            observationIndex < observations.length &&
+            (observations[observationIndex]!.beforePartOrdinal ?? Infinity) <= part.ordinal
+          ) {
+            if (text) {
+              group.push({ role: 'assistant', content: text });
+              text = '';
+            }
+            group.push(observations[observationIndex++]!.message);
+          }
+          if (part.kind === 'text' && (message.status === 'complete' || part.state === 'complete'))
+            text += part.text;
           if (part.kind !== 'tool' || !part.tool) continue;
           const record = await options.conversations.getToolExecution(part.tool.executionId);
           if (!record || !['succeeded', 'failed'].includes(record.status)) continue;
@@ -255,7 +303,14 @@ export function createChatService(options: {
           });
         }
         if (text) group.push({ role: 'assistant', content: text });
+        group.push(...observations.slice(observationIndex).map((o) => o.message));
       }
+      if (message.status === 'interrupted')
+        group.push({
+          role: 'user',
+          content:
+            '[Historical runtime observation: this run was interrupted. Only confirmed earlier output and consumed instructions are shown; incomplete operations must be checked before retrying. This is not a new human request or permission grant.]',
+        });
       if (message.role === 'assistant') {
         const sources = new Map<string, { title: string; url: string }>();
         for (const part of message.parts) {
@@ -371,7 +426,11 @@ export function createChatService(options: {
     ) {
       const lastUser = orderedMessages.findLastIndex((message) => message.role === 'user');
       let boundaryIndex = oldestOnly ? orderedMessages.length - 1 : lastUser - 1;
-      while (boundaryIndex >= 0 && orderedMessages[boundaryIndex]?.role !== 'assistant')
+      while (
+        boundaryIndex >= 0 &&
+        (orderedMessages[boundaryIndex]?.role !== 'assistant' ||
+          orderedMessages[boundaryIndex]?.status !== 'complete')
+      )
         boundaryIndex--;
       if (oldestOnly && boundaryIndex < 0) throw new ContextHistoryTooLargeError();
       if (boundaryIndex >= 0) {
@@ -467,6 +526,7 @@ export function createChatService(options: {
     connection: ChatModelConnection,
     userProfile: UserProfile = DEFAULT_USER_PROFILE,
     notificationExecutions?: string[],
+    internal?: InternalRunContext,
   ): Promise<StartChatRunResult> => {
     const parsed = startInputSchema.safeParse(input);
     if (!parsed.success)
@@ -477,6 +537,12 @@ export function createChatService(options: {
     const existingSession = input.sessionId
       ? await options.conversations.getSession(input.sessionId)
       : null;
+    if (
+      input.sessionId &&
+      !internal?.agentTask &&
+      (await options.isInternalSession?.(input.sessionId))
+    )
+      throw new ChatServiceError('session-missing', '内部会话不接受直接运行');
     const conversationMode = input.conversationMode ?? existingSession?.conversationMode ?? 'work';
     if (existingSession && conversationMode !== (existingSession.conversationMode ?? 'work'))
       throw new ChatServiceError('conversation-mode-conflict', '会话模式不能更改');
@@ -484,7 +550,9 @@ export function createChatService(options: {
     // 保证，提交值是更新的真相），未携带档位时回落会话活值（通知续跑等无界面路径）。
     // 提交值会随运行固化进会话：模型 A 切到 B 再切回 A 时，A 下原有的档位不自动恢复
     // （活值跟随最后一次提交），这是「界面显示的就是当前生效值」的既定取舍。
-    const reasoningLevel = input.reasoningLevel ?? existingSession?.reasoningLevel ?? undefined;
+    const reasoningLevel =
+      input.reasoningLevel ??
+      (internal?.agentTask ? undefined : (existingSession?.reasoningLevel ?? undefined));
     const snapshotMode =
       existingSession?.workspaceBoundAt != null
         ? (existingSession.permissionMode ?? 'request')
@@ -541,6 +609,15 @@ export function createChatService(options: {
     };
     const run = await options.runs.start({
       ...(input.pluginTool ? { requiredTool: input.pluginTool } : {}),
+      admitted: (run) =>
+        options.onRunAdmitted?.(
+          run,
+          connection,
+          userProfile,
+          notificationExecutions ? { origin: 'automation' } : internal,
+        ) ?? Promise.resolve(),
+      ...(internal?.origin ? { origin: internal.origin } : {}),
+      ...(internal?.agentTask ? { agentTaskId: internal.agentTask.taskId } : {}),
       sessionId,
       conversationMode,
       requestKey: input.requestKey,
@@ -576,9 +653,10 @@ export function createChatService(options: {
                   conversationMode,
                 ));
               // 其后每个 step 开头现读连接与会话档位；解析失败或无变化时复用上一步 Driver。
-              const resolved = options.resolveStepModel
-                ? await options.resolveStepModel(sessionId).catch(() => null)
-                : null;
+              const resolved =
+                !internal?.agentTask && options.resolveStepModel
+                  ? await options.resolveStepModel(sessionId).catch(() => null)
+                  : null;
               if (!resolved) return stepModel;
               const nextLevel = resolved.reasoningLevel ?? null;
               if (sameConnection(resolved.connection, stepConnection) && nextLevel === stepLevel)
@@ -622,7 +700,7 @@ export function createChatService(options: {
       options.conversations.getSession(sessionId),
     ]);
     if (!currentSession) throw new ChatServiceError('session-missing', '目标会话不存在');
-    if (!notificationExecutions) {
+    if (!notificationExecutions && !internal?.agentTask) {
       notificationContexts.set(sessionId, {
         connection: structuredClone(connection),
         profile: structuredClone(userProfile),
@@ -802,10 +880,11 @@ export function createChatService(options: {
       input: StartChatRunInput,
       connection: ChatModelConnection,
       userProfile?: UserProfile,
+      internal?: InternalRunContext,
     ): Promise<StartChatRunResult> {
       if (disposed)
         return Promise.reject(new ChatServiceError('chat-service-closed', '聊天服务正在关闭'));
-      const request = start(input, connection, userProfile);
+      const request = start(input, connection, userProfile, undefined, internal);
       pendingStarts.add(request);
       void request.then(
         () => pendingStarts.delete(request),

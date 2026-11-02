@@ -1,3 +1,4 @@
+import { isAgentTool } from '../../shared/contracts/subagents.ts';
 import { FileReadError } from '../ports/file-reader.ts';
 import type { ToolScope } from '../ports/tool.ts';
 import { CommandError } from '../../shared/contracts/commands.ts';
@@ -33,6 +34,7 @@ export async function dispatchTool(options: {
     signal: AbortSignal,
     onPending: () => Promise<void>,
   ) => Promise<ToolScope>;
+  acquireWrite?: () => Promise<() => void>;
   publish: (record: ToolExecution) => void;
 }): Promise<ToolExecution> {
   let parsed: { success: true; data: ReturnType<typeof parseToolInput> } | { success: false };
@@ -41,35 +43,37 @@ export async function dispatchTool(options: {
   } catch {
     parsed = { success: false };
   }
-  const prefix = options.record.name.startsWith('plugin_')
-    ? 'plugin'
-    : options.record.name === 'Ask'
-      ? 'ask'
-      : options.record.name === 'PopQuiz'
-        ? 'pop-quiz'
-        : options.record.name === 'ReadImage'
-          ? 'image'
-          : options.record.name === 'Glob'
-            ? 'glob'
-            : options.record.name === 'Grep'
-              ? 'grep'
-              : options.record.name === 'Read'
-                ? 'read'
-                : options.record.name === 'Edit'
-                  ? 'edit'
-                  : options.record.name === 'Write'
-                    ? 'write'
-                    : options.record.name === 'WebFetch'
-                      ? 'web-fetch'
-                      : options.record.name === 'WebSearch'
-                        ? 'search'
-                        : options.record.name === 'Skill'
-                          ? 'skill'
-                          : options.record.name === 'Todo'
-                            ? 'todo'
-                            : options.record.name === 'Automation'
-                              ? 'automation'
-                              : 'command';
+  const prefix = isAgentTool(options.record.name)
+    ? 'subagent'
+    : options.record.name.startsWith('plugin_')
+      ? 'plugin'
+      : options.record.name === 'Ask'
+        ? 'ask'
+        : options.record.name === 'PopQuiz'
+          ? 'pop-quiz'
+          : options.record.name === 'ReadImage'
+            ? 'image'
+            : options.record.name === 'Glob'
+              ? 'glob'
+              : options.record.name === 'Grep'
+                ? 'grep'
+                : options.record.name === 'Read'
+                  ? 'read'
+                  : options.record.name === 'Edit'
+                    ? 'edit'
+                    : options.record.name === 'Write'
+                      ? 'write'
+                      : options.record.name === 'WebFetch'
+                        ? 'web-fetch'
+                        : options.record.name === 'WebSearch'
+                          ? 'search'
+                          : options.record.name === 'Skill'
+                            ? 'skill'
+                            : options.record.name === 'Todo'
+                              ? 'todo'
+                              : options.record.name === 'Automation'
+                                ? 'automation'
+                                : 'command';
   const queued = await confirmToolWrite(() =>
     options.store.queueTool({
       executionId: options.record.executionId,
@@ -80,6 +84,7 @@ export async function dispatchTool(options: {
   options.publish(queued);
   if (queued.status !== 'queued' || options.signal.aborted) return queued;
   let result: ToolExecution;
+  let releaseWrite: (() => void) | undefined;
   try {
     const scope = options.authorize
       ? await options.authorize(queued, options.signal, async () => {
@@ -103,6 +108,7 @@ export async function dispatchTool(options: {
             ? 'file-write-cancelled'
             : 'read-cancelled',
       );
+    releaseWrite = await options.acquireWrite?.();
     const claimed = await confirmToolWrite(() => options.store.claimTool(queued.executionId));
     options.publish(claimed.record);
     if (!claimed.claimed) {
@@ -153,9 +159,14 @@ export async function dispatchTool(options: {
             ? 'cancelled'
             : 'failed',
         errorCode: code,
-        ...(error instanceof CommandError ? { errorMessage: error.message.slice(0, 2048) } : {}),
+        ...(error instanceof CommandError ||
+        (isAgentTool(options.record.name) && error instanceof Error)
+          ? { errorMessage: error.message.slice(0, 2048) }
+          : {}),
       }),
     );
+  } finally {
+    releaseWrite?.();
   }
   options.publish(result);
   return result;

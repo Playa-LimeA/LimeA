@@ -1,4 +1,15 @@
 import {
+  isAgentTool,
+  spawnAgentSchema,
+  getAgentSchema,
+  sendAgentSchema,
+  waitAgentsSchema,
+  stopAgentSchema,
+  agentToolResultSchema,
+  type AgentToolInput,
+  type AgentToolResult,
+} from '../subagents.ts';
+import {
   pluginToolNameSchema,
   pluginToolInputSchema,
   pluginToolResultSchema,
@@ -93,6 +104,11 @@ import {
 } from './skill.ts';
 
 const builtinToolNameSchema = z.enum([
+  'SpawnAgent',
+  'GetAgent',
+  'SendAgent',
+  'WaitAgents',
+  'StopAgent',
   'Ask',
   'PopQuiz',
   'Read',
@@ -112,6 +128,7 @@ const builtinToolNameSchema = z.enum([
 export const toolNameSchema = z.union([builtinToolNameSchema, pluginToolNameSchema]);
 export type ToolName = z.infer<typeof toolNameSchema>;
 export type BuiltinToolInput =
+  | AgentToolInput
   | AskInput
   | PopQuizInput
   | ReadInput
@@ -129,6 +146,7 @@ export type BuiltinToolInput =
   | AutomationToolInput;
 export type ToolInput = BuiltinToolInput | Record<string, import('@limea/plugin-api').JsonValue>;
 export type ToolResult =
+  | AgentToolResult
   | AskResult
   | PopQuizResult
   | ReadResult
@@ -144,6 +162,7 @@ export type ToolResult =
   | AutomationToolResult
   | PluginToolResult;
 export type ToolResultSummary =
+  | AgentToolResult
   | AskResult
   | PopQuizResult
   | ReadResultSummary
@@ -159,6 +178,14 @@ export type ToolResultSummary =
   | AutomationToolResultSummary
   | PluginToolResult;
 export function parseToolInput(name: ToolName, value: unknown): ToolInput {
+  if (isAgentTool(name))
+    return {
+      SpawnAgent: spawnAgentSchema,
+      GetAgent: getAgentSchema,
+      SendAgent: sendAgentSchema,
+      WaitAgents: waitAgentsSchema,
+      StopAgent: stopAgentSchema,
+    }[name].parse(value);
   if (isPluginToolName(name)) return pluginToolInputSchema.parse(value);
   if (name === 'Ask') return parseAskInput(value);
   if (name === 'PopQuiz') return parsePopQuizInput(value);
@@ -181,6 +208,7 @@ export function parseToolInput(name: ToolName, value: unknown): ToolInput {
           : jobInputSchema.parse(value);
 }
 export function parseToolResult(name: ToolName, value: unknown): ToolResult {
+  if (isAgentTool(name)) return agentToolResultSchema.parse(value);
   if (isPluginToolName(name)) return pluginToolResultSchema.parse(value);
   if (name === 'Ask') return parseAskResult(value);
   if (name === 'PopQuiz') return parsePopQuizResult(value);
@@ -210,6 +238,7 @@ export function parseToolResult(name: ToolName, value: unknown): ToolResult {
   return result;
 }
 export function summarizeToolResult(result: ToolResult): ToolResultSummary {
+  if (result.type === 'subagents') return result;
   if (result.type === 'plugin') return result;
   if (
     result.type === 'ask-answer' ||

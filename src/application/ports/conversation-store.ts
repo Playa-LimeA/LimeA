@@ -166,6 +166,7 @@ export interface ConversationStore
     afterSequence: number;
     beforeSequence: number;
     limit: number;
+    includeInterrupted?: boolean;
   }): Promise<MessageSummary[]>;
   getMessage(messageId: string): Promise<MessageRecord | null>;
 }

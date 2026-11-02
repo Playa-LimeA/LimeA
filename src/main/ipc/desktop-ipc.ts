@@ -1,3 +1,4 @@
+import { agentRequestSchema } from '../../shared/contracts/subagents';
 import { ASK_ERROR_CODES, answerQuestionInputSchema } from '../../shared/contracts/tools/ask';
 import { continuePopQuizInputSchema } from '../../shared/contracts/tools/pop-quiz';
 import type { createAskSettingsStore } from '../settings/ask-settings-store';
@@ -364,6 +365,10 @@ export function registerDesktopIpc(
   ipcMain.handle(DESKTOP_IPC.listCommands, (event, sessionId: string) => {
     assertMainFrame(event);
     return backend.request({ type: 'list-commands', sessionId });
+  });
+  ipcMain.handle(DESKTOP_IPC.subagentRequest, (event, input) => {
+    assertMainFrame(event);
+    return backend.request({ type: 'subagents', input: agentRequestSchema.parse(input) });
   });
   ipcMain.handle(DESKTOP_IPC.listSessionTodos, (event, sessionId: string) => {
     assertMainFrame(event);
@@ -1031,6 +1036,7 @@ export function registerDesktopIpc(
       DESKTOP_IPC.saveDefaultPermission,
       DESKTOP_IPC.listCommands,
       DESKTOP_IPC.listSessionTodos,
+      DESKTOP_IPC.subagentRequest,
       DESKTOP_IPC.listAutomations,
       DESKTOP_IPC.createAutomation,
       DESKTOP_IPC.updateAutomation,

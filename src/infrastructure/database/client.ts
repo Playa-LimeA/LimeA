@@ -1,3 +1,4 @@
+import type { SubagentStore } from '../../application/ports/subagent-store.ts';
 import type { CharacterLibraryStore } from '../../application/ports/character-library-store';
 import type { SearchStore } from '../../application/ports/search-store.ts';
 import type { SkillStore } from '../../application/ports/skill-store.ts';
@@ -105,7 +106,30 @@ export function createDatabaseClient(options: {
     CharacterStore &
     CharacterLibraryStore &
     FileChangeStore &
-    AutomationStore = {
+    AutomationStore &
+    SubagentStore = {
+    getAgentUsage: (id) => invoke('getAgentUsage', id),
+    setAgentWriteWaiting: (input) => invoke('setAgentWriteWaiting', input),
+    getSubagentSettings: () => invoke('getSubagentSettings'),
+    saveSubagentSettings: (input) => invoke('saveSubagentSettings', input),
+    createAgentTask: (input) => invoke('createAgentTask', input),
+    listAgentTasks: (input) => invoke('listAgentTasks', input),
+    getAgentTask: (input) => invoke('getAgentTask', input),
+    bindAgentRun: (input) => invoke('bindAgentRun', input),
+    finishAgentTask: (input) => invoke('finishAgentTask', input),
+    cancelAgentTask: (input) => invoke('cancelAgentTask', input),
+    cancelAgentChildren: (input) => invoke('cancelAgentChildren', input),
+    getAgentSend: (input) => invoke('getAgentSend', input),
+    addAgentEvent: (input) => invoke('addAgentEvent', input),
+    pendingAgentEvents: (sessionId) => invoke('pendingAgentEvents', sessionId),
+    readAgentEvents: (input) => invoke('readAgentEvents', input),
+    stageAgentEvents: (input) => invoke('stageAgentEvents', input),
+    acknowledgeAgentEvents: (input) => invoke('acknowledgeAgentEvents', input),
+    setAgentWaiting: (input) => invoke('setAgentWaiting', input),
+    isAgentWaiting: (input) => invoke('isAgentWaiting', input),
+    closeAgentInbox: (runId) => invoke('closeAgentInbox', runId),
+    recoverAgentTasks: () => invoke('recoverAgentTasks'),
+
     beginFileChange: (input) => invoke('beginFileChange', input),
     abandonFileChange: (changeId) => invoke('abandonFileChange', changeId),
     settleFileChange: (input) => invoke('settleFileChange', input),

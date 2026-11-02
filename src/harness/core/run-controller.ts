@@ -1,3 +1,5 @@
+import { isAgentTool } from '../../shared/contracts/subagents.ts';
+import type { RunCoordination } from '../ports/run-coordination.ts';
 import { modeAllowsTool } from '../../shared/conversation-modes.ts';
 import { createPrivateModel } from './private-model.ts';
 import { nativeSearchObservationSchema } from '../../shared/contracts/tools/web-search.ts';
@@ -62,6 +64,9 @@ export class HarnessError extends Error {
 }
 
 export interface StartRun {
+  agentTaskId?: string;
+  origin?: 'automation';
+  admitted?: (run: RunRecord) => Promise<void>;
   requiredTool?: string;
   conversationMode?: import('../../shared/conversation-modes.ts').ActiveConversationMode;
   characterId?: string;
@@ -100,6 +105,7 @@ export interface StartRun {
 }
 
 export function createRunController(options: {
+  coordination?: RunCoordination;
   attempts?: ModelAttemptStore;
   retryPolicy?: { timeoutMs?: number; baseDelayMs?: number };
   readModelPreferences?: () => Promise<
@@ -133,6 +139,11 @@ export function createRunController(options: {
       signal: AbortSignal,
       onPending: () => Promise<void>,
     ) => Promise<ToolScope>;
+    acquireWrite?: (
+      run: RunRecord,
+      tool: ToolExecution,
+      signal: AbortSignal,
+    ) => Promise<() => void>;
     release?: (runId: string) => void;
   };
 }) {
@@ -299,6 +310,8 @@ export function createRunController(options: {
     }, PERSIST_INTERVAL_MS);
 
     try {
+      await input.admitted?.(record);
+      await options.coordination?.started(record, controller.signal);
       if (controller.signal.aborted) {
         status = 'cancelled';
         errorCode = undefined;
@@ -353,6 +366,8 @@ export function createRunController(options: {
                 definitions: [
                   ...options.tools.definitions.filter(
                     (tool) =>
+                      (options.coordination?.permits(record, tool.name) ??
+                        !isAgentTool(tool.name)) &&
                       modeAllowsTool(
                         record.conversationMode ?? input.conversationMode ?? 'work',
                         tool.name,
@@ -360,7 +375,9 @@ export function createRunController(options: {
                       (tool.name !== 'WebSearch' || driver.searchPlan?.mode === 'external') &&
                       (tool.name !== 'ReadImage' || driver.imageInputSupported === true),
                   ),
-                  ...(options.tools.dynamicDefinitions?.(record) ?? []),
+                  ...(options.tools.dynamicDefinitions?.(record) ?? []).filter(
+                    (tool) => options.coordination?.permits(record, tool.name) ?? true,
+                  ),
                 ],
               }
             : undefined;
@@ -391,6 +408,10 @@ export function createRunController(options: {
           if (controller.signal.aborted) break;
           status = 'failed';
           errorCode = 'invalid-response';
+          const stepId = randomUUID();
+          const observations =
+            (await options.coordination?.beforeStep(record, stepId, parts.length)) ?? [];
+          messages.push(...observations);
           const estimatedTokens = Math.max(observedTokens ?? 0, estimateContextTokens(messages));
           if (
             stepOrdinal > 0 &&
@@ -447,7 +468,6 @@ export function createRunController(options: {
           // 闭包里不能安全收窄可变的 enabledTools，先固定为本步快照。
           const stepTools = enabledTools;
           modelParts.clear();
-          const stepId = randomUUID();
           trace('run.model-step', { stepId, stepOrdinal, tools: !!stepTools, callCount });
           const stepStart = parts.length;
           const calls = new Map<
@@ -559,7 +579,10 @@ export function createRunController(options: {
             notify({ ...identity, type: 'part-started', part: structuredClone(part) });
             return entry;
           };
-          const modelContext = [...((await stepTools?.modelContext?.(record)) ?? [])];
+          const modelContext = [
+            ...((await stepTools?.modelContext?.(record)) ?? []),
+            ...((await options.coordination?.context?.(record)) ?? []),
+          ];
           const preparedMessages = options.tools?.prepareModelMessages
             ? await options.tools.prepareModelMessages(
                 record,
@@ -786,6 +809,7 @@ export function createRunController(options: {
           }
           await checkpoint();
           if (stepTools) await confirmToolWrite(() => stepTools.store.finishModelStep(stepId));
+          await options.coordination?.afterStep(record, stepId);
           // A failed tool call still participates in the normal tool-result loop.
           // Only consecutive replies with no call consume the missing-call allowance.
           if (interaction?.required)
@@ -793,6 +817,21 @@ export function createRunController(options: {
           if (!calls.size) {
             const latest = await options.tools?.interactionPolicy?.(record);
             if (interaction?.required || (latest && latest.revision !== interaction?.revision)) {
+              messages.push(
+                ...(responseMessages ?? [
+                  {
+                    role: 'assistant' as const,
+                    content: parts
+                      .slice(stepStart)
+                      .filter((p) => p.kind === 'text')
+                      .map((p) => p.text)
+                      .join(''),
+                  },
+                ]),
+              );
+              continue;
+            }
+            if (await options.coordination?.beforeComplete(record, controller.signal)) {
               messages.push(
                 ...(responseMessages ?? [
                   {
@@ -825,7 +864,10 @@ export function createRunController(options: {
             const updated = await dispatchTool({
               record: entry.record,
               input: entry.input,
-              invalid: entry.invalid || outOfTurn,
+              invalid:
+                entry.invalid ||
+                outOfTurn ||
+                (entry.record.name === 'WaitAgents' && calls.size > 1),
               definition: stepTools.definitions.find(
                 (definition) => definition.name === entry.record.name,
               )!,
@@ -846,6 +888,12 @@ export function createRunController(options: {
               store: stepTools.store,
               workspaceRoot: input.workspaceRoot!,
               signal: controller.signal,
+              ...(stepTools?.acquireWrite
+                ? {
+                    acquireWrite: () =>
+                      stepTools.acquireWrite!(record, entry.record, controller.signal),
+                  }
+                : {}),
               ...(stepTools?.authorize
                 ? {
                     authorize: (
@@ -948,6 +996,11 @@ export function createRunController(options: {
                       ? 'context-compaction-failed'
                       : 'request-failed');
     } finally {
+      try {
+        await options.coordination?.finishing(record);
+      } catch {
+        persistFailed = true;
+      }
       clearInterval(timer);
       await pendingWrite;
       for (const part of parts) if (part.state === 'streaming') flushTrailing(part);
@@ -1049,6 +1102,8 @@ export function createRunController(options: {
     const preferences = await options.readModelPreferences?.();
     const requestedRunId = randomUUID();
     const record = await options.store.beginRun({
+      ...(input.agentTaskId ? { agentTaskId: input.agentTaskId } : {}),
+      ...(input.origin ? { origin: input.origin } : {}),
       ...(input.conversationMode ? { conversationMode: input.conversationMode } : {}),
       sessionId: input.sessionId,
       ...(input.characterId ? { characterId: input.characterId } : {}),

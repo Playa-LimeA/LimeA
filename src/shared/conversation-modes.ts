@@ -31,6 +31,11 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
     detailsInitiallyOpen: true,
     panels: ['files', 'conversation', 'browser', 'terminal', 'review', 'canvas', 'miniApp'],
     tools: [
+      'SpawnAgent',
+      'GetAgent',
+      'SendAgent',
+      'WaitAgents',
+      'StopAgent',
       'Ask',
       'Todo',
       'Automation',

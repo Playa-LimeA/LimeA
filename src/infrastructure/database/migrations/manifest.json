@@ -203,5 +203,15 @@
     "id": "0042_message_images",
     "file": "0042_message_images.sql",
     "sha256": "fc75c3846ca2adc79c232debfec10a376fc9bc83de9443f243a4d9bc80ea152c"
+  },
+  {
+    "id": "0043_subagents",
+    "file": "0043_subagents.sql",
+    "sha256": "ffc56435dad128fc4740921e61c2f58ab25faf14372ca89ffdf5fe7664c5dfeb"
+  },
+  {
+    "id": "0044_subagent_event_positions",
+    "file": "0044_subagent_event_positions.sql",
+    "sha256": "c4da4039757d1b7a73c6a96c66287909ab468e9e1b3f05b9dbdbd8e6adbd2abc"
   }
 ]

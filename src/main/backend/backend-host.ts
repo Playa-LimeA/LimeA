@@ -22,7 +22,10 @@ export function createBackendHost(options: {
     request: import('../../shared/contracts/web-search').PluginDialogRequest,
   ) => Promise<import('../../shared/contracts/web-search').PluginDialogResult>;
   /** 定时任务派发前解析当前模型连接；缺省返回 null（后台按无连接退避）。 */
-  resolveModelConnection?: () => Promise<BackendModelContext | null>;
+  resolveModelConnection?: (selection?: {
+    profileId: string;
+    offeringId: string;
+  }) => Promise<BackendModelContext | null>;
   onFailure: (error: Error) => void;
 }) {
   const modelHttpDebug =
@@ -114,7 +117,7 @@ export function createBackendHost(options: {
           void (async () => {
             let value: BackendModelContext | null = null;
             try {
-              value = (await options.resolveModelConnection?.()) ?? null;
+              value = (await options.resolveModelConnection?.(message.selection)) ?? null;
             } catch {
               /* 解析失败按无可用连接处理，让定时任务走退避。 */
             }

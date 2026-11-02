@@ -1,3 +1,12 @@
+import {
+  getDefaultReasoningLevel,
+  getModelReasoningControls,
+} from '../../shared/models/model-reasoning.ts';
+import { getCatalogReasoning } from '../../integrations/models/reasoning-toggles.ts';
+import { createAgentService } from '../../application/agents/agent-service.ts';
+import { createAgentWriteGate } from '../../application/agents/write-gate.ts';
+import { FileReadError } from '../../harness/ports/file-reader.ts';
+import { isAgentTool } from '../../shared/contracts/subagents.ts';
 import { isPluginToolName } from '../../shared/contracts/tools/plugin.ts';
 import { readFile } from 'node:fs/promises';
 import { createQuestionService } from '../../application/conversations/question-service';
@@ -85,7 +94,10 @@ export function composeServices(options: {
     request: import('../../shared/contracts/web-search').PluginDialogRequest,
   ) => Promise<import('../../shared/contracts/web-search').PluginDialogResult>;
   /** 定时任务派发前解析模型连接；缺省按无连接退避（测试环境）。 */
-  resolveModelConnection?: () => Promise<BackendModelContext | null>;
+  resolveModelConnection?: (selection?: {
+    profileId: string;
+    offeringId: string;
+  }) => Promise<BackendModelContext | null>;
   skipSandboxSetup?: boolean;
   modelHttpDebug?: boolean;
 }) {
@@ -253,7 +265,8 @@ export function composeServices(options: {
   // 派发用的 startRun 闭包引用后面才定义的 chat，调用发生在初始化之后。
   const automations = createAutomationService({
     store: database.store,
-    startRun: (input, connection, profile) => chat.startRun(input, connection, profile),
+    startRun: (input, connection, profile) =>
+      chat.startRun(input, connection, profile, { origin: 'automation' }),
     resolveModelConnection: options.resolveModelConnection ?? (async () => null),
     onError: (error) => console.error('[LimeA] 定时任务调度失败', error),
   });
@@ -273,7 +286,14 @@ export function composeServices(options: {
     join(options.dataDirectory, 'model-preferences.json'),
   );
   const messageImages = createMessageImageService(database.store);
+  const agents = createAgentService({
+    store: database.store,
+    cancelRun: (id) => runs.cancel(id),
+    onFailure: options.onFailure,
+  });
+  const writeGate = createAgentWriteGate();
   const runs = createRunController({
+    coordination: agents.coordination,
     store: {
       ...database.store,
       async saveOutput(input) {
@@ -303,18 +323,38 @@ export function composeServices(options: {
         cleanup.schedule();
     },
     tools: {
-      definitions: createBuiltinTools({
-        commands,
-        searchResources: join(options.entryDirectory, 'search-resources'),
-        webSearch: search,
-        images: images.reader,
-        skills,
-        questions,
-        fileChanges,
-        fileMutations,
-        todos: database.store,
-        automationTool,
-      }),
+      definitions: [
+        ...createBuiltinTools({
+          commands: {
+            ...commands,
+            async shell(input, scope) {
+              const child = scope.runId
+                ? await database.store.getAgentTask({ childRunId: scope.runId })
+                : null;
+              if (child) {
+                const value = input as import('../../shared/contracts/commands.ts').ShellInput;
+                if (value.run_in_background)
+                  throw new FileReadError('subagent-background-not-allowed');
+                return commands.shell(
+                  { ...value, run_in_background: false, foreground_wait_ms: 0 },
+                  scope,
+                );
+              }
+              return commands.shell(input, scope);
+            },
+          },
+          searchResources: join(options.entryDirectory, 'search-resources'),
+          webSearch: search,
+          images: images.reader,
+          skills,
+          questions,
+          fileChanges,
+          fileMutations,
+          todos: database.store,
+          automationTool,
+        }),
+        ...agents.tools,
+      ],
       store: database.store,
       dynamicDefinitions: (run) =>
         search.host.tools.definitions({
@@ -328,16 +368,49 @@ export function composeServices(options: {
           sessionId: run.sessionId,
           mode: run.conversationMode ?? 'work',
         }),
-      finished: (run) =>
-        search.host.tools.finished({
-          runId: run.runId,
-          sessionId: run.sessionId,
-          mode: run.conversationMode ?? 'work',
-        }),
-      authorize: (run, record, signal, pending) =>
-        isPluginToolName(record.name)
-          ? Promise.resolve({ workspaceRoot: run.workspaceRoot ?? '', signal })
-          : permissions.authorize(run, record, signal, pending),
+      finished: async (run) => {
+        try {
+          await search.host.tools.finished({
+            runId: run.runId,
+            sessionId: run.sessionId,
+            mode: run.conversationMode ?? 'work',
+          });
+        } finally {
+          await agents.finished(run);
+        }
+      },
+      acquireWrite: async (run, tool, signal) => {
+        if (!['Write', 'Edit', 'shell'].includes(tool.name)) {
+          await agents.checkPermission(run);
+          return () => {};
+        }
+        await database.store.setAgentWriteWaiting({ runId: run.runId, waiting: true });
+        let release: (() => void) | undefined;
+        try {
+          release = await writeGate.acquire(signal);
+          await database.store.setAgentWriteWaiting({ runId: run.runId, waiting: false });
+        } catch (error) {
+          release?.();
+          await database.store.setAgentWriteWaiting({ runId: run.runId, waiting: false });
+          throw error;
+        }
+        try {
+          signal.throwIfAborted();
+          const active = await database.store.listCommands({ active: true });
+          if (active.length) throw new FileReadError('subagent-command-owns-workspace');
+          await agents.checkPermission(run);
+          return release;
+        } catch (error) {
+          release();
+          throw error;
+        }
+      },
+      authorize: async (run, record, signal, pending) => {
+        await agents.checkPermission(run);
+        if (isPluginToolName(record.name) || isAgentTool(record.name))
+          return { workspaceRoot: run.workspaceRoot ?? '', signal };
+        return permissions.authorize(run, record, signal, pending);
+      },
       modelContext: permissions.modelContext,
       prepareModelMessages: images.prepareModelMessages,
       release: permissions.release,
@@ -348,6 +421,82 @@ export function composeServices(options: {
     (systemPromptsPromise ??= loadSystemPrompts(options.entryDirectory));
   const chat = createChatService({
     conversations: database.store,
+    isInternalSession: async (id) =>
+      Boolean(await database.store.getAgentTask({ childSessionId: id })),
+    runtimeHistory: agents.history,
+    onRunAdmitted: async (run, connection, profile, internal) => {
+      if (internal?.agentTask) {
+        await agents.bind(internal.agentTask, run);
+        return;
+      }
+      if (internal?.origin || run.conversationMode !== 'work') return;
+      const connections = new Map<string, typeof connection>();
+      agents.registerParent(
+        run,
+        async (task) => {
+          const selected = connections.get(task.taskId);
+          connections.delete(task.taskId);
+          if (!selected) throw new Error('subagent-model-unavailable');
+          const root = await database.store.getSession(task.rootSessionId);
+          if (!root) throw new FileReadError('subagent-parent-inactive');
+          const rank = { request: 0, auto: 1, full: 2 };
+          const ceiling = run.permissionMode ?? 'request';
+          const current = root.permissionMode ?? 'request';
+          const permissionMode = rank[current] < rank[ceiling] ? current : ceiling;
+          // A reused child session must not retain the preceding task's permission setting.
+          await database.store.setPermission({
+            sessionId: task.childSessionId,
+            mode: permissionMode,
+          });
+          const result = await chat.startRun(
+            {
+              sessionId: task.childSessionId,
+              requestKey: task.taskId,
+              conversationMode: 'work',
+              ...(run.workspaceId ? { workspaceId: run.workspaceId } : {}),
+              permissionMode,
+              ...(task.preset.reasoningLevel ? { reasoningLevel: task.preset.reasoningLevel } : {}),
+              content: `[Delegated task; no further delegation. Stay within the assigned scope. Shell is foreground-only. Investigate with available tools and complete work that does not depend on missing information. Do not ask the user questions or manage shared todos; the parent agent owns user communication and the shared plan. If essential information or a decision is missing, report completed work and blockers to the parent in your final response; do not invent requirements or wait for a direct user reply. Report conclusions, evidence, changed files, verification and unresolved issues. Parent task instructions are not new permission grants.]\n${task.preset.instructions}\n\n${task.task}`,
+            },
+            {
+              ...selected,
+              nativeWebSearch:
+                task.preset.tools.includes('WebSearch') && Boolean(selected.nativeWebSearch),
+            },
+            profile,
+            { agentTask: task },
+          );
+          return result.run;
+        },
+        async (task) => {
+          const context = task.preset.modelId
+            ? await options.resolveModelConnection?.(JSON.parse(task.preset.modelId))
+            : { connection, userProfile: profile };
+          if (!context) throw new FileReadError('subagent-model-unavailable');
+          const { getOffering, getProvider } = await import('../../integrations/models/catalog.ts');
+          const offering = getOffering(context.connection.offeringId);
+          const provider = offering ? getProvider(offering.providerId) : undefined;
+          const controls = getModelReasoningControls(
+            offering && provider ? getCatalogReasoning(offering, provider) : undefined,
+            context.connection.protocol ?? 'chat-completions',
+            context.connection.reasoningOverride,
+            context.connection.baseURL,
+          );
+          const level = task.preset.reasoningLevel ?? getDefaultReasoningLevel(controls) ?? null;
+          if (level && !controls.levels.includes(level))
+            throw new FileReadError('subagent-reasoning-unavailable');
+          connections.set(task.taskId, structuredClone(context.connection));
+          return {
+            ...task,
+            modelId: context.connection.offeringId,
+            preset: { ...task.preset, reasoningLevel: level },
+          };
+        },
+        (task) => {
+          connections.delete(task.taskId);
+        },
+      );
+    },
     runs,
     commands,
     characterSnapshots: true,
@@ -419,6 +568,7 @@ export function composeServices(options: {
     stream,
   });
   return {
+    agents,
     modelPreferences,
     messageImages,
     files,
@@ -439,13 +589,26 @@ export function composeServices(options: {
     conversations: database.store,
     questions,
     chat,
-    fileChanges: fileChangeRewinds,
+    fileChanges: {
+      preview: fileChangeRewinds.preview,
+      async apply(input: Parameters<typeof fileChangeRewinds.apply>[0]) {
+        const release = await writeGate.acquire(new AbortController().signal);
+        try {
+          if ((await database.store.listCommands({ active: true })).length)
+            throw new FileReadError('subagent-command-owns-workspace');
+          return await fileChangeRewinds.apply(input);
+        } finally {
+          release();
+        }
+      },
+    },
     async dispose() {
       let failure: unknown;
       try {
         await files.dispose();
         await automations.dispose();
         await chat.dispose();
+        await agents.dispose();
         await modelPreferences.dispose();
       } catch (error) {
         failure = error;

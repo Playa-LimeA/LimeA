@@ -5,6 +5,8 @@ export type RunRecord = ChatRun;
 export type RunStatus = RunRecord['status'];
 
 export interface BeginRun {
+  agentTaskId?: string;
+  origin?: 'automation';
   conversationMode?: import('../../shared/conversation-modes.ts').ActiveConversationMode;
   characterId?: string;
   searchPlan?: import('../../shared/contracts/web-search.ts').SearchPlan;

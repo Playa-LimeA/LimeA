@@ -1,16 +1,4 @@
-/**
- * 会话状态面板的占位数据。
- *
- * 面板目前只做 UI：所有数值、条目都来自这里，没有任何真实数据源，
- * 点按行、按钮也不会产生副作用。接入真实数据时删掉本文件，
- * 把 `SessionStatusData` 换成会话投影结果即可。
- *
- * 想验证“分区没有内容就整块不出现”，改这里就行：
- *   终端没有正在跑的任务 -> terminals: []
- *   当前不在 git 仓库里  -> git: null
- *   没有子智能体        -> subagents: []
- *   右侧没有打开页面    -> browser: null
- */
+/** 会话状态面板的共享展示类型。子代理、待办与 Git 已接真实数据，其余占位由调用方提供。 */
 
 import type { GitErrorCode } from '../../../../../shared/contracts/git';
 
@@ -58,7 +46,9 @@ export interface StatusSubagent {
   id: string;
   name: string;
   detail: string;
-  state: 'running' | 'done';
+  state:
+    | import('../../../../../shared/contracts/subagents').AgentTask['status']
+    | Exclude<import('../../../../../shared/contracts/subagents').AgentTask['phase'], undefined>;
 }
 
 export interface StatusTodo {
@@ -121,21 +111,7 @@ export const placeholderSessionStatus: SessionStatusData = {
     { id: 'job-1', command: 'npm run dev', elapsed: '12分04秒' },
     { id: 'job-2', command: 'vite build --watch', elapsed: '3分18秒' },
   ],
-  subagents: [
-    {
-      id: 'agent-1',
-      name: '探索面板相关代码',
-      detail: 'src/ui/default/features/chat',
-      state: 'running',
-    },
-    {
-      id: 'agent-2',
-      name: '整理 i18n 文案',
-      detail: 'src/shared/i18n/locales',
-      state: 'done',
-    },
-  ],
-  // 待办已接真实数据（use-session-todos）；占位时留空，避免面板显示别人的计划。
+  subagents: [],
   todos: [],
   browser: { title: 'LimeA 本地预览', url: 'localhost:5173' },
 };

@@ -191,6 +191,7 @@ export function createDesktopApi(): DesktopApi {
       ipcRenderer.invoke(DESKTOP_IPC.modelSelectProfile, profileId, offeringId),
     removeModelProfile: (profileId) =>
       ipcRenderer.invoke(DESKTOP_IPC.modelRemoveProfile, profileId),
+    subagentRequest: (input) => ipcRenderer.invoke(DESKTOP_IPC.subagentRequest, input),
     startRun: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatStartRun, input),
     cancelRun: (runId) => ipcRenderer.invoke(DESKTOP_IPC.chatCancelRun, runId),
     onChatEvent(listener) {

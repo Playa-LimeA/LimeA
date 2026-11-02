@@ -91,6 +91,8 @@ export async function openDatabase(options: DatabaseOptions) {
     report({ ...progress, phase: 'recovering' });
     const repositories = createRepositories(db);
     const recoveredRuns = repositories.interruptRuns('process-interrupted');
+    if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name='subagent_tasks'").get())
+      repositories.recoverAgentTasks();
     report({ ...progress, phase: 'ready', recoveredRuns });
     const connection = db;
     let closed = false;

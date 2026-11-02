@@ -121,6 +121,9 @@ export const FILE_MUTATION_ERROR_CODES = [
 ] as const;
 
 export const TOOL_INPUT_MAX_BYTES: Record<string, number> = {
+  // 子任务和背景各 16000 字符，需容纳 UTF-8 与 JSON 转义，而非默认 16 KiB。
+  SpawnAgent: 256 * 1024,
+  SendAgent: 128 * 1024,
   Ask: ASK_INPUT_MAX_BYTES,
   PopQuiz: POP_QUIZ_INPUT_MAX_BYTES,
   Read: 16 * 1024,

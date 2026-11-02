@@ -40,6 +40,7 @@ type SettingsNavItem = {
 };
 
 type SettingsPageId =
+  | 'subagents'
   | 'general'
   | 'preferences'
   | 'appearance'
@@ -110,7 +111,12 @@ export function SettingsSidebar({
       label: t('settings.agentGroup'),
       items: [
         { label: t('settings.memory'), icon: Brain },
-        { label: t('chat.subagentTab'), icon: Bot },
+        {
+          label: t('chat.subagentTab'),
+          icon: Bot,
+          page: 'subagents',
+          active: page === 'subagents',
+        },
         {
           label: t('chat.pluginMarket'),
           icon: Store,

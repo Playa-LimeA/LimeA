@@ -50,6 +50,7 @@ interface ChatComposerProps {
   isSelectingModel: boolean;
   isSending: boolean;
   isRunning: boolean;
+  acceptingSteer?: boolean;
   reasoningSelection: ComposerReasoningSelection;
   onReasoningSelectionChange: (selection: ComposerReasoningSelection) => void;
   /** 会话固化的思考档位活值；轮中切换模型后档位失效时由 levels 判定自然回退默认档位。 */
@@ -147,6 +148,7 @@ export function ChatComposer({
   isSelectingModel,
   isSending,
   isRunning,
+  acceptingSteer = false,
   reasoningSelection,
   onReasoningSelectionChange,
   sessionReasoningLevel = null,
@@ -213,7 +215,7 @@ export function ChatComposer({
       !content.trim() ||
       !modelSettings.configured ||
       isSending ||
-      isRunning ||
+      (isRunning && !acceptingSteer) ||
       isSelectingModel ||
       isChoosingWorkspace ||
       isSavingPermission
@@ -233,7 +235,7 @@ export function ChatComposer({
               disabled={
                 !modelSettings.configured || isSending || isSelectingModel || isChoosingWorkspace
               }
-              loading={isRunning}
+              loading={isRunning && !acceptingSteer}
               onCancel={() => {
                 void onStop();
               }}
@@ -242,7 +244,11 @@ export function ChatComposer({
                 void submit(content);
               }}
               placeholder={
-                modelSettings.configured ? t('chat.messagePlaceholder') : t('chat.setupPlaceholder')
+                acceptingSteer
+                  ? t('subagents.steer')
+                  : modelSettings.configured
+                    ? t('chat.messagePlaceholder')
+                    : t('chat.setupPlaceholder')
               }
               prefix={
                 <div className="cy-composer__prefix-actions">
@@ -266,13 +272,23 @@ export function ChatComposer({
                   </button>
                 </div>
               }
-              readOnly={isRunning}
+              readOnly={isRunning && !acceptingSteer}
               rootClassName="cy-composer"
               suffix={(_actionNode, { components }) =>
-                isRunning ? (
+                isRunning && !acceptingSteer ? (
                   <components.LoadingButton aria-label={t('chat.stop')} title={t('chat.stop')} />
                 ) : (
-                  <components.SendButton aria-label={t('chat.send')} title={t('chat.send')} />
+                  <>
+                    <components.SendButton
+                      aria-label={t(acceptingSteer ? 'subagents.send' : 'chat.send')}
+                      title={t(acceptingSteer ? 'subagents.send' : 'chat.send')}
+                    />
+                    {acceptingSteer && (
+                      <button type="button" onClick={() => void onStop()}>
+                        {t('subagents.stopAll')}
+                      </button>
+                    )}
+                  </>
                 )
               }
               value={value}

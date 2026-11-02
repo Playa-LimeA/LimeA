@@ -203,6 +203,11 @@ test('桌面三协议搜索、惰性展开、审批拒绝和重启恢复', { tim
         'Skill',
         'shell',
         'job',
+        'SpawnAgent',
+        'GetAgent',
+        'SendAgent',
+        'WaitAgents',
+        'StopAgent',
       ]);
     }
     await page.screenshot({ path: resolve('internal-docs/search-tools-ui.png'), fullPage: true });

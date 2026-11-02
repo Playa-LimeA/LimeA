@@ -493,6 +493,11 @@ function FileChangeDetailsContent({
                       <span className="file-change-path file-change-file-label">
                         <span className="file-change-name">{name}</span>
                         {folder && <span className="file-change-location">{folder}</span>}
+                        {file.sourceTasks?.length ? (
+                          <span className="file-change-location">
+                            {t('subagents.title')} · {file.sourceTasks.join('、')}
+                          </span>
+                        ) : null}
                       </span>
                       <FileChangeCounts added={file.netAdded} deleted={file.netDeleted} />
                     </button>

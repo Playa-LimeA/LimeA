@@ -1,0 +1,76 @@
+.subagent-dialog {
+  z-index: var(--ui-z-dialog);
+  background: var(--background);
+  box-shadow: var(--ui-shadow-dialog);
+  width: min(900px, calc(100vw - 3rem));
+  max-width: none;
+  max-height: calc(100vh - 4rem);
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+}
+.subagent-history {
+  min-height: 100px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.subagent-message {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--border);
+}
+.subagent-message > strong {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.subagent-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.subagent-actions input {
+  flex: 1;
+  min-width: 160px;
+}
+.subagent-preset {
+  padding: 20px;
+  margin-top: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  display: grid;
+  gap: 12px;
+}
+.subagent-preset label {
+  display: grid;
+  gap: 8px;
+}
+.subagent-preset textarea {
+  width: 100%;
+  min-height: 80px;
+  padding: 10px;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  resize: vertical;
+}
+.subagent-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.subagent-tools label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.subagent-usage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.subagent-usage div {
+  display: flex;
+  gap: 6px;
+}
