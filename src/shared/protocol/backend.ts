@@ -31,6 +31,7 @@ export interface BackendModelContext {
 }
 
 export type BackendOperation =
+  | { type: 'message-image'; input: import('../contracts/local-images').MessageImageInput }
   | { type: 'get-model-preferences' }
   | {
       type: 'save-model-preferences';

@@ -526,7 +526,12 @@ export function createFileBrowserService(options: {
           view.previews.size > 12 ||
           [...view.previews.values()].reduce(
             (sum, preview) =>
-              sum + ('content' in preview.result ? Buffer.byteLength(preview.result.content) : 0),
+              sum +
+              ('content' in preview.result
+                ? Buffer.byteLength(preview.result.content)
+                : preview.result.kind === 'image'
+                  ? preview.result.image.dataUrl.length
+                  : 0),
             0,
           ) >
             8 * 1024 * 1024

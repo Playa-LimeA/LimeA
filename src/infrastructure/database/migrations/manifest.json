@@ -178,5 +178,10 @@
     "id": "0041_plugin_tools",
     "file": "0041_plugin_tools.sql",
     "sha256": "d6dc55401d917fa8476e3f793142f71a9a1121d8efe284cbe560150ca6ad6181"
+  },
+  {
+    "id": "0042_message_images",
+    "file": "0042_message_images.sql",
+    "sha256": "fc75c3846ca2adc79c232debfec10a376fc9bc83de9443f243a4d9bc80ea152c"
   }
 ]

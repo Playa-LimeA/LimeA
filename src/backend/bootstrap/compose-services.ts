@@ -35,6 +35,7 @@ import { randomUUID } from 'node:crypto';
 import { createModelDiagnosticLogger } from './model-diagnostics';
 import { createModelAttemptCleanup } from '../../application/conversations/model-attempt-cleanup';
 import { createImageService } from '../../application/images/image-service';
+import { createMessageImageService } from '../../application/images/message-image-service.ts';
 import { createImageFiles } from '../../infrastructure/filesystem/image-files';
 import { createDeepSeekImageFiles } from '../../integrations/models/deepseek-image-files';
 import { createSkillService } from '../../application/skills/skill-service';
@@ -271,8 +272,21 @@ export function composeServices(options: {
   const modelPreferences = createModelPreferencesStore(
     join(options.dataDirectory, 'model-preferences.json'),
   );
+  const messageImages = createMessageImageService(database.store);
   const runs = createRunController({
-    store: database.store,
+    store: {
+      ...database.store,
+      async saveOutput(input) {
+        const saved = await database.store.saveOutput(input);
+        messageImages.schedule(saved.messageId);
+        return saved;
+      },
+      async finishRun(input) {
+        const run = await database.store.finishRun(input);
+        messageImages.schedule(run.outputMessageId);
+        return run;
+      },
+    },
     attempts: database.store,
     readModelPreferences: modelPreferences.get,
     ...(diagnose ? { onDiagnostic: diagnose } : {}),
@@ -406,6 +420,7 @@ export function composeServices(options: {
   });
   return {
     modelPreferences,
+    messageImages,
     files,
     ready,
     characters,
@@ -442,6 +457,15 @@ export function composeServices(options: {
         await commands.dispose();
         await cleanup.dispose();
         await sandbox.dispose();
+      } catch (error) {
+        failure ??= error;
+      }
+      try {
+        await messageImages.dispose();
+      } catch (error) {
+        failure ??= error;
+      }
+      try {
         await database.close();
       } catch (error) {
         failure ??= error;

@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Group, Panel, Separator, useDefaultLayout, usePanelRef } from 'react-resizable-panels';
 import { Citrus } from 'lucide-react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
+import type { MessageImageNavigation } from '../../../../shared/contracts/local-images';
+import { LocalImageHostContext } from '../../components/ai-elements/local-image';
 import type { ModelSettingsView } from '../../../../shared/contracts/chat';
 import type { FileNavigationRequest, FileReference } from '../../../../shared/file-reference';
 import { characterAvatarUrl } from '../../components/character-avatar';
@@ -427,39 +429,61 @@ function WorkspaceContent({
     [updateModelSettings],
   );
 
-  const messageList = (
-    <MessageList
-      fileChangeServices={services}
-      onOpenChanges={openChanges}
-      onOpenFileReference={chat.activeSession?.workspaceId ? openFileReference : undefined}
-      error={
-        latestRequest &&
-        ['api-error', 'request-failed', 'invalid-response', 'model-timeout'].includes(
-          chat.error ?? '',
+  const [imageNavigation, setImageNavigation] = useState<MessageImageNavigation | null>(null);
+  const imageHost = useMemo(
+    () => ({
+      get: services.getMessageImage,
+      open: (
+        input: MessageImageNavigation['input'],
+        snapshot: MessageImageNavigation['snapshot'],
+      ) => {
+        if (
+          fileOrigin.current.sessionId !== input.sessionId ||
+          fileOrigin.current.activeView !== 'workspace'
         )
-          ? null
-          : chat.error
-      }
-      onOpenRequestDetails={openRequestDetails}
-      hasOlder={Boolean(chat.olderCursor)}
-      isLoading={chat.isLoadingMessages}
-      isLoadingOlder={chat.isLoadingOlder}
-      isRunning={chat.isRunning}
-      messages={chat.messages}
-      getToolResult={services.getToolResult}
-      reasoningPreferences={chat.reasoningPreferences}
-      userAvatarUrl={avatarUrl}
-      assistantAvatarUrl={characterAvatarUrl({
-        mode: 'custom',
-        avatar: chat.activeSessionId
-          ? (chat.characterBinding?.character.avatar ?? null)
-          : (chat.selectedCharacter?.avatar ?? null),
-      })}
-      onClearError={chat.clearError}
-      onLoadOlder={() => {
-        void chat.loadOlderMessages();
-      }}
-    />
+          return;
+        setImageNavigation({ navigationId: crypto.randomUUID(), input, snapshot });
+        if (detailsPanelRef.current?.isCollapsed())
+          detailsPanelRef.current.resize(`${lastDetailsSize.current}%`);
+      },
+    }),
+    [services, detailsPanelRef],
+  );
+  const messageList = (
+    <LocalImageHostContext.Provider value={imageHost}>
+      <MessageList
+        fileChangeServices={services}
+        onOpenChanges={openChanges}
+        onOpenFileReference={chat.activeSession?.workspaceId ? openFileReference : undefined}
+        error={
+          latestRequest &&
+          ['api-error', 'request-failed', 'invalid-response', 'model-timeout'].includes(
+            chat.error ?? '',
+          )
+            ? null
+            : chat.error
+        }
+        onOpenRequestDetails={openRequestDetails}
+        hasOlder={Boolean(chat.olderCursor)}
+        isLoading={chat.isLoadingMessages}
+        isLoadingOlder={chat.isLoadingOlder}
+        isRunning={chat.isRunning}
+        messages={chat.messages}
+        getToolResult={services.getToolResult}
+        reasoningPreferences={chat.reasoningPreferences}
+        userAvatarUrl={avatarUrl}
+        assistantAvatarUrl={characterAvatarUrl({
+          mode: 'custom',
+          avatar: chat.activeSessionId
+            ? (chat.characterBinding?.character.avatar ?? null)
+            : (chat.selectedCharacter?.avatar ?? null),
+        })}
+        onClearError={chat.clearError}
+        onLoadOlder={() => {
+          void chat.loadOlderMessages();
+        }}
+      />
+    </LocalImageHostContext.Provider>
   );
   const composer = (
     <>
@@ -923,6 +947,12 @@ function WorkspaceContent({
                           fileNavigation?.sessionId === chat.activeSessionId ? fileNavigation : null
                         }
                         onNavigationComplete={finishFileNavigation}
+                        imageNavigation={
+                          imageNavigation?.input.sessionId === chat.activeSessionId
+                            ? imageNavigation
+                            : null
+                        }
+                        onImageNavigationComplete={() => setImageNavigation(null)}
                         services={services}
                         workspace={
                           chat.activeSession?.workspaceId && chat.activeSession.workspaceRoot

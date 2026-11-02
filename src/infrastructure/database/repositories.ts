@@ -34,6 +34,7 @@ import { createToolRepositories } from './tool-executions.ts';
 import { createFileChangeRepositories } from './file-changes.ts';
 import type { FileChangeStore } from '../../application/ports/file-change-store.ts';
 import { createImageContextRepositories } from './image-context.ts';
+import { createMessageImageRepositories } from './message-images.ts';
 import { createImageUploadRepositories } from './image-uploads.ts';
 import { createCommandRepositories, bindCommandBatch } from './commands.ts';
 import { settleToolRecords } from './tool-record.ts';
@@ -513,6 +514,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...createToolRepositories(db, (action) => transaction(db, action)),
     ...createFileChangeRepositories(db, (action) => transaction(db, action)),
     ...createImageContextRepositories(db, (action) => transaction(db, action)),
+    ...createMessageImageRepositories(db, (action) => transaction(db, action)),
     ...createImageUploadRepositories(db),
     setSessionWorkspace(value) {
       const input = z

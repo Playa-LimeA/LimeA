@@ -14,6 +14,7 @@ export const DESKTOP_IPC = {
   importCharacterCard: 'limea:characters:import',
   exportCharacterCard: 'limea:characters:export',
   filesRequest: 'files:request',
+  messageImage: 'limea:message-image',
   filesEvent: 'files:event',
   getCharacterSettings: 'limea:characters:settings:get',
   saveCharacterSettings: 'limea:characters:settings:save',

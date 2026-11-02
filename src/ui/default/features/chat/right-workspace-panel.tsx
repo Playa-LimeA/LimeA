@@ -28,6 +28,7 @@ import { FileIcon } from '../../components/file-icon';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { Workspace } from '../../../../shared/contracts/workspaces';
 import type { FileNavigationRequest } from '../../../../shared/file-reference';
+import type { MessageImageNavigation } from '../../../../shared/contracts/local-images';
 import type { FileChangeCard } from '../../../../shared/contracts/file-changes';
 import type { ChatMessage } from '../../../../shared/contracts/chat';
 import type { ConversationMode } from '../../../../shared/conversation-modes';
@@ -36,6 +37,7 @@ import { FileViewController } from './files/file-view-controller';
 import {
   WORKSPACE_ENTRY_IDS,
   filePanelTab,
+  imagePanelTab,
   tabAfterClose,
   workspacePanelTabs,
   type WorkspaceEntry,
@@ -81,6 +83,8 @@ export function RightWorkspacePanel({
   onCloseChanges,
   pendingNavigation,
   onNavigationComplete,
+  imageNavigation,
+  onImageNavigationComplete,
 }: {
   active?: boolean;
   busy?: boolean;
@@ -99,12 +103,22 @@ export function RightWorkspacePanel({
   onCloseChanges: () => void;
   pendingNavigation: FileNavigationRequest | null;
   onNavigationComplete: (navigationId: string) => void;
+  imageNavigation?: MessageImageNavigation | null;
+  onImageNavigationComplete?: () => void;
 }) {
   const { t } = useTranslation('shell');
   const controller = useMemo(() => new FileViewController(services.files), [services.files]);
   const files = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [entries, setEntries] = useState<WorkspaceEntry[]>([]);
   const [selected, setSelected] = useState<WorkspacePanelTab | null>(null);
+  const [imageTabs, setImageTabs] = useState<Extract<WorkspacePanelTab, { kind: 'image' }>[]>([]);
+  useEffect(() => {
+    if (!active || !imageNavigation || imageNavigation.input.sessionId !== sessionId) return;
+    const tab = imagePanelTab(imageNavigation.input, imageNavigation.snapshot);
+    setImageTabs((tabs) => [...tabs.filter((item) => item.id !== tab.id), tab].slice(-12));
+    setSelected(tab);
+    onImageNavigationComplete?.();
+  }, [active, imageNavigation, sessionId, onImageNavigationComplete]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [localNavigation, setLocalNavigation] = useState<PreviewNavigation | null>(null);
   const navigation = pendingNavigation ?? localNavigation;
@@ -120,16 +134,20 @@ export function RightWorkspacePanel({
     (typeof import('./files/file-workspace'))['FileWorkspace'] | null
   >(null);
   const fileSelected = selected?.kind === 'file';
-  const fileActive = active && (fileSelected || selected?.id === 'files');
+  const imageSelected = selected?.kind === 'image';
+  const fileActive = active && (fileSelected || imageSelected || selected?.id === 'files');
   const selectedPath = fileSelected ? controller.resolvePath(selected.path) : null;
   const selectedId = selectedPath ? filePanelTab(selectedPath).id : (selected?.id ?? '');
   const paths =
     selectedPath && !files.tabs.includes(selectedPath) ? [...files.tabs, selectedPath] : files.tabs;
-  const tabs = workspacePanelTabs(entries, paths);
-  const hasFileResources = entries.includes('files') || paths.length > 0;
+  const tabs = [...workspacePanelTabs(entries, paths), ...imageTabs];
+  const hasFileResources = entries.includes('files') || paths.length > 0 || imageTabs.length > 0;
   const fileSurface = useRef({ id: 'files', mode: 'browser' as 'browser' | 'preview' });
-  if (fileSelected || selected?.id === 'files')
-    fileSurface.current = { id: selectedId, mode: fileSelected ? 'preview' : 'browser' };
+  if (fileSelected || imageSelected || selected?.id === 'files')
+    fileSurface.current = {
+      id: selectedId,
+      mode: fileSelected || imageSelected ? 'preview' : 'browser',
+    };
 
   const finishNavigation = useCallback(
     (id: string) => {
@@ -223,11 +241,14 @@ export function RightWorkspacePanel({
   );
   function activateTab(tab: WorkspacePanelTab) {
     if (tab.kind === 'file') openFile(tab.path);
+    else if (tab.kind === 'image') setSelected(tab);
     else openEntry(tab.id, false);
   }
   function closeTab(tab: WorkspacePanelTab) {
     const next = tabAfterClose(tabs, selectedId, tab.id);
     if (tab.kind === 'file') controller.closeFile(tab.path, false);
+    else if (tab.kind === 'image')
+      setImageTabs((tabs) => tabs.filter((item) => item.id !== tab.id));
     else {
       setEntries((current) => current.filter((id) => id !== tab.id));
       if (tab.id === 'review') onCloseChanges();
@@ -285,8 +306,9 @@ export function RightWorkspacePanel({
     return () => observer.disconnect();
   }, [active, selectedId, tabs.length]);
   const title = (tab: WorkspacePanelTab) =>
-    tab.kind === 'file'
-      ? (tab.path.split('/').at(-1) ?? tab.path)
+    tab.kind !== 'entry'
+      ? (tab.path.split(/[\\/]/).at(-1) ?? tab.path) +
+        (tab.kind === 'image' ? ` · ${t('files.image.snapshot')}` : '')
       : t(`chat.workspaceLauncher.${tab.id}.title`);
   return (
     <aside aria-label={t('chat.rightPanel')} className="workspace-details" ref={panel}>
@@ -321,7 +343,7 @@ export function RightWorkspacePanel({
                       <TabsTrigger
                         className="workspace-tab-trigger"
                         value={tab.id}
-                        title={tab.kind === 'file' ? tab.path : title(tab)}
+                        title={tab.kind !== 'entry' ? tab.path : title(tab)}
                         aria-label={title(tab)}
                         onKeyDown={(event) => {
                           if (event.key === 'Delete') {
@@ -330,7 +352,7 @@ export function RightWorkspacePanel({
                           }
                         }}
                       >
-                        {tab.kind === 'file' ? (
+                        {tab.kind !== 'entry' ? (
                           <FileIcon path={tab.path} size={14} />
                         ) : (
                           Icon && <Icon size={14} aria-hidden="true" />
@@ -395,6 +417,8 @@ export function RightWorkspacePanel({
                   workspace={workspace}
                   pendingNavigation={navigation}
                   onNavigationComplete={finishNavigation}
+                  snapshot={selected?.kind === 'image' ? selected : undefined}
+                  getMessageImage={services.getMessageImage}
                 />
               ) : (
                 <div className="file-workspace-loading" role="status">

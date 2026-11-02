@@ -19,6 +19,9 @@ export type StoreMethod = keyof (ConversationStore &
   FileChangeStore &
   AutomationStore);
 export const STORE_METHODS: StoreMethod[] = [
+  'getSavedMessageImage',
+  'saveMessageImage',
+  'findReadableImage',
   'listSkillPreferences',
   'setSkillEnabled',
   'removeSkillPreference',

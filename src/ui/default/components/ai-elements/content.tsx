@@ -20,6 +20,7 @@ import {
   type BlockProps,
   CodeBlockCopyButton,
   Streamdown,
+  defaultComponents,
   parseMarkdownIntoBlocks,
   useIsCodeFenceIncomplete,
   type CodeHighlighterPlugin,
@@ -36,6 +37,8 @@ import {
 } from '../../../../shared/file-reference';
 import { FileReferenceContext, type FileReferenceActions } from './file-reference-context';
 import { fileReferenceMarkdownAdapter } from './file-reference-markdown';
+import { LocalImage, LocalImageMessageContext } from './local-image';
+import { LOCAL_IMAGE_PREFIX } from '../../../../shared/local-image-reference';
 import { math } from './markdown-math';
 import { readOutputViewBlock } from '../../../../shared/output-view-markdown';
 import { parseOutputView } from '../../../../shared/contracts/output-view';
@@ -242,6 +245,22 @@ function MarkdownLink({
 }
 
 const markdownComponents: Components = {
+  img: (props) => {
+    const source = typeof props.src === 'string' ? props.src : '';
+    if (source.startsWith(LOCAL_IMAGE_PREFIX)) {
+      try {
+        return (
+          <LocalImage
+            source={decodeURIComponent(source.slice(LOCAL_IMAGE_PREFIX.length))}
+            alt={props.alt ?? ''}
+          />
+        );
+      } catch {
+        return <span>{props.alt}</span>;
+      }
+    }
+    return <defaultComponents.img {...props} />;
+  },
   a: MarkdownLink,
   code: ({ children, className, ...props }) => {
     if ('data-block' in props) {
@@ -355,7 +374,9 @@ export function AssistantMarkdown({
     () => (highlighter ? { code: highlighter, cjk, math } : plainMarkdownPlugins),
     [highlighter],
   );
-  const referencesAvailable = Boolean(fileReferences) && fileReferenceMarkdownAdapter.available;
+  const localImages = useContext(LocalImageMessageContext);
+  const referencesAvailable =
+    Boolean(fileReferences || localImages) && fileReferenceMarkdownAdapter.available;
   const useOutputBlocks = outputViews && content.includes('limea-view');
   useEffect(() => {
     if (fileReferences && !fileReferenceMarkdownAdapter.available)

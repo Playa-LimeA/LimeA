@@ -19,6 +19,10 @@ import { Button } from '../../../components/ui/button';
 import { Input } from '../../../components/ui/input';
 import type { FileViewController } from './file-view-controller';
 import { FilePreview } from './file-preview';
+import { ImageViewer } from '../../../components/image-viewer';
+import { SnapshotImage } from './snapshot-image';
+import type { LocalImagesApi } from '../../../../../shared/contracts/local-images';
+import type { WorkspacePanelTab } from '../workspace-panel-tabs';
 import { FileTree } from './file-tree';
 import type { FileTreeNode as TreeNode } from './file-tree-data';
 
@@ -34,6 +38,8 @@ export function FileWorkspace({
   workspace,
   pendingNavigation,
   onNavigationComplete,
+  snapshot,
+  getMessageImage,
 }: {
   active: boolean;
   mode: 'browser' | 'preview';
@@ -42,6 +48,8 @@ export function FileWorkspace({
   workspace: Workspace | null;
   pendingNavigation: Omit<FileNavigationRequest, 'sessionId'> | null;
   onNavigationComplete: (navigationId: string) => void;
+  snapshot?: Extract<WorkspacePanelTab, { kind: 'image' }> | undefined;
+  getMessageImage?: LocalImagesApi['getMessageImage'];
 }) {
   const { t } = useTranslation('shell');
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
@@ -55,6 +63,28 @@ export function FileWorkspace({
   const treeId = useId(),
     searchId = useId();
   const workspaceId = workspace?.workspaceId ?? null;
+  const snapshotPath =
+    snapshot?.snapshot.workspaceId === workspaceId ? snapshot?.snapshot.relativePath : undefined;
+  useEffect(() => {
+    const node = workspaceRef.current;
+    if (!active || mode !== 'preview' || !node) return;
+    let narrow = false;
+    const resize = () => {
+      const next = node.clientWidth > 0 && node.clientWidth <= 450;
+      if (next && !narrow) setTreeVisible(false);
+      narrow = next;
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [active, mode]);
+  useEffect(() => {
+    if (active && snapshotPath && state.status === 'ready') {
+      if (workspaceRef.current && workspaceRef.current.clientWidth <= 450) setTreeVisible(false);
+      void controller.revealFile(snapshotPath);
+    }
+  }, [active, snapshotPath, state.status, controller]);
   useEffect(() => {
     controller.setActive(active, workspaceId);
     return controller.dispose;
@@ -127,7 +157,9 @@ export function FileWorkspace({
     onOpenFile(path);
     if (workspaceRef.current && workspaceRef.current.clientWidth <= 450) setTreeVisible(false);
   }
-  const parts = state.current.split('/').filter(Boolean),
+  const parts = (snapshot?.snapshot.relativePath ?? snapshot?.path ?? state.current)
+      .split(/[\\/]/)
+      .filter(Boolean),
     preview = state.preview;
   if (preview && (!state.previewLoading || renderedMode.current?.previewId !== preview.previewId))
     renderedMode.current = { previewId: preview.previewId, mode: markdownMode };
@@ -148,7 +180,7 @@ export function FileWorkspace({
     <div className="file-workspace" ref={workspaceRef} data-mode={mode}>
       <div className="file-workspace-toolbar">
         <nav aria-label={t('files.breadcrumb')} className="file-breadcrumb">
-          <span>{workspaceName}</span>
+          {(!snapshot || snapshotPath) && <span>{workspaceName}</span>}
           {(mode === 'preview' ? parts : []).map((part, index) => (
             <span className="file-breadcrumb-part" key={index}>
               <ChevronRight size={11} />
@@ -167,10 +199,10 @@ export function FileWorkspace({
           >
             <RefreshCw className="size-icon-sm" />
           </Button>
-          {mode === 'preview' && isMarkdown && preview && 'content' in preview && (
+          {!snapshot && mode === 'preview' && isMarkdown && preview && 'content' in preview && (
             <MarkdownViewToggle onValueChange={controller.setMarkdownMode} value={markdownMode} />
           )}
-          {mode === 'preview' && (
+          {mode === 'preview' && (!snapshot || snapshotPath) && (
             <Button
               aria-controls={treeId}
               aria-expanded={treeVisible}
@@ -185,10 +217,23 @@ export function FileWorkspace({
           )}
         </div>
       </div>
-      <div className="file-workspace-body" data-tree-visible={mode === 'browser' || treeVisible}>
+      <div
+        className="file-workspace-body"
+        data-tree-visible={
+          (!snapshot || Boolean(snapshotPath)) && (mode === 'browser' || treeVisible)
+        }
+      >
         {mode === 'preview' && (
           <section className="file-preview-area" aria-label={t('files.preview')}>
-            {!workspace ? (
+            {snapshot && getMessageImage ? (
+              <SnapshotImage
+                key={snapshot.id}
+                snapshot={snapshot.snapshot}
+                input={snapshot.input}
+                getImage={getMessageImage}
+                onCurrent={snapshotPath ? () => onOpenFile(snapshotPath, true) : undefined}
+              />
+            ) : !workspace ? (
               <div className="file-preview-empty">
                 <p>{t('files.noWorkspace')}</p>
               </div>
@@ -331,6 +376,12 @@ export function FileWorkspace({
                       </div>
                     )}
                   </>
+                ) : preview?.kind === 'image' ? (
+                  <ImageViewer
+                    key={preview.fileVersion}
+                    image={preview.image}
+                    name={state.current}
+                  />
                 ) : preview ? (
                   <div className="file-preview-empty" role="status">
                     <FileIcon path={state.current} size={28} />
@@ -353,7 +404,7 @@ export function FileWorkspace({
             )}
           </section>
         )}
-        {(mode === 'browser' || treeVisible) && (
+        {(!snapshot || snapshotPath) && (mode === 'browser' || treeVisible) && (
           <aside className="file-explorer" id={treeId} aria-label={t('files.explorer')}>
             <div className="file-explorer-heading">
               <span>{t('files.explorer')}</span>
@@ -470,11 +521,13 @@ export function FileWorkspace({
       </div>
       <footer className="file-workspace-status">
         <span title={limited ? t('files.watchLimited') : undefined}>
-          {limited
-            ? t('files.watchLimited')
-            : mode === 'preview' && preview
-              ? `${preview.size.toLocaleString()} B${'encoding' in preview ? ' · ' + preview.encoding : ''}`
-              : workspaceName}
+          {snapshot?.snapshot.size !== undefined
+            ? `${snapshot.snapshot.size.toLocaleString()} B`
+            : limited
+              ? t('files.watchLimited')
+              : mode === 'preview' && preview
+                ? `${preview.size.toLocaleString()} B${'encoding' in preview ? ' · ' + preview.encoding : ''}`
+                : workspaceName}
         </span>
         <span>{t('files.readOnly')}</span>
       </footer>

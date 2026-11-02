@@ -6,6 +6,7 @@ import { registerSpeechIpc } from './speech-ipc';
 import { registerCharacterIpc } from './character-ipc';
 import { registerPluginMarketIpc } from './plugin-market-ipc';
 import { registerFilesIpc } from './files-ipc';
+import { messageImageInputSchema } from '../../shared/contracts/local-images';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import {
   saveSearchSourceSchema,
@@ -494,6 +495,10 @@ export function registerDesktopIpc(
   ipcMain.handle(DESKTOP_IPC.getAskSettings, (event) => {
     assertMainFrame(event);
     return askSettings.get();
+  });
+  ipcMain.handle(DESKTOP_IPC.messageImage, (event, raw: unknown) => {
+    assertMainFrame(event);
+    return backend.request({ type: 'message-image', input: messageImageInputSchema.parse(raw) });
   });
   ipcMain.handle(DESKTOP_IPC.getModelPreferences, async (event) => {
     assertMainFrame(event);
@@ -1048,6 +1053,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.getSandboxState);
     ipcMain.removeHandler(DESKTOP_IPC.retrySandboxSetup);
     ipcMain.removeHandler(DESKTOP_IPC.chatGetToolResult);
+    ipcMain.removeHandler(DESKTOP_IPC.messageImage);
     ipcMain.removeHandler(DESKTOP_IPC.getAppInfo);
     ipcMain.removeHandler(DESKTOP_IPC.getStartupState);
     ipcMain.removeHandler(DESKTOP_IPC.windowGetState);

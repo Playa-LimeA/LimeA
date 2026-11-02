@@ -129,6 +129,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     getSandboxState: () => bridge.getSandboxState(),
     retrySandboxSetup: () => bridge.retrySandboxSetup(),
     getToolResult: (input) => bridge.getToolResult(input),
+    getMessageImage: (input) => bridge.getMessageImage(input),
     listSessions: (input) => bridge.listSessions(input),
     updateSessionSidebar: (input) => bridge.updateSessionSidebar(input),
     listMessages: (input) => bridge.listMessages(input),

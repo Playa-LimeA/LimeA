@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { previewImageSchema, type PreviewImage } from './local-images.ts';
 
 export const FILE_LIMITS = {
   directoryItems: 20_000,
@@ -123,6 +124,8 @@ export const fileRequestSchema = z.discriminatedUnion('type', [
 export type FileRequest = z.infer<typeof fileRequestSchema>;
 export type FileCall<K extends FileRequest['type']> = Extract<FileRequest, { type: K }>;
 export const fileErrorCodeSchema = z.enum([
+  'image-too-large',
+  'image-invalid',
   'invalid-input',
   'workspace-unselected',
   'workspace-unavailable',
@@ -238,6 +241,7 @@ export const previewLocationSchema = z.discriminatedUnion('kind', [
 export type PreviewLocation = z.infer<typeof previewLocationSchema>;
 export type PreviewResult = PreviewBase &
   (
+    | { kind: 'image'; image: PreviewImage }
     | {
         kind: 'text' | 'truncated';
         content: string;
@@ -343,6 +347,7 @@ const previewText = {
 const previewReason = z.enum(['lines', 'bytes', 'long-line', 'scan-limit']);
 export const previewResultSchema = z
   .discriminatedUnion('kind', [
+    z.strictObject({ ...previewBase, kind: z.literal('image'), image: previewImageSchema }),
     z.strictObject({ ...previewText, kind: z.literal('text'), reason: previewReason.optional() }),
     z.strictObject({ ...previewText, kind: z.literal('truncated'), reason: previewReason }),
     z.strictObject({
@@ -357,7 +362,11 @@ export const previewResultSchema = z
       supportedEncodings: z.tuple([z.literal('UTF-8')]),
     }),
   ])
-  .refine((preview) => utf8Bytes(preview) <= FILE_LIMITS.previewBytes + 8192)
+  .refine(
+    (preview) =>
+      utf8Bytes(preview) <=
+      (preview.kind === 'image' ? 6 * 1024 * 1024 + 8192 : FILE_LIMITS.previewBytes + 8192),
+  )
   .refine((preview) => {
     if (!('content' in preview)) return true;
     const count = preview.content.length

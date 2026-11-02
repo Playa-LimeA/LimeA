@@ -1,0 +1,97 @@
+.image-viewer {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+.image-viewer-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.image-viewer-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  font-variant-numeric: tabular-nums;
+}
+.image-viewer-viewport {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  cursor: grab;
+  touch-action: none;
+}
+.image-viewer-viewport:active {
+  cursor: grabbing;
+}
+.image-viewer-viewport:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.image-viewer-stage {
+  min-width: 100%;
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+}
+.image-viewer-stage img {
+  display: block;
+  max-width: none;
+  object-fit: contain;
+  user-select: none;
+}
+.image-viewer-info {
+  padding: var(--ui-space-2) var(--ui-space-3);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+}
+.chat-local-image {
+  display: inline-flex;
+  flex-direction: column;
+  max-width: 100%;
+  margin-block: var(--ui-space-2);
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--ui-radius-md);
+  overflow: hidden;
+  cursor: pointer;
+  background: var(--surface);
+  text-align: start;
+}
+.chat-markdown .chat-local-image img {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  margin: 0;
+}
+.chat-local-image-label {
+  padding: var(--ui-space-2) var(--ui-space-3);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+  overflow-wrap: anywhere;
+}
+.chat-local-image:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.image-snapshot-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-2) var(--ui-space-3);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+  overflow-wrap: anywhere;
+}
