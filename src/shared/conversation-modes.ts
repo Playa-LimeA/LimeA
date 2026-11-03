@@ -1,3 +1,4 @@
+import { browserTools } from './contracts/browser.ts';
 import type { ToolName } from './contracts/tools/tool.ts';
 import type { ConversationMode } from './contracts/conversation-mode.ts';
 import type { OutputViewType } from './contracts/output-view.ts';
@@ -48,6 +49,7 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
       'subagents',
     ],
     tools: [
+      ...browserTools,
       'SpawnAgent',
       'GetAgent',
       'SendAgent',

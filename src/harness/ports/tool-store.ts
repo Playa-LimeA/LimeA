@@ -40,7 +40,7 @@ export interface ToolStore {
   claimTool(executionId: string): Promise<{ claimed: boolean; record: ToolExecution }>;
   finishTool(input: {
     executionId: string;
-    status: Extract<ToolStatus, 'succeeded' | 'failed' | 'cancelled'>;
+    status: Extract<ToolStatus, 'succeeded' | 'failed' | 'cancelled' | 'unknown'>;
     result?: ToolResult;
     errorMessage?: string;
     errorCode?: string;

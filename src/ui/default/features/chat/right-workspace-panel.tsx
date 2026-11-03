@@ -1,3 +1,4 @@
+import { BrowserPanel } from './browser/browser-panel';
 import {
   Suspense,
   lazy,
@@ -570,7 +571,13 @@ export function RightWorkspacePanel({
                   aria-hidden={!active || selectedId !== id}
                   inert={!active || selectedId !== id}
                 >
-                  {id === 'miniGame' || id === 'miniApp' ? (
+                  {id === 'browser' ? (
+                    <BrowserPanel
+                      services={services}
+                      sessionId={sessionId}
+                      active={active && selectedId === id}
+                    />
+                  ) : id === 'miniGame' || id === 'miniApp' ? (
                     <PluginLauncher
                       busy={busy}
                       characterName={characterName}

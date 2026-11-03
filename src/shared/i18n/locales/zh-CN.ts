@@ -1,4 +1,40 @@
 export const zhCN = {
+  browser: {
+    approveAccess: '允许使用登录态浏览器访问',
+    accessScope:
+      '允许本轮访问该网站，携带当前浏览器的 Cookie 并读取登录后的内容。网页可加载第三方资源并向其他网站发送请求；这不是网络域名隔离。普通网页抓取授权不会代替此授权。',
+    approveInteraction: '允许网页交互',
+    interactionScope:
+      '允许在本轮与该网站交互，可能使用现有登录状态。自动审批模式下后续同站交互可继续；每次询问模式仍逐项确认。',
+    title: '浏览器控制',
+    description: '浏览器页面归各自会话所有。切换会话或侧栏时，助手仍可在后台操作。',
+    isolate: '每个会话使用独立登录状态',
+    isolateHint:
+      '默认共享登录状态和 Cookie。开启后，新建的会话浏览器使用独立数据；已建立的会话浏览器保持原设置。',
+    cookies: '网站 Cookie',
+    cookieHint: '清除共享区及所有会话隔离区的 Cookie。不会清除其他应用或外部浏览器的数据。',
+    clearCookies: '一键清除所有 Cookie',
+    clearConfirm:
+      '此操作会停止浏览器控制并关闭所有浏览器页面实例，可能退出网站登录。页面清单保留，之后可以重新打开。是否继续？',
+    cancel: '取消',
+    clearing: '正在清除…',
+    clearFailed: '清理未完成，浏览器操作已暂停。请重试清理。',
+    cleared: '已清除所有浏览器分区的 Cookie。',
+    saved: '已保存，对新建的会话浏览器生效。',
+    failed: '浏览器操作未完成，请检查页面状态后重试。',
+    blank: '空白页',
+    close: '关闭网页',
+    newTab: '新建网页',
+    address: '网页地址',
+    go: '打开网址',
+    takeover: '接管',
+    suspended: '此页面已暂停。确认地址后点击打开，不会自动重放上次操作。',
+    empty: '新建一个网页，或让助手打开网站。',
+    background: '切换侧栏不会中断后台浏览。手动操作前请点击接管。',
+    loading: '页面加载中。',
+    controlledPage: '助手正在控制：{{title}}',
+    manualReady: '助手当前未控制页面。',
+  },
   subagents: {
     panelDescription: '查看当前会话的委派任务与运行记录。',
     activeTasks: '进行中',
@@ -12,6 +48,15 @@ export const zhCN = {
     followupPlaceholder: '追加要求…（Ctrl / ⌘ + Enter 发送）',
     recordedStatus: '记录时：{{status}}',
     tools: {
+      BrowserControl: '浏览器控制权',
+      BrowserTabs: '网页标签',
+      BrowserNavigate: '网页导航',
+      BrowserRead: '读取网页',
+      BrowserInspect: '元素样式',
+      BrowserAct: '网页交互',
+      BrowserScreenshot: '网页截图',
+      BrowserWait: '等待网页',
+
       Read: '读取文件',
       ReadImage: '查看图片',
       Glob: '查找文件',

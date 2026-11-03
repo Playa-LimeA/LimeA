@@ -40,6 +40,7 @@ type SettingsNavItem = {
 };
 
 type SettingsPageId =
+  | 'browser'
   | 'subagents'
   | 'general'
   | 'preferences'
@@ -133,7 +134,12 @@ export function SettingsSidebar({
         },
         { label: t('settings.commands'), icon: Terminal },
         { label: t('settings.hooks'), icon: Webhook },
-        { label: t('settings.browserControl'), icon: Globe },
+        {
+          label: t('settings.browserControl'),
+          icon: Globe,
+          page: 'browser',
+          active: page === 'browser',
+        },
         { label: t('settings.computerControl'), icon: Monitor },
         { label: t('settings.toolToggles'), icon: ToggleLeft },
         { label: t('settings.knowledgeBase'), icon: BookOpenText },

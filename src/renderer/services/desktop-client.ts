@@ -6,6 +6,8 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
   if (!bridge) throw new Error(i18n.t('errors.bridgeMissing'));
 
   return {
+    browserRequest: (input) => bridge.browserRequest(input),
+    browserMount: (input) => bridge.browserMount(input),
     subagentRequest: (input) => bridge.subagentRequest(input),
     listPluginMarket: () => bridge.listPluginMarket(),
     getPluginMarketIcon: (input) => bridge.getPluginMarketIcon(input),

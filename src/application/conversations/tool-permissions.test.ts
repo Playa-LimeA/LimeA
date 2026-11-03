@@ -9,23 +9,35 @@ import { CommandError, type ShellSnapshot } from '../../shared/contracts/command
 function makeStore(options: { mode?: 'request' | 'auto' | 'full'; scopes?: unknown[] } = {}) {
   const mode = options.mode ?? 'auto';
   const scopes = options.scopes ?? [];
-  let approval: { approvalId: string; path: string; inputJson: string; status: string } | undefined;
+  type Approval = {
+    approvalId: string;
+    path: string;
+    inputJson: string;
+    status: string;
+    kind?: string;
+    accessMode?: string;
+    automatic?: boolean;
+  };
+  let approval: Approval | undefined;
   let createApprovalCount = 0;
   const store = {
     async getSession() {
       return { workspaceBoundAt: Date.now(), permissionMode: mode };
     },
-    async captureToolPolicy() {
-      return { permissionMode: mode };
+    async captureToolPolicy(input: { shellSnapshot?: ShellSnapshot }) {
+      return {
+        permissionMode: mode,
+        ...(input.shellSnapshot ? { shellSnapshot: input.shellSnapshot } : {}),
+      };
     },
     async listRunScopes() {
       return scopes;
     },
-    async createApproval(input: { approvalId: string; path: string; inputJson: string }) {
+    async createApproval(input: Omit<Approval, 'status'>) {
       createApprovalCount += 1;
-      approval = { ...input, status: 'pending' };
+      approval = { ...input, status: input.automatic ? 'approved' : 'pending' };
       return {
-        status: 'pending',
+        status: approval.status,
         request: { approvalId: input.approvalId },
       };
     },
@@ -33,7 +45,15 @@ function makeStore(options: { mode?: 'request' | 'auto' | 'full'; scopes?: unkno
       return approval;
     },
     async decideApproval(input: { approved: boolean }) {
-      if (approval) approval.status = input.approved ? 'approved' : 'denied';
+      if (approval) {
+        approval.status = input.approved ? 'approved' : 'denied';
+        if (input.approved && !approval.automatic)
+          scopes.push({
+            kind: approval.kind,
+            path: approval.path,
+            accessMode: approval.accessMode,
+          });
+      }
       return approval;
     },
   } as unknown as ConversationStore;
@@ -61,6 +81,35 @@ const execution = {
   name: 'WebFetch',
   input: { url: 'https://example.test/article' },
 } as ToolExecution;
+
+test('仅有浏览器授权不改变命令沙箱范围，也不禁止后台命令', async () => {
+  const fake = makeStore({
+    scopes: [{ kind: 'browser', path: 'https://example.test', accessMode: 'write' }],
+  });
+  const shell = {
+    id: 'pwsh',
+    name: 'PowerShell',
+    dialect: 'pwsh',
+    version: '7.4',
+    file: 'pwsh.exe',
+    args: [],
+  } as ShellSnapshot;
+  const permissions = createToolPermissions(fake.store, undefined, async () => shell);
+  const result = await permissions.authorize(
+    { ...run, workspaceRoot: process.cwd(), shellSnapshot: shell },
+    {
+      ...execution,
+      name: 'shell',
+      input: { command: 'echo fixture', run_in_background: true },
+    } as ToolExecution,
+    new AbortController().signal,
+    async () => assert.fail('automatic command should not prompt'),
+  );
+  assert.equal(result.hasTemporaryGrants, false);
+  assert.deepEqual(result.readPaths, []);
+  assert.deepEqual(result.writePaths, []);
+  assert.deepEqual(result.domains, []);
+});
 
 test('新站点在自动审批档仍请求一次本运行域名授权', async () => {
   const fake = makeStore();
@@ -204,3 +253,126 @@ test('Chat 保留时间上下文但不解析或注入命令环境', async () => 
   assert.equal(messages.length, 1);
   assert.equal(shellReads, 0);
 });
+
+for (const mode of ['request', 'auto', 'full'] as const) {
+  test(`浏览器 ${mode} 档：站点读取授权不等于网页交互授权`, async () => {
+    const fake = makeStore({
+      mode,
+      scopes: [{ kind: 'browser', path: 'https://example.test', accessMode: 'read' }],
+    });
+    const permissions = createToolPermissions(
+      fake.store,
+      undefined,
+      undefined,
+      undefined,
+      async () => ['https://example.test'],
+    );
+    const read = await permissions.authorize(
+      run,
+      { ...execution, name: 'BrowserRead', input: { pageId: 'page-A' } },
+      new AbortController().signal,
+      async () => assert.fail('read grant already exists'),
+    );
+    assert.deepEqual(read.browserOrigins, ['https://example.test']);
+    assert.equal(read.browserInteractive, false);
+    let prompts = 0;
+    const act = await permissions.authorize(
+      run,
+      {
+        ...execution,
+        name: 'BrowserAct',
+        input: { pageId: 'page-A', observationId: 'snapshot', ref: 'e1', action: 'click' },
+      },
+      new AbortController().signal,
+      async () => {
+        prompts++;
+        await permissions.decide({ approvalId: fake.approval!.approvalId, approved: true });
+      },
+    );
+    assert.equal(prompts, mode === 'full' ? 0 : 1);
+    assert.equal(act.browserInteractive, true);
+    assert.equal(act.fullAccess, mode === 'full' ? true : undefined);
+    await permissions.authorize(
+      run,
+      {
+        ...execution,
+        executionId: 'execution-2',
+        name: 'BrowserAct',
+        input: { pageId: 'page-A', observationId: 'new-snapshot', ref: 'e2', action: 'click' },
+      },
+      new AbortController().signal,
+      async () => {
+        prompts++;
+        await permissions.decide({ approvalId: fake.approval!.approvalId, approved: true });
+      },
+    );
+    assert.equal(prompts, mode === 'request' ? 2 : mode === 'auto' ? 1 : 0);
+  });
+}
+
+for (const mode of ['request', 'auto'] as const) {
+  test(`浏览器 ${mode} 档：普通抓取与登录态访问授权双向隔离`, async () => {
+    for (const browserFirst of [false, true]) {
+      const fake = makeStore({ mode });
+      const permissions = createToolPermissions(
+        fake.store,
+        undefined,
+        undefined,
+        undefined,
+        async () => ['https://example.test'],
+      );
+      const browser = {
+        ...execution,
+        name: 'BrowserRead',
+        input: { pageId: 'page-A' },
+      } as ToolExecution;
+      const approvedKinds: string[] = [];
+      for (const tool of browserFirst ? [browser, execution] : [execution, browser]) {
+        const result = await permissions.authorize(
+          run,
+          tool,
+          new AbortController().signal,
+          async () => {
+            approvedKinds.push(fake.approval!.kind!);
+            await permissions.decide({ approvalId: fake.approval!.approvalId, approved: true });
+          },
+        );
+        if (tool.name === 'BrowserRead')
+          assert.deepEqual(result.browserOrigins, ['https://example.test']);
+      }
+      assert.deepEqual(approvedKinds, browserFirst ? ['browser', 'domain'] : ['domain', 'browser']);
+    }
+  });
+}
+
+for (const action of ['deny', 'abort', 'already-aborted'] as const) {
+  test(`浏览器审批 ${action} 返回浏览器专用错误，不冒充文件错误`, async () => {
+    const fake = makeStore({ mode: 'request' });
+    const permissions = createToolPermissions(
+      fake.store,
+      undefined,
+      undefined,
+      undefined,
+      async () => ['https://example.test'],
+    );
+    const controller = new AbortController();
+    if (action === 'already-aborted') controller.abort();
+    await assert.rejects(
+      permissions.authorize(
+        run,
+        {
+          ...execution,
+          name: 'BrowserRead',
+          input: { pageId: 'page-A' },
+        },
+        controller.signal,
+        async () => {
+          if (action === 'deny')
+            await permissions.decide({ approvalId: fake.approval!.approvalId, approved: false });
+          else controller.abort();
+        },
+      ),
+      { code: action === 'deny' ? 'browser-approval-denied' : 'browser-approval-cancelled' },
+    );
+  });
+}

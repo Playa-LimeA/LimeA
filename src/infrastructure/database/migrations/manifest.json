@@ -213,5 +213,15 @@
     "id": "0044_subagent_event_positions",
     "file": "0044_subagent_event_positions.sql",
     "sha256": "c4da4039757d1b7a73c6a96c66287909ab468e9e1b3f05b9dbdbd8e6adbd2abc"
+  },
+  {
+    "id": "0045_browser",
+    "file": "0045_browser.sql",
+    "sha256": "b5d54c8c480be49609154f69bb4f7573c2d76fac9ba69ec23233bf5f3b769477"
+  },
+  {
+    "id": "0046_browser_approvals",
+    "file": "0046_browser_approvals.sql",
+    "sha256": "6208308b21865a0c50d9de953d1e0a2298ba002faf523c1a4c669c9cc8cff372"
   }
 ]

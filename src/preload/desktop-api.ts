@@ -14,6 +14,8 @@ async function invokeCoded<T>(channel: string, input?: unknown): Promise<T> {
 
 export function createDesktopApi(): DesktopApi {
   return {
+    browserRequest: (input) => invokeCoded(DESKTOP_IPC.browserRequest, input),
+    browserMount: (input) => invokeCoded(DESKTOP_IPC.browserMount, input),
     listPluginMarket: () => ipcRenderer.invoke(DESKTOP_IPC.pluginMarketList),
     getPluginMarketIcon: (input) => ipcRenderer.invoke(DESKTOP_IPC.pluginMarketIcon, input),
     installMarketPlugin: (input) => ipcRenderer.invoke(DESKTOP_IPC.pluginMarketInstall, input),

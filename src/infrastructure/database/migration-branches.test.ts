@@ -15,11 +15,54 @@ const plugin = 'plugin_0123456789abcdef_move';
 const grades = JSON.stringify([{ id: 'q1', verdict: 'correct', explanation: '回答正确' }]);
 const answers = JSON.stringify([{ id: 'q1', selected: [], text: '原答案' }]);
 
+test('浏览器审批迁移保留旧授权原类型，并单独持久化登录态访问范围', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    await legacy(db, 45);
+    db.exec("UPDATE tool_executions SET input_json='{}'");
+    for (const status of ['pending', 'approved', 'denied', 'expired']) {
+      db.prepare(
+        `INSERT INTO tool_approvals
+        (approval_id,execution_id,path,kind,access_mode,input_json,status,automatic,created_at,decided_at)
+        VALUES (?,'tool',?,'domain','read','{}',?,0,1,?)`,
+      ).run(status, `https://${status}.test`, status, status === 'pending' ? null : 2);
+    }
+    const before = db.prepare('SELECT * FROM tool_approvals ORDER BY approval_id').all();
+    await migrateDatabase(
+      db,
+      migrations,
+      () => {},
+      async () => {},
+    );
+    assert.deepEqual(db.prepare('SELECT * FROM tool_approvals ORDER BY approval_id').all(), before);
+    const store = createRepositories(db);
+    store.createApproval({
+      approvalId: 'signed-in',
+      executionId: 'tool',
+      path: 'https://approved.test',
+      kind: 'browser',
+      accessMode: 'read',
+      inputJson: '{}',
+      automatic: false,
+    });
+    store.decideApproval({ approvalId: 'signed-in', approved: true });
+    assert.equal(store.getApproval('approved')!.kind, 'domain');
+    assert.equal(store.getApproval('signed-in')!.kind, 'browser');
+    assert.deepEqual(
+      new Set(store.listRunScopes('run').map((s) => s.kind)),
+      new Set(['domain', 'browser']),
+    );
+    assert.equal(db.prepare('PRAGMA foreign_key_check').get(), undefined);
+  } finally {
+    db.close();
+  }
+});
+
 // 从实际冻结 SQL 建立两个分支的旧数据库，不伪造迁移摘要或修改版本号。
 function history(tip: number) {
   return migrations.filter((entry) => {
     const version = Number(entry.id.slice(0, 4));
-    return version <= tip && !(tip >= 40 && version >= 36 && version <= 39);
+    return version <= tip && !(tip >= 40 && tip <= 42 && version >= 36 && version <= 39);
   });
 }
 

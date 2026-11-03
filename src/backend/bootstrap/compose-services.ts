@@ -1,3 +1,4 @@
+import { createBrowserService } from '../../application/browser/browser-service.ts';
 import {
   getDefaultReasoningLevel,
   getModelReasoningControls,
@@ -73,6 +74,7 @@ export function composeServices(options: {
   readAskSettings(signal: AbortSignal): Promise<AskSettings>;
   backendEpoch: string;
   onFileEvent: (event: import('../../shared/contracts/files').FileEvent) => void;
+  browserHost?: import('../../shared/contracts/browser').BrowserHostPort;
   dataDirectory: string;
   appVersion?: string;
   entryDirectory: string;
@@ -138,11 +140,21 @@ export function composeServices(options: {
     database.store,
     createImageFiles(join(options.dataDirectory, 'image-snapshots')),
   );
+  const browsers = createBrowserService({
+    store: database.store,
+    host: options.browserHost ?? {
+      request: async () => {
+        throw new Error('browser-unavailable');
+      },
+    },
+    screenshot: images.captureBrowserScreenshot,
+  });
   const permissions = createToolPermissions(
     database.store,
     (mode) => commands.assertAvailable(mode),
     (mode) => commands.snapshot(mode),
     images.resolvePath,
+    browsers.permissionTarget,
   );
   const workspaces = createWorkspaceService(
     database.store,
@@ -248,6 +260,7 @@ export function composeServices(options: {
     recorder: fileChanges,
   });
   const ready = database.ready
+    .then(() => browsers.initialize())
     .then(() => characterLibrary.initialize())
     .then(() => database.store.maintainFileChanges())
     .then(() => fileChanges.reconcile())
@@ -354,6 +367,7 @@ export function composeServices(options: {
           automationTool,
         }),
         ...agents.tools,
+        ...browsers.tools,
       ],
       store: database.store,
       dynamicDefinitions: (run) =>
@@ -376,7 +390,11 @@ export function composeServices(options: {
             mode: run.conversationMode ?? 'work',
           });
         } finally {
-          await agents.finished(run);
+          try {
+            await browsers.finished(run);
+          } finally {
+            await agents.finished(run);
+          }
         }
       },
       acquireWrite: async (run, tool, signal) => {
@@ -584,6 +602,7 @@ export function composeServices(options: {
     usage,
     sandbox,
     permissions,
+    browsers,
     commands,
     skills,
     automations,

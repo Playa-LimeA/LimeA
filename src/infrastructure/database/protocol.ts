@@ -1,3 +1,4 @@
+import type { BrowserStore } from '../../application/ports/browser-store.ts';
 import type { SubagentStore } from '../../application/ports/subagent-store.ts';
 import type { CharacterLibraryStore } from '../../application/ports/character-library-store';
 import type { SearchStore } from '../../application/ports/search-store.ts';
@@ -19,8 +20,21 @@ export type StoreMethod = keyof (ConversationStore &
   CharacterLibraryStore &
   FileChangeStore &
   AutomationStore &
-  SubagentStore);
+  SubagentStore &
+  BrowserStore);
 export const STORE_METHODS: StoreMethod[] = [
+  'getBrowserSettings',
+  'saveBrowserSettings',
+  'getBrowserProfile',
+  'listBrowserProfiles',
+  'listBrowserPages',
+  'saveBrowserPage',
+  'updateBrowserPageFromHost',
+  'recoverBrowserPages',
+  'beginBrowserCookieClear',
+  'finishBrowserCookieClear',
+  'browserCookieClearPending',
+
   'getAgentUsage',
   'setAgentWriteWaiting',
   'getSubagentSettings',
@@ -208,7 +222,8 @@ export interface DatabaseMethods
     CharacterLibraryStore,
     FileChangeStore,
     AutomationStore,
-    SubagentStore {
+    SubagentStore,
+    BrowserStore {
   backup(path: string): Promise<void>;
 }
 export type DatabaseRequest =

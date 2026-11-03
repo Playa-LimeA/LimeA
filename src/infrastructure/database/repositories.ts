@@ -1,3 +1,5 @@
+import { createBrowserRepositories } from './browser.ts';
+import type { BrowserStore } from '../../application/ports/browser-store.ts';
 import { createSubagentRepositories } from './subagents.ts';
 import type { SubagentStore } from '../../application/ports/subagent-store.ts';
 import { ACTIVE_CONVERSATION_MODES } from '../../shared/conversation-modes.ts';
@@ -187,7 +189,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       CharacterLibraryStore &
       FileChangeStore &
       AutomationStore &
-      SubagentStore)
+      SubagentStore &
+      BrowserStore)
   ]: (
     ...args: Parameters<
       (SearchStore &
@@ -198,7 +201,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         CharacterLibraryStore &
         FileChangeStore &
         AutomationStore &
-        SubagentStore)[K]
+        SubagentStore &
+        BrowserStore)[K]
     >
   ) => Awaited<
     ReturnType<
@@ -210,7 +214,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         CharacterLibraryStore &
         FileChangeStore &
         AutomationStore &
-        SubagentStore)[K]
+        SubagentStore &
+        BrowserStore)[K]
     >
   >;
 } & { interruptRuns(reason: string): number } {
@@ -508,6 +513,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ),
     ...createApprovalRepositories(db, (action) => transaction(db, action)),
     ...createQuestionRepositories(db, (action) => transaction(db, action)),
+    ...createBrowserRepositories(db),
     ...createSubagentRepositories(db, (action) => transaction(db, action)),
     ...createTodoRepositories(db, (action) => transaction(db, action)),
     ...createAutomationRepositories(db, (action) =>

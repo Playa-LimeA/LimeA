@@ -1,3 +1,4 @@
+import type { BrowserApi } from './browser';
 import type { SubagentApi } from './subagents';
 import type { AskSettings } from './tools/ask';
 import type { ModelPreferences } from './model-preferences';
@@ -41,6 +42,7 @@ export interface WindowState {
 
 export interface DesktopApi
   extends
+    BrowserApi,
     ChatApi,
     SubagentApi,
     SpeechApi,

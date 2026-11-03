@@ -1,3 +1,4 @@
+import { BrowserError, type BrowserHostReply } from '../../shared/contracts/browser';
 import { AskError, askSettingsSchema, type AskSettings } from '../../shared/contracts/tools/ask';
 import { FileReadError } from '../../harness/ports/file-reader';
 import { CommandError } from '../../shared/contracts/commands';
@@ -18,6 +19,7 @@ import { FileBrowserError, fileResultSchemas } from '../../shared/contracts/file
 function serializeOperationFailure(error: unknown) {
   if (error instanceof StorageError) return error.detail;
   if (
+    error instanceof BrowserError ||
     error instanceof AskError ||
     error instanceof FileReadError ||
     error instanceof FileBrowserError ||
@@ -60,7 +62,40 @@ export function startBackend(): void {
   const dialogRequests = new Map<number, (value: PluginDialogResult) => void>();
   let modelConnectionId = 0;
   const modelConnectionRequests = new Map<number, (value: BackendModelContext | null) => void>();
+  let browserId = 0;
+  const browserRequests = new Map<
+    number,
+    (value?: BrowserHostReply, error?: { code: string; uncertain: boolean }) => void
+  >();
   const services = composeServices({
+    browserHost: {
+      request(request, signal) {
+        signal?.throwIfAborted();
+        return new Promise((resolve, reject) => {
+          const id = ++browserId;
+          const clear = () => {
+            clearTimeout(timer);
+            browserRequests.delete(id);
+            signal?.removeEventListener('abort', abort);
+          };
+          const cancel = (code: string) => {
+            clear();
+            if ('runId' in request && request.runId)
+              send({ type: 'browser-cancel', runId: request.runId });
+            reject(new BrowserError(code, true));
+          };
+          const abort = () => cancel('browser-operation-cancelled');
+          const timer = setTimeout(() => cancel('browser-transport-timeout'), 30000);
+          signal?.addEventListener('abort', abort, { once: true });
+          browserRequests.set(id, (value, error) => {
+            clear();
+            if (error) reject(new BrowserError(error.code, error.uncertain));
+            else resolve(value ?? {});
+          });
+          send({ type: 'browser-request', id, request });
+        });
+      },
+    },
     backendEpoch: epoch,
     readAskSettings(signal) {
       return new Promise((resolve, reject) => {
@@ -162,6 +197,8 @@ export function startBackend(): void {
     .catch(notifyFailure);
   const handleOperation = async (operation: BackendOperation): Promise<unknown> => {
     switch (operation.type) {
+      case 'browser':
+        return services.browsers.request(operation.input);
       case 'subagents':
         return services.agents.request(operation.input);
       case 'get-model-preferences':
@@ -365,6 +402,14 @@ export function startBackend(): void {
     }
   };
   port.on('message', ({ data }: { data: BackendCommand }) => {
+    if (data.type === 'browser-response') {
+      browserRequests.get(data.id)?.(data.value, data.error);
+      return;
+    }
+    if (data.type === 'browser-changed') {
+      void services.ready.then(() => services.browsers.changed(data.page)).catch(notifyFailure);
+      return;
+    }
     if (data.type === 'ask-settings-response') {
       askSettingsRequests.get(data.id)?.(data.value);
       return;
@@ -406,6 +451,9 @@ export function startBackend(): void {
       return;
     }
     if (data.type !== 'shutdown' || disposal) return;
+    for (const reply of browserRequests.values())
+      reply(undefined, { code: 'browser-result-unknown', uncertain: true });
+    browserRequests.clear();
     for (const resolve of askSettingsRequests.values()) resolve(null);
     askSettingsRequests.clear();
     for (const resolve of keyRequests.values()) resolve(null);

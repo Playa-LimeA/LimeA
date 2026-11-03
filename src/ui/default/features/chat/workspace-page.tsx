@@ -1,3 +1,4 @@
+import { BrowserSettingsPage } from '../settings/browser-settings-page';
 import { SubagentUiContext, type SubagentNavigation } from './subagent-context';
 import { SubagentSettingsPage } from '../settings/subagent-settings-page';
 import { useSubagents } from './subagents';
@@ -136,6 +137,7 @@ function WorkspaceContent({
     (option) => option.offeringId === chat.modelSettings.offeringId,
   );
   const [settingsPage, setSettingsPage] = useState<
+    | 'browser'
     | 'subagents'
     | 'general'
     | 'preferences'
@@ -760,7 +762,9 @@ function WorkspaceContent({
                         onChange={() => void chat.refreshCharacters()}
                       />
                     </div>
-                    {settingsPage === 'subagents' ? (
+                    {settingsPage === 'browser' ? (
+                      <BrowserSettingsPage services={services} />
+                    ) : settingsPage === 'subagents' ? (
                       <SubagentSettingsPage
                         services={services}
                         models={chat.modelSettings}

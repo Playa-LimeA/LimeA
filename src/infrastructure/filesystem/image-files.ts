@@ -45,6 +45,33 @@ export function createImageFiles(directory: string) {
     join(directory, 'objects', digest.slice(0, 2), `${digest}.bin`);
   const hash = (data: Uint8Array) => createHash('sha256').update(data).digest('hex');
   return {
+    /** 宿主生成的媒体复用既有验证、归一化和内容寻址保存；此入口不接受外部路径。 */
+    async captureBytes(
+      data: Uint8Array,
+      id: string,
+      label: string,
+      signal: AbortSignal,
+    ): Promise<ImageReadResult> {
+      signal.throwIfAborted();
+      if (!data.byteLength || data.byteLength > IMAGE_MAX_FILE_BYTES)
+        throw new FileReadError('image-size-exceeded');
+      const sourcePath = `${location(id)}.source.tmp`;
+      await mkdir(directory, { recursive: true, mode: 0o700 });
+      const handle = await open(sourcePath, 'wx', 0o600);
+      try {
+        await handle.writeFile(data);
+        await handle.close();
+        const result = await this.capture(sourcePath, id, {
+          workspaceRoot: directory,
+          fullAccess: true,
+          signal,
+        });
+        return { ...result, filePath: label };
+      } finally {
+        await handle.close().catch(() => {});
+        await rm(sourcePath, { force: true });
+      }
+    },
     async *entries() {
       await mkdir(directory, { recursive: true, mode: 0o700 });
       const entries = await opendir(directory);

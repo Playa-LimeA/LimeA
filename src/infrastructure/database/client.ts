@@ -1,3 +1,4 @@
+import type { BrowserStore } from '../../application/ports/browser-store.ts';
 import type { SubagentStore } from '../../application/ports/subagent-store.ts';
 import type { CharacterLibraryStore } from '../../application/ports/character-library-store';
 import type { SearchStore } from '../../application/ports/search-store.ts';
@@ -107,7 +108,20 @@ export function createDatabaseClient(options: {
     CharacterLibraryStore &
     FileChangeStore &
     AutomationStore &
-    SubagentStore = {
+    SubagentStore &
+    BrowserStore = {
+    getBrowserSettings: (...args) => invoke('getBrowserSettings', ...args),
+    saveBrowserSettings: (...args) => invoke('saveBrowserSettings', ...args),
+    getBrowserProfile: (...args) => invoke('getBrowserProfile', ...args),
+    listBrowserProfiles: (...args) => invoke('listBrowserProfiles', ...args),
+    listBrowserPages: (...args) => invoke('listBrowserPages', ...args),
+    saveBrowserPage: (...args) => invoke('saveBrowserPage', ...args),
+    updateBrowserPageFromHost: (...args) => invoke('updateBrowserPageFromHost', ...args),
+    recoverBrowserPages: (...args) => invoke('recoverBrowserPages', ...args),
+    beginBrowserCookieClear: (...args) => invoke('beginBrowserCookieClear', ...args),
+    finishBrowserCookieClear: (...args) => invoke('finishBrowserCookieClear', ...args),
+    browserCookieClearPending: (...args) => invoke('browserCookieClearPending', ...args),
+
     getAgentUsage: (id) => invoke('getAgentUsage', id),
     setAgentWriteWaiting: (input) => invoke('setAgentWriteWaiting', input),
     getSubagentSettings: () => invoke('getSubagentSettings'),

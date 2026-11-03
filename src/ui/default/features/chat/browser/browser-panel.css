@@ -1,0 +1,66 @@
+.browser-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--background);
+}
+.browser-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow: auto;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.browser-tab {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 190px;
+  border-radius: 6px;
+}
+.browser-tab[data-selected='true'] {
+  background: var(--muted);
+}
+.browser-tab > button:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+.browser-address {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 6px;
+  flex-shrink: 0;
+}
+.browser-address input {
+  min-width: 0;
+  flex: 1;
+}
+.browser-surface {
+  flex: 1;
+  min-height: 80px;
+  position: relative;
+}
+.browser-empty {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--muted-foreground);
+  padding: 16px;
+  text-align: center;
+}
+.browser-notice {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  padding: 4px 8px;
+  flex-shrink: 0;
+}

@@ -1,3 +1,5 @@
+import { registerBrowserIpc } from './browser-ipc';
+import type { createBrowserHost } from '../browser/browser-host';
 import { agentRequestSchema } from '../../shared/contracts/subagents';
 import { ASK_ERROR_CODES, answerQuestionInputSchema } from '../../shared/contracts/tools/ask';
 import { continuePopQuizInputSchema } from '../../shared/contracts/tools/pop-quiz';
@@ -78,6 +80,7 @@ export function registerDesktopIpc(
   userProfile: ReturnType<typeof createUserProfileStore>,
   appearanceSettings: ReturnType<typeof createAppearanceSettingsStore>,
   askSettings: ReturnType<typeof createAskSettingsStore>,
+  browser: ReturnType<typeof createBrowserHost>,
 ): () => Promise<void> {
   const subscriptions = new Map<string, object>();
   let subscriptionOwner: WebContents | undefined;
@@ -128,6 +131,7 @@ export function registerDesktopIpc(
       throw new Error(tHost('errors.requestSource'));
     }
   };
+  const disposeBrowserIpc = registerBrowserIpc({ browser, backend, assertMainFrame });
   /**
    * git 通道只允许作用于已登记的工作区。
    *
@@ -1092,6 +1096,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.getUserAvatar);
     ipcMain.removeHandler(DESKTOP_IPC.chooseUserAvatar);
     ipcMain.removeHandler(DESKTOP_IPC.clearUserAvatar);
+    disposeBrowserIpc();
     ipcMain.removeHandler(DESKTOP_IPC.getAppearanceSettings);
     ipcMain.removeHandler(DESKTOP_IPC.saveAppearanceSettings);
     ipcMain.removeHandler(DESKTOP_IPC.getSiteIcon);

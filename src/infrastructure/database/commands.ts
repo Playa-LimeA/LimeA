@@ -370,11 +370,11 @@ export function createCommandRepositories(
     listRunScopes(runId) {
       return db
         .prepare(
-          "SELECT DISTINCT a.path,a.kind,a.access_mode AS accessMode FROM tool_approvals a JOIN tool_executions t ON t.execution_id=a.execution_id WHERE t.run_id=? AND a.kind IN ('file','directory','domain') AND a.status='approved' AND a.automatic=0",
+          "SELECT DISTINCT a.path,a.kind,a.access_mode AS accessMode FROM tool_approvals a JOIN tool_executions t ON t.execution_id=a.execution_id WHERE t.run_id=? AND a.kind IN ('file','directory','domain','browser') AND a.status='approved' AND a.automatic=0",
         )
         .all(id.parse(runId)) as {
         path: string;
-        kind: 'file' | 'directory' | 'domain';
+        kind: 'file' | 'directory' | 'domain' | 'browser';
         accessMode: 'read' | 'write';
       }[];
     },

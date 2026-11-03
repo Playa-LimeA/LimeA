@@ -1,3 +1,4 @@
+import { browserTools } from './browser.ts';
 import { z } from 'zod';
 import type { ChatMessage, ChatMessageCursor } from './chat.ts';
 import type { ModelTokenUsage } from './model-attempts.ts';
@@ -45,7 +46,9 @@ export const agentPresetSchema = z
       .nullable()
       .default(null),
     reasoningLevel: z.string().max(64).nullable().default(null),
-    tools: z.array(z.enum([...AGENT_READ_TOOLS, 'Write', 'Edit', 'shell', 'job'])).max(11),
+    tools: z
+      .array(z.enum([...AGENT_READ_TOOLS, ...browserTools, 'Write', 'Edit', 'shell', 'job']))
+      .max(19),
   })
   .strict();
 export type AgentPreset = z.infer<typeof agentPresetSchema>;
@@ -86,7 +89,7 @@ export const DEFAULT_SUBAGENT_SETTINGS: SubagentSettings = {
       instructions: '完成明确的子任务，核对文件最新内容，验证后报告改动与限制。',
       modelId: null,
       reasoningLevel: null,
-      tools: [...AGENT_READ_TOOLS, 'Write', 'Edit', 'shell', 'job'],
+      tools: [...AGENT_READ_TOOLS, ...browserTools, 'Write', 'Edit', 'shell', 'job'],
     },
   ],
 };

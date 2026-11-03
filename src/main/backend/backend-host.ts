@@ -1,3 +1,8 @@
+import {
+  BrowserError,
+  type BrowserHostPort,
+  type BrowserPage,
+} from '../../shared/contracts/browser';
 import type { AskSettings } from '../../shared/contracts/tools/ask';
 import { join } from 'node:path';
 import { app, utilityProcess, safeStorage } from 'electron';
@@ -13,6 +18,7 @@ import type { ChatEvent } from '../../shared/contracts/chat';
 import { StorageError } from '../../infrastructure/database/errors';
 
 export function createBackendHost(options: {
+  browserHost?: BrowserHostPort;
   readAskSettings?: () => Promise<AskSettings>;
   dataDirectory: string;
   onProgress: (value: DatabaseProgress) => void;
@@ -44,6 +50,7 @@ export function createBackendHost(options: {
   >();
   const invalidationListeners = new Set<() => void>();
   const invalidateFiles = () => {
+    void options.browserHost?.request({ action: 'revoke' }).catch(() => {});
     epoch = undefined;
     for (const listener of invalidationListeners) listener();
   };
@@ -66,6 +73,9 @@ export function createBackendHost(options: {
     child!.postMessage(message);
   };
   return {
+    browserChanged(page: BrowserPage) {
+      if (child && !closing && !exited) send({ type: 'browser-changed', page });
+    },
     getEpoch: () => epoch,
     onFileEvent(listener: (event: import('../../shared/contracts/files').FileEvent) => void) {
       fileListeners.add(listener);
@@ -101,6 +111,45 @@ export function createBackendHost(options: {
       child.stderr?.pipe(process.stderr, { end: false });
       const timeout = setTimeout(() => initialized.reject(new Error('后台启动超时')), 30_000);
       child.on('message', (message: BackendEvent) => {
+        if (message.type === 'browser-cancel') {
+          void options.browserHost
+            ?.request({ action: 'revoke', runId: message.runId, permanent: true })
+            .catch(() => {});
+          return;
+        }
+        if (message.type === 'browser-request') {
+          if ((closing || exited) && message.request.action !== 'revoke') {
+            if (!exited)
+              send({
+                type: 'browser-response',
+                id: message.id,
+                error: { code: 'browser-host-closing', uncertain: false },
+              });
+            return;
+          }
+          const target = child;
+          void (
+            options.browserHost?.request(message.request) ??
+            Promise.reject(new BrowserError('browser-unavailable'))
+          ).then(
+            (value) => {
+              if (target === child && !exited)
+                send({ type: 'browser-response', id: message.id, value });
+            },
+            (error) => {
+              if (target === child && !exited)
+                send({
+                  type: 'browser-response',
+                  id: message.id,
+                  error: {
+                    code: error instanceof BrowserError ? error.code : 'browser-operation-failed',
+                    uncertain: error instanceof BrowserError && error.uncertain,
+                  },
+                });
+            },
+          );
+          return;
+        }
         if (message.type === 'ask-settings-request') {
           void (async () => {
             let value: AskSettings | null = null;

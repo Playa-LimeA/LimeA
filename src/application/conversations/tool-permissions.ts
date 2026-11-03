@@ -1,4 +1,5 @@
 import { isPluginToolName } from '../../shared/contracts/tools/plugin.ts';
+import { BrowserError, isBrowserTool, type BrowserInput } from '../../shared/contracts/browser.ts';
 import type { BuiltinToolInput } from '../../shared/contracts/tools/tool.ts';
 import { AskError } from '../../shared/contracts/tools/ask.ts';
 import { randomUUID } from 'node:crypto';
@@ -48,6 +49,7 @@ export function createToolPermissions(
   assertCommandMode?: (mode: 'request' | 'auto' | 'full') => void,
   resolveCommandShell?: (mode: 'request' | 'auto' | 'full') => Promise<ShellSnapshot>,
   resolveImagePath?: (referenceId: string, sessionId: string) => Promise<string>,
+  browserTarget?: (sessionId: string, input: BrowserInput) => Promise<string[]>,
 ) {
   const waiting = new Map<string, () => void>();
   const grants = new Map<string, Set<string>>();
@@ -71,6 +73,8 @@ export function createToolPermissions(
     kind: NonNullable<ToolApproval['kind']> = 'file',
     accessMode: 'read' | 'write' = 'read',
   ) {
+    if (signal.aborted && isBrowserTool(execution.name))
+      throw new BrowserError('browser-approval-cancelled');
     if (signal.aborted)
       throw new FileReadError(
         execution.name === 'WebFetch'
@@ -102,6 +106,8 @@ export function createToolPermissions(
         await onPending();
         await notification.promise;
       }
+      if (signal.aborted && isBrowserTool(execution.name))
+        throw new BrowserError('browser-approval-cancelled');
       if (signal.aborted)
         throw new FileReadError(
           execution.name === 'WebFetch'
@@ -119,7 +125,8 @@ export function createToolPermissions(
         saved?.status !== 'approved' ||
         saved.path !== path ||
         saved.inputJson !== JSON.stringify(execution.input)
-      )
+      ) {
+        if (isBrowserTool(execution.name)) throw new BrowserError('browser-approval-denied');
         throw new FileReadError(
           execution.name === 'WebFetch'
             ? 'web-fetch-approval-denied'
@@ -131,6 +138,7 @@ export function createToolPermissions(
                 ? 'file-write-approval-denied'
                 : 'read-approval-denied',
         );
+      }
     } finally {
       waiting.delete(approvalId);
       signal.removeEventListener('abort', abort);
@@ -176,6 +184,8 @@ export function createToolPermissions(
     ): Promise<ToolScope> {
       // sessionId 给只写会话状态的工具（Todo）用：它们不碰磁盘，必须知道写哪个会话。
       const base = { workspaceRoot: run.workspaceRoot!, signal, sessionId: run.sessionId };
+      if (signal.aborted && isBrowserTool(execution.name))
+        throw new BrowserError('browser-approval-cancelled');
       if (signal.aborted && (execution.name === 'Ask' || execution.name === 'PopQuiz'))
         throw new AskError('ask-cancelled');
       if (signal.aborted)
@@ -292,7 +302,7 @@ export function createToolPermissions(
             scopes.push({ path: domain, kind: 'domain', accessMode: 'read' });
           }
         }
-        const hasTemporaryGrants = !full && scopes.length > 0;
+        const hasTemporaryGrants = !full && scopes.some((scope) => scope.kind !== 'browser');
         if (input.run_in_background && hasTemporaryGrants)
           throw new CommandError(
             'BACKGROUND_SCOPE_UNSUPPORTED',
@@ -311,7 +321,9 @@ export function createToolPermissions(
           permissionMode: policy.permissionMode,
           shellSnapshot: actual,
           hasTemporaryGrants,
-          readPaths: scopes.filter((s) => s.kind !== 'domain').map((s) => s.path),
+          readPaths: scopes
+            .filter((s) => s.kind === 'file' || s.kind === 'directory')
+            .map((s) => s.path),
           writePaths: scopes
             .filter((s) => s.kind === 'directory' && s.accessMode === 'write')
             .map((s) => s.path),
@@ -335,8 +347,47 @@ export function createToolPermissions(
           ...(full ? { fullAccess: true } : {}),
         };
       }
+      if (isBrowserTool(execution.name)) {
+        if (!browserTarget) throw new Error('browser-unavailable');
+        const origins = await browserTarget(run.sessionId, builtinInput as BrowserInput);
+        const full = policy.permissionMode === 'full';
+        const scopes = await store.listRunScopes(run.runId);
+        for (const origin of origins) {
+          if (!full && !scopes.some((s) => s.kind === 'browser' && s.path === origin))
+            await approve(execution, signal, onPending, origin, false, 'browser');
+        }
+        const mutation =
+          execution.name === 'BrowserAct' ||
+          (execution.name === 'BrowserNavigate' &&
+            'action' in builtinInput &&
+            builtinInput.action !== 'goto');
+        if (mutation && !full) {
+          const origin = origins[0];
+          if (!origin) throw new Error('browser-page-origin-required');
+          const automatic =
+            policy.permissionMode === 'auto' &&
+            scopes.some(
+              (s) => s.kind === 'browser' && s.path === origin && s.accessMode === 'write',
+            );
+          await approve(execution, signal, onPending, origin, automatic, 'browser', 'write');
+        }
+        const updated = await store.listRunScopes(run.runId);
+        return {
+          ...base,
+          permissionMode: policy.permissionMode,
+          ...(full ? { fullAccess: true } : {}),
+          browserOrigins: [
+            ...new Set([
+              ...origins,
+              ...updated.filter((s) => s.kind === 'browser').map((s) => s.path),
+            ]),
+          ],
+          browserInteractive: mutation,
+        };
+      }
       if (execution.name === 'WebFetch') {
-        if (!('url' in builtinInput)) throw new FileReadError('web-fetch-invalid-url');
+        if (!('url' in builtinInput) || !builtinInput.url)
+          throw new FileReadError('web-fetch-invalid-url');
         let origin: string;
         try {
           const url = new URL(builtinInput.url);

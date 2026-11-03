@@ -1,0 +1,518 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { openDatabase } from '../../infrastructure/database/open-database.ts';
+import { createDatabaseClient } from '../../infrastructure/database/client.ts';
+import { createBrowserService } from './browser-service.ts';
+import type { BrowserStore } from '../ports/browser-store.ts';
+import type { ConversationStore } from '../ports/conversation-store.ts';
+import {
+  BrowserError,
+  browserToolSchemas,
+  type BrowserHostPort,
+  type BrowserHostRequest,
+  type BrowserPage,
+} from '../../shared/contracts/browser.ts';
+import { dispatchTool } from '../../harness/tools/dispatcher.ts';
+import type { ToolStore } from '../../harness/ports/tool-store.ts';
+import { createImageService } from '../images/image-service.ts';
+import { createImageFiles } from '../../infrastructure/filesystem/image-files.ts';
+import { modelVisibleToolResult } from '../../shared/contracts/tools/tool.ts';
+import type { ToolExecution } from '../../harness/ports/tool-store.ts';
+import type { RunRecord } from '../../harness/ports/run-store.ts';
+import type { ModelMessage } from 'ai';
+import sharp from 'sharp';
+
+const migrationsDirectory = resolve('src/infrastructure/database/migrations');
+test('tool create, reopen and close carry the run and cancellation signal; manual UI requests do not', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-browser-run-context-'));
+  const db = await openDatabase({
+    databasePath: join(directory, 'limea.sqlite'),
+    migrationsDirectory,
+  });
+  t.after(async () => {
+    await db.close();
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  });
+  db.store.createSession({ sessionId: 'A', title: 'A' });
+  const abort = new AbortController();
+  const scope = {
+    sessionId: 'A',
+    runId: 'run-A',
+    executionId: 'execution',
+    workspaceRoot: directory,
+    signal: abort.signal,
+  };
+  const calls: BrowserHostRequest[] = [];
+  let manual = false;
+  const service = createBrowserService({
+    store: db.store as unknown as BrowserStore & ConversationStore,
+    host: {
+      async request(input, signal) {
+        calls.push(input);
+        assert.equal('runId' in input ? input.runId : undefined, manual ? undefined : 'run-A');
+        assert.equal(signal, manual ? undefined : abort.signal);
+        return {};
+      },
+    },
+    screenshot: async () => {
+      throw Error('unused');
+    },
+  });
+  const tool = (name: string) => service.tools.find((t) => t.name === name)!;
+  await tool('BrowserControl').execute({ action: 'start' }, scope);
+  const first = db.store.listBrowserPages('A')[0]!;
+  db.store.saveBrowserPage({ ...first, status: 'suspended' });
+  await tool('BrowserRead').execute({ pageId: first.pageId }, scope);
+  await tool('BrowserTabs').execute({ action: 'create' }, scope);
+  const second = db.store.listBrowserPages('A').find((p) => p.pageId !== first.pageId)!;
+  await tool('BrowserTabs').execute({ action: 'close', pageId: second.pageId }, scope);
+  assert.deepEqual(
+    calls.map((c) => c.action),
+    ['create', 'execute', 'create', 'execute', 'create', 'close'],
+  );
+  manual = true;
+  await service.request({ action: 'create', sessionId: 'A' });
+  const count = calls.length;
+  abort.abort();
+  await assert.rejects(tool('BrowserTabs').execute({ action: 'create' }, scope), {
+    name: 'AbortError',
+  });
+  assert.equal(calls.length, count);
+});
+
+test('host events cannot resurrect closed pages or update a different owner through the database worker', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-browser-event-race-'));
+  const databasePath = join(directory, 'limea.sqlite');
+  const db = createDatabaseClient({
+    workerPath: resolve('src/infrastructure/database/worker.ts'),
+    databasePath,
+    migrationsDirectory,
+  });
+  t.after(async () => {
+    await db.close();
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  });
+  await db.ready;
+  await db.store.createSession({ sessionId: 'A', title: 'A' });
+  await db.store.getBrowserProfile('A');
+  let current: BrowserPage;
+  let changed = Promise.resolve();
+  const service = createBrowserService({
+    store: db.store,
+    host: {
+      async request(input) {
+        // 正式宿主先发 destroyed/changed 通知，再确认 close；两条数据库写路径并发。
+        if (input.action === 'close')
+          changed = service.changed({ ...current, status: 'suspended' });
+        return {};
+      },
+    },
+    screenshot: async () => {
+      throw Error('unused');
+    },
+  });
+  for (let index = 0; index < 30; index++) {
+    current = {
+      pageId: `page-${index}`,
+      sessionId: 'A',
+      profileId: 'shared',
+      url: 'about:blank',
+      title: '',
+      status: 'live',
+    };
+    await db.store.saveBrowserPage(current);
+    await service.changed({ ...current, sessionId: 'B', title: 'wrong session' });
+    await service.changed({ ...current, profileId: 'wrong profile', title: 'wrong profile' });
+    assert.equal((await db.store.listBrowserPages('A'))[0]?.title, '');
+    await service.request({ action: 'close', sessionId: 'A', pageId: current.pageId });
+    await changed;
+    await service.changed({ ...current, status: 'live' });
+    assert.deepEqual(await db.store.listBrowserPages('A'), []);
+  }
+  await service.changed({ ...current!, pageId: 'missing', status: 'live' });
+  assert.deepEqual(await db.store.listBrowserPages('A'), []);
+});
+
+test('unknown browser action is durable and the same execution is never replayed after restart', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-browser-unknown-'));
+  const databasePath = join(directory, 'limea.sqlite');
+  let db = await openDatabase({ databasePath, migrationsDirectory });
+  t.after(async () => {
+    await db.close();
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  });
+  db.store.createSession({ sessionId: 'A', title: 'A' });
+  db.store.beginRun({
+    sessionId: 'A',
+    runId: 'run',
+    requestKey: 'request',
+    inputMessageId: 'user',
+    outputMessageId: 'assistant',
+    content: 'Click',
+    modelRef: 'test/model',
+  });
+  await db.store.beginModelStep({ runId: 'run', stepId: 'step', ordinal: 0 });
+  const input = {
+    pageId: 'page',
+    action: 'click' as const,
+    observationId: 'observation',
+    ref: 'e1',
+  };
+  const record = await db.store.beginTool({
+    name: 'BrowserAct',
+    executionId: 'execution',
+    runId: 'run',
+    stepId: 'step',
+    callId: 'call',
+    messageId: 'assistant',
+    partId: 'part',
+    ordinal: 0,
+    revision: 1,
+    parts: [
+      {
+        partId: 'part',
+        kind: 'tool',
+        ordinal: 0,
+        text: JSON.stringify(input),
+        state: 'complete',
+        startedAt: 10,
+        endedAt: 11,
+        tool: {
+          executionId: 'execution',
+          stepId: 'step',
+          callId: 'call',
+          name: 'BrowserAct',
+          status: 'input-streaming',
+          inputText: JSON.stringify(input),
+          startedAt: null,
+          finishedAt: null,
+        },
+      },
+    ],
+  });
+  await db.store.finishModelStep('step');
+  let actions = 0;
+  const options = {
+    record,
+    input,
+    workspaceRoot: directory,
+    signal: new AbortController().signal,
+    publish: () => {},
+    definition: {
+      name: 'BrowserAct' as const,
+      description: 'Interrupted action',
+      inputSchema: browserToolSchemas.BrowserAct,
+      async execute() {
+        actions++;
+        throw new BrowserError('browser-result-unknown', true);
+      },
+    },
+  };
+  const first = await dispatchTool({ ...options, store: db.store as unknown as ToolStore });
+  assert.equal(first.status, 'unknown');
+  assert.equal(first.errorCode, 'browser-result-unknown');
+  assert.equal(
+    (await dispatchTool({ ...options, store: db.store as unknown as ToolStore })).status,
+    'unknown',
+  );
+  await db.close();
+  db = await openDatabase({ databasePath, migrationsDirectory });
+  const saved = await db.store.getToolExecution(record.executionId);
+  assert.equal(saved?.status, 'unknown');
+  await assert.rejects(
+    dispatchTool({
+      ...options,
+      record: saved!,
+      store: db.store as unknown as ToolStore,
+    }),
+    /conversation-storage-failed/,
+  );
+  assert.equal((await db.store.getToolExecution(record.executionId))?.status, 'unknown');
+  assert.equal(actions, 1);
+});
+
+test('browser profiles default to shared, opt in applies to new bindings, page ownership and restart are durable', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-browser-store-'));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const path = join(directory, 'limea.sqlite');
+  let database = await openDatabase({ databasePath: path, migrationsDirectory });
+  for (const sessionId of ['A', 'B', 'C', 'D'])
+    database.store.createSession({ sessionId, title: sessionId });
+  assert.deepEqual(database.store.getBrowserSettings(), { isolateSessions: false });
+  assert.equal(database.store.getBrowserProfile('A').profileId, 'shared');
+  assert.equal(database.store.getBrowserProfile('B').profileId, 'shared');
+  database.store.saveBrowserSettings({ isolateSessions: true });
+  const c = database.store.getBrowserProfile('C');
+  const d = database.store.getBrowserProfile('D');
+  assert.notEqual(c.profileId, d.profileId);
+  assert.equal(database.store.getBrowserProfile('A').profileId, 'shared');
+  const page: BrowserPage = {
+    pageId: 'page-A',
+    sessionId: 'A',
+    profileId: 'shared',
+    url: 'https://example.test/form',
+    title: 'Form',
+    status: 'live',
+  };
+  database.store.saveBrowserPage(page);
+  assert.throws(() => database.store.saveBrowserPage({ ...page, sessionId: 'B' }));
+  assert.deepEqual(database.store.listBrowserPages('B'), []);
+  database.store.beginBrowserCookieClear();
+  await database.close();
+  database = await openDatabase({ databasePath: path, migrationsDirectory });
+  try {
+    assert.equal(database.store.getBrowserProfile('C').profileId, c.profileId);
+    assert.equal(database.store.browserCookieClearPending(), true);
+    database.store.recoverBrowserPages();
+    assert.deepEqual(database.store.listBrowserPages('A'), [{ ...page, status: 'suspended' }]);
+    assert.deepEqual(
+      new Set(database.store.listBrowserProfiles()),
+      new Set(['shared', c.profileId, d.profileId]),
+    );
+  } finally {
+    await database.close();
+  }
+});
+
+test('browser service persists create/close intentions, keeps release separate, and never restores navigation implicitly', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-browser-service-'));
+  const db = await openDatabase({
+    databasePath: join(directory, 'limea.sqlite'),
+    migrationsDirectory,
+  });
+  t.after(async () => {
+    await db.close();
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  });
+  for (const sessionId of ['A', 'B']) db.store.createSession({ sessionId, title: sessionId });
+  const calls: BrowserHostRequest[] = [];
+  const host: BrowserHostPort = {
+    async request(input) {
+      calls.push(input);
+      if (input.action === 'create') {
+        assert.ok(
+          db.store
+            .listBrowserPages(input.page.sessionId)
+            .some((p) => p.pageId === input.page.pageId),
+        );
+        return { page: { ...input.page, url: 'about:blank', status: 'live' } };
+      }
+      if (input.action === 'close')
+        assert.equal(
+          db.store.listBrowserPages(input.sessionId).find((p) => p.pageId === input.pageId)?.status,
+          'unknown',
+        );
+      return {};
+    },
+  };
+  const store = db.store as unknown as BrowserStore & ConversationStore;
+  const service = createBrowserService({
+    store,
+    host,
+    screenshot: async () => {
+      throw Error('unused');
+    },
+  });
+  await service.initialize();
+  const created = await service.request({ action: 'create', sessionId: 'A' });
+  const pageId = created.pages![0]!.pageId;
+  await assert.rejects(
+    service.request({ action: 'close', sessionId: 'B', pageId }),
+    /owner-mismatch/,
+  );
+  const control = service.tools.find((tool) => tool.name === 'BrowserControl')!;
+  await control.execute(
+    { action: 'start', pageId },
+    {
+      sessionId: 'A',
+      runId: 'run-A',
+      executionId: randomUUID(),
+      workspaceRoot: directory,
+      signal: new AbortController().signal,
+    },
+  );
+  await control.execute(
+    { action: 'release' },
+    {
+      sessionId: 'A',
+      runId: 'run-A',
+      executionId: randomUUID(),
+      workspaceRoot: directory,
+      signal: new AbortController().signal,
+    },
+  );
+  assert.equal(db.store.listBrowserPages('A').length, 1);
+  db.store.saveBrowserPage({
+    ...created.pages![0]!,
+    url: 'https://example.test/submit',
+    status: 'live',
+  });
+  calls.length = 0;
+  await service.initialize();
+  assert.equal(calls.length, 0, 'recovery must not create live pages or navigate');
+  await service.request({ action: 'clear-cookies' });
+  assert.equal(db.store.browserCookieClearPending(), false);
+  assert.ok(calls.some((c) => c.action === 'clear-cookies' && c.profileIds.includes('shared')));
+  await service.request({ action: 'close', sessionId: 'A', pageId });
+  assert.deepEqual(db.store.listBrowserPages('A'), []);
+});
+
+test('cookie clearing fences queued UI operations before closing profiles', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-browser-clear-queue-'));
+  const db = await openDatabase({
+    databasePath: join(directory, 'limea.sqlite'),
+    migrationsDirectory,
+  });
+  t.after(async () => {
+    await db.close();
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  });
+  db.store.createSession({ sessionId: 'A', title: 'A' });
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const revoked = Promise.withResolvers<void>();
+  let created = 0;
+  const service = createBrowserService({
+    store: db.store as unknown as BrowserStore & ConversationStore,
+    host: {
+      async request(input) {
+        if (input.action === 'create') {
+          created++;
+          entered.resolve();
+          await release.promise;
+          return { page: { ...input.page, status: 'live' as const } };
+        }
+        if (input.action === 'revoke') revoked.resolve();
+        if (input.action === 'clear-cookies') assert.equal(created, 1);
+        return {};
+      },
+    },
+    screenshot: async () => {
+      throw Error('unused');
+    },
+  });
+  const first = service.request({ action: 'create', sessionId: 'A' });
+  await entered.promise;
+  const queued = assert.rejects(
+    service.request({ action: 'create', sessionId: 'A' }),
+    /cookie-clear-running/,
+  );
+  const clear = service.request({ action: 'clear-cookies' });
+  await revoked.promise;
+  release.resolve();
+  await Promise.all([first, queued, clear]);
+  assert.equal(created, 1);
+  assert.equal(db.store.listBrowserPages('A')[0]?.status, 'suspended');
+  assert.equal(db.store.browserCookieClearPending(), false);
+});
+
+test('failed cookie clearing remains a durable pending task and initialization retries it before browser use', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-browser-clear-'));
+  const db = await openDatabase({
+    databasePath: join(directory, 'limea.sqlite'),
+    migrationsDirectory,
+  });
+  t.after(async () => {
+    await db.close();
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  });
+  let fail = true;
+  const service = createBrowserService({
+    store: db.store as unknown as BrowserStore & ConversationStore,
+    host: {
+      async request(input) {
+        if (fail && input.action === 'clear-cookies') throw Error('clear failed');
+        return {};
+      },
+    },
+    screenshot: async () => {
+      throw Error('unused');
+    },
+  });
+  await assert.rejects(service.request({ action: 'clear-cookies' }), /clear failed/);
+  assert.equal(db.store.browserCookieClearPending(), true);
+  fail = false;
+  await service.initialize();
+  assert.equal(db.store.browserCookieClearPending(), false);
+});
+
+test('browser screenshot stays saved for text models and uses the existing explicit image omission notice', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-browser-image-'));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const executionId = randomUUID();
+  const run = { sessionId: 'A', runId: 'run-A' } as RunRecord;
+  const store = {
+    getToolExecution: async () => record,
+    getRun: async () => run,
+    listImageOmissions: async () => [],
+    omitImageOccurrences: async () => {},
+  };
+  const files = createImageFiles(directory);
+  const images = createImageService(store, files);
+  const png = await sharp({ create: { width: 8, height: 8, channels: 3, background: 'red' } })
+    .png()
+    .toBuffer();
+  const result = await images.captureBrowserScreenshot(
+    png,
+    executionId,
+    'page-A',
+    new AbortController().signal,
+  );
+  const record = {
+    executionId,
+    runId: run.runId,
+    callId: 'call-A',
+    name: 'BrowserScreenshot',
+    status: 'succeeded',
+    result,
+  } as ToolExecution;
+  const history: ModelMessage[] = [
+    {
+      role: 'tool',
+      content: [
+        {
+          type: 'tool-result',
+          toolCallId: 'call-A',
+          toolName: 'BrowserScreenshot',
+          output: {
+            type: 'text',
+            value: JSON.stringify(modelVisibleToolResult(result, executionId)),
+          },
+        },
+      ],
+    },
+  ];
+  const text = await images.prepareModelMessages(run, history, new AbortController().signal, false);
+  assert.match(JSON.stringify(text), /pixels are NOT present/);
+  assert.ok((await files.load(result, new AbortController().signal)).byteLength > 0);
+  const visual = await images.prepareModelMessages(
+    run,
+    history,
+    new AbortController().signal,
+    true,
+  );
+  assert.ok(
+    visual.some(
+      (message) =>
+        Array.isArray(message.content) &&
+        message.content.some((part) => part.type === 'file' && part.mediaType.startsWith('image/')),
+    ),
+  );
+  await assert.rejects(
+    images.reader.read(
+      { image_ref_id: executionId },
+      {
+        workspaceRoot: directory,
+        sessionId: 'B',
+        executionId: randomUUID(),
+        approvedFile: result.filePath,
+        signal: new AbortController().signal,
+      },
+    ),
+    /image-reference-missing/,
+  );
+});

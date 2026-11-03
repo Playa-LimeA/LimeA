@@ -1,0 +1,540 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createRequire } from 'node:module';
+import type { AddressInfo } from 'node:net';
+import { _electron as electron, type ElectronApplication } from 'playwright';
+import type { ChatEvent } from '../src/shared/contracts/chat.ts';
+import type { DesktopApi } from '../src/shared/contracts/app.ts';
+import { protocolStream } from './fixtures/model-protocol-stream.ts';
+import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
+import { ConversationView } from '../src/ui/default/features/chat/message-events.ts';
+declare const window: Window & { limea: DesktopApi; browserEvents: ChatEvent[] };
+
+for (const permissionMode of ['full', 'request', 'auto'] as const)
+  test(
+    `${permissionMode}: two model runs use separate background browsers, signed-in approvals, settings and persisted history`,
+    { timeout: 120000 },
+    async () => {
+      const profile = await mkdtemp(join(tmpdir(), 'limea-browser-ui-'));
+      const counts = new Map<string, number>();
+      const pageIds = new Map<string, string>();
+      const errors: string[] = [];
+      const imageNotices: string[] = [];
+      const timings: { name: string; ms: number }[] = [];
+      const logs: string[] = [];
+      let origin = '';
+      const server = createServer(async (req, res) => {
+        if (req.method === 'GET') {
+          res.setHeader('Content-Type', 'text/html; charset=utf-8');
+          res.end(
+            `<html><title>${req.url}</title><body style="background:#f2f5ed"><label>Search<input></label><button onclick="document.querySelector('output').textContent=document.querySelector('input').value">Submit</button><output>empty</output></body></html>`,
+          );
+          return;
+        }
+        try {
+          let body = '';
+          for await (const chunk of req) body += chunk;
+          const input = JSON.parse(body) as {
+            messages: { role: string; content: unknown }[];
+            tools?: { function: { name: string } }[];
+          };
+          const tag = input.messages.some((m) => m.role === 'user' && m.content === 'browser-A')
+            ? 'A'
+            : 'B';
+          const count = (counts.get(tag) ?? 0) + 1;
+          counts.set(tag, count);
+          const step = count - (permissionMode === 'full' ? 0 : 1);
+          assert.ok(input.tools?.some((t) => t.function.name === 'BrowserScreenshot'));
+          const previous = input.messages.filter((m) => m.role === 'tool').at(-1)?.content;
+          const value =
+            typeof previous === 'string'
+              ? (JSON.parse(previous) as {
+                  pageId?: string;
+                  observationId?: string;
+                  content?: string;
+                })
+              : {};
+          if (value.pageId) pageIds.set(tag, value.pageId);
+          const pageId = pageIds.get(tag);
+          const ref = (role: string, name: string) => {
+            const nodes = (value.content ?? '')
+              .split('\n')
+              .filter((line) => line.startsWith('{'))
+              .map((line) => JSON.parse(line) as { ref: string; role: string; name: string });
+            const target = nodes.find((n) => n.role === role && n.name === name);
+            assert.ok(target);
+            return { pageId, observationId: value.observationId, ref: target.ref };
+          };
+          const call = (name: string, args: object) =>
+            readProtocolStream('chat-completions', args, { name, callId: `${tag}-${step}` });
+          let response: string;
+          if (step === 0) response = call('WebFetch', { url: `${origin}/${tag}` });
+          else if (step === 1) response = call('BrowserControl', { action: 'start' });
+          else if (step === 2)
+            response = call('BrowserNavigate', { pageId, action: 'goto', url: `${origin}/${tag}` });
+          else if (step === 3 || step === 5) response = call('BrowserRead', { pageId });
+          else if (step === 4)
+            response = call('BrowserAct', {
+              ...ref('textbox', 'Search'),
+              action: 'fill',
+              text: `value-${tag}`,
+            });
+          else if (step === 6)
+            response = call('BrowserAct', { ...ref('button', 'Submit'), action: 'click' });
+          else if (step === 7) response = call('BrowserScreenshot', { pageId });
+          else if (step === 8) {
+            if (body.includes('pixels are NOT present')) imageNotices.push(tag);
+            response = call('BrowserControl', { action: 'release' });
+          } else response = protocolStream('chat-completions', { chunks: [`browser-${tag}-done`] });
+          res.writeHead(200, { 'content-type': 'text/event-stream' });
+          res.end(response);
+        } catch (error) {
+          errors.push(error instanceof Error ? error.message : String(error));
+          res.writeHead(500);
+          res.end('fixture failed');
+        }
+      });
+      server.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      const env: NodeJS.ProcessEnv = {
+        ...process.env,
+        LIMEA_USER_DATA_DIR: profile,
+        LIMEA_DISABLE_SANDBOX_SETUP: '1',
+        LIMEA_MODEL_HTTP_DEBUG: '0',
+      };
+      delete env.ELECTRON_RUN_AS_NODE;
+      delete env.ELECTRON_RENDERER_URL;
+      let app: ElectronApplication | undefined;
+      const launch = async () => {
+        app = await electron.launch({
+          executablePath: createRequire(import.meta.url)('electron') as string,
+          args: [resolve('.')],
+          env,
+        });
+        app.process().stdout?.on('data', (chunk) => logs.push(String(chunk)));
+        app.process().stderr?.on('data', (chunk) => logs.push(String(chunk)));
+        const page = await app.firstWindow();
+        page.setDefaultTimeout(15000);
+        page.on('pageerror', (e) => errors.push(e.message));
+        for (let attempt = 0; attempt < 150; attempt++) {
+          const ready = await page.evaluate(async () => {
+            try {
+              return (
+                (await window.limea.getStartupState()).phase === 'shell-ready' &&
+                (await window.limea.listModelServices()).length > 0
+              );
+            } catch {
+              return false;
+            }
+          });
+          if (ready) break;
+          if (attempt === 149) throw Error('backend not ready');
+          await page.waitForTimeout(100);
+        }
+        return page;
+      };
+      try {
+        let page = await launch();
+        await page.evaluate(async (baseURL) => {
+          const channel = (await window.limea.listModelServices())
+            .flatMap((v) => v.channels)
+            .find((c) => c.providerId === 'deepseek')!;
+          await window.limea.saveModelSettings({
+            name: 'Browser test',
+            providerId: 'deepseek',
+            protocol: 'chat-completions',
+            defaultOfferingId: channel.defaultOfferingId,
+            models: [
+              {
+                offeringId: channel.defaultOfferingId,
+                settings: { maxOutputTokens: 8192 },
+                metadata: { input: { image: false } },
+              },
+            ],
+            apiKey: 'local-browser-only',
+            baseURL,
+          });
+        }, origin);
+        await page.evaluate(() => {
+          window.browserEvents = [];
+          (window.limea as DesktopApi).onChatEvent((event) => window.browserEvents.push(event));
+        });
+        const runs = await page.evaluate(
+          (mode) =>
+            Promise.all(
+              ['A', 'B'].map((tag) =>
+                window.limea.startRun({
+                  sessionId: null,
+                  requestKey: crypto.randomUUID(),
+                  content: `browser-${tag}`,
+                  conversationMode: 'work',
+                  permissionMode: mode,
+                }),
+              ),
+            ),
+          permissionMode,
+        );
+        if (permissionMode !== 'full') {
+          await page.reload();
+          await page.evaluate(() => {
+            window.browserEvents = [];
+            (window.limea as DesktopApi).onChatEvent((event) => window.browserEvents.push(event));
+          });
+        }
+        const liveSnapshots = await page.evaluate(
+          (ids) =>
+            Promise.all(
+              ids.map((sessionId) =>
+                window.limea.openConversation({ sessionId, subscriptionId: crypto.randomUUID() }),
+              ),
+            ),
+          runs.map((r) => r.session.sessionId),
+        );
+        // Use actual persisted approvals and the visible prompt, including the ordinary
+        // WebFetch grant first. It must not authorize the later signed-in browser visit.
+        const approvals: { sessionId: string; kind?: string; accessMode?: string }[] = [];
+        for (let attempt = 0; attempt < 600; attempt++) {
+          for (const run of runs) {
+            const pending = await page.evaluate(
+              (id) => (window.limea as DesktopApi).listApprovals(id),
+              run.session.sessionId,
+            );
+            for (const approval of pending) {
+              approvals.push(approval);
+              assert.equal(approval.path, origin);
+              await page.locator(`[data-session-id="${approval.sessionId}"]`).click();
+              const title =
+                approval.kind === 'domain'
+                  ? '请求访问网络'
+                  : approval.accessMode === 'write'
+                    ? '允许网页交互'
+                    : '允许使用登录态浏览器访问';
+              const prompt = page.getByRole('group', { name: title, exact: true });
+              await prompt.waitFor();
+              if (approval.kind === 'browser' && approval.accessMode === 'read') {
+                assert.match(await prompt.innerText(), /Cookie.*登录后的内容/);
+                assert.match(await prompt.innerText(), /第三方资源/);
+              }
+              await prompt.getByRole('button', { name: '允许本次运行', exact: true }).click();
+            }
+          }
+          const done = await page.evaluate(
+            async (ids) => {
+              const lists = await Promise.all(
+                ids.map((sessionId) => window.limea.listMessages({ sessionId })),
+              );
+              return lists.every((list) =>
+                list.items.some((m) => m.role === 'assistant' && m.status === 'complete'),
+              );
+            },
+            runs.map((r) => r.session.sessionId),
+          );
+          if (done) break;
+          if (attempt === 599) throw Error('browser runs not completed');
+          await page.waitForTimeout(100);
+        }
+        for (const run of runs) {
+          const approved = approvals.filter((a) => a.sessionId === run.session.sessionId);
+          assert.deepEqual(
+            approved.map((a) => [a.kind, a.accessMode]),
+            permissionMode === 'full'
+              ? []
+              : [
+                  ['domain', 'read'],
+                  ['browser', 'read'],
+                  ['browser', 'write'],
+                  ...(permissionMode === 'request' ? [['browser', 'write']] : []),
+                ],
+          );
+        }
+        for (const [index, run] of runs.entries()) {
+          const tag = index === 0 ? 'A' : 'B';
+          const snapshot = await page.evaluate(
+            (sessionId) =>
+              window.limea.openConversation({ sessionId, subscriptionId: crypto.randomUUID() }),
+            run.session.sessionId,
+          );
+          const messages = snapshot.messages;
+          const tools = messages.items.flatMap((m) =>
+            m.parts.flatMap((p) => (p.tool ? [p.tool] : [])),
+          );
+          assert.equal(
+            tools.length,
+            permissionMode === 'full' ? 8 : 9,
+            JSON.stringify(
+              tools.map((t) => ({ name: t.name, status: t.status, error: t.errorCode })),
+            ),
+          );
+          assert.ok(
+            tools.every((t) => t.status === 'succeeded'),
+            JSON.stringify(
+              tools.map((t) => ({ name: t.name, status: t.status, error: t.errorCode })),
+            ),
+          );
+          for (const tool of tools) {
+            assert.notEqual(tool.startedAt, null);
+            assert.notEqual(tool.finishedAt, null);
+            timings.push({ name: tool.name, ms: tool.finishedAt! - tool.startedAt! });
+          }
+          assert.equal(
+            tools.find((t) => t.name === 'BrowserScreenshot')?.result?.type,
+            'image-reference',
+          );
+          const actual = await app!.evaluate(async ({ webContents }, url) => {
+            const target = webContents.getAllWebContents().find((w) => w.getURL() === url)!;
+            return target.executeJavaScript('document.querySelector("output").textContent');
+          }, `${origin}/${tag}`);
+          assert.equal(actual, `value-${tag}`);
+        }
+        const liveEvents = await page.evaluate(() => window.browserEvents);
+        for (const snapshot of liveSnapshots) {
+          const live = new ConversationView(snapshot);
+          await live.initialize();
+          for (const event of liveEvents)
+            if (event.type === 'message-stream') await live.apply(event);
+          assert.equal(
+            live
+              .getMessages()
+              .flatMap((m) =>
+                m.parts.flatMap((p) => (p.tool?.name === 'BrowserScreenshot' ? [p.tool] : [])),
+              ).length,
+            1,
+          );
+        }
+        assert.deepEqual(new Set(imageNotices), new Set(['A', 'B']));
+        const ids = runs.map((r) => r.session.sessionId);
+        const pages = await page.evaluate(
+          async (sessionIds) =>
+            Promise.all(
+              sessionIds.map((sessionId) =>
+                window.limea.browserRequest({ action: 'list', sessionId }),
+              ),
+            ),
+          ids,
+        );
+        assert.notEqual(pages[0]!.pages![0]!.pageId, pages[1]!.pages![0]!.pageId);
+        assert.equal(pages[0]!.pages![0]!.profileId, pages[1]!.pages![0]!.profileId);
+        await page.reload();
+        await page.locator(`[data-session-id="${ids[0]}"]`).click();
+        await page.locator('.details-launcher-entry').filter({ hasText: '浏览器' }).click();
+        await page.locator('.browser-address input').waitFor();
+        const visiblePage = async (tag: string, expected: boolean) => {
+          for (let attempt = 0; attempt < 100; attempt++) {
+            const visible = await app!.evaluate(
+              ({ BrowserWindow }, url) =>
+                BrowserWindow.getAllWindows().some((w) =>
+                  w.contentView.children.some(
+                    (v) =>
+                      'webContents' in v &&
+                      (v as Electron.WebContentsView).webContents.getURL() === url &&
+                      v.getVisible(),
+                  ),
+                ),
+              `${origin}/${tag}`,
+            );
+            if (visible === expected) return;
+            await page.waitForTimeout(50);
+          }
+          assert.fail(`page ${tag} visible=${expected} not observed`);
+        };
+        await visiblePage('A', true);
+        await visiblePage('B', false);
+        if (permissionMode === 'full') {
+          // Both the website's iframe and an app child frame must leave the surface mounted.
+          await app!.evaluate(async ({ webContents }, url) => {
+            const contents = webContents.getAllWebContents().find((w) => w.getURL() === url)!;
+            await contents.executeJavaScript(
+              `new Promise(resolve => { const f = document.createElement('iframe'); f.onload = () => resolve(true); f.src = 'about:blank?website-child'; document.body.append(f); })`,
+            );
+          }, `${origin}/A`);
+          await page.evaluate(
+            () =>
+              new Promise<void>((resolve) => {
+                const frame = document.createElement('iframe');
+                frame.style.display = 'none';
+                frame.onload = () => {
+                  frame.remove();
+                  resolve();
+                };
+                frame.src = 'about:blank?app-child';
+                document.body.append(frame);
+              }),
+          );
+          await page.evaluate(() => {
+            location.hash = 'browser-test';
+          });
+          await page.waitForTimeout(100);
+          await visiblePage('A', true);
+          const mountError = await page.evaluate(
+            async ({ sessionId, pageId }) => {
+              try {
+                await window.limea.browserMount({
+                  mountId: 'invalid-probe',
+                  sequence: 1,
+                  sessionId,
+                  pageId,
+                  bounds: { x: 29999, y: 29999, width: 20, height: 20 },
+                });
+                return null;
+              } catch (error) {
+                return error instanceof Error ? error.message : String(error);
+              }
+            },
+            { sessionId: ids[0]!, pageId: pages[0]!.pages![0]!.pageId },
+          );
+          assert.ok(mountError);
+          await visiblePage('A', true);
+          // Inject one native mount failure and one status-read failure. Both are
+          // recoverable without changing the selected tab or remounting React.
+          await app!.evaluate(({ BrowserWindow }, url) => {
+            const view = BrowserWindow.getAllWindows()
+              .flatMap((w) => w.contentView.children)
+              .find(
+                (v) =>
+                  'webContents' in v &&
+                  (v as Electron.WebContentsView).webContents.getURL() === url,
+              )!;
+            const original = view.setBounds.bind(view);
+            view.setBounds = (bounds) => {
+              view.setBounds = original;
+              throw new Error(`fixture mount failure: ${bounds.width}`);
+            };
+          }, `${origin}/A`);
+          await page.locator('.browser-surface').evaluate((el) => {
+            (el as HTMLElement).style.width = 'calc(100% - 2px)';
+          });
+          await page.waitForTimeout(1000);
+          await visiblePage('A', true);
+          await page.locator('.browser-panel [role="alert"]').waitFor({ state: 'hidden' });
+          await app!.evaluate(({ webContents }, url) => {
+            const target = webContents.getAllWebContents().find((w) => w.getURL() === url)!;
+            const original = target.isLoadingMainFrame.bind(target);
+            target.isLoadingMainFrame = () => {
+              target.isLoadingMainFrame = original;
+              throw new Error('fixture status failure');
+            };
+          }, `${origin}/A`);
+          await page.locator('.browser-panel [role="alert"]').waitFor();
+          await page.locator('.browser-panel [role="alert"]').waitFor({ state: 'hidden' });
+          const address = page.locator('.browser-address input');
+          await address.fill('https://draft.example.test/unfinished');
+          await app!.evaluate(async ({ webContents }, url) => {
+            const target = webContents.getAllWebContents().find((w) => w.getURL() === url)!;
+            await target.executeJavaScript(
+              "history.pushState(null, '', '?changed-during-edit');true",
+            );
+          }, `${origin}/A`);
+          await page.waitForTimeout(1800);
+          assert.equal(await address.inputValue(), 'https://draft.example.test/unfinished');
+          await address.press('Escape');
+          assert.equal(await address.inputValue(), `${origin}/A?changed-during-edit`);
+          await app!.evaluate(async ({ webContents }, url) => {
+            const target = webContents.getAllWebContents().find((w) => w.getURL().startsWith(url))!;
+            await target.executeJavaScript("history.replaceState(null, '', '/A');true");
+          }, `${origin}/A`);
+        }
+        await page.getByRole('button', { name: '添加工作区标签', exact: true }).click();
+        await page
+          .locator('.workspace-tab-menu .details-launcher-entry')
+          .filter({ hasText: '文件' })
+          .click();
+        await visiblePage('A', false);
+        await page.locator(`[data-session-id="${ids[1]}"]`).click();
+        await page.locator('.details-launcher-entry').filter({ hasText: '浏览器' }).click();
+        await visiblePage('B', true);
+        await visiblePage('A', false);
+        await page.locator('.workspace-root:visible .sidebar-settings').click();
+        await page
+          .locator('.settings-navigation:visible')
+          .getByRole('button', { name: '浏览器控制', exact: true })
+          .click();
+        await page.locator('#browser-isolate').click();
+        await page.getByText('已保存，对新建的会话浏览器生效。', { exact: true }).waitFor();
+        await mkdir(resolve('artifacts/browser-runtime'), { recursive: true });
+        await page.screenshot({ path: resolve('artifacts/browser-runtime/settings.png') });
+        await writeFile(
+          resolve('artifacts/browser-runtime/action-timings.json'),
+          JSON.stringify(
+            { boundary: 'persisted tool claim to persisted result', samples: timings },
+            null,
+            2,
+          ),
+        );
+        await app!.close();
+        app = undefined;
+        page = await launch();
+        assert.deepEqual(
+          (await page.evaluate(() => window.limea.browserRequest({ action: 'settings' }))).settings,
+          { isolateSessions: true },
+        );
+        for (const sessionId of ids) {
+          const restored = await page.evaluate(
+            (id) => window.limea.browserRequest({ action: 'list', sessionId: id }),
+            sessionId,
+          );
+          assert.equal(restored.pages!.length, 1);
+          assert.equal(restored.pages![0]!.status, 'suspended');
+          const snapshot = await page.evaluate(
+            (id) =>
+              window.limea.openConversation({ sessionId: id, subscriptionId: crypto.randomUUID() }),
+            sessionId,
+          );
+          const view = new ConversationView(snapshot);
+          await view.initialize();
+          assert.equal(
+            view
+              .getMessages()
+              .flatMap((m) =>
+                m.parts.flatMap((p) => (p.tool?.name === 'BrowserScreenshot' ? [p.tool] : [])),
+              ).length,
+            1,
+          );
+        }
+        await page.locator('.workspace-root:visible .sidebar-settings').click();
+        await page
+          .locator('.settings-navigation:visible')
+          .getByRole('button', { name: '浏览器控制', exact: true })
+          .click();
+        await page.getByRole('button', { name: '一键清除所有 Cookie', exact: true }).click();
+        if (permissionMode === 'full') {
+          await app!.evaluate(({ session }) => {
+            const profile = session.fromPartition('persist:limea-browser-shared');
+            const clear = profile.clearStorageData.bind(profile);
+            profile.clearStorageData = async () => {
+              profile.clearStorageData = clear;
+              throw new Error('fixture cookie cleanup failure');
+            };
+          });
+          await page
+            .getByRole('dialog')
+            .getByRole('button', { name: '一键清除所有 Cookie', exact: true })
+            .click();
+          await page
+            .getByRole('dialog')
+            .getByRole('alert')
+            .filter({ hasText: '清理未完成' })
+            .waitFor();
+        }
+        await page
+          .getByRole('dialog')
+          .getByRole('button', { name: '一键清除所有 Cookie', exact: true })
+          .click();
+        await page.getByText('已清除所有浏览器分区的 Cookie。', { exact: true }).waitFor();
+        assert.deepEqual(errors, []);
+      } catch (error) {
+        console.error(logs.join('').slice(-4000));
+        throw error;
+      } finally {
+        await app?.close();
+        server.closeAllConnections();
+        await new Promise<void>((r) => server.close(() => r()));
+        await rm(profile, { recursive: true, force: true, maxRetries: 6, retryDelay: 200 });
+      }
+    },
+  );

@@ -31,6 +31,7 @@ export interface BackendModelContext {
 }
 
 export type BackendOperation =
+  | { type: 'browser'; input: import('../contracts/browser').BrowserUiRequest }
   | { type: 'subagents'; input: import('../contracts/subagents').AgentRequest }
   | { type: 'message-image'; input: import('../contracts/local-images').MessageImageInput }
   | { type: 'get-model-preferences' }
@@ -284,6 +285,13 @@ export type BackendOperation =
 
 export type BackendCommand =
   | {
+      type: 'browser-response';
+      id: number;
+      value?: import('../contracts/browser').BrowserHostReply;
+      error?: { code: string; uncertain: boolean };
+    }
+  | { type: 'browser-changed'; page: import('../contracts/browser').BrowserPage }
+  | {
       type: 'ask-settings-response';
       id: number;
       value: import('../contracts/tools/ask').AskSettings | null;
@@ -304,6 +312,12 @@ export type BackendCommand =
   | { type: 'finish' }
   | { type: 'request'; id: number; operation: BackendOperation };
 export type BackendEvent =
+  | {
+      type: 'browser-request';
+      id: number;
+      request: import('../contracts/browser').BrowserHostRequest;
+    }
+  | { type: 'browser-cancel'; runId: string }
   | { type: 'ask-settings-request'; id: number }
   | {
       type: 'model-connection-request';

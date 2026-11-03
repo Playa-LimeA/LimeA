@@ -26,7 +26,7 @@ export function createImageService(
     const tool = await store.getToolExecution(id);
     const result = imageReadResultSchema.safeParse(tool?.result);
     if (
-      tool?.name !== 'ReadImage' ||
+      (tool?.name !== 'ReadImage' && tool?.name !== 'BrowserScreenshot') ||
       tool.status !== 'succeeded' ||
       !result.success ||
       result.data.imageRefId !== id
@@ -50,6 +50,12 @@ export function createImageService(
   };
   return {
     reader,
+    captureBrowserScreenshot: (
+      data: Uint8Array,
+      executionId: string,
+      pageId: string,
+      signal: AbortSignal,
+    ) => files.captureBytes(data, executionId, `browser-screenshot:${pageId}`, signal),
     async initialize() {
       for await (const id of files.entries()) {
         const record = await store.getToolExecution(id);
@@ -85,7 +91,7 @@ export function createImageService(
         for (const part of message.content) {
           if (
             part.type !== 'tool-result' ||
-            part.toolName !== 'ReadImage' ||
+            (part.toolName !== 'ReadImage' && part.toolName !== 'BrowserScreenshot') ||
             part.output.type !== 'text'
           )
             continue;
@@ -102,7 +108,7 @@ export function createImageService(
           const record = await store.getToolExecution(executionId);
           const owner = record && (await store.getRun(record.runId));
           if (
-            record?.name !== 'ReadImage' ||
+            (record?.name !== 'ReadImage' && record?.name !== 'BrowserScreenshot') ||
             record.status !== 'succeeded' ||
             record.callId !== part.toolCallId ||
             owner?.sessionId !== run.sessionId ||

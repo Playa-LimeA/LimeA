@@ -1,4 +1,12 @@
 import {
+  browserTools,
+  isBrowserTool,
+  browserToolSchemas,
+  browserResultSchema,
+  type BrowserInput,
+  type BrowserResult,
+} from '../browser.ts';
+import {
   isAgentTool,
   spawnAgentSchema,
   getAgentSchema,
@@ -104,6 +112,7 @@ import {
 } from './skill.ts';
 
 const builtinToolNameSchema = z.enum([
+  ...browserTools,
   'SpawnAgent',
   'GetAgent',
   'SendAgent',
@@ -128,6 +137,7 @@ const builtinToolNameSchema = z.enum([
 export const toolNameSchema = z.union([builtinToolNameSchema, pluginToolNameSchema]);
 export type ToolName = z.infer<typeof toolNameSchema>;
 export type BuiltinToolInput =
+  | BrowserInput
   | AgentToolInput
   | AskInput
   | PopQuizInput
@@ -146,6 +156,7 @@ export type BuiltinToolInput =
   | AutomationToolInput;
 export type ToolInput = BuiltinToolInput | Record<string, import('@limea/plugin-api').JsonValue>;
 export type ToolResult =
+  | BrowserResult
   | AgentToolResult
   | AskResult
   | PopQuizResult
@@ -162,6 +173,7 @@ export type ToolResult =
   | AutomationToolResult
   | PluginToolResult;
 export type ToolResultSummary =
+  | BrowserResult
   | AgentToolResult
   | AskResult
   | PopQuizResult
@@ -178,6 +190,7 @@ export type ToolResultSummary =
   | AutomationToolResultSummary
   | PluginToolResult;
 export function parseToolInput(name: ToolName, value: unknown): ToolInput {
+  if (isBrowserTool(name)) return browserToolSchemas[name].parse(value);
   if (isAgentTool(name))
     return {
       SpawnAgent: spawnAgentSchema,
@@ -208,6 +221,8 @@ export function parseToolInput(name: ToolName, value: unknown): ToolInput {
           : jobInputSchema.parse(value);
 }
 export function parseToolResult(name: ToolName, value: unknown): ToolResult {
+  if (name === 'BrowserScreenshot') return imageReadResultSchema.parse(value);
+  if (isBrowserTool(name)) return browserResultSchema.parse(value);
   if (isAgentTool(name)) return agentToolResultSchema.parse(value);
   if (isPluginToolName(name)) return pluginToolResultSchema.parse(value);
   if (name === 'Ask') return parseAskResult(value);
@@ -238,6 +253,7 @@ export function parseToolResult(name: ToolName, value: unknown): ToolResult {
   return result;
 }
 export function summarizeToolResult(result: ToolResult): ToolResultSummary {
+  if (result.type === 'browser') return { ...result, content: result.content.slice(0, 2000) };
   if (result.type === 'subagents') return result;
   if (result.type === 'plugin') return result;
   if (

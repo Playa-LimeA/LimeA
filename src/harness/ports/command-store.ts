@@ -31,10 +31,12 @@ export interface CommandStore {
   getShellCatalog(): Promise<ShellCatalogCache | null>;
   saveShellCatalog(catalog: ShellCatalogCache): Promise<void>;
   listRunFileGrants(runId: string): Promise<string[]>;
-  listRunScopes(
-    runId: string,
-  ): Promise<
-    { path: string; kind: 'file' | 'directory' | 'domain'; accessMode: 'read' | 'write' }[]
+  listRunScopes(runId: string): Promise<
+    {
+      path: string;
+      kind: 'file' | 'directory' | 'domain' | 'browser';
+      accessMode: 'read' | 'write';
+    }[]
   >;
   recoverCommands(): Promise<CommandRecord[]>;
   suppressCommandNotifications(originRunId: string): Promise<void>;

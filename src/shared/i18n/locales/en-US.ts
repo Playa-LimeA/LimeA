@@ -1,6 +1,46 @@
 import { type TranslationShape, zhCN } from './zh-CN';
 
 export const enUS = {
+  browser: {
+    approveAccess: 'Allow signed-in browser access',
+    accessScope:
+      'Allow this run to visit the website with browser cookies and read signed-in content. Pages can load third-party resources and send requests to other sites; this is not network domain isolation. Web fetch permission does not grant this access.',
+    loading: 'Page loading.',
+    controlledPage: 'Assistant controls: {{title}}',
+    manualReady: 'No page is currently under assistant control.',
+    approveInteraction: 'Allow website interaction',
+    interactionScope:
+      'Allow interaction with this website during this run, using existing login data. Auto mode may continue on this site; request mode still asks for each interaction.',
+    title: 'Browser control',
+    description:
+      'Each conversation owns its pages. Agents can continue in the background when you switch conversations or panels.',
+    isolate: 'Use separate login data for each conversation',
+    isolateHint:
+      'Login data and cookies are shared by default. Enable this for newly created conversation browsers; existing browser bindings keep their current setting.',
+    cookies: 'Website cookies',
+    cookieHint:
+      'Clear cookies from the shared profile and all isolated conversation profiles. Other applications and external browsers are unaffected.',
+    clearCookies: 'Clear all cookies',
+    clearConfirm:
+      'This stops browser control and closes all browser page instances. Websites may sign you out. The page list is retained so you can reopen pages. Continue?',
+    cancel: 'Cancel',
+    clearing: 'Clearing…',
+    clearFailed: 'Clearing did not complete. Browser operations are paused. Retry clearing.',
+    cleared: 'Cookies cleared from all browser profiles.',
+    saved: 'Saved. Applies to newly created conversation browsers.',
+    failed: 'Browser operation did not complete. Check the page state before trying again.',
+    blank: 'Blank page',
+    close: 'Close page',
+    newTab: 'New page',
+    address: 'Web address',
+    go: 'Open URL',
+    takeover: 'Take over',
+    suspended:
+      'This page is suspended. Check its address and open it explicitly. Previous actions will not be replayed.',
+    empty: 'Create a page or ask the agent to open a website.',
+    background:
+      'Switching panels does not interrupt background browsing. Take over before interacting manually.',
+  },
   subagents: {
     panelDescription: 'Follow delegated tasks and their activity in this conversation.',
     activeTasks: 'In progress',
@@ -15,6 +55,15 @@ export const enUS = {
     followupPlaceholder: 'Add instructions… (Ctrl / ⌘ + Enter to send)',
     recordedStatus: 'Recorded status: {{status}}',
     tools: {
+      BrowserControl: 'Browser control',
+      BrowserTabs: 'Browser tabs',
+      BrowserNavigate: 'Browser navigation',
+      BrowserRead: 'Read page',
+      BrowserInspect: 'Inspect styles',
+      BrowserAct: 'Page interaction',
+      BrowserScreenshot: 'Screenshot',
+      BrowserWait: 'Wait for page',
+
       Read: 'Read files',
       ReadImage: 'View images',
       Glob: 'Find files',

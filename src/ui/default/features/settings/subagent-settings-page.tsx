@@ -1,3 +1,4 @@
+import { browserTools } from '../../../../shared/contracts/browser';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
@@ -163,7 +164,9 @@ export function SubagentSettingsPage({
                   />
                 </label>
                 <div className="subagent-tools">
-                  {([...AGENT_READ_TOOLS, 'Write', 'Edit', 'shell', 'job'] as const).map((tool) => (
+                  {(
+                    [...AGENT_READ_TOOLS, ...browserTools, 'Write', 'Edit', 'shell', 'job'] as const
+                  ).map((tool) => (
                     <label key={tool}>
                       <Switch
                         size="sm"

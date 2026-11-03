@@ -110,7 +110,10 @@
     "test:local-images": "node --test src/application/images/message-image-service.test.ts",
     "test:local-images:electron": "pnpm build && node --test tests/local-images-electron.test.ts",
     "test:subagents": "node --test src/application/agents/subagents.test.ts src/ui/default/features/chat/subagent-history.test.ts",
-    "test:subagents:electron": "pnpm build && node --test tests/subagents-electron.test.ts"
+    "test:subagents:electron": "pnpm build && node --test tests/subagents-electron.test.ts",
+    "test:browser": "node --test src/application/browser/browser-service.test.ts",
+    "verify:browser:runtime": "node scripts/verify-browser-runtime.mjs",
+    "test:browser:electron": "pnpm build && node --test tests/browser-electron.test.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.78",

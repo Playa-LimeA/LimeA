@@ -1,3 +1,4 @@
+import { createBrowserHost } from '../browser/browser-host';
 import { createAskSettingsStore } from '../settings/ask-settings-store';
 import { createPluginResources } from '../plugins/plugin-resources';
 import {
@@ -49,7 +50,12 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
   const askSettings = createAskSettingsStore({
     filePath: join(app.getPath('userData'), 'settings', 'ask.json'),
   });
+  const browser = createBrowserHost({
+    window: windows.getMainWindow,
+    changed: (page) => backend.browserChanged(page),
+  });
   const backend = createBackendHost({
+    browserHost: browser,
     readAskSettings: askSettings.get,
     onSpeechEvent: (value) => {
       const window = windows.getMainWindow();
@@ -108,6 +114,7 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
     userProfile,
     appearanceSettings,
     askSettings,
+    browser,
   );
 
   const dispose = (): Promise<void> => {
@@ -118,6 +125,7 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
       for (const cleanup of [
         disposeEarlyStartup,
         backend.dispose,
+        async () => browser.dispose(),
         modelSettings.dispose,
         userProfile.dispose,
         appearanceSettings.dispose,
