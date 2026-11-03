@@ -450,6 +450,7 @@ test('分段协议与中文字符由 SDK 解析，正文、推理和最终用量
   assertTerminal(events, {
     type: 'finish',
     finishReason: 'stop',
+    rawFinishReason: 'stop',
     usage: {
       inputTokens: 10,
       outputTokens: 8,
@@ -469,6 +470,7 @@ test('输出预算耗尽保留 length 原因，供应商缺失用量保持未知
   assertTerminal(events, {
     type: 'finish',
     finishReason: 'length',
+    rawFinishReason: 'length',
     usage: {
       inputTokens: null,
       outputTokens: null,

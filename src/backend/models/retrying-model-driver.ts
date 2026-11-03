@@ -6,6 +6,7 @@ import {
   type ModelFailureCapture,
 } from '../../integrations/models/model-failure.ts';
 import { MODEL_STEP_TIMEOUT_MS, type ModelAttempt } from '../../shared/contracts/model-attempts.ts';
+import { modelCompletionFailure } from '../../harness/core/model-completion.ts';
 
 type DriverInput = Parameters<ModelDriver['stream']>[0];
 type TerminalEvent = Extract<ModelEvent, { type: 'finish' | 'error' | 'aborted' }>;
@@ -44,7 +45,13 @@ export async function* retryModelStream(options: {
   input: DriverInput;
   model: Pick<
     ModelAttempt,
-    'providerId' | 'providerName' | 'modelId' | 'modelName' | 'protocol' | 'contextBreakdown'
+    | 'providerId'
+    | 'providerName'
+    | 'modelId'
+    | 'modelName'
+    | 'protocol'
+    | 'contextBreakdown'
+    | 'maxOutputTokens'
   >;
   secrets: readonly string[];
   runAttempt: (request: {
@@ -105,6 +112,8 @@ export async function* retryModelStream(options: {
         await send({ type: 'model-attempt-started', state: grant.state });
         const capture = createModelFailureCapture(options.secrets);
         let output = false;
+        let hasText = false;
+        let hasToolCalls = false;
         let ended = false;
         terminal = null;
         try {
@@ -121,12 +130,34 @@ export async function* retryModelStream(options: {
               output = true;
               await lifecycle.commitOutput();
             }
+            if (event.type === 'text-delta' && event.delta.trim()) hasText = true;
+            if (event.type === 'tool-call') hasToolCalls = true;
             await send(event);
           }
           if (!terminal)
             terminal = signal.aborted
               ? { type: 'aborted', reason: 'cancelled' }
               : { type: 'error', code: 'invalid-response' };
+          const completion = terminal.type === 'finish' ? terminal : undefined;
+          const completionFailure =
+            completion &&
+            modelCompletionFailure({
+              finishReason: completion.finishReason,
+              hasText,
+              hasToolCalls,
+              // 交互工具的缺失调用由运行内核按当前回合策略纠正。
+              allowEmpty: Boolean(options.input.interactionInstructions),
+            });
+          if (completionFailure) {
+            terminal = { type: 'error', code: completionFailure };
+            capture.failure = {
+              phase: 'stream',
+              category: 'protocol',
+              retryable: false,
+              providerCode: completionFailure,
+              message: null,
+            };
+          }
           if (terminal.type === 'error' && !capture.failure)
             capture.inspect(undefined, terminal.code);
           const result = await lifecycle.finishAttempt({
@@ -140,7 +171,9 @@ export async function* retryModelStream(options: {
                   : 'failed',
             response: capture.response,
             failure: terminal.type === 'error' ? capture.failure : null,
-            usage: terminal.type === 'finish' ? (terminal.usage ?? null) : null,
+            usage: completion?.usage ?? null,
+            finishReason: completion?.finishReason ?? null,
+            rawFinishReason: completion?.rawFinishReason ?? null,
           });
           ended = true;
           await send({ type: 'model-attempt-finished', state: result });

@@ -777,6 +777,7 @@ test(
               yield { type: 'reasoning-start', id: 'reasoning-1' };
               yield { type: 'reasoning-delta', id: 'reasoning-1', delta: '数据库中确认保存的推理' };
               yield { type: 'reasoning-end', id: 'reasoning-1' };
+              yield { type: 'text-delta', delta: '核对完成' };
               yield { type: 'finish' };
             },
           },

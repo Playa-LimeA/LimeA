@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ArrowDown, Check, CircleAlert, Copy, UserRound } from 'lucide-react';
+import { ArrowDown, Bot, Check, CircleAlert, Copy, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui/button';
 import type { ChatMessage, ChatApi } from '../../../../shared/contracts/chat';
@@ -16,6 +16,7 @@ import type { FileChangeCardApi, FileChangeCardCache } from './use-file-change-c
 import type { FileChangeDetailsIdentity } from './file-change-details';
 
 interface MessageListProps {
+  variant?: 'conversation' | 'subagent';
   fileChangeServices: FileChangeCardApi;
   onOpenChanges: (identity: FileChangeDetailsIdentity) => void;
   onOpenFileReference?: ((reference: FileReference, sessionId: string) => void) | undefined;
@@ -62,6 +63,10 @@ const chatErrorKeys = {
   'context-output-limit-too-large': 'chat.errors.contextOutputLimitTooLarge',
   'run-state-unconfirmed': 'chat.errors.runUnconfirmed',
   'model-output-too-large': 'chat.errors.outputTooLarge',
+  'model-output-limit': 'chat.errors.outputLimit',
+  'model-empty-response': 'chat.errors.emptyResponse',
+  'model-output-blocked': 'chat.errors.outputBlocked',
+  'model-output-limit-unknown': 'chat.errors.outputLimitUnknown',
   'messages-load-failed': 'chat.errors.messagesLoadFailed',
   'chat-service-unavailable': 'chat.errors.serviceUnavailable',
 } as const;
@@ -84,6 +89,7 @@ function consumesUpwardScroll(target: EventTarget | null, viewport: HTMLElement)
 }
 
 export function MessageList({
+  variant = 'conversation',
   fileChangeServices,
   onOpenChanges,
   onOpenFileReference,
@@ -248,7 +254,7 @@ export function MessageList({
   return (
     <section
       aria-busy={isLoading}
-      aria-label={t('chat.conversation')}
+      aria-label={t(variant === 'subagent' ? 'subagents.report' : 'chat.conversation')}
       className="chat-conversation"
     >
       <ConversationTurnNavigator
@@ -314,7 +320,15 @@ export function MessageList({
               message.source === 'command-notification' ? null : completedMessageActions(message);
             return (
               <article
-                aria-label={isAssistant ? t('chat.assistant') : t('chat.you')}
+                aria-label={t(
+                  variant === 'subagent'
+                    ? isAssistant
+                      ? 'subagents.report'
+                      : 'subagents.assignment'
+                    : isAssistant
+                      ? 'chat.assistant'
+                      : 'chat.you',
+                )}
                 className="chat-message-row"
                 data-index={item.index}
                 data-message-id={message.messageId}
@@ -379,6 +393,14 @@ export function MessageList({
                           </button>
                         )}
                     </>
+                  ) : variant === 'subagent' ? (
+                    <details className="subagent-assignment">
+                      <summary>
+                        <Bot aria-hidden="true" className="size-icon-sm" />
+                        {t('subagents.assignment')}
+                      </summary>
+                      <div className="chat-message-bubble">{message.content}</div>
+                    </details>
                   ) : (
                     <div className="chat-message-user">
                       <div className="chat-message-bubble">{message.content}</div>
@@ -393,6 +415,7 @@ export function MessageList({
                   )}
                   {actions && (
                     <MessageActions
+                      allowSpeech={variant !== 'subagent'}
                       sessionId={message.sessionId}
                       messageId={message.messageId}
                       isUser={!isAssistant}
@@ -450,12 +473,14 @@ export function MessageList({
 }
 
 function MessageActions({
+  allowSpeech,
   sessionId,
   messageId,
   isUser,
   content,
   completedAt,
 }: {
+  allowSpeech: boolean;
   sessionId: string;
   messageId: string;
   isUser: boolean;
@@ -498,7 +523,9 @@ function MessageActions({
 
   return (
     <div className={`chat-message-actions${isUser ? ' chat-message-actions--user' : ''}`}>
-      {!isUser && <SpeechButton sessionId={sessionId} messageId={messageId} text={content} />}
+      {!isUser && allowSpeech && (
+        <SpeechButton sessionId={sessionId} messageId={messageId} text={content} />
+      )}
       <button
         aria-label={t(copied ? 'chat.messageCopied' : 'chat.copyMessage')}
         className="chat-message-copy"

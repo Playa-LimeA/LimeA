@@ -545,6 +545,7 @@ export function composeServices(options: {
         {
           imageFiles,
           systemPrompts,
+          readModelPreferences: modelPreferences.get,
           ...(diagnose
             ? {
                 onDiagnostic: createModelDiagnosticLogger([connection.apiKey], {

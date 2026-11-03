@@ -1303,6 +1303,12 @@
   flex: 0 0 auto;
   align-items: center;
 }
+.settings-output-control {
+  flex-wrap: wrap;
+}
+.settings-output-control input {
+  width: 7rem;
+}
 /* 外观设置的主题色圆点：圆形色块，选中态加描边环。 */
 .settings-accent-colors {
   display: flex;

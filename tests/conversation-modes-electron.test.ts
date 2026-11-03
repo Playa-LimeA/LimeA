@@ -166,6 +166,7 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await visible().locator('.cy-sidebar-toggle[data-side=right]').click();
     await visible().getByRole('button', { name: '文件', exact: true }).waitFor();
     assert.equal(await visible().getByRole('button', { name: '终端', exact: true }).count(), 0);
+    assert.equal(await visible().getByRole('button', { name: '子代理', exact: true }).count(), 0);
     await visible().getByRole('button', { name: '小游戏', exact: true }).click();
     await visible().getByRole('heading', { name: '还没有可用的插件', exact: true }).waitFor();
     await visible().getByText('在设置中导入并启用插件，即可在这里打开。').waitFor();

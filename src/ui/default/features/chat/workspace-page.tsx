@@ -1,6 +1,6 @@
-import { SubagentUiContext } from './subagent-context';
+import { SubagentUiContext, type SubagentNavigation } from './subagent-context';
 import { SubagentSettingsPage } from '../settings/subagent-settings-page';
-import { useSubagents, SubagentDetails } from './subagents';
+import { useSubagents } from './subagents';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Group, Panel, Separator, useDefaultLayout, usePanelRef } from 'react-resizable-panels';
@@ -242,10 +242,28 @@ function WorkspaceContent({
     chat.activeSessionId,
     active && conversationMode === 'work',
   );
-  const [agentDetail, setAgentDetail] = useState<string | null>(null);
+  const [agentNavigation, setAgentNavigation] = useState<SubagentNavigation | null>(null);
+  const openAgent = useCallback(
+    (taskId: string | null) => {
+      if (!chat.activeSessionId) return;
+      setAgentNavigation({
+        sessionId: chat.activeSessionId,
+        taskId,
+        requestId: crypto.randomUUID(),
+      });
+      setStatusPanelOpen(false);
+      setFileNavigation(null);
+      if (detailsPanelRef.current?.isCollapsed())
+        detailsPanelRef.current.resize(`${lastDetailsSize.current}%`);
+    },
+    [chat.activeSessionId, detailsPanelRef],
+  );
+  const finishAgentNavigation = useCallback((requestId: string) => {
+    setAgentNavigation((current) => (current?.requestId === requestId ? null : current));
+  }, []);
   const [steerError, setSteerError] = useState(false);
   useEffect(() => {
-    setAgentDetail(null);
+    setAgentNavigation(null);
     setSteerError(false);
   }, [chat.activeSessionId]);
   const sessionStatus = useMemo(
@@ -476,7 +494,7 @@ function WorkspaceContent({
   );
   const messageList = (
     <LocalImageHostContext.Provider value={imageHost}>
-      <SubagentUiContext.Provider value={{ snapshot: agents, open: setAgentDetail }}>
+      <SubagentUiContext.Provider value={{ snapshot: agents, open: openAgent }}>
         <MessageList
           fileChangeServices={services}
           onOpenChanges={openChanges}
@@ -627,15 +645,6 @@ function WorkspaceContent({
 
   return (
     <CommandUiContext.Provider value={services}>
-      {active && activeView === 'workspace' && agentDetail && chat.activeSessionId && (
-        <SubagentDetails
-          key={agentDetail}
-          services={services}
-          sessionId={chat.activeSessionId}
-          taskId={agentDetail}
-          onClose={() => setAgentDetail(null)}
-        />
-      )}
       {active && <SpeechAutoReader sessionId={chat.activeSessionId} messages={chat.messages} />}
       <TooltipProvider>
         <main
@@ -947,7 +956,8 @@ function WorkspaceContent({
                             graphActions={graphActions}
                             container={requestContainer}
                             data={sessionStatus}
-                            onOpenAgent={setAgentDetail}
+                            onOpenAgent={openAgent}
+                            onOpenAgents={() => openAgent(null)}
                             onClose={() => setStatusPanelOpen(false)}
                             workspaceRoot={statusWorkspaceRoot}
                           />
@@ -975,6 +985,9 @@ function WorkspaceContent({
                       panelRef={detailsPanelRef}
                     >
                       <RightWorkspacePanel
+                        agents={agents}
+                        agentNavigation={agentNavigation}
+                        onAgentNavigationComplete={finishAgentNavigation}
                         busy={chat.isRunning || chat.isSending}
                         characterName={chat.activeCharacterName}
                         onStartPluginRun={(toolName, message) =>

@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import {
+  Bot,
   FileDiff,
   FileStack,
   Gamepad2,
@@ -31,6 +32,11 @@ import type { FileNavigationRequest } from '../../../../shared/file-reference';
 import type { MessageImageNavigation } from '../../../../shared/contracts/local-images';
 import type { FileChangeCard } from '../../../../shared/contracts/file-changes';
 import type { ChatMessage } from '../../../../shared/contracts/chat';
+import type { AgentSnapshot } from '../../../../shared/contracts/subagents';
+import type { SubagentNavigation } from './subagent-context';
+import type { FileChangeDetailsIdentity } from './file-change-details';
+import { LocalImageHostContext } from '../../components/ai-elements/local-image';
+import { SubagentsPanel } from './subagents-panel';
 import type { ConversationMode } from '../../../../shared/conversation-modes';
 import { PluginLauncher } from './plugin-launcher';
 import { FileViewController } from './files/file-view-controller';
@@ -54,6 +60,7 @@ const ENTRY_ICONS = {
   canvas: SquareDashedMousePointer,
   miniApp: Grid2X2,
   miniGame: Gamepad2,
+  subagents: Bot,
 };
 const loadFiles = () => import('./files/file-workspace');
 const loadChanges = () => import('./file-change-details');
@@ -85,6 +92,9 @@ export function RightWorkspacePanel({
   onNavigationComplete,
   imageNavigation,
   onImageNavigationComplete,
+  agents = { tasks: [], waiting: false, cursor: 0 },
+  agentNavigation,
+  onAgentNavigationComplete,
 }: {
   active?: boolean;
   busy?: boolean;
@@ -105,11 +115,16 @@ export function RightWorkspacePanel({
   onNavigationComplete: (navigationId: string) => void;
   imageNavigation?: MessageImageNavigation | null;
   onImageNavigationComplete?: () => void;
+  agents?: AgentSnapshot;
+  agentNavigation?: SubagentNavigation | null;
+  onAgentNavigationComplete?: (requestId: string) => void;
 }) {
   const { t } = useTranslation('shell');
   const controller = useMemo(() => new FileViewController(services.files), [services.files]);
   const files = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [entries, setEntries] = useState<WorkspaceEntry[]>([]);
+  const [agentTaskId, setAgentTaskId] = useState<string | null>(null);
+  const [agentChanges, setAgentChanges] = useState<FileChangeDetailsIdentity | null>(null);
   const [selected, setSelected] = useState<WorkspacePanelTab | null>(null);
   const [imageTabs, setImageTabs] = useState<Extract<WorkspacePanelTab, { kind: 'image' }>[]>([]);
   useEffect(() => {
@@ -163,7 +178,10 @@ export function RightWorkspacePanel({
         controller.cancelNavigation();
         finishNavigation(pending.navigationId);
       }
-      if (id === 'review' && latest) onCloseChanges();
+      if (id === 'review' && latest) {
+        onCloseChanges();
+        setAgentChanges(null);
+      }
       setEntries((current) => (current.includes(id) ? current : [...current, id]));
       setSelected({ kind: 'entry', id });
       setMenuOpen(false);
@@ -171,6 +189,18 @@ export function RightWorkspacePanel({
     [controller, finishNavigation, onCloseChanges],
   );
   const [autoOpenTool, setAutoOpenTool] = useState<string>();
+  useEffect(() => {
+    if (
+      !active ||
+      !agentNavigation ||
+      agentNavigation.sessionId !== sessionId ||
+      !availableEntries.includes('subagents')
+    )
+      return;
+    setAgentTaskId(agentNavigation.taskId);
+    openEntry('subagents');
+    onAgentNavigationComplete?.(agentNavigation.requestId);
+  }, [active, agentNavigation, sessionId, availableEntries, openEntry, onAgentNavigationComplete]);
   const openedPluginRun = useRef<string | null>(null);
   const latestMessage = messages.at(-1);
   const latestRunId = latestMessage?.runId;
@@ -207,7 +237,10 @@ export function RightWorkspacePanel({
   }, [activePluginTool, latestRunId, services, availableEntries, conversationMode, openEntry]);
   const previousChanges = useRef<typeof changes>(null);
   useEffect(() => {
-    if (changes && changes !== previousChanges.current) openEntry('review', false);
+    if (changes && changes !== previousChanges.current) {
+      setAgentChanges(null);
+      openEntry('review', false);
+    }
     previousChanges.current = changes;
   }, [changes, openEntry]);
   useEffect(() => {
@@ -457,11 +490,11 @@ export function RightWorkspacePanel({
                   </p>
                 }
               >
-                {changes ? (
+                {agentChanges || changes ? (
                   <FileChangeDetails
                     services={services}
-                    identity={changes}
-                    refreshToken={changesRefresh}
+                    identity={(agentChanges ?? changes)!}
+                    refreshToken={agentChanges ? null : changesRefresh}
                     active={active && selectedId === 'review'}
                   />
                 ) : (
@@ -475,8 +508,56 @@ export function RightWorkspacePanel({
               </Suspense>
             </TabsContent>
           )}
+          {entries.includes('subagents') && (
+            <TabsContent
+              value="subagents"
+              forceMount
+              className="workspace-tab-panel"
+              data-active={active && selectedId === 'subagents'}
+              aria-hidden={!active || selectedId !== 'subagents'}
+              inert={!active || selectedId !== 'subagents'}
+            >
+              <LocalImageHostContext.Provider
+                value={{
+                  get: services.getMessageImage,
+                  open: (input, snapshot) => {
+                    const tab = imagePanelTab(input, snapshot);
+                    setImageTabs((tabs) =>
+                      [...tabs.filter((item) => item.id !== tab.id), tab].slice(-12),
+                    );
+                    setSelected(tab);
+                  },
+                }}
+              >
+                <SubagentsPanel
+                  services={services}
+                  sessionId={sessionId}
+                  snapshot={agents}
+                  active={active && selectedId === 'subagents'}
+                  taskId={agentTaskId}
+                  onSelect={setAgentTaskId}
+                  onOpenChanges={(identity) => {
+                    setAgentChanges(identity);
+                    openEntry('review', false);
+                  }}
+                  onOpenFileReference={
+                    workspace
+                      ? (reference) => {
+                          setLocalNavigation({
+                            navigationId: crypto.randomUUID(),
+                            workspaceId: workspace.workspaceId,
+                            reference,
+                          });
+                          setSelected(filePanelTab(reference.relativePath));
+                        }
+                      : undefined
+                  }
+                />
+              </LocalImageHostContext.Provider>
+            </TabsContent>
+          )}
           {entries
-            .filter((id) => id !== 'files' && id !== 'review')
+            .filter((id) => id !== 'files' && id !== 'review' && id !== 'subagents')
             .map((id) => {
               const Icon = ENTRY_ICONS[id];
               return (

@@ -75,7 +75,7 @@
     "test:workspaces": "pnpm build:harness && pnpm build:database && node --test src/application/projects/workspaces.test.ts",
     "test:skills": "node --test src/application/skills/skill-scanner.test.ts src/application/skills/skill-service.test.ts src/application/skills/skill-import-safety.test.ts src/application/skills/official-skills.test.ts src/harness/tools/builtin/skill-tool.test.ts src/infrastructure/database/skills.test.ts src/infrastructure/database/skills-migration.test.ts",
     "test:skills:electron": "pnpm build && node --test tests/skill-electron.test.ts",
-    "test:model-retry": "pnpm build:model-catalog && pnpm build:harness && pnpm build:database && node --test src/backend/models/model-retry.test.ts src/backend/models/model-preferences-store.test.ts",
+    "test:model-retry": "pnpm build:model-catalog && pnpm build:harness && pnpm build:database && node --test src/backend/models/model-retry.test.ts src/backend/models/model-preferences-store.test.ts src/backend/models/output-budget.test.ts",
     "test:model-retry:electron": "pnpm build && node --test tests/model-retry-electron.test.ts tests/model-preferences-electron.test.ts",
     "test:commands": "pnpm build:harness && pnpm build:database && node --test src/harness/tools/builtin/command-tool.test.ts src/infrastructure/commands/shell-catalog.test.ts src/infrastructure/commands/command-shells.test.ts",
     "probe:sandbox:windows": "node scripts/probe-windows-sandbox.mjs",

@@ -1,5 +1,15 @@
 export const zhCN = {
   subagents: {
+    panelDescription: '查看当前会话的委派任务与运行记录。',
+    activeTasks: '进行中',
+    pastTasks: '历史记录',
+    emptyTitle: '还没有子任务',
+    emptyDescription: '在主对话中委派任务后，可以在这里查看子代理的进度与结果。',
+    backToTasks: '返回任务列表',
+    taskInfo: '任务说明与用量',
+    loadFailed: '暂时无法读取任务，请重试。',
+    reconnect: '重新连接运行记录',
+    followupPlaceholder: '追加要求…（Ctrl / ⌘ + Enter 发送）',
     recordedStatus: '记录时：{{status}}',
     tools: {
       Read: '读取文件',
@@ -793,6 +803,9 @@ export const zhCN = {
         duration: '耗时',
         requestId: '请求编号',
         providerCode: '供应商错误码',
+        outputLimit: '请求输出额度',
+        finishReason: '结束原因',
+        rawFinishReason: '供应商结束原因',
         url: '请求地址',
       },
     },
@@ -1329,6 +1342,7 @@ export const zhCN = {
     modelUnavailable: '当前模型已不可用或所选协议缺少接口地址',
     subagentTab: '子代理',
     workspaceLauncher: {
+      subagents: { title: '子代理', description: '查看当前会话的子任务、实时输出与执行记录。' },
       start: '从这里开始',
       label: '工作区入口',
       entryHint: '功能尚未接入，点击查看说明',
@@ -1430,6 +1444,9 @@ export const zhCN = {
       stop: '停止',
       subagents: '子智能体',
       subagentRunning: '{{count}} 个运行中',
+      subagentActive: '{{count}} 个进行中',
+      subagentHistory: '子代理历史记录',
+      subagentEnded: '{{count}} 个已结束',
       subagentState: { running: '运行中', done: '已完成' },
       todos: '待办',
       todoProgress: '{{done}}/{{total}}',
@@ -1459,6 +1476,11 @@ export const zhCN = {
       runUnconfirmed:
         '回答已停止，但结束状态未能确认保存。请检查本地存储；重启后会核对运行状态，不会自动重发请求。',
       outputTooLarge: '回答超过本地保存上限，已停止并保留上限内的内容。',
+      outputLimit: '本次请求达到输出上限，已保留生成内容和已执行的工具结果。可调整输出上限后继续。',
+      emptyResponse: '模型本次没有返回正文或工具调用，任务未正常完成。已有内容和工具结果已保留。',
+      outputBlocked: '模型服务停止了本次输出，已有内容已保留。',
+      outputLimitUnknown:
+        '此渠道要求明确的输出额度，但模型上限未知。请在偏好设置中配置单次输出上限。',
       messagesLoadFailed: '无法载入会话消息。',
       serviceUnavailable: '聊天服务暂不可用，请稍后重试。',
     },
@@ -1646,6 +1668,13 @@ export const zhCN = {
       '上下文占模型窗口的比例达到此值时，自动摘要较早的对话。为预留回答空间，可能提前触发。可设置 10%–100%。',
     contextCompactSave: '保存',
     modelRequestTimeout: '请求总时限',
+    modelOutputLimit: '单次输出上限',
+    modelOutputAuto: '不额外限制（默认）',
+    modelOutputCustom: '自定义',
+    modelOutputTokens: '输出词元数',
+    modelOutputSave: '保存输出上限',
+    modelOutputDescription:
+      '主模型和子代理从下一次请求生效；部分模型的思考也计入额度。默认不额外限制，实际仍受模型单独配置、渠道上限和上下文余量约束。',
     modelRequestTimeoutDescription:
       '每个模型步骤从发起到结束的最长时间，包含连接、输出和重试等待；新会话或新一轮消息生效。',
     modelRetryCount: '自动重试次数',

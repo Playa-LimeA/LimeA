@@ -97,6 +97,9 @@ export const modelAttemptSchema = z
     response: modelResponseSchema,
     usage: modelTokenUsageSchema.nullable(),
     contextBreakdown: contextBreakdownSchema.optional(),
+    maxOutputTokens: z.number().int().positive().nullable().optional(),
+    finishReason: z.string().max(128).nullable().optional(),
+    rawFinishReason: z.string().max(256).nullable().optional(),
   })
   .strict();
 export type ModelAttempt = z.infer<typeof modelAttemptSchema>;

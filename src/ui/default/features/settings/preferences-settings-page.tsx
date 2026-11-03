@@ -27,6 +27,8 @@ export function PreferencesSettingsPage({
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
   const [threshold, setThreshold] = useState('80');
+  const [outputMode, setOutputMode] = useState('auto');
+  const [outputLimit, setOutputLimit] = useState('');
   useEffect(() => {
     let active = true;
     setFailed(false);
@@ -36,6 +38,8 @@ export function PreferencesSettingsPage({
         if (active) {
           setSettings(value);
           setThreshold(String(value.contextCompactThresholdPercent ?? 80));
+          setOutputMode(value.maxOutputTokens == null ? 'auto' : 'custom');
+          setOutputLimit(value.maxOutputTokens == null ? '' : String(value.maxOutputTokens));
         }
       })
       .catch(() => {
@@ -53,6 +57,8 @@ export function PreferencesSettingsPage({
       setSettings(await services.saveModelPreferences({ ...settings, ...patch }));
     } catch {
       setFailed(true);
+      if ('maxOutputTokens' in patch)
+        setOutputMode(settings.maxOutputTokens == null ? 'auto' : 'custom');
     } finally {
       setPending(false);
     }
@@ -107,6 +113,57 @@ export function PreferencesSettingsPage({
                       : t('settings.modelRetryTimes', { count }),
                 }))}
               />
+            </div>
+          </div>
+          <div className="command-setting-row">
+            <div>
+              <h3 id="model-output-title">{t('settings.modelOutputLimit')}</h3>
+              <p id="model-output-description">{t('settings.modelOutputDescription')}</p>
+            </div>
+            <div className="command-setting-control settings-output-control">
+              <Select
+                value={outputMode}
+                disabled={!settings || pending}
+                aria-labelledby="model-output-title"
+                aria-describedby="model-output-description"
+                options={[
+                  { value: 'auto', label: t('settings.modelOutputAuto') },
+                  { value: 'custom', label: t('settings.modelOutputCustom') },
+                ]}
+                onValueChange={(mode) => {
+                  setOutputMode(mode);
+                  if (mode === 'auto') void save({ maxOutputTokens: null });
+                }}
+              />
+              {outputMode === 'custom' && (
+                <>
+                  <Input
+                    type="number"
+                    min={1}
+                    step={1}
+                    value={outputLimit}
+                    disabled={!settings || pending}
+                    aria-label={t('settings.modelOutputTokens')}
+                    aria-describedby="model-output-description"
+                    onChange={(event) => setOutputLimit(event.target.value)}
+                  />
+                  <Button
+                    variant="outline"
+                    aria-label={t('settings.modelOutputSave')}
+                    disabled={
+                      !settings ||
+                      pending ||
+                      !/^\d+$/.test(outputLimit) ||
+                      !Number.isSafeInteger(Number(outputLimit)) ||
+                      Number(outputLimit) <= 0 ||
+                      Number(outputLimit) === settings.maxOutputTokens
+                    }
+                    onClick={() => void save({ maxOutputTokens: Number(outputLimit) })}
+                  >
+                    {t('settings.contextCompactSave')}
+                  </Button>
+                </>
+              )}
             </div>
           </div>
         </div>

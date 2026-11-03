@@ -130,6 +130,82 @@ async function fixture(
   }
 }
 
+for (const scenario of [
+  {
+    name: '截断正文',
+    chunks: ['已生成一部分'],
+    reasoning: undefined,
+    reason: 'length',
+    code: 'model-output-limit',
+  },
+  {
+    name: '只有思考且耗尽额度',
+    chunks: [],
+    reasoning: '分析到预算耗尽',
+    reason: 'length',
+    code: 'model-output-limit',
+  },
+  {
+    name: '只有思考正常结束',
+    chunks: [],
+    reasoning: '只有分析',
+    reason: 'stop',
+    code: 'model-empty-response',
+  },
+  {
+    name: '完全空响应',
+    chunks: [],
+    reasoning: undefined,
+    reason: 'stop',
+    code: 'model-empty-response',
+  },
+])
+  test(`${scenario.name}保存失败与结束原因，不自动重放请求`, async () => {
+    await fixture(async ({ start, end, store, db, directory }) => {
+      let calls = 0;
+      const run = await start(async () => {
+        calls++;
+        return new Response(
+          protocolStream('chat-completions', {
+            chunks: scenario.chunks,
+            reasoning: scenario.reasoning,
+          }).replace('"finish_reason":"stop"', `"finish_reason":"${scenario.reason}"`),
+          { headers: { 'content-type': 'text/event-stream' } },
+        );
+      });
+      assert.equal((await end).status, 'failed');
+      assert.equal(calls, 1);
+      assert.equal((await store.getRun(run.runId))!.errorCode, scenario.code);
+      const [attempt] = await store.listModelAttempts({ sessionId: 'session', runId: run.runId });
+      assert.equal(attempt.status, 'failed');
+      assert.equal(attempt.finishReason, scenario.reason);
+      assert.equal(attempt.rawFinishReason, scenario.reason);
+      assert.equal(attempt.failure?.retryable, false);
+      assert.equal(attempt.usage?.outputTokens, 3);
+      const message = await store.getMessage(run.outputMessageId);
+      assert.equal(message!.content, scenario.chunks.join(''));
+      if (scenario.reasoning)
+        assert.ok(
+          message!.parts.some((p) => p.kind === 'reasoning' && p.text === scenario.reasoning),
+        );
+      // 重新打开数据库核对：诊断字段沿已有 payload 保存，不需要增加迁移编号。
+      const reopened = await openDatabase({
+        databasePath: join(directory, 'test.sqlite'),
+        migrationsDirectory: resolve('src/infrastructure/database/migrations'),
+      });
+      try {
+        assert.equal(
+          reopened.store.listModelAttempts({ sessionId: 'session', runId: run.runId })[0]!
+            .finishReason,
+          scenario.reason,
+        );
+        assert.equal(db.store.getRun(run.runId)!.status, 'failed');
+      } finally {
+        reopened.close();
+      }
+    });
+  });
+
 function busy(status = 503, code = 'service_unavailable_error') {
   return new Response(
     JSON.stringify({ error: { message: 'private-retry-key 输入内容 busy', code } }),

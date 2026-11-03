@@ -2613,6 +2613,11 @@ body[data-sidebar-resizing='true'] * {
 .cy-composer .ant-sender-actions-list {
   align-self: flex-end;
 }
+.cy-composer__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
 .cy-composer .ant-sender-actions-btn {
   height: var(--ui-composer-send-size);
   border-radius: 50%;
@@ -2623,6 +2628,19 @@ body[data-sidebar-resizing='true'] * {
 .cy-composer .ant-sender-actions-btn:disabled {
   background: var(--surface-hover);
   color: var(--subtle-foreground);
+}
+.cy-composer .cy-composer__steer-button:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--foreground);
+}
+.cy-composer .cy-composer__steer-button:not(:disabled):is(:hover, :focus-visible) {
+  background: var(--surface-raised);
+  color: var(--primary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cy-composer .ant-sender-actions-btn-loading-icon > circle:last-of-type {
+    display: none;
+  }
 }
 .cy-composer__icon-button,
 .cy-composer__footer-button {

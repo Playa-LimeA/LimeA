@@ -44,6 +44,7 @@ function diagnosticText(attempts: ModelAttemptSummary[], detail: ModelAttempt | 
       `time=${new Date(item.startedAt).toISOString()} durationMs=${item.finishedAt == null ? 'pending' : item.finishedAt - item.startedAt}`,
       `provider=${item.providerId} model=${item.modelId} protocol=${item.protocol}`,
       `http=${item.response.statusCode ?? 'no response'} request=${item.response.requestId ?? '-'} reason=${item.failure?.category ?? '-'} retryable=${item.failure?.retryable ?? false}`,
+      `maxOutputTokens=${item.maxOutputTokens ?? '-'} finishReason=${item.finishReason ?? '-'} rawFinishReason=${item.rawFinishReason ?? '-'}`,
     ].join('\n'),
   );
   if (detail)
@@ -273,6 +274,9 @@ export function ModelRequestDetails({
       | 'duration'
       | 'requestId'
       | 'providerCode'
+      | 'outputLimit'
+      | 'finishReason'
+      | 'rawFinishReason'
       | 'url',
     value: string | number | null,
   ) => (
@@ -371,6 +375,9 @@ export function ModelRequestDetails({
                   )}
                   {field('requestId', detail.response.requestId)}
                   {field('providerCode', detail.failure?.providerCode ?? null)}
+                  {field('outputLimit', detail.maxOutputTokens ?? null)}
+                  {field('finishReason', detail.finishReason ?? null)}
+                  {field('rawFinishReason', detail.rawFinishReason ?? null)}
                   {field('url', detail.response.url)}
                 </dl>
                 <div className="model-request-response">

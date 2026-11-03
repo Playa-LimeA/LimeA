@@ -7,7 +7,15 @@ export { CONVERSATION_MODES, type ConversationMode } from './contracts/conversat
 export const ACTIVE_CONVERSATION_MODES = ['work', 'chat', 'learn'] as const;
 export type ActiveConversationMode = (typeof ACTIVE_CONVERSATION_MODES)[number];
 export type WorkspaceCapability =
-  'files' | 'conversation' | 'browser' | 'terminal' | 'review' | 'canvas' | 'miniApp' | 'miniGame';
+  | 'files'
+  | 'conversation'
+  | 'browser'
+  | 'terminal'
+  | 'review'
+  | 'canvas'
+  | 'miniApp'
+  | 'miniGame'
+  | 'subagents';
 
 export interface ConversationModeConfig {
   available: boolean;
@@ -29,7 +37,16 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
     automations: true,
     sessionStatus: true,
     detailsInitiallyOpen: true,
-    panels: ['files', 'conversation', 'browser', 'terminal', 'review', 'canvas', 'miniApp'],
+    panels: [
+      'files',
+      'conversation',
+      'browser',
+      'terminal',
+      'review',
+      'canvas',
+      'miniApp',
+      'subagents',
+    ],
     tools: [
       'SpawnAgent',
       'GetAgent',

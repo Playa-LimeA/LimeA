@@ -34,6 +34,7 @@ test(
     const pending: ServerResponse[] = [];
     let rootRequests = 0;
     let childRequests = 0;
+    const budgets: unknown[] = [];
     let sawSteer = false;
     let followupAgentId = '';
     let sawChildHistory = false;
@@ -44,7 +45,9 @@ test(
       const input = JSON.parse(body) as {
         messages: { role: string; content: unknown }[];
         tools?: { function: { name: string } }[];
+        max_tokens?: number;
       };
+      budgets.push(input.max_tokens);
       response.writeHead(200, { 'content-type': 'text/event-stream' });
       if (
         input.messages.some(
@@ -146,6 +149,10 @@ test(
       let page = await launch();
       await page.evaluate(
         async (baseURL) => {
+          await window.limea.saveModelPreferences({
+            ...(await window.limea.getModelPreferences()),
+            maxOutputTokens: 6144,
+          });
           const channel = (await window.limea.listModelServices())
             .flatMap((v) => v.channels)
             .find((c) => c.providerId === 'deepseek')!;
@@ -180,10 +187,66 @@ test(
       });
       assert.equal(rootRequests, 2);
       assert.equal(childRequests, 1);
+      assert.deepEqual(budgets, [6144, 6144, 6144]);
       const sessionId = await page.evaluate(
         async () =>
           (await window.limea.listSessions({ conversationMode: 'work' })).items[0]!.sessionId,
       );
+      const visible = page.locator('.workspace-root:visible');
+      const panel = visible.locator('.subagent-panel');
+      await visible.getByRole('button', { name: '子代理', exact: true }).click();
+      await panel.getByRole('button', { name: /检查流式渲染/ }).click();
+      await panel.getByRole('heading', { name: '检查流式渲染', exact: true }).waitFor();
+      await panel.getByRole('textbox', { name: '追加要求', exact: true }).fill('保留子任务草稿');
+      await panel.getByRole('button', { name: '返回任务列表', exact: true }).click();
+      await panel.getByRole('button', { name: /检查流式渲染/ }).click();
+      assert.equal(
+        await panel.getByRole('textbox', { name: '追加要求', exact: true }).inputValue(),
+        '保留子任务草稿',
+      );
+      const frame = (delta: object) =>
+        `data: ${JSON.stringify({ id: 'live-child', object: 'chat.completion.chunk', model: 'local-test', choices: [{ index: 0, delta, finish_reason: null }] })}\n\n`;
+      pending[0]!.write(
+        frame({ role: 'assistant', reasoning_content: '先核对消息投影，再检查运行状态。' }),
+      );
+      pending[0]!.write(
+        frame({
+          content:
+            '正在检查流式输出。\n\n' +
+            Array.from(
+              { length: 24 },
+              (_, i) => `第 ${i + 1} 项：核对消息顺序与显示状态。\n\n`,
+            ).join(''),
+        }),
+      );
+      await panel.getByText('第 24 项：核对消息顺序与显示状态。', { exact: true }).waitFor();
+      assert.equal(
+        await page.getByRole('dialog').count(),
+        0,
+        'activity opens alongside the main chat',
+      );
+      const scroller = panel.locator('.chat-scroll');
+      await scroller.hover();
+      await page.mouse.wheel(0, -700);
+      await panel.getByRole('button', { name: /回到最新|返回最新/ }).waitFor();
+      const beforeNewContent = await scroller.evaluate((node) => node.scrollTop);
+      pending[0]!.write(frame({ content: '新增记录：用户翻看历史时保留阅读位置。\n\n' }));
+      await panel.getByRole('button', { name: /新内容/ }).waitFor();
+      assert.ok(
+        Math.abs((await scroller.evaluate((node) => node.scrollTop)) - beforeNewContent) < 10,
+        'new child output must not steal the reading position',
+      );
+      await panel.getByRole('button', { name: /新内容/ }).click();
+      await panel.getByText('新增记录：用户翻看历史时保留阅读位置。', { exact: true }).waitFor();
+      await visible.locator('.cy-sidebar-toggle[data-side=right]').click();
+      pending[0]!.write(frame({ content: '重新打开后可以补齐后台输出。\n\n' }));
+      await visible.locator('.cy-sidebar-toggle[data-side=right]').click();
+      await panel.getByText('重新打开后可以补齐后台输出。', { exact: true }).waitFor();
+      await page.screenshot({
+        path: join(tmpdir(), 'limea-subagents-live-panel.png'),
+        animations: 'disabled',
+        timeout: 30000,
+      });
       await page
         .locator('.workspace-root:visible .cy-composer textarea[placeholder*="追加要求"]')
         .fill('同时检查取消行为');
@@ -212,24 +275,52 @@ test(
         sessionId,
       );
       assert.equal(rootRequests, 4);
-      const visible = page.locator('.workspace-root:visible');
-      await visible.locator('.chat-process-trigger').click();
+      await visible.locator('.cy-sidebar-toggle[data-side=right]').click();
+      await visible.locator('.workspace-chat .chat-process-trigger').click();
       await visible.locator('[data-renderer="subagents"] .chat-tool-trigger').first().click();
       const detailsButton = visible.getByRole('button', { name: '查看详情', exact: true });
       await detailsButton.first().click();
       await page
-        .getByRole('dialog')
+        .locator('.subagent-panel')
         .getByRole('heading', { name: '检查流式渲染', exact: true })
         .waitFor();
       await page
-        .getByRole('dialog')
+        .locator('.subagent-panel')
         .getByText('证据已核对，支持流式渲染。', { exact: true })
         .waitFor();
       await page.screenshot({
         path: join(tmpdir(), 'limea-subagents-detail.png'),
         animations: 'disabled',
       });
-      await page.keyboard.press('Escape');
+      await panel.getByRole('button', { name: '返回任务列表', exact: true }).click();
+      await panel.getByRole('heading', { name: /历史记录/ }).waitFor();
+      await page.screenshot({
+        path: join(tmpdir(), 'limea-subagents-task-list.png'),
+        animations: 'disabled',
+        timeout: 30000,
+      });
+      await panel.getByRole('button', { name: /检查流式渲染/ }).click();
+      await app!.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0]!.setSize(1200, 850),
+      );
+      await panel.getByRole('heading', { name: '检查流式渲染', exact: true }).waitFor();
+      assert.equal(
+        await panel.evaluate((node) => node.scrollWidth <= node.clientWidth),
+        true,
+        'narrow panel must not overflow horizontally',
+      );
+      await page.screenshot({
+        path: join(tmpdir(), 'limea-subagents-narrow-panel.png'),
+        animations: 'disabled',
+        timeout: 30000,
+      });
+      await app!.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0]!.setSize(2000, 1200),
+      );
+      await visible.locator('.sidebar-action-primary').click();
+      await visible.getByRole('button', { name: '子代理', exact: true }).click();
+      await panel.getByRole('heading', { name: '还没有子任务', exact: true }).waitFor();
+      await visible.locator('.sidebar-session').first().click();
       const previous = (await page.evaluate(
         async (id) => window.limea.subagentRequest({ action: 'list', sessionId: id }),
         sessionId,
@@ -312,6 +403,16 @@ test(
       assert.equal(state.snapshot.tasks[0]?.status, 'completed');
       assert.equal(state.sessions.items.length, 1);
       assert.equal(state.snapshot.waiting, false);
+      await page.locator('.workspace-root:visible .sidebar-session').first().click();
+      await page
+        .locator('.workspace-root:visible')
+        .getByRole('button', { name: '子代理', exact: true })
+        .click();
+      await page.locator('.subagent-task-row').first().click();
+      await page
+        .locator('.subagent-panel')
+        .getByText('后续任务已完成。', { exact: true })
+        .waitFor();
       assert.deepEqual(errors, []);
     } catch (error) {
       console.error(logs.join('\n'));

@@ -503,8 +503,13 @@ test(
             }
             throw new Error('读取边界场景未完成');
           },
-          { sessionId, status: mode === 'empty' ? 'complete' : 'interrupted' },
+          { sessionId, status: 'interrupted' },
         );
+        if (mode === 'empty')
+          await page
+            .getByText(/模型本次没有返回正文或工具调用/)
+            .first()
+            .waitFor();
         assert.equal(
           await page.locator('.chat-process-trigger').getAttribute('aria-expanded'),
           'true',

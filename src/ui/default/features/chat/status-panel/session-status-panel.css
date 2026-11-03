@@ -119,6 +119,17 @@
 .session-status-section-trigger:is(:hover, :focus-visible) {
   color: var(--foreground);
 }
+.session-status-agent-history .session-status-section-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-status-agent-history .session-status-section-trailing,
+.session-status-agent-history > svg {
+  flex-shrink: 0;
+}
 .session-status-section-icon {
   flex: 0 0 auto;
   width: var(--ui-icon-md);

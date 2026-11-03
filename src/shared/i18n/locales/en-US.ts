@@ -2,6 +2,17 @@ import { type TranslationShape, zhCN } from './zh-CN';
 
 export const enUS = {
   subagents: {
+    panelDescription: 'Follow delegated tasks and their activity in this conversation.',
+    activeTasks: 'In progress',
+    pastTasks: 'History',
+    emptyTitle: 'No delegated tasks yet',
+    emptyDescription:
+      'Delegate a task in the main conversation to follow its progress and results here.',
+    backToTasks: 'Back to tasks',
+    taskInfo: 'Assignment and usage',
+    loadFailed: 'Could not load the task. Please try again.',
+    reconnect: 'Reconnect activity',
+    followupPlaceholder: 'Add instructions… (Ctrl / ⌘ + Enter to send)',
     recordedStatus: 'Recorded status: {{status}}',
     tools: {
       Read: 'Read files',
@@ -817,6 +828,9 @@ export const enUS = {
         duration: 'Duration',
         requestId: 'Request ID',
         providerCode: 'Provider error code',
+        outputLimit: 'Request output limit',
+        finishReason: 'Finish reason',
+        rawFinishReason: 'Provider finish reason',
         url: 'Request URL',
       },
     },
@@ -1397,6 +1411,10 @@ export const enUS = {
     modelUnavailable: 'The model is unavailable or the selected protocol needs an endpoint',
     subagentTab: 'Subagents',
     workspaceLauncher: {
+      subagents: {
+        title: 'Subagents',
+        description: 'View delegated tasks, live output, and execution history.',
+      },
       start: 'Start here',
       label: 'Workspace tools',
       entryHint: 'Not connected yet. Open for details.',
@@ -1504,6 +1522,9 @@ export const enUS = {
       stop: 'Stop',
       subagents: 'Subagents',
       subagentRunning: '{{count}} running',
+      subagentActive: '{{count}} active',
+      subagentHistory: 'Subagent history',
+      subagentEnded: '{{count}} ended',
       subagentState: { running: 'Running', done: 'Done' },
       todos: 'To-dos',
       todoProgress: '{{done}}/{{total}}',
@@ -1541,6 +1562,13 @@ export const enUS = {
         'The response stopped, but its final state could not be confirmed in storage. Check local storage. Restarting will reconcile the run without resending the request.',
       outputTooLarge:
         'The response exceeded the local storage limit. Generation stopped and the content within the limit was kept.',
+      outputLimit:
+        'This request reached its output limit. Generated content and completed tool results were kept. Adjust the output limit before continuing.',
+      emptyResponse:
+        'The model returned no answer or tool call in this step. The task did not finish normally. Existing content and tool results were kept.',
+      outputBlocked: 'The model service stopped this output. Existing content was kept.',
+      outputLimitUnknown:
+        'This provider requires an explicit output budget, but the model limit is unknown. Set an output limit in preferences.',
       messagesLoadFailed: 'Could not load conversation messages.',
       serviceUnavailable: 'The chat service is unavailable. Try again shortly.',
     },
@@ -1735,6 +1763,13 @@ export const enUS = {
       'Summarize older conversation at this percentage of the model window. It may start earlier to reserve room for a response. Choose 10%–100%.',
     contextCompactSave: 'Save',
     modelRequestTimeout: 'Request time limit',
+    modelOutputLimit: 'Output limit per request',
+    modelOutputAuto: 'No additional limit (default)',
+    modelOutputCustom: 'Custom',
+    modelOutputTokens: 'Output tokens',
+    modelOutputSave: 'Save output limit',
+    modelOutputDescription:
+      'Applies to the main agent and subagents from the next request. Some models count reasoning toward this budget. By default, only model-specific settings, provider limits and available context constrain output.',
     modelRequestTimeoutDescription:
       'Maximum time for each model step, including connection, output, and retry delays. Applies to new runs.',
     modelRetryCount: 'Automatic retries',

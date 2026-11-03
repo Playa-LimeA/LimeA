@@ -411,7 +411,8 @@ export function createChatService(options: {
     const threshold = context.preferences?.contextCompactThresholdPercent ?? 80;
     if (
       context.model.contextWindow &&
-      (context.model.maxOutputTokens ?? 0) >= context.model.contextWindow * 0.9
+      (context.model.contextOutputReserve ?? context.model.maxOutputTokens ?? 0) >=
+        context.model.contextWindow * 0.9
     )
       throw new ContextOutputLimitError();
     if (
@@ -421,7 +422,7 @@ export function createChatService(options: {
           compactionThreshold(
             context.model.contextWindow,
             threshold,
-            context.model.maxOutputTokens,
+            context.model.contextOutputReserve ?? context.model.maxOutputTokens,
           ))
     ) {
       const lastUser = orderedMessages.findLastIndex((message) => message.role === 'user');
@@ -514,7 +515,9 @@ export function createChatService(options: {
       }
       if (
         context.model.contextWindow &&
-        usage >= context.model.contextWindow * 0.9 - (context.model.maxOutputTokens ?? 0)
+        usage >=
+          context.model.contextWindow * 0.9 -
+            (context.model.contextOutputReserve ?? context.model.maxOutputTokens ?? 0)
       )
         throw new ContextNoBoundaryError();
     }

@@ -30,6 +30,8 @@ import type { SkillEntry } from '../../application/skills/types.ts';
 import type { CharacterPromptSections } from '../../shared/contracts/characters.ts';
 import type { SystemPromptTexts } from '../../infrastructure/filesystem/system-prompts.ts';
 import { estimateRequestBreakdown } from '../models/context-breakdown.ts';
+import { outputCeiling, outputReserve, requestOutputBudget } from '../models/output-budget.ts';
+import type { ModelPreferences } from '../../shared/contracts/model-preferences.ts';
 
 const hostOperatingSystem =
   process.platform === 'win32'
@@ -136,6 +138,7 @@ export async function createModelDriver(
     onDiagnostic?: ModelDiagnosticLogger;
     imageFiles?: ReturnType<typeof createDeepSeekImageFiles>;
     systemPrompts?: SystemPromptTexts;
+    readModelPreferences?: () => Promise<ModelPreferences>;
   } = {},
   userProfile: UserProfile = DEFAULT_USER_PROFILE,
   shellSnapshot?: ShellSnapshot,
@@ -181,6 +184,13 @@ export async function createModelDriver(
   const { reasoningOverride, contextWindow, ...modelConnection } = connection;
   const protocol = connection.protocol ?? 'chat-completions';
   const offering = getOffering(connection.offeringId);
+  const windowTokens = contextWindow ?? offering?.limits.contextWindow ?? undefined;
+  const initialPreferences = await dependencies.readModelPreferences?.();
+  const initialOutputLimit = outputCeiling(
+    initialPreferences?.maxOutputTokens,
+    connection.settings?.maxOutputTokens,
+    offering?.limits.maxOutputTokens,
+  );
   const provider = offering ? getProvider(offering.providerId) : undefined;
   const catalogReasoning =
     offering && provider ? getCatalogReasoning(offering, provider) : undefined;
@@ -209,11 +219,21 @@ export async function createModelDriver(
   let imageFiles: ReturnType<ReturnType<typeof createDeepSeekImageFiles>['connect']> | undefined;
   const createBinding = (
     capture?: ModelFailureCapture,
-    summaryMaxOutputTokens?: number,
+    maxOutputTokens?: number,
     privateRequest = false,
   ) => {
     const underlyingFetch = imageFiles?.fetch ?? dependencies.fetch ?? globalThis.fetch;
     const observe: NonNullable<ModelFactoryDependencies['fetch']> = async (input, init) => {
+      // Anthropic SDK 会把 thinking budget 加到 max_tokens；偏好限制的是最终请求总额。
+      if (
+        protocol === 'anthropic' &&
+        maxOutputTokens !== undefined &&
+        typeof init?.body === 'string'
+      ) {
+        const body = JSON.parse(init.body) as Record<string, unknown>;
+        if (typeof body['max_tokens'] === 'number' && body['max_tokens'] > maxOutputTokens)
+          init = { ...init, body: JSON.stringify({ ...body, max_tokens: maxOutputTokens }) };
+      }
       const response = await underlyingFetch(input, init);
       capture?.observeResponse(
         input instanceof Request ? input.url : String(input),
@@ -229,16 +249,10 @@ export async function createModelDriver(
     const baseBinding = createModelBinding(
       {
         ...modelConnection,
-        settings:
-          summaryMaxOutputTokens === undefined
-            ? (connection.settings ?? { maxOutputTokens: 4096 })
-            : {
-                ...connection.settings,
-                maxOutputTokens: Math.min(
-                  summaryMaxOutputTokens,
-                  offering?.limits.maxOutputTokens ?? summaryMaxOutputTokens,
-                ),
-              },
+        settings: {
+          ...connection.settings,
+          ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
+        },
       },
       {
         ...dependencies,
@@ -250,7 +264,7 @@ export async function createModelDriver(
       ? withModelReasoningEffort(baseBinding, offering!.providerId, level)
       : baseBinding;
   };
-  const binding = createBinding();
+  const binding = createBinding(undefined, initialOutputLimit);
   const deepSeekImages = offering?.providerId === 'deepseek' && protocol === 'anthropic';
   if (
     deepSeekImages &&
@@ -289,8 +303,9 @@ export async function createModelDriver(
       : { mode: 'disabled', reason: 'search-tools-unavailable', routingPolicyVersion: 1 };
   return {
     modelId: connection.offeringId,
-    contextWindow: contextWindow ?? offering?.limits.contextWindow ?? undefined,
-    maxOutputTokens: binding.settings.maxOutputTokens,
+    contextWindow: windowTokens,
+    maxOutputTokens: initialOutputLimit,
+    contextOutputReserve: outputReserve(initialOutputLimit, windowTokens),
     supportsRequestRetry: true,
     searchPlan,
     toolsSupported: binding.resolved.capabilities['tools.calling'].status === 'supported',
@@ -376,21 +391,35 @@ export async function createModelDriver(
       )
         .filter((value): value is string => Boolean(value))
         .join('\n\n');
-      const breakdown =
-        contextSummary || !input.attemptLifecycle
-          ? undefined
-          : await estimateRequestBreakdown({
-              messages: input.messages,
-              ...(tools ? { tools } : {}),
-              language: promptLanguage,
-              system: instructions.slice(
-                0,
-                skillCatalog
-                  ? -(skillCatalog.length + (instructions === skillCatalog ? 0 : 2))
-                  : undefined,
-              ),
-              ...(skillCatalog ? { skills: skillCatalog } : {}),
-            });
+      const breakdown = await estimateRequestBreakdown({
+        messages: input.messages,
+        ...(tools ? { tools } : {}),
+        language: promptLanguage,
+        system: instructions.slice(
+          0,
+          skillCatalog
+            ? -(skillCatalog.length + (instructions === skillCatalog ? 0 : 2))
+            : undefined,
+        ),
+        ...(skillCatalog ? { skills: skillCatalog } : {}),
+      });
+      const preferences = await dependencies.readModelPreferences?.();
+      const limit = contextSummary
+        ? outputCeiling(summaryMaxOutputTokens, offering?.limits.maxOutputTokens)
+        : outputCeiling(
+            preferences?.maxOutputTokens,
+            connection.settings?.maxOutputTokens,
+            offering?.limits.maxOutputTokens,
+          );
+      const maxOutputTokens = requestOutputBudget({
+        limit,
+        contextWindow: windowTokens,
+        estimatedInput: breakdown ? Object.values(breakdown).reduce((sum, n) => sum + n, 0) : 0,
+      });
+      if (protocol === 'anthropic' && limit === undefined) {
+        yield { type: 'error', code: 'model-output-limit-unknown' };
+        return;
+      }
       const sensitive = [connection.apiKey, ...(instructions ? [instructions] : [])];
       const collect = (value: unknown): void => {
         if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) return;
@@ -409,6 +438,7 @@ export async function createModelDriver(
           modelId: connection.offeringId,
           modelName: getModel(offering!.modelId)?.name ?? connection.offeringId,
           protocol,
+          maxOutputTokens: maxOutputTokens ?? null,
           ...(breakdown ? { contextBreakdown: breakdown } : {}),
         },
         secrets: sensitive,
@@ -417,9 +447,9 @@ export async function createModelDriver(
             binding:
               contextSummary || privateTask || exclusiveTools
                 ? (({ hostedTools: _hostedTools, ...withoutTools }) => withoutTools)(
-                    createBinding(capture, summaryMaxOutputTokens, Boolean(privateTask)),
+                    createBinding(capture, maxOutputTokens, Boolean(privateTask)),
                   )
-                : createBinding(capture),
+                : createBinding(capture, maxOutputTokens),
             ...request,
             signal,
             timeoutMs,
@@ -447,6 +477,7 @@ export async function createModelDriver(
               yield {
                 type: 'finish',
                 finishReason: event.finishReason,
+                ...(event.rawFinishReason ? { rawFinishReason: event.rawFinishReason } : {}),
                 usage: event.usage,
                 ...(tools
                   ? {

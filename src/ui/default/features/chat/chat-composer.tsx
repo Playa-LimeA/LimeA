@@ -274,23 +274,25 @@ export function ChatComposer({
               }
               readOnly={isRunning && !acceptingSteer}
               rootClassName="cy-composer"
-              suffix={(_actionNode, { components }) =>
-                isRunning && !acceptingSteer ? (
-                  <components.LoadingButton aria-label={t('chat.stop')} title={t('chat.stop')} />
-                ) : (
-                  <>
+              suffix={(_actionNode, { components }) => (
+                <div className="cy-composer__actions">
+                  {(!isRunning || (acceptingSteer && value.trim())) && (
                     <components.SendButton
+                      className={isRunning ? 'cy-composer__steer-button' : ''}
                       aria-label={t(acceptingSteer ? 'subagents.send' : 'chat.send')}
                       title={t(acceptingSteer ? 'subagents.send' : 'chat.send')}
                     />
-                    {acceptingSteer && (
-                      <button type="button" onClick={() => void onStop()}>
-                        {t('subagents.stopAll')}
-                      </button>
-                    )}
-                  </>
-                )
-              }
+                  )}
+                  {isRunning && (
+                    <components.LoadingButton
+                      // 等待子任务时 Sender 允许发送追加要求，但整轮仍可停止。
+                      disabled={false}
+                      aria-label={t(acceptingSteer ? 'subagents.stopAll' : 'chat.stop')}
+                      title={t(acceptingSteer ? 'subagents.stopAll' : 'chat.stop')}
+                    />
+                  )}
+                </div>
+              )}
               value={value}
             />
 

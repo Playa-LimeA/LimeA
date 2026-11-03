@@ -2,6 +2,7 @@ import { isAgentTool } from '../../shared/contracts/subagents.ts';
 import type { RunCoordination } from '../ports/run-coordination.ts';
 import { modeAllowsTool } from '../../shared/conversation-modes.ts';
 import { createPrivateModel } from './private-model.ts';
+import { modelCompletionFailure } from './model-completion.ts';
 import { nativeSearchObservationSchema } from '../../shared/contracts/tools/web-search.ts';
 import { randomUUID } from 'node:crypto';
 import type { ModelMessage } from 'ai';
@@ -420,7 +421,7 @@ export function createRunController(options: {
               compactionThreshold(
                 input.model.contextWindow,
                 preferences?.contextCompactThresholdPercent ?? 80,
-                input.model.maxOutputTokens,
+                input.model.contextOutputReserve ?? input.model.maxOutputTokens,
               )
           ) {
             const nextHistory = await input.loadHistory(record.inputMessageId, {
@@ -770,6 +771,7 @@ export function createRunController(options: {
               trace('run.model-finish', {
                 stepId,
                 stepOrdinal,
+                finishReason: event.finishReason,
                 toolCalls: event.toolCalls,
                 callCount: calls.size,
               });
@@ -777,6 +779,16 @@ export function createRunController(options: {
               errorCode = undefined;
               finished = true;
               responseMessages = event.responseMessages;
+              const completionFailure = modelCompletionFailure({
+                finishReason: event.finishReason,
+                hasText: false,
+                hasToolCalls: false,
+                allowEmpty: true,
+              });
+              if (completionFailure) {
+                status = 'failed';
+                errorCode = completionFailure;
+              }
               if (event.toolCalls && !calls.size) {
                 status = 'failed';
                 errorCode = 'invalid-response';
@@ -845,6 +857,10 @@ export function createRunController(options: {
                 ]),
               );
               continue;
+            }
+            if (!parts.slice(stepStart).some((part) => part.kind === 'text' && part.text.trim())) {
+              status = 'failed';
+              errorCode = 'model-empty-response';
             }
             break;
           }

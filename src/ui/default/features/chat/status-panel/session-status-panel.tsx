@@ -28,7 +28,7 @@ import type { SessionStatusData } from './status-panel-placeholder';
 
 /**
  * 会话状态面板：只读投影，回答“这轮改了什么 / 什么还在跑 / 下一步做什么”。
- * 当前是纯 UI，数据全部来自 status-panel-placeholder.ts。
+ * 状态来自宿主投影；已结束子任务集中到右侧历史页。
  */
 export function SessionStatusPanel({
   branchActions,
@@ -38,6 +38,7 @@ export function SessionStatusPanel({
   data,
   onClose,
   onOpenAgent,
+  onOpenAgents,
   workspaceRoot,
 }: {
   /** 分支列举与检出能力。 */
@@ -51,6 +52,7 @@ export function SessionStatusPanel({
   data: SessionStatusData;
   onClose: () => void;
   onOpenAgent?: (id: string) => void;
+  onOpenAgents?: () => void;
   workspaceRoot?: string | null;
 }) {
   const { t } = useTranslation('shell');
@@ -75,9 +77,27 @@ export function SessionStatusPanel({
     Boolean(browser);
   if (!hasContent) return null;
 
-  const runningSubagents = subagents.filter((item) =>
-    ['running', 'waitingApproval', 'waitingWrite', 'stopping'].includes(item.state),
-  ).length;
+  const activeSubagents = subagents.filter((item) =>
+    ['queued', 'running', 'waitingApproval', 'waitingWrite', 'stopping'].includes(item.state),
+  );
+  const endedSubagents = subagents.length - activeSubagents.length;
+  const agentHistory = endedSubagents > 0 && (
+    <button
+      type="button"
+      className="session-status-section-trigger session-status-agent-history"
+      onClick={onOpenAgents}
+      disabled={!onOpenAgents}
+    >
+      {activeSubagents.length === 0 && (
+        <Bot className="session-status-section-icon" aria-hidden="true" />
+      )}
+      <span className="session-status-section-title">{t('chat.statusPanel.subagentHistory')}</span>
+      <span className="session-status-section-trailing">
+        {t('chat.statusPanel.subagentEnded', { count: endedSubagents })}
+      </span>
+      <ChevronRight className="size-icon-xs" aria-hidden="true" />
+    </button>
+  );
   const doneTodos = todos.filter((item) => item.state === 'done').length;
 
   return (
@@ -209,17 +229,13 @@ export function SessionStatusPanel({
           </StatusSection>
         )}
 
-        {subagents.length > 0 && (
+        {activeSubagents.length > 0 ? (
           <StatusSection
             icon={Bot}
             title={t('chat.statusPanel.subagents')}
-            trailing={
-              runningSubagents > 0
-                ? t('chat.statusPanel.subagentRunning', { count: runningSubagents })
-                : null
-            }
+            trailing={t('chat.statusPanel.subagentActive', { count: activeSubagents.length })}
           >
-            {subagents.map((agent) => (
+            {activeSubagents.map((agent) => (
               <button
                 type="button"
                 className="session-status-row w-full text-left"
@@ -238,8 +254,11 @@ export function SessionStatusPanel({
                 </span>
               </button>
             ))}
+            {agentHistory}
           </StatusSection>
-        )}
+        ) : endedSubagents > 0 ? (
+          <section className="session-status-section">{agentHistory}</section>
+        ) : null}
 
         {todos.length > 0 && (
           <StatusSection

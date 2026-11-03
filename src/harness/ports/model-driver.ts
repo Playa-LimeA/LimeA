@@ -19,7 +19,13 @@ export interface ModelAttemptLifecycle {
     attempt: number,
     model: Pick<
       ModelAttempt,
-      'providerId' | 'providerName' | 'modelId' | 'modelName' | 'protocol' | 'contextBreakdown'
+      | 'providerId'
+      | 'providerName'
+      | 'modelId'
+      | 'modelName'
+      | 'protocol'
+      | 'contextBreakdown'
+      | 'maxOutputTokens'
     >,
   ): Promise<{ state: ModelRetryState; timeoutMs: number }>;
   commitOutput(): Promise<void>;
@@ -28,6 +34,8 @@ export interface ModelAttemptLifecycle {
     response: ModelResponse;
     failure: ModelFailure | null;
     usage?: import('../../shared/contracts/model-attempts.ts').ModelTokenUsage | null;
+    finishReason?: string | null;
+    rawFinishReason?: string | null;
   }): Promise<ModelRetryState>;
   prepareRetry(): Promise<ModelRetryPlan | null>;
   finishRetries(): Promise<ModelRetryState | null>;
@@ -40,6 +48,10 @@ export type ModelFailureCode =
   | 'invalid-response'
   | 'unexpected-output'
   | 'request-failed'
+  | 'model-output-limit'
+  | 'model-empty-response'
+  | 'model-output-blocked'
+  | 'model-output-limit-unknown'
   | 'tools-unavailable';
 
 export type ModelEvent =
@@ -68,6 +80,7 @@ export type ModelEvent =
   | {
       type: 'finish';
       finishReason?: string;
+      rawFinishReason?: string;
       toolCalls?: boolean;
       responseMessages?: ModelMessage[];
       usage?: import('../../shared/contracts/model-attempts.ts').ModelTokenUsage;
@@ -80,6 +93,8 @@ export interface ModelDriver {
   modelId?: string;
   contextWindow?: number | undefined;
   maxOutputTokens?: number | undefined;
+  /** 压缩时预留的空间，与请求允许的最大输出分开。 */
+  contextOutputReserve?: number;
   searchPlan?: import('../../shared/contracts/web-search.ts').SearchPlan;
   supportsRequestRetry?: boolean;
   toolsSupported?: boolean;

@@ -773,6 +773,7 @@ test('终态已提交但回执失败仍报告未确认，重试只返回已保�
       model: {
         async *stream() {
           calls++;
+          yield { type: 'text-delta', delta: '完成' };
           yield { type: 'finish' };
         },
       },
@@ -1010,6 +1011,7 @@ test('界面订阅方异常不改变数据库终态或阻止内核收尾', { tim
       ...defaults,
       model: {
         async *stream() {
+          yield { type: 'text-delta', delta: '完成' };
           yield { type: 'finish' };
         },
       },
@@ -1443,7 +1445,9 @@ test('孤立代理项在分块或运行结束时转为替换符，不能跨分�
           },
         },
       });
-      assert.equal((await terminal()).status, 'completed');
+      assert.equal((await terminal()).status, explicitEnd ? 'completed' : 'failed');
+      if (!explicitEnd)
+        assert.equal(database.store.getRun(run.runId).errorCode, 'model-empty-response');
       const saved = database.store.getMessage(run.outputMessageId);
       assert.deepEqual(
         saved.parts.map(({ kind, text }) => [kind, text]),
@@ -1454,6 +1458,60 @@ test('孤立代理项在分块或运行结束时转为替换符，不能跨分�
       assert.ok(saved.parts.every(({ text }) => text.isWellFormed()));
       assert.equal(JSON.stringify(saved).includes('🌱'), false);
     });
+});
+
+test('工具已执行后末步仅有思考仍判失败，保留前文且不重放工具', { timeout: 5000 }, async () => {
+  await fixture(async ({ create, terminal, store, database }) => {
+    let executions = 0;
+    let requests = 0;
+    const glob: ToolDefinition = {
+      name: 'Glob',
+      description: '测试用文件查找',
+      inputSchema: z.object({ pattern: z.string() }),
+      execute: async () => {
+        executions++;
+        return {
+          type: 'glob' as const,
+          rootPath: '/',
+          files: [],
+          visitedEntries: 0,
+          matchedFiles: 0,
+          scanComplete: true,
+          truncated: false,
+          truncationReason: null,
+        };
+      },
+    };
+    const runs = create({ tools: { definitions: [glob], store } });
+    const run = await runs.start({
+      ...defaults,
+      workspaceRoot: process.cwd(),
+      model: {
+        toolsSupported: true,
+        async *stream() {
+          if (++requests === 1) {
+            yield { type: 'text-delta', delta: '先查找文件。' };
+            yield { type: 'tool-call', id: 'find', name: 'Glob', input: { pattern: '*.ts' } };
+            yield { type: 'finish', toolCalls: true, finishReason: 'tool-calls' };
+          } else {
+            yield { type: 'reasoning-start', id: 'reason' };
+            yield { type: 'reasoning-delta', id: 'reason', delta: '检查结果' };
+            yield { type: 'reasoning-end', id: 'reason' };
+            yield { type: 'finish', finishReason: 'stop' };
+          }
+        },
+      },
+    });
+    assert.equal((await terminal()).errorCode, 'model-empty-response');
+    assert.equal(requests, 2);
+    assert.equal(executions, 1);
+    const saved = database.store.getMessage(run.outputMessageId);
+    assert.equal(saved.content, '先查找文件。');
+    assert.equal(saved.status, 'interrupted');
+    assert.equal(database.store.getRun(run.runId).status, 'failed');
+    assert.ok(saved.parts.some((part) => part.kind === 'reasoning' && part.text === '检查结果'));
+    await runs.dispose();
+  });
 });
 
 test('慢存储保存冻结的分块快照，终态等待持久回执且保留最新推理', { timeout: 5000 }, async () => {
@@ -2413,6 +2471,43 @@ test('上下文接近窗口上限且无完整压缩边界时提示用户', { tim
         'context-no-compressible-history',
       );
       assert.equal(calls, 0);
+    } finally {
+      await service.dispose();
+    }
+  });
+});
+
+test('自动输出额度很大但输入仍有余量时，不误报无压缩边界', { timeout: 10000 }, async () => {
+  await fixture(async ({ create, store, terminal }) => {
+    let calls = 0;
+    const service = createChatService({
+      conversations: store as ConversationStore,
+      runs: create({
+        readModelPreferences: async () => ({
+          timeoutMs: 300000,
+          retryCount: 0,
+          contextCompactThresholdPercent: 10,
+        }),
+      }),
+      createModelDriver: () => ({
+        contextWindow: 2048,
+        maxOutputTokens: 2048,
+        contextOutputReserve: 204,
+        async *stream(input) {
+          assert.equal(input.contextSummary, undefined);
+          calls++;
+          yield { type: 'text-delta', delta: '可以正常回答' };
+          yield { type: 'finish', finishReason: 'stop' };
+        },
+      }),
+    });
+    try {
+      await service.startRun(
+        { sessionId: null, requestKey: 'large-output-capacity', content: '中'.repeat(1000) },
+        { offeringId: 'test/model', apiKey: 'fake' },
+      );
+      assert.equal((await terminal()).status, 'completed');
+      assert.equal(calls, 1);
     } finally {
       await service.dispose();
     }

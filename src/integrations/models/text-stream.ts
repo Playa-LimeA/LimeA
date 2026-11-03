@@ -55,6 +55,7 @@ export type ModelTextEvent =
   | {
       type: 'finish';
       finishReason: FinishReason;
+      rawFinishReason?: string;
       usage: ModelTokenUsage;
       responseMessages?: ModelMessage[];
     }
@@ -362,6 +363,9 @@ async function* streamModelTextAttempt(request: ModelTextRequest): AsyncGenerato
                 part.finishReason === 'tool-calls' && !hasLocalToolCall
                   ? 'stop'
                   : part.finishReason,
+              ...(part.rawFinishReason
+                ? { rawFinishReason: part.rawFinishReason.slice(0, 256) }
+                : {}),
               usage: normalizeUsage(part.totalUsage),
               ...(request.tools
                 ? {

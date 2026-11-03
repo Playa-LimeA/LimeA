@@ -14,6 +14,7 @@ test('模型偏好设置原子保存、重新读取并拒绝无效值', async ()
       timeoutMs: 300_000,
       retryCount: 2,
       contextCompactThresholdPercent: 80,
+      maxOutputTokens: null,
     });
     const expected = { timeoutMs: 600_000, retryCount: 5, contextCompactThresholdPercent: 73 };
     assert.deepEqual(await store.save(expected), expected);
@@ -21,6 +22,15 @@ test('模型偏好设置原子保存、重新读取并拒绝无效值', async ()
     await assert.rejects(store.save({ ...expected, contextCompactThresholdPercent: 101 }));
     assert.deepEqual(await createModelPreferencesStore(file).get(), expected);
     assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), expected);
+    for (const maxOutputTokens of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1])
+      await assert.rejects(store.save({ ...expected, maxOutputTokens }));
+    for (const maxOutputTokens of [16384, null]) {
+      await store.save({ ...expected, maxOutputTokens });
+      assert.equal(
+        (await createModelPreferencesStore(file).get()).maxOutputTokens,
+        maxOutputTokens,
+      );
+    }
   } finally {
     await store.dispose();
     assert.ok(resolve(directory).startsWith(resolve(join(tmpdir(), 'limea-model-preferences-'))));
