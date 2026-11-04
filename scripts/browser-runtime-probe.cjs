@@ -1,11 +1,20 @@
-const { app, BrowserWindow, webContents, session, nativeImage } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  WebContentsView,
+  webContents,
+  session,
+  nativeImage,
+} = require('electron');
 const process = require('node:process');
 const { createServer } = require('node:http');
 const assert = require('node:assert/strict');
 const { mkdir, writeFile } = require('node:fs/promises');
 const { join } = require('node:path');
-const { createBrowserHost } = require('./host.cjs');
+const { createBrowserHost, createBrowserPlaywrightTransport } = require('./host.cjs');
 app.setPath('userData', process.env.LIMEA_BROWSER_PROBE_PROFILE);
+app.on('window-all-closed', () => {});
+app.commandLine.appendSwitch('site-per-process');
 const output = process.env.LIMEA_BROWSER_PROBE_OUTPUT;
 const checks = [];
 const main = async () => {
@@ -25,6 +34,25 @@ const main = async () => {
     if (req.url === '/redirect') {
       res.writeHead(302, { Location: 'http://localhost:' + server.address().port + '/B' });
       res.end();
+      return;
+    }
+    if (req.url === '/workers') {
+      res.setHeader('Content-Type', 'text/html');
+      res.end(`<title>Worker regression</title><button onclick="startWorkers()">Start workers</button><output id="count">0</output><script>
+        let completed = 0;
+        function startWorkers() {
+          for (let i = 0; i < 8; i++) {
+            const url = URL.createObjectURL(new Blob(['postMessage("ready")'], { type: 'application/javascript' }));
+            const worker = new Worker(url);
+            worker.onmessage = () => {
+              document.querySelector('output').textContent = String(++completed);
+              worker.terminate();
+              URL.revokeObjectURL(url);
+            };
+          }
+        }
+        startWorkers();
+      </script>`);
       return;
     }
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -51,7 +79,34 @@ const main = async () => {
   });
   await window.loadURL('data:text/html,<input value="main-untouched">');
   const state = new Map();
-  const host = createBrowserHost({ window: () => window, changed: (p) => state.set(p.pageId, p) });
+  let popupSequence = 0;
+  const popupResults = [];
+  let delayPopup;
+  const host = createBrowserHost({
+    window: () => window,
+    changed: (p) => state.set(p.pageId, p),
+    popup: async (input) => {
+      if (delayPopup) await delayPopup;
+      const source = state.get(input.sourcePageId);
+      const candidate = {
+        ...source,
+        pageId: `popup-${++popupSequence}`,
+        url: input.url,
+        title: '',
+        status: 'unknown',
+      };
+      state.set(candidate.pageId, candidate);
+      const reply = await host.request({ action: 'popup', page: candidate, token: input.token });
+      popupResults.push(reply.page);
+    },
+  });
+  const until = async (predicate) => {
+    for (let i = 0; i < 200; i++) {
+      if (await predicate()) return;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    assert.fail('browser condition timed out');
+  };
   const check = async (name, fn) => {
     console.log('RUN', name);
     const start = performance.now();
@@ -106,6 +161,95 @@ const main = async () => {
     );
   };
   try {
+    await check('worker-startup-does-not-crash-host-or-acquire-worker-targets', async () => {
+      const previous = new Set(webContents.getAllWebContents().map((w) => w.id));
+      await host.request({ action: 'create', page: page('workers') });
+      const workerPage = webContents.getAllWebContents().find((w) => !previous.has(w.id));
+      assert.ok(workerPage);
+      const attachedTypes = [];
+      workerPage.debugger.on('message', (_event, method, params) => {
+        if (method === 'Target.attachedToTarget') attachedTypes.push(params.targetInfo.type);
+      });
+      // The old adapter crashed Electron here: attach to a blob Worker, then
+      // synchronously detach inside its native attach notification.
+      for (let navigation = 0; navigation < 2; navigation++) {
+        await host.request({
+          action: 'open',
+          sessionId: 'workers',
+          pageId: 'workers',
+          url: origin + '/workers',
+          origins: [origin],
+          full: false,
+          manual: true,
+        });
+        await until(async () => contents('workers') && !workerPage.isLoadingMainFrame());
+        await until(
+          async () =>
+            (await workerPage.executeJavaScript(
+              'document.querySelector("output")?.textContent',
+            )) === '8',
+        );
+        await call('workers', 'BrowserControl', { action: 'start' });
+        await call('workers', 'BrowserAct', {
+          action: 'click',
+          ...(await target('workers', 'button', 'Start workers')),
+        });
+        await until(
+          async () =>
+            (await workerPage.executeJavaScript('document.querySelector("output").textContent')) ===
+            '16',
+        );
+        assert.match((await read('workers')).content, /16/);
+        await call('workers', 'BrowserControl', { action: 'release' });
+      }
+      assert.deepEqual(attachedTypes, [], 'worker targets must be excluded before attachment');
+      await host.request({ action: 'close', sessionId: 'workers', pageId: 'workers' });
+      assert.equal(window.isDestroyed(), false);
+    });
+    await check('manual-slow-navigation-stop-close-and-recovery', async () => {
+      await host.request({ action: 'create', page: page('manual') });
+      const start = performance.now();
+      await host.request({
+        action: 'open',
+        sessionId: 'manual',
+        pageId: 'manual',
+        url: origin + '/slow',
+        origins: [origin],
+        full: false,
+        manual: true,
+      });
+      assert.ok(performance.now() - start < 1000, 'manual open must not wait for the server');
+      await until(
+        async () =>
+          (await host.request({ action: 'state', sessionId: 'manual' })).states[0].loading,
+      );
+      await host.request({ action: 'stop', sessionId: 'manual', pageId: 'manual' });
+      await until(
+        async () =>
+          !(await host.request({ action: 'state', sessionId: 'manual' })).states[0].loading,
+      );
+      await host.request({
+        action: 'open',
+        sessionId: 'manual',
+        pageId: 'manual',
+        url: origin + '/manual',
+        origins: [origin],
+        full: false,
+        manual: true,
+      });
+      await until(async () => contents('manual') && !contents('manual').isLoadingMainFrame());
+      await host.request({
+        action: 'open',
+        sessionId: 'manual',
+        pageId: 'manual',
+        url: origin + '/slow',
+        origins: [origin],
+        full: false,
+        manual: true,
+      });
+      await host.request({ action: 'close', sessionId: 'manual', pageId: 'manual' });
+      assert.deepEqual((await host.request({ action: 'state', sessionId: 'manual' })).states, []);
+    });
     await check('no-debug-port-and-owner-isolation', async () => {
       assert.equal(app.commandLine.hasSwitch('remote-debugging-port'), false);
       for (const id of ['A', 'B']) {
@@ -118,6 +262,117 @@ const main = async () => {
     await check('parallel-hidden-fill-click-and-stale-reference', () =>
       Promise.all([work('A', 'alpha'), work('B', 'beta')]),
     );
+    await check('production-transport-scope-and-abrupt-close-settle-pending', async () => {
+      const isolated = new WebContentsView({
+        webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+      });
+      await isolated.webContents.loadURL('about:blank');
+      const connection = createBrowserPlaywrightTransport(isolated.webContents);
+      const pending = new Map();
+      let sequence = 0;
+      let rootSession;
+      connection.transport.onmessage = (message) => {
+        if (message.method === 'Target.attachedToTarget') rootSession = message.params.sessionId;
+        const waiter = pending.get(message.id);
+        if (waiter) {
+          pending.delete(message.id);
+          if (message.error) waiter.reject(Error(message.error.message));
+          else waiter.resolve(message.result);
+        }
+      };
+      const request = (method, params = {}, sessionId) => {
+        const id = ++sequence,
+          waiting = Promise.withResolvers();
+        pending.set(id, waiting);
+        connection.transport.send({ id, method, params, ...(sessionId ? { sessionId } : {}) });
+        return waiting.promise;
+      };
+      try {
+        const targets = await request('Target.getTargets');
+        assert.equal(targets.targetInfos.length, 1);
+        assert.equal(
+          targets.targetInfos[0].targetId,
+          isolated.webContents.getOrCreateDevToolsTargetId(),
+        );
+        await assert.rejects(
+          request('Target.attachToTarget', {
+            targetId: contents('B').getOrCreateDevToolsTargetId(),
+          }),
+          /not-supported/,
+        );
+        await assert.rejects(
+          request('Target.getTargetInfo', {
+            targetId: window.webContents.getOrCreateDevToolsTargetId(),
+          }),
+          /out-of-scope/,
+        );
+        await assert.rejects(
+          request('Input.insertText', { text: 'forbidden' }, 'foreign-session'),
+          /out-of-scope/,
+        );
+        for (const method of [
+          'Browser.close',
+          'Storage.clearDataForOrigin',
+          'Target.attachToBrowserTarget',
+        ])
+          await assert.rejects(request(method), /not-supported/);
+        await request('Target.setAutoAttach', { autoAttach: true });
+        assert.ok(rootSession);
+        const hung = request(
+          'Runtime.evaluate',
+          { expression: 'new Promise(() => {})', awaitPromise: true },
+          rootSession,
+        );
+        const rejected = assert.rejects(hung, /control-revoked/);
+        connection.transport.close();
+        await rejected;
+        assert.equal(pending.size, 0);
+        assert.equal(isolated.webContents.isDestroyed(), false);
+      } finally {
+        connection.transport.close();
+        isolated.webContents.close({ waitForBeforeUnload: false });
+      }
+    });
+    await check('popup-authority-new-tab-display-and-revocation', async () => {
+      const a = contents('A');
+      await a.executeJavaScript(`window.open('${origin}/child', '_blank'); true`);
+      await until(() => popupResults.length === 1);
+      const child = popupResults[0];
+      assert.equal(child.sessionId, 'A');
+      assert.equal(child.profileId, 'shared');
+      assert.equal(
+        (await host.request({ action: 'state', sessionId: 'A' })).display.pageId,
+        child.pageId,
+      );
+      assert.equal(
+        JSON.parse((await call('A', 'BrowserControl', { action: 'status' })).result.content).pageId,
+        'A',
+        'opening a tab must not silently transfer control',
+      );
+      await a.executeJavaScript(`window.open('${thirdOrigin}/blocked', '_blank'); true`);
+      assert.equal(
+        (await host.request({ action: 'state', sessionId: 'A' })).states.find(
+          (p) => p.pageId === 'A',
+        ).error,
+        'popup-blocked',
+      );
+      assert.equal(popupResults.length, 1);
+      await host.request({ action: 'close', sessionId: 'A', pageId: child.pageId });
+      const gate = Promise.withResolvers();
+      delayPopup = gate.promise;
+      await a.executeJavaScript(`window.open('${origin}/late-popup', '_blank'); true`);
+      await call('A', 'BrowserControl', { action: 'release' });
+      gate.resolve();
+      delayPopup = undefined;
+      await until(
+        async () =>
+          (await host.request({ action: 'state', sessionId: 'A' })).states[0].error ===
+          'popup-failed',
+      );
+      assert.equal(popupResults.length, 1, 'revoked popup ticket cannot create a page');
+      await call('A', 'BrowserControl', { action: 'select' });
+      assert.equal((await host.request({ action: 'state', sessionId: 'A' })).display.pageId, 'A');
+    });
     await check('native-screenshot-and-css-when-never-mounted', async () => {
       for (const id of ['A', 'B']) {
         const reply = await call(id, 'BrowserScreenshot');
@@ -155,6 +410,138 @@ const main = async () => {
         /sensitive-input/,
       );
     });
+    await check(
+      'sensitive-settings-independent-of-full-access-and-category-isolation',
+      async () => {
+        const a = contents('A');
+        const markup = `<section id="sensitive-fixture"><label>Test password<input id="test-password" type="password"></label><label>Test code<input id="test-code" autocomplete="one-time-code"></label><label>Test card<input id="test-card" autocomplete="cc-number"></label><label>Test security code<input id="test-cvc" name="cvc"></label><button onclick="this.dataset.clicked=1">获取验证码</button><button onclick="this.dataset.clicked=1">确认支付</button><label>Test focus<input id="test-focus"></label></section>`;
+        await a.executeJavaScript(
+          `document.body.insertAdjacentHTML('beforeend', ${JSON.stringify(markup)});document.querySelector('#test-focus').onfocus=()=>document.querySelector('[type=password]').focus();true`,
+        );
+        const off = { passwords: false, verificationCodes: false, payments: false };
+        const fields = [
+          ['Test password', 'test-password', 'passwords', 'fixture-password'],
+          ['Test code', 'test-code', 'verificationCodes', '123456'],
+          ['Test card', 'test-card', 'payments', 'fixture-card-number'],
+          ['Test security code', 'test-cvc', 'payments', '123'],
+        ];
+        for (const [label, id, category, text] of fields) {
+          await assert.rejects(
+            call(
+              'A',
+              'BrowserAct',
+              { action: 'fill', ...(await target('A', 'textbox', label)), text },
+              { full: true },
+            ),
+            /sensitive-input/,
+            'full access must not bypass browser settings',
+          );
+          const sensitiveActions = { ...off, [category]: true };
+          await call(
+            'A',
+            'BrowserAct',
+            { action: 'fill', ...(await target('A', 'textbox', label)), text },
+            { full: false, sensitiveActions },
+          );
+          assert.equal(await a.executeJavaScript(`document.getElementById('${id}').value`), text);
+          await assert.rejects(
+            call(
+              'A',
+              'BrowserAct',
+              { action: 'clear', ...(await target('A', 'textbox', label)) },
+              { full: true, sensitiveActions: off },
+            ),
+            /sensitive-input/,
+            'disabling must apply to the next operation',
+          );
+        }
+        // Opening login-related categories must not open the payment category.
+        await assert.rejects(
+          call(
+            'A',
+            'BrowserAct',
+            { action: 'fill', ...(await target('A', 'textbox', 'Test card')), text: 'blocked' },
+            { full: true, sensitiveActions: { ...off, passwords: true, verificationCodes: true } },
+          ),
+          /sensitive-input/,
+        );
+        for (const [label, category] of [
+          ['获取验证码', 'verificationCodes'],
+          ['确认支付', 'payments'],
+        ]) {
+          await assert.rejects(
+            call(
+              'A',
+              'BrowserAct',
+              { action: 'click', ...(await target('A', 'button', label)) },
+              { full: true },
+            ),
+            /sensitive-input/,
+          );
+          await call(
+            'A',
+            'BrowserAct',
+            { action: 'click', ...(await target('A', 'button', label)) },
+            { sensitiveActions: { ...off, [category]: true } },
+          );
+        }
+        assert.equal(
+          await a.executeJavaScript(
+            'document.querySelectorAll("#sensitive-fixture button[data-clicked]").length',
+          ),
+          2,
+        );
+        const all = { passwords: true, verificationCodes: true, payments: true };
+        await call(
+          'A',
+          'BrowserAct',
+          { action: 'append', ...(await target('A', 'textbox', 'Test password')), text: '-extra' },
+          { sensitiveActions: all },
+        );
+        await call(
+          'A',
+          'BrowserAct',
+          { action: 'press', ...(await target('A', 'textbox', 'Test password')), key: 'Backspace' },
+          { sensitiveActions: all },
+        );
+        assert.equal(
+          await a.executeJavaScript('document.querySelector("#test-password").value'),
+          'fixture-password-extr',
+        );
+        await call(
+          'A',
+          'BrowserAct',
+          { action: 'clear', ...(await target('A', 'textbox', 'Test password')) },
+          { sensitiveActions: all },
+        );
+        assert.equal(
+          await a.executeJavaScript('document.querySelector("#test-password").value'),
+          '',
+        );
+        await assert.rejects(
+          call(
+            'A',
+            'BrowserAct',
+            {
+              action: 'fill',
+              ...(await target('A', 'textbox', 'Test focus')),
+              text: 'must-not-enter',
+            },
+            { full: true, sensitiveActions: all },
+          ),
+          /input-target-changed/,
+        );
+        assert.equal(
+          await a.executeJavaScript('document.querySelector("[type=password]").value'),
+          'SECRET-DO-NOT-RETURN',
+        );
+        await assert.rejects(
+          call('A', 'BrowserRead', { pageId: 'B' }, { full: true, sensitiveActions: all }),
+          /page-unavailable/,
+        );
+        await a.executeJavaScript('document.querySelector("#sensitive-fixture").remove();true');
+      },
+    );
     await check('focus-transfer-and-sensitive-type-changes-block-input', async () => {
       await contents('A').executeJavaScript(
         `document.body.insertAdjacentHTML('beforeend', '<label>Jump<input id="jump"></label><label>Morph<input id="morph"></label>');document.querySelector('#jump').onfocus=()=>document.querySelector('[type=password]').focus();document.querySelector('#morph').onfocus=function(){this.type='password'};true`,
@@ -190,15 +577,15 @@ const main = async () => {
       const original = debuggerApi.sendCommand.bind(debuggerApi);
       // 在最后一次宿主校验之后、原生输入之前转移焦点，覆盖两次协议请求间的竞争。
       for (const action of ['fill', 'clear', 'press']) {
-        debuggerApi.sendCommand = async (method, params) => {
+        debuggerApi.sendCommand = async (method, params, sessionId) => {
           if (
             method === 'Input.insertText' ||
-            (method === 'Input.dispatchKeyEvent' && params.type === 'keyDown')
+            (method === 'Input.dispatchKeyEvent' && ['keyDown', 'rawKeyDown'].includes(params.type))
           )
             await contents('A').executeJavaScript(
               'document.querySelector("[type=password]").focus();true',
             );
-          return original(method, params);
+          return original(method, params, sessionId);
         };
         try {
           await assert.rejects(
@@ -295,7 +682,7 @@ const main = async () => {
       });
       await call('A', 'BrowserAct', {
         action: 'scroll',
-        ...(await target('A', 'RootWebArea', '/A')),
+        ...(await target('A', 'document', '/A')),
         deltaY: 500,
       });
       await call('A', 'BrowserWait', { condition: 'loaded', timeoutMs: 1000 });
@@ -378,14 +765,159 @@ const main = async () => {
       );
       assert.ok(!received.some((r) => r.path === '/top'));
     });
+    await check('same-origin-and-cross-origin-frame-read-fill-css-and-authorization', async () => {
+      const cross = `http://localhost:${server.address().port}`;
+      const a = contents('A');
+      await a.executeJavaScript(`(async () => {
+        for (const url of ${JSON.stringify([origin + '/frame-same', cross + '/frame-cross'])}) {
+          await new Promise((resolve,reject) => {const f=document.createElement('iframe');f.style='width:600px;height:300px';const timer=setTimeout(()=>reject(Error('fixture-frame-load-timeout:'+url)),10000);f.onload=()=>{clearTimeout(timer);resolve()};f.src=url;document.body.append(f)});
+        } return true;
+      })()`);
+      const snapshot = await read('A');
+      const crossMeta = snapshot.nodes.find(
+        (n) => n.url === cross + '/frame-cross' && n.frameId && !n.ref,
+      );
+      assert.ok(crossMeta);
+      assert.equal(crossMeta.authorized, false);
+      assert.ok(!snapshot.nodes.some((n) => n.ref && n.frameId === crossMeta.frameId));
+      await assert.rejects(
+        call('A', 'BrowserRead', { frameId: crossMeta.frameId }),
+        /origin-approval/,
+      );
+      for (const url of [origin + '/frame-same', cross + '/frame-cross']) {
+        const frameId = (await read('A')).nodes.find((n) => n.url === url && !n.ref).frameId;
+        const extra = { origins: [origin, cross] };
+        const frameTarget = async (role, name) => {
+          const reply = await call('A', 'BrowserRead', { frameId }, extra);
+          const node = reply.result.content
+            .split('\n')
+            .filter((line) => line.startsWith('{'))
+            .map(JSON.parse)
+            .find((n) => n.role === role && n.name === name);
+          assert.ok(node, reply.result.content);
+          return { observationId: reply.result.observationId, ref: node.ref };
+        };
+        const ref = await frameTarget('textbox', 'Search');
+        assert.deepEqual(
+          (
+            await host.request({
+              action: 'origins',
+              sessionId: 'A',
+              input: { pageId: 'A', action: 'fill', ...ref, text: 'frame-value' },
+            })
+          ).origins,
+          [new URL(url).origin],
+        );
+        await call('A', 'BrowserAct', { action: 'fill', ...ref, text: 'frame-value' }, extra);
+        await call(
+          'A',
+          'BrowserAct',
+          { action: 'click', ...(await frameTarget('button', 'Submit')) },
+          extra,
+        );
+        const frame = a.mainFrame.frames.find((f) => f.url === url);
+        assert.ok(frame);
+        assert.equal(
+          await frame.executeJavaScript('document.querySelector("output").textContent'),
+          'frame-value',
+        );
+        const styles = await call(
+          'A',
+          'BrowserInspect',
+          await frameTarget('button', 'Submit'),
+          extra,
+        );
+        assert.match(styles.result.content, /computedStyle/);
+      }
+      await a.executeJavaScript('document.querySelectorAll("iframe").forEach(f=>f.remove());true');
+    });
+    await check('generic-drag-and-low-level-mouse-gesture', async () => {
+      const a = contents('A');
+      await a.executeJavaScript(
+        `document.body.insertAdjacentHTML('afterbegin', '<section id="drag-fixture"><div role="button" aria-label="Card" draggable="true" id="card" style="width:100px;height:70px;background:white">Card</div><div role="button" aria-label="Drop" id="drop" style="width:120px;height:80px;background:yellow">Drop</div><input type="range" aria-label="Size" id="size" min="0" max="100" value="0" style="width:240px"></section>');document.querySelector('#card').ondragstart=e=>e.dataTransfer.setData('text/plain','card');document.querySelector('#drop').ondragover=e=>e.preventDefault();document.querySelector('#drop').ondrop=e=>{e.preventDefault();window.dropResult=e.dataTransfer.getData('text/plain')};true`,
+      );
+      const s = await read('A');
+      await call('A', 'BrowserAct', {
+        action: 'drag',
+        observationId: s.observationId,
+        ref: s.nodes.find((n) => n.name === 'Card').ref,
+        toRef: s.nodes.find((n) => n.name === 'Drop').ref,
+      });
+      assert.equal(await a.executeJavaScript('window.dropResult'), 'card');
+      await call('A', 'BrowserAct', {
+        action: 'mouse_down',
+        ...(await target('A', 'slider', 'Size')),
+        position: { x: 8, y: 8 },
+      });
+      await call('A', 'BrowserAct', {
+        action: 'mouse_move',
+        ...(await target('A', 'slider', 'Size')),
+        position: { x: 180, y: 8 },
+      });
+      await call('A', 'BrowserAct', { action: 'mouse_up' });
+      assert.ok(Number(await a.executeJavaScript('document.querySelector("#size").value')) > 50);
+      await a.executeJavaScript(
+        'window.released=0;document.addEventListener("mouseup",()=>window.released++);true',
+      );
+      const nativeSend = a.debugger.sendCommand.bind(a.debugger);
+      a.debugger.sendCommand = async (method, params, sessionId) => {
+        const result = await nativeSend(method, params, sessionId);
+        if (method === 'Input.dispatchMouseEvent' && params.type === 'mousePressed')
+          throw Error('fixture lost mouse-down acknowledgement');
+        return result;
+      };
+      try {
+        await assert.rejects(
+          call('A', 'BrowserAct', {
+            action: 'mouse_down',
+            ...(await target('A', 'slider', 'Size')),
+            position: { x: 8, y: 8 },
+          }),
+          /result-unknown/,
+        );
+        assert.ok(
+          await a.executeJavaScript('window.released>0'),
+          'failed mouse-down must release the native button',
+        );
+      } finally {
+        a.debugger.sendCommand = nativeSend;
+      }
+      await a.executeJavaScript('document.querySelector("#drag-fixture").remove();true');
+    });
+    await check('human-assistance-retains-page-and-resumes-same-run', async () => {
+      const original = contents('A').id;
+      await host.request({ action: 'assist', sessionId: 'A', pageId: 'A', runId: 'run-A' });
+      assert.equal(
+        (await host.request({ action: 'state', sessionId: 'A' })).states.find(
+          (s) => s.pageId === 'A',
+        ).controlled,
+        false,
+      );
+      await assert.rejects(call('A', 'BrowserRead'), /control-required/);
+      await work('B', 'other-session-continues');
+      await call('A', 'BrowserControl', { action: 'select' });
+      assert.equal(contents('A').id, original);
+      await work('A', 'same-run-resumed');
+    });
     await check('inflight-revocation-fences-queued-actions', async () => {
       const ref = await target('C', 'textbox', 'Search');
-      await contents('C').executeJavaScript('window.requestAnimationFrame=()=>0;true');
+      const debuggerApi = contents('C').debugger;
+      const send = debuggerApi.sendCommand.bind(debuggerApi);
+      const entered = Promise.withResolvers();
+      const gate = Promise.withResolvers();
+      debuggerApi.sendCommand = async (method, params, sessionId) => {
+        if (method === 'Input.insertText') {
+          entered.resolve();
+          await gate.promise;
+        }
+        return send(method, params, sessionId);
+      };
       const pending = call('C', 'BrowserAct', { action: 'fill', ...ref, text: 'must-not-appear' });
       const queued = call('C', 'BrowserRead');
       const settled = Promise.allSettled([pending, queued]);
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await entered.promise;
       await host.request({ action: 'revoke', sessionId: 'C', runId: 'run-C', permanent: true });
+      gate.resolve();
       const outcomes = await settled;
       assert.equal(outcomes[0].status, 'rejected');
       assert.equal(outcomes[0].reason.uncertain, true);

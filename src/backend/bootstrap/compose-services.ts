@@ -148,6 +148,7 @@ export function composeServices(options: {
       },
     },
     screenshot: images.captureBrowserScreenshot,
+    assist: questions.browserAssist,
   });
   const permissions = createToolPermissions(
     database.store,

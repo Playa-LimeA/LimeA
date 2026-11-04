@@ -27,12 +27,16 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
       const imageNotices: string[] = [];
       const timings: { name: string; ms: number }[] = [];
       const logs: string[] = [];
+      const watcherReady = Promise.withResolvers<void>();
+      const pageVisible = Promise.withResolvers<void>();
+      const previewChecked = Promise.withResolvers<void>();
+      let sparePageId: string | undefined;
       let origin = '';
       const server = createServer(async (req, res) => {
         if (req.method === 'GET') {
           res.setHeader('Content-Type', 'text/html; charset=utf-8');
           res.end(
-            `<html><title>${req.url}</title><body style="background:#f2f5ed"><label>Search<input></label><button onclick="document.querySelector('output').textContent=document.querySelector('input').value">Submit</button><output>empty</output></body></html>`,
+            `<html><title>${req.url}</title><body style="background:#f2f5ed"><label>Search<input type="password"></label><button onclick="document.querySelector('output').textContent=document.querySelector('input').value">获取验证码</button><output>empty</output></body></html>`,
           );
           return;
         }
@@ -43,12 +47,21 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
             messages: { role: string; content: unknown }[];
             tools?: { function: { name: string } }[];
           };
-          const tag = input.messages.some((m) => m.role === 'user' && m.content === 'browser-A')
-            ? 'A'
-            : 'B';
+          const tag = input.messages.some(
+            (m) => m.role === 'user' && m.content === 'browser-assist',
+          )
+            ? 'Assist'
+            : input.messages.some((m) => m.role === 'user' && m.content === 'browser-A')
+              ? 'A'
+              : 'B';
           const count = (counts.get(tag) ?? 0) + 1;
           counts.set(tag, count);
           const step = count - (permissionMode === 'full' ? 0 : 1);
+          if (permissionMode === 'full' && tag === 'A') {
+            if (step === 1) await watcherReady.promise;
+            if (step === 3) await pageVisible.promise;
+            if (step === 7) await previewChecked.promise;
+          }
           assert.ok(input.tools?.some((t) => t.function.name === 'BrowserScreenshot'));
           const previous = input.messages.filter((m) => m.role === 'tool').at(-1)?.content;
           const value =
@@ -73,7 +86,25 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
           const call = (name: string, args: object) =>
             readProtocolStream('chat-completions', args, { name, callId: `${tag}-${step}` });
           let response: string;
-          if (step === 0) response = call('WebFetch', { url: `${origin}/${tag}` });
+          if (tag === 'Assist') {
+            if (count === 1) response = call('BrowserControl', { action: 'start' });
+            else if (count === 2)
+              response = call('BrowserNavigate', {
+                action: 'goto',
+                pageId,
+                url: `${origin}/Assist`,
+              });
+            else if (count === 3)
+              response = call('BrowserControl', {
+                action: 'assist',
+                pageId,
+                reason: '请在侧边浏览器完成测试操作，然后继续原任务。',
+              });
+            else if (count === 4) response = call('BrowserControl', { action: 'select', pageId });
+            else if (count === 5) response = call('BrowserRead', { pageId });
+            else if (count === 6) response = call('BrowserControl', { action: 'release' });
+            else response = protocolStream('chat-completions', { chunks: ['browser-assist-done'] });
+          } else if (step === 0) response = call('WebFetch', { url: `${origin}/${tag}` });
           else if (step === 1) response = call('BrowserControl', { action: 'start' });
           else if (step === 2)
             response = call('BrowserNavigate', { pageId, action: 'goto', url: `${origin}/${tag}` });
@@ -85,7 +116,7 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
               text: `value-${tag}`,
             });
           else if (step === 6)
-            response = call('BrowserAct', { ...ref('button', 'Submit'), action: 'click' });
+            response = call('BrowserAct', { ...ref('button', '获取验证码'), action: 'click' });
           else if (step === 7) response = call('BrowserScreenshot', { pageId });
           else if (step === 8) {
             if (body.includes('pixels are NOT present')) imageNotices.push(tag);
@@ -165,6 +196,16 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
           window.browserEvents = [];
           (window.limea as DesktopApi).onChatEvent((event) => window.browserEvents.push(event));
         });
+        await page.evaluate(() =>
+          window.limea.browserRequest({
+            action: 'save-settings',
+            settings: {
+              isolateSessions: false,
+              requireHumanAssistance: true,
+              sensitiveActions: { passwords: true, verificationCodes: true, payments: false },
+            },
+          }),
+        );
         const runs = await page.evaluate(
           (mode) =>
             Promise.all(
@@ -180,13 +221,11 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
             ),
           permissionMode,
         );
-        if (permissionMode !== 'full') {
-          await page.reload();
-          await page.evaluate(() => {
-            window.browserEvents = [];
-            (window.limea as DesktopApi).onChatEvent((event) => window.browserEvents.push(event));
-          });
-        }
+        await page.reload();
+        await page.evaluate(() => {
+          window.browserEvents = [];
+          (window.limea as DesktopApi).onChatEvent((event) => window.browserEvents.push(event));
+        });
         const liveSnapshots = await page.evaluate(
           (ids) =>
             Promise.all(
@@ -196,6 +235,75 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
             ),
           runs.map((r) => r.session.sessionId),
         );
+        if (permissionMode === 'full') {
+          // Start with another visible tab, then let the model select a new one.
+          // Watching the same native page must show its live edits without takeover.
+          await page.locator(`[data-session-id="${runs[0]!.session.sessionId}"]`).click();
+          await page.locator('.details-launcher-entry').filter({ hasText: '浏览器' }).click();
+          const spare = await page.evaluate(
+            (sessionId) => window.limea.browserRequest({ action: 'create', sessionId }),
+            runs[0]!.session.sessionId,
+          );
+          sparePageId = spare.pages![0]!.pageId;
+          await page.locator('.browser-panel [role="tab"]').waitFor();
+          watcherReady.resolve();
+          await page.waitForFunction(
+            () =>
+              document.querySelector(
+                '.workspace-root:not([hidden]) .browser-panel [role="tab"][aria-selected="true"]',
+              )?.textContent === '/A',
+          );
+          const shown = await app!.evaluate(
+            ({ BrowserWindow }, url) =>
+              BrowserWindow.getAllWindows().some((w) =>
+                w.contentView.children.some(
+                  (v) =>
+                    'webContents' in v &&
+                    (v as Electron.WebContentsView).webContents.getURL() === url &&
+                    v.getVisible(),
+                ),
+              ),
+            `${origin}/A`,
+          );
+          assert.equal(shown, true);
+          pageVisible.resolve();
+          for (let attempt = 0; attempt < 200; attempt++) {
+            if ((counts.get('A') ?? 0) >= 7) break;
+            if (attempt === 199) throw Error('visible agent interaction timed out');
+            await page.waitForTimeout(50);
+          }
+          const liveValue = await app!.evaluate(
+            async ({ webContents }, url) =>
+              webContents
+                .getAllWebContents()
+                .find((w) => w.getURL() === url)!
+                .executeJavaScript('document.querySelector("output").textContent'),
+            `${origin}/A`,
+          );
+          assert.equal(liveValue, 'value-A');
+          const state = await page.evaluate(
+            (sessionId) => window.limea.browserRequest({ action: 'list', sessionId }),
+            runs[0]!.session.sessionId,
+          );
+          assert.ok(state.states!.some((s) => s.pageId === state.display?.pageId && s.controlled));
+          const preview = await app!.evaluate(async ({ BrowserWindow, desktopCapturer }) => {
+            const target = BrowserWindow.getAllWindows()[0]!;
+            const sources = await desktopCapturer.getSources({
+              types: ['window'],
+              thumbnailSize: { width: 2000, height: 1400 },
+            });
+            return sources
+              .find((source) => source.id === target.getMediaSourceId())!
+              .thumbnail.toPNG()
+              .toString('base64');
+          });
+          await mkdir(resolve('artifacts/browser-navigation'), { recursive: true });
+          await writeFile(
+            resolve('artifacts/browser-navigation/agent-live.png'),
+            Buffer.from(preview, 'base64'),
+          );
+          previewChecked.resolve();
+        }
         // Use actual persisted approvals and the visible prompt, including the ordinary
         // WebFetch grant first. It must not authorize the later signed-in browser visit.
         const approvals: { sessionId: string; kind?: string; accessMode?: string }[] = [];
@@ -253,6 +361,12 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
                 ],
           );
         }
+        if (sparePageId)
+          await page.evaluate(
+            ({ sessionId, pageId }) =>
+              window.limea.browserRequest({ action: 'close', sessionId, pageId }),
+            { sessionId: runs[0]!.session.sessionId, pageId: sparePageId },
+          );
         for (const [index, run] of runs.entries()) {
           const tag = index === 0 ? 'A' : 'B';
           const snapshot = await page.evaluate(
@@ -449,6 +563,43 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
         await page.locator('.details-launcher-entry').filter({ hasText: '浏览器' }).click();
         await visiblePage('B', true);
         await visiblePage('A', false);
+        if (permissionMode === 'full') {
+          const assistRun = await page.evaluate(() =>
+            window.limea.startRun({
+              sessionId: null,
+              requestKey: crypto.randomUUID(),
+              content: 'browser-assist',
+              conversationMode: 'work',
+              permissionMode: 'full',
+            }),
+          );
+          await page.reload();
+          await page.locator(`[data-session-id="${assistRun.session.sessionId}"]`).click();
+          await page.getByText('浏览器等待人工操作', { exact: true }).waitFor();
+          assert.equal(counts.get('Assist'), 3);
+          const state = await page.evaluate(
+            (id) => window.limea.browserRequest({ action: 'list', sessionId: id }),
+            assistRun.session.sessionId,
+          );
+          assert.equal(state.states?.[0]?.controlled, false);
+          const questions = await page.evaluate(
+            (id) => window.limea.listQuestions(id),
+            assistRun.session.sessionId,
+          );
+          assert.equal(questions[0]?.runId, assistRun.run.runId);
+          assert.equal(questions[0]?.deadlineAt, null);
+          await page.reload();
+          await page.locator(`[data-session-id="${assistRun.session.sessionId}"]`).click();
+          await page.getByText('浏览器等待人工操作', { exact: true }).waitFor();
+          await mkdir(resolve('artifacts/browser-ui'), { recursive: true });
+          await page.screenshot({ path: resolve('artifacts/browser-ui/assistance.png') });
+          await page.getByRole('button', { name: '已完成，继续任务', exact: true }).click();
+          await page
+            .getByTestId('chat')
+            .getByText('browser-assist-done', { exact: true })
+            .waitFor();
+          assert.equal(counts.get('Assist'), 7);
+        }
         await page.locator('.workspace-root:visible .sidebar-settings').click();
         await page
           .locator('.settings-navigation:visible')
@@ -456,6 +607,26 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
           .click();
         await page.locator('#browser-isolate').click();
         await page.getByText('已保存，对新建的会话浏览器生效。', { exact: true }).waitFor();
+        for (const key of ['passwords', 'verificationCodes', 'payments']) {
+          await page.locator(`#browser-sensitive-${key}`).click();
+          await page.getByText('已保存，对后续浏览器操作生效。', { exact: true }).waitFor();
+          await page.waitForFunction(
+            (key) => !document.querySelector(`#browser-sensitive-${key}`)?.hasAttribute('disabled'),
+            key,
+          );
+        }
+        assert.equal(
+          await page.locator('#browser-sensitive-passwords').getAttribute('aria-checked'),
+          'false',
+        );
+        assert.equal(
+          await page.locator('#browser-sensitive-verificationCodes').getAttribute('aria-checked'),
+          'false',
+        );
+        assert.equal(
+          await page.locator('#browser-sensitive-payments').getAttribute('aria-checked'),
+          'true',
+        );
         await mkdir(resolve('artifacts/browser-runtime'), { recursive: true });
         await page.screenshot({ path: resolve('artifacts/browser-runtime/settings.png') });
         await writeFile(
@@ -471,7 +642,11 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
         page = await launch();
         assert.deepEqual(
           (await page.evaluate(() => window.limea.browserRequest({ action: 'settings' }))).settings,
-          { isolateSessions: true },
+          {
+            isolateSessions: true,
+            requireHumanAssistance: true,
+            sensitiveActions: { passwords: false, verificationCodes: false, payments: true },
+          },
         );
         for (const sessionId of ids) {
           const restored = await page.evaluate(
@@ -531,6 +706,9 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
         console.error(logs.join('').slice(-4000));
         throw error;
       } finally {
+        watcherReady.resolve();
+        pageVisible.resolve();
+        previewChecked.resolve();
         await app?.close();
         server.closeAllConnections();
         await new Promise<void>((r) => server.close(() => r()));

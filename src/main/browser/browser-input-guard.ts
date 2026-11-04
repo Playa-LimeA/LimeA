@@ -1,16 +1,32 @@
-import { BrowserError } from '../../shared/contracts/browser';
+import {
+  BrowserError,
+  DEFAULT_BROWSER_SENSITIVE_ACTIONS,
+  type BrowserSensitiveActions,
+} from '../../shared/contracts/browser';
 
 type Send = (method: string, params?: object) => Promise<Record<string, unknown>>;
+const sensitivePatterns: Record<keyof BrowserSensitiveActions, string> = {
+  passwords: 'password|密码',
+  verificationCodes: 'one-time-code|验证码',
+  payments: 'cc-|credit.?card|card.?number|cvv|cvc|支付',
+};
+export function isBrowserInputBlocked(identity: string, allowed: BrowserSensitiveActions) {
+  return Object.entries(sensitivePatterns).some(
+    ([category, pattern]) =>
+      !allowed[category as keyof BrowserSensitiveActions] &&
+      new RegExp(pattern, 'i').test(identity),
+  );
+}
 
 /** 在隔离环境检查真实 DOM；页面覆写 focus/原型方法不能伪造校验结果。 */
-const install = `function() {
+const install = `function(allowedSensitiveActions, sensitivePatterns) {
   const target = this, document = target.ownerDocument, window = document.defaultView;
   let blocked = false;
   const problem = (focused) => {
     if (!target.isConnected || target.disabled) return 'browser-element-not-actionable';
     const identity = ['type', 'autocomplete', 'name', 'id', 'placeholder', 'aria-label']
       .map(name => target.getAttribute(name) || '').concat([...target.labels || []].map(label => label.textContent)).join(' ');
-    if (/password|one-time-code|cc-|credit.?card|card.?number|cvv|cvc|验证码|密码|支付/i.test(identity))
+    if (Object.entries(sensitivePatterns).some(([category, pattern]) => !allowedSensitiveActions[category] && new RegExp(pattern, 'i').test(identity)))
       return 'browser-sensitive-input';
     if (focused && target.getRootNode().activeElement !== target) return 'browser-input-target-changed';
     return null;
@@ -29,7 +45,7 @@ const install = `function() {
       let error = problem(false);
       if (error) return error;
       if (editable && (!['INPUT', 'TEXTAREA'].includes(target.tagName) || target.readOnly ||
-          !['text', 'search', 'url', 'email', 'tel', 'textarea'].includes(target.type))) return 'browser-element-not-actionable';
+          !['text', 'search', 'url', 'email', 'tel', 'textarea', 'password'].includes(target.type))) return 'browser-element-not-actionable';
       target.focus();
       error = problem(true);
       if (error) return error;
@@ -47,12 +63,17 @@ const install = `function() {
   };
 }`;
 
-export async function createBrowserInputGuard(send: Send, backendNodeId: number) {
+export async function createBrowserInputGuard(
+  send: Send,
+  backendNodeId: number,
+  allowedSensitiveActions = DEFAULT_BROWSER_SENSITIVE_ACTIONS,
+  frameId?: string,
+) {
   const { frameTree } = (await send('Page.getFrameTree')) as {
     frameTree: { frame: { id: string } };
   };
   const { executionContextId } = await send('Page.createIsolatedWorld', {
-    frameId: frameTree.frame.id,
+    frameId: frameId || frameTree.frame.id,
     worldName: 'limea-browser-input',
   });
   const { object } = (await send('DOM.resolveNode', { backendNodeId, executionContextId })) as {
@@ -64,6 +85,7 @@ export async function createBrowserInputGuard(send: Send, backendNodeId: number)
     const created = await send('Runtime.callFunctionOn', {
       objectId: object.objectId,
       functionDeclaration: install,
+      arguments: [{ value: allowedSensitiveActions }, { value: sensitivePatterns }],
     });
     guardId = (created['result'] as { objectId?: string } | undefined)?.objectId;
     if (created['exceptionDetails'] || !guardId)

@@ -47,6 +47,74 @@ const questions = {
 } as AskInput;
 const valid = [{ id: 'env', selected: ['开发'] }];
 const migrationsDirectory = resolve('src/infrastructure/database/migrations');
+test('browser assistance persists without a deadline and waits for explicit continuation in the same run', async () => {
+  await fixture(async ({ store, root }) => {
+    const input = {
+      action: 'assist' as const,
+      pageId: 'page',
+      reason: 'Please complete the ordinary embedded form.',
+    };
+    const { run, executionId } = await prepare(store, root, input, 'BrowserControl');
+    const service = createQuestionService({
+      store,
+      readAskSettings: async () => {
+        throw Error('browser assistance must not use the Ask timeout');
+      },
+    });
+    const signal = new AbortController();
+    let done = false;
+    const pending = service
+      .browserAssist(input, {
+        runId: run.runId,
+        executionId,
+        workspaceRoot: root,
+        signal: signal.signal,
+      })
+      .then(() => {
+        done = true;
+      });
+    const saved = await until(async () => (await store.listQuestions('session'))[0]);
+    assert.equal(saved.purpose, 'browser-assistance');
+    assert.equal(saved.deadlineAt, null);
+    assert.equal(saved.runId, run.runId);
+    assert.equal(
+      (await store.settleQuestion({ questionId: executionId, reason: 'timeout' })).status,
+      'pending',
+    );
+    assert.equal(done, false);
+    await service.answerQuestion({
+      questionId: executionId,
+      answers: [{ id: 'browser-assist', selected: ['Continue'] }],
+    });
+    await pending;
+    assert.equal((await store.getQuestion(executionId))?.status, 'answered');
+    assert.equal(done, true);
+    await service.dispose();
+  });
+});
+test('cancelling browser assistance never resumes the waiting operation', async () => {
+  await fixture(async ({ store, root }) => {
+    const input = { action: 'assist' as const, pageId: 'page', reason: 'Manual operation needed' };
+    const { run, executionId } = await prepare(store, root, input, 'BrowserControl');
+    const service = createQuestionService({
+      store,
+      readAskSettings: async () => ({ askAnswerTimeoutMs: 30000 }),
+    });
+    const cancellation = new AbortController();
+    const pending = service.browserAssist(input, {
+      runId: run.runId,
+      executionId,
+      workspaceRoot: root,
+      signal: cancellation.signal,
+    });
+    const rejected = assert.rejects(pending, /ask-cancelled/);
+    await until(() => store.getQuestion(executionId));
+    cancellation.abort();
+    await rejected;
+    assert.equal((await store.getQuestion(executionId))?.status, 'cancelled');
+    await service.dispose();
+  });
+});
 async function until<T>(read: () => Promise<T | null | undefined | false>): Promise<T> {
   const end = Date.now() + 8000;
   while (Date.now() < end) {
@@ -92,7 +160,7 @@ async function prepare(
   store: ConversationStore,
   root: string,
   input: ToolInput = questions,
-  name: 'Ask' | 'PopQuiz' | 'Read' = 'Ask',
+  name: 'Ask' | 'PopQuiz' | 'Read' | 'BrowserControl' = 'Ask',
   sessionId = 'session',
   workspaceId?: string,
 ) {

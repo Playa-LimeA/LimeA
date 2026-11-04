@@ -12,6 +12,8 @@ import type { ConversationStore } from '../ports/conversation-store.ts';
 import {
   BrowserError,
   browserToolSchemas,
+  browserSettingsSchema,
+  DEFAULT_BROWSER_SETTINGS,
   type BrowserHostPort,
   type BrowserHostRequest,
   type BrowserPage,
@@ -27,6 +29,206 @@ import type { ModelMessage } from 'ai';
 import sharp from 'sharp';
 
 const migrationsDirectory = resolve('src/infrastructure/database/migrations');
+test('browser sensitive settings are read for each action independently of full access and cannot be supplied by the model', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-browser-sensitive-settings-'));
+  const db = await openDatabase({
+    databasePath: join(directory, 'limea.sqlite'),
+    migrationsDirectory,
+  });
+  t.after(async () => {
+    await db.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  db.store.createSession({ sessionId: 'A', title: 'A' });
+  db.store.getBrowserProfile('A');
+  db.store.saveBrowserPage({
+    sessionId: 'A',
+    pageId: 'page',
+    profileId: 'shared',
+    status: 'live',
+    url: 'about:blank',
+    title: '',
+  });
+  const calls: Extract<BrowserHostRequest, { action: 'execute' }>[] = [];
+  const service = createBrowserService({
+    store: db.store as unknown as BrowserStore & ConversationStore,
+    host: {
+      async request(input) {
+        if (input.action === 'execute') calls.push(input);
+        return {};
+      },
+    },
+    screenshot: async () => {
+      throw Error('unused');
+    },
+  });
+  const tool = service.tools.find((tool) => tool.name === 'BrowserAct')!;
+  const input = {
+    pageId: 'page',
+    action: 'fill',
+    observationId: 'snapshot',
+    ref: 'e1',
+    text: 'fixture-value',
+  };
+  const scope = {
+    sessionId: 'A',
+    runId: 'run',
+    executionId: 'execution',
+    workspaceRoot: directory,
+    signal: new AbortController().signal,
+    browserInteractive: true,
+  };
+  await tool.execute(input, { ...scope, fullAccess: true });
+  assert.deepEqual(calls.at(-1)?.sensitiveActions, DEFAULT_BROWSER_SETTINGS.sensitiveActions);
+  const settings = {
+    ...DEFAULT_BROWSER_SETTINGS,
+    sensitiveActions: { passwords: true, verificationCodes: true, payments: false },
+  };
+  await service.request({ action: 'save-settings', settings });
+  await tool.execute(input, scope);
+  assert.equal(calls.at(-1)?.full, false);
+  assert.deepEqual(calls.at(-1)?.sensitiveActions, settings.sensitiveActions);
+  await service.request({ action: 'save-settings', settings: DEFAULT_BROWSER_SETTINGS });
+  await tool.execute(input, { ...scope, fullAccess: true });
+  assert.deepEqual(calls.at(-1)?.sensitiveActions, DEFAULT_BROWSER_SETTINGS.sensitiveActions);
+  await assert.rejects(
+    async () => tool.execute({ ...input, sensitiveActions: settings.sensitiveActions }, scope),
+    /Unrecognized key/,
+  );
+  assert.equal(calls.length, 3);
+});
+
+test('manual stop interrupts a queued agent operation before waiting for its completion', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-browser-stop-'));
+  const db = await openDatabase({
+    databasePath: join(directory, 'limea.sqlite'),
+    migrationsDirectory,
+  });
+  t.after(async () => {
+    await db.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  db.store.createSession({ sessionId: 'A', title: 'A' });
+  db.store.getBrowserProfile('A');
+  const current: BrowserPage = {
+    sessionId: 'A',
+    pageId: 'page',
+    profileId: 'shared',
+    status: 'live',
+    url: 'about:blank',
+    title: '',
+  };
+  db.store.saveBrowserPage(current);
+  const entered = Promise.withResolvers<void>();
+  const interrupted = Promise.withResolvers<never>();
+  const calls: string[] = [];
+  const service = createBrowserService({
+    store: db.store as unknown as BrowserStore & ConversationStore,
+    host: {
+      async request(input) {
+        calls.push(input.action);
+        if (input.action === 'execute') {
+          entered.resolve();
+          return interrupted.promise;
+        }
+        if (input.action === 'revoke')
+          interrupted.reject(new BrowserError('browser-control-revoked'));
+        if (input.action === 'stop') {
+          assert.equal(db.store.listBrowserPages('A')[0]?.status, 'unknown');
+          return { page: current };
+        }
+        return {};
+      },
+    },
+    screenshot: async () => {
+      throw Error('unused');
+    },
+  });
+  const running = service.tools
+    .find((tool) => tool.name === 'BrowserWait')!
+    .execute(
+      { pageId: 'page', condition: 'loaded' },
+      {
+        sessionId: 'A',
+        runId: 'run',
+        executionId: 'execution',
+        workspaceRoot: directory,
+        signal: new AbortController().signal,
+      },
+    );
+  const rejected = assert.rejects(running, /browser-control-revoked/);
+  await entered.promise;
+  await service.request({ action: 'stop', sessionId: 'A', pageId: 'page' });
+  await rejected;
+  assert.deepEqual(calls, ['execute', 'revoke', 'stop', 'state']);
+  assert.equal(db.store.listBrowserPages('A')[0]?.status, 'live');
+});
+
+test('popup creates a durable same-session page before host consumption; expired tickets leave no open tab', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-browser-popup-'));
+  const db = await openDatabase({
+    databasePath: join(directory, 'limea.sqlite'),
+    migrationsDirectory,
+  });
+  t.after(async () => {
+    await db.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  db.store.createSession({ sessionId: 'A', title: 'A' });
+  db.store.saveBrowserSettings({ ...DEFAULT_BROWSER_SETTINGS, isolateSessions: true });
+  const profile = db.store.getBrowserProfile('A');
+  const source: BrowserPage = {
+    sessionId: 'A',
+    pageId: 'source',
+    profileId: profile.profileId,
+    status: 'live',
+    url: 'https://example.com',
+    title: '',
+  };
+  db.store.saveBrowserPage(source);
+  let expired = false;
+  let uncertain = false;
+  const service = createBrowserService({
+    store: db.store as unknown as BrowserStore & ConversationStore,
+    host: {
+      async request(input) {
+        assert.equal(input.action, 'popup');
+        if (input.action !== 'popup') throw Error('unexpected request');
+        assert.equal(input.page.profileId, source.profileId);
+        assert.deepEqual(
+          db.store.listBrowserPages('A').find((page) => page.pageId === input.page.pageId),
+          input.page,
+        );
+        assert.equal(input.page.status, 'unknown');
+        if (uncertain) throw new BrowserError('browser-transport-timeout', true);
+        if (expired) throw new BrowserError('browser-popup-expired');
+        return { page: { ...input.page, status: 'live' as const } };
+      },
+    },
+    screenshot: async () => {
+      throw Error('unused');
+    },
+  });
+  const popup = {
+    sessionId: 'A',
+    sourcePageId: 'source',
+    token: 'host-ticket',
+    url: 'https://example.com/child',
+  };
+  await service.popup(popup);
+  assert.equal(db.store.listBrowserPages('A').length, 2);
+  expired = true;
+  await assert.rejects(service.popup(popup), /browser-popup-expired/);
+  assert.equal(db.store.listBrowserPages('A').length, 2);
+  await assert.rejects(
+    service.popup({ ...popup, sourcePageId: 'missing' }),
+    /browser-owner-mismatch/,
+  );
+  uncertain = true;
+  await assert.rejects(service.popup(popup), /browser-transport-timeout/);
+  assert.equal(db.store.listBrowserPages('A').at(-1)?.status, 'unknown');
+});
+
 test('tool create, reopen and close carry the run and cancellation signal; manual UI requests do not', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-browser-run-context-'));
   const db = await openDatabase({
@@ -242,10 +444,19 @@ test('browser profiles default to shared, opt in applies to new bindings, page o
   let database = await openDatabase({ databasePath: path, migrationsDirectory });
   for (const sessionId of ['A', 'B', 'C', 'D'])
     database.store.createSession({ sessionId, title: sessionId });
-  assert.deepEqual(database.store.getBrowserSettings(), { isolateSessions: false });
+  assert.deepEqual(database.store.getBrowserSettings(), DEFAULT_BROWSER_SETTINGS);
+  assert.deepEqual(
+    browserSettingsSchema.parse({ isolateSessions: false }),
+    DEFAULT_BROWSER_SETTINGS,
+  );
   assert.equal(database.store.getBrowserProfile('A').profileId, 'shared');
   assert.equal(database.store.getBrowserProfile('B').profileId, 'shared');
-  database.store.saveBrowserSettings({ isolateSessions: true });
+  const savedSettings = {
+    isolateSessions: true,
+    requireHumanAssistance: true,
+    sensitiveActions: { passwords: true, verificationCodes: true, payments: false },
+  };
+  database.store.saveBrowserSettings(savedSettings);
   const c = database.store.getBrowserProfile('C');
   const d = database.store.getBrowserProfile('D');
   assert.notEqual(c.profileId, d.profileId);
@@ -266,6 +477,7 @@ test('browser profiles default to shared, opt in applies to new bindings, page o
   database = await openDatabase({ databasePath: path, migrationsDirectory });
   try {
     assert.equal(database.store.getBrowserProfile('C').profileId, c.profileId);
+    assert.deepEqual(database.store.getBrowserSettings(), savedSettings);
     assert.equal(database.store.browserCookieClearPending(), true);
     database.store.recoverBrowserPages();
     assert.deepEqual(database.store.listBrowserPages('A'), [{ ...page, status: 'suspended' }]);

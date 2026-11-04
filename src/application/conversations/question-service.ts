@@ -1,4 +1,5 @@
 import type { QuestionStore } from '../../harness/ports/question-store.ts';
+import { browserAssistanceQuestion } from '../../shared/contracts/browser-assistance.ts';
 import type { ToolScope } from '../../harness/ports/tool.ts';
 import { ToolStorageError } from '../../harness/tools/dispatcher.ts';
 import {
@@ -58,14 +59,17 @@ export function createQuestionService(options: {
   async function waitForAnswers(
     raw: AskInput,
     scope: ToolScope,
-    toolName: 'Ask' | 'PopQuiz',
+    toolName: 'Ask' | 'PopQuiz' | 'BrowserControl',
   ): Promise<AskResult> {
     if (closed || scope.signal.aborted) throw new AskError('ask-cancelled');
     if (!scope.executionId || !scope.runId) throw new AskError('ask-invalid-input');
     const input = parseAskInput(raw);
     let settings: AskSettings;
     try {
-      settings = askSettingsSchema.parse(await options.readAskSettings(scope.signal));
+      settings =
+        toolName === 'BrowserControl'
+          ? { askAnswerTimeoutMs: null }
+          : askSettingsSchema.parse(await options.readAskSettings(scope.signal));
     } catch (error) {
       if (scope.signal.aborted) throw new AskError('ask-cancelled');
       throw new AskError('ask-io-failed', error instanceof Error ? error.message : undefined);
@@ -148,6 +152,11 @@ export function createQuestionService(options: {
     }
   }
   return {
+    async browserAssist(raw: unknown, scope: ToolScope) {
+      const result = await waitForAnswers(browserAssistanceQuestion(raw), scope, 'BrowserControl');
+      if (result.source !== 'user' || !result.answers?.[0]?.selected.includes('Continue'))
+        throw new Error('browser-assistance-cancelled');
+    },
     ask(raw: AskInput, scope: ToolScope): Promise<AskResult> {
       return waitForAnswers(raw, scope, 'Ask');
     },

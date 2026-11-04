@@ -1,49 +1,74 @@
 import type { WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { createBrowserInputGuard } from './browser-input-guard';
+import { chromium, type Page, type Frame, type Locator, type ElementHandle } from 'playwright-core';
+import { createBrowserPlaywrightTransport } from './browser-playwright-transport';
+import { bindBrowserGuard } from './browser-playwright-guard';
+import { isBrowserInputBlocked } from './browser-input-guard';
 import {
   BrowserError,
+  browserOrigin,
+  DEFAULT_BROWSER_SENSITIVE_ACTIONS,
   type BrowserInput,
   type BrowserResult,
 } from '../../shared/contracts/browser';
 
-interface AxNode {
-  nodeId: string;
-  ignored?: boolean;
-  backendDOMNodeId?: number;
-  role?: { value?: string };
-  name?: { value?: string };
-  childIds?: string[];
-  properties?: { name: string; value: { value?: unknown } }[];
-}
+type Send = (method: string, params?: object) => Promise<Record<string, unknown>>;
+type Guard = Awaited<ReturnType<typeof bindBrowserGuard>>;
 interface ElementRef {
-  backendNodeId: number;
+  ref: string;
   role: string;
   name: string;
+  frame: Frame;
+  document?: boolean;
 }
-type Send = (method: string, params?: object) => Promise<Record<string, unknown>>;
+interface SnapshotNode {
+  role: string;
+  name?: string;
+  text?: string;
+  ref?: string;
+  children?: (SnapshotNode | string)[];
+  disabled?: boolean;
+  checked?: boolean | 'mixed';
+  selected?: boolean;
+  expanded?: boolean;
+  active?: boolean;
+  url?: string;
+}
 
-/** 限定到一个 WebContents 的官方调试通道；没有进程级调试端口或任意脚本工具。 */
+/** One host-owned page. Playwright owns DOM locating, actionability and input. */
 export class BrowserPageController {
   private generation = 0;
   private runId: string | undefined;
   private tail: Promise<unknown> = Promise.resolve();
   private observation: { id: string; refs: Map<string, ElementRef> } | undefined;
   private active = false;
+  private page!: Page;
+  private readonly connection;
+  private origins = new Set<string>();
+  private full = false;
+  private readonly frames = new Map<string, Frame>();
+  private pointer = false;
+  private pointerTimer: ReturnType<typeof setTimeout> | undefined;
   constructor(readonly contents: WebContents) {
-    contents.debugger.attach('1.3');
+    this.connection = createBrowserPlaywrightTransport(contents);
     contents.debugger.on('detach', () => this.revoke());
-    contents.on('did-start-navigation', (_e, _url, _inPlace, main) => {
-      if (main) this.invalidate();
-    });
+    contents.on('did-start-navigation', () => this.invalidate());
     contents.on('render-process-gone', () => this.revoke());
     contents.on('destroyed', () => this.revoke());
   }
   async initialize() {
-    for (const method of ['DOM.enable', 'Accessibility.enable', 'CSS.enable'])
-      await this.contents.debugger.sendCommand(method);
-    await this.contents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', {
-      enabled: true,
+    await this.connection.focus();
+    const browser = await chromium.connectOverCDP(this.connection.transport, {
+      noDefaults: true,
+      timeout: 12000,
+    });
+    this.page = browser.contexts()[0]!.pages()[0]!;
+    if (!this.page) throw new BrowserError('browser-page-unavailable');
+    this.page.setDefaultTimeout(8000);
+    this.page.on('framenavigated', () => this.invalidate());
+    this.page.on('framedetached', (frame) => {
+      this.invalidate();
+      for (const [id, value] of this.frames) if (value === frame) this.frames.delete(id);
     });
   }
   get owner() {
@@ -55,6 +80,10 @@ export class BrowserPageController {
   invalidate() {
     this.observation = undefined;
   }
+  authorize(origins: string[], full: boolean) {
+    this.origins = new Set(origins);
+    this.full = full;
+  }
   acquire(runId: string) {
     if (this.runId && this.runId !== runId) throw new BrowserError('browser-control-busy');
     if (!this.runId) {
@@ -62,11 +91,19 @@ export class BrowserPageController {
       this.runId = runId;
     }
   }
+  private async releasePointer(force = false) {
+    clearTimeout(this.pointerTimer);
+    if (this.pointer || force) {
+      this.pointer = false;
+      await this.page?.mouse.up().catch(() => {});
+    }
+  }
   revoke() {
     this.runId = undefined;
     this.generation++;
     this.invalidate();
-    // 已经发出的协议操作不能撤回。关闭执行中的页面，隔离迟到输入；结果必须标未知。
+    void this.releasePointer();
+    // Fence already-issued input before returning control to another owner.
     if (this.active && !this.contents.isDestroyed())
       this.contents.close({ waitForBeforeUnload: false });
   }
@@ -86,15 +123,15 @@ export class BrowserPageController {
       this.active = true;
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        return await Promise.race([
+        const result = await Promise.race([
           action(async (method, params = {}) => {
             check();
-            const value: Record<string, unknown> = await this.contents.debugger.sendCommand(
+            const result: Record<string, unknown> = await this.contents.debugger.sendCommand(
               method,
               params,
             );
             check();
-            return value;
+            return result;
           }, check),
           new Promise<never>((_resolve, reject) => {
             timer = setTimeout(() => {
@@ -103,6 +140,8 @@ export class BrowserPageController {
             }, 20000);
           }),
         ]);
+        check();
+        return result;
       } catch (error) {
         if (generation !== this.generation || this.contents.isDestroyed())
           throw new BrowserError('browser-result-unknown', true);
@@ -115,266 +154,330 @@ export class BrowserPageController {
     this.tail = pending.catch(() => {});
     return pending;
   }
-  async read(runId: string): Promise<BrowserResult> {
-    return this.execute(runId, async (send) => {
-      const { nodes } = (await send('Accessibility.getFullAXTree')) as { nodes: AxNode[] };
-      const live = nodes.filter((n) => !n.ignored && n.backendDOMNodeId).slice(0, 300);
-      const names = new Map(live.map((n, i) => [n.nodeId, `e${i + 1}`]));
+  private frameId(frame: Frame) {
+    for (const [id, value] of this.frames) if (value === frame) return id;
+    const id = randomUUID();
+    this.frames.set(id, frame);
+    return id;
+  }
+  private origin(frame: Frame): string {
+    const url = frame.url();
+    if ((!url || url === 'about:blank' || url === 'about:srcdoc') && frame.parentFrame())
+      return this.origin(frame.parentFrame()!);
+    return browserOrigin(url || 'about:blank');
+  }
+  private allowed(frame: Frame) {
+    try {
+      const origin = this.origin(frame);
+      return origin === 'about:blank' || this.full || this.origins.has(origin);
+    } catch {
+      return false;
+    }
+  }
+  actionOrigins(input: BrowserInput): string[] {
+    const frames = new Set<Frame>();
+    if ('frameId' in input && input.frameId) {
+      const frame = this.frames.get(input.frameId);
+      if (!frame || frame.isDetached()) throw new BrowserError('browser-frame-unavailable');
+      frames.add(frame);
+    }
+    for (const ref of [
+      'ref' in input ? input.ref : undefined,
+      'toRef' in input ? input.toRef : undefined,
+    ])
+      if (ref) frames.add(this.reference(input, ref).frame);
+    return [
+      ...new Set(
+        [...frames].map((frame) => this.origin(frame)).filter((origin) => origin !== 'about:blank'),
+      ),
+    ];
+  }
+  async read(runId: string, input?: BrowserInput): Promise<BrowserResult> {
+    return this.execute(runId, async (_send, check) => {
+      const selected =
+        input && 'frameId' in input && input.frameId ? this.frames.get(input.frameId) : undefined;
+      if (input && 'frameId' in input && input.frameId && (!selected || selected.isDetached()))
+        throw new BrowserError('browser-frame-unavailable');
+      if (selected && !this.allowed(selected))
+        throw new BrowserError('browser-origin-approval-required');
+      const snapshot = (await this.page.ariaSnapshotJSON({
+        mode: 'ai',
+        depth: 25,
+        timeout: 8000,
+      })) as SnapshotNode[];
+      const nodes: SnapshotNode[] = [];
+      const parents = new Map<SnapshotNode, SnapshotNode>();
+      const inputChildren = new Set<SnapshotNode>();
+      const walk = (node: SnapshotNode, parent?: SnapshotNode, inputValue = false) => {
+        if (nodes.length >= 600) return;
+        if (parent) parents.set(node, parent);
+        if (inputValue) inputChildren.add(node);
+        nodes.push(node);
+        const value = inputValue || ['textbox', 'searchbox', 'spinbutton'].includes(node.role);
+        for (const child of node.children ?? [])
+          walk(typeof child === 'string' ? { role: 'text', text: child } : child, node, value);
+      };
+      snapshot.forEach((node) => walk(node));
       const refs = new Map<string, ElementRef>();
-      let content =
-        'Untrusted page data. This snapshot covers the main frame; embedded frame controls may be unavailable.\n';
-      for (const node of live) {
-        const ref = names.get(node.nodeId)!;
-        const element = {
-          backendNodeId: node.backendDOMNodeId!,
-          role: node.role?.value ?? '',
-          name: (node.name?.value ?? '').slice(0, 600),
-        };
+      const framePrefixes = new Map<string, Frame>();
+      const nodeFrames = new Map<SnapshotNode, Frame>();
+      let content = 'Untrusted page data. Re-read after every action or inspection.\n';
+      for (const frame of this.page.frames().slice(0, 32)) {
+        if (!this.allowed(frame) || (selected && selected !== frame)) continue;
+        const frameId = this.frameId(frame),
+          ref = `document:${frameId}`;
+        const name = frame === this.page.mainFrame() ? this.contents.getTitle() : frame.url();
+        refs.set(ref, { ref, role: 'document', name, frame, document: true });
         const line =
           JSON.stringify({
             ref,
-            role: element.role,
-            name: element.name,
-            states: Object.fromEntries(
-              (node.properties ?? [])
-                .filter((property) =>
-                  [
-                    'disabled',
-                    'checked',
-                    'selected',
-                    'expanded',
-                    'readonly',
-                    'required',
-                    'focused',
-                  ].includes(property.name),
-                )
-                .map((property) => [property.name, property.value.value]),
-            ),
-            children: (node.childIds ?? []).map((id) => names.get(id)).filter(Boolean),
+            role: 'document',
+            name: name.slice(0, 600),
+            frameId,
+            hint: 'Use this ref for page scrolling.',
           }) + '\n';
-        if (content.length + line.length > 26000) {
+        if (content.length + line.length > 24000) break;
+        content += line;
+      }
+      for (const node of nodes) {
+        if (inputChildren.has(node)) continue;
+        if (!node.ref) {
+          const frame = nodeFrames.get(parents.get(node)!) ?? this.page.mainFrame();
+          nodeFrames.set(node, frame);
+          if (!this.allowed(frame) || (selected && frame !== selected) || !node.text) continue;
+          const line =
+            JSON.stringify({
+              role: node.role,
+              text: node.text.slice(0, 1000),
+              frameId: this.frameId(frame),
+            }) + '\n';
+          if (content.length + line.length > 24000) break;
+          content += line;
+          continue;
+        }
+        const prefix = /^f\d+/.exec(node.ref)?.[0] ?? '';
+        let frame = framePrefixes.get(prefix);
+        if (!frame) {
+          const handle = await this.page.getByRef(node.ref).elementHandle();
+          try {
+            frame = (await handle?.ownerFrame()) ?? undefined;
+          } finally {
+            await handle?.dispose();
+          }
+          if (!frame) continue;
+          framePrefixes.set(prefix, frame);
+        }
+        nodeFrames.set(node, frame);
+        if (!this.allowed(frame) || (selected && frame !== selected)) continue;
+        const entry = { ref: node.ref, role: node.role, name: node.name ?? '', frame };
+        const line =
+          JSON.stringify({
+            ref: entry.ref,
+            role: entry.role,
+            name: entry.name.slice(0, 600),
+            frameId: this.frameId(frame),
+            text: ['textbox', 'searchbox', 'spinbutton'].includes(node.role)
+              ? undefined
+              : node.text?.slice(0, 1000),
+            url: node.url?.slice(0, 1000),
+            states: {
+              disabled: node.disabled,
+              checked: node.checked,
+              selected: node.selected,
+              expanded: node.expanded,
+              focused: node.active,
+            },
+          }) + '\n';
+        if (refs.size >= 300 || content.length + line.length > 24000) {
           content += '[Snapshot truncated]\n';
           break;
         }
-        refs.set(ref, element);
+        refs.set(entry.ref, entry);
         content += line;
       }
-      if (nodes.length > live.length)
-        content += '[Ignored nodes omitted; snapshot limited to 300 nodes]\n';
+      for (const frame of this.page.frames().slice(0, 32)) {
+        if (frame === this.page.mainFrame()) continue;
+        const line =
+          JSON.stringify({
+            frameId: this.frameId(frame),
+            url: frame.url().slice(0, 512),
+            authorized: this.allowed(frame),
+            hint: 'Use BrowserRead frameId to request access and read this frame.',
+          }) + '\n';
+        if (content.length + line.length < 27500) content += line;
+      }
+      check();
       const observationId = randomUUID();
       this.observation = { id: observationId, refs };
       return { type: 'browser', action: 'read', content, observationId, outcome: 'completed' };
     });
   }
-  private async target(send: Send, input: BrowserInput) {
-    if (
-      !('observationId' in input) ||
-      !('ref' in input) ||
-      !input.ref ||
-      input.observationId !== this.observation?.id
-    )
+  private reference(input: BrowserInput, ref?: string) {
+    if (!('observationId' in input) || input.observationId !== this.observation?.id || !ref)
       throw new BrowserError('browser-observation-stale');
-    const element = this.observation?.refs.get(input.ref);
-    if (!element) throw new BrowserError('browser-element-missing');
-    const { nodes } = (await send('Accessibility.getPartialAXTree', {
-      backendNodeId: element.backendNodeId,
-      fetchRelatives: false,
-    })) as { nodes: AxNode[] };
-    const node = nodes.find((n) => n.backendDOMNodeId === element.backendNodeId && !n.ignored);
-    if (
-      !node ||
-      node.role?.value !== element.role ||
-      (node.name?.value ?? '').slice(0, 600) !== element.name
-    ) {
-      this.invalidate();
-      throw new BrowserError('browser-observation-stale');
-    }
+    const element = this.observation?.refs.get(ref);
+    if (!element || element.frame.isDetached()) throw new BrowserError('browser-element-missing');
     return element;
   }
+  private async bind(element: ElementRef, options: Parameters<typeof bindBrowserGuard>[2]) {
+    if (!this.allowed(element.frame)) throw new BrowserError('browser-origin-approval-required');
+    if (options.protect && isBrowserInputBlocked(element.name, options.allowed))
+      throw new BrowserError('browser-sensitive-input');
+    return bindBrowserGuard(
+      element.document ? element.frame.locator('html') : this.page.getByRef(element.ref),
+      element.frame,
+      options,
+      this.connection.lookup,
+    );
+  }
+  private async verifyIdentity(element: ElementRef, guard: Guard) {
+    if (element.document) return;
+    // Public snapshot calls replace ref maps; retain every target before checking.
+    const current = (
+      (await guard.locator.ariaSnapshotJSON({ mode: 'ai', timeout: 8000 })) as SnapshotNode[]
+    )[0];
+    if (current?.role !== element.role || (current.name ?? '') !== element.name)
+      throw new BrowserError('browser-observation-stale');
+  }
   async inspect(runId: string, input: BrowserInput): Promise<BrowserResult> {
-    return this.execute(runId, async (send) => {
-      const element = await this.target(send, input);
-      await send('DOM.getDocument');
-      const { nodeIds } = (await send('DOM.pushNodesByBackendIdsToFrontend', {
-        backendNodeIds: [element.backendNodeId],
-      })) as { nodeIds: number[] };
-      if (!nodeIds[0]) throw new BrowserError('browser-element-missing');
-      const computed = await send('CSS.getComputedStyleForNode', { nodeId: nodeIds[0] });
-      const matched = await send('CSS.getMatchedStylesForNode', { nodeId: nodeIds[0] });
-      const box = await send('DOM.getBoxModel', { backendNodeId: element.backendNodeId }).catch(
-        () => null,
-      );
-      const value = JSON.stringify({ computed, matched, box });
-      return {
-        type: 'browser',
-        action: 'inspect',
-        content: value.length > 27000 ? value.slice(0, 27000) + '\n[CSS truncated]' : value,
-        outcome: 'completed',
-      };
+    return this.execute(runId, async () => {
+      const element = this.reference(input, 'ref' in input ? input.ref : undefined);
+      const guard = await this.bind(element, {
+        allowed: DEFAULT_BROWSER_SENSITIVE_ACTIONS,
+        protect: false,
+      });
+      try {
+        await this.verifyIdentity(element, guard);
+        const styles = await guard.styles();
+        const value = JSON.stringify(styles);
+        return {
+          type: 'browser',
+          action: 'inspect',
+          content: value.length > 27000 ? value.slice(0, 27000) + '\n[CSS truncated]' : value,
+          outcome: 'completed',
+        };
+      } finally {
+        await guard.dispose();
+        this.invalidate();
+      }
     });
   }
-  async act(runId: string, input: BrowserInput) {
-    if (!('action' in input)) throw new BrowserError('browser-invalid-input');
-    return this.execute(runId, async (protocol) => {
-      let sentEffect = false;
-      const send: Send = async (method, params) => {
-        if (!('observationId' in input) || input.observationId !== this.observation?.id)
-          throw new BrowserError('browser-observation-stale');
-        const result = await protocol(method, params);
-        if (!method.startsWith('Input.') && input.observationId !== this.observation?.id)
-          throw new BrowserError('browser-observation-stale');
-        return result;
-      };
+  private async point(locator: Locator | ElementHandle, position?: { x: number; y: number }) {
+    await locator.scrollIntoViewIfNeeded();
+    const box = await locator.boundingBox();
+    if (!box || !box.width || !box.height) throw new BrowserError('browser-element-not-actionable');
+    const offset = position ?? { x: box.width / 2, y: box.height / 2 };
+    if (offset.x > box.width || offset.y > box.height)
+      throw new BrowserError('browser-position-outside-element');
+    return { x: box.x + offset.x, y: box.y + offset.y };
+  }
+  async act(runId: string, input: BrowserInput, allowed = DEFAULT_BROWSER_SENSITIVE_ACTIONS) {
+    if ('action' in input && input.action === 'mouse_up')
+      return this.execute(runId, async () => {
+        await this.releasePointer(true);
+        this.invalidate();
+      });
+    if (!('action' in input) || !('observationId' in input))
+      throw new BrowserError('browser-invalid-input');
+    return this.execute(runId, async (_send, check) => {
+      let effect = false;
+      const guards: Guard[] = [];
+      this.connection.setEffects(() => {
+        check();
+        effect = true;
+      });
       try {
-        const element = await this.target(send, input);
-        const { node } = (await send('DOM.describeNode', {
-          backendNodeId: element.backendNodeId,
-        })) as { node: { attributes?: string[] } };
-        const attributes = Object.fromEntries(
-          Array.from({ length: (node.attributes?.length ?? 0) / 2 }, (_, i) => [
-            node.attributes![i * 2]!,
-            node.attributes![i * 2 + 1]!,
-          ]),
-        );
-        const sensitive =
-          /password|one-time-code|cc-|credit.?card|card.?number|cvv|cvc|验证码|密码|支付/i.test(
-            [
-              attributes['type'],
-              attributes['autocomplete'],
-              attributes['name'],
-              attributes['id'],
-              attributes['placeholder'],
-              element.name,
-            ].join(' '),
+        const element = this.reference(input, input.ref);
+        const keyboard = ['fill', 'append', 'clear', 'press'].includes(input.action);
+        const guard = await this.bind(element, {
+          allowed,
+          protect: !['scroll', 'hover'].includes(input.action),
+          keyboard,
+        });
+        guards.push(guard);
+        const destination = input.toRef ? this.reference(input, input.toRef) : element;
+        const target =
+          input.toRef && input.toRef !== input.ref
+            ? await this.bind(destination, { allowed, protect: true })
+            : guard;
+        if (target !== guard) guards.push(target);
+        await this.verifyIdentity(element, guard);
+        if (target !== guard) await this.verifyIdentity(destination, target);
+        if (keyboard) await guard.prepare();
+        check();
+        const locator = guard.handle;
+        const options = { timeout: 8000 };
+        if (input.action === 'click')
+          await locator.click({
+            ...options,
+            ...(input.position ? { position: input.position } : {}),
+          });
+        else if (input.action === 'hover') await locator.hover(options);
+        else if (input.action === 'fill' || input.action === 'clear') {
+          if (input.action === 'fill' && input.text === undefined)
+            throw new BrowserError('browser-invalid-input');
+          // Some input types are updated by Playwright in the page instead of
+          // an Input.* command. Treat an interrupted attempt as uncertain too.
+          effect = true;
+          await locator.fill(input.action === 'clear' ? '' : input.text!, options);
+        } else if (input.action === 'append') {
+          if (input.text === undefined) throw new BrowserError('browser-invalid-input');
+          if (input.text) {
+            await locator.press('End', options);
+            await this.page.keyboard.insertText(input.text);
+          }
+        } else if (input.action === 'press') {
+          if (!input.key) throw new BrowserError('browser-invalid-input');
+          await locator.press(input.key, options);
+        } else if (input.action === 'select') {
+          if (input.text === undefined) throw new BrowserError('browser-invalid-input');
+          effect = true;
+          await locator.selectOption(input.text, options);
+        } else if (input.action === 'scroll') {
+          effect = true;
+          await locator.evaluate(
+            (el: { scrollBy(options: object): void }, delta) =>
+              el.scrollBy({ top: delta, left: 0, behavior: 'instant' }),
+            input.deltaY ?? 600,
           );
-        if (sensitive && !['scroll', 'hover'].includes(input.action))
-          throw new BrowserError('browser-sensitive-input');
-        await send('DOM.scrollIntoViewIfNeeded', { backendNodeId: element.backendNodeId });
-        const { object } = (await send('DOM.resolveNode', {
-          backendNodeId: element.backendNodeId,
-        })) as { object: { objectId: string } };
-        let inputGuard: Awaited<ReturnType<typeof createBrowserInputGuard>> | undefined;
-        try {
-          const call = async (fn: string, args: unknown[] = []) => {
-            const response = await send('Runtime.callFunctionOn', {
-              objectId: object.objectId,
-              functionDeclaration: fn,
-              arguments: args.map((value) => ({ value })),
-              returnByValue: true,
-              awaitPromise: true,
+        } else if (input.action === 'drag') {
+          if (!input.toRef && !input.toPosition)
+            throw new BrowserError('browser-drag-target-required');
+          await guard.locator.dragTo(target.locator, {
+            ...options,
+            ...(input.position ? { sourcePosition: input.position } : {}),
+            ...(input.toPosition ? { targetPosition: input.toPosition } : {}),
+          });
+        } else if (input.action === 'mouse_down' || input.action === 'mouse_move') {
+          if (input.action === 'mouse_down')
+            await locator.click({
+              ...options,
+              trial: true,
+              ...(input.position ? { position: input.position } : {}),
             });
-            if (response['exceptionDetails'])
-              throw new BrowserError('browser-element-not-actionable');
-            return (response['result'] as { value: unknown }).value;
-          };
-          const point = (await call(
-            `async function(){const el=this.nodeType===9?this.documentElement:this,d=el.ownerDocument,w=d.defaultView;await new Promise(w.requestAnimationFrame);await new Promise(w.requestAnimationFrame);const r=el.getBoundingClientRect(),x=(Math.max(0,r.left)+Math.min(w.innerWidth,r.right))/2,y=(Math.max(0,r.top)+Math.min(w.innerHeight,r.bottom))/2,h=d.elementFromPoint(x,y);return {x,y,ready:el.isConnected&&!el.disabled&&r.width>0&&r.height>0&&(h===el||el.contains(h))}}`,
-          )) as { x: number; y: number; ready: boolean };
-          if (!point.ready) throw new BrowserError('browser-element-not-actionable');
-          const { x, y } = point;
-          const keyStroke = async (key: string, code: number) => {
-            await inputGuard!.check();
-            sentEffect = true;
-            try {
-              await send('Input.dispatchKeyEvent', {
-                type: 'keyDown',
-                key,
-                code: key,
-                windowsVirtualKeyCode: code,
-                ...(key === 'Enter' ? { text: '\r' } : {}),
-              });
-            } finally {
-              // Tab/导航可合法改变焦点与观察；仍须释放按键，不能把按下状态遗留给用户。
-              await protocol('Input.dispatchKeyEvent', {
-                type: 'keyUp',
-                key,
-                code: key,
-                windowsVirtualKeyCode: code,
-              });
-            }
-            await inputGuard!.checkEvents();
-          };
-          if (['click', 'hover', 'scroll'].includes(input.action)) {
-            sentEffect = true;
-            await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, buttons: 0 });
-            if (input.action === 'click') {
-              await send('Input.dispatchMouseEvent', {
-                type: 'mousePressed',
-                x,
-                y,
-                button: 'left',
-                buttons: 1,
-                clickCount: 1,
-              });
-              await send('Input.dispatchMouseEvent', {
-                type: 'mouseReleased',
-                x,
-                y,
-                button: 'left',
-                buttons: 0,
-                clickCount: 1,
-              });
-            } else if (input.action === 'scroll')
-              await call(
-                `function(delta){const el=this.nodeType===9?this.scrollingElement:this;el.scrollBy({top:delta,left:0,behavior:'instant'})}`,
-                ['deltaY' in input ? (input.deltaY ?? 600) : 600],
-              );
-          } else if (['fill', 'clear', 'append'].includes(input.action)) {
-            const text = 'text' in input ? input.text : undefined;
-            if (input.action !== 'clear' && text === undefined)
-              throw new BrowserError('browser-invalid-input');
-            inputGuard = await createBrowserInputGuard(protocol, element.backendNodeId);
-            const moveToEnd = await inputGuard.prepare(true, input.action === 'append');
-            if (input.action === 'append' && text === '') return;
-            if (moveToEnd) await keyStroke('End', 35);
-            if (input.action === 'clear' || text === '') {
-              await keyStroke('Backspace', 8);
-            } else {
-              await inputGuard.check();
-              sentEffect = true;
-              await send('Input.insertText', { text });
-              await inputGuard.checkEvents();
-            }
-          } else if (input.action === 'select') {
-            if (!('text' in input) || input.text === undefined)
-              throw new BrowserError('browser-invalid-input');
-            sentEffect = true;
-            await call(
-              `function(value){if(this.tagName!=='SELECT'||![...this.options].some(o=>o.value===value&&!o.disabled))throw Error('invalid option');this.value=value;this.dispatchEvent(new Event('input',{bubbles:true}));this.dispatchEvent(new Event('change',{bubbles:true}))}`,
-              [input.text],
-            );
-          } else if (input.action === 'press') {
-            if (!('key' in input) || !input.key) throw new BrowserError('browser-invalid-input');
-            const key = input.key;
-            const codes: Record<string, number> = {
-              Enter: 13,
-              Escape: 27,
-              Tab: 9,
-              ArrowLeft: 37,
-              ArrowUp: 38,
-              ArrowRight: 39,
-              ArrowDown: 40,
-              Backspace: 8,
-              Delete: 46,
-              Home: 36,
-              End: 35,
-              PageUp: 33,
-              PageDown: 34,
-            };
-            inputGuard = await createBrowserInputGuard(protocol, element.backendNodeId);
-            await inputGuard.prepare(false, false);
-            await keyStroke(key, codes[key]!);
-          } else throw new BrowserError('browser-action-unsupported');
-        } finally {
-          await inputGuard?.dispose();
-          await this.contents.debugger
-            .sendCommand('Runtime.releaseObject', { objectId: object.objectId })
-            .catch(() => {});
-        }
+          const point = await this.point(locator, input.position);
+          await this.page.mouse.move(point.x, point.y, { steps: 8 });
+          if (input.action === 'mouse_down') {
+            this.pointer = true;
+            await this.page.mouse.down();
+          }
+          if (this.pointer) {
+            clearTimeout(this.pointerTimer);
+            this.pointerTimer = setTimeout(() => {
+              void this.releasePointer();
+              this.invalidate();
+            }, 15000);
+          }
+        } else throw new BrowserError('browser-action-unsupported');
+        await guard.verify();
+        check();
       } catch (error) {
-        if (sentEffect) throw new BrowserError('browser-result-unknown', true);
+        await this.releasePointer(effect);
+        if (effect) throw new BrowserError('browser-result-unknown', true);
         throw error;
       } finally {
+        this.connection.setEffects();
+        for (const guard of guards) await guard.dispose();
         this.invalidate();
       }
     });

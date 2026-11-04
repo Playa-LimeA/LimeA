@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Globe2, Plus, X, ArrowRight, Hand } from 'lucide-react';
+import { Globe2, Plus, X, ArrowRight, Hand, LoaderCircle, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type {
   BrowserApi,
@@ -9,6 +9,7 @@ import type {
 } from '../../../../../shared/contracts/browser';
 import { Button } from '../../../components/ui/button';
 import { Input } from '../../../components/ui/input';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../../components/ui/tabs';
 import './browser-panel.css';
 
 export function BrowserPanel({
@@ -25,7 +26,8 @@ export function BrowserPanel({
   const [states, setStates] = useState<BrowserPageState[]>([]);
   const [selected, setSelected] = useState<string>();
   const [url, setUrl] = useState('');
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<Set<string>>(new Set());
+  const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState('');
   const [pollError, setPollError] = useState('');
   const [mountError, setMountError] = useState('');
@@ -33,18 +35,17 @@ export function BrowserPanel({
   const surface = useRef<HTMLDivElement>(null);
   const mount = useRef({ id: crypto.randomUUID(), sequence: 0 });
   const identity = useRef(sessionId);
+  const revision = useRef(0);
+  const displayRevision = useRef<{ sessionId: string; revision: number } | undefined>(undefined);
   identity.current = sessionId;
   const current = pages.find((p) => p.pageId === selected && p.sessionId === sessionId);
   const currentState = states.find((state) => state.pageId === current?.pageId);
-  const controlledPage = pages.find(
-    (page) =>
-      page.sessionId === sessionId &&
-      states.some((state) => state.pageId === page.pageId && state.controlled),
-  );
+  const loading = currentState?.loading || pending.has(`navigate:${current?.pageId}`);
   const mountedPageId = current?.pageId;
   const mountedStatus = current?.status;
   useEffect(() => {
-    setPending(false);
+    setPending(new Set());
+    revision.current++;
     setError('');
     setPollError('');
     setMountError('');
@@ -61,26 +62,36 @@ export function BrowserPanel({
     let live = true;
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
+      const version = revision.current;
       try {
         const value = await services.browserRequest({ action: 'list', sessionId });
-        if (live) {
+        if (live && version === revision.current) {
           setPollError('');
           const next = value.pages ?? [];
           setPages(next);
           setStates(value.states ?? []);
-          setSelected((old) => (next.some((p) => p.pageId === old) ? old : next[0]?.pageId));
+          const hint = value.display;
+          const follow =
+            hint &&
+            next.some((p) => p.pageId === hint.pageId) &&
+            (displayRevision.current?.sessionId !== sessionId ||
+              displayRevision.current.revision !== hint.revision);
+          if (follow) displayRevision.current = { sessionId, revision: hint.revision };
+          setSelected((old) =>
+            follow ? hint.pageId : next.some((p) => p.pageId === old) ? old : next[0]?.pageId,
+          );
         }
       } catch {
         if (live) setPollError(t('browser.failed'));
       }
-      if (live) timer = setTimeout(() => void poll(), 1500);
+      if (live) timer = setTimeout(() => void poll(), 500);
     };
     void poll();
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [services, sessionId, active, t]);
+  }, [services, sessionId, active, t, refresh]);
   useEffect(() => {
     if (!sessionId) return;
     let live = true;
@@ -187,16 +198,20 @@ export function BrowserPanel({
   }, [active, mountedPageId, mountedStatus, services, sessionId, t]);
   async function action(input: BrowserUiRequest) {
     const owner = sessionId;
-    setPending(true);
+    const key = `${input.action}:${'pageId' in input ? input.pageId : ''}`;
+    if (pending.has(key)) return;
+    const version = ++revision.current;
+    setPending((old) => new Set(old).add(key));
     setError('');
     try {
       const value = await services.browserRequest(input);
-      if (identity.current === owner && value.pages) {
+      if (identity.current === owner && version === revision.current && value.pages) {
         if (input.action === 'navigate' && address.current.pageId === input.pageId) {
           address.current.dirty = false;
           setUrl(value.pages.find((page) => page.pageId === input.pageId)?.url ?? url);
         }
         setPages(value.pages);
+        if (value.states) setStates(value.states);
         if (input.action === 'create') setSelected(value.pages.at(-1)?.pageId);
         else
           setSelected((old) =>
@@ -204,115 +219,179 @@ export function BrowserPanel({
           );
       }
     } catch {
-      if (identity.current === owner) setError(t('browser.failed'));
+      if (identity.current === owner && version === revision.current) setError(t('browser.failed'));
     } finally {
-      if (identity.current === owner) setPending(false);
+      if (identity.current === owner) {
+        if (version === revision.current) revision.current++;
+        setPending((old) => {
+          const next = new Set(old);
+          next.delete(key);
+          return next;
+        });
+        setRefresh((old) => old + 1);
+      }
     }
   }
   return (
-    <section className="browser-panel" aria-label={t('browser.title')}>
-      <div className="browser-tabs">
-        {pages
-          .filter((p) => p.sessionId === sessionId)
-          .map((page) => (
-            <div key={page.pageId} className="browser-tab" data-selected={page.pageId === selected}>
-              <Button variant="ghost" onClick={() => setSelected(page.pageId)} title={page.url}>
-                {page.title || t('browser.blank')}
-              </Button>
+    <Tabs
+      className="browser-panel gap-0"
+      value={current?.pageId ?? ''}
+      onValueChange={setSelected}
+      asChild
+    >
+      <section aria-label={t('browser.title')}>
+        <div className="browser-tabs">
+          <div className="browser-tabs-scroll">
+            {pages.some((page) => page.sessionId === sessionId) && (
+              <TabsList className="w-max" aria-label={t('browser.tabsLabel')}>
+                {pages
+                  .filter((p) => p.sessionId === sessionId)
+                  .map((page) => (
+                    <div
+                      key={page.pageId}
+                      className="browser-tab relative flex shrink-0 items-center"
+                    >
+                      <TabsTrigger
+                        value={page.pageId}
+                        className="h-control-sm max-w-48 flex-none pr-8"
+                        title={page.url}
+                      >
+                        {(states.some((state) => state.pageId === page.pageId && state.loading) ||
+                          pending.has(`navigate:${page.pageId}`)) && (
+                          <LoaderCircle
+                            className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+                            aria-label={t('browser.loading')}
+                          />
+                        )}
+                        <span className="truncate">{page.title || t('browser.blank')}</span>
+                      </TabsTrigger>
+                      <Button
+                        className="absolute right-0.5 top-1/2 -translate-y-1/2"
+                        variant="ghost"
+                        size="icon-xs"
+                        disabled={pending.has(`close:${page.pageId}`)}
+                        aria-label={t('browser.close')}
+                        onClick={() =>
+                          void action({
+                            action: 'close',
+                            sessionId: page.sessionId,
+                            pageId: page.pageId,
+                          })
+                        }
+                      >
+                        <X />
+                      </Button>
+                    </div>
+                  ))}
+              </TabsList>
+            )}
+          </div>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            disabled={pending.has('create:') || !sessionId}
+            aria-label={t('browser.newTab')}
+            onClick={() => sessionId && void action({ action: 'create', sessionId })}
+          >
+            <Plus />
+          </Button>
+        </div>
+        <TabsContent value={current?.pageId ?? ''} className="browser-content" forceMount>
+          <form
+            className="browser-address"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (sessionId && current && url.trim())
+                void action({
+                  action: 'navigate',
+                  sessionId,
+                  pageId: current.pageId,
+                  url:
+                    /^https?:\/\//i.test(url.trim()) || url === 'about:blank'
+                      ? url.trim()
+                      : `https://${url.trim()}`,
+                });
+            }}
+          >
+            <Input
+              aria-label={t('browser.address')}
+              value={url}
+              onChange={(e) => {
+                address.current.dirty = true;
+                setUrl(e.target.value);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  address.current.dirty = false;
+                  setUrl(current?.url ?? '');
+                }
+              }}
+              disabled={!current}
+              placeholder="https://"
+            />
+            {loading ? (
               <Button
                 variant="ghost"
                 size="icon"
-                disabled={pending}
-                aria-label={t('browser.close')}
+                type="button"
+                disabled={pending.has(`stop:${current?.pageId}`)}
+                aria-label={t('browser.stop')}
                 onClick={() =>
-                  void action({ action: 'close', sessionId: page.sessionId, pageId: page.pageId })
+                  sessionId &&
+                  current &&
+                  void action({ action: 'stop', sessionId, pageId: current.pageId })
                 }
               >
-                <X />
+                <Square />
               </Button>
-            </div>
-          ))}
-        <Button
-          variant="ghost"
-          size="icon"
-          disabled={pending || !sessionId}
-          aria-label={t('browser.newTab')}
-          onClick={() => sessionId && void action({ action: 'create', sessionId })}
-        >
-          <Plus />
-        </Button>
-      </div>
-      <form
-        className="browser-address"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (sessionId && current && url.trim())
-            void action({
-              action: 'navigate',
-              sessionId,
-              pageId: current.pageId,
-              url:
-                /^https?:\/\//i.test(url.trim()) || url === 'about:blank'
-                  ? url.trim()
-                  : `https://${url.trim()}`,
-            });
-        }}
-      >
-        <Input
-          aria-label={t('browser.address')}
-          value={url}
-          onChange={(e) => {
-            address.current.dirty = true;
-            setUrl(e.target.value);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              address.current.dirty = false;
-              setUrl(current?.url ?? '');
-            }
-          }}
-          disabled={!current || pending}
-          placeholder="https://"
-        />
-        <Button
-          variant="ghost"
-          size="icon"
-          type="submit"
-          disabled={!current || pending}
-          aria-label={t('browser.go')}
-        >
-          <ArrowRight />
-        </Button>
-        <Button
-          variant="outline"
-          type="button"
-          disabled={!current || pending}
-          onClick={() => sessionId && void action({ action: 'takeover', sessionId })}
-        >
-          <Hand />
-          {t('browser.takeover')}
-        </Button>
-      </form>
-      {(error || pollError || mountError) && (
-        <p className="browser-notice" role="alert">
-          {error || pollError || mountError}
-        </p>
-      )}
-      <div className="browser-surface" ref={surface}>
-        {(!current || current.status !== 'live') && (
-          <div className="browser-empty">
-            <Globe2 />
-            <p>{current ? t('browser.suspended') : t('browser.empty')}</p>
+            ) : (
+              <Button
+                variant="ghost"
+                size="icon"
+                type="submit"
+                disabled={!current}
+                aria-label={t('browser.go')}
+              >
+                <ArrowRight />
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              type="button"
+              disabled={!current || pending.has('takeover:')}
+              title={
+                currentState?.controlled
+                  ? t('browser.controlledPage', { title: current?.title || current?.url || '' })
+                  : t('browser.takeover')
+              }
+              onClick={() => sessionId && void action({ action: 'takeover', sessionId })}
+            >
+              <Hand />
+              {t('browser.takeover')}
+            </Button>
+          </form>
+          {(error || pollError || mountError || currentState?.error) && (
+            <p className="browser-notice" role="alert">
+              {error ||
+                pollError ||
+                mountError ||
+                (currentState?.error === 'load-failed'
+                  ? t('browser.loadFailed')
+                  : currentState?.error === 'popup-blocked'
+                    ? t('browser.popupBlocked')
+                    : t('browser.popupFailed'))}
+            </p>
+          )}
+          <div className="browser-surface" ref={surface}>
+            {(!current || current.status !== 'live') && (
+              <div className="browser-empty">
+                <Globe2 />
+                <p>{current ? t('browser.suspended') : t('browser.empty')}</p>
+              </div>
+            )}
           </div>
-        )}
-      </div>
-      <p className="browser-notice">{t('browser.background')}</p>
-      <p className="browser-notice" role="status">
-        {currentState?.loading && <span>{t('browser.loading')} </span>}
-        {controlledPage
-          ? t('browser.controlledPage', { title: controlledPage.title || controlledPage.url })
-          : t('browser.manualReady')}
-      </p>
-    </section>
+        </TabsContent>
+      </section>
+    </Tabs>
   );
 }

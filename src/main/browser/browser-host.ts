@@ -6,6 +6,7 @@ import {
   type WebContents,
 } from 'electron';
 import { BrowserPageController } from './browser-page';
+import { randomUUID } from 'node:crypto';
 import {
   BrowserError,
   browserOrigin,
@@ -13,6 +14,9 @@ import {
   type BrowserHostReply,
   type BrowserPage,
   type BrowserMount,
+  type BrowserPageState,
+  type BrowserPopupRequest,
+  type BrowserDisplayHint,
 } from '../../shared/contracts/browser';
 
 interface LivePage {
@@ -25,14 +29,32 @@ interface LivePage {
   blocked?: string | undefined;
   touched: number;
   authorizationRunId?: string | undefined;
+  authorizationVersion: number;
+  navigationUrl?: string | undefined;
+  navigationVersion: number;
+  error?: BrowserPageState['error'];
+  popupRequested?: string | undefined;
 }
 export function createBrowserHost(options: {
   window: () => BrowserWindow | undefined;
   changed: (page: BrowserPage) => void;
+  popup?: (input: BrowserPopupRequest) => Promise<void>;
 }) {
   const pages = new Map<string, LivePage>();
   const profiles = new Map<string, Session>();
   const selected = new Map<string, { runId: string; pageId: string }>();
+  const displayHints = new Map<string, BrowserDisplayHint>();
+  let displayRevision = 0;
+  const suggestDisplay = (entry: LivePage) => {
+    displayHints.set(entry.page.sessionId, {
+      pageId: entry.page.pageId,
+      revision: ++displayRevision,
+    });
+  };
+  const popups = new Map<
+    string,
+    { source: LivePage; version: number; generation: number; url: string; foreground: boolean }
+  >();
   let display: { pageId: string; window: BrowserWindow } | undefined;
   let mount: { id: string; sequence: number } | undefined;
   let clearing = false;
@@ -77,7 +99,7 @@ export function createBrowserHost(options: {
   };
   const snapshot = (entry: LivePage): BrowserPage => ({
     ...entry.page,
-    url: entry.view.webContents.getURL() || entry.page.url,
+    url: entry.navigationUrl ?? (entry.view.webContents.getURL() || entry.page.url),
     title: entry.view.webContents.getTitle().slice(0, 512),
     status: 'live',
   });
@@ -115,6 +137,21 @@ export function createBrowserHost(options: {
       selected.delete(entry.page.sessionId);
     await closed;
     options.changed({ ...entry.page, status: 'suspended' });
+  };
+  const startNavigation = (entry: LivePage, url: string) => {
+    entry.controller.invalidate();
+    entry.navigationUrl = url;
+    entry.error = undefined;
+    const version = ++entry.navigationVersion;
+    // Manual navigation acknowledges dispatch, not page load. Chromium's events
+    // own loading/error state; a slow server never locks the surrounding UI.
+    void entry.view.webContents.loadURL(url).catch((error: unknown) => {
+      if (pages.get(entry.page.pageId) !== entry || version !== entry.navigationVersion) return;
+      if (!(error instanceof Error && 'code' in error && error.code === 'ERR_ABORTED'))
+        entry.error = 'load-failed';
+      publish(entry);
+    });
+    publish(entry);
   };
   const profile = (profileId: string) => {
     if (!/^(shared|[0-9a-f-]{36})$/.test(profileId))
@@ -169,6 +206,9 @@ export function createBrowserHost(options: {
   async function request(input: BrowserHostRequest): Promise<BrowserHostReply> {
     if (input.action === 'state')
       return {
+        ...(displayHints.has(input.sessionId)
+          ? { display: displayHints.get(input.sessionId)! }
+          : {}),
         states: [...pages.values()]
           .filter(
             (entry) =>
@@ -178,8 +218,29 @@ export function createBrowserHost(options: {
             pageId: entry.page.pageId,
             controlled: Boolean(entry.controller.owner),
             loading: entry.controller.contents.isLoadingMainFrame(),
+            ...(entry.error ? { error: entry.error } : {}),
           })),
       };
+    if (input.action === 'origins') {
+      const pageId = 'pageId' in input.input ? input.input.pageId : undefined;
+      if (!pageId) return { origins: [] };
+      return { origins: required(input.sessionId, pageId).controller.actionOrigins(input.input) };
+    }
+    if (input.action === 'assist') {
+      const entry = required(input.sessionId, input.pageId);
+      if (entry.controller.owner !== input.runId || entry.controller.executing)
+        throw new BrowserError('browser-control-required');
+      entry.controller.revoke();
+      entry.authorizationVersion++;
+      entry.full = false;
+      entry.origins.clear();
+      entry.authorizationRunId = undefined;
+      entry.manual = true;
+      selected.delete(input.sessionId);
+      suggestDisplay(entry);
+      updateShield();
+      return {};
+    }
     if (input.action === 'revoke') {
       const fences: Promise<void>[] = [];
       if (input.permanent && input.runId)
@@ -197,6 +258,7 @@ export function createBrowserHost(options: {
           }
           if (entry.controller.executing) fences.push(destruction(entry.controller.contents));
           entry.controller.revoke();
+          entry.authorizationVersion++;
           entry.full = false;
           entry.origins.clear();
           entry.authorizationRunId = undefined;
@@ -214,6 +276,7 @@ export function createBrowserHost(options: {
     if (input.action === 'clear-cookies') {
       clearing = true;
       networkGeneration++;
+      popups.clear();
       try {
         await Promise.all([...pages.values()].map(close));
         for (const profileId of input.profileIds) {
@@ -226,6 +289,36 @@ export function createBrowserHost(options: {
       } finally {
         clearing = false;
       }
+    }
+    if (input.action === 'popup') {
+      const ticket = popups.get(input.token);
+      popups.delete(input.token);
+      const valid = () =>
+        ticket &&
+        !clearing &&
+        ticket.generation === networkGeneration &&
+        pages.get(ticket.source.page.pageId) === ticket.source &&
+        ticket.source.authorizationVersion === ticket.version &&
+        ticket.source.page.sessionId === input.page.sessionId &&
+        ticket.source.page.profileId === input.page.profileId &&
+        ticket.url === input.page.url &&
+        (!ticket.source.authorizationRunId || !revokedRuns.has(ticket.source.authorizationRunId));
+      if (!ticket || !valid()) throw new BrowserError('browser-popup-expired');
+      const source = ticket.source;
+      const runId = source.authorizationRunId;
+      await request({ action: 'create', page: input.page, ...(runId ? { runId } : {}) });
+      const entry = required(input.page.sessionId, input.page.pageId);
+      if (!valid()) {
+        await close(entry);
+        throw new BrowserError('browser-popup-expired');
+      }
+      entry.origins = new Set(source.origins);
+      entry.full = source.full;
+      entry.manual = source.manual ?? false;
+      entry.authorizationRunId = runId;
+      startNavigation(entry, ticket.url);
+      if (ticket.foreground) suggestDisplay(entry);
+      return { page: snapshot(entry) };
     }
     if (input.action === 'create') {
       const existing = pages.get(input.page.pageId);
@@ -268,10 +361,50 @@ export function createBrowserHost(options: {
         full: false,
         touched: Date.now(),
         authorizationRunId: input.runId,
+        authorizationVersion: 0,
+        navigationVersion: 0,
       };
       pages.set(input.page.pageId, entry);
-      view.webContents.setWindowOpenHandler(({ url }) => {
-        entry.blocked = url.slice(0, 8192);
+      view.webContents.setWindowOpenHandler(({ url, postBody, disposition }) => {
+        let allowed = false;
+        try {
+          const origin = browserOrigin(url);
+          allowed =
+            origin !== 'about:blank' &&
+            !postBody &&
+            Boolean(options.popup) &&
+            !clearing &&
+            (entry.full || (entry.manual && !entry.controller.owner) || entry.origins.has(origin));
+        } catch {
+          /* unsupported URL */
+        }
+        if (!allowed || popups.size >= 12) {
+          entry.blocked = url.slice(0, 8192);
+          entry.error = 'popup-blocked';
+          return { action: 'deny' };
+        }
+        const token = randomUUID();
+        popups.set(token, {
+          source: entry,
+          version: entry.authorizationVersion,
+          generation: networkGeneration,
+          url,
+          foreground: disposition !== 'background-tab',
+        });
+        entry.popupRequested = url.slice(0, 8192);
+        entry.error = undefined;
+        // Never create an unmanaged BrowserWindow. The backend persists the new
+        // page before the host consumes this ticket and starts the request.
+        void options.popup!({
+          sessionId: entry.page.sessionId,
+          sourcePageId: entry.page.pageId,
+          token,
+          url,
+        })
+          .catch(() => {
+            if (pages.get(entry.page.pageId) === entry) entry.error = 'popup-failed';
+          })
+          .finally(() => popups.delete(token));
         return { action: 'deny' };
       });
       const guardNavigation = (event: Electron.Event, url: string) => {
@@ -294,8 +427,26 @@ export function createBrowserHost(options: {
       view.webContents.on('will-redirect', guardNavigation);
       view.webContents.on('will-attach-webview', (event) => event.preventDefault());
       view.webContents.on('page-title-updated', () => publish(entry));
-      view.webContents.on('did-navigate', () => publish(entry));
-      view.webContents.on('did-navigate-in-page', () => publish(entry));
+      view.webContents.on('did-start-navigation', (_event, url, _inPlace, isMainFrame) => {
+        if (!isMainFrame) return;
+        entry.navigationUrl = url;
+        entry.error = undefined;
+        publish(entry);
+      });
+      view.webContents.on('did-navigate', () => {
+        entry.navigationUrl = undefined;
+        publish(entry);
+      });
+      view.webContents.on('did-fail-load', (_event, code, _description, _url, isMainFrame) => {
+        if (!isMainFrame || code === -3) return;
+        entry.error = 'load-failed';
+        publish(entry);
+      });
+      view.webContents.on('did-navigate-in-page', (_event, _url, isMainFrame) => {
+        if (!isMainFrame) return;
+        entry.navigationUrl = undefined;
+        publish(entry);
+      });
       view.webContents.on('destroyed', () => {
         if (pages.get(input.page.pageId) !== entry) return;
         pages.delete(input.page.pageId);
@@ -311,6 +462,7 @@ export function createBrowserHost(options: {
           await controller.initialize();
           check();
         });
+        if (!displayHints.has(input.page.sessionId)) suggestDisplay(entry);
         return { page: snapshot(entry) };
       } catch (error) {
         await close(entry);
@@ -323,6 +475,17 @@ export function createBrowserHost(options: {
       if (pages.has(input.pageId)) await close(required(input.sessionId, input.pageId));
       return {};
     }
+    if (input.action === 'stop') {
+      if (!pages.has(input.pageId)) return {};
+      const entry = required(input.sessionId, input.pageId);
+      entry.navigationVersion++;
+      entry.view.webContents.stop();
+      entry.navigationUrl = undefined;
+      entry.error = undefined;
+      entry.controller.invalidate();
+      publish(entry);
+      return { page: snapshot(entry) };
+    }
     if (input.action === 'open') {
       if (input.runId && revokedRuns.has(input.runId))
         throw new BrowserError('browser-control-revoked');
@@ -334,6 +497,11 @@ export function createBrowserHost(options: {
       entry.full = input.full;
       entry.manual = input.manual ?? false;
       entry.authorizationRunId = input.runId;
+      entry.authorizationVersion++;
+      if (input.manual) {
+        startNavigation(entry, input.url);
+        return { page: snapshot(entry) };
+      }
       const temporaryRun = input.runId ?? `open:${input.pageId}`;
       entry.controller.acquire(temporaryRun);
       try {
@@ -374,6 +542,7 @@ export function createBrowserHost(options: {
       if (binding && binding.pageId !== pageId) pages.get(binding.pageId)?.controller.revoke();
       entry.controller.acquire(runId);
       selected.set(sessionId, { runId, pageId });
+      suggestDisplay(entry);
       updateShield();
     } else if (binding?.runId !== runId || binding.pageId !== pageId)
       throw new BrowserError('browser-control-required');
@@ -381,6 +550,8 @@ export function createBrowserHost(options: {
     entry.authorizationRunId = runId;
     entry.origins = new Set(input.origins);
     entry.blocked = undefined;
+    entry.controller.authorize(input.origins, input.full);
+    entry.popupRequested = undefined;
     entry.manual = false;
     const origin = browserOrigin(entry.view.webContents.getURL() || 'about:blank');
     if (origin !== 'about:blank' && !input.full && !entry.origins.has(origin))
@@ -391,7 +562,7 @@ export function createBrowserHost(options: {
           type: 'browser',
           action: 'control',
           pageId,
-          content: 'Control acquired. Display selection is unchanged.',
+          content: 'Control acquired. The sidebar can follow this page while open.',
           outcome: 'completed',
         },
         page: snapshot(entry),
@@ -420,12 +591,17 @@ export function createBrowserHost(options: {
         check();
       });
     } else if (tool === 'BrowserRead')
-      return { result: { ...(await entry.controller.read(runId)), pageId }, page: snapshot(entry) };
+      return {
+        result: { ...(await entry.controller.read(runId, args)), pageId },
+        page: snapshot(entry),
+      };
     else if (tool === 'BrowserInspect')
       return { result: { ...(await entry.controller.inspect(runId, args)), pageId } };
     else if (tool === 'BrowserAct') {
       if (!input.interactive) throw new BrowserError('browser-interaction-approval-required');
-      await entry.controller.act(runId, args);
+      // Sensitive actions follow browser settings, independently of approval mode.
+      // Never accept these switches from a model argument or a previous page grant.
+      await entry.controller.act(runId, args, input.sensitiveActions);
     } else if (tool === 'BrowserScreenshot')
       return { png: await entry.controller.screenshot(runId), page: snapshot(entry) };
     else if (tool === 'BrowserWait' && 'condition' in args) {
@@ -463,7 +639,9 @@ export function createBrowserHost(options: {
         pageId,
         content: entry.blocked
           ? `Navigation or popup blocked: ${entry.blocked}. Request permission for this origin and navigate explicitly.`
-          : 'Completed. Read a fresh snapshot before using element references. Navigation completion does not prove business completion.',
+          : entry.popupRequested
+            ? `New tab requested: ${entry.popupRequested}. Use BrowserTabs list, then BrowserControl select to operate it.`
+            : 'Completed. Read a fresh snapshot before using element references. Navigation completion does not prove business completion.',
         outcome: entry.blocked ? 'blocked' : 'completed',
       },
       page: snapshot(entry),

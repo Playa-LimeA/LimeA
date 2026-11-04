@@ -53,6 +53,9 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
   const browser = createBrowserHost({
     window: windows.getMainWindow,
     changed: (page) => backend.browserChanged(page),
+    popup: async (input) => {
+      await backend.request({ type: 'browser-popup', input });
+    },
   });
   const backend = createBackendHost({
     browserHost: browser,

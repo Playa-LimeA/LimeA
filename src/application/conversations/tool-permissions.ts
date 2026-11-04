@@ -362,14 +362,15 @@ export function createToolPermissions(
             'action' in builtinInput &&
             builtinInput.action !== 'goto');
         if (mutation && !full) {
-          const origin = origins[0];
-          if (!origin) throw new Error('browser-page-origin-required');
-          const automatic =
-            policy.permissionMode === 'auto' &&
-            scopes.some(
-              (s) => s.kind === 'browser' && s.path === origin && s.accessMode === 'write',
-            );
-          await approve(execution, signal, onPending, origin, automatic, 'browser', 'write');
+          if (!origins.length) throw new Error('browser-page-origin-required');
+          for (const origin of origins) {
+            const automatic =
+              policy.permissionMode === 'auto' &&
+              scopes.some(
+                (s) => s.kind === 'browser' && s.path === origin && s.accessMode === 'write',
+              );
+            await approve(execution, signal, onPending, origin, automatic, 'browser', 'write');
+          }
         }
         const updated = await store.listRunScopes(run.runId);
         return {

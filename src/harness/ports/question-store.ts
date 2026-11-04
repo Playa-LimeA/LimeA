@@ -7,7 +7,7 @@ export interface QuestionStore {
   createQuestion(input: {
     questionId: string;
     executionId: string;
-    toolName?: 'Ask' | 'PopQuiz';
+    toolName?: 'Ask' | 'PopQuiz' | 'BrowserControl';
     questions: AskInput;
     timeoutMs: number | null;
   }): Promise<ToolQuestion>;

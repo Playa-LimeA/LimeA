@@ -32,16 +32,19 @@ export function BrowserSettingsPage({ services }: { services: BrowserApi }) {
       current = false;
     };
   }, [services, t]);
-  async function save(isolateSessions: boolean) {
+  async function save(
+    value: BrowserSettings,
+    message: 'browser.saved' | 'browser.sensitiveSaved' = 'browser.sensitiveSaved',
+  ) {
     setPending(true);
     setNotice('');
     try {
       const reply = await services.browserRequest({
         action: 'save-settings',
-        settings: { isolateSessions },
+        settings: value,
       });
       setSettings(reply.settings);
-      setNotice(t('browser.saved'));
+      setNotice(t(message));
     } catch {
       setNotice(t('browser.failed'));
     } finally {
@@ -78,9 +81,57 @@ export function BrowserSettingsPage({ services }: { services: BrowserApi }) {
             id="browser-isolate"
             checked={settings?.isolateSessions ?? false}
             disabled={!settings || pending}
-            onCheckedChange={(value) => void save(value)}
+            onCheckedChange={(value) =>
+              settings && void save({ ...settings, isolateSessions: value }, 'browser.saved')
+            }
           />
         </div>
+        <div className="command-setting-row">
+          <div>
+            <h2>{t('browser.sensitiveTitle')}</h2>
+            <p>{t('browser.sensitiveHint')}</p>
+          </div>
+        </div>
+        <div className="command-setting-row">
+          <div>
+            <label htmlFor="browser-human-assistance">{t('browser.requireHumanAssistance')}</label>
+            <p>{t('browser.humanAssistanceHint')}</p>
+          </div>
+          <Switch
+            id="browser-human-assistance"
+            checked={settings?.requireHumanAssistance ?? true}
+            disabled={!settings || pending}
+            onCheckedChange={(value) =>
+              settings && void save({ ...settings, requireHumanAssistance: value })
+            }
+          />
+        </div>
+        {(
+          [
+            ['passwords', 'browser.passwordAccess', 'browser.passwordHint'],
+            ['verificationCodes', 'browser.codeAccess', 'browser.codeHint'],
+            ['payments', 'browser.paymentAccess', 'browser.paymentHint'],
+          ] as const
+        ).map(([key, label, hint]) => (
+          <div className="command-setting-row" key={key}>
+            <div>
+              <label htmlFor={`browser-sensitive-${key}`}>{t(label)}</label>
+              <p>{t(hint)}</p>
+            </div>
+            <Switch
+              id={`browser-sensitive-${key}`}
+              checked={settings?.sensitiveActions[key] ?? false}
+              disabled={!settings || pending}
+              onCheckedChange={(value) =>
+                settings &&
+                void save({
+                  ...settings,
+                  sensitiveActions: { ...settings.sensitiveActions, [key]: value },
+                })
+              }
+            />
+          </div>
+        ))}
         <div className="command-setting-row">
           <div>
             <h2>{t('browser.cookies')}</h2>

@@ -1,5 +1,13 @@
 export const zhCN = {
   browser: {
+    requireHumanAssistance: '遇到人工验证时请求接管',
+    humanAssistanceHint:
+      '默认开启。要求助手遇到人工验证时暂停浏览器操作并请求接管；你确认完成后继续原任务。此设置是助手的操作规则，不会自动识别所有验证页面。',
+    assistTitle: '浏览器等待人工操作',
+    assistWaiting: '请在侧边浏览器完成操作，再点击继续。当前任务会保留，不会自动超时继续。',
+    assistContinue: '已完成，继续任务',
+    assistStop: '停止任务',
+    tabsLabel: '网页标签',
     approveAccess: '允许使用登录态浏览器访问',
     accessScope:
       '允许本轮访问该网站，携带当前浏览器的 Cookie 并读取登录后的内容。网页可加载第三方资源并向其他网站发送请求；这不是网络域名隔离。普通网页抓取授权不会代替此授权。',
@@ -21,12 +29,27 @@ export const zhCN = {
     clearFailed: '清理未完成，浏览器操作已暂停。请重试清理。',
     cleared: '已清除所有浏览器分区的 Cookie。',
     saved: '已保存，对新建的会话浏览器生效。',
+    sensitiveTitle: '敏感元素操作',
+    sensitiveHint:
+      '独立于请求审批、自动审批和完全访问档位。开启后允许操作对应元素，仍遵循当前审批规则；关闭仅按元素特征拦截，不能保证识别所有敏感操作。',
+    passwordAccess: '允许操作密码相关元素',
+    passwordHint: '允许填写密码及点击相关按钮。填写内容可能进入模型请求和本地工具记录。',
+    codeAccess: '允许操作验证码相关元素',
+    codeHint: '允许点击获取验证码、填写验证码和执行验证；包含网页中识别出的登录或交易验证码。',
+    paymentAccess: '允许操作银行卡及支付相关元素',
+    paymentHint:
+      '允许填写银行卡和安全码、点击支付相关按钮，可能产生实际扣款。完全访问档位下不会再逐项审批。',
+    sensitiveSaved: '已保存，对后续浏览器操作生效。',
     failed: '浏览器操作未完成，请检查页面状态后重试。',
     blank: '空白页',
     close: '关闭网页',
     newTab: '新建网页',
     address: '网页地址',
     go: '打开网址',
+    stop: '停止加载',
+    loadFailed: '网页加载失败。可以修改地址后重新打开，或关闭此标签。',
+    popupBlocked: '新标签未打开：目标未获授权，或此弹窗类型暂不支持。',
+    popupFailed: '新标签未能打开，请检查标签数量或重新点击链接。',
     takeover: '接管',
     suspended: '此页面已暂停。确认地址后点击打开，不会自动重放上次操作。',
     empty: '新建一个网页，或让助手打开网站。',

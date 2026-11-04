@@ -199,6 +199,8 @@ export function startBackend(): void {
     switch (operation.type) {
       case 'browser':
         return services.browsers.request(operation.input);
+      case 'browser-popup':
+        return services.browsers.popup(operation.input);
       case 'subagents':
         return services.agents.request(operation.input);
       case 'get-model-preferences':

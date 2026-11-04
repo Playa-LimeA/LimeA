@@ -145,6 +145,46 @@ function QuestionCard({
       setIndex((value) => value - 1);
     }
   };
+  if (item.purpose === 'browser-assistance')
+    return (
+      <Item
+        variant="outline"
+        size="sm"
+        className="tool-approval-card ask-card"
+        data-question-id={item.questionId}
+      >
+        <div className="ask-heading">
+          <h3>{t('browser.assistTitle')}</h3>
+        </div>
+        <div className="ask-body">
+          <p>{question.question}</p>
+          <p>{t('browser.assistWaiting')}</p>
+        </div>
+        {failed && <p role="alert">{t('browser.failed')}</p>}
+        <div className="ask-actions">
+          <Button variant="outline" disabled={pending} onClick={onStop}>
+            {t('browser.assistStop')}
+          </Button>
+          <Button
+            disabled={pending}
+            onClick={() => {
+              setPending(true);
+              setFailed(false);
+              void services
+                .answerQuestion({
+                  questionId: item.questionId,
+                  answers: [{ id: 'browser-assist', selected: ['Continue'] }],
+                })
+                .then(onAnswered)
+                .catch(() => setFailed(true))
+                .finally(() => setPending(false));
+            }}
+          >
+            {t('browser.assistContinue')}
+          </Button>
+        </div>
+      </Item>
+    );
   if (isQuiz && item.review)
     return (
       <PopQuizReviewCard

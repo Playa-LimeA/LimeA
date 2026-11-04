@@ -32,6 +32,7 @@ export interface BackendModelContext {
 
 export type BackendOperation =
   | { type: 'browser'; input: import('../contracts/browser').BrowserUiRequest }
+  | { type: 'browser-popup'; input: import('../contracts/browser').BrowserPopupRequest }
   | { type: 'subagents'; input: import('../contracts/subagents').AgentRequest }
   | { type: 'message-image'; input: import('../contracts/local-images').MessageImageInput }
   | { type: 'get-model-preferences' }

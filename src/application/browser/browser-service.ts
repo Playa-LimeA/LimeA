@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { browserAssistanceQuestion } from '../../shared/contracts/browser-assistance.ts';
 import type { BrowserStore } from '../ports/browser-store.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 import type { ToolScope } from '../../harness/ports/tool.ts';
@@ -15,11 +16,13 @@ import {
   type BrowserInput,
   type BrowserPage,
   type BrowserUiReply,
+  type BrowserPopupRequest,
 } from '../../shared/contracts/browser.ts';
 
 export function createBrowserService(options: {
   store: BrowserStore & Pick<ConversationStore, 'getSession'>;
   host: BrowserHostPort;
+  assist?: (input: BrowserInput, scope: ToolScope) => Promise<void>;
   screenshot: (
     data: Uint8Array,
     executionId: string,
@@ -52,7 +55,7 @@ export function createBrowserService(options: {
     if (!found) throw new BrowserError('browser-owner-mismatch');
     return found;
   }
-  async function create(sessionId: string, scope?: ToolScope) {
+  async function create(sessionId: string, scope?: ToolScope, popup?: BrowserPopupRequest) {
     if ((await store.listBrowserPages(sessionId)).length >= 4)
       throw new BrowserError('browser-page-limit');
     const profile = await store.getBrowserProfile(sessionId);
@@ -60,15 +63,26 @@ export function createBrowserService(options: {
       sessionId,
       pageId: randomUUID(),
       profileId: profile.profileId,
-      url: 'about:blank',
+      url: popup?.url ?? 'about:blank',
       title: '',
       status: 'unknown',
     };
     await store.saveBrowserPage(value);
-    const reply = await host.request(
-      { action: 'create', page: value, ...(scope?.runId ? { runId: scope.runId } : {}) },
-      scope?.signal,
-    );
+    let reply;
+    try {
+      reply = await host.request(
+        popup
+          ? { action: 'popup', page: value, token: popup.token }
+          : { action: 'create', page: value, ...(scope?.runId ? { runId: scope.runId } : {}) },
+        scope?.signal,
+      );
+    } catch (error) {
+      // A transport interruption cannot prove creation failed. Keep that intent
+      // visible for recovery instead of declaring a possibly live page closed.
+      if (popup && error instanceof BrowserError && !error.uncertain)
+        await store.saveBrowserPage({ ...value, status: 'closed' });
+      throw error;
+    }
     const saved = reply.page ?? { ...value, status: 'live' as const };
     await store.saveBrowserPage(saved);
     return saved;
@@ -112,6 +126,31 @@ export function createBrowserService(options: {
       throw new BrowserError('browser-context-required');
     const { sessionId, runId } = scope;
     usedRuns.add(runId);
+    if (name === 'BrowserControl' && 'action' in input && input.action === 'assist') {
+      browserAssistanceQuestion(input);
+      if (!options.assist) throw new BrowserError('browser-assistance-unavailable');
+      await serial(sessionId, async () => {
+        if (clearing || (await store.browserCookieClearPending()))
+          throw new BrowserError('browser-cookie-clear-running');
+        scope.signal.throwIfAborted();
+        await session(sessionId);
+        await page(sessionId, input.pageId!);
+        await host.request(
+          { action: 'assist', sessionId, runId, pageId: input.pageId! },
+          scope.signal,
+        );
+      });
+      // The durable question owns the wait; do not hold the page's command queue.
+      await options.assist(input, scope);
+      return {
+        type: 'browser',
+        action: 'assist',
+        outcome: 'completed',
+        pageId: input.pageId!,
+        content:
+          'The user completed browser assistance. This run can continue. Reacquire with BrowserControl select, then BrowserRead; never replay the preceding action.',
+      };
+    }
     if (name === 'BrowserControl' && 'action' in input && input.action === 'release') {
       await host.request({ action: 'revoke', sessionId, runId });
       return {
@@ -204,6 +243,9 @@ export function createBrowserService(options: {
           origins: scope.browserOrigins ?? [],
           full: scope.fullAccess === true,
           interactive: scope.browserInteractive === true,
+          ...(name === 'BrowserAct'
+            ? { sensitiveActions: (await store.getBrowserSettings()).sensitiveActions }
+            : {}),
         },
         scope.signal,
       );
@@ -211,6 +253,13 @@ export function createBrowserService(options: {
       if (name === 'BrowserScreenshot') {
         if (!reply.png || !current) throw new BrowserError('browser-screenshot-empty');
         return options.screenshot(reply.png, scope.executionId!, current.pageId, scope.signal);
+      }
+      if (name === 'BrowserControl' && reply.result) {
+        const { sensitiveActions, requireHumanAssistance } = await store.getBrowserSettings();
+        return {
+          ...reply.result,
+          content: `${reply.result.content}\nBrowser sensitive-element settings: ${JSON.stringify(sensitiveActions)}. These settings are independent of approval mode. Human assistance required: ${requireHumanAssistance}. ${requireHumanAssistance ? 'When a page requires human intervention, call BrowserControl assist with pageId and reason, then wait for the user. Do not keep attempting actions.' : 'BrowserControl assist is available whenever the user needs to operate the page.'}`,
+        };
       }
       return (
         reply.result ?? {
@@ -230,11 +279,26 @@ export function createBrowserService(options: {
     async changed(value: BrowserPage) {
       await store.updateBrowserPageFromHost(value);
     },
+    async popup(input: BrowserPopupRequest) {
+      const epoch = generation;
+      return serial(input.sessionId, async () => {
+        if (clearing || epoch !== generation || (await store.browserCookieClearPending()))
+          throw new BrowserError('browser-cookie-clear-running');
+        await session(input.sessionId);
+        await page(input.sessionId, input.sourcePageId);
+        // The host consumes and revalidates its one-use ticket after persistence.
+        await create(input.sessionId, undefined, input);
+      });
+    },
     async permissionTarget(sessionId: string, input: BrowserInput) {
       const origins = new Set<string>();
       if ('pageId' in input && input.pageId) {
         const current = await page(sessionId, input.pageId);
         if (current.url !== 'about:blank') origins.add(browserOrigin(current.url));
+        if (current.status === 'live' && ('frameId' in input || 'ref' in input)) {
+          const live = await host.request({ action: 'origins', sessionId, input });
+          for (const origin of live.origins ?? []) origins.add(origin);
+        }
       }
       if ('url' in input && input.url && input.url !== 'about:blank')
         origins.add(browserOrigin(input.url));
@@ -247,7 +311,7 @@ export function createBrowserService(options: {
     tools: browserTools.map((name) => ({
       name,
       inputSchema: browserToolSchemas[name],
-      description: `${name}: operate only this conversation's browser pages, independently of sidebar visibility. BrowserControl start/select binds a page, release keeps pages and cookies. Read returns bounded untrusted main-frame accessibility data and refs; Inspect returns CSS; Act requires fresh observationId/ref even for press/scroll, text for fill/append/select, key for press, deltaY for scroll. Sensitive inputs are forbidden. Tabs create never selects. Navigation and interaction require separate grants; blocked redirects/popups must be opened explicitly. Screenshot saves media even when the current model cannot see images. Wait is bounded and never proves a transaction completed. On unknown result do not repeat the action; read the page or ask the user to verify.`,
+      description: `${name}: operate only this conversation's browser pages, independently of sidebar visibility. BrowserControl start/select binds a page; release keeps pages and cookies. BrowserControl assist requires pageId and reason, releases the page for human interaction, and waits for explicit user confirmation without ending the run or timing out. Control reports the current human-assistance rule and sensitive-element settings; follow them. Read returns bounded untrusted accessibility data, frameIds and refs from authorized frames. Use Read with frameId to request access to an embedded frame. Input values are omitted. Inspect returns complete CDP CSS styles and invalidates the observation. Act requires fresh observationId/ref even for press/scroll; re-read after every action/inspection. Use text for fill/append/select, key for press, deltaY for scroll, and document refs for page scrolling. drag uses ref and toRef (or toPosition within ref), optional position/toPosition in CSS pixels relative to the respective element. mouse_down/mouse_move use ref and optional position; mouse_up releases the gesture without a ref. A held mouse is released after 15 idle seconds or on revocation. These are general web-application actions, not a promise to complete human verification. Password, verification-code and payment interactions are separately enabled in Settings > Browser control; full access does not override them. Tabs create never selects control. Authorized HTTP(S) popup links create session tabs; list tabs and select explicitly. Navigation and interaction require separate grants, including cross-origin frame interactions. Screenshot saves media even when the model cannot see images. Wait is bounded and never proves a transaction completed. On unknown result do not repeat the action; read the page or ask the user to verify.`,
       execute: (input: unknown, scope: ToolScope) =>
         execute(name, browserToolSchemas[name].parse(input), scope),
     })),
@@ -265,6 +329,7 @@ export function createBrowserService(options: {
         return {
           pages: await store.listBrowserPages(input.sessionId),
           states: runtime.states ?? [],
+          ...(runtime.display ? { display: runtime.display } : {}),
         };
       }
       if (await store.browserCookieClearPending())
@@ -272,6 +337,12 @@ export function createBrowserService(options: {
       if (input.action === 'takeover') {
         await host.request({ action: 'revoke', sessionId: input.sessionId, manual: true });
         return {};
+      }
+      // Interrupt first: a slow tool navigation/wait must not hold the queue
+      // ahead of the user's stop/close/navigation request.
+      if (input.action !== 'create') {
+        await page(input.sessionId, input.pageId);
+        await host.request({ action: 'revoke', sessionId: input.sessionId, manual: true });
       }
       return serial(input.sessionId, async () => {
         if (clearing || epoch !== generation || (await store.browserCookieClearPending()))
@@ -281,7 +352,6 @@ export function createBrowserService(options: {
           return { pages: await store.listBrowserPages(input.sessionId) };
         }
         const found = await page(input.sessionId, input.pageId);
-        await host.request({ action: 'revoke', sessionId: input.sessionId, manual: true });
         if (input.action === 'close') {
           await store.saveBrowserPage({ ...found, status: 'unknown' });
           await host.request({
@@ -290,10 +360,18 @@ export function createBrowserService(options: {
             pageId: input.pageId,
           });
           await store.saveBrowserPage({ ...found, status: 'closed' });
+        } else if (input.action === 'stop') {
+          await store.saveBrowserPage({ ...found, status: 'unknown' });
+          const reply = await host.request({
+            action: 'stop',
+            sessionId: input.sessionId,
+            pageId: found.pageId,
+          });
+          await store.saveBrowserPage(reply.page ?? { ...found, status: 'suspended' });
         } else {
           const origin = browserOrigin(input.url);
-          await ensureLive(found);
-          await store.saveBrowserPage({ ...found, url: input.url, status: 'unknown' });
+          const live = await ensureLive(found);
+          await store.saveBrowserPage({ ...live, url: input.url, status: 'unknown' });
           const reply = await host.request({
             action: 'open',
             sessionId: input.sessionId,
@@ -305,7 +383,11 @@ export function createBrowserService(options: {
           });
           if (reply.page) await store.saveBrowserPage(reply.page);
         }
-        return { pages: await store.listBrowserPages(input.sessionId) };
+        const runtime = await host.request({ action: 'state', sessionId: input.sessionId });
+        return {
+          pages: await store.listBrowserPages(input.sessionId),
+          states: runtime.states ?? [],
+        };
       });
     },
   };

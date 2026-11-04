@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { browserAssistanceQuestion } from '../../shared/contracts/browser-assistance.ts';
 import { z } from 'zod';
 import {
   askQuestionViews,
@@ -41,7 +42,12 @@ export function createQuestionRepositories(db: DatabaseSync, transact: <T>(actio
       executionId: String(row['execution_id']),
       runId: String(row['run_id']),
       sessionId: String(row['session_id']),
-      purpose: row['tool_name'] === 'PopQuiz' ? 'pop-quiz' : 'ask',
+      purpose:
+        row['tool_name'] === 'PopQuiz'
+          ? 'pop-quiz'
+          : row['tool_name'] === 'BrowserControl'
+            ? 'browser-assistance'
+            : 'ask',
       ...(reviewsAvailable && row['tool_name'] === 'PopQuiz' && row['status'] === 'answered'
         ? {
             review: {
@@ -90,7 +96,7 @@ export function createQuestionRepositories(db: DatabaseSync, transact: <T>(actio
     createQuestion(value: {
       questionId: string;
       executionId: string;
-      toolName?: 'Ask' | 'PopQuiz';
+      toolName?: 'Ask' | 'PopQuiz' | 'BrowserControl';
       questions: AskInput;
       timeoutMs: number | null;
     }): ToolQuestion {
@@ -119,7 +125,11 @@ export function createQuestionRepositories(db: DatabaseSync, transact: <T>(actio
         const executionQuestions =
           toolName === 'PopQuiz'
             ? { questions: parsePopQuizInput(rawInput).questions }
-            : parseAskInput(rawInput);
+            : toolName === 'BrowserControl'
+              ? browserAssistanceQuestion(rawInput)
+              : parseAskInput(rawInput);
+        if (toolName === 'BrowserControl' && timeoutMs !== null)
+          fail('ask-invalid-input', '人工接管不得自动超时继续');
         if (JSON.stringify(executionQuestions) !== JSON.stringify(input))
           fail('ask-invalid-input', '询问参数与执行记录不一致');
         const previous = db

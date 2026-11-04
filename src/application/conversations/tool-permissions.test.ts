@@ -345,6 +345,44 @@ for (const mode of ['request', 'auto'] as const) {
   });
 }
 
+test('cross-frame actions require write grants for every affected origin', async () => {
+  const origins = ['https://parent.test', 'https://frame.test'];
+  const fake = makeStore({
+    mode: 'auto',
+    scopes: origins.map((path) => ({ kind: 'browser', path, accessMode: 'read' })),
+  });
+  const permissions = createToolPermissions(
+    fake.store,
+    undefined,
+    undefined,
+    undefined,
+    async () => origins,
+  );
+  const prompted: string[] = [];
+  const scope = await permissions.authorize(
+    run,
+    {
+      ...execution,
+      name: 'BrowserAct',
+      input: {
+        action: 'drag',
+        pageId: 'page',
+        observationId: 'snapshot',
+        ref: 'source',
+        toRef: 'target',
+      },
+    },
+    new AbortController().signal,
+    async () => {
+      assert.equal(fake.approval?.accessMode, 'write');
+      prompted.push(fake.approval!.path);
+      await permissions.decide({ approvalId: fake.approval!.approvalId, approved: true });
+    },
+  );
+  assert.deepEqual(prompted, origins);
+  assert.equal(scope.browserInteractive, true);
+});
+
 for (const action of ['deny', 'abort', 'already-aborted'] as const) {
   test(`浏览器审批 ${action} 返回浏览器专用错误，不冒充文件错误`, async () => {
     const fake = makeStore({ mode: 'request' });

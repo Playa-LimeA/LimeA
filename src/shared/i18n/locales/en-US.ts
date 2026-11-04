@@ -2,6 +2,15 @@ import { type TranslationShape, zhCN } from './zh-CN';
 
 export const enUS = {
   browser: {
+    requireHumanAssistance: 'Request takeover for human verification',
+    humanAssistanceHint:
+      'On by default. Instructs the assistant to pause browser actions for human verification and resume after you confirm. This is an assistant rule, not automatic detection of every challenge.',
+    assistTitle: 'Browser waiting for you',
+    assistWaiting:
+      'Complete the action in the side browser, then continue. Your task is retained and will not resume on a timeout.',
+    assistContinue: 'Done, continue task',
+    assistStop: 'Stop task',
+    tabsLabel: 'Web pages',
     approveAccess: 'Allow signed-in browser access',
     accessScope:
       'Allow this run to visit the website with browser cookies and read signed-in content. Pages can load third-party resources and send requests to other sites; this is not network domain isolation. Web fetch permission does not grant this access.',
@@ -28,12 +37,30 @@ export const enUS = {
     clearFailed: 'Clearing did not complete. Browser operations are paused. Retry clearing.',
     cleared: 'Cookies cleared from all browser profiles.',
     saved: 'Saved. Applies to newly created conversation browsers.',
+    sensitiveTitle: 'Sensitive element interactions',
+    sensitiveHint:
+      'Independent of Request, Auto and Full access modes. Enabled interactions still follow approval rules. Disabled categories are detected from element attributes; not every sensitive action can be identified.',
+    passwordAccess: 'Allow password-related interactions',
+    passwordHint:
+      'Allow filling passwords and clicking related controls. Entered text may be included in model requests and local tool records.',
+    codeAccess: 'Allow verification-code interactions',
+    codeHint:
+      'Allow requesting, filling and submitting verification codes, including identified login or transaction codes.',
+    paymentAccess: 'Allow card and payment interactions',
+    paymentHint:
+      'Allow card details, security codes and payment controls. Actions may charge money. Full access does not ask for each action.',
+    sensitiveSaved: 'Saved. Applies to subsequent browser operations.',
     failed: 'Browser operation did not complete. Check the page state before trying again.',
     blank: 'Blank page',
     close: 'Close page',
     newTab: 'New page',
     address: 'Web address',
     go: 'Open URL',
+    stop: 'Stop loading',
+    loadFailed: 'Page failed to load. Edit the address to open it again, or close this tab.',
+    popupBlocked:
+      'New tab blocked: its destination is not authorized or this popup type is unsupported.',
+    popupFailed: 'Could not open the new tab. Check the tab limit or click the link again.',
     takeover: 'Take over',
     suspended:
       'This page is suspended. Check its address and open it explicitly. Previous actions will not be replayed.',
