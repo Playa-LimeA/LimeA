@@ -1,4 +1,5 @@
 import { createBrowserService } from '../../application/browser/browser-service.ts';
+import { modeAllowsTool } from '../../shared/conversation-modes.ts';
 import {
   getDefaultReasoningLevel,
   getModelReasoningControls,
@@ -430,7 +431,14 @@ export function composeServices(options: {
           return { workspaceRoot: run.workspaceRoot ?? '', signal };
         return permissions.authorize(run, record, signal, pending);
       },
-      modelContext: permissions.modelContext,
+      modelContext: async (run) => [
+        ...(await permissions.modelContext(run)),
+        ...(run.workspaceRoot &&
+        modeAllowsTool(run.conversationMode ?? 'work', 'BrowserControl') &&
+        agents.coordination.permits(run, 'BrowserControl')
+          ? await browsers.modelContext({ sessionId: run.sessionId, runId: run.runId })
+          : []),
+      ],
       prepareModelMessages: images.prepareModelMessages,
       release: permissions.release,
     },

@@ -204,6 +204,17 @@ export function createBrowserHost(options: {
     return value;
   };
   async function request(input: BrowserHostRequest): Promise<BrowserHostReply> {
+    if (input.action === 'control-state') {
+      if (revokedRuns.has(input.runId)) return { control: { state: 'revoked' } };
+      if (clearing) return { control: { state: 'unavailable' } };
+      const binding = selected.get(input.sessionId);
+      const entry = binding && pages.get(binding.pageId);
+      if (!binding || !entry || entry.controller.contents.isDestroyed() || !entry.controller.owner)
+        return { control: { state: 'not-acquired' } };
+      if (binding.runId !== input.runId || entry.controller.owner !== input.runId)
+        return { control: { state: 'busy' } };
+      return { control: { state: 'owned', pageId: binding.pageId } };
+    }
     if (input.action === 'state')
       return {
         ...(displayHints.has(input.sessionId)
@@ -607,14 +618,13 @@ export function createBrowserHost(options: {
     else if (tool === 'BrowserWait' && 'condition' in args) {
       const deadline = Date.now() + args.timeoutMs;
       while (true) {
-        const value =
-          args.condition === 'text'
-            ? (await entry.controller.read(runId)).content
-            : entry.view.webContents.getURL();
+        const value = entry.view.webContents.getURL();
         const ready =
           args.condition === 'loaded'
             ? !entry.view.webContents.isLoadingMainFrame()
-            : args.value && value.includes(args.value);
+            : args.condition === 'text'
+              ? args.value && (await entry.controller.containsText(runId, args.value))
+              : args.value && value.includes(args.value);
         if (ready) break;
         if (Date.now() >= deadline)
           return {

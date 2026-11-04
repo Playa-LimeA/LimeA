@@ -98,8 +98,34 @@ export const browserToolSchemas = {
       url: z.string().max(8192).optional(),
     })
     .strict(),
-  BrowserRead: z.object({ ...target, frameId: id.optional() }).strict(),
-  BrowserInspect: z.object(element).strict(),
+  BrowserRead: z
+    .object({
+      ...target,
+      frameId: id.optional(),
+      mode: z.enum(['overview', 'text', 'region']).optional(),
+      observationId: id.optional(),
+      ref: id.optional(),
+      roles: z.array(z.string().min(1).max(64)).min(1).max(16).optional(),
+      nameContains: z.string().min(1).max(200).optional(),
+      offset: z.number().int().min(0).max(100000).optional(),
+      limit: z.number().int().min(1).max(100).optional(),
+    })
+    .strict()
+    .superRefine((value, context) => {
+      if ((value.ref || (value.offset ?? 0) > 0) && !value.observationId)
+        context.addIssue({ code: 'custom', message: 'ref and continuation require observationId' });
+      if (value.mode === 'region' && !value.ref)
+        context.addIssue({ code: 'custom', message: 'region requires ref' });
+    }),
+  BrowserInspect: z
+    .object({
+      ...element,
+      section: z.enum(['summary', 'computed', 'rules']).optional(),
+      properties: z.array(z.string().min(1).max(128)).min(1).max(32).optional(),
+      offset: z.number().int().min(0).max(100000).optional(),
+      limit: z.number().int().min(1).max(20).optional(),
+    })
+    .strict(),
   BrowserAct: z
     .object({
       ...target,
@@ -220,6 +246,7 @@ export interface BrowserApi {
 /** 只有后台装配层可以构造，模型与渲染进程均不能传入租约或登录分区。 */
 export type BrowserHostRequest =
   | { action: 'assist'; sessionId: string; pageId: string; runId: string }
+  | { action: 'control-state'; sessionId: string; runId: string }
   | { action: 'state'; sessionId: string }
   | { action: 'origins'; sessionId: string; input: BrowserInput }
   | { action: 'create'; page: BrowserPage; runId?: string }
@@ -257,6 +284,10 @@ export type BrowserHostRequest =
       sensitiveActions?: BrowserSensitiveActions;
     };
 export interface BrowserHostReply {
+  control?: {
+    state: 'not-acquired' | 'owned' | 'busy' | 'revoked' | 'unavailable';
+    pageId?: string;
+  };
   origins?: string[];
   states?: BrowserPageState[];
   display?: BrowserDisplayHint;
@@ -275,12 +306,35 @@ export class BrowserError extends Error {
     super(
       code === 'browser-control-revoked' || code === 'browser-transport-timeout'
         ? `${code}: Browser control for this run has ended. Do not retry or replay the action in this run. Ask the user to check the page and start a new run if needed.`
-        : code,
+        : `${code}${browserRecovery[code] ? ': ' + browserRecovery[code] : ''}`,
     );
     this.code = code;
     this.uncertain = uncertain;
   }
 }
+
+const browserRecovery: Record<string, string> = {
+  'browser-control-required':
+    'This tool has not executed. This run has no control of the requested page. Use BrowserControl select with pageId first; if the page is unknown, list BrowserTabs, or use BrowserControl start when no page exists. Pages survive runs; control and observations do not.',
+  'browser-control-busy':
+    'Another run owns the page. Do not take over or repeatedly retry; continue independent work or ask the user how to proceed.',
+  'browser-observation-stale':
+    'The observation expired, was evicted, or was invalidated by a page/control change. Do a fresh BrowserRead without observationId, ref or offset, then locate the target again. Do not reuse old offsets/refs against the new snapshot or automatically replay an action.',
+  'browser-observation-read-only':
+    'This retained observation is readable but cannot be used by BrowserAct or BrowserInspect. Use the current observation, or capture a fresh BrowserRead and identify the target again. Old reads never promote old refs to current refs.',
+  'browser-element-missing':
+    'This ref was not returned by the specified observation or its element is gone. Read/filter that observation for a valid ref; for a current action, obtain a fresh BrowserRead. Do not guess a replacement ref.',
+  'browser-frame-unavailable':
+    'The frame no longer exists. Obtain a fresh BrowserRead and use a returned frameId; do not reuse the old frame identity.',
+  'browser-frame-mismatch':
+    'The region ref belongs to a different frameId. Use the frame returned with that ref, or remove the conflicting frameId.',
+  'browser-reading-cache-limit':
+    'The captured observation exceeds the bounded reading cache. No action was executed. Narrow the page content before retrying; do not loop on the same request.',
+  'browser-sensitive-input':
+    'The browser settings do not allow this sensitive interaction. Do not bypass the setting. Ask for user input/decision with Ask, or request BrowserControl assist when the user must operate the page.',
+  'browser-result-unknown':
+    'Completion could not be confirmed. Never automatically replay the action. Check control status and inspect the actual page if permitted, or ask the user to verify the outcome.',
+};
 
 export function browserOrigin(input: string): string {
   if (input === 'about:blank') return input;

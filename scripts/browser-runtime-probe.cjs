@@ -7,6 +7,7 @@ const {
   nativeImage,
 } = require('electron');
 const process = require('node:process');
+const { Buffer } = require('node:buffer');
 const { createServer } = require('node:http');
 const assert = require('node:assert/strict');
 const { mkdir, writeFile } = require('node:fs/promises');
@@ -110,7 +111,12 @@ const main = async () => {
   const check = async (name, fn) => {
     console.log('RUN', name);
     const start = performance.now();
-    await fn();
+    try {
+      await fn();
+    } catch (error) {
+      console.error('FAIL', name, error);
+      throw error;
+    }
     checks.push({ name, ms: Math.round(performance.now() - start) });
     console.log('PASS', name);
   };
@@ -134,13 +140,16 @@ const main = async () => {
       interactive: true,
       ...extra,
     });
-  const read = async (id) => {
-    const reply = await call(id, 'BrowserRead');
-    const nodes = reply.result.content
-      .split('\n')
-      .filter((line) => line.startsWith('{'))
-      .map((line) => JSON.parse(line));
-    return { observationId: reply.result.observationId, nodes, content: reply.result.content };
+  const flatten = (tree) => tree.flatMap((node) => [node, ...flatten(node.children ?? [])]);
+  const read = async (id, input = {}, extra = {}) => {
+    const reply = await call(id, 'BrowserRead', input, extra);
+    const data = JSON.parse(reply.result.content);
+    return {
+      observationId: reply.result.observationId,
+      nodes: [...flatten(data.tree), ...data.frames],
+      content: reply.result.content,
+      data,
+    };
   };
   const target = async (id, role, name) => {
     const s = await read(id);
@@ -387,6 +396,97 @@ const main = async () => {
         assert.match(css.result.content, /box/);
       }
     });
+    await check(
+      'inspection-summary-property-query-rule-pagination-and-stale-observations',
+      async () => {
+        const a = contents('A');
+        await a.executeJavaScript(`
+        document.querySelector('#submit').classList.add('inspection-target');
+        const style = document.createElement('style');
+        style.textContent = Array.from({ length: 60 }, (_, i) => '.inspection-target { --inspection-' + i + ': value-' + i + '; color: rgb(1, 2, 3) }').join('\\n') + '.inspection-target { --inspection-end: final-value }';
+        document.head.append(style);
+        true;
+      `);
+        const original = a.debugger.sendCommand.bind(a.debugger);
+        const methods = [];
+        a.debugger.sendCommand = (method, ...args) => {
+          methods.push(method);
+          return original(method, ...args);
+        };
+        try {
+          const observed = await target('A', 'button', 'Submit');
+          const summaryReply = await call('A', 'BrowserInspect', observed);
+          const summary = JSON.parse(summaryReply.result.content);
+          assert.equal(summary.section, 'summary');
+          assert.ok(summary.computedStyle.some((p) => p.name === 'display'));
+          assert.equal(summary.element.tag, 'button');
+          assert.ok(summary.box.width > 0);
+          assert.ok(summary.omittedComputedProperties > 60);
+          assert.equal(methods.includes('CSS.getMatchedStylesForNode'), false);
+          assert.ok(Buffer.byteLength(summaryReply.result.content) < 4000);
+          await assert.rejects(
+            call('A', 'BrowserAct', { action: 'click', ...observed }),
+            /observation-stale/,
+          );
+
+          const computed = JSON.parse(
+            (
+              await call('A', 'BrowserInspect', {
+                ...(await target('A', 'button', 'Submit')),
+                section: 'computed',
+                properties: ['--inspection-end', '--missing'],
+              })
+            ).result.content,
+          );
+          assert.deepEqual(computed.computedStyle, [
+            { name: '--inspection-end', value: 'final-value' },
+          ]);
+          assert.deepEqual(computed.missingProperties, ['--missing']);
+          const ruleQuery = { section: 'rules', properties: ['color'], limit: 2 };
+          const first = JSON.parse(
+            (
+              await call('A', 'BrowserInspect', {
+                ...(await target('A', 'button', 'Submit')),
+                ...ruleQuery,
+              })
+            ).result.content,
+          );
+          assert.ok(first.page.total >= 60);
+          assert.equal(first.rules.length, 2);
+          assert.ok(first.rules.every((r) => r.declarations.every((d) => d.name === 'color')));
+          const second = JSON.parse(
+            (
+              await call('A', 'BrowserInspect', {
+                ...(await target('A', 'button', 'Submit')),
+                ...ruleQuery,
+                offset: first.page.nextOffset,
+              })
+            ).result.content,
+          );
+          assert.equal(second.page.offset, first.page.nextOffset);
+          assert.equal(second.page.total, first.page.total);
+          assert.ok(methods.includes('CSS.getMatchedStylesForNode'));
+          const last = JSON.parse(
+            (
+              await call('A', 'BrowserInspect', {
+                ...(await target('A', 'button', 'Submit')),
+                ...ruleQuery,
+                offset: first.page.total - 2,
+              })
+            ).result.content,
+          );
+          assert.ok(
+            last.rules.some((r) => r.selector === '.inspection-target' && r.source?.line > 0),
+          );
+          await writeFile(
+            join(output, 'inspection.json'),
+            JSON.stringify({ summary, computed, first, second, last }, null, 2),
+          );
+        } finally {
+          a.debugger.sendCommand = original;
+        }
+      },
+    );
     await check('shared-cookies-isolated-profile-and-sensitive-fields', async () => {
       const shared = session.fromPartition('persist:limea-browser-shared');
       await shared.cookies.set({ url: origin, name: 'login', value: 'shared-login' });
@@ -745,6 +845,219 @@ const main = async () => {
       );
       assert.notEqual(new URL(contents('B')?.getURL() ?? origin).hostname, 'localhost');
     });
+    await check(
+      'layered-read-keeps-tree-pages-text-expands-regions-and-invalidates-observations',
+      async () => {
+        const a = contents('A');
+        const body = 'DETAIL-ONLY 多语言正文 🪷 \\" '.repeat(1200);
+        await a.executeJavaScript(`(() => {
+        const main = document.createElement('main');main.id='reading-fixture';
+        main.innerHTML='<section aria-label="Read article"><h2>Article title</h2><p></p><ul><li><button id="region-action">Region action</button></li></ul><label>Private field<textarea>PRIVATE-VALUE</textarea></label></section><aside>UNRELATED-SIDEBAR</aside>';
+        main.querySelector('p').textContent=${JSON.stringify(body)};
+        for(let i=0;i<90;i++){const button=document.createElement('button');button.textContent='Paged '+i;main.append(button)}
+        document.body.prepend(main);document.querySelector('#region-action').onclick=()=>document.body.dataset.regionClicked='yes';return true;
+      })()`);
+        try {
+          const first = await read('A');
+          assert.equal(first.data.mode, 'overview');
+          assert.ok(!first.content.includes('DETAIL-ONLY'));
+          assert.ok(!first.content.includes('PRIVATE-VALUE'));
+          assert.ok(first.data.omittedNodes > 0);
+          assert.ok(first.data.page.nextOffset > 0);
+          const region = first.nodes.find(
+            (node) => node.role === 'region' && node.name === 'Read article',
+          );
+          assert.ok(region?.ref, first.content);
+          const item = first.nodes.find((node) => node.role === 'listitem');
+          assert.ok(item?.children.some((child) => child.name === 'Region action'));
+          const observationId = first.observationId;
+          let next = first.data.page.nextOffset,
+            last;
+          while (next !== null) {
+            last = await read('A', { observationId, offset: next });
+            assert.equal(last.observationId, observationId);
+            next = last.data.page.nextOffset;
+          }
+          assert.ok(last.nodes.some((node) => node.name === 'Paged 89'));
+          // Mutations do not change a saved observation's offsets or body content.
+          await a.executeJavaScript(
+            `document.querySelector('#reading-fixture p').textContent='LIVE-REPLACEMENT';true`,
+          );
+          let offset = 0;
+          const paragraphs = [];
+          do {
+            const part = await read('A', {
+              observationId,
+              mode: 'region',
+              ref: region.ref,
+              offset,
+              limit: 4,
+            });
+            assert.equal(part.data.tree[0].ref, region.ref);
+            assert.ok(!part.content.includes('UNRELATED-SIDEBAR'));
+            assert.ok(!part.content.includes('PRIVATE-VALUE'));
+            assert.ok(Buffer.byteLength(JSON.stringify({ content: part.content })) < 24000);
+            paragraphs.push(
+              ...part.nodes.filter((node) => node.role === 'paragraph' && !node.context),
+            );
+            offset = part.data.page.nextOffset;
+          } while (offset !== null);
+          const restored = paragraphs.map((node) => node.text ?? '').join('');
+          // Public ARIA snapshots normalize surrounding whitespace.
+          assert.equal(restored.length, body.trim().length);
+          assert.ok(restored === body.trim(), 'all semantic text chunks must reconstruct in order');
+          const regionRead = await read('A', {
+            observationId,
+            mode: 'region',
+            ref: region.ref,
+            limit: 100,
+          });
+          const action = regionRead.nodes.find((node) => node.name === 'Region action');
+          // The long paragraph can consume the first page; the initial overview already published the same ref.
+          const actionRef =
+            action?.ref ?? first.nodes.find((node) => node.name === 'Region action').ref;
+          await call('A', 'BrowserAct', { action: 'click', observationId, ref: actionRef });
+          assert.equal(await a.executeJavaScript('document.body.dataset.regionClicked'), 'yes');
+          await assert.rejects(read('A', { observationId, mode: 'text' }), /observation-stale/);
+          const wait = await call('A', 'BrowserWait', {
+            condition: 'text',
+            value: 'LIVE-REPLACEMENT',
+            timeoutMs: 1000,
+          });
+          assert.notEqual(wait.result.outcome, 'timeout');
+          const fresh = await read('A', { mode: 'text' });
+          assert.ok(fresh.content.includes('LIVE-REPLACEMENT'));
+          assert.ok(!fresh.content.includes('PRIVATE-VALUE'));
+          await writeFile(
+            join(output, 'reading.json'),
+            JSON.stringify({ overview: first.data, text: fresh.data }, null, 2),
+          );
+        } finally {
+          await a.executeJavaScript(`document.querySelector('#reading-fixture')?.remove();true`);
+        }
+      },
+    );
+    await check(
+      'retained-observations-are-read-only-bounded-and-do-not-demote-current-refs',
+      async () => {
+        const a = contents('A');
+        await a.executeJavaScript(
+          `document.querySelector('#search').value='cache-action';document.querySelector('output').textContent='before';true`,
+        );
+        const old = await read('A');
+        const oldRef = old.nodes.find(
+          (node) => node.role === 'button' && node.name === 'Submit',
+        ).ref;
+        assert.equal(old.data.observation.canAct, true);
+        const current = await read('A', { mode: 'text' });
+        const currentRef = current.nodes.find(
+          (node) => node.role === 'button' && node.name === 'Submit',
+        ).ref;
+        const retained = await read('A', {
+          mode: 'region',
+          observationId: old.observationId,
+          ref: oldRef,
+          roles: ['button'],
+          nameContains: 'subMIT',
+        });
+        assert.equal(retained.data.observation.current, false);
+        assert.equal(retained.data.observation.canAct, false);
+        assert.equal(retained.data.matchedNodes, 1);
+        for (const tool of ['BrowserInspect', 'BrowserAct'])
+          await assert.rejects(
+            call('A', tool, {
+              observationId: old.observationId,
+              ref: oldRef,
+              ...(tool === 'BrowserAct' ? { action: 'click' } : {}),
+            }),
+            /observation-read-only/,
+          );
+        assert.equal(
+          await a.executeJavaScript('document.querySelector("output").textContent'),
+          'before',
+        );
+        await call('A', 'BrowserAct', {
+          observationId: current.observationId,
+          ref: currentRef,
+          action: 'click',
+        });
+        assert.equal(
+          await a.executeJavaScript('document.querySelector("output").textContent'),
+          'cache-action',
+        );
+        await assert.rejects(read('A', { observationId: old.observationId }), /observation-stale/);
+        const captures = [];
+        for (let index = 0; index < 4; index++) captures.push(await read('A'));
+        await assert.rejects(
+          read('A', { observationId: captures[0].observationId }),
+          /observation-stale/,
+        );
+        assert.equal(
+          (await read('A', { observationId: captures[1].observationId })).data.observation.canAct,
+          false,
+        );
+        assert.equal(
+          (await read('A', { observationId: captures[3].observationId })).data.observation.canAct,
+          true,
+        );
+        await read('A');
+        await assert.rejects(
+          read('A', { observationId: captures[1].observationId }),
+          /observation-stale/,
+        );
+      },
+    );
+    await check(
+      'control-state-starts-unowned-on-each-run-and-distinguishes-revocation',
+      async () => {
+        const sessionId = 'lifecycle',
+          runId = 'lifecycle-first',
+          pageId = 'lifecycle';
+        const status = (id = runId) =>
+          host.request({ action: 'control-state', sessionId, runId: id });
+        const tool = (id, name, input) =>
+          host.request({
+            action: 'execute',
+            sessionId,
+            runId: id,
+            tool: name,
+            input: { pageId, ...input },
+            origins: [origin],
+            full: false,
+            interactive: true,
+          });
+        assert.equal((await status()).control.state, 'not-acquired');
+        await host.request({ action: 'create', page: page(pageId) });
+        try {
+          await assert.rejects(
+            tool(runId, 'BrowserRead', {}),
+            /has not executed.*BrowserControl select/,
+          );
+          await tool(runId, 'BrowserControl', { action: 'select' });
+          assert.deepEqual((await status()).control, { state: 'owned', pageId });
+          assert.equal((await status('lifecycle-next')).control.state, 'busy');
+          await host.request({
+            action: 'revoke',
+            sessionId,
+            runId,
+            permanent: true,
+            finished: true,
+          });
+          assert.equal((await status()).control.state, 'revoked');
+          assert.equal((await status('lifecycle-next')).control.state, 'not-acquired');
+          await tool('lifecycle-next', 'BrowserControl', { action: 'select' });
+          assert.ok((await tool('lifecycle-next', 'BrowserRead', {})).result.observationId);
+          await host.request({ action: 'revoke', sessionId, manual: true });
+          assert.equal((await status('lifecycle-next')).control.state, 'revoked');
+          await assert.rejects(
+            tool('lifecycle-next', 'BrowserControl', { action: 'select' }),
+            /control-revoked/,
+          );
+        } finally {
+          await host.request({ action: 'close', sessionId, pageId });
+        }
+      },
+    );
     await check('ordinary-browser-networking-is-not-an-origin-firewall', async () => {
       await contents('A').executeJavaScript(`(async () => {
         const other = ${JSON.stringify(thirdOrigin)};
@@ -774,28 +1087,26 @@ const main = async () => {
         } return true;
       })()`);
       const snapshot = await read('A');
-      const crossMeta = snapshot.nodes.find(
+      const crossMeta = snapshot.data.frames.find(
         (n) => n.url === cross + '/frame-cross' && n.frameId && !n.ref,
       );
       assert.ok(crossMeta);
       assert.equal(crossMeta.authorized, false);
       assert.ok(!snapshot.nodes.some((n) => n.ref && n.frameId === crossMeta.frameId));
+      const text = await read('A', { mode: 'text', observationId: snapshot.observationId });
+      assert.ok(!text.content.includes('third party fixture'));
       await assert.rejects(
         call('A', 'BrowserRead', { frameId: crossMeta.frameId }),
         /origin-approval/,
       );
       for (const url of [origin + '/frame-same', cross + '/frame-cross']) {
-        const frameId = (await read('A')).nodes.find((n) => n.url === url && !n.ref).frameId;
+        const frameId = (await read('A')).data.frames.find((n) => n.url === url).frameId;
         const extra = { origins: [origin, cross] };
         const frameTarget = async (role, name) => {
-          const reply = await call('A', 'BrowserRead', { frameId }, extra);
-          const node = reply.result.content
-            .split('\n')
-            .filter((line) => line.startsWith('{'))
-            .map(JSON.parse)
-            .find((n) => n.role === role && n.name === name);
-          assert.ok(node, reply.result.content);
-          return { observationId: reply.result.observationId, ref: node.ref };
+          const reply = await read('A', { frameId }, extra);
+          const node = reply.nodes.find((n) => n.role === role && n.name === name);
+          assert.ok(node, reply.content);
+          return { observationId: reply.observationId, ref: node.ref };
         };
         const ref = await frameTarget('textbox', 'Search');
         assert.deepEqual(
@@ -829,6 +1140,22 @@ const main = async () => {
         );
         assert.match(styles.result.content, /computedStyle/);
       }
+      const granted = await read('A', { frameId: crossMeta.frameId }, { origins: [origin, cross] });
+      const document = granted.nodes.find((node) => node.role === 'document' && node.ref);
+      const scoped = await read(
+        'A',
+        { observationId: granted.observationId, mode: 'region', ref: document.ref },
+        { origins: [origin, cross] },
+      );
+      assert.ok(
+        scoped.nodes
+          .filter((node) => node.role)
+          .every((node) => node.frameId === crossMeta.frameId),
+      );
+      await assert.rejects(
+        read('A', { observationId: granted.observationId, mode: 'text' }),
+        /observation-stale/,
+      );
       await a.executeJavaScript('document.querySelectorAll("iframe").forEach(f=>f.remove());true');
     });
     await check('generic-drag-and-low-level-mouse-gesture', async () => {
@@ -836,7 +1163,15 @@ const main = async () => {
       await a.executeJavaScript(
         `document.body.insertAdjacentHTML('afterbegin', '<section id="drag-fixture"><div role="button" aria-label="Card" draggable="true" id="card" style="width:100px;height:70px;background:white">Card</div><div role="button" aria-label="Drop" id="drop" style="width:120px;height:80px;background:yellow">Drop</div><input type="range" aria-label="Size" id="size" min="0" max="100" value="0" style="width:240px"></section>');document.querySelector('#card').ondragstart=e=>e.dataTransfer.setData('text/plain','card');document.querySelector('#drop').ondragover=e=>e.preventDefault();document.querySelector('#drop').ondrop=e=>{e.preventDefault();window.dropResult=e.dataTransfer.getData('text/plain')};true`,
       );
-      const s = await read('A');
+      let s;
+      try {
+        s = await read('A');
+      } catch (error) {
+        // The preceding iframe removal may finish during snapshot capture.
+        // Rejecting that mixed observation is required; only a fresh read is safe.
+        assert.equal(error.code, 'browser-observation-stale');
+        s = await read('A');
+      }
       await call('A', 'BrowserAct', {
         action: 'drag',
         observationId: s.observationId,
@@ -1055,6 +1390,7 @@ const main = async () => {
   } finally {
     await host.dispose();
     window.destroy();
+    server.closeAllConnections();
     await new Promise((r) => server.close(r));
     thirdParty.closeAllConnections();
     await new Promise((resolve) => thirdParty.close(resolve));

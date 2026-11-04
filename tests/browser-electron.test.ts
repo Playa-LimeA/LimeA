@@ -23,6 +23,11 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
       const profile = await mkdtemp(join(tmpdir(), 'limea-browser-ui-'));
       const counts = new Map<string, number>();
       const pageIds = new Map<string, string>();
+      const oldRegions = new Map<
+        string,
+        { pageId: string | undefined; observationId: string | undefined; ref: string }
+      >();
+      const currentObservations = new Map<string, string>();
       const errors: string[] = [];
       const imageNotices: string[] = [];
       const timings: { name: string; ms: number }[] = [];
@@ -36,7 +41,7 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
         if (req.method === 'GET') {
           res.setHeader('Content-Type', 'text/html; charset=utf-8');
           res.end(
-            `<html><title>${req.url}</title><body style="background:#f2f5ed"><label>Search<input type="password"></label><button onclick="document.querySelector('output').textContent=document.querySelector('input').value">获取验证码</button><output>empty</output></body></html>`,
+            `<html><title>${req.url}</title><body style="background:#f2f5ed"><main aria-label="Read fixture"><h1>Fixture title</h1><p>DETAIL-ONLY body ${req.url}</p><label>Search<input type="password"></label><button onclick="document.querySelector('output').textContent=document.querySelector('input').value">获取验证码</button><output>empty</output></main></body></html>`,
           );
           return;
         }
@@ -57,6 +62,18 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
           const count = (counts.get(tag) ?? 0) + 1;
           counts.set(tag, count);
           const step = count - (permissionMode === 'full' ? 0 : 1);
+          const browserNotices = input.messages.filter(
+            (message) =>
+              message.role === 'user' &&
+              typeof message.content === 'string' &&
+              message.content.startsWith('[LimeA runtime browser state;'),
+          );
+          assert.equal(browserNotices.length, 1);
+          assert.equal(input.messages.at(-1), browserNotices[0]);
+          const browserNotice = browserNotices[0]!.content as string;
+          if (tag === 'Assist' ? [1, 4, 7].includes(count) : step <= 1)
+            assert.match(browserNotice, /This run has no browser control/);
+          if (tag !== 'Assist' && step === 2) assert.match(browserNotice, /This run owns pageId=/);
           if (permissionMode === 'full' && tag === 'A') {
             if (step === 1) await watcherReady.promise;
             if (step === 3) await pageVisible.promise;
@@ -75,10 +92,10 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
           if (value.pageId) pageIds.set(tag, value.pageId);
           const pageId = pageIds.get(tag);
           const ref = (role: string, name: string) => {
-            const nodes = (value.content ?? '')
-              .split('\n')
-              .filter((line) => line.startsWith('{'))
-              .map((line) => JSON.parse(line) as { ref: string; role: string; name: string });
+            type Node = { ref: string; role: string; name: string; children?: Node[] };
+            const flatten = (tree: Node[]): Node[] =>
+              tree.flatMap((node) => [node, ...flatten(node.children ?? [])]);
+            const nodes = flatten(JSON.parse(value.content!).tree);
             const target = nodes.find((n) => n.role === role && n.name === name);
             assert.ok(target);
             return { pageId, observationId: value.observationId, ref: target.ref };
@@ -120,6 +137,57 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
           else if (step === 7) response = call('BrowserScreenshot', { pageId });
           else if (step === 8) {
             if (body.includes('pixels are NOT present')) imageNotices.push(tag);
+            response = call('BrowserRead', { pageId });
+          } else if (step === 9) {
+            response = call('BrowserInspect', ref('button', '获取验证码'));
+          } else if (step === 10) {
+            const summary = JSON.parse(value.content!);
+            assert.equal(summary.section, 'summary');
+            assert.ok(summary.box.width > 0);
+            assert.ok(summary.omittedComputedProperties > 0);
+            assert.equal(summary.rules, undefined);
+            response = call('BrowserRead', { pageId });
+          } else if (step === 11) {
+            response = call('BrowserInspect', {
+              ...ref('button', '获取验证码'),
+              section: 'computed',
+              properties: ['display', '--missing'],
+            });
+          } else if (step === 12) {
+            const computed = JSON.parse(value.content!);
+            assert.equal(computed.section, 'computed');
+            assert.deepEqual(
+              computed.computedStyle.map((p: { name: string }) => p.name),
+              ['display'],
+            );
+            assert.deepEqual(computed.missingProperties, ['--missing']);
+            response = call('BrowserRead', { pageId });
+          } else if (step === 13) {
+            assert.equal(JSON.parse(value.content!).mode, 'overview');
+            assert.ok(!value.content!.includes('DETAIL-ONLY'));
+            oldRegions.set(tag, ref('main', 'Read fixture'));
+            response = call('BrowserRead', { pageId, mode: 'text' });
+          } else if (step === 14) {
+            assert.equal(JSON.parse(value.content!).mode, 'text');
+            assert.ok(value.content!.includes('DETAIL-ONLY'));
+            currentObservations.set(tag, value.observationId!);
+            response = call('BrowserRead', { ...oldRegions.get(tag)!, mode: 'region' });
+          } else if (step === 15) {
+            const region = JSON.parse(value.content!);
+            assert.equal(region.mode, 'region');
+            assert.equal(region.tree[0].role, 'main');
+            assert.ok(value.content!.includes('DETAIL-ONLY'));
+            assert.equal(region.observation.canAct, false);
+            response = call('BrowserRead', {
+              pageId,
+              observationId: currentObservations.get(tag),
+              roles: ['button'],
+              nameContains: '验证码',
+            });
+          } else if (step === 16) {
+            const filtered = JSON.parse(value.content!);
+            assert.equal(filtered.matchedNodes, 1);
+            assert.equal(filtered.observation.canAct, true);
             response = call('BrowserControl', { action: 'release' });
           } else response = protocolStream('chat-completions', { chunks: [`browser-${tag}-done`] });
           res.writeHead(200, { 'content-type': 'text/event-stream' });
@@ -172,6 +240,28 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
       };
       try {
         let page = await launch();
+        const readDetails = async (
+          sessionId: string,
+          tools: { executionId: string; result?: { type: string; content?: string } | null }[],
+        ) =>
+          Promise.all(
+            tools.map(async (tool) => {
+              // Chat projection contains a bounded preview; the public detail API
+              // loads the complete persisted result, including after restart.
+              const result = await page.evaluate(
+                (input) => (window.limea as DesktopApi).getToolResult(input),
+                {
+                  sessionId,
+                  executionId: tool.executionId,
+                },
+              );
+              assert.equal(result?.type, 'browser');
+              if (result?.type !== 'browser') throw Error('missing browser result');
+              assert.equal(tool.result?.type, 'browser');
+              assert.ok(result.content.startsWith(tool.result!.content!));
+              return JSON.parse(result.content);
+            }),
+          );
         await page.evaluate(async (baseURL) => {
           const channel = (await window.limea.listModelServices())
             .flatMap((v) => v.channels)
@@ -380,7 +470,7 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
           );
           assert.equal(
             tools.length,
-            permissionMode === 'full' ? 8 : 9,
+            permissionMode === 'full' ? 16 : 17,
             JSON.stringify(
               tools.map((t) => ({ name: t.name, status: t.status, error: t.errorCode })),
             ),
@@ -400,6 +490,16 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
             tools.find((t) => t.name === 'BrowserScreenshot')?.result?.type,
             'image-reference',
           );
+          assert.equal(tools.filter((t) => t.name === 'BrowserInspect').length, 2);
+          const reads = await readDetails(
+            run.session.sessionId,
+            tools.filter((tool) => tool.name === 'BrowserRead'),
+          );
+          assert.deepEqual([...new Set(reads.map((read) => read.mode))].sort(), [
+            'overview',
+            'region',
+            'text',
+          ]);
           const actual = await app!.evaluate(async ({ webContents }, url) => {
             const target = webContents.getAllWebContents().find((w) => w.getURL() === url)!;
             return target.executeJavaScript('document.querySelector("output").textContent');
@@ -407,11 +507,28 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
           assert.equal(actual, `value-${tag}`);
         }
         const liveEvents = await page.evaluate(() => window.browserEvents);
-        for (const snapshot of liveSnapshots) {
+        for (const [index, snapshot] of liveSnapshots.entries()) {
           const live = new ConversationView(snapshot);
           await live.initialize();
           for (const event of liveEvents)
             if (event.type === 'message-stream') await live.apply(event);
+          const liveReads = await readDetails(
+            runs[index]!.session.sessionId,
+            live
+              .getMessages()
+              .flatMap((message) =>
+                message.parts.flatMap((part) =>
+                  part.tool?.name === 'BrowserRead' && part.tool.result?.type === 'browser'
+                    ? [part.tool]
+                    : [],
+                ),
+              ),
+          );
+          assert.deepEqual([...new Set(liveReads.map((read) => read.mode))].sort(), [
+            'overview',
+            'region',
+            'text',
+          ]);
           assert.equal(
             live
               .getMessages()
@@ -662,6 +779,35 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
           );
           const view = new ConversationView(snapshot);
           await view.initialize();
+          const inspections = view
+            .getMessages()
+            .flatMap((m) =>
+              m.parts.flatMap((p) => (p.tool?.name === 'BrowserInspect' ? [p.tool] : [])),
+            );
+          assert.equal(inspections.length, 2);
+          assert.ok(inspections.every((t) => t.status === 'succeeded'));
+          const reads = await readDetails(
+            sessionId,
+            view
+              .getMessages()
+              .flatMap((message) =>
+                message.parts.flatMap((part) =>
+                  part.tool?.name === 'BrowserRead' && part.tool.result?.type === 'browser'
+                    ? [part.tool]
+                    : [],
+                ),
+              ),
+          );
+          assert.deepEqual([...new Set(reads.map((read) => read.mode))].sort(), [
+            'overview',
+            'region',
+            'text',
+          ]);
+          assert.ok(
+            reads
+              .filter((read) => read.mode !== 'overview')
+              .every((read) => JSON.stringify(read.tree).includes('DETAIL-ONLY')),
+          );
           assert.equal(
             view
               .getMessages()

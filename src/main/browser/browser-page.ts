@@ -3,11 +3,15 @@ import { randomUUID } from 'node:crypto';
 import { chromium, type Page, type Frame, type Locator, type ElementHandle } from 'playwright-core';
 import { createBrowserPlaywrightTransport } from './browser-playwright-transport';
 import { bindBrowserGuard } from './browser-playwright-guard';
+import { formatBrowserInspection } from './browser-inspection';
+import { formatBrowserReading, type ReadingSnapshot, type ReadingNode } from './browser-reading';
+import { BrowserReadingCache, type RetainedReading } from './browser-reading-cache';
 import { isBrowserInputBlocked } from './browser-input-guard';
 import {
   BrowserError,
   browserOrigin,
   DEFAULT_BROWSER_SENSITIVE_ACTIONS,
+  browserToolSchemas,
   type BrowserInput,
   type BrowserResult,
 } from '../../shared/contracts/browser';
@@ -32,6 +36,10 @@ interface SnapshotNode {
   selected?: boolean;
   expanded?: boolean;
   active?: boolean;
+  invalid?: boolean | string;
+  level?: number;
+  pressed?: boolean | 'mixed';
+  cursor?: string;
   url?: string;
 }
 
@@ -40,7 +48,16 @@ export class BrowserPageController {
   private generation = 0;
   private runId: string | undefined;
   private tail: Promise<unknown> = Promise.resolve();
-  private observation: { id: string; refs: Map<string, ElementRef> } | undefined;
+  private observation:
+    | {
+        id: string;
+        refs: Map<string, ElementRef>;
+        allRefs: Map<string, ElementRef>;
+        reading: ReadingSnapshot;
+      }
+    | undefined;
+  private observationRevision = 0;
+  private readonly readings = new BrowserReadingCache();
   private active = false;
   private page!: Page;
   private readonly connection;
@@ -78,11 +95,22 @@ export class BrowserPageController {
     return this.active;
   }
   invalidate() {
+    this.observationRevision++;
     this.observation = undefined;
+    this.readings.clear();
   }
   authorize(origins: string[], full: boolean) {
     this.origins = new Set(origins);
     this.full = full;
+    if (
+      this.readings.values().some((reading) =>
+        reading.reading.frames.some((entry) => {
+          const frame = this.frames.get(entry.frameId);
+          return entry.authorized && (!frame || frame.isDetached() || !this.allowed(frame));
+        }),
+      )
+    )
+      this.invalidate();
   }
   acquire(runId: string) {
     if (this.runId && this.runId !== runId) throw new BrowserError('browser-control-busy');
@@ -185,7 +213,7 @@ export class BrowserPageController {
       'ref' in input ? input.ref : undefined,
       'toRef' in input ? input.toRef : undefined,
     ])
-      if (ref) frames.add(this.reference(input, ref).frame);
+      if (ref) frames.add(this.readingReference(input, ref));
     return [
       ...new Set(
         [...frames].map((frame) => this.origin(frame)).filter((origin) => origin !== 'about:blank'),
@@ -194,130 +222,228 @@ export class BrowserPageController {
   }
   async read(runId: string, input?: BrowserInput): Promise<BrowserResult> {
     return this.execute(runId, async (_send, check) => {
-      const selected =
-        input && 'frameId' in input && input.frameId ? this.frames.get(input.frameId) : undefined;
-      if (input && 'frameId' in input && input.frameId && (!selected || selected.isDetached()))
+      const query = browserToolSchemas.BrowserRead.parse(input ?? { pageId: 'internal' });
+      const selected = query.frameId ? this.frames.get(query.frameId) : undefined;
+      if (query.frameId && (!selected || selected.isDetached()))
         throw new BrowserError('browser-frame-unavailable');
       if (selected && !this.allowed(selected))
         throw new BrowserError('browser-origin-approval-required');
+      if (query.observationId) {
+        const retained = this.readings.get(query.observationId);
+        if (!retained) throw new BrowserError('browser-observation-stale');
+        if (query.ref) {
+          const frame = this.readingReference(query, query.ref);
+          if (selected && selected !== frame) throw new BrowserError('browser-frame-mismatch');
+        }
+        return this.readResult(query, retained);
+      }
+      // A fresh capture replaces live refs, but preserves bounded read data.
+      // Failure must not leave old refs actionable after Playwright remapped them.
+      this.observation = undefined;
+      this.observationRevision++;
+      const revision = this.observationRevision;
       const snapshot = (await this.page.ariaSnapshotJSON({
         mode: 'ai',
-        depth: 25,
+        depth: 40,
         timeout: 8000,
       })) as SnapshotNode[];
-      const nodes: SnapshotNode[] = [];
-      const parents = new Map<SnapshotNode, SnapshotNode>();
-      const inputChildren = new Set<SnapshotNode>();
-      const walk = (node: SnapshotNode, parent?: SnapshotNode, inputValue = false) => {
-        if (nodes.length >= 600) return;
-        if (parent) parents.set(node, parent);
-        if (inputValue) inputChildren.add(node);
-        nodes.push(node);
-        const value = inputValue || ['textbox', 'searchbox', 'spinbutton'].includes(node.role);
-        for (const child of node.children ?? [])
-          walk(typeof child === 'string' ? { role: 'text', text: child } : child, node, value);
-      };
-      snapshot.forEach((node) => walk(node));
+      const nodes: ReadingNode[] = [];
+      const limitations = new Set<string>();
       const refs = new Map<string, ElementRef>();
       const framePrefixes = new Map<string, Frame>();
-      const nodeFrames = new Map<SnapshotNode, Frame>();
-      let content = 'Untrusted page data. Re-read after every action or inspection.\n';
-      for (const frame of this.page.frames().slice(0, 32)) {
-        if (!this.allowed(frame) || (selected && selected !== frame)) continue;
+      const frames = this.page.frames().slice(0, 32);
+      if (this.page.frames().length > frames.length) limitations.add('frame-limit:32');
+      for (const frame of frames) {
         const frameId = this.frameId(frame),
           ref = `document:${frameId}`;
         const name = frame === this.page.mainFrame() ? this.contents.getTitle() : frame.url();
-        refs.set(ref, { ref, role: 'document', name, frame, document: true });
-        const line =
-          JSON.stringify({
-            ref,
-            role: 'document',
-            name: name.slice(0, 600),
-            frameId,
-            hint: 'Use this ref for page scrolling.',
-          }) + '\n';
-        if (content.length + line.length > 24000) break;
-        content += line;
+        if (name.length > 600 || frame.url().length > 8192)
+          limitations.add(`document-metadata-truncated:${frameId}`);
+        const authorized = this.allowed(frame);
+        if (authorized) refs.set(ref, { ref, role: 'document', name, frame, document: true });
+        nodes.push({
+          id: ref,
+          ref: authorized ? ref : undefined,
+          role: 'document',
+          name: name.slice(0, 600),
+          url: frame.url().slice(0, 8192),
+          frameId,
+          states: { authorized },
+        });
       }
-      for (const node of nodes) {
-        if (inputChildren.has(node)) continue;
-        if (!node.ref) {
-          const frame = nodeFrames.get(parents.get(node)!) ?? this.page.mainFrame();
-          nodeFrames.set(node, frame);
-          if (!this.allowed(frame) || (selected && frame !== selected) || !node.text) continue;
-          const line =
-            JSON.stringify({
-              role: node.role,
-              text: node.text.slice(0, 1000),
-              frameId: this.frameId(frame),
-            }) + '\n';
-          if (content.length + line.length > 24000) break;
-          content += line;
-          continue;
+      let visited = 0,
+        characters = 0;
+      const walk = async (
+        node: SnapshotNode,
+        inherited: Frame | undefined,
+        parent?: ReadingNode,
+        depth = 0,
+      ): Promise<void> => {
+        if (visited++ >= 10000 || nodes.length >= 5000 || characters >= 250000) {
+          limitations.add('capture-limit:5000-nodes/250000-characters/10000-visited-nodes');
+          return;
         }
-        const prefix = /^f\d+/.exec(node.ref)?.[0] ?? '';
-        let frame = framePrefixes.get(prefix);
-        if (!frame) {
-          const handle = await this.page.getByRef(node.ref).elementHandle();
-          try {
-            frame = (await handle?.ownerFrame()) ?? undefined;
-          } finally {
-            await handle?.dispose();
+        if (depth >= 39) limitations.add('snapshot-depth-limit:40');
+        let frame = inherited;
+        let childFrame: Frame | undefined;
+        if (node.ref) {
+          const prefix = /^f\d+/.exec(node.ref)?.[0] ?? '';
+          frame = framePrefixes.get(prefix);
+          if (!frame || node.role.toLowerCase() === 'iframe') {
+            const handle = await this.page.getByRef(node.ref).elementHandle();
+            try {
+              frame = (await handle?.ownerFrame()) ?? undefined;
+              if (node.role.toLowerCase() === 'iframe')
+                childFrame = (await handle?.contentFrame()) ?? undefined;
+            } finally {
+              await handle?.dispose();
+            }
+            if (frame) framePrefixes.set(prefix, frame);
           }
-          if (!frame) continue;
-          framePrefixes.set(prefix, frame);
         }
-        nodeFrames.set(node, frame);
-        if (!this.allowed(frame) || (selected && frame !== selected)) continue;
-        const entry = { ref: node.ref, role: node.role, name: node.name ?? '', frame };
-        const line =
-          JSON.stringify({
-            ref: entry.ref,
-            role: entry.role,
-            name: entry.name.slice(0, 600),
-            frameId: this.frameId(frame),
-            text: ['textbox', 'searchbox', 'spinbutton'].includes(node.role)
-              ? undefined
-              : node.text?.slice(0, 1000),
-            url: node.url?.slice(0, 1000),
-            states: {
+        if (!frame) {
+          limitations.add('unresolved-frame-omitted');
+          return;
+        }
+        const inputValue = ['textbox', 'searchbox', 'spinbutton'].includes(node.role);
+        let entry: ReadingNode | undefined;
+        if (frames.includes(frame) && this.allowed(frame)) {
+          const frameId = this.frameId(frame);
+          const field = (value?: string) => {
+            if (!value) return undefined;
+            const remaining = Math.max(0, 250000 - characters);
+            let end = Math.min(value.length, remaining);
+            if (end < value.length && /[\uD800-\uDBFF]/.test(value[end - 1] ?? '')) end--;
+            if (end < value.length) limitations.add('capture-character-limit:250000');
+            characters += end;
+            return value.slice(0, end);
+          };
+          const states = Object.fromEntries(
+            Object.entries({
               disabled: node.disabled,
               checked: node.checked,
               selected: node.selected,
               expanded: node.expanded,
               focused: node.active,
-            },
-          }) + '\n';
-        if (refs.size >= 300 || content.length + line.length > 24000) {
-          content += '[Snapshot truncated]\n';
-          break;
+              invalid: node.invalid,
+              level: node.level,
+              pressed: node.pressed,
+            }).filter(([, value]) => value !== undefined),
+          ) as ReadingNode['states'];
+          entry = {
+            id: `n${nodes.length}`,
+            parentId: parent?.frameId === frameId ? parent.id : `document:${frameId}`,
+            frameId,
+            ref: node.ref,
+            role: node.role,
+            name: field(node.name),
+            text: !inputValue && node.text !== node.name ? field(node.text) : undefined,
+            url: field(node.url),
+            states: Object.keys(states!).length ? states : undefined,
+            clickable: node.cursor === 'pointer',
+          };
+          nodes.push(entry);
+          if (node.ref)
+            refs.set(node.ref, { ref: node.ref, role: node.role, name: node.name ?? '', frame });
         }
-        refs.set(entry.ref, entry);
-        content += line;
-      }
-      for (const frame of this.page.frames().slice(0, 32)) {
-        if (frame === this.page.mainFrame()) continue;
-        const line =
-          JSON.stringify({
-            frameId: this.frameId(frame),
-            url: frame.url().slice(0, 512),
-            authorized: this.allowed(frame),
-            hint: 'Use BrowserRead frameId to request access and read this frame.',
-          }) + '\n';
-        if (content.length + line.length < 27500) content += line;
-      }
+        if (inputValue) return;
+        const inheritedChild = node.role.toLowerCase() === 'iframe' ? childFrame : frame;
+        for (const child of node.children ?? []) {
+          if (visited >= 10000 || nodes.length >= 5000 || characters >= 250000) {
+            limitations.add('capture-limit:5000-nodes/250000-characters/10000-visited-nodes');
+            break;
+          }
+          await walk(
+            typeof child === 'string' ? { role: 'text', text: child } : child,
+            inheritedChild,
+            entry,
+            depth + 1,
+          );
+        }
+      };
+      for (const node of snapshot) await walk(node, this.page.mainFrame());
       check();
-      const observationId = randomUUID();
-      this.observation = { id: observationId, refs };
-      return { type: 'browser', action: 'read', content, observationId, outcome: 'completed' };
+      if (revision !== this.observationRevision)
+        throw new BrowserError('browser-observation-stale');
+      const observation = {
+        id: randomUUID(),
+        refs: new Map(),
+        allRefs: refs,
+        reading: {
+          nodes,
+          limitations: [...limitations],
+          frames: frames.map((frame) => ({
+            frameId: this.frameId(frame),
+            url: frame.url(),
+            authorized: this.allowed(frame),
+          })),
+        },
+      };
+      const retained = this.readings.put(observation.id, observation.reading);
+      if (!retained) throw new BrowserError('browser-reading-cache-limit');
+      this.observation = observation;
+      return this.readResult(query, retained);
     });
   }
+  private readResult(
+    query: Parameters<typeof formatBrowserReading>[1],
+    retained: RetainedReading,
+  ): BrowserResult {
+    const observation = this.observation?.id === retained.id ? this.observation : undefined;
+    const result = formatBrowserReading(retained.reading, query, {
+      current: Boolean(observation),
+      canAct: Boolean(observation),
+      capturedAt: retained.capturedAt,
+      expiresAt: retained.expiresAt,
+    });
+    for (const ref of result.refs) {
+      retained.refs.add(ref);
+      const element = observation?.allRefs.get(ref);
+      if (element) observation!.refs.set(ref, element);
+    }
+    return {
+      type: 'browser',
+      action: 'read',
+      content: result.content,
+      observationId: retained.id,
+      outcome: 'completed',
+    };
+  }
+  async containsText(runId: string, value: string) {
+    await this.read(runId);
+    return (
+      this.observation?.reading.nodes.some(
+        (node) => node.name?.includes(value) || node.text?.includes(value),
+      ) ?? false
+    );
+  }
   private reference(input: BrowserInput, ref?: string) {
+    if (
+      'observationId' in input &&
+      input.observationId &&
+      this.readings.get(input.observationId) &&
+      input.observationId !== this.observation?.id
+    )
+      throw new BrowserError('browser-observation-read-only');
     if (!('observationId' in input) || input.observationId !== this.observation?.id || !ref)
+      throw new BrowserError('browser-observation-stale');
+    if (!this.readings.get(input.observationId!))
       throw new BrowserError('browser-observation-stale');
     const element = this.observation?.refs.get(ref);
     if (!element || element.frame.isDetached()) throw new BrowserError('browser-element-missing');
     return element;
+  }
+  private readingReference(input: BrowserInput, ref: string): Frame {
+    const retained =
+      'observationId' in input && input.observationId
+        ? this.readings.get(input.observationId)
+        : undefined;
+    if (!retained) throw new BrowserError('browser-observation-stale');
+    if (!retained.refs.has(ref)) throw new BrowserError('browser-element-missing');
+    const node = retained.reading.nodes.find((node) => node.ref === ref);
+    const frame = node && this.frames.get(node.frameId);
+    if (!frame || frame.isDetached()) throw new BrowserError('browser-frame-unavailable');
+    return frame;
   }
   private async bind(element: ElementRef, options: Parameters<typeof bindBrowserGuard>[2]) {
     if (!this.allowed(element.frame)) throw new BrowserError('browser-origin-approval-required');
@@ -348,12 +474,17 @@ export class BrowserPageController {
       });
       try {
         await this.verifyIdentity(element, guard);
-        const styles = await guard.styles();
-        const value = JSON.stringify(styles);
+        const query = browserToolSchemas.BrowserInspect.parse(input);
+        const styles = await guard.styles(query.section);
+        const content = formatBrowserInspection(
+          styles,
+          { ...guard.identity, ref: element.ref, role: element.role, name: element.name },
+          query,
+        );
         return {
           type: 'browser',
           action: 'inspect',
-          content: value.length > 27000 ? value.slice(0, 27000) + '\n[CSS truncated]' : value,
+          content,
           outcome: 'completed',
         };
       } finally {
@@ -380,6 +511,7 @@ export class BrowserPageController {
     if (!('action' in input) || !('observationId' in input))
       throw new BrowserError('browser-invalid-input');
     return this.execute(runId, async (_send, check) => {
+      const element = this.reference(input, input.ref);
       let effect = false;
       const guards: Guard[] = [];
       this.connection.setEffects(() => {
@@ -387,7 +519,6 @@ export class BrowserPageController {
         effect = true;
       });
       try {
-        const element = this.reference(input, input.ref);
         const keyboard = ['fill', 'append', 'clear', 'press'].includes(input.action);
         const guard = await this.bind(element, {
           allowed,

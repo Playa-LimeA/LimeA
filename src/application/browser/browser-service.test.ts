@@ -29,6 +29,46 @@ import type { ModelMessage } from 'ai';
 import sharp from 'sharp';
 
 const migrationsDirectory = resolve('src/infrastructure/database/migrations');
+
+test('browser runtime notices reflect host ownership and remain separate from stable tool definitions', async () => {
+  let control: import('../../shared/contracts/browser.ts').BrowserHostReply['control'] = {
+    state: 'not-acquired',
+  };
+  const calls: BrowserHostRequest[] = [];
+  let fail = false;
+  const service = createBrowserService({
+    store: {} as BrowserStore & Pick<ConversationStore, 'getSession'>,
+    host: {
+      async request(input) {
+        calls.push(input);
+        if (fail) throw Error('unavailable');
+        return { control };
+      },
+    },
+    screenshot: async () => {
+      throw Error('unused');
+    },
+  });
+  const definitions = JSON.stringify(service.tools.map((tool) => tool.description));
+  const run = { sessionId: 'A', runId: 'first' };
+  assert.match(
+    String((await service.modelContext(run))[0]!.content),
+    /no browser control.*BrowserControl select/,
+  );
+  control = { state: 'owned', pageId: 'page' };
+  assert.match(String((await service.modelContext(run))[0]!.content), /owns pageId="page"/);
+  control = { state: 'revoked' };
+  assert.match(String((await service.modelContext(run))[0]!.content), /do not select\/start again/);
+  control = { state: 'not-acquired' };
+  assert.match(
+    String((await service.modelContext({ ...run, runId: 'second' }))[0]!.content),
+    /no browser control/,
+  );
+  fail = true;
+  assert.match(String((await service.modelContext(run))[0]!.content), /unavailable/);
+  assert.ok(calls.every((call) => call.action === 'control-state'));
+  assert.equal(JSON.stringify(service.tools.map((tool) => tool.description)), definitions);
+});
 test('browser sensitive settings are read for each action independently of full access and cannot be supplied by the model', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-browser-sensitive-settings-'));
   const db = await openDatabase({

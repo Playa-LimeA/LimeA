@@ -16,6 +16,24 @@ import { readExamples } from '../../shared/character-entry-format.ts';
 
 const skills = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'skills');
 
+test('browser workflow is discoverable and loadable through the official skill service', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'limea-browser-skill-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const service = createSkillService({
+    store: fakeStore(),
+    officialDirectory: skills,
+    userDirectory: join(root, 'user'),
+  });
+  await service.initialize();
+  const loaded = await service.load({ name: 'limea-browser' });
+  assert.equal(loaded.truncated, false);
+  assert.deepEqual(loaded.references, []);
+  assert.equal(
+    loaded.content,
+    parseSkillDocument(await readFile(join(skills, 'limea-browser', 'SKILL.md'), 'utf8')).body,
+  );
+});
+
 test('official limea-guide parses and ships its references', async () => {
   const result = await scanSkillRoot(skills, 'official');
   const guide = result.skills.find((skill) => skill.name === 'limea-guide');

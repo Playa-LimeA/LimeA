@@ -6,6 +6,7 @@ import { createBrowserInputGuard, isBrowserInputBlocked } from './browser-input-
 export interface BrowserDomNode {
   backendNodeId: number;
   nodeId: number;
+  localName?: string;
   frameId?: string;
   attributes?: string[];
   children?: BrowserDomNode[];
@@ -74,11 +75,25 @@ export async function bindBrowserGuard(
       async verify() {
         await guard?.checkEvents();
       },
-      async styles() {
+      identity: {
+        tag: node.localName ?? '',
+        attributes: Object.fromEntries(
+          ['id', 'class', 'role', 'type', 'name', 'aria-label'].flatMap((name) =>
+            attributes[name] ? [[name, attributes[name]]] : [],
+          ),
+        ),
+      },
+      async styles(section: 'summary' | 'computed' | 'rules' = 'summary') {
         await send('DOM.enable');
         await send('CSS.enable');
-        const computed = await send('CSS.getComputedStyleForNode', { nodeId: node.nodeId });
-        const matched = await send('CSS.getMatchedStylesForNode', { nodeId: node.nodeId });
+        const computed =
+          section !== 'rules'
+            ? await send('CSS.getComputedStyleForNode', { nodeId: node.nodeId })
+            : {};
+        const matched =
+          section === 'rules'
+            ? await send('CSS.getMatchedStylesForNode', { nodeId: node.nodeId })
+            : {};
         const box = await send('DOM.getBoxModel', { backendNodeId: node.backendNodeId }).catch(
           () => null,
         );
