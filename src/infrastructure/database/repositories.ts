@@ -1,3 +1,5 @@
+import { createContextArchiveRepositories } from './context-archive.ts';
+import type { ContextArchiveStore } from '../../application/ports/context-archive-store.ts';
 import { createKnowledgeRepositories } from './knowledge.ts';
 import type { KnowledgeStore } from '../../application/ports/knowledge-store.ts';
 import { createUserTerminalRepositories } from './user-terminals.ts';
@@ -196,7 +198,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       SubagentStore &
       BrowserStore &
       TerminalStore &
-      KnowledgeStore)
+      KnowledgeStore &
+      ContextArchiveStore)
   ]: (
     ...args: Parameters<
       (SearchStore &
@@ -210,7 +213,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         SubagentStore &
         BrowserStore &
         TerminalStore &
-        KnowledgeStore)[K]
+        KnowledgeStore &
+        ContextArchiveStore)[K]
     >
   ) => Awaited<
     ReturnType<
@@ -225,7 +229,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         SubagentStore &
         BrowserStore &
         TerminalStore &
-        KnowledgeStore)[K]
+        KnowledgeStore &
+        ContextArchiveStore)[K]
     >
   >;
 } & { interruptRuns(reason: string): number } {
@@ -523,6 +528,9 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ),
     ...createApprovalRepositories(db, (action) => transaction(db, action)),
     ...createQuestionRepositories(db, (action) => transaction(db, action)),
+    ...createContextArchiveRepositories(db, (action) =>
+      db.isTransaction ? action() : transaction(db, action),
+    ),
     ...createKnowledgeRepositories(db, (action) =>
       db.isTransaction ? action() : transaction(db, action),
     ),

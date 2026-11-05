@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { KnowledgeStore } from '../ports/knowledge-store.ts';
 import type { KnowledgeCitation, KnowledgeRange } from '../../shared/contracts/knowledge.ts';
 import { KnowledgeError } from '../../shared/contracts/tools/knowledge.ts';
+import { sliceBoundedText } from '../../shared/bounded-text.ts';
 
 export function knowledgeId(kind: string, ...parts: string[]): string {
   return `${kind}_${createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 40)}`;
@@ -19,22 +20,11 @@ export function boundedText(
   start = 0,
   maxBytes = 8192,
 ): { text: string; end: number; next: number | null } {
-  if (
-    !Number.isInteger(start) ||
-    start < 0 ||
-    start > text.length ||
-    (start > 0 && /[\uDC00-\uDFFF]/u.test(text[start] ?? ''))
-  )
+  try {
+    return sliceBoundedText(text, start, maxBytes);
+  } catch {
     throw new KnowledgeError('knowledge-range-invalid', '读取位置无效');
-  let size = 0;
-  let end = start;
-  for (const character of text.slice(start)) {
-    const bytes = Buffer.byteLength(character);
-    if (size + bytes > maxBytes) break;
-    size += bytes;
-    end += character.length;
   }
-  return { text: text.slice(start, end), end, next: end < text.length ? end : null };
 }
 export async function citationFor(
   store: KnowledgeStore,

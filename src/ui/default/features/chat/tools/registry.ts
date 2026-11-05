@@ -49,7 +49,13 @@ const SubagentsRenderer = lazy(() =>
 const KnowledgeRenderer = lazy(() =>
   import('./renderers/knowledge').then((module) => ({ default: module.KnowledgeRenderer })),
 );
+const ContextArchiveRenderer = lazy(() =>
+  import('./renderers/context-archive').then((module) => ({
+    default: module.ContextArchiveRenderer,
+  })),
+);
 const renderers = new Map<string, ComponentType<ToolRendererProps>>([
+  ['ContextArchive', ContextArchiveRenderer],
   ...[
     'KnowledgeBase',
     'KnowledgeImport',

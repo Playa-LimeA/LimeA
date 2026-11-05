@@ -1,3 +1,4 @@
+import type { ContextArchiveStore } from '../../application/ports/context-archive-store.ts';
 import type { KnowledgeStore } from '../../application/ports/knowledge-store.ts';
 import type { TerminalStore } from '../../application/ports/terminal-store.ts';
 import type { BrowserStore } from '../../application/ports/browser-store.ts';
@@ -25,8 +26,21 @@ export type StoreMethod = keyof (ConversationStore &
   SubagentStore &
   BrowserStore &
   TerminalStore &
-  KnowledgeStore);
+  KnowledgeStore &
+  ContextArchiveStore);
 export const STORE_METHODS: StoreMethod[] = [
+  'measureContextArchiveHistory',
+  'getContextArchiveHead',
+  'prepareContextArchive',
+  'freezeContextArchive',
+  'listContextArchiveChunks',
+  'listContextArchivePages',
+  'getContextArchivePage',
+  'beginContextArchiveAttempt',
+  'saveContextArchivePage',
+  'failContextArchiveAttempt',
+  'publishContextArchive',
+  'queryContextArchive',
   'getKnowledgeManifestEntry',
   'listKnowledgePageVersions',
   'readKnowledgeTextRange',
@@ -292,7 +306,8 @@ export interface DatabaseMethods
     SubagentStore,
     BrowserStore,
     TerminalStore,
-    KnowledgeStore {
+    KnowledgeStore,
+    ContextArchiveStore {
   backup(path: string): Promise<void>;
 }
 export type DatabaseRequest =

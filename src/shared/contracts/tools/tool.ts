@@ -1,4 +1,11 @@
 import {
+  contextArchiveInputSchema,
+  parseContextArchiveResult,
+  type ContextArchiveInput,
+  type ContextArchiveResult,
+  type ContextArchiveResultSummary,
+} from './context-archive.ts';
+import {
   knowledgeTools,
   isKnowledgeTool,
   knowledgeToolSchemas,
@@ -120,6 +127,7 @@ import {
 } from './skill.ts';
 
 const builtinToolNameSchema = z.enum([
+  'ContextArchive',
   ...knowledgeTools,
   ...browserTools,
   'SpawnAgent',
@@ -146,6 +154,7 @@ const builtinToolNameSchema = z.enum([
 export const toolNameSchema = z.union([builtinToolNameSchema, pluginToolNameSchema]);
 export type ToolName = z.infer<typeof toolNameSchema>;
 export type BuiltinToolInput =
+  | ContextArchiveInput
   | KnowledgeToolInput
   | BrowserInput
   | AgentToolInput
@@ -166,6 +175,7 @@ export type BuiltinToolInput =
   | AutomationToolInput;
 export type ToolInput = BuiltinToolInput | Record<string, import('@limea/plugin-api').JsonValue>;
 export type ToolResult =
+  | ContextArchiveResult
   | KnowledgeToolResult
   | BrowserResult
   | AgentToolResult
@@ -184,6 +194,7 @@ export type ToolResult =
   | AutomationToolResult
   | PluginToolResult;
 export type ToolResultSummary =
+  | ContextArchiveResultSummary
   | KnowledgeToolResult
   | BrowserResult
   | AgentToolResult
@@ -202,6 +213,7 @@ export type ToolResultSummary =
   | AutomationToolResultSummary
   | PluginToolResult;
 export function parseToolInput(name: ToolName, value: unknown): ToolInput {
+  if (name === 'ContextArchive') return contextArchiveInputSchema.parse(value);
   if (isKnowledgeTool(name)) return knowledgeToolSchemas[name].parse(value);
   if (isBrowserTool(name)) return browserToolSchemas[name].parse(value);
   if (isAgentTool(name))
@@ -234,6 +246,7 @@ export function parseToolInput(name: ToolName, value: unknown): ToolInput {
           : jobInputSchema.parse(value);
 }
 export function parseToolResult(name: ToolName, value: unknown): ToolResult {
+  if (name === 'ContextArchive') return parseContextArchiveResult(value);
   if (isKnowledgeTool(name)) {
     const result = knowledgeToolResultSchema.parse(value);
     if (new TextEncoder().encode(JSON.stringify(result)).byteLength > 30000)
@@ -272,6 +285,10 @@ export function parseToolResult(name: ToolName, value: unknown): ToolResult {
   return result;
 }
 export function summarizeToolResult(result: ToolResult): ToolResultSummary {
+  if (result.type === 'context-archive') {
+    const { content: _content, data: _data, ...summary } = result;
+    return summary;
+  }
   if (result.type === 'knowledge') {
     const { content: _content, ...summary } = result;
     return summary;

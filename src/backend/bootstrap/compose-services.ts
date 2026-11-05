@@ -38,6 +38,8 @@ import { createKnowledgeImporter } from '../../application/knowledge/knowledge-i
 import { createKnowledgeManagement } from '../../application/knowledge/knowledge-management.ts';
 import { createKnowledgeContext } from '../../application/knowledge/knowledge-context.ts';
 import { createKnowledgeTools } from '../../harness/tools/builtin/knowledge.ts';
+import { createContextArchiveService } from '../../application/conversations/context-archive-service.ts';
+import { createContextArchiveTool } from '../../harness/tools/builtin/context-archive.ts';
 import { createRunController } from '../../harness';
 import { createModelDriver } from './model-driver';
 import { createConversationStream } from '../../application/conversations/conversation-stream';
@@ -190,6 +192,7 @@ export function composeServices(options: {
     }),
   });
   const knowledgeContext = createKnowledgeContext(database.store);
+  const contextArchive = createContextArchiveService({ store: database.store });
   const knowledgeManagement = createKnowledgeManagement({
     store: database.store,
     cancelRun: async (runId) => runs.cancel(runId),
@@ -415,6 +418,7 @@ export function composeServices(options: {
         }),
         ...agents.tools,
         ...createKnowledgeTools(knowledge),
+        createContextArchiveTool(database.store),
         ...browsers.tools,
       ],
       store: database.store,
@@ -506,6 +510,11 @@ export function composeServices(options: {
   const getSystemPrompts = (): Promise<SystemPromptTexts> =>
     (systemPromptsPromise ??= loadSystemPrompts(options.entryDirectory));
   const chat = createChatService({
+    contextArchive: {
+      ...contextArchive,
+      measureHistory: database.store.measureContextArchiveHistory,
+      getHead: database.store.getContextArchiveHead,
+    },
     projectToolHistory: knowledgeContext.project,
     conversations: database.store,
     isInternalSession: async (id) =>

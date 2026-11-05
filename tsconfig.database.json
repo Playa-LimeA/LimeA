@@ -24,7 +24,8 @@
     "src/shared/contracts/tools/*.ts",
     "src/shared/contracts/*.ts",
     "src/shared/automations/*.ts",
-    "src/shared/conversation-modes.ts"
+    "src/shared/conversation-modes.ts",
+    "src/shared/bounded-text.ts"
   ],
   "exclude": ["**/*.test.ts"]
 }

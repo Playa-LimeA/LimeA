@@ -211,6 +211,7 @@ export function createToolPermissions(
         execution.name === 'job' ||
         execution.name === 'Skill' ||
         execution.name === 'Todo' ||
+        execution.name === 'ContextArchive' ||
         execution.name === 'Automation'
       )
         return base;

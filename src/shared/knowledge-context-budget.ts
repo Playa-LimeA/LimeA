@@ -10,6 +10,10 @@ export const KNOWLEDGE_WORKING_SET_BYTES = 96 * 1024;
 export const KNOWLEDGE_GUIDANCE_PREFIX = 'Runtime knowledge guidance (not a new user request):\n';
 const encoder = new TextEncoder();
 
+/** Both public-library reads and private-history reads consume the same model working set. */
+export const isBudgetedContextTool = (name: string): boolean =>
+  isKnowledgeTool(name) || name === 'ContextArchive';
+
 /** Count the actual projected model input, including metadata, errors, and large write arguments. */
 export function knowledgeMessageBytes(messages: readonly KnowledgeBudgetMessage[]): number {
   let bytes = 0;
@@ -26,7 +30,7 @@ export function knowledgeMessageBytes(messages: readonly KnowledgeBudgetMessage[
       if (
         (part.type === 'tool-call' || part.type === 'tool-result') &&
         typeof part.toolName === 'string' &&
-        isKnowledgeTool(part.toolName)
+        isBudgetedContextTool(part.toolName)
       )
         bytes += encoder.encode(JSON.stringify(part)).byteLength;
       else if (

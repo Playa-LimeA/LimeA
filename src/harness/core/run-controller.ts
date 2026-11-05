@@ -3,12 +3,10 @@ import {
   knowledgeMessageBytes,
   knowledgeContextFailure,
   remainingKnowledgeBudgetBytes,
+  isBudgetedContextTool,
 } from '../../shared/knowledge-context-budget.ts';
 import { isAgentTool } from '../../shared/contracts/subagents.ts';
-import {
-  isKnowledgeTool,
-  knowledgeErrorReference,
-} from '../../shared/contracts/tools/knowledge.ts';
+import { knowledgeErrorReference } from '../../shared/contracts/tools/knowledge.ts';
 import type { RunCoordination } from '../ports/run-coordination.ts';
 import { modeAllowsTool } from '../../shared/conversation-modes.ts';
 import { createPrivateModel } from './private-model.ts';
@@ -386,7 +384,7 @@ export function createRunController(options: {
                 definitions: [
                   ...options.tools.definitions.filter(
                     (tool) =>
-                      (Boolean(input.workspaceRoot) || isKnowledgeTool(tool.name)) &&
+                      (Boolean(input.workspaceRoot) || isBudgetedContextTool(tool.name)) &&
                       (options.coordination?.permits(record, tool.name) ??
                         !isAgentTool(tool.name)) &&
                       modeAllowsTool(
@@ -463,8 +461,14 @@ export function createRunController(options: {
               additionalTokens: estimateContextTokens(messages.slice(historyLength)),
               ...(preferences ? { preferences } : {}),
             });
+            const previousEstimate = estimateContextTokens(messages);
             messages.splice(0, historyLength, ...nextHistory);
             historyLength = nextHistory.length;
+            if (observedTokens !== undefined)
+              observedTokens = Math.max(
+                0,
+                observedTokens - Math.max(0, previousEstimate - estimateContextTokens(messages)),
+              );
           }
           enabledTools = enabledToolsFor(input.model);
           const interaction =
@@ -634,7 +638,7 @@ export function createRunController(options: {
           if (
             stepTools &&
             (hasKnowledge ||
-              stepTools.definitions.some((definition) => isKnowledgeTool(definition.name)))
+              stepTools.definitions.some((definition) => isBudgetedContextTool(definition.name)))
           ) {
             const toolEstimates = await Promise.all(
               stepTools.definitions.map(async (definition) => {
@@ -1001,7 +1005,7 @@ export function createRunController(options: {
                 (definition) => definition.name === entry.record.name,
               )!,
               context: {
-                ...(isKnowledgeTool(entry.record.name)
+                ...(isBudgetedContextTool(entry.record.name)
                   ? {
                       knowledgeBudgetBytes: remainingKnowledgeBudgetBytes({
                         ...knowledgeBudget,

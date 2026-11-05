@@ -128,7 +128,7 @@ export default defineConfig(
   { files: browserFiles, languageOptions: { globals: globals.browser } },
   // Electron integration tests contain code that runs in both the test process and page.evaluate.
   {
-    files: ['tests/**/*.{mjs,cjs,ts}'],
+    files: ['tests/**/*.{mjs,cjs,ts,tsx}'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
   {
@@ -245,7 +245,7 @@ export default defineConfig(
   // 放在分层限制块之后以覆盖其中的 no-restricted-* 规则。
   {
     files: [
-      'tests/**/*.ts',
+      'tests/**/*.{ts,tsx}',
       'src/**/*.test.ts',
       'packages/*/tests/**/*.test.ts',
       'packages/*/src/**/*.test.ts',

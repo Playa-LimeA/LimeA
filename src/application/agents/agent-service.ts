@@ -488,7 +488,7 @@ export function createAgentService(options: {
     permits(run, name) {
       const child = children.get(run.runId);
       return child
-        ? child.preset.tools.some((t) => t === name)
+        ? name === 'ContextArchive' || child.preset.tools.some((t) => t === name)
         : !isAgentTool(name) || allowed.get(run.runId) === true;
     },
     async context(run) {

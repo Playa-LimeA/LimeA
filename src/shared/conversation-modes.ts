@@ -50,6 +50,7 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
       'subagents',
     ],
     tools: [
+      'ContextArchive',
       ...knowledgeTools,
       ...browserTools,
       'SpawnAgent',
@@ -83,6 +84,7 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
     detailsInitiallyOpen: false,
     panels: ['files', 'review', 'miniGame'],
     tools: [
+      'ContextArchive',
       ...knowledgeTools,
       'Ask',
       'Read',
@@ -104,7 +106,7 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
     sessionStatus: false,
     detailsInitiallyOpen: false,
     panels: ['conversation'],
-    tools: ['PopQuiz'],
+    tools: ['PopQuiz', 'ContextArchive'],
     prompt: 'learn',
     outputViews: ['image-list', 'timeline', 'distribution'],
   },

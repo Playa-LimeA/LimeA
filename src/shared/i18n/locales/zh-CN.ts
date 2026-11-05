@@ -1,4 +1,10 @@
 export const zhCN = {
+  contextArchive: {
+    title: '会话归档',
+    reading: '回查本会话已发布的历史',
+    loading: '正在读取已保存的归档结果…',
+    failed: '无法读取这条归档结果，请在原会话中重试。',
+  },
   knowledge: {
     imageOmitted: '图片未加载',
     editBase: '修改知识库',
@@ -1738,10 +1744,14 @@ export const zhCN = {
       storageFailed: '会话内容保存失败。请检查本地磁盘空间后重试。',
       contextCompactionFailed: '上下文压缩失败，原对话仍然保留。请检查模型连接后重试。',
       contextCompactionLimit:
-        '历史需要过多摘要请求，本轮已停止，原对话仍然保留。请切换到上下文窗口更大的模型或新建会话。',
-      contextHistoryTooLarge: '尚未压缩的历史过多，无法载入；原对话仍然保留。请新建会话继续。',
+        '压缩请求达到本轮上限，原对话和已保存的整理页仍然保留。可在同会话再次发送以继续，也可切换到窗口更大的模型。',
+      contextHistoryTooLarge:
+        '本次归档或历史达到处理上限，原对话和旧归档入口仍然保留。可调整模型窗口后在同会话重试。',
       contextNoCompressibleHistory:
-        '上下文接近模型窗口上限，但没有可压缩的完整历史。请缩短输入、调低模型最大输出或新建会话。',
+        '上下文接近模型窗口上限，当前没有可压缩的已结束历史，或本轮内容已经过大。请缩短输入、调低最大输出，或结束本轮后在同会话继续。',
+      contextArchiveBudget:
+        '本轮归档回查接近上下文上限，已保存原文和知识页仍然保留。请在同会话下一轮按原标识继续。',
+      contextArchiveUnavailable: '该归档不可在当前会话读取，请从当前会话归档目录重新查询。',
       contextOutputLimitTooLarge: '模型最大输出占用的窗口过大，请在模型设置中调低最大输出后重试。',
       runUnconfirmed:
         '回答已停止，但结束状态未能确认保存。请检查本地存储；重启后会核对运行状态，不会自动重发请求。',

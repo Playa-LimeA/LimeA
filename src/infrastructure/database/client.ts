@@ -1,3 +1,4 @@
+import type { ContextArchiveStore } from '../../application/ports/context-archive-store.ts';
 import type { KnowledgeStore } from '../../application/ports/knowledge-store.ts';
 import type { TerminalStore } from '../../application/ports/terminal-store.ts';
 import type { BrowserStore } from '../../application/ports/browser-store.ts';
@@ -113,7 +114,20 @@ export function createDatabaseClient(options: {
     SubagentStore &
     BrowserStore &
     TerminalStore &
-    KnowledgeStore = {
+    KnowledgeStore &
+    ContextArchiveStore = {
+    measureContextArchiveHistory: (...args) => invoke('measureContextArchiveHistory', ...args),
+    getContextArchiveHead: (...args) => invoke('getContextArchiveHead', ...args),
+    prepareContextArchive: (...args) => invoke('prepareContextArchive', ...args),
+    freezeContextArchive: (...args) => invoke('freezeContextArchive', ...args),
+    listContextArchiveChunks: (...args) => invoke('listContextArchiveChunks', ...args),
+    listContextArchivePages: (...args) => invoke('listContextArchivePages', ...args),
+    getContextArchivePage: (...args) => invoke('getContextArchivePage', ...args),
+    beginContextArchiveAttempt: (...args) => invoke('beginContextArchiveAttempt', ...args),
+    saveContextArchivePage: (...args) => invoke('saveContextArchivePage', ...args),
+    failContextArchiveAttempt: (...args) => invoke('failContextArchiveAttempt', ...args),
+    publishContextArchive: (...args) => invoke('publishContextArchive', ...args),
+    queryContextArchive: (...args) => invoke('queryContextArchive', ...args),
     getKnowledgeManifestEntry: (...args) => invoke('getKnowledgeManifestEntry', ...args),
     listKnowledgePageVersions: (...args) => invoke('listKnowledgePageVersions', ...args),
     readKnowledgeTextRange: (...args) => invoke('readKnowledgeTextRange', ...args),

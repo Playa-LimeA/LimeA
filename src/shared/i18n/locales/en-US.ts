@@ -1,6 +1,12 @@
 import { type TranslationShape, zhCN } from './zh-CN';
 
 export const enUS = {
+  contextArchive: {
+    title: 'Conversation archive',
+    reading: 'Reading this conversation’s published history',
+    loading: 'Loading the saved archive result…',
+    failed: 'Could not read this archive result. Retry in its original conversation.',
+  },
   knowledge: {
     imageOmitted: 'Image not loaded',
     editBase: 'Edit knowledge base',
@@ -1841,11 +1847,15 @@ export const enUS = {
       contextCompactionFailed:
         'Context compaction failed. The original conversation is preserved; check the model connection and retry.',
       contextCompactionLimit:
-        'This history requires too many summary requests. The original conversation is preserved; switch to a model with a larger context window or start a new conversation.',
+        'This run reached its compaction request limit. Original history and saved pages are preserved. Send another message in the same conversation to continue, or select a model with a larger window.',
       contextHistoryTooLarge:
-        'The uncompacted history is too large to load. The original conversation is preserved; start a new conversation to continue.',
+        'This archive or history reached the processing limit. Original messages and the previous archive entry are preserved. Adjust the model window and retry in the same conversation.',
       contextNoCompressibleHistory:
-        'The context is near the model window limit, but no complete history can be summarized. Shorten the input, lower the model output limit, or start a new conversation.',
+        'The context is near the model window limit, with no ended history available to compact, or too much content in this run. Shorten the input, lower the output limit, or continue in the same conversation after this run ends.',
+      contextArchiveBudget:
+        'Archive retrieval is near this run’s context limit. Saved originals and pages are preserved. Continue from the same identifiers in the next run of this conversation.',
+      contextArchiveUnavailable:
+        'This archive is unavailable in the current conversation. Query the current conversation’s archive directory again.',
       contextOutputLimitTooLarge:
         'The model output limit leaves too little room in the context window. Lower the output limit in model settings and retry.',
       runUnconfirmed:

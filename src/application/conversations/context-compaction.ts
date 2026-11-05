@@ -50,6 +50,101 @@ export class ContextOutputLimitError extends Error {
   }
 }
 
+/** One complete, tool-free page. Persistence callbacks own the real attempt records. */
+export async function summarizeContextPage(input: {
+  model: ModelDriver;
+  prompt: string;
+  maxOutputTokens: number;
+  maxOutputBytes: number;
+  signal: AbortSignal;
+  timeoutMs?: number;
+  retryCount?: number;
+  requestBudget?: ContextCompactionBudget;
+  onRetry?: (
+    usage?: import('../../shared/contracts/model-attempts.ts').ModelTokenUsage,
+  ) => Promise<void>;
+  onAttemptStart?: () => Promise<void>;
+}): Promise<{
+  text: string;
+  usage?: import('../../shared/contracts/model-attempts.ts').ModelTokenUsage;
+}> {
+  const requestBudget = input.requestBudget ?? { remaining: MAX_CONTEXT_COMPACTION_REQUESTS };
+  const window = input.model.contextWindow ?? 8192;
+  const budget = input.timeoutMs ?? MODEL_STEP_TIMEOUT_MS;
+  const deadline = performance.now() + budget;
+  const signal = AbortSignal.any([input.signal, AbortSignal.timeout(budget)]);
+  let attempts = 0;
+  try {
+    const retry = retryWithExponentialBackoff({
+      maxRetries: input.retryCount ?? 0,
+      initialDelayInMs: 2000,
+      backoffFactor: 2,
+      abortSignal: signal,
+      shouldRetry: async (error) => {
+        if (!(error instanceof ContextCompactionError) || !error.retryable || signal.aborted)
+          return false;
+        await input.onRetry?.(error.usage);
+        if (requestBudget.remaining <= 0) throw new ContextCompactionLimitError();
+        return true;
+      },
+      createRetryError: ({ errors }) => errors.at(-1) ?? new ContextCompactionError(),
+    });
+    return await retry(async () => {
+      attempts++;
+      if (requestBudget.remaining <= 0) throw new ContextCompactionLimitError();
+      const prompt = attempts > 1 ? `${input.prompt}\n请进一步缩短摘要。` : input.prompt;
+      if (
+        signal.aborted ||
+        window < 2048 ||
+        input.maxOutputTokens < 1 ||
+        input.maxOutputBytes < 1 ||
+        Buffer.byteLength(prompt, 'utf8') + input.maxOutputTokens > Math.floor(window * 0.8)
+      )
+        throw new ContextCompactionError();
+      await input.onAttemptStart?.();
+      requestBudget.remaining--;
+      let text = '';
+      let finished = false;
+      let usage: import('../../shared/contracts/model-attempts.ts').ModelTokenUsage | undefined;
+      for await (const event of input.model.stream({
+        messages: [{ role: 'user', content: prompt }],
+        signal,
+        contextSummary: true,
+        summaryMaxOutputTokens: input.maxOutputTokens,
+        allowToolCalls: false,
+        timeoutMs: Math.max(1, Math.ceil(deadline - performance.now())),
+      })) {
+        if (event.type === 'text-delta') {
+          text += event.delta;
+          if (text.length > 262144) throw new ContextCompactionError(false, usage);
+        } else if (event.type === 'finish') {
+          usage = event.usage;
+          if (event.toolCalls || event.finishReason !== 'stop')
+            throw new ContextCompactionError(event.finishReason === 'length', usage);
+          finished = true;
+        } else if (event.type === 'error') {
+          throw new ContextCompactionError(event.retryable === true, usage);
+        } else if (
+          event.type === 'aborted' ||
+          event.type === 'tool-call' ||
+          event.type === 'native-search'
+        ) {
+          throw new ContextCompactionError(false, usage);
+        }
+      }
+      if (!finished || !text.trim() || signal.aborted)
+        throw new ContextCompactionError(false, usage);
+      const summary = text.trim();
+      if (Buffer.byteLength(summary, 'utf8') > input.maxOutputBytes)
+        throw new ContextCompactionError(true, usage);
+      return { text: summary, ...(usage ? { usage } : {}) };
+    });
+  } catch (error) {
+    if (error instanceof ContextCompactionError) throw error;
+    throw new ContextCompactionError();
+  }
+}
+
 /** 使用当前模型生成无工具的摘要；没有完整结果就不提交压缩边界。 */
 export async function summarizeContext(input: {
   model: ModelDriver;
@@ -96,8 +191,6 @@ export async function summarizeContext(input: {
   const budget = input.timeoutMs ?? MODEL_STEP_TIMEOUT_MS;
   let usage: import('../../shared/contracts/model-attempts.ts').ModelTokenUsage | undefined;
   while (recordIndex < records.length) {
-    const deadline = performance.now() + budget;
-    const signal = AbortSignal.any([input.signal, AbortSignal.timeout(budget)]);
     const prefix = [
       '请将以下历史压缩成供后续对话继续使用的准确摘要。',
       '保留用户目标、明确要求和限制、角色与关系、关键事实、决定、文件与工具结果、已完成和未完成事项。',
@@ -137,63 +230,17 @@ export async function summarizeContext(input: {
     if (!chunk) throw new ContextCompactionError();
     const prompt = `${prefix}\n${chunk}`;
     try {
-      let attempts = 0;
-      const retry = retryWithExponentialBackoff({
-        maxRetries: input.retryCount ?? 0,
-        initialDelayInMs: 2000,
-        backoffFactor: 2,
-        abortSignal: signal,
-        shouldRetry: async (error) => {
-          if (!(error instanceof ContextCompactionError) || !error.retryable || signal.aborted)
-            return false;
-          await input.onRetry?.(error.usage);
-          if (requestBudget.remaining <= 0) throw new ContextCompactionLimitError();
-          return true;
-        },
-        createRetryError: ({ errors }) => errors.at(-1) ?? new ContextCompactionError(),
-      });
-      const result = await retry(async () => {
-        attempts++;
-        if (requestBudget.remaining <= 0) throw new ContextCompactionLimitError();
-        await input.onAttemptStart?.();
-        requestBudget.remaining--;
-        let text = '';
-        let finished = false;
-        let requestUsage: typeof usage;
-        for await (const event of input.model.stream({
-          messages: [
-            { role: 'user', content: attempts > 1 ? `${prompt}\n请进一步缩短摘要。` : prompt },
-          ],
-          signal,
-          contextSummary: true,
-          summaryMaxOutputTokens: maxOutputTokens,
-          allowToolCalls: false,
-          timeoutMs: Math.max(1, Math.ceil(deadline - performance.now())),
-        })) {
-          if (event.type === 'text-delta') {
-            text += event.delta;
-            if (text.length > 262144) throw new ContextCompactionError();
-          } else if (event.type === 'finish') {
-            requestUsage = event.usage;
-            if (event.toolCalls || event.finishReason !== 'stop')
-              throw new ContextCompactionError(event.finishReason === 'length', requestUsage);
-            finished = true;
-          } else if (event.type === 'error') {
-            throw new ContextCompactionError(event.retryable === true);
-          } else if (
-            event.type === 'aborted' ||
-            event.type === 'tool-call' ||
-            event.type === 'native-search'
-          ) {
-            throw new ContextCompactionError();
-          }
-        }
-        if (!finished || !text.trim() || signal.aborted)
-          throw new ContextCompactionError(false, requestUsage);
-        const summary = text.trim();
-        if (Buffer.byteLength(summary, 'utf8') > maxSummaryBytes)
-          throw new ContextCompactionError(true, requestUsage);
-        return { text: summary, usage: requestUsage };
+      const result = await summarizeContextPage({
+        model: input.model,
+        prompt,
+        maxOutputTokens,
+        maxOutputBytes: maxSummaryBytes,
+        signal: input.signal,
+        timeoutMs: budget,
+        requestBudget,
+        ...(input.retryCount === undefined ? {} : { retryCount: input.retryCount }),
+        ...(input.onAttemptStart ? { onAttemptStart: input.onAttemptStart } : {}),
+        ...(input.onRetry ? { onRetry: input.onRetry } : {}),
       });
       previous = result.text;
       usage = result.usage;

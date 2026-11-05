@@ -592,10 +592,7 @@ test(
       toolsSupported: true,
       async *stream({ signal, tools }) {
         childCalls++;
-        assert.equal(
-          tools?.some((t) => t.name === 'SpawnAgent'),
-          false,
-        );
+        assert.equal(tools?.some((t) => t.name === 'SpawnAgent') ?? false, false);
         await Promise.race([
           release.promise,
           new Promise<void>((r) => signal.addEventListener('abort', () => r(), { once: true })),
@@ -959,6 +956,7 @@ test('全局并发为只读任务保留名额；WaitAgents 游标与停止不会
     assert.equal(agents.coordination.permits(child, 'SpawnAgent'), false);
     assert.equal(agents.coordination.permits(child, 'Ask'), false);
     assert.equal(agents.coordination.permits(child, 'Todo'), false);
+    assert.equal(agents.coordination.permits(child, 'ContextArchive'), true);
     f.db.store.createSession({ sessionId: 'other', title: 'other', conversationMode: 'work' });
     await assert.rejects(
       agents.request({ action: 'stop', sessionId: 'other', taskId: queued.taskId }),
