@@ -1,3 +1,6 @@
+import { createUserTerminalService } from '../../application/commands/user-terminal-service.ts';
+import { spawnUserTerminal } from '../../infrastructure/commands/user-terminal-process.ts';
+import { discoverShells } from '../../infrastructure/commands/shell-discovery.ts';
 import { createBrowserService } from '../../application/browser/browser-service.ts';
 import { modeAllowsTool } from '../../shared/conversation-modes.ts';
 import {
@@ -111,6 +114,21 @@ export function composeServices(options: {
     migrationsDirectory: join(options.entryDirectory, 'database-migrations'),
     workerPath: join(options.entryDirectory, 'database-worker.cjs'),
     onProgress: options.onProgress,
+    onFailure: options.onFailure,
+  });
+  let terminalShells: ReturnType<typeof discoverShells> | undefined;
+  const userTerminals = createUserTerminalService({
+    store: database.store,
+    workspace: async (sessionId) =>
+      (await database.store.getSession(sessionId))?.workspaceRoot ?? null,
+    shells: async () => {
+      terminalShells ??= discoverShells().catch((error) => {
+        terminalShells = undefined;
+        throw error;
+      });
+      return (await terminalShells).entries.map((entry) => entry.shell);
+    },
+    spawn: spawnUserTerminal,
     onFailure: options.onFailure,
   });
   const questions = createQuestionService({
@@ -264,6 +282,7 @@ export function composeServices(options: {
   });
   const ready = database.ready
     .then(() => browsers.initialize())
+    .then(() => userTerminals.initialize())
     .then(() => characterLibrary.initialize())
     .then(() => database.store.maintainFileChanges())
     .then(() => fileChanges.reconcile())
@@ -613,6 +632,7 @@ export function composeServices(options: {
     sandbox,
     permissions,
     browsers,
+    userTerminals,
     commands,
     skills,
     automations,
@@ -655,6 +675,11 @@ export function composeServices(options: {
       }
       try {
         await messageImages.dispose();
+      } catch (error) {
+        failure ??= error;
+      }
+      try {
+        await userTerminals.dispose();
       } catch (error) {
         failure ??= error;
       }

@@ -233,5 +233,10 @@
     "id": "0048_subagent_descriptions",
     "file": "0048_subagent_descriptions.sql",
     "sha256": "0b229e6648590ac2a987dac957a419b4ccb7ce211389a8cdca427434ca760240"
+  },
+  {
+    "id": "0049_user_terminals",
+    "file": "0049_user_terminals.sql",
+    "sha256": "21145401852d658efd2bed2be9bd8eb4a786626413cb48898864fe1fa8bb71a7"
   }
 ]

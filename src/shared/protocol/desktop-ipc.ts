@@ -1,4 +1,5 @@
 export const DESKTOP_IPC = {
+  terminalRequest: 'limea:terminal:request',
   browserRequest: 'limea:browser:request',
   browserMount: 'limea:browser:mount',
   subagentRequest: 'limea:subagents:request',

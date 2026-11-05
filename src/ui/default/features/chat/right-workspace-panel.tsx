@@ -1,3 +1,4 @@
+import { TerminalPanel } from './terminal/terminal-panel';
 import type { BrowserNavigation } from './browser/browser-status';
 import { BrowserPanel } from './browser/browser-panel';
 import {
@@ -86,6 +87,7 @@ export function RightWorkspacePanel({
   services,
   workspace,
   sessionId,
+  terminalWorkspaceRoot,
   messages,
   changes,
   changesRefresh,
@@ -111,6 +113,7 @@ export function RightWorkspacePanel({
   services: DesktopApi;
   workspace: Workspace | null;
   sessionId: string | null;
+  terminalWorkspaceRoot?: string | null;
   messages: ChatMessage[];
   changes: { sessionId: string; runId: string; path?: string } | null;
   changesRefresh: FileChangeCard | null;
@@ -291,7 +294,17 @@ export function RightWorkspacePanel({
     else if (tab.kind === 'image') setSelected(tab);
     else openEntry(tab.id, false);
   }
-  function closeTab(tab: WorkspacePanelTab) {
+  const [terminalCloseError, setTerminalCloseError] = useState(false);
+  async function closeTab(tab: WorkspacePanelTab) {
+    if (tab.kind === 'entry' && tab.id === 'terminal' && sessionId) {
+      try {
+        await services.terminalRequest({ action: 'closeAll', sessionId });
+        setTerminalCloseError(false);
+      } catch {
+        setTerminalCloseError(true);
+        return;
+      }
+    }
     const next = tabAfterClose(tabs, selectedId, tab.id);
     if (tab.kind === 'file') controller.closeFile(tab.path, false);
     else if (tab.kind === 'image')
@@ -383,7 +396,7 @@ export function RightWorkspacePanel({
                       onAuxClick={(event) => {
                         if (event.button === 1) {
                           event.preventDefault();
-                          closeTab(tab);
+                          void closeTab(tab);
                         }
                       }}
                     >
@@ -395,7 +408,7 @@ export function RightWorkspacePanel({
                         onKeyDown={(event) => {
                           if (event.key === 'Delete') {
                             event.preventDefault();
-                            closeTab(tab);
+                            void closeTab(tab);
                           }
                         }}
                       >
@@ -411,7 +424,7 @@ export function RightWorkspacePanel({
                         variant="ghost"
                         size="icon-xs"
                         aria-label={t('chat.panelTabs.close', { name: title(tab) })}
-                        onClick={() => closeTab(tab)}
+                        onClick={() => void closeTab(tab)}
                       >
                         <X size={12} aria-hidden="true" />
                       </Button>
@@ -592,6 +605,16 @@ export function RightWorkspacePanel({
                       sessionId={sessionId}
                       active={active && selectedId === id}
                     />
+                  ) : id === 'terminal' ? (
+                    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+                      {terminalCloseError && <p role="alert">{t('terminal.closeFailed')}</p>}
+                      <TerminalPanel
+                        services={services}
+                        sessionId={sessionId}
+                        active={active && selectedId === id}
+                        hasWorkspace={Boolean(terminalWorkspaceRoot)}
+                      />
+                    </div>
                   ) : id === 'miniGame' || id === 'miniApp' ? (
                     <PluginLauncher
                       busy={busy}

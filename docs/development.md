@@ -35,6 +35,8 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
+LimeA 的开发页面固定使用端口 `15173`，避免占用终端内其他 Vite 项目常用的 `5173`。端口已占用时启动直接失败，不自动换端口。修改前已经运行的开发实例需要停止后重新运行 `pnpm dev` 才会释放旧端口。
+
 `.npmrc` 为当前国内开发环境设置了 npm 镜像。如果首次安装 pnpm 或 Electron 时遇到网络问题，在 PowerShell（Windows 命令环境）中使用：
 
 ```powershell

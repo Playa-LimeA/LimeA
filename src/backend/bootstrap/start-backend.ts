@@ -167,6 +167,8 @@ export function startBackend(): void {
     .catch(notifyFailure);
   const handleOperation = async (operation: BackendOperation): Promise<unknown> => {
     switch (operation.type) {
+      case 'user-terminal':
+        return services.userTerminals.request(operation.input);
       case 'browser':
         return services.browsers.request(operation.input);
       case 'browser-popup':

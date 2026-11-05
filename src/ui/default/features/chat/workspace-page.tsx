@@ -1017,6 +1017,7 @@ function WorkspaceContent({
                       panelRef={detailsPanelRef}
                     >
                       <RightWorkspacePanel
+                        terminalWorkspaceRoot={chat.activeSession?.workspaceRoot ?? null}
                         browserNavigation={browserNavigation}
                         onBrowserNavigationComplete={finishBrowserNavigation}
                         agents={agents}

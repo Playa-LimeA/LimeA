@@ -1,3 +1,4 @@
+import type { TerminalApi } from './terminal';
 import type { BrowserApi } from './browser';
 import type { SubagentApi } from './subagents';
 import type { AskSettings } from './tools/ask';
@@ -42,6 +43,7 @@ export interface WindowState {
 
 export interface DesktopApi
   extends
+    TerminalApi,
     BrowserApi,
     ChatApi,
     SubagentApi,

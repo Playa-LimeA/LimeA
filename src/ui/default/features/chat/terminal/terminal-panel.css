@@ -1,0 +1,117 @@
+.user-terminal-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  background: var(--surface);
+  color: var(--foreground);
+}
+.user-terminal-toolbar,
+.user-terminal-tabs,
+.user-terminal-tab {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+}
+.user-terminal-toolbar {
+  padding: var(--ui-space-2);
+  border-bottom: 1px solid var(--border);
+}
+.user-terminal-toolbar select {
+  min-width: 0;
+  max-width: 60%;
+  padding: var(--ui-space-1);
+  background: var(--surface);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-sm);
+}
+.user-terminal-tabs {
+  flex: 0 0 auto;
+  overflow-x: auto;
+  padding: var(--ui-space-1);
+  border-bottom: 1px solid var(--border);
+}
+.user-terminal-tab {
+  flex-shrink: 0;
+}
+.user-terminal-tab button {
+  display: flex;
+  gap: var(--ui-space-1);
+  align-items: center;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  padding: var(--ui-space-2);
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.user-terminal-tab button:hover,
+.user-terminal-tab [aria-selected='true'] {
+  color: var(--foreground);
+  background: var(--surface-hover);
+}
+.user-terminal-tab button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.user-terminal-empty {
+  margin: auto;
+  padding: var(--ui-space-4);
+  text-align: center;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+}
+.user-terminal-empty > svg {
+  margin: auto;
+}
+.user-terminal-info {
+  flex-shrink: 0;
+  padding: var(--ui-space-1) var(--ui-space-2);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--ui-text-xs);
+  color: var(--muted-foreground);
+}
+.user-terminal-notice {
+  padding: var(--ui-space-2);
+  font-size: var(--ui-text-sm);
+}
+.user-terminal-screen {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 4px 8px 28px;
+  background: var(--surface);
+  color: var(--foreground);
+}
+.user-terminal-host,
+.user-terminal-host .xterm {
+  height: 100%;
+  background: inherit;
+  color: inherit;
+}
+
+/* xterm 6 scrolls through its own scrollable element. The legacy viewport is
+   retained for decorations, but must not paint a black native scroll track. */
+.user-terminal-host .xterm .xterm-viewport {
+  background: transparent;
+  overflow: hidden;
+}
+
+.user-terminal-host .xterm .xterm-scrollable-element > .scrollbar > .slider {
+  border: 4px solid transparent;
+  border-radius: 999px;
+  background: var(--ui-scrollbar-thumb);
+  background-clip: padding-box;
+}
+
+.user-terminal-host .xterm .xterm-scrollable-element > .scrollbar > .slider:hover,
+.user-terminal-host .xterm .xterm-scrollable-element > .scrollbar > .slider.active {
+  background: color-mix(in srgb, var(--foreground) 45%, transparent);
+  background-clip: padding-box;
+}

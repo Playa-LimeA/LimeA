@@ -31,6 +31,7 @@ export interface BackendModelContext {
 }
 
 export type BackendOperation =
+  | { type: 'user-terminal'; input: import('../contracts/terminal').TerminalRequest }
   | { type: 'browser'; input: import('../contracts/browser').BrowserUiRequest }
   | { type: 'browser-popup'; input: import('../contracts/browser').BrowserPopupRequest }
   | { type: 'subagents'; input: import('../contracts/subagents').AgentRequest }

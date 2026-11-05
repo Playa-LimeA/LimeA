@@ -179,6 +179,8 @@ export default defineConfig({
   },
   renderer: {
     root: resolve('src/renderer'),
+    // Keep the common Vite port available for projects launched inside our terminal.
+    server: { port: 15173, strictPort: true },
     // Electron loads the renderer from file:// in packaged builds; keep chunks and icon URLs relative.
     base: './',
     // 高亮语言按需载入，避免全部语法被内联进单个 Worker。

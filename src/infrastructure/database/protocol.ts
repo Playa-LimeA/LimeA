@@ -1,3 +1,4 @@
+import type { TerminalStore } from '../../application/ports/terminal-store.ts';
 import type { BrowserStore } from '../../application/ports/browser-store.ts';
 import type { SubagentStore } from '../../application/ports/subagent-store.ts';
 import type { CharacterLibraryStore } from '../../application/ports/character-library-store';
@@ -21,8 +22,12 @@ export type StoreMethod = keyof (ConversationStore &
   FileChangeStore &
   AutomationStore &
   SubagentStore &
-  BrowserStore);
+  BrowserStore &
+  TerminalStore);
 export const STORE_METHODS: StoreMethod[] = [
+  'listUserTerminals',
+  'saveUserTerminal',
+  'recoverUserTerminals',
   'getBrowserSettings',
   'saveBrowserSettings',
   'getBrowserProfile',
@@ -223,7 +228,8 @@ export interface DatabaseMethods
     FileChangeStore,
     AutomationStore,
     SubagentStore,
-    BrowserStore {
+    BrowserStore,
+    TerminalStore {
   backup(path: string): Promise<void>;
 }
 export type DatabaseRequest =

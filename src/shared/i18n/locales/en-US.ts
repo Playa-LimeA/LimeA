@@ -1,6 +1,35 @@
 import { type TranslationShape, zhCN } from './zh-CN';
 
 export const enUS = {
+  terminal: {
+    title: 'Terminal',
+    shell: 'Shell',
+    new: 'New terminal',
+    tabs: 'Terminal tabs',
+    close: 'Close terminal',
+    input: 'Terminal input',
+    retry: 'Reconnect',
+    loading: 'Loading terminal…',
+    empty: 'Choose a shell and create a terminal.',
+    sessionRequired: 'Open a saved conversation before creating a terminal.',
+    workspaceRequired: 'This conversation has no workspace. Open a conversation with a workspace.',
+    permission:
+      'Manual terminals use your system account permissions. Input and output are not sent to the model.',
+    failed:
+      'Terminal operation failed. Check the connection. Input will not be resent automatically.',
+    closeFailed: 'Terminal cleanup failed. Please retry.',
+    interrupted:
+      'The previous terminal was interrupted. Verify the outcome before starting a new terminal. Commands will not be replayed.',
+    status: {
+      starting: 'Starting',
+      running: 'Running',
+      stopping: 'Closing',
+      exited: 'Exited',
+      interrupted: 'Interrupted',
+      failed: 'Failed',
+      closed: 'Closed',
+    },
+  },
   browser: {
     behaviorTitle: 'Browser behavior',
     loginMode: 'Conversation sign-in',

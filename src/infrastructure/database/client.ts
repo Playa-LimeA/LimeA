@@ -1,3 +1,4 @@
+import type { TerminalStore } from '../../application/ports/terminal-store.ts';
 import type { BrowserStore } from '../../application/ports/browser-store.ts';
 import type { SubagentStore } from '../../application/ports/subagent-store.ts';
 import type { CharacterLibraryStore } from '../../application/ports/character-library-store';
@@ -109,7 +110,11 @@ export function createDatabaseClient(options: {
     FileChangeStore &
     AutomationStore &
     SubagentStore &
-    BrowserStore = {
+    BrowserStore &
+    TerminalStore = {
+    listUserTerminals: (...args) => invoke('listUserTerminals', ...args),
+    saveUserTerminal: (...args) => invoke('saveUserTerminal', ...args),
+    recoverUserTerminals: (...args) => invoke('recoverUserTerminals', ...args),
     getBrowserSettings: (...args) => invoke('getBrowserSettings', ...args),
     saveBrowserSettings: (...args) => invoke('saveBrowserSettings', ...args),
     getBrowserProfile: (...args) => invoke('getBrowserProfile', ...args),

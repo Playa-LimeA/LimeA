@@ -1,3 +1,5 @@
+import { createUserTerminalRepositories } from './user-terminals.ts';
+import type { TerminalStore } from '../../application/ports/terminal-store.ts';
 import { createBrowserRepositories } from './browser.ts';
 import type { BrowserStore } from '../../application/ports/browser-store.ts';
 import { createSubagentRepositories } from './subagents.ts';
@@ -190,7 +192,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       FileChangeStore &
       AutomationStore &
       SubagentStore &
-      BrowserStore)
+      BrowserStore &
+      TerminalStore)
   ]: (
     ...args: Parameters<
       (SearchStore &
@@ -202,7 +205,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         FileChangeStore &
         AutomationStore &
         SubagentStore &
-        BrowserStore)[K]
+        BrowserStore &
+        TerminalStore)[K]
     >
   ) => Awaited<
     ReturnType<
@@ -215,7 +219,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         FileChangeStore &
         AutomationStore &
         SubagentStore &
-        BrowserStore)[K]
+        BrowserStore &
+        TerminalStore)[K]
     >
   >;
 } & { interruptRuns(reason: string): number } {
@@ -513,6 +518,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ),
     ...createApprovalRepositories(db, (action) => transaction(db, action)),
     ...createQuestionRepositories(db, (action) => transaction(db, action)),
+    ...createUserTerminalRepositories(db),
     ...createBrowserRepositories(db),
     ...createSubagentRepositories(db, (action) => transaction(db, action)),
     ...createTodoRepositories(db, (action) => transaction(db, action)),
