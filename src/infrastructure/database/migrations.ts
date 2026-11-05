@@ -68,18 +68,29 @@ export function checkLedger(db: DatabaseSync, migrations: Migration[]): LedgerRo
   const rows = db
     .prepare('SELECT id, checksum FROM _limea_migrations ORDER BY id')
     .all() as unknown as LedgerRow[];
+  // 0050 首次提交前已有用户执行早期原文；只识别这一对已核实的摘要。
+  // 必须同时携带冻结的 0052 补齐结构；保留原账本，备份及事务仍走正常升级流程。
+  const canReconcileCommands = migrations.some(
+    (entry) =>
+      entry.id === '0052_command_lifecycle_reconcile' &&
+      entry.checksum === '48f579802b287493d23062d7f8ff1ea3398e44abb2a2658361abea0677989c73',
+  );
+  const matches = (expected: Migration | undefined, row: LedgerRow): boolean =>
+    expected?.id === row.id &&
+    (expected.checksum === row.checksum ||
+      (canReconcileCommands &&
+        row.id === '0050_command_lifecycle' &&
+        expected.checksum === 'e59e1e07c247b5df3e970e0e60bdb587ea7e51b325aefc0f10a1b152354480f8' &&
+        row.checksum === '701285c87533f0d85342ecc2f56bfb2363869f51fdadc700ea873958c296acaa'));
   if (
     migrationHistoryCandidates(migrations, rows.at(-1)?.id).some((candidate) =>
-      rows.every((row, index) => {
-        const expected = candidate[index];
-        return expected?.id === row.id && expected.checksum === row.checksum;
-      }),
+      rows.every((row, index) => matches(candidate[index], row)),
     )
   )
     return rows;
   for (const [index, row] of rows.entries()) {
     const expected = migrations[index];
-    if (!expected || expected.id !== row.id || expected.checksum !== row.checksum) {
+    if (!matches(expected, row)) {
       throw new StorageError({
         code: 'migration-history-incompatible',
         message: `迁移历史不兼容或内容被修改：${row.id}`,

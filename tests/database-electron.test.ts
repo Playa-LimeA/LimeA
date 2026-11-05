@@ -20,6 +20,8 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { createPackage } from '@electron/asar';
 import { createDatabaseClient } from '../src/infrastructure/database/client.ts';
+import { loadMigrations, migrateDatabase } from '../src/infrastructure/database/migrations.ts';
+import { createRepositories } from '../src/infrastructure/database/repositories.ts';
 import { createSearchService } from '../src/application/search/search-service.ts';
 
 const electronPath: string = createRequire(import.meta.url)('electron');
@@ -180,6 +182,69 @@ test(
         } finally {
           saved.close();
         }
+      }
+      // 真实辅助进程从首次提交前已落库的 0050 升级，不能只验证全新数据库。
+      const legacyData = join(directory, 'initial-command-data');
+      await mkdir(legacyData);
+      const legacy = new DatabaseSync(join(legacyData, 'limea.sqlite'));
+      const originalChecksum = '701285c87533f0d85342ecc2f56bfb2363869f51fdadc700ea873958c296acaa';
+      try {
+        const initialSql = (
+          await readFile(join(project, 'tests/fixtures/0050_command_lifecycle.initial.sql'), 'utf8')
+        ).replace(/\r\n/g, '\n');
+        const versions = loadMigrations(join(project, 'src/infrastructure/database/migrations'))
+          .filter((entry) => entry.id <= '0050_command_lifecycle')
+          .map((entry) =>
+            entry.id === '0050_command_lifecycle'
+              ? { ...entry, sql: initialSql, checksum: originalChecksum }
+              : entry,
+          );
+        await migrateDatabase(
+          legacy,
+          versions,
+          () => {},
+          async () => {},
+        );
+        createRepositories(legacy).createSession({
+          sessionId: 'legacy-session',
+          title: '保留旧会话',
+        });
+      } finally {
+        legacy.close();
+      }
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const upgraded = await run(archive, legacyData, 'normal');
+        assert.equal(upgraded.fatal, undefined);
+        assert.equal(upgraded.ready, true);
+        assert.equal(upgraded.acknowledged, true);
+        assert.equal(upgraded.code, 0);
+        const pending = migrations.filter((entry) => entry.id > '0050_command_lifecycle').length;
+        assert.equal(upgraded.progress.at(-1)?.executed, attempt === 0 ? pending : 0);
+      }
+      const legacySaved = new DatabaseSync(join(legacyData, 'limea.sqlite'), { readOnly: true });
+      try {
+        assert.equal(
+          legacySaved.prepare("SELECT title FROM sessions WHERE session_id='legacy-session'").get()
+            ?.title,
+          '保留旧会话',
+        );
+        assert.equal(
+          legacySaved
+            .prepare("SELECT checksum FROM _limea_migrations WHERE id='0050_command_lifecycle'")
+            .get()?.checksum,
+          originalChecksum,
+        );
+        assert.ok(
+          legacySaved.prepare("SELECT 1 FROM sqlite_schema WHERE name='command_followups'").get(),
+        );
+        assert.equal(
+          legacySaved
+            .prepare("SELECT 1 FROM sqlite_schema WHERE name='command_single_lease'")
+            .get(),
+          undefined,
+        );
+      } finally {
+        legacySaved.close();
       }
       const early = await run(archive, join(directory, 'early-data'), 'early-stop');
       assert.equal(early.acknowledged, true);

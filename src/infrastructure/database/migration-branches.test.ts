@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -14,6 +15,184 @@ const migrations = loadMigrations(resources);
 const plugin = 'plugin_0123456789abcdef_move';
 const grades = JSON.stringify([{ id: 'q1', verdict: 'correct', explanation: '回答正确' }]);
 const answers = JSON.stringify([{ id: 'q1', selected: [], text: '原答案' }]);
+
+// 0050 在首次提交前已执行的原文；摘要来自真实旧库，不能随当前迁移修改。
+const initialCommandSql = (
+  await readFile(
+    new URL('../../../tests/fixtures/0050_command_lifecycle.initial.sql', import.meta.url),
+    'utf8',
+  )
+).replace(/\r\n/g, '\n');
+const initialCommandMigration = {
+  id: '0050_command_lifecycle',
+  sql: initialCommandSql,
+  checksum: createHash('sha256').update(initialCommandSql).digest('hex'),
+};
+assert.equal(
+  initialCommandMigration.checksum,
+  '701285c87533f0d85342ecc2f56bfb2363869f51fdadc700ea873958c296acaa',
+);
+
+async function commandHistory(db: DatabaseSync, initial: boolean, tip = 50) {
+  await legacy(db, 49);
+  const versions = history(tip).map((entry) =>
+    initial && entry.id === initialCommandMigration.id ? initialCommandMigration : entry,
+  );
+  await migrateDatabase(
+    db,
+    versions,
+    () => {},
+    async () => {},
+  );
+  db.exec(`INSERT INTO command_run_inputs VALUES ('input','run','保留追加输入',NULL,NULL,1);
+    INSERT INTO command_run_state VALUES ('run',1,0);`);
+  createRepositories(db).interruptRuns('process-interrupted');
+  return db.prepare('SELECT * FROM _limea_migrations ORDER BY id').all();
+}
+
+for (const [initial, tip] of [
+  [true, 50],
+  [false, 50],
+  [false, 51],
+] as const) {
+  test(`命令迁移：${initial ? '早期' : '已提交'} ${tip} 保留历史、备份并补齐结构，重启不重放`, async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'limea-command-upgrade-'));
+    const databasePath = join(directory, 'limea.sqlite');
+    try {
+      const old = new DatabaseSync(databasePath);
+      let ledger;
+      let messages;
+      try {
+        ledger = await commandHistory(old, initial, tip);
+        messages = old.prepare('SELECT * FROM messages ORDER BY message_id').all();
+        if (!initial) {
+          old.exec(
+            `INSERT INTO command_followups VALUES ('queued','session','run','[]','保留排队',1)`,
+          );
+        }
+      } finally {
+        old.close();
+      }
+      const upgraded = await openDatabase({ databasePath, migrationsDirectory: resources });
+      upgraded.close();
+      const backups = await readdir(join(directory, 'backups'));
+      assert.equal(backups.length, 1);
+      const snapshot = new DatabaseSync(join(directory, 'backups', backups[0]!), {
+        readOnly: true,
+      });
+      try {
+        assert.deepEqual(
+          snapshot.prepare('SELECT * FROM _limea_migrations ORDER BY id').all(),
+          ledger,
+        );
+        assert.equal(checkLedger(snapshot, migrations).length, ledger.length);
+        assert.equal(
+          !!snapshot.prepare("SELECT 1 FROM sqlite_schema WHERE name='command_single_lease'").get(),
+          initial,
+        );
+      } finally {
+        snapshot.close();
+      }
+      const saved = new DatabaseSync(databasePath);
+      try {
+        assert.deepEqual(
+          saved.prepare('SELECT * FROM _limea_migrations ORDER BY id LIMIT ?').all(ledger.length),
+          ledger,
+        );
+        assert.deepEqual(
+          saved.prepare('SELECT * FROM messages ORDER BY message_id').all(),
+          messages,
+        );
+        assert.equal(
+          saved.prepare('SELECT content FROM command_run_inputs').get()?.content,
+          '保留追加输入',
+        );
+        assert.equal(
+          saved.prepare("SELECT 1 FROM sqlite_schema WHERE name='command_single_lease'").get(),
+          undefined,
+        );
+        if (!initial)
+          assert.equal(
+            saved.prepare("SELECT content FROM command_followups WHERE request_id='queued'").get()
+              ?.content,
+            '保留排队',
+          );
+        saved.exec(
+          `INSERT INTO command_followups VALUES ('new','session','run','[]','升级后可排队',2)`,
+        );
+        assert.equal(saved.prepare('PRAGMA integrity_check').get()?.integrity_check, 'ok');
+        assert.equal(saved.prepare('PRAGMA foreign_key_check').get(), undefined);
+        assert.equal(checkLedger(saved, migrations).length, migrations.length);
+      } finally {
+        saved.close();
+      }
+      const reopened = await openDatabase({ databasePath, migrationsDirectory: resources });
+      reopened.close();
+      assert.deepEqual(await readdir(join(directory, 'backups')), backups);
+    } finally {
+      assert.ok(resolve(directory).startsWith(resolve(join(tmpdir(), 'limea-command-upgrade-'))));
+      await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+  });
+}
+
+test('命令迁移：旧版备份失败和补齐失败均回滚结构及账本，再次升级可成功', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    const before = await commandHistory(db, true);
+    const upgrade = (backup: () => Promise<void>) =>
+      migrateDatabase(db, migrations, () => {}, backup);
+    await assert.rejects(
+      upgrade(async () => {
+        throw new Error('备份失败');
+      }),
+      /备份失败/,
+    );
+    db.exec(`CREATE TRIGGER fail_command_upgrade BEFORE INSERT ON _limea_migrations
+      WHEN NEW.id='0052_command_lifecycle_reconcile' BEGIN SELECT RAISE(ABORT,'补齐失败'); END`);
+    await assert.rejects(
+      upgrade(async () => {}),
+      /补齐失败/,
+    );
+    assert.deepEqual(db.prepare('SELECT * FROM _limea_migrations ORDER BY id').all(), before);
+    assert.ok(db.prepare("SELECT 1 FROM sqlite_schema WHERE name='command_single_lease'").get());
+    assert.equal(
+      db.prepare("SELECT 1 FROM sqlite_schema WHERE name='command_followups'").get(),
+      undefined,
+    );
+    db.exec('DROP TRIGGER fail_command_upgrade');
+    await upgrade(async () => {});
+    assert.equal(checkLedger(db, migrations).length, migrations.length);
+  } finally {
+    db.close();
+  }
+});
+
+test('命令迁移：仅识别已核实的早期摘要，缺少修复迁移、缺号或其他摘要仍拒绝', async () => {
+  const mutations = [
+    "UPDATE _limea_migrations SET checksum=printf('%064d',0) WHERE id='0050_command_lifecycle'",
+    "DELETE FROM _limea_migrations WHERE id='0049_user_terminals'",
+    "UPDATE _limea_migrations SET checksum='701285c87533f0d85342ecc2f56bfb2363869f51fdadc700ea873958c296acaa' WHERE id='0049_user_terminals'",
+  ];
+  for (const mutation of ['', ...mutations]) {
+    const db = new DatabaseSync(':memory:');
+    try {
+      await commandHistory(db, true);
+      if (mutation) db.exec(mutation);
+      await assert.rejects(
+        migrateDatabase(
+          db,
+          mutation ? migrations : history(51),
+          () => {},
+          async () => assert.fail('无效历史不得备份'),
+        ),
+        /迁移历史不兼容/,
+      );
+    } finally {
+      db.close();
+    }
+  }
+});
 
 test('子代理名称升级按稳定标识匹配，保留自定义名称、配置与顺序，且只执行一次', async () => {
   for (const customName of [false, true]) {

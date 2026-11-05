@@ -248,5 +248,10 @@
     "id": "0051_command_legacy_notices",
     "file": "0051_command_legacy_notices.sql",
     "sha256": "184d7cacc2a17506216efe1dd725ffad8d5b694351dfffe3fd2e7b75a30bb271"
+  },
+  {
+    "id": "0052_command_lifecycle_reconcile",
+    "file": "0052_command_lifecycle_reconcile.sql",
+    "sha256": "48f579802b287493d23062d7f8ff1ea3398e44abb2a2658361abea0677989c73"
   }
 ]
