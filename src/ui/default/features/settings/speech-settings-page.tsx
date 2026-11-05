@@ -229,7 +229,7 @@ export function SpeechSettingsPage() {
               <section aria-labelledby="speech-playback-heading">
                 <div className="settings-service-heading">
                   <h2 className="settings-preference-heading" id="speech-playback-heading">
-                    <Volume2 className="size-icon-md" />
+                    <Volume2 />
                     {t('speech.playbackTitle')}
                   </h2>
                   <p className="search-setting-note">{t('speech.playbackDescription')}</p>
@@ -401,7 +401,7 @@ export function SpeechSettingsPage() {
               <section className="speech-section" aria-labelledby="speech-engine-heading">
                 <div className="settings-service-heading">
                   <h2 className="settings-preference-heading" id="speech-engine-heading">
-                    <Headphones className="size-icon-md" />
+                    <Headphones />
                     {t('speech.engineTitle')}
                   </h2>
                   <p className="search-setting-note">{t('speech.engineDescription')}</p>

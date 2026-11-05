@@ -723,13 +723,26 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
           .getByRole('button', { name: '浏览器控制', exact: true })
           .click();
         await page.locator('#browser-isolate').click();
-        await page.getByText('已保存，对新建的会话浏览器生效。', { exact: true }).waitFor();
+        await page.getByRole('option', { name: '每会话独立', exact: true }).click();
+        await page.waitForFunction(() => {
+          const select = document.querySelector('#browser-isolate');
+          return select?.textContent?.includes('每会话独立') && !select.hasAttribute('disabled');
+        });
         for (const key of ['passwords', 'verificationCodes', 'payments']) {
+          const previous = await page
+            .locator(`#browser-sensitive-${key}`)
+            .getAttribute('aria-checked');
           await page.locator(`#browser-sensitive-${key}`).click();
-          await page.getByText('已保存，对后续浏览器操作生效。', { exact: true }).waitFor();
           await page.waitForFunction(
-            (key) => !document.querySelector(`#browser-sensitive-${key}`)?.hasAttribute('disabled'),
-            key,
+            ({ key, previous }) => {
+              const toggle = document.querySelector(`#browser-sensitive-${key}`);
+              return (
+                toggle &&
+                toggle.getAttribute('aria-checked') !== previous &&
+                !toggle.hasAttribute('disabled')
+              );
+            },
+            { key, previous },
           );
         }
         assert.equal(
@@ -822,7 +835,7 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
           .locator('.settings-navigation:visible')
           .getByRole('button', { name: '浏览器控制', exact: true })
           .click();
-        await page.getByRole('button', { name: '一键清除所有 Cookie', exact: true }).click();
+        await page.getByRole('button', { name: '清除所有 Cookie', exact: true }).click();
         if (permissionMode === 'full') {
           await app!.evaluate(({ session }) => {
             const profile = session.fromPartition('persist:limea-browser-shared');
@@ -834,7 +847,7 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
           });
           await page
             .getByRole('dialog')
-            .getByRole('button', { name: '一键清除所有 Cookie', exact: true })
+            .getByRole('button', { name: '清除所有 Cookie', exact: true })
             .click();
           await page
             .getByRole('dialog')
@@ -844,7 +857,7 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
         }
         await page
           .getByRole('dialog')
-          .getByRole('button', { name: '一键清除所有 Cookie', exact: true })
+          .getByRole('button', { name: '清除所有 Cookie', exact: true })
           .click();
         await page.getByText('已清除所有浏览器分区的 Cookie。', { exact: true }).waitFor();
         assert.deepEqual(errors, []);

@@ -1,9 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { randomUUID } from 'node:crypto';
 import type { SubagentStore } from '../../application/ports/subagent-store.ts';
 import {
   agentTaskSchema,
   subagentSettingsSchema,
   DEFAULT_SUBAGENT_SETTINGS,
+  agentSettingsChangeSchema,
+  isBuiltinAgentPreset,
+  MAX_CUSTOM_AGENT_PRESETS,
+  type SubagentSettings,
   type AgentTask,
   type AgentEvent,
   type AgentUsage,
@@ -80,19 +85,70 @@ export function createSubagentRepositories(
       `notice:${key}`,
     );
   };
+  const getSettings = () => {
+    const row = db.prepare('SELECT settings_json FROM subagent_settings WHERE id=1').get();
+    return row
+      ? subagentSettingsSchema.parse(JSON.parse(String(row.settings_json)))
+      : structuredClone(DEFAULT_SUBAGENT_SETTINGS);
+  };
+  const saveSettings = (input: SubagentSettings) => {
+    const settings = subagentSettingsSchema.parse(input);
+    db.prepare(
+      'INSERT INTO subagent_settings VALUES(1,?) ON CONFLICT(id) DO UPDATE SET settings_json=excluded.settings_json',
+    ).run(JSON.stringify(settings));
+    return settings;
+  };
   return {
-    getSubagentSettings() {
-      const row = db.prepare('SELECT settings_json FROM subagent_settings WHERE id=1').get();
-      return row
-        ? subagentSettingsSchema.parse(JSON.parse(String(row.settings_json)))
-        : structuredClone(DEFAULT_SUBAGENT_SETTINGS);
-    },
-    saveSubagentSettings(input) {
-      const settings = subagentSettingsSchema.parse(input);
-      db.prepare(
-        'INSERT INTO subagent_settings VALUES(1,?) ON CONFLICT(id) DO UPDATE SET settings_json=excluded.settings_json',
-      ).run(JSON.stringify(settings));
-      return settings;
+    getSubagentSettings: getSettings,
+    changeSubagentSettings(raw) {
+      const change = agentSettingsChangeSchema.parse(raw);
+      return transaction(() => {
+        const settings = getSettings();
+        if (change.action === 'configure')
+          return saveSettings({
+            ...settings,
+            enabled: change.settings.enabled ?? settings.enabled,
+            concurrency: change.settings.concurrency ?? settings.concurrency,
+          });
+        if (change.action === 'delete-preset') {
+          if (isBuiltinAgentPreset(change.presetId))
+            fail('subagent-preset-builtin', '内置预设不能删除');
+          // Deletion is idempotent. Durable task snapshots are deliberately untouched.
+          return saveSettings({
+            ...settings,
+            presets: settings.presets.filter((p) => p.id !== change.presetId),
+          });
+        }
+        if (
+          change.action === 'update-preset' &&
+          !settings.presets.some((p) => p.id === change.presetId)
+        ) {
+          fail('subagent-preset-missing', '子代理预设不存在或已删除，请重新打开设置核对');
+        }
+        if (
+          settings.presets.some(
+            (p) =>
+              (change.action !== 'update-preset' || p.id !== change.presetId) &&
+              p.name.toLocaleLowerCase() === change.preset.name.toLocaleLowerCase(),
+          )
+        ) {
+          fail('subagent-preset-name-conflict', '子代理名称已存在');
+        }
+        if (change.action === 'create-preset') {
+          if (settings.presets.length >= 3 + MAX_CUSTOM_AGENT_PRESETS)
+            fail('subagent-preset-limit', '自定义子代理数量已达上限');
+          return saveSettings({
+            ...settings,
+            presets: [...settings.presets, { ...change.preset, id: `custom_${randomUUID()}` }],
+          });
+        }
+        return saveSettings({
+          ...settings,
+          presets: settings.presets.map((p) =>
+            p.id === change.presetId ? { ...change.preset, id: p.id } : p,
+          ),
+        });
+      });
     },
     createAgentTask(input) {
       const t = agentTaskSchema.parse(input);
@@ -110,12 +166,10 @@ export function createSubagentRepositories(
             fail('subagent-request-conflict', `参数不一致，原任务：${existing.taskId}`);
           return existing;
         }
-        const settings = db.prepare('SELECT settings_json FROM subagent_settings WHERE id=1').get();
-        if (
-          settings &&
-          !subagentSettingsSchema.parse(JSON.parse(String(settings.settings_json))).enabled
-        )
-          fail('subagent-disabled', '子代理已停用');
+        const settings = getSettings();
+        if (!settings.enabled) fail('subagent-disabled', '子代理已停用');
+        if (!settings.presets.some((p) => p.id === t.preset.id))
+          fail('subagent-preset-missing', '子代理预设不存在或已删除');
         const parent = db
           .prepare(`SELECT session_id, status, conversation_mode FROM runs WHERE run_id=?`)
           .get(t.parentRunId);

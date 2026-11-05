@@ -134,7 +134,7 @@ export function UsageSettingsPage({ services }: { services: UsageServices }) {
           <h1>{t('settings.usage')}</h1>
         </header>
         <h2 className="settings-preference-heading">
-          <BarChart3 aria-hidden="true" className="size-icon-md" />
+          <BarChart3 aria-hidden="true" />
           {t('settings.usage_lifetimeSection')}
         </h2>
         <LifetimeSummaryStrip snapshot={lifetime.snapshot} />

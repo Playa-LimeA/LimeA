@@ -4,6 +4,17 @@ import type { ChatMessage, ChatMessageCursor } from './chat.ts';
 import type { ModelTokenUsage } from './model-attempts.ts';
 
 const id = z.string().min(1).max(128);
+export const BUILTIN_AGENT_PRESET_IDS = ['explore', 'review', 'execute'] as const;
+export const MAX_CUSTOM_AGENT_PRESETS = 32;
+export const isBuiltinAgentPreset = (
+  value: string,
+): value is (typeof BUILTIN_AGENT_PRESET_IDS)[number] =>
+  (BUILTIN_AGENT_PRESET_IDS as readonly string[]).includes(value);
+const agentPresetIdSchema = z
+  .string()
+  .regex(
+    /^(?:explore|review|execute|custom_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/,
+  );
 export const AGENT_TOOLS = [
   'SpawnAgent',
   'GetAgent',
@@ -25,8 +36,9 @@ export const AGENT_READ_TOOLS = [
 ] as const;
 export const agentPresetSchema = z
   .object({
-    id: z.enum(['explore', 'review', 'execute']),
+    id: agentPresetIdSchema,
     name: z.string().trim().min(1).max(80),
+    description: z.string().trim().max(240).default(''),
     instructions: z.string().max(4000),
     modelId: z
       .string()
@@ -52,14 +64,20 @@ export const agentPresetSchema = z
   })
   .strict();
 export type AgentPreset = z.infer<typeof agentPresetSchema>;
+export const agentPresetInputSchema = agentPresetSchema.omit({ id: true }).extend({
+  description: z.string().trim().min(1).max(240),
+});
+export type AgentPresetInput = z.infer<typeof agentPresetInputSchema>;
 export const subagentSettingsSchema = z
   .object({
     enabled: z.boolean(),
     concurrency: z.number().int().min(1).max(8),
     presets: z
       .array(agentPresetSchema)
-      .length(3)
-      .refine((v) => new Set(v.map((p) => p.id)).size === 3),
+      .min(3)
+      .max(3 + MAX_CUSTOM_AGENT_PRESETS)
+      .refine((v) => new Set(v.map((p) => p.id)).size === v.length)
+      .refine((v) => BUILTIN_AGENT_PRESET_IDS.every((id) => v.some((p) => p.id === id))),
   })
   .strict();
 export type SubagentSettings = z.infer<typeof subagentSettingsSchema>;
@@ -69,7 +87,8 @@ export const DEFAULT_SUBAGENT_SETTINGS: SubagentSettings = {
   presets: [
     {
       id: 'explore',
-      name: '探索',
+      name: '调研分析',
+      description: '查找资料、梳理现状，提供证据与结论。',
       instructions: '调查任务，提供具体证据与结论。',
       modelId: null,
       reasoningLevel: null,
@@ -77,7 +96,8 @@ export const DEFAULT_SUBAGENT_SETTINGS: SubagentSettings = {
     },
     {
       id: 'review',
-      name: '审查',
+      name: '质量审查',
+      description: '检查问题与风险，核对结果与验证缺口。',
       instructions: '优先发现可复现的问题、回归和验证缺口，提供文件位置与证据。',
       modelId: null,
       reasoningLevel: null,
@@ -85,7 +105,8 @@ export const DEFAULT_SUBAGENT_SETTINGS: SubagentSettings = {
     },
     {
       id: 'execute',
-      name: '执行',
+      name: '通用助手',
+      description: '处理综合任务，按需使用已授权的工具。',
       instructions: '完成明确的子任务，核对文件最新内容，验证后报告改动与限制。',
       modelId: null,
       reasoningLevel: null,
@@ -97,7 +118,9 @@ export const spawnAgentSchema = z
   .object({
     title: z.string().trim().min(1).max(120),
     task: z.string().trim().min(1).max(16000),
-    presetId: z.enum(['explore', 'review', 'execute']).default('explore'),
+    presetId: agentPresetIdSchema
+      .default('explore')
+      .describe('Use the exact presetId from the available subagent presets in runtime context.'),
     context: z.string().max(16000).optional(),
     history: z
       .array(z.object({ messageId: id, revision: z.number().int().nonnegative() }).strict())
@@ -189,9 +212,27 @@ export interface AgentSnapshot {
   waiting: boolean;
   cursor: number;
 }
+export const agentSettingsChangeSchema = z.discriminatedUnion('action', [
+  z
+    .object({
+      action: z.literal('configure'),
+      settings: subagentSettingsSchema.pick({ enabled: true, concurrency: true }).partial(),
+    })
+    .strict(),
+  z.object({ action: z.literal('create-preset'), preset: agentPresetInputSchema }).strict(),
+  z
+    .object({
+      action: z.literal('update-preset'),
+      presetId: agentPresetIdSchema,
+      preset: agentPresetInputSchema,
+    })
+    .strict(),
+  z.object({ action: z.literal('delete-preset'), presetId: agentPresetIdSchema }).strict(),
+]);
+export type AgentSettingsChange = z.infer<typeof agentSettingsChangeSchema>;
 export type AgentRequest =
+  | AgentSettingsChange
   | { action: 'settings' }
-  | { action: 'save-settings'; settings: SubagentSettings }
   | { action: 'list'; sessionId: string }
   | { action: 'detail'; sessionId: string; taskId: string; before?: ChatMessageCursor | undefined }
   | { action: 'stop'; sessionId: string; taskId: string }
@@ -220,8 +261,8 @@ export interface SubagentApi {
   subagentRequest(input: AgentRequest): Promise<AgentResponse>;
 }
 export const agentRequestSchema = z.discriminatedUnion('action', [
+  ...agentSettingsChangeSchema.options,
   z.object({ action: z.literal('settings') }).strict(),
-  z.object({ action: z.literal('save-settings'), settings: subagentSettingsSchema }).strict(),
   z.object({ action: z.literal('list'), sessionId: id }).strict(),
   z
     .object({

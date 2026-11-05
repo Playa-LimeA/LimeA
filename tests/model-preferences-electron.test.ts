@@ -9,6 +9,7 @@ import type { AddressInfo } from 'node:net';
 import electronPath from 'electron';
 import { _electron as electron } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
+import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 
 test(
   '桌面偏好设置保存重启恢复，并控制真实模型请求次数和输出额度',
@@ -76,8 +77,53 @@ test(
       await page.getByRole('option', { name: '10 分钟', exact: true }).click();
       await retry.click();
       await page.getByRole('option', { name: '不重试', exact: true }).click();
-      await page.getByRole('spinbutton', { name: '自动压缩阈值（%）' }).fill('73');
-      await page.getByRole('button', { name: '保存', exact: true }).click();
+      const threshold = page.getByRole('slider', { name: '自动压缩阈值（%）' });
+      const waitForThreshold = (value: number) =>
+        page.waitForFunction((value) => {
+          const slider = document.querySelector(
+            '[role="slider"][aria-labelledby="context-compact-title"]',
+          );
+          return (
+            slider?.getAttribute('aria-valuenow') === String(value) &&
+            !slider.hasAttribute('data-disabled')
+          );
+        }, value);
+      await waitForThreshold(80);
+      assert.equal(await page.getByRole('button', { name: '保存', exact: true }).count(), 0);
+      const track = await threshold.locator('xpath=ancestor::*[@data-slot="slider"]').boundingBox();
+      const thumb = await threshold.boundingBox();
+      assert.ok(track && thumb);
+      await page.mouse.move(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(
+        track.x + thumb.width / 2 + (track.width - thumb.width) * (64 / 90),
+        thumb.y + thumb.height / 2,
+      );
+      const draggedThreshold = Number(await threshold.getAttribute('aria-valuenow'));
+      assert.ok(draggedThreshold > 10 && draggedThreshold < 100 && draggedThreshold !== 80);
+      assert.equal(
+        await page.evaluate(
+          async () =>
+            (await (window.limea as unknown as DesktopApi).getModelPreferences())
+              .contextCompactThresholdPercent,
+        ),
+        80,
+        '拖动过程中不提交偏好',
+      );
+      await page.mouse.up();
+      await waitForThreshold(draggedThreshold);
+      assert.equal(
+        await page.evaluate(
+          async () =>
+            (await (window.limea as unknown as DesktopApi).getModelPreferences())
+              .contextCompactThresholdPercent,
+        ),
+        draggedThreshold,
+        '松开后自动保存',
+      );
+      await threshold.press('ArrowLeft');
+      const savedThreshold = draggedThreshold - 1;
+      await waitForThreshold(savedThreshold);
       const output = page.getByRole('combobox', { name: '单次输出上限', exact: true });
       await output.getByText('不额外限制（默认）').waitFor();
       await output.click();
@@ -112,7 +158,7 @@ test(
         {
           timeoutMs: 600_000,
           retryCount: 0,
-          contextCompactThresholdPercent: 73,
+          contextCompactThresholdPercent: savedThreshold,
           maxOutputTokens: 16384,
         },
       );
@@ -126,7 +172,7 @@ test(
         {
           timeoutMs: 600_000,
           retryCount: 0,
-          contextCompactThresholdPercent: 73,
+          contextCompactThresholdPercent: savedThreshold,
           maxOutputTokens: 16384,
         },
       );
@@ -135,8 +181,8 @@ test(
       await page.getByRole('combobox', { name: '请求总时限' }).getByText('10 分钟').waitFor();
       await page.getByRole('combobox', { name: '自动重试次数' }).getByText('不重试').waitFor();
       assert.equal(
-        await page.getByRole('spinbutton', { name: '自动压缩阈值（%）' }).inputValue(),
-        '73',
+        await page.getByRole('slider', { name: '自动压缩阈值（%）' }).getAttribute('aria-valuenow'),
+        String(savedThreshold),
       );
       await page.getByRole('combobox', { name: '询问回答时限' }).getByText('1 分钟').waitFor();
       await page
@@ -187,6 +233,27 @@ test(
       assert.equal(
         await page.getByRole('spinbutton', { name: '输出词元数', exact: true }).count(),
         0,
+      );
+      await application.evaluate(({ ipcMain }, channel) => {
+        ipcMain.removeHandler(channel);
+        ipcMain.handle(channel, () => {
+          throw new Error('preferences-test-save-failed');
+        });
+      }, DESKTOP_IPC.saveModelPreferences);
+      await page.getByRole('slider', { name: '自动压缩阈值（%）' }).press('ArrowRight');
+      await page.getByRole('alert').filter({ hasText: '偏好设置读取或保存失败' }).waitFor();
+      assert.equal(
+        await page.getByRole('slider', { name: '自动压缩阈值（%）' }).getAttribute('aria-valuenow'),
+        String(savedThreshold),
+      );
+      assert.equal(
+        await page.evaluate(
+          async () =>
+            (await (window.limea as unknown as DesktopApi).getModelPreferences())
+              .contextCompactThresholdPercent,
+        ),
+        savedThreshold,
+        '保存失败时回退到已持久化的值',
       );
     } finally {
       await application?.close().catch(() => {});

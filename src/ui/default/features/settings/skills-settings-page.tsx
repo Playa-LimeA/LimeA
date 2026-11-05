@@ -274,13 +274,13 @@ export function SkillsSettingsPage({ services }: { services: SkillsApi }) {
           <>
             {renderSkillSection(
               t('skills.officialSection'),
-              <BadgeCheck aria-hidden="true" className="size-icon-md" />,
+              <BadgeCheck aria-hidden="true" />,
               officialSkills,
             )}
             {userSkills.length > 0 &&
               renderSkillSection(
                 t('skills.userSection'),
-                <UserRound aria-hidden="true" className="size-icon-md" />,
+                <UserRound aria-hidden="true" />,
                 userSkills,
               )}
           </>

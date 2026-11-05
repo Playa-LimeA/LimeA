@@ -38,7 +38,7 @@ export const STORE_METHODS: StoreMethod[] = [
   'getAgentUsage',
   'setAgentWriteWaiting',
   'getSubagentSettings',
-  'saveSubagentSettings',
+  'changeSubagentSettings',
   'createAgentTask',
   'listAgentTasks',
   'getAgentTask',

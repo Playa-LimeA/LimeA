@@ -13,7 +13,11 @@ import type { ModelMessage } from 'ai';
 import { createAgentWriteGate } from './write-gate.ts';
 import { createRunController } from '../../harness/core/run-controller.ts';
 import type { ModelDriver } from '../../harness/ports/model-driver.ts';
-import type { AgentTask } from '../../shared/contracts/subagents.ts';
+import type {
+  AgentTask,
+  AgentPresetInput,
+  SubagentSettings,
+} from '../../shared/contracts/subagents.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 import type { SubagentStore } from '../ports/subagent-store.ts';
 import { DEFAULT_SUBAGENT_SETTINGS } from '../../shared/contracts/subagents.ts';
@@ -79,6 +83,210 @@ function task(id: string): AgentTask {
     errorCode: null,
   };
 }
+
+const customPresetInput = (): AgentPresetInput => ({
+  name: '文案校对',
+  description: '检查文案中的拼写和表达问题',
+  instructions: 'PRIVATE_CHILD_INSTRUCTIONS：逐项列出原句、问题和修改建议。',
+  modelId: null,
+  reasoningLevel: null,
+  tools: ['Read'],
+});
+
+test('自定义预设创建、单项修改与删除保留其他设置，内置预设和重复名称受保护', async () => {
+  const f = await fixture();
+  try {
+    const created = await f.store.changeSubagentSettings({
+      action: 'create-preset',
+      preset: customPresetInput(),
+    });
+    const custom = created.presets.at(-1)!;
+    assert.match(custom.id, /^custom_[0-9a-f-]{36}$/);
+    assert.equal(created.presets.length, 4);
+    await assert.rejects(
+      f.store.changeSubagentSettings({ action: 'create-preset', preset: customPresetInput() }),
+      /名称已存在/,
+    );
+    await assert.rejects(
+      f.store.changeSubagentSettings({ action: 'delete-preset', presetId: 'explore' }),
+      /内置预设不能删除/,
+    );
+    await f.store.changeSubagentSettings({ action: 'configure', settings: { concurrency: 5 } });
+    const changed = await f.store.changeSubagentSettings({
+      action: 'update-preset',
+      presetId: custom.id,
+      preset: {
+        ...customPresetInput(),
+        name: '专业校对',
+        modelId: JSON.stringify({ profileId: 'custom', offeringId: 'custom-model' }),
+        reasoningLevel: 'high',
+      },
+    });
+    assert.equal(changed.concurrency, 5);
+    assert.equal(changed.presets.at(-1)?.id, custom.id);
+    assert.deepEqual(changed.presets.slice(0, 3), created.presets.slice(0, 3));
+    const deleted = await f.store.changeSubagentSettings({
+      action: 'delete-preset',
+      presetId: custom.id,
+    });
+    assert.equal(deleted.presets.length, 3);
+    assert.equal(deleted.concurrency, 5);
+    await assert.rejects(
+      f.store.changeSubagentSettings({
+        action: 'update-preset',
+        presetId: custom.id,
+        preset: customPresetInput(),
+      }),
+      /已删除/,
+    );
+    assert.deepEqual(
+      await f.store.changeSubagentSettings({ action: 'delete-preset', presetId: custom.id }),
+      deleted,
+    );
+  } finally {
+    await f.close();
+  }
+});
+
+test('自定义预设目录只暴露摘要，委派固化配置，删除后保留活跃任务与历史并拒绝续接', async () => {
+  const f = await fixture();
+  const failures: Error[] = [];
+  const agents = createAgentService({
+    store: f.store,
+    cancelRun: () => true,
+    onFailure: (error) => failures.push(error),
+  });
+  const signal = new AbortController();
+  try {
+    const settings = (await agents.request({
+      action: 'create-preset',
+      preset: customPresetInput(),
+    })) as SubagentSettings;
+    const custom = settings.presets.at(-1)!;
+    const root = f.db.store.beginRun(startInput());
+    agents.registerParent(root, async (task) => {
+      const run = f.db.store.beginRun({
+        ...startInput(task.childSessionId, `run-${task.taskId}`),
+        agentTaskId: task.taskId,
+      });
+      await agents.bind(task, run);
+      await agents.coordination.started(run, signal.signal);
+      return run;
+    });
+    await agents.coordination.started(root, signal.signal);
+    const catalog = JSON.stringify(await agents.coordination.context!(root));
+    assert.ok(catalog.includes(custom.id) && catalog.includes(custom.description));
+    assert.equal(catalog.includes('PRIVATE_CHILD_INSTRUCTIONS'), false);
+    const scope = {
+      runId: root.runId,
+      workspaceRoot: resolve('.'),
+      signal: signal.signal,
+      executionId: 'custom-task',
+    };
+    const tool = (name: string) => agents.tools.find((tool) => tool.name === name)!;
+    await tool('SpawnAgent').execute(
+      { title: '检查文案', task: '校对示例', presetId: custom.id },
+      scope,
+    );
+    await eventually(() =>
+      Boolean(f.db.store.listAgentTasks({ parentRunId: root.runId })[0]?.childRunId),
+    );
+    const original = f.db.store.listAgentTasks({ parentRunId: root.runId })[0]!;
+    const childRun = f.db.store.getRun(original.childRunId!)!;
+    assert.deepEqual(original.preset, custom);
+    assert.equal(agents.coordination.permits(childRun, 'Read'), true);
+    assert.equal(agents.coordination.permits(childRun, 'Write'), false);
+    assert.deepEqual(await agents.coordination.context!(childRun), []);
+    await agents.request({
+      action: 'update-preset',
+      presetId: custom.id,
+      preset: { ...customPresetInput(), name: '新名称', tools: ['Read', 'Write'] },
+    });
+    assert.deepEqual(f.db.store.getAgentTask({ taskId: original.taskId })!.preset, custom);
+    assert.equal(agents.coordination.permits(childRun, 'Write'), false);
+    await agents.request({ action: 'delete-preset', presetId: custom.id });
+    assert.equal(f.db.store.getAgentTask({ taskId: original.taskId })!.status, 'running');
+    assert.equal(
+      JSON.stringify(await agents.coordination.context!(root)).includes(custom.id),
+      false,
+    );
+    await tool('SendAgent').execute(
+      { agentId: original.agentId, message: '继续当前已接纳的任务' },
+      { ...scope, executionId: 'active-send' },
+    );
+    f.db.store.finishRun({
+      runId: childRun.runId,
+      revision: 1,
+      status: 'completed',
+      content: '校对完成',
+    });
+    await agents.finished(f.db.store.getRun(childRun.runId)!);
+    await assert.rejects(
+      tool('SendAgent').execute(
+        { agentId: original.agentId, message: '创建新的后续任务' },
+        { ...scope, executionId: 'deleted-followup' },
+      ),
+      /预设不存在或已删除/,
+    );
+    await assert.rejects(
+      tool('SpawnAgent').execute(
+        { title: '再次校对', task: '校对', presetId: custom.id },
+        { ...scope, executionId: 'deleted-spawn' },
+      ),
+      /预设不存在或已删除/,
+    );
+    assert.equal(f.db.store.getAgentTask({ taskId: original.taskId })!.result, '校对完成');
+    await tool('GetAgent').execute({ taskId: original.taskId }, scope);
+    assert.deepEqual(failures, [], 'missing presets are domain errors, not fatal storage failures');
+    await agents.dispose();
+  } finally {
+    await f.close();
+  }
+});
+
+test('预设在准备模型期间被删除时，持久任务准入再次核对并拒绝启动', async () => {
+  const f = await fixture();
+  const failures: Error[] = [];
+  const agents = createAgentService({
+    store: f.store,
+    cancelRun: () => true,
+    onFailure: (error) => failures.push(error),
+  });
+  try {
+    const settings = await f.store.changeSubagentSettings({
+      action: 'create-preset',
+      preset: customPresetInput(),
+    });
+    const custom = settings.presets.at(-1)!;
+    const root = f.db.store.beginRun(startInput());
+    agents.registerParent(
+      root,
+      async () => {
+        throw new Error('must not launch deleted preset');
+      },
+      async (task) => {
+        await f.store.changeSubagentSettings({ action: 'delete-preset', presetId: custom.id });
+        return task;
+      },
+    );
+    const signal = new AbortController().signal;
+    await agents.coordination.started(root, signal);
+    await assert.rejects(
+      agents.tools
+        .find((tool) => tool.name === 'SpawnAgent')!
+        .execute(
+          { title: '创建竞态', task: '不应开始', presetId: custom.id },
+          { runId: root.runId, workspaceRoot: resolve('.'), signal, executionId: 'race' },
+        ),
+      /预设不存在或已删除/,
+    );
+    assert.equal(f.db.store.listAgentTasks({ parentRunId: root.runId }).length, 0);
+    assert.deepEqual(failures, []);
+    await agents.dispose();
+  } finally {
+    await f.close();
+  }
+});
 
 test('补充要求的回执跨子任务完成与后续任务去重，参数改变明确拒绝', async () => {
   const f = await fixture();

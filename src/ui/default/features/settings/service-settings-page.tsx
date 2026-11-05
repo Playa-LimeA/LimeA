@@ -133,7 +133,7 @@ export function ServiceSettingsPage({
         </header>
         <div className="settings-service-heading">
           <h2 className="settings-preference-heading">
-            <Search aria-hidden="true" className="size-icon-md" />
+            <Search aria-hidden="true" />
             {t('webSearch.title')}
           </h2>
           <p className="command-setting-note">{t('webSearch.routingDescription')}</p>

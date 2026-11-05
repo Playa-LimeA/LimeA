@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { MessageCircleQuestion } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import {
@@ -52,50 +51,40 @@ export function AskSettingsSection({
     }
   };
   return (
-    <>
-      <h2 className="settings-preference-heading">
-        <MessageCircleQuestion aria-hidden="true" className="size-icon-md" />
-        {t('ask.settingsSection')}
-      </h2>
-      <div className="settings-preference-group">
-        <div className="command-setting-row">
-          <div>
-            <h3 id="ask-timeout-title">{t('ask.settingsTitle')}</h3>
-            <p id="ask-timeout-description">{t('ask.settingsDescription')}</p>
-          </div>
-          <div className="command-setting-control">
-            <Select
-              value={
-                settings?.askAnswerTimeoutMs ? String(settings.askAnswerTimeoutMs) : 'unlimited'
-              }
-              disabled={pending || !settings}
-              aria-labelledby="ask-timeout-title"
-              aria-describedby="ask-timeout-description"
-              onValueChange={(value) => {
-                void save(value);
-              }}
-              options={[
-                { value: 'unlimited', label: t('ask.unlimited') },
-                ...ASK_TIMEOUT_VALUES.map((value) => ({
-                  value: String(value),
-                  label:
-                    value < 60000
-                      ? t('ask.seconds', { count: value / 1000 })
-                      : t('ask.minutes', { count: value / 60000 }),
-                })),
-              ]}
-            />
-          </div>
-        </div>
+    <div className="command-setting-row">
+      <div>
+        <h3 id="ask-timeout-title">{t('ask.settingsTitle')}</h3>
+        <p id="ask-timeout-description">{t('ask.settingsDescription')}</p>
+        {failed && (
+          <p className="command-setting-note" role="alert">
+            {t('ask.settingsFailed')}
+            <Button size="sm" variant="ghost" onClick={() => setRevision((value) => value + 1)}>
+              {t('ask.retry')}
+            </Button>
+          </p>
+        )}
       </div>
-      {failed && (
-        <p className="command-setting-note" role="alert">
-          {t('ask.settingsFailed')}
-          <Button size="sm" variant="ghost" onClick={() => setRevision((value) => value + 1)}>
-            {t('ask.retry')}
-          </Button>
-        </p>
-      )}
-    </>
+      <div className="command-setting-control">
+        <Select
+          value={settings?.askAnswerTimeoutMs ? String(settings.askAnswerTimeoutMs) : 'unlimited'}
+          disabled={pending || !settings}
+          aria-labelledby="ask-timeout-title"
+          aria-describedby="ask-timeout-description"
+          onValueChange={(value) => {
+            void save(value);
+          }}
+          options={[
+            { value: 'unlimited', label: t('ask.unlimited') },
+            ...ASK_TIMEOUT_VALUES.map((value) => ({
+              value: String(value),
+              label:
+                value < 60000
+                  ? t('ask.seconds', { count: value / 1000 })
+                  : t('ask.minutes', { count: value / 60000 }),
+            })),
+          ]}
+        />
+      </div>
+    </div>
   );
 }

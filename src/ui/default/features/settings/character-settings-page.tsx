@@ -300,7 +300,7 @@ export function CharacterSettingsPage({
               <div className="character-builtin">
                 <div className="character-preview-heading">
                   <h2>
-                    <FileText aria-hidden="true" className="size-icon-md" />
+                    <FileText aria-hidden="true" className="size-icon-level-3" />
                     {t('character.preview')}
                   </h2>
                   <Button

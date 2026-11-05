@@ -242,7 +242,7 @@ export function ModelProfileForm({
           <section className="settings-profile-section" aria-labelledby="profile-identity-heading">
             <header className="settings-profile-section-heading">
               <h3 id="profile-identity-heading">
-                <Cpu aria-hidden="true" className="size-icon-md" />
+                <Cpu aria-hidden="true" />
                 {t('settings.providerAndProfile')}
               </h3>
               <p>{t('settings.providerAndProfileDescription')}</p>
@@ -274,7 +274,7 @@ export function ModelProfileForm({
           >
             <header className="settings-profile-section-heading">
               <h3 id="profile-connection-heading">
-                <Wrench aria-hidden="true" className="size-icon-md" />
+                <Wrench aria-hidden="true" />
                 {t('settings.connectionSettings')}
               </h3>
               <p>{t('settings.connectionDescription')}</p>
@@ -362,7 +362,7 @@ export function ModelProfileForm({
           >
             <header className="settings-profile-section-heading">
               <h3 id="profile-models-heading">
-                <List aria-hidden="true" className="size-icon-md" />
+                <List aria-hidden="true" />
                 {t('settings.profileModels')}
                 <span>{draft.models.length}</span>
               </h3>

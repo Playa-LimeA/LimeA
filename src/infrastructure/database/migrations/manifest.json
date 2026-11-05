@@ -223,5 +223,15 @@
     "id": "0046_browser_approvals",
     "file": "0046_browser_approvals.sql",
     "sha256": "6208308b21865a0c50d9de953d1e0a2298ba002faf523c1a4c669c9cc8cff372"
+  },
+  {
+    "id": "0047_subagent_preset_names",
+    "file": "0047_subagent_preset_names.sql",
+    "sha256": "e2a453a086013dbf16e896678547b91c160fa72e7705084560c4a167cb744870"
+  },
+  {
+    "id": "0048_subagent_descriptions",
+    "file": "0048_subagent_descriptions.sql",
+    "sha256": "0b229e6648590ac2a987dac957a419b4ccb7ce211389a8cdca427434ca760240"
   }
 ]

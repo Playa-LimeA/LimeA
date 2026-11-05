@@ -11,7 +11,10 @@ import {
 import { Select } from '../../components/ui/select';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
+import { Slider } from '../../components/ui/slider';
 import { AskSettingsSection } from './ask-settings-section';
+
+const DEFAULT_COMPACT_THRESHOLD = DEFAULT_MODEL_PREFERENCES.contextCompactThresholdPercent ?? 80;
 
 export function PreferencesSettingsPage({
   services,
@@ -26,7 +29,7 @@ export function PreferencesSettingsPage({
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
-  const [threshold, setThreshold] = useState('80');
+  const [threshold, setThreshold] = useState(DEFAULT_COMPACT_THRESHOLD);
   const [outputMode, setOutputMode] = useState('auto');
   const [outputLimit, setOutputLimit] = useState('');
   useEffect(() => {
@@ -37,7 +40,7 @@ export function PreferencesSettingsPage({
       .then((value) => {
         if (active) {
           setSettings(value);
-          setThreshold(String(value.contextCompactThresholdPercent ?? 80));
+          setThreshold(value.contextCompactThresholdPercent ?? DEFAULT_COMPACT_THRESHOLD);
           setOutputMode(value.maxOutputTokens == null ? 'auto' : 'custom');
           setOutputLimit(value.maxOutputTokens == null ? '' : String(value.maxOutputTokens));
         }
@@ -54,11 +57,16 @@ export function PreferencesSettingsPage({
     setPending(true);
     setFailed(false);
     try {
-      setSettings(await services.saveModelPreferences({ ...settings, ...patch }));
+      const saved = await services.saveModelPreferences({ ...settings, ...patch });
+      setSettings(saved);
+      if ('contextCompactThresholdPercent' in patch)
+        setThreshold(saved.contextCompactThresholdPercent ?? DEFAULT_COMPACT_THRESHOLD);
     } catch {
       setFailed(true);
       if ('maxOutputTokens' in patch)
         setOutputMode(settings.maxOutputTokens == null ? 'auto' : 'custom');
+      if ('contextCompactThresholdPercent' in patch)
+        setThreshold(settings.contextCompactThresholdPercent ?? DEFAULT_COMPACT_THRESHOLD);
     } finally {
       setPending(false);
     }
@@ -68,12 +76,15 @@ export function PreferencesSettingsPage({
       <div className="settings-page-content">
         <header className="settings-page-header">
           <h1>{t('settings.preferences')}</h1>
+          <p className="mt-2 text-ui-sm leading-relaxed text-muted-foreground">
+            {t('settings.preferencesDescription')}
+          </p>
         </header>
         <h2 className="settings-preference-heading">
-          <Network aria-hidden="true" className="size-icon-md" />
+          <Network aria-hidden="true" />
           {t('settings.modelRequestSection')}
         </h2>
-        <div className="settings-preference-group settings-model-request">
+        <div className="settings-preference-group settings-preferences-group">
           <div className="command-setting-row">
             <div>
               <h3 id="model-timeout-title">{t('settings.modelRequestTimeout')}</h3>
@@ -166,44 +177,39 @@ export function PreferencesSettingsPage({
               )}
             </div>
           </div>
-        </div>
-        <h2 className="settings-preference-heading">{t('settings.contextCompactSection')}</h2>
-        <div className="settings-preference-group">
           <div className="command-setting-row">
             <div>
               <h3 id="context-compact-title">{t('settings.contextCompactThreshold')}</h3>
               <p id="context-compact-description">{t('settings.contextCompactDescription')}</p>
             </div>
-            <div className="command-setting-control">
-              <Input
-                type="number"
+            <div className="command-setting-control settings-slider-control">
+              <Slider
                 min={10}
                 max={100}
                 step={1}
-                value={threshold}
+                value={[threshold]}
                 disabled={!settings || pending}
                 aria-labelledby="context-compact-title"
                 aria-describedby="context-compact-description"
-                onChange={(event) => setThreshold(event.target.value)}
+                aria-valuetext={`${threshold}%`}
+                onValueChange={([value]) => {
+                  if (value !== undefined) setThreshold(value);
+                }}
+                onValueCommit={([value]) => {
+                  if (
+                    value !== undefined &&
+                    value !==
+                      (settings?.contextCompactThresholdPercent ?? DEFAULT_COMPACT_THRESHOLD)
+                  )
+                    void save({ contextCompactThresholdPercent: value });
+                }}
               />
-              <Button
-                variant="outline"
-                disabled={
-                  !settings ||
-                  pending ||
-                  !/^\d+$/.test(threshold) ||
-                  Number(threshold) < 10 ||
-                  Number(threshold) > 100 ||
-                  Number(threshold) ===
-                    (settings.contextCompactThresholdPercent ??
-                      DEFAULT_MODEL_PREFERENCES.contextCompactThresholdPercent)
-                }
-                onClick={() => void save({ contextCompactThresholdPercent: Number(threshold) })}
-              >
-                {t('settings.contextCompactSave')}
-              </Button>
+              <span className="settings-type-value" aria-hidden="true">
+                {threshold}%
+              </span>
             </div>
           </div>
+          <AskSettingsSection services={services} />
         </div>
         {failed && (
           <p className="command-setting-note" role="alert">
@@ -213,7 +219,6 @@ export function PreferencesSettingsPage({
             </Button>
           </p>
         )}
-        <AskSettingsSection services={services} />
       </div>
     </section>
   );

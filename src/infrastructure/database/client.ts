@@ -125,7 +125,7 @@ export function createDatabaseClient(options: {
     getAgentUsage: (id) => invoke('getAgentUsage', id),
     setAgentWriteWaiting: (input) => invoke('setAgentWriteWaiting', input),
     getSubagentSettings: () => invoke('getSubagentSettings'),
-    saveSubagentSettings: (input) => invoke('saveSubagentSettings', input),
+    changeSubagentSettings: (input) => invoke('changeSubagentSettings', input),
     createAgentTask: (input) => invoke('createAgentTask', input),
     listAgentTasks: (input) => invoke('listAgentTasks', input),
     getAgentTask: (input) => invoke('getAgentTask', input),

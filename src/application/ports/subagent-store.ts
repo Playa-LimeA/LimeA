@@ -2,11 +2,12 @@ import type {
   AgentTask,
   AgentEvent,
   SubagentSettings,
+  AgentSettingsChange,
   AgentUsageReport,
 } from '../../shared/contracts/subagents.ts';
 export interface SubagentStore {
   getSubagentSettings(): Promise<SubagentSettings>;
-  saveSubagentSettings(settings: SubagentSettings): Promise<SubagentSettings>;
+  changeSubagentSettings(change: AgentSettingsChange): Promise<SubagentSettings>;
   createAgentTask(task: AgentTask & { notifyParent?: boolean }): Promise<AgentTask>;
   listAgentTasks(input: {
     rootSessionId?: string;

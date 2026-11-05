@@ -354,7 +354,7 @@ export function AppearanceSettingsPage({
           <h1>{t('settings.appearance')}</h1>
         </header>
         <h2 className="settings-preference-heading">
-          <Palette aria-hidden="true" className="size-icon-md" />
+          <Palette aria-hidden="true" />
           {t('settings.accentColorSection')}
         </h2>
         <div className="settings-preference-group settings-appearance-colors">
@@ -420,7 +420,7 @@ export function AppearanceSettingsPage({
         </div>
 
         <h2 className="settings-preference-heading">
-          <Type aria-hidden="true" className="size-icon-md" />
+          <Type aria-hidden="true" />
           {t('settings.markdownSection')}
         </h2>
         <p className="settings-preference-note">{t('settings.markdownDescription')}</p>

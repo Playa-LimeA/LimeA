@@ -1250,8 +1250,13 @@
   font-size: var(--ui-text-lg);
   font-weight: var(--ui-weight-medium);
 }
-.settings-preference-heading > svg {
+.settings-preference-heading > svg,
+.settings-profile-section-heading h3 > svg {
+  width: var(--ui-icon-level-3);
+  height: var(--ui-icon-level-3);
   flex: 0 0 auto;
+}
+.settings-preference-heading > svg {
   color: var(--primary);
 }
 .settings-preference-group ~ .settings-preference-heading {
@@ -1309,6 +1314,12 @@
 .settings-output-control input {
   width: 7rem;
 }
+.settings-slider-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4ch;
+  width: 184px;
+  gap: var(--ui-space-3);
+}
 /* 外观设置的主题色圆点：圆形色块，选中态加描边环。 */
 .settings-accent-colors {
   display: flex;
@@ -1343,7 +1354,7 @@
   line-height: 1.6;
 }
 .settings-appearance-colors > .command-setting-row + .command-setting-row,
-.settings-model-request > .command-setting-row + .command-setting-row {
+.settings-preferences-group > .command-setting-row + .command-setting-row {
   border-top: 1px solid var(--border-subtle);
 }
 .settings-color-trigger {

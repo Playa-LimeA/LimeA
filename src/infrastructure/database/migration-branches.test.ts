@@ -15,6 +15,119 @@ const plugin = 'plugin_0123456789abcdef_move';
 const grades = JSON.stringify([{ id: 'q1', verdict: 'correct', explanation: '回答正确' }]);
 const answers = JSON.stringify([{ id: 'q1', selected: [], text: '原答案' }]);
 
+test('子代理名称升级按稳定标识匹配，保留自定义名称、配置与顺序，且只执行一次', async () => {
+  for (const customName of [false, true]) {
+    const db = new DatabaseSync(':memory:');
+    try {
+      await migrateDatabase(
+        db,
+        history(46),
+        () => {},
+        async () => {},
+      );
+      const before = {
+        enabled: false,
+        concurrency: 6,
+        presets: [
+          { id: 'execute', name: '执行' },
+          { id: 'explore', name: '探索' },
+          { id: 'review', name: customName ? '我的审阅助手' : '审查' },
+        ].map((preset) => ({
+          ...preset,
+          instructions: '保留用户的任务指导',
+          tools: ['Read', 'Grep'],
+          modelId: JSON.stringify({ profileId: 'custom', offeringId: 'custom-model' }),
+          reasoningLevel: 'high',
+        })),
+      };
+      db.prepare('INSERT INTO subagent_settings VALUES (1, ?)').run(JSON.stringify(before));
+      await migrateDatabase(
+        db,
+        history(47),
+        () => {},
+        async () => {},
+      );
+      const readSettings = () =>
+        JSON.parse(
+          String(
+            db.prepare('SELECT settings_json FROM subagent_settings WHERE id=1').get()!
+              .settings_json,
+          ),
+        );
+      const expectedNames = ['通用助手', '调研分析', customName ? '我的审阅助手' : '质量审查'];
+      assert.deepEqual(readSettings(), {
+        ...before,
+        presets: before.presets.map((preset, index) => ({ ...preset, name: expectedNames[index] })),
+      });
+
+      // A user may deliberately choose an old name after upgrading; reopening must keep it.
+      const updated = readSettings();
+      updated.presets[1].name = '探索';
+      db.prepare('UPDATE subagent_settings SET settings_json=? WHERE id=1').run(
+        JSON.stringify(updated),
+      );
+      await migrateDatabase(
+        db,
+        history(47),
+        () => {},
+        async () => assert.fail('无需重复升级'),
+      );
+      assert.deepEqual(readSettings(), updated);
+    } finally {
+      db.close();
+    }
+  }
+});
+
+test('子代理描述升级仅补齐旧预设的缺失字段，保留用户描述与完整任务指导', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    await migrateDatabase(
+      db,
+      history(47),
+      () => {},
+      async () => {},
+    );
+    const presets = [
+      { id: 'execute', name: '通用助手' },
+      { id: 'review', name: '自定义审阅', description: '用户的简短描述' },
+      { id: 'explore', name: '调研分析' },
+    ].map((preset) => ({
+      ...preset,
+      instructions: '完整任务指导不应被改写',
+      modelId: null,
+      reasoningLevel: null,
+      tools: ['Read'],
+    }));
+    db.prepare('INSERT INTO subagent_settings VALUES (1, ?)').run(
+      JSON.stringify({ enabled: false, concurrency: 5, presets }),
+    );
+    await migrateDatabase(
+      db,
+      migrations,
+      () => {},
+      async () => {},
+    );
+    const settings = createRepositories(db).getSubagentSettings();
+    assert.equal(settings.enabled, false);
+    assert.equal(settings.concurrency, 5);
+    assert.deepEqual(
+      settings.presets.map((preset) => preset.description),
+      [
+        '处理综合任务，按需使用已授权的工具。',
+        '用户的简短描述',
+        '查找资料、梳理现状，提供证据与结论。',
+      ],
+    );
+    assert.deepEqual(
+      settings.presets.map(({ description: _description, ...preset }) => preset),
+      presets.map(({ description: _description, ...preset }) => preset),
+    );
+  } finally {
+    db.close();
+  }
+});
+
 test('浏览器审批迁移保留旧授权原类型，并单独持久化登录态访问范围', async () => {
   const db = new DatabaseSync(':memory:');
   try {

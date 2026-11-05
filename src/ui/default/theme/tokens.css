@@ -117,6 +117,8 @@
   --ui-icon-lg: 20px;
   --ui-icon-xl: 24px;
   --ui-icon-brand: 32px;
+  /* 三级图标：页面内分组标题，跨页面共用，独立于文字字号。 */
+  --ui-icon-level-3: var(--ui-icon-md);
   --ui-radius-xs: 4px;
   --ui-radius-sm: 6px;
   --ui-radius-md: 8px;
@@ -265,6 +267,7 @@ html[data-background-active='wallpaper'] {
   --spacing-icon-lg: var(--ui-icon-lg);
   --spacing-icon-xl: var(--ui-icon-xl);
   --spacing-icon-brand: var(--ui-icon-brand);
+  --spacing-icon-level-3: var(--ui-icon-level-3);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-sidebar: var(--sidebar);

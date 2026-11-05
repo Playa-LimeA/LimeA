@@ -102,7 +102,7 @@ export function GeneralSettingsPage({
           <h1>{t('settings.general')}</h1>
         </header>
         <h2 className="settings-preference-heading">
-          <SquareTerminal aria-hidden="true" className="size-icon-md" />
+          <SquareTerminal aria-hidden="true" />
           {t('command.settings.section')}
         </h2>
         <div className="settings-preference-group settings-command-group">

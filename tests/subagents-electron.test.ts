@@ -38,6 +38,10 @@ test(
     let sawSteer = false;
     let followupAgentId = '';
     let sawChildHistory = false;
+    let customPresetId = '';
+    let sawPresetCatalog = false;
+    let sawCustomInstructions = false;
+    let leakedInstructions = false;
     let rootFollowupHistory: { role: string; content: unknown }[] = [];
     const server = createServer(async (request, response) => {
       let body = '';
@@ -58,6 +62,7 @@ test(
         )
       ) {
         childRequests++;
+        sawCustomInstructions ||= body.includes('CUSTOM_SUBAGENT_INSTRUCTIONS');
         assert.equal(
           input.tools?.some((t) => t.function.name === 'SpawnAgent'),
           false,
@@ -72,13 +77,15 @@ test(
         return;
       }
       rootRequests++;
+      sawPresetCatalog ||= body.includes(customPresetId) && body.includes('检查文案中的拼写与表达');
+      leakedInstructions ||= body.includes('CUSTOM_SUBAGENT_INSTRUCTIONS');
       if (rootRequests === 5) rootFollowupHistory = input.messages;
       sawSteer ||= body.includes('同时检查取消行为');
       response.end(
         rootRequests === 1
           ? readProtocolStream(
               'chat-completions',
-              { title: '检查流式渲染', task: '调查现有实现并报告证据', presetId: 'explore' },
+              { title: '检查流式渲染', task: '调查现有实现并报告证据', presetId: customPresetId },
               { name: 'SpawnAgent' },
             )
           : rootRequests === 5 && followupAgentId
@@ -171,6 +178,35 @@ test(
         `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
       );
       await page.reload();
+      await page.locator('.workspace-root:visible .sidebar-settings').click();
+      await page
+        .locator('.settings-navigation:visible')
+        .getByRole('button', { name: '子代理', exact: true })
+        .click();
+      const createPage = page.locator('.settings-page:visible');
+      await createPage.getByRole('button', { name: '新建子代理', exact: true }).click();
+      await createPage.getByRole('textbox', { name: '名称', exact: true }).fill('文案校对');
+      await createPage
+        .getByRole('textbox', { name: '简短描述', exact: true })
+        .fill('检查文案中的拼写与表达');
+      await createPage
+        .getByRole('textbox', { name: '任务指导', exact: true })
+        .fill('CUSTOM_SUBAGENT_INSTRUCTIONS：报告证据、改动和验证结果。');
+      await createPage.getByRole('combobox', { name: '模型', exact: true }).click();
+      await page.getByRole('option').nth(1).click();
+      await createPage.locator('summary').filter({ hasText: '文件' }).click();
+      await createPage.getByRole('switch', { name: '写入文件', exact: true }).click();
+      await createPage.getByRole('button', { name: '保存设置', exact: true }).click();
+      await createPage.getByRole('button', { name: '编辑文案校对', exact: true }).waitFor();
+      const custom = await page.evaluate(async () =>
+        (
+          (await window.limea.subagentRequest({ action: 'settings' })) as SubagentSettings
+        ).presets.find((preset) => preset.name === '文案校对')!,
+      );
+      customPresetId = custom.id;
+      assert.ok(custom.modelId);
+      assert.ok(custom.tools.includes('Write'));
+      await page.locator('.settings-back:visible').click();
       await page
         .locator('.workspace-root:visible .cy-composer textarea')
         .fill('请委派任务检查渲染');
@@ -380,9 +416,121 @@ test(
         .getByText('全局并发数', { exact: true })
         .waitFor();
       await page.screenshot({ path: join(tmpdir(), 'limea-subagents-settings.png') });
-      await page.locator('#agents-enabled').click();
-      await page.getByRole('button', { name: '保存设置', exact: true }).click();
-      await page.getByText('子代理设置已保存', { exact: true }).waitFor();
+      const settingsPage = page.locator('.settings-page:visible');
+      assert.equal(await settingsPage.locator('.subagent-settings-preset').count(), 4);
+      const initialSettings = await page.evaluate(
+        async () =>
+          (await window.limea.subagentRequest({ action: 'settings' })) as SubagentSettings,
+      );
+      const initialPreset = initialSettings.presets.find((preset) => preset.id === 'explore')!;
+      await settingsPage.locator('[data-preset="explore"]').click();
+      await settingsPage.locator('summary').filter({ hasText: '文件' }).click();
+      await settingsPage.getByRole('textbox', { name: '名称', exact: true }).fill('未保存的探索');
+      await settingsPage.getByRole('switch', { name: '写入文件', exact: true }).click();
+      await settingsPage.getByRole('button', { name: '返回子代理', exact: true }).click();
+      await page.getByRole('dialog').getByRole('button', { name: '继续编辑' }).click();
+      assert.equal(
+        await settingsPage.getByRole('textbox', { name: '名称', exact: true }).inputValue(),
+        '未保存的探索',
+      );
+      await settingsPage.getByRole('button', { name: '取消', exact: true }).click();
+      const afterCancel = await page.evaluate(
+        async () =>
+          (await window.limea.subagentRequest({ action: 'settings' })) as SubagentSettings,
+      );
+      assert.deepEqual(afterCancel, initialSettings, 'cancel must not persist draft permissions');
+      await settingsPage.locator('[data-preset="explore"]').click();
+      await settingsPage.locator('summary').filter({ hasText: '文件' }).click();
+      assert.equal(
+        await settingsPage.getByRole('textbox', { name: '名称', exact: true }).inputValue(),
+        initialPreset.name,
+      );
+      assert.equal(
+        await settingsPage.getByRole('switch', { name: '写入文件', exact: true }).isChecked(),
+        initialPreset.tools.includes('Write'),
+      );
+      await settingsPage.getByRole('textbox', { name: '名称', exact: true }).fill('探索测试');
+      await settingsPage
+        .getByRole('textbox', { name: '任务指导', exact: true })
+        .fill('验证设置草稿、工具权限与重启恢复。');
+      await settingsPage.getByRole('switch', { name: '写入文件', exact: true }).click();
+      await settingsPage.getByRole('combobox', { name: '模型', exact: true }).click();
+      await page.getByRole('option').nth(1).click();
+      await settingsPage.getByRole('button', { name: '保存设置', exact: true }).click();
+      await settingsPage.locator('[data-preset="explore"]').waitFor();
+      const savedSettings = await page.evaluate(
+        async () =>
+          (await window.limea.subagentRequest({ action: 'settings' })) as SubagentSettings,
+      );
+      const savedPreset = savedSettings.presets.find((preset) => preset.id === 'explore')!;
+      assert.equal(savedPreset.name, '探索测试');
+      assert.ok(savedPreset.modelId);
+      assert.equal(savedPreset.reasoningLevel, null);
+      assert.equal(savedPreset.tools.includes('Write'), !initialPreset.tools.includes('Write'));
+      assert.deepEqual(
+        savedSettings.presets.filter((preset) => preset.id !== 'explore'),
+        initialSettings.presets.filter((preset) => preset.id !== 'explore'),
+      );
+      await settingsPage
+        .getByRole('button', { name: '复制通用助手为新子代理', exact: true })
+        .click();
+      assert.equal(
+        await settingsPage.getByRole('textbox', { name: '任务指导', exact: true }).inputValue(),
+        savedSettings.presets.find((preset) => preset.id === 'execute')!.instructions,
+      );
+      await settingsPage.getByRole('textbox', { name: '名称', exact: true }).fill('文案校对');
+      await settingsPage.getByRole('alert').filter({ hasText: '名称已存在' }).waitFor();
+      assert.equal(
+        await settingsPage.getByRole('button', { name: '保存设置', exact: true }).isEnabled(),
+        false,
+      );
+      await settingsPage.getByRole('textbox', { name: '名称', exact: true }).fill('通用副本');
+      await settingsPage.getByRole('button', { name: '保存设置', exact: true }).click();
+      await settingsPage.getByRole('button', { name: '编辑通用副本', exact: true }).waitFor();
+      const copy = await page.evaluate(async () =>
+        (
+          (await window.limea.subagentRequest({ action: 'settings' })) as SubagentSettings
+        ).presets.find((preset) => preset.name === '通用副本')!,
+      );
+      assert.notEqual(copy.id, 'execute');
+      assert.deepEqual(
+        copy.tools,
+        savedSettings.presets.find((preset) => preset.id === 'execute')!.tools,
+      );
+      await settingsPage.getByRole('button', { name: '编辑通用副本', exact: true }).click();
+      await settingsPage
+        .getByRole('textbox', { name: '简短描述', exact: true })
+        .fill('处理综合任务的自定义副本');
+      await settingsPage.getByRole('button', { name: '保存设置', exact: true }).click();
+      await settingsPage.getByRole('button', { name: '编辑通用副本', exact: true }).waitFor();
+      await settingsPage.getByRole('button', { name: '删除文案校对', exact: true }).click();
+      await page.getByRole('dialog').getByRole('button', { name: '取消', exact: true }).click();
+      await settingsPage.getByRole('button', { name: '删除文案校对', exact: true }).click();
+      await page
+        .getByRole('dialog')
+        .getByRole('button', { name: '删除子代理', exact: true })
+        .click();
+      await settingsPage
+        .getByRole('button', { name: '编辑文案校对', exact: true })
+        .waitFor({ state: 'hidden' });
+      assert.equal(sawPresetCatalog, true);
+      assert.equal(sawCustomInstructions, true);
+      assert.equal(leakedInstructions, false);
+      await settingsPage.getByRole('combobox', { name: '全局并发数', exact: true }).click();
+      await page.getByRole('option', { name: '4', exact: true }).click();
+      await waitFor(
+        page,
+        async () =>
+          ((await window.limea.subagentRequest({ action: 'settings' })) as SubagentSettings)
+            .concurrency === 4,
+      );
+      await settingsPage.locator('#agents-enabled').click();
+      await waitFor(
+        page,
+        async () =>
+          !((await window.limea.subagentRequest({ action: 'settings' })) as SubagentSettings)
+            .enabled,
+      );
       await app.close();
       app = undefined;
       page = await launch();
@@ -400,7 +548,22 @@ test(
         sessionId,
       );
       assert.equal(state.settings.enabled, false);
+      assert.equal(state.settings.concurrency, 4);
+      assert.equal(
+        state.settings.presets.some((preset) => preset.id === customPresetId),
+        false,
+      );
+      assert.equal(
+        state.settings.presets.find((preset) => preset.id === copy.id)?.description,
+        '处理综合任务的自定义副本',
+      );
+      assert.deepEqual(
+        state.settings.presets.find((preset) => preset.id === 'explore'),
+        savedPreset,
+      );
       assert.equal(state.snapshot.tasks[0]?.status, 'completed');
+      assert.equal(state.snapshot.tasks[0]?.preset.id, customPresetId);
+      assert.equal(state.snapshot.tasks[0]?.preset.instructions, custom.instructions);
       assert.equal(state.sessions.items.length, 1);
       assert.equal(state.snapshot.waiting, false);
       await page.locator('.workspace-root:visible .sidebar-session').first().click();
@@ -413,6 +576,44 @@ test(
         .locator('.subagent-panel')
         .getByText('后续任务已完成。', { exact: true })
         .waitFor();
+      await page.locator('.workspace-root:visible .sidebar-settings').click();
+      await page
+        .locator('.settings-navigation:visible')
+        .getByRole('button', { name: '子代理', exact: true })
+        .click();
+      const failurePage = page.locator('.settings-page:visible');
+      await failurePage.getByRole('button', { name: '编辑通用副本', exact: true }).waitFor();
+      await app.evaluate(({ ipcMain }, saved) => {
+        ipcMain.removeHandler('limea:subagents:request');
+        ipcMain.handle('limea:subagents:request', (_event, input) => {
+          if (input.action === 'settings') return saved;
+          throw new Error('custom-subagent-save-failed');
+        });
+      }, state.settings);
+      await failurePage.getByRole('button', { name: '新建子代理', exact: true }).click();
+      await failurePage.getByRole('textbox', { name: '名称', exact: true }).fill('保存失败草稿');
+      await failurePage
+        .getByRole('textbox', { name: '简短描述', exact: true })
+        .fill('失败时不丢失输入');
+      await failurePage.getByRole('button', { name: '保存设置', exact: true }).click();
+      await failurePage.getByRole('alert').filter({ hasText: '保存失败' }).waitFor();
+      assert.equal(
+        await failurePage.getByRole('textbox', { name: '名称', exact: true }).inputValue(),
+        '保存失败草稿',
+      );
+      await failurePage.getByRole('button', { name: '取消', exact: true }).click();
+      await failurePage.getByRole('button', { name: '删除通用副本', exact: true }).click();
+      await page
+        .getByRole('dialog')
+        .getByRole('button', { name: '删除子代理', exact: true })
+        .click();
+      await page.getByRole('dialog').getByRole('alert').filter({ hasText: '保存失败' }).waitFor();
+      await page.getByRole('dialog').getByRole('button', { name: '取消', exact: true }).click();
+      await failurePage.getByRole('button', { name: '编辑通用副本', exact: true }).waitFor();
+      assert.equal(
+        await failurePage.getByRole('button', { name: '编辑通用副本', exact: true }).count(),
+        1,
+      );
       assert.deepEqual(errors, []);
     } catch (error) {
       console.error(logs.join('\n'));
