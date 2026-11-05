@@ -2693,6 +2693,7 @@ body[data-sidebar-resizing='true'] * {
   align-items: center;
   gap: var(--ui-gap-icon);
   padding: 0 var(--ui-space-1);
+  line-height: var(--ui-leading-control);
   white-space: nowrap;
 }
 .cy-composer__footer-button:not(:disabled):hover {
@@ -2848,7 +2849,7 @@ body[data-sidebar-resizing='true'] * {
   border-radius: var(--ui-radius-sm);
   background: transparent;
   color: var(--foreground);
-  font: var(--ui-weight-medium) var(--ui-text-base)/var(--ui-leading-none) var(--font-ui);
+  font: var(--ui-weight-medium) var(--ui-text-base)/var(--ui-leading-control) var(--font-ui);
   text-align: left;
   cursor: pointer;
   transition: background-color 120ms ease-out;
