@@ -83,12 +83,12 @@
       "title": "你画我猜",
       "description": "轮流画画和猜词，画得抽象也能玩得开心。",
       "image": {
-        "url": "https://raw.githubusercontent.com/Playa-0v0/LimeA-Plugins/main/icons/games.draw_guess/0.1.2.png",
+        "url": "https://raw.githubusercontent.com/Playa-LimeA/LimeA-Plugins/main/icons/games.draw_guess/0.1.2.png",
         "alt": "你画我猜插件图标"
       },
       "source": {
         "label": "LimeA 插件仓库",
-        "url": "https://github.com/Playa-0v0/LimeA-Plugins"
+        "url": "https://github.com/Playa-LimeA/LimeA-Plugins"
       }
     }
   ]

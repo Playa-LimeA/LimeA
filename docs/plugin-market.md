@@ -12,7 +12,7 @@
 
 ## 数据源和发布
 
-固定目录源为 `https://raw.githubusercontent.com/Playa-0v0/LimeA-Plugins/main/catalog.json`，发布脚本在独立的 [LimeA-Plugins](https://github.com/Playa-0v0/LimeA-Plugins) 仓库。主应用不携带游戏代码、模型或安装包。
+固定目录源为 `https://raw.githubusercontent.com/Playa-LimeA/LimeA-Plugins/main/catalog.json`，发布脚本在独立的 [LimeA-Plugins](https://github.com/Playa-LimeA/LimeA-Plugins) 仓库。主应用不携带游戏代码、模型或安装包。
 
 目录格式见 `src/shared/contracts/plugin-market.ts`：版本 1 的 `plugins` 数组，每项声明 id、名称、作者、简介、版本、宿主版本范围、分类、能力声明、ZIP 相对路径与 SHA-256 摘要，可选图标路径与摘要。分类为 games、appearance、tools、other；包内清单格式和面板约定见 [工作区插件](workspace-plugins.md)。
 

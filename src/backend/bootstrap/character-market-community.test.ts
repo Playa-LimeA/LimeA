@@ -212,6 +212,161 @@ test('普通拒绝、缺失议题、网络和数据错误不误报为限流', as
   assert.deepEqual((await invalid.comments(42, 1)).problem, { kind: 'invalid-response' });
 });
 
+test('仓库永久迁移后评论与点赞正常读取，保留分页与请求头并复用新地址', async () => {
+  for (const status of [301, 308]) {
+    let now = START;
+    const requests: Array<{ url: URL; init?: RequestInit }> = [];
+    let canceled = 0;
+    const service = createCharacterMarketCommunity({
+      now: () => now,
+      fetch: async (input, init) => {
+        const url = new URL(String(input));
+        requests.push({ url, init });
+        assert.equal(init?.redirect, 'manual');
+        if (url.pathname.startsWith('/repos/')) {
+          return new Response(
+            new ReadableStream({
+              cancel: () => {
+                canceled++;
+              },
+            }),
+            {
+              status,
+              headers: {
+                location: `https://api.github.com/repositories/1438360344${url.pathname.slice(url.pathname.indexOf('/issues/'))}${url.search}`,
+              },
+            },
+          );
+        }
+        return success(url);
+      },
+    });
+    assert.equal((await service.comments(42, 2)).comments[0]?.id, 2);
+    assert.equal((await service.likes(42)).count, 8);
+    assert.equal(requests.length, 4);
+    assert.equal(canceled, 2);
+    assert.equal(requests[0]!.init?.signal, requests[1]!.init?.signal);
+    assert.equal(requests[2]!.init?.signal, requests[3]!.init?.signal);
+    assert.equal(
+      new Headers(requests[1]!.init?.headers).get('accept'),
+      'application/vnd.github.text+json',
+    );
+    assert.equal(
+      new Headers(requests[3]!.init?.headers).get('accept'),
+      'application/vnd.github+json',
+    );
+    now += 5 * 60_000;
+    await service.comments(42, 2);
+    await service.likes(42);
+    assert.equal(requests.length, 6);
+    assert.ok(requests.slice(4).every(({ url }) => url.pathname.startsWith('/repositories/')));
+  }
+});
+
+test('临时重定向支持相对地址，但不替换后续请求的起点', async () => {
+  for (const status of [302, 303, 307]) {
+    let now = START;
+    const paths: string[] = [];
+    const service = createCharacterMarketCommunity({
+      now: () => now,
+      fetch: async (input) => {
+        const url = new URL(String(input));
+        paths.push(url.pathname);
+        return url.pathname.startsWith('/repos/')
+          ? new Response(null, { status, headers: { location: '/repositories/123/issues/42' } })
+          : success(url);
+      },
+    });
+    assert.equal((await service.likes(42)).count, 8);
+    now += 5 * 60_000;
+    await service.likes(42);
+    assert.equal(paths.length, 4);
+    assert.equal(paths[0], paths[2]);
+  }
+});
+
+test('拒绝跨源、带凭据、无效或循环跳转，跳转次数有界且不误报断网', async () => {
+  for (const location of [
+    null,
+    'https://outside.example/issues/42',
+    'http://api.github.com/issues/42',
+    'https://api.github.com:444/issues/42',
+    'https://user:secret@api.github.com/issues/42',
+    'http://[bad',
+    '/repos/Playa-LimeA/LimeA-Characters/issues/42',
+  ]) {
+    let calls = 0;
+    const service = createCharacterMarketCommunity({
+      fetch: async () => {
+        calls++;
+        return new Response(null, { status: 301, headers: location ? { location } : {} });
+      },
+    });
+    assert.deepEqual((await service.likes(42)).problem, { kind: 'http', status: 301 });
+    assert.equal(calls, 1);
+  }
+  let calls = 0;
+  const endless = createCharacterMarketCommunity({
+    fetch: async () =>
+      new Response(null, {
+        status: 302,
+        headers: { location: `/repositories/123/issues/42?hop=${++calls}` },
+      }),
+  });
+  assert.deepEqual((await endless.likes(42)).problem, { kind: 'http', status: 302 });
+  assert.equal(calls, 6);
+});
+
+test('重定向终点限流沿用共享冷却，跳转本身耗尽额度时不继续请求', async () => {
+  for (const limitOnRedirect of [false, true]) {
+    let calls = 0;
+    const until = START + 120_000;
+    const rateHeaders = { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(until / 1000) };
+    const service = createCharacterMarketCommunity({
+      now: () => START,
+      fetch: async () => {
+        calls++;
+        return calls === 1
+          ? new Response(null, {
+              status: 301,
+              headers: {
+                location: '/repositories/123/issues/42',
+                ...(limitOnRedirect ? rateHeaders : {}),
+              },
+            })
+          : new Response('{}', { status: 403, headers: rateHeaders });
+      },
+    });
+    assert.deepEqual((await service.likes(42)).problem, { kind: 'rate-limit', retryAt: until });
+    assert.deepEqual((await service.comments(42, 1)).problem, {
+      kind: 'rate-limit',
+      retryAt: until,
+    });
+    assert.equal(calls, limitOnRedirect ? 1 : 2);
+  }
+});
+
+test('网络诊断只带错误代码，正文编码错误不会冒充连接错误', async () => {
+  const network = createCharacterMarketCommunity({
+    fetch: async () => {
+      throw new TypeError('fetch failed with private connection detail', {
+        cause: new AggregateError([
+          Object.assign(new Error('private hostname'), { code: 'ECONNREFUSED' }),
+          Object.assign(new Error('private address'), { code: 'ETIMEDOUT' }),
+        ]),
+      });
+    },
+  });
+  assert.deepEqual((await network.likes(42)).problem, {
+    kind: 'network',
+    codes: ['ECONNREFUSED', 'ETIMEDOUT'],
+  });
+  const invalid = createCharacterMarketCommunity({
+    fetch: async () => new Response(new Uint8Array([0xff])),
+  });
+  assert.deepEqual((await invalid.likes(42)).problem, { kind: 'invalid-response' });
+});
+
 test('失败保留旧评论与点赞并标注缓存，二十四小时后不再回退旧数据', async () => {
   let now = START;
   let failing = false;

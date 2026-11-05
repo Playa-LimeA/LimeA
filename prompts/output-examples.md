@@ -31,20 +31,20 @@
 ```markdown
 这是你画我猜插件的图标：
 
-![你画我猜插件图标](https://raw.githubusercontent.com/Playa-0v0/LimeA-Plugins/main/icons/games.draw_guess/0.1.2.png)
+![你画我猜插件图标](https://raw.githubusercontent.com/Playa-LimeA/LimeA-Plugins/main/icons/games.draw_guess/0.1.2.png)
 
-来源：[LimeA 插件仓库](https://github.com/Playa-0v0/LimeA-Plugins)
+来源：[LimeA 插件仓库](https://github.com/Playa-LimeA/LimeA-Plugins)
 ```
 
 英文写法：
 
 ```markdown
-![Draw & Guess plugin icon](https://raw.githubusercontent.com/Playa-0v0/LimeA-Plugins/main/icons/games.draw_guess/0.1.2.png)
+![Draw & Guess plugin icon](https://raw.githubusercontent.com/Playa-LimeA/LimeA-Plugins/main/icons/games.draw_guess/0.1.2.png)
 ```
 
 预览：
 
-![你画我猜插件图标](https://raw.githubusercontent.com/Playa-0v0/LimeA-Plugins/main/icons/games.draw_guess/0.1.2.png)
+![你画我猜插件图标](https://raw.githubusercontent.com/Playa-LimeA/LimeA-Plugins/main/icons/games.draw_guess/0.1.2.png)
 
 边界：
 
@@ -75,7 +75,7 @@
 
 适合轮流创作和轻松互动：一方画，另一方猜。
 
-![你画我猜插件图标](https://raw.githubusercontent.com/Playa-0v0/LimeA-Plugins/main/icons/games.draw_guess/0.1.2.png)
+![你画我猜插件图标](https://raw.githubusercontent.com/Playa-LimeA/LimeA-Plugins/main/icons/games.draw_guess/0.1.2.png)
 
 - 用户作画时，角色根据画面猜词。
 - 角色作画时，用户可以边看边猜。
@@ -167,7 +167,7 @@ $$
     "title": "轮流画，轮流猜",
     "description": "用户和角色轮流作画，画得抽象也有乐趣。",
     "image": {
-      "url": "https://raw.githubusercontent.com/Playa-0v0/LimeA-Plugins/main/icons/games.draw_guess/0.1.2.png",
+      "url": "https://raw.githubusercontent.com/Playa-LimeA/LimeA-Plugins/main/icons/games.draw_guess/0.1.2.png",
       "alt": "你画我猜插件图标"
     }
   }]

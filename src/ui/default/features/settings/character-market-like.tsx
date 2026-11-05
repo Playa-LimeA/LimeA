@@ -2,7 +2,10 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { ThumbsUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { CharacterLibraryApi } from '../../../../shared/contracts/character-library';
-import type { CharacterMarketLikes } from '../../../../shared/contracts/character-market';
+import {
+  CHARACTER_MARKET_REPOSITORY,
+  type CharacterMarketLikes,
+} from '../../../../shared/contracts/character-market';
 import { Button } from '../../components/ui/button';
 import { useMarketFeedback } from './use-market-feedback';
 
@@ -60,7 +63,7 @@ export function CharacterMarketLike({
     <span className="character-market-like">
       <Button asChild variant="outline">
         <a
-          href={`https://github.com/Playa-0v0/LimeA-Characters/issues/${issueNumber}`}
+          href={`${CHARACTER_MARKET_REPOSITORY}/issues/${issueNumber}`}
           target="_blank"
           rel="noopener noreferrer"
           title={t('settings.marketLikeHint')}

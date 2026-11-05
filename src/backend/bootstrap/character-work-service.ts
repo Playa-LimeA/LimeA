@@ -2,13 +2,13 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile, readdir, unlink, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
+import { CHARACTER_MARKET_ROOT } from '../../shared/contracts/character-market.ts';
 import {
   characterWorksSchema,
   characterWorkIconInputSchema,
   type CharacterWorks,
 } from '../../shared/contracts/character-work.ts';
 
-const ROOT = 'https://raw.githubusercontent.com/Playa-0v0/LimeA-Characters/main/';
 const EMPTY: CharacterWorks = { version: 1, works: [] };
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
@@ -51,7 +51,7 @@ export function createCharacterWorkService(options: {
     }
   }
   async function download(path: string, limit: number) {
-    const response = await fetcher(new URL(path, ROOT), {
+    const response = await fetcher(new URL(path, CHARACTER_MARKET_ROOT), {
       redirect: 'error',
       signal: AbortSignal.timeout(20_000),
     });

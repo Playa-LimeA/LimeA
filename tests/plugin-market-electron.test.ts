@@ -138,7 +138,7 @@ test('设置页插件市场支持失败重试、筛选详情、安装更新及�
         .locator('header')
         .getByRole('link', { name: '插件仓库', exact: true })
         .getAttribute('href'),
-      'https://github.com/Playa-0v0/LimeA-Plugins',
+      'https://github.com/Playa-LimeA/LimeA-Plugins',
     );
     await mkdir(resolve('artifacts'), { recursive: true });
     await market.screenshot({ path: resolve('artifacts/plugin-market-repository.png') });

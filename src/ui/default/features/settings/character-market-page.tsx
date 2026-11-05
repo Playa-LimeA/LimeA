@@ -2,7 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, Check, Download, RefreshCw, Search, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { CharacterLibraryApi } from '../../../../shared/contracts/character-library';
-import type { CharacterMarketWork } from '../../../../shared/contracts/character-market';
+import {
+  CHARACTER_MARKET_REPOSITORY,
+  type CharacterMarketWork,
+} from '../../../../shared/contracts/character-market';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { CharacterWorkIcon } from '../../components/character-work-icon';
@@ -168,11 +171,7 @@ export function CharacterMarketPage({
           </div>
           <div className="character-market-actions">
             <Button variant="outline" size="sm" asChild>
-              <a
-                href="https://github.com/Playa-0v0/LimeA-Characters"
-                target="_blank"
-                rel="noreferrer"
-              >
+              <a href={CHARACTER_MARKET_REPOSITORY} target="_blank" rel="noreferrer">
                 <GitHubIcon aria-hidden="true" />
                 {t('settings.marketRepository')}
               </a>

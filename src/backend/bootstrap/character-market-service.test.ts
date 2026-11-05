@@ -298,7 +298,7 @@ test('角色议题评论只读分页、限制地址并缓存，未绑定议题�
           );
         }
         assert.equal(address.hostname, 'api.github.com');
-        assert.equal(address.pathname, '/repos/Playa-0v0/LimeA-Characters/issues/42/comments');
+        assert.equal(address.pathname, '/repos/Playa-LimeA/LimeA-Characters/issues/42/comments');
         assert.equal(address.searchParams.get('per_page'), '20');
         assert.equal(init?.method, undefined);
         assert.equal(
@@ -389,7 +389,7 @@ test('角色点赞数读取 GitHub 议题、缓存并支持返回后刷新', asy
             JSON.stringify(address.pathname.endsWith('community.json') ? community : f.catalog),
           );
         assert.equal(address.hostname, 'api.github.com');
-        assert.equal(address.pathname, '/repos/Playa-0v0/LimeA-Characters/issues/42');
+        assert.equal(address.pathname, '/repos/Playa-LimeA/LimeA-Characters/issues/42');
         assert.equal(init?.method, undefined);
         requests++;
         return new Response(JSON.stringify({ number: 42, reactions: { '+1': count } }));

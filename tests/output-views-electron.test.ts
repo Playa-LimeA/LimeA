@@ -154,7 +154,7 @@ test('正文展示组件流式、降级、复制、窄栏和重启回放', { tim
       await imageView().getByRole('img', { name: '失效图片', exact: true }).waitFor();
       assert.equal(
         await imageView().getByRole('link', { name: '插件仓库' }).getAttribute('href'),
-        'https://github.com/Playa-0v0/LimeA-Plugins',
+        'https://github.com/Playa-LimeA/LimeA-Plugins',
       );
       assert.match(await page!.locator('.chat-output-total').innerText(), /240/);
       await imageView().screenshot({ path: resolve('artifacts/output-view-images.png') });
@@ -220,7 +220,7 @@ test('正文展示组件流式、降级、复制、窄栏和重启回放', { tim
           outputFence({ v: 99, type: 'distribution', title: '未知版本' }) +
           '\n\n````markdown\n' +
           outputFence(outputViews[1]) +
-          '\n````\n\n[独立引用来源][repo]\n\n[repo]: https://github.com/Playa-0v0/LimeA-Plugins\n\n最终正文。',
+          '\n````\n\n[独立引用来源][repo]\n\n[repo]: https://github.com/Playa-LimeA/LimeA-Plugins\n\n最终正文。',
       );
       response.end(protocolStream('chat-completions', { chunks: [] }));
       await page!.getByRole('button', { name: '停止', exact: true }).waitFor({ state: 'detached' });
@@ -230,7 +230,7 @@ test('正文展示组件流式、降级、复制、窄栏和重启回放', { tim
       assert.equal(await views().count(), 3);
       assert.equal(
         await page!.getByRole('link', { name: '独立引用来源', exact: true }).getAttribute('href'),
-        'https://github.com/Playa-0v0/LimeA-Plugins',
+        'https://github.com/Playa-LimeA/LimeA-Plugins',
       );
       await page!.locator('[data-role="assistant"] .chat-message-copy').click();
       await page!

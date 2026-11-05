@@ -10,7 +10,7 @@ export const outputViews = [
         title: '你画我猜',
         description: '轮流画画和猜词，画得抽象也能玩得开心。',
         image: { url: 'https://images.limea.test/output-view.png', alt: '你画我猜图标' },
-        source: { label: '插件仓库', url: 'https://github.com/Playa-0v0/LimeA-Plugins' },
+        source: { label: '插件仓库', url: 'https://github.com/Playa-LimeA/LimeA-Plugins' },
       },
       { title: '五子棋', description: '一起下棋、聊聊局势，再复盘刚才的一手。' },
       {

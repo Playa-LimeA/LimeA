@@ -72,7 +72,7 @@ async function fixture() {
   const fetcher: typeof fetch = async (url) => {
     assert.match(
       String(url),
-      /^https:\/\/raw\.githubusercontent\.com\/Playa-0v0\/LimeA-Plugins\/main\//,
+      /^https:\/\/raw\.githubusercontent\.com\/Playa-LimeA\/LimeA-Plugins\/main\//,
     );
     if (response) return new Response(null, { status: response });
     return new Response(

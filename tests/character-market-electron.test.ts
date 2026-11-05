@@ -198,7 +198,7 @@ test('角色商店展示封面、组合筛选并保留详情返回与安装状�
     const link = page.getByRole('link', { name: '前往评论' });
     assert.equal(
       await link.getAttribute('href'),
-      'https://github.com/Playa-0v0/LimeA-Characters/issues/42',
+      'https://github.com/Playa-LimeA/LimeA-Characters/issues/42',
     );
     await app.evaluate(() => Reflect.set(globalThis, '__marketOpenedUrl', undefined));
     await link.click();
@@ -208,12 +208,12 @@ test('角色商店展示封面、组合筛选并保留详情返回与安装状�
       if (opened) break;
       await delay(25);
     }
-    assert.equal(opened, 'https://github.com/Playa-0v0/LimeA-Characters/issues/42');
+    assert.equal(opened, 'https://github.com/Playa-LimeA/LimeA-Characters/issues/42');
     const likeLink = page.getByRole('link', { name: /前往点赞/ });
     await likeLink.locator('.character-market-like-count').getByText('8').waitFor();
     assert.equal(
       await likeLink.getAttribute('href'),
-      'https://github.com/Playa-0v0/LimeA-Characters/issues/42',
+      'https://github.com/Playa-LimeA/LimeA-Characters/issues/42',
     );
     await likeLink.click();
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));

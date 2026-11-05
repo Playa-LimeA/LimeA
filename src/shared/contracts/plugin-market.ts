@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import type { SearchSettingsView } from './web-search';
 
-export const PLUGIN_MARKET_REPOSITORY = 'https://github.com/Playa-0v0/LimeA-Plugins';
-export const PLUGIN_MARKET_ROOT = 'https://raw.githubusercontent.com/Playa-0v0/LimeA-Plugins/main/';
+export const PLUGIN_MARKET_REPOSITORY = 'https://github.com/Playa-LimeA/LimeA-Plugins';
+export const PLUGIN_MARKET_ROOT =
+  'https://raw.githubusercontent.com/Playa-LimeA/LimeA-Plugins/main/';
 const id = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,127}$/);
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const path = z

@@ -9,6 +9,7 @@ import type {
   CharacterMarketProblem,
 } from '../../shared/contracts/character-market.ts';
 import {
+  CHARACTER_MARKET_API,
   characterMarketInstallSchema,
   type CharacterMarketInstall,
 } from '../../shared/contracts/character-market.ts';
@@ -84,6 +85,7 @@ export function createCharacterMarketCommunity(options: {
   let loaded: Promise<void> | undefined;
   let queue: Promise<unknown> = Promise.resolve();
   let writes = Promise.resolve();
+  const redirects = new LRUCache<string, string>({ max: 100, ttl: RETAIN_MS });
   const cache = new LRUCache<string, Entry, { request: Request }>({
     max: 100,
     maxSize: MAX_BYTES,
@@ -184,32 +186,78 @@ export function createCharacterMarketCommunity(options: {
       ? Math.max(...candidates)
       : now() + Math.min(60 * 60_000, 60_000 * 2 ** Math.min(limitStreak, 6));
   }
+  function networkProblem(error: unknown): CharacterMarketProblem {
+    // 只向界面传递错误代码，不包含请求头、响应正文或底层连接地址。
+    const codes: string[] = [];
+    const visit = (value: unknown, depth: number): void => {
+      if (!value || typeof value !== 'object' || depth > 3) return;
+      const item = value as { code?: unknown; name?: unknown; cause?: unknown; errors?: unknown };
+      if (typeof item.code === 'string' && /^[A-Z][A-Z0-9_]{1,63}$/.test(item.code))
+        codes.push(item.code);
+      if (item.name === 'TimeoutError' || item.name === 'AbortError') codes.push(item.name);
+      visit(item.cause, depth + 1);
+      if (Array.isArray(item.errors))
+        for (const child of item.errors.slice(0, 4)) visit(child, depth + 1);
+    };
+    visit(error, 0);
+    return { kind: 'network', ...(codes.length ? { codes: [...new Set(codes)].slice(0, 4) } : {}) };
+  }
+  async function requestCommunity(url: URL, headers: HeadersInit): Promise<Response> {
+    const signal = AbortSignal.timeout(20_000);
+    let current = new URL(redirects.get(url.href) ?? url.href);
+    const visited = new Set([current.href]);
+    let permanent = true;
+    for (let count = 0; ; count++) {
+      let response: Response;
+      try {
+        response = await fetcher(current, { signal, redirect: 'manual', headers });
+      } catch (error) {
+        throw new CommunityError(networkProblem(error));
+      }
+      if (![301, 302, 303, 307, 308].includes(response.status)) return response;
+      await response.body?.cancel().catch(() => {});
+      if (response.headers.get('x-ratelimit-remaining') === '0') {
+        blockedUntil = Math.max(blockedUntil, rateReset(response));
+        await persist();
+        throw new CommunityError({ kind: 'rate-limit', retryAt: blockedUntil });
+      }
+      const location = response.headers.get('location');
+      const next = location ? URL.parse(location, current) : null;
+      if (
+        !next ||
+        next.origin !== url.origin ||
+        next.username ||
+        next.password ||
+        count >= 5 ||
+        visited.has(next.href)
+      ) {
+        redirects.delete(url.href);
+        throw new CommunityError({ kind: 'http', status: response.status });
+      }
+      // 仓库迁移的永久地址可复用；临时跳转不改变下一次请求的起点。
+      permanent &&= response.status === 301 || response.status === 308;
+      if (permanent) redirects.set(url.href, next.href);
+      visited.add(next.href);
+      current = next;
+    }
+  }
   async function download(request: Request): Promise<Entry> {
     if (now() < blockedUntil)
       throw new CommunityError({ kind: 'rate-limit', retryAt: blockedUntil });
     const url = new URL(
-      `https://api.github.com/repos/Playa-0v0/LimeA-Characters/issues/${request.issueNumber}${request.kind === 'comments' ? '/comments' : ''}`,
+      `${CHARACTER_MARKET_API}/issues/${request.issueNumber}${request.kind === 'comments' ? '/comments' : ''}`,
     );
     if (request.kind === 'comments') {
       url.searchParams.set('per_page', '20');
       url.searchParams.set('page', String(request.page));
     }
-    let response: Response;
-    try {
-      response = await fetcher(url, {
-        signal: AbortSignal.timeout(20_000),
-        redirect: 'error',
-        headers: {
-          accept:
-            request.kind === 'comments'
-              ? 'application/vnd.github.text+json'
-              : 'application/vnd.github+json',
-          'user-agent': 'LimeA',
-        },
-      });
-    } catch {
-      throw new CommunityError({ kind: 'network' });
-    }
+    const response = await requestCommunity(url, {
+      accept:
+        request.kind === 'comments'
+          ? 'application/vnd.github.text+json'
+          : 'application/vnd.github+json',
+      'user-agent': 'LimeA',
+    });
     if (!response.ok) {
       const body = await readMarketBody(response, 64_000).catch(() => Buffer.alloc(0));
       let message = '';
@@ -238,8 +286,17 @@ export function createCharacterMarketCommunity(options: {
       blockedUntil = Math.max(blockedUntil, rateReset(response));
       await persist();
     }
+    let bytes: Buffer;
     try {
-      const bytes = await readMarketBody(response, 4 * 1024 * 1024);
+      bytes = await readMarketBody(response, 4 * 1024 * 1024);
+    } catch (error) {
+      throw new CommunityError(
+        error instanceof Error && ['TimeoutError', 'AbortError', 'TypeError'].includes(error.name)
+          ? networkProblem(error)
+          : { kind: 'invalid-response' },
+      );
+    }
+    try {
       const raw: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
       if (request.kind === 'likes') {
         const issue = z
@@ -275,13 +332,8 @@ export function createCharacterMarketCommunity(options: {
           request.page < 1000 &&
           /(?:^|,)\s*<[^>]+>;\s*rel="next"/.test(response.headers.get('link') ?? ''),
       };
-    } catch (error) {
-      throw new CommunityError({
-        kind:
-          error instanceof Error && ['TimeoutError', 'AbortError', 'TypeError'].includes(error.name)
-            ? 'network'
-            : 'invalid-response',
-      });
+    } catch {
+      throw new CommunityError({ kind: 'invalid-response' });
     }
   }
   async function read(

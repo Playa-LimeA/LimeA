@@ -5,6 +5,7 @@ import {
   characterExampleFiles,
 } from '../../shared/contracts/character-library.ts';
 import {
+  CHARACTER_MARKET_ROOT,
   characterMarketCatalogSchema,
   characterMarketCommunitySchema,
   characterMarketCommentsSchema,
@@ -27,7 +28,6 @@ import {
 } from './character-market-community.ts';
 import { readMarketResponse as readResponse } from './character-market-http.ts';
 
-const ROOT = 'https://raw.githubusercontent.com/Playa-0v0/LimeA-Characters/main/';
 const CATALOG_LIMIT = 1024 * 1024;
 const TIMEOUT = 20_000;
 
@@ -67,7 +67,7 @@ export function createCharacterMarketService(options: {
     maxBytes: number,
     missingIsEmpty = false,
   ): Promise<Buffer | null> {
-    const response = await fetcher(new URL(path, ROOT), {
+    const response = await fetcher(new URL(path, CHARACTER_MARKET_ROOT), {
       signal: AbortSignal.timeout(TIMEOUT),
       redirect: 'error',
     });

@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, Download, ExternalLink, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { CharacterLibraryApi } from '../../../../shared/contracts/character-library';
-import type {
-  CharacterMarketDetail,
-  CharacterMarketWork,
+import {
+  CHARACTER_MARKET_REPOSITORY,
+  type CharacterMarketDetail,
+  type CharacterMarketWork,
 } from '../../../../shared/contracts/character-market';
 import { Button } from '../../components/ui/button';
 import { CharacterMarketComments } from './character-market-comments';
@@ -142,7 +143,7 @@ export function CharacterMarketDetailPage({
                   {issueNumber && (
                     <Button asChild variant="outline">
                       <a
-                        href={`https://github.com/Playa-0v0/LimeA-Characters/issues/${issueNumber}`}
+                        href={`${CHARACTER_MARKET_REPOSITORY}/issues/${issueNumber}`}
                         target="_blank"
                         rel="noopener noreferrer"
                       >

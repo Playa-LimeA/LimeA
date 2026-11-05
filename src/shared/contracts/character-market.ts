@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+const CHARACTER_MARKET_SLUG = 'Playa-LimeA/LimeA-Characters';
+export const CHARACTER_MARKET_REPOSITORY = `https://github.com/${CHARACTER_MARKET_SLUG}`;
+export const CHARACTER_MARKET_ROOT = `https://raw.githubusercontent.com/${CHARACTER_MARKET_SLUG}/main/`;
+export const CHARACTER_MARKET_API = `https://api.github.com/repos/${CHARACTER_MARKET_SLUG}`;
+
 const marketId = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,127}$/);
 const archivePath = z
   .string()
@@ -82,7 +87,7 @@ export const characterMarketLikesSchema = characterMarketInstallSchema
 export type CharacterMarketLikesInput = z.infer<typeof characterMarketLikesSchema>;
 export type CharacterMarketProblem =
   | { kind: 'rate-limit'; retryAt: number }
-  | { kind: 'network' }
+  | { kind: 'network'; codes?: string[] }
   | { kind: 'http'; status: number }
   | { kind: 'invalid-response' };
 export type CharacterMarketFeedback = {

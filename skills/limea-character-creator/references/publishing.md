@@ -1,6 +1,6 @@
 # 发布角色卡到角色仓库
 
-角色卡制作完成后，可发布到公开角色仓库 `https://github.com/Playa-0v0/LimeA-Characters`，让 LimeA 角色商店可以拉取。发布通过 Pull Request 进行；仓库的完整规范见其中的 `CONTRIBUTING.md`，以该文件为准。
+角色卡制作完成后，可发布到公开角色仓库 `https://github.com/Playa-LimeA/LimeA-Characters`，让 LimeA 角色商店可以拉取。发布通过 Pull Request 进行；仓库的完整规范见其中的 `CONTRIBUTING.md`，以该文件为准。
 
 ## 发布前
 
@@ -36,7 +36,7 @@ community.json                    角色与讨论议题映射（工作流维护�
 1. 同步仓库：
 
    ```powershell
-   git clone https://github.com/Playa-0v0/LimeA-Characters.git
+   git clone https://github.com/Playa-LimeA/LimeA-Characters.git
    git -C LimeA-Characters pull --ff-only
    ```
 
