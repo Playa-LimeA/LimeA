@@ -550,7 +550,13 @@ export function useChatWorkspace(
   }, [olderCursor, services]);
 
   const sendMessage = useCallback(
-    async (content: string, reasoningLevel?: string, pluginTool?: string) => {
+    async (
+      content: string,
+      reasoningLevel?: string,
+      pluginTool?: string,
+      requestKey?: string,
+      options?: { preserveDraft?: boolean },
+    ) => {
       const text = content.trim();
       const targetSession = activeSessionRef.current;
       const selectedDraft = choiceRef.current.current.current;
@@ -576,7 +582,7 @@ export function useChatWorkspace(
           ...(pluginTool ? { pluginTool } : {}),
           sessionId: targetSession,
           ...(!targetSession ? { characterId } : {}),
-          requestKey: crypto.randomUUID(),
+          requestKey: requestKey ?? crypto.randomUUID(),
           content: text,
           ...(boundSession?.workspaceBoundAt != null
             ? { permissionMode: boundSession.permissionMode ?? 'request' }
@@ -589,10 +595,9 @@ export function useChatWorkspace(
           ...(reasoningLevel === undefined ? {} : { reasoningLevel }),
         });
         if (!mounted.current) return true;
-        choiceRef.current.update(selectedDraft.id, {
-          ...(pluginTool ? {} : { content: '' }),
-          accepted: true,
-        });
+        if (!pluginTool && !options?.preserveDraft && selectedDraft.content.trim() === text)
+          choiceRef.current.clearSubmittedDraft(selectedDraft);
+        choiceRef.current.update(selectedDraft.id, { accepted: true });
         setSessions((previous) => [
           result.session,
           ...previous.filter((session) => session.sessionId !== result.session.sessionId),

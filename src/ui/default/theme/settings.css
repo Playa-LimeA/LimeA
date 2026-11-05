@@ -1778,10 +1778,14 @@
 }
 .command-task-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--ui-space-2);
   min-width: 0;
   padding: var(--ui-space-1) 0;
+}
+.command-task-row > span:first-child {
+  flex-basis: 100%;
 }
 .command-task-row span {
   overflow: hidden;

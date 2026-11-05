@@ -293,6 +293,12 @@ export function startBackend(): void {
         return services.automations.listRuns(operation.input);
       case 'delete-automation-run':
         return services.automations.deleteRun(operation.runId);
+      case 'command-runtime': {
+        const snapshot = await services.conversations.commandUserAction(operation.input);
+        if (operation.input.action === 'release-end' && snapshot.runId)
+          await services.chat.cancelRun(snapshot.runId);
+        return snapshot;
+      }
       case 'control-command':
         return services.commands.control(operation.input, new AbortController().signal);
       case 'list-model-attempts':

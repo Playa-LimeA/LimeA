@@ -1,7 +1,10 @@
+import { createCommandLifecycleRepositories } from './command-lifecycle.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import type { CommandStore } from '../../harness/ports/command-store.ts';
 import {
+  COMMAND_GLOBAL_CAPACITY,
+  COMMAND_SESSION_CAPACITY,
   commandStatusSchema,
   cleanupStateSchema,
   shellSnapshotSchema,
@@ -42,7 +45,10 @@ const recordSchema = z
     terminationReason: z.string().max(128).nullable(),
     startedAt: z.number().nonnegative(),
     finishedAt: z.number().nonnegative().nullable(),
-    deadlineAt: z.number().nonnegative(),
+    deadlineAt: z.number().nonnegative().nullable(),
+    completionPolicy: z.enum(['required', 'detached']).optional(),
+    resultVersion: id.optional(),
+    noticeReadAt: z.number().nonnegative().nullable().optional(),
     foregroundWaitMs: z.number().nonnegative(),
     policyVersion: z.string().min(1).max(192),
     environment: z
@@ -138,6 +144,7 @@ export function createCommandRepositories(
     return record;
   };
   return {
+    ...createCommandLifecycleRepositories(db, transact),
     prepareCommand(value) {
       return transact(() => {
         const record = parseRecord(value);
@@ -162,14 +169,22 @@ export function createCommandRepositories(
           record.revision !== 1
         )
           fail('command-identity-conflict', '命令执行意图不属于当前运行');
+        const occupied = db
+          .prepare(
+            "SELECT session_id,status,cleanup_state FROM command_executions WHERE status IN ('prepared','running','stopping','unknown') OR cleanup_state IN ('pending','failed','unknown')",
+          )
+          .all();
         if (
-          db
-            .prepare(
-              "SELECT 1 FROM command_executions WHERE status IN ('prepared','running','stopping','unknown') OR cleanup_state IN ('pending','failed','unknown')",
-            )
-            .get()
+          occupied.some(
+            (r) =>
+              r['status'] === 'unknown' ||
+              ['failed', 'unknown'].includes(String(r['cleanup_state'])),
+          ) ||
+          occupied.length >= COMMAND_GLOBAL_CAPACITY ||
+          occupied.filter((r) => r['session_id'] === record.sessionId).length >=
+            COMMAND_SESSION_CAPACITY
         )
-          fail('EXECUTOR_BUSY', '命令执行器仍被占用');
+          fail('EXECUTOR_BUSY', '命令容量已满或遗留进程清理未确认');
         db.prepare(
           'INSERT INTO command_executions(execution_id,session_id,origin_run_id,job_id,status,cleanup_state,revision,finished_at,notification,delivery_run_id,logs_cleared_at,payload) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
         ).run(
@@ -209,6 +224,7 @@ export function createCommandRepositories(
           'stdoutPath',
           'stderrPath',
           'jobId',
+          'completionPolicy',
         ] as const)
           if (JSON.stringify(record[key]) !== JSON.stringify(previous[key]))
             fail('command-identity-conflict', '不能改变命令快照或执行归属');
@@ -234,6 +250,13 @@ export function createCommandRepositories(
           record.stderrSaved > record.stderrBytes
         )
           fail('command-log-limit', '日志字节计数无效');
+        if (
+          ['exited', 'timed_out', 'stopped', 'failed', 'unknown'].includes(record.status) &&
+          (record.status !== previous.status || record.cleanupState !== previous.cleanupState)
+        ) {
+          record.resultVersion = `${record.executionId}:${expectedRevision + 1}`;
+          record.noticeReadAt = null;
+        }
         record.revision = expectedRevision + 1;
         return write(record);
       });
@@ -247,7 +270,7 @@ export function createCommandRepositories(
           previous.revision !== expectedRevision ||
           previous.status !== 'running' ||
           previous.terminationReason ||
-          Date.now() >= previous.deadlineAt
+          (previous.deadlineAt !== null && Date.now() >= previous.deadlineAt)
         )
           fail('command-handoff-conflict', '命令已结束或不可移交');
         const run = db.prepare('SELECT status FROM runs WHERE run_id=?').get(previous.originRunId);
@@ -390,6 +413,9 @@ export function createCommandRepositories(
             return write({
               ...r,
               status: 'unknown',
+              ...(r.status !== 'unknown' || r.cleanupState !== 'unknown'
+                ? { resultVersion: `${r.executionId}:${r.revision + 1}`, noticeReadAt: null }
+                : {}),
               cleanupState: 'unknown',
               terminationReason: r.terminationReason ?? 'app_restarted_execution_unknown',
               revision: r.revision + 1,

@@ -1,3 +1,4 @@
+import { commandRuntimeRequestSchema } from '../../shared/contracts/command-runtime';
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { terminalRequestSchema } from '../../shared/contracts/terminal';
 import { DESKTOP_IPC } from '../../shared/protocol/desktop-ipc';
@@ -12,5 +13,14 @@ export function registerTerminalIpc(
     await backend.start();
     return backend.request({ type: 'user-terminal', input: parsed });
   });
-  return () => ipcMain.removeHandler(DESKTOP_IPC.terminalRequest);
+  ipcMain.handle(DESKTOP_IPC.commandRuntime, async (event, input: unknown) => {
+    assertMainFrame(event);
+    const parsed = commandRuntimeRequestSchema.parse(input);
+    await backend.start();
+    return backend.request({ type: 'command-runtime', input: parsed });
+  });
+  return () => {
+    ipcMain.removeHandler(DESKTOP_IPC.terminalRequest);
+    ipcMain.removeHandler(DESKTOP_IPC.commandRuntime);
+  };
 }

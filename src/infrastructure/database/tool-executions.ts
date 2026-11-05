@@ -1,3 +1,4 @@
+import { deliverCommandToolResult } from './command-lifecycle.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import type { ToolStore } from '../../harness/ports/tool-store.ts';
@@ -185,6 +186,7 @@ export function createToolRepositories(
             input.errorMessage ?? null,
             input.executionId,
           );
+        if (input.status === 'succeeded') deliverCommandToolResult(db, record, result);
         return required(input.executionId);
       });
     },

@@ -699,6 +699,24 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       if (input.inputMessageId === input.outputMessageId)
         fail('message-id-conflict', '输入与输出消息必须使用不同标识');
       return transaction(db, () => {
+        if (
+          db
+            .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='command_followups'")
+            .get()
+        ) {
+          const queued = db
+            .prepare(
+              'SELECT q.content,q.session_id,r.status FROM command_followups q JOIN runs r ON r.run_id=q.origin_run_id WHERE q.request_id=?',
+            )
+            .get(input.requestKey);
+          if (
+            queued &&
+            (queued['session_id'] !== input.sessionId ||
+              queued['content'] !== input.content ||
+              queued['status'] === 'running')
+          )
+            fail('queued-command-conflict', '排队消息不匹配或旧运行尚未结束');
+        }
         const previous = decodeRun(
           one<RunRecord>(
             `SELECT ${RUN} FROM runs WHERE session_id = ? AND request_key = ?`,

@@ -1,3 +1,4 @@
+import type { CommandRuntimeApi } from './command-runtime';
 import type { TerminalApi } from './terminal';
 import type { BrowserApi } from './browser';
 import type { SubagentApi } from './subagents';
@@ -43,6 +44,7 @@ export interface WindowState {
 
 export interface DesktopApi
   extends
+    CommandRuntimeApi,
     TerminalApi,
     BrowserApi,
     ChatApi,

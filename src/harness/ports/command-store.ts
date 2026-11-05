@@ -6,6 +6,34 @@ import type {
 import type { PermissionMode } from '../../shared/contracts/workspaces.ts';
 
 export interface CommandStore {
+  commandUserAction(
+    input: import('../../shared/contracts/command-runtime.ts').CommandRuntimeRequest,
+  ): Promise<import('../../shared/contracts/command-runtime.ts').CommandRuntimeSnapshot>;
+
+  detachCommand(input: {
+    sessionId: string;
+    executionId: string;
+    runId?: string;
+    requestId: string;
+    reason: string;
+    actor: 'user' | 'model';
+  }): Promise<CommandRecord>;
+  commandRunState(input: {
+    runId: string;
+    waiting?: boolean;
+    close?: boolean;
+  }): Promise<{ waiting: boolean; pending: boolean; closed: boolean }>;
+  addCommandInput(input: { sessionId: string; requestId: string; content: string }): Promise<void>;
+  deliverCommandResults(input: {
+    runId: string;
+    stepId: string;
+    beforePartOrdinal?: number;
+  }): Promise<{ text: string; beforePartOrdinal: number | null }[]>;
+  commandResultHistory(
+    runId: string,
+  ): Promise<{ text: string; beforePartOrdinal: number | null }[]>;
+  commandDependencies(runId: string): Promise<CommandRecord[]>;
+
   prepareCommand(record: CommandRecord): Promise<CommandRecord>;
   saveCommand(input: { record: CommandRecord; expectedRevision: number }): Promise<CommandRecord>;
   promoteCommand(input: {

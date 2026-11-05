@@ -8,6 +8,8 @@ import type { CommandLogs } from '../../infrastructure/commands/logs.ts';
 import type { ShellCatalog } from '../../infrastructure/commands/shells.ts';
 import {
   CommandError,
+  COMMAND_GLOBAL_CAPACITY,
+  COMMAND_SESSION_CAPACITY,
   COMMAND_FOREGROUND_WAIT_MS,
   COMMAND_TOTAL_TIMEOUT_MS,
   COMMAND_LOG_RETENTION_MS,
@@ -77,13 +79,21 @@ export function createCommandService(options: {
         sessionId: entry.record.sessionId,
       });
       if (!saved) throw new CommandError('COMMAND_MISSING');
+      if (patch.terminationReason === 'cancelled' && saved.completionPolicy === 'detached') {
+        entry.record = saved;
+        return saved;
+      }
       entry.record = await options.store.saveCommand({
         record: {
           ...saved,
           ...patch,
           terminationReason: saved.terminationReason ?? patch.terminationReason ?? null,
           notification:
-            saved.notification === 'suppressed'
+            saved.notification === 'suppressed' ||
+            (saved.completionPolicy === 'detached' &&
+              ['exited', 'stopped', 'timed_out', 'failed', 'unknown'].includes(
+                patch.status ?? saved.status,
+              ))
               ? 'suppressed'
               : (patch.notification ?? saved.notification),
         },
@@ -100,6 +110,14 @@ export function createCommandService(options: {
   const refresh = (entry: Active) =>
     update(entry, entry.capture ? { ...entry.capture.counts } : {});
   async function requestStop(entry: Active, reason: string) {
+    if (reason === 'cancelled') {
+      const saved = await options.store.getCommand({
+        executionId: entry.record.executionId,
+        sessionId: entry.record.sessionId,
+      });
+      if (saved) entry.record = saved;
+      if (entry.record.completionPolicy === 'detached') return;
+    }
     if (entry.stopRequested || terminal(entry.record)) return;
     entry.stopRequested = true;
     entry.stopReason = reason;
@@ -112,7 +130,11 @@ export function createCommandService(options: {
       });
     } finally {
       // 原生停止确认独立进行，查询接口只等待设计规定的两秒宽限期。
-      void entry.process?.stop().catch(() => {});
+      if (reason === 'cancelled' && entry.record.completionPolicy === 'detached') {
+        entry.stopRequested = false;
+        delete entry.stopReason;
+        delete entry.stopAt;
+      } else void entry.process?.stop().catch(() => {});
     }
   }
   async function overview(record: CommandRecord, limit = 4096) {
@@ -138,6 +160,8 @@ export function createCommandService(options: {
     const views = await overview(record, background ? 4096 : 24576);
     let result: CommandResult = {
       type: 'command',
+      ...(record.completionPolicy ? { completionPolicy: record.completionPolicy } : {}),
+      ...(record.resultVersion ? { resultVersion: record.resultVersion } : {}),
       executionId: record.executionId,
       jobId: record.jobId,
       status: background ? 'backgrounded' : record.status,
@@ -245,7 +269,10 @@ export function createCommandService(options: {
           ...(proof.startedAt
             ? {
                 startedAt: proof.startedAt,
-                deadlineAt: proof.startedAt + (record.deadlineAt - record.startedAt),
+                deadlineAt:
+                  record.deadlineAt === null
+                    ? null
+                    : proof.startedAt + (record.deadlineAt - record.startedAt),
               }
             : {}),
           ...(proof.environment ? { environment: proof.environment } : {}),
@@ -271,8 +298,13 @@ export function createCommandService(options: {
   async function shell(value: unknown, scope: CommandScope): Promise<CommandResult> {
     const input = shellInputSchema.parse(value);
     assertAvailable(scope.permissionMode);
+    if (input.timeout_ms === null && input.completion_policy !== 'detached')
+      throw new CommandError('INVALID_TIMEOUT', '无截止只允许独立后台命令');
     if (disposed) throw new CommandError('COMMAND_SERVICE_CLOSED');
-    if (input.run_in_background && scope.hasTemporaryGrants)
+    if (
+      (input.run_in_background || input.completion_policy === 'detached') &&
+      scope.hasTemporaryGrants
+    )
       throw new CommandError('BACKGROUND_SCOPE_UNSUPPORTED', '本轮临时授权仅适用于前台命令');
     if (starting)
       throw new CommandError(
@@ -283,20 +315,23 @@ export function createCommandService(options: {
     let entry: Active | undefined;
     let abort: () => void = () => {};
     try {
-      const owner = (await options.store.listCommands({ active: true }))[0];
-      if (owner) {
-        const sameSession = owner.sessionId === scope.sessionId;
-        const help =
-          owner.status === 'unknown' || !owner.jobId
-            ? '执行或清理结果尚未确认，请在所属会话的命令任务中核对；执行记录编号不能作为 job_id，不能自动重放或反复重试。'
-            : sameSession
-              ? `用 job(action: status, job_id: ${owner.jobId}) 查询，或 job(action: stop, job_id: ${owner.jobId}) 停止。`
-              : '请在占用命令所属会话查看或停止任务；当前会话不能跨会话查询或停止。';
+      const occupied = await options.store.listCommands({ active: true });
+      const unknown = occupied.find(
+        (r) => r.status === 'unknown' || ['unknown', 'failed'].includes(r.cleanupState),
+      );
+      if (unknown)
         throw new CommandError(
           'EXECUTOR_BUSY',
-          `${sameSession ? '当前会话' : '其他会话'}的命令持有全局执行器。${help}Read 等不占用执行器的工具仍可使用。`,
+          `${unknown.sessionId === scope.sessionId ? '当前会话' : '其他会话'}的执行或清理结果尚未确认；执行记录编号不能作为 job_id，请在原会话核对，不要自动重放。`,
         );
-      }
+      if (
+        occupied.length >= COMMAND_GLOBAL_CAPACITY ||
+        occupied.filter((r) => r.sessionId === scope.sessionId).length >= COMMAND_SESSION_CAPACITY
+      )
+        throw new CommandError(
+          'EXECUTOR_BUSY',
+          `命令容量已满（全局 ${COMMAND_GLOBAL_CAPACITY}，本会话 ${COMMAND_SESSION_CAPACITY}），请在任务面板查看或停止已有任务。`,
+        );
       if (scope.signal.aborted) throw new CommandError('COMMAND_CANCELLED');
       if (!scope.shellSnapshot)
         throw new CommandError(
@@ -340,7 +375,12 @@ export function createCommandService(options: {
         terminationReason: null,
         startedAt: now,
         finishedAt: null,
-        deadlineAt: now + (input.timeout_ms ?? COMMAND_TOTAL_TIMEOUT_MS),
+        deadlineAt:
+          input.timeout_ms === null ||
+          (input.completion_policy === 'detached' && input.timeout_ms === undefined)
+            ? null
+            : now + (input.timeout_ms ?? COMMAND_TOTAL_TIMEOUT_MS),
+        completionPolicy: input.completion_policy ?? 'required',
         foregroundWaitMs: input.foreground_wait_ms ?? COMMAND_FOREGROUND_WAIT_MS,
         policyVersion: 'command-v1',
         environment: {
@@ -387,23 +427,22 @@ export function createCommandService(options: {
         if (scope.signal.aborted) throw new CommandError('COMMAND_CANCELLED');
         current.process = await options.driver.start(record, scope);
         current.liveStarted = performance.now();
-        timeout = setTimeout(
-          () => {
-            void requestStop(current, 'timeout').catch(() => {});
-          },
-          Math.max(
-            0,
-            current.process.startedAt + (input.timeout_ms ?? COMMAND_TOTAL_TIMEOUT_MS) - Date.now(),
-          ),
-        );
-        timeout.unref();
+        const duration = record.deadlineAt === null ? null : record.deadlineAt - record.startedAt;
+        if (duration !== null)
+          timeout = setTimeout(
+            () => {
+              void requestStop(current, 'timeout').catch(() => {});
+            },
+            Math.max(0, current.process.startedAt + duration! - Date.now()),
+          );
+        timeout?.unref();
         await update(current, {
           status: current.stopRequested ? 'stopping' : 'running',
           pid: current.process.pid,
           processIdentity: current.process.identity,
           startedAt: current.process.startedAt,
           ...(current.process.environment ? { environment: current.process.environment } : {}),
-          deadlineAt: current.process.startedAt + (input.timeout_ms ?? COMMAND_TOTAL_TIMEOUT_MS),
+          deadlineAt: duration === null ? null : current.process.startedAt + duration,
         });
         if (current.stopRequested || scope.signal.aborted)
           void current.process.stop().catch(() => {});
@@ -509,7 +548,7 @@ export function createCommandService(options: {
         throw error;
       }
       starting = false;
-      if (input.run_in_background) {
+      if (input.run_in_background || input.completion_policy === 'detached') {
         try {
           await promote(current);
         } catch (error) {
@@ -564,7 +603,8 @@ export function createCommandService(options: {
   }
   async function job(
     value: unknown,
-    scope: Pick<CommandScope, 'sessionId' | 'signal'>,
+    scope: Pick<CommandScope, 'sessionId' | 'signal'> &
+      Partial<Pick<CommandScope, 'runId' | 'executionId'>>,
   ): Promise<JobResult> {
     const input = jobInputSchema.parse(value);
     const action = input.action ?? 'status';
@@ -574,7 +614,21 @@ export function createCommandService(options: {
     });
     if (!record) throw new CommandError('JOB_NOT_FOUND', '任务不存在或不属于当前会话');
     const entry = active.get(record.executionId);
-    if (action === 'stop') {
+    if (action === 'detach') {
+      const detach = () =>
+        options.store.detachCommand({
+          sessionId: scope.sessionId,
+          executionId: record!.executionId,
+          ...(scope.runId ? { runId: scope.runId } : {}),
+          requestId: scope.executionId ?? randomUUID(),
+          reason: input.reason!,
+          actor: scope.runId ? 'model' : 'user',
+        });
+      record = entry
+        ? await enqueue(entry, async () => (entry.record = await detach()))
+        : await detach();
+      notify(scope.sessionId);
+    } else if (action === 'stop') {
       if (record.status === 'unknown' && !entry)
         throw new CommandError(
           'EXECUTION_UNKNOWN',
@@ -611,6 +665,8 @@ export function createCommandService(options: {
     } else ({ stdout, stderr } = await overview(record, 8192));
     const result: JobResult = {
       type: 'job',
+      ...(record.completionPolicy ? { completionPolicy: record.completionPolicy } : {}),
+      ...(record.resultVersion ? { resultVersion: record.resultVersion } : {}),
       action,
       executionId: record.executionId,
       jobId: record.jobId,
@@ -715,8 +771,15 @@ export function createCommandService(options: {
       await options.store.suppressCommandNotifications(runId);
       await Promise.all(
         [...active.values()]
-          .filter((entry) => entry.record.originRunId === runId)
-          .map((entry) => requestStop(entry, 'cancelled')),
+          .filter(
+            (entry) =>
+              entry.record.originRunId === runId && entry.record.completionPolicy !== 'detached',
+          )
+          .map(async (entry) => {
+            await requestStop(entry, 'cancelled');
+            if (entry.record.completionPolicy !== 'detached')
+              await Promise.race([entry.done, delay(12000)]);
+          }),
       );
     },
     async dispose() {

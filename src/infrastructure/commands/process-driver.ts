@@ -201,7 +201,7 @@ export function createCommandProcessDriver(options: {
         record.cwd,
         statusPath,
         false,
-        record.deadlineAt - record.startedAt,
+        record.deadlineAt === null ? 0 : record.deadlineAt - record.startedAt,
       );
       await writeFile(scriptPath, script, { flag: 'wx', mode: 0o600 });
       const child = spawn(

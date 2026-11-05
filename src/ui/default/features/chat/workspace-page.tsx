@@ -1,3 +1,4 @@
+import { useCommandRuntime } from './use-command-runtime';
 import { useTerminalStatus } from './status-panel/use-terminal-status';
 import { useBrowserStatus } from './browser/use-browser-status';
 import type { BrowserNavigation } from './browser/browser-status';
@@ -271,6 +272,38 @@ function WorkspaceContent({
     setAgentNavigation(null);
     setSteerError(false);
   }, [chat.activeSessionId]);
+  const commandRuntime = useCommandRuntime(services, chat.activeSessionId, active);
+  const commandSteerRequest = useRef<{
+    sessionId: string;
+    content: string;
+    requestId: string;
+  } | null>(null);
+  const commandReleaseRequest = useRef<{
+    sessionId: string;
+    runId: string;
+    content: string;
+    requestId: string;
+    executionIds: string[];
+  } | null>(null);
+  const queuedCommandSend = useRef<{
+    sessionId: string;
+    requestId: string;
+    content: string;
+  } | null>(null);
+  useEffect(() => {
+    const queued = queuedCommandSend.current;
+    if (
+      !queued ||
+      queued.sessionId !== chat.activeSessionId ||
+      chat.isRunning ||
+      commandRuntime.runId
+    )
+      return;
+    queuedCommandSend.current = null;
+    void chat.sendMessage(queued.content, undefined, undefined, queued.requestId, {
+      preserveDraft: true,
+    });
+  }, [chat, commandRuntime.runId]);
   const browser = useBrowserStatus(services, chat.activeSessionId, active && statusPanelOpen);
   const [browserNavigation, setBrowserNavigation] = useState<BrowserNavigation | null>(null);
   const openBrowser = useCallback(
@@ -645,7 +678,7 @@ function WorkspaceContent({
         }
         centered={isWelcome}
         isRunning={chat.isRunning}
-        acceptingSteer={agents.waiting && chat.isRunning}
+        acceptingSteer={(agents.waiting || commandRuntime.waiting) && chat.isRunning}
         isSending={chat.isSending}
         reasoningSelection={reasoningSelection}
         onReasoningSelectionChange={onReasoningSelectionChange}
@@ -681,6 +714,37 @@ function WorkspaceContent({
         selectedModel={selectedModel}
         onOpenSettings={openSettings}
         onSend={async (content, reasoning) => {
+          if (commandRuntime.waiting && chat.isRunning && chat.activeSessionId) {
+            const submittedDraft = chat.workspaceChoice.current.current;
+            let request = commandSteerRequest.current;
+            try {
+              if (
+                commandSteerRequest.current?.sessionId !== chat.activeSessionId ||
+                commandSteerRequest.current.content !== content
+              )
+                commandSteerRequest.current = {
+                  sessionId: chat.activeSessionId,
+                  content,
+                  requestId: crypto.randomUUID(),
+                };
+              request = commandSteerRequest.current;
+              await services.commandRuntime({ action: 'steer', ...request });
+              if (commandSteerRequest.current === request) {
+                commandSteerRequest.current = null;
+                if (chat.workspaceChoice.current.current.id === submittedDraft.id)
+                  setSteerError(false);
+              }
+              chat.workspaceChoice.clearSubmittedDraft(submittedDraft);
+              return true;
+            } catch {
+              if (
+                commandSteerRequest.current === request &&
+                chat.workspaceChoice.current.current.id === submittedDraft.id
+              )
+                setSteerError(true);
+              return false;
+            }
+          }
           if (!agents.waiting || !chat.isRunning || !chat.activeSessionId)
             return chat.sendMessage(content, reasoning);
           setSteerError(false);
@@ -964,9 +1028,60 @@ function WorkspaceContent({
                         </header>
                         {modeConfig.sessionStatus && (
                           <CommandTasks
+                            key={chat.activeSessionId}
                             services={services}
                             sessionId={chat.activeSessionId}
-                            active={active && activeView === 'workspace'}
+                            snapshot={commandRuntime}
+                            onSendQueued={(content, requestId) =>
+                              chat.sendMessage(content, undefined, undefined, requestId, {
+                                preserveDraft: true,
+                              })
+                            }
+                            onReleaseEnd={async () => {
+                              if (!chat.activeSessionId || !commandRuntime.runId) return;
+                              const sessionId = chat.activeSessionId;
+                              const submittedDraft = chat.workspaceChoice.current.current;
+                              const content = submittedDraft.content.trim();
+
+                              const executionIds = commandRuntime.records
+                                .filter(
+                                  (r) =>
+                                    r.originRunId === commandRuntime.runId &&
+                                    r.completionPolicy === 'required' &&
+                                    ['running', 'prepared'].includes(r.status) &&
+                                    !r.terminationReason,
+                                )
+                                .map((r) => r.executionId);
+                              if (
+                                commandReleaseRequest.current?.sessionId !== sessionId ||
+                                commandReleaseRequest.current.runId !== commandRuntime.runId ||
+                                commandReleaseRequest.current.content !== content
+                              )
+                                commandReleaseRequest.current = {
+                                  sessionId,
+                                  runId: commandRuntime.runId,
+                                  content,
+                                  requestId: crypto.randomUUID(),
+                                  executionIds,
+                                };
+                              const request = commandReleaseRequest.current;
+                              const { requestId, executionIds: selectedIds } = request;
+                              await services.commandRuntime({
+                                action: 'release-end',
+                                sessionId,
+                                requestId,
+                                executionIds: selectedIds,
+                                content,
+                              });
+                              if (commandReleaseRequest.current === request)
+                                commandReleaseRequest.current = null;
+                              if (
+                                content &&
+                                chat.workspaceChoice.current.current.id === submittedDraft.id
+                              )
+                                queuedCommandSend.current = { sessionId, requestId, content };
+                              chat.workspaceChoice.clearSubmittedDraft(submittedDraft);
+                            }}
                           />
                         )}
                         {isWelcome ? (

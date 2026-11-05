@@ -65,6 +65,7 @@ export const DESKTOP_IPC = {
   gitGraph: 'limea:git:graph',
   gitBranches: 'limea:git:branches',
   gitSwitchBranch: 'limea:git:switch-branch',
+  commandRuntime: 'limea:commands:runtime',
   listCommands: 'limea:commands:list',
   listSessionTodos: 'limea:chat:todos:list',
   listAutomations: 'limea:automations:list',

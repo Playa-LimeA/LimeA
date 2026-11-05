@@ -20,7 +20,7 @@ export const mxcPlanSchema = z
     readwritePaths: z.array(path).max(32),
     domains: z.array(z.string().max(253)).max(64),
     environment: z.record(z.string(), z.string()),
-    timeoutMs: z.number().int().min(1000).max(1800000),
+    timeoutMs: z.number().int().min(1000).max(1800000).nullable(),
     resources: path,
     srtHelper: path,
     consoleLauncher: path.optional(),
@@ -77,7 +77,7 @@ export async function createMxcPlan(
     readwritePaths: [...new Set(readwritePaths)],
     domains: [...new Set(scope.domains ?? [])],
     environment,
-    timeoutMs: record.deadlineAt - record.startedAt,
+    timeoutMs: record.deadlineAt === null ? null : record.deadlineAt - record.startedAt,
     resources: options.resources,
     srtHelper: options.srtHelper,
     ...(launcher ? { consoleLauncher: launcher } : {}),
@@ -120,7 +120,7 @@ export function mxcRequest(plan: MxcPlan, proxyUrl: string, nonce?: string): Mxc
       no_proxy: '',
     },
     inheritDefaultEnvironment: false,
-    timeoutMs: plan.timeoutMs,
+    ...(plan.timeoutMs === null ? {} : { timeoutMs: plan.timeoutMs }),
     ui: { disable: false, clipboard: 'none', allowInputInjection: false },
   };
 }

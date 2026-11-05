@@ -280,9 +280,10 @@ test(
       );
       const approved = await page.evaluate((id) => window.limea.listCommands(id), sessionId);
       assert.equal(approved.length, 3);
-      const processToggle = page.locator('.chat-process-trigger').last();
-      if ((await processToggle.getAttribute('aria-expanded')) === 'false')
-        await processToggle.click();
+      // Completion observations can add another process segment; expand the segment containing the tool too.
+      for (const processToggle of await page.locator('.chat-process-trigger').all())
+        if ((await processToggle.getAttribute('aria-expanded')) === 'false')
+          await processToggle.click();
       assert.equal(await liveTool.getAttribute('data-status'), 'succeeded');
       assert.equal(await liveTool.getAttribute('data-active'), 'false');
       assert.equal((await animation()).name, 'none', '结束后停止扫光');

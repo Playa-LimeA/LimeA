@@ -114,6 +114,13 @@ export function useWorkspaceChoice(services: DesktopApi) {
     open: (sessionId: string, session?: ChatSession) =>
       switchDraft(`session:${sessionId}`, session),
     update,
+    clearSubmittedDraft: (submitted: Draft) => {
+      const stored =
+        drafts.current.get(submitted.id) ??
+        (current.current.id === submitted.id ? current.current : null);
+      // Object identity is the local revision: editing and even editing back creates a new draft.
+      if (stored === submitted) update(submitted.id, { content: '' });
+    },
     setContent: (content: string) => update(current.current.id, { content }),
     setMode: (mode: PermissionMode) => update(current.current.id, { mode, modeChosen: true }),
     async choose() {

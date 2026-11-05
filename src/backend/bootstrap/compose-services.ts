@@ -1,3 +1,4 @@
+import { coordinateCommands } from '../../application/commands/command-coordination.ts';
 import { createUserTerminalService } from '../../application/commands/user-terminal-service.ts';
 import { spawnUserTerminal } from '../../infrastructure/commands/user-terminal-process.ts';
 import { discoverShells } from '../../infrastructure/commands/shell-discovery.ts';
@@ -234,7 +235,6 @@ export function composeServices(options: {
         ready: () => sandbox.getState().status === 'ready',
       },
     }),
-    completed: (sessionId) => chat.notifyCommands(sessionId),
   });
   const search = createSearchService({
     pluginDatabaseWorkerPath: join(options.entryDirectory, 'plugin-database-worker.cjs'),
@@ -328,7 +328,7 @@ export function composeServices(options: {
   });
   const writeGate = createAgentWriteGate();
   const runs = createRunController({
-    coordination: agents.coordination,
+    coordination: coordinateCommands(database.store, commands, agents.coordination),
     store: {
       ...database.store,
       async saveOutput(input) {
@@ -348,7 +348,6 @@ export function composeServices(options: {
     emit: (event) => {
       stream.apply(event);
       if (event.type === 'run-finished') {
-        chat.notifyCommands(event.sessionId);
         automations.onRunFinished(event);
       }
       if (
@@ -368,7 +367,7 @@ export function composeServices(options: {
                 : null;
               if (child) {
                 const value = input as import('../../shared/contracts/commands.ts').ShellInput;
-                if (value.run_in_background)
+                if (value.run_in_background || value.completion_policy === 'detached')
                   throw new FileReadError('subagent-background-not-allowed');
                 return commands.shell(
                   { ...value, run_in_background: false, foreground_wait_ms: 0 },
@@ -437,7 +436,13 @@ export function composeServices(options: {
         try {
           signal.throwIfAborted();
           const active = await database.store.listCommands({ active: true });
-          if (active.length) throw new FileReadError('subagent-command-owns-workspace');
+          if (
+            active.some(
+              (r) => r.status === 'unknown' || ['failed', 'unknown'].includes(r.cleanupState),
+            ) ||
+            (tool.name !== 'shell' && active.some((r) => r.workspaceId === run.workspaceId))
+          )
+            throw new FileReadError('subagent-command-owns-workspace');
           await agents.checkPermission(run);
           return release;
         } catch (error) {
@@ -470,7 +475,13 @@ export function composeServices(options: {
     conversations: database.store,
     isInternalSession: async (id) =>
       Boolean(await database.store.getAgentTask({ childSessionId: id })),
-    runtimeHistory: agents.history,
+    runtimeHistory: async (runId) => [
+      ...(await agents.history(runId)),
+      ...(await database.store.commandResultHistory(runId)).map((o) => ({
+        beforePartOrdinal: o.beforePartOrdinal,
+        message: { role: 'user' as const, content: o.text },
+      })),
+    ],
     onRunAdmitted: async (run, connection, profile, internal) => {
       if (internal?.agentTask) {
         await agents.bind(internal.agentTask, run);

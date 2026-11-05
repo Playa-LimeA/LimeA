@@ -161,6 +161,7 @@ export type BackendOperation =
   | { type: 'get-command-settings'; refresh?: boolean }
   | { type: 'save-command-settings'; selected: string }
   | { type: 'save-default-permission'; mode: PermissionMode }
+  | { type: 'command-runtime'; input: import('../contracts/command-runtime').CommandRuntimeRequest }
   | { type: 'list-commands'; sessionId: string }
   | { type: 'list-session-todos'; sessionId: string }
   | { type: 'list-automations' }

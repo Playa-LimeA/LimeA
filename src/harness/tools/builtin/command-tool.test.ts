@@ -1,3 +1,5 @@
+import { DEFAULT_SUBAGENT_SETTINGS } from '../../../../out/execution/shared/contracts/subagents.js';
+import { coordinateCommands } from '../../../../out/execution/application/commands/command-coordination.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cp, mkdtemp, mkdir, rm, readFile, writeFile } from 'node:fs/promises';
@@ -51,7 +53,6 @@ import type {
   CommandScope,
   ShellSnapshot,
 } from '../../../../out/execution/shared/contracts/commands.js';
-import type { ChatMessage } from '../../../../out/execution/shared/contracts/chat.js';
 import type { ConversationStore } from '../../../../out/execution/application/ports/conversation-store.js';
 import type { PermissionMode } from '../../../../out/execution/shared/contracts/workspaces.js';
 import type { RunController, RunEvent } from '../../../../out/execution/harness/index.js';
@@ -748,7 +749,11 @@ type FixtureContext = {
 
 async function fixture(
   action: (context: FixtureContext) => Promise<void>,
-  { native = false }: { native?: boolean } = {},
+  {
+    native = false,
+    coordinated = false,
+    modelFailure = false,
+  }: { native?: boolean; coordinated?: boolean; modelFailure?: boolean } = {},
 ) {
   const directory = await mkdtemp(join(tmpdir(), 'limea-command-test-'));
   let db: OpenedDatabase | undefined,
@@ -831,7 +836,38 @@ async function fixture(
     const events: RunEvent[] = [];
     const completed = new Map<string, PromiseWithResolvers<TerminalEvent>>();
     let calls = 0;
+    const fAgentStore = db.store;
     runs = createRunController({
+      ...(coordinated
+        ? {
+            coordination: coordinateCommands(
+              store as unknown as Parameters<typeof coordinateCommands>[0],
+              commands,
+              {
+                started: async () => {},
+                permits: () => true,
+                beforeStep: async (run, stepId) => {
+                  const events = fAgentStore
+                    .pendingAgentEvents(run.sessionId)
+                    .filter((e) => e.kind !== 'steer' || !e.taskId);
+                  for (const event of events)
+                    fAgentStore.stageAgentEvents({
+                      runId: event.runId,
+                      deliveryRunId: run.runId,
+                      stepId,
+                      eventIds: [event.eventId],
+                    });
+                  return events.map((e) => ({ role: 'user' as const, content: e.text }));
+                },
+                afterStep: async (_run, stepId) => {
+                  fAgentStore.acknowledgeAgentEvents(stepId);
+                },
+                beforeComplete: async () => false,
+                finishing: async () => {},
+              },
+            ),
+          }
+        : {}),
       store,
       tools: {
         definitions: createCommandTools(commands),
@@ -870,6 +906,7 @@ async function fixture(
               yield { type: 'tool-call', id: 'call', name: 'shell', input };
               yield { type: 'finish', toolCalls: true };
             } else {
+              if (modelFailure) throw new Error('simulated model request failure');
               yield { type: 'text-start', id: 'answer' };
               yield { type: 'text-delta', id: 'answer', delta: '完成' };
               yield { type: 'text-end', id: 'answer' };
@@ -1156,11 +1193,10 @@ test(
     ),
 );
 
-test('命令参数钳制时限，job 拒绝跨动作参数和任意路径', () => {
+test('命令拒绝超限时限，job 拒绝跨动作参数和任意路径', () => {
   assert.equal(
-    shellInputSchema.parse({ command: 'echo ok', timeout_ms: 99_000_000, foreground_wait_ms: 1 })
-      .timeout_ms,
-    1_800_000,
+    shellInputSchema.safeParse({ command: 'echo ok', timeout_ms: 99_000_000 }).success,
+    false,
   );
   assert.equal(
     shellInputSchema.parse({ command: 'echo ok', foreground_wait_ms: 1 }).foreground_wait_ms,
@@ -1232,7 +1268,7 @@ test('模型命令工具不提供改写用户 Shell 的参数', () => {
     true,
   );
 });
-test('前台到期移交同一个进程，运行正常结束后后台继续，全局占用返回模型引导', () =>
+test('前台到期移交同一个进程，后台命令与新命令独立执行', () =>
   fixture(async ({ start, until, handles, commands }) => {
     const first = await start({ command: 'server', foreground_wait_ms: 1000 });
     await until(() => handles[0]);
@@ -1242,11 +1278,11 @@ test('前台到期移交同一个进程，运行正常结束后后台继续，�
     assert.equal(record.status, 'running');
     assert.equal(handles[0].stopCalls, 0);
     const second = await start({ command: 'build' });
+    await until(() => handles[1]);
+    handles[1].finish();
     await second.done;
-    const rejected = await second.tool();
-    assert.equal(rejected.errorCode, 'EXECUTOR_BUSY');
-    assert.match(rejected.errorMessage!, /job/);
-    assert.equal(handles.length, 1);
+    assert.equal((await second.tool()).status, 'succeeded');
+    assert.equal(handles.length, 2);
     await assert.rejects(
       commands.job(
         { job_id: record.jobId },
@@ -1724,7 +1760,7 @@ test('沙箱维护与命令启动互斥，正在执行的命令阻止维护', ()
     handles[0].finish();
     await until(async () => (await active.record()).cleanupState === 'verified');
   }));
-test('后台完成通知与通知运行原子关联，重复触发不会创建第二次运行', () =>
+test('后台完成仅持久记录，不再自动新开通知运行', () =>
   fixture(async ({ store, runs, commands, handles, until }) => {
     let modelSteps = 0;
     const chat = createChatService({
@@ -1778,23 +1814,14 @@ test('后台完成通知与通知运行原子关联，重复触发不会创建�
         const r = (await store.listCommands({ sessionId: 'session' }))[0];
         return r.notification === 'pending' ? r : null;
       });
-      chat.notifyCommands('session');
-      await until(async () => {
-        const r = await store.getCommand({ sessionId: 'session', executionId: record.executionId });
-        return r?.deliveryRunId ? r : null;
-      });
-      const delivered = await store.getCommand({
-        sessionId: 'session',
-        executionId: record.executionId,
-      });
-      const run = await store.getRun(delivered!.deliveryRunId!);
-      assert.equal(run!.source, 'command-notification');
-      const message = await store.getMessage(run!.inputMessageId);
-      assert.equal((message! as ChatMessage).source, 'command-notification');
-      assert.match(message!.content, /not a human message/);
       const count = (await store.listMessages({ sessionId: 'session', limit: 100 })).items.length;
       chat.notifyCommands('session');
       await delay(200);
+      const saved = await store.getCommand({
+        sessionId: 'session',
+        executionId: record.executionId,
+      });
+      assert.equal(saved!.deliveryRunId, null);
       assert.equal(
         (await store.listMessages({ sessionId: 'session', limit: 100 })).items.length,
         count,
@@ -1803,3 +1830,506 @@ test('后台完成通知与通知运行原子关联，重复触发不会创建�
       await chat.dispose();
     }
   }));
+
+test('lifecycle: required completion waits in original run and consumes once', async () => {
+  await fixture(
+    async (f) => {
+      const task = await f.start({
+        command: 'build',
+        run_in_background: true,
+        wait_for_output_ms: 0,
+      });
+      await f.until(async () => (await f.store.commandRunState({ runId: task.run.runId })).waiting);
+      assert.equal((await f.store.getRun(task.run.runId))!.status, 'running');
+      await f.store.commandUserAction({
+        action: 'steer',
+        sessionId: 'session',
+        requestId: 'steer-once',
+        content: 'check the result',
+      });
+      await f.until(async () =>
+        (await f.store.commandResultHistory(task.run.runId)).some((x) =>
+          x.text.includes('check the result'),
+        ),
+      );
+      f.handles[0]!.finish(7);
+      assert.equal((await task.done).status, 'completed');
+      const history = await f.store.commandResultHistory(task.run.runId);
+      assert.equal(history.filter((x) => x.text.includes('exitCode')).length, 1);
+      assert.equal((await task.record()).notification, 'suppressed');
+      assert.equal((await f.store.commandDependencies(task.run.runId)).length, 0);
+      assert.equal(await f.store.getActiveRun('session'), null);
+    },
+    { coordinated: true },
+  );
+});
+
+test('lifecycle: detached service coexists with finite work and survives originating run', async () => {
+  await fixture(
+    async (f) => {
+      const service = await f.start({
+        command: 'serve',
+        completion_policy: 'detached',
+        wait_for_output_ms: 0,
+      });
+      assert.equal((await service.done).status, 'completed');
+      assert.equal((await service.record()).deadlineAt, null);
+      assert.equal(f.handles[0]!.stopCalls, 0);
+      const build = await f.start({
+        command: 'build',
+        run_in_background: true,
+        wait_for_output_ms: 0,
+      });
+      await f.until(() => f.handles.length === 2);
+      f.handles[1]!.finish();
+      assert.equal((await build.done).status, 'completed');
+      assert.equal(f.handles[0]!.stopCalls, 0);
+      await f.commands.job(
+        { action: 'stop', job_id: (await service.record()).jobId! },
+        { sessionId: 'session', signal: new AbortController().signal },
+      );
+      assert.equal((await service.record()).status, 'stopped');
+    },
+    { coordinated: true },
+  );
+});
+
+test('lifecycle: explicit release is durable, preserves deadline and survives cancel', async () => {
+  await fixture(
+    async (f) => {
+      const task = await f.start({
+        command: 'build',
+        run_in_background: true,
+        wait_for_output_ms: 0,
+      });
+      await f.until(async () => (await f.store.commandRunState({ runId: task.run.runId })).waiting);
+      const record = await task.record();
+      const input = {
+        action: 'release-end' as const,
+        sessionId: 'session',
+        requestId: 'release-once',
+        executionIds: [record.executionId],
+        content: 'next task',
+      };
+      await f.store.commandUserAction(input);
+      await f.store.commandUserAction(input);
+      f.runs.cancel(task.run.runId);
+      await task.done;
+      await f.commands.cancelOrigin(task.run.runId);
+      assert.equal(f.handles[0]!.stopCalls, 0);
+      assert.equal((await task.record()).deadlineAt, record.deadlineAt);
+      assert.equal((await task.record()).completionPolicy, 'detached');
+      const view = await f.store.commandUserAction({ action: 'snapshot', sessionId: 'session' });
+      assert.deepEqual(view.queued, [{ requestId: 'release-once', content: 'next task' }]);
+      await assert.rejects(f.store.commandUserAction({ ...input, content: 'changed' }));
+    },
+    { coordinated: true },
+  );
+});
+
+test('lifecycle: finite bounds and explicit no deadline are distinct', () => {
+  assert.equal(
+    shellInputSchema.safeParse({ command: 'build', timeout_ms: 1800001 }).success,
+    false,
+  );
+  assert.equal(
+    shellInputSchema.parse({ command: 'serve', completion_policy: 'detached', timeout_ms: null })
+      .timeout_ms,
+    null,
+  );
+  assert.equal(jobInputSchema.safeParse({ job_id: 'job', action: 'detach' }).success, false);
+  assert.equal(
+    jobInputSchema.safeParse({ job_id: 'job', action: 'detach', reason: 'keep service' }).success,
+    true,
+  );
+});
+
+test('lifecycle: failed model run cleans required process but not detached process', async () => {
+  await fixture(
+    async (f) => {
+      const task = await f.start({
+        command: 'build',
+        run_in_background: true,
+        wait_for_output_ms: 0,
+      });
+      assert.equal((await task.done).status, 'failed');
+      assert.ok(f.handles[0]!.stopCalls > 0);
+      assert.equal((await task.record()).status, 'stopped');
+    },
+    { coordinated: true, modelFailure: true },
+  );
+});
+
+test('lifecycle: result delivery and tool result rollback together on storage failure', async () => {
+  await fixture(async (f) => {
+    const raw = new DatabaseSync(join(f.directory, 'test.sqlite'));
+    try {
+      raw.exec(
+        "CREATE TRIGGER reject_delivery BEFORE INSERT ON command_result_deliveries BEGIN SELECT RAISE(ABORT,'injected delivery failure'); END",
+      );
+      const task = await f.start({ command: 'build', foreground_wait_ms: 0 });
+      await f.until(() => f.handles[0]);
+      f.handles[0]!.finish();
+      await task.done;
+      assert.notEqual((await task.tool()).status, 'succeeded');
+      assert.equal(
+        raw.prepare('SELECT count(*) AS n FROM command_result_deliveries').get()!['n'],
+        0,
+      );
+      assert.equal((await task.record()).notification, 'none');
+      raw.exec('DROP TRIGGER reject_delivery');
+    } finally {
+      raw.close();
+    }
+  });
+});
+
+test('lifecycle: observation transaction rollback and retry retain a single durable result', async () => {
+  await fixture(async (f) => {
+    const task = await f.start({
+      command: 'build',
+      run_in_background: true,
+      wait_for_output_ms: 0,
+    });
+    await task.done;
+    f.handles[0]!.finish(3);
+    await f.until(async () => (await task.record()).status === 'exited');
+    const raw = new DatabaseSync(join(f.directory, 'test.sqlite'));
+    try {
+      // Keep this synthetic original run active solely to exercise the repository transaction.
+      raw
+        .prepare("UPDATE runs SET status='running',finished_at=NULL WHERE run_id=?")
+        .run(task.run.runId);
+      raw.exec(
+        "CREATE TRIGGER reject_consumption BEFORE UPDATE OF notification ON command_executions WHEN NEW.notification='suppressed' BEGIN SELECT RAISE(ABORT,'injected consumption failure'); END",
+      );
+      const input = { runId: task.run.runId, stepId: 'delivery-step', beforePartOrdinal: 3 };
+      await assert.rejects(f.store.deliverCommandResults(input));
+      assert.equal(raw.prepare('SELECT count(*) n FROM command_result_deliveries').get()!['n'], 0);
+      assert.equal((await task.record()).notification, 'pending');
+      raw.exec('DROP TRIGGER reject_consumption');
+      const delivered = await f.store.deliverCommandResults(input);
+      assert.equal(delivered.length, 1);
+      assert.equal((await f.store.deliverCommandResults(input)).length, 1);
+      assert.equal(raw.prepare('SELECT count(*) n FROM command_result_deliveries').get()!['n'], 1);
+      assert.equal((await task.record()).notification, 'suppressed');
+      assert.equal((await f.store.commandResultHistory(task.run.runId)).length, 1);
+      raw
+        .prepare("UPDATE runs SET status='completed',finished_at=1 WHERE run_id=?")
+        .run(task.run.runId);
+    } finally {
+      raw.close();
+    }
+  });
+});
+
+test('lifecycle: bounded capacity across sessions and released slots', async () => {
+  await fixture(async (f) => {
+    f.db.store.createSession({ sessionId: 'second', title: 'second' });
+    f.db.store.createSession({ sessionId: 'third', title: 'third' });
+    const jobs = [];
+    for (const sessionId of ['session', 'second']) {
+      for (let i = 0; i < 4; i++) {
+        const task = await f.start(
+          { command: 'service', completion_policy: 'detached', wait_for_output_ms: 0 },
+          'full',
+          snapshot,
+          sessionId,
+        );
+        await task.done;
+        jobs.push(await task.record());
+      }
+      if (sessionId === 'session') {
+        const rejected = await f.start({
+          command: 'over session limit',
+          completion_policy: 'detached',
+          wait_for_output_ms: 0,
+        });
+        await rejected.done;
+        assert.equal(f.starts, 4);
+        assert.equal(await rejected.record(), undefined);
+      }
+    }
+    const rejected = await f.start(
+      { command: 'over global limit', completion_policy: 'detached', wait_for_output_ms: 0 },
+      'full',
+      snapshot,
+      'third',
+    );
+    await rejected.done;
+    assert.equal(f.starts, 8);
+    assert.equal(await rejected.record(), undefined);
+    await f.commands.control(
+      { sessionId: 'session', input: { action: 'stop', job_id: jobs[0]!.jobId! } },
+      new AbortController().signal,
+    );
+    const allowed = await f.start(
+      { command: 'released slot', completion_policy: 'detached', wait_for_output_ms: 0 },
+      'full',
+      snapshot,
+      'third',
+    );
+    await allowed.done;
+    assert.equal(f.starts, 9);
+    await assert.rejects(
+      f.commands.control(
+        {
+          sessionId: 'third',
+          input: { action: 'detach', job_id: jobs[1]!.jobId!, reason: 'wrong session' },
+        },
+        new AbortController().signal,
+      ),
+    );
+  });
+});
+
+test('lifecycle: command and child events share a gate without closing either inbox early', async () => {
+  await fixture(
+    async (f) => {
+      f.db.store.changeSubagentSettings({ action: 'configure', settings: { enabled: true } });
+      const task = await f.start({
+        command: 'build',
+        run_in_background: true,
+        wait_for_output_ms: 0,
+      });
+      await f.until(async () => (await f.store.commandRunState({ runId: task.run.runId })).waiting);
+      f.db.store.createAgentTask({
+        taskId: 'child-task',
+        agentId: 'agent',
+        rootSessionId: 'session',
+        childSessionId: 'child-session',
+        parentRunId: task.run.runId,
+        childRunId: null,
+        executionId: 'spawn-execution',
+        title: 'child',
+        task: 'check',
+        preset: DEFAULT_SUBAGENT_SETTINGS.presets[0]!,
+        modelId: null,
+        status: 'queued',
+        stopRequested: false,
+        createdAt: Date.now(),
+        finishedAt: null,
+        result: null,
+        errorCode: null,
+      });
+      f.handles[0]!.finish();
+      await f.until(async () => (await f.store.commandResultHistory(task.run.runId)).length === 1);
+      assert.equal((await f.store.getRun(task.run.runId))!.status, 'running');
+      assert.equal(
+        (await f.store.commandRunState({ runId: task.run.runId, close: true })).closed,
+        false,
+      );
+      f.db.store.addAgentEvent({
+        runId: task.run.runId,
+        kind: 'steer',
+        text: 'parent remains reachable',
+        requestKey: 'parent-steer',
+      });
+      await f.until(() =>
+        f.db.store
+          .readAgentEvents({ runId: task.run.runId, delivered: true })
+          .some((e) => e.text === 'parent remains reachable'),
+      );
+      assert.equal((await f.store.getRun(task.run.runId))!.status, 'running');
+      f.db.store.finishAgentTask({
+        taskId: 'child-task',
+        status: 'completed',
+        result: 'CHILD_RESULT',
+      });
+      assert.equal((await task.done).status, 'completed');
+      assert.ok(
+        f.db.store
+          .readAgentEvents({ runId: task.run.runId, delivered: true })
+          .some((e) => e.text.includes('CHILD_RESULT')),
+      );
+      assert.equal((await f.store.commandRunState({ runId: task.run.runId })).closed, true);
+    },
+    { coordinated: true },
+  );
+});
+
+test('lifecycle: detached deadline remains absent past old limit and failure leaves it alive', async () => {
+  await fixture(
+    async (f) => {
+      const task = await f.start({
+        command: 'service',
+        completion_policy: 'detached',
+        wait_for_output_ms: 0,
+      });
+      assert.equal((await task.done).status, 'failed');
+      const original = await task.record();
+      assert.equal(original.deadlineAt, null);
+      const now = Date.now;
+      try {
+        Date.now = () => original.startedAt + 31 * 60_000;
+        const current = await f.commands.control(
+          { sessionId: 'session', input: { action: 'status', job_id: original.jobId! } },
+          new AbortController().signal,
+        );
+        assert.equal(current.status, 'running');
+        assert.equal(f.handles[0]!.stopCalls, 0);
+      } finally {
+        Date.now = now;
+      }
+    },
+    { coordinated: true, modelFailure: true },
+  );
+});
+
+test('lifecycle: active and unread records survive the ordinary history window', async () => {
+  await fixture(async (f) => {
+    const task = await f.start({
+      command: 'long service',
+      completion_policy: 'detached',
+      wait_for_output_ms: 0,
+    });
+    await task.done;
+    const service = await task.record();
+    const raw = new DatabaseSync(join(f.directory, 'test.sqlite'));
+    try {
+      raw.exec('PRAGMA foreign_keys=ON');
+      const columns = raw
+        .prepare('PRAGMA table_info(tool_executions)')
+        .all()
+        .map((r) => String(r['name']));
+      const names = columns.map((c) => '"' + c + '"');
+      const cloneTool = raw.prepare(
+        `INSERT INTO tool_executions(${names.join(',')}) SELECT ${columns.map((c) => (['execution_id', 'call_id', 'part_id'].includes(c) ? '?' : '"' + c + '"')).join(',')} FROM tool_executions WHERE execution_id=?`,
+      );
+      const insert = raw.prepare(
+        'INSERT INTO command_executions(execution_id,session_id,origin_run_id,job_id,status,cleanup_state,revision,finished_at,notification,payload) VALUES(?,?,?,?,?,?,?,?,?,?)',
+      );
+      const add = (executionId: string, patch: Partial<CommandRecord> = {}) => {
+        cloneTool.run(executionId, executionId, executionId, service.executionId);
+        const r = {
+          ...service,
+          executionId,
+          jobId: executionId,
+          status: 'exited',
+          cleanupState: 'verified',
+          exitCode: 0,
+          finishedAt: Date.now(),
+          notification: 'suppressed',
+          ...patch,
+        } as CommandRecord;
+        insert.run(
+          executionId,
+          r.sessionId,
+          r.originRunId,
+          r.jobId,
+          r.status,
+          r.cleanupState,
+          r.revision,
+          r.finishedAt,
+          r.notification,
+          JSON.stringify(r),
+        );
+      };
+      raw.exec('BEGIN IMMEDIATE');
+      add('old-failed', { status: 'failed', exitCode: 7 });
+      add('old-read-failed', { status: 'failed', exitCode: 7, noticeReadAt: 1 });
+      add('old-unknown', { status: 'unknown', cleanupState: 'unknown', noticeReadAt: 1 });
+      add('old-required', { status: 'stopped', completionPolicy: 'required', exitCode: 137 });
+      raw.prepare("UPDATE runs SET status='failed' WHERE run_id=?").run(task.run.runId);
+      for (let i = 0; i < 1005; i++) add('history-' + i);
+      raw.exec('COMMIT');
+      let view = await f.store.commandUserAction({ action: 'snapshot', sessionId: 'session' });
+      assert.equal(view.records.length, 1004);
+      for (const id of [service.executionId, 'old-failed', 'old-unknown', 'old-required'])
+        assert.ok(
+          view.records.some((r) => r.executionId === id),
+          id,
+        );
+      assert.equal(
+        view.records.some((r) => r.executionId === 'old-read-failed'),
+        false,
+      );
+      assert.equal(
+        view.records.some((r) => r.executionId === 'history-0'),
+        false,
+      );
+      f.handles[0]!.finish(7);
+      await f.until(
+        async () =>
+          (await f.store.getCommand({ sessionId: 'session', executionId: service.executionId }))
+            ?.status === 'exited',
+      );
+      view = await f.store.commandUserAction({ action: 'snapshot', sessionId: 'session' });
+      assert.equal(view.records.find((r) => r.executionId === service.executionId)?.exitCode, 7);
+      await f.store.commandUserAction({
+        action: 'read',
+        sessionId: 'session',
+        executionId: service.executionId,
+      });
+      view = await f.store.commandUserAction({ action: 'snapshot', sessionId: 'session' });
+      assert.equal(
+        view.records.some((r) => r.executionId === service.executionId),
+        false,
+        'acknowledged terminal result may leave the history window',
+      );
+      assert.deepEqual(
+        (await f.store.commandUserAction({ action: 'snapshot', sessionId: 'other' })).records,
+        [],
+      );
+      assert.equal(raw.prepare('PRAGMA foreign_key_check').all().length, 0);
+    } finally {
+      raw.close();
+    }
+  });
+});
+
+test('lifecycle: reading uncertainty does not acknowledge a later confirmed failure', async () => {
+  await fixture(async (f) => {
+    const task = await f.start({
+      command: 'uncertain service',
+      completion_policy: 'detached',
+      wait_for_output_ms: 0,
+    });
+    await task.done;
+    f.handles[0]!.finish(7, false);
+    await f.until(async () => (await task.record()).status === 'unknown');
+    const initial = await task.record();
+    await f.store.commandUserAction({
+      action: 'read',
+      sessionId: 'session',
+      executionId: initial.executionId,
+    });
+    const read = await task.record();
+    assert.ok(read.noticeReadAt);
+    const saved = await f.store.saveCommand({ record: read, expectedRevision: read.revision });
+    assert.equal(saved.resultVersion, read.resultVersion);
+    assert.equal(saved.noticeReadAt, read.noticeReadAt, 'same result should remain read');
+    await f.store.recoverCommands();
+    const recovered = await task.record();
+    assert.equal(recovered.resultVersion, read.resultVersion);
+    assert.equal(
+      recovered.noticeReadAt,
+      read.noticeReadAt,
+      'repeated uncertainty on restart is not a new result',
+    );
+    const failed = await f.store.saveCommand({
+      record: {
+        ...recovered,
+        status: 'exited',
+        cleanupState: 'verified',
+        exitCode: 7,
+        finishedAt: Date.now(),
+      },
+      expectedRevision: recovered.revision,
+    });
+    assert.notEqual(failed.resultVersion, read.resultVersion);
+    assert.equal(failed.noticeReadAt, null);
+    const view = await f.store.commandUserAction({ action: 'snapshot', sessionId: 'session' });
+    assert.ok(
+      view.records.some(
+        (r) => r.executionId === failed.executionId && r.exitCode === 7 && !r.noticeReadAt,
+      ),
+    );
+    await f.store.commandUserAction({
+      action: 'read',
+      sessionId: 'session',
+      executionId: failed.executionId,
+    });
+    assert.ok((await task.record()).noticeReadAt);
+  });
+});

@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { PermissionMode } from './workspaces.ts';
 
+export const COMMAND_GLOBAL_CAPACITY = 8;
+export const COMMAND_SESSION_CAPACITY = 4;
 export const COMMAND_TOTAL_TIMEOUT_MS = 30 * 60_000;
 export const COMMAND_FOREGROUND_WAIT_MS = 120_000;
 export const COMMAND_MAX_FOREGROUND_WAIT_MS = 600_000;
@@ -74,12 +76,15 @@ export const shellInputSchema = z
       .refine((value) => !value.includes('\0')),
     cwd: path.optional(),
     shell: z.enum(['auto', 'bash', 'pwsh', 'cmd']).optional(),
+    completion_policy: z.enum(['required', 'detached']).optional(),
     timeout_ms: z
       .number()
       .finite()
       .int()
       .positive()
-      .transform((value) => Math.max(1000, Math.min(value, COMMAND_TOTAL_TIMEOUT_MS)))
+      .min(1000)
+      .max(COMMAND_TOTAL_TIMEOUT_MS)
+      .nullable()
       .optional(),
     foreground_wait_ms: z
       .number()
@@ -118,16 +123,18 @@ export const jobInputSchema = z
   .object({
     job_id: id.optional(),
     execution_id: id.optional(),
-    action: z.enum(['status', 'stop', 'output']).optional(),
+    action: z.enum(['status', 'stop', 'output', 'detach']).optional(),
     stream: z.enum(['stdout', 'stderr']).optional(),
     cursor: z.union([z.literal(0), z.string().min(1).max(1024)]).optional(),
     max_bytes: z.number().int().min(1).max(COMMAND_PAGE_BYTES).optional(),
+    reason: z.string().trim().min(1).max(1000).optional(),
     wait_ms: z.number().int().min(0).max(60_000).optional(),
   })
   .strict()
   .refine((input) => {
     if (Boolean(input.job_id) === Boolean(input.execution_id)) return false;
     const action = input.action ?? 'status';
+    if ((action === 'detach') !== Boolean(input.reason)) return false;
     if (
       action !== 'output' &&
       (input.execution_id ||
@@ -160,6 +167,8 @@ export const cleanupStateSchema = z.enum([
 export const commandResultSchema = z
   .object({
     type: z.literal('command'),
+    completionPolicy: z.enum(['required', 'detached']).optional(),
+    resultVersion: id.optional(),
     executionId: id,
     jobId: id.nullable(),
     status: z.union([commandStatusSchema, z.literal('backgrounded')]),
@@ -179,7 +188,7 @@ export const commandResultSchema = z
     logVersion: id,
     startedAt: z.number().nonnegative(),
     finishedAt: z.number().nonnegative().nullable(),
-    deadlineAt: z.number().nonnegative(),
+    deadlineAt: z.number().nonnegative().nullable(),
     notice: z.string().max(2048).optional(),
   })
   .strict();
@@ -187,7 +196,9 @@ export type CommandResult = z.infer<typeof commandResultSchema>;
 export const jobResultSchema = z
   .object({
     type: z.literal('job'),
-    action: z.enum(['status', 'stop', 'output']),
+    completionPolicy: z.enum(['required', 'detached']).optional(),
+    resultVersion: id.optional(),
+    action: z.enum(['status', 'stop', 'output', 'detach']),
     executionId: id,
     jobId: id.nullable(),
     status: commandStatusSchema,
@@ -236,7 +247,10 @@ export interface CommandRecord {
   terminationReason: string | null;
   startedAt: number;
   finishedAt: number | null;
-  deadlineAt: number;
+  deadlineAt: number | null;
+  completionPolicy?: 'required' | 'detached';
+  resultVersion?: string;
+  noticeReadAt?: number | null;
   foregroundWaitMs: number;
   policyVersion: string;
   environment: {
