@@ -72,8 +72,8 @@ export function createCommandService(options: {
     );
     return task;
   };
-  const update = (entry: Active, patch: Partial<CommandRecord>) => {
-    const task = enqueue(entry, async () => {
+  async function saveDirect(entry: Active, patch: Partial<CommandRecord>) {
+    for (let attempt = 0; ; attempt++) {
       const saved = await options.store.getCommand({
         executionId: entry.record.executionId,
         sessionId: entry.record.sessionId,
@@ -83,25 +83,34 @@ export function createCommandService(options: {
         entry.record = saved;
         return saved;
       }
-      entry.record = await options.store.saveCommand({
-        record: {
-          ...saved,
-          ...patch,
-          terminationReason: saved.terminationReason ?? patch.terminationReason ?? null,
-          notification:
-            saved.notification === 'suppressed' ||
-            (saved.completionPolicy === 'detached' &&
-              ['exited', 'stopped', 'timed_out', 'failed', 'unknown'].includes(
-                patch.status ?? saved.status,
-              ))
-              ? 'suppressed'
-              : (patch.notification ?? saved.notification),
-        },
-        expectedRevision: saved.revision,
-      });
-      notify(saved.sessionId);
-      return entry.record;
-    });
+      try {
+        entry.record = await options.store.saveCommand({
+          record: {
+            ...saved,
+            ...patch,
+            terminationReason: saved.terminationReason ?? patch.terminationReason ?? null,
+            notification:
+              saved.notification === 'suppressed' ||
+              (saved.completionPolicy === 'detached' &&
+                ['exited', 'stopped', 'timed_out', 'failed', 'unknown'].includes(
+                  patch.status ?? saved.status,
+                ))
+                ? 'suppressed'
+                : (patch.notification ?? saved.notification),
+          },
+          expectedRevision: saved.revision,
+        });
+        notify(saved.sessionId);
+        return entry.record;
+      } catch (error) {
+        const code = (error as { detail?: { code?: string } } | null)?.detail?.code;
+        if (code !== 'command-revision-conflict' || attempt >= 3) throw error;
+        // Another writer changed policy/read state; re-read and merge, without replaying effects.
+      }
+    }
+  }
+  const update = (entry: Active, patch: Partial<CommandRecord>) => {
+    const task = enqueue(entry, () => saveDirect(entry, patch));
     return task.catch((error: unknown) => {
       entry.persistenceFailed = true;
       throw error;
@@ -220,15 +229,7 @@ export function createCommandService(options: {
     });
   }
   async function refreshDirect(entry: Active) {
-    const saved = await options.store.getCommand({
-      executionId: entry.record.executionId,
-      sessionId: entry.record.sessionId,
-    });
-    if (!saved) throw new CommandError('COMMAND_MISSING');
-    entry.record = await options.store.saveCommand({
-      record: { ...saved, ...entry.capture?.counts },
-      expectedRevision: saved.revision,
-    });
+    await saveDirect(entry, { ...entry.capture?.counts });
   }
   function assertAvailable(mode: CommandRecord['permissionMode']) {
     const reason = options.driver.availability?.(mode);

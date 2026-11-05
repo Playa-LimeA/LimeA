@@ -693,6 +693,9 @@ export const enUS = {
   },
   command: {
     lifecycle: {
+      notices: '{{count}} task results need attention',
+      legacyNotice: 'Legacy result from before the upgrade; please review',
+      moreHistory: 'Load earlier tasks',
       delivered: 'Result delivered',
       undelivered: 'Result not delivered',
       legacy: 'Legacy record',
@@ -1695,6 +1698,8 @@ export const enUS = {
       ahead: '{{count}} commits ahead',
       behind: '{{count}} commits behind',
       terminals: 'Manual terminals',
+      jobs: 'Model jobs',
+      jobCount: '{{count}} jobs',
       terminalCount: '{{count}} terminals',
       running: 'Running',
       stop: 'Stop',

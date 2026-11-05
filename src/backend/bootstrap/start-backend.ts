@@ -1,3 +1,4 @@
+import { performCommandUserAction } from '../../application/commands/command-user-action.ts';
 import { BrowserError } from '../../shared/contracts/browser';
 import { createBrowserHostPort } from './browser-host-port.ts';
 import { AskError, askSettingsSchema, type AskSettings } from '../../shared/contracts/tools/ask';
@@ -294,10 +295,11 @@ export function startBackend(): void {
       case 'delete-automation-run':
         return services.automations.deleteRun(operation.runId);
       case 'command-runtime': {
-        const snapshot = await services.conversations.commandUserAction(operation.input);
-        if (operation.input.action === 'release-end' && snapshot.runId)
-          await services.chat.cancelRun(snapshot.runId);
-        return snapshot;
+        return performCommandUserAction(
+          services.conversations,
+          (runId) => services.chat.cancelRun(runId),
+          operation.input,
+        );
       }
       case 'control-command':
         return services.commands.control(operation.input, new AbortController().signal);

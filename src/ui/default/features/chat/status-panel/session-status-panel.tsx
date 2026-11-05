@@ -39,6 +39,7 @@ export function SessionStatusPanel({
   onOpenAgents,
   onOpenBrowser,
   onOpenTerminal,
+  onOpenJob,
   workspaceRoot,
 }: {
   /** 分支列举与检出能力。 */
@@ -53,6 +54,7 @@ export function SessionStatusPanel({
   onClose: () => void;
   onOpenAgent?: (id: string) => void;
   onOpenAgents?: () => void;
+  onOpenJob?: (executionId: string) => void;
   onOpenTerminal?: (terminalId: string) => void;
   onOpenBrowser?: (pageId: string) => void;
   workspaceRoot?: string | null;
@@ -70,10 +72,11 @@ export function SessionStatusPanel({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  const { git, terminals, subagents, todos, browser } = data;
+  const { git, terminals, jobs, subagents, todos, browser } = data;
   const hasContent =
     Boolean(git) ||
     terminals.length > 0 ||
+    jobs.length > 0 ||
     subagents.length > 0 ||
     todos.length > 0 ||
     Boolean(browser);
@@ -223,6 +226,44 @@ export function SessionStatusPanel({
                 </span>
               </button>
             ))}
+          </StatusSection>
+        )}
+
+        {jobs.length > 0 && (
+          <StatusSection
+            icon={SquareTerminal}
+            title={t('chat.statusPanel.jobs')}
+            trailing={t('chat.statusPanel.jobCount', { count: jobs.length })}
+          >
+            <div className="max-h-64 overflow-y-auto">
+              {[...jobs]
+                .sort((a, b) => {
+                  const active = (status: string) =>
+                    ['prepared', 'running', 'stopping'].includes(status) ? 1 : 0;
+                  return active(b.status) - active(a.status) || b.startedAt - a.startedAt;
+                })
+                .map((job) => (
+                  <button
+                    type="button"
+                    className="session-status-row session-status-row-button"
+                    key={job.executionId}
+                    data-job-id={job.jobId}
+                    disabled={!onOpenJob}
+                    onClick={() => onOpenJob?.(job.executionId)}
+                    title={job.command}
+                  >
+                    <SquareTerminal className="session-status-row-icon" aria-hidden="true" />
+                    <span className="session-status-row-label session-status-ellipsis">
+                      {job.command}
+                    </span>
+                    <span className="session-status-row-value">
+                      {t(`command.status.${job.status}`)}
+                      {job.exitCode !== null ? ` (${job.exitCode})` : ''}
+                    </span>
+                    <ChevronRight className="session-status-row-chevron" aria-hidden="true" />
+                  </button>
+                ))}
+            </div>
           </StatusSection>
         )}
 

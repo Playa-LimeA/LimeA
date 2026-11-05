@@ -1,5 +1,6 @@
+import { mergeCommandTaskPages, type CommandTaskPage } from './command-task-pages';
 import { useTranslation } from 'react-i18next';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Terminal } from 'lucide-react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { CommandRecord } from '../../../../shared/contracts/commands';
@@ -10,28 +11,47 @@ export function CommandTasks({
   services,
   sessionId,
   snapshot,
+  navigation,
   onReleaseEnd,
   onSendQueued,
 }: {
   services: DesktopApi;
   sessionId: string | null;
   snapshot: CommandRuntimeSnapshot;
+  navigation?: { executionId: string; requestId: string } | null;
   onReleaseEnd: () => Promise<void>;
   onSendQueued: (content: string, requestId: string) => Promise<boolean>;
 }) {
   const { t } = useTranslation('shell');
   const [open, setOpen] = useState(false);
+  const rows = useRef(new Map<string, HTMLDivElement>());
+  useEffect(() => {
+    if (navigation) setOpen(true);
+  }, [navigation]);
+  useEffect(() => {
+    if (!open || !navigation) return;
+    const row = rows.current.get(navigation.executionId);
+    row?.scrollIntoView({ block: 'nearest' });
+    row?.focus({ preventScroll: true });
+  }, [open, navigation]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [output, setOutput] = useState('');
-  const items = snapshot.records;
+  const [history, setHistory] = useState<CommandTaskPage | null>(null);
+  useEffect(() => {
+    setHistory((current) => (current ? mergeCommandTaskPages(current, snapshot) : null));
+  }, [snapshot]);
+  const [historyPage, setHistoryPage] = useState<{ cursor: number | null } | null>(null);
+  const cursor = historyPage ? historyPage.cursor : snapshot.historyCursor;
+  const view = mergeCommandTaskPages(history, snapshot);
+  const items = view.records;
   const failure = (r: CommandRecord) =>
-    snapshot.failedRunExecutionIds.includes(r.executionId) ||
+    view.failedRunExecutionIds.includes(r.executionId) ||
     r.status === 'unknown' ||
     r.status === 'failed' ||
     r.status === 'timed_out' ||
     (r.status === 'exited' && r.exitCode !== 0);
-  const unread = items.filter((r) => failure(r) && !r.noticeReadAt);
+  const unread = items.filter((r) => (failure(r) || r.legacyNotice) && !r.noticeReadAt);
   const required = items.filter(
     (r) =>
       r.originRunId === snapshot.runId &&
@@ -62,7 +82,7 @@ export function CommandTasks({
         {t('command.tasks')} · {items.length}
       </button>
       {unread.length > 0 && (
-        <p role="status">{t('command.lifecycle.failures', { count: unread.length })}</p>
+        <p role="status">{t('command.lifecycle.notices', { count: unread.length })}</p>
       )}
       {snapshot.waiting && (
         <div role="status">
@@ -90,7 +110,16 @@ export function CommandTasks({
       {(open || unread.length > 0 || snapshot.waiting) &&
         (open ? items : items.filter((r) => unread.includes(r) || required.includes(r))).map(
           (record) => (
-            <div className="command-task-row" key={record.executionId}>
+            <div
+              className="command-task-row focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary"
+              key={record.executionId}
+              tabIndex={-1}
+              data-execution-id={record.executionId}
+              ref={(node) => {
+                if (node) rows.current.set(record.executionId, node);
+                else rows.current.delete(record.executionId);
+              }}
+            >
               <span title={record.command}>{record.command}</span>
               <span>
                 {t(`command.status.${record.status}`)}
@@ -106,11 +135,14 @@ export function CommandTasks({
               {record.completionPolicy === 'required' && (
                 <span>
                   {t(
-                    snapshot.deliveredExecutionIds.includes(record.executionId)
+                    view.deliveredExecutionIds.includes(record.executionId)
                       ? 'command.lifecycle.delivered'
                       : 'command.lifecycle.undelivered',
                   )}
                 </span>
+              )}
+              {record.legacyNotice && !record.noticeReadAt && (
+                <span>{t('command.lifecycle.legacyNotice')}</span>
               )}
               {record.terminationReason && <span>{record.terminationReason}</span>}
               {record.jobId && ['running', 'stopping'].includes(record.status) && (
@@ -184,19 +216,31 @@ export function CommandTasks({
               >
                 {t('command.lifecycle.output')}
               </Button>
-              {failure(record) && !record.noticeReadAt && (
+              {(failure(record) || record.legacyNotice) && !record.noticeReadAt && (
                 <Button
                   disabled={pending}
                   size="sm"
                   variant="ghost"
                   onClick={() =>
-                    void perform(() =>
-                      services.commandRuntime({
+                    void perform(async () => {
+                      await services.commandRuntime({
                         action: 'read',
                         sessionId: record.sessionId,
                         executionId: record.executionId,
-                      }),
-                    )
+                      });
+                      setHistory((current) =>
+                        current
+                          ? {
+                              ...current,
+                              records: current.records.map((r) =>
+                                r.executionId === record.executionId
+                                  ? { ...r, noticeReadAt: Date.now() }
+                                  : r,
+                              ),
+                            }
+                          : null,
+                      );
+                    })
                   }
                 >
                   {t('command.lifecycle.read')}
@@ -205,6 +249,28 @@ export function CommandTasks({
             </div>
           ),
         )}
+      {open && cursor && (
+        <Button
+          disabled={pending}
+          size="sm"
+          variant="ghost"
+          onClick={() =>
+            void perform(async () => {
+              // Capture the current first page before it can be displaced by new results.
+              setHistory((current) => mergeCommandTaskPages(current, snapshot));
+              const page = await services.commandRuntime({
+                action: 'snapshot',
+                sessionId,
+                before: cursor,
+              });
+              setHistory((current) => mergeCommandTaskPages(current, page));
+              setHistoryPage({ cursor: page.historyCursor ?? null });
+            })
+          }
+        >
+          {t('command.lifecycle.moreHistory')}
+        </Button>
+      )}
       {output && <pre className="max-h-64 overflow-auto whitespace-pre-wrap">{output}</pre>}
       {snapshot.queued.map((q) => (
         <div key={q.requestId}>

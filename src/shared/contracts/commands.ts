@@ -251,6 +251,7 @@ export interface CommandRecord {
   completionPolicy?: 'required' | 'detached';
   resultVersion?: string;
   noticeReadAt?: number | null;
+  legacyNotice?: boolean;
   foregroundWaitMs: number;
   policyVersion: string;
   environment: {

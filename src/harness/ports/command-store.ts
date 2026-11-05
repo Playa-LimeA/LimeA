@@ -24,6 +24,9 @@ export interface CommandStore {
     close?: boolean;
   }): Promise<{ waiting: boolean; pending: boolean; closed: boolean }>;
   addCommandInput(input: { sessionId: string; requestId: string; content: string }): Promise<void>;
+  /** Same step retries reread durable observations; callers append them once per step.
+   * Never acknowledge on read: a committed reply may be lost before reaching the caller.
+   */
   deliverCommandResults(input: {
     runId: string;
     stepId: string;

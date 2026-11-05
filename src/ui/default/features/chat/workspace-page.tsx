@@ -272,7 +272,7 @@ function WorkspaceContent({
     setAgentNavigation(null);
     setSteerError(false);
   }, [chat.activeSessionId]);
-  const commandRuntime = useCommandRuntime(services, chat.activeSessionId, active);
+  const commandRuntime = useCommandRuntime(services, chat.activeSessionId, active, chat.isRunning);
   const commandSteerRequest = useRef<{
     sessionId: string;
     content: string;
@@ -357,10 +357,16 @@ function WorkspaceContent({
   useEffect(() => {
     setTerminalNavigation(null);
   }, [chat.activeSessionId]);
+  const [commandNavigation, setCommandNavigation] = useState<{
+    sessionId: string;
+    executionId: string;
+    requestId: string;
+  } | null>(null);
   const sessionStatus = useMemo(
     () => ({
       ...buildSessionStatus(gitStatus, sessionTodos),
       terminals,
+      jobs: commandRuntime.records.filter((record) => record.jobId !== null),
       browser,
       subagents: agents.tasks.map((task) => ({
         id: task.taskId,
@@ -369,7 +375,7 @@ function WorkspaceContent({
         state: task.phase ?? task.status,
       })),
     }),
-    [gitStatus, sessionTodos, agents, browser, terminals],
+    [gitStatus, sessionTodos, agents, browser, terminals, commandRuntime.records],
   );
   const branchActions = useMemo<GitBranchActions | null>(
     () =>
@@ -402,6 +408,7 @@ function WorkspaceContent({
   // 面板打开过之后才加载，面板没开过时这里恒为空，语义会随历史操作变化。
   const hasSessionStatusActivity =
     sessionStatus.terminals.length > 0 ||
+    sessionStatus.jobs.some((job) => ['prepared', 'running', 'stopping'].includes(job.status)) ||
     sessionStatus.subagents.some((agent) =>
       ['queued', 'running', 'waitingApproval', 'waitingWrite', 'stopping'].includes(agent.state),
     );
@@ -1032,6 +1039,11 @@ function WorkspaceContent({
                             services={services}
                             sessionId={chat.activeSessionId}
                             snapshot={commandRuntime}
+                            navigation={
+                              commandNavigation?.sessionId === chat.activeSessionId
+                                ? commandNavigation
+                                : null
+                            }
                             onSendQueued={(content, requestId) =>
                               chat.sendMessage(content, undefined, undefined, requestId, {
                                 preserveDraft: true,
@@ -1068,6 +1080,7 @@ function WorkspaceContent({
                               const { requestId, executionIds: selectedIds } = request;
                               await services.commandRuntime({
                                 action: 'release-end',
+                                runId: request.runId,
                                 sessionId,
                                 requestId,
                                 executionIds: selectedIds,
@@ -1135,6 +1148,15 @@ function WorkspaceContent({
                             data={sessionStatus}
                             onOpenBrowser={openBrowser}
                             onOpenTerminal={openTerminal}
+                            onOpenJob={(executionId) => {
+                              if (!chat.activeSessionId) return;
+                              setCommandNavigation({
+                                sessionId: chat.activeSessionId,
+                                executionId,
+                                requestId: crypto.randomUUID(),
+                              });
+                              setStatusPanelOpen(false);
+                            }}
                             onOpenAgent={openAgent}
                             onOpenAgents={() => openAgent(null)}
                             onClose={() => setStatusPanelOpen(false)}

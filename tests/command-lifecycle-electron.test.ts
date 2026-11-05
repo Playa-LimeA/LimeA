@@ -146,6 +146,21 @@ test(
       const initial = await snapshot();
       assert.equal(initial.records[0]!.completionPolicy, 'required');
       assert.ok(initial.runId);
+      await page.getByRole('button', { name: '打开会话状态', exact: true }).click();
+      const jobButton = page.locator(`[data-job-id="${initial.records[0]!.jobId}"]`);
+      await jobButton.waitFor();
+      assert.match(await jobButton.innerText(), /运行中/);
+      await page.screenshot({ path: 'artifacts/command-status-board.png' });
+      await jobButton.click();
+      await waitFor(
+        (executionId) => document.activeElement?.getAttribute('data-execution-id') === executionId,
+        initial.records[0]!.executionId,
+      );
+      assert.equal(await page.locator('#session-status-panel').count(), 0);
+      assert.equal(
+        await page.locator('.command-tasks .chat-tool-trigger').getAttribute('aria-expanded'),
+        'true',
+      );
       await page.locator('.cy-composer textarea').fill('追加要求：只汇报实际结果');
       const lock = new DatabaseSync(join(directory, 'profile/storage/limea.sqlite'));
       lock.exec('BEGIN IMMEDIATE');
@@ -233,7 +248,7 @@ test(
         (r) => r.executionId === initial.records[0]!.executionId,
       )!;
       assert.equal(detached.completionPolicy, 'detached');
-      assert.equal(detached.status, 'running');
+      assert.equal(detached.status, 'running', `unexpected stop: ${detached.terminationReason}`);
       assert.equal(detached.deadlineAt, initial.records[0]!.deadlineAt);
       // The queued request starts only after the originating run has ended.
       await waitFor(async (sessionId) => {
@@ -257,6 +272,15 @@ test(
       )!;
       assert.equal(restored.status, 'stopped');
       assert.equal(restored.completionPolicy, 'detached');
+      await page.getByRole('button', { name: '打开会话状态', exact: true }).click();
+      const restoredJob = page.locator(`[data-job-id="${restored.jobId}"]`);
+      await restoredJob.waitFor();
+      assert.match(await restoredJob.innerText(), /已停止/);
+      await restoredJob.click();
+      await waitFor(
+        (executionId) => document.activeElement?.getAttribute('data-execution-id') === executionId,
+        restored.executionId,
+      );
       assert.equal(calls, before + 2, 'command failure must not start notification run');
       assert.deepEqual((await snapshot()).queued, []);
       await page.getByRole('button', { name: '标为已读', exact: true }).click();
@@ -286,6 +310,9 @@ test(
       await page.locator('.command-tasks .chat-tool-trigger').click();
       await mkdir(resolve('artifacts'), { recursive: true });
       await page.screenshot({ path: resolve('artifacts/command-lifecycle.png') });
+    } catch (error) {
+      console.error(error);
+      throw error;
     } finally {
       await app?.close();
       server.closeAllConnections();

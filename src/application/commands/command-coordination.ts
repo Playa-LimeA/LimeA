@@ -45,6 +45,8 @@ export function coordinateCommands(
     },
     afterStep: (run, stepId) => agents.afterStep(run, stepId),
     async beforeComplete(run, signal) {
+      let agentWaiting: boolean | undefined;
+      let commandWaiting: boolean | undefined;
       try {
         for (;;) {
           if (signal.aborted) return false;
@@ -64,8 +66,14 @@ export function coordinateCommands(
           if (!deps.length && !tasks.length) {
             return !(await store.commandRunState({ runId: run.runId, close: true })).closed;
           }
-          await store.setAgentWaiting({ runId: run.runId, waiting: tasks.length > 0 });
-          await store.commandRunState({ runId: run.runId, waiting: deps.length > 0 });
+          if (agentWaiting !== tasks.length > 0) {
+            await store.setAgentWaiting({ runId: run.runId, waiting: tasks.length > 0 });
+            agentWaiting = tasks.length > 0;
+          }
+          if (commandWaiting !== deps.length > 0) {
+            await store.commandRunState({ runId: run.runId, waiting: deps.length > 0 });
+            commandWaiting = deps.length > 0;
+          }
           await delay(100, undefined, { signal });
         }
       } catch (error) {

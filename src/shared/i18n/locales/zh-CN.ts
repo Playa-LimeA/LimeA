@@ -661,6 +661,9 @@ export const zhCN = {
   },
   command: {
     lifecycle: {
+      notices: '{{count}} 个任务结果待确认',
+      legacyNotice: '升级前的遗留结果，请核对',
+      moreHistory: '加载更早的任务',
       delivered: '结果已交付',
       undelivered: '结果未交付',
       legacy: '遗留记录',
@@ -1603,6 +1606,8 @@ export const zhCN = {
       ahead: '领先 {{count}} 个提交',
       behind: '落后 {{count}} 个提交',
       terminals: '手动终端',
+      jobs: '模型任务',
+      jobCount: '{{count}} 个任务',
       terminalCount: '{{count}} 个',
       running: '运行中',
       stop: '停止',

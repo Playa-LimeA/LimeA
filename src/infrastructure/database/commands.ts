@@ -49,6 +49,7 @@ const recordSchema = z
     completionPolicy: z.enum(['required', 'detached']).optional(),
     resultVersion: id.optional(),
     noticeReadAt: z.number().nonnegative().nullable().optional(),
+    legacyNotice: z.boolean().optional(),
     foregroundWaitMs: z.number().nonnegative(),
     policyVersion: z.string().min(1).max(192),
     environment: z

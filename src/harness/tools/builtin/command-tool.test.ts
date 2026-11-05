@@ -1,3 +1,4 @@
+import { performCommandUserAction } from '../../../application/commands/command-user-action.ts';
 import { DEFAULT_SUBAGENT_SETTINGS } from '../../../../out/execution/shared/contracts/subagents.js';
 import { coordinateCommands } from '../../../../out/execution/application/commands/command-coordination.js';
 import assert from 'node:assert/strict';
@@ -1906,6 +1907,7 @@ test('lifecycle: explicit release is durable, preserves deadline and survives ca
       const record = await task.record();
       const input = {
         action: 'release-end' as const,
+        runId: task.run.runId,
         sessionId: 'session',
         requestId: 'release-once',
         executionIds: [record.executionId],
@@ -2234,7 +2236,28 @@ test('lifecycle: active and unread records survive the ordinary history window',
       for (let i = 0; i < 1005; i++) add('history-' + i);
       raw.exec('COMMIT');
       let view = await f.store.commandUserAction({ action: 'snapshot', sessionId: 'session' });
-      assert.equal(view.records.length, 1004);
+      assert.equal(view.records.length, 24);
+      assert.ok(view.historyCursor);
+      const seen = new Set(view.records.map((r) => r.executionId));
+      let cursor = view.historyCursor;
+      while (cursor) {
+        const page = await f.store.commandUserAction({
+          action: 'snapshot',
+          sessionId: 'session',
+          before: cursor,
+        });
+        assert.ok(page.records.length <= 20);
+        for (const record of page.records) {
+          assert.equal(
+            seen.has(record.executionId),
+            false,
+            'history pages must not repeat records',
+          );
+          seen.add(record.executionId);
+        }
+        cursor = page.historyCursor;
+      }
+      assert.equal(seen.size, 1010, 'all retained and ordinary history remain reachable');
       for (const id of [service.executionId, 'old-failed', 'old-unknown', 'old-required'])
         assert.ok(
           view.records.some((r) => r.executionId === id),
@@ -2332,4 +2355,207 @@ test('lifecycle: reading uncertainty does not acknowledge a later confirmed fail
     });
     assert.ok((await task.record()).noticeReadAt);
   });
+});
+
+test('lifecycle: release-end tolerates completion after commit, rejects stale runs and real cancellation failures', async () => {
+  await fixture(
+    async (f) => {
+      const task = await f.start({
+        command: 'build',
+        run_in_background: true,
+        wait_for_output_ms: 0,
+      });
+      await f.until(async () => (await f.store.commandRunState({ runId: task.run.runId })).waiting);
+      const record = await task.record();
+      const input = {
+        action: 'release-end' as const,
+        sessionId: 'session',
+        runId: task.run.runId,
+        requestId: 'release-race',
+        executionIds: [record.executionId],
+        content: 'next',
+      };
+      await performCommandUserAction(
+        f.store,
+        async (runId) => {
+          assert.equal(runId, task.run.runId);
+          assert.equal((await task.record()).completionPolicy, 'detached');
+          f.handles[0]!.finish();
+          await task.done;
+          throw Object.assign(new Error('already finished'), { code: 'run-not-active' });
+        },
+        input,
+      );
+      assert.equal(
+        (await f.store.commandUserAction({ action: 'snapshot', sessionId: 'session' })).queued
+          .length,
+        1,
+      );
+      // An empty selection is useful after all selected jobs ended, but must target a run.
+      await f.store.commandUserAction({
+        ...input,
+        requestId: 'empty-ended',
+        executionIds: [],
+        content: '',
+      });
+      const newer = await f.start({
+        command: 'next build',
+        run_in_background: true,
+        wait_for_output_ms: 0,
+      });
+      await f.until(
+        async () => (await f.store.commandRunState({ runId: newer.run.runId })).waiting,
+      );
+      await assert.rejects(
+        f.store.commandUserAction({ ...input, requestId: 'stale-empty', executionIds: [] }),
+        { detail: { code: 'run-changed', message: '当前运行已改变，请重新操作' } },
+      );
+      let cancelled = false;
+      await performCommandUserAction(
+        f.store,
+        async () => {
+          cancelled = true;
+        },
+        input,
+      );
+      assert.equal(cancelled, false, 'retry must not cancel a newer run');
+      const failure = new Error('cleanup unavailable');
+      await assert.rejects(
+        performCommandUserAction(
+          f.store,
+          async () => {
+            throw failure;
+          },
+          { ...input, runId: newer.run.runId, requestId: 'new-empty', executionIds: [] },
+        ),
+        failure,
+      );
+      f.handles[1]!.finish();
+      await newer.done;
+    },
+    { coordinated: true },
+  );
+});
+
+test('lifecycle: steady waiting performs no writes and snapshots do not reserve the writer', async () => {
+  await fixture(
+    async (f) => {
+      const task = await f.start({
+        command: 'build',
+        run_in_background: true,
+        wait_for_output_ms: 0,
+      });
+      await f.until(async () => (await f.store.commandRunState({ runId: task.run.runId })).waiting);
+      const raw = new DatabaseSync(join(f.directory, 'test.sqlite'));
+      try {
+        raw.exec(`CREATE TABLE wait_writes(value INTEGER);
+        CREATE TRIGGER count_command_wait AFTER UPDATE ON command_run_state BEGIN INSERT INTO wait_writes VALUES(1); END;
+        CREATE TRIGGER count_agent_wait AFTER UPDATE ON subagent_waits BEGIN INSERT INTO wait_writes VALUES(1); END;`);
+        await delay(350);
+        assert.equal(raw.prepare('SELECT count(*) AS n FROM wait_writes').get()!['n'], 0);
+        raw.exec('BEGIN IMMEDIATE');
+        try {
+          assert.equal(f.db.store.commandRunState({ runId: task.run.runId }).waiting, true);
+          assert.equal(
+            f.db.store.commandUserAction({ action: 'snapshot', sessionId: 'session' }).runId,
+            task.run.runId,
+          );
+        } finally {
+          raw.exec('ROLLBACK');
+        }
+        f.handles[0]!.finish();
+        await task.done;
+        assert.equal((await f.store.commandRunState({ runId: task.run.runId })).waiting, false);
+      } finally {
+        raw.close();
+      }
+    },
+    { coordinated: true },
+  );
+});
+
+test('lifecycle: legacy successful suppressed results receive a durable readable notice', async () => {
+  await fixture(async (f) => {
+    const task = await f.start({
+      command: 'legacy result',
+      completion_policy: 'detached',
+      wait_for_output_ms: 0,
+    });
+    await task.done;
+    f.handles[0]!.finish();
+    await f.until(async () => (await task.record()).status === 'exited');
+    const raw = new DatabaseSync(join(f.directory, 'test.sqlite'));
+    try {
+      raw
+        .prepare(
+          "UPDATE command_executions SET notification='suppressed',payload=json_remove(json_set(payload,'$.notification','suppressed'),'$.completionPolicy') WHERE execution_id=?",
+        )
+        .run((await task.record()).executionId);
+      const sql = await readFile(
+        resolve('src/infrastructure/database/migrations/0051_command_legacy_notices.sql'),
+        'utf8',
+      );
+      raw.exec(sql);
+      let view = await f.store.commandUserAction({ action: 'snapshot', sessionId: 'session' });
+      const legacy = view.records[0]!;
+      assert.equal(legacy.legacyNotice, true);
+      assert.equal(legacy.exitCode, 0);
+      assert.equal(legacy.completionPolicy, undefined);
+      await f.store.commandUserAction({
+        action: 'read',
+        sessionId: 'session',
+        executionId: legacy.executionId,
+      });
+      raw.exec(sql);
+      view = await f.store.commandUserAction({ action: 'snapshot', sessionId: 'session' });
+      assert.ok(view.records[0]!.noticeReadAt);
+      assert.equal((await f.store.listCommands({ pendingNotifications: true })).length, 0);
+    } finally {
+      raw.close();
+    }
+  });
+});
+
+test('lifecycle: concurrent detach during progress persistence does not stop the service', async () => {
+  await fixture(
+    async (f) => {
+      const task = await f.start({
+        command: 'build',
+        run_in_background: true,
+        wait_for_output_ms: 0,
+      });
+      await f.until(async () => (await f.store.commandRunState({ runId: task.run.runId })).waiting);
+      const record = await task.record();
+      const save = f.store.saveCommand;
+      let injected = false;
+      f.store.saveCommand = async (input) => {
+        if (
+          !injected &&
+          input.record.executionId === record.executionId &&
+          input.record.status === 'running'
+        ) {
+          injected = true;
+          await f.store.detachCommand({
+            sessionId: 'session',
+            executionId: record.executionId,
+            requestId: 'race-detach',
+            actor: 'user',
+            reason: 'preserve service',
+          });
+        }
+        return save(input);
+      };
+      await f.until(() => injected);
+      await task.done;
+      await delay(350);
+      assert.equal((await task.record()).completionPolicy, 'detached');
+      assert.equal((await task.record()).status, 'running');
+      assert.equal((await task.record()).terminationReason, null);
+      assert.equal(f.handles[0]!.stopCalls, 0);
+      f.handles[0]!.finish();
+      await f.until(async () => (await task.record()).status === 'exited');
+      assert.equal((await task.record()).exitCode, 0);
+    },
+    { coordinated: true },
+  );
 });

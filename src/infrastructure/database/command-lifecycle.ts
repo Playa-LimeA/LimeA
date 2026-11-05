@@ -80,7 +80,7 @@ export function createCommandLifecycleRepositories(
   return {
     commandUserAction(raw: CommandRuntimeRequest): CommandRuntimeSnapshot {
       const input = commandRuntimeRequestSchema.parse(raw);
-      return transact(() => {
+      const execute = () => {
         const activeRun = db
           .prepare("SELECT run_id FROM runs WHERE session_id=? AND status='running'")
           .get(input.sessionId);
@@ -107,6 +107,11 @@ export function createCommandLifecycleRepositories(
           );
         }
         if (input.action === 'release-end') {
+          const target = db
+            .prepare('SELECT session_id,status FROM runs WHERE run_id=?')
+            .get(input.runId);
+          if (!target || target['session_id'] !== input.sessionId)
+            fail('command-scope', '运行不属于当前会话');
           const old = db
             .prepare(
               'SELECT origin_run_id,session_id,execution_ids,content FROM command_followups WHERE request_id=?',
@@ -114,6 +119,7 @@ export function createCommandLifecycleRepositories(
             .get(input.requestId);
           if (old) {
             if (
+              old['origin_run_id'] !== input.runId ||
               old['session_id'] !== input.sessionId ||
               old['execution_ids'] !== JSON.stringify(input.executionIds) ||
               old['content'] !== input.content
@@ -126,8 +132,8 @@ export function createCommandLifecycleRepositories(
                 runId: null,
               };
           } else {
-            if (!runId) fail('run-finished', '运行已结束');
-            const owned = records(db, runId);
+            if (runId && runId !== input.runId) fail('run-changed', '当前运行已改变，请重新操作');
+            const owned = records(db, input.runId);
             for (const executionId of input.executionIds) {
               if (
                 !owned.some(
@@ -150,7 +156,7 @@ export function createCommandLifecycleRepositories(
             ).run(
               input.requestId,
               input.sessionId,
-              runId,
+              input.runId,
               JSON.stringify(input.executionIds),
               input.content,
               Date.now(),
@@ -166,40 +172,50 @@ export function createCommandLifecycleRepositories(
           )
           .all(input.sessionId)
           .map((r) => ({ requestId: String(r['request_id']), content: String(r['content']) }));
-        return {
-          runId,
-          waiting: state?.['waiting'] === 1,
-          queued,
-          records: db
-            .prepare(
-              `WITH scoped AS (
+        const before = input.action === 'snapshot' ? (input.before ?? null) : null;
+        const rows = db
+          .prepare(
+            `WITH scoped AS (
                  SELECT c.rowid AS position,c.payload,
                    (c.status IN ('prepared','running','stopping','unknown')
                     OR c.cleanup_state IN ('pending','failed','unknown')
                     OR (COALESCE(json_extract(c.payload,'$.noticeReadAt'),0)=0 AND (
+                      json_extract(c.payload,'$.legacyNotice')=1 OR
                       c.status IN ('failed','timed_out')
                       OR (c.status='exited' AND COALESCE(json_extract(c.payload,'$.exitCode'),-1)<>0)
                       OR (r.status='failed' AND json_extract(c.payload,'$.completionPolicy')='required')
                     ))) AS retained
                  FROM command_executions c LEFT JOIN runs r ON r.run_id=c.origin_run_id
                  WHERE c.session_id=?
-               ) SELECT payload FROM scoped WHERE retained=1 OR position IN
-                 (SELECT position FROM scoped WHERE COALESCE(retained,0)=0 ORDER BY position DESC LIMIT 1000)
+               ) SELECT payload,position,retained FROM scoped WHERE (? IS NULL AND retained=1) OR position IN
+                 (SELECT position FROM scoped WHERE COALESCE(retained,0)=0 AND (? IS NULL OR position < ?) ORDER BY position DESC LIMIT 21)
                ORDER BY position DESC`,
-            )
-            .all(input.sessionId)
-            .map((r) => JSON.parse(String(r['payload'])) as CommandRecord),
+          )
+          .all(input.sessionId, before, before, before);
+        const history = rows.filter((r) => !r['retained']);
+        const extra = history.length > 20 ? history[20] : undefined;
+        const visible = rows.filter((r) => r !== extra);
+        const snapshotRecords = visible.map(
+          (r) => JSON.parse(String(r['payload'])) as CommandRecord,
+        );
+        const recordIds = JSON.stringify(snapshotRecords.map((r) => r.executionId));
+        return {
+          runId,
+          waiting: state?.['waiting'] === 1,
+          queued,
+          records: snapshotRecords,
+          historyCursor: extra ? Number(history[19]!['position']) : null,
           deliveredExecutionIds: db
             .prepare(
-              `SELECT DISTINCT d.execution_id FROM command_result_deliveries d JOIN command_executions c ON c.execution_id=d.execution_id WHERE c.session_id=? AND (json_extract(c.payload,'$.resultVersion')=d.result_version OR json_extract(c.payload,'$.resultVersion') IS NULL)`,
+              `SELECT DISTINCT d.execution_id FROM command_result_deliveries d JOIN command_executions c ON c.execution_id=d.execution_id WHERE c.session_id=? AND c.execution_id IN (SELECT value FROM json_each(?)) AND (json_extract(c.payload,'$.resultVersion')=d.result_version OR json_extract(c.payload,'$.resultVersion') IS NULL)`,
             )
-            .all(input.sessionId)
+            .all(input.sessionId, recordIds)
             .map((r) => String(r['execution_id'])),
           failedRunExecutionIds: db
             .prepare(
-              "SELECT c.execution_id FROM command_executions c JOIN runs r ON r.run_id=c.origin_run_id WHERE c.session_id=? AND r.status='failed' AND json_extract(c.payload,'$.completionPolicy')='required'",
+              "SELECT c.execution_id FROM command_executions c JOIN runs r ON r.run_id=c.origin_run_id WHERE c.session_id=? AND c.execution_id IN (SELECT value FROM json_each(?)) AND r.status='failed' AND json_extract(c.payload,'$.completionPolicy')='required'",
             )
-            .all(input.sessionId)
+            .all(input.sessionId, recordIds)
             .map((r) => String(r['execution_id'])),
           instructions: runId
             ? db
@@ -210,7 +226,9 @@ export function createCommandLifecycleRepositories(
                 .map((r) => String(r['content']))
             : [],
         };
-      });
+      };
+      // Snapshots are read-only and must not acquire SQLite's writer reservation.
+      return input.action === 'snapshot' ? execute() : transact(execute);
     },
     commandDependencies: (runId: string) => commandDependencies(db, runId),
     detachCommand(value: {
@@ -271,6 +289,17 @@ export function createCommandLifecycleRepositories(
     },
     commandRunState(input: { runId: string; waiting?: boolean; close?: boolean }) {
       id.parse(input.runId);
+      if (input.waiting === undefined && !input.close) {
+        const row = db
+          .prepare('SELECT waiting,inbox_closed FROM command_run_state WHERE run_id=?')
+          .get(input.runId);
+        const pending = Boolean(
+          db
+            .prepare('SELECT 1 FROM command_run_inputs WHERE run_id=? AND step_id IS NULL')
+            .get(input.runId),
+        );
+        return { waiting: row?.['waiting'] === 1, pending, closed: row?.['inbox_closed'] === 1 };
+      }
       return transact(() => {
         db.prepare('INSERT OR IGNORE INTO command_run_state(run_id) VALUES(?)').run(input.runId);
         const pending = Boolean(

@@ -63,6 +63,7 @@ export interface StatusBrowserPage {
 export interface SessionStatusData {
   git: StatusGitInfo | null;
   terminals: StatusTerminalTask[];
+  jobs: import('../../../../../shared/contracts/commands').CommandRecord[];
   subagents: StatusSubagent[];
   todos: StatusTodo[];
   browser: StatusBrowserPage | null;
@@ -71,6 +72,7 @@ export interface SessionStatusData {
 export const placeholderSessionStatus: SessionStatusData = {
   git: null,
   terminals: [],
+  jobs: [],
   subagents: [],
   todos: [],
   browser: null,
