@@ -14,6 +14,7 @@ async function invokeCoded<T>(channel: string, input?: unknown): Promise<T> {
 
 export function createDesktopApi(): DesktopApi {
   return {
+    knowledgeRequest: (input) => invokeCoded(DESKTOP_IPC.knowledgeRequest, input),
     terminalRequest: (input) => ipcRenderer.invoke(DESKTOP_IPC.terminalRequest, input),
     browserRequest: (input) => invokeCoded(DESKTOP_IPC.browserRequest, input),
     browserMount: (input) => invokeCoded(DESKTOP_IPC.browserMount, input),

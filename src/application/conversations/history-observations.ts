@@ -2,6 +2,7 @@ import type { ModelMessage } from 'ai';
 import type { ToolExecution } from '../../harness/ports/tool-store.ts';
 import type { QuestionStore } from '../../harness/ports/question-store.ts';
 import type { PopQuizInput } from '../../shared/contracts/tools/pop-quiz.ts';
+import { isKnowledgeTool } from '../../shared/contracts/tools/knowledge.ts';
 
 /** 未取得最终工具结果也可能已有副作用或已提交的交互，必须与最终结果分开表达。 */
 export async function historicalToolObservation(
@@ -52,7 +53,17 @@ export async function historicalToolObservation(
         toolName: record.name,
         status: record.status,
         startedAt: record.startedAt,
-        ...(record.input !== undefined ? { input: record.input } : { inputFragment }),
+        ...(isKnowledgeTool(record.name) &&
+        new TextEncoder().encode(JSON.stringify(record.input ?? inputFragment)).byteLength > 2048
+          ? {
+              inputArchived: true,
+              baseId: (record.input as { baseId?: string } | undefined)?.baseId,
+              recovery:
+                'KnowledgeRead target=operation, executionId above. Original parameters remain saved; effects remain uncertain. This summary must not be replayed as input.',
+            }
+          : record.input !== undefined
+            ? { input: record.input }
+            : { inputFragment }),
         ...(record.errorCode ? { errorCode: record.errorCode } : {}),
         ...(record.errorMessage ? { errorMessage: record.errorMessage } : {}),
         ...(savedInteraction ? { savedInteraction } : {}),

@@ -1,0 +1,117 @@
+.knowledge-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+.knowledge-actions > input {
+  flex: 1 1 220px;
+}
+.knowledge-base-summary {
+  margin-block: var(--ui-space-4);
+}
+.knowledge-base-summary > p,
+.knowledge-notice,
+.knowledge-import > p {
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+}
+.knowledge-import > p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.knowledge-import {
+  margin-block: var(--ui-space-5);
+}
+.knowledge-tabs {
+  display: flex;
+  gap: var(--ui-space-2);
+  padding-bottom: var(--ui-space-3);
+  margin-bottom: var(--ui-space-3);
+  border-bottom: 1px solid var(--border);
+}
+.knowledge-list {
+  margin-block: var(--ui-space-4);
+}
+.knowledge-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  padding-block: var(--ui-space-3);
+  border-bottom: 1px solid var(--border);
+}
+.knowledge-row > svg {
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+}
+.knowledge-row-copy {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.knowledge-row-copy p {
+  margin-block: var(--ui-space-1);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+}
+.knowledge-row-copy strong {
+  font-size: var(--ui-text-base);
+  font-weight: var(--ui-font-medium);
+}
+.knowledge-row-copy ul {
+  padding-left: var(--ui-space-4);
+  font-size: var(--ui-text-sm);
+}
+.knowledge-empty {
+  padding-block: var(--ui-space-6);
+  color: var(--muted-foreground);
+}
+.knowledge-error {
+  color: var(--destructive);
+}
+.knowledge-preview-dialog {
+  width: min(900px, calc(100vw - var(--ui-space-8)));
+  max-width: 900px;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+.knowledge-source-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-text-base);
+  line-height: 1.65;
+}
+.knowledge-pdf-preview {
+  min-width: 0;
+}
+.knowledge-version-list {
+  max-height: 55vh;
+  overflow-y: auto;
+}
+.knowledge-base-form,
+.knowledge-base-form label {
+  display: grid;
+  gap: var(--ui-space-3);
+}
+.knowledge-base-form textarea {
+  padding: var(--ui-space-2);
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-sm);
+  resize: vertical;
+}
+.knowledge-pdf-preview canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-block: var(--ui-space-3);
+}
+@media (max-width: 700px) {
+  .knowledge-row {
+    flex-wrap: wrap;
+  }
+  .knowledge-row-copy {
+    flex-basis: 75%;
+  }
+}

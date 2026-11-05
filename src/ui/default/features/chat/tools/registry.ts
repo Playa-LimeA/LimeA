@@ -46,7 +46,18 @@ const CommandRenderer = lazy(() =>
 const SubagentsRenderer = lazy(() =>
   import('./renderers/subagents').then((module) => ({ default: module.SubagentsRenderer })),
 );
+const KnowledgeRenderer = lazy(() =>
+  import('./renderers/knowledge').then((module) => ({ default: module.KnowledgeRenderer })),
+);
 const renderers = new Map<string, ComponentType<ToolRendererProps>>([
+  ...[
+    'KnowledgeBase',
+    'KnowledgeImport',
+    'KnowledgeRead',
+    'KnowledgeSearch',
+    'KnowledgeWritePage',
+    'KnowledgeTask',
+  ].map((name) => [name, KnowledgeRenderer] as [string, ComponentType<ToolRendererProps>]),
   ...['SpawnAgent', 'GetAgent', 'SendAgent', 'WaitAgents', 'StopAgent'].map(
     (name) => [name, SubagentsRenderer] as [string, ComponentType<ToolRendererProps>],
   ),

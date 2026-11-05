@@ -1,5 +1,11 @@
 # Third-party notices
 
+## Mozilla PDF.js
+
+LimeA uses the unmodified `pdfjs-dist` 6.5.438 distribution from https://github.com/mozilla/pdf.js for local PDF text extraction and original-page preview. PDF.js is licensed under Apache-2.0. Its full license is distributed in `out/main/pdf-resources/LICENSE` and `out/renderer/pdf-resources/LICENSE`.
+
+The bundled character maps, standard fonts and WebAssembly resources retain their upstream license files in the corresponding `pdf-resources/cmaps`, `pdf-resources/standard_fonts` and `pdf-resources/wasm` directories. The optional `@napi-rs/canvas` runtime dependency retains its license with its package.
+
 ## DeepSeek Harness terminal
 
 The terminal screen integration and terminal-theme.ts are adapted from packages/client/ui-sidebar-terminal in https://github.com/deepseek-ai/deepseek-harness at fcc0ad462172522aaf5c93a7b2e01f6b9f0b0159. LimeA replaces the host transport, lifecycle and persistence adapters.

@@ -1,3 +1,4 @@
+import type { KnowledgeStore } from '../../application/ports/knowledge-store.ts';
 import type { TerminalStore } from '../../application/ports/terminal-store.ts';
 import type { BrowserStore } from '../../application/ports/browser-store.ts';
 import type { SubagentStore } from '../../application/ports/subagent-store.ts';
@@ -23,8 +24,62 @@ export type StoreMethod = keyof (ConversationStore &
   AutomationStore &
   SubagentStore &
   BrowserStore &
-  TerminalStore);
+  TerminalStore &
+  KnowledgeStore);
 export const STORE_METHODS: StoreMethod[] = [
+  'getKnowledgeManifestEntry',
+  'listKnowledgePageVersions',
+  'readKnowledgeTextRange',
+  'listKnowledgeBases',
+  'getKnowledgeBase',
+  'saveKnowledgeBase',
+  'getKnowledgeBinding',
+  'saveKnowledgeBinding',
+  'saveKnowledgeManifest',
+  'getKnowledgeManifest',
+  'listKnowledgeManifests',
+  'listKnowledgeManifestEntries',
+  'saveKnowledgeManifestEntry',
+  'beginKnowledgeSource',
+  'writeKnowledgeSourceBytes',
+  'sealKnowledgeSource',
+  'failKnowledgeSource',
+  'getKnowledgeSource',
+  'updateKnowledgeSourceStatus',
+  'getKnowledgeSourceVersion',
+  'listKnowledgeSources',
+  'listKnowledgeSourceVersions',
+  'readKnowledgeSourceBytes',
+  'saveKnowledgeExtraction',
+  'getKnowledgeExtraction',
+  'listKnowledgeExtractions',
+  'getKnowledgeTextBlock',
+  'listKnowledgeTextBlocks',
+  'createKnowledgeTask',
+  'getKnowledgeTask',
+  'listKnowledgeTasks',
+  'updateKnowledgeTask',
+  'finishKnowledgeTask',
+  'saveKnowledgeReceipt',
+  'getKnowledgeReceipt',
+  'listKnowledgeReceipts',
+  'recordKnowledgeDelivery',
+  'saveKnowledgeCheckpoint',
+  'getKnowledgeCheckpoint',
+  'listKnowledgeCheckpoints',
+  'stageKnowledgeChangeSet',
+  'getKnowledgeChangeSet',
+  'listKnowledgeChangeSets',
+  'publishKnowledgeChangeSet',
+  'resolveKnowledgeCitation',
+  'saveKnowledgeHumanPage',
+  'listKnowledgePages',
+  'getKnowledgePage',
+  'searchKnowledge',
+  'rebuildKnowledgeIndex',
+  'recoverKnowledge',
+  'getKnowledgeDeleteImpact',
+  'deleteKnowledgeBase',
   'listUserTerminals',
   'saveUserTerminal',
   'recoverUserTerminals',
@@ -236,7 +291,8 @@ export interface DatabaseMethods
     AutomationStore,
     SubagentStore,
     BrowserStore,
-    TerminalStore {
+    TerminalStore,
+    KnowledgeStore {
   backup(path: string): Promise<void>;
 }
 export type DatabaseRequest =

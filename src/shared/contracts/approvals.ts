@@ -11,7 +11,7 @@ export interface ToolApproval {
   executionId: string;
   path: string;
   toolName?: ToolName;
-  kind?: 'file' | 'command' | 'directory' | 'domain' | 'browser';
+  kind?: 'file' | 'command' | 'directory' | 'domain' | 'browser' | 'knowledge-base';
   accessMode?: 'read' | 'write';
   inputJson: string;
   status: 'pending' | 'approved' | 'denied' | 'expired';

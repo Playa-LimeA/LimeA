@@ -253,5 +253,10 @@
     "id": "0052_command_lifecycle_reconcile",
     "file": "0052_command_lifecycle_reconcile.sql",
     "sha256": "48f579802b287493d23062d7f8ff1ea3398e44abb2a2658361abea0677989c73"
+  },
+  {
+    "id": "0053_knowledge",
+    "file": "0053_knowledge.sql",
+    "sha256": "edc0ae44d913f0013570aa768d2378d6e79a2964e25c8a1eb28602e29de02307"
   }
 ]

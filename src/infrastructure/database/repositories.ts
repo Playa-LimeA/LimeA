@@ -1,3 +1,5 @@
+import { createKnowledgeRepositories } from './knowledge.ts';
+import type { KnowledgeStore } from '../../application/ports/knowledge-store.ts';
 import { createUserTerminalRepositories } from './user-terminals.ts';
 import type { TerminalStore } from '../../application/ports/terminal-store.ts';
 import { createBrowserRepositories } from './browser.ts';
@@ -193,7 +195,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       AutomationStore &
       SubagentStore &
       BrowserStore &
-      TerminalStore)
+      TerminalStore &
+      KnowledgeStore)
   ]: (
     ...args: Parameters<
       (SearchStore &
@@ -206,7 +209,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         AutomationStore &
         SubagentStore &
         BrowserStore &
-        TerminalStore)[K]
+        TerminalStore &
+        KnowledgeStore)[K]
     >
   ) => Awaited<
     ReturnType<
@@ -220,7 +224,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         AutomationStore &
         SubagentStore &
         BrowserStore &
-        TerminalStore)[K]
+        TerminalStore &
+        KnowledgeStore)[K]
     >
   >;
 } & { interruptRuns(reason: string): number } {
@@ -518,6 +523,9 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ),
     ...createApprovalRepositories(db, (action) => transaction(db, action)),
     ...createQuestionRepositories(db, (action) => transaction(db, action)),
+    ...createKnowledgeRepositories(db, (action) =>
+      db.isTransaction ? action() : transaction(db, action),
+    ),
     ...createUserTerminalRepositories(db),
     ...createBrowserRepositories(db),
     ...createSubagentRepositories(db, (action) => transaction(db, action)),

@@ -33,6 +33,11 @@ import { createCommandProcessDriver } from '../../infrastructure/commands/proces
 import { join } from 'node:path';
 import { createDatabaseClient } from '../../infrastructure/database/client';
 import { createChatService } from '../../application/conversations/chat-service';
+import { createKnowledgeService } from '../../application/knowledge/knowledge-service.ts';
+import { createKnowledgeImporter } from '../../application/knowledge/knowledge-import.ts';
+import { createKnowledgeManagement } from '../../application/knowledge/knowledge-management.ts';
+import { createKnowledgeContext } from '../../application/knowledge/knowledge-context.ts';
+import { createKnowledgeTools } from '../../harness/tools/builtin/knowledge.ts';
 import { createRunController } from '../../harness';
 import { createModelDriver } from './model-driver';
 import { createConversationStream } from '../../application/conversations/conversation-stream';
@@ -171,12 +176,32 @@ export function composeServices(options: {
     screenshot: images.captureBrowserScreenshot,
     assist: questions.browserAssist,
   });
+  const knowledge = createKnowledgeService({
+    store: database.store,
+    importer: createKnowledgeImporter({
+      store: database.store,
+      pdf: {
+        workerPath: join(
+          options.entryDirectory.replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked'),
+          'knowledge-pdf-worker.mjs',
+        ),
+        resourcesPath: join(options.entryDirectory, 'pdf-resources'),
+      },
+    }),
+  });
+  const knowledgeContext = createKnowledgeContext(database.store);
+  const knowledgeManagement = createKnowledgeManagement({
+    store: database.store,
+    cancelRun: async (runId) => runs.cancel(runId),
+    getSession: (sessionId) => database.store.getSession(sessionId),
+  });
   const permissions = createToolPermissions(
     database.store,
     (mode) => commands.assertAvailable(mode),
     (mode) => commands.snapshot(mode),
     images.resolvePath,
     browsers.permissionTarget,
+    knowledge,
   );
   const workspaces = createWorkspaceService(
     database.store,
@@ -294,7 +319,8 @@ export function composeServices(options: {
     .then(() => search.initialize())
     .then(() => speech.initialize())
     .then(() => skills.initialize())
-    .then(() => automations.initialize());
+    .then(() => automations.initialize())
+    .then(() => database.store.recoverKnowledge({ now: Date.now() }));
   void ready.then(() => sandbox.prepare()).catch(() => {});
   // 定时任务服务要在 runs 之前创建：内置工具表需要立即拿到它的依赖面。
   // 派发用的 startRun 闭包引用后面才定义的 chat，调用发生在初始化之后。
@@ -388,6 +414,7 @@ export function composeServices(options: {
           automationTool,
         }),
         ...agents.tools,
+        ...createKnowledgeTools(knowledge),
         ...browsers.tools,
       ],
       store: database.store,
@@ -404,6 +431,7 @@ export function composeServices(options: {
           mode: run.conversationMode ?? 'work',
         }),
       finished: async (run) => {
+        await knowledge.finished(run);
         try {
           await search.host.tools.finished({
             runId: run.runId,
@@ -458,6 +486,9 @@ export function composeServices(options: {
       },
       modelContext: async (run) => [
         ...(await permissions.modelContext(run)),
+        ...(modeAllowsTool(run.conversationMode ?? 'work', 'KnowledgeBase')
+          ? await knowledge.modelContext(run)
+          : []),
         ...(run.workspaceRoot &&
         modeAllowsTool(run.conversationMode ?? 'work', 'BrowserControl') &&
         agents.coordination.permits(run, 'BrowserControl')
@@ -465,6 +496,9 @@ export function composeServices(options: {
           : []),
       ],
       prepareModelMessages: images.prepareModelMessages,
+      projectMessages: (run, messages) => knowledgeContext.project(run.runId, messages),
+      modelAttempt: (run, attemptId, messages) =>
+        knowledgeContext.delivered(run.runId, attemptId, messages),
       release: permissions.release,
     },
   });
@@ -472,6 +506,7 @@ export function composeServices(options: {
   const getSystemPrompts = (): Promise<SystemPromptTexts> =>
     (systemPromptsPromise ??= loadSystemPrompts(options.entryDirectory));
   const chat = createChatService({
+    projectToolHistory: knowledgeContext.project,
     conversations: database.store,
     isInternalSession: async (id) =>
       Boolean(await database.store.getAgentTask({ childSessionId: id })),
@@ -627,6 +662,7 @@ export function composeServices(options: {
     stream,
   });
   return {
+    knowledge: knowledgeManagement,
     agents,
     modelPreferences,
     messageImages,

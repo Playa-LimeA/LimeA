@@ -57,6 +57,8 @@ import { ModelSettingsPage } from '../settings/model-settings-page';
 import { SettingsSidebar } from '../settings/settings-sidebar';
 import { SpeechSettingsPage } from '../settings/speech-settings-page';
 import { SkillsSettingsPage } from '../settings/skills-settings-page';
+import { KnowledgeSettingsPage } from '../settings/knowledge-settings-page';
+import { KnowledgeReferenceProvider } from '../knowledge/knowledge-preview';
 import { UsageSettingsPage } from '../settings/usage-settings-page';
 import { AutomationsPage } from '../automations/automations-page';
 import '../automations/automations.css';
@@ -73,26 +75,55 @@ import {
 } from './model-request-feedback';
 
 type ActiveView = 'workspace' | 'settings' | 'automations';
+type KnowledgeChatDraft = {
+  id: string;
+  content: string;
+  sessionId?: string;
+  mode: ActiveConversationMode;
+};
 
 export function WorkspacePage({ services }: { services: DesktopApi }) {
   const [mode, setMode] = useState<ActiveConversationMode>('work');
   const [visited, setVisited] = useState<readonly ActiveConversationMode[]>(['work']);
+  const [knowledgeChat, setKnowledgeChat] = useState<KnowledgeChatDraft | null>(null);
   const changeMode = useCallback((next: ConversationMode) => {
     if (!isActiveConversationMode(next)) return;
     setVisited((previous) => (previous.includes(next) ? previous : [...previous, next]));
     setMode(next);
   }, []);
+  const openKnowledgeChat = useCallback(
+    (content: string, sessionId?: string, targetMode?: ActiveConversationMode) => {
+      const selectedMode = targetMode ?? mode;
+      changeMode(selectedMode);
+      setKnowledgeChat({
+        id: crypto.randomUUID(),
+        content,
+        ...(sessionId ? { sessionId } : {}),
+        mode: selectedMode,
+      });
+    },
+    [mode, changeMode],
+  );
+  const finishKnowledgeChat = useCallback(
+    (id: string) => setKnowledgeChat((previous) => (previous?.id === id ? null : previous)),
+    [],
+  );
   return (
     <SpeechProvider api={services}>
-      {ACTIVE_CONVERSATION_MODES.filter((item) => visited.includes(item)).map((item) => (
-        <WorkspaceContent
-          key={item}
-          services={services}
-          conversationMode={item}
-          active={mode === item}
-          onModeChange={changeMode}
-        />
-      ))}
+      <KnowledgeReferenceProvider api={services}>
+        {ACTIVE_CONVERSATION_MODES.filter((item) => visited.includes(item)).map((item) => (
+          <WorkspaceContent
+            key={item}
+            services={services}
+            conversationMode={item}
+            active={mode === item}
+            onModeChange={changeMode}
+            knowledgeChat={knowledgeChat?.mode === item ? knowledgeChat : null}
+            onKnowledgeChat={openKnowledgeChat}
+            onKnowledgeChatHandled={finishKnowledgeChat}
+          />
+        ))}
+      </KnowledgeReferenceProvider>
     </SpeechProvider>
   );
 }
@@ -102,15 +133,39 @@ function WorkspaceContent({
   conversationMode,
   active,
   onModeChange,
+  knowledgeChat,
+  onKnowledgeChat,
+  onKnowledgeChatHandled,
 }: {
   services: DesktopApi;
   conversationMode: ActiveConversationMode;
   active: boolean;
   onModeChange: (mode: ConversationMode) => void;
+  knowledgeChat: KnowledgeChatDraft | null;
+  onKnowledgeChat(content: string, sessionId?: string, mode?: ActiveConversationMode): void;
+  onKnowledgeChatHandled(id: string): void;
 }) {
   const modeConfig = MODE_CONFIG[conversationMode];
   const { t } = useTranslation('shell');
   const chat = useChatWorkspace(services, conversationMode, active);
+  const knowledgeChatHandling = useRef<string | null>(null);
+  useEffect(() => {
+    if (!knowledgeChat || knowledgeChatHandling.current === knowledgeChat.id) return;
+    knowledgeChatHandling.current = knowledgeChat.id;
+    setActiveView('workspace');
+    void (async () => {
+      if (knowledgeChat.sessionId) await chat.selectSession(knowledgeChat.sessionId);
+      const draft = chat.workspaceChoice.current.current;
+      if (knowledgeChat.sessionId && draft.id !== `session:${knowledgeChat.sessionId}`) {
+        onKnowledgeChatHandled(knowledgeChat.id);
+        return;
+      }
+      chat.workspaceChoice.setContent(
+        draft.content ? `${draft.content}\n\n${knowledgeChat.content}` : knowledgeChat.content,
+      );
+      onKnowledgeChatHandled(knowledgeChat.id);
+    })();
+  }, [knowledgeChat, chat, onKnowledgeChatHandled]);
   const [changesDetails, setChangesDetails] = useState<{
     sessionId: string;
     runId: string;
@@ -150,6 +205,7 @@ function WorkspaceContent({
     | 'services'
     | 'plugins'
     | 'skills'
+    | 'knowledge'
     | 'speech'
     | 'usage'
     | 'characters'
@@ -924,6 +980,12 @@ function WorkspaceContent({
                       <SpeechSettingsPage />
                     ) : settingsPage === 'skills' ? (
                       <SkillsSettingsPage services={services} />
+                    ) : settingsPage === 'knowledge' ? (
+                      <KnowledgeSettingsPage
+                        services={services}
+                        active={active && activeView === 'settings'}
+                        onChat={onKnowledgeChat}
+                      />
                     ) : settingsPage === 'usage' ? (
                       <UsageSettingsPage services={services} />
                     ) : settingsPage === 'general' ? (

@@ -11,6 +11,7 @@ import { registerSpeechIpc } from './speech-ipc';
 import { registerCharacterIpc } from './character-ipc';
 import { registerPluginMarketIpc } from './plugin-market-ipc';
 import { registerFilesIpc } from './files-ipc';
+import { registerKnowledgeIpc } from './knowledge-ipc';
 import { messageImageInputSchema } from '../../shared/contracts/local-images';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import {
@@ -166,6 +167,7 @@ export function registerDesktopIpc(
   const disposePluginMarket = registerPluginMarketIpc({ backend, assertMainFrame });
   const disposeCharacters = registerCharacterIpc({ windows, backend, assertMainFrame });
   const disposeFiles = registerFilesIpc({ backend, assertMainFrame });
+  const disposeKnowledge = registerKnowledgeIpc({ backend, assertMainFrame });
   ipcMain.handle(DESKTOP_IPC.getSearchSettings, async (event) => {
     assertMainFrame(event);
     await backend.start();
@@ -1014,6 +1016,7 @@ export function registerDesktopIpc(
 
   return async () => {
     await disposeFiles();
+    disposeKnowledge();
     disposeSpeech();
     disposeCharacters();
     disposePluginMarket();

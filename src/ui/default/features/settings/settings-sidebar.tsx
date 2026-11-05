@@ -46,6 +46,7 @@ type SettingsPageId =
   | 'services'
   | 'plugins'
   | 'skills'
+  | 'knowledge'
   | 'speech'
   | 'usage'
   | 'characters'
@@ -137,7 +138,12 @@ export function SettingsSidebar({
           active: page === 'browser',
         },
         { label: t('settings.computerControl'), icon: Monitor },
-        { label: t('settings.knowledgeBase'), icon: BookOpenText },
+        {
+          label: t('settings.knowledgeBase'),
+          icon: BookOpenText,
+          page: 'knowledge',
+          active: page === 'knowledge',
+        },
         {
           label: t('settings.serviceConfiguration'),
           icon: Earth,

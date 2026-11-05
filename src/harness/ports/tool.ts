@@ -15,6 +15,10 @@ export interface ToolScope
   approvedWebOrigin?: string;
   browserOrigins?: string[];
   browserInteractive?: boolean;
+  /** Canonical source path admitted for this knowledge import operation. */
+  knowledgeApprovedPath?: string;
+  /** Remaining model-visible knowledge bytes for this call, after current step input/results. */
+  knowledgeBudgetBytes?: number;
   /** 本轮产出的助手消息；文件改动快照按消息与步骤归属。 */
   messageId?: string;
   stepId?: string;

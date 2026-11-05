@@ -36,6 +36,8 @@ import {
   parseRenderedFileReference,
 } from '../../../../shared/file-reference';
 import { FileReferenceContext, type FileReferenceActions } from './file-reference-context';
+import { KnowledgeReferenceContext } from './knowledge-reference-context';
+import { parseRenderedKnowledgeReference } from '../../../../shared/knowledge-reference';
 import { fileReferenceMarkdownAdapter } from './file-reference-markdown';
 import { LocalImage, LocalImageMessageContext } from './local-image';
 import { LOCAL_IMAGE_PREFIX } from '../../../../shared/local-image-reference';
@@ -52,6 +54,7 @@ import {
 
 // 正文和工具代码共享一个延迟入口，复用 Streamdown，避免分包把共同依赖拉进主入口。
 export { CodeBlock } from 'streamdown';
+const ExternalMediaContext = createContext(true);
 
 const codeIconExtensions: Record<string, string> = {
   bash: 'sh',
@@ -157,7 +160,10 @@ function MarkdownLink({
   const { t } = useTranslation('shell');
   const [copied, setCopied] = useState(false);
   const fileReferences = useContext(FileReferenceContext);
+  const knowledgeReferences = useContext(KnowledgeReferenceContext);
+  const externalMedia = useContext(ExternalMediaContext);
   const url = typeof href === 'string' ? href : '';
+  const citationId = parseRenderedKnowledgeReference(url);
   const isExternal = siteOrigin(url) !== null;
   const reference = fileReferences ? parseRenderedFileReference(url) : null;
   const referencePath = reference ? formatFileReferencePath(reference) : '';
@@ -167,6 +173,10 @@ function MarkdownLink({
     referencePath + (sourceLabel && sourceLabel !== label ? ` (${sourceLabel})` : '');
 
   function openReference() {
+    if (citationId) {
+      knowledgeReferences?.onOpen(citationId);
+      return;
+    }
     if (reference) fileReferences?.onOpen(reference);
   }
 
@@ -196,11 +206,11 @@ function MarkdownLink({
           className={`${className ?? ''} chat-inline-link${reference ? ' chat-file-token' : ''}`}
           href={url}
           rel="noreferrer"
-          target={reference ? undefined : '_blank'}
+          target={reference || citationId ? undefined : '_blank'}
           title={reference ? referenceTitle : isExternal ? url : undefined}
           onClick={(event) => {
             event.preventDefault();
-            if (reference) openReference();
+            if (reference || citationId) openReference();
             else openInBrowser();
           }}
           onAuxClick={(event) => {
@@ -218,7 +228,7 @@ function MarkdownLink({
             </>
           ) : (
             <>
-              <SiteIcon url={url} />
+              {externalMedia && <SiteIcon url={url} />}
               {children}
             </>
           )}
@@ -234,33 +244,45 @@ function MarkdownLink({
           {copied ? t('chat.messageCopied') : t(reference ? 'files.copyPath' : 'chat.copyLink')}
         </ContextMenuItem>
         <ContextMenuItem
-          disabled={!reference && !isExternal}
-          onSelect={reference ? openReference : openInBrowser}
+          disabled={
+            (!reference && !citationId && !isExternal) ||
+            Boolean(citationId && !knowledgeReferences)
+          }
+          onSelect={reference || citationId ? openReference : openInBrowser}
         >
-          {reference ? t('files.openReference', { path: referencePath }) : t('chat.openInBrowser')}
+          {citationId
+            ? t('knowledge.viewCitation')
+            : reference
+              ? t('files.openReference', { path: referencePath })
+              : t('chat.openInBrowser')}
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
   );
 }
 
-const markdownComponents: Components = {
-  img: (props) => {
-    const source = typeof props.src === 'string' ? props.src : '';
-    if (source.startsWith(LOCAL_IMAGE_PREFIX)) {
-      try {
-        return (
-          <LocalImage
-            source={decodeURIComponent(source.slice(LOCAL_IMAGE_PREFIX.length))}
-            alt={props.alt ?? ''}
-          />
-        );
-      } catch {
-        return <span>{props.alt}</span>;
-      }
+const MarkdownImage: NonNullable<Components['img']> = (props) => {
+  const externalMedia = useContext(ExternalMediaContext);
+  const { t } = useTranslation('shell');
+  const source = typeof props.src === 'string' ? props.src : '';
+  if (!externalMedia) return <span>{props.alt || t('knowledge.imageOmitted')}</span>;
+  if (source.startsWith(LOCAL_IMAGE_PREFIX)) {
+    try {
+      return (
+        <LocalImage
+          source={decodeURIComponent(source.slice(LOCAL_IMAGE_PREFIX.length))}
+          alt={props.alt ?? ''}
+        />
+      );
+    } catch {
+      return <span>{props.alt}</span>;
     }
-    return <defaultComponents.img {...props} />;
-  },
+  }
+  return <defaultComponents.img {...props} />;
+};
+
+const markdownComponents: Components = {
+  img: MarkdownImage,
   a: MarkdownLink,
   code: ({ children, className, ...props }) => {
     if ('data-block' in props) {
@@ -348,12 +370,15 @@ export function AssistantMarkdown({
   streaming,
   fileReferences,
   outputViews = false,
+  externalMedia = true,
 }: {
   content: string;
   streaming: boolean;
   fileReferences?: FileReferenceActions | undefined;
   /** 仅助手正文启用，文件预览、角色说明和工具问题保持普通 Markdown。 */
   outputViews?: boolean;
+  /** 受管知识页预览关闭远程图片与站点图标的自动获取。 */
+  externalMedia?: boolean;
 }) {
   const { t } = useTranslation('shell');
   const [highlighter, setHighlighter] = useState(() => loadedHighlighter);
@@ -375,8 +400,10 @@ export function AssistantMarkdown({
     [highlighter],
   );
   const localImages = useContext(LocalImageMessageContext);
+  const knowledgeReferences = useContext(KnowledgeReferenceContext);
   const referencesAvailable =
-    Boolean(fileReferences || localImages) && fileReferenceMarkdownAdapter.available;
+    Boolean(fileReferences || localImages || knowledgeReferences) &&
+    fileReferenceMarkdownAdapter.available;
   const useOutputBlocks = outputViews && content.includes('limea-view');
   useEffect(() => {
     if (fileReferences && !fileReferenceMarkdownAdapter.available)
@@ -384,40 +411,42 @@ export function AssistantMarkdown({
   }, [fileReferences]);
 
   return (
-    <FileReferenceContext.Provider value={referencesAvailable ? (fileReferences ?? null) : null}>
-      {fileReferences && !fileReferenceMarkdownAdapter.available && (
-        <p className="chat-markdown-loading" role="status">
-          {t('files.referenceUnavailable')}
-        </p>
-      )}
-      <OutputStreamingContext.Provider value={streaming}>
-        <Streamdown
-          // Streamdown 的 memo 不比较 rehypePlugins；上下文启停必须重建清理配置。
-          key={referencesAvailable ? 'file-references' : 'markdown'}
-          className="chat-markdown"
-          codeBlockMaxHeight="min(80vh, 720px)"
-          components={markdownComponents}
-          controls={markdownControls}
-          linkSafety={{ enabled: false }}
-          // 自定义 BlockComponent 仅在 streaming 模式被库调用；静态回放关闭未完成文本补全。
-          mode={streaming || useOutputBlocks ? 'streaming' : 'static'}
-          parseIncompleteMarkdown={streaming}
-          isAnimating={streaming}
-          {...(useOutputBlocks
-            ? {
-                BlockComponent: AssistantContentBlock,
-                parseMarkdownIntoBlocksFn: parseOutputMarkdownIntoBlocks,
-              }
-            : {})}
-          plugins={plugins}
-          {...(referencesAvailable
-            ? { rehypePlugins: fileReferenceMarkdownAdapter.rehypePlugins }
-            : {})}
-          tableMaxHeight="65vh"
-        >
-          {content}
-        </Streamdown>
-      </OutputStreamingContext.Provider>
-    </FileReferenceContext.Provider>
+    <ExternalMediaContext.Provider value={externalMedia}>
+      <FileReferenceContext.Provider value={referencesAvailable ? (fileReferences ?? null) : null}>
+        {fileReferences && !fileReferenceMarkdownAdapter.available && (
+          <p className="chat-markdown-loading" role="status">
+            {t('files.referenceUnavailable')}
+          </p>
+        )}
+        <OutputStreamingContext.Provider value={streaming}>
+          <Streamdown
+            // Streamdown 的 memo 不比较 rehypePlugins；上下文启停必须重建清理配置。
+            key={referencesAvailable ? 'file-references' : 'markdown'}
+            className="chat-markdown"
+            codeBlockMaxHeight="min(80vh, 720px)"
+            components={markdownComponents}
+            controls={markdownControls}
+            linkSafety={{ enabled: false }}
+            // 自定义 BlockComponent 仅在 streaming 模式被库调用；静态回放关闭未完成文本补全。
+            mode={streaming || useOutputBlocks ? 'streaming' : 'static'}
+            parseIncompleteMarkdown={streaming}
+            isAnimating={streaming}
+            {...(useOutputBlocks
+              ? {
+                  BlockComponent: AssistantContentBlock,
+                  parseMarkdownIntoBlocksFn: parseOutputMarkdownIntoBlocks,
+                }
+              : {})}
+            plugins={plugins}
+            {...(referencesAvailable
+              ? { rehypePlugins: fileReferenceMarkdownAdapter.rehypePlugins }
+              : {})}
+            tableMaxHeight="65vh"
+          >
+            {content}
+          </Streamdown>
+        </OutputStreamingContext.Provider>
+      </FileReferenceContext.Provider>
+    </ExternalMediaContext.Provider>
   );
 }

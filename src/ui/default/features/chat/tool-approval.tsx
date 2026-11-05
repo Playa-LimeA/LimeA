@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, FileText, Folder, Globe, Terminal } from 'lucide-react';
+import { BookOpenText, ChevronRight, FileText, Folder, Globe, Terminal } from 'lucide-react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { ToolApproval } from '../../../../shared/contracts/approvals';
 import { isBrowserTool } from '../../../../shared/contracts/browser';
@@ -59,48 +59,57 @@ export function ToolApprovalPrompt({
     <div className="tool-approval-prompt" role="region" aria-label={t('chat.approvalRequests')}>
       {visible.map((item) => {
         const isCommand = item.kind === 'command';
+        const isKnowledge = item.kind === 'knowledge-base';
         const isBrowser = item.kind === 'browser' && isBrowserTool(item.toolName ?? '');
         const isBrowserWrite = isBrowser && item.accessMode === 'write';
         const isSearch = item.toolName === 'Glob' || item.toolName === 'Grep';
         const isFileWrite = item.kind === 'file' && item.accessMode === 'write';
-        const title = isBrowserWrite
-          ? t('browser.approveInteraction')
-          : isBrowser
-            ? t('browser.approveAccess')
-            : isSearch
-              ? t('chat.searchApprovalTitle')
-              : isCommand
-                ? t('command.approvalCommandTitle')
-                : isFileWrite
-                  ? t('chat.approvalWriteTitle')
-                  : item.kind === 'directory'
-                    ? item.accessMode === 'write'
-                      ? t('command.approvalWriteTitle')
-                      : t('command.approvalReadTitle')
-                    : item.kind === 'domain'
-                      ? t('command.approvalDomainTitle')
-                      : t('chat.approvalTitle');
-        const scope = isBrowserWrite
-          ? t('browser.interactionScope')
-          : isBrowser
-            ? t('browser.accessScope')
-            : isSearch
-              ? t(
-                  item.kind === 'directory'
-                    ? 'chat.searchApprovalDirectory'
-                    : 'chat.searchApprovalFile',
-                )
-              : isCommand
-                ? t('command.approvalCommand')
-                : isFileWrite
-                  ? t('chat.approvalWriteScope')
-                  : item.kind === 'directory'
-                    ? item.accessMode === 'write'
-                      ? t('command.approvalWrite')
-                      : t('command.approvalRead')
-                    : item.kind === 'domain'
-                      ? t('command.approvalDomain')
-                      : t('chat.approvalReadScope');
+        const title = isKnowledge
+          ? t(item.accessMode === 'write' ? 'knowledge.approvalWrite' : 'knowledge.approvalRead')
+          : isBrowserWrite
+            ? t('browser.approveInteraction')
+            : isBrowser
+              ? t('browser.approveAccess')
+              : isSearch
+                ? t('chat.searchApprovalTitle')
+                : isCommand
+                  ? t('command.approvalCommandTitle')
+                  : isFileWrite
+                    ? t('chat.approvalWriteTitle')
+                    : item.kind === 'directory'
+                      ? item.accessMode === 'write'
+                        ? t('command.approvalWriteTitle')
+                        : t('command.approvalReadTitle')
+                      : item.kind === 'domain'
+                        ? t('command.approvalDomainTitle')
+                        : t('chat.approvalTitle');
+        const scope = isKnowledge
+          ? t(
+              item.accessMode === 'write'
+                ? 'knowledge.approvalWriteScope'
+                : 'knowledge.approvalReadScope',
+            )
+          : isBrowserWrite
+            ? t('browser.interactionScope')
+            : isBrowser
+              ? t('browser.accessScope')
+              : isSearch
+                ? t(
+                    item.kind === 'directory'
+                      ? 'chat.searchApprovalDirectory'
+                      : 'chat.searchApprovalFile',
+                  )
+                : isCommand
+                  ? t('command.approvalCommand')
+                  : isFileWrite
+                    ? t('chat.approvalWriteScope')
+                    : item.kind === 'directory'
+                      ? item.accessMode === 'write'
+                        ? t('command.approvalWrite')
+                        : t('command.approvalRead')
+                      : item.kind === 'domain'
+                        ? t('command.approvalDomain')
+                        : t('chat.approvalReadScope');
         let command = '';
         let searchPattern = '';
         if (isSearch) {
@@ -143,13 +152,15 @@ export function ToolApprovalPrompt({
             fileChange = '';
           }
         }
-        const Icon = isCommand
-          ? Terminal
-          : item.kind === 'directory'
-            ? Folder
-            : item.kind === 'domain' || isBrowser
-              ? Globe
-              : FileText;
+        const Icon = isKnowledge
+          ? BookOpenText
+          : isCommand
+            ? Terminal
+            : item.kind === 'directory'
+              ? Folder
+              : item.kind === 'domain' || isBrowser
+                ? Globe
+                : FileText;
         return (
           <Item
             key={item.request.approvalId}
@@ -163,9 +174,13 @@ export function ToolApprovalPrompt({
                 <Icon aria-hidden="true" className="size-icon-sm" />
                 {title}
               </ItemTitle>
-              <code className="tool-approval-target" title={isCommand ? undefined : item.path}>
-                {isCommand ? commandTitle(command) : item.path}
-              </code>
+              {isKnowledge ? (
+                <span className="tool-approval-target">{item.path}</span>
+              ) : (
+                <code className="tool-approval-target" title={isCommand ? undefined : item.path}>
+                  {isCommand ? commandTitle(command) : item.path}
+                </code>
+              )}
               <p className="tool-approval-scope">{scope}</p>
             </ItemContent>
             <ItemActions className="tool-approval-actions">
@@ -194,14 +209,14 @@ export function ToolApprovalPrompt({
               </summary>
               <div className="tool-approval-detail-content">
                 {isCommand && <span>{t('command.approvalWorkingDirectory')}</span>}
-                <code>{item.path}</code>
+                {isKnowledge ? <span>{item.path}</span> : <code>{item.path}</code>}
                 {isSearch && (
                   <>
                     <span>{t('chat.searchPattern')}</span>
                     <code>{searchPattern}</code>
                   </>
                 )}
-                {isBrowser && (
+                {(isBrowser || isKnowledge) && (
                   <pre className="command-output" tabIndex={0}>
                     {item.inputJson}
                   </pre>

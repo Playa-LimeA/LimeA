@@ -278,6 +278,8 @@ export function startBackend(): void {
         return services.commands.list(operation.sessionId);
       case 'list-session-todos':
         return services.conversations.listSessionTodos(operation.sessionId);
+      case 'knowledge':
+        return services.knowledge.request(operation.input);
       case 'list-automations':
         return services.automations.list();
       case 'create-automation':

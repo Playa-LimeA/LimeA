@@ -1,6 +1,10 @@
 import { defaultRehypePlugins, type StreamdownProps } from 'streamdown';
 import { formatFileReferenceHref, parseFileReference } from '../../../../shared/file-reference.ts';
 import {
+  formatKnowledgeReferenceHref,
+  parseKnowledgeReference,
+} from '../../../../shared/knowledge-reference.ts';
+import {
   isLocalImageSource,
   LOCAL_IMAGE_PREFIX,
 } from '../../../../shared/local-image-reference.ts';
@@ -23,6 +27,11 @@ function fileReferencePlugin() {
       }
       if (node.type === 'element' && node.tagName === 'a' && node.properties) {
         const href = node.properties.href;
+        const citationId = typeof href === 'string' ? parseKnowledgeReference(href) : null;
+        if (citationId) {
+          node.properties.href = formatKnowledgeReferenceHref(citationId);
+          return;
+        }
         if (typeof href === 'string' && !/^https?:\/\//i.test(href) && !href.startsWith('#')) {
           const reference = parseFileReference(href);
           if (reference) node.properties.href = formatFileReferenceHref(reference);

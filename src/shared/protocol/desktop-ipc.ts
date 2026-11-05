@@ -1,4 +1,5 @@
 export const DESKTOP_IPC = {
+  knowledgeRequest: 'limea:knowledge:request',
   terminalRequest: 'limea:terminal:request',
   browserRequest: 'limea:browser:request',
   browserMount: 'limea:browser:mount',

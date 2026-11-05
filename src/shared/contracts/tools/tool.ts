@@ -1,4 +1,12 @@
 import {
+  knowledgeTools,
+  isKnowledgeTool,
+  knowledgeToolSchemas,
+  knowledgeToolResultSchema,
+  type KnowledgeToolInput,
+  type KnowledgeToolResult,
+} from './knowledge.ts';
+import {
   browserTools,
   isBrowserTool,
   browserToolSchemas,
@@ -112,6 +120,7 @@ import {
 } from './skill.ts';
 
 const builtinToolNameSchema = z.enum([
+  ...knowledgeTools,
   ...browserTools,
   'SpawnAgent',
   'GetAgent',
@@ -137,6 +146,7 @@ const builtinToolNameSchema = z.enum([
 export const toolNameSchema = z.union([builtinToolNameSchema, pluginToolNameSchema]);
 export type ToolName = z.infer<typeof toolNameSchema>;
 export type BuiltinToolInput =
+  | KnowledgeToolInput
   | BrowserInput
   | AgentToolInput
   | AskInput
@@ -156,6 +166,7 @@ export type BuiltinToolInput =
   | AutomationToolInput;
 export type ToolInput = BuiltinToolInput | Record<string, import('@limea/plugin-api').JsonValue>;
 export type ToolResult =
+  | KnowledgeToolResult
   | BrowserResult
   | AgentToolResult
   | AskResult
@@ -173,6 +184,7 @@ export type ToolResult =
   | AutomationToolResult
   | PluginToolResult;
 export type ToolResultSummary =
+  | KnowledgeToolResult
   | BrowserResult
   | AgentToolResult
   | AskResult
@@ -190,6 +202,7 @@ export type ToolResultSummary =
   | AutomationToolResultSummary
   | PluginToolResult;
 export function parseToolInput(name: ToolName, value: unknown): ToolInput {
+  if (isKnowledgeTool(name)) return knowledgeToolSchemas[name].parse(value);
   if (isBrowserTool(name)) return browserToolSchemas[name].parse(value);
   if (isAgentTool(name))
     return {
@@ -221,6 +234,12 @@ export function parseToolInput(name: ToolName, value: unknown): ToolInput {
           : jobInputSchema.parse(value);
 }
 export function parseToolResult(name: ToolName, value: unknown): ToolResult {
+  if (isKnowledgeTool(name)) {
+    const result = knowledgeToolResultSchema.parse(value);
+    if (new TextEncoder().encode(JSON.stringify(result)).byteLength > 30000)
+      throw new Error('tool-result-too-large');
+    return result;
+  }
   if (name === 'BrowserScreenshot') return imageReadResultSchema.parse(value);
   if (isBrowserTool(name)) return browserResultSchema.parse(value);
   if (isAgentTool(name)) return agentToolResultSchema.parse(value);
@@ -253,6 +272,10 @@ export function parseToolResult(name: ToolName, value: unknown): ToolResult {
   return result;
 }
 export function summarizeToolResult(result: ToolResult): ToolResultSummary {
+  if (result.type === 'knowledge') {
+    const { content: _content, ...summary } = result;
+    return summary;
+  }
   if (result.type === 'browser') return { ...result, content: result.content.slice(0, 2000) };
   if (result.type === 'subagents') return result;
   if (result.type === 'plugin') return result;

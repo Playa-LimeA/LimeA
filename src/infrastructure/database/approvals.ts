@@ -23,13 +23,15 @@ export function createApprovalRepositories(db: DatabaseSync, transact: <T>(actio
       toolCallId: String(row['toolCallId']),
       reason: automatic
         ? 'Allowed by the saved run policy'
-        : row['kind'] === 'browser'
-          ? 'Use the signed-in browser for this run, including website third-party resources and requests'
-          : row['accessMode'] === 'write'
-            ? `${String(row['toolName'])} may write this file for this run`
-            : row['kind'] === 'directory'
-              ? 'Recursively read this directory for this run'
-              : 'Read a file outside the workspace for this run',
+        : row['kind'] === 'knowledge-base'
+          ? 'Access the selected knowledge base for this session'
+          : row['kind'] === 'browser'
+            ? 'Use the signed-in browser for this run, including website third-party resources and requests'
+            : row['accessMode'] === 'write'
+              ? `${String(row['toolName'])} may write this file for this run`
+              : row['kind'] === 'directory'
+                ? 'Recursively read this directory for this run'
+                : 'Read a file outside the workspace for this run',
       isAutomatic: automatic,
     };
     return {
@@ -71,7 +73,9 @@ export function createApprovalRepositories(db: DatabaseSync, transact: <T>(actio
           path: z.string().min(1).max(4096),
           inputJson: z.string().max(2 * 1024 * 1024),
           automatic: z.boolean(),
-          kind: z.enum(['file', 'command', 'directory', 'domain', 'browser']).default('file'),
+          kind: z
+            .enum(['file', 'command', 'directory', 'domain', 'browser', 'knowledge-base'])
+            .default('file'),
           accessMode: z.enum(['read', 'write']).default('read'),
         })
         .strict()

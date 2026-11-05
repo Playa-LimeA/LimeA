@@ -7,9 +7,76 @@ import { createHash } from 'node:crypto';
 import { rgPath } from '@vscode/ripgrep';
 import { build } from 'vite';
 
+function knowledgePdfResources(includeParser: boolean) {
+  return {
+    name: 'limea-knowledge-pdf-resources',
+    generateBundle(this: {
+      emitFile: (file: { type: 'asset'; fileName: string; source: Uint8Array }) => unknown;
+    }) {
+      const emitDirectory = (directory: string, prefix: string) => {
+        for (const entry of readdirSync(directory, { withFileTypes: true })) {
+          const file = resolve(directory, entry.name);
+          if (entry.isDirectory()) emitDirectory(file, `${prefix}/${entry.name}`);
+          else
+            this.emitFile({
+              type: 'asset',
+              fileName: `${prefix}/${entry.name}`,
+              source: readFileSync(file),
+            });
+        }
+      };
+      for (const directory of ['cmaps', 'standard_fonts', 'wasm'])
+        emitDirectory(resolve('node_modules/pdfjs-dist', directory), `pdf-resources/${directory}`);
+      if (includeParser)
+        for (const name of ['pdf.mjs', 'pdf.worker.mjs'])
+          this.emitFile({
+            type: 'asset',
+            fileName: `pdf-resources/legacy/build/${name}`,
+            source: readFileSync(resolve('node_modules/pdfjs-dist/legacy/build', name)),
+          });
+      this.emitFile({
+        type: 'asset',
+        fileName: 'pdf-resources/LICENSE',
+        source: readFileSync(resolve('node_modules/pdfjs-dist/LICENSE')),
+      });
+    },
+  };
+}
+
 export default defineConfig({
   main: {
     plugins: [
+      knowledgePdfResources(true),
+      {
+        name: 'limea-knowledge-pdf-worker',
+        async generateBundle() {
+          const result = await build({
+            configFile: false,
+            logLevel: 'warn',
+            build: {
+              ssr: resolve('src/infrastructure/knowledge/pdf-worker.ts'),
+              write: false,
+              target: 'node24',
+              rolldownOptions: {
+                external: (id) => id.startsWith('node:'),
+                output: {
+                  format: 'es',
+                  entryFileNames: 'knowledge-pdf-worker.mjs',
+                  codeSplitting: false,
+                },
+              },
+            },
+          });
+          for (const output of Array.isArray(result) ? result : [result]) {
+            if (!('output' in output)) throw new Error('Missing knowledge PDF worker bundle');
+            for (const chunk of output.output) {
+              if (chunk.type !== 'chunk' || chunk.fileName !== 'knowledge-pdf-worker.mjs')
+                throw new Error('Unexpected knowledge PDF worker chunk');
+              this.emitFile({ type: 'asset', fileName: chunk.fileName, source: chunk.code });
+            }
+          }
+        },
+      },
       {
         name: 'limea-file-highlight-worker',
         async generateBundle() {
@@ -187,6 +254,7 @@ export default defineConfig({
     worker: { format: 'es' },
     resolve: { alias: { '@': resolve('src') } },
     plugins: [
+      knowledgePdfResources(false),
       react(),
       tailwindcss(),
       {

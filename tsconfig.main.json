@@ -19,7 +19,9 @@
     "src/integrations/models/**/*.ts",
     "src/plugins/backend/**/*.ts",
     "src/integrations/speech/**/*.ts",
-    "src/infrastructure/images/**/*.ts"
+    "src/infrastructure/images/**/*.ts",
+    "src/infrastructure/knowledge/**/*.ts",
+    "src/infrastructure/concurrency/**/*.ts"
   ],
   "exclude": ["**/*.test.ts"]
 }

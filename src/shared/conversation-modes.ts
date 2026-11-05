@@ -1,4 +1,5 @@
 import { browserTools } from './contracts/browser.ts';
+import { knowledgeTools } from './contracts/tools/knowledge.ts';
 import type { ToolName } from './contracts/tools/tool.ts';
 import type { ConversationMode } from './contracts/conversation-mode.ts';
 import type { OutputViewType } from './contracts/output-view.ts';
@@ -49,6 +50,7 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
       'subagents',
     ],
     tools: [
+      ...knowledgeTools,
       ...browserTools,
       'SpawnAgent',
       'GetAgent',
@@ -80,7 +82,18 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
     sessionStatus: false,
     detailsInitiallyOpen: false,
     panels: ['files', 'review', 'miniGame'],
-    tools: ['Ask', 'Read', 'ReadImage', 'Glob', 'Grep', 'Write', 'Edit', 'WebFetch', 'WebSearch'],
+    tools: [
+      ...knowledgeTools,
+      'Ask',
+      'Read',
+      'ReadImage',
+      'Glob',
+      'Grep',
+      'Write',
+      'Edit',
+      'WebFetch',
+      'WebSearch',
+    ],
     prompt: 'chat',
     outputViews: ['image-list', 'timeline', 'distribution'],
   },

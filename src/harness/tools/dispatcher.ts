@@ -1,4 +1,5 @@
 import { isAgentTool } from '../../shared/contracts/subagents.ts';
+import { isKnowledgeTool, KnowledgeError } from '../../shared/contracts/tools/knowledge.ts';
 import { BrowserError, isBrowserTool } from '../../shared/contracts/browser.ts';
 import { FileReadError } from '../ports/file-reader.ts';
 import type { ToolScope } from '../ports/tool.ts';
@@ -44,39 +45,41 @@ export async function dispatchTool(options: {
   } catch {
     parsed = { success: false };
   }
-  const prefix = isBrowserTool(options.record.name)
-    ? 'browser'
-    : isAgentTool(options.record.name)
-      ? 'subagent'
-      : options.record.name.startsWith('plugin_')
-        ? 'plugin'
-        : options.record.name === 'Ask'
-          ? 'ask'
-          : options.record.name === 'PopQuiz'
-            ? 'pop-quiz'
-            : options.record.name === 'ReadImage'
-              ? 'image'
-              : options.record.name === 'Glob'
-                ? 'glob'
-                : options.record.name === 'Grep'
-                  ? 'grep'
-                  : options.record.name === 'Read'
-                    ? 'read'
-                    : options.record.name === 'Edit'
-                      ? 'edit'
-                      : options.record.name === 'Write'
-                        ? 'write'
-                        : options.record.name === 'WebFetch'
-                          ? 'web-fetch'
-                          : options.record.name === 'WebSearch'
-                            ? 'search'
-                            : options.record.name === 'Skill'
-                              ? 'skill'
-                              : options.record.name === 'Todo'
-                                ? 'todo'
-                                : options.record.name === 'Automation'
-                                  ? 'automation'
-                                  : 'command';
+  const prefix = isKnowledgeTool(options.record.name)
+    ? 'knowledge'
+    : isBrowserTool(options.record.name)
+      ? 'browser'
+      : isAgentTool(options.record.name)
+        ? 'subagent'
+        : options.record.name.startsWith('plugin_')
+          ? 'plugin'
+          : options.record.name === 'Ask'
+            ? 'ask'
+            : options.record.name === 'PopQuiz'
+              ? 'pop-quiz'
+              : options.record.name === 'ReadImage'
+                ? 'image'
+                : options.record.name === 'Glob'
+                  ? 'glob'
+                  : options.record.name === 'Grep'
+                    ? 'grep'
+                    : options.record.name === 'Read'
+                      ? 'read'
+                      : options.record.name === 'Edit'
+                        ? 'edit'
+                        : options.record.name === 'Write'
+                          ? 'write'
+                          : options.record.name === 'WebFetch'
+                            ? 'web-fetch'
+                            : options.record.name === 'WebSearch'
+                              ? 'search'
+                              : options.record.name === 'Skill'
+                                ? 'skill'
+                                : options.record.name === 'Todo'
+                                  ? 'todo'
+                                  : options.record.name === 'Automation'
+                                    ? 'automation'
+                                    : 'command';
   const queued = await confirmToolWrite(() =>
     options.store.queueTool({
       executionId: options.record.executionId,
@@ -145,6 +148,7 @@ export async function dispatchTool(options: {
   } catch (error) {
     if (error instanceof ToolStorageError) throw error;
     const code =
+      error instanceof KnowledgeError ||
       error instanceof BrowserError ||
       error instanceof FileReadError ||
       error instanceof CommandError ||
@@ -168,7 +172,8 @@ export async function dispatchTool(options: {
               ? 'cancelled'
               : 'failed',
         errorCode: code,
-        ...(error instanceof CommandError ||
+        ...(error instanceof KnowledgeError ||
+        error instanceof CommandError ||
         error instanceof BrowserError ||
         (isAgentTool(options.record.name) && error instanceof Error)
           ? { errorMessage: error.message.slice(0, 2048) }

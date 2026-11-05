@@ -1,4 +1,5 @@
 import { isPluginToolName } from '../../shared/contracts/tools/plugin.ts';
+import { isKnowledgeTool } from '../../shared/contracts/tools/knowledge.ts';
 import { BrowserError, isBrowserTool, type BrowserInput } from '../../shared/contracts/browser.ts';
 import type { BuiltinToolInput } from '../../shared/contracts/tools/tool.ts';
 import { AskError } from '../../shared/contracts/tools/ask.ts';
@@ -50,6 +51,10 @@ export function createToolPermissions(
   resolveCommandShell?: (mode: 'request' | 'auto' | 'full') => Promise<ShellSnapshot>,
   resolveImagePath?: (referenceId: string, sessionId: string) => Promise<string>,
   browserTarget?: (sessionId: string, input: BrowserInput) => Promise<string[]>,
+  knowledge?: Pick<
+    ReturnType<typeof import('../knowledge/knowledge-service.ts').createKnowledgeService>,
+    'authorize'
+  >,
 ) {
   const waiting = new Map<string, () => void>();
   const grants = new Map<string, Set<string>>();
@@ -240,6 +245,12 @@ export function createToolPermissions(
         permissionMode: policy.permissionMode,
         ...(policy.shellSnapshot ? { shellSnapshot: policy.shellSnapshot } : {}),
       };
+      if (isKnowledgeTool(execution.name)) {
+        if (!knowledge) throw new FileReadError('knowledge-unavailable');
+        return knowledge.authorize(run, execution, signal, (path, automatic, kind, access) =>
+          approve(execution, signal, onPending, path, automatic, kind, access),
+        );
+      }
       if (execution.name === 'shell') {
         const expected = expectedShell;
         const actual = policy.shellSnapshot!;

@@ -36,6 +36,7 @@ import { compactionThreshold, estimateContextTokens } from '../../harness/core/c
 import { historicalToolObservation, unfinishedTextObservation } from './history-observations.ts';
 
 import type { WorkspaceService } from '../projects/workspaces.ts';
+import { knowledgeErrorReference } from '../../shared/contracts/tools/knowledge.ts';
 import { permissionModeSchema } from '../../shared/contracts/workspaces.ts';
 import { DEFAULT_USER_PROFILE, type UserProfile } from '../../shared/contracts/user-profile.ts';
 
@@ -111,6 +112,10 @@ export function createChatService(options: {
   ) => Promise<void>;
   isInternalSession?: (sessionId: string) => Promise<boolean>;
   runtimeHistory?: (runId: string) => Promise<HistoricalRunObservation[]>;
+  projectToolHistory?: (
+    runId: string,
+    messages: readonly ModelMessage[],
+  ) => Promise<readonly ModelMessage[]>;
   conversations: ConversationStore;
   commands?: CommandService;
   runs: RunController;
@@ -308,9 +313,13 @@ export function createChatService(options: {
                     }
                   : {
                       type: 'error-text',
-                      value: record.errorMessage
-                        ? `${record.errorCode}: ${record.errorMessage}`
-                        : (record.errorCode ?? 'read-io-failed'),
+                      value: knowledgeErrorReference(
+                        record.name,
+                        record.errorMessage
+                          ? `${record.errorCode}: ${record.errorMessage}`
+                          : (record.errorCode ?? 'read-io-failed'),
+                        record.executionId,
+                      ),
                     },
               },
             ],
@@ -349,6 +358,10 @@ export function createChatService(options: {
             previous.content += `\n\n${metadata}`;
           else group.push({ role: 'assistant', content: metadata });
         }
+      }
+      if (options.projectToolHistory) {
+        const projected = await options.projectToolHistory(context.runId, group);
+        group.splice(0, group.length, ...projected);
       }
       const length = group.reduce(
         (sum, item) =>

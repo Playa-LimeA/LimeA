@@ -133,3 +133,19 @@ test('默认插件顺序失配显式禁用文件引用，不删除已有安全�
   };
   assert.equal(createFileReferenceMarkdownAdapter(reordered).available, false);
 });
+
+test('知识引用经过真实清理链保留身份，伪造路径不能成为文件引用', () => {
+  const { rehypePlugins } = createFileReferenceMarkdownAdapter();
+  const result = render('[原文](knowledge:citation_123-Ab)', rehypePlugins);
+  assert.deepEqual(result.hrefs, ['#limea-knowledge-citation_123-Ab']);
+  assert.deepEqual(result.references, []);
+  for (const source of [
+    '[x](knowledge:../secret)',
+    '[x](knowledge:file:///secret)',
+    '[x](knowledge:a%2Fb)',
+  ]) {
+    const invalid = render(source, rehypePlugins);
+    assert.deepEqual(invalid.references, []);
+    assert.equal(invalid.hrefs.some(Boolean), false);
+  }
+});

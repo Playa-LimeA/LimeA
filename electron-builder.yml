@@ -21,6 +21,9 @@ asarUnpack:
   - out/main/database-worker.cjs
   - out/main/plugin-database-worker.cjs
   - out/main/highlight-worker.cjs
+  - out/main/knowledge-pdf-worker.mjs
+  - out/main/pdf-resources/**
+  - '**/node_modules/@napi-rs/**/*'
   - out/main/database-migrations/**
   - out/main/sandbox-resources/srt-win/**
   - out/main/sandbox-resources/mxc/native/**

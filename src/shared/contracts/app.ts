@@ -18,6 +18,7 @@ import type { GitApi } from './git';
 import type { PluginMarketApi } from './plugin-market';
 import type { AutomationsApi } from './automations';
 import type { LocalImagesApi } from './local-images';
+import type { KnowledgeApi } from './knowledge-api';
 
 export type StartupPhase = 'starting' | 'shell-ready' | 'failed' | 'quitting';
 
@@ -56,6 +57,7 @@ export interface DesktopApi
     SkillsApi,
     FilesApi,
     LocalImagesApi,
+    KnowledgeApi,
     GitApi,
     AutomationsApi {
   getUserProfile(): Promise<UserProfile>;

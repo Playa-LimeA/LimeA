@@ -1,4 +1,14 @@
+import { asSchema } from '@ai-sdk/provider-utils';
+import {
+  knowledgeMessageBytes,
+  knowledgeContextFailure,
+  remainingKnowledgeBudgetBytes,
+} from '../../shared/knowledge-context-budget.ts';
 import { isAgentTool } from '../../shared/contracts/subagents.ts';
+import {
+  isKnowledgeTool,
+  knowledgeErrorReference,
+} from '../../shared/contracts/tools/knowledge.ts';
 import type { RunCoordination } from '../ports/run-coordination.ts';
 import { modeAllowsTool } from '../../shared/conversation-modes.ts';
 import { createPrivateModel } from './private-model.ts';
@@ -127,6 +137,15 @@ export function createRunController(options: {
     finished?: (run: RunRecord) => Promise<void>;
     store: ToolStore;
     modelContext?: (run: RunRecord) => Promise<readonly ModelMessage[]>;
+    projectMessages?: (
+      run: RunRecord,
+      messages: readonly ModelMessage[],
+    ) => Promise<readonly ModelMessage[]>;
+    modelAttempt?: (
+      run: RunRecord,
+      attemptId: string,
+      messages: readonly ModelMessage[],
+    ) => Promise<void>;
     prepareModelMessages?: (
       run: RunRecord,
       messages: readonly ModelMessage[],
@@ -361,12 +380,13 @@ export function createRunController(options: {
         // WebSearch 的开关与本步 Driver 的搜索计划同源（运行记录的 searchPlan 取自首步
         // Driver），换模型后搜索方式跟随新连接，工具列表与系统提示词不会各说各话。
         const enabledToolsFor = (driver: ModelDriver) =>
-          input.workspaceRoot && driver.toolsSupported && options.tools
+          driver.toolsSupported && options.tools
             ? {
                 ...options.tools,
                 definitions: [
                   ...options.tools.definitions.filter(
                     (tool) =>
+                      (Boolean(input.workspaceRoot) || isKnowledgeTool(tool.name)) &&
                       (options.coordination?.permits(record, tool.name) ??
                         !isAgentTool(tool.name)) &&
                       modeAllowsTool(
@@ -376,9 +396,10 @@ export function createRunController(options: {
                       (tool.name !== 'WebSearch' || driver.searchPlan?.mode === 'external') &&
                       (tool.name !== 'ReadImage' || driver.imageInputSupported === true),
                   ),
-                  ...(options.tools.dynamicDefinitions?.(record) ?? []).filter(
-                    (tool) => options.coordination?.permits(record, tool.name) ?? true,
-                  ),
+                  ...(input.workspaceRoot
+                    ? (options.tools.dynamicDefinitions?.(record) ?? [])
+                    : []
+                  ).filter((tool) => options.coordination?.permits(record, tool.name) ?? true),
                 ],
               }
             : undefined;
@@ -413,6 +434,16 @@ export function createRunController(options: {
           const observations =
             (await options.coordination?.beforeStep(record, stepId, parts.length)) ?? [];
           messages.push(...observations);
+          if (options.tools?.projectMessages) {
+            const before = estimateContextTokens(messages);
+            const projected = await options.tools.projectMessages(record, messages);
+            messages.splice(0, messages.length, ...projected);
+            if (observedTokens !== undefined)
+              observedTokens = Math.max(
+                0,
+                observedTokens - Math.max(0, before - estimateContextTokens(messages)),
+              );
+          }
           const estimatedTokens = Math.max(observedTokens ?? 0, estimateContextTokens(messages));
           if (
             stepOrdinal > 0 &&
@@ -597,6 +628,65 @@ export function createRunController(options: {
           const modelMessages = modelContext.length
             ? [...preparedMessages, ...modelContext]
             : preparedMessages;
+          // Knowledge is admitted only after image preparation and all runtime context have been added.
+          const hasKnowledge = knowledgeMessageBytes(modelMessages) > 0;
+          let knowledgeToolTokens = 0;
+          if (
+            stepTools &&
+            (hasKnowledge ||
+              stepTools.definitions.some((definition) => isKnowledgeTool(definition.name)))
+          ) {
+            const toolEstimates = await Promise.all(
+              stepTools.definitions.map(async (definition) => {
+                const descriptions = [
+                  definition.description,
+                  ...Object.values(definition.descriptionByLanguage ?? {}),
+                ];
+                const descriptionTokens = Math.max(
+                  ...descriptions.map((description) => estimateContextTokens(description)),
+                );
+                const schemas = [
+                  ...new Set([
+                    definition.inputSchema,
+                    ...Object.values(definition.inputSchemaByLanguage ?? {}),
+                  ]),
+                ];
+                const schemaTokens = await Promise.all(
+                  schemas.map(async (schema) =>
+                    estimateContextTokens(await asSchema(schema).jsonSchema),
+                  ),
+                );
+                return (
+                  estimateContextTokens(definition.name) +
+                  descriptionTokens +
+                  Math.max(...schemaTokens) +
+                  16
+                );
+              }),
+            );
+            knowledgeToolTokens = toolEstimates.reduce((sum, tokens) => sum + tokens, 0);
+          }
+          const knowledgeBudget = {
+            contextWindow: input.model.contextWindow,
+            outputReserve: input.model.contextOutputReserve ?? input.model.maxOutputTokens,
+            observedTokens,
+            toolTokens: knowledgeToolTokens,
+            instructionTokens: interaction ? estimateContextTokens(interaction.instruction) : 0,
+          };
+          const knowledgeFailure = knowledgeContextFailure({
+            ...knowledgeBudget,
+            messages: modelMessages,
+          });
+          if (knowledgeFailure) {
+            boundaryError = knowledgeFailure;
+            errorCode = knowledgeFailure;
+            trace('run.knowledge-context-limit', {
+              reason: knowledgeFailure,
+              stepOrdinal,
+              bytes: knowledgeMessageBytes(modelMessages),
+            });
+            break;
+          }
           // 图片预处理可能在响应头之前耗尽文本预算；只扩大实际携带图片的这一步。
           const timeoutMs =
             options.retryPolicy?.timeoutMs ??
@@ -639,13 +729,19 @@ export function createRunController(options: {
                     signal: controller.signal,
                     ...options.retryPolicy,
                     timeoutMs,
+                    ...(options.tools?.modelAttempt
+                      ? {
+                          onAttempt: (attempt) =>
+                            options.tools!.modelAttempt!(record, attempt.attemptId, modelMessages),
+                        }
+                      : {}),
                     ...(preferences ? { maxAttempts: preferences.retryCount + 1 } : {}),
                   }),
                 }
               : {}),
             // 工作区归属也用于只读文件引用；传递上下文不应取决于模型是否开放工具。
             ...(input.workspaceRoot ? { workspaceRoot: input.workspaceRoot } : {}),
-            ...(stepTools
+            ...(stepTools?.definitions.length
               ? {
                   tools: stepTools.definitions,
                   allowToolCalls: true,
@@ -866,6 +962,23 @@ export function createRunController(options: {
           }
           // 工具调用只能在有工具时产生；此守卫只为类型收窄，正常不可达。
           if (!stepTools) break;
+          const responseForContext: ModelMessage[] = responseMessages ?? [
+            {
+              role: 'assistant',
+              content: [
+                ...parts
+                  .slice(stepStart)
+                  .filter((part) => part.kind === 'text')
+                  .map((part) => ({ type: 'text' as const, text: part.text })),
+                ...[...calls.values()].map((entry) => ({
+                  type: 'tool-call' as const,
+                  toolCallId: entry.record.callId,
+                  toolName: entry.record.name,
+                  input: entry.input,
+                })),
+              ],
+            },
+          ];
           const results: ModelMessage[] = [];
           for (const entry of calls.values()) {
             if (controller.signal.aborted) break;
@@ -888,6 +1001,15 @@ export function createRunController(options: {
                 (definition) => definition.name === entry.record.name,
               )!,
               context: {
+                ...(isKnowledgeTool(entry.record.name)
+                  ? {
+                      knowledgeBudgetBytes: remainingKnowledgeBudgetBytes({
+                        ...knowledgeBudget,
+                        observedTokens,
+                        messages: [...modelMessages, ...responseForContext, ...results],
+                      }),
+                    }
+                  : {}),
                 privateModel: createPrivateModel(
                   input.model,
                   controller.signal,
@@ -902,7 +1024,7 @@ export function createRunController(options: {
                 ...(record.shellSnapshot ? { shellSnapshot: record.shellSnapshot } : {}),
               },
               store: stepTools.store,
-              workspaceRoot: input.workspaceRoot!,
+              workspaceRoot: input.workspaceRoot ?? '',
               signal: controller.signal,
               ...(stepTools?.acquireWrite
                 ? {
@@ -956,9 +1078,13 @@ export function createRunController(options: {
                       }
                     : {
                         type: 'error-text',
-                        value: updated.errorMessage
-                          ? `${updated.errorCode}: ${updated.errorMessage}`
-                          : (updated.errorCode ?? 'read-io-failed'),
+                        value: knowledgeErrorReference(
+                          updated.name,
+                          updated.errorMessage
+                            ? `${updated.errorCode}: ${updated.errorMessage}`
+                            : (updated.errorCode ?? 'read-io-failed'),
+                          updated.executionId,
+                        ),
                       },
                 },
               ],
@@ -966,27 +1092,8 @@ export function createRunController(options: {
           }
           if (controller.signal.aborted) break;
           if (observedTokens !== undefined) observedTokens += estimateContextTokens(results);
-          // 同一次运行的厂商签名仅沿后台 SDK 消息续传；不进入数据库或界面。
-          messages.push(
-            ...(responseMessages ?? [
-              {
-                role: 'assistant' as const,
-                content: [
-                  ...parts
-                    .slice(stepStart)
-                    .filter((part) => part.kind === 'text')
-                    .map((part) => ({ type: 'text' as const, text: part.text })),
-                  ...[...calls.values()].map((entry) => ({
-                    type: 'tool-call' as const,
-                    toolCallId: entry.record.callId,
-                    toolName: entry.record.name,
-                    input: entry.input,
-                  })),
-                ],
-              },
-            ]),
-            ...results,
-          );
+          // Same response and result projection is used for budgeting and for the next request.
+          messages.push(...responseForContext, ...results);
         }
       }
     } catch (error) {

@@ -27,6 +27,7 @@ export function createModelAttemptLifecycle(options: {
   timeoutMs?: number;
   maxAttempts?: number;
   baseDelayMs?: number;
+  onAttempt?: (attempt: ModelAttempt) => Promise<void>;
 }): ModelAttemptLifecycle {
   const budget = options.timeoutMs ?? MODEL_STEP_TIMEOUT_MS;
   const maxAttempts = options.maxAttempts ?? MODEL_DEFAULT_ATTEMPTS;
@@ -88,6 +89,7 @@ export function createModelAttemptLifecycle(options: {
           usage: null,
         }),
       );
+      if (options.onAttempt) await save(() => options.onAttempt!(current!));
       const next = await update({ state: 'requesting', stopReason: null, nextAttemptAt: null });
       check();
       return { state: next, timeoutMs: Math.max(1, Math.ceil(deadline - performance.now())) };
