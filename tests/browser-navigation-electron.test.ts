@@ -27,6 +27,20 @@ test(
       title: '浏览器导航验证',
       conversationMode: 'work',
     });
+    db.store.beginRun({
+      sessionId: 'navigation',
+      runId: 'seed',
+      requestKey: 'seed',
+      inputMessageId: 'seed-user',
+      outputMessageId: 'seed-answer',
+      content: '查看浏览器状态',
+    });
+    db.store.finishRun({
+      runId: 'seed',
+      revision: 1,
+      content: '浏览器状态测试',
+      status: 'completed',
+    });
     await db.close();
     let slowRequests = 0;
     const server = createServer((req, res) => {
@@ -124,6 +138,26 @@ test(
       assert.ok(
         records.pages?.every((p) => p.sessionId === 'navigation' && p.profileId === 'shared'),
       );
+      await panel.getByRole('tab', { name: '链接测试', exact: true }).click();
+      await page.getByRole('button', { name: '收起右侧栏', exact: true }).click();
+      await page.getByRole('button', { name: '打开会话状态', exact: true }).click();
+      const statusPanel = page.locator('#session-status-panel');
+      await statusPanel.getByText('未接管', { exact: true }).waitFor();
+      assert.equal(await statusPanel.getByText('LimeA 本地预览', { exact: true }).count(), 0);
+      await page.screenshot({ path: resolve('artifacts/browser-navigation/status-panel.png') });
+      await statusPanel.getByRole('button').filter({ hasText: '新标签内容' }).click();
+      await page.waitForFunction(
+        (url) =>
+          document.querySelector(
+            '.workspace-root:not([hidden]) .browser-panel [role="tab"][aria-selected="true"]',
+          )?.textContent === '新标签内容' &&
+          document.querySelector<HTMLInputElement>(
+            '.workspace-root:not([hidden]) .browser-panel input',
+          )?.value === url,
+        `${origin}/child`,
+      );
+      assert.equal(await address.inputValue(), `${origin}/child`);
+      assert.equal(await panel.isVisible(), true);
       assert.equal(
         await panel.getByText('切换侧栏不会中断后台浏览。手动操作前请点击接管。').count(),
         0,

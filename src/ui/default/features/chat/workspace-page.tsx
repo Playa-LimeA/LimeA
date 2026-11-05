@@ -1,3 +1,5 @@
+import { useBrowserStatus } from './browser/use-browser-status';
+import type { BrowserNavigation } from './browser/browser-status';
 import { BrowserSettingsPage } from '../settings/browser-settings-page';
 import { SubagentUiContext, type SubagentNavigation } from './subagent-context';
 import { SubagentSettingsPage } from '../settings/subagent-settings-page';
@@ -268,9 +270,34 @@ function WorkspaceContent({
     setAgentNavigation(null);
     setSteerError(false);
   }, [chat.activeSessionId]);
+  const browser = useBrowserStatus(services, chat.activeSessionId, active && statusPanelOpen);
+  const [browserNavigation, setBrowserNavigation] = useState<BrowserNavigation | null>(null);
+  const openBrowser = useCallback(
+    (pageId: string) => {
+      if (!chat.activeSessionId) return;
+      setBrowserNavigation({
+        sessionId: chat.activeSessionId,
+        pageId,
+        requestId: crypto.randomUUID(),
+      });
+      setStatusPanelOpen(false);
+      setFileNavigation(null);
+      setAgentNavigation(null);
+      if (detailsPanelRef.current?.isCollapsed())
+        detailsPanelRef.current.resize(`${lastDetailsSize.current}%`);
+    },
+    [chat.activeSessionId, detailsPanelRef],
+  );
+  const finishBrowserNavigation = useCallback((requestId: string) => {
+    setBrowserNavigation((current) => (current?.requestId === requestId ? null : current));
+  }, []);
+  useEffect(() => {
+    setBrowserNavigation(null);
+  }, [chat.activeSessionId]);
   const sessionStatus = useMemo(
     () => ({
       ...buildSessionStatus(gitStatus, sessionTodos),
+      browser,
       subagents: agents.tasks.map((task) => ({
         id: task.taskId,
         name: task.title,
@@ -278,7 +305,7 @@ function WorkspaceContent({
         state: task.phase ?? task.status,
       })),
     }),
-    [gitStatus, sessionTodos, agents],
+    [gitStatus, sessionTodos, agents, browser],
   );
   const branchActions = useMemo<GitBranchActions | null>(
     () =>
@@ -960,6 +987,7 @@ function WorkspaceContent({
                             graphActions={graphActions}
                             container={requestContainer}
                             data={sessionStatus}
+                            onOpenBrowser={openBrowser}
                             onOpenAgent={openAgent}
                             onOpenAgents={() => openAgent(null)}
                             onClose={() => setStatusPanelOpen(false)}
@@ -989,6 +1017,8 @@ function WorkspaceContent({
                       panelRef={detailsPanelRef}
                     >
                       <RightWorkspacePanel
+                        browserNavigation={browserNavigation}
+                        onBrowserNavigationComplete={finishBrowserNavigation}
                         agents={agents}
                         agentNavigation={agentNavigation}
                         onAgentNavigationComplete={finishAgentNavigation}

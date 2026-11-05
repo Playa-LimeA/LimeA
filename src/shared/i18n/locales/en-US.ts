@@ -27,6 +27,7 @@ export const enUS = {
     accessScope:
       'Allow this run to visit the website with browser cookies and read signed-in content. Pages can load third-party resources and send requests to other sites; this is not network domain isolation. Web fetch permission does not grant this access.',
     loading: 'Page loading.',
+    pageUnavailable: 'The target page is closed or unavailable.',
     controlledPage: 'Assistant controls: {{title}}',
     manualReady: 'No page is currently under assistant control.',
     approveInteraction: 'Allow website interaction',
@@ -1659,7 +1660,9 @@ export const enUS = {
       subagentState: { running: 'Running', done: 'Done' },
       todos: 'To-dos',
       todoProgress: '{{done}}/{{total}}',
-      browser: 'Right-side browser',
+      browser: 'Browser',
+      browserControlled: 'Assistant in control',
+      browserManual: 'Not controlled',
     },
     errors: {
       workspaceInvalid: 'The selected workspace is unavailable',

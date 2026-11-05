@@ -64,6 +64,7 @@ export const zhCN = {
     empty: '新建一个网页，或让助手打开网站。',
     background: '切换侧栏不会中断后台浏览。手动操作前请点击接管。',
     loading: '页面加载中。',
+    pageUnavailable: '目标网页已关闭或不可用。',
     controlledPage: '助手正在控制：{{title}}',
     manualReady: '助手当前未控制页面。',
   },
@@ -1570,7 +1571,9 @@ export const zhCN = {
       subagentState: { running: '运行中', done: '已完成' },
       todos: '待办',
       todoProgress: '{{done}}/{{total}}',
-      browser: '右侧浏览器',
+      browser: '浏览器',
+      browserControlled: '智能体控制中',
+      browserManual: '未接管',
     },
     errors: {
       workspaceInvalid: '所选工作区不可用，请重新选择目录',

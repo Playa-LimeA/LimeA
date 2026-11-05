@@ -1,3 +1,4 @@
+import type { BrowserNavigation } from './browser-status';
 import { useEffect, useRef, useState } from 'react';
 import { Globe2, Plus, X, ArrowRight, Hand, LoaderCircle, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -16,10 +17,14 @@ export function BrowserPanel({
   services,
   sessionId,
   active,
+  navigation,
+  onNavigationComplete,
 }: {
   services: BrowserApi;
   sessionId: string | null;
   active: boolean;
+  navigation?: BrowserNavigation | null;
+  onNavigationComplete?: ((requestId: string) => void) | undefined;
 }) {
   const { t } = useTranslation('shell');
   const [pages, setPages] = useState<BrowserPage[]>([]);
@@ -77,8 +82,20 @@ export function BrowserPanel({
             (displayRevision.current?.sessionId !== sessionId ||
               displayRevision.current.revision !== hint.revision);
           if (follow) displayRevision.current = { sessionId, revision: hint.revision };
+          const target = navigation?.sessionId === sessionId ? navigation : null;
+          if (target) {
+            if (!next.some((p) => p.pageId === target.pageId))
+              setError(t('browser.pageUnavailable'));
+            onNavigationComplete?.(target.requestId);
+          }
           setSelected((old) =>
-            follow ? hint.pageId : next.some((p) => p.pageId === old) ? old : next[0]?.pageId,
+            target && next.some((p) => p.pageId === target.pageId)
+              ? target.pageId
+              : follow
+                ? hint.pageId
+                : next.some((p) => p.pageId === old)
+                  ? old
+                  : next[0]?.pageId,
           );
         }
       } catch {
@@ -91,7 +108,7 @@ export function BrowserPanel({
       live = false;
       clearTimeout(timer);
     };
-  }, [services, sessionId, active, t, refresh]);
+  }, [services, sessionId, active, t, refresh, navigation, onNavigationComplete]);
   useEffect(() => {
     if (!sessionId) return;
     let live = true;

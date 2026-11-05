@@ -376,6 +376,30 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
             runs[0]!.session.sessionId,
           );
           assert.ok(state.states!.some((s) => s.pageId === state.display?.pageId && s.controlled));
+          // The status board tracks the controlled page even while the user views another tab.
+          await page.locator('.browser-panel [role="tab"][title="about:blank"]').click();
+          await page.getByRole('button', { name: '打开会话状态', exact: true }).click();
+          const statusPanel = page.locator('#session-status-panel');
+          await statusPanel.getByText('智能体控制中', { exact: true }).waitFor();
+          const browserRow = statusPanel.getByRole('button').filter({ hasText: '/A' });
+          await browserRow.waitFor();
+          assert.equal(await statusPanel.getByText('LimeA 本地预览', { exact: true }).count(), 0);
+          await mkdir(resolve('artifacts/browser-navigation'), { recursive: true });
+          await page.screenshot({ path: resolve('artifacts/browser-navigation/status-panel.png') });
+          await browserRow.click();
+          await page.waitForFunction(
+            () =>
+              document.querySelector(
+                '.workspace-root:not([hidden]) .browser-panel [role="tab"][aria-selected="true"]',
+              )?.textContent === '/A',
+          );
+          const afterNavigation = await page.evaluate(
+            (sessionId) => window.limea.browserRequest({ action: 'list', sessionId }),
+            runs[0]!.session.sessionId,
+          );
+          assert.ok(
+            afterNavigation.states?.some((s) => s.pageId === state.display?.pageId && s.controlled),
+          );
           const preview = await app!.evaluate(async ({ BrowserWindow, desktopCapturer }) => {
             const target = BrowserWindow.getAllWindows()[0]!;
             const sources = await desktopCapturer.getSources({

@@ -1,3 +1,4 @@
+import type { BrowserNavigation } from './browser/browser-status';
 import { BrowserPanel } from './browser/browser-panel';
 import {
   Suspense,
@@ -94,6 +95,8 @@ export function RightWorkspacePanel({
   imageNavigation,
   onImageNavigationComplete,
   agents = { tasks: [], waiting: false, cursor: 0 },
+  browserNavigation,
+  onBrowserNavigationComplete,
   agentNavigation,
   onAgentNavigationComplete,
 }: {
@@ -117,6 +120,8 @@ export function RightWorkspacePanel({
   imageNavigation?: MessageImageNavigation | null;
   onImageNavigationComplete?: () => void;
   agents?: AgentSnapshot;
+  browserNavigation?: BrowserNavigation | null;
+  onBrowserNavigationComplete?: (requestId: string) => void;
   agentNavigation?: SubagentNavigation | null;
   onAgentNavigationComplete?: (requestId: string) => void;
 }) {
@@ -189,6 +194,14 @@ export function RightWorkspacePanel({
     },
     [controller, finishNavigation, onCloseChanges],
   );
+  useEffect(() => {
+    if (
+      active &&
+      browserNavigation?.sessionId === sessionId &&
+      availableEntries.includes('browser')
+    )
+      openEntry('browser');
+  }, [active, browserNavigation, sessionId, availableEntries, openEntry]);
   const [autoOpenTool, setAutoOpenTool] = useState<string>();
   useEffect(() => {
     if (
@@ -573,6 +586,8 @@ export function RightWorkspacePanel({
                 >
                   {id === 'browser' ? (
                     <BrowserPanel
+                      navigation={browserNavigation ?? null}
+                      onNavigationComplete={onBrowserNavigationComplete}
                       services={services}
                       sessionId={sessionId}
                       active={active && selectedId === id}

@@ -1,4 +1,4 @@
-/** 会话状态面板的共享展示类型。子代理、待办与 Git 已接真实数据，其余占位由调用方提供。 */
+/** 会话状态面板的共享展示类型。子代理、待办、Git 与浏览器使用真实数据，终端仍为占位。 */
 
 import type { GitErrorCode } from '../../../../../shared/contracts/git';
 
@@ -58,6 +58,8 @@ export interface StatusTodo {
 }
 
 export interface StatusBrowserPage {
+  pageId: string;
+  controlled: boolean;
   title: string;
   url: string;
 }
@@ -113,5 +115,5 @@ export const placeholderSessionStatus: SessionStatusData = {
   ],
   subagents: [],
   todos: [],
-  browser: { title: 'LimeA 本地预览', url: 'localhost:5173' },
+  browser: null,
 };

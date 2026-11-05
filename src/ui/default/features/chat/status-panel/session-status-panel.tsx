@@ -39,6 +39,7 @@ export function SessionStatusPanel({
   onClose,
   onOpenAgent,
   onOpenAgents,
+  onOpenBrowser,
   workspaceRoot,
 }: {
   /** 分支列举与检出能力。 */
@@ -53,6 +54,7 @@ export function SessionStatusPanel({
   onClose: () => void;
   onOpenAgent?: (id: string) => void;
   onOpenAgents?: () => void;
+  onOpenBrowser?: (pageId: string) => void;
   workspaceRoot?: string | null;
 }) {
   const { t } = useTranslation('shell');
@@ -281,19 +283,31 @@ export function SessionStatusPanel({
         )}
 
         {browser && (
-          <StatusSection icon={Globe} title={t('chat.statusPanel.browser')}>
-            <div className="session-status-row">
+          <StatusSection
+            icon={Globe}
+            title={t('chat.statusPanel.browser')}
+            trailing={t(
+              browser.controlled
+                ? 'chat.statusPanel.browserControlled'
+                : 'chat.statusPanel.browserManual',
+            )}
+          >
+            <button
+              type="button"
+              className="session-status-row session-status-row-button"
+              onClick={() => onOpenBrowser?.(browser.pageId)}
+              disabled={!onOpenBrowser}
+              title={browser.url}
+            >
               <Globe className="session-status-row-icon" aria-hidden="true" />
-              <span
-                className="session-status-row-label session-status-ellipsis"
-                title={browser.url}
-              >
-                {browser.title}
-              </span>
-              <span className="session-status-row-value">
+              <span className="session-status-browser-page">
+                <span className="session-status-ellipsis">
+                  {browser.title || t('browser.blank')}
+                </span>
                 <span className="session-status-muted session-status-ellipsis">{browser.url}</span>
               </span>
-            </div>
+              <ChevronRight className="session-status-row-chevron" aria-hidden="true" />
+            </button>
           </StatusSection>
         )}
       </div>

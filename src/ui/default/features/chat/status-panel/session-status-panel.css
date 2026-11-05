@@ -1,4 +1,4 @@
-/* 会话状态面板：浮在会话右上角的只读卡片，当前数据全部为占位。 */
+/* 会话状态面板：浮在会话右上角的只读卡片，展示当前会话的活动摘要。 */
 .session-status-toggle {
   position: relative;
   display: inline-flex;
@@ -938,4 +938,13 @@
   to {
     transform: rotate(360deg);
   }
+}
+
+.session-status-browser-page {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  text-align: start;
 }
