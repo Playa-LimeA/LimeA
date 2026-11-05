@@ -1,3 +1,4 @@
+import { useTerminalStatus } from './status-panel/use-terminal-status';
 import { useBrowserStatus } from './browser/use-browser-status';
 import type { BrowserNavigation } from './browser/browser-status';
 import { BrowserSettingsPage } from '../settings/browser-settings-page';
@@ -294,9 +295,39 @@ function WorkspaceContent({
   useEffect(() => {
     setBrowserNavigation(null);
   }, [chat.activeSessionId]);
+  const terminals = useTerminalStatus(services, chat.activeSessionId, active && statusPanelOpen);
+  const [terminalNavigation, setTerminalNavigation] = useState<{
+    sessionId: string;
+    terminalId: string;
+    requestId: string;
+  } | null>(null);
+  const openTerminal = useCallback(
+    (terminalId: string) => {
+      if (!chat.activeSessionId) return;
+      setTerminalNavigation({
+        sessionId: chat.activeSessionId,
+        terminalId,
+        requestId: crypto.randomUUID(),
+      });
+      setStatusPanelOpen(false);
+      setFileNavigation(null);
+      setAgentNavigation(null);
+      setBrowserNavigation(null);
+      if (detailsPanelRef.current?.isCollapsed())
+        detailsPanelRef.current.resize(`${lastDetailsSize.current}%`);
+    },
+    [chat.activeSessionId, detailsPanelRef],
+  );
+  const finishTerminalNavigation = useCallback((requestId: string) => {
+    setTerminalNavigation((current) => (current?.requestId === requestId ? null : current));
+  }, []);
+  useEffect(() => {
+    setTerminalNavigation(null);
+  }, [chat.activeSessionId]);
   const sessionStatus = useMemo(
     () => ({
       ...buildSessionStatus(gitStatus, sessionTodos),
+      terminals,
       browser,
       subagents: agents.tasks.map((task) => ({
         id: task.taskId,
@@ -305,7 +336,7 @@ function WorkspaceContent({
         state: task.phase ?? task.status,
       })),
     }),
-    [gitStatus, sessionTodos, agents, browser],
+    [gitStatus, sessionTodos, agents, browser, terminals],
   );
   const branchActions = useMemo<GitBranchActions | null>(
     () =>
@@ -988,6 +1019,7 @@ function WorkspaceContent({
                             container={requestContainer}
                             data={sessionStatus}
                             onOpenBrowser={openBrowser}
+                            onOpenTerminal={openTerminal}
                             onOpenAgent={openAgent}
                             onOpenAgents={() => openAgent(null)}
                             onClose={() => setStatusPanelOpen(false)}
@@ -1017,6 +1049,8 @@ function WorkspaceContent({
                       panelRef={detailsPanelRef}
                     >
                       <RightWorkspacePanel
+                        terminalNavigation={terminalNavigation}
+                        onTerminalNavigationComplete={finishTerminalNavigation}
                         terminalWorkspaceRoot={chat.activeSession?.workspaceRoot ?? null}
                         browserNavigation={browserNavigation}
                         onBrowserNavigationComplete={finishBrowserNavigation}

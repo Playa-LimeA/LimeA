@@ -2,6 +2,7 @@ import { type TranslationShape, zhCN } from './zh-CN';
 
 export const enUS = {
   terminal: {
+    connected: 'Shell running',
     title: 'Terminal',
     shell: 'Shell',
     new: 'New terminal',
@@ -1677,8 +1678,8 @@ export const enUS = {
       cancel: 'Cancel',
       ahead: '{{count}} commits ahead',
       behind: '{{count}} commits behind',
-      terminals: 'Terminals',
-      terminalCount: '{{count}} running',
+      terminals: 'Manual terminals',
+      terminalCount: '{{count}} terminals',
       running: 'Running',
       stop: 'Stop',
       subagents: 'Subagents',

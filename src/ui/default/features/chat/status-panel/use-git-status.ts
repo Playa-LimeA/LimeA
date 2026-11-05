@@ -16,7 +16,7 @@ import { toStatusGitInfo } from './status-git-info';
  */
 export { toStatusGitInfo } from './status-git-info';
 
-/** 组装面板数据：git 与待办用真实值，终端仍为占位，浏览器与子智能体由调用方提供。 */
+/** 组装面板数据：git 与待办用真实值，终端、浏览器与子智能体由调用方提供。 */
 export function buildSessionStatus(
   git: GitStatusSummary | null,
   todos: StatusTodo[],

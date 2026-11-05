@@ -88,6 +88,8 @@ export function RightWorkspacePanel({
   workspace,
   sessionId,
   terminalWorkspaceRoot,
+  terminalNavigation,
+  onTerminalNavigationComplete,
   messages,
   changes,
   changesRefresh,
@@ -113,6 +115,8 @@ export function RightWorkspacePanel({
   services: DesktopApi;
   workspace: Workspace | null;
   sessionId: string | null;
+  terminalNavigation?: { sessionId: string; terminalId: string; requestId: string } | null;
+  onTerminalNavigationComplete?: (requestId: string) => void;
   terminalWorkspaceRoot?: string | null;
   messages: ChatMessage[];
   changes: { sessionId: string; runId: string; path?: string } | null;
@@ -205,6 +209,14 @@ export function RightWorkspacePanel({
     )
       openEntry('browser');
   }, [active, browserNavigation, sessionId, availableEntries, openEntry]);
+  useEffect(() => {
+    if (
+      active &&
+      terminalNavigation?.sessionId === sessionId &&
+      availableEntries.includes('terminal')
+    )
+      openEntry('terminal');
+  }, [active, terminalNavigation, sessionId, availableEntries, openEntry]);
   const [autoOpenTool, setAutoOpenTool] = useState<string>();
   useEffect(() => {
     if (
@@ -609,6 +621,8 @@ export function RightWorkspacePanel({
                     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
                       {terminalCloseError && <p role="alert">{t('terminal.closeFailed')}</p>}
                       <TerminalPanel
+                        navigation={terminalNavigation}
+                        onNavigationComplete={onTerminalNavigationComplete}
                         services={services}
                         sessionId={sessionId}
                         active={active && selectedId === id}

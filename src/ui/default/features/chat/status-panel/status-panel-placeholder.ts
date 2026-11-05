@@ -1,4 +1,4 @@
-/** 会话状态面板的共享展示类型。子代理、待办、Git 与浏览器使用真实数据，终端仍为占位。 */
+/** 会话状态面板的共享展示类型。所有分区使用真实数据。 */
 
 import type { GitErrorCode } from '../../../../../shared/contracts/git';
 
@@ -36,11 +36,7 @@ export interface StatusGitInfo {
   error: GitErrorCode | null;
 }
 
-export interface StatusTerminalTask {
-  id: string;
-  command: string;
-  elapsed: string;
-}
+export type StatusTerminalTask = import('../../../../../shared/contracts/terminal').UserTerminal;
 
 export interface StatusSubagent {
   id: string;
@@ -73,46 +69,8 @@ export interface SessionStatusData {
 }
 
 export const placeholderSessionStatus: SessionStatusData = {
-  git: {
-    branch: 'workbuddy/status-panel',
-    ahead: 2,
-    behind: 0,
-    dirty: true,
-    changes: { added: 128, removed: 34, files: 6 },
-    files: 6,
-    changedFiles: [
-      {
-        path: 'src/ui/chat/status-panel.tsx',
-        added: 96,
-        removed: 12,
-        status: 'M.',
-        staged: true,
-        untracked: false,
-      },
-      {
-        path: 'src/ui/chat/status-panel.css',
-        added: 24,
-        removed: 6,
-        status: 'M.',
-        staged: true,
-        untracked: false,
-      },
-      {
-        path: 'src/main/git/git-actions.ts',
-        added: 8,
-        removed: 16,
-        status: '.M',
-        staged: false,
-        untracked: false,
-      },
-      { path: '.env', added: 3, removed: 0, status: '??', staged: false, untracked: true },
-    ],
-    error: null,
-  },
-  terminals: [
-    { id: 'job-1', command: 'npm run dev', elapsed: '12分04秒' },
-    { id: 'job-2', command: 'vite build --watch', elapsed: '3分18秒' },
-  ],
+  git: null,
+  terminals: [],
   subagents: [],
   todos: [],
   browser: null,

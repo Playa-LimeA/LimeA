@@ -1,5 +1,6 @@
 export const zhCN = {
   terminal: {
+    connected: '解释器运行中',
     title: '终端',
     shell: '命令解释器',
     new: '新建终端',
@@ -1585,8 +1586,8 @@ export const zhCN = {
       cancel: '取消',
       ahead: '领先 {{count}} 个提交',
       behind: '落后 {{count}} 个提交',
-      terminals: '终端',
-      terminalCount: '{{count}} 个后台',
+      terminals: '手动终端',
+      terminalCount: '{{count}} 个',
       running: '运行中',
       stop: '停止',
       subagents: '子智能体',

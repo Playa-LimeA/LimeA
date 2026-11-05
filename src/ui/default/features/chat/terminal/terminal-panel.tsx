@@ -12,7 +12,11 @@ export function TerminalPanel({
   sessionId,
   active,
   hasWorkspace,
+  navigation,
+  onNavigationComplete,
 }: {
+  navigation?: { sessionId: string; terminalId: string; requestId: string } | null | undefined;
+  onNavigationComplete?: ((requestId: string) => void) | undefined;
   services: TerminalApi;
   sessionId: string | null;
   active: boolean;
@@ -33,6 +37,11 @@ export function TerminalPanel({
   const lock = useRef(false);
   const items = entry?.sessionId === sessionId ? entry.items : [];
   const current = items.find((item) => item.terminalId === selected) ?? items.at(-1);
+  useEffect(() => {
+    if (!active || !navigation || navigation.sessionId !== sessionId) return;
+    setSelected(navigation.terminalId);
+    onNavigationComplete?.(navigation.requestId);
+  }, [active, navigation, sessionId, onNavigationComplete]);
   const reportError = useCallback(() => setError(true), []);
   useEffect(() => {
     if (!active) return;

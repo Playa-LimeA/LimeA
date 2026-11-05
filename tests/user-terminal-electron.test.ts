@@ -173,6 +173,24 @@ test(
         }
       }, terminalId);
       assert.equal(denied, true);
+      await panel.getByRole('button', { name: '新建终端', exact: true }).click();
+      await page.waitForFunction(
+        () => document.querySelectorAll('.user-terminal-tab').length === 2,
+      );
+      await page.getByRole('button', { name: '打开会话状态', exact: true }).click();
+      const terminalRows = page
+        .locator('.session-status-row')
+        .filter({ hasText: 'Command Prompt' });
+      await terminalRows.nth(1).waitFor();
+      assert.equal(await page.getByText('npm run dev', { exact: true }).count(), 0);
+      await terminalRows.first().click();
+      await page.waitForFunction(
+        () =>
+          document.querySelector('.user-terminal-tab button')?.getAttribute('aria-selected') ===
+          'true',
+      );
+      // Close only the second terminal so the existing reconnect assertions target the first.
+      await panel.getByRole('button', { name: '关闭终端', exact: true }).nth(1).click();
       await page.getByRole('button', { name: '收起右侧栏', exact: true }).click();
       assert.equal(
         await page.evaluate(
@@ -183,6 +201,13 @@ test(
         'running',
       );
       await page.locator('[data-session-id="terminal-two"]').first().click();
+      await page.getByRole('button', { name: '打开会话状态', exact: true }).click();
+      await page.locator('.session-status-row').filter({ hasText: 'Previous terminal' }).waitFor();
+      assert.equal(
+        await page.locator('.session-status-row').filter({ hasText: 'Command Prompt' }).count(),
+        0,
+      );
+      await page.getByRole('button', { name: '收起会话状态', exact: true }).first().click();
       const recovered = await page.evaluate(() =>
         window.limea.terminalRequest({
           action: 'read',

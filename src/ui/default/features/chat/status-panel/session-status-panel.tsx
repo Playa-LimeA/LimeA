@@ -12,8 +12,6 @@ import {
   GitBranch,
   Globe,
   ListChecks,
-  LoaderCircle,
-  Square,
   SquareTerminal,
   X,
   type LucideIcon,
@@ -40,6 +38,7 @@ export function SessionStatusPanel({
   onOpenAgent,
   onOpenAgents,
   onOpenBrowser,
+  onOpenTerminal,
   workspaceRoot,
 }: {
   /** 分支列举与检出能力。 */
@@ -54,6 +53,7 @@ export function SessionStatusPanel({
   onClose: () => void;
   onOpenAgent?: (id: string) => void;
   onOpenAgents?: () => void;
+  onOpenTerminal?: (terminalId: string) => void;
   onOpenBrowser?: (pageId: string) => void;
   workspaceRoot?: string | null;
 }) {
@@ -110,7 +110,6 @@ export function SessionStatusPanel({
     >
       <div className="session-status-panel-head">
         <span className="session-status-panel-title">{t('chat.statusPanel.title')}</span>
-        <span className="session-status-panel-badge">{t('chat.statusPanel.placeholder')}</span>
         <button
           aria-label={t('chat.statusPanel.hide')}
           className="session-status-icon-button"
@@ -204,29 +203,25 @@ export function SessionStatusPanel({
             trailing={t('chat.statusPanel.terminalCount', { count: terminals.length })}
           >
             {terminals.map((task) => (
-              <div className="session-status-row" key={task.id}>
-                <LoaderCircle
-                  className="session-status-row-icon session-status-spinner"
-                  aria-label={t('chat.statusPanel.running')}
-                />
-                <span
-                  className="session-status-row-label session-status-ellipsis"
-                  title={task.command}
-                >
-                  {task.command}
+              <button
+                type="button"
+                className="session-status-row w-full text-left"
+                key={task.terminalId}
+                onClick={() => onOpenTerminal?.(task.terminalId)}
+                title={task.cwd}
+              >
+                <SquareTerminal className="session-status-row-icon" aria-hidden="true" />
+                <span className="session-status-row-label session-status-ellipsis">
+                  {task.title}
                 </span>
                 <span className="session-status-row-value">
-                  <span className="session-status-elapsed">{task.elapsed}</span>
-                  <button
-                    aria-label={t('chat.statusPanel.stop')}
-                    className="session-status-icon-button"
-                    title={t('chat.statusPanel.stop')}
-                    type="button"
-                  >
-                    <Square className="size-icon-xs" aria-hidden="true" />
-                  </button>
+                  {t(
+                    task.status === 'running'
+                      ? 'terminal.connected'
+                      : `terminal.status.${task.status}`,
+                  )}
                 </span>
-              </div>
+              </button>
             ))}
           </StatusSection>
         )}
