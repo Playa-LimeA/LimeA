@@ -10,7 +10,6 @@ import {
   Cable,
   Earth,
   Globe,
-  Mail,
   Monitor,
   Palette,
   Settings,
@@ -20,8 +19,6 @@ import {
   Sparkles,
   Store,
   Speech,
-  Terminal,
-  ToggleLeft,
   UserRound,
   UserRoundGroup,
   Webhook,
@@ -132,7 +129,6 @@ export function SettingsSidebar({
           page: 'skills',
           active: page === 'skills',
         },
-        { label: t('settings.commands'), icon: Terminal },
         { label: t('settings.hooks'), icon: Webhook },
         {
           label: t('settings.browserControl'),
@@ -141,7 +137,6 @@ export function SettingsSidebar({
           active: page === 'browser',
         },
         { label: t('settings.computerControl'), icon: Monitor },
-        { label: t('settings.toolToggles'), icon: ToggleLeft },
         { label: t('settings.knowledgeBase'), icon: BookOpenText },
         {
           label: t('settings.serviceConfiguration'),
@@ -154,9 +149,8 @@ export function SettingsSidebar({
     {
       label: t('settings.channelGroup'),
       items: [
-        { label: t('settings.phoneChannel'), icon: Smartphone },
-        { label: t('settings.connectPhone'), icon: Cable },
-        { label: t('settings.email'), icon: Mail },
+        { label: t('settings.externalChannels'), icon: Cable },
+        { label: t('settings.connectPhone'), icon: Smartphone },
       ],
     },
     {

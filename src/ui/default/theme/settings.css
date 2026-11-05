@@ -1319,10 +1319,12 @@
   outline: 2px solid var(--ring);
   outline-offset: 4px;
 }
-.command-setting-row [data-slot='switch-thumb'] {
+.command-setting-row [data-slot='switch-thumb'],
+.skill-setting-row [data-slot='switch-thumb'] {
   background: var(--foreground);
 }
-.command-setting-row [data-slot='switch'][data-state='checked'] [data-slot='switch-thumb'] {
+.command-setting-row [data-slot='switch'][data-state='checked'] [data-slot='switch-thumb'],
+.skill-setting-row [data-slot='switch'][data-state='checked'] [data-slot='switch-thumb'] {
   background: var(--primary-foreground);
 }
 .command-setting-note:empty {
@@ -1578,9 +1580,38 @@
 .speech-profile-name {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 16px;
+  gap: var(--ui-space-2);
+  margin-top: var(--ui-space-4);
   max-width: 420px;
+}
+.speech-profiles-heading,
+.speech-profile-editor-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--ui-space-3);
+}
+.speech-profiles-heading {
+  margin-bottom: var(--ui-space-3);
+}
+.speech-profiles-heading .settings-service-heading {
+  margin-bottom: 0;
+}
+.speech-profile-editor-heading {
+  min-height: var(--ui-control-xs);
+}
+.speech-profile-delete {
+  color: var(--muted-foreground);
+}
+.speech-profile-delete:not(:disabled):hover {
+  background: color-mix(in oklch, var(--destructive) 8%, transparent);
+  color: var(--destructive);
+}
+.speech-profile-confirmation {
+  display: grid;
+  gap: var(--ui-space-3);
+  padding-top: var(--ui-space-1);
 }
 .speech-engine-card {
   width: 172px;
@@ -1590,15 +1621,21 @@
   justify-content: flex-start;
   gap: var(--ui-space-3);
   padding: var(--ui-space-4);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--ui-radius-input);
-  background: var(--card);
+  background: var(--settings-card-background);
   box-shadow: none;
   text-align: left;
 }
+.speech-engine-card:hover {
+  background: color-mix(in oklch, var(--foreground) 3%, var(--settings-card-background));
+}
 .speech-engine-card[aria-pressed='true'] {
-  border-color: var(--primary);
-  background: color-mix(in oklch, var(--primary) 10%, var(--card));
+  border-color: color-mix(in oklab, var(--primary) 65%, var(--border-subtle));
+  background: color-mix(in oklab, var(--primary) 8%, var(--settings-card-background));
+}
+.speech-engine-card[aria-pressed='true']:hover {
+  background: color-mix(in oklab, var(--primary) 12%, var(--settings-card-background));
 }
 .speech-engine-card:focus-visible {
   outline: 2px solid var(--ring);
@@ -1606,9 +1643,16 @@
 }
 .speech-engine-copy {
   display: flex;
+  flex: 1;
   min-width: 0;
   flex-direction: column;
   gap: var(--ui-space-1);
+}
+.speech-engine-copy > span,
+.speech-engine-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .speech-engine-copy small {
   color: var(--muted-foreground);
@@ -2053,96 +2097,4 @@
   color: var(--muted-foreground);
   font-size: var(--ui-text-sm);
   font-variant-numeric: tabular-nums;
-}
-/* 技能设置：行首图标块与可点击的详情入口。div 类型限定用于压过 > div:first-child 的 flex 拉伸。 */
-.command-setting-row > div.skill-row-icon {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--ui-radius-md);
-  background: color-mix(in oklch, var(--muted) 60%, transparent);
-  color: var(--muted-foreground);
-}
-/* 技能设置：工具栏（已安装计数 + 搜索 + 操作按钮）。 */
-.settings-skill-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ui-space-3);
-  margin-bottom: var(--ui-space-4);
-}
-.settings-skill-toolbar .settings-preference-heading {
-  margin: 0;
-}
-.settings-skill-toolbar-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ui-space-2);
-}
-.settings-skill-search {
-  position: relative;
-  width: 220px;
-  max-width: 100%;
-}
-.settings-skill-search > svg {
-  position: absolute;
-  top: 50%;
-  left: var(--ui-padding-control);
-  color: var(--muted-foreground);
-  transform: translateY(-50%);
-}
-.settings-skill-search input {
-  padding-left: calc(var(--ui-icon-sm) + var(--ui-padding-control) * 2);
-}
-.command-setting-row .skill-row-open {
-  display: block;
-  flex: 1 1 320px;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  text-align: left;
-}
-.command-setting-row .skill-row-open:hover h3 {
-  color: var(--primary);
-}
-.command-setting-row .skill-row-open:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-.command-setting-row .skill-row-open p {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
-}
-/* 技能详情弹窗：标签在上、值在下的分区排版，描述与资源统计独占整行。 */
-.skill-detail-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--ui-space-5) var(--ui-space-6);
-}
-.skill-detail-item {
-  min-width: 0;
-}
-.skill-detail-item.skill-detail-item-full {
-  grid-column: 1 / -1;
-}
-.skill-detail-label {
-  margin: 0 0 var(--ui-space-1);
-  color: var(--muted-foreground);
-  font-size: var(--ui-text-sm);
-  line-height: 1.6;
-}
-.skill-detail-value {
-  margin: 0;
-  font-size: var(--ui-text-sm);
-  line-height: 1.6;
-  overflow-wrap: anywhere;
 }

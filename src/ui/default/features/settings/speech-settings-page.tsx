@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Headphones, Volume2 } from 'lucide-react';
+import { Check, Headphones, Plus, Trash2, Volume2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { JsonValue } from '@limea/plugin-api';
 import type {
@@ -216,6 +216,7 @@ export function SpeechSettingsPage() {
       <div className="settings-page-content">
         <header className="settings-page-header">
           <h1>{t('settings.speechSynthesis')}</h1>
+          <p>{t('speech.settingsDescription')}</p>
         </header>
         {!view && !error && <p role="status">{t('speechPlugins.loading')}</p>}
         {view && (
@@ -283,16 +284,41 @@ export function SpeechSettingsPage() {
                 </Button>
               </div>
               <section className="speech-section" aria-label={t('speechProfiles.title')}>
-                <div className="settings-service-heading">
-                  <h2 className="settings-preference-heading">{t('speechProfiles.title')}</h2>
-                  <p className="search-setting-note">{t('speechProfiles.description')}</p>
+                <div className="speech-profiles-heading">
+                  <div className="settings-service-heading">
+                    <h2 className="settings-preference-heading">{t('speechProfiles.title')}</h2>
+                    <p className="search-setting-note">{t('speechProfiles.description')}</p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={pending}
+                    onClick={() => {
+                      if (changed) {
+                        setError('speech-settings-conflict');
+                        return;
+                      }
+                      const nextProfileId = crypto.randomUUID();
+                      setProfileId(nextProfileId);
+                      selectedScope.current = `${nextProfileId}:${selected}:${channel?.configuration.revision ?? 0}`;
+                      setProfileName('');
+                      setSecrets({});
+                      setDraft(structuredClone(channel?.configuration.options ?? {}));
+                      setSaved(false);
+                      setDeleting(false);
+                    }}
+                  >
+                    <Plus aria-hidden="true" className="size-icon-sm" />
+                    {t('speechProfiles.create')}
+                  </Button>
                 </div>
                 <div className="speech-engine-options">
                   {view.profiles.map((profile) => (
                     <Button
                       type="button"
                       key={profile.profileId}
-                      className="speech-engine-card"
+                      className="speech-engine-card speech-profile-card"
                       variant="outline"
                       aria-pressed={profileId === profile.profileId}
                       disabled={pending}
@@ -322,36 +348,34 @@ export function SpeechSettingsPage() {
                           )}
                         </small>
                       </span>
+                      {profileId === profile.profileId && (
+                        <Check aria-hidden="true" className="speech-engine-check size-icon-sm" />
+                      )}
                     </Button>
                   ))}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={pending}
-                    onClick={() => {
-                      if (changed) {
-                        setError('speech-settings-conflict');
-                        return;
-                      }
-                      const nextProfileId = crypto.randomUUID();
-                      setProfileId(nextProfileId);
-                      selectedScope.current = `${nextProfileId}:${selected}:${channel?.configuration.revision ?? 0}`;
-                      setProfileName('');
-                      setSecrets({});
-                      setDraft(structuredClone(channel?.configuration.options ?? {}));
-                      setSaved(false);
-                      setDeleting(false);
-                    }}
-                  >
-                    {t('speechProfiles.create')}
-                  </Button>
                 </div>
                 {!view.profiles.length && (
                   <p className="search-setting-note">{t('speechProfiles.empty')}</p>
                 )}
-                <label className="speech-profile-name">
-                  {t('speechProfiles.name')}
+                <div className="speech-profile-name">
+                  <div className="speech-profile-editor-heading">
+                    <label htmlFor="speech-profile-name">{t('speechProfiles.name')}</label>
+                    {view.profiles.some((profile) => profile.profileId === profileId) && (
+                      <Button
+                        className="speech-profile-delete"
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        disabled={pending || changed}
+                        onClick={() => setDeleting(true)}
+                      >
+                        <Trash2 aria-hidden="true" className="size-icon-sm" />
+                        {t('speechProfiles.delete')}
+                      </Button>
+                    )}
+                  </div>
                   <Input
+                    id="speech-profile-name"
                     value={profileName}
                     maxLength={80}
                     disabled={pending}
@@ -360,23 +384,23 @@ export function SpeechSettingsPage() {
                       setSaved(false);
                     }}
                   />
-                </label>
-                {view.profiles.some((profile) => profile.profileId === profileId) && (
-                  <div className="speech-save-row">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={pending || changed}
-                      onClick={() => setDeleting(true)}
-                    >
-                      {t('speechProfiles.delete')}
-                    </Button>
-                    {deleting && (
-                      <>
-                        <p>{t('speechProfiles.deleteNote')}</p>
+                  {view.profiles.some((profile) => profile.profileId === profileId) && deleting && (
+                    <div className="speech-profile-confirmation">
+                      <p className="search-setting-note">{t('speechProfiles.deleteNote')}</p>
+                      <div className="search-settings-actions">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={pending}
+                          onClick={() => setDeleting(false)}
+                        >
+                          {t('speechPlugins.cancel')}
+                        </Button>
                         <Button
                           type="button"
                           variant="destructive"
+                          size="sm"
                           disabled={pending}
                           onClick={() => {
                             setPending(true);
@@ -393,10 +417,10 @@ export function SpeechSettingsPage() {
                         >
                           {t('speechProfiles.confirmDelete')}
                         </Button>
-                      </>
-                    )}
-                  </div>
-                )}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </section>
               <section className="speech-section" aria-labelledby="speech-engine-heading">
                 <div className="settings-service-heading">
@@ -440,7 +464,7 @@ export function SpeechSettingsPage() {
                         </small>
                       </span>
                       {selected === c.descriptor.id && (
-                        <Check className="speech-engine-check size-icon-sm" />
+                        <Check aria-hidden="true" className="speech-engine-check size-icon-sm" />
                       )}
                     </Button>
                   ))}

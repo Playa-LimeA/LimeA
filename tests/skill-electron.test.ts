@@ -63,6 +63,36 @@ This body is imported by the desktop test.
       'official limea-guide should be discovered',
     );
 
+    await page.locator('.workspace-root:visible .sidebar-settings').click();
+    await page
+      .locator('.settings-navigation:visible')
+      .getByRole('button', { name: '技能', exact: true })
+      .click();
+    const skillsPage = page.locator('.skills-settings-page:visible');
+    const search = skillsPage.getByRole('searchbox');
+    await search.fill('skill-creator');
+    await skillsPage.locator('.skill-row-open').waitFor();
+    assert.equal(await skillsPage.locator('.skill-row-open').count(), 1);
+    await skillsPage
+      .getByRole('button', { name: '查看技能「skill-creator」详情', exact: true })
+      .click();
+    await page
+      .getByRole('dialog')
+      .getByRole('heading', { name: 'skill-creator', exact: true })
+      .waitFor();
+    await page.keyboard.press('Escape');
+    await skillsPage.getByRole('button', { name: '清空搜索', exact: true }).click();
+    assert.equal(await skillsPage.locator('.skill-row-open').count(), initial.skills.length);
+
+    await search.fill('missing-ui-skill');
+    await skillsPage.getByRole('heading', { name: '没有匹配的技能' }).waitFor();
+    await skillsPage
+      .locator('.skills-settings-empty')
+      .getByRole('button', { name: '清空搜索', exact: true })
+      .click();
+    assert.equal(await search.inputValue(), '');
+
+    await skillsPage.getByRole('button', { name: '重新扫描', exact: true }).click();
     const rescanned = await page.evaluate(() =>
       (window.limea as unknown as DesktopApi).rescanSkills(),
     );
@@ -73,27 +103,21 @@ This body is imported by the desktop test.
       'rescan should keep the official skill discoverable',
     );
 
-    const disabled = await page.evaluate(() =>
-      (window.limea as unknown as DesktopApi).setSkillEnabled({
-        name: 'skill-creator',
-        enabled: false,
-      }),
-    );
+    await skillsPage.getByRole('switch', { name: '禁用技能 skill-creator', exact: true }).click();
+    await skillsPage.getByRole('switch', { name: '启用技能 skill-creator', exact: true }).waitFor();
+    const disabled = await page.evaluate(() => (window.limea as unknown as DesktopApi).getSkills());
     assert.equal(disabled.skills.find((skill) => skill.name === 'skill-creator')?.enabled, false);
-    const enabled = await page.evaluate(() =>
-      (window.limea as unknown as DesktopApi).setSkillEnabled({
-        name: 'skill-creator',
-        enabled: true,
-      }),
-    );
+    await skillsPage.getByRole('switch', { name: '启用技能 skill-creator', exact: true }).click();
+    await skillsPage.getByRole('switch', { name: '禁用技能 skill-creator', exact: true }).waitFor();
+    const enabled = await page.evaluate(() => (window.limea as unknown as DesktopApi).getSkills());
     assert.equal(enabled.skills.find((skill) => skill.name === 'skill-creator')?.enabled, true);
 
     await application.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
     }, source);
-    const imported = await page.evaluate(() =>
-      (window.limea as unknown as DesktopApi).importSkill(),
-    );
+    await skillsPage.getByRole('button', { name: '导入技能', exact: true }).click();
+    await skillsPage.locator('.skill-row-name').getByText('test-skill', { exact: true }).waitFor();
+    const imported = await page.evaluate(() => (window.limea as unknown as DesktopApi).getSkills());
     assert.ok(imported);
     assert.ok(
       imported.skills.some(
@@ -101,9 +125,15 @@ This body is imported by the desktop test.
       ),
     );
 
-    const removed = await page.evaluate(() =>
-      (window.limea as unknown as DesktopApi).removeSkill({ name: 'test-skill' }),
-    );
+    await search.fill('test-skill');
+    assert.equal(await skillsPage.getByRole('heading', { name: /官方技能/ }).count(), 0);
+    await skillsPage.getByRole('button', { name: '删除技能 test-skill', exact: true }).click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: '删除技能 test-skill', exact: true })
+      .click();
+    await skillsPage.getByRole('heading', { name: '没有匹配的技能' }).waitFor();
+    const removed = await page.evaluate(() => (window.limea as unknown as DesktopApi).getSkills());
     assert.equal(
       removed.skills.some((skill) => skill.name === 'test-skill'),
       false,

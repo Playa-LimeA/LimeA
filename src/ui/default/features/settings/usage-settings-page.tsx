@@ -132,6 +132,7 @@ export function UsageSettingsPage({ services }: { services: UsageServices }) {
       <div className="settings-page-content">
         <header className="settings-page-header">
           <h1>{t('settings.usage')}</h1>
+          <p>{t('settings.usageDescription')}</p>
         </header>
         <h2 className="settings-preference-heading">
           <BarChart3 aria-hidden="true" />
