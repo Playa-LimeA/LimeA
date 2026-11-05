@@ -1,26 +1,8 @@
-.browser-settings-page {
-  container-type: inline-size;
-}
-.browser-settings-page .browser-settings-header {
-  margin-bottom: var(--ui-space-7);
-}
-.browser-settings-header p {
-  margin: var(--ui-space-2) 0 0;
-  color: var(--muted-foreground);
-  font-size: var(--ui-text-caption);
-  line-height: var(--ui-leading-prose);
-}
 .browser-settings-feedback[data-error='true'] {
   color: var(--destructive);
 }
 .browser-settings-section + .browser-settings-section {
   margin-top: var(--ui-space-7);
-}
-.browser-settings-section .settings-preference-heading {
-  gap: var(--ui-space-2);
-  margin-bottom: var(--ui-space-3);
-  font-size: var(--ui-text-base);
-  font-weight: var(--ui-weight-semibold);
 }
 .browser-settings-section-heading {
   margin-bottom: var(--ui-space-3);
@@ -37,47 +19,15 @@
   line-height: var(--ui-leading-prose);
   overflow-wrap: anywhere;
 }
-.browser-settings-page .browser-settings-group {
-  border-color: var(--border-subtle);
-  background: color-mix(in oklch, var(--surface) 45%, var(--background));
-  backdrop-filter: none;
-}
 .browser-settings-page .browser-settings-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--ui-space-6);
-  padding: var(--ui-space-4) var(--ui-space-5);
-}
-.browser-settings-row + .browser-settings-row {
-  border-top: 1px solid var(--border-subtle);
-}
-.browser-settings-row label,
-.browser-settings-row h3 {
-  display: block;
-  width: fit-content;
-  margin: 0 0 var(--ui-space-1);
-  color: var(--foreground);
-  font-size: var(--ui-text-base);
-  font-weight: var(--ui-weight-medium);
-}
-.browser-settings-row label {
-  cursor: pointer;
 }
 .browser-settings-row p {
   max-width: 65ch;
 }
 .browser-settings-login .ui-select-trigger {
   min-width: 10rem;
-}
-.browser-settings-row [data-slot='switch']:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 4px;
-}
-.browser-settings-row [data-slot='switch-thumb'] {
-  background: var(--foreground);
-}
-.browser-settings-row [data-slot='switch'][data-state='checked'] [data-slot='switch-thumb'] {
-  background: var(--primary-foreground);
 }
 .browser-settings-note,
 .browser-settings-feedback {
@@ -101,9 +51,5 @@
   .browser-settings-cookie-row > button {
     justify-self: start;
     max-width: 100%;
-  }
-  .browser-settings-page .browser-settings-row {
-    gap: var(--ui-space-4);
-    padding: var(--ui-space-4);
   }
 }

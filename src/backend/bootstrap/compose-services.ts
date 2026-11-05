@@ -135,6 +135,7 @@ export function composeServices(options: {
   const characterMarket = createCharacterMarketService({
     library: characterLibrary,
     works: characterWorks,
+    cacheDirectory: join(options.dataDirectory, 'cache/character-market'),
   });
   const imageFiles = createDeepSeekImageFiles(database.store);
   const images = createImageService(

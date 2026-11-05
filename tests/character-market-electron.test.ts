@@ -194,7 +194,7 @@ test('角色商店展示封面、组合筛选并保留详情返回与安装状�
       await delay(25);
     }
     assert.equal(openedAuthor, 'https://github.com/Playa-0v0');
-    await page.getByRole('alert').getByText('评论加载失败，请检查网络后重试。').waitFor();
+    await page.getByRole('alert').getByText('评论加载失败，请稍后重试。').waitFor();
     const link = page.getByRole('link', { name: '前往评论' });
     assert.equal(
       await link.getAttribute('href'),
@@ -231,6 +231,62 @@ test('角色商店展示封面、组合筛选并保留详情返回与安装状�
       await page.getByRole('button', { name: '已安装', exact: true }).isDisabled(),
       true,
     );
+    await app.evaluate(({ ipcMain }) => {
+      const retryAt = Date.now() + 3000;
+      Reflect.set(globalThis, '__limitedCommentRequests', 0);
+      ipcMain.removeHandler('limea:characters:market:comments');
+      ipcMain.handle('limea:characters:market:comments', () => {
+        const requests = Number(Reflect.get(globalThis, '__limitedCommentRequests')) + 1;
+        Reflect.set(globalThis, '__limitedCommentRequests', requests);
+        return {
+          configured: true,
+          issueNumber: 42,
+          hasNext: false,
+          comments: [
+            {
+              id: 1,
+              author: 'reader',
+              text: requests === 1 ? '缓存中的评论' : '恢复后的评论',
+              createdAt: '2026-10-29T12:00:00Z',
+            },
+          ],
+          ...(requests === 1
+            ? { problem: { kind: 'rate-limit', retryAt }, cachedAt: Date.now() - 600_000 }
+            : {}),
+        };
+      });
+      ipcMain.removeHandler('limea:characters:market:likes');
+      ipcMain.handle('limea:characters:market:likes', () => ({
+        issueNumber: 42,
+        count: 9,
+        problem: { kind: 'rate-limit', retryAt },
+        cachedAt: Date.now() - 600_000,
+      }));
+    });
+    await page.getByRole('button', { name: '返回角色' }).click();
+    await page.getByRole('button', { name: '查看详情' }).click();
+    await page.getByText('缓存中的评论').waitFor();
+    const limitedComments = page.locator('.character-market-comments');
+    assert.match(
+      await limitedComments.getByRole('alert').innerText(),
+      /暂时显示上次读取的内容。GitHub 请求已限流/,
+    );
+    assert.equal(await limitedComments.getByRole('button', { name: '重试' }).isDisabled(), true);
+    assert.match(
+      await page.locator('.character-market-like-notice').innerText(),
+      /GitHub 请求已限流/,
+    );
+    assert.equal(await page.locator('.character-market-like-count').innerText(), '9');
+    assert.equal(await limitedComments.getByText('还没有评论。').count(), 0);
+    await page.waitForFunction(
+      () =>
+        !document.querySelector<HTMLButtonElement>('.character-market-comments-error button')
+          ?.disabled,
+    );
+    assert.equal(await app.evaluate(() => Reflect.get(globalThis, '__limitedCommentRequests')), 1);
+    await limitedComments.getByRole('button', { name: '重试' }).click();
+    await page.getByText('恢复后的评论').waitFor();
+    assert.equal(await limitedComments.getByRole('alert').count(), 0);
     await page.screenshot({ path: join(directory, 'character-market.png') });
     await page.getByRole('button', { name: '返回角色' }).click();
     assert.equal(await search.inputValue(), '角色简介');

@@ -102,13 +102,20 @@ export function ModelSettingsPage({
         {!showingEditor && (
           <header className="settings-page-header">
             <div className="settings-model-heading-row">
-              <h1 id="model-settings-heading">
-                {view === 'list'
-                  ? t('chat.modelSettings')
-                  : editor?.profileId && view === 'edit'
-                    ? t('settings.editProfile')
-                    : t('settings.addService')}
-              </h1>
+              <div>
+                <h1 id="model-settings-heading">
+                  {view === 'list'
+                    ? t('chat.modelSettings')
+                    : editor?.profileId && view === 'edit'
+                      ? t('settings.editProfile')
+                      : t('settings.addService')}
+                </h1>
+                {view === 'list' && (
+                  <p className="mt-2 text-ui-sm leading-relaxed text-muted-foreground">
+                    {t('settings.modelSettingsDescription')}
+                  </p>
+                )}
+              </div>
               {view === 'list' && (
                 <Button
                   className="settings-add-service"

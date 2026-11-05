@@ -1,19 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  BookOpen,
-  Check,
-  Download,
-  ExternalLink,
-  RefreshCw,
-  Search,
-  UserRound,
-} from 'lucide-react';
+import { BookOpen, Check, Download, RefreshCw, Search, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { CharacterLibraryApi } from '../../../../shared/contracts/character-library';
 import type { CharacterMarketWork } from '../../../../shared/contracts/character-market';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { CharacterWorkIcon } from '../../components/character-work-icon';
+import { GitHubIcon } from '../../components/github-icon';
 import { CharacterMarketDetailPage } from './character-market-detail';
 import './character-market.css';
 
@@ -180,7 +173,7 @@ export function CharacterMarketPage({
                 target="_blank"
                 rel="noreferrer"
               >
-                <ExternalLink aria-hidden="true" />
+                <GitHubIcon aria-hidden="true" />
                 {t('settings.marketRepository')}
               </a>
             </Button>
@@ -293,11 +286,6 @@ export function CharacterMarketPage({
             </div>
             <div className="character-market-results-heading">
               <h2>{selectedWork?.name ?? t('settings.marketAllCharacters')}</h2>
-              <span role="status">
-                {loading
-                  ? t('settings.marketLoading')
-                  : t('settings.marketCount', { count: visible.length })}
-              </span>
             </div>
             {visible.length ? (
               <div className="character-market-characters" aria-busy={loading}>

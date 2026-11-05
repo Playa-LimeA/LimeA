@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
-import { z } from 'zod';
 import {
   characterDeclaredFiles,
   characterExampleFiles,
@@ -22,6 +21,11 @@ import {
 } from '../../infrastructure/filesystem/character-card.ts';
 import type { createCharacterLibraryService } from './character-library-service.ts';
 import type { createCharacterWorkService } from './character-work-service.ts';
+import {
+  CharacterMarketSelectionChanged,
+  createCharacterMarketCommunity,
+} from './character-market-community.ts';
+import { readMarketResponse as readResponse } from './character-market-http.ts';
 
 const ROOT = 'https://raw.githubusercontent.com/Playa-0v0/LimeA-Characters/main/';
 const CATALOG_LIMIT = 1024 * 1024;
@@ -42,28 +46,21 @@ function authorHomepage(raw: string | undefined): string | null {
 export function createCharacterMarketService(options: {
   library: Library;
   fetch?: typeof fetch;
+  now?: () => number;
+  cacheDirectory?: string;
   works?: ReturnType<typeof createCharacterWorkService>;
 }) {
   const fetcher = options.fetch ?? fetch;
-  async function readResponse(response: Response, maxBytes: number): Promise<Buffer> {
-    if (!response.ok || !response.body) throw new Error(`角色商店请求失败 (${response.status})`);
-    if (Number(response.headers.get('content-length')) > maxBytes)
-      throw new Error('角色商店文件超过大小限制');
-    const chunks: Buffer[] = [];
-    let size = 0;
-    const reader = response.body.getReader();
-    try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        size += value.byteLength;
-        if (size > maxBytes) throw new Error('角色商店文件超过大小限制');
-        chunks.push(Buffer.from(value));
-      }
-    } finally {
-      await reader.cancel().catch(() => {});
-    }
-    return Buffer.concat(chunks);
+  const community = createCharacterMarketCommunity(options);
+  async function selectedIssue(input: CharacterMarketInstall) {
+    return community.resolveIssue(input, async () => {
+      const data = await catalog();
+      const item = data.works
+        .find((work) => work.id === input.workId)
+        ?.characters.find((character) => character.id === input.characterId);
+      if (!item || item.sha256 !== input.sha256) throw new CharacterMarketSelectionChanged();
+      return issueFor(item.id);
+    });
   }
   async function download(
     path: string,
@@ -77,27 +74,6 @@ export function createCharacterMarketService(options: {
     if (response.status === 404 && missingIsEmpty) return null;
     return readResponse(response, maxBytes);
   }
-  const githubComments = z
-    .array(
-      z.object({
-        id: z.number().int().positive(),
-        user: z.object({ login: z.string().max(100) }).nullable(),
-        body_text: z.string().max(65536).nullable().optional(),
-        created_at: z
-          .string()
-          .max(64)
-          .refine((value) => !Number.isNaN(Date.parse(value))),
-      }),
-    )
-    .max(20);
-  const commentCache = new Map<
-    string,
-    {
-      expires: number;
-      value: import('../../shared/contracts/character-market.ts').CharacterMarketComments;
-    }
-  >();
-  const likeCache = new Map<number, { expires: number; count: number }>();
   async function catalog() {
     const bytes = await download('catalog.json', CATALOG_LIMIT, true);
     if (!bytes) return { version: 1 as const, works: [] };
@@ -158,81 +134,15 @@ export function createCharacterMarketService(options: {
     },
     async likes(raw: CharacterMarketLikesInput) {
       const input = characterMarketLikesSchema.parse(raw);
-      const data = await catalog();
-      const item = data.works
-        .find((work) => work.id === input.workId)
-        ?.characters.find((character) => character.id === input.characterId);
-      if (!item || item.sha256 !== input.sha256) throw new Error('商店内容已变化，请刷新后重试');
-      const issueNumber = await issueFor(item.id);
-      if (!issueNumber) return null;
-      const cached = likeCache.get(issueNumber);
-      if (!input.refresh && cached && cached.expires > Date.now())
-        return { issueNumber, count: cached.count };
-      const url = new URL(
-        `https://api.github.com/repos/Playa-0v0/LimeA-Characters/issues/${issueNumber}`,
-      );
-      const response = await fetcher(url, {
-        signal: AbortSignal.timeout(TIMEOUT),
-        redirect: 'error',
-        headers: { accept: 'application/vnd.github+json', 'user-agent': 'LimeA' },
-      });
-      const bytes = await readResponse(response, CATALOG_LIMIT);
-      const issue = z
-        .object({
-          number: z.number().int().positive(),
-          pull_request: z.unknown().optional(),
-          reactions: z.object({ '+1': z.number().int().nonnegative() }),
-        })
-        .parse(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
-      if (issue.number !== issueNumber || issue.pull_request !== undefined)
-        throw new Error('角色议题无效');
-      if (likeCache.size >= 50) likeCache.delete(likeCache.keys().next().value!);
-      likeCache.set(issueNumber, { expires: Date.now() + 60_000, count: issue.reactions['+1'] });
-      return { issueNumber, count: issue.reactions['+1'] };
+      const issueNumber = await selectedIssue(input);
+      return issueNumber ? community.likes(issueNumber, input.refresh) : null;
     },
     async comments(raw: CharacterMarketCommentsInput) {
       const input = characterMarketCommentsSchema.parse(raw);
-      const data = await catalog();
-      const item = data.works
-        .find((work) => work.id === input.workId)
-        ?.characters.find((character) => character.id === input.characterId);
-      if (!item || item.sha256 !== input.sha256) throw new Error('商店内容已变化，请刷新后重试');
-      const issueNumber = await issueFor(item.id);
+      const issueNumber = await selectedIssue(input);
       if (!issueNumber)
         return { configured: false, issueNumber: null, comments: [], hasNext: false };
-      const key = `${issueNumber}:${input.page}`;
-      const cached = commentCache.get(key);
-      if (cached && cached.expires > Date.now()) return cached.value;
-      const url = new URL(
-        `https://api.github.com/repos/Playa-0v0/LimeA-Characters/issues/${issueNumber}/comments`,
-      );
-      url.searchParams.set('per_page', '20');
-      url.searchParams.set('page', String(input.page));
-      const response = await fetcher(url, {
-        signal: AbortSignal.timeout(TIMEOUT),
-        redirect: 'error',
-        headers: { accept: 'application/vnd.github.text+json', 'user-agent': 'LimeA' },
-      });
-      const bytes = await readResponse(response, 4 * 1024 * 1024);
-      const comments = githubComments.parse(
-        JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)),
-      );
-      const value = {
-        configured: true,
-        issueNumber,
-        comments: comments.map((comment) => ({
-          id: comment.id,
-          author: comment.user?.login ?? null,
-          text: comment.body_text ?? '',
-          createdAt: comment.created_at,
-        })),
-        hasNext:
-          input.page < 1000 &&
-          /(?:^|,)\s*<[^>]+>;\s*rel="next"/.test(response.headers.get('link') ?? ''),
-      };
-      if (commentCache.size >= 50) commentCache.delete(commentCache.keys().next().value!);
-      commentCache.set(key, { expires: Date.now() + 60_000, value });
-      return value;
+      return community.comments(issueNumber, input.page);
     },
     async detail(raw: CharacterMarketInstall) {
       const { inspected, item } = await card(raw);

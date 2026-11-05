@@ -2,8 +2,12 @@ import { useEffect, useState } from 'react';
 import { UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { CharacterLibraryApi } from '../../../../shared/contracts/character-library';
-import type { CharacterMarketComment } from '../../../../shared/contracts/character-market';
+import type {
+  CharacterMarketComment,
+  CharacterMarketFeedback,
+} from '../../../../shared/contracts/character-market';
 import { Button } from '../../components/ui/button';
+import { useMarketFeedback } from './use-market-feedback';
 
 type Status = 'loading' | 'ready' | 'error' | 'unavailable';
 export function CharacterMarketComments({
@@ -25,12 +29,15 @@ export function CharacterMarketComments({
   const [page, setPage] = useState(1);
   const [hasNext, setHasNext] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [feedback, setFeedback] = useState<CharacterMarketFeedback>({});
+  const { message, retryBlocked } = useMarketFeedback(feedback.problem, feedback.cachedAt);
   useEffect(() => {
     let active = true;
     void services
       .getCharacterMarketComments({ workId, characterId, sha256, page })
       .then((result) => {
         if (!active) return;
+        setFeedback(result);
         onIssueNumber(result.issueNumber);
         if (!result.configured) {
           setStatus('unavailable');
@@ -45,10 +52,13 @@ export function CharacterMarketComments({
               ],
         );
         setHasNext(result.hasNext);
-        setStatus('ready');
+        setStatus(result.problem ? 'error' : 'ready');
       })
       .catch(() => {
-        if (active) setStatus('error');
+        if (active) {
+          setFeedback({});
+          setStatus('error');
+        }
       });
     return () => {
       active = false;
@@ -100,10 +110,11 @@ export function CharacterMarketComments({
           )}
           {status === 'error' && (
             <div role="alert" className="character-market-comments-error">
-              <span>{t('settings.marketCommentsFailed')}</span>
+              <span>{message || t('settings.marketCommentsFailed')}</span>
               <Button
                 size="sm"
                 variant="outline"
+                disabled={retryBlocked}
                 onClick={() => {
                   setStatus('loading');
                   setAttempt((value) => value + 1);

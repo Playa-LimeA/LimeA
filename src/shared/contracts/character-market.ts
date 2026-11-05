@@ -80,7 +80,18 @@ export const characterMarketLikesSchema = characterMarketInstallSchema
   .extend({ refresh: z.boolean().optional() })
   .strict();
 export type CharacterMarketLikesInput = z.infer<typeof characterMarketLikesSchema>;
-export type CharacterMarketLikes = { issueNumber: number; count: number } | null;
+export type CharacterMarketProblem =
+  | { kind: 'rate-limit'; retryAt: number }
+  | { kind: 'network' }
+  | { kind: 'http'; status: number }
+  | { kind: 'invalid-response' };
+export type CharacterMarketFeedback = {
+  problem?: CharacterMarketProblem;
+  /** 仅在更新失败而回退到旧缓存时提供。 */
+  cachedAt?: number;
+};
+export type CharacterMarketLikes =
+  ({ issueNumber: number; count: number | null } & CharacterMarketFeedback) | null;
 export const characterMarketCommentsSchema = characterMarketInstallSchema
   .extend({ page: z.number().int().min(1).max(1000) })
   .strict();
@@ -91,7 +102,7 @@ export type CharacterMarketComment = {
   text: string;
   createdAt: string;
 };
-export type CharacterMarketComments = {
+export type CharacterMarketComments = CharacterMarketFeedback & {
   configured: boolean;
   issueNumber: number | null;
   comments: CharacterMarketComment[];

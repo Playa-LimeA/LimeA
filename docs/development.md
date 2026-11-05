@@ -138,6 +138,8 @@ Markdown 文件默认显示渲染预览，工具栏提供“代码 / 预览”�
 
 三级图标表示页面内分组标题的图标用途，不对应 HTML 的 `h3` 标签。所有页面的同类图标统一读取 `--ui-icon-level-3`，不按文字字号或页面单独指定宽高。设置页的 `.settings-preference-heading > svg` 与 `.settings-profile-section-heading h3 > svg` 已由公共样式自动应用；其他标题结构使用 `size-icon-level-3`。调整该变量即可同步所有同类图标，不改变按钮、侧栏导航和厂商品牌图标的尺寸。图标颜色继续遵循所属标题的公共主题规则。
 
+设置卡片统一采用浏览器控制页确认的样式，由 `theme/settings.css` 管理底色、细边框、圆角、分组标题与设置行间距。`.settings-preference-group`、排版分组、模型档案和用量卡片共用 `--settings-card-background`；设置行复用 `.command-setting-row`，页面说明统一由 `.settings-page-header` 管理。浏览器与子代理页仅保留各自的布局和交互样式，不再单独覆盖卡片外观。
+
 外壳留边、分栏间隙、聊天/设置/弹窗最大宽度、顶部栏高度、输入框圆角与叠层参数也在此文件集中命名；它们保留已有视觉比例，独立于布局疏密基准。断点、拖动分栏的百分比与最小尺寸限制、虚拟列表的测量与估算仍由各自的响应式和交互逻辑管理；1px 边框、定位修正与正文内部相对行距保留其原本含义。
 
 标题栏的 Work、Chat、Code、Learn、Craft 五档复用 Mantine 的 `SegmentedControl`（分段选择控件），同时导入其 `FloatingIndicator`（浮动选中指示器）样式，保证选中底板和标签重合。模式当前只切换选中态，均保留功能占位。Work 使用 Lucide 的 `Monitor`，Code 使用 `Code`，Craft 使用 `PencilSparkles`。尺寸与颜色统一读取 `tokens.css` 的 `--ui-mode-*`：`height` 控制总高度，`inset` 控制内缩，`padding-inline` 控制每项左右留白，`icon-gap`、`icon-size`、`font-size` 控制图文比例，`radius`、`item-radius` 控制圆角。选中底色与文字色默认跟随 `--primary`、`--primary-foreground`，其余底色、边框、文字及焦点读取现有主题变量；动画时长也集中配置并支持减少动态效果。窄于 760px 时保留五个图标和可访问名称，收起可见文字以避免与窗口按钮重叠。

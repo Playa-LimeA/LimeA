@@ -354,7 +354,7 @@ test('角色议题评论只读分页、限制地址并缓存，未绑定议题�
               ? new Response(JSON.stringify(community))
               : new Response(null, { status: 403 }),
     });
-    await assert.rejects(failed.comments(input), /403/);
+    assert.deepEqual((await failed.comments(input)).problem, { kind: 'http', status: 403 });
     assert.equal(
       (
         await failed.detail({
@@ -378,8 +378,10 @@ test('角色点赞数读取 GitHub 议题、缓存并支持返回后刷新', asy
     const community = { version: 1, issues: { [f.entry.id]: 42 } };
     let count = 8;
     let requests = 0;
+    let now = Date.now();
     const market = createCharacterMarketService({
       library: f.library,
+      now: () => now,
       fetch: async (url, init) => {
         const address = new URL(String(url));
         if (address.hostname === 'raw.githubusercontent.com')
@@ -396,6 +398,11 @@ test('角色点赞数读取 GitHub 议题、缓存并支持返回后刷新', asy
     assert.deepEqual(await market.likes(input), { issueNumber: 42, count: 8 });
     count = 9;
     assert.deepEqual(await market.likes(input), { issueNumber: 42, count: 8 });
+    assert.deepEqual(await market.likes({ ...input, refresh: true }), {
+      issueNumber: 42,
+      count: 8,
+    });
+    now += 30_001;
     assert.deepEqual(await market.likes({ ...input, refresh: true }), {
       issueNumber: 42,
       count: 9,
@@ -416,8 +423,90 @@ test('角色点赞数读取 GitHub 议题、缓存并支持返回后刷新', asy
         );
       },
     });
-    await assert.rejects(wrong.likes(input), /议题无效/);
+    assert.deepEqual((await wrong.likes(input))?.problem, { kind: 'invalid-response' });
   } finally {
     await f.close();
+  }
+});
+
+test('社区校验合并并发、重启离线回退，已变化的清单和议题映射不会被旧缓存覆盖', async () => {
+  const f = await fixture();
+  const directory = await mkdtemp(join(tmpdir(), 'limea-market-community-'));
+  let now = Date.now();
+  let offline = false;
+  let changed = false;
+  let issueNumber = 42;
+  let catalogRequests = 0;
+  let mappingRequests = 0;
+  let apiRequests = 0;
+  const input = { workId: 'honkai-star-rail', characterId: f.entry.id, sha256: f.entry.sha256 };
+  const options = {
+    library: f.library,
+    cacheDirectory: directory,
+    now: () => now,
+    fetch: async (url: string | URL | Request) => {
+      if (offline) throw new TypeError('offline');
+      const address = new URL(String(url));
+      if (address.pathname.endsWith('catalog.json')) {
+        catalogRequests++;
+        const catalog = structuredClone(f.catalog);
+        if (changed) catalog.works[1]!.characters[0]!.sha256 = '0'.repeat(64);
+        return new Response(JSON.stringify(catalog));
+      }
+      if (address.pathname.endsWith('community.json')) {
+        mappingRequests++;
+        return new Response(JSON.stringify({ version: 1, issues: { [f.entry.id]: issueNumber } }));
+      }
+      assert.equal(address.hostname, 'api.github.com');
+      apiRequests++;
+      return new Response(
+        JSON.stringify(
+          address.pathname.endsWith('/comments')
+            ? [
+                {
+                  id: issueNumber,
+                  user: { login: 'reader' },
+                  body_text: `议题 ${issueNumber}`,
+                  created_at: '2026-11-05T00:00:00Z',
+                },
+              ]
+            : { number: issueNumber, reactions: { '+1': 8 } },
+        ),
+      );
+    },
+  };
+  try {
+    const service = createCharacterMarketService(options);
+    await Promise.all(
+      Array.from({ length: 10 }, () =>
+        Promise.all([service.likes(input), service.comments({ ...input, page: 1 })]),
+      ),
+    );
+    assert.equal(catalogRequests, 1);
+    assert.equal(mappingRequests, 1);
+    assert.equal(apiRequests, 2);
+    changed = true;
+    await assert.rejects(service.install(input), /已变化/);
+    now += 60_001;
+    await assert.rejects(service.comments({ ...input, page: 1 }), /已变化/);
+    assert.equal(apiRequests, 2);
+    changed = false;
+    issueNumber = 43;
+    const remapped = await service.comments({ ...input, page: 1 });
+    assert.equal(remapped.issueNumber, 43);
+    assert.equal(remapped.comments[0]?.id, 43);
+    assert.equal(apiRequests, 3);
+    offline = true;
+    now += 5 * 60_000;
+    const restarted = createCharacterMarketService(options);
+    const cached = await restarted.comments({ ...input, page: 1 });
+    assert.equal(cached.issueNumber, 43);
+    assert.equal(cached.comments[0]?.id, 43);
+    assert.equal(cached.cachedAt, now - 5 * 60_000);
+    assert.deepEqual(cached.problem, { kind: 'network' });
+    await assert.rejects(restarted.comments({ ...input, sha256: 'b'.repeat(64), page: 1 }));
+  } finally {
+    await f.close();
+    await rm(directory, { recursive: true, force: true });
   }
 });

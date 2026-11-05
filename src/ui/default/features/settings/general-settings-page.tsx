@@ -100,6 +100,9 @@ export function GeneralSettingsPage({
       <div className="settings-page-content">
         <header className="settings-page-header">
           <h1>{t('settings.general')}</h1>
+          <p className="mt-2 text-ui-sm leading-relaxed text-muted-foreground">
+            {t('settings.generalDescription')}
+          </p>
         </header>
         <h2 className="settings-preference-heading">
           <SquareTerminal aria-hidden="true" />

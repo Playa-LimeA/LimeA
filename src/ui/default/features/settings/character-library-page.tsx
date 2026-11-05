@@ -212,7 +212,7 @@ export function CharacterLibraryPage({
         <header className="settings-page-header character-library-heading">
           <div>
             <h1>角色卡</h1>
-            <p>为新会话选择角色。每个会话始终使用绑定的角色和版本。</p>
+            <p className="text-ui-sm leading-relaxed">{t('settings.roleManagementDescription')}</p>
           </div>
           <div className="character-library-actions">
             <Button

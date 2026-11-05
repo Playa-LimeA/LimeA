@@ -41,17 +41,13 @@
   flex: 0 0 auto;
 }
 .settings-service-heading {
-  margin-bottom: var(--ui-space-4);
+  margin-bottom: var(--ui-space-3);
 }
 .settings-service-heading .settings-preference-heading {
-  margin-bottom: var(--ui-space-2);
+  margin-bottom: var(--ui-space-1-5);
 }
 .settings-service-heading p {
   margin: 0;
-}
-.settings-service-group > .command-setting-row + .command-setting-row,
-.settings-command-group > .command-setting-row + .command-setting-row {
-  border-top: 1px solid var(--border);
 }
 .settings-service-group h3:last-child {
   margin-bottom: 0;
@@ -274,6 +270,8 @@
 }
 
 .settings-page {
+  --settings-card-background: color-mix(in oklch, var(--surface) 45%, var(--background));
+  container-type: inline-size;
   width: 100%;
   height: 100%;
   min-width: 0;
@@ -286,7 +284,13 @@
   padding: var(--ui-space-10) var(--ui-space-9) var(--ui-space-12);
 }
 .settings-page-header {
-  margin-bottom: var(--ui-space-10);
+  margin-bottom: var(--ui-space-7);
+}
+.settings-page .settings-page-header p {
+  margin: var(--ui-space-2) 0 0;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+  line-height: var(--ui-leading-prose);
 }
 .settings-model-heading-row {
   display: flex;
@@ -326,9 +330,6 @@
 .settings-profile-card {
   min-width: 0;
   padding: var(--ui-padding-section);
-  border: 1px solid var(--border);
-  border-radius: var(--ui-radius-md);
-  background: var(--shell-canvas);
 }
 .settings-profile-card-header {
   display: flex;
@@ -596,9 +597,6 @@
 }
 .settings-profile-sections {
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--ui-radius-input);
-  background: var(--card);
 }
 .settings-profile-section {
   min-width: 0;
@@ -1245,10 +1243,10 @@
   display: flex;
   align-items: center;
   gap: var(--ui-gap-icon);
-  margin: 0 0 var(--ui-space-4);
+  margin: 0 0 var(--ui-space-3);
   color: var(--foreground);
-  font-size: var(--ui-text-lg);
-  font-weight: var(--ui-weight-medium);
+  font-size: var(--ui-text-base);
+  font-weight: var(--ui-weight-semibold);
 }
 .settings-preference-heading > svg,
 .settings-profile-section-heading h3 > svg {
@@ -1260,43 +1258,72 @@
   color: var(--primary);
 }
 .settings-preference-group ~ .settings-preference-heading {
-  margin-top: var(--ui-gap-section);
+  margin-top: var(--ui-space-7);
+}
+/* 设置卡片共用浏览器控制的外观；页面只保留各自的内容布局。 */
+.settings-preference-group,
+.settings-type-group,
+.settings-profile-card,
+.settings-profile-sections,
+.usage-summary-strip,
+.usage-heatmap-section,
+.usage-chart-section {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--ui-radius-lg);
+  background: var(--settings-card-background);
+  backdrop-filter: none;
 }
 .settings-preference-group {
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--ui-radius-lg);
-  background: color-mix(in oklch, var(--surface-raised) 72%, transparent);
-  backdrop-filter: blur(12px);
+}
+.settings-preference-group > .command-setting-row + .command-setting-row {
+  border-top: 1px solid var(--border-subtle);
 }
 .command-setting-row {
   display: flex;
   align-items: center;
-  gap: var(--ui-space-4);
+  gap: var(--ui-space-6);
   flex-wrap: wrap;
-  padding: var(--ui-space-4);
+  padding: var(--ui-space-4) var(--ui-space-5);
 }
 .command-setting-row > div:first-child {
   flex: 1 1 320px;
   min-width: 0;
 }
-.command-setting-row h3 {
+.command-setting-row h3,
+.command-setting-row > div:first-child > label {
   display: flex;
   gap: var(--ui-gap-icon);
   align-items: center;
   font-size: var(--ui-text-base);
-  font-weight: 500;
-  margin: 0 0 var(--ui-space-2);
+  color: var(--foreground);
+  font-weight: var(--ui-weight-medium);
+  margin: 0 0 var(--ui-space-1);
+}
+.command-setting-row > div:first-child > label {
+  display: block;
+  width: fit-content;
+  cursor: pointer;
 }
 .command-setting-row p,
 .command-setting-note {
   color: var(--muted-foreground);
   font-size: var(--ui-text-sm);
-  line-height: 1.6;
+  line-height: var(--ui-leading-prose);
   overflow-wrap: anywhere;
 }
 .command-setting-row p {
   margin: 0;
+}
+.settings-page [data-slot='switch']:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
+}
+.command-setting-row [data-slot='switch-thumb'] {
+  background: var(--foreground);
+}
+.command-setting-row [data-slot='switch'][data-state='checked'] [data-slot='switch-thumb'] {
+  background: var(--primary-foreground);
 }
 .command-setting-note:empty {
   display: none;
@@ -1352,10 +1379,6 @@
   color: var(--muted-foreground);
   font-size: var(--ui-text-sm);
   line-height: 1.6;
-}
-.settings-appearance-colors > .command-setting-row + .command-setting-row,
-.settings-preferences-group > .command-setting-row + .command-setting-row {
-  border-top: 1px solid var(--border-subtle);
 }
 .settings-color-trigger {
   display: inline-flex;
@@ -1413,10 +1436,6 @@
 }
 .settings-type-group {
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--ui-radius-lg);
-  background: color-mix(in oklch, var(--surface-raised) 72%, transparent);
-  backdrop-filter: blur(12px);
 }
 .settings-type-group-title {
   margin: 0;
@@ -1429,8 +1448,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(120px, 220px) 60px;
   align-items: center;
-  gap: var(--ui-space-4);
-  padding: var(--ui-space-3) var(--ui-space-4);
+  gap: var(--ui-space-6);
+  padding: var(--ui-space-4) var(--ui-space-5);
   border-top: 1px solid var(--border-subtle);
 }
 .settings-type-copy {
@@ -1470,9 +1489,18 @@
   margin-top: var(--ui-space-3);
 }
 .command-setting-control .ui-select-trigger {
-  width: 184px;
+  width: 10rem;
   max-width: 100%;
-  background: color-mix(in oklch, var(--background) 24%, transparent);
+}
+@container (max-width: 540px) {
+  .command-setting-row {
+    gap: var(--ui-space-4);
+    padding: var(--ui-space-4);
+  }
+  .settings-type-row {
+    gap: var(--ui-space-4);
+    padding-inline: var(--ui-space-4);
+  }
 }
 .command-output {
   margin-block: var(--ui-space-2);
@@ -1754,9 +1782,6 @@
   align-items: stretch;
   flex-wrap: wrap;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--ui-radius-lg);
-  background: color-mix(in oklch, var(--surface-raised) 72%, transparent);
 }
 .usage-summary-item {
   flex: 1 1 120px;
@@ -1796,9 +1821,6 @@
   gap: var(--ui-space-3);
   margin-top: var(--ui-space-4);
   padding: var(--ui-space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--ui-radius-lg);
-  background: color-mix(in oklch, var(--surface-raised) 72%, transparent);
 }
 .usage-heatmap-toolbar {
   display: flex;
@@ -1934,9 +1956,6 @@
   gap: var(--ui-space-3);
   margin-top: var(--ui-space-4);
   padding: var(--ui-space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--ui-radius-lg);
-  background: color-mix(in oklch, var(--surface-raised) 72%, transparent);
 }
 .usage-chart-legend {
   display: flex;
@@ -2046,9 +2065,6 @@
   border-radius: var(--ui-radius-md);
   background: color-mix(in oklch, var(--muted) 60%, transparent);
   color: var(--muted-foreground);
-}
-.settings-skill-list > .command-setting-row + .command-setting-row {
-  border-top: 1px solid var(--border-subtle);
 }
 /* 技能设置：工具栏（已安装计数 + 搜索 + 操作按钮）。 */
 .settings-skill-toolbar {
