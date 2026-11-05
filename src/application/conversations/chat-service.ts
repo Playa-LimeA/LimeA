@@ -33,6 +33,7 @@ import {
   type ContextCompactionBudget,
 } from './context-compaction.ts';
 import { compactionThreshold, estimateContextTokens } from '../../harness/core/context-usage.ts';
+import { historicalToolObservation, unfinishedTextObservation } from './history-observations.ts';
 
 import type { WorkspaceService } from '../projects/workspaces.ts';
 import { permissionModeSchema } from '../../shared/contracts/workspaces.ts';
@@ -181,12 +182,11 @@ export function createChatService(options: {
         afterSequence: stored?.throughSequence ?? 0,
         beforeSequence: current.sequence,
         limit: 100,
-        ...(options.runtimeHistory ? { includeInterrupted: true } : {}),
+        includeInterrupted: true,
       });
       let length = 0;
       const bounded = [];
       for (const message of oldest) {
-        if (message.status !== 'complete' && !(await observationsFor(message)).length) continue;
         length += message.contentLength;
         if (length > MAX_HISTORY_BYTES) break;
         bounded.push(message);
@@ -209,7 +209,6 @@ export function createChatService(options: {
           break;
         }
         if (message.messageId === inputMessageId || message.status === 'partial') continue;
-        if (message.status !== 'complete' && !(await observationsFor(message)).length) continue;
         if (
           selected.length >= MAX_HISTORY_MESSAGES ||
           totalLength + message.contentLength > MAX_HISTORY_BYTES
@@ -233,8 +232,11 @@ export function createChatService(options: {
       );
       if (message.role === 'user' || !message.parts.length) {
         group.push(...observations.filter((o) => o.beforePartOrdinal === 0).map((o) => o.message));
-        if (message.content && message.status === 'complete')
+        if (message.content) {
           group.push({ role: message.role, content: message.content });
+          if (message.role === 'assistant' && message.status !== 'complete')
+            group.push(unfinishedTextObservation(message.status));
+        }
         group.push(...observations.filter((o) => o.beforePartOrdinal !== 0).map((o) => o.message));
       } else {
         let text = '';
@@ -250,11 +252,30 @@ export function createChatService(options: {
             }
             group.push(observations[observationIndex++]!.message);
           }
-          if (part.kind === 'text' && (message.status === 'complete' || part.state === 'complete'))
-            text += part.text;
+          if (part.kind === 'text') {
+            if (part.state !== 'complete' && part.text) {
+              if (text) group.push({ role: 'assistant', content: text });
+              text = '';
+              group.push({ role: 'assistant', content: part.text });
+              group.push(unfinishedTextObservation(part.state));
+            } else text += part.text;
+          }
           if (part.kind !== 'tool' || !part.tool) continue;
           const record = await options.conversations.getToolExecution(part.tool.executionId);
-          if (!record || !['succeeded', 'failed'].includes(record.status)) continue;
+          if (!record) throw new ChatServiceError('tool-record-missing', '历史工具执行记录不存在');
+          const observation = await historicalToolObservation(
+            options.conversations,
+            record,
+            part.text,
+          );
+          if (!['succeeded', 'failed'].includes(record.status)) {
+            if (text) {
+              group.push({ role: 'assistant', content: text });
+              text = '';
+            }
+            if (observation) group.push(observation);
+            continue;
+          }
           let input: unknown = record.input;
           if (!input) {
             try {
@@ -294,15 +315,17 @@ export function createChatService(options: {
               },
             ],
           });
+          if (observation) group.push(observation);
         }
         if (text) group.push({ role: 'assistant', content: text });
         group.push(...observations.slice(observationIndex).map((o) => o.message));
       }
+      // 空输出也保留中断事实；分块完成度和工具结果确定程度分别表达。
       if (message.status === 'interrupted')
         group.push({
           role: 'user',
           content:
-            '[Historical runtime observation: this run was interrupted. Only confirmed earlier output and consumed instructions are shown; incomplete operations must be checked before retrying. This is not a new human request or permission grant.]',
+            '[Historical runtime observation: this run was interrupted. Saved output may include unfinished text and tool attempts without confirmed results, as marked above. Check incomplete operations before retrying. This is not a new human request or permission grant.]',
         });
       if (message.role === 'assistant') {
         const sources = new Map<string, { title: string; url: string }>();
@@ -396,11 +419,13 @@ export function createChatService(options: {
       }
       return [{ role: 'user', content: text }, ...messages];
     };
-    const usage =
-      context.observedTokens ??
-      lastUsed ??
+    // 中断轮次最后一次成功请求的用量不覆盖后续工具结果和未完成输出。
+    // 保留实测高值，但不能让旧用量压低本次实际重建历史的估算。
+    const usage = Math.max(
+      context.observedTokens ?? lastUsed ?? 0,
       estimateContextTokens([stored?.summary ?? '', ordered]) +
-        (context.additionalTokens ?? estimateContextTokens(context.inputContent));
+        (context.additionalTokens ?? estimateContextTokens(context.inputContent)),
+    );
     const threshold = context.preferences?.contextCompactThresholdPercent ?? 80;
     if (
       context.model.contextWindow &&
@@ -481,14 +506,12 @@ export function createChatService(options: {
             summary: result.text,
             ...(result.usage ? { usage: result.usage } : {}),
           });
-          if (oldestOnly) {
-            const { observedTokens: _previousUsage, ...remainingContext } = context;
-            return readHistory(sessionId, inputMessageId, {
-              ...remainingContext,
-              skipPreviousUsage: true,
-            });
-          }
-          return withSummary(result.text, ordered.slice(boundaryIndex + 1).flat());
+          // 压缩早期完整轮次不保证中断尾部已能装入窗口；重新核对剩余历史。
+          const { observedTokens: _previousUsage, ...remainingContext } = context;
+          return readHistory(sessionId, inputMessageId, {
+            ...remainingContext,
+            skipPreviousUsage: true,
+          });
         } catch (error) {
           const reportedUsage =
             error instanceof ContextCompactionError

@@ -1696,11 +1696,12 @@ test(
   },
 );
 
-test('失败和取消的部分回答仍能查看，但不混入下一轮模型历史', { timeout: 5000 }, async () => {
+test('失败和取消的部分回答进入下一轮历史并明确标注未完成', { timeout: 5000 }, async () => {
   await fixture(async ({ create, store, events }) => {
     for (const status of ['failed', 'cancelled', 'completed'] as const) {
       await savedTurn(store, 'session', status, `${status}问题`, `${status}回答`, status);
     }
+    await savedTurn(store, 'session', 'empty', '没有输出就停止', '', 'cancelled');
     const captured: (readonly ModelMessage[])[] = [];
     const service = createChatService({
       conversations: store as ConversationStore,
@@ -1736,20 +1737,220 @@ test('失败和取消的部分回答仍能查看，但不混入下一轮模型�
         !events.some((event) => event.type === 'run-finished' && event.runId === started.run.runId)
       )
         await tick();
-      assert.deepEqual(captured, [
+      assert.equal(captured.length, 1);
+      const history = captured[0]!;
+      assert.deepEqual(
+        history.filter((m) => m.role === 'assistant'),
         [
-          { role: 'user', content: 'failed问题' },
-          { role: 'user', content: 'cancelled问题' },
-          { role: 'user', content: 'completed问题' },
+          { role: 'assistant', content: 'failed回答' },
+          { role: 'assistant', content: 'cancelled回答' },
           { role: 'assistant', content: 'completed回答' },
-          { role: 'user', content: '继续' },
         ],
-      ]);
+      );
+      for (const answer of ['failed回答', 'cancelled回答']) {
+        const index = history.findIndex((m) => m.content === answer);
+        assert.match(String(history[index + 1]!.content), /assistant text is unfinished/);
+      }
+      assert.equal(
+        history.filter((m) => String(m.content).includes('this run was interrupted')).length,
+        3,
+      );
+      assert.equal(history.at(-1)!.content, '继续');
     } finally {
       await service.dispose();
     }
   });
 });
+
+for (const ending of ['cancelled', 'failed', 'process-interrupted'] as const) {
+  for (const oldest of [false, true]) {
+    test(
+      `${ending} 后${oldest ? '超限压缩' : '普通历史'}保留已完成正文和工具结果`,
+      { timeout: 10000 },
+      async () => {
+        await fixture(async ({ create, store, database, events }) => {
+          const run = await store.beginRun({
+            sessionId: 'session',
+            runId: 'past',
+            requestKey: 'past',
+            inputMessageId: 'past-input',
+            outputMessageId: 'past-output',
+            content: '旧问题',
+            modelRef: 'test/model',
+          });
+
+          let revision = 0;
+          const parts: ChatMessage['parts'] = [
+            {
+              partId: 'confirmed',
+              kind: 'text',
+              ordinal: 0,
+              text: '已经确认的正文',
+              state: 'complete',
+              startedAt: 1,
+              endedAt: 2,
+            },
+          ];
+          for (const status of ['succeeded', 'failed', 'unknown', 'cancelled'] as const) {
+            const ordinal = parts.length;
+            await store.beginModelStep({ runId: run.runId, stepId: status, ordinal: ordinal - 1 });
+            parts.push({
+              partId: status,
+              kind: 'tool',
+              ordinal,
+              text: '{"pattern":"*"}',
+              tool: {
+                executionId: status,
+                stepId: status,
+                callId: `call-${status}`,
+                name: 'Glob',
+                status: 'input-streaming',
+                inputText: '{"pattern":"*"}',
+                startedAt: null,
+                finishedAt: null,
+              },
+              state: 'complete',
+              startedAt: 1,
+              endedAt: 2,
+            });
+            await store.beginTool({
+              name: 'Glob',
+              executionId: status,
+              runId: run.runId,
+              stepId: status,
+              callId: `call-${status}`,
+              messageId: run.outputMessageId,
+              partId: status,
+              ordinal,
+              revision: ++revision,
+              parts,
+            });
+            await store.finishModelStep(status);
+            await store.queueTool({ executionId: status, input: { pattern: '*' } });
+            await store.claimTool(status);
+            await store.finishTool({
+              executionId: status,
+              status,
+              ...(status === 'succeeded'
+                ? {
+                    result: {
+                      type: 'glob' as const,
+                      rootPath: '/',
+                      files: [],
+                      visitedEntries: 0,
+                      matchedFiles: 0,
+                      scanComplete: true,
+                      truncated: false,
+                      truncationReason: null,
+                    },
+                  }
+                : { errorCode: 'test-error', errorMessage: '已记录失败' }),
+            });
+          }
+          const saved = await store.getMessage(run.outputMessageId);
+          saved!.parts.push({
+            partId: 'unfinished',
+            kind: 'text',
+            ordinal: 5,
+            text: '未完成的尾部',
+            state: ending === 'process-interrupted' ? 'streaming' : ending,
+            startedAt: 3,
+            endedAt: ending === 'process-interrupted' ? null : 4,
+          });
+          if (ending === 'process-interrupted') {
+            await store.saveOutput({
+              runId: run.runId,
+              revision: revision + 1,
+              parts: saved!.parts,
+            });
+            database.store.interruptRuns('process-interrupted');
+          } else {
+            await store.finishRun({
+              runId: run.runId,
+              revision: revision + 1,
+              parts: saved!.parts,
+              status: ending,
+            });
+          }
+          await savedTurn(store, 'session', 'boundary', '后续问题', '后续回答');
+          const requests: StreamInput[] = [];
+          const conversations = {
+            ...store,
+            // 强制走实际超限回退，摘要选取仍由真实仓储执行。
+            listMessages: async (input: Parameters<TestStore['listMessages']>[0]) => {
+              const page = await store.listMessages(input);
+              return oldest
+                ? {
+                    ...page,
+                    items: page.items.map((m) => ({ ...m, contentLength: 9 * 1024 * 1024 })),
+                  }
+                : page;
+            },
+          } as ConversationStore;
+          const service = createChatService({
+            conversations,
+            runs: create(),
+            // 不提供 runtimeHistory：普通工具历史不应依赖子代理事件。
+            createModelDriver: () => ({
+              contextWindow: 32000,
+              async *stream(input) {
+                requests.push(input);
+                yield { type: 'text-delta', delta: '摘要或回答' };
+                yield { type: 'finish', finishReason: 'stop' };
+              },
+            }),
+          });
+          try {
+            const next = await service.startRun(
+              { sessionId: 'session', requestKey: 'next', content: '继续' },
+              { offeringId: 'test/model', apiKey: 'fake' },
+            );
+            while (!events.some((e) => e.type === 'run-finished' && e.runId === next.run.runId))
+              await tick();
+            assert.equal(
+              (await store.getRun(next.run.runId))!.status,
+              'completed',
+              JSON.stringify(await store.getRun(next.run.runId)),
+            );
+            const history = requests[0]!.messages;
+            const serialized = JSON.stringify(history);
+            assert.match(serialized, /已经确认的正文/);
+            assert.match(serialized, /已记录失败/);
+            assert.match(serialized, /this run was interrupted/);
+            assert.match(serialized, /未完成的尾部/);
+            assert.match(serialized, /assistant text is unfinished/);
+            assert.match(serialized, /call-unknown/);
+            assert.match(serialized, /call-cancelled/);
+            assert.match(serialized, /Check current state before retrying/);
+            assert.equal(serialized.split('call-unknown').length - 1, 1);
+            assert.equal(serialized.split('call-cancelled').length - 1, 1);
+            assert.equal(serialized.split('call-succeeded').length - 1, 2);
+            assert.equal(serialized.split('call-failed').length - 1, 2);
+            if (!oldest) {
+              const calls = history.flatMap((m) =>
+                Array.isArray(m.content) ? m.content.filter((p) => p.type === 'tool-call') : [],
+              );
+              const results = history.flatMap((m) =>
+                Array.isArray(m.content) ? m.content.filter((p) => p.type === 'tool-result') : [],
+              );
+              assert.deepEqual(
+                calls.map((p) => p.toolCallId),
+                ['call-succeeded', 'call-failed'],
+              );
+              assert.deepEqual(
+                results.map((p) => p.toolCallId),
+                ['call-succeeded', 'call-failed'],
+              );
+            }
+            assert.equal(!!requests[0]!.contextSummary, oldest);
+          } finally {
+            await service.dispose();
+          }
+        });
+      },
+    );
+  }
+}
 
 test('历史读取不再按 64 条或 256000 字节静默丢弃旧消息', { timeout: 5000 }, async () => {
   await fixture(async ({ create, store, events }) => {
@@ -2317,6 +2518,75 @@ test('历史必然超过摘要请求上限时提示并保留原始对话', { tim
     }
   });
 });
+
+for (const priorBoundary of [false, true]) {
+  test(
+    `中断尾部超过模型窗口时不被旧用量低估，早期完整边界=${priorBoundary}`,
+    { timeout: 5000 },
+    async () => {
+      await fixture(async ({ create, store, events }) => {
+        if (priorBoundary)
+          await savedTurn(store, 'session', 'earlier', '早期问题', '早期已完成答复');
+        await savedTurn(
+          store,
+          'session',
+          'interrupted',
+          '继续处理',
+          '中'.repeat(6000),
+          'cancelled',
+        );
+        const conversations = {
+          ...store,
+          async listModelAttempts() {
+            return [
+              {
+                status: 'succeeded',
+                modelId: 'test/model',
+                finishedAt: 1,
+                usage: { inputTokens: 10, outputTokens: 10 },
+              },
+            ];
+          },
+        } as unknown as ConversationStore;
+        let summaries = 0;
+        let ordinaryRequests = 0;
+        const chat = createChatService({
+          conversations,
+          runs: create(),
+          createModelDriver: () => ({
+            contextWindow: 2048,
+            async *stream(input) {
+              if (input.contextSummary) summaries++;
+              else ordinaryRequests++;
+              yield { type: 'text-delta', delta: '早期历史摘要' };
+              yield { type: 'finish', finishReason: 'stop' };
+            },
+          }),
+        });
+        try {
+          const next = await chat.startRun(
+            { sessionId: 'session', requestKey: 'next', content: '继续' },
+            { offeringId: 'test/model', apiKey: 'fake' },
+          );
+          while (!events.some((e) => e.type === 'run-finished' && e.runId === next.run.runId))
+            await tick();
+          assert.equal(ordinaryRequests, 0, '不能把超窗历史直接发给普通模型请求');
+          assert.equal(summaries, priorBoundary ? 1 : 0);
+          assert.equal(
+            (await store.getRun(next.run.runId)).errorCode,
+            'context-no-compressible-history',
+          );
+          assert.equal(
+            (await store.getMessage('session-interrupted-output')).content,
+            '中'.repeat(6000),
+          );
+        } finally {
+          await chat.dispose();
+        }
+      });
+    },
+  );
+}
 
 test('工具结果膨胀超出读取预算时分批压缩最早的完整历史', { timeout: 60000 }, async () => {
   await fixture(async ({ create, store, events }) => {

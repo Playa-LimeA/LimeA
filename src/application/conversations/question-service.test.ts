@@ -11,6 +11,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { openDatabase } from '../../infrastructure/database/open-database.ts';
 import { createDatabaseClient } from '../../infrastructure/database/client.ts';
 import { createQuestionService } from './question-service.ts';
+import { historicalToolObservation } from './history-observations.ts';
+import { createChatService } from './chat-service.ts';
 import { createRunController } from '../../harness/core/run-controller.ts';
 import { createAskTool } from '../../harness/tools/builtin/ask.ts';
 import { createPopQuizTool } from '../../harness/tools/builtin/pop-quiz.ts';
@@ -373,6 +375,12 @@ for (const action of ['cancel', 'dispose', 'immediate-continue'] as const)
       } finally {
         sql.close();
       }
+      const proposed = await historicalToolObservation(
+        store,
+        (await store.getToolExecution(gradingId))!,
+        JSON.stringify(input),
+      );
+      assert.doesNotMatch(String(proposed!.content), /savedInteraction/);
       const controller = new AbortController();
       let returned = false;
       let firstRefresh = true;
@@ -442,6 +450,28 @@ for (const action of ['cancel', 'dispose', 'immediate-continue'] as const)
           assert.equal(history.status, 'cancelled');
           assert.equal(history.result, null);
           assert.deepEqual(history.savedQuizGrades, grades);
+          const beforeContinue = await historicalToolObservation(
+            { getQuestion: async () => saved },
+            history,
+            JSON.stringify(input),
+          );
+          assert.ok(String(beforeContinue!.content).includes(JSON.stringify(grades)));
+          assert.ok(
+            String(beforeContinue!.content).includes(
+              `"continuedAt":${JSON.stringify(saved.review?.continuedAt)}`,
+            ),
+          );
+          const observation = await historicalToolObservation(
+            { getQuestion: async (id) => reopened.store.getQuestion(id) },
+            history,
+            JSON.stringify(input),
+          );
+          const content = String(observation!.content);
+          const recovered = JSON.parse(content.slice(content.indexOf('\n') + 1));
+          assert.equal(recovered.status, 'cancelled');
+          assert.deepEqual(recovered.savedInteraction.grades, grades);
+          assert.equal(recovered.savedInteraction.continuedAt, confirmed.review?.continuedAt);
+          assert.match(content, /does not mean the entire tool completed/);
         } finally {
           reopened.close();
         }
@@ -452,6 +482,62 @@ for (const action of ['cancel', 'dispose', 'immediate-continue'] as const)
       }
     }),
   );
+
+for (const toolName of ['Ask', 'PopQuiz'] as const) {
+  for (const answered of [false, true]) {
+    test(
+      `${toolName} 中断恢复后将${answered ? '已提交回答' : '未回答的尝试'}送入下一轮模型历史`,
+      { timeout: 15000 },
+      () =>
+        fixture(async ({ store, root, db }) => {
+          const { executionId } = await prepare(store, root, questions, toolName);
+          await store.createQuestion({
+            questionId: executionId,
+            executionId,
+            toolName,
+            questions,
+            timeoutMs: null,
+          });
+          if (answered) await store.answerQuestion({ questionId: executionId, answers: valid });
+          db.store.interruptRuns('process-interrupted');
+          const finished = Promise.withResolvers<RunEvent>();
+          let received = '';
+          const chat = createChatService({
+            conversations: store,
+            runs: createRunController({
+              store,
+              emit: (event) => {
+                if (event.type === 'run-finished' || event.type === 'run-unconfirmed')
+                  finished.resolve(event);
+              },
+            }),
+            createModelDriver: () => ({
+              async *stream({ messages }) {
+                received = JSON.stringify(messages);
+                yield { type: 'text-delta', delta: '已读取历史' };
+                yield { type: 'finish', finishReason: 'stop' };
+              },
+            }),
+          });
+          try {
+            await chat.startRun(
+              { sessionId: 'session', requestKey: randomUUID(), content: '继续' },
+              { offeringId: 'test/model', apiKey: 'fake' },
+            );
+            const event = await finished.promise;
+            assert.equal(event.type === 'run-finished' && event.status, 'completed');
+            assert.ok(received.includes(executionId));
+            assert.match(received, /not a new human request/);
+            assert.equal(received.includes('savedInteraction'), answered);
+            assert.equal(received.includes('selected'), answered);
+            if (answered) assert.match(received, /开发/);
+          } finally {
+            await chat.dispose();
+          }
+        }),
+    );
+  }
+}
 
 for (const toolName of ['Ask', 'PopQuiz'] as const) {
   const mode = toolName === 'PopQuiz' ? 'learn' : 'work';

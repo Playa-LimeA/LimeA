@@ -754,10 +754,10 @@ for (const status of ['completed', 'cancelled', 'failed'] as const) {
       const after = texts.findIndex((s) => s.startsWith('after instruction'));
       assert.ok(before >= 0 && before < instruction && instruction < after, JSON.stringify(texts));
       assert.equal(texts.filter((s) => s.includes('preserve config.json')).length, 1);
-      assert.equal(
-        texts.some((s) => s.includes('unfinished text')),
-        status === 'completed',
-      );
+      const unfinished = texts.findIndex((s) => s.includes('unfinished text'));
+      assert.ok(unfinished >= after);
+      if (status !== 'completed')
+        assert.match(texts[unfinished + 1]!, /assistant text is unfinished/);
       assert.equal(
         texts.some((s) => s.includes('run was interrupted')),
         status !== 'completed',
