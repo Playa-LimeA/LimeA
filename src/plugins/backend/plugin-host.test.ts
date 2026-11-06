@@ -4,7 +4,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createAbilityPluginHost, inspectPlugin } from './plugin-host.ts';
-import type { SearchPluginRecord } from '../../shared/contracts/web-search.ts';
+import type { PluginRecord } from '../../shared/contracts/plugin-management.ts';
 
 async function fixture(t: test.TestContext, body: string) {
   const root = await mkdtemp(join(tmpdir(), 'limea-plugin-lifecycle-'));
@@ -38,7 +38,7 @@ async function fixture(t: test.TestContext, body: string) {
     await host.dispose();
     await rm(root, { recursive: true, force: true });
   });
-  const record: SearchPluginRecord = {
+  const record: PluginRecord = {
     manifest: checked.manifest,
     directory: root,
     digest: checked.digest,

@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createAbilityPluginHost, inspectPlugin, pluginDataDirectory } from './plugin-host.ts';
 import {
-  searchPluginManifestSchema,
+  pluginManifestSchema,
   pluginBackgroundResource,
   pluginPermissions,
-} from '../../shared/contracts/web-search.ts';
+} from '../../shared/contracts/plugin-manifest.ts';
 
 const v3Manifest = {
   id: 'example.wallpaper',
@@ -22,15 +22,15 @@ const v3Manifest = {
 };
 
 test('背景插件允许没有搜索来源和语音渠道，背景页与权限声明按契约解析', () => {
-  const manifest = searchPluginManifestSchema.parse(v3Manifest);
+  const manifest = pluginManifestSchema.parse(v3Manifest);
   assert.equal(pluginBackgroundResource(manifest), 'background.mjs');
   assert.deepEqual(pluginPermissions(manifest), ['fs:steam-readonly', 'net:loopback']);
-  assert.throws(() => searchPluginManifestSchema.parse({ ...v3Manifest, permissions: ['steam'] }));
-  assert.throws(() => searchPluginManifestSchema.parse({ ...v3Manifest, background: undefined }));
+  assert.throws(() => pluginManifestSchema.parse({ ...v3Manifest, permissions: ['steam'] }));
+  assert.throws(() => pluginManifestSchema.parse({ ...v3Manifest, background: undefined }));
 });
 
 test('旧版本清单在背景契约下保持原语义：无背景资源、权限视为空', () => {
-  const manifest = searchPluginManifestSchema.parse({
+  const manifest = pluginManifestSchema.parse({
     id: 'legacy.plugin',
     name: 'Legacy',
     version: '1.0.0',

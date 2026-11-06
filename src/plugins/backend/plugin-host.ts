@@ -10,18 +10,20 @@ import type { WebSearchProvider } from './search-api.ts';
 import type { AbilityPluginContext, SpeechChannelProvider } from '@limea/plugin-api';
 import type { SpeechDescriptor } from '../../shared/contracts/speech-channels.ts';
 import {
-  searchPluginManifestSchema,
-  searchProviderId,
+  pluginManifestSchema,
   pluginBackgroundResource,
   pluginPermissions,
   pluginPanels,
   pluginSettingsResource,
+} from '../../shared/contracts/plugin-manifest.ts';
+import { searchProviderId } from '../../shared/contracts/web-search.ts';
+import {
   pluginMethodName,
   pluginDialogFiltersSchema,
   type PluginDialogRequest,
   type PluginDialogResult,
-  type SearchPluginRecord,
-} from '../../shared/contracts/web-search.ts';
+  type PluginRecord,
+} from '../../shared/contracts/plugin-management.ts';
 import { searchError } from '../../infrastructure/web/search-http.ts';
 import { createPluginStorage } from './database-service.ts';
 import { pluginStorageId } from './database-protocol.ts';
@@ -84,8 +86,8 @@ export function createAbilityPluginHost(
     string,
     { run: (payload?: import('@limea/plugin-api').JsonValue) => unknown; pluginId: string }
   >();
-  const installations = new Map<string, SearchPluginRecord>();
-  const records = new Map<string, SearchPluginRecord>();
+  const installations = new Map<string, PluginRecord>();
+  const records = new Map<string, PluginRecord>();
   const active = new Map<string, Fiber>();
   const tokens = new Map<string, { active: boolean }>();
   const blocked = new Set<string>();
@@ -124,7 +126,7 @@ export function createAbilityPluginHost(
         listeners.delete(listener);
       };
     },
-    async load(record: SearchPluginRecord, timeoutMs = lifecycleTimeoutMs) {
+    async load(record: PluginRecord, timeoutMs = lifecycleTimeoutMs) {
       const { manifest } = record;
       if (active.has(manifest.id)) return;
       const token = { active: true };
@@ -447,9 +449,7 @@ export async function inspectPlugin(directory: string) {
   if ((await lstat(manifestPath)).isSymbolicLink() || (await lstat(manifestPath)).size > 262144)
     throw searchError('search-plugin-invalid-manifest');
   const manifestBytes = (await lstat(manifestPath)).size;
-  const manifest = searchPluginManifestSchema.parse(
-    JSON.parse(await readFile(manifestPath, 'utf8')),
-  );
+  const manifest = pluginManifestSchema.parse(JSON.parse(await readFile(manifestPath, 'utf8')));
   pluginStorageId.parse(manifest.id);
   if (
     !semver.valid(manifest.version) ||
@@ -542,7 +542,7 @@ export async function importPlugin(
   directory: string,
   managedRoot: string,
   hostVersion = '0.1.0',
-): Promise<SearchPluginRecord> {
+): Promise<PluginRecord> {
   const checked = await inspectPlugin(directory);
   if (!semver.satisfies(hostVersion, checked.manifest.hostVersion))
     throw searchError('search-plugin-incompatible');

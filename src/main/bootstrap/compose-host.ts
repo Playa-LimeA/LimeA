@@ -5,8 +5,8 @@ import {
   pluginDialogFiltersSchema,
   type PluginDialogRequest,
   type PluginDialogResult,
-  type SearchPluginRecord,
-} from '../../shared/contracts/web-search';
+  type PluginRecord,
+} from '../../shared/contracts/plugin-management';
 import { app, dialog, safeStorage } from 'electron';
 import log from 'electron-log/main';
 import { createWindowManager } from '../windows/window-manager';
@@ -103,7 +103,7 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
     storageRoot: join(app.getPath('userData'), 'storage'),
     records: async () => {
       await backend.start();
-      return backend.request({ type: 'get-plugin-resources' }) as Promise<SearchPluginRecord[]>;
+      return backend.request({ type: 'get-plugin-resources' }) as Promise<PluginRecord[]>;
     },
   });
   const appearanceSettings = createAppearanceSettingsStore({

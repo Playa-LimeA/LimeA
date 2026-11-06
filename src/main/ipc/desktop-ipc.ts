@@ -14,11 +14,8 @@ import { registerFilesIpc } from './files-ipc';
 import { registerKnowledgeIpc } from './knowledge-ipc';
 import { messageImageInputSchema } from '../../shared/contracts/local-images';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
-import {
-  saveSearchSourceSchema,
-  searchProviderId,
-  pluginCommandInputSchema,
-} from '../../shared/contracts/web-search';
+import { saveSearchSourceSchema, searchProviderId } from '../../shared/contracts/web-search';
+import { pluginCommandInputSchema } from '../../shared/contracts/plugin-management';
 import { removeSkillInputSchema, setSkillEnabledInputSchema } from '../../shared/contracts/skills';
 import { usageStatsRangeSchema } from '../../shared/contracts/usage-stats';
 import { fileChangeDiffRequestSchema } from '../../shared/contracts/file-change-diff';

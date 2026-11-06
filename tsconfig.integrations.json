@@ -31,7 +31,11 @@
     "src/shared/contracts/image-policy.ts",
     "src/application/ports/image-upload-store.ts",
     "src/shared/async/shared-request.ts",
-    "src/harness/ports/image-request.ts"
+    "src/harness/ports/image-request.ts",
+    "src/shared/contracts/json.ts",
+    "src/shared/contracts/plugin-common.ts",
+    "src/shared/contracts/plugin-management.ts",
+    "src/shared/contracts/plugin-manifest.ts"
   ],
   "exclude": ["**/*.test.ts"]
 }

@@ -123,7 +123,7 @@ export type BackendOperation =
       selection?: import('../contracts/speech-channels').SpeechSelection;
     }
   | { type: 'get-plugin-resources' }
-  | { type: 'plugin-command'; input: import('../contracts/web-search').PluginCommandInput }
+  | { type: 'plugin-command'; input: import('../contracts/plugin-management').PluginCommandInput }
   | { type: 'get-speech-voices' }
   | { type: 'refresh-speech-voices'; requestId?: string }
   | { type: 'get-speech-settings' }
@@ -310,7 +310,7 @@ export type BackendCommand =
   | {
       type: 'plugin-dialog-response';
       id: number;
-      value: import('../contracts/web-search').PluginDialogResult;
+      value: import('../contracts/plugin-management').PluginDialogResult;
     }
   | { type: 'shutdown' }
   | { type: 'finish' }
@@ -349,7 +349,7 @@ export type BackendEvent =
   | {
       type: 'plugin-dialog-request';
       id: number;
-      request: import('../contracts/web-search').PluginDialogRequest;
+      request: import('../contracts/plugin-management').PluginDialogRequest;
     }
   | { type: 'database-progress'; value: DatabaseProgress }
   | { type: 'ready'; epoch: string }

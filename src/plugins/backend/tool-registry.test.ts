@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { resolve } from 'node:path';
 import { setImmediate as tick } from 'node:timers/promises';
 import { createPluginToolRegistry, pluginToolName } from './tool-registry.ts';
-import { searchPluginManifestSchema } from '../../shared/contracts/web-search.ts';
+import { pluginManifestSchema } from '../../shared/contracts/plugin-manifest.ts';
 import { loadMigrations, migrateDatabase } from '../../infrastructure/database/migrations.ts';
 import { createRepositories } from '../../infrastructure/database/repositories.ts';
 import { createRunController } from '../../harness/core/run-controller.ts';
@@ -15,7 +15,7 @@ import type { ToolStore } from '../../harness/ports/tool-store.ts';
 import type { RunEvent } from '../../harness/ports/run-events.ts';
 import { createPrivateModel } from '../../harness/core/private-model.ts';
 
-const manifest = searchPluginManifestSchema.parse({
+const manifest = pluginManifestSchema.parse({
   id: 'fixture.game',
   name: 'Game',
   version: '1.0.0',
@@ -42,7 +42,7 @@ const name = pluginToolName(manifest.id, 'start');
 
 test('接口8私有模型能力只存在于本次工具执行，公开结果不带私有响应', async () => {
   const registry = createPluginToolRegistry();
-  const current = searchPluginManifestSchema.parse({ ...manifest, apiVersion: 8 });
+  const current = pluginManifestSchema.parse({ ...manifest, apiVersion: 8 });
   let retained: import('@limea/plugin-api').PluginPrivateModel | undefined;
   const request = {
     inheritCharacter: false,

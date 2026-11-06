@@ -25,8 +25,8 @@ export function createBackendHost(options: {
   onChatEvent: (event: ChatEvent) => void;
   onSpeechEvent?: (value: import('../../shared/contracts/speech').SpeechEvent) => void;
   onPluginDialog?: (
-    request: import('../../shared/contracts/web-search').PluginDialogRequest,
-  ) => Promise<import('../../shared/contracts/web-search').PluginDialogResult>;
+    request: import('../../shared/contracts/plugin-management').PluginDialogRequest,
+  ) => Promise<import('../../shared/contracts/plugin-management').PluginDialogResult>;
   /** 定时任务派发前解析当前模型连接；缺省返回 null（后台按无连接退避）。 */
   resolveModelConnection?: (selection?: {
     profileId: string;
@@ -233,7 +233,7 @@ export function createBackendHost(options: {
         }
         if (message.type === 'plugin-dialog-request') {
           void (async () => {
-            let value: import('../../shared/contracts/web-search').PluginDialogResult = {
+            let value: import('../../shared/contracts/plugin-management').PluginDialogResult = {
               status: 'canceled',
             };
             try {

@@ -6,7 +6,7 @@ import semver from 'semver';
 import sharp from 'sharp';
 import { readBoundedArchive } from '../../infrastructure/filesystem/bounded-archive.ts';
 import { inspectPlugin } from '../../plugins/backend/plugin-host.ts';
-import { pluginPermissions } from '../../shared/contracts/web-search.ts';
+import { pluginPermissions } from '../../shared/contracts/plugin-manifest.ts';
 import {
   PLUGIN_MARKET_ROOT,
   pluginMarketCatalogSchema,

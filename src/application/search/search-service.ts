@@ -16,21 +16,25 @@ import {
   DEFAULT_SEARCH_STATE,
   publicSearchConfigSchema,
   searchProviderId,
+  type SearchPlan,
+  type SearchSettingsView,
+  type SearchCredentialRequest,
+  type PublicSearchConfig,
+} from '../../shared/contracts/web-search.ts';
+import {
   pluginBackgroundResource,
   pluginPanels,
   pluginSettingsResource,
   pluginIconResource,
   pluginPermissions,
+} from '../../shared/contracts/plugin-manifest.ts';
+import {
   pluginCommandInputSchema,
   type PluginCommandInput,
   type PluginDialogRequest,
   type PluginDialogResult,
-  type SearchPlan,
-  type SearchSettingsView,
-  type SearchCredentialRequest,
-  type PublicSearchConfig,
   type PluginCapability,
-} from '../../shared/contracts/web-search.ts';
+} from '../../shared/contracts/plugin-management.ts';
 import {
   WEB_SEARCH_TIMEOUT_MS,
   WEB_SEARCH_MAX_RESULT_BYTES,
@@ -393,7 +397,7 @@ export function createSearchService(options: {
       if (!record || !record.enabled || record.pendingUpdate)
         throw searchError('plugin-command-unknown');
       const result = await host.invokeCommand(parsed.pluginId, parsed.method, parsed.payload);
-      return { result: (result ?? null) as import('../../shared/contracts/web-search').JsonValue };
+      return { result: (result ?? null) as import('../../shared/contracts/json').JsonValue };
     },
     async initialize() {
       state = await options.store.getSearchState();

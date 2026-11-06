@@ -8,8 +8,8 @@ import {
   pluginPanels,
   pluginSettingsResource,
   pluginIconResource,
-  type SearchPluginRecord,
-} from '../../shared/contracts/web-search';
+} from '../../shared/contracts/plugin-manifest';
+import { type PluginRecord } from '../../shared/contracts/plugin-management';
 
 export function registerPluginScheme() {
   protocol.registerSchemesAsPrivileged([
@@ -54,7 +54,7 @@ const dataTypes: Record<string, string> = {
   '.m4v': 'video/x-m4v',
 };
 export function createPluginResources(options: {
-  records: () => Promise<SearchPluginRecord[]>;
+  records: () => Promise<PluginRecord[]>;
   windowUrl: () => string | undefined;
   /** 插件数据目录的 storage 根（__data__ 运行时状态从这里服务）。 */
   storageRoot: string;

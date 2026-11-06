@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { pluginManifestSchema, pluginPanels, pluginPermissions } from './plugin-manifest.ts';
+import { pluginCommandInputSchema } from './plugin-management.ts';
+import { jsonValue } from './json.ts';
+import { localAsset } from './plugin-common.ts';
+
+const base = {
+  id: 'fixture.compatibility',
+  name: 'Compatibility',
+  version: '1.0.0',
+  hostVersion: '>=0.1.0',
+  entry: 'backend.mjs',
+};
+const provider = { id: 'fixture.search', name: 'Search' };
+const panel = {
+  id: 'fixture.compatibility.panel',
+  name: 'Panel',
+  entry: 'panel.mjs',
+  placement: 'miniApp',
+  modes: ['work'],
+};
+const tool = { id: 'run', name: 'Run', description: 'Run tool', inputSchema: {}, modes: ['work'] };
+const versions = [
+  { apiVersion: 1, providers: [provider] },
+  { apiVersion: 2, providers: [provider] },
+  { apiVersion: 3, background: 'background.mjs' },
+  { apiVersion: 4, panels: [panel] },
+  { apiVersion: 5 },
+  { apiVersion: 6, tools: [tool] },
+  { apiVersion: 7, settings: 'settings.mjs' },
+  { apiVersion: 8, tools: [tool] },
+];
+
+test('版本 1–8 清单的旧输入和缺省字段保持兼容，非搜索插件不必声明来源', () => {
+  for (const version of versions) {
+    const manifest = pluginManifestSchema.parse({ ...base, ...version });
+    assert.equal(manifest.apiVersion, version.apiVersion);
+    assert.deepEqual(manifest.providers, version.apiVersion <= 2 ? [provider] : []);
+    assert.deepEqual(pluginPermissions(manifest), []);
+    assert.equal(pluginPanels(manifest).length, version.apiVersion === 4 ? 1 : 0);
+    assert.deepEqual(pluginManifestSchema.parse(JSON.parse(JSON.stringify(manifest))), manifest);
+    assert.equal(
+      pluginManifestSchema.safeParse({ ...base, ...version, unknown: true }).success,
+      false,
+    );
+  }
+});
+
+test('拆分契约后仍拒绝保留标识、跨插件面板和未声明的工具面板', () => {
+  assert.equal(
+    pluginManifestSchema.safeParse({ ...base, id: 'limea.reserved', apiVersion: 5 }).success,
+    false,
+  );
+  assert.equal(pluginManifestSchema.safeParse({ ...base, apiVersion: 2 }).success, false);
+  assert.equal(pluginManifestSchema.safeParse({ ...base, apiVersion: 3 }).success, false);
+  assert.equal(
+    pluginManifestSchema.safeParse({
+      ...base,
+      apiVersion: 4,
+      panels: [{ ...panel, id: 'other.panel' }],
+    }).success,
+    false,
+  );
+  assert.equal(
+    pluginManifestSchema.safeParse({
+      ...base,
+      apiVersion: 6,
+      tools: [{ ...tool, panelId: panel.id }],
+    }).success,
+    false,
+  );
+  assert.equal(
+    pluginManifestSchema.safeParse({ ...base, apiVersion: 8, tools: [tool, tool] }).success,
+    false,
+  );
+});
+
+test('公共路径与 JSON 校验仍保护跨进程输入边界', () => {
+  for (const path of ['../secret', '/absolute', 'C:/secret', 'dir\\file', 'dir/./file']) {
+    assert.equal(localAsset.safeParse(path).success, false);
+  }
+  assert.equal(localAsset.parse('assets/icon.png'), 'assets/icon.png');
+  for (const payload of [undefined, NaN, Infinity, { nested: undefined }, { callback() {} }]) {
+    assert.equal(jsonValue.safeParse(payload).success, false);
+  }
+  assert.deepEqual(pluginCommandInputSchema.parse({ pluginId: base.id, method: 'run' }), {
+    pluginId: base.id,
+    method: 'run',
+  });
+  assert.equal(
+    pluginCommandInputSchema.safeParse({ pluginId: '../other', method: 'run' }).success,
+    false,
+  );
+});

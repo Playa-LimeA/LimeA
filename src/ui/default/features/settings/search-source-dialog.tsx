@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Eye, EyeOff, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import type { JsonValue } from '../../../../shared/contracts/json';
 import type {
-  JsonValue,
   SearchSettingsApi,
   SearchSettingsView,
 } from '../../../../shared/contracts/web-search';
