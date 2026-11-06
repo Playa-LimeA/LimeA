@@ -67,7 +67,8 @@ export default defineConfig(
     'coverage/**',
     'examples/**',
     'internal-docs/**',
-    // 独立插件工作区：不进主仓库质量门禁，未来拆分为独立仓库。
+    // 本地独立角色库和插件工作区不进主仓库质量门禁。
+    'LimeA-Characters/**',
     'LimeA-Plugins/**',
     'src/ui/default/assets/**',
     'src/infrastructure/database/migrations/**',
