@@ -55,6 +55,7 @@ pnpm start
 
 ## 文档
 
+- [完整文档目录](docs/README.md)：按阅读目标和功能分类浏览全部公开文档。
 - [开发说明与启动模块](docs/development.md)
 - [国际化约定](docs/i18n.md)
 - [模型目录与单次调用](docs/models.md)
