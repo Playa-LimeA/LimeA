@@ -70,6 +70,13 @@ const storagePluginManifestSchema = backgroundPluginManifestSchema
 const toolPluginManifestBase = backgroundPluginManifestSchema.extend({
   apiVersion: z.literal(6),
   background: localAsset.optional(),
+  toolPresentation: z
+    .object({
+      name: z.string().trim().min(1).max(64).optional(),
+      icon: localAsset.refine((value) => /\.(png|jpe?g|webp|svg)$/i.test(value)).optional(),
+    })
+    .strict()
+    .optional(),
   panels: z.array(pluginPanelDescriptorSchema).max(32).default([]),
   tools: z
     .array(
@@ -156,6 +163,13 @@ export const pluginManifestSchema = z.union([
   connectionPluginManifestSchema,
 ]);
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
+export function pluginToolPresentation(manifest: PluginManifest) {
+  const declared = 'toolPresentation' in manifest ? manifest.toolPresentation : undefined;
+  return {
+    name: declared?.name ?? manifest.name,
+    icon: declared?.icon ?? pluginIconResource(manifest),
+  };
+}
 export function pluginPage(manifest: PluginManifest) {
   return 'page' in manifest ? manifest.page : undefined;
 }

@@ -17,6 +17,7 @@ import {
   pluginIconResource,
   pluginPermissions,
   pluginPage,
+  pluginToolPresentation,
 } from '../../shared/contracts/plugin-manifest.ts';
 import {
   DEFAULT_PLUGIN_STATE,
@@ -43,6 +44,7 @@ export function createPluginService(options: {
       const settingsEntry = pluginSettingsResource(p.manifest);
       const icon = pluginIconResource(p.manifest);
       const page = pluginPage(p.manifest);
+      const toolPresentation = pluginToolPresentation(p.manifest);
       const capabilities = new Set<PluginCapability>();
       if (p.manifest.providers.length) capabilities.add('search');
       if ('speech' in p.manifest && p.manifest.speech.length) capabilities.add('speech');
@@ -57,6 +59,19 @@ export function createPluginService(options: {
         version: p.manifest.version,
         enabled: p.enabled,
         ...(icon ? { iconUrl: `limea-plugin://${p.digest}/${icon}` } : {}),
+        ...('tools' in p.manifest
+          ? {
+              tools: p.manifest.tools.map((tool) => ({
+                pluginId: p.manifest.id,
+                pluginName: toolPresentation.name,
+                name: pluginToolName(p.manifest.id, tool.id),
+                title: tool.name,
+                ...(toolPresentation.icon
+                  ? { iconUrl: `limea-plugin://${p.digest}/${toolPresentation.icon}` }
+                  : {}),
+              })),
+            }
+          : {}),
         capabilities: [...capabilities],
         status: p.pendingUpdate
           ? 'pending-restart'

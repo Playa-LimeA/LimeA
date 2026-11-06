@@ -9,6 +9,7 @@ import {
   pluginSettingsResource,
   pluginIconResource,
   pluginPage,
+  pluginToolPresentation,
 } from '../../shared/contracts/plugin-manifest';
 import { type PluginRecord } from '../../shared/contracts/plugin-management';
 
@@ -100,6 +101,7 @@ export function createPluginResources(options: {
           if (
             (!record.enabled || record.pendingUpdate) &&
             name !== pluginIconResource(record.manifest) &&
+            name !== pluginToolPresentation(record.manifest).icon &&
             name !== pluginPage(record.manifest)?.illustration
           )
             return new Response(null, { status: 403 });
@@ -142,6 +144,8 @@ export function createPluginResources(options: {
             'resources' in checked.manifest ? checked.manifest.resources : [],
           );
           const settingsEntry = pluginSettingsResource(checked.manifest);
+          const toolIcon = pluginToolPresentation(checked.manifest).icon;
+          if (toolIcon) declared.add(toolIcon);
           if (settingsEntry) declared.add(settingsEntry);
           const pageDeclaration = pluginPage(checked.manifest);
           for (const path of [pageDeclaration?.entry, pageDeclaration?.illustration])

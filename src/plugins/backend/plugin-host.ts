@@ -509,6 +509,9 @@ export async function inspectPlugin(directory: string) {
   }
   await walk(root);
   const page = pluginPage(manifest);
+  const toolIcon = 'toolPresentation' in manifest ? manifest.toolPresentation?.icon : undefined;
+  if (toolIcon && !files.some((file) => file.replaceAll('\\', '/') === toolIcon))
+    throw new Error('plugin-tool-icon-invalid');
   for (const asset of [page?.entry, page?.illustration]) {
     if (
       asset &&

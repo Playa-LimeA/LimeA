@@ -6,6 +6,7 @@ import {
   pluginPermissions,
   pluginIconResource,
   pluginPage,
+  pluginToolPresentation,
 } from './plugin-manifest.ts';
 import { pluginCommandInputSchema } from './plugin-management.ts';
 import { jsonValue } from './json.ts';
@@ -129,6 +130,49 @@ test('独立插件可声明静态图标，面板图标保持优先且不把其�
   assert.equal(
     pluginIconResource(pluginManifestSchema.parse({ ...base, ...versions[0] })),
     undefined,
+  );
+});
+
+test('工具品牌可覆盖默认名称与图标，但不能声明外部资源或空名称', () => {
+  const manifest = pluginManifestSchema.parse({
+    ...base,
+    apiVersion: 6,
+    tools: [tool],
+    resources: ['icon.png'],
+  });
+  assert.deepEqual(pluginToolPresentation(manifest), { name: base.name, icon: 'icon.png' });
+  assert.deepEqual(
+    pluginToolPresentation(
+      pluginManifestSchema.parse({
+        ...manifest,
+        toolPresentation: { name: 'Notion', icon: 'brand.webp' },
+      }),
+    ),
+    { name: 'Notion', icon: 'brand.webp' },
+  );
+  for (const icon of [
+    'https://example.test/icon.png',
+    '../icon.png',
+    'C:/icon.png',
+    'icon.mjs',
+    'data:image/png;base64,AAAA',
+  ]) {
+    assert.equal(
+      pluginManifestSchema.safeParse({ ...manifest, toolPresentation: { icon } }).success,
+      false,
+    );
+  }
+  for (const name of ['', '  ', 'a'.repeat(65)])
+    assert.equal(
+      pluginManifestSchema.safeParse({ ...manifest, toolPresentation: { name } }).success,
+      false,
+    );
+  assert.equal(
+    pluginManifestSchema.safeParse({
+      ...manifest,
+      toolPresentation: { name: 'Notion', renderer: 'page.mjs' },
+    }).success,
+    false,
   );
 });
 

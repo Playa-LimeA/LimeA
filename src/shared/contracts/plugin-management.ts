@@ -48,6 +48,13 @@ export const pluginRecordSchema = z
   })
   .strict();
 export type PluginRecord = z.infer<typeof pluginRecordSchema>;
+export interface PluginToolPresentation {
+  pluginId: string;
+  pluginName: string;
+  name: string;
+  title: string;
+  iconUrl?: string;
+}
 export interface PluginView {
   id: string;
   name: string;
@@ -60,6 +67,8 @@ export interface PluginView {
   iconUrl?: string;
   capabilities?: PluginCapability[];
   panels?: PluginPanelView[];
+  /** 声明式聊天展示；停用时保留供历史记录使用，不授予执行能力。 */
+  tools?: PluginToolPresentation[];
   settingsPanel?: { entry: string; resourceBase: string };
   page?: {
     entry: string;

@@ -8,6 +8,78 @@ import { createSearchService } from '../search/search-service.ts';
 import { createAbilityPluginHost, importPlugin } from '../../plugins/backend/plugin-host.ts';
 import { DEFAULT_SEARCH_STATE } from '../../shared/contracts/web-search.ts';
 import type { PluginState } from '../../shared/contracts/plugin-management.ts';
+import { pluginToolName } from '../../plugins/backend/tool-registry.ts';
+
+test('工具展示来自安装清单，停用和重启保留，移除后撤销且拒绝缺失图标', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'limea-tool-presentation-'));
+  let state: PluginState = { revision: 0, plugins: [] };
+  const create = () =>
+    createPluginService({
+      host: createAbilityPluginHost(undefined, undefined, { dataRoot: root }),
+      dataDirectory: join(root, 'managed'),
+      store: {
+        getPluginState: async () => structuredClone(state),
+        savePluginState: async (input) => {
+          state = structuredClone(input.state);
+          return structuredClone(state);
+        },
+      },
+    });
+  let service = create();
+  try {
+    const source = join(root, 'source');
+    await mkdir(source);
+    await writeFile(
+      join(source, 'limea.plugin.json'),
+      JSON.stringify({
+        id: 'fixture.brand',
+        name: 'Brand Plugin',
+        version: '1.0.0',
+        apiVersion: 6,
+        hostVersion: '>=0.1.0',
+        entry: 'backend.mjs',
+        toolPresentation: { name: 'Brand', icon: 'brand.png' },
+        tools: [
+          {
+            id: 'read',
+            name: 'Read page',
+            description: 'Read page',
+            modes: ['work'],
+            inputSchema: { type: 'object', properties: {} },
+          },
+        ],
+      }),
+    );
+    await writeFile(
+      join(source, 'backend.mjs'),
+      'export function apply(ctx) {ctx.tools.register("read", async () => ({ok:true}));}',
+    );
+    await service.initialize();
+    await assert.rejects(service.import(source), /plugin-tool-icon-invalid/);
+    await writeFile(join(source, 'brand.png'), Buffer.from('fixture-image'));
+    await service.import(source);
+    const expected = {
+      pluginId: 'fixture.brand',
+      pluginName: 'Brand',
+      name: pluginToolName('fixture.brand', 'read'),
+      title: 'Read page',
+      iconUrl: `limea-plugin://${state.plugins[0]!.digest}/brand.png`,
+    };
+    assert.deepEqual(service.settings().plugins[0]!.tools, [expected]);
+    await service.enable('fixture.brand', true);
+    await service.enable('fixture.brand', false);
+    assert.deepEqual(service.settings().plugins[0]!.tools, [expected]);
+    await service.dispose();
+    service = create();
+    await service.initialize();
+    assert.deepEqual(service.settings().plugins[0]!.tools, [expected]);
+    await service.remove('fixture.brand');
+    assert.deepEqual(service.settings().plugins, []);
+  } finally {
+    await service.dispose();
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
 
 test('启动恢复隔离失败插件，搜索停止不关闭共享宿主，保存失败不撤销已启用能力', async () => {
   const root = await mkdtemp(join(tmpdir(), 'limea-plugin-service-'));
