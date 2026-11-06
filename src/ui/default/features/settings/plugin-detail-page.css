@@ -22,7 +22,7 @@
   display: flex;
   align-items: center;
   gap: var(--ui-space-4);
-  margin-bottom: var(--ui-space-6);
+  margin-bottom: var(--ui-space-7);
 }
 .plugin-detail-identity {
   flex: 1;
@@ -30,7 +30,7 @@
 }
 .plugin-detail-identity h1 {
   margin: 0;
-  font-size: 1.375rem;
+  font-size: 1.5rem;
   font-weight: 650;
   overflow-wrap: anywhere;
 }
@@ -73,10 +73,8 @@
   display: block;
   width: 100%;
   height: auto;
-  max-height: 24rem;
-  object-fit: contain;
-  border-radius: var(--ui-radius-lg);
-  margin-bottom: var(--ui-space-5);
+  border-radius: 0.875rem;
+  margin-bottom: var(--ui-space-6);
 }
 .plugin-detail-menu {
   display: flex;
@@ -88,14 +86,36 @@
   justify-content: flex-start;
 }
 .plugin-detail-permission {
-  border-top: 1px solid var(--border);
-  padding-top: var(--ui-space-5);
-  margin-top: var(--ui-space-7);
+  margin-top: var(--ui-space-8);
 }
 .plugin-detail-permission h2 {
-  margin: 0 0 var(--ui-space-3);
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin: 0 0 var(--ui-space-4);
+  padding-bottom: var(--ui-space-3);
+  border-bottom: 1px solid var(--border);
   font-size: var(--ui-text-base);
   font-weight: 600;
+}
+.plugin-detail-permission h2 svg,
+.plugin-detail-permission-status svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+  color: var(--muted-foreground);
+  stroke-width: 1.75;
+}
+.plugin-detail-permission-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+.plugin-detail-permission > p {
+  margin: 0;
+}
+.plugin-detail-permission .plugin-detail-note {
+  font-size: var(--ui-text-xs);
 }
 .plugin-detail-permission p,
 .plugin-detail-unavailable p,

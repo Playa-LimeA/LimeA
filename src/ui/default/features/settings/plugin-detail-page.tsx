@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Blocks, ChevronRight, Settings2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  Blocks,
+  ChevronRight,
+  CircleCheck,
+  CircleDashed,
+  Settings2,
+  ShieldCheck,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { PageConnections } from '@limea/plugin-api';
 import type {
@@ -181,7 +189,11 @@ export function PluginDetailPage({
             </PopoverContent>
           </Popover>
         </header>
-        {message && <p role={failed ? 'alert' : 'status'}>{message}</p>}
+        {message && failed && (
+          <p className="plugin-detail-feedback" role="alert">
+            {message}
+          </p>
+        )}
         {page.illustrationUrl && failedIllustration !== page.illustrationUrl && (
           <img
             className="plugin-detail-illustration"
@@ -205,10 +217,18 @@ export function PluginDetailPage({
                 className="plugin-detail-permission"
                 aria-labelledby="plugin-permission-title"
               >
-                <h2 id="plugin-permission-title">{t('pluginDetail.access')}</h2>
+                <h2 id="plugin-permission-title">
+                  <ShieldCheck aria-hidden="true" />
+                  {t('pluginDetail.access')}
+                </h2>
                 <p>{t('pluginDetail.readScope')}</p>
                 <div className="plugin-detail-permission-action">
-                  <span>
+                  <span className="plugin-detail-permission-status">
+                    {view?.plugin.allowed ? (
+                      <CircleCheck aria-hidden="true" />
+                    ) : (
+                      <CircleDashed aria-hidden="true" />
+                    )}
                     {t(view?.plugin.allowed ? 'pluginDetail.allowed' : 'pluginDetail.notAllowed')}
                   </span>
                   <Button

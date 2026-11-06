@@ -204,7 +204,24 @@ test(
       const panel = page.locator('.plugin-detail-page:visible');
       await panel.getByRole('heading', { name: 'Notion 只读', exact: true }).waitFor();
       assert.equal(await page.getByRole('dialog').count(), 0);
-      assert.equal(await panel.locator('.plugin-detail-illustration').count(), 0);
+      assert.equal(await panel.locator('.plugin-detail-illustration').count(), realPlugin ? 1 : 0);
+      if (realPlugin) {
+        await page.waitForFunction(() =>
+          [
+            ...document.querySelectorAll<HTMLImageElement>(
+              '.plugin-detail-icon img, .plugin-detail-illustration',
+            ),
+          ].every((img) => img.complete && img.naturalWidth > 0),
+        );
+        await panel.locator('[data-plugin-settings-control="icon"]').first().waitFor();
+        assert.equal(
+          await panel
+            .getByRole('button', { name: '连接 Notion', exact: true })
+            .locator('svg')
+            .count(),
+          1,
+        );
+      }
       await panel.getByText('尚未连接账号', { exact: true }).waitFor();
       assert.equal(await panel.getByRole('button', { name: '允许插件使用' }).isDisabled(), true);
       await panel.getByRole('button', { name: '连接 Notion', exact: true }).click();
@@ -219,6 +236,10 @@ test(
         ),
       );
       await mkdir(resolve('artifacts'), { recursive: true });
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0]!.setBounds({ width: 1350, height: 1700 }),
+      );
+      await panel.evaluate((el) => el.scrollTo(0, 0));
       await panel.screenshot({ path: resolve('artifacts/plugin-notion-connected.png') });
       await app.evaluate(({ BrowserWindow }) =>
         BrowserWindow.getAllWindows()[0]!.setBounds({ width: 960, height: 760 }),
