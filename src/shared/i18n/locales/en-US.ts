@@ -1053,6 +1053,29 @@ export const enUS = {
         'diff-failed': 'Unable to calculate the file diff for this turn',
       },
     },
+    contextCompaction: {
+      states: {
+        running: 'Organizing conversation history',
+        completed: 'Conversation history organized',
+        failed: 'Unable to organize conversation history',
+        cancelled: 'Stopped organizing conversation history',
+        interrupted: 'Conversation history organization interrupted',
+      },
+      phases: {
+        preparing: 'Preparing',
+        freezing: 'Saving original history',
+        material: 'Organizing history in batches',
+        index: 'Combining the results',
+        publishing: 'Saving the organized context',
+      },
+      completedBatches: '{{count}} batches completed',
+      completedBatches_one: '{{count}} batch completed',
+      completedBatches_other: '{{count}} batches completed',
+      reusedBatches: 'Including {{count}} reused batches',
+      reusedBatches_one: 'Including {{count}} reused batch',
+      reusedBatches_other: 'Including {{count}} reused batches',
+      preserved: 'Original records and completed batches are preserved.',
+    },
     modelRequest: {
       phases: {
         configuration: 'Local configuration',

@@ -283,5 +283,10 @@
     "id": "0057_reasoning_recovery",
     "file": "0057_reasoning_recovery.sql",
     "sha256": "fc1c31d238802b73549e67494832ccf9cab3b623c54c6ad9d1ff880282ffa933"
+  },
+  {
+    "id": "0058_context_compaction_progress",
+    "file": "0058_context_compaction_progress.sql",
+    "sha256": "741422b1a556eb7e41144a3dbbad809ec2b428c33fa1e6a962c2fc1e9944ca17"
   }
 ]

@@ -40,6 +40,7 @@ import {
   type ToolName,
 } from '../../shared/contracts/tools/tool.ts';
 import type { RunEvent } from '../ports/run-events.ts';
+import type { ContextCompactionProgress } from '../../shared/contracts/context-compaction.ts';
 import type { FinishRun, RunRecord, RunStore } from '../ports/run-store.ts';
 
 import type { ToolDefinition } from '../ports/tool.ts';
@@ -101,6 +102,7 @@ export interface StartRun {
       runId: string;
       model: ModelDriver;
       signal: AbortSignal;
+      reportContextCompaction: (state: ContextCompactionProgress) => void;
       observedTokens?: number;
       additionalTokens?: number;
       preferences?: import('../../shared/contracts/model-preferences.ts').ModelPreferences;
@@ -350,6 +352,8 @@ export function createRunController(options: {
             runId: record.runId,
             model: input.model,
             signal: controller.signal,
+            reportContextCompaction: (state) =>
+              notify({ ...identity, type: 'context-compaction-updated', state }),
             ...(preferences ? { preferences } : {}),
           });
         } catch (error) {
@@ -461,6 +465,8 @@ export function createRunController(options: {
               model: input.model,
               signal: controller.signal,
               observedTokens: estimatedTokens,
+              reportContextCompaction: (state) =>
+                notify({ ...identity, type: 'context-compaction-updated', state }),
               additionalTokens: estimateContextTokens(messages.slice(historyLength)),
               ...(preferences ? { preferences } : {}),
             });

@@ -10,6 +10,17 @@ import type {
   ContextArchiveQueryResult,
 } from '../../shared/contracts/context-archive.ts';
 import type { ModelTokenUsage } from '../../shared/contracts/model-attempts.ts';
+import type { ContextCompactionProgress } from '../../shared/contracts/context-compaction.ts';
+
+export interface ContextCompactionProgressStore {
+  beginContextCompactionProgress(input: {
+    runId: string;
+    operationId: string;
+  }): Promise<ContextCompactionProgress>;
+  updateContextCompactionProgress(
+    input: Omit<ContextCompactionProgress, 'sessionId' | 'revision' | 'updatedAt'>,
+  ): Promise<ContextCompactionProgress>;
+}
 
 export interface ContextArchiveStore {
   measureContextArchiveHistory(input: {

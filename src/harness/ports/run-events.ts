@@ -1,5 +1,6 @@
 import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
 import type { ModelRetryState } from '../../shared/contracts/model-attempts.ts';
+import type { ContextCompactionProgress } from '../../shared/contracts/context-compaction.ts';
 
 interface RunEventIdentity {
   sessionId: string;
@@ -11,6 +12,7 @@ interface RunEventIdentity {
 export type RunEvent = RunEventIdentity &
   (
     | { type: 'model-request-updated'; state: ModelRetryState }
+    | { type: 'context-compaction-updated'; state: ContextCompactionProgress }
     | { type: 'part-started'; part: ChatMessagePart }
     | { type: 'part-delta'; partId: string; offset: number; delta: string }
     | { type: 'part-ended'; part: ChatMessagePart }

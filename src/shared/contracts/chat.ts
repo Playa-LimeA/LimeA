@@ -3,6 +3,7 @@ import type { ChatToolView, ToolResult } from './tools/tool.ts';
 import type { PermissionMode, Workspace, WorkspaceSelection, SandboxState } from './workspaces.ts';
 import type { ToolApproval } from './approvals.ts';
 import type { ModelRetryState } from './model-attempts.ts';
+import type { ContextCompactionProgress } from './context-compaction.ts';
 import type { ModelAttempt, ModelAttemptSummary } from './model-attempts.ts';
 
 export type ChatMessagePartState =
@@ -57,6 +58,7 @@ export interface ChatPage<T, Cursor> {
   nextCursor: Cursor | null;
 }
 export interface ChatMessage {
+  contextCompaction?: ContextCompactionProgress;
   source?: 'user' | 'command-notification';
   modelRequest?: ModelRetryState;
   messageId: string;
@@ -248,6 +250,7 @@ export interface ChatConversationSnapshot {
 }
 
 export interface ChatStreamFrame {
+  contextCompaction?: ContextCompactionProgress;
   modelRequest?: ModelRetryState;
   type: 'message-stream';
   version: 1;

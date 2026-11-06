@@ -14,6 +14,7 @@ import { MAX_CONVERSATION_SUBSCRIPTIONS } from '../../shared/contracts/message-l
 
 import { toolUpdateChunks } from './tool-view.ts';
 import type { ModelRetryState } from '../../shared/contracts/model-attempts.ts';
+import type { ContextCompactionProgress } from '../../shared/contracts/context-compaction.ts';
 
 const FRAME_INTERVAL_MS = 16;
 const FRAME_TEXT_BYTES = 65_536;
@@ -27,6 +28,7 @@ const openSchema = z
   .strict();
 
 interface LiveMessage {
+  contextCompaction?: ContextCompactionProgress;
   modelRequest?: ModelRetryState;
   messageId: string;
   runId: string;
@@ -103,6 +105,9 @@ export function createConversationStream(options: {
             chunks: structuredClone(pending.chunks),
             parts: structuredClone(parts),
             status: pending.message.status,
+            ...(pending.message.contextCompaction
+              ? { contextCompaction: structuredClone(pending.message.contextCompaction) }
+              : {}),
             ...(pending.message.modelRequest
               ? { modelRequest: structuredClone(pending.message.modelRequest) }
               : {}),
@@ -168,6 +173,11 @@ export function createConversationStream(options: {
   return {
     apply(event: RunEvent): void {
       if (closed || event.type === 'output-delta') return;
+      if (
+        event.type === 'context-compaction-updated' &&
+        (event.state.sessionId !== event.sessionId || event.state.runId !== event.runId)
+      )
+        throw new Error('invalid-compaction-projection');
       const state = stateOf(event.sessionId);
       if (state.live && state.live.messageId !== event.messageId)
         flush(event.sessionId, state, false);
@@ -178,7 +188,12 @@ export function createConversationStream(options: {
       state.live = live;
       const chunks: UIMessageChunk[] = fresh ? [{ type: 'start', messageId: event.messageId }] : [];
       const fromSequence = state.sequence;
-      if (event.type === 'model-request-updated') {
+      if (event.type === 'context-compaction-updated') {
+        if (live.status !== 'partial') return;
+        if (live.contextCompaction && event.state.revision <= live.contextCompaction.revision)
+          return;
+        live.contextCompaction = structuredClone(event.state);
+      } else if (event.type === 'model-request-updated') {
         if (live.modelRequest && event.state.revision <= live.modelRequest.revision) return;
         live.modelRequest = structuredClone(event.state);
       } else if (event.type === 'part-started') {
@@ -351,9 +366,24 @@ export function createConversationStream(options: {
             live.status = saved.status;
             if (saved.modelRequest) live.modelRequest = structuredClone(saved.modelRequest);
             else delete live.modelRequest;
+            if (saved.contextCompaction)
+              live.contextCompaction = structuredClone(saved.contextCompaction);
+            else delete live.contextCompaction;
             live.unconfirmed = false;
             delete live.errorCode;
             state.live = structuredClone(live);
+          }
+          // A terminal progress write may land after the last metadata frame. Keep
+          // the newer database state; never replace it with a stale running card.
+          if (
+            live &&
+            saved?.contextCompaction &&
+            (!live.contextCompaction ||
+              saved.contextCompaction.revision > live.contextCompaction.revision)
+          ) {
+            live.contextCompaction = structuredClone(saved.contextCompaction);
+            if (state.live?.messageId === live.messageId)
+              state.live.contextCompaction = structuredClone(saved.contextCompaction);
           }
           const sequence = state.sequence;
           const messages = items.map((message) => {
@@ -365,6 +395,7 @@ export function createConversationStream(options: {
             return {
               ...message,
               ...(live.modelRequest ? { modelRequest: live.modelRequest } : {}),
+              ...(live.contextCompaction ? { contextCompaction: live.contextCompaction } : {}),
               parts: live.parts,
               content,
               contentLength: content.length,

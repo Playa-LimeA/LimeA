@@ -1,5 +1,8 @@
 import type { PluginStore } from '../../application/ports/plugin-store.ts';
-import type { ContextArchiveStore } from '../../application/ports/context-archive-store.ts';
+import type {
+  ContextArchiveStore,
+  ContextCompactionProgressStore,
+} from '../../application/ports/context-archive-store.ts';
 import type { KnowledgeStore } from '../../application/ports/knowledge-store.ts';
 import type { TerminalStore } from '../../application/ports/terminal-store.ts';
 import type { BrowserStore } from '../../application/ports/browser-store.ts';
@@ -29,8 +32,11 @@ export type StoreMethod = keyof (ConversationStore &
   BrowserStore &
   TerminalStore &
   KnowledgeStore &
-  ContextArchiveStore);
+  ContextArchiveStore &
+  ContextCompactionProgressStore);
 export const STORE_METHODS: StoreMethod[] = [
+  'beginContextCompactionProgress',
+  'updateContextCompactionProgress',
   'measureContextArchiveHistory',
   'getContextArchiveHead',
   'prepareContextArchive',
@@ -313,7 +319,8 @@ export interface DatabaseMethods
     BrowserStore,
     TerminalStore,
     KnowledgeStore,
-    ContextArchiveStore {
+    ContextArchiveStore,
+    ContextCompactionProgressStore {
   backup(path: string): Promise<void>;
 }
 export type DatabaseRequest =

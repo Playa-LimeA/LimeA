@@ -9,6 +9,7 @@ import type { ImageContextStore } from './image-context-store.ts';
 import type { ImageUploadStore } from './image-upload-store.ts';
 import type { MessageImageStore } from './message-image-store.ts';
 import type { ModelRetryState } from '../../shared/contracts/model-attempts.ts';
+import type { ContextCompactionProgress } from '../../shared/contracts/context-compaction.ts';
 import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
 import type { PermissionMode, Workspace, SandboxState } from '../../shared/contracts/workspaces.ts';
 export type {
@@ -55,6 +56,7 @@ export interface MessageSummary {
 
 export interface MessageRecord extends MessageSummary {
   modelRequest?: ModelRetryState;
+  contextCompaction?: ContextCompactionProgress;
   content: string;
   parts: ChatMessagePart[];
 }

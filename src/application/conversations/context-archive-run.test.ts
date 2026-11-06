@@ -5,7 +5,10 @@ import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { ModelDriver } from '../../harness/ports/model-driver.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
-import type { ContextArchiveStore } from '../ports/context-archive-store.ts';
+import type {
+  ContextArchiveStore,
+  ContextCompactionProgressStore,
+} from '../ports/context-archive-store.ts';
 import { openDatabase } from '../../infrastructure/database/open-database.ts';
 import { createRunController } from '../../harness/core/run-controller.ts';
 import { createContextArchiveTool } from '../../harness/tools/builtin/context-archive.ts';
@@ -44,7 +47,9 @@ test(
       databasePath: join(directory, 'test.sqlite'),
       migrationsDirectory: resolve('src/infrastructure/database/migrations'),
     });
-    const store = database.store as unknown as ConversationStore & ContextArchiveStore;
+    const store = database.store as unknown as ConversationStore &
+      ContextArchiveStore &
+      ContextCompactionProgressStore;
     const calls = new Map<string, Parameters<ModelDriver['stream']>[0][]>();
     const completed = new Map<string, PromiseWithResolvers<void>>();
     const diagnostics: string[] = [];
@@ -205,7 +210,9 @@ test('历史超过加载上限时先走数据库计量和归档，不载入原�
     databasePath: join(directory, 'test.sqlite'),
     migrationsDirectory: resolve('src/infrastructure/database/migrations'),
   });
-  const store = database.store as unknown as ConversationStore & ContextArchiveStore;
+  const store = database.store as unknown as ConversationStore &
+    ContextArchiveStore &
+    ContextCompactionProgressStore;
   const sessionId = 'large-history';
   await store.createSession({ sessionId, title: '大消息计量' });
   for (let i = 0; i < 10; i++) await seed(store, sessionId, i, 'x'.repeat(900000), 'completed');
@@ -293,7 +300,9 @@ test('小窗口可归档唯一已结束长组，当前输入保持完整且不�
     databasePath: join(directory, 'test.sqlite'),
     migrationsDirectory: resolve('src/infrastructure/database/migrations'),
   });
-  const store = database.store as unknown as ConversationStore & ContextArchiveStore;
+  const store = database.store as unknown as ConversationStore &
+    ContextArchiveStore &
+    ContextCompactionProgressStore;
   const sessionId = 'single-ended-turn';
   const historicalInput = '前轮记录'.repeat(1200);
   const currentInput = 'CURRENT_INPUT_MUST_REMAIN_COMPLETE：继续核对，保留本条输入的全部内容。';

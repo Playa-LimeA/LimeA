@@ -11,6 +11,7 @@ import { completedMessageActions } from './message-events';
 import { SpeechButton } from '../speech/speech-button';
 import { ConversationTurnNavigator } from './conversation-turn-navigator';
 import { modelRequestLabel, type RequestDetailsIdentity } from './model-request-feedback';
+import { ContextCompactionNotice } from './context-compaction-feedback';
 import { FileChangeTurn } from './file-change-turn';
 import type { FileChangeCardApi, FileChangeCardCache } from './use-file-change-card';
 import type { FileChangeDetailsIdentity } from './file-change-details';
@@ -351,6 +352,12 @@ export function MessageList({
                     </div>
                   ) : isAssistant ? (
                     <>
+                      {message.contextCompaction && (
+                        <ContextCompactionNotice
+                          state={message.contextCompaction}
+                          messageStatus={message.status}
+                        />
+                      )}
                       <AssistantMessage
                         onOpenFileReference={onOpenFileReference}
                         avatarUrl={assistantAvatarUrl}
@@ -363,6 +370,7 @@ export function MessageList({
                         processPreferences={processPreferences.current}
                       />
                       {isStreaming &&
+                        message.contextCompaction?.status !== 'running' &&
                         !message.parts.some((part) => part.kind === 'tool' || part.text.trim()) && (
                           <div className="chat-assistant-content">
                             <span className="chat-thinking">

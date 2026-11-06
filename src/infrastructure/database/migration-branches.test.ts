@@ -173,7 +173,10 @@ function snapshot57(db: DatabaseSync) {
 
 function verify57(db: DatabaseSync, before: ReturnType<typeof snapshot57>) {
   const current = snapshot57(db);
-  assert.equal(current.ledger.length, before.ledger.length + 1);
+  assert.deepEqual(
+    current.ledger.map((row) => row['id']),
+    migrations.map((migration) => migration.id),
+  );
   assert.deepEqual(
     current.ledger.filter((row) => before.ledger.some((old) => old['id'] === row['id'])),
     before.ledger,

@@ -1,7 +1,11 @@
 import { createPluginRepositories } from './plugin-settings.ts';
 import type { PluginStore } from '../../application/ports/plugin-store.ts';
 import { createContextArchiveRepositories } from './context-archive.ts';
-import type { ContextArchiveStore } from '../../application/ports/context-archive-store.ts';
+import type {
+  ContextArchiveStore,
+  ContextCompactionProgressStore,
+} from '../../application/ports/context-archive-store.ts';
+import { createContextCompactionProgressRepositories } from './context-compaction-progress.ts';
 import { createKnowledgeRepositories } from './knowledge.ts';
 import type { KnowledgeStore } from '../../application/ports/knowledge-store.ts';
 import { createUserTerminalRepositories } from './user-terminals.ts';
@@ -202,7 +206,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       BrowserStore &
       TerminalStore &
       KnowledgeStore &
-      ContextArchiveStore)
+      ContextArchiveStore &
+      ContextCompactionProgressStore)
   ]: (
     ...args: Parameters<
       (SearchStore &
@@ -218,7 +223,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         BrowserStore &
         TerminalStore &
         KnowledgeStore &
-        ContextArchiveStore)[K]
+        ContextArchiveStore &
+        ContextCompactionProgressStore)[K]
     >
   ) => Awaited<
     ReturnType<
@@ -235,7 +241,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         BrowserStore &
         TerminalStore &
         KnowledgeStore &
-        ContextArchiveStore)[K]
+        ContextArchiveStore &
+        ContextCompactionProgressStore)[K]
     >
   >;
 } & { interruptRuns(reason: string): number } {
@@ -328,6 +335,9 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   const attempts = createModelAttemptRepositories(db, (action) =>
     db.isTransaction ? action() : transaction(db, action),
   );
+  const compactionProgress = createContextCompactionProgressRepositories(db, (action) =>
+    db.isTransaction ? action() : transaction(db, action),
+  );
   const getMessage = (messageId: string): MessageRecord | null => {
     const message = one<Omit<MessageRecord, 'parts'>>(
       `SELECT ${MESSAGE}, content FROM messages WHERE message_id = ?`,
@@ -335,11 +345,14 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     );
     const modelRequest =
       message?.role === 'assistant' ? attempts.getModelRetryState(message.runId) : null;
+    const contextCompaction =
+      message?.role === 'assistant' ? compactionProgress.get(message.runId) : null;
     return message
       ? {
           ...message,
           parts: readMessageParts(db, messageId),
           ...(modelRequest ? { modelRequest } : {}),
+          ...(contextCompaction ? { contextCompaction } : {}),
         }
       : null;
   };
@@ -375,6 +388,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   };
 
   return {
+    beginContextCompactionProgress: compactionProgress.beginContextCompactionProgress,
+    updateContextCompactionProgress: compactionProgress.updateContextCompactionProgress,
     getContextCompaction(sessionId) {
       const row = db
         .prepare(
@@ -1012,6 +1027,11 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         if (toolsAvailable) settleToolRecords(db, input.runId);
         const now = Date.now();
         attempts.interruptModelAttempts(input.runId, now);
+        compactionProgress.settle(
+          input.runId,
+          input.status === 'completed' ? 'interrupted' : input.status,
+          now,
+        );
         db.prepare('UPDATE messages SET status = ?, updated_at = ? WHERE message_id = ?').run(
           input.status === 'completed' ? 'complete' : 'interrupted',
           now,
@@ -1071,6 +1091,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     interruptRuns(reason) {
       return transaction(db, () => {
         const now = Date.now();
+        compactionProgress.interrupt(now);
         if (
           db.prepare("SELECT 1 FROM sqlite_schema WHERE name='context_compaction_attempts'").get()
         )

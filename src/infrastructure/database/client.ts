@@ -1,5 +1,8 @@
 import type { PluginStore } from '../../application/ports/plugin-store.ts';
-import type { ContextArchiveStore } from '../../application/ports/context-archive-store.ts';
+import type {
+  ContextArchiveStore,
+  ContextCompactionProgressStore,
+} from '../../application/ports/context-archive-store.ts';
 import type { KnowledgeStore } from '../../application/ports/knowledge-store.ts';
 import type { TerminalStore } from '../../application/ports/terminal-store.ts';
 import type { BrowserStore } from '../../application/ports/browser-store.ts';
@@ -117,7 +120,11 @@ export function createDatabaseClient(options: {
     BrowserStore &
     TerminalStore &
     KnowledgeStore &
-    ContextArchiveStore = {
+    ContextArchiveStore &
+    ContextCompactionProgressStore = {
+    beginContextCompactionProgress: (...args) => invoke('beginContextCompactionProgress', ...args),
+    updateContextCompactionProgress: (...args) =>
+      invoke('updateContextCompactionProgress', ...args),
     measureContextArchiveHistory: (...args) => invoke('measureContextArchiveHistory', ...args),
     getContextArchiveHead: (...args) => invoke('getContextArchiveHead', ...args),
     prepareContextArchive: (...args) => invoke('prepareContextArchive', ...args),

@@ -15,6 +15,7 @@ import type {
 import type { ModelTokenUsage } from '../../shared/contracts/model-attempts.ts';
 import { sliceBoundedText } from '../../shared/bounded-text.ts';
 import { fail } from './errors.ts';
+import { completeContextCompactionProgress } from './context-compaction-progress.ts';
 
 type SyncStore = {
   [K in keyof ContextArchiveStore]: (
@@ -765,8 +766,10 @@ export function createContextArchiveRepositories(
           j.status === 'published' &&
           current?.jobId === j.jobId &&
           current.rootPageId === input.rootPageId
-        )
+        ) {
+          completeContextCompactionProgress(db, input.runId, j.jobId);
           return current;
+        }
         if (
           j.status !== 'ready' ||
           legacyThrough(j.sessionId) !== j.expectedThroughSequence ||
@@ -830,6 +833,7 @@ export function createContextArchiveRepositories(
         ).run(j.sessionId, j.throughSequence, String(root.content), input.runId, Date.now());
         j.status = 'published';
         saveJob(j);
+        completeContextCompactionProgress(db, input.runId, j.jobId);
         return head(j.sessionId)!;
       });
     },

@@ -118,8 +118,8 @@
     "test:browser:electron": "pnpm build && node --test --test-concurrency=1 tests/browser-electron.test.ts tests/browser-navigation-electron.test.ts",
     "test:knowledge": "node --test src/infrastructure/database/knowledge.test.ts src/infrastructure/knowledge/source-io.test.ts src/infrastructure/knowledge/pdf-parser.test.ts src/infrastructure/concurrency/async-limiter.test.ts src/application/knowledge/knowledge-import.test.ts src/application/knowledge/knowledge-service.test.ts src/application/knowledge/knowledge-management.test.ts src/application/knowledge/knowledge-context.test.ts src/application/knowledge/knowledge-run.test.ts src/application/knowledge/knowledge-recovery.test.ts src/application/knowledge/knowledge-permissions.test.ts src/shared/knowledge-reference.test.ts",
     "test:knowledge:electron": "pnpm build && node --test --test-concurrency=1 tests/knowledge-ui-electron.test.ts",
-    "test:context-archive": "node --test src/infrastructure/database/context-archive.test.ts src/application/conversations/context-archive-service.test.ts src/application/conversations/context-archive-run.test.ts src/harness/tools/builtin/context-archive.test.ts src/application/conversations/context-compaction.test.ts",
-    "test:context-archive:electron": "pnpm build && node --test --test-concurrency=1 tests/context-archive-electron.test.ts"
+    "test:context-archive": "node --test src/infrastructure/database/context-archive.test.ts src/infrastructure/database/context-compaction-progress.test.ts src/application/conversations/context-archive-service.test.ts src/application/conversations/context-archive-run.test.ts src/harness/tools/builtin/context-archive.test.ts src/application/conversations/context-compaction.test.ts",
+    "test:context-archive:electron": "pnpm build && node --test --test-concurrency=1 tests/context-archive-electron.test.ts tests/context-compaction-progress-electron.test.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.78",

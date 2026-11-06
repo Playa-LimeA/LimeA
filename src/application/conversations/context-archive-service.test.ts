@@ -5,10 +5,14 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { openDatabase } from '../../infrastructure/database/open-database.ts';
-import type { ContextArchiveStore } from '../ports/context-archive-store.ts';
+import type {
+  ContextArchiveStore,
+  ContextCompactionProgressStore,
+} from '../ports/context-archive-store.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 import type { ModelDriver, ModelEvent } from '../../harness/ports/model-driver.ts';
 import type { ContextArchivePage } from '../../shared/contracts/context-archive.ts';
+import type { ContextCompactionProgress } from '../../shared/contracts/context-compaction.ts';
 import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
 import { createContextArchiveService } from './context-archive-service.ts';
 import { ContextCompactionError, ContextCompactionLimitError } from './context-compaction.ts';
@@ -26,7 +30,7 @@ async function fixture() {
       name,
       async (...args: unknown[]) => Reflect.apply(method, database.store, args),
     ]),
-  ) as unknown as ContextArchiveStore & ConversationStore;
+  ) as unknown as ContextArchiveStore & ContextCompactionProgressStore & ConversationStore;
   await store.createSession({ sessionId: 'archive-session', title: '私有归档测试' });
   let runIndex = 0;
   async function begin(content = '继续整理') {
@@ -55,7 +59,7 @@ async function fixture() {
     throughSequence: number,
     model: ModelDriver,
     extra: Partial<Parameters<ReturnType<typeof createContextArchiveService>['compact']>[0]> = {},
-    customStore: ContextArchiveStore = store,
+    customStore: ContextArchiveStore & ContextCompactionProgressStore = store,
   ) {
     return createContextArchiveService({ store: customStore }).compact({
       runId,
@@ -127,7 +131,16 @@ test('小窗口分批生成材料和多层入口，原始记录完整保留并�
     const through = await f.turn(text, '已确认其中一项，另一项仍未知', 'cancelled');
     const run = await f.begin();
     const model = modelFixture({ window: 2048 });
-    const head = await f.compact(run.runId, through, model.model);
+    const updates: ContextCompactionProgress[] = [];
+    const head = await f.compact(run.runId, through, model.model, {
+      onProgress(state) {
+        assert.ok(
+          state.completedBatches <=
+            Number(f.sql.prepare('SELECT count(*) n FROM context_archive_pages').get()!['n']),
+        );
+        updates.push(state);
+      },
+    });
     assert.equal(head.throughSequence, through);
     const counts = f.sql
       .prepare('SELECT level,count(*) n FROM context_archive_pages GROUP BY level')
@@ -152,6 +165,21 @@ test('小窗口分批生成材料和多层入口，原始记录完整保留并�
       chunks.some((row) => JSON.parse(String(row['origin'])).messageStatus === 'interrupted'),
     );
     assert.equal((await f.store.getMessage('archive-run-1-input'))!.content, text);
+    assert.deepEqual(
+      [...new Set(updates.map((state) => state.phase))],
+      ['preparing', 'freezing', 'material', 'index', 'publishing'],
+    );
+    assert.equal(updates[0]!.status, 'running');
+    const final = updates.at(-1)!;
+    assert.equal(final.status, 'completed');
+    assert.equal(final.completedBatches, model.requests.length);
+    assert.equal(final.reusedBatches, 0);
+    assert.deepEqual((await f.store.getMessage(run.outputMessageId))!.contextCompaction, final);
+    for (let i = 1; i < updates.length; i++) {
+      assert.ok(updates[i]!.revision > updates[i - 1]!.revision);
+      assert.ok(updates[i]!.completedBatches >= updates[i - 1]!.completedBatches);
+    }
+    assert.equal((await f.store.getMessage(run.inputMessageId))!.contextCompaction, undefined);
   } finally {
     await f.close();
   }
@@ -164,7 +192,7 @@ test('保存材料页后取消，下轮认领同一任务且不重复生成已�
     const first = await f.begin();
     const controller = new AbortController();
     let savedPage: ContextArchivePage | undefined;
-    const wrapped: ContextArchiveStore = {
+    const wrapped: ContextArchiveStore & ContextCompactionProgressStore = {
       ...f.store,
       async saveContextArchivePage(input) {
         const page = await f.store.saveContextArchivePage(input);
@@ -179,6 +207,9 @@ test('保存材料页后取消，下轮认领同一任务且不重复生成已�
       ContextCompactionError,
     );
     assert.ok(savedPage);
+    const cancelled = (await f.store.getMessage(first.outputMessageId))!.contextCompaction!;
+    assert.equal(cancelled.status, 'cancelled');
+    assert.equal(cancelled.completedBatches, 1);
     assert.equal(before.requests.length, 1);
     assert.equal(await f.store.getContextArchiveHead({ runId: first.runId }), null);
     assert.equal(f.sql.prepare('SELECT count(*) n FROM context_archive_pages').get()!['n'], 1);
@@ -187,6 +218,14 @@ test('保存材料页后取消，下轮认领同一任务且不重复生成已�
     const after = modelFixture();
     const head = await f.compact(second.runId, through, after.model);
     assert.equal(head.jobId, savedPage.jobId);
+    const resumed = (await f.store.getMessage(second.outputMessageId))!.contextCompaction!;
+    assert.equal(resumed.status, 'completed');
+    assert.equal(resumed.reusedBatches, 1);
+    assert.equal(resumed.completedBatches, after.requests.length + 1);
+    assert.deepEqual(
+      (await f.store.getMessage(first.outputMessageId))!.contextCompaction,
+      cancelled,
+    );
     const retained = f.sql
       .prepare('SELECT attempt_id,content FROM context_archive_pages WHERE page_id=?')
       .get(savedPage.pageId)!;
@@ -201,6 +240,46 @@ test('保存材料页后取消，下轮认领同一任务且不重复生成已�
   }
 });
 
+test('页面保存后进度写入失败，失败提示仍核对真实批次且不发布入口', async () => {
+  const f = await fixture();
+  try {
+    const through = await f.turn('已保存的真实历史。'.repeat(500));
+    const run = await f.begin();
+    const model = modelFixture();
+    let injected = false;
+    const wrapped: ContextArchiveStore & ContextCompactionProgressStore = {
+      ...f.store,
+      async updateContextCompactionProgress(input) {
+        if (!injected && input.status === 'running' && input.completedBatches === 1) {
+          injected = true;
+          throw new Error('progress-write-failed');
+        }
+        return f.store.updateContextCompactionProgress(input);
+      },
+    };
+    const updates: ContextCompactionProgress[] = [];
+    await assert.rejects(
+      f.compact(
+        run.runId,
+        through,
+        model.model,
+        { onProgress: (state) => updates.push(state) },
+        wrapped,
+      ),
+      /progress-write-failed/,
+    );
+    assert.equal(injected, true);
+    assert.equal(model.requests.length, 1);
+    const final = (await f.store.getMessage(run.outputMessageId))!.contextCompaction!;
+    assert.equal(final.status, 'failed');
+    assert.equal(final.completedBatches, 1);
+    assert.deepEqual(updates.at(-1), final);
+    assert.equal(await f.store.getContextArchiveHead({ runId: run.runId }), null);
+  } finally {
+    await f.close();
+  }
+});
+
 test('截断请求保留用量和已成功材料，不发布不完整入口', async () => {
   const f = await fixture();
   try {
@@ -208,15 +287,19 @@ test('截断请求保留用量和已成功材料，不发布不完整入口', as
     const run = await f.begin();
     const model = modelFixture({ failAt: 2 });
     await assert.rejects(f.compact(run.runId, through, model.model), ContextCompactionError);
+    const failed = (await f.store.getMessage(run.outputMessageId))!.contextCompaction!;
+    assert.equal(failed.status, 'failed');
+    assert.equal(failed.phase, 'material');
+    assert.equal(failed.completedBatches, 1);
     assert.equal(await f.store.getContextArchiveHead({ runId: run.runId }), null);
     assert.equal(f.sql.prepare('SELECT count(*) n FROM context_archive_pages').get()!['n'], 1);
-    const failed = f.sql
+    const failedAttempt = f.sql
       .prepare(
         "SELECT input_tokens,output_tokens FROM context_compaction_attempts WHERE status='failed'",
       )
       .get()!;
-    assert.equal(failed['input_tokens'], 100);
-    assert.equal(failed['output_tokens'], 20);
+    assert.equal(failedAttempt['input_tokens'], 100);
+    assert.equal(failedAttempt['output_tokens'], 20);
     assert.equal(
       f.sql
         .prepare("SELECT count(*) n FROM context_compaction_attempts WHERE status='requesting'")
@@ -259,7 +342,7 @@ test('换成小窗口仍复用旧材料，并按子范围整理过大的旧页',
     const first = await f.begin();
     const controller = new AbortController();
     let retained: ContextArchivePage | undefined;
-    const wrapped: ContextArchiveStore = {
+    const wrapped: ContextArchiveStore & ContextCompactionProgressStore = {
       ...f.store,
       async saveContextArchivePage(input) {
         retained = await f.store.saveContextArchivePage(input);

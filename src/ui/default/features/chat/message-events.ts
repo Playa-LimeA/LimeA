@@ -4,6 +4,7 @@ import type {
   ChatEvent,
   ChatMessage,
   ChatMessagePart,
+  ChatMessageStatus,
   ChatStreamFrame,
 } from '../../../../shared/contracts/chat.ts';
 
@@ -14,6 +15,10 @@ import {
   toolNameSchema,
 } from '../../../../shared/contracts/tools/tool.ts';
 import { modelRetryStateSchema } from '../../../../shared/contracts/model-attempts.ts';
+import {
+  contextCompactionProgressSchema,
+  type ContextCompactionProgress,
+} from '../../../../shared/contracts/context-compaction.ts';
 import { outputViewsToMarkdown } from '../../../../shared/output-view-markdown.ts';
 import type { SkillResultSummary } from '../../../../shared/contracts/tools/skill.ts';
 import { popQuizGradesSchema } from '../../../../shared/contracts/tools/pop-quiz.ts';
@@ -22,6 +27,16 @@ import { popQuizGradesSchema } from '../../../../shared/contracts/tools/pop-quiz
 export const CONVERSATION_FRAME_BUFFER_LIMIT = 64;
 export const CONVERSATION_FRAME_BUFFER_BYTES = 1_048_576;
 export const REASONING_PREFERENCE_LIMIT = 256;
+
+/** 已结束的消息不能继续展示忙碌态；不把显示兜底写回持久进度或推断成功。 */
+export function contextCompactionDisplayStatus(
+  progress: ContextCompactionProgress,
+  messageStatus: ChatMessageStatus,
+): ContextCompactionProgress['status'] {
+  return progress.status === 'running' && messageStatus !== 'partial'
+    ? 'interrupted'
+    : progress.status;
+}
 
 /** 有界保留最近的手动选择，既不被流式更新覆盖，也不无限累积会话偏好。 */
 export function setReasoningPreference(
@@ -403,6 +418,21 @@ function projectMessage(
   };
 }
 
+function validateContextCompaction(
+  message: ChatMessage,
+  progress: ContextCompactionProgress,
+): ContextCompactionProgress {
+  const parsed = contextCompactionProgressSchema.safeParse(progress);
+  if (
+    !parsed.success ||
+    message.role !== 'assistant' ||
+    parsed.data.runId !== message.runId ||
+    parsed.data.sessionId !== message.sessionId
+  )
+    throw new ConversationViewError('invalid-stream');
+  return parsed.data;
+}
+
 /** 归并交给 SDK；这里只维护后台身份、连续序号和权威状态的有限关联。 */
 export class ConversationView {
   private readers = new Map<string, ContentReader>();
@@ -420,6 +450,8 @@ export class ConversationView {
   async initialize(): Promise<void> {
     for (const message of this.messages) {
       validateParts(message.parts);
+      if (message.contextCompaction)
+        message.contextCompaction = validateContextCompaction(message, message.contextCompaction);
       if (message.role !== 'assistant' || message.status !== 'partial') continue;
       const reader = new ContentReader();
       this.readers.set(message.messageId, reader);
@@ -435,7 +467,11 @@ export class ConversationView {
   prepend(messages: ChatMessage[]): void {
     const known = new Set(this.messages.map((message) => message.messageId));
     const older = structuredClone(messages.filter((message) => !known.has(message.messageId)));
-    for (const message of older) validateParts(message.parts);
+    for (const message of older) {
+      validateParts(message.parts);
+      if (message.contextCompaction)
+        message.contextCompaction = validateContextCompaction(message, message.contextCompaction);
+    }
     this.messages = [...older, ...this.messages];
   }
 
@@ -461,6 +497,17 @@ export class ConversationView {
       message.runId !== frame.runId ||
       message.role !== 'assistant' ||
       message.status !== 'partial'
+    )
+      throw new ConversationViewError('invalid-stream');
+    const compaction = frame.contextCompaction
+      ? validateContextCompaction(message, frame.contextCompaction)
+      : undefined;
+    if (
+      compaction &&
+      message.contextCompaction &&
+      (compaction.revision < message.contextCompaction.revision ||
+        (compaction.revision === message.contextCompaction.revision &&
+          JSON.stringify(compaction) !== JSON.stringify(message.contextCompaction)))
     )
       throw new ConversationViewError('invalid-stream');
     validateChunks(frame.chunks, frame.messageId);
@@ -521,6 +568,7 @@ export class ConversationView {
     const sdk = await reader.write(frame.chunks);
     if (this.closed) throw new ConversationViewError('closed');
     const next = projectMessage(message, sdk, frame.parts, frame.status);
+    if (compaction) next.contextCompaction = compaction;
     if (frame.modelRequest) {
       const state = modelRetryStateSchema.parse(frame.modelRequest);
       if (

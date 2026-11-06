@@ -108,6 +108,46 @@ function start(stream: ConversationStream, run: ChatRun, value: ChatMessagePart)
   stream.apply({ ...identity(run), type: 'part-started', part: value });
 }
 
+test('整理进度独立投影，重开使用较新持久终态且不跨会话传播', async () => {
+  await fixture(async ({ database, stream, frames }) => {
+    const run = database.store.beginRun(runInput());
+    database.store.createSession({ sessionId: 'other', title: '另一个会话' });
+    await stream.open({ sessionId: 'session', subscriptionId: 'viewer' });
+    await stream.open({ sessionId: 'other', subscriptionId: 'other-viewer' });
+    const progress = database.store.beginContextCompactionProgress({
+      runId: run.runId,
+      operationId: 'operation',
+    });
+    stream.apply({ ...identity(run), type: 'context-compaction-updated', state: progress });
+    const live = await stream.open({ sessionId: 'session', subscriptionId: 'reopened' });
+    assert.deepEqual(live.messages.items.at(-1)!.contextCompaction, progress);
+    assert.equal(live.messages.items.at(-1)!.content, '');
+    assert.ok(frames.some((frame) => frame.contextCompaction?.operationId === 'operation'));
+    assert.ok(frames.every((frame) => frame.sessionId === 'session'));
+    const count = frames.length;
+    stream.apply({ ...identity(run), type: 'context-compaction-updated', state: progress });
+    await stream.open({ sessionId: 'session', subscriptionId: 'duplicate' });
+    assert.equal(frames.length, count, 'duplicate metadata must not advance stream sequence');
+    assert.throws(
+      () =>
+        stream.apply({
+          ...identity(run),
+          type: 'context-compaction-updated',
+          state: { ...progress, sessionId: 'other' },
+        }),
+      /invalid-compaction-projection/,
+    );
+    database.store.finishRun({ runId: run.runId, revision: 1, status: 'cancelled', content: '' });
+    stream.apply({ ...identity(run), type: 'run-finished', status: 'cancelled', parts: [] });
+    const saved = database.store.getMessage(run.outputMessageId)!.contextCompaction!;
+    assert.equal(saved.status, 'cancelled');
+    const reopened = await stream.open({ sessionId: 'session', subscriptionId: 'terminal' });
+    assert.deepEqual(reopened.messages.items.at(-1)!.contextCompaction, saved);
+    assert.equal(reopened.activeRun, null);
+    assert.ok(saved.revision > progress.revision);
+  });
+});
+
 function delta(stream: ConversationStream, run: ChatRun, value: ChatMessagePart, text: string) {
   stream.apply({
     ...identity(run),

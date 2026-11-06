@@ -14,6 +14,7 @@ import {
   ConversationViewSubscription,
   REASONING_PREFERENCE_LIMIT,
   completedMessageActions,
+  contextCompactionDisplayStatus,
   reasoningSummary,
   setReasoningPreference,
 } from '../../../../../out/execution/ui/default/features/chat/message-events.js';
@@ -25,6 +26,7 @@ import type {
   ChatMessageStatus,
   ChatStreamFrame,
 } from '../../../../shared/contracts/chat.ts';
+import type { ContextCompactionProgress } from '../../../../shared/contracts/context-compaction.ts';
 import type { ConversationTurn } from '../../../../../out/execution/ui/default/features/chat/turn-navigation.js';
 
 const timeout = 5_000;
@@ -101,6 +103,149 @@ function frame(
 function deferred() {
   return Promise.withResolvers<ChatConversationSnapshot>();
 }
+
+function compaction(patch: Partial<ContextCompactionProgress> = {}): ContextCompactionProgress {
+  return {
+    runId: 'run',
+    sessionId: 'session',
+    operationId: 'compaction-one',
+    revision: 1,
+    status: 'running',
+    phase: 'material',
+    completedBatches: 0,
+    reusedBatches: 0,
+    updatedAt: 200,
+    ...patch,
+  };
+}
+
+test('整理进度元数据逐批更新并在重载后保留终态，不进入消息正文', { timeout }, async () => {
+  const initial = snapshot();
+  const view = new ConversationView(initial);
+  try {
+    await view.initialize();
+    await view.apply(frame([], initialParts, { contextCompaction: compaction() }));
+    const running = compaction({ revision: 2, completedBatches: 3, reusedBatches: 2 });
+    await view.apply(
+      frame([], initialParts, { fromSequence: 9, toSequence: 10, contextCompaction: running }),
+    );
+    assert.deepEqual(view.getMessages()[0].contextCompaction, running);
+    const completed = compaction({
+      ...running,
+      revision: 3,
+      status: 'completed',
+      phase: 'publishing',
+    });
+    await view.apply(
+      frame([], initialParts, { fromSequence: 10, toSequence: 11, contextCompaction: completed }),
+    );
+    const message = view.getMessages()[0];
+    assert.deepEqual(message.contextCompaction, completed);
+    assert.deepEqual(message.parts, initialParts);
+    assert.equal(message.content, initial.messages.items[0].content);
+    const reloaded = new ConversationView({
+      ...initial,
+      sequence: 11,
+      messages: { ...initial.messages, items: [message] },
+    });
+    try {
+      await reloaded.initialize();
+      assert.deepEqual(reloaded.getMessages()[0].contextCompaction, completed);
+    } finally {
+      reloaded.close();
+    }
+  } finally {
+    view.close();
+  }
+});
+
+test('整理进度拒绝跨运行归属与版本回退，坏元数据不会提前消费正文', { timeout }, async () => {
+  const current = compaction({ revision: 4, completedBatches: 2 });
+  for (const invalid of [
+    compaction({ ...current, revision: 5, runId: 'other-run' }),
+    compaction({ ...current, revision: 5, sessionId: 'other-session' }),
+    compaction({ ...current, revision: 3 }),
+    compaction({ ...current, operationId: 'other-operation' }),
+    compaction({ ...current, completedBatches: 3 }),
+    compaction({ ...current, revision: 5, reusedBatches: 3 }),
+  ]) {
+    const initial = snapshot();
+    initial.messages.items[0].contextCompaction = current;
+    const view = new ConversationView(initial);
+    try {
+      await view.initialize();
+      const chunks: ChatStreamFrame['chunks'] = [
+        { type: 'text-delta', id: 'stable:text:19', delta: '接续' },
+      ];
+      await assert.rejects(
+        view.apply(frame(chunks, initialParts, { contextCompaction: invalid })),
+        /invalid-stream/,
+      );
+      assert.deepEqual(view.getMessages()[0].contextCompaction, current);
+      await view.apply(frame(chunks, initialParts, { contextCompaction: current }));
+      assert.equal(view.getMessages()[0].content, '前半段接续');
+    } finally {
+      view.close();
+    }
+  }
+});
+
+test('切换会话后的迟到整理帧被忽略，同运行新的整理操作使用递增版本', { timeout }, async () => {
+  const initial = snapshot();
+  initial.messages.items[0].contextCompaction = compaction({ status: 'completed', revision: 4 });
+  const view = new ConversationView(initial);
+  try {
+    await view.initialize();
+    for (const identity of [{ sessionId: 'old-session' }, { subscriptionId: 'old-subscription' }])
+      assert.equal(
+        await view.apply(frame([], initialParts, { ...identity, contextCompaction: compaction() })),
+        false,
+      );
+    assert.equal(view.getMessages()[0].contextCompaction?.status, 'completed');
+    const nextOperation = compaction({ operationId: 'compaction-two', revision: 5 });
+    await view.apply(frame([], initialParts, { contextCompaction: nextOperation }));
+    assert.deepEqual(view.getMessages()[0].contextCompaction, nextOperation);
+  } finally {
+    view.close();
+  }
+});
+
+test('历史快照与翻页拒绝属于其他运行的整理进度', { timeout }, async () => {
+  const initial = snapshot();
+  initial.messages.items[0].contextCompaction = compaction({ runId: 'other-run' });
+  const invalid = new ConversationView(initial);
+  try {
+    await assert.rejects(invalid.initialize(), /invalid-stream/);
+  } finally {
+    invalid.close();
+  }
+  const view = new ConversationView(snapshot());
+  try {
+    await view.initialize();
+    const older = {
+      ...initial.messages.items[0],
+      messageId: 'older',
+      status: 'interrupted' as const,
+    };
+    assert.throws(() => view.prepend([older]), /invalid-stream/);
+    assert.equal(view.getMessages().length, 1);
+    const progress = compaction({ status: 'interrupted' });
+    view.prepend([{ ...older, contextCompaction: progress }]);
+    assert.deepEqual(view.getMessages()[0].contextCompaction, progress);
+  } finally {
+    view.close();
+  }
+});
+
+test('消息结束时未收口的整理进度停止忙碌展示，失败与取消不被显示成完成', () => {
+  const running = compaction();
+  assert.equal(contextCompactionDisplayStatus(running, 'partial'), 'running');
+  for (const messageStatus of ['complete', 'interrupted'] as const)
+    assert.equal(contextCompactionDisplayStatus(running, messageStatus), 'interrupted');
+  for (const status of ['completed', 'failed', 'cancelled', 'interrupted'] as const)
+    assert.equal(contextCompactionDisplayStatus(compaction({ status }), 'interrupted'), status);
+  assert.equal(running.status, 'running');
+});
 
 test('恢复元数据帧不重复结束或追加思考，刷新保留相同内容与归属', { timeout }, async () => {
   const initial = snapshot();

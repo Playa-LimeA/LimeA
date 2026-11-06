@@ -167,6 +167,9 @@ export function createChatService(options: {
       additionalTokens?: number;
       skipPreviousUsage?: boolean;
       compactionBudget: ContextCompactionBudget;
+      reportContextCompaction?: (
+        state: import('../../shared/contracts/context-compaction.ts').ContextCompactionProgress,
+      ) => void;
     },
     oldestOnly = false,
   ): Promise<ModelMessage[]> => {
@@ -191,6 +194,9 @@ export function createChatService(options: {
           modelRef: context.modelRef,
           signal: context.signal,
           requestBudget: context.compactionBudget,
+          ...(context.reportContextCompaction
+            ? { onProgress: context.reportContextCompaction }
+            : {}),
           ...(context.preferences ? { preferences: context.preferences } : {}),
         });
       } catch (error) {
