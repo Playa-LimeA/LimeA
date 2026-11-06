@@ -293,5 +293,10 @@
     "id": "0059_remove_builtin_persona",
     "file": "0059_remove_builtin_persona.sql",
     "sha256": "9730e6124893d63a34160559c850037f08c5e6340ff684317e2402870acdf1aa"
+  },
+  {
+    "id": "0060_connections",
+    "file": "0060_connections.sql",
+    "sha256": "b7dd991689b2079b822bd8932274355a8d65c76a64d081f7c28496cc577f76ba"
   }
 ]

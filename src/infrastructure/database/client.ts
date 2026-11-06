@@ -1,3 +1,4 @@
+import type { ConnectionStore } from '../../application/ports/connection-store.ts';
 import type { PluginStore } from '../../application/ports/plugin-store.ts';
 import type {
   ContextArchiveStore,
@@ -109,6 +110,7 @@ export function createDatabaseClient(options: {
   const store: ConversationStore &
     SearchStore &
     PluginStore &
+    ConnectionStore &
     SkillStore &
     SpeechStore &
     UsageStore &
@@ -297,6 +299,14 @@ export function createDatabaseClient(options: {
     listSpeechCache: () => invoke('listSpeechCache'),
     saveSpeechCache: (entry) => invoke('saveSpeechCache', entry),
     removeSpeechCache: (id) => invoke('removeSpeechCache', id),
+    beginConnectionRead: (input) => invoke('beginConnectionRead', input),
+    finishConnectionRead: (input) => invoke('finishConnectionRead', input),
+    recoverConnectionReads: () => invoke('recoverConnectionReads'),
+    getConnectionState: () => invoke('getConnectionState'),
+    saveConnectionState: (input) => invoke('saveConnectionState', input),
+    bindConnectionRun: (input) => invoke('bindConnectionRun', input),
+    getConnectionRun: (id) => invoke('getConnectionRun', id),
+    finishConnectionRun: (id) => invoke('finishConnectionRun', id),
     getPluginState: () => invoke('getPluginState'),
     savePluginState: (input) => invoke('savePluginState', input),
     getSearchState: () => invoke('getSearchState'),
