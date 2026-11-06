@@ -48,7 +48,7 @@ test('正文展示组件流式、降级、复制、窄栏和重启回放', { tim
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  const image = await readFile(resolve('src/ui/default/assets/assistant-avatar.png'));
+  const image = await readFile(resolve('tests/fixtures/test-image.png'));
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     LIMEA_USER_DATA_DIR: profile,

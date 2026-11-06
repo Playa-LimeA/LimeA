@@ -29,5 +29,8 @@
 # PDF fixtures contain byte offsets; preserve their exact bytes on checkout.
 /src/infrastructure/knowledge/fixtures/*.pdf binary
 
+# Image fixtures must retain their signatures and checksums without text normalization.
+/tests/fixtures/*.png binary
+
 # This executed historical SQL includes two trailing blank lines in its frozen digest.
 /tests/fixtures/0054_context_archive.initial.sql whitespace=-blank-at-eof

@@ -60,7 +60,7 @@ test(
       await page.locator('.workspace-root:visible .chat-composer-model-trigger').waitFor();
       await app.evaluate(({ dialog }, path) => {
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
-      }, resolve('src/ui/default/assets/assistant-avatar.png'));
+      }, resolve('tests/fixtures/test-image.png'));
       const fixture = await page.evaluate(
         async (baseURL) => {
           const api = window.limea;

@@ -33,7 +33,7 @@ test('图片快照保持历史版本、隔离会话与路径，文件树可读�
     await mkdir(join(directory, 'workspace'));
     const root = await canonicalWorkspace(join(directory, 'workspace'));
     const path = join(root, '测试 image.png');
-    const bytes = await readFile(resolve('src/ui/default/assets/assistant-avatar.png'));
+    const bytes = await readFile(resolve('tests/fixtures/test-image.png'));
     await writeFile(path, bytes);
     const outside = join(directory, 'private.png');
     await writeFile(outside, bytes);
@@ -116,7 +116,7 @@ test('只复用同会话成功的读图授权，未完成快照不在重启后�
     await mkdir(join(directory, 'workspace'));
     const root = await canonicalWorkspace(join(directory, 'workspace'));
     const outside = join(directory, 'outside.png');
-    const bytes = await readFile(resolve('src/ui/default/assets/assistant-avatar.png'));
+    const bytes = await readFile(resolve('tests/fixtures/test-image.png'));
     await writeFile(outside, bytes);
     await writeFile(join(root, 'pending.png'), bytes);
     db.store.registerWorkspace({
@@ -212,7 +212,7 @@ test('图片预览拒绝坏图、超限文件、目录连接与取消后的读�
   const directory = await mkdtemp(join(tmpdir(), 'limea-local-images-'));
   try {
     const root = await canonicalWorkspace(directory);
-    const bytes = await readFile(resolve('src/ui/default/assets/assistant-avatar.png'));
+    const bytes = await readFile(resolve('tests/fixtures/test-image.png'));
     await writeFile(join(root, 'bad.png'), bytes.subarray(0, 100));
     await writeFile(join(root, 'large.png'), bytes);
     await truncate(join(root, 'large.png'), 32 * 1024 * 1024 + 1);

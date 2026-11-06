@@ -37,7 +37,7 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
   const profile = await mkdtemp(join(tmpdir(), 'limea-markdown-math-'));
   const received = Promise.withResolvers<ServerResponse>();
   let requestCount = 0;
-  const image = await readFile(resolve('src/ui/default/assets/assistant-avatar.png'));
+  const image = await readFile(resolve('tests/fixtures/test-image.png'));
   const imageUrl = 'https://images.limea.test/example.png';
   const server = createServer(async (request, response) => {
     await Array.fromAsync(request);

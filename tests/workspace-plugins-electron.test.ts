@@ -43,7 +43,7 @@ test(
     await writeFile(join(plugin, 'asset.glb'), new Uint8Array([1, 2, 3, 4]));
     await writeFile(
       join(plugin, 'icon.png'),
-      await readFile(resolve('src/ui/default/assets/assistant-avatar.png')),
+      await readFile(resolve('tests/fixtures/test-image.png')),
     );
     await writeFile(
       join(plugin, 'backend.mjs'),
