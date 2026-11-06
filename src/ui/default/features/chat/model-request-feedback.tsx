@@ -45,6 +45,7 @@ function diagnosticText(attempts: ModelAttemptSummary[], detail: ModelAttempt | 
       `provider=${item.providerId} model=${item.modelId} protocol=${item.protocol}`,
       `http=${item.response.statusCode ?? 'no response'} request=${item.response.requestId ?? '-'} reason=${item.failure?.category ?? '-'} retryable=${item.failure?.retryable ?? false}`,
       `maxOutputTokens=${item.maxOutputTokens ?? '-'} finishReason=${item.finishReason ?? '-'} rawFinishReason=${item.rawFinishReason ?? '-'}`,
+      `bodySource=${item.response.bodySource ?? 'unknown'} causeType=${item.failure?.causeType ?? '-'} causeCode=${item.failure?.causeCode ?? '-'}`,
     ].join('\n'),
   );
   if (detail)
@@ -274,6 +275,9 @@ export function ModelRequestDetails({
       | 'duration'
       | 'requestId'
       | 'providerCode'
+      | 'causeType'
+      | 'causeCode'
+      | 'failureMessage'
       | 'outputLimit'
       | 'finishReason'
       | 'rawFinishReason'
@@ -375,13 +379,18 @@ export function ModelRequestDetails({
                   )}
                   {field('requestId', detail.response.requestId)}
                   {field('providerCode', detail.failure?.providerCode ?? null)}
+                  {field('causeType', detail.failure?.causeType ?? null)}
+                  {field('causeCode', detail.failure?.causeCode ?? null)}
+                  {field('failureMessage', detail.failure?.message ?? null)}
                   {field('outputLimit', detail.maxOutputTokens ?? null)}
                   {field('finishReason', detail.finishReason ?? null)}
                   {field('rawFinishReason', detail.rawFinishReason ?? null)}
                   {field('url', detail.response.url)}
                 </dl>
                 <div className="model-request-response">
-                  <h3>{t('chat.modelRequest.response')}</h3>
+                  <h3>
+                    {t(`chat.modelRequest.bodySources.${detail.response.bodySource ?? 'unknown'}`)}
+                  </h3>
                   <pre tabIndex={0}>
                     {detail.response.body ??
                       t(

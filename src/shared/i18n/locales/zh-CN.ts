@@ -1040,6 +1040,11 @@ export const zhCN = {
       response: '响应正文',
       noBody: '没有错误响应正文',
       bodyCleared: '响应正文已按保留期限清理，执行记录仍然保留',
+      bodySources: {
+        provider: '供应商响应正文',
+        client: '客户端异常摘要',
+        unknown: '历史诊断（来源未记录）',
+      },
       bodyOmitted: '部分响应内容已省略',
       bodyTruncated: '响应正文已截断',
       categories: {
@@ -1075,6 +1080,9 @@ export const zhCN = {
         duration: '耗时',
         requestId: '请求编号',
         providerCode: '供应商错误码',
+        causeType: '底层异常类型',
+        causeCode: '底层错误码',
+        failureMessage: '错误说明',
         outputLimit: '请求输出额度',
         finishReason: '结束原因',
         rawFinishReason: '供应商结束原因',

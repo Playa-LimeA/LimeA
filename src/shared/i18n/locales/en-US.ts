@@ -1085,6 +1085,11 @@ export const enUS = {
       response: 'Response body',
       noBody: 'No error response body',
       bodyCleared: 'The response body expired. Execution metadata is retained',
+      bodySources: {
+        provider: 'Provider response body',
+        client: 'Client exception summary',
+        unknown: 'Historical diagnostic (source not recorded)',
+      },
       bodyOmitted: 'Some response content was omitted',
       bodyTruncated: 'Response body truncated',
       categories: {
@@ -1120,6 +1125,9 @@ export const enUS = {
         duration: 'Duration',
         requestId: 'Request ID',
         providerCode: 'Provider error code',
+        causeType: 'Underlying exception type',
+        causeCode: 'Underlying error code',
+        failureMessage: 'Error message',
         outputLimit: 'Request output limit',
         finishReason: 'Finish reason',
         rawFinishReason: 'Provider finish reason',

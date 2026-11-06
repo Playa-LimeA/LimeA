@@ -26,6 +26,8 @@ export const modelFailureSchema = z
     retryable: z.boolean(),
     providerCode: z.string().max(256).nullable(),
     message: z.string().max(2048).nullable(),
+    causeType: z.string().max(128).nullable().optional(),
+    causeCode: z.string().max(256).nullable().optional(),
   })
   .strict();
 export type ModelFailure = z.infer<typeof modelFailureSchema>;
@@ -72,6 +74,7 @@ export const modelResponseSchema = z
     bodyTruncated: z.boolean(),
     bodyOmitted: z.boolean(),
     bodyClearedAt: time.nullable(),
+    bodySource: z.enum(['provider', 'client']).optional(),
   })
   .strict();
 export type ModelResponse = z.infer<typeof modelResponseSchema>;

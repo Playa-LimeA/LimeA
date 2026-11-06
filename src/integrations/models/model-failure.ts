@@ -199,10 +199,16 @@ export function createModelFailureCapture(secrets: readonly string[]) {
         retryable,
         providerCode: rawProviderCode ? bounded(redact(rawProviderCode), 256) : null,
         message,
+        causeType: (() => {
+          const cause = records.findLast((value) => typeof value['name'] === 'string');
+          return cause ? bounded(redact(String(cause['name'])), 128) : null;
+        })(),
+        causeCode: code ? bounded(redact(code), 256) : null,
       };
       const raw =
         body ??
         (message ? JSON.stringify({ error: { code: this.failure.providerCode, message } }) : null);
+      this.response.bodySource = body === null ? 'client' : 'provider';
       if (raw && raw.length <= 65536) {
         const safe = redact(
           parsed
