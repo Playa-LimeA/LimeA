@@ -21,6 +21,26 @@ import { useSessionCharacterAvatars } from './use-session-character-avatars';
 import type { PermissionMode } from '../../../../shared/contracts/workspaces';
 
 const MESSAGE_PAGE_SIZE = 32;
+const LAST_USED_CHARACTER_KEY = 'limea.last-used-character';
+
+function readLastUsedCharacter(available?: readonly CharacterSummary[]): string {
+  try {
+    const saved = localStorage.getItem(LAST_USED_CHARACTER_KEY);
+    if (saved && (!available || available.some((character) => character.characterId === saved)))
+      return saved;
+  } catch {
+    // 本地界面偏好不可读时，仍可使用空白助手发起对话。
+  }
+  return BLANK_CHARACTER_ID;
+}
+
+function rememberLastUsedCharacter(characterId: string): void {
+  try {
+    localStorage.setItem(LAST_USED_CHARACTER_KEY, characterId);
+  } catch {
+    // 偏好写入失败不能把已经接纳的发送报告为失败。
+  }
+}
 
 export function useChatWorkspace(
   services: DesktopApi,
@@ -30,7 +50,7 @@ export function useChatWorkspace(
   const visibleRef = useRef(active);
   visibleRef.current = active;
   const [characters, setCharacters] = useState<CharacterSummary[]>([]);
-  const [characterId, setCharacterId] = useState(BLANK_CHARACTER_ID);
+  const [characterId, setCharacterId] = useState(() => readLastUsedCharacter());
   const [characterBinding, setCharacterBinding] = useState<ConversationCharacter | null>(null);
   const characterSession = useRef<string | null>(null);
   const [characterGeneration, setCharacterGeneration] = useState(0);
@@ -91,7 +111,13 @@ export function useChatWorkspace(
     void services
       .characterLibrary({ type: 'list' })
       .then((value) => {
-        if (alive) setCharacters(value);
+        if (!alive) return;
+        setCharacters(value);
+        setCharacterId((current) =>
+          value.some((character) => character.characterId === current)
+            ? current
+            : BLANK_CHARACTER_ID,
+        );
       })
       .catch(() => {});
     return () => {
@@ -400,7 +426,7 @@ export function useChatWorkspace(
   );
 
   const startNewSession = useCallback(async () => {
-    setCharacterId(BLANK_CHARACTER_ID);
+    setCharacterId(readLastUsedCharacter(characters.length ? characters : undefined));
     setCharacterBinding(null);
     closeSubscription();
     activeSessionRef.current = null;
@@ -425,7 +451,7 @@ export function useChatWorkspace(
       }
       return;
     }
-  }, [closeSubscription, services]);
+  }, [characters, closeSubscription, services]);
 
   const chooseWorkspace = useCallback(async () => {
     const target = activeSessionRef.current;
@@ -594,6 +620,8 @@ export function useChatWorkspace(
               }),
           ...(reasoningLevel === undefined ? {} : { reasoningLevel }),
         });
+        // 记住实际受理的会话角色；浏览卡片、打开旧会话和后台任务不更新这个界面偏好。
+        rememberLastUsedCharacter(result.session.characterId ?? BLANK_CHARACTER_ID);
         if (!mounted.current) return true;
         if (!pluginTool && !options?.preserveDraft && selectedDraft.content.trim() === text)
           choiceRef.current.clearSubmittedDraft(selectedDraft);

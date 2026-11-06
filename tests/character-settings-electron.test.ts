@@ -17,7 +17,7 @@ import {
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 
 test(
-  '角色卡：原生导入、首轮绑定、去重、重启、手动升级、删除回退与默认空白',
+  '角色卡：原生导入、首轮绑定、记住实际使用的角色、重启、手动升级与删除回退',
   { timeout: 120_000 },
   async () => {
     const directory = await mkdtemp(join(tmpdir(), 'limea-character-ui-'));
@@ -184,6 +184,20 @@ test(
         { id, src, count },
       );
     }
+    async function expectSelectedCharacter(page: Page, name: string) {
+      await page.waitForFunction((name) => {
+        const selected = document.querySelector('.character-carousel [aria-pressed="true"]');
+        const viewport = document.querySelector('.character-carousel-viewport');
+        if (!selected || !viewport) return false;
+        const card = selected.getBoundingClientRect();
+        const frame = viewport.getBoundingClientRect();
+        return (
+          selected.querySelector('.character-tile-name')?.textContent === name &&
+          document.querySelector('.character-carousel-name')?.textContent === name &&
+          Math.abs(card.left + card.width / 2 - frame.left - frame.width / 2) < 1
+        );
+      }, name);
+    }
     try {
       let page = await launch();
       const initialCharacters = await page.evaluate(() =>
@@ -257,6 +271,11 @@ test(
           document.querySelector('.character-carousel [aria-pressed="true"] .character-tile-name')
             ?.textContent === '昔涟',
       );
+      // 只浏览角色卡不改变下一次新建的默认角色。
+      await page.locator('.sidebar-action-primary').click();
+      await expectSelectedCharacter(page, '空白助手');
+      await page.getByRole('button', { name: '选择角色：昔涟', exact: true }).click();
+      await expectSelectedCharacter(page, '昔涟');
       const projectRoot = join(directory, 'avatar-project');
       await mkdir(projectRoot);
       await app!.evaluate(({ dialog }, path) => {
@@ -295,6 +314,13 @@ test(
       assert.match(firstSystem, /角色工作约定标记/);
       assert.match(firstSystem, /人设标记 V1/);
       assert.equal(firstSystem.split('世界书唯一正文 A').length - 1, 1);
+      // 实际发送后，新建恢复已使用的角色；临时浏览空白助手不会覆盖它。
+      await page.locator('.sidebar-action-primary').click();
+      await expectSelectedCharacter(page, '昔涟');
+      await page.getByRole('button', { name: '选择角色：空白助手', exact: true }).click();
+      await expectSelectedCharacter(page, '空白助手');
+      await page.locator('.sidebar-action-primary').click();
+      await expectSelectedCharacter(page, '昔涟');
       const follow = await send(page, { sessionId, content: '你好' });
       assert.equal(follow.system.split('世界书唯一正文 A').length - 1, 1);
       const independent = await send(page, {
@@ -322,6 +348,11 @@ test(
       }, blankId);
       await expectAvatar(page, sessionId, roleAvatar, 2);
       await expectAvatar(page, independent.result.session.sessionId, roleAvatar);
+      // 查看另一个角色的历史会话本身不改变最近使用偏好。
+      await page.locator(`.sidebar-session[data-session-id="${blankId}"]`).first().click();
+      await page.locator('.conversation-greeting').waitFor({ state: 'detached' });
+      await page.locator('.sidebar-action-primary').click();
+      await expectSelectedCharacter(page, '昔涟');
       await page.screenshot({ path: resolve('artifacts/session-role-avatars.png') });
       // 图片解码失败时，同一行使用会话图标，不留下破图标记。
       const firstAvatar = page
@@ -332,6 +363,7 @@ test(
       await app!.close();
       app = undefined;
       page = await launch();
+      await expectSelectedCharacter(page, '昔涟');
       await expectAvatar(page, sessionId, roleAvatar, 2);
       const binding = await page.evaluate(
         async (id) =>
@@ -446,6 +478,10 @@ test(
           )
         );
       }, sessionId);
+      await page.locator('.sidebar-action-primary').click();
+      await expectSelectedCharacter(page, '空白助手');
+      await page.reload();
+      await expectSelectedCharacter(page, '空白助手');
       assert.deepEqual(errors, []);
     } catch (cause) {
       if (app) {
