@@ -1,3 +1,4 @@
+import { ConnectionError, type ConnectionHostReply } from '../../shared/contracts/connections';
 import { performCommandUserAction } from '../../application/commands/command-user-action.ts';
 import { BrowserError } from '../../shared/contracts/browser';
 import { createBrowserHostPort } from './browser-host-port.ts';
@@ -24,6 +25,7 @@ import { FileBrowserError, fileResultSchemas } from '../../shared/contracts/file
 function serializeOperationFailure(error: unknown) {
   if (error instanceof StorageError) return error.detail;
   if (
+    error instanceof ConnectionError ||
     error instanceof BrowserError ||
     error instanceof AskError ||
     error instanceof FileReadError ||
@@ -61,6 +63,8 @@ export function startBackend(): void {
   };
   let askSettingsId = 0;
   const askSettingsRequests = new Map<number, (value: AskSettings | null) => void>();
+  let connectionId = 0;
+  const connectionRequests = new Map<number, (value: ConnectionHostReply) => void>();
   let keyId = 0;
   const keyRequests = new Map<number, (value: string | null) => void>();
   let dialogId = 0;
@@ -70,6 +74,20 @@ export function startBackend(): void {
   const browserHost = createBrowserHostPort(send);
   const services = composeServices({
     browserHost,
+    connectionHost(request) {
+      return new Promise((resolve) => {
+        const id = ++connectionId;
+        const timer = setTimeout(() => {
+          connectionRequests.delete(id);
+          resolve({ ok: false, code: 'connection-vault-unavailable' });
+        }, 5000);
+        connectionRequests.set(id, (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        });
+        send({ type: 'connection-host-request', id, request });
+      });
+    },
     backendEpoch: epoch,
     readAskSettings(signal) {
       return new Promise((resolve, reject) => {
@@ -283,6 +301,8 @@ export function startBackend(): void {
         return services.commands.list(operation.sessionId);
       case 'list-session-todos':
         return services.conversations.listSessionTodos(operation.sessionId);
+      case 'connections':
+        return services.connections.requestForPlugin(operation.input);
       case 'knowledge':
         return services.knowledge.request(operation.input);
       case 'list-automations':
@@ -413,6 +433,12 @@ export function startBackend(): void {
       const reply = modelConnectionRequests.get(data.id);
       modelConnectionRequests.delete(data.id);
       reply?.(data.value ?? null);
+      return;
+    }
+    if (data.type === 'connection-host-response') {
+      const resolve = connectionRequests.get(data.id);
+      connectionRequests.delete(data.id);
+      resolve?.(data.value);
       return;
     }
     if (data.type === 'plugin-dialog-response') {

@@ -1,3 +1,7 @@
+import { createConnectionService } from '../../application/connections/connection-service.ts';
+import { createGatewayClient } from '../../application/connections/gateway-client.ts';
+import { createCredentialRequester } from '../../application/connections/credential-request.ts';
+import { ConnectionError, NOTION_PLUGIN_ID } from '../../shared/contracts/connections.ts';
 import { createAbilityPluginHost } from '../../plugins/backend/plugin-host.ts';
 import { createPluginService } from '../../application/plugins/plugin-service.ts';
 import { coordinateCommands } from '../../application/commands/command-coordination.ts';
@@ -81,6 +85,9 @@ import { createAutomationTool } from '../../harness/tools/builtin/automation-too
 import { createModelPreferencesStore } from '../models/model-preferences-store';
 
 export function composeServices(options: {
+  connectionHost?: (
+    request: import('../../shared/contracts/connections.ts').ConnectionHostRequest,
+  ) => Promise<import('../../shared/contracts/connections.ts').ConnectionHostReply>;
   readAskSettings(signal: AbortSignal): Promise<AskSettings>;
   backendEpoch: string;
   onFileEvent: (event: import('../../shared/contracts/files').FileEvent) => void;
@@ -261,6 +268,19 @@ export function composeServices(options: {
   });
   // 共用一个宿主；各业务先注册内置能力，再加载外部插件。
   const pluginHost = createAbilityPluginHost(options.appVersion, undefined, {
+    connections: (record, scope) => {
+      if (record.manifest.id !== NOTION_PLUGIN_ID || !record.installationId)
+        throw new ConnectionError('connection-access-denied');
+      return connections.capability(
+        {
+          installationId: record.installationId,
+          digest: record.digest,
+          active: true,
+          name: record.manifest.name,
+        },
+        scope,
+      );
+    },
     databaseWorkerPath: join(options.entryDirectory, 'plugin-database-worker.cjs'),
     isSessionRunning: async (sessionId) => Boolean(await database.store.getActiveRun(sessionId)),
     dataRoot: options.dataDirectory,
@@ -271,6 +291,39 @@ export function composeServices(options: {
     store: database.store,
     dataDirectory: options.dataDirectory,
     ...(options.appVersion ? { hostVersion: options.appVersion } : {}),
+  });
+  const connections = createConnectionService({
+    store: database.store,
+    gateway: createGatewayClient(),
+    read: createCredentialRequester(),
+    host:
+      options.connectionHost ?? (async () => ({ ok: false, code: 'connection-vault-unavailable' })),
+    plugin: () => {
+      const p = pluginHost.installations.get(NOTION_PLUGIN_ID);
+      return p?.installationId &&
+        p.manifest.apiVersion === 10 &&
+        p.manifest.connections.some(
+          (c) => c.provider === 'notion' && c.permissionSet === 'notion-read',
+        )
+        ? {
+            installationId: p.installationId,
+            digest: p.digest,
+            active: Boolean(
+              p.enabled &&
+              !p.pendingUpdate &&
+              pluginHost.records.get(NOTION_PLUGIN_ID)?.digest === p.digest,
+            ),
+            name: p.manifest.name,
+          }
+        : null;
+    },
+    isRunActive: async (id, sessionId) => {
+      const run = await database.store.getRun(id);
+      return run?.sessionId === sessionId && run.status === 'running';
+    },
+  });
+  pluginHost.onDisable((id) => {
+    if (id === NOTION_PLUGIN_ID) void connections.revokePlugin().catch(() => {});
   });
   const search = createSearchService({
     host: pluginHost,
@@ -324,6 +377,7 @@ export function composeServices(options: {
     .then(() => cleanup.start())
     .then(() => commands.initialize())
     .then(() => plugins.initialize())
+    .then(() => connections.initialize())
     .then(() => search.initialize())
     .then(() => speech.initialize())
     .then(() => skills.initialize())
@@ -442,6 +496,7 @@ export function composeServices(options: {
       finished: async (run) => {
         await knowledge.finished(run);
         try {
+          await connections.finishRun(run.runId);
           await plugins.tools.finished({
             runId: run.runId,
             sessionId: run.sessionId,
@@ -532,17 +587,18 @@ export function composeServices(options: {
       })),
     ],
     onRunAdmitted: async (run, connection, profile, internal) => {
+      await connections.bindRun(run.runId, run.sessionId);
       if (internal?.agentTask) {
         await agents.bind(internal.agentTask, run);
         return;
       }
       if (internal?.origin || run.conversationMode !== 'work') return;
-      const connections = new Map<string, typeof connection>();
+      const childConnections = new Map<string, typeof connection>();
       agents.registerParent(
         run,
         async (task) => {
-          const selected = connections.get(task.taskId);
-          connections.delete(task.taskId);
+          const selected = childConnections.get(task.taskId);
+          childConnections.delete(task.taskId);
           if (!selected) throw new Error('subagent-model-unavailable');
           const root = await database.store.getSession(task.rootSessionId);
           if (!root) throw new FileReadError('subagent-parent-inactive');
@@ -592,7 +648,7 @@ export function composeServices(options: {
           const level = task.preset.reasoningLevel ?? getDefaultReasoningLevel(controls) ?? null;
           if (level && !controls.levels.includes(level))
             throw new FileReadError('subagent-reasoning-unavailable');
-          connections.set(task.taskId, structuredClone(context.connection));
+          childConnections.set(task.taskId, structuredClone(context.connection));
           return {
             ...task,
             modelId: context.connection.offeringId,
@@ -600,7 +656,7 @@ export function composeServices(options: {
           };
         },
         (task) => {
-          connections.delete(task.taskId);
+          childConnections.delete(task.taskId);
         },
       );
     },
@@ -676,6 +732,7 @@ export function composeServices(options: {
     stream,
   });
   return {
+    connections,
     knowledge: knowledgeManagement,
     agents,
     modelPreferences,
@@ -729,6 +786,7 @@ export function composeServices(options: {
         await questions.dispose();
         await speech.dispose();
         await search.dispose();
+        await connections.dispose();
         await plugins.dispose();
         await commands.dispose();
         await cleanup.dispose();

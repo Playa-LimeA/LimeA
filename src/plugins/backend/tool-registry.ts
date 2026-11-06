@@ -4,6 +4,7 @@ import type { PluginTools, PluginRunContext, PluginInteractionPolicy } from '@li
 import type { PluginManifest } from '../../shared/contracts/plugin-manifest.ts';
 import type { ToolDefinition } from '../../harness/ports/tool.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
+import { ConnectionError } from '../../shared/contracts/connections.ts';
 import { MODE_CONFIG, panelAvailableInMode } from '../../shared/conversation-modes.ts';
 import {
   pluginToolInputSchema,
@@ -17,7 +18,11 @@ type Hooks = Parameters<PluginTools['interaction']>[0];
 export interface InteractionPolicy extends Omit<PluginInteractionPolicy, 'toolIds'> {
   toolNames: string[];
 }
-export function createPluginToolRegistry() {
+export type PluginConnectionFactory = (
+  record: import('../../shared/contracts/plugin-management.ts').PluginRecord,
+  scope: { runId: string; sessionId: string; executionId: string; signal: AbortSignal },
+) => import('@limea/plugin-api').PluginConnections;
+export function createPluginToolRegistry(connections?: PluginConnectionFactory) {
   const entries = new Map<
     string,
     { pluginId: string; modes: string[]; definition: ToolDefinition }
@@ -26,7 +31,11 @@ export function createPluginToolRegistry() {
   const owners = new Map<string, string>();
   const controllers = new Map<string, AbortController>();
   return {
-    facade(manifest: PluginManifest, alive: () => boolean): PluginTools {
+    facade(
+      manifest: PluginManifest,
+      alive: () => boolean,
+      record?: import('../../shared/contracts/plugin-management.ts').PluginRecord,
+    ): PluginTools {
       const controller = new AbortController();
       controllers.set(manifest.id, controller);
       return {
@@ -84,6 +93,18 @@ export function createPluginToolRegistry() {
                     ...context,
                     executionId: scope.executionId,
                     signal,
+                    ...(manifest.apiVersion === 10 &&
+                    manifest.connections.length > 0 &&
+                    connections &&
+                    record
+                      ? {
+                          connections: connections(record, {
+                            ...context,
+                            executionId: scope.executionId,
+                            signal: AbortSignal.any([signal, lifetime.signal]),
+                          }),
+                        }
+                      : {}),
                     ...(manifest.apiVersion === 8 && scope.privateModel
                       ? {
                           privateModel: {
@@ -101,9 +122,19 @@ export function createPluginToolRegistry() {
                         }
                       : {}),
                   });
+                } catch (error) {
+                  if (error instanceof ConnectionError) throw new FileReadError(error.code);
+                  if (
+                    manifest.apiVersion === 10 &&
+                    error instanceof Error &&
+                    /^connection-[a-z-]{1,64}$/.test(error.message)
+                  )
+                    throw new FileReadError(error.message);
+                  throw error;
                 } finally {
                   lifetime.abort();
                 }
+                signal.throwIfAborted();
                 return pluginToolResultSchema.parse({
                   type: 'plugin',
                   pluginId: manifest.id,

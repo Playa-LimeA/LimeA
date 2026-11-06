@@ -1,3 +1,4 @@
+import { registerConnectionIpc } from './connection-ipc';
 import { pluginId as pluginIdSchema } from '../../shared/contracts/plugin-common';
 import { registerTerminalIpc } from './terminal-ipc';
 import { registerBrowserIpc } from './browser-ipc';
@@ -165,6 +166,7 @@ export function registerDesktopIpc(
   const disposePluginMarket = registerPluginMarketIpc({ backend, assertMainFrame });
   const disposeCharacters = registerCharacterIpc({ windows, backend, assertMainFrame });
   const disposeFiles = registerFilesIpc({ backend, assertMainFrame });
+  const disposeConnections = registerConnectionIpc({ backend, assertMainFrame });
   const disposeKnowledge = registerKnowledgeIpc({ backend, assertMainFrame });
   ipcMain.handle(DESKTOP_IPC.getPluginSettings, async (event) => {
     assertMainFrame(event);
@@ -1020,6 +1022,7 @@ export function registerDesktopIpc(
 
   return async () => {
     await disposeFiles();
+    disposeConnections();
     disposeKnowledge();
     disposeSpeech();
     disposeCharacters();

@@ -49,6 +49,7 @@ export function pluginDataDirectory(storageRoot: string, pluginId: string): stri
   return join(storageRoot, 'plugin-data', pluginStorageId.parse(pluginId));
 }
 export interface PluginHostBridge {
+  connections?: import('./tool-registry.ts').PluginConnectionFactory;
   isSessionRunning?: (sessionId: string) => Promise<boolean>;
   databaseWorkerPath?: string;
   /** 后台进程没有对话框能力，选择文件的请求经主进程桥接完成。 */
@@ -80,7 +81,7 @@ export function createAbilityPluginHost(
   bridge: PluginHostBridge = {},
 ) {
   const context = new Context();
-  const tools = createPluginToolRegistry();
+  const tools = createPluginToolRegistry(bridge.connections);
   const providers = new Map<string, RegisteredSearchProvider>();
   const speechProviders = new Map<string, RegisteredSpeechProvider>();
   const commands = new Map<
@@ -179,7 +180,7 @@ export function createAbilityPluginHost(
                 },
               },
               storage,
-              tools: tools.facade(manifest, () => token.active),
+              tools: tools.facade(manifest, () => token.active, record),
               sessions: {
                 isRunning: async (sessionId) => {
                   if (!token.active || !bridge.isSessionRunning)

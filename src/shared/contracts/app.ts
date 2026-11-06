@@ -1,3 +1,4 @@
+import type { ConnectionApi } from './connections';
 import type { SearchSettingsApi } from './web-search';
 import type { PluginManagementApi } from './plugin-management';
 import type { CommandRuntimeApi } from './command-runtime';
@@ -48,6 +49,7 @@ export interface WindowState {
 
 export interface DesktopApi
   extends
+    ConnectionApi,
     CommandRuntimeApi,
     TerminalApi,
     BrowserApi,

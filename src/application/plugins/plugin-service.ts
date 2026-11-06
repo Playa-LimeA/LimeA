@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import semver from 'semver';
 import { join } from 'node:path';
 import { pluginToolName } from '../../plugins/backend/tool-registry.ts';
@@ -68,6 +69,15 @@ export function createPluginService(options: {
           ? { backgroundUrl: `limea-plugin://${p.digest}/${background}` }
           : {}),
         permissions: pluginPermissions(p.manifest),
+        ...(p.manifest.apiVersion === 10 && p.manifest.connections.length && p.installationId
+          ? {
+              connectionAccess: {
+                installationId: p.installationId,
+                digest: p.digest,
+                permissionLabel: 'notion-read',
+              },
+            }
+          : {}),
         ...(loadable && settingsEntry
           ? {
               settingsPanel: {
@@ -146,10 +156,14 @@ export function createPluginService(options: {
     async initialize() {
       state = await options.store.getPluginState();
       synchronizeInstallations();
-      if (state.plugins.some((p) => p.pendingUpdate))
+      if (state.plugins.some((p) => p.pendingUpdate || !p.installationId))
         await persist({
           ...state,
-          plugins: state.plugins.map((p) => ({ ...p, pendingUpdate: false })),
+          plugins: state.plugins.map((p) => ({
+            ...p,
+            pendingUpdate: false,
+            installationId: p.installationId ?? randomUUID(),
+          })),
         });
       const deadline = Date.now() + PLUGIN_STARTUP_BUDGET_MS;
       for (const plugin of state.plugins)
@@ -174,11 +188,12 @@ export function createPluginService(options: {
           if (!semver.gt(checked.manifest.version, previous.manifest.version))
             throw searchError('search-plugin-update-version');
         } else if (previous) throw searchError('search-plugin-duplicate-id');
-        const record = await importPlugin(
+        const imported = await importPlugin(
           directory,
           join(options.dataDirectory, 'search-plugins'),
           options.hostVersion,
         );
+        const record = { ...imported, installationId: previous?.installationId ?? randomUUID() };
         if (record.digest !== checked.digest) throw searchError('search-plugin-changed');
         const old = previous;
         if (

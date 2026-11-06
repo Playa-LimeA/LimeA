@@ -1,3 +1,4 @@
+import { createConnectionVault } from '../connections/credential-vault';
 import {
   BrowserError,
   type BrowserHostPort,
@@ -5,7 +6,7 @@ import {
 } from '../../shared/contracts/browser';
 import type { AskSettings } from '../../shared/contracts/tools/ask';
 import { join } from 'node:path';
-import { app, utilityProcess, safeStorage } from 'electron';
+import { app, utilityProcess, safeStorage, shell } from 'electron';
 import type { UtilityProcess } from 'electron';
 import type {
   BackendCommand,
@@ -34,6 +35,14 @@ export function createBackendHost(options: {
   }) => Promise<BackendModelContext | null>;
   onFailure: (error: Error) => void;
 }) {
+  const connectionVault = createConnectionVault({
+    available: () =>
+      safeStorage.isEncryptionAvailable() &&
+      (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text'),
+    encrypt: (value) => safeStorage.encryptString(value),
+    decrypt: (value) => safeStorage.decryptString(value),
+    browse: (url) => shell.openExternal(url),
+  });
   const modelHttpDebug =
     ['1', 'verbose'].includes(process.env['LIMEA_MODEL_HTTP_DEBUG'] ?? '') ||
     (!app.isPackaged && process.env['LIMEA_MODEL_HTTP_DEBUG'] !== '0');
@@ -228,6 +237,13 @@ export function createBackendHost(options: {
                 : 'search-credential-response',
             id: message.id,
             value,
+          });
+          return;
+        }
+        if (message.type === 'connection-host-request') {
+          void connectionVault(message.request).then((value) => {
+            if (!closing && !exited)
+              send({ type: 'connection-host-response', id: message.id, value });
           });
           return;
         }

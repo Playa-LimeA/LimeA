@@ -40,6 +40,73 @@ const runtimeContext = (run: RunRecord) => ({
 });
 const name = pluginToolName(manifest.id, 'start');
 
+test('接口10连接句柄绑定真实工具执行，收尾和插件停用立即撤销，旧接口不获得连接', async () => {
+  const contexts: { signal: AbortSignal; runId: string; sessionId: string; executionId: string }[] =
+    [];
+  const registry = createPluginToolRegistry((_record, scope) => {
+    contexts.push(scope);
+    const read = async () => {
+      scope.signal.throwIfAborted();
+      return { status: 200, headers: {}, body: '{}' };
+    };
+    return { request: read };
+  });
+  const current = pluginManifestSchema.parse({
+    ...manifest,
+    apiVersion: 10,
+    connections: [{ provider: 'notion', permissionSet: 'notion-read' }],
+  });
+  const record = {
+    manifest: current,
+    directory: '.',
+    digest: 'a'.repeat(64),
+    installationId: '11111111-1111-4111-8111-111111111111',
+    enabled: true,
+    pendingUpdate: false,
+  };
+  let retained: import('@limea/plugin-api').PluginConnections | undefined;
+  registry
+    .facade(current, () => true, record)
+    .register('start', async (_input, context) => {
+      retained = context.connections;
+      assert.ok(retained);
+      await retained.request({
+        provider: 'notion',
+        url: 'https://api.notion.com/v1/search',
+        method: 'POST',
+      });
+      return null;
+    });
+  const scope = {
+    runId: 'real-run',
+    sessionId: 'real-session',
+    executionId: 'real-execution',
+    conversationMode: 'chat' as const,
+    signal: new AbortController().signal,
+    workspaceRoot: resolve('.'),
+  };
+  await registry.definitions(context)[0]!.execute({}, scope);
+  assert.equal(contexts[0]!.runId, scope.runId);
+  assert.equal(contexts[0]!.executionId, scope.executionId);
+  await assert.rejects(
+    retained!.request({
+      provider: 'notion',
+      url: 'https://api.notion.com/v1/search',
+      method: 'POST',
+    }),
+  );
+  registry.remove(current.id);
+  assert.equal(contexts[0]!.signal.aborted, true);
+  registry
+    .facade(manifest, () => true, { ...record, manifest })
+    .register('start', async (_input, context) => {
+      assert.equal(context.connections, undefined);
+      return null;
+    });
+  await registry.definitions(context)[0]!.execute({}, scope);
+  assert.equal(contexts.length, 1);
+});
+
 test('接口8私有模型能力只存在于本次工具执行，公开结果不带私有响应', async () => {
   const registry = createPluginToolRegistry();
   const current = pluginManifestSchema.parse({ ...manifest, apiVersion: 8 });

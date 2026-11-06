@@ -31,6 +31,7 @@ export interface BackendModelContext {
 }
 
 export type BackendOperation =
+  | { type: 'connections'; input: import('../contracts/connections').ConnectionRequest }
   | { type: 'knowledge'; input: import('../contracts/knowledge-api').KnowledgeRequest }
   | { type: 'user-terminal'; input: import('../contracts/terminal').TerminalRequest }
   | { type: 'browser'; input: import('../contracts/browser').BrowserUiRequest }
@@ -290,6 +291,11 @@ export type BackendOperation =
 
 export type BackendCommand =
   | {
+      type: 'connection-host-response';
+      id: number;
+      value: import('../contracts/connections').ConnectionHostReply;
+    }
+  | {
       type: 'browser-response';
       id: number;
       value?: import('../contracts/browser').BrowserHostReply;
@@ -317,6 +323,11 @@ export type BackendCommand =
   | { type: 'finish' }
   | { type: 'request'; id: number; operation: BackendOperation };
 export type BackendEvent =
+  | {
+      type: 'connection-host-request';
+      id: number;
+      request: import('../contracts/connections').ConnectionHostRequest;
+    }
   | {
       type: 'browser-request';
       id: number;
