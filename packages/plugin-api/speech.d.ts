@@ -119,6 +119,10 @@ export interface PluginFileFilter {
 export type PluginDialogResult = { status: 'canceled' } | { status: 'selected'; path: string };
 export interface AbilityPluginContext {
   canvas?: { validate(value: unknown): import('./canvas.d.ts').CanvasDocument };
+  /** 可选的宿主图像服务。只接收图片字节（最多 32 MiB / 64 MP），不读取路径。
+   * 返回不超过 320×180 / 128 KiB 的静态 WebP data URL；不支持或损坏时返回 null。
+   */
+  images?: { thumbnail(source: Uint8Array): Promise<string | null> };
   tools: import('./tools.d.ts').PluginTools;
   sessions: { isRunning(sessionId: string): Promise<boolean> };
   /** 宿主管理的独立数据库、迁移和连接生命周期。 */

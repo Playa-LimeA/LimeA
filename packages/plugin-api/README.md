@@ -2,6 +2,8 @@
 
 接口版本 9 扩展背景 `BackgroundContext`：提供所属插件的 `command`、资源基址、可见性订阅和受控 `setAppearance`。媒体就绪后激活背景，传入 `null` 或停用会恢复默认外观。需要这些能力的插件声明版本 9；旧版清单继续兼容。详细生命周期及独立回环媒体框架见 `docs/workspace-plugins.md`。
 
+更新后的后台上下文还提供可选的 `images.thumbnail(Uint8Array)`，复用宿主图像解码库。只处理插件传入的字节，不开放路径读取。输入限制 32 MiB、64 MP，输出不超过 320×180 / 128 KiB 的静态 WebP data URL；损坏、不支持或超限返回 `null`。动图封面抽取后续帧避免开场黑屏。兼容旧宿主时先检查 `images`；停用后服务不可调用。
+
 接口版本 4 增加工作区面板贡献，浏览器契约为 `WorkspacePanelModule` 与 `WorkspacePanelContext`，可挂入小游戏或小应用入口；后台继续复用命令、数据目录和清理接口。面板与后台均按可信插件运行，权限声明用于审计，样式隔离不构成系统沙箱。说明见 `docs/workspace-plugins.md`。
 
 本包只提供类型：版本 1 搜索插件使用 `SearchPluginContext`、`WebSearchProvider`，版本 2 插件使用 `AbilityPluginContext`、`SpeechChannelProvider`；浏览器面板类型由 `@limea/plugin-api/browser` 导出。均通过 `import type` 引入。运行时由 LimeA 传入上下文，不需要携带 Cordis 或导入应用内部模块。

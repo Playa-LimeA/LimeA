@@ -27,6 +27,7 @@ import {
 import { searchError } from '../../infrastructure/web/search-http.ts';
 import { createPluginStorage } from './database-service.ts';
 import { pluginStorageId } from './database-protocol.ts';
+import { createPluginImageThumbnail } from './image-thumbnail.ts';
 
 export interface RegisteredSearchProvider {
   provider: WebSearchProvider;
@@ -169,6 +170,14 @@ export function createAbilityPluginHost(
             ctx.effect(() => () => storage.dispose());
             const facade: AbilityPluginContext = {
               canvas: { validate: (value) => canvasDocumentSchema.parse(value) },
+              images: {
+                async thumbnail(source) {
+                  if (!token.active) throw searchError('search-plugin-restart-required');
+                  const result = await createPluginImageThumbnail(source);
+                  if (!token.active) throw searchError('search-plugin-restart-required');
+                  return result;
+                },
+              },
               storage,
               tools: tools.facade(manifest, () => token.active),
               sessions: {
