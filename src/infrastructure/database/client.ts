@@ -1,3 +1,4 @@
+import type { PluginStore } from '../../application/ports/plugin-store.ts';
 import type { ContextArchiveStore } from '../../application/ports/context-archive-store.ts';
 import type { KnowledgeStore } from '../../application/ports/knowledge-store.ts';
 import type { TerminalStore } from '../../application/ports/terminal-store.ts';
@@ -104,6 +105,7 @@ export function createDatabaseClient(options: {
   ): ReturnType<DatabaseMethods[Key]> => request(method, args) as ReturnType<DatabaseMethods[Key]>;
   const store: ConversationStore &
     SearchStore &
+    PluginStore &
     SkillStore &
     SpeechStore &
     UsageStore &
@@ -288,6 +290,8 @@ export function createDatabaseClient(options: {
     listSpeechCache: () => invoke('listSpeechCache'),
     saveSpeechCache: (entry) => invoke('saveSpeechCache', entry),
     removeSpeechCache: (id) => invoke('removeSpeechCache', id),
+    getPluginState: () => invoke('getPluginState'),
+    savePluginState: (input) => invoke('savePluginState', input),
     getSearchState: () => invoke('getSearchState'),
     saveSearchState: (input) => invoke('saveSearchState', input),
     detachCommand: (...args) => invoke('detachCommand', ...args),

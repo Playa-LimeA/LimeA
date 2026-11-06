@@ -56,6 +56,8 @@ test(
     const f = await fixture();
     const service = createPluginSearchFixture({
       store: {
+        getPluginState: async () => f.database.store.getPluginState(),
+        savePluginState: async (v) => f.database.store.savePluginState(v),
         getSearchState: async () => f.database.store.getSearchState(),
         saveSearchState: async (v) => f.database.store.saveSearchState(v),
       },

@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { searchUrlSchema } from './tools/web-search.ts';
 import { jsonValue } from './json.ts';
-import { pluginRecordSchema } from './plugin-management.ts';
 
 export const searchProviderId = z
   .string()
@@ -66,13 +65,6 @@ export const searchStateSchema = z
     revision: z.number().int().nonnegative(),
     selectedProviderId: searchProviderId.nullable(),
     sources: z.record(searchProviderId, storedSearchSourceSchema),
-    plugins: z
-      .array(pluginRecordSchema)
-      .max(64)
-      .refine(
-        (items) => new Set(items.map((item) => item.manifest.id)).size === items.length,
-        '插件标识重复',
-      ),
   })
   .strict();
 export type SearchState = z.infer<typeof searchStateSchema>;
@@ -80,7 +72,6 @@ export const DEFAULT_SEARCH_STATE: SearchState = {
   revision: 0,
   selectedProviderId: 'limea.anysearch',
   sources: {},
-  plugins: [],
 };
 export interface SearchSettingsView {
   revision: number;

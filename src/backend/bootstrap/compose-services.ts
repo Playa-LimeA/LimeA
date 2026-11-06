@@ -1,6 +1,5 @@
 import { createAbilityPluginHost } from '../../plugins/backend/plugin-host.ts';
 import { createPluginService } from '../../application/plugins/plugin-service.ts';
-import { createLegacyPluginSearchStores } from '../../application/plugins/legacy-state-adapter.ts';
 import { coordinateCommands } from '../../application/commands/command-coordination.ts';
 import { createUserTerminalService } from '../../application/commands/user-terminal-service.ts';
 import { spawnUserTerminal } from '../../infrastructure/commands/user-terminal-process.ts';
@@ -274,22 +273,15 @@ export function composeServices(options: {
     dataRoot: options.dataDirectory,
     ...(options.pluginDialog ? { dialog: options.pluginDialog } : {}),
   });
-  let legacyStores: ReturnType<typeof createLegacyPluginSearchStores>;
   const plugins = createPluginService({
     host: pluginHost,
-    store: {
-      getPluginState: () => legacyStores.plugins.getPluginState(),
-      savePluginState: (input) => legacyStores.plugins.savePluginState(input),
-    },
+    store: database.store,
     dataDirectory: options.dataDirectory,
     ...(options.appVersion ? { hostVersion: options.appVersion } : {}),
   });
   const search = createSearchService({
     host: pluginHost,
-    store: {
-      getSearchState: () => legacyStores.search.getSearchState(),
-      saveSearchState: (input) => legacyStores.search.saveSearchState(input),
-    },
+    store: database.store,
     resolveCredential: options.resolveSearchCredential ?? (async () => null),
   });
   const pluginMarket = createPluginMarketService({
@@ -338,10 +330,7 @@ export function composeServices(options: {
     .then(() => database.store.recoverImageUploads())
     .then(() => cleanup.start())
     .then(() => commands.initialize())
-    .then(async () => {
-      legacyStores = createLegacyPluginSearchStores(database.store);
-      await plugins.initialize();
-    })
+    .then(() => plugins.initialize())
     .then(() => search.initialize())
     .then(() => speech.initialize())
     .then(() => skills.initialize())

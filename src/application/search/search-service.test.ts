@@ -1,3 +1,5 @@
+import type { PluginStore } from '../ports/plugin-store.ts';
+import { DEFAULT_PLUGIN_STATE } from '../../shared/contracts/plugin-management.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, rm, mkdir, writeFile, readFile, readdir } from 'node:fs/promises';
@@ -14,9 +16,18 @@ import {
 import type { ToolScope } from '../../harness/ports/tool.ts';
 import type { WebSearchProvider } from '../../plugins/backend/search-api.ts';
 
-function memoryStore(): SearchStore {
+function memoryStore(): SearchStore & PluginStore {
   let state = structuredClone(DEFAULT_SEARCH_STATE);
+  let plugins = structuredClone(DEFAULT_PLUGIN_STATE);
   return {
+    async getPluginState() {
+      return structuredClone(plugins);
+    },
+    async savePluginState(input) {
+      assert.equal(input.expectedRevision, plugins.revision);
+      plugins = structuredClone(input.state);
+      return structuredClone(plugins);
+    },
     async getSearchState() {
       return structuredClone(state);
     },
@@ -391,6 +402,15 @@ test('插件更新等待重启，当前版本不被替换，重启不执行旧�
     });
     await service.search.select('test.update');
     const oldPlan = service.search.externalPlan();
+    await service.plugins.enable('test.update', false);
+    await assert.rejects(service.search.execute({ query: 'test' }, scope(oldPlan)), {
+      code: 'search-source-disabled',
+    });
+    await service.plugins.enable('test.update', true);
+    assert.equal(
+      (await service.search.execute({ query: 'test' }, scope(oldPlan))).sources[0]?.title,
+      '1.0.0',
+    );
     await writeVersion('2.0.0');
     await assert.rejects(service.plugins.import(source), { code: 'search-plugin-duplicate-id' });
     assert.equal(service.plugins.settings().plugins[0]?.version, '1.0.0');
@@ -466,7 +486,7 @@ test('越界入口、重复声明与被修改的插件产物不会启用', async
       ),
       false,
     );
-    const state = await store.getSearchState();
+    const state = await store.getPluginState();
     await writeFile(join(state.plugins[0]!.directory, 'index.mjs'), 'throw new Error("changed")');
     await service.plugins.enable('test.integrity', true);
     assert.equal(service.plugins.settings().plugins[0]?.status, 'failed');

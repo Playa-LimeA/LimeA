@@ -148,10 +148,7 @@ export function createSearchService(options: {
     const found = host.providers.get(plan.providerId);
     if (!found || found.version !== plan.providerVersion || found.digest !== plan.pluginDigest)
       throw searchError('search-source-disabled');
-    if (
-      found.pluginId !== 'limea.builtin' &&
-      !host.installations.get(found.pluginId)?.enabled
-    )
+    if (found.pluginId !== 'limea.builtin' && !host.installations.get(found.pluginId)?.enabled)
       throw searchError('search-source-disabled');
     if (scope.approvedWebOrigin !== new URL(plan.publicConfig.endpoint).origin)
       throw searchError('search-domain-not-approved');

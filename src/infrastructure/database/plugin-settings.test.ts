@@ -1,0 +1,220 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+import { loadMigrations, migrateDatabase } from './migrations.ts';
+import { openDatabase } from './open-database.ts';
+import { createDatabaseClient } from './client.ts';
+import { createRepositories } from './repositories.ts';
+import { StorageError } from './errors.ts';
+import { DEFAULT_SEARCH_STATE } from '../../shared/contracts/web-search.ts';
+import {
+  pluginRecordSchema,
+  DEFAULT_PLUGIN_STATE,
+} from '../../shared/contracts/plugin-management.ts';
+
+const resources = fileURLToPath(new URL('./migrations', import.meta.url));
+const migrations = loadMigrations(resources);
+const previous = migrations.filter((migration) => migration.id < '0057');
+const record = pluginRecordSchema.parse({
+  manifest: {
+    id: 'fixture.persist',
+    name: '持久插件',
+    version: '1.0.0',
+    apiVersion: 5,
+    hostVersion: '>=0.1.0',
+    entry: 'backend.mjs',
+  },
+  directory: 'unchanged/search-plugins/fixture',
+  digest: 'a'.repeat(64),
+  enabled: true,
+  pendingUpdate: true,
+});
+const legacy = {
+  revision: 17,
+  selectedProviderId: 'fixture.search',
+  sources: {
+    'fixture.search': {
+      config: {
+        endpoint: 'https://example.com/',
+        credentialConfigured: true,
+        options: { nested: [1, '中', null] },
+      },
+      credential: 'encrypted-reference',
+      revision: 9,
+    },
+  },
+  plugins: [record],
+};
+async function seed(db: DatabaseSync) {
+  await migrateDatabase(
+    db,
+    previous,
+    () => {},
+    async () => assert.fail('新库无升级备份'),
+  );
+  db.prepare('INSERT INTO web_search_settings VALUES(1,?)').run(JSON.stringify(legacy));
+}
+
+test('0057 拆表保留来源、凭据、启用与待重启状态，升级备份保留原快照', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'limea-plugin-settings-'));
+  const databasePath = join(root, 'limea.sqlite');
+  try {
+    const old = new DatabaseSync(databasePath);
+    try {
+      await seed(old);
+    } finally {
+      old.close();
+    }
+    const database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    const { plugins, ...search } = legacy;
+    try {
+      assert.deepEqual(database.store.getSearchState(), search);
+      assert.deepEqual(database.store.getPluginState(), { revision: 17, plugins });
+    } finally {
+      database.close();
+    }
+    const backups = await readdir(join(root, 'backups'));
+    assert.equal(backups.length, 1);
+    const backup = new DatabaseSync(join(root, 'backups', backups[0]!), { readOnly: true });
+    try {
+      assert.deepEqual(
+        JSON.parse(
+          String(backup.prepare('SELECT payload FROM web_search_settings').get()!['payload']),
+        ),
+        legacy,
+      );
+      assert.equal(
+        backup.prepare("SELECT 1 FROM sqlite_master WHERE name='plugin_settings'").get(),
+        undefined,
+      );
+    } finally {
+      backup.close();
+    }
+    const reopened = await openDatabase({ databasePath, migrationsDirectory: resources });
+    try {
+      assert.deepEqual(reopened.store.getPluginState(), { revision: 17, plugins });
+    } finally {
+      reopened.close();
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('备份失败或拆表后的迁移失败均回滚整个升级，旧快照可继续读取', async () => {
+  for (const failure of ['backup', 'sql']) {
+    const db = new DatabaseSync(':memory:');
+    try {
+      await seed(db);
+      const sql = 'INSERT INTO missing_plugin_settings_table VALUES(1);';
+      const upgrade =
+        failure === 'sql'
+          ? [
+              ...migrations,
+              {
+                id: '0058_fixture_failure',
+                sql,
+                checksum: createHash('sha256').update(sql).digest('hex'),
+              },
+            ]
+          : migrations;
+      await assert.rejects(
+        migrateDatabase(
+          db,
+          upgrade,
+          () => {},
+          async () => {
+            if (failure === 'backup') throw new Error('backup-failed');
+          },
+        ),
+      );
+      assert.deepEqual(
+        JSON.parse(String(db.prepare('SELECT payload FROM web_search_settings').get()!['payload'])),
+        legacy,
+      );
+      assert.equal(
+        db.prepare("SELECT 1 FROM sqlite_master WHERE name='plugin_settings'").get(),
+        undefined,
+      );
+      assert.equal(
+        db.prepare("SELECT 1 FROM _limea_migrations WHERE id='0057_plugin_settings'").get(),
+        undefined,
+      );
+    } finally {
+      db.close();
+    }
+  }
+});
+
+test('真实数据库线程独立读写插件和搜索修订号，并发更新不互相覆盖', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'limea-plugin-worker-'));
+  const options = {
+    workerPath: fileURLToPath(new URL('./worker.ts', import.meta.url)),
+    databasePath: join(root, 'state.sqlite'),
+    migrationsDirectory: resources,
+  };
+  let client = createDatabaseClient(options);
+  try {
+    await client.ready;
+    assert.deepEqual(await client.store.getPluginState(), DEFAULT_PLUGIN_STATE);
+    assert.deepEqual(await client.store.getSearchState(), DEFAULT_SEARCH_STATE);
+    const search = { ...DEFAULT_SEARCH_STATE, revision: 1, selectedProviderId: 'fixture.search' };
+    const plugins = { revision: 1, plugins: [record] };
+    await Promise.all([
+      client.store.saveSearchState({ expectedRevision: 0, state: search }),
+      client.store.savePluginState({ expectedRevision: 0, state: plugins }),
+    ]);
+    await assert.rejects(
+      client.store.savePluginState({ expectedRevision: 0, state: { revision: 1, plugins: [] } }),
+      (error) => error instanceof StorageError && error.detail.code === 'plugin-settings-conflict',
+    );
+    await assert.rejects(
+      client.store.saveSearchState({ expectedRevision: 0, state: search }),
+      (error) => error instanceof StorageError && error.detail.code === 'search-settings-conflict',
+    );
+    await client.close();
+    client = createDatabaseClient(options);
+    await client.ready;
+    assert.deepEqual(await client.store.getSearchState(), search);
+    assert.deepEqual(await client.store.getPluginState(), plugins);
+  } finally {
+    await client.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('插件存储保留 1 MiB 上限，超限失败不写入或推进修订号', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    await migrateDatabase(
+      db,
+      migrations,
+      () => {},
+      async () => {},
+    );
+    const store = createRepositories(db);
+    const oversized = pluginRecordSchema.parse({
+      ...record,
+      manifest: { ...record.manifest, resources: Array(2048).fill('a'.repeat(512)) },
+    });
+    assert.throws(
+      () =>
+        store.savePluginState({
+          expectedRevision: 0,
+          state: { revision: 1, plugins: [oversized] },
+        }),
+      (error) => error instanceof StorageError && error.detail.code === 'plugin-settings-invalid',
+    );
+    assert.deepEqual(store.getPluginState(), DEFAULT_PLUGIN_STATE);
+    store.savePluginState({ expectedRevision: 0, state: { revision: 1, plugins: [record] } });
+    assert.equal(store.getPluginState().revision, 1);
+    assert.deepEqual(store.getSearchState(), DEFAULT_SEARCH_STATE);
+  } finally {
+    db.close();
+  }
+});

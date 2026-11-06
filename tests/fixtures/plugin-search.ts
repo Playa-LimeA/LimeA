@@ -1,11 +1,12 @@
 import { createAbilityPluginHost } from '../../src/plugins/backend/plugin-host.ts';
 import { createSearchService } from '../../src/application/search/search-service.ts';
 import { createPluginService } from '../../src/application/plugins/plugin-service.ts';
-import { createLegacyPluginSearchStores } from '../../src/application/plugins/legacy-state-adapter.ts';
+import type { PluginStore } from '../../src/application/ports/plugin-store.ts';
 
 /** 测试使用与后台相同的共享宿主、初始化和关闭顺序。 */
 export function createPluginSearchFixture(
   options: Omit<Parameters<typeof createSearchService>[0], 'host'> & {
+    store: PluginStore;
     dataDirectory: string;
     hostVersion?: string;
   },
@@ -13,9 +14,8 @@ export function createPluginSearchFixture(
   const host = createAbilityPluginHost(options.hostVersion, undefined, {
     dataRoot: options.dataDirectory,
   });
-  const stores = createLegacyPluginSearchStores(options.store);
-  const search = createSearchService({ ...options, store: stores.search, host });
-  const plugins = createPluginService({ ...options, store: stores.plugins, host });
+  const search = createSearchService({ ...options, host });
+  const plugins = createPluginService({ ...options, host });
   return {
     search,
     plugins,

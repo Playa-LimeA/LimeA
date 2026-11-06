@@ -1,3 +1,4 @@
+import type { PluginStore } from '../../application/ports/plugin-store.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
@@ -49,7 +50,7 @@ async function fixture() {
     migrationsDirectory: resolve('src/infrastructure/database/migrations'),
   });
   const options = {
-    store: database.store as unknown as SearchStore,
+    store: database.store as unknown as SearchStore & PluginStore,
     dataDirectory: root,
     resolveCredential: async () => null,
   };
