@@ -7,6 +7,7 @@ import { z } from 'zod';
 import type { DatabaseProgress } from '../../shared/contracts/database.ts';
 import { StorageError, fail } from './errors.ts';
 import { migrationHistoryCandidates } from './migration-lineage.ts';
+import { migrationUtf16LengthV1 } from './migration-functions/0055-utf16-length.ts';
 
 export const APPLICATION_ID = 0x4c494d41;
 export interface Migration {
@@ -75,13 +76,24 @@ export function checkLedger(db: DatabaseSync, migrations: Migration[]): LedgerRo
       entry.id === '0052_command_lifecycle_reconcile' &&
       entry.checksum === '48f579802b287493d23062d7f8ff1ea3398e44abb2a2658361abea0677989c73',
   );
+  // 0053 首次提交前已运行的精确原文有缺少的列、约束及审批类型。
+  // 只有携带冻结补齐迁移才能接受；不改写旧账本，也不重放建表迁移。
+  const canReconcileKnowledge = migrations.some(
+    (entry) =>
+      entry.id === '0055_knowledge_reconcile' &&
+      entry.checksum === '019361ab52b39ea4384558e41425482fbc309586cb3c2a0b08f6553da7e5a8b7',
+  );
   const matches = (expected: Migration | undefined, row: LedgerRow): boolean =>
     expected?.id === row.id &&
     (expected.checksum === row.checksum ||
       (canReconcileCommands &&
         row.id === '0050_command_lifecycle' &&
         expected.checksum === 'e59e1e07c247b5df3e970e0e60bdb587ea7e51b325aefc0f10a1b152354480f8' &&
-        row.checksum === '701285c87533f0d85342ecc2f56bfb2363869f51fdadc700ea873958c296acaa'));
+        row.checksum === '701285c87533f0d85342ecc2f56bfb2363869f51fdadc700ea873958c296acaa') ||
+      (canReconcileKnowledge &&
+        row.id === '0053_knowledge' &&
+        expected.checksum === 'edc0ae44d913f0013570aa768d2378d6e79a2964e25c8a1eb28602e29de02307' &&
+        row.checksum === '61ae40cbc0d89c7c68ca2e04b436e37d9fc7e0a16c8877186fc0c96133d17bc0'));
   if (
     migrationHistoryCandidates(migrations, rows.at(-1)?.id).some((candidate) =>
       rows.every((row, index) => matches(candidate[index], row)),
@@ -153,6 +165,14 @@ export async function migrateDatabase(
         async up({ context }) {
           update({ phase: 'migrating', migrationId: migration.id });
           const start = performance.now();
+          // 冻结的 v1 语义：与知识库正文范围一样使用 UTF-16 单位。
+          // SQLite length() 使用 Unicode 码点，含表情字符时不能替代 JS string.length。
+          if (migration.id === '0055_knowledge_reconcile')
+            context.function(
+              'limea_utf16_length_v1',
+              { deterministic: true },
+              migrationUtf16LengthV1,
+            );
           // 0041 的冻结表结构已包含 PopQuiz 及插件工具约束，覆盖 0036 的效果。
           // 从旧 Chat 升级时补记其已覆盖能力；重放 0036 会拒绝已有插件记录。
           // 此分支只在完整历史和摘要校验、升级备份之后进入，并与补齐其他迁移同事务。

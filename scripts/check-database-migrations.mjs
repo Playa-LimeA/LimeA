@@ -33,6 +33,32 @@ assert.deepEqual(
 
 // 默认约束本次未提交改动；发布/持续集成可指定上一个发行版，防止已提交的历史被改。
 const base = process.argv[2] ?? 'HEAD';
+// SQL 调用的纯函数同样是迁移发布内容；不能通过改业务代码改变旧数据转换。
+const frozenFunctions = [
+  {
+    file: 'src/infrastructure/database/migration-functions/0055-utf16-length.ts',
+    sha256: '7156026fdfdd474611d248a524c33b6e982f26617cb25a38b6c2f34fb858c9a6',
+  },
+];
+for (const entry of frozenFunctions) {
+  const source = normalize(readFileSync(join(project, entry.file), 'utf8'));
+  assert.equal(
+    createHash('sha256').update(source).digest('hex'),
+    entry.sha256,
+    `迁移函数内容摘要不一致：${entry.file}`,
+  );
+  let old;
+  try {
+    old = execFileSync('git', ['show', `${base}:${entry.file}`], {
+      cwd: project,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).toString();
+  } catch {
+    // 新增函数或无 Git 历史时仍检查上面的冻结摘要。
+  }
+  if (old !== undefined)
+    assert.equal(source, normalize(old), `历史迁移函数不能修改：${entry.file}`);
+}
 let original;
 try {
   original = execFileSync('git', ['show', `${base}:${relative}/manifest.json`], {
