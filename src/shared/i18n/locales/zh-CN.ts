@@ -2016,7 +2016,7 @@ export const zhCN = {
     contextCompactSave: '保存',
     modelRequestTimeout: '请求总时限',
     modelOutputLimit: '单次输出上限',
-    modelOutputAuto: '不额外限制（默认）',
+    modelOutputAuto: '不额外限制',
     modelOutputCustom: '自定义',
     modelOutputTokens: '输出词元数',
     modelOutputSave: '保存输出上限',

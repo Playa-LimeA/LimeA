@@ -2146,7 +2146,7 @@ export const enUS = {
     contextCompactSave: 'Save',
     modelRequestTimeout: 'Request time limit',
     modelOutputLimit: 'Output limit per request',
-    modelOutputAuto: 'No additional limit (default)',
+    modelOutputAuto: 'No additional limit',
     modelOutputCustom: 'Custom',
     modelOutputTokens: 'Output tokens',
     modelOutputSave: 'Save output limit',

@@ -125,7 +125,7 @@ test(
       const savedThreshold = draggedThreshold - 1;
       await waitForThreshold(savedThreshold);
       const output = page.getByRole('combobox', { name: '单次输出上限', exact: true });
-      await output.getByText('不额外限制（默认）').waitFor();
+      await output.getByText('不额外限制').waitFor();
       await output.click();
       await page.getByRole('option', { name: '自定义', exact: true }).click();
       const limit = page.getByRole('spinbutton', { name: '输出词元数', exact: true });
@@ -224,7 +224,7 @@ test(
       await page.getByRole('button', { name: '打开设置', exact: true }).first().click();
       await page.getByRole('button', { name: '偏好设置', exact: true }).click();
       await page.getByRole('combobox', { name: '单次输出上限', exact: true }).click();
-      await page.getByRole('option', { name: '不额外限制（默认）', exact: true }).click();
+      await page.getByRole('option', { name: '不额外限制', exact: true }).click();
       await page.waitForFunction(
         async () =>
           (await (window.limea as unknown as DesktopApi).getModelPreferences()).maxOutputTokens ===
