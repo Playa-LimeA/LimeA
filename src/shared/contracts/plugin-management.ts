@@ -1,3 +1,4 @@
+import type { JsonValue } from './json.ts';
 import { z } from 'zod';
 import { jsonValue } from './json.ts';
 import { pluginId } from './plugin-common.ts';
@@ -60,4 +61,30 @@ export interface PluginView {
   panels?: PluginPanelView[];
   settingsPanel?: { entry: string; resourceBase: string };
   permissions?: string[];
+}
+
+export const pluginStateSchema = z
+  .object({
+    revision: z.number().int().nonnegative(),
+    plugins: z
+      .array(pluginRecordSchema)
+      .max(64)
+      .refine(
+        (items) => new Set(items.map((item) => item.manifest.id)).size === items.length,
+        '插件标识重复',
+      ),
+  })
+  .strict();
+export type PluginState = z.infer<typeof pluginStateSchema>;
+export const DEFAULT_PLUGIN_STATE: PluginState = { revision: 0, plugins: [] };
+export interface PluginSettingsView {
+  revision: number;
+  plugins: PluginView[];
+}
+export interface PluginManagementApi {
+  getPluginSettings(): Promise<PluginSettingsView>;
+  importPlugin(updatePluginId?: string): Promise<PluginSettingsView | null>;
+  setPluginEnabled(input: { pluginId: string; enabled: boolean }): Promise<PluginSettingsView>;
+  removePlugin(pluginId: string): Promise<PluginSettingsView>;
+  pluginCommand(input: PluginCommandInput): Promise<{ result: JsonValue }>;
 }

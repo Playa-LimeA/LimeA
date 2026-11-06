@@ -99,7 +99,7 @@ test(
       );
       await page.waitForFunction(async () => {
         try {
-          await window.limea.getSearchSettings();
+          await window.limea.getPluginSettings();
           return true;
         } catch {
           return false;
@@ -113,15 +113,15 @@ test(
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [directory] });
       }, plugin);
       await page.evaluate(async () => {
-        await window.limea.importSearchPlugin();
+        await window.limea.importPlugin();
       });
       assert.equal(
-        (await page.evaluate(() => window.limea.getSearchSettings())).plugins[0]!.panels?.length,
+        (await page.evaluate(() => window.limea.getPluginSettings())).plugins[0]!.panels?.length,
         0,
       );
       const inactiveResources = async () =>
         page.evaluate(async () => {
-          const icon = (await window.limea.getSearchSettings()).plugins[0]!.iconUrl!;
+          const icon = (await window.limea.getPluginSettings()).plugins[0]!.iconUrl!;
           return Promise.all(
             [
               icon,
@@ -132,7 +132,7 @@ test(
         });
       assert.deepEqual(await inactiveResources(), [200, 403, 403], '停用时只可读取图标');
       await page.evaluate(async (pluginId) => {
-        await window.limea.setSearchPluginEnabled({ pluginId, enabled: true });
+        await window.limea.setPluginEnabled({ pluginId, enabled: true });
         await window.limea.characterLibrary({ type: 'create', name: '陪玩角色甲' });
         await window.limea.characterLibrary({ type: 'create', name: '陪玩角色乙' });
       }, id);
@@ -193,7 +193,7 @@ test(
       await settings.getByText('v1.1.0', { exact: true }).waitFor();
       await page.waitForFunction(
         async () =>
-          (await window.limea.getSearchSettings()).plugins[0]?.status === 'pending-restart',
+          (await window.limea.getPluginSettings()).plugins[0]?.status === 'pending-restart',
       );
       assert.deepEqual(await inactiveResources(), [200, 403, 403], '待重启时只可读取新安装包图标');
       await app!.close();
@@ -219,7 +219,7 @@ test(
           !document.querySelector('.plugin-workspace-surface')?.shadowRoot?.querySelector('output'),
       );
       assert.equal(
-        (await page.evaluate(() => window.limea.getSearchSettings())).plugins[0]!.panels?.length,
+        (await page.evaluate(() => window.limea.getPluginSettings())).plugins[0]!.panels?.length,
         0,
       );
       assert.deepEqual(await inactiveResources(), [200, 403, 403]);

@@ -242,7 +242,7 @@ export function RightWorkspacePanel({
     if (!activePluginTool || !latestRunId || openedPluginRun.current === latestRunId) return;
     let disposed = false;
     void services
-      .getSearchSettings()
+      .getPluginSettings()
       .then((settings) => {
         if (disposed) return;
         const panel = settings.plugins

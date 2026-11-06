@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { openDatabase } from '../../infrastructure/database/open-database.ts';
 import { createSpeechService } from './speech-service.ts';
-import { createSearchService } from '../search/search-service.ts';
+import { createPluginSearchFixture } from '../../../tests/fixtures/plugin-search.ts';
 import { speechDescriptorSchema } from '../../shared/contracts/speech-channels.ts';
 import {
   DEFAULT_SPEECH_CONFIG,
@@ -31,7 +31,7 @@ async function fixture(t: test.TestContext) {
       async (...args: unknown[]) => (method as (...args: unknown[]) => unknown)(...args),
     ]),
   ) as unknown as SpeechStore & Pick<ConversationStore, 'getMessage'>;
-  const search = createSearchService({
+  const search = createPluginSearchFixture({
     store: db.store as never,
     dataDirectory: root,
     resolveCredential: async () => null,
@@ -115,13 +115,13 @@ async function fixture(t: test.TestContext) {
 
 test('真实安装包贡献两个渠道，重启元数据一致，停用保留选中占位且不回退', async (t) => {
   const f = await fixture(t);
-  const imported = await f.search.import(resolve('examples/speech-plugin'));
+  const imported = await f.search.plugins.import(resolve('examples/speech-plugin'));
   assert.equal(imported.plugins.length, 1);
   assert.equal(f.search.host.speechProviders.size, 1);
-  await f.search.enable('example.speech', true);
+  await f.search.plugins.enable('example.speech', true);
   let view = await f.service.channels();
   assert.equal(view.channels.length, 3);
-  assert.equal(f.search.resources().length, 1);
+  assert.equal(f.search.plugins.resources().length, 1);
   await f.select('example.speech.form', { frequency: 440, duration: 0.2, model: 'sine' });
   const id = crypto.randomUUID();
   await f.service.start({ requestId: id, text: 'test' });
@@ -131,14 +131,14 @@ test('真实安装包贡献两个渠道，重启元数据一致，停用保留�
   const audio = await f.service.audio(result.cacheKey);
   assert.equal(audio.format, 'wav');
   assert.equal(Buffer.from(audio.base64, 'base64').toString('ascii', 0, 4), 'RIFF');
-  await f.search.enable('example.speech', false);
+  await f.search.plugins.enable('example.speech', false);
   view = await f.service.channels();
   assert.equal(view.selectedProviderId, 'example.speech.form');
   assert.equal(
     view.channels.find((c) => c.descriptor.id === view.selectedProviderId)?.status,
     'disabled',
   );
-  assert.equal(f.search.resources().length, 0);
+  assert.equal(f.search.plugins.resources().length, 0);
   const muted = await f.service.savePreferences({
     expectedRevision: view.revision,
     enabled: false,
@@ -155,8 +155,8 @@ test('真实安装包贡献两个渠道，重启元数据一致，停用保留�
 
 test('音色档案固定所属渠道，编辑其他渠道或停用插件时不会更换合成引擎', async (t) => {
   const f = await fixture(t);
-  await f.search.import(resolve('examples/speech-plugin'));
-  await f.search.enable('example.speech', true);
+  await f.search.plugins.import(resolve('examples/speech-plugin'));
+  await f.search.plugins.enable('example.speech', true);
   const profileId = crypto.randomUUID();
   let view = await f.service.channels();
   await f.service.saveChannel(
@@ -185,7 +185,7 @@ test('音色档案固定所属渠道，编辑其他渠道或停用插件时不�
   const result = await f.terminal(requestId);
   assert.equal(result.type, 'complete');
   assert.equal(otherCalls, 0);
-  await f.search.enable('example.speech', false);
+  await f.search.plugins.enable('example.speech', false);
   view = await f.service.channels();
   assert.equal(view.profiles[0]?.name, '本机音色');
   assert.equal(

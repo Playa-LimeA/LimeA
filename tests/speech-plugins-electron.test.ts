@@ -50,8 +50,8 @@ test(
       }, resolve('examples/speech-plugin'));
       await page.evaluate(async () => {
         const api = (window as unknown as { limea: DesktopApi }).limea;
-        await api.importSearchPlugin();
-        await api.setSearchPluginEnabled({ pluginId: 'example.speech', enabled: true });
+        await api.importPlugin();
+        await api.setPluginEnabled({ pluginId: 'example.speech', enabled: true });
       });
       await page.locator('.sidebar-settings').click();
       await page.getByRole('button', { name: '语音合成', exact: true }).click();
@@ -128,7 +128,7 @@ test(
         true,
       );
       await page.evaluate(async () => {
-        await (window as unknown as { limea: DesktopApi }).limea.setSearchPluginEnabled({
+        await (window as unknown as { limea: DesktopApi }).limea.setPluginEnabled({
           pluginId: 'example.speech',
           enabled: false,
         });

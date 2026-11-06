@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { SearchSettingsView } from './web-search';
+import type { PluginSettingsView } from './plugin-management';
 
 export const PLUGIN_MARKET_REPOSITORY = 'https://github.com/Playa-LimeA/LimeA-Plugins';
 export const PLUGIN_MARKET_ROOT =
@@ -47,11 +47,11 @@ export type PluginMarketEntry = z.infer<typeof entry>;
 export type PluginMarketItem = PluginMarketEntry & {
   compatible: boolean;
   installedVersion: string | null;
-  installedStatus: SearchSettingsView['plugins'][number]['status'] | null;
+  installedStatus: PluginSettingsView['plugins'][number]['status'] | null;
   updateAvailable: boolean;
 };
 export interface PluginMarketApi {
   listPluginMarket(): Promise<PluginMarketItem[]>;
   getPluginMarketIcon(input: PluginMarketSelection): Promise<string | null>;
-  installMarketPlugin(input: PluginMarketSelection): Promise<SearchSettingsView>;
+  installMarketPlugin(input: PluginMarketSelection): Promise<PluginSettingsView>;
 }

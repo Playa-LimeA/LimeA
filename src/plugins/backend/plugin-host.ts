@@ -584,3 +584,5 @@ export async function importPlugin(
     pendingUpdate: false,
   };
 }
+
+export type PluginHost = ReturnType<typeof createAbilityPluginHost>;

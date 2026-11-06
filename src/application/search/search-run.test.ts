@@ -10,7 +10,7 @@ import type { ModelDriver } from '../../harness/ports/model-driver.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 import { createToolPermissions } from '../conversations/tool-permissions.ts';
 import { createConversationStream } from '../conversations/conversation-stream.ts';
-import { createSearchService } from './search-service.ts';
+import { createPluginSearchFixture } from '../../../tests/fixtures/plugin-search.ts';
 import { createWebSearchTool } from '../../harness/tools/builtin/web-search.ts';
 import { ConversationView } from '../../ui/default/features/chat/message-events.ts';
 import type { ChatStreamFrame } from '../../shared/contracts/chat.ts';
@@ -54,7 +54,7 @@ test(
   { timeout: 10000 },
   async () => {
     const f = await fixture();
-    const service = createSearchService({
+    const service = createPluginSearchFixture({
       store: {
         getSearchState: async () => f.database.store.getSearchState(),
         saveSearchState: async (v) => f.database.store.saveSearchState(v),
@@ -71,7 +71,7 @@ test(
       }),
     });
     await service.initialize();
-    await service.saveSource({
+    await service.search.saveSource({
       providerId: 'limea.anysearch',
       endpoint: 'https://api.anysearch.com/',
       options: {},
@@ -83,7 +83,7 @@ test(
     let approvalCount = 0;
     const model: ModelDriver = {
       toolsSupported: true,
-      searchPlan: service.externalPlan(),
+      searchPlan: service.search.externalPlan(),
       async *stream(input) {
         assert.ok(input.tools?.some((t) => t.name === 'WebSearch'));
         if (++steps <= 2) {
@@ -109,7 +109,7 @@ test(
         if (event.type === 'run-finished' || event.type === 'run-unconfirmed') ended.resolve(event);
       },
       tools: {
-        definitions: [createWebSearchTool(service)],
+        definitions: [createWebSearchTool(service.search)],
         store: f.store,
         async authorize(run, record, signal, onPending) {
           return permissions.authorize(run, record, signal, async () => {

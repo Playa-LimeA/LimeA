@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { WorkspacePanelModule } from '@limea/plugin-api/browser';
-import type { SearchSettingsApi } from '../../shared/contracts/web-search';
+import type { PluginManagementApi } from '../../shared/contracts/plugin-management';
 import type { PluginPanelView } from '../../shared/contracts/plugin-panels';
 import type { ConversationMode } from '../../shared/conversation-modes';
 import { Button } from '../../ui/default/components/ui/button';
@@ -21,7 +21,7 @@ export function PluginWorkspacePanel({
   characterName?: string | null;
   onStartRun?: (toolName: string, message: string) => Promise<boolean>;
   panel: PluginPanelView;
-  services: SearchSettingsApi;
+  services: PluginManagementApi;
   mode: ConversationMode;
   sessionId: string | null;
   workspaceId: string | null;

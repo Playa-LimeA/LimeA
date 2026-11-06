@@ -1,11 +1,7 @@
 import { z } from 'zod';
 import { searchUrlSchema } from './tools/web-search.ts';
-import { jsonValue, type JsonValue } from './json.ts';
-import {
-  pluginRecordSchema,
-  type PluginCommandInput,
-  type PluginView,
-} from './plugin-management.ts';
+import { jsonValue } from './json.ts';
+import { pluginRecordSchema } from './plugin-management.ts';
 
 export const searchProviderId = z
   .string()
@@ -97,7 +93,6 @@ export interface SearchSettingsView {
     config: PublicSearchConfig;
     revision: number;
   }[];
-  plugins: PluginView[];
 }
 export const saveSearchSourceSchema = z
   .object({
@@ -114,14 +109,6 @@ export interface SearchSettingsApi {
   selectSearchProvider(providerId: string | null): Promise<SearchSettingsView>;
   saveSearchSource(input: SaveSearchSourceInput): Promise<SearchSettingsView>;
   testSearchProvider(providerId: string): Promise<{ sourceCount: number }>;
-  importSearchPlugin(updatePluginId?: string): Promise<SearchSettingsView | null>;
-  setSearchPluginEnabled(input: {
-    pluginId: string;
-    enabled: boolean;
-  }): Promise<SearchSettingsView>;
-  removeSearchPlugin(pluginId: string): Promise<SearchSettingsView>;
-  /** 触发插件注册的命令（如壁纸插件的选择/清除）。 */
-  pluginCommand(input: PluginCommandInput): Promise<{ result: JsonValue }>;
 }
 export interface SearchCredentialRequest {
   providerId: string;

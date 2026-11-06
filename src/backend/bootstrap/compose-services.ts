@@ -1,3 +1,6 @@
+import { createAbilityPluginHost } from '../../plugins/backend/plugin-host.ts';
+import { createPluginService } from '../../application/plugins/plugin-service.ts';
+import { createLegacyPluginSearchStores } from '../../application/plugins/legacy-state-adapter.ts';
 import { coordinateCommands } from '../../application/commands/command-coordination.ts';
 import { createUserTerminalService } from '../../application/commands/user-terminal-service.ts';
 import { spawnUserTerminal } from '../../infrastructure/commands/user-terminal-process.ts';
@@ -264,17 +267,33 @@ export function composeServices(options: {
       },
     }),
   });
-  const search = createSearchService({
-    pluginDatabaseWorkerPath: join(options.entryDirectory, 'plugin-database-worker.cjs'),
+  // 共用一个宿主；各业务先注册内置能力，再加载外部插件。
+  const pluginHost = createAbilityPluginHost(options.appVersion, undefined, {
+    databaseWorkerPath: join(options.entryDirectory, 'plugin-database-worker.cjs'),
     isSessionRunning: async (sessionId) => Boolean(await database.store.getActiveRun(sessionId)),
-    store: database.store,
+    dataRoot: options.dataDirectory,
+    ...(options.pluginDialog ? { dialog: options.pluginDialog } : {}),
+  });
+  let legacyStores: ReturnType<typeof createLegacyPluginSearchStores>;
+  const plugins = createPluginService({
+    host: pluginHost,
+    store: {
+      getPluginState: () => legacyStores.plugins.getPluginState(),
+      savePluginState: (input) => legacyStores.plugins.savePluginState(input),
+    },
     dataDirectory: options.dataDirectory,
     ...(options.appVersion ? { hostVersion: options.appVersion } : {}),
+  });
+  const search = createSearchService({
+    host: pluginHost,
+    store: {
+      getSearchState: () => legacyStores.search.getSearchState(),
+      saveSearchState: (input) => legacyStores.search.saveSearchState(input),
+    },
     resolveCredential: options.resolveSearchCredential ?? (async () => null),
-    ...(options.pluginDialog ? { pluginDialog: options.pluginDialog } : {}),
   });
   const pluginMarket = createPluginMarketService({
-    plugins: search,
+    plugins,
     hostVersion: options.appVersion ?? '0.1.0',
   });
   const skills = createSkillService({
@@ -290,7 +309,7 @@ export function composeServices(options: {
     store: database.store,
     dataDirectory: options.dataDirectory,
     provider: createMiniMaxProvider(),
-    host: search.host,
+    host: pluginHost,
     emit: options.onSpeechEvent ?? (() => {}),
     resolveCredential: (ciphertext, binding) =>
       options.resolveSpeechCredential?.({
@@ -319,6 +338,10 @@ export function composeServices(options: {
     .then(() => database.store.recoverImageUploads())
     .then(() => cleanup.start())
     .then(() => commands.initialize())
+    .then(async () => {
+      legacyStores = createLegacyPluginSearchStores(database.store);
+      await plugins.initialize();
+    })
     .then(() => search.initialize())
     .then(() => speech.initialize())
     .then(() => skills.initialize())
@@ -423,13 +446,13 @@ export function composeServices(options: {
       ],
       store: database.store,
       dynamicDefinitions: (run) =>
-        search.host.tools.definitions({
+        plugins.tools.definitions({
           runId: run.runId,
           sessionId: run.sessionId,
           mode: run.conversationMode ?? 'work',
         }),
       interactionPolicy: (run) =>
-        search.host.tools.policy({
+        plugins.tools.policy({
           runId: run.runId,
           sessionId: run.sessionId,
           mode: run.conversationMode ?? 'work',
@@ -437,7 +460,7 @@ export function composeServices(options: {
       finished: async (run) => {
         await knowledge.finished(run);
         try {
-          await search.host.tools.finished({
+          await plugins.tools.finished({
             runId: run.runId,
             sessionId: run.sessionId,
             mode: run.conversationMode ?? 'work',
@@ -682,6 +705,7 @@ export function composeServices(options: {
     characterMarket,
     characterWorks,
     pluginMarket,
+    plugins,
     search,
     speech,
     usage,
@@ -723,6 +747,7 @@ export function composeServices(options: {
         await questions.dispose();
         await speech.dispose();
         await search.dispose();
+        await plugins.dispose();
         await commands.dispose();
         await cleanup.dispose();
         await sandbox.dispose();

@@ -1,3 +1,5 @@
+import type { SearchSettingsApi } from './web-search';
+import type { PluginManagementApi } from './plugin-management';
 import type { CommandRuntimeApi } from './command-runtime';
 import type { TerminalApi } from './terminal';
 import type { BrowserApi } from './browser';
@@ -12,8 +14,6 @@ import type { ChooseAvatarResult, UserProfile } from './user-profile';
 import type { AppearanceSettings } from './appearance';
 import type { CharacterApi } from './characters';
 import type { CharacterLibraryApi } from './character-library';
-import type { JsonValue } from './json';
-import type { PluginCommandInput } from './plugin-management';
 import type { FilesApi } from './files';
 import type { GitApi } from './git';
 import type { PluginMarketApi } from './plugin-market';
@@ -50,6 +50,8 @@ export interface DesktopApi
     TerminalApi,
     BrowserApi,
     ChatApi,
+    SearchSettingsApi,
+    PluginManagementApi,
     SubagentApi,
     SpeechApi,
     CharacterApi,
@@ -74,8 +76,6 @@ export interface DesktopApi
   saveAppearanceSettings(settings: AppearanceSettings): Promise<AppearanceSettings>;
   /** 按 origin 取一次站点 favicon，返回 data URL；不可用时为 null。 */
   getSiteIcon(url: string): Promise<string | null>;
-  /** 调用已启用插件注册的命令（渲染侧 → 插件主进程侧的受控通道）。 */
-  pluginCommand(input: PluginCommandInput): Promise<{ result: JsonValue }>;
   getAppInfo(): Promise<AppInfo>;
   getStartupState(): Promise<StartupState>;
   onStartupStateChanged(listener: (state: StartupState) => void): () => void;

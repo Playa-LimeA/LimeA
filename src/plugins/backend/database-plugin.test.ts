@@ -3,7 +3,7 @@ import test from 'node:test';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { createSearchService } from '../../application/search/search-service.ts';
+import { createPluginSearchFixture } from '../../../tests/fixtures/plugin-search.ts';
 import { DEFAULT_SEARCH_STATE } from '../../shared/contracts/web-search.ts';
 
 test('插件注册数据库、重复标识拒绝、明确升级、失败隔离和重新启用贯穿宿主生命周期', async () => {
@@ -23,7 +23,7 @@ test('插件注册数据库、重复标识拒绝、明确升级、失败隔离�
       },
     },
   };
-  let service = createSearchService(options);
+  let service = createPluginSearchFixture(options);
   const source = join(directory, 'source');
   const write = async (id: string, version: string, extra: { id: string; sql: string }[] = []) => {
     await mkdir(source, { recursive: true });
@@ -54,64 +54,67 @@ test('插件注册数据库、重复标识拒绝、明确升级、失败隔离�
     }`,
     );
   };
-  const read = (pluginId = 'test.game') => service.command({ pluginId, method: 'read' });
+  const read = (pluginId = 'test.game') => service.plugins.command({ pluginId, method: 'read' });
   try {
     await service.initialize();
     await write('test.game', '1.0.0');
-    await service.import(source);
-    await service.enable('test.game', true);
-    assert.equal(service.settings().plugins[0]?.status, 'active');
-    await service.command({ pluginId: 'test.game', method: 'increment' });
-    await assert.rejects(service.import(source), { code: 'search-plugin-duplicate-id' });
+    await service.plugins.import(source);
+    await service.plugins.enable('test.game', true);
+    assert.equal(service.plugins.settings().plugins[0]?.status, 'active');
+    await service.plugins.command({ pluginId: 'test.game', method: 'increment' });
+    await assert.rejects(service.plugins.import(source), { code: 'search-plugin-duplicate-id' });
     await write('test.other', '1.0.0');
-    await assert.rejects(service.import(source, 'test.game'), {
+    await assert.rejects(service.plugins.import(source, 'test.game'), {
       code: 'search-plugin-update-target',
     });
-    await service.import(source);
-    await service.enable('test.other', true);
+    await service.plugins.import(source);
+    await service.plugins.enable('test.other', true);
     assert.deepEqual((await read('test.other')).result, { id: 1, value: 0 });
     const upgrade = {
       id: '1001_label',
       sql: "ALTER TABLE scores ADD COLUMN label TEXT NOT NULL DEFAULT 'kept';",
     };
     await write('test.game', '1.1.0', [upgrade]);
-    await assert.rejects(service.import(source), { code: 'search-plugin-duplicate-id' });
-    await service.import(source, 'test.game');
+    await assert.rejects(service.plugins.import(source), { code: 'search-plugin-duplicate-id' });
+    await service.plugins.import(source, 'test.game');
     assert.equal(
-      service.settings().plugins.find((p) => p.id === 'test.game')?.status,
+      service.plugins.settings().plugins.find((p) => p.id === 'test.game')?.status,
       'pending-restart',
     );
     await assert.rejects(read());
     await service.dispose();
-    service = createSearchService(options);
+    service = createPluginSearchFixture(options);
     await service.initialize();
     assert.deepEqual((await read()).result, { id: 1, value: 1, label: 'kept' });
-    await service.enable('test.game', false);
+    await service.plugins.enable('test.game', false);
     await assert.rejects(read());
-    await service.enable('test.game', true);
+    await service.plugins.enable('test.game', true);
     assert.deepEqual((await read()).result, { id: 1, value: 1, label: 'kept' });
     await write('test.game', '1.2.0', [
       upgrade,
       { id: '1002_fail', sql: 'UPDATE scores SET value=99; INSERT INTO missing VALUES(1);' },
     ]);
-    await service.import(source, 'test.game');
+    await service.plugins.import(source, 'test.game');
     await service.dispose();
-    service = createSearchService(options);
+    service = createPluginSearchFixture(options);
     await service.initialize();
-    assert.equal(service.settings().plugins.find((p) => p.id === 'test.game')?.status, 'failed');
+    assert.equal(
+      service.plugins.settings().plugins.find((p) => p.id === 'test.game')?.status,
+      'failed',
+    );
     assert.deepEqual((await read('test.other')).result, { id: 1, value: 0 });
     await write('test.game', '1.3.0', [
       upgrade,
       { id: '1002_fixed', sql: 'CREATE INDEX scores_value ON scores(value);' },
     ]);
-    await service.import(source, 'test.game');
+    await service.plugins.import(source, 'test.game');
     await service.dispose();
-    service = createSearchService(options);
+    service = createPluginSearchFixture(options);
     await service.initialize();
     assert.deepEqual((await read()).result, { id: 1, value: 1, label: 'kept' });
-    await service.remove('test.game');
-    await service.import(source);
-    await service.enable('test.game', true);
+    await service.plugins.remove('test.game');
+    await service.plugins.import(source);
+    await service.plugins.enable('test.game', true);
     assert.deepEqual((await read()).result, { id: 1, value: 1, label: 'kept' });
   } finally {
     await service.dispose();

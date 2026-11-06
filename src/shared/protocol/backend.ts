@@ -144,6 +144,7 @@ export type BackendOperation =
       selection?: import('../contracts/speech-channels').SpeechSelection;
     }
   | { type: 'clone-speech-voice'; input: import('../contracts/speech').SpeechCloneInput }
+  | { type: 'get-plugin-settings' }
   | { type: 'get-search-settings' }
   | { type: 'select-search-provider'; providerId: string | null }
   | {
@@ -156,9 +157,9 @@ export type BackendOperation =
       };
     }
   | { type: 'test-search-provider'; providerId: string }
-  | { type: 'import-search-plugin'; directory: string; updatePluginId?: string }
-  | { type: 'set-search-plugin-enabled'; pluginId: string; enabled: boolean }
-  | { type: 'remove-search-plugin'; pluginId: string }
+  | { type: 'import-plugin'; directory: string; updatePluginId?: string }
+  | { type: 'set-plugin-enabled'; pluginId: string; enabled: boolean }
+  | { type: 'remove-plugin'; pluginId: string }
   | { type: 'get-command-settings'; refresh?: boolean }
   | { type: 'save-command-settings'; selected: string }
   | { type: 'save-default-permission'; mode: PermissionMode }

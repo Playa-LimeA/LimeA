@@ -4,7 +4,7 @@ import { mkdtemp, rm, mkdir, writeFile, readFile, readdir } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { openDatabase } from '../../infrastructure/database/open-database.ts';
-import { createSearchService } from './search-service.ts';
+import { createPluginSearchFixture } from '../../../tests/fixtures/plugin-search.ts';
 import type { SearchStore } from '../ports/search-store.ts';
 import {
   DEFAULT_SEARCH_STATE,
@@ -38,7 +38,7 @@ test('插件管理元数据在停用时保留图标与能力，常规运行资�
   const directory = await mkdtemp(join(tmpdir(), 'limea-plugin-metadata-'));
   const source = join(directory, 'source');
   await mkdir(source);
-  const service = createSearchService({
+  const service = createPluginSearchFixture({
     store: memoryStore(),
     dataDirectory: directory,
     resolveCredential: async () => null,
@@ -71,33 +71,33 @@ test('插件管理元数据在停用时保留图标与能力，常规运行资�
     await writeFile(join(source, 'settings.mjs'), 'export function mount() {}');
     await writeFile(join(source, 'icon.png'), new Uint8Array([1, 2, 3]));
     await service.initialize();
-    await service.import(source);
-    const plugin = service.settings().plugins[0]!;
+    await service.plugins.import(source);
+    const plugin = service.plugins.settings().plugins[0]!;
     assert.match(plugin.iconUrl!, /^limea-plugin:\/\/[a-f0-9]{64}\/icon.png$/);
     assert.deepEqual(plugin.capabilities, ['settings', 'miniGame']);
     assert.equal(plugin.settingsPanel, undefined);
-    assert.equal(service.resources().length, 0);
-    assert.equal(service.resources({ includeInactiveIcons: true })[0]?.enabled, false);
-    await service.enable(plugin.id, true);
-    assert.equal(service.settings().plugins[0]?.panels?.length, 1);
-    assert.equal(service.settings().plugins[0]?.settingsPanel?.entry, 'settings.mjs');
+    assert.equal(service.plugins.resources().length, 0);
+    assert.equal(service.plugins.resources({ includeInactiveIcons: true })[0]?.enabled, false);
+    await service.plugins.enable(plugin.id, true);
+    assert.equal(service.plugins.settings().plugins[0]?.panels?.length, 1);
+    assert.equal(service.plugins.settings().plugins[0]?.settingsPanel?.entry, 'settings.mjs');
     assert.match(
-      service.settings().plugins[0]?.settingsPanel?.resourceBase ?? '',
+      service.plugins.settings().plugins[0]?.settingsPanel?.resourceBase ?? '',
       /^limea-plugin:\/\/[a-f0-9]{64}\/$/,
     );
-    await service.enable(plugin.id, false);
-    assert.equal(service.settings().plugins[0]?.iconUrl, plugin.iconUrl);
-    assert.equal(service.settings().plugins[0]?.settingsPanel, undefined);
-    assert.equal(service.resources().length, 0);
-    await service.enable(plugin.id, true);
+    await service.plugins.enable(plugin.id, false);
+    assert.equal(service.plugins.settings().plugins[0]?.iconUrl, plugin.iconUrl);
+    assert.equal(service.plugins.settings().plugins[0]?.settingsPanel, undefined);
+    assert.equal(service.plugins.resources().length, 0);
+    await service.plugins.enable(plugin.id, true);
     const manifestPath = join(source, 'limea.plugin.json');
     const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as { version: string };
     manifest.version = '1.1.0';
     await writeFile(manifestPath, JSON.stringify(manifest));
-    await service.import(source, plugin.id);
-    assert.equal(service.settings().plugins[0]?.status, 'pending-restart');
-    assert.equal(service.settings().plugins[0]?.settingsPanel, undefined);
-    assert.equal(service.resources({ includeInactiveIcons: true })[0]?.enabled, false);
+    await service.plugins.import(source, plugin.id);
+    assert.equal(service.plugins.settings().plugins[0]?.status, 'pending-restart');
+    assert.equal(service.plugins.settings().plugins[0]?.settingsPanel, undefined);
+    assert.equal(service.plugins.resources({ includeInactiveIcons: true })[0]?.enabled, false);
   } finally {
     await service.dispose();
     await rm(directory, { recursive: true, force: true });
@@ -105,26 +105,26 @@ test('插件管理元数据在停用时保留图标与能力，常规运行资�
 });
 
 test('没有密钥时来源不可用；显式停用不偷偷换回内置来源', async () => {
-  const service = createSearchService({
+  const service = createPluginSearchFixture({
     store: memoryStore(),
     dataDirectory: tmpdir(),
     resolveCredential: async () => assert.fail('must not resolve a key'),
     http: () => assert.fail('must not request'),
   });
   await service.initialize();
-  assert.equal(service.externalPlan().mode, 'disabled');
-  await service.select('missing.provider');
-  assert.equal(service.settings().selectedProviderId, 'missing.provider');
-  assert.equal(service.externalPlan().mode, 'disabled');
-  await service.select(null);
-  assert.equal(service.externalPlan().mode, 'disabled');
+  assert.equal(service.search.externalPlan().mode, 'disabled');
+  await service.search.select('missing.provider');
+  assert.equal(service.search.settings().selectedProviderId, 'missing.provider');
+  assert.equal(service.search.externalPlan().mode, 'disabled');
+  await service.search.select(null);
+  assert.equal(service.search.externalPlan().mode, 'disabled');
   await service.dispose();
 });
 
 test('运行固定旧配置；密钥轮换在下一请求生效，结果有界并保留合法空列表', async () => {
   const requests: { body: unknown; key: string | undefined }[] = [];
   let empty = false;
-  const service = createSearchService({
+  const service = createPluginSearchFixture({
     store: memoryStore(),
     dataDirectory: tmpdir(),
     resolveCredential: async (r) => r.ciphertext,
@@ -147,35 +147,35 @@ test('运行固定旧配置；密钥轮换在下一请求生效，结果有界�
     }),
   });
   await service.initialize();
-  await service.saveSource({
+  await service.search.saveSource({
     providerId: 'limea.anysearch',
     endpoint: 'https://api.anysearch.com/',
     options: { zone: 'cn' },
     credential: 'opaque-first',
   });
-  const plan = service.externalPlan();
+  const plan = service.search.externalPlan();
   assert.equal(plan.mode, 'external');
-  await service.saveSource({
+  await service.search.saveSource({
     providerId: 'limea.anysearch',
     endpoint: 'https://api.anysearch.com/',
     options: { zone: 'intl' },
     credential: 'opaque-second',
   });
-  const result = await service.execute({ query: '搜索', max_results: 10 }, scope(plan));
+  const result = await service.search.execute({ query: '搜索', max_results: 10 }, scope(plan));
   assert.equal(requests[0]?.key, 'Bearer opaque-second');
   assert.equal((requests[0]?.body as { zone: string }).zone, 'cn');
   assert.ok(Buffer.byteLength(JSON.stringify(result)) <= 20 * 1024);
   assert.ok(result.truncated);
   assert.ok(result.sources.length);
   empty = true;
-  assert.deepEqual((await service.execute({ query: '空结果' }, scope(plan))).sources, []);
+  assert.deepEqual((await service.search.execute({ query: '空结果' }, scope(plan))).sources, []);
   await service.dispose();
 });
 
 test('更换来源地址不转发旧密钥；缺少授权时不发请求', async () => {
   let resolved = 0;
   let requested = 0;
-  const service = createSearchService({
+  const service = createPluginSearchFixture({
     store: memoryStore(),
     dataDirectory: tmpdir(),
     resolveCredential: async () => {
@@ -190,24 +190,24 @@ test('更换来源地址不转发旧密钥；缺少授权时不发请求', async
     }),
   });
   await service.initialize();
-  await service.saveSource({
+  await service.search.saveSource({
     providerId: 'limea.anysearch',
     endpoint: 'https://api.anysearch.com/',
     options: {},
     credential: 'opaque',
   });
-  const plan = service.externalPlan();
+  const plan = service.search.externalPlan();
   const deniedScope = scope(plan);
   delete deniedScope.approvedWebOrigin;
-  await assert.rejects(service.execute({ query: 'test' }, deniedScope), {
+  await assert.rejects(service.search.execute({ query: 'test' }, deniedScope), {
     code: 'search-domain-not-approved',
   });
-  await service.saveSource({
+  await service.search.saveSource({
     providerId: 'limea.anysearch',
     endpoint: 'https://other.example/',
     options: {},
   });
-  await assert.rejects(service.execute({ query: 'test' }, scope(plan)), {
+  await assert.rejects(service.search.execute({ query: 'test' }, scope(plan)), {
     code: 'search-key-required',
   });
   assert.equal(resolved, 0);
@@ -216,7 +216,7 @@ test('更换来源地址不转发旧密钥；缺少授权时不发请求', async
 });
 
 test('插件错误只返回安全分类，不能把异常中的密钥交给模型', async () => {
-  const service = createSearchService({
+  const service = createPluginSearchFixture({
     store: memoryStore(),
     dataDirectory: tmpdir(),
     resolveCredential: async () => null,
@@ -230,21 +230,21 @@ test('插件错误只返回安全分类，不能把异常中的密钥交给模�
     },
   });
   await service.initialize();
-  await service.saveSource({
+  await service.search.saveSource({
     providerId: 'test.errors',
     endpoint: 'https://example.com/',
     options: {},
   });
-  await service.select('test.errors');
+  await service.search.select('test.errors');
   await assert.rejects(
-    service.execute({ query: 'test' }, scope(service.externalPlan())),
+    service.search.execute({ query: 'test' }, scope(service.search.externalPlan())),
     (e: unknown) => e instanceof Error && e.message === 'search-service-unavailable',
   );
   await service.dispose();
 });
 
 test('取消会停止不响应的来源等待，不接受迟到结果', async () => {
-  const service = createSearchService({
+  const service = createPluginSearchFixture({
     store: memoryStore(),
     dataDirectory: tmpdir(),
     resolveCredential: async () => null,
@@ -257,16 +257,16 @@ test('取消会停止不响应的来源等待，不接受迟到结果', async ()
   };
   service.host.registerBuiltin(provider);
   await service.initialize();
-  await service.saveSource({
+  await service.search.saveSource({
     providerId: provider.id,
     endpoint: 'https://example.com/',
     options: {},
   });
-  await service.select(provider.id);
+  await service.search.select(provider.id);
   const controller = new AbortController();
-  const pending = service.execute(
+  const pending = service.search.execute(
     { query: 'wait' },
-    scope(service.externalPlan(), controller.signal),
+    scope(service.search.externalPlan(), controller.signal),
   );
   controller.abort();
   await assert.rejects(pending, { code: 'search-cancelled' });
@@ -319,32 +319,32 @@ test('导入不执行代码；启用注册来源，停用取消在途请求且�
     join(source, 'index.mjs'),
     `import {writeFileSync} from 'node:fs'; writeFileSync(${JSON.stringify(marker)},'executed'); export function apply(ctx) { ctx.webSearch.register({id:'test.plugin',name:'Test',checkConfig:()=>({status:'ready'}),search:()=>new Promise(()=>{})}); }`,
   );
-  const service = createSearchService({
+  const service = createPluginSearchFixture({
     store: memoryStore(),
     dataDirectory: directory,
     resolveCredential: async () => null,
   });
   try {
     await service.initialize();
-    await service.import(source);
+    await service.plugins.import(source);
     const { existsSync } = await import('node:fs');
     assert.equal(existsSync(marker), false);
-    await service.enable('test.plugin', true);
+    await service.plugins.enable('test.plugin', true);
     assert.equal(existsSync(marker), true);
     assert.ok(service.host.providers.has('test.plugin'));
-    await service.saveSource({
+    await service.search.saveSource({
       providerId: 'test.plugin',
       endpoint: 'https://example.com/',
       options: {},
     });
-    await service.select('test.plugin');
-    const pending = service.execute({ query: 'wait' }, scope(service.externalPlan()));
+    await service.search.select('test.plugin');
+    const pending = service.search.execute({ query: 'wait' }, scope(service.search.externalPlan()));
     const rejected = assert.rejects(pending, { code: 'search-source-disabled' });
-    await service.enable('test.plugin', false);
+    await service.plugins.enable('test.plugin', false);
     await rejected;
     assert.equal(service.host.providers.has('test.plugin'), false);
-    assert.equal(service.settings().selectedProviderId, 'test.plugin');
-    assert.equal(service.externalPlan().mode, 'disabled');
+    assert.equal(service.search.settings().selectedProviderId, 'test.plugin');
+    assert.equal(service.search.externalPlan().mode, 'disabled');
   } finally {
     await service.dispose();
     await rm(directory, { recursive: true, force: true });
@@ -356,7 +356,7 @@ test('插件更新等待重启，当前版本不被替换，重启不执行旧�
   const source = join(directory, 'source');
   await mkdir(source);
   const store = memoryStore();
-  let service = createSearchService({
+  let service = createPluginSearchFixture({
     store,
     dataDirectory: directory,
     resolveCredential: async () => null,
@@ -382,39 +382,40 @@ test('插件更新等待重启，当前版本不被替换，重启不执行旧�
   try {
     await service.initialize();
     await writeVersion('1.0.0');
-    await service.import(source);
-    await service.enable('test.update', true);
-    await service.saveSource({
+    await service.plugins.import(source);
+    await service.plugins.enable('test.update', true);
+    await service.search.saveSource({
       providerId: 'test.update',
       endpoint: 'https://example.com/',
       options: {},
     });
-    await service.select('test.update');
-    const oldPlan = service.externalPlan();
+    await service.search.select('test.update');
+    const oldPlan = service.search.externalPlan();
     await writeVersion('2.0.0');
-    await assert.rejects(service.import(source), { code: 'search-plugin-duplicate-id' });
-    assert.equal(service.settings().plugins[0]?.version, '1.0.0');
-    await assert.rejects(service.import(source, 'different.plugin'), {
+    await assert.rejects(service.plugins.import(source), { code: 'search-plugin-duplicate-id' });
+    assert.equal(service.plugins.settings().plugins[0]?.version, '1.0.0');
+    await assert.rejects(service.plugins.import(source, 'different.plugin'), {
       code: 'search-plugin-update-target',
     });
-    await service.import(source, 'test.update');
-    assert.equal(service.settings().plugins[0]?.status, 'pending-restart');
+    await service.plugins.import(source, 'test.update');
+    assert.equal(service.plugins.settings().plugins[0]?.status, 'pending-restart');
     assert.equal(
-      (await service.execute({ query: 'test' }, scope(oldPlan))).sources[0]?.title,
+      (await service.search.execute({ query: 'test' }, scope(oldPlan))).sources[0]?.title,
       '1.0.0',
     );
     await service.dispose();
-    service = createSearchService({
+    service = createPluginSearchFixture({
       store,
       dataDirectory: directory,
       resolveCredential: async () => null,
     });
     await service.initialize();
-    await assert.rejects(service.execute({ query: 'test' }, scope(oldPlan)), {
+    await assert.rejects(service.search.execute({ query: 'test' }, scope(oldPlan)), {
       code: 'search-source-disabled',
     });
     assert.equal(
-      (await service.execute({ query: 'test' }, scope(service.externalPlan()))).sources[0]?.title,
+      (await service.search.execute({ query: 'test' }, scope(service.search.externalPlan())))
+        .sources[0]?.title,
       '2.0.0',
     );
   } finally {
@@ -428,7 +429,7 @@ test('越界入口、重复声明与被修改的插件产物不会启用', async
   const source = join(directory, 'source');
   await mkdir(source);
   const store = memoryStore();
-  const service = createSearchService({
+  const service = createPluginSearchFixture({
     store,
     dataDirectory: directory,
     resolveCredential: async () => null,
@@ -445,7 +446,7 @@ test('越界入口、重复声明与被修改的插件产物不会启用', async
   try {
     await service.initialize();
     await writeFile(join(source, 'limea.plugin.json'), JSON.stringify(manifest));
-    await assert.rejects(service.import(source));
+    await assert.rejects(service.plugins.import(source));
     manifest.entry = 'index.mjs';
     await writeFile(
       join(source, 'index.mjs'),
@@ -455,10 +456,10 @@ test('越界入口、重复声明与被修改的插件产物不会启用', async
       join(source, 'limea.plugin.json'),
       JSON.stringify({ ...manifest, providers: [...manifest.providers, ...manifest.providers] }),
     );
-    await assert.rejects(service.import(source));
+    await assert.rejects(service.plugins.import(source));
     await writeFile(join(source, 'limea.plugin.json'), JSON.stringify(manifest));
-    await service.import(source);
-    await assert.rejects(service.import(source), { code: 'search-plugin-duplicate-id' });
+    await service.plugins.import(source);
+    await assert.rejects(service.plugins.import(source), { code: 'search-plugin-duplicate-id' });
     assert.equal(
       (await readdir(join(directory, 'search-plugins'))).some((name) =>
         name.startsWith('.import-'),
@@ -467,8 +468,8 @@ test('越界入口、重复声明与被修改的插件产物不会启用', async
     );
     const state = await store.getSearchState();
     await writeFile(join(state.plugins[0]!.directory, 'index.mjs'), 'throw new Error("changed")');
-    await service.enable('test.integrity', true);
-    assert.equal(service.settings().plugins[0]?.status, 'failed');
+    await service.plugins.enable('test.integrity', true);
+    assert.equal(service.plugins.settings().plugins[0]?.status, 'failed');
     assert.equal(service.host.providers.has('test.integrity'), false);
     assert.ok(service.host.providers.has('limea.anysearch'));
   } finally {
@@ -481,7 +482,7 @@ test('背景插件启用时下发受控背景地址，停用即撤回', async ()
   const directory = await mkdtemp(join(tmpdir(), 'limea-background-service-'));
   const source = join(directory, 'source');
   await mkdir(source);
-  const service = createSearchService({
+  const service = createPluginSearchFixture({
     store: memoryStore(),
     dataDirectory: directory,
     resolveCredential: async () => null,
@@ -503,13 +504,13 @@ test('背景插件启用时下发受控背景地址，停用即撤回', async ()
     );
     await writeFile(join(source, 'backend.mjs'), 'export async function apply() {}');
     await writeFile(join(source, 'background.mjs'), 'export function mount() {}');
-    await service.import(source);
-    assert.equal(service.settings().plugins[0]?.backgroundUrl, undefined);
-    await service.enable('test.wallpaper', true);
-    const enabled = service.settings().plugins[0]?.backgroundUrl;
+    await service.plugins.import(source);
+    assert.equal(service.plugins.settings().plugins[0]?.backgroundUrl, undefined);
+    await service.plugins.enable('test.wallpaper', true);
+    const enabled = service.plugins.settings().plugins[0]?.backgroundUrl;
     assert.ok(enabled?.startsWith('limea-plugin://') && enabled.endsWith('/background.mjs'));
-    await service.enable('test.wallpaper', false);
-    assert.equal(service.settings().plugins[0]?.backgroundUrl, undefined);
+    await service.plugins.enable('test.wallpaper', false);
+    assert.equal(service.plugins.settings().plugins[0]?.backgroundUrl, undefined);
   } finally {
     await service.dispose();
     await rm(directory, { recursive: true, force: true });

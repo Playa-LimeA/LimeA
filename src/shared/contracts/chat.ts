@@ -1,4 +1,3 @@
-import type { SearchSettingsApi } from './web-search.ts';
 import type { UIMessageChunk } from 'ai';
 import type { ChatToolView, ToolResult } from './tools/tool.ts';
 import type { PermissionMode, Workspace, WorkspaceSelection, SandboxState } from './workspaces.ts';
@@ -289,7 +288,7 @@ export type ChatEvent =
       errorCode?: string;
     };
 
-export interface ChatApi extends SearchSettingsApi {
+export interface ChatApi {
   getCommandSettings(refresh?: boolean): Promise<import('./commands').CommandSettings>;
   saveCommandSettings(selected: string): Promise<import('./commands').CommandSettings>;
   saveDefaultPermission(mode: PermissionMode): Promise<PermissionMode>;

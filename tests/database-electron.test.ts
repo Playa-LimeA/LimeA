@@ -22,7 +22,7 @@ import { createPackage } from '@electron/asar';
 import { createDatabaseClient } from '../src/infrastructure/database/client.ts';
 import { loadMigrations, migrateDatabase } from '../src/infrastructure/database/migrations.ts';
 import { createRepositories } from '../src/infrastructure/database/repositories.ts';
-import { createSearchService } from '../src/application/search/search-service.ts';
+import { createPluginSearchFixture } from './fixtures/plugin-search.ts';
 
 const electronPath: string = createRequire(import.meta.url)('electron');
 
@@ -155,7 +155,7 @@ test(
         databasePath: join(data, 'limea.sqlite'),
         migrationsDirectory: join(project, 'src/infrastructure/database/migrations'),
       });
-      const plugins = createSearchService({
+      const plugins = createPluginSearchFixture({
         dataDirectory: data,
         store: seed.store,
         resolveCredential: async () => null,
@@ -163,9 +163,9 @@ test(
       try {
         await seed.ready;
         await plugins.initialize();
-        await plugins.import(plugin);
-        await plugins.enable('fixture.packaged-db', true);
-        assert.equal(plugins.settings().plugins[0]?.status, 'active');
+        await plugins.plugins.import(plugin);
+        await plugins.plugins.enable('fixture.packaged-db', true);
+        assert.equal(plugins.plugins.settings().plugins[0]?.status, 'active');
       } finally {
         await plugins.dispose();
         await seed.close();

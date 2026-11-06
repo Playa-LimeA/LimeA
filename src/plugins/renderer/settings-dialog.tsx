@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tabbable } from 'tabbable';
 import type { SettingsPanelModule } from '@limea/plugin-api/browser';
-import type { SearchSettingsApi, SearchSettingsView } from '../../shared/contracts/web-search';
+import type {
+  PluginManagementApi,
+  PluginSettingsView,
+} from '../../shared/contracts/plugin-management';
 import { Button } from '../../ui/default/components/ui/button';
 import {
   Dialog,
@@ -18,8 +21,8 @@ export function PluginSettingsDialog({
   onClose,
   onRestoreFocus,
 }: {
-  plugin: SearchSettingsView['plugins'][number];
-  services: SearchSettingsApi;
+  plugin: PluginSettingsView['plugins'][number];
+  services: PluginManagementApi;
   onClose: () => void;
   onRestoreFocus: () => void;
 }) {

@@ -236,9 +236,9 @@ export function startBackend(): void {
       case 'choose-speech-file':
         return services.speech.chooseFile(operation.path, operation.selection);
       case 'get-plugin-resources':
-        return services.search.resources({ includeInactiveIcons: true });
+        return services.plugins.resources({ includeInactiveIcons: true });
       case 'plugin-command':
-        return services.search.command(operation.input);
+        return services.plugins.command(operation.input);
       case 'get-speech-voices':
         return services.speech.getVoices();
       case 'refresh-speech-voices':
@@ -257,6 +257,8 @@ export function startBackend(): void {
         return services.speech.upload(operation.path, operation.selection);
       case 'clone-speech-voice':
         return services.speech.clone(operation.input);
+      case 'get-plugin-settings':
+        return services.plugins.settings();
       case 'get-search-settings':
         return services.search.settings();
       case 'select-search-provider':
@@ -265,12 +267,12 @@ export function startBackend(): void {
         return services.search.saveSource(operation.input);
       case 'test-search-provider':
         return services.search.test(operation.providerId);
-      case 'import-search-plugin':
-        return services.search.import(operation.directory, operation.updatePluginId);
-      case 'set-search-plugin-enabled':
-        return services.search.enable(operation.pluginId, operation.enabled);
-      case 'remove-search-plugin':
-        return services.search.remove(operation.pluginId);
+      case 'import-plugin':
+        return services.plugins.import(operation.directory, operation.updatePluginId);
+      case 'set-plugin-enabled':
+        return services.plugins.enable(operation.pluginId, operation.enabled);
+      case 'remove-plugin':
+        return services.plugins.remove(operation.pluginId);
       case 'get-command-settings':
         return services.commands.settings(operation.refresh);
       case 'save-command-settings':

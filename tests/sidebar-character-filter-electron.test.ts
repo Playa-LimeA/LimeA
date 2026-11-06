@@ -51,7 +51,7 @@ test(
       );
       await page.waitForFunction(async () => {
         try {
-          await window.limea.getSearchSettings();
+          await window.limea.getPluginSettings();
           return true;
         } catch {
           return false;

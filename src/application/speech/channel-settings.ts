@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto';
 import type { PublicSpeechConfiguration, SpeechOperationContext } from '@limea/plugin-api';
 import type { SpeechStore } from '../ports/speech-store.ts';
 import type {
-  createSearchPluginHost,
+  createAbilityPluginHost,
   RegisteredSpeechProvider,
-} from '../../plugins/backend/search-host.ts';
+} from '../../plugins/backend/plugin-host.ts';
 import { DEFAULT_SPEECH_CONFIG, type SpeechState } from '../../shared/contracts/speech.ts';
 import {
   saveSpeechChannelSchema,
@@ -37,7 +37,7 @@ export interface SpeechCredentialRequest {
 }
 export function createSpeechChannels(options: {
   store: SpeechStore;
-  host: ReturnType<typeof createSearchPluginHost>;
+  host: ReturnType<typeof createAbilityPluginHost>;
   resolveCredential(
     ciphertext: string,
     binding?: Omit<SpeechCredentialRequest, 'ciphertext'>,

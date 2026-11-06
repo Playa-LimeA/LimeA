@@ -86,15 +86,14 @@ export function createDesktopApi(): DesktopApi {
     removeSkill: (input) => ipcRenderer.invoke(DESKTOP_IPC.removeSkill, input),
     rescanSkills: () => ipcRenderer.invoke(DESKTOP_IPC.rescanSkills),
     openSkillsFolder: () => ipcRenderer.invoke(DESKTOP_IPC.openSkillsFolder),
+    getPluginSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getPluginSettings),
     getSearchSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getSearchSettings),
     selectSearchProvider: (input) => ipcRenderer.invoke(DESKTOP_IPC.selectSearchProvider, input),
     saveSearchSource: (input) => ipcRenderer.invoke(DESKTOP_IPC.saveSearchSource, input),
     testSearchProvider: (input) => ipcRenderer.invoke(DESKTOP_IPC.testSearchProvider, input),
-    importSearchPlugin: (updatePluginId) =>
-      ipcRenderer.invoke(DESKTOP_IPC.importSearchPlugin, updatePluginId),
-    setSearchPluginEnabled: (input) =>
-      ipcRenderer.invoke(DESKTOP_IPC.setSearchPluginEnabled, input),
-    removeSearchPlugin: (input) => ipcRenderer.invoke(DESKTOP_IPC.removeSearchPlugin, input),
+    importPlugin: (updatePluginId) => ipcRenderer.invoke(DESKTOP_IPC.importPlugin, updatePluginId),
+    setPluginEnabled: (input) => ipcRenderer.invoke(DESKTOP_IPC.setPluginEnabled, input),
+    removePlugin: (input) => ipcRenderer.invoke(DESKTOP_IPC.removePlugin, input),
     pluginCommand: (input) => ipcRenderer.invoke(DESKTOP_IPC.pluginCommand, input),
     getCommandSettings: (refresh) => ipcRenderer.invoke(DESKTOP_IPC.getCommandSettings, refresh),
     saveCommandSettings: (selected) =>

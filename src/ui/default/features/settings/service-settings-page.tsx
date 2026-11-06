@@ -1,3 +1,7 @@
+import type {
+  PluginManagementApi,
+  PluginSettingsView,
+} from '../../../../shared/contracts/plugin-management';
 import { useEffect, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -18,13 +22,14 @@ export function ServiceSettingsPage({
   onOpenPluginMarket,
   active = true,
 }: {
-  services: SearchSettingsApi;
+  services: SearchSettingsApi & PluginManagementApi;
   page: 'services' | 'plugins';
   onOpenPluginMarket?: () => void;
   active?: boolean;
 }) {
   const { t } = useTranslation('shell');
   const [settings, setSettings] = useState<SearchSettingsView | null>(null);
+  const [plugins, setPlugins] = useState<PluginSettingsView | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [selectedSource, setSelectedSource] = useState('limea.anysearch');
   const sourceTrigger = useRef<HTMLButtonElement | null>(null);
@@ -37,12 +42,13 @@ export function ServiceSettingsPage({
     let current = true;
     setFailed(false);
     setMessage('');
-    void services
-      .getSearchSettings()
+    void (page === 'plugins' ? services.getPluginSettings() : services.getSearchSettings())
       .then((value) => {
         if (current) {
-          setSettings(value);
-          setSelectedSource(value.selectedProviderId ?? 'limea.anysearch');
+          if ('providers' in value) {
+            setSettings(value);
+            setSelectedSource(value.selectedProviderId ?? 'limea.anysearch');
+          } else setPlugins(value);
         }
       })
       .catch(() => {
@@ -54,10 +60,10 @@ export function ServiceSettingsPage({
     return () => {
       current = false;
     };
-  }, [services, t, loadRevision]);
+  }, [services, t, loadRevision, page]);
   const provider = settings?.providers.find((p) => p.id === editing);
   const selectedProvider = settings?.providers.find((p) => p.id === selectedSource);
-  async function update(action: () => Promise<SearchSettingsView | null>) {
+  async function update(action: () => Promise<SearchSettingsView | PluginSettingsView | null>) {
     if (pendingRef.current) return;
     pendingRef.current = true;
     setPending(true);
@@ -66,8 +72,14 @@ export function ServiceSettingsPage({
     try {
       const result = await action();
       if (result) {
-        setSettings(result);
-        if (result.selectedProviderId) setSelectedSource(result.selectedProviderId);
+        if ('providers' in result) {
+          setSettings(result);
+          if (result.selectedProviderId) setSelectedSource(result.selectedProviderId);
+        } else {
+          setPlugins(result);
+          // 插件来源可用性改变；切换回服务页前同步最新搜索投影。
+          setSettings(await services.getSearchSettings());
+        }
         setMessage(t(page === 'plugins' ? 'pluginManager.saved' : 'webSearch.saved'));
       }
       // 插件启停/移除/导入都会改变背景插件集合，让背景层重新对齐。
@@ -111,16 +123,16 @@ export function ServiceSettingsPage({
       <PluginManagementPage
         active={active}
         services={services}
-        settings={settings}
+        settings={plugins}
         pending={pending}
         message={message}
         failed={failed}
         onOpenMarket={onOpenPluginMarket}
-        onImport={(id) => void update(() => services.importSearchPlugin(id))}
+        onImport={(id) => void update(() => services.importPlugin(id))}
         onToggle={(pluginId, enabled) =>
-          void update(() => services.setSearchPluginEnabled({ pluginId, enabled }))
+          void update(() => services.setPluginEnabled({ pluginId, enabled }))
         }
-        onRemove={(id) => void update(() => services.removeSearchPlugin(id))}
+        onRemove={(id) => void update(() => services.removePlugin(id))}
         onCommand={(pluginId, method) => void runCommand(pluginId, method)}
         onRetry={() => setLoadRevision((revision) => revision + 1)}
       />

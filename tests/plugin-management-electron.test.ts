@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { _electron as electron, type ElectronApplication } from 'playwright';
 import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
-import type { SearchSettingsView } from '../src/shared/contracts/web-search.ts';
+import type { PluginSettingsView } from '../src/shared/contracts/plugin-management.ts';
 
 test('插件管理页展示状态、搜索筛选、失败恢复、升级目标与市场入口', { timeout: 60000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-plugin-management-'));
@@ -26,10 +26,8 @@ test('插件管理页展示状态、搜索筛选、失败恢复、升级目标�
     });
     await app.evaluate(({ ipcMain, BrowserWindow }, channels) => {
       BrowserWindow.getAllWindows()[0]!.setBounds({ width: 1400, height: 1000 });
-      const state: SearchSettingsView = {
+      const state: PluginSettingsView = {
         revision: 1,
-        selectedProviderId: null,
-        providers: [],
         plugins: [
           {
             id: 'fixture.game',
@@ -71,15 +69,15 @@ test('插件管理页展示状态、搜索筛选、失败恢复、升级目标�
         ],
       };
       for (const channel of [
-        channels.getSearchSettings,
-        channels.setSearchPluginEnabled,
-        channels.importSearchPlugin,
-        channels.removeSearchPlugin,
+        channels.getPluginSettings,
+        channels.setPluginEnabled,
+        channels.importPlugin,
+        channels.removePlugin,
       ])
         ipcMain.removeHandler(channel);
-      ipcMain.handle(channels.getSearchSettings, () => state);
+      ipcMain.handle(channels.getPluginSettings, () => state);
       let failToggle = true;
-      ipcMain.handle(channels.setSearchPluginEnabled, (_event, input) => {
+      ipcMain.handle(channels.setPluginEnabled, (_event, input) => {
         if (failToggle) {
           failToggle = false;
           throw new Error('fixture-toggle-failed');
@@ -89,7 +87,7 @@ test('插件管理页展示状态、搜索筛选、失败恢复、升级目标�
         plugin.status = input.enabled ? 'active' : 'disabled';
         return state;
       });
-      ipcMain.handle(channels.importSearchPlugin, (_event, input) => {
+      ipcMain.handle(channels.importPlugin, (_event, input) => {
         if (!input) return null;
         if (input !== 'fixture.game') throw new Error('wrong-plugin-target');
         const plugin = state.plugins[0]!;
@@ -97,7 +95,7 @@ test('插件管理页展示状态、搜索筛选、失败恢复、升级目标�
         plugin.status = 'pending-restart';
         return state;
       });
-      ipcMain.handle(channels.removeSearchPlugin, (_event, input) => {
+      ipcMain.handle(channels.removePlugin, (_event, input) => {
         state.plugins = state.plugins.filter((plugin) => plugin.id !== input);
         return state;
       });
