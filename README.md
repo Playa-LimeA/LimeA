@@ -69,6 +69,7 @@ pnpm start
 - [命令沙箱接入与初始化设计](docs/sandbox.md)
 - [命令工具设计与实施验收](docs/command-tool-design.md)
 - [数据库访问方案与验证](docs/database.md)
+- [OAuth（开放授权）网关实现与接入](docs/oauth-gateway.md)
 - [技能（SKILL.md）](docs/skills.md)
 - [第三方来源声明](NOTICE)
 
