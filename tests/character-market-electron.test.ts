@@ -97,6 +97,7 @@ test('角色商店展示封面、组合筛选并保留详情返回与安装状�
           worldbookFileCount: 4,
           exampleFileCount: 1,
           issueNumber: 42,
+          communitySource: 'github',
           avatar: null,
           cover: null,
         };
@@ -269,12 +270,12 @@ test('角色商店展示封面、组合筛选并保留详情返回与安装状�
     const limitedComments = page.locator('.character-market-comments');
     assert.match(
       await limitedComments.getByRole('alert').innerText(),
-      /暂时显示上次读取的内容。GitHub 请求已限流/,
+      /暂时显示上次读取的内容。议题服务请求已限流/,
     );
     assert.equal(await limitedComments.getByRole('button', { name: '重试' }).isDisabled(), true);
     assert.match(
       await page.locator('.character-market-like-notice').innerText(),
-      /GitHub 请求已限流/,
+      /议题服务请求已限流/,
     );
     assert.equal(await page.locator('.character-market-like-count').innerText(), '9');
     assert.equal(await limitedComments.getByText('还没有评论。').count(), 0);
@@ -311,6 +312,7 @@ test('角色商店展示封面、组合筛选并保留详情返回与安装状�
         worldbookFileCount: 0,
         exampleFileCount: 0,
         issueNumber: null,
+        communitySource: 'github',
         avatar: null,
         cover: null,
       }));

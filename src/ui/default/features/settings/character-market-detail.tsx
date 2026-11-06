@@ -3,7 +3,7 @@ import { ArrowLeft, Download, ExternalLink, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { CharacterLibraryApi } from '../../../../shared/contracts/character-library';
 import {
-  CHARACTER_MARKET_REPOSITORY,
+  characterMarketIssueUrl,
   type CharacterMarketDetail,
   type CharacterMarketWork,
 } from '../../../../shared/contracts/character-market';
@@ -55,6 +55,8 @@ export function CharacterMarketDetailPage({
   }, [services, work.id, character.id, character.sha256, attempt]);
   const detail = state.status === 'ready' ? state.detail : null;
   const issueNumber = latestIssue === undefined ? detail?.issueNumber : latestIssue;
+  const issueUrl =
+    detail && issueNumber ? characterMarketIssueUrl(detail.communitySource, issueNumber) : null;
   return (
     <div className="character-market-detail">
       <Button variant="ghost" size="sm" className="character-market-back" onClick={onBack}>
@@ -131,22 +133,19 @@ export function CharacterMarketDetailPage({
                         ? t('settings.marketInstalling')
                         : t('settings.marketInstall')}
                   </Button>
-                  {issueNumber && (
+                  {issueUrl && issueNumber && (
                     <CharacterMarketLike
                       services={services}
                       workId={work.id}
                       characterId={character.id}
                       sha256={character.sha256}
                       issueNumber={issueNumber}
+                      issueUrl={issueUrl}
                     />
                   )}
-                  {issueNumber && (
+                  {issueUrl && (
                     <Button asChild variant="outline">
-                      <a
-                        href={`${CHARACTER_MARKET_REPOSITORY}/issues/${issueNumber}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
+                      <a href={issueUrl} target="_blank" rel="noopener noreferrer">
                         <ExternalLink aria-hidden="true" />
                         {t('settings.marketGoToComments')}
                       </a>

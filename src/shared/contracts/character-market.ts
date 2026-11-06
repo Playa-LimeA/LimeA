@@ -5,7 +5,9 @@ export const CHARACTER_MARKET_REPOSITORY = `https://github.com/${CHARACTER_MARKE
 export const CHARACTER_MARKET_ROOT = `https://raw.githubusercontent.com/${CHARACTER_MARKET_SLUG}/main/`;
 // raw.gitcode.com 对二进制文件返回“暂不支持预览”，下载统一走 GitCode API 的 raw 接口。
 export const CHARACTER_MARKET_GITCODE_ROOT = `https://api.gitcode.com/api/v5/repos/${CHARACTER_MARKET_SLUG}/raw/`;
+export const CHARACTER_MARKET_GITCODE_REPOSITORY = `https://gitcode.com/${CHARACTER_MARKET_SLUG}`;
 export const CHARACTER_MARKET_API = `https://api.github.com/repos/${CHARACTER_MARKET_SLUG}`;
+export const CHARACTER_MARKET_GITCODE_API = `https://api.gitcode.com/api/v5/repos/${CHARACTER_MARKET_SLUG}`;
 export const characterMarketSourceSchema = z.enum(['github', 'gitcode']);
 export type CharacterMarketSource = z.infer<typeof characterMarketSourceSchema>;
 export const characterMarketPreferencesSchema = z
@@ -15,11 +17,24 @@ export type CharacterMarketPreferences = z.infer<typeof characterMarketPreferenc
 export const DEFAULT_CHARACTER_MARKET_PREFERENCES: CharacterMarketPreferences = {
   source: 'github',
 };
-/** 只影响角色商店的静态资源下载；点赞和评论仍走 GitHub 议题。 */
+/** 下载源也决定社区来源；GitHub 与 GitCode 各自维护独立的议题和评论。 */
 export const CHARACTER_MARKET_ROOTS: Record<CharacterMarketSource, string> = {
   github: CHARACTER_MARKET_ROOT,
   gitcode: CHARACTER_MARKET_GITCODE_ROOT,
 };
+/** 两套社区各自维护议题编号映射；GitCode 镜像不同步 GitHub 议题。 */
+export const CHARACTER_MARKET_COMMUNITY_FILES: Record<CharacterMarketSource, string> = {
+  github: 'community.json',
+  gitcode: 'community-gitcode.json',
+};
+export function characterMarketIssueUrl(
+  source: CharacterMarketSource,
+  issueNumber: number,
+): string {
+  const repository =
+    source === 'gitcode' ? CHARACTER_MARKET_GITCODE_REPOSITORY : CHARACTER_MARKET_REPOSITORY;
+  return `${repository}/issues/${issueNumber}`;
+}
 
 const marketId = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,127}$/);
 const archivePath = z
@@ -140,6 +155,8 @@ export type CharacterMarketDetail = {
   worldbookFileCount: number;
   exampleFileCount: number;
   issueNumber: number | null;
+  /** 当前下载源对应的社区；议题链接与评论接口由它决定。 */
+  communitySource: CharacterMarketSource;
   avatar: string | null;
   cover: string | null;
 };

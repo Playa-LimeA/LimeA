@@ -6,6 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createCharacterMarketService } from './character-market-service.ts';
+import { characterMarketIssueUrl } from '../../shared/contracts/character-market.ts';
 import { createCharacterLibraryService } from './character-library-service.ts';
 import { openDatabase } from '../../infrastructure/database/open-database.ts';
 import { writeCharacterArchive } from '../../infrastructure/filesystem/character-card.ts';
@@ -541,6 +542,74 @@ test('下载源切换到 GitCode 后清单与角色包走镜像地址', async ()
         url.startsWith('api.gitcode.com/api/v5/repos/Playa-LimeA/LimeA-Characters/raw/'),
       ),
     );
+  } finally {
+    await f.close();
+  }
+});
+
+test('GitCode 源使用独立议题映射与评论接口，点赞不可用', async () => {
+  const f = await fixture();
+  try {
+    let source: 'github' | 'gitcode' = 'gitcode';
+    const gitcodeResponse = (url: URL) => {
+      if (url.pathname.endsWith('/raw/catalog.json')) return Response.json(f.catalog);
+      if (url.pathname.endsWith('/raw/community-gitcode.json'))
+        return Response.json({ version: 1, issues: { [f.entry.id]: 7 } });
+      if (url.pathname.endsWith('/issues/7/comments'))
+        return Response.json([
+          {
+            id: 1,
+            body: 'GitCode 评论',
+            user: { login: 'reader' },
+            created_at: '2026-11-06T12:00:00+08:00',
+          },
+        ]);
+      return new Response(new Uint8Array(f.archive));
+    };
+    const githubResponse = (url: URL) => {
+      if (url.pathname.endsWith('/main/catalog.json')) return Response.json(f.catalog);
+      if (url.pathname.endsWith('/main/community.json'))
+        return Response.json({ version: 1, issues: { [f.entry.id]: 42 } });
+      return Response.json([
+        {
+          id: 2,
+          user: { login: 'reader' },
+          body_text: 'GitHub 评论',
+          created_at: '2026-11-06T12:00:00Z',
+        },
+      ]);
+    };
+    const market = createCharacterMarketService({
+      library: f.library,
+      source: async () => source,
+      fetch: async (url) => {
+        const address = new URL(String(url));
+        return address.hostname === 'api.gitcode.com'
+          ? gitcodeResponse(address)
+          : githubResponse(address);
+      },
+    });
+    const input = {
+      workId: 'honkai-star-rail',
+      characterId: f.entry.id,
+      sha256: f.entry.sha256,
+    };
+    const detail = await market.detail(input);
+    assert.equal(detail.issueNumber, 7);
+    assert.equal(detail.communitySource, 'gitcode');
+    assert.equal(
+      characterMarketIssueUrl(detail.communitySource, 7),
+      'https://gitcode.com/Playa-LimeA/LimeA-Characters/issues/7',
+    );
+    const comments = await market.comments({ ...input, page: 1 });
+    assert.equal(comments.configured, true);
+    assert.equal(comments.issueNumber, 7);
+    assert.equal(comments.comments[0]?.text, 'GitCode 评论');
+    assert.equal(await market.likes(input), null);
+    source = 'github';
+    const githubComments = await market.comments({ ...input, page: 1 });
+    assert.equal(githubComments.issueNumber, 42);
+    assert.equal(githubComments.comments[0]?.text, 'GitHub 评论');
   } finally {
     await f.close();
   }

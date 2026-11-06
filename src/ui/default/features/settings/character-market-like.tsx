@@ -2,10 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { ThumbsUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { CharacterLibraryApi } from '../../../../shared/contracts/character-library';
-import {
-  CHARACTER_MARKET_REPOSITORY,
-  type CharacterMarketLikes,
-} from '../../../../shared/contracts/character-market';
+import type { CharacterMarketLikes } from '../../../../shared/contracts/character-market';
 import { Button } from '../../components/ui/button';
 import { useMarketFeedback } from './use-market-feedback';
 
@@ -15,12 +12,14 @@ export function CharacterMarketLike({
   characterId,
   sha256,
   issueNumber,
+  issueUrl,
 }: {
   services: CharacterLibraryApi;
   workId: string;
   characterId: string;
   sha256: string;
   issueNumber: number;
+  issueUrl: string;
 }) {
   const { t } = useTranslation('shell');
   const [value, setValue] = useState<CharacterMarketLikes>(null);
@@ -63,7 +62,7 @@ export function CharacterMarketLike({
     <span className="character-market-like">
       <Button asChild variant="outline">
         <a
-          href={`${CHARACTER_MARKET_REPOSITORY}/issues/${issueNumber}`}
+          href={issueUrl}
           target="_blank"
           rel="noopener noreferrer"
           title={t('settings.marketLikeHint')}

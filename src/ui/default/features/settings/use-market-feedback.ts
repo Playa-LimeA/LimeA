@@ -7,7 +7,7 @@ export function useMarketFeedback(problem?: CharacterMarketProblem, cachedAt?: n
   const [now, setNow] = useState(() => Date.now());
   const retryAt = problem?.kind === 'rate-limit' ? problem.retryAt : 0;
   useEffect(() => {
-    if (problem) console.warn('[角色商店] GitHub 社区读取失败', problem);
+    if (problem) console.warn('[角色商店] 社区读取失败', problem);
   }, [problem]);
   useEffect(() => {
     if (!retryAt || retryAt <= now) return;

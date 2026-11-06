@@ -5,6 +5,7 @@ import {
   characterExampleFiles,
 } from '../../shared/contracts/character-library.ts';
 import {
+  CHARACTER_MARKET_COMMUNITY_FILES,
   CHARACTER_MARKET_ROOTS,
   characterMarketCatalogSchema,
   type CharacterMarketSource,
@@ -27,6 +28,7 @@ import {
   CharacterMarketSelectionChanged,
   createCharacterMarketCommunity,
 } from './character-market-community.ts';
+import { createGitCodeMarketCommunity } from './character-market-gitcode-community.ts';
 import { readMarketResponse as readResponse } from './character-market-http.ts';
 
 const CATALOG_LIMIT = 1024 * 1024;
@@ -50,26 +52,33 @@ export function createCharacterMarketService(options: {
   now?: () => number;
   cacheDirectory?: string;
   works?: ReturnType<typeof createCharacterWorkService>;
-  /** 每次下载前读取当前来源；读取失败按 GitHub 处理。 */
+  /** 每次操作开始时读取当前来源；读取失败按 GitHub 处理。 */
   source?: () => Promise<CharacterMarketSource>;
 }) {
   const fetcher = options.fetch ?? fetch;
   const community = createCharacterMarketCommunity(options);
-  async function sourceRoot() {
-    const source = await options.source?.().catch(() => 'github' as const);
-    return CHARACTER_MARKET_ROOTS[source ?? 'github'];
+  const gitcodeCommunity = createGitCodeMarketCommunity(options);
+  async function resolveSource(): Promise<{ source: CharacterMarketSource; root: string }> {
+    const source = (await options.source?.().catch(() => 'github' as const)) ?? 'github';
+    return { source, root: CHARACTER_MARKET_ROOTS[source] };
   }
-  async function selectedIssue(input: CharacterMarketInstall) {
-    // 单次操作固定同一个来源，避免切换设置时清单与议题映射来自不同镜像。
-    const root = await sourceRoot();
-    return community.resolveIssue(input, async () => {
-      const data = await catalog(root);
-      const item = data.works
-        .find((work) => work.id === input.workId)
-        ?.characters.find((character) => character.id === input.characterId);
-      if (!item || item.sha256 !== input.sha256) throw new CharacterMarketSelectionChanged();
-      return issueFor(root, item.id);
-    });
+  async function selectedIssue(
+    input: CharacterMarketInstall,
+    source: CharacterMarketSource,
+    root: string,
+  ) {
+    return community.resolveIssue(
+      input,
+      async () => {
+        const data = await catalog(root);
+        const item = data.works
+          .find((work) => work.id === input.workId)
+          ?.characters.find((character) => character.id === input.characterId);
+        if (!item || item.sha256 !== input.sha256) throw new CharacterMarketSelectionChanged();
+        return issueFor(root, source, item.id);
+      },
+      source,
+    );
   }
   async function download(
     root: string,
@@ -91,8 +100,17 @@ export function createCharacterMarketService(options: {
       JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)),
     );
   }
-  async function issueFor(root: string, characterId: string): Promise<number | null> {
-    const bytes = await download(root, 'community.json', CATALOG_LIMIT, true);
+  async function issueFor(
+    root: string,
+    source: CharacterMarketSource,
+    characterId: string,
+  ): Promise<number | null> {
+    const bytes = await download(
+      root,
+      CHARACTER_MARKET_COMMUNITY_FILES[source],
+      CATALOG_LIMIT,
+      true,
+    );
     if (!bytes) return null;
     const index = characterMarketCommunitySchema.parse(
       JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)),
@@ -101,7 +119,7 @@ export function createCharacterMarketService(options: {
   }
   async function card(raw: CharacterMarketInstall) {
     const input = characterMarketInstallSchema.parse(raw);
-    const root = await sourceRoot();
+    const { source, root } = await resolveSource();
     const data = await catalog(root);
     const item = data.works
       .find((work) => work.id === input.workId)
@@ -113,12 +131,12 @@ export function createCharacterMarketService(options: {
     const inspected = await inspectCharacterFiles(await readCharacterArchive(bytes));
     if (inspected.manifest.id !== item.id || inspected.manifest.name !== item.name)
       throw new Error('角色卡与商店清单不一致');
-    return { bytes, inspected, item, root };
+    return { bytes, inspected, item, root, source };
   }
   return {
     async list() {
       const [data, local, registry] = await Promise.all([
-        sourceRoot().then((root) => catalog(root)),
+        resolveSource().then(({ root }) => catalog(root)),
         options.library.request({ type: 'list' }),
         options.works?.registry(true),
       ]);
@@ -145,26 +163,32 @@ export function createCharacterMarketService(options: {
     },
     async likes(raw: CharacterMarketLikesInput) {
       const input = characterMarketLikesSchema.parse(raw);
-      const issueNumber = await selectedIssue(input);
+      const { source, root } = await resolveSource();
+      if (source === 'gitcode') return null;
+      const issueNumber = await selectedIssue(input, source, root);
       return issueNumber ? community.likes(issueNumber, input.refresh) : null;
     },
     async comments(raw: CharacterMarketCommentsInput) {
       const input = characterMarketCommentsSchema.parse(raw);
-      const issueNumber = await selectedIssue(input);
+      const { source, root } = await resolveSource();
+      const issueNumber = await selectedIssue(input, source, root);
       if (!issueNumber)
         return { configured: false, issueNumber: null, comments: [], hasNext: false };
-      return community.comments(issueNumber, input.page);
+      return source === 'gitcode'
+        ? gitcodeCommunity.comments(issueNumber, input.page)
+        : community.comments(issueNumber, input.page);
     },
     async detail(raw: CharacterMarketInstall) {
-      const { inspected, item, root } = await card(raw);
+      const { inspected, item, root, source } = await card(raw);
       const { manifest, summary, runtime } = inspected;
       // 议题映射不可用时仍显示角色资料；评论区会单独提示读取失败。
-      const issueNumber = await issueFor(root, item.id).catch(() => null);
+      const issueNumber = await issueFor(root, source, item.id).catch(() => null);
       return {
         name: manifest.name,
         description: manifest.description,
         version: manifest.version,
         issueNumber,
+        communitySource: source,
         author: manifest.author?.name ?? null,
         authorUrl: authorHomepage(manifest.author?.url),
         tags: manifest.tags,
@@ -181,7 +205,7 @@ export function createCharacterMarketService(options: {
     },
     async cover(raw: CharacterMarketInstall) {
       const input = characterMarketInstallSchema.parse(raw);
-      const root = await sourceRoot();
+      const { root } = await resolveSource();
       const data = await catalog(root);
       const item = data.works
         .find((work) => work.id === input.workId)

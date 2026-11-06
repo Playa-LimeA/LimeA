@@ -11,7 +11,9 @@ import type {
 import {
   CHARACTER_MARKET_API,
   characterMarketInstallSchema,
+  characterMarketSourceSchema,
   type CharacterMarketInstall,
+  type CharacterMarketSource,
 } from '../../shared/contracts/character-market.ts';
 import { readMarketBody } from './character-market-http.ts';
 
@@ -22,6 +24,7 @@ const MAX_BYTES = 8 * 1024 * 1024;
 const timestamp = z.number().int().nonnegative().max(8_640_000_000_000_000);
 const issueId = z.number().int().positive().max(2147483647);
 const selectionSchema = characterMarketInstallSchema.extend({
+  source: characterMarketSourceSchema.default('github'),
   issueNumber: issueId.nullable(),
   fetchedAt: timestamp,
 });
@@ -101,7 +104,11 @@ export function createCharacterMarketCommunity(options: {
   const selections = new LRUCache<
     string,
     Selection,
-    { input: CharacterMarketInstall; resolve: () => Promise<number | null> }
+    {
+      input: CharacterMarketInstall;
+      resolve: () => Promise<number | null>;
+      source: CharacterMarketSource;
+    }
   >({
     max: 500,
     noDeleteOnFetchRejection: true,
@@ -109,12 +116,13 @@ export function createCharacterMarketCommunity(options: {
       workId: context.input.workId,
       characterId: context.input.characterId,
       sha256: context.input.sha256,
+      source: context.source,
       issueNumber: await context.resolve(),
       fetchedAt: now(),
     }),
   });
-  const selectionKey = (input: CharacterMarketInstall) =>
-    `${input.workId}:${input.characterId}:${input.sha256}`;
+  const selectionKey = (input: CharacterMarketInstall, source: CharacterMarketSource) =>
+    `${source}:${input.workId}:${input.characterId}:${input.sha256}`;
   async function load() {
     if (!options.cacheDirectory) return;
     try {
@@ -137,7 +145,7 @@ export function createCharacterMarketCommunity(options: {
       }
       for (const selection of saved.selections) {
         if (selection.fetchedAt <= now() && now() - selection.fetchedAt < RETAIN_MS)
-          selections.set(selectionKey(selection), selection);
+          selections.set(selectionKey(selection, selection.source), selection);
       }
     } catch {
       // 可丢弃的公开数据缓存；损坏或不可读时重新获取，不影响角色库。
@@ -366,17 +374,18 @@ export function createCharacterMarketCommunity(options: {
     async resolveIssue(
       input: CharacterMarketInstall,
       resolve: () => Promise<number | null>,
+      source: CharacterMarketSource = 'github',
     ): Promise<number | null> {
       loaded ??= load();
       await loaded;
-      const key = selectionKey(input);
+      const key = selectionKey(input, source);
       const previous = selections.get(key);
       const age = previous ? now() - previous.fetchedAt : Infinity;
       if (previous && age >= 0 && age < 60_000) return previous.issueNumber;
       try {
         const selected = await selections.fetch(key, {
           forceRefresh: true,
-          context: { input, resolve },
+          context: { input, resolve, source },
         });
         if (!selected) throw new Error('角色议题映射不可用');
         await persist();
