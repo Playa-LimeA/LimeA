@@ -118,6 +118,31 @@ const appearancePluginManifestSchema = toolPluginManifestBase
     tools: z.array(toolPluginManifestBase.shape.tools.element).max(32).default([]),
   })
   .refine(validToolContributions);
+const connectionPluginManifestSchema = toolPluginManifestBase
+  .extend({
+    apiVersion: z.literal(10),
+    page: z
+      .object({
+        entry: localAsset.refine((value) => /\.m?js$/.test(value)),
+        description: z.string().trim().min(1).max(1000),
+        author: z.string().trim().min(1).max(128).optional(),
+        illustration: localAsset
+          .refine((value) => /\.(png|jpe?g|webp|svg)$/i.test(value))
+          .optional(),
+      })
+      .strict()
+      .optional(),
+    tools: z.array(toolPluginManifestBase.shape.tools.element).max(32).default([]),
+    connections: z
+      .array(
+        z
+          .object({ provider: z.literal('notion'), permissionSet: z.literal('notion-read') })
+          .strict(),
+      )
+      .max(1)
+      .default([]),
+  })
+  .refine(validToolContributions);
 export const pluginManifestSchema = z.union([
   legacySearchPluginManifestSchema,
   abilityPluginManifestSchema,
@@ -128,8 +153,12 @@ export const pluginManifestSchema = z.union([
   settingsPluginManifestSchema,
   canvasPluginManifestSchema,
   appearancePluginManifestSchema,
+  connectionPluginManifestSchema,
 ]);
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
+export function pluginPage(manifest: PluginManifest) {
+  return 'page' in manifest ? manifest.page : undefined;
+}
 /** 背景页资源路径：接口版本 3 及以上可声明。 */
 export function pluginBackgroundResource(manifest: PluginManifest): string | undefined {
   return 'background' in manifest ? manifest.background : undefined;

@@ -43,6 +43,7 @@ export const pluginRecordSchema = z
     directory: z.string().min(1).max(4096),
     digest: z.string().length(64),
     enabled: z.boolean(),
+    installationId: z.uuid().optional(),
     pendingUpdate: z.boolean().default(false),
   })
   .strict();
@@ -60,6 +61,14 @@ export interface PluginView {
   capabilities?: PluginCapability[];
   panels?: PluginPanelView[];
   settingsPanel?: { entry: string; resourceBase: string };
+  page?: {
+    entry: string;
+    resourceBase: string;
+    description: string;
+    author?: string;
+    illustrationUrl?: string;
+  };
+  connectionAccess?: { installationId: string; digest: string; permissionLabel: string };
   permissions?: string[];
 }
 

@@ -5,6 +5,7 @@ import {
   pluginPanels,
   pluginPermissions,
   pluginIconResource,
+  pluginPage,
 } from './plugin-manifest.ts';
 import { pluginCommandInputSchema } from './plugin-management.ts';
 import { jsonValue } from './json.ts';
@@ -17,6 +18,27 @@ const base = {
   hostVersion: '>=0.1.0',
   entry: 'backend.mjs',
 };
+test('完整插件页独立于连接声明，插图可省略且不能加载外部地址或后台路径', () => {
+  const page = { entry: 'page.mjs', description: 'Plugin page', author: 'Fixture' };
+  const manifest = pluginManifestSchema.parse({ ...base, apiVersion: 10, page });
+  assert.deepEqual(pluginPage(manifest), page);
+  for (const illustration of ['https://evil.test/banner.png', '../banner.png', 'banner.mjs'])
+    assert.equal(
+      pluginManifestSchema.safeParse({ ...base, apiVersion: 10, page: { ...page, illustration } })
+        .success,
+      false,
+    );
+  assert.equal(
+    pluginPage(
+      pluginManifestSchema.parse({
+        ...base,
+        apiVersion: 10,
+        page: { ...page, illustration: 'assets/banner.webp' },
+      }),
+    )?.illustration,
+    'assets/banner.webp',
+  );
+});
 const provider = { id: 'fixture.search', name: 'Search' };
 const panel = {
   id: 'fixture.compatibility.panel',

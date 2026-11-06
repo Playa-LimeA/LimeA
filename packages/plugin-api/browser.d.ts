@@ -120,3 +120,14 @@ export interface SettingsPanelModule {
     context: SettingsPanelContext,
   ): void | (() => void) | Promise<void | (() => void)>;
 }
+
+/** Full plugin page in the main application. Returning or disabling aborts signal and unmounts. */
+export interface PluginPageContext extends SettingsPanelContext {
+  connections?: import('./connections.d.ts').PageConnections;
+}
+export interface PluginPageModule {
+  mount(
+    container: HTMLElement,
+    context: PluginPageContext,
+  ): void | (() => void) | Promise<void | (() => void)>;
+}
