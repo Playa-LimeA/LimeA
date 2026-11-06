@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { MantineProvider } from '@mantine/core';
 import { I18nextProvider } from 'react-i18next';
 import type { UiPlugin } from '../../plugins/renderer/ui-plugin';
+import { PluginToolPresentationProvider } from '../../plugins/renderer/tool-presentation';
 import { WorkspacePage } from './features/chat/workspace-page';
 import { applyAccentColor } from './theme/accent-color';
 import { applyMarkdownTypography } from './theme/markdown-typography';
@@ -26,7 +27,9 @@ export const defaultUi: UiPlugin = {
       <StrictMode>
         <I18nextProvider i18n={i18n}>
           <MantineProvider forceColorScheme="dark">
-            <WorkspacePage services={services} />
+            <PluginToolPresentationProvider services={services}>
+              <WorkspacePage services={services} />
+            </PluginToolPresentationProvider>
           </MantineProvider>
         </I18nextProvider>
       </StrictMode>,

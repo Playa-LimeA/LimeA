@@ -2170,6 +2170,17 @@ body[data-sidebar-resizing='true'] * {
   height: 100%;
   stroke-width: 1.5;
 }
+.chat-tool-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 3px;
+}
+.chat-tool[data-renderer='plugin'] .chat-tool-kind {
+  max-width: min(30%, 16ch);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .chat-tool-kind {
   flex-shrink: 0;
   white-space: nowrap;
