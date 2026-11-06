@@ -255,6 +255,12 @@
 .settings-sidebar-footer {
   padding-top: var(--ui-space-3);
 }
+.settings-legal-navigation {
+  flex: 0 0 auto;
+  margin: var(--ui-space-3) var(--ui-space-2) 0;
+  padding-top: var(--ui-space-2);
+  border-top: 1px solid var(--border-subtle);
+}
 .settings-sidebar-footer .sidebar-profile {
   display: flex;
   align-items: center;

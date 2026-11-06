@@ -1,4 +1,7 @@
+import { disclaimerZhCN } from './disclaimer-zh-CN';
+
 export const zhCN = {
+  disclaimer: disclaimerZhCN,
   contextArchive: {
     title: '会话归档',
     reading: '回查本会话已发布的历史',

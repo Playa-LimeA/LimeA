@@ -1,6 +1,8 @@
 import { type TranslationShape, zhCN } from './zh-CN';
+import { disclaimerEnUS } from './disclaimer-en-US';
 
 export const enUS = {
+  disclaimer: disclaimerEnUS,
   contextArchive: {
     title: 'Conversation archive',
     reading: 'Reading this conversation’s published history',

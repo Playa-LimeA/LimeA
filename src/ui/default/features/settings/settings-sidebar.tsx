@@ -9,6 +9,7 @@ import {
   Brain,
   Cable,
   Earth,
+  FileText,
   Globe,
   Monitor,
   Palette,
@@ -36,7 +37,7 @@ type SettingsNavItem = {
   page?: SettingsPageId;
 };
 
-type SettingsPageId =
+export type SettingsPageId =
   | 'browser'
   | 'subagents'
   | 'general'
@@ -49,6 +50,7 @@ type SettingsPageId =
   | 'knowledge'
   | 'speech'
   | 'usage'
+  | 'disclaimer'
   | 'characters'
   | 'character-market'
   | 'plugin-market';
@@ -231,6 +233,14 @@ export function SettingsSidebar({
             {group.items.map(navigationItem)}
           </div>
         ))}
+      </nav>
+      <nav aria-label={t('disclaimer.navLabel')} className="settings-legal-navigation">
+        {navigationItem({
+          label: t('disclaimer.navLabel'),
+          icon: FileText,
+          page: 'disclaimer',
+          active: page === 'disclaimer',
+        })}
       </nav>
       <div className="sidebar-footer settings-sidebar-footer">
         <div className="sidebar-profile">

@@ -54,7 +54,8 @@ import { CharacterMarketPage } from '../settings/character-market-page';
 import { CommandUiContext } from './tools/command-context';
 import { CommandTasks } from './command-tasks';
 import { ModelSettingsPage } from '../settings/model-settings-page';
-import { SettingsSidebar } from '../settings/settings-sidebar';
+import { SettingsSidebar, type SettingsPageId } from '../settings/settings-sidebar';
+import { DisclaimerSettingsPage } from '../settings/disclaimer-settings-page';
 import { SpeechSettingsPage } from '../settings/speech-settings-page';
 import { SkillsSettingsPage } from '../settings/skills-settings-page';
 import { KnowledgeSettingsPage } from '../settings/knowledge-settings-page';
@@ -195,23 +196,7 @@ function WorkspaceContent({
   const selectedModel = chat.modelOptions.find(
     (option) => option.offeringId === chat.modelSettings.offeringId,
   );
-  const [settingsPage, setSettingsPage] = useState<
-    | 'browser'
-    | 'subagents'
-    | 'general'
-    | 'preferences'
-    | 'appearance'
-    | 'models'
-    | 'services'
-    | 'plugins'
-    | 'skills'
-    | 'knowledge'
-    | 'speech'
-    | 'usage'
-    | 'characters'
-    | 'character-market'
-    | 'plugin-market'
-  >('models');
+  const [settingsPage, setSettingsPage] = useState<SettingsPageId>('models');
   const [activeView, setActiveView] = useState<ActiveView>('workspace');
   const [hasOpenedSettings, setHasOpenedSettings] = useState(false);
   const [hasOpenedAutomations, setHasOpenedAutomations] = useState(false);
@@ -988,6 +973,8 @@ function WorkspaceContent({
                       />
                     ) : settingsPage === 'usage' ? (
                       <UsageSettingsPage services={services} />
+                    ) : settingsPage === 'disclaimer' ? (
+                      <DisclaimerSettingsPage />
                     ) : settingsPage === 'general' ? (
                       <GeneralSettingsPage
                         services={services}
