@@ -417,36 +417,366 @@ test('实际 HTTP 200 的流内过载可重试，不伪造成 503 或留下空�
     assert.equal(message.parts.filter((part) => part.kind === 'text').length, 1);
   }));
 
-for (const reasoning of [false, true])
-  test(`已有${reasoning ? '思考' : '正文'}后断流，保留内容且禁止重试`, async () =>
-    fixture(async ({ start, end, store }) => {
+test('已有正文后断流，保留内容且禁止重试', async () =>
+  fixture(async ({ start, end, store }) => {
+    let calls = 0;
+    const prefix = protocolStream('chat-completions', {
+      chunks: ['已生成'],
+      finish: false,
+    });
+    const run = await start(async () => {
+      calls++;
+      return new Response(
+        prefix +
+          'data: ' +
+          JSON.stringify({ error: { type: 'overloaded_error', message: 'busy' } }) +
+          '\n\n',
+        { headers: { 'content-type': 'text/event-stream' } },
+      );
+    });
+    assert.equal((await end).status, 'failed');
+    assert.equal(calls, 1);
+    assert.equal((await store.getModelRetryState(run.runId)).stopReason, 'output-committed');
+    assert.ok(
+      (await store.getMessage(run.outputMessageId)).parts.some(
+        (part) => part.kind === 'text' && part.text === '已生成',
+      ),
+    );
+  }));
+
+function reasoningFailure(protocol = 'chat-completions', ended = false, textStarted = false) {
+  const prefix = protocolStream(protocol, { chunks: [], reasoning: '先分析', finish: false });
+  if (protocol === 'anthropic') {
+    const boundary = textStarted
+      ? prefix.length
+      : ended
+        ? prefix.indexOf(
+            'event: content_block_start',
+            prefix.indexOf('event: content_block_start') + 1,
+          )
+        : prefix.indexOf('event: content_block_stop');
+    return (
+      prefix.slice(0, boundary) +
+      'event: error\ndata: {"type":"error","error":{"type":"overloaded_error","message":"busy"}}\n\n'
+    );
+  }
+  return prefix + 'data: {"error":{"type":"overloaded_error","message":"busy"}}\n\n';
+}
+
+for (const protocol of ['chat-completions', 'anthropic'] as const)
+  for (const ended of protocol === 'anthropic' ? [false, true] : [false])
+    test(`${protocol} 思考${ended ? '已结束' : '未结束'}后断流，只重试本步并隔离旧思考`, async () =>
+      fixture(async ({ start, end, store, events, directory }) => {
+        let calls = 0;
+        const bodies: string[] = [];
+        const run = await start(
+          async (_input, init) => {
+            bodies.push(String(init?.body));
+            return new Response(
+              ++calls === 1
+                ? reasoningFailure(protocol, ended)
+                : protocolStream(protocol, { chunks: ['完成'], reasoning: '重新分析' }),
+              {
+                headers: { 'content-type': 'text/event-stream' },
+              },
+            );
+          },
+          { protocol },
+        );
+        assert.equal((await end).status, 'completed');
+        assert.equal(calls, 2);
+        assert.equal(bodies[0], bodies[1]);
+        const attempts = await store.listModelAttempts({ sessionId: 'session', runId: run.runId });
+        assert.deepEqual(
+          attempts.map((a) => [a.stepOrdinal, a.attempt, a.status]),
+          [
+            [0, 1, 'failed'],
+            [0, 2, 'succeeded'],
+          ],
+        );
+        assert.equal(attempts[0]!.outputKind, 'reasoning');
+        const message = (await store.getMessage(run.outputMessageId))!;
+        assert.equal(message.status, 'complete');
+        assert.equal(message.content, '完成');
+        const reasoning = message.parts.filter((p) => p.kind === 'reasoning');
+        assert.deepEqual(
+          reasoning.map((p) => p.text),
+          ['先分析', '重新分析'],
+        );
+        assert.equal(reasoning[0]!.state, ended ? 'complete' : 'failed');
+        assert.equal(reasoning[0]!.recoveryExcluded, true);
+        assert.equal(reasoning[1]!.recoveryExcluded, undefined);
+        assert.equal(reasoning[0]!.attemptId, attempts[0]!.attemptId);
+        assert.equal(reasoning[1]!.attemptId, attempts[1]!.attemptId);
+        assert.equal(
+          events.filter((e) => e.type === 'part-ended' && e.part.partId === reasoning[0]!.partId)
+            .length,
+          1,
+        );
+        assert.equal(events.filter((e) => e.type === 'attempt-output-recovered').length, 1);
+        const reopened = await openDatabase({
+          databasePath: join(directory, 'test.sqlite'),
+          migrationsDirectory: resolve('src/infrastructure/database/migrations'),
+        });
+        try {
+          assert.deepEqual(reopened.store.getMessage(run.outputMessageId)!.parts, message.parts);
+        } finally {
+          reopened.close();
+        }
+      }));
+
+test('空正文开始事件也禁止思考恢复', async () =>
+  fixture(async ({ start, end, store }) => {
+    let calls = 0;
+    const run = await start(
+      async () => {
+        calls++;
+        return new Response(reasoningFailure('anthropic', true, true), {
+          headers: { 'content-type': 'text/event-stream' },
+        });
+      },
+      { protocol: 'anthropic' },
+    );
+    assert.equal((await end).status, 'failed');
+    assert.equal(calls, 1);
+    assert.equal(
+      (await store.listModelAttempts({ sessionId: 'session', runId: run.runId }))[0]!.outputKind,
+      'other',
+    );
+    assert.ok(
+      (await store.getMessage(run.outputMessageId))!.parts.every((p) => !p.recoveryExcluded),
+    );
+  }));
+
+test('原生托管工具开放时，即使只收到思考也不重试', async () =>
+  fixture(async ({ start, end, store }) => {
+    let calls = 0;
+    const run = await start(
+      async () => {
+        calls++;
+        return new Response(reasoningFailure('anthropic', true), {
+          headers: { 'content-type': 'text/event-stream' },
+        });
+      },
+      { protocol: 'anthropic', nativeWebSearch: true },
+    );
+    assert.equal((await end).status, 'failed');
+    assert.equal(calls, 1);
+    assert.equal(
+      (await store.listModelAttempts({ sessionId: 'session', runId: run.runId }))[0]!
+        .reasoningRecoveryAllowed,
+      false,
+    );
+  }));
+
+for (const lostAck of [false, true])
+  test(`思考恢复${lostAck ? '提交后确认丢失' : '事务失败'}不发第二个请求`, async () =>
+    fixture(
+      async ({ start, end, store, events }) => {
+        let calls = 0;
+        const run = await start(async () => {
+          calls++;
+          return new Response(reasoningFailure(), {
+            headers: { 'content-type': 'text/event-stream' },
+          });
+        });
+        await end;
+        assert.equal(calls, 1);
+        assert.equal(events.filter((e) => e.type === 'attempt-output-recovered').length, 0);
+        assert.equal(
+          events.filter((e) => e.type === 'model-request-updated' && e.state.state === 'waiting')
+            .length,
+          0,
+        );
+        const parts = (await store.getMessage(run.outputMessageId))!.parts;
+        assert.equal(parts[0]!.text, '先分析');
+        assert.equal(Boolean(parts[0]!.recoveryExcluded), lostAck);
+      },
+      undefined,
+      (store) => ({
+        ...store,
+        recoverModelAttempt: async (value) => {
+          if (lostAck) await store.recoverModelAttempt(value);
+          throw new Error('recovery acknowledgement unavailable');
+        },
+      }),
+    ));
+
+test('思考恢复事务尚未确认时取消，保存事实但不发新请求', async () => {
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  await fixture(
+    async ({ start, end, store, runs }) => {
       let calls = 0;
-      const prefix = protocolStream('chat-completions', {
-        chunks: reasoning ? [] : ['已生成'],
-        reasoning: reasoning ? '先分析' : undefined,
-        finish: false,
-      });
       const run = await start(async () => {
         calls++;
+        return new Response(reasoningFailure(), {
+          headers: { 'content-type': 'text/event-stream' },
+        });
+      });
+      await entered.promise;
+      runs.cancel(run.runId);
+      release.resolve();
+      assert.equal((await end).status, 'cancelled');
+      assert.equal(calls, 1);
+      assert.equal((await store.getMessage(run.outputMessageId))!.parts[0]!.recoveryExcluded, true);
+    },
+    undefined,
+    (store) => ({
+      ...store,
+      recoverModelAttempt: async (value) => {
+        entered.resolve();
+        await release.promise;
+        return store.recoverModelAttempt(value);
+      },
+    }),
+  );
+});
+
+test('恢复等待在途快照完成，旧快照不会覆盖恢复标记', async () => {
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const failStream = Promise.withResolvers<void>();
+  let saving = false;
+  await fixture(
+    async ({ start, end, store }) => {
+      let calls = 0;
+      const run = await start(async () => {
+        calls++;
+        if (calls > 1) {
+          assert.equal(saving, false);
+          return new Response(protocolStream('chat-completions'), {
+            headers: { 'content-type': 'text/event-stream' },
+          });
+        }
         return new Response(
-          prefix +
-            'data: ' +
-            JSON.stringify({ error: { type: 'overloaded_error', message: 'busy' } }) +
-            '\n\n',
+          new ReadableStream({
+            async start(controller) {
+              controller.enqueue(
+                new TextEncoder().encode(
+                  protocolStream('chat-completions', {
+                    chunks: [],
+                    reasoning: '先分析',
+                    finish: false,
+                  }),
+                ),
+              );
+              await failStream.promise;
+              controller.enqueue(
+                new TextEncoder().encode(
+                  'data: {"error":{"type":"overloaded_error","message":"busy"}}\n\n',
+                ),
+              );
+              controller.close();
+            },
+          }),
           { headers: { 'content-type': 'text/event-stream' } },
         );
       });
+      await entered.promise;
+      failStream.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      assert.equal(calls, 1);
+      release.resolve();
+      assert.equal((await end).status, 'completed');
+      assert.equal(calls, 2);
+      assert.equal((await store.getMessage(run.outputMessageId))!.parts[0]!.recoveryExcluded, true);
+    },
+    undefined,
+    undefined,
+    (store) => {
+      const saveOutput = store.saveOutput;
+      store.saveOutput = async (input) => {
+        saving = true;
+        entered.resolve();
+        await release.promise;
+        try {
+          return await saveOutput(input);
+        } finally {
+          saving = false;
+        }
+      };
+      return {};
+    },
+  );
+});
+
+test('思考后开始工具参数，即使未执行工具也禁止恢复', async () =>
+  fixture(
+    async ({ start, end, store, directory }) => {
+      await store.setSessionWorkspace({ sessionId: 'session', workspaceRoot: directory });
+      let calls = 0;
+      const tool = readProtocolStream('anthropic', { file_path: 'notes.txt' }, { reasoning: true });
+      const stop = tool.lastIndexOf('event: content_block_stop');
+      const run = await start(
+        async () => {
+          calls++;
+          return new Response(
+            tool.slice(0, stop) +
+              'event: error\ndata: {"type":"error","error":{"type":"overloaded_error","message":"busy"}}\n\n',
+            { headers: { 'content-type': 'text/event-stream' } },
+          );
+        },
+        { protocol: 'anthropic' },
+        { workspaceRoot: directory },
+      );
       assert.equal((await end).status, 'failed');
       assert.equal(calls, 1);
-      assert.equal((await store.getModelRetryState(run.runId)).stopReason, 'output-committed');
-      assert.ok(
-        (await store.getMessage(run.outputMessageId)).parts.some(
-          (part) =>
-            part.kind === (reasoning ? 'reasoning' : 'text') &&
-            part.text === (reasoning ? '先分析' : '已生成'),
-        ),
+      const parts = (await store.getMessage(run.outputMessageId))!.parts;
+      assert.ok(parts.some((p) => p.kind === 'tool'));
+      assert.ok(parts.every((p) => !p.recoveryExcluded));
+    },
+    undefined,
+    undefined,
+    (store) => ({ tools: { store, definitions: [createReadTool(createFileReader())] } }),
+  ));
+
+test('重试保留的思考继续占用消息字节预算', async () =>
+  fixture(async ({ start, end, store }) => {
+    let calls = 0;
+    const run = await start(async () => {
+      calls++;
+      return new Response(reasoningFailure().replace('先分析', 'x'.repeat(700_000)), {
+        headers: { 'content-type': 'text/event-stream' },
+      });
+    });
+    assert.equal((await end).status, 'failed');
+    assert.equal(calls, 2);
+    const message = (await store.getMessage(run.outputMessageId))!;
+    assert.equal(
+      message.parts.reduce((size, p) => size + Buffer.byteLength(p.text), 0),
+      1_048_576,
+    );
+    assert.equal(message.parts[0]!.recoveryExcluded, true);
+    assert.equal(message.parts[1]!.state, 'truncated');
+    assert.equal((await store.getRun(run.runId))!.errorCode, 'model-output-too-large');
+  }));
+
+test('多次恢复不能绕过消息分块上限或重试次数', async () =>
+  fixture(
+    async ({ start, end, store }) => {
+      const source = reasoningFailure('anthropic', true);
+      const first = source.indexOf('event: content_block_start');
+      const last = source.indexOf('event: error');
+      const blocks = Array.from({ length: 128 }, (_, index) =>
+        source.slice(first, last).replaceAll('"index":0', `"index":${index}`),
+      ).join('');
+      let calls = 0;
+      const run = await start(
+        async () => {
+          calls++;
+          return new Response(source.slice(0, first) + blocks + source.slice(last), {
+            headers: { 'content-type': 'text/event-stream' },
+          });
+        },
+        { protocol: 'anthropic' },
       );
-    }));
+      assert.equal((await end).status, 'failed');
+      assert.equal(calls, 3);
+      assert.equal((await store.getMessage(run.outputMessageId))!.parts.length, 256);
+    },
+    { baseDelayMs: 1, timeoutMs: 10_000 },
+  ));
 
 test('等待状态写入失败不发第二个请求，已保存失败记录可核对', async () =>
   fixture(
@@ -564,7 +894,7 @@ test('工具完成后重试后续模型请求，读取只执行一次', async ()
             calls === 1
               ? readProtocolStream('chat-completions', { file_path: 'notes.txt' })
               : calls === 2
-                ? null
+                ? reasoningFailure()
                 : protocolStream('chat-completions', { chunks: ['读取完成'] });
           return content === null
             ? busy()

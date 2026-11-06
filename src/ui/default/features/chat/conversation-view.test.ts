@@ -101,6 +101,36 @@ function frame(
 function deferred() {
   return Promise.withResolvers<ChatConversationSnapshot>();
 }
+
+test('恢复元数据帧不重复结束或追加思考，刷新保留相同内容与归属', { timeout }, async () => {
+  const initial = snapshot();
+  initial.messages.items[0]!.parts[0]!.attemptId = 'failed-attempt';
+  const view = new ConversationView(initial);
+  try {
+    await view.initialize();
+    const parts = structuredClone(initial.messages.items[0]!.parts);
+    parts[0]!.recoveryExcluded = true;
+    assert.equal(await view.apply(frame([], parts)), true);
+    const message = view.getMessages()[0]!;
+    assert.equal(message.parts[0]!.text, initialParts[0]!.text);
+    assert.equal(message.parts[0]!.state, 'complete');
+    assert.equal(message.parts[0]!.recoveryExcluded, true);
+    assert.equal(message.parts.length, 2);
+    const reloaded = new ConversationView({
+      ...initial,
+      sequence: 9,
+      messages: { ...initial.messages, items: [message] },
+    });
+    try {
+      await reloaded.initialize();
+      assert.deepEqual(reloaded.getMessages()[0]!.parts, message.parts);
+    } finally {
+      reloaded.close();
+    }
+  } finally {
+    view.close();
+  }
+});
 async function waitFor(predicate: () => boolean): Promise<void> {
   for (let attempt = 0; attempt < 100; attempt++) {
     if (predicate()) return;

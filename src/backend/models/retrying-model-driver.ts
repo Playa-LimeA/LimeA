@@ -52,6 +52,7 @@ export async function* retryModelStream(options: {
     | 'protocol'
     | 'contextBreakdown'
     | 'maxOutputTokens'
+    | 'reasoningRecoveryAllowed'
   >;
   secrets: readonly string[];
   runAttempt: (request: {
@@ -111,7 +112,6 @@ export async function* retryModelStream(options: {
         const grant = await lifecycle.beforeAttempt(++attempt, options.model);
         await send({ type: 'model-attempt-started', state: grant.state });
         const capture = createModelFailureCapture(options.secrets);
-        let output = false;
         let hasText = false;
         let hasToolCalls = false;
         let ended = false;
@@ -126,10 +126,13 @@ export async function* retryModelStream(options: {
               terminal = event;
               break;
             }
-            if (!output) {
-              output = true;
-              await lifecycle.commitOutput();
-            }
+            await lifecycle.commitOutput(
+              event.type === 'reasoning-start' ||
+                event.type === 'reasoning-delta' ||
+                event.type === 'reasoning-end'
+                ? 'reasoning'
+                : 'other',
+            );
             if (event.type === 'text-delta' && event.delta.trim()) hasText = true;
             if (event.type === 'tool-call') hasToolCalls = true;
             await send(event);

@@ -224,6 +224,18 @@ export function createConversationStream(options: {
             type: event.part.kind === 'text' ? 'text-end' : 'reasoning-end',
             id: event.part.partId,
           });
+      } else if (event.type === 'attempt-output-recovered') {
+        for (const recovered of event.parts) {
+          const part = live.parts.find((value) => value.partId === recovered.partId);
+          if (
+            !part ||
+            part.kind !== 'reasoning' ||
+            part.attemptId !== recovered.attemptId ||
+            part.state === 'streaming'
+          )
+            throw new Error('invalid-conversation-projection');
+          part.recoveryExcluded = true;
+        }
       } else if (event.type === 'tool-updated') {
         const index = live.parts.findIndex((part) => part.partId === event.part.partId);
         const previous = live.parts[index];

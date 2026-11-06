@@ -304,6 +304,7 @@ export function createChatService(options: {
         let text = '';
         let observationIndex = 0;
         for (const part of message.parts) {
+          if (part.recoveryExcluded) continue;
           while (
             observationIndex < observations.length &&
             (observations[observationIndex]!.beforePartOrdinal ?? Infinity) <= part.ordinal

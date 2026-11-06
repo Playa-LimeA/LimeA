@@ -34,6 +34,8 @@ export const messagePartsSchema = z
         state: z.enum(['streaming', 'complete', 'cancelled', 'failed', 'truncated', 'interrupted']),
         startedAt: timestamp,
         endedAt: timestamp.nullable(),
+        attemptId: z.string().min(1).max(128).optional(),
+        recoveryExcluded: z.literal(true).optional(),
       })
       .strict(),
   )
@@ -58,6 +60,11 @@ export const messagePartsSchema = z
         context.addIssue({ code: 'custom', message: '工具标识或参数容量无效' });
       if (part.kind !== 'tool' && part.tool)
         context.addIssue({ code: 'custom', message: '正文不能引用工具' });
+      if (
+        part.recoveryExcluded &&
+        (!part.attemptId || part.kind !== 'reasoning' || part.state === 'streaming')
+      )
+        context.addIssue({ code: 'custom', message: '只能隔离已结束且有尝试归属的思考' });
       if (part.ordinal !== index || identifiers.has(part.partId))
         context.addIssue({ code: 'custom', message: '分块标识必须唯一，顺序必须从零连续' });
       identifiers.add(part.partId);
@@ -79,17 +86,33 @@ export const messagePartsSchema = z
   });
 
 export function readMessageParts(db: DatabaseSync, messageId: string): ChatMessagePart[] {
+  const hasAttemptColumn = db
+    .prepare('PRAGMA table_info(message_parts)')
+    .all()
+    .some((column) => column['name'] === 'attempt_id');
   const hasToolColumn = db
     .prepare('PRAGMA table_info(message_parts)')
     .all()
     .some((column) => column['name'] === 'tool_execution_id');
   const rows = db
     .prepare(
-      `SELECT part_id AS partId, kind, ordinal, content AS text, state, started_at AS startedAt, ended_at AS endedAt, ${hasToolColumn ? 'tool_execution_id' : 'NULL'} AS executionId FROM message_parts WHERE message_id = ? ORDER BY ordinal`,
+      `SELECT part_id AS partId, kind, ordinal, content AS text, state, started_at AS startedAt, ended_at AS endedAt, ${hasToolColumn ? 'tool_execution_id' : 'NULL'} AS executionId, ${hasAttemptColumn ? 'attempt_id' : 'NULL'} AS attemptId FROM message_parts WHERE message_id = ? ORDER BY ordinal`,
     )
     .all(messageId) as unknown as ChatMessagePart[];
   return rows.map((row) => {
-    const { executionId, ...part } = row as ChatMessagePart & { executionId: string | null };
+    const { executionId, attemptId, ...stored } = row as ChatMessagePart & {
+      executionId: string | null;
+    };
+    const part: ChatMessagePart = {
+      ...stored,
+      ...(attemptId ? { attemptId } : {}),
+      ...(attemptId &&
+      db
+        .prepare('SELECT 1 FROM model_attempt_recoveries WHERE attempt_id=? AND message_id=?')
+        .get(attemptId, messageId)
+        ? { recoveryExcluded: true as const }
+        : {}),
+    };
     if (!executionId) return part;
     const record = readToolExecution(db, executionId);
     if (!record || record.messageId !== messageId)
@@ -111,7 +134,9 @@ export function sameMessageParts(left: ChatMessagePart[], right: ChatMessagePart
         part.text === other.text &&
         part.state === other.state &&
         part.startedAt === other.startedAt &&
-        part.endedAt === other.endedAt
+        part.endedAt === other.endedAt &&
+        part.attemptId === other.attemptId &&
+        part.recoveryExcluded === other.recoveryExcluded
       );
     })
   );
@@ -144,7 +169,8 @@ export function writeMessageParts(
       before.ordinal !== after.ordinal ||
       before.kind !== after.kind ||
       before.tool?.executionId !== after.tool?.executionId ||
-      before.startedAt !== after.startedAt
+      before.startedAt !== after.startedAt ||
+      before.attemptId !== after.attemptId
     )
       fail('output-parts-conflict', '已保存的分块身份与顺序不能改写');
     if (before.state !== 'streaming') {
@@ -158,10 +184,35 @@ export function writeMessageParts(
     .prepare('PRAGMA table_info(message_parts)')
     .all()
     .some((column) => column['name'] === 'tool_execution_id');
+  const hasAttemptColumn = db
+    .prepare('PRAGMA table_info(message_parts)')
+    .all()
+    .some((column) => column['name'] === 'attempt_id');
   const insert = db.prepare(
-    `INSERT INTO message_parts(message_id, part_id, ordinal, kind, content, state, started_at, ended_at${hasToolColumn ? ', tool_execution_id' : ''}) VALUES (?, ?, ?, ?, ?, ?, ?, ?${hasToolColumn ? ', ?' : ''}) ON CONFLICT (message_id, part_id) DO UPDATE SET content = excluded.content, state = excluded.state, ended_at = excluded.ended_at`,
+    `INSERT INTO message_parts(message_id, part_id, ordinal, kind, content, state, started_at, ended_at${hasToolColumn ? ', tool_execution_id' : ''}${hasAttemptColumn ? ', attempt_id' : ''}) VALUES (?, ?, ?, ?, ?, ?, ?, ?${hasToolColumn ? ', ?' : ''}${hasAttemptColumn ? ', ?' : ''}) ON CONFLICT (message_id, part_id) DO UPDATE SET content = excluded.content, state = excluded.state, ended_at = excluded.ended_at`,
   );
   for (const part of parts) {
+    if (part.attemptId) {
+      if (
+        !hasAttemptColumn ||
+        !db
+          .prepare(
+            'SELECT 1 FROM model_attempts a JOIN runs r ON r.run_id=a.run_id WHERE a.attempt_id=? AND r.output_message_id=?',
+          )
+          .get(part.attemptId, messageId)
+      )
+        fail('attempt-conflict', '尝试不属于此消息');
+      const recovered = Boolean(
+        db
+          .prepare('SELECT 1 FROM model_attempt_recoveries WHERE attempt_id=? AND message_id=?')
+          .get(part.attemptId, messageId),
+      );
+      if (
+        recovered !== Boolean(part.recoveryExcluded) ||
+        (recovered && !prior.some((value) => value.partId === part.partId))
+      )
+        fail('attempt-conflict', '恢复标记必须来自已保存的恢复记录');
+    } else if (part.recoveryExcluded) fail('attempt-conflict', '恢复分块缺少尝试归属');
     if (part.tool) {
       const record = readToolExecution(db, part.tool.executionId);
       if (
@@ -183,6 +234,7 @@ export function writeMessageParts(
       part.startedAt,
       part.endedAt,
       ...(hasToolColumn ? [part.tool?.executionId ?? null] : []),
+      ...(hasAttemptColumn ? [part.attemptId ?? null] : []),
     );
   }
   const body = parts

@@ -203,6 +203,7 @@ export function createRunController(options: {
     let attemptedRevision = 0;
     let persistFailed = false;
     let pendingWrite: Promise<void> | undefined;
+    let recoveryInProgress = false;
     let status: FinishRun['status'] = 'failed';
     let boundaryError: string | undefined;
     let currentAttemptId: string | null = null;
@@ -233,6 +234,7 @@ export function createRunController(options: {
         state: 'streaming',
         startedAt: Date.now(),
         endedAt: null,
+        ...(currentAttemptId ? { attemptId: currentAttemptId } : {}),
       };
       parts.push(part);
       modelParts.set(key, part);
@@ -297,6 +299,7 @@ export function createRunController(options: {
     };
 
     const persist = (): Promise<void> => {
+      if (recoveryInProgress) return pendingWrite ?? Promise.resolve();
       if (pendingWrite) return pendingWrite;
       if (persistFailed || changes === persistedChanges) return Promise.resolve();
       const snapshot = structuredClone(parts);
@@ -504,6 +507,7 @@ export function createRunController(options: {
           // 闭包里不能安全收窄可变的 enabledTools，先固定为本步快照。
           const stepTools = enabledTools;
           modelParts.clear();
+          currentAttemptId = null;
           trace('run.model-step', { stepId, stepOrdinal, tools: !!stepTools, callCount });
           const stepStart = parts.length;
           const calls = new Map<
@@ -733,6 +737,57 @@ export function createRunController(options: {
                     signal: controller.signal,
                     ...options.retryPolicy,
                     timeoutMs,
+                    recoverReasoning: async (attempt, retryState) => {
+                      if (
+                        controller.signal.aborted ||
+                        persistFailed ||
+                        boundaryError ||
+                        calls.size ||
+                        currentAttemptId !== attempt.attemptId ||
+                        !options.attempts?.recoverModelAttempt
+                      )
+                        return null;
+                      recoveryInProgress = true;
+                      try {
+                        await pendingWrite;
+                        if (persistFailed) throw new ToolStorageError();
+                        if (controller.signal.aborted) return null;
+                        const own = parts.filter((part) => part.attemptId === attempt.attemptId);
+                        if (
+                          !own.length ||
+                          own.some((part) => part.kind !== 'reasoning' || part.recoveryExcluded)
+                        )
+                          return null;
+                        for (const part of own) {
+                          if (!flushTrailing(part)) return null;
+                          endPart(part, 'failed');
+                        }
+                        if (boundaryError || controller.signal.aborted) return null;
+                        const nextRevision = Math.max(revision, attemptedRevision) + 1;
+                        attemptedRevision = nextRevision;
+                        const saved = await options.attempts.recoverModelAttempt({
+                          runId: record.runId,
+                          attemptId: attempt.attemptId,
+                          revision: nextRevision,
+                          parts: structuredClone(parts),
+                          retryState,
+                        });
+                        revision = nextRevision;
+                        for (const part of own) part.recoveryExcluded = true;
+                        changes++;
+                        persistedChanges = changes;
+                        modelParts.clear();
+                        trailingSurrogates.clear();
+                        notify({
+                          ...identity,
+                          type: 'attempt-output-recovered',
+                          parts: structuredClone(own),
+                        });
+                        return saved;
+                      } finally {
+                        recoveryInProgress = false;
+                      }
+                    },
                     ...(options.tools?.modelAttempt
                       ? {
                           onAttempt: (attempt) =>

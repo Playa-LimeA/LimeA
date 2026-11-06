@@ -257,7 +257,19 @@ export function createContextArchiveRepositories(
       )
       .all(basic.messageId);
     if (!parts.length) insert(`${prefix}.0000000001.content`, 'content', basic.messageId, {});
+    const recoveriesAvailable = Boolean(
+      db.prepare("SELECT 1 FROM sqlite_schema WHERE name='model_attempt_recoveries'").get(),
+    );
     for (const p of parts) {
+      if (
+        recoveriesAvailable &&
+        db
+          .prepare(
+            'SELECT 1 FROM message_parts p JOIN model_attempt_recoveries r ON r.attempt_id=p.attempt_id AND r.message_id=p.message_id WHERE p.message_id=? AND p.part_id=?',
+          )
+          .get(basic.messageId, String(p.part_id))
+      )
+        continue;
       const key = `${prefix}.${String(Number(p.ordinal) * 2 + 1).padStart(10, '0')}`;
       const origin = {
         kind: 'part' as const,

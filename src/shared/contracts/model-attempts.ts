@@ -96,6 +96,8 @@ export const modelAttemptSchema = z
     startedAt: time,
     finishedAt: time.nullable(),
     outputCommitted: z.boolean(),
+    outputKind: z.enum(['reasoning', 'other']).optional(),
+    reasoningRecoveryAllowed: z.boolean().optional(),
     failure: modelFailureSchema.nullable(),
     response: modelResponseSchema,
     usage: modelTokenUsageSchema.nullable(),

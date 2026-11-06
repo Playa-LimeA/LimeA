@@ -28,6 +28,10 @@ export function createModelAttemptLifecycle(options: {
   maxAttempts?: number;
   baseDelayMs?: number;
   onAttempt?: (attempt: ModelAttempt) => Promise<void>;
+  recoverReasoning?: (
+    attempt: ModelAttempt,
+    state: SaveModelRetryState,
+  ) => Promise<ModelRetryState | null>;
 }): ModelAttemptLifecycle {
   const budget = options.timeoutMs ?? MODEL_STEP_TIMEOUT_MS;
   const maxAttempts = options.maxAttempts ?? MODEL_DEFAULT_ATTEMPTS;
@@ -94,11 +98,15 @@ export function createModelAttemptLifecycle(options: {
       check();
       return { state: next, timeoutMs: Math.max(1, Math.ceil(deadline - performance.now())) };
     },
-    async commitOutput() {
+    async commitOutput(kind = 'other') {
       check();
-      if (!current || current.outputCommitted) return;
+      if (
+        !current ||
+        (current.outputCommitted && (current.outputKind === 'other' || current.outputKind === kind))
+      )
+        return;
       current = await save(() =>
-        options.store.saveModelAttempt({ ...current!, outputCommitted: true }),
+        options.store.saveModelAttempt({ ...current!, outputCommitted: true, outputKind: kind }),
       );
       check();
     },
@@ -130,7 +138,12 @@ export function createModelAttemptLifecycle(options: {
       if (
         signal.aborted ||
         performance.now() >= deadline ||
-        current.outputCommitted ||
+        (current.outputCommitted &&
+          !(
+            current.outputKind === 'reasoning' &&
+            current.reasoningRecoveryAllowed &&
+            options.recoverReasoning
+          )) ||
         !current.failure?.retryable ||
         current.attempt >= maxAttempts
       )
@@ -142,11 +155,27 @@ export function createModelAttemptLifecycle(options: {
         return null;
       }
       const waitUntil = performance.now() + delay;
-      const next = await update({
-        state: 'waiting',
+      const patch = {
+        state: 'waiting' as const,
         stopReason: null,
         nextAttemptAt: Date.now() + delay,
-      });
+      };
+      const next = current.outputCommitted
+        ? await save(() =>
+            options.recoverReasoning!(current!, {
+              runId: options.runId,
+              stepId: options.stepId,
+              attemptId: current!.attemptId,
+              attempt: current!.attempt,
+              maxAttempts,
+              category: current!.failure?.category ?? null,
+              statusCode: current!.response.statusCode,
+              ...patch,
+            }),
+          )
+        : await update(patch);
+      if (!next) return null;
+      state = next;
       check();
       return { state: next, waitUntil };
     },
@@ -180,7 +209,8 @@ export function createModelAttemptLifecycle(options: {
             : 'cancelled'
           : current.status === 'succeeded'
             ? null
-            : current.outputCommitted
+            : current.outputCommitted &&
+                !(current.outputKind === 'reasoning' && current.reasoningRecoveryAllowed)
               ? 'output-committed'
               : !current.failure?.retryable
                 ? 'not-retryable'

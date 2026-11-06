@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import type { ModelAttemptStore } from '../../harness/ports/model-attempt-store.ts';
+import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
 import {
   modelAttemptSchema,
   modelRetryStateSchema,
@@ -8,6 +9,7 @@ import {
   type ModelRetryState,
 } from '../../shared/contracts/model-attempts.ts';
 import { fail } from './errors.ts';
+import { messagePartsSchema, writeMessageParts } from './message-parts.ts';
 
 const id = z.string().min(1).max(128);
 const ownerSchema = z.object({ sessionId: id, runId: id }).strict();
@@ -71,6 +73,7 @@ export function createModelAttemptRepositories(
         'modelName',
         'protocol',
         'startedAt',
+        'reasoningRecoveryAllowed',
       ] as const)
         if (input[key] !== previous[key]) fail('attempt-conflict', '请求尝试身份不能变更');
       if (previous.status !== 'requesting') {
@@ -79,6 +82,8 @@ export function createModelAttemptRepositories(
       }
       if (previous.outputCommitted && !input.outputCommitted)
         fail('attempt-conflict', '内容提交边界不能回退');
+      if (previous.outputKind === 'other' && input.outputKind !== 'other')
+        fail('attempt-conflict', '非思考输出不能退回思考');
     } else {
       if (input.status !== 'requesting' || input.finishedAt !== null || input.outputCommitted)
         fail('attempt-conflict', '必须先保存请求尝试意图');
@@ -154,6 +159,79 @@ export function createModelAttemptRepositories(
     ) => Awaited<ReturnType<ModelAttemptStore[K]>>;
   } = {
     saveModelAttempt: (value) => transact(() => saveAttempt(value)),
+    recoverModelAttempt(value) {
+      const input = z
+        .object({
+          runId: id,
+          attemptId: id,
+          revision: z.number().int().positive(),
+          parts: messagePartsSchema,
+          retryState: modelRetryStateSchema.omit({ revision: true }),
+        })
+        .strict()
+        .parse(value);
+      return transact(() => {
+        assertActive(input.runId);
+        const attempt = readAttempt(input.attemptId);
+        const previous = getState(input.runId);
+        const next = input.retryState;
+        if (
+          !attempt ||
+          attempt.runId !== input.runId ||
+          attempt.status !== 'failed' ||
+          !attempt.failure?.retryable ||
+          !attempt.reasoningRecoveryAllowed ||
+          !attempt.outputCommitted ||
+          attempt.outputKind !== 'reasoning' ||
+          attempt.attempt >= (attempt.maxAttempts ?? 3) ||
+          previous?.attemptId !== attempt.attemptId ||
+          previous.state !== 'requesting' ||
+          previous.stopReason !== null ||
+          next.runId !== attempt.runId ||
+          next.stepId !== attempt.stepId ||
+          next.attemptId !== attempt.attemptId ||
+          next.attempt !== attempt.attempt ||
+          next.maxAttempts !== attempt.maxAttempts ||
+          next.state !== 'waiting' ||
+          next.stopReason !== null ||
+          next.nextAttemptAt === null ||
+          next.category !== attempt.failure.category ||
+          next.statusCode !== attempt.response.statusCode
+        )
+          fail('attempt-conflict', '思考恢复条件不成立');
+        const run = db
+          .prepare('SELECT output_message_id FROM runs WHERE run_id=?')
+          .get(input.runId)!;
+        const messageId = String(run['output_message_id']);
+        const own = input.parts.filter((part) => part.attemptId === input.attemptId);
+        if (
+          !own.length ||
+          own.some(
+            (part) =>
+              part.kind !== 'reasoning' ||
+              !['complete', 'failed'].includes(part.state) ||
+              part.recoveryExcluded,
+          ) ||
+          db
+            .prepare(
+              "SELECT 1 FROM tool_executions WHERE run_id=? AND (step_id=? OR status IN ('input-streaming','queued','running','unknown'))",
+            )
+            .get(input.runId, attempt!.stepId)
+        )
+          fail('attempt-conflict', '思考恢复不能包含工具意图或未决执行');
+        writeMessageParts(db, messageId, input.revision, input.parts as ChatMessagePart[]);
+        db.prepare(
+          'INSERT INTO model_attempt_recoveries(attempt_id,run_id,message_id,checkpoint_revision,created_at) VALUES(?,?,?,?,?)',
+        ).run(input.attemptId, input.runId, messageId, input.revision, Date.now());
+        const result = { ...next, revision: previous!.revision + 1 };
+        db.prepare('UPDATE model_retry_states SET payload=?,revision=? WHERE run_id=?').run(
+          JSON.stringify(result),
+          result.revision,
+          input.runId,
+        );
+        return result;
+      });
+    },
     saveModelRetryState(value) {
       const input = modelRetryStateSchema.parse({ ...value, revision: 0 });
       return transact(() => {

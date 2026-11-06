@@ -18,6 +18,10 @@ export interface ChatMessagePart {
   state: ChatMessagePartState;
   startedAt: number;
   endedAt: number | null;
+  /** 旧分块没有尝试归属；不可通过内容猜测或回填。 */
+  attemptId?: string | undefined;
+  /** 由持久恢复记录投影，内容与原终态保持不变。 */
+  recoveryExcluded?: true | undefined;
   tool?: ChatToolView | undefined;
 }
 

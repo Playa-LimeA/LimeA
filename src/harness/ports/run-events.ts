@@ -14,6 +14,7 @@ export type RunEvent = RunEventIdentity &
     | { type: 'part-started'; part: ChatMessagePart }
     | { type: 'part-delta'; partId: string; offset: number; delta: string }
     | { type: 'part-ended'; part: ChatMessagePart }
+    | { type: 'attempt-output-recovered'; parts: ChatMessagePart[] }
     | { type: 'tool-updated'; part: ChatMessagePart }
     | { type: 'output-delta'; offset: number; delta: string }
     | {

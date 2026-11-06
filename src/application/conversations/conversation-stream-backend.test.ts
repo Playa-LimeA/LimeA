@@ -132,6 +132,36 @@ function finish(
   stream.apply({ ...identity(run), type: 'run-finished', parts: [value], status: 'completed' });
 }
 
+test('恢复独立发布元数据，不再发送已结束思考的结束事件', async () => {
+  await fixture(async ({ database, stream, frames }) => {
+    const run = database.store.beginRun(runInput());
+    const value = { ...part('reasoning-1'), attemptId: 'attempt-1' };
+    start(stream, run, value);
+    await stream.open({ sessionId: 'session', subscriptionId: 'viewer' });
+    delta(stream, run, value, '保留思考');
+    value.state = 'complete';
+    value.endedAt = 20;
+    stream.apply({ ...identity(run), type: 'part-ended', part: value });
+    stream.apply({
+      ...identity(run),
+      type: 'attempt-output-recovered',
+      parts: [{ ...value, recoveryExcluded: true }],
+    });
+    const snapshot = await stream.open({ sessionId: 'session', subscriptionId: 'reopened' });
+    const output = snapshot.messages.items.at(-1)!;
+    assert.equal(output.parts[0]!.recoveryExcluded, true);
+    assert.equal(output.parts[0]!.text, '保留思考');
+    assert.equal(output.parts[0]!.state, 'complete');
+    assert.equal(
+      frames
+        .filter((f) => f.subscriptionId === 'viewer')
+        .flatMap((f) => f.chunks)
+        .filter((c) => c.type === 'reasoning-end').length,
+      1,
+    );
+  });
+});
+
 test('订阅建立前快速失败时从持久运行恢复错误，后续成功不会继承旧提示', async () => {
   await fixture(async ({ database, stream }) => {
     const first = database.store.beginRun(runInput());

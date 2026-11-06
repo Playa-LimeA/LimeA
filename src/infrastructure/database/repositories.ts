@@ -985,7 +985,10 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         );
         if (parts.some((part) => part.state === 'streaming'))
           fail('output-part-unfinished', '运行收尾必须提交已结束的分块');
-        if (input.status === 'completed' && parts.some((part) => part.state !== 'complete'))
+        if (
+          input.status === 'completed' &&
+          parts.some((part) => part.state !== 'complete' && !part.recoveryExcluded)
+        )
           fail('output-part-status-conflict', '未正常完成的分块不能投影为成功运行');
         if (run.status !== 'running') {
           if (

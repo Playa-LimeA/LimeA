@@ -152,6 +152,11 @@ function validateParts(parts: Omit<ChatMessagePart, 'text'>[]): void {
   const ids = new Set<string>();
   for (const [index, part] of parts.entries()) {
     if (
+      part.recoveryExcluded &&
+      (part.kind !== 'reasoning' || !part.attemptId || part.state === 'streaming')
+    )
+      throw new ConversationViewError('invalid-stream');
+    if (
       !part.partId ||
       ids.has(part.partId) ||
       part.ordinal !== index ||

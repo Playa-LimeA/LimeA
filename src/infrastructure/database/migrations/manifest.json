@@ -273,5 +273,10 @@
     "id": "0056_context_compaction_reconcile",
     "file": "0056_context_compaction_reconcile.sql",
     "sha256": "8b77edc81f394e18672f93af37d9e391f57275f59061a57cc67fc71b0389c562"
+  },
+  {
+    "id": "0057_reasoning_recovery",
+    "file": "0057_reasoning_recovery.sql",
+    "sha256": "fc1c31d238802b73549e67494832ccf9cab3b623c54c6ad9d1ff880282ffa933"
   }
 ]

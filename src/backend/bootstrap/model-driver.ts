@@ -439,6 +439,9 @@ export async function createModelDriver(
           modelName: getModel(offering!.modelId)?.name ?? connection.offeringId,
           protocol,
           maxOutputTokens: maxOutputTokens ?? null,
+          reasoningRecoveryAllowed: Boolean(
+            contextSummary || privateTask || exclusiveTools || !binding.hostedTools,
+          ),
           ...(breakdown ? { contextBreakdown: breakdown } : {}),
         },
         secrets: sensitive,

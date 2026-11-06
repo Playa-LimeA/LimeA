@@ -83,7 +83,11 @@ function snapshot(db: DatabaseSync) {
 function verify(db: DatabaseSync, before: ReturnType<typeof snapshot>) {
   const after = snapshot(db);
   assert.deepEqual(after.ledger.slice(0, before.ledger.length), before.ledger);
-  assert.deepEqual({ ...after, ledger: [] }, { ...before, ledger: [] });
+  // 0057 只新增可空归属，不根据历史内容猜测尝试。
+  assert.deepEqual(
+    { ...after, ledger: [], parts: after.parts.map((p) => ({ ...p })) },
+    { ...before, ledger: [], parts: before.parts.map((p) => ({ ...p, attempt_id: null })) },
+  );
   assert.equal(checkLedger(db, migrations).length, migrations.length);
   assert.ok(
     db.prepare("SELECT 1 FROM sqlite_schema WHERE name='context_compaction_attempts'").get(),

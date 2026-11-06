@@ -317,6 +317,7 @@ export function createDatabaseClient(options: {
     listCommandLogsForCleanup: (...args) => invoke('listCommandLogsForCleanup', ...args),
     clearCommandLogs: (...args) => invoke('clearCommandLogs', ...args),
     saveModelAttempt: (input) => invoke('saveModelAttempt', input),
+    recoverModelAttempt: (input) => invoke('recoverModelAttempt', input),
     getContextCompaction: (sessionId) => invoke('getContextCompaction', sessionId),
     beginContextCompactionAttempt: (input) => invoke('beginContextCompactionAttempt', input),
     completeContextCompactionAttempt: (input) => invoke('completeContextCompactionAttempt', input),

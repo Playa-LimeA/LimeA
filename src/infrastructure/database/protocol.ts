@@ -201,6 +201,7 @@ export const STORE_METHODS: StoreMethod[] = [
   'listCommandLogsForCleanup',
   'clearCommandLogs',
   'saveModelAttempt',
+  'recoverModelAttempt',
   'getContextCompaction',
   'beginContextCompactionAttempt',
   'completeContextCompactionAttempt',

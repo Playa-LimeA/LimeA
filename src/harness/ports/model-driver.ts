@@ -26,9 +26,10 @@ export interface ModelAttemptLifecycle {
       | 'protocol'
       | 'contextBreakdown'
       | 'maxOutputTokens'
+      | 'reasoningRecoveryAllowed'
     >,
   ): Promise<{ state: ModelRetryState; timeoutMs: number }>;
-  commitOutput(): Promise<void>;
+  commitOutput(kind?: 'reasoning' | 'other'): Promise<void>;
   finishAttempt(result: {
     status: 'succeeded' | 'failed' | 'cancelled' | 'timeout';
     response: ModelResponse;
