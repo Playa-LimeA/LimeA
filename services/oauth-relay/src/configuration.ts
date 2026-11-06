@@ -1,0 +1,57 @@
+import { z } from 'zod';
+import { digest, keyring, decode } from './crypto.ts';
+import { RelayError } from './protocol.ts';
+
+const settingsSchema = z.object({
+  PUBLIC_ORIGIN: z.url(),
+  NOTION_CLIENT_ID: z.string().min(1).max(256),
+  NOTION_CLIENT_SECRET: z.string().min(1).max(2048),
+  RESULT_KEYRING: z.string().min(1),
+  FINGERPRINT_KEY: z.string().min(1),
+  GATEWAY_ID: z.string().min(1),
+  REGISTRATION_ID: z.string().regex(/^[a-z0-9-]+$/),
+  CONFIG_VERSION: z.string().min(1),
+  STORAGE_EPOCH: z.string().min(1),
+  ACCEPT_CREATED_AFTER: z.string().regex(/^\d{1,15}$/),
+  DISPATCH_ENABLED: z.enum(['true', 'false']),
+});
+export type Settings = z.infer<typeof settingsSchema>;
+export function settings(env: unknown): Settings {
+  const parsed = settingsSchema.safeParse(env);
+  if (!parsed.success) throw new RelayError('configuration_error', 503);
+  const result = parsed.data;
+  const origin = new URL(result.PUBLIC_ORIGIN);
+  if (
+    origin.protocol !== 'https:' ||
+    origin.origin !== result.PUBLIC_ORIGIN ||
+    origin.username ||
+    origin.password
+  )
+    throw new RelayError('configuration_error', 503);
+  keyring(result.RESULT_KEYRING);
+  try {
+    if (decode(result.FINGERPRINT_KEY).length !== 32) throw new Error();
+  } catch {
+    throw new RelayError('configuration_error', 503);
+  }
+  return result;
+}
+export function requireDispatch(config: Settings) {
+  if (config.DISPATCH_ENABLED !== 'true') throw new RelayError('registration_disabled', 503);
+}
+export function callbackUrl(config: Settings) {
+  return `${config.PUBLIC_ORIGIN}/v1/registrations/${config.REGISTRATION_ID}/callback`;
+}
+export function configStamp(config: Settings) {
+  return digest(
+    JSON.stringify([
+      config.GATEWAY_ID,
+      config.REGISTRATION_ID,
+      config.PUBLIC_ORIGIN,
+      config.NOTION_CLIENT_ID,
+      config.CONFIG_VERSION,
+      config.STORAGE_EPOCH,
+      'notion-read',
+    ]),
+  );
+}

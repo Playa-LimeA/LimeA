@@ -67,6 +67,8 @@ export default defineConfig(
     'coverage/**',
     'examples/**',
     'internal-docs/**',
+    // 独立部署服务在自身目录运行质量检查。
+    'services/oauth-relay/**',
     // 本地独立角色库和插件工作区不进主仓库质量门禁。
     'LimeA-Characters/**',
     'LimeA-Plugins/**',

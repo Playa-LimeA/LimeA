@@ -1,0 +1,9 @@
+# Copy to .dev.vars.development; never use production credentials in local development.
+# Use a fixed HTTPS development domain for a real callback; unit tests need no credentials.
+PUBLIC_ORIGIN="https://your-development-gateway.example"
+NOTION_CLIENT_ID="replace-with-development-client-id"
+NOTION_CLIENT_SECRET="replace-with-development-client-secret"
+# Generate independent random 32-byte keys; Base64URL without padding.
+RESULT_KEYRING='{"active":"v1","keys":{"v1":"replace-with-random-32-byte-key"}}'
+FINGERPRINT_KEY="replace-with-independent-random-32-byte-key"
+DISPATCH_ENABLED="false"

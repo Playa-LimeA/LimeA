@@ -5,6 +5,8 @@ release/
 artifacts/
 coverage/
 internal-docs/
+# 独立部署服务使用自己的格式检查。
+/services/oauth-relay/
 # 本地独立角色库和插件工作区
 /LimeA-Characters/
 /LimeA-Plugins/

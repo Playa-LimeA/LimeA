@@ -1,0 +1,14 @@
+# This deployable service deliberately has its own dependency graph and lockfile.
+packages:
+  - .
+minimumReleaseAgeExclude:
+  - '@cloudflare/build-output-utils@0.9.10'
+  - '@cloudflare/config@0.30.2'
+  - '@cloudflare/runtime-types@0.1.23'
+  - cf@1.0.0-beta.28
+  - miniflare@5.20261104.0-beta
+  - '@cloudflare/vite-plugin@2.0.0-beta.v.12'
+saveExact: true
+allowBuilds:
+  workerd: true
+  esbuild: true

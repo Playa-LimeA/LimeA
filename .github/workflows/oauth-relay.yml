@@ -1,0 +1,33 @@
+name: OAuth relay checks
+
+on:
+  pull_request:
+    paths:
+      - 'services/oauth-relay/**'
+      - '.github/workflows/oauth-relay.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'services/oauth-relay/**'
+      - '.github/workflows/oauth-relay.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/oauth-relay
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.22.0'
+      - run: npm install --global pnpm@12.10.1
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm build
+      - run: pnpm run deploy:dry-run

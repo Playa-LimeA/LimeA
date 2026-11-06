@@ -1,0 +1,50 @@
+{
+  "name": "@limea/oauth-relay",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.10.1",
+  "engines": {
+    "node": ">=24.22.0 <25"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "24.22.0",
+      "onFail": "download"
+    }
+  },
+  "scripts": {
+    "dev": "node scripts/runtime.mjs cf dev --mode development",
+    "types": "node scripts/runtime.mjs cf workers types",
+    "typecheck": "pnpm types && tsc --noEmit && tsc -p test/tsconfig.json",
+    "test": "node scripts/runtime.mjs vitest run",
+    "lint": "eslint . --max-warnings 0",
+    "format:check": "prettier . --check",
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
+    "build": "node scripts/runtime.mjs cf build",
+    "deploy:dry-run": "node scripts/runtime.mjs cf deploy --prebuilt --dry-run",
+    "deploy": "node scripts/runtime.mjs cf deploy --prebuilt",
+    "deploy:bootstrap": "node scripts/runtime.mjs cf deploy --mode bootstrap"
+  },
+  "dependencies": {
+    "@notionhq/client": "5.31.0",
+    "zod": "4.6.5"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.0-beta.v.12",
+    "@cloudflare/vitest-plugin": "1.5.1",
+    "@eslint/js": "10.0.1",
+    "@msw/cloudflare": "0.2.0",
+    "@types/node": "24.19.1",
+    "cf": "1.0.0-beta.28",
+    "eslint": "10.12.0",
+    "globals": "17.13.0",
+    "msw": "3.0.3",
+    "prettier": "3.9.10",
+    "typescript": "6.0.2",
+    "typescript-eslint": "8.71.1",
+    "vite": "8.3.6",
+    "vitest": "5.0.4"
+  }
+}
