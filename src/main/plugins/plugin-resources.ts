@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { protocol, type Session } from 'electron';
 import { readFile } from 'node:fs/promises';
 import { resolve, relative, isAbsolute, extname } from 'node:path';
-import { inspectSearchPlugin, pluginDataDirectory } from '../../plugins/backend/search-host';
+import { inspectPlugin, pluginDataDirectory } from '../../plugins/backend/plugin-host';
 import {
   pluginBackgroundResource,
   pluginPanels,
@@ -101,7 +101,7 @@ export function createPluginResources(options: {
             name !== pluginIconResource(record.manifest)
           )
             return new Response(null, { status: 403 });
-          const checked = await inspectSearchPlugin(record.directory);
+          const checked = await inspectPlugin(record.directory);
           // Only the declared settings module may change its module-cache key for retry.
           if (url.hash && name !== pluginSettingsResource(checked.manifest))
             return new Response(null, { status: 403 });

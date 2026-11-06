@@ -11,7 +11,7 @@ import type { BackendModelContext } from '../../shared/protocol/backend';
 import type {
   PluginDialogRequest,
   PluginDialogResult,
-} from '../../shared/contracts/plugin-management';
+} from '../../shared/contracts/plugin-management.ts';
 import { serializeFailure } from '../../infrastructure/database/errors';
 import { StorageError } from '../../infrastructure/database/errors';
 import { ChatServiceError } from '../../application/conversations/chat-service';

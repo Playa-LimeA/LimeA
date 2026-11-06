@@ -107,8 +107,8 @@ export function composeServices(options: {
     request: import('../../shared/contracts/web-search').SearchCredentialRequest,
   ) => Promise<string | null>;
   pluginDialog?: (
-    request: import('../../shared/contracts/plugin-management').PluginDialogRequest,
-  ) => Promise<import('../../shared/contracts/plugin-management').PluginDialogResult>;
+    request: import('../../shared/contracts/plugin-management.ts').PluginDialogRequest,
+  ) => Promise<import('../../shared/contracts/plugin-management.ts').PluginDialogResult>;
   /** 定时任务派发前解析模型连接；缺省按无连接退避（测试环境）。 */
   resolveModelConnection?: (selection?: {
     profileId: string;

@@ -77,8 +77,7 @@ export function ServiceSettingsPage({
           if (result.selectedProviderId) setSelectedSource(result.selectedProviderId);
         } else {
           setPlugins(result);
-          // 插件来源可用性改变；切换回服务页前同步最新搜索投影。
-          setSettings(await services.getSearchSettings());
+          // 切回服务页时由上方加载流程刷新来源可用性。
         }
         setMessage(t(page === 'plugins' ? 'pluginManager.saved' : 'webSearch.saved'));
       }

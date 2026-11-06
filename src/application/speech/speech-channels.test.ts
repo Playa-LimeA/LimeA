@@ -31,12 +31,12 @@ async function fixture(t: test.TestContext) {
       async (...args: unknown[]) => (method as (...args: unknown[]) => unknown)(...args),
     ]),
   ) as unknown as SpeechStore & Pick<ConversationStore, 'getMessage'>;
-  const search = createPluginSearchFixture({
+  const services = createPluginSearchFixture({
     store: db.store as never,
     dataDirectory: root,
     resolveCredential: async () => null,
   });
-  await search.initialize();
+  await services.initialize();
   const provider: SpeechProvider = {
     id: 'limea.minimax',
     listVoices: async () => [],
@@ -47,7 +47,7 @@ async function fixture(t: test.TestContext) {
   const events: SpeechEvent[] = [];
   const service = createSpeechService({
     store,
-    host: search.host,
+    host: services.host,
     provider,
     dataDirectory: root,
     resolveCredential: async () => null,
@@ -56,7 +56,7 @@ async function fixture(t: test.TestContext) {
   await service.initialize();
   t.after(async () => {
     await service.dispose();
-    await search.dispose();
+    await services.dispose();
     db.close();
     await rm(root, { recursive: true, force: true });
   });
@@ -71,7 +71,7 @@ async function fixture(t: test.TestContext) {
       synthesize: async () => ({ audio: Uint8Array.of(1, 2), format: 'mp3' }),
       ...changes,
     };
-    search.host.registerSpeechBuiltin(
+    services.host.registerSpeechBuiltin(
       p,
       speechDescriptorSchema.parse({
         id: p.id,
@@ -110,18 +110,18 @@ async function fixture(t: test.TestContext) {
     }
     throw new Error('Missing terminal event');
   };
-  return { root, db, service, search, events, register, select, terminal };
+  return { root, db, service, services, events, register, select, terminal };
 }
 
 test('真实安装包贡献两个渠道，重启元数据一致，停用保留选中占位且不回退', async (t) => {
   const f = await fixture(t);
-  const imported = await f.search.plugins.import(resolve('examples/speech-plugin'));
+  const imported = await f.services.plugins.import(resolve('examples/speech-plugin'));
   assert.equal(imported.plugins.length, 1);
-  assert.equal(f.search.host.speechProviders.size, 1);
-  await f.search.plugins.enable('example.speech', true);
+  assert.equal(f.services.host.speechProviders.size, 1);
+  await f.services.plugins.enable('example.speech', true);
   let view = await f.service.channels();
   assert.equal(view.channels.length, 3);
-  assert.equal(f.search.plugins.resources().length, 1);
+  assert.equal(f.services.plugins.resources().length, 1);
   await f.select('example.speech.form', { frequency: 440, duration: 0.2, model: 'sine' });
   const id = crypto.randomUUID();
   await f.service.start({ requestId: id, text: 'test' });
@@ -131,14 +131,14 @@ test('真实安装包贡献两个渠道，重启元数据一致，停用保留�
   const audio = await f.service.audio(result.cacheKey);
   assert.equal(audio.format, 'wav');
   assert.equal(Buffer.from(audio.base64, 'base64').toString('ascii', 0, 4), 'RIFF');
-  await f.search.plugins.enable('example.speech', false);
+  await f.services.plugins.enable('example.speech', false);
   view = await f.service.channels();
   assert.equal(view.selectedProviderId, 'example.speech.form');
   assert.equal(
     view.channels.find((c) => c.descriptor.id === view.selectedProviderId)?.status,
     'disabled',
   );
-  assert.equal(f.search.plugins.resources().length, 0);
+  assert.equal(f.services.plugins.resources().length, 0);
   const muted = await f.service.savePreferences({
     expectedRevision: view.revision,
     enabled: false,
@@ -155,8 +155,8 @@ test('真实安装包贡献两个渠道，重启元数据一致，停用保留�
 
 test('音色档案固定所属渠道，编辑其他渠道或停用插件时不会更换合成引擎', async (t) => {
   const f = await fixture(t);
-  await f.search.plugins.import(resolve('examples/speech-plugin'));
-  await f.search.plugins.enable('example.speech', true);
+  await f.services.plugins.import(resolve('examples/speech-plugin'));
+  await f.services.plugins.enable('example.speech', true);
   const profileId = crypto.randomUUID();
   let view = await f.service.channels();
   await f.service.saveChannel(
@@ -185,7 +185,7 @@ test('音色档案固定所属渠道，编辑其他渠道或停用插件时不�
   const result = await f.terminal(requestId);
   assert.equal(result.type, 'complete');
   assert.equal(otherCalls, 0);
-  await f.search.plugins.enable('example.speech', false);
+  await f.services.plugins.enable('example.speech', false);
   view = await f.service.channels();
   assert.equal(view.profiles[0]?.name, '本机音色');
   assert.equal(
@@ -707,7 +707,7 @@ test('拒绝异步配置检查与失败的结构转换，不产生未处理拒�
   const p = f.register();
   const v = await f.select(p.id);
   const before = f.db.store.getSpeechLibrary();
-  const entry = f.search.host.speechProviders.get(p.id)!;
+  const entry = f.services.host.speechProviders.get(p.id)!;
   entry.descriptor.schemaVersion = 2;
   entry.provider.migrateConfig = (() =>
     Promise.reject(new Error('private diagnostic'))) as unknown as NonNullable<
@@ -741,7 +741,7 @@ test('插件忽略取消时保存未知结果并暂停后续准入，不把未�
       return new Promise(() => {});
     },
   });
-  f.search.host.speechProviders.get(p.id)!.pluginId = 'example.external';
+  f.services.host.speechProviders.get(p.id)!.pluginId = 'example.external';
   await f.select(p.id);
   const requestId = crypto.randomUUID();
   await f.service.start({ requestId, text: 'unconfirmed' });

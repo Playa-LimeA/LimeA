@@ -212,8 +212,8 @@ void start().catch((error)=>{console.error(error);app.quit();});
           },
         },
       });
-      const { inspectSearchPlugin } = await import('../src/plugins/backend/search-host.ts');
-      const checked = await inspectSearchPlugin(plugin);
+      const { inspectPlugin } = await import('../src/plugins/backend/plugin-host.ts');
+      const checked = await inspectPlugin(plugin);
       const base = 'limea-plugin://' + checked.digest + '/';
       const csp =
         "default-src 'self';script-src 'self' limea-plugin:;style-src 'self' 'unsafe-inline' limea-plugin:;img-src 'self' limea-plugin:;connect-src 'self';object-src 'none';base-uri 'self'";

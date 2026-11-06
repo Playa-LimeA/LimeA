@@ -69,12 +69,19 @@ test('插件管理页展示状态、搜索筛选、失败恢复、升级目标�
         ],
       };
       for (const channel of [
+        channels.getSearchSettings,
         channels.getPluginSettings,
         channels.setPluginEnabled,
         channels.importPlugin,
         channels.removePlugin,
       ])
         ipcMain.removeHandler(channel);
+      const calls = globalThis as { searchSettingsReads?: number };
+      calls.searchSettingsReads = 0;
+      ipcMain.handle(channels.getSearchSettings, () => {
+        calls.searchSettingsReads!++;
+        throw new Error('插件管理不应读取搜索设置');
+      });
       ipcMain.handle(channels.getPluginSettings, () => state);
       let failToggle = true;
       ipcMain.handle(channels.setPluginEnabled, (_event, input) => {
@@ -153,6 +160,12 @@ test('插件管理页展示状态、搜索筛选、失败恢复、升级目标�
       );
     }
     await manager.getByRole('heading', { name: '还没有安装插件' }).waitFor();
+    assert.equal(
+      await app.evaluate(
+        () => (globalThis as { searchSettingsReads?: number }).searchSettingsReads,
+      ),
+      0,
+    );
     await manager.getByRole('button', { name: '逛逛插件市场' }).click();
     await page
       .locator('.plugin-market-page:visible')

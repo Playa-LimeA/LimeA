@@ -16,7 +16,7 @@ import {
   pluginPanels,
   pluginSettingsResource,
 } from '../../shared/contracts/plugin-manifest.ts';
-import { searchProviderId } from '../../shared/contracts/web-search.ts';
+import { pluginId as pluginIdSchema } from '../../shared/contracts/plugin-common.ts';
 import {
   pluginMethodName,
   pluginDialogFiltersSchema,
@@ -418,7 +418,7 @@ export function createAbilityPluginHost(
       payload?: import('@limea/plugin-api').JsonValue,
     ) {
       if (
-        !searchProviderId.safeParse(pluginId).success ||
+        !pluginIdSchema.safeParse(pluginId).success ||
         !pluginMethodName.safeParse(method).success
       )
         throw searchError('plugin-command-unknown');

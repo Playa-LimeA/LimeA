@@ -1837,6 +1837,10 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         assert.equal(info.versions.electron, manifest.devDependencies.electron);
         assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
         assert.deepEqual(await page.evaluate(() => Object.keys(window.limea)), [
+          'knowledgeRequest',
+          'terminalRequest',
+          'browserRequest',
+          'browserMount',
           'listPluginMarket',
           'getPluginMarketIcon',
           'installMarketPlugin',
@@ -1877,8 +1881,8 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           'removeSkill',
           'rescanSkills',
           'openSkillsFolder',
-          'getSearchSettings',
           'getPluginSettings',
+          'getSearchSettings',
           'selectSearchProvider',
           'saveSearchSource',
           'testSearchProvider',
@@ -1895,6 +1899,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           'getGraph',
           'listBranches',
           'switchBranch',
+          'commandRuntime',
           'listCommands',
           'listSessionTodos',
           'listAutomations',

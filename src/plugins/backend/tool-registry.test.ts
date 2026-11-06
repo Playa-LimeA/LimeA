@@ -140,6 +140,47 @@ async function database() {
   return { db, repository, store };
 }
 
+test('停用取消在途工具但保留运行归属，收尾后其他插件才能接管', async () => {
+  const registry = createPluginToolRegistry();
+  const entered = Promise.withResolvers<void>();
+  const first = registry.facade(manifest, () => true);
+  first.register('start', async (_input, call) => {
+    entered.resolve();
+    return new Promise((_, reject) => {
+      call.signal.addEventListener('abort', () => reject(new Error('fixture-cancelled')), {
+        once: true,
+      });
+    });
+  });
+  first.interaction({ policy: async () => null, finished: async () => {} });
+  const other = pluginManifestSchema.parse({ ...manifest, id: 'fixture.other' });
+  const second = registry.facade(other, () => true);
+  second.register('start', async () => ({ ok: true }));
+  const tools = registry.definitions(context);
+  const one = tools.find((tool) => tool.name === name)!;
+  const two = tools.find((tool) => tool.name === pluginToolName(other.id, 'start'))!;
+  const scope = {
+    ...context,
+    workspaceRoot: resolve('.'),
+    executionId: 'execution',
+    conversationMode: 'chat' as const,
+    signal: new AbortController().signal,
+  };
+  const running = one.execute({}, scope);
+  const cancelled = assert.rejects(running, /fixture-cancelled/);
+  await entered.promise;
+  registry.remove(manifest.id);
+  await cancelled;
+  assert.equal(
+    registry.definitions(context).some((tool) => tool.name === name),
+    false,
+  );
+  await assert.rejects(registry.policy(context), /plugin-tool-unavailable/);
+  await assert.rejects(two.execute({}, scope), /plugin-interaction-busy/);
+  await registry.finished(context);
+  assert.equal((await two.execute({}, scope)).type, 'plugin');
+});
+
 test(
   '漏调用补一次指定工具，等待玩家期间不请求模型，结果后收尾持久保存',
   { timeout: 10000 },
@@ -181,7 +222,7 @@ test(
         } else {
           if (requests === 3) {
             assert.ok(ended);
-            assert.equal(input.tools?.length, 0);
+            assert.equal(input.tools?.length ?? 0, 0);
             assert.ok(input.interactionInstructions?.includes('用户手动结束'));
           }
           yield { type: 'text-delta', delta: requests === 1 ? '来玩吧' : '下次再玩' };

@@ -141,7 +141,7 @@ export function createPluginService(options: {
       if (!record || !record.enabled || record.pendingUpdate)
         throw searchError('plugin-command-unknown');
       const result = await host.invokeCommand(parsed.pluginId, parsed.method, parsed.payload);
-      return { result: (result ?? null) as import('../../shared/contracts/json').JsonValue };
+      return { result: (result ?? null) as import('../../shared/contracts/json.ts').JsonValue };
     },
     async initialize() {
       state = await options.store.getPluginState();
