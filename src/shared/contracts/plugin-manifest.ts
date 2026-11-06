@@ -145,11 +145,14 @@ export function pluginPanels(manifest: PluginManifest) {
 export function pluginSettingsResource(manifest: PluginManifest): string | undefined {
   return 'settings' in manifest ? manifest.settings : undefined;
 }
-/** 管理页使用清单中首个图片图标；停用时也可展示，不包含可执行资源。 */
+/** 优先复用面板、语音图标，再读取资源中名为 icon 的图片；停用时也可展示。 */
 export function pluginIconResource(manifest: PluginManifest): string | undefined {
   const candidates = [
     ...pluginPanels(manifest).map((panel) => panel.icon),
     ...('speech' in manifest ? manifest.speech.map((channel) => channel.icon) : []),
+    ...('resources' in manifest
+      ? manifest.resources.filter((path) => /(?:^|\/)icon\.(?:png|jpe?g|webp|svg)$/i.test(path))
+      : []),
   ];
   return candidates.find((path) => path && /\.(?:png|jpe?g|webp|svg)$/i.test(path));
 }

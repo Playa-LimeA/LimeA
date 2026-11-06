@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pluginManifestSchema, pluginPanels, pluginPermissions } from './plugin-manifest.ts';
+import {
+  pluginManifestSchema,
+  pluginPanels,
+  pluginPermissions,
+  pluginIconResource,
+} from './plugin-manifest.ts';
 import { pluginCommandInputSchema } from './plugin-management.ts';
 import { jsonValue } from './json.ts';
 import { localAsset } from './plugin-common.ts';
@@ -74,6 +79,34 @@ test('拆分契约后仍拒绝保留标识、跨插件面板和未声明的工�
   assert.equal(
     pluginManifestSchema.safeParse({ ...base, apiVersion: 8, tools: [tool, tool] }).success,
     false,
+  );
+});
+
+test('独立插件可声明静态图标，面板图标保持优先且不把其他资源当成图标', () => {
+  const appearance = (resources: string[]) =>
+    pluginManifestSchema.parse({ ...base, apiVersion: 9, resources });
+  assert.equal(
+    pluginIconResource(appearance(['preview.png', 'assets/icon.png'])),
+    'assets/icon.png',
+  );
+  assert.equal(
+    pluginIconResource(appearance(['icon.mjs', 'preview.png', 'not-icon.png'])),
+    undefined,
+  );
+  assert.equal(
+    pluginIconResource(
+      pluginManifestSchema.parse({
+        ...base,
+        apiVersion: 9,
+        resources: ['assets/icon.png'],
+        panels: [{ ...panel, icon: 'panel.webp' }],
+      }),
+    ),
+    'panel.webp',
+  );
+  assert.equal(
+    pluginIconResource(pluginManifestSchema.parse({ ...base, ...versions[0] })),
+    undefined,
   );
 });
 
