@@ -1,13 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { Bot } from 'lucide-react';
 import type { CharacterState } from '../../../shared/contracts/characters';
-import limiaAvatar from '../assets/assistant-avatar.png?url';
 
 export function characterAvatarUrl(
   state: Pick<CharacterState, 'mode' | 'avatar'> | null,
 ): string | null {
   if (!state || state.mode === 'none') return null;
-  if (state.mode === 'limia' || state.avatar?.kind === 'builtin') return limiaAvatar;
   return state.avatar?.kind === 'image' ? state.avatar.dataUrl : null;
 }
 

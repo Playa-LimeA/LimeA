@@ -11,6 +11,7 @@ export interface CharacterPromptSections {
 
 const prompt = z.string().max(CHARACTER_PROMPT_MAX_CHARS);
 export const characterAvatarSchema = z.discriminatedUnion('kind', [
+  // Decode historical avatar references; the renderer uses its neutral fallback for them.
   z.object({ kind: z.literal('builtin'), id: z.literal('limia') }).strict(),
   z
     .object({
@@ -24,7 +25,7 @@ export const characterAvatarSchema = z.discriminatedUnion('kind', [
 ]);
 export type CharacterAvatar = z.infer<typeof characterAvatarSchema>;
 const fields = {
-  mode: z.enum(['none', 'limia', 'custom']),
+  mode: z.enum(['none', 'custom']),
   soul: prompt,
   voiceExamples: prompt,
 };
@@ -51,6 +52,7 @@ export type CharacterState = z.infer<typeof characterStateSchema>;
 export type SaveCharacterSettingsInput = z.infer<typeof saveCharacterSettingsSchema>;
 export interface CharacterSettingsView {
   state: CharacterState;
+  /** Legacy response field; the application no longer bundles persona prompts. */
   builtin: Required<CharacterPromptSections>;
 }
 export interface CharacterApi {

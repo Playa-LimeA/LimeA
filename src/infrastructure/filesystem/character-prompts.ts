@@ -27,15 +27,3 @@ export async function loadDefaultCharacterPrompts(
     ...(voiceExamples ? { voiceExamples } : {}),
   };
 }
-
-export async function loadBuiltinCharacterPrompts(
-  entryDirectory: string,
-): Promise<Required<CharacterPromptSections>> {
-  const directory = join(entryDirectory, 'character-prompts', 'default');
-  const [soul, voiceExamples] = await Promise.all([
-    readFile(join(directory, 'soul.md'), 'utf8'),
-    readFile(join(directory, 'voice-examples.md'), 'utf8'),
-  ]);
-  if (!soul.trim() || !voiceExamples.trim()) throw new Error('内置角色提示词资源为空');
-  return { soul: soul.trim(), voiceExamples: voiceExamples.trim() };
-}

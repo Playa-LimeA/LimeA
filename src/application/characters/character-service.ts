@@ -10,16 +10,7 @@ import {
 export function createCharacterService(options: {
   store: CharacterStore;
   loadLegacy: () => Promise<CharacterPromptSections>;
-  loadBuiltin: () => Promise<Required<CharacterPromptSections>>;
 }) {
-  let builtin: Promise<Required<CharacterPromptSections>> | undefined;
-  const getBuiltin = () => {
-    builtin ??= options.loadBuiltin().catch((error: unknown) => {
-      builtin = undefined;
-      throw error;
-    });
-    return builtin;
-  };
   const current = async () => {
     const saved = await options.store.getCharacterState();
     if (saved) return saved;
@@ -33,12 +24,10 @@ export function createCharacterService(options: {
   };
   return {
     async settings(): Promise<CharacterSettingsView> {
-      const [state, preset] = await Promise.all([current(), getBuiltin()]);
-      return { state, builtin: preset };
+      return { state: await current(), builtin: { soul: '', voiceExamples: '' } };
     },
     async save(raw: SaveCharacterSettingsInput): Promise<CharacterSettingsView> {
       const input = saveCharacterSettingsSchema.parse(raw);
-      const preset = await getBuiltin();
       const { expectedRevision, ...fields } = input;
       const state = await options.store.saveCharacterState({
         expectedRevision,
@@ -48,12 +37,11 @@ export function createCharacterService(options: {
           revision: expectedRevision + 1,
         },
       });
-      return { state, builtin: preset };
+      return { state, builtin: { soul: '', voiceExamples: '' } };
     },
     async prompts(): Promise<CharacterPromptSections> {
       const state = await current();
       if (state.mode === 'none') return {};
-      if (state.mode === 'limia') return structuredClone(await getBuiltin());
       const soul = state.soul.trim();
       const voiceExamples = state.voiceExamples.trim();
       return {

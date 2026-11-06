@@ -27,12 +27,15 @@ test('library initializes once, creates editable cards, exports and reimports im
     store: database.store as unknown as CharacterLibraryStore,
     legacy: async () => ({
       state: { revision: 0, mode: 'none', soul: '', voiceExamples: '', avatar: null },
-      builtin: { soul: '苏小柠', voiceExamples: '你好' },
+      builtin: { soul: '', voiceExamples: '' },
     }),
   });
   await service.initialize();
   await service.initialize();
-  assert.equal((await service.request({ type: 'list' })).length, 2);
+  assert.deepEqual(
+    (await service.request({ type: 'list' })).map((card) => card.characterId),
+    [BLANK_CHARACTER_ID],
+  );
   assert.deepEqual(
     Object.keys((await service.request({ type: 'get', characterId: BLANK_CHARACTER_ID })).texts),
     [],
@@ -148,16 +151,16 @@ test('library initializes once, creates editable cards, exports and reimports im
   );
   await writeFile(join(dir, 'invalid.limea'), Buffer.from('invalid'));
   await assert.rejects(service.importFile(join(dir, 'invalid.limea')));
-  assert.equal((await service.request({ type: 'list' })).length, 3);
+  assert.equal((await service.request({ type: 'list' })).length, 2);
   const previous = database.store.getCharacterRevision({
     characterId: created.characterId,
     revision: 1,
   });
   assert.deepEqual(previous!.runtime.fixedPrompts, []);
-  const copy = await service.request({ type: 'duplicate', characterId: 'builtin:limia' });
+  const copy = await service.request({ type: 'duplicate', characterId: BLANK_CHARACTER_ID });
   assert.equal(copy.builtin, false);
-  assert.equal(copy.texts['prompts/soul.md'], '苏小柠');
-  assert.notEqual(copy.characterId, 'builtin:limia');
+  assert.deepEqual(Object.keys(copy.texts), []);
+  assert.notEqual(copy.characterId, BLANK_CHARACTER_ID);
   const expandedCopy = await service.request({
     type: 'save',
     characterId: copy.characterId,
@@ -178,17 +181,17 @@ test('library initializes once, creates editable cards, exports and reimports im
     characterId: copy.characterId,
   })!.runtime;
   assert.equal(expandedCopy.entryCount, 1);
-  assert.equal(expandedRuntime.soul, '苏小柠');
+  assert.equal(expandedRuntime.soul, undefined);
   assert.deepEqual(expandedRuntime.fixedPrompts, ['新增提示']);
   const avatars = await service.request({
     type: 'avatars',
     references: [
       { characterId: created.characterId, revision: 1 },
-      { characterId: 'builtin:limia', revision: 1 },
+      { characterId: BLANK_CHARACTER_ID, revision: 1 },
     ],
   });
   assert.equal(avatars[0]?.avatar, null);
-  assert.equal(avatars[1]?.avatar?.kind, 'builtin');
+  assert.equal(avatars[1]?.avatar, null);
 });
 
 test('多文件新角色卡可以导入、编辑、复制与导出，文件顺序保留', async (t) => {
@@ -206,7 +209,7 @@ test('多文件新角色卡可以导入、编辑、复制与导出，文件顺�
     store: database.store as unknown as CharacterLibraryStore,
     legacy: async () => ({
       state: { revision: 0, mode: 'none', soul: '', voiceExamples: '', avatar: null },
-      builtin: { soul: '苏小柠', voiceExamples: '' },
+      builtin: { soul: '', voiceExamples: '' },
     }),
   });
   await service.initialize();
@@ -315,7 +318,7 @@ test('legacy custom persona becomes an independent roundtrippable card without s
         voiceExamples: '旧台词',
         avatar: { kind: 'image', dataUrl: `data:image/png;base64,${original.toString('base64')}` },
       },
-      builtin: { soul: '苏小柠', voiceExamples: '你好' },
+      builtin: { soul: '', voiceExamples: '' },
     }),
   });
   await service.initialize();

@@ -118,17 +118,6 @@ export default defineConfig({
             chmodSync(resolve('out/main/search-resources/rg'), 0o755);
         },
         generateBundle() {
-          this.emitFile({
-            type: 'asset',
-            fileName: 'character-prompts/default/avatar.png',
-            source: readFileSync(resolve('src/ui/default/assets/assistant-avatar.png')),
-          });
-          for (const file of ['soul.md', 'voice-examples.md'])
-            this.emitFile({
-              type: 'asset',
-              fileName: 'character-prompts/default/' + file,
-              source: readFileSync(resolve('prompts/characters/default', file)),
-            });
           for (const file of [
             'system_zh.md',
             'system_en.md',

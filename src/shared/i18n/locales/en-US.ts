@@ -593,9 +593,6 @@ export const enUS = {
     greetings: zhCN.character.greetings,
     neutral: 'Default assistant',
     neutralDescription: 'Use the LimeA base instructions with a neutral working style.',
-    limia: 'Su Xiaoning',
-    limiaDescription:
-      'Call me Limia. Curious, playful and a little proud, with a serious approach to work.',
     custom: 'Custom character',
     customDescription: 'Define your own companion through personality and dialogue examples.',
     avatar: 'Character avatar',

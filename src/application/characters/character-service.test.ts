@@ -1,23 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { copyFile, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createCharacterService } from './character-service.ts';
 import { openDatabase } from '../../infrastructure/database/open-database.ts';
-import {
-  loadBuiltinCharacterPrompts,
-  loadDefaultCharacterPrompts,
-} from '../../infrastructure/filesystem/character-prompts.ts';
+import { loadDefaultCharacterPrompts } from '../../infrastructure/filesystem/character-prompts.ts';
 import { CHARACTER_PROMPT_MAX_CHARS } from '../../shared/contracts/characters.ts';
 
 async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), 'limea-characters-'));
-  const entry = join(directory, 'entry');
-  const presetDirectory = join(entry, 'character-prompts', 'default');
-  await mkdir(presetDirectory, { recursive: true });
-  for (const file of ['soul.md', 'voice-examples.md'])
-    await copyFile(resolve('prompts/characters/default', file), join(presetDirectory, file));
   const open = () =>
     openDatabase({
       databasePath: join(directory, 'limea.sqlite'),
@@ -31,7 +23,6 @@ async function fixture() {
         saveCharacterState: async (input) => db.store.saveCharacterState(input),
       },
       loadLegacy: () => loadDefaultCharacterPrompts(directory),
-      loadBuiltin: () => loadBuiltinCharacterPrompts(entry),
     });
   return {
     directory,
@@ -91,16 +82,16 @@ test('角色选择与两段提示词一起持久化，切换角色保留自定�
     assert.deepEqual(snapshot, { soul: '你是测试伙伴。', voiceExamples: '好呀，我们来看看。' });
     const preset = await characters.save({
       expectedRevision: custom.state.revision,
-      mode: 'limia',
+      mode: 'none',
       soul: custom.state.soul,
       voiceExamples: custom.state.voiceExamples,
     });
-    assert.match((await characters.prompts()).soul!, /你是苏小柠/);
-    assert.match((await characters.prompts()).voiceExamples!, /我叫苏小柠/);
+    assert.deepEqual(await characters.prompts(), {});
+    assert.deepEqual(preset.builtin, { soul: '', voiceExamples: '' });
     assert.equal(snapshot.soul, '你是测试伙伴。');
     await f.reopen();
     const restored = f.service();
-    assert.equal((await restored.settings()).state.mode, 'limia');
+    assert.equal((await restored.settings()).state.mode, 'none');
     const selectedCustom = await restored.save({
       expectedRevision: preset.state.revision,
       mode: 'custom',

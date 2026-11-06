@@ -186,6 +186,14 @@ test(
     }
     try {
       let page = await launch();
+      const initialCharacters = await page.evaluate(() =>
+        (window as unknown as { limea: DesktopApi }).limea.characterLibrary({ type: 'list' }),
+      );
+      assert.deepEqual(
+        initialCharacters.map((character) => character.characterId),
+        ['builtin:blank'],
+      );
+      assert.equal(initialCharacters[0]?.avatar, null);
 
       await page.evaluate(async (baseURL) => {
         const api = (window as unknown as { limea: DesktopApi }).limea;
@@ -298,11 +306,6 @@ test(
       const blank = await send(page, { sessionId: null, content: '星穹' });
       assert.doesNotMatch(blank.system, /人设标记|角色工作约定标记|世界书唯一正文/);
       const blankId = blank.result.session.sessionId;
-      const builtin = await send(page, {
-        sessionId: null,
-        characterId: 'builtin:limia',
-        content: '内置头像回归',
-      });
       // 接口直接创建的后台会话没有本页面订阅；重新载入持久列表后检查其图标。
       await page.reload();
       await page.locator('.cy-composer textarea:not([disabled])').waitFor();
@@ -317,7 +320,6 @@ test(
           )
         );
       }, blankId);
-      await expectAvatar(page, builtin.result.session.sessionId);
       await expectAvatar(page, sessionId, roleAvatar, 2);
       await expectAvatar(page, independent.result.session.sessionId, roleAvatar);
       await page.screenshot({ path: resolve('artifacts/session-role-avatars.png') });

@@ -111,7 +111,7 @@ test(
       assert.ok(greetingBetween, 'time greeting must sit between the selector and composer');
       assert.equal(
         await page.locator('.character-carousel-slide').count(),
-        2,
+        1,
         'few characters must not be cloned to fill the track',
       );
 
@@ -127,7 +127,7 @@ test(
       }, image);
       await page.evaluate(async () => {
         const api = (window as unknown as { limea: DesktopApi }).limea;
-        for (let i = 1; i <= 6; i++) {
+        for (let i = 1; i <= 7; i++) {
           const card = await api.characterLibrary({ type: 'create', name: `选卡测试 ${i}` });
           const saved = await api.characterLibrary({
             type: 'save',

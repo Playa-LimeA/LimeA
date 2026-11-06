@@ -49,6 +49,13 @@ async function launchWorkspace(t: TestContext) {
       (await (window as unknown as { limea: DesktopApi }).limea.getStartupState()).phase ===
       'shell-ready',
   );
+  await page.evaluate(() =>
+    (window as unknown as { limea: DesktopApi }).limea.characterLibrary({
+      type: 'create',
+      name: '选卡回归测试角色',
+    }),
+  );
+  await page.reload();
   await page.locator('.character-carousel').waitFor();
   await page.locator('.cy-sidebar-toggle[data-side="right"][data-collapsed="false"]').click();
   await waitSelected(page, 0);

@@ -4,7 +4,6 @@ import type { CharacterAvatar, CharacterPromptSections } from './characters.ts';
 import { characterWorkSchema, type CharacterWork } from './character-work.ts';
 
 export const BLANK_CHARACTER_ID = 'builtin:blank';
-export const LIMIA_CHARACTER_ID = 'builtin:limia';
 export const CHARACTER_AVATAR_BATCH_SIZE = 16;
 export const characterReferenceSchema = z
   .object({

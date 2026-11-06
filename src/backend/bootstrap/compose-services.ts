@@ -16,7 +16,6 @@ import { createAgentWriteGate } from '../../application/agents/write-gate.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
 import { isAgentTool } from '../../shared/contracts/subagents.ts';
 import { isPluginToolName } from '../../shared/contracts/tools/plugin.ts';
-import { readFile } from 'node:fs/promises';
 import { createQuestionService } from '../../application/conversations/question-service';
 import type { AskSettings } from '../../shared/contracts/tools/ask';
 import { createSearchService } from '../../application/search/search-service';
@@ -63,10 +62,7 @@ import { createMessageImageService } from '../../application/images/message-imag
 import { createImageFiles } from '../../infrastructure/filesystem/image-files';
 import { createDeepSeekImageFiles } from '../../integrations/models/deepseek-image-files';
 import { createSkillService } from '../../application/skills/skill-service';
-import {
-  loadDefaultCharacterPrompts,
-  loadBuiltinCharacterPrompts,
-} from '../../infrastructure/filesystem/character-prompts';
+import { loadDefaultCharacterPrompts } from '../../infrastructure/filesystem/character-prompts';
 import {
   loadSystemPrompts,
   type SystemPromptTexts,
@@ -149,13 +145,10 @@ export function composeServices(options: {
   const characters = createCharacterService({
     store: database.store,
     loadLegacy: () => loadDefaultCharacterPrompts(options.dataDirectory),
-    loadBuiltin: () => loadBuiltinCharacterPrompts(options.entryDirectory),
   });
   const characterLibrary = createCharacterLibraryService({
     store: database.store,
     legacy: () => characters.settings(),
-    builtinAvatar: () =>
-      readFile(join(options.entryDirectory, 'character-prompts/default/avatar.png')),
   });
   const characterWorks = createCharacterWorkService({
     cacheDirectory: join(options.dataDirectory, 'cache/character-works'),

@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, rm, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { openDatabase } from './open-database.ts';
 import { createRepositories } from './repositories.ts';
+import { loadMigrations, migrateDatabase } from './migrations.ts';
 import {
   BLANK_CHARACTER_ID,
-  LIMIA_CHARACTER_ID,
   type WorldbookEntry,
 } from '../../shared/contracts/character-library.ts';
 import type { StoredCharacterRevision } from '../../application/ports/character-library-store.ts';
@@ -56,11 +56,7 @@ test('character admission, durable deduplication, version pinning, deletion and 
   let database = await openDatabase({ databasePath: path, migrationsDirectory });
   const custom = revision('card:test');
   custom.summary.avatar = { kind: 'builtin', id: 'limia' };
-  database.store.initializeCharacterLibrary([
-    revision(BLANK_CHARACTER_ID, 1, []),
-    revision(LIMIA_CHARACTER_ID),
-    custom,
-  ]);
+  database.store.initializeCharacterLibrary([revision(BLANK_CHARACTER_ID, 1, []), custom]);
   for (const sessionId of ['one', 'two', 'blank'])
     database.store.createSession({ sessionId, title: '新会话' });
   const first = run('one', 1, '昔涟', 'card:test');
@@ -76,7 +72,7 @@ test('character admission, durable deduplication, version pinning, deletion and 
   assert.deepEqual(database.store.getConversationCharacter('one').activatedEntryIds, ['A']);
   assert.deepEqual(database.store.beginRun(first), database.store.getRun(first.runId));
   assert.throws(
-    () => database.store.beginRun({ ...first, characterId: LIMIA_CHARACTER_ID }),
+    () => database.store.beginRun({ ...first, characterId: BLANK_CHARACTER_ID }),
     /角色选择不一致/,
   );
   assert.throws(() => database.store.beginRun(run('one', 2, '星穹')), /已有运行/);
@@ -89,7 +85,7 @@ test('character admission, durable deduplication, version pinning, deletion and 
   );
   database.store.finishRun({ runId: 'one-2', revision: 1, status: 'cancelled', content: '' });
   assert.throws(
-    () => database.store.beginRun(run('one', 3, '你好', LIMIA_CHARACTER_ID)),
+    () => database.store.beginRun(run('one', 3, '你好', BLANK_CHARACTER_ID)),
     /不能中途切换/,
   );
   database.store.beginRun(run('two', 1, '你好', 'card:test'));
@@ -170,28 +166,154 @@ test('character admission, durable deduplication, version pinning, deletion and 
     database.close();
   }
 });
-test('0027 assigns existing development sessions to Limia once', async () => {
+test('older development sessions migrate to the blank character before library initialization', async () => {
   const db = new DatabaseSync(':memory:');
   try {
-    for (const file of JSON.parse(
-      await readFile(join(migrationsDirectory, 'manifest.json'), 'utf8'),
-    ) as { file: string }[]) {
-      if (file.file.startsWith('0027')) {
-        db.exec(
-          "INSERT INTO sessions(session_id,title,created_at,updated_at) VALUES('old','old',1,1)",
-        );
-      }
-      db.exec(await readFile(join(migrationsDirectory, file.file), 'utf8'));
-    }
+    const migrations = loadMigrations(migrationsDirectory);
+    await migrateDatabase(
+      db,
+      migrations.filter((entry) => entry.id < '0027'),
+      () => {},
+      async () => {},
+    );
+    db.exec("INSERT INTO sessions(session_id,title,created_at,updated_at) VALUES('old','old',1,1)");
+    await migrateDatabase(
+      db,
+      migrations,
+      () => {},
+      async () => {},
+    );
+    const store = createRepositories(db);
+    store.initializeCharacterLibrary([revision(BLANK_CHARACTER_ID, 1, [])]);
+    assert.equal(store.getConversationCharacter('old').character.characterId, BLANK_CHARACTER_ID);
+    store.initializeCharacterLibrary([]);
+    assert.equal(store.getConversationCharacter('old').character.characterId, BLANK_CHARACTER_ID);
+  } finally {
+    db.close();
+  }
+});
+
+test('retiring the builtin persona preserves messages, independent cards and upgrade backup across restart', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'limea-retire-persona-'));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const databasePath = join(dir, 'limea.sqlite');
+  const db = new DatabaseSync(databasePath);
+  const legacyId = 'builtin:limia';
+  const custom = revision('card:independent');
+  // A user-owned copy may have the same name and prompts as the removed builtin.
+  custom.summary.name = '苏小柠';
+  custom.archive = new Uint8Array([1, 2, 3]);
+  const oldRun = run('old', 1, '昔涟', legacyId);
+  let messages;
+  try {
+    await migrateDatabase(
+      db,
+      loadMigrations(migrationsDirectory).filter((entry) => entry.id < '0059'),
+      () => {},
+      async () => {},
+    );
     const store = createRepositories(db);
     store.initializeCharacterLibrary([
       revision(BLANK_CHARACTER_ID, 1, []),
-      revision(LIMIA_CHARACTER_ID),
+      revision(legacyId),
+      custom,
     ]);
-    assert.equal(store.getConversationCharacter('old').character.characterId, LIMIA_CHARACTER_ID);
-    store.initializeCharacterLibrary([]);
-    assert.equal(store.getConversationCharacter('old').character.characterId, LIMIA_CHARACTER_ID);
+    store.createSession({ sessionId: 'old', title: '旧会话' });
+    store.createSession({ sessionId: 'custom', title: '独立角色会话' });
+    store.beginRun(oldRun);
+    store.finishRun({ runId: oldRun.runId, revision: 1, status: 'completed', content: '历史回复' });
+    store.beginRun(run('custom', 1, '昔涟', custom.summary.characterId));
+    store.finishRun({
+      runId: 'custom-1',
+      revision: 1,
+      status: 'completed',
+      content: '独立角色回复',
+    });
+    db.prepare('INSERT INTO character_settings VALUES(1,?)').run(
+      JSON.stringify({
+        revision: 4,
+        mode: 'limia',
+        soul: '保留自定义内容',
+        voiceExamples: '保留自定义台词',
+        avatar: { kind: 'builtin', id: 'limia' },
+      }),
+    );
+    messages = store.listMessages({ sessionId: 'old', limit: 100 });
   } finally {
     db.close();
+  }
+  let database = await openDatabase({ databasePath, migrationsDirectory });
+  try {
+    const { store } = database;
+    assert.deepEqual(
+      store.listCharacters().map((card) => card.characterId),
+      [BLANK_CHARACTER_ID, custom.summary.characterId],
+    );
+    assert.equal(store.getCharacterRevision({ characterId: legacyId }), null);
+    assert.deepEqual(store.getConversationCharacter('old').activatedEntryIds, []);
+    assert.equal(store.getConversationCharacter('old').character.characterId, BLANK_CHARACTER_ID);
+    assert.deepEqual(store.listMessages({ sessionId: 'old', limit: 100 }), messages);
+    assert.deepEqual(store.getRunCharacter(oldRun.runId), {
+      characterId: legacyId,
+      revision: 1,
+      worldbook: [],
+    });
+    assert.equal(store.beginRun(oldRun).runId, oldRun.runId, '历史请求仍按原身份去重');
+    const retained = store.getCharacterRevision({ characterId: custom.summary.characterId })!;
+    assert.deepEqual(retained.summary, custom.summary);
+    assert.deepEqual(retained.runtime, custom.runtime);
+    assert.deepEqual(Buffer.from(retained.archive), Buffer.from(custom.archive));
+    assert.equal(
+      store.getConversationCharacter('custom').character.characterId,
+      custom.summary.characterId,
+    );
+    assert.equal(store.getRunCharacter('custom-1').soul, 'soul-1');
+    assert.deepEqual(store.getCharacterState(), {
+      revision: 5,
+      mode: 'none',
+      soul: '保留自定义内容',
+      voiceExamples: '保留自定义台词',
+      avatar: null,
+    });
+    store.beginRun(run('old', 2));
+    assert.deepEqual(store.getRunCharacter('old-2'), {
+      characterId: BLANK_CHARACTER_ID,
+      revision: 1,
+      worldbook: [],
+    });
+    store.finishRun({ runId: 'old-2', revision: 1, status: 'completed', content: '空白助手回复' });
+    const backups = await readdir(join(dir, 'backups'));
+    assert.equal(backups.length, 1);
+    const backup = new DatabaseSync(join(dir, 'backups', backups[0]!), { readOnly: true });
+    try {
+      assert.ok(
+        backup.prepare('SELECT 1 FROM character_library WHERE character_id=?').get(legacyId),
+      );
+    } finally {
+      backup.close();
+    }
+    database.close();
+    database = await openDatabase({ databasePath, migrationsDirectory });
+    assert.equal(database.store.listCharacters().length, 2);
+    assert.equal(
+      database.store.getConversationCharacter('old').character.characterId,
+      BLANK_CHARACTER_ID,
+    );
+    assert.equal(database.store.getCharacterState()?.revision, 5);
+    const check = new DatabaseSync(databasePath, { readOnly: true });
+    try {
+      assert.equal(
+        check
+          .prepare('SELECT count(*) AS n FROM character_revisions WHERE character_id=?')
+          .get(legacyId)?.n,
+        0,
+      );
+      assert.equal(check.prepare('PRAGMA integrity_check').get()?.integrity_check, 'ok');
+      assert.equal(check.prepare('PRAGMA foreign_key_check').get(), undefined);
+    } finally {
+      check.close();
+    }
+  } finally {
+    database.close();
   }
 });

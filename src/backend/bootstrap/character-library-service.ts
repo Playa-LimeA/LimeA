@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import { extname } from 'node:path';
 import {
   BLANK_CHARACTER_ID,
-  LIMIA_CHARACTER_ID,
   characterLibraryRequestSchema,
   characterImageInputSchema,
   type CharacterImageInput,
@@ -28,7 +27,6 @@ import {
 export function createCharacterLibraryService(options: {
   store: CharacterLibraryStore;
   legacy: () => Promise<CharacterSettingsView>;
-  builtinAvatar?: () => Promise<Uint8Array>;
 }) {
   const readBounded = async (path: string, limit: number) => {
     const file = await open(path, 'r');
@@ -87,7 +85,6 @@ export function createCharacterLibraryService(options: {
     async initialize() {
       if ((await options.store.listCharacters()).length) return;
       const legacy = await options.legacy();
-      const builtinAvatar = await options.builtinAvatar?.();
       const seed = async (
         characterId: string,
         name: string,
@@ -105,9 +102,7 @@ export function createCharacterLibraryService(options: {
           description:
             characterId === BLANK_CHARACTER_ID
               ? '空白助手，无角色人设与世界书'
-              : builtin
-                ? 'LimeA 内置角色'
-                : '从旧版配置保留的自定义角色',
+              : '从旧版配置保留的自定义角色',
           tags: [],
           files: [],
           extensions: {},
@@ -122,10 +117,6 @@ export function createCharacterLibraryService(options: {
           files.set('assets/avatar.png', Buffer.from(avatar.dataUrl.split(',')[1]!, 'base64'));
           manifest.files.push({ path: 'assets/avatar.png', role: 'avatar' });
         }
-        if (avatar?.kind === 'builtin' && builtinAvatar) {
-          files.set('assets/avatar.png', Buffer.from(builtinAvatar));
-          manifest.files.push({ path: 'assets/avatar.png', role: 'avatar' });
-        }
         files.set('character.json', Buffer.from(JSON.stringify(manifest, null, 2)));
         const inspected = await inspectCharacterFiles(files);
         return {
@@ -134,14 +125,12 @@ export function createCharacterLibraryService(options: {
           summary: {
             ...inspected.summary,
             characterId: builtin ? characterId : inspected.summary.characterId,
-            avatar: avatar?.kind === 'builtin' ? avatar : inspected.summary.avatar,
             builtin,
           },
         };
       };
       const seeds = await Promise.all([
         seed(BLANK_CHARACTER_ID, '空白助手', {}, true, null),
-        seed(LIMIA_CHARACTER_ID, '苏小柠', legacy.builtin, true, { kind: 'builtin', id: 'limia' }),
         ...(legacy.state.soul || legacy.state.voiceExamples
           ? [seed('legacy.custom', '自定义角色（旧版）', legacy.state, false, legacy.state.avatar)]
           : []),

@@ -80,7 +80,7 @@ test('语音桌面设置保存、密钥加密、文件选择取消与重启恢�
     await page.getByRole('button', { name: '角色管理', exact: true }).click();
     await page
       .locator('.character-library-grid .character-tile')
-      .filter({ hasText: '苏小柠' })
+      .filter({ hasText: '空白助手' })
       .click();
     await page.getByRole('combobox', { name: '朗读音色', exact: true }).click();
     await page.getByRole('option', { name: '昔涟', exact: true }).click();
@@ -88,7 +88,7 @@ test('语音桌面设置保存、密钥加密、文件选择取消与重启恢�
     await page.getByRole('status').filter({ hasText: '音色绑定已保存' }).waitFor();
     assert.equal(
       (await page.evaluate(() => (window.limea as unknown as DesktopApi).getSpeechChannels()))
-        .characterBindings['builtin:limia'],
+        .characterBindings['builtin:blank'],
       cyrene.profileId,
     );
     await page.screenshot({ path: resolve('artifacts/character-voice-binding.png') });
@@ -133,7 +133,7 @@ test('语音桌面设置保存、密钥加密、文件选择取消与重启恢�
     page = await launch();
     assert.equal(
       (await page.evaluate(() => (window.limea as unknown as DesktopApi).getSpeechChannels()))
-        .characterBindings['builtin:limia'],
+        .characterBindings['builtin:blank'],
       cyrene.profileId,
     );
     assert.equal(

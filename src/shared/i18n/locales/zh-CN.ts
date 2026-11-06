@@ -559,8 +559,6 @@ export const zhCN = {
     },
     neutral: '默认助手',
     neutralDescription: '使用 LimeA 基础提示词，保持中性的协作风格。',
-    limia: '苏小柠',
-    limiaDescription: '叫我小柠就好。活泼机灵，有一点小得意，做事认真直接。',
     custom: '自定义角色',
     customDescription: '用你的人设和台词示例，定义自己的协作伙伴。',
     avatar: '角色头像',
