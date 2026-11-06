@@ -17,7 +17,7 @@ const nodeFiles = [
   'packages/model-catalog/{data,scripts,tests}/**/*.ts',
   '*.mjs',
   '*.ts',
-  'scripts/**/*.{mjs,mts}',
+  'scripts/**/*.{mjs,mts,ts}',
 ];
 const nodeModules = [...new Set(builtinModules.map((name) => name.replace(/^node:/, '')))];
 
@@ -96,7 +96,7 @@ export default defineConfig(
       'packages/*/src/**/*.ts',
       'packages/model-catalog/{data,scripts,tests}/**/*.ts',
       'electron.vite.config.ts',
-      'scripts/**/*.mts',
+      'scripts/**/*.{mts,ts}',
     ],
     ignores: ['src/**/*.test.ts', 'packages/*/src/**/*.test.ts', 'packages/*/tests/**/*.test.ts'],
     extends: [tseslint.configs.recommended],

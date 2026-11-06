@@ -28,3 +28,6 @@
 
 # PDF fixtures contain byte offsets; preserve their exact bytes on checkout.
 /src/infrastructure/knowledge/fixtures/*.pdf binary
+
+# This executed historical SQL includes two trailing blank lines in its frozen digest.
+/tests/fixtures/0054_context_archive.initial.sql whitespace=-blank-at-eof

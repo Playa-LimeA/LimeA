@@ -5,5 +5,5 @@
     "lib": ["ES2023"],
     "types": ["node"]
   },
-  "include": ["electron.vite.config.ts"]
+  "include": ["electron.vite.config.ts", "scripts/migration-build-guard.ts"]
 }

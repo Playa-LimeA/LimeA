@@ -83,6 +83,12 @@ export function checkLedger(db: DatabaseSync, migrations: Migration[]): LedgerRo
       entry.id === '0055_knowledge_reconcile' &&
       entry.checksum === '019361ab52b39ea4384558e41425482fbc309586cb3c2a0b08f6553da7e5a8b7',
   );
+  // 0034 的早期执行原文只有摘要表；必须带上冻结的补齐迁移才能兼容。
+  const canReconcileCompaction = migrations.some(
+    (entry) =>
+      entry.id === '0056_context_compaction_reconcile' &&
+      entry.checksum === '8b77edc81f394e18672f93af37d9e391f57275f59061a57cc67fc71b0389c562',
+  );
   const matches = (expected: Migration | undefined, row: LedgerRow): boolean =>
     expected?.id === row.id &&
     (expected.checksum === row.checksum ||
@@ -93,7 +99,15 @@ export function checkLedger(db: DatabaseSync, migrations: Migration[]): LedgerRo
       (canReconcileKnowledge &&
         row.id === '0053_knowledge' &&
         expected.checksum === 'edc0ae44d913f0013570aa768d2378d6e79a2964e25c8a1eb28602e29de02307' &&
-        row.checksum === '61ae40cbc0d89c7c68ca2e04b436e37d9fc7e0a16c8877186fc0c96133d17bc0'));
+        row.checksum === '61ae40cbc0d89c7c68ca2e04b436e37d9fc7e0a16c8877186fc0c96133d17bc0') ||
+      (canReconcileCompaction &&
+        row.id === '0034_context_compaction' &&
+        expected.checksum === 'dce9ae460843fb7c499b89e5035dfdd541bc5c8a35d5b4620fc772a2841ab998' &&
+        row.checksum === 'dfea2a1cddf474a70b1dce7ba8ce538a5aa188a564d612b018d397ea4709e93b') ||
+      // 已核实的 0054 早期原文只多两个末尾换行，不泛化忽略其他空白变化。
+      (row.id === '0054_context_archive' &&
+        expected.checksum === 'abd3db9d19d50f5e33b3475d69fd170351c0c7c691874a2b5f3bf7d6595b9a78' &&
+        row.checksum === 'ed57afdbf647d10087fc2791bb4f7f06d2e80ba451f893baf327e13971ac8819'));
   if (
     migrationHistoryCandidates(migrations, rows.at(-1)?.id).some((candidate) =>
       rows.every((row, index) => matches(candidate[index], row)),
@@ -157,6 +171,23 @@ export async function migrateDatabase(
     }
     const timings = new Map<string, number>();
     const byId = new Map(migrations.map((item) => [item.id, item]));
+    const compactionRepair = byId.get('0056_context_compaction_reconcile');
+    // 0054 已发布内容依赖请求表；精确早期 0034 必须在它之前补表。
+    // 复用冻结且幂等的 0056 SQL，仍在正常备份之后、同一升级事务内；
+    // 0056 按原顺序登记，任何后续失败都会连同这次补齐一起回滚。
+    if (
+      compactionRepair?.checksum ===
+        '8b77edc81f394e18672f93af37d9e391f57275f59061a57cc67fc71b0389c562' &&
+      history.some(
+        (entry) =>
+          entry.id === '0034_context_compaction' &&
+          entry.checksum === 'dfea2a1cddf474a70b1dce7ba8ce538a5aa188a564d612b018d397ea4709e93b',
+      ) &&
+      !applied.has('0056_context_compaction_reconcile')
+    ) {
+      update({ phase: 'migrating', migrationId: '0056_context_compaction_reconcile' });
+      db.exec(compactionRepair.sql);
+    }
     const migrator = new Umzug<DatabaseSync>({
       context: db,
       logger: undefined,

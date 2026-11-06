@@ -6,6 +6,7 @@ import { chmodSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { rgPath } from '@vscode/ripgrep';
 import { build } from 'vite';
+import { migrationBuildGuard } from './scripts/migration-build-guard';
 
 function knowledgePdfResources(includeParser: boolean) {
   return {
@@ -46,6 +47,7 @@ function knowledgePdfResources(includeParser: boolean) {
 export default defineConfig({
   main: {
     plugins: [
+      migrationBuildGuard(),
       knowledgePdfResources(true),
       {
         name: 'limea-knowledge-pdf-worker',
@@ -161,14 +163,6 @@ export default defineConfig({
             fileName: 'search-resources/LICENSE',
             source: readFileSync(resolve('node_modules/@vscode/ripgrep/LICENSE')),
           });
-          const directory = resolve('src/infrastructure/database/migrations');
-          for (const file of readdirSync(directory)) {
-            this.emitFile({
-              type: 'asset',
-              fileName: `database-migrations/${file}`,
-              source: readFileSync(resolve(directory, file)),
-            });
-          }
           // 原生辅助程序单独输出；安装打包时保留在 app.asar.unpacked 中。
           for (const arch of ['x64', 'arm64']) {
             const helper = resolve(

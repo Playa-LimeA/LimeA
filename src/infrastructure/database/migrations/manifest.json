@@ -268,5 +268,10 @@
     "id": "0055_knowledge_reconcile",
     "file": "0055_knowledge_reconcile.sql",
     "sha256": "019361ab52b39ea4384558e41425482fbc309586cb3c2a0b08f6553da7e5a8b7"
+  },
+  {
+    "id": "0056_context_compaction_reconcile",
+    "file": "0056_context_compaction_reconcile.sql",
+    "sha256": "8b77edc81f394e18672f93af37d9e391f57275f59061a57cc67fc71b0389c562"
   }
 ]
