@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { CONVERSATION_MODES } from './conversation-mode.ts';
-import { localAsset } from './speech-channels.ts';
+import { localAsset } from './plugin-common.ts';
 
 export const pluginPanelDescriptorSchema = z
   .object({

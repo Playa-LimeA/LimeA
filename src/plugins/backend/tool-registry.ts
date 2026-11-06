@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { PluginTools, PluginRunContext, PluginInteractionPolicy } from '@limea/plugin-api';
-import type { SearchPluginManifest } from '../../shared/contracts/web-search.ts';
+import type { PluginManifest } from '../../shared/contracts/plugin-manifest.ts';
 import type { ToolDefinition } from '../../harness/ports/tool.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
 import { MODE_CONFIG, panelAvailableInMode } from '../../shared/conversation-modes.ts';
@@ -26,7 +26,7 @@ export function createPluginToolRegistry() {
   const owners = new Map<string, string>();
   const controllers = new Map<string, AbortController>();
   return {
-    facade(manifest: SearchPluginManifest, alive: () => boolean): PluginTools {
+    facade(manifest: PluginManifest, alive: () => boolean): PluginTools {
       const controller = new AbortController();
       controllers.set(manifest.id, controller);
       return {
@@ -129,7 +129,7 @@ export function createPluginToolRegistry() {
         },
       };
     },
-    assertRegistered(manifest: SearchPluginManifest) {
+    assertRegistered(manifest: PluginManifest) {
       if (
         'tools' in manifest &&
         manifest.tools.some((tool) => !entries.has(pluginToolName(manifest.id, tool.id)))

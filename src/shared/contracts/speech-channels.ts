@@ -1,20 +1,10 @@
 import { z } from 'zod';
+import { localAsset } from './plugin-common.ts';
 import type { JsonValue, PublicSpeechConfiguration } from '@limea/plugin-api';
 export const channelId = z
   .string()
   .regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9-]+)+$/)
   .max(128);
-export const localAsset = z
-  .string()
-  .min(1)
-  .max(512)
-  .refine(
-    (v) =>
-      !v.includes('\\') &&
-      !v.startsWith('/') &&
-      !v.includes(':') &&
-      v.split('/').every((p) => p !== '' && p !== '.' && p !== '..'),
-  );
 export const speechLabel = z.union([
   z.string().min(1).max(2048),
   z

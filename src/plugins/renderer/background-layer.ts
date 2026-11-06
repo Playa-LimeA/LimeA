@@ -37,7 +37,7 @@ function teardown(): void {
 
 async function refresh(services: DesktopApi): Promise<void> {
   if (disposed || !layer) return;
-  const settings = await services.getSearchSettings();
+  const settings = await services.getPluginSettings();
   const url = settings.plugins.find((p) => p.backgroundUrl)?.backgroundUrl;
   if (disposed || !layer || url === activeUrl) return;
   teardown();

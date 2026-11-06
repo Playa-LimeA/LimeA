@@ -72,7 +72,7 @@ test(
       );
       await page.waitForFunction(async () => {
         try {
-          await window.limea.getSearchSettings();
+          await window.limea.getPluginSettings();
           return true;
         } catch {
           return false;
@@ -83,8 +83,8 @@ test(
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [directory] });
       }, directory);
       await page.evaluate(async (id) => {
-        await window.limea.importSearchPlugin();
-        await window.limea.setSearchPluginEnabled({ pluginId: id, enabled: true });
+        await window.limea.importPlugin();
+        await window.limea.setPluginEnabled({ pluginId: id, enabled: true });
       }, id);
       await page.locator('.workspace-root:visible .sidebar-settings').click();
       await page
@@ -137,7 +137,7 @@ test(
       await field.waitFor();
       assert.equal(await field.inputValue(), '保存后的值');
       const urls = await page.evaluate(async () => {
-        const plugin = (await window.limea.getSearchSettings()).plugins.find(
+        const plugin = (await window.limea.getPluginSettings()).plugins.find(
           (p) => p.id === 'fixture.settings',
         )!;
         const base = plugin.settingsPanel!.resourceBase;

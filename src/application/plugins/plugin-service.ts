@@ -1,0 +1,239 @@
+import semver from 'semver';
+import { join } from 'node:path';
+import { pluginToolName } from '../../plugins/backend/tool-registry.ts';
+import {
+  inspectPlugin,
+  importPlugin,
+  PLUGIN_STARTUP_BUDGET_MS,
+  type PluginHost,
+} from '../../plugins/backend/plugin-host.ts';
+import { searchError } from '../../infrastructure/web/search-http.ts';
+import { pluginId as pluginIdSchema } from '../../shared/contracts/plugin-common.ts';
+import {
+  pluginBackgroundResource,
+  pluginPanels,
+  pluginSettingsResource,
+  pluginIconResource,
+  pluginPermissions,
+} from '../../shared/contracts/plugin-manifest.ts';
+import {
+  DEFAULT_PLUGIN_STATE,
+  pluginCommandInputSchema,
+  type PluginCommandInput,
+  type PluginSettingsView,
+  type PluginCapability,
+} from '../../shared/contracts/plugin-management.ts';
+import type { PluginStore } from '../ports/plugin-store.ts';
+
+export function createPluginService(options: {
+  store: PluginStore;
+  host: PluginHost;
+  dataDirectory: string;
+  hostVersion?: string;
+}) {
+  const host = options.host;
+  let state = structuredClone(DEFAULT_PLUGIN_STATE);
+  let mutations: Promise<unknown> = Promise.resolve();
+  const settings = (): PluginSettingsView => ({
+    revision: state.revision,
+    plugins: state.plugins.map((p) => {
+      const background = pluginBackgroundResource(p.manifest);
+      const settingsEntry = pluginSettingsResource(p.manifest);
+      const icon = pluginIconResource(p.manifest);
+      const capabilities = new Set<PluginCapability>();
+      if (p.manifest.providers.length) capabilities.add('search');
+      if ('speech' in p.manifest && p.manifest.speech.length) capabilities.add('speech');
+      if (background) capabilities.add('background');
+      if (settingsEntry) capabilities.add('settings');
+      for (const panel of pluginPanels(p.manifest)) capabilities.add(panel.placement);
+      if ('tools' in p.manifest && p.manifest.tools.length) capabilities.add('tools');
+      const loadable = p.enabled && !p.pendingUpdate && !host.failures.has(p.manifest.id);
+      return {
+        id: p.manifest.id,
+        name: p.manifest.name,
+        version: p.manifest.version,
+        enabled: p.enabled,
+        ...(icon ? { iconUrl: `limea-plugin://${p.digest}/${icon}` } : {}),
+        capabilities: [...capabilities],
+        status: p.pendingUpdate
+          ? 'pending-restart'
+          : !p.enabled
+            ? 'disabled'
+            : host.failures.has(p.manifest.id)
+              ? 'failed'
+              : 'active',
+        ...(host.failures.has(p.manifest.id) ? { reason: host.failures.get(p.manifest.id)! } : {}),
+        // 背景地址只在插件可用时下发，渲染侧不自行拼接受控资源地址。
+        ...(loadable && background
+          ? { backgroundUrl: `limea-plugin://${p.digest}/${background}` }
+          : {}),
+        permissions: pluginPermissions(p.manifest),
+        ...(loadable && settingsEntry
+          ? {
+              settingsPanel: {
+                entry: settingsEntry,
+                resourceBase: `limea-plugin://${p.digest}/`,
+              },
+            }
+          : {}),
+        panels: loadable
+          ? pluginPanels(p.manifest).map((panel) => ({
+              ...panel,
+              pluginId: p.manifest.id,
+              resourceBase: `limea-plugin://${p.digest}/`,
+              ...('tools' in p.manifest
+                ? {
+                    tools: p.manifest.tools
+                      .filter((tool) => tool.panelId === panel.id)
+                      .map((tool) => ({
+                        id: tool.id,
+                        name: pluginToolName(p.manifest.id, tool.id),
+                        title: tool.name,
+                      })),
+                  }
+                : {}),
+            }))
+          : [],
+      };
+    }),
+  });
+  const mutate = <T>(action: () => Promise<T>): Promise<T> => {
+    const task = mutations.then(action);
+    mutations = task.catch(() => {});
+    return task;
+  };
+  const synchronizeInstallations = () => {
+    host.installations.clear();
+    for (const p of state.plugins) host.installations.set(p.manifest.id, p);
+  };
+  const persist = async (next: typeof state) => {
+    state = await options.store.savePluginState({
+      expectedRevision: state.revision,
+      state: { ...next, revision: state.revision + 1 },
+    });
+    synchronizeInstallations();
+  };
+
+  return {
+    tools: host.tools,
+    resources: (options?: { includeInactiveIcons?: boolean }) =>
+      options?.includeInactiveIcons
+        ? state.plugins.map((record) =>
+            record.enabled &&
+            !record.pendingUpdate &&
+            !host.failures.has(record.manifest.id) &&
+            host.records.has(record.manifest.id)
+              ? host.records.get(record.manifest.id)!
+              : { ...record, enabled: false },
+          )
+        : state.plugins
+            .filter((p) => p.enabled)
+            .flatMap((p) => {
+              const active = host.records.get(p.manifest.id);
+              return active ? [active] : [];
+            }),
+
+    settings,
+    /** 渲染侧触发插件命令；命令不是状态变更，不进入串行变更队列。 */
+    async command(input: PluginCommandInput) {
+      const parsed = pluginCommandInputSchema.parse(input);
+      const record = state.plugins.find((p) => p.manifest.id === parsed.pluginId);
+      if (!record || !record.enabled || record.pendingUpdate)
+        throw searchError('plugin-command-unknown');
+      const result = await host.invokeCommand(parsed.pluginId, parsed.method, parsed.payload);
+      return { result: (result ?? null) as import('../../shared/contracts/json.ts').JsonValue };
+    },
+    async initialize() {
+      state = await options.store.getPluginState();
+      synchronizeInstallations();
+      if (state.plugins.some((p) => p.pendingUpdate))
+        await persist({
+          ...state,
+          plugins: state.plugins.map((p) => ({ ...p, pendingUpdate: false })),
+        });
+      const deadline = Date.now() + PLUGIN_STARTUP_BUDGET_MS;
+      for (const plugin of state.plugins)
+        if (plugin.enabled) {
+          if (Date.now() >= deadline) {
+            host.failures.set(plugin.manifest.id, 'search-plugin-load-failed');
+            continue;
+          }
+          await host.load(plugin, deadline - Date.now());
+        }
+    },
+
+    import(directory: string, updatePluginId?: string) {
+      return mutate(async () => {
+        const checked = await inspectPlugin(directory);
+        const previous = state.plugins.find((p) => p.manifest.id === checked.manifest.id);
+        if (updatePluginId !== undefined) {
+          pluginIdSchema.parse(updatePluginId);
+          if (checked.manifest.id !== updatePluginId || !previous)
+            throw searchError('search-plugin-update-target');
+          if (previous.digest === checked.digest) return settings();
+          if (!semver.gt(checked.manifest.version, previous.manifest.version))
+            throw searchError('search-plugin-update-version');
+        } else if (previous) throw searchError('search-plugin-duplicate-id');
+        const record = await importPlugin(
+          directory,
+          join(options.dataDirectory, 'search-plugins'),
+          options.hostVersion,
+        );
+        if (record.digest !== checked.digest) throw searchError('search-plugin-changed');
+        const old = previous;
+        if (
+          state.plugins.some(
+            (p) =>
+              p.manifest.id !== record.manifest.id &&
+              p.manifest.providers.some((a) =>
+                record.manifest.providers.some((b) => a.id === b.id),
+              ),
+          )
+        )
+          throw searchError('search-duplicate-provider');
+        if (old?.digest === record.digest) return settings();
+        await persist({
+          ...state,
+          plugins: [
+            ...state.plugins.map((p) =>
+              p.manifest.id === record.manifest.id
+                ? { ...record, enabled: old?.enabled ?? false, pendingUpdate: Boolean(old) }
+                : p,
+            ),
+            ...(!old ? [record] : []),
+          ],
+        });
+        return settings();
+      });
+    },
+    enable(pluginId: string, enabled: boolean) {
+      return mutate(async () => {
+        if (typeof enabled !== 'boolean' || !state.plugins.some((p) => p.manifest.id === pluginId))
+          throw searchError('search-plugin-missing');
+        await persist({
+          ...state,
+          plugins: state.plugins.map((p) => (p.manifest.id === pluginId ? { ...p, enabled } : p)),
+        });
+        const record = state.plugins.find((p) => p.manifest.id === pluginId)!;
+        if (!enabled) await host.unload(pluginId);
+        else if (!record.pendingUpdate) await host.load(record);
+        return settings();
+      });
+    },
+    remove(pluginId: string) {
+      return mutate(async () => {
+        await persist({
+          ...state,
+          plugins: state.plugins.filter((p) => p.manifest.id !== pluginId),
+        });
+        await host.unload(pluginId);
+        return settings();
+      });
+    },
+
+    async dispose() {
+      await mutations;
+      await host.dispose();
+    },
+  };
+}

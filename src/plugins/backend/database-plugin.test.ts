@@ -3,27 +3,31 @@ import test from 'node:test';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { createSearchService } from '../../application/search/search-service.ts';
-import { DEFAULT_SEARCH_STATE } from '../../shared/contracts/web-search.ts';
+import { createPluginService } from '../../application/plugins/plugin-service.ts';
+import { createAbilityPluginHost } from './plugin-host.ts';
+import { DEFAULT_PLUGIN_STATE } from '../../shared/contracts/plugin-management.ts';
 
 test('插件注册数据库、重复标识拒绝、明确升级、失败隔离和重新启用贯穿宿主生命周期', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-db-plugin-'));
-  let state = structuredClone(DEFAULT_SEARCH_STATE);
+  let state = structuredClone(DEFAULT_PLUGIN_STATE);
   const options = {
     dataDirectory: directory,
     resolveCredential: async () => null,
     store: {
-      async getSearchState() {
+      async getPluginState() {
         return structuredClone(state);
       },
-      async saveSearchState(input: { state: typeof state; expectedRevision: number }) {
+      async savePluginState(input: { state: typeof state; expectedRevision: number }) {
         assert.equal(input.expectedRevision, state.revision);
         state = structuredClone(input.state);
         return state;
       },
     },
   };
-  let service = createSearchService(options);
+  let service = createPluginService({
+    ...options,
+    host: createAbilityPluginHost(undefined, undefined, { dataRoot: directory }),
+  });
   const source = join(directory, 'source');
   const write = async (id: string, version: string, extra: { id: string; sql: string }[] = []) => {
     await mkdir(source, { recursive: true });
@@ -83,7 +87,10 @@ test('插件注册数据库、重复标识拒绝、明确升级、失败隔离�
     );
     await assert.rejects(read());
     await service.dispose();
-    service = createSearchService(options);
+    service = createPluginService({
+      ...options,
+      host: createAbilityPluginHost(undefined, undefined, { dataRoot: directory }),
+    });
     await service.initialize();
     assert.deepEqual((await read()).result, { id: 1, value: 1, label: 'kept' });
     await service.enable('test.game', false);
@@ -96,7 +103,10 @@ test('插件注册数据库、重复标识拒绝、明确升级、失败隔离�
     ]);
     await service.import(source, 'test.game');
     await service.dispose();
-    service = createSearchService(options);
+    service = createPluginService({
+      ...options,
+      host: createAbilityPluginHost(undefined, undefined, { dataRoot: directory }),
+    });
     await service.initialize();
     assert.equal(service.settings().plugins.find((p) => p.id === 'test.game')?.status, 'failed');
     assert.deepEqual((await read('test.other')).result, { id: 1, value: 0 });
@@ -106,7 +116,10 @@ test('插件注册数据库、重复标识拒绝、明确升级、失败隔离�
     ]);
     await service.import(source, 'test.game');
     await service.dispose();
-    service = createSearchService(options);
+    service = createPluginService({
+      ...options,
+      host: createAbilityPluginHost(undefined, undefined, { dataRoot: directory }),
+    });
     await service.initialize();
     assert.deepEqual((await read()).result, { id: 1, value: 1, label: 'kept' });
     await service.remove('test.game');

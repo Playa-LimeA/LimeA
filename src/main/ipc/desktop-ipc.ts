@@ -1,3 +1,4 @@
+import { pluginId as pluginIdSchema } from '../../shared/contracts/plugin-common';
 import { registerTerminalIpc } from './terminal-ipc';
 import { registerBrowserIpc } from './browser-ipc';
 import type { createBrowserHost } from '../browser/browser-host';
@@ -14,11 +15,8 @@ import { registerFilesIpc } from './files-ipc';
 import { registerKnowledgeIpc } from './knowledge-ipc';
 import { messageImageInputSchema } from '../../shared/contracts/local-images';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
-import {
-  saveSearchSourceSchema,
-  searchProviderId,
-  pluginCommandInputSchema,
-} from '../../shared/contracts/web-search';
+import { saveSearchSourceSchema, searchProviderId } from '../../shared/contracts/web-search';
+import { pluginCommandInputSchema } from '../../shared/contracts/plugin-management';
 import { removeSkillInputSchema, setSkillEnabledInputSchema } from '../../shared/contracts/skills';
 import { usageStatsRangeSchema } from '../../shared/contracts/usage-stats';
 import { fileChangeDiffRequestSchema } from '../../shared/contracts/file-change-diff';
@@ -168,6 +166,12 @@ export function registerDesktopIpc(
   const disposeCharacters = registerCharacterIpc({ windows, backend, assertMainFrame });
   const disposeFiles = registerFilesIpc({ backend, assertMainFrame });
   const disposeKnowledge = registerKnowledgeIpc({ backend, assertMainFrame });
+  ipcMain.handle(DESKTOP_IPC.getPluginSettings, async (event) => {
+    assertMainFrame(event);
+    await backend.start();
+    assertMainFrame(event);
+    return backend.request({ type: 'get-plugin-settings' });
+  });
   ipcMain.handle(DESKTOP_IPC.getSearchSettings, async (event) => {
     assertMainFrame(event);
     await backend.start();
@@ -216,7 +220,7 @@ export function registerDesktopIpc(
       providerId: searchProviderId.parse(providerId),
     });
   });
-  ipcMain.handle(DESKTOP_IPC.importSearchPlugin, async (event, updatePluginId?: string) => {
+  ipcMain.handle(DESKTOP_IPC.importPlugin, async (event, updatePluginId?: string) => {
     assertMainFrame(event);
     const result = await dialog.showOpenDialog(windows.getMainWindow()!, {
       properties: ['openDirectory'],
@@ -224,30 +228,30 @@ export function registerDesktopIpc(
     assertMainFrame(event);
     if (result.canceled || !result.filePaths[0]) return null;
     return backend.request({
-      type: 'import-search-plugin',
+      type: 'import-plugin',
       directory: result.filePaths[0],
       ...(updatePluginId === undefined
         ? {}
-        : { updatePluginId: searchProviderId.parse(updatePluginId) }),
+        : { updatePluginId: pluginIdSchema.parse(updatePluginId) }),
     });
   });
   ipcMain.handle(
-    DESKTOP_IPC.setSearchPluginEnabled,
+    DESKTOP_IPC.setPluginEnabled,
     (event, input: { pluginId: string; enabled: boolean }) => {
       assertMainFrame(event);
       if (typeof input?.enabled !== 'boolean') throw new Error('Invalid plugin state');
       return backend.request({
-        type: 'set-search-plugin-enabled',
-        pluginId: searchProviderId.parse(input.pluginId),
+        type: 'set-plugin-enabled',
+        pluginId: pluginIdSchema.parse(input.pluginId),
         enabled: input.enabled,
       });
     },
   );
-  ipcMain.handle(DESKTOP_IPC.removeSearchPlugin, (event, pluginId: string) => {
+  ipcMain.handle(DESKTOP_IPC.removePlugin, (event, pluginId: string) => {
     assertMainFrame(event);
     return backend.request({
-      type: 'remove-search-plugin',
-      pluginId: searchProviderId.parse(pluginId),
+      type: 'remove-plugin',
+      pluginId: pluginIdSchema.parse(pluginId),
     });
   });
   ipcMain.handle(DESKTOP_IPC.getSkills, async (event) => {
@@ -1033,12 +1037,13 @@ export function registerDesktopIpc(
       DESKTOP_IPC.rescanSkills,
       DESKTOP_IPC.openSkillsFolder,
       DESKTOP_IPC.getSearchSettings,
+      DESKTOP_IPC.getPluginSettings,
       DESKTOP_IPC.selectSearchProvider,
       DESKTOP_IPC.saveSearchSource,
       DESKTOP_IPC.testSearchProvider,
-      DESKTOP_IPC.importSearchPlugin,
-      DESKTOP_IPC.setSearchPluginEnabled,
-      DESKTOP_IPC.removeSearchPlugin,
+      DESKTOP_IPC.importPlugin,
+      DESKTOP_IPC.setPluginEnabled,
+      DESKTOP_IPC.removePlugin,
       DESKTOP_IPC.pluginCommand,
       DESKTOP_IPC.getCommandSettings,
       DESKTOP_IPC.saveCommandSettings,

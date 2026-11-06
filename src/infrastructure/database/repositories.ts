@@ -1,3 +1,5 @@
+import { createPluginRepositories } from './plugin-settings.ts';
+import type { PluginStore } from '../../application/ports/plugin-store.ts';
 import { createContextArchiveRepositories } from './context-archive.ts';
 import type { ContextArchiveStore } from '../../application/ports/context-archive-store.ts';
 import { createKnowledgeRepositories } from './knowledge.ts';
@@ -188,6 +190,7 @@ export function transaction<T>(db: DatabaseSync, action: () => T): T {
 export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   [
     K in keyof (SearchStore &
+      PluginStore &
       SkillStore &
       SpeechStore &
       UsageStore &
@@ -203,6 +206,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   ]: (
     ...args: Parameters<
       (SearchStore &
+        PluginStore &
         SkillStore &
         SpeechStore &
         UsageStore &
@@ -219,6 +223,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   ) => Awaited<
     ReturnType<
       (SearchStore &
+        PluginStore &
         SkillStore &
         SpeechStore &
         UsageStore &
@@ -517,6 +522,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       });
     },
     ...createSearchRepositories(db),
+    ...createPluginRepositories(db),
     ...createSkillRepositories(db),
     ...createSpeechRepositories(db),
     ...createCharacterRepositories(db),

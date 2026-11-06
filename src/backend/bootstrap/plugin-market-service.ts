@@ -6,7 +6,7 @@ import semver from 'semver';
 import sharp from 'sharp';
 import { readBoundedArchive } from '../../infrastructure/filesystem/bounded-archive.ts';
 import { inspectPlugin } from '../../plugins/backend/plugin-host.ts';
-import { pluginPermissions } from '../../shared/contracts/web-search.ts';
+import { pluginPermissions } from '../../shared/contracts/plugin-manifest.ts';
 import {
   PLUGIN_MARKET_ROOT,
   pluginMarketCatalogSchema,
@@ -14,11 +14,11 @@ import {
   type PluginMarketItem,
   type PluginMarketSelection,
 } from '../../shared/contracts/plugin-market.ts';
-import type { createSearchService } from '../../application/search/search-service.ts';
+import type { createPluginService } from '../../application/plugins/plugin-service.ts';
 
 const PACKAGE_LIMIT = 32 * 1024 * 1024;
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
-type Plugins = Pick<ReturnType<typeof createSearchService>, 'settings' | 'import'>;
+type Plugins = Pick<ReturnType<typeof createPluginService>, 'settings' | 'import'>;
 
 export function createPluginMarketService(options: {
   plugins: Plugins;

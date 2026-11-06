@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { jsonValue } from '../web-search.ts';
+import { jsonValue } from '../json.ts';
 export const pluginToolNameSchema = z.custom<`plugin_${string}`>(
   (value) => typeof value === 'string' && /^plugin_[a-f0-9]{16}_[a-z][a-z0-9_]{0,31}$/.test(value),
 );

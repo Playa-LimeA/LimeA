@@ -1,3 +1,4 @@
+import type { PluginStore } from '../../application/ports/plugin-store.ts';
 import type { ContextArchiveStore } from '../../application/ports/context-archive-store.ts';
 import type { KnowledgeStore } from '../../application/ports/knowledge-store.ts';
 import type { TerminalStore } from '../../application/ports/terminal-store.ts';
@@ -16,6 +17,7 @@ import type { DatabaseProgress, StorageFailure } from '../../shared/contracts/da
 
 export type StoreMethod = keyof (ConversationStore &
   SearchStore &
+  PluginStore &
   SkillStore &
   SpeechStore &
   UsageStore &
@@ -172,6 +174,8 @@ export const STORE_METHODS: StoreMethod[] = [
   'listSpeechCache',
   'saveSpeechCache',
   'removeSpeechCache',
+  'getPluginState',
+  'savePluginState',
   'getSearchState',
   'saveSearchState',
   'detachCommand',
@@ -297,6 +301,7 @@ export interface DatabaseMethods
   extends
     ConversationStore,
     SearchStore,
+    PluginStore,
     SkillStore,
     SpeechStore,
     UsageStore,

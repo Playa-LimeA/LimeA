@@ -275,6 +275,11 @@
     "sha256": "8b77edc81f394e18672f93af37d9e391f57275f59061a57cc67fc71b0389c562"
   },
   {
+    "id": "0057_plugin_settings",
+    "file": "0057_plugin_settings.sql",
+    "sha256": "d2702f287b4c0ae1f6e8ff68d96e5da45adbb499ec93ef323693c2f354c35588"
+  },
+  {
     "id": "0057_reasoning_recovery",
     "file": "0057_reasoning_recovery.sql",
     "sha256": "fc1c31d238802b73549e67494832ccf9cab3b623c54c6ad9d1ff880282ffa933"

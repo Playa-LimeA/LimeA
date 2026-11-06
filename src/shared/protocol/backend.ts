@@ -123,7 +123,7 @@ export type BackendOperation =
       selection?: import('../contracts/speech-channels').SpeechSelection;
     }
   | { type: 'get-plugin-resources' }
-  | { type: 'plugin-command'; input: import('../contracts/web-search').PluginCommandInput }
+  | { type: 'plugin-command'; input: import('../contracts/plugin-management').PluginCommandInput }
   | { type: 'get-speech-voices' }
   | { type: 'refresh-speech-voices'; requestId?: string }
   | { type: 'get-speech-settings' }
@@ -144,6 +144,7 @@ export type BackendOperation =
       selection?: import('../contracts/speech-channels').SpeechSelection;
     }
   | { type: 'clone-speech-voice'; input: import('../contracts/speech').SpeechCloneInput }
+  | { type: 'get-plugin-settings' }
   | { type: 'get-search-settings' }
   | { type: 'select-search-provider'; providerId: string | null }
   | {
@@ -156,9 +157,9 @@ export type BackendOperation =
       };
     }
   | { type: 'test-search-provider'; providerId: string }
-  | { type: 'import-search-plugin'; directory: string; updatePluginId?: string }
-  | { type: 'set-search-plugin-enabled'; pluginId: string; enabled: boolean }
-  | { type: 'remove-search-plugin'; pluginId: string }
+  | { type: 'import-plugin'; directory: string; updatePluginId?: string }
+  | { type: 'set-plugin-enabled'; pluginId: string; enabled: boolean }
+  | { type: 'remove-plugin'; pluginId: string }
   | { type: 'get-command-settings'; refresh?: boolean }
   | { type: 'save-command-settings'; selected: string }
   | { type: 'save-default-permission'; mode: PermissionMode }
@@ -310,7 +311,7 @@ export type BackendCommand =
   | {
       type: 'plugin-dialog-response';
       id: number;
-      value: import('../contracts/web-search').PluginDialogResult;
+      value: import('../contracts/plugin-management').PluginDialogResult;
     }
   | { type: 'shutdown' }
   | { type: 'finish' }
@@ -349,7 +350,7 @@ export type BackendEvent =
   | {
       type: 'plugin-dialog-request';
       id: number;
-      request: import('../contracts/web-search').PluginDialogRequest;
+      request: import('../contracts/plugin-management').PluginDialogRequest;
     }
   | { type: 'database-progress'; value: DatabaseProgress }
   | { type: 'ready'; epoch: string }

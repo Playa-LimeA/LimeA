@@ -9,12 +9,332 @@ import { fileURLToPath } from 'node:url';
 import { checkLedger, loadMigrations, migrateDatabase } from './migrations.ts';
 import { openDatabase } from './open-database.ts';
 import { createRepositories } from './repositories.ts';
+import { emptyModelResponse, type ModelAttempt } from '../../shared/contracts/model-attempts.ts';
+import { pluginRecordSchema } from '../../shared/contracts/plugin-management.ts';
+import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
 
 const resources = fileURLToPath(new URL('./migrations', import.meta.url));
 const migrations = loadMigrations(resources);
 const plugin = 'plugin_0123456789abcdef_move';
 const grades = JSON.stringify([{ id: 'q1', verdict: 'correct', explanation: '回答正确' }]);
 const answers = JSON.stringify([{ id: 'q1', selected: [], text: '原答案' }]);
+
+const pluginTip = '0057_plugin_settings';
+const recoveryTip = '0057_reasoning_recovery';
+const pluginRecord = pluginRecordSchema.parse({
+  manifest: {
+    id: 'fixture.branch',
+    name: '分支插件',
+    version: '1.0.0',
+    apiVersion: 5,
+    hostVersion: '>=0.1.0',
+    entry: 'backend.mjs',
+  },
+  directory: 'unchanged/search-plugins/fixture',
+  digest: 'a'.repeat(64),
+  enabled: true,
+  pendingUpdate: true,
+});
+const legacySearch = {
+  revision: 17,
+  selectedProviderId: 'fixture.search',
+  sources: {
+    'fixture.search': {
+      config: {
+        endpoint: 'https://example.com/',
+        credentialConfigured: true,
+        options: { nested: [1, '中', null] },
+      },
+      credential: 'encrypted-reference',
+      revision: 9,
+    },
+  },
+  plugins: [pluginRecord],
+};
+const branch57 = (tip: string) =>
+  migrations.filter((entry) => entry.id < '0057' || entry.id === tip);
+
+async function seed57(db: DatabaseSync, tip: string) {
+  await legacy(db, 56);
+  const store = createRepositories(db);
+  store.interruptRuns('process-interrupted');
+  db.prepare('INSERT INTO web_search_settings VALUES (1, ?)').run(JSON.stringify(legacySearch));
+  await migrateDatabase(
+    db,
+    branch57(tip),
+    () => {},
+    async () => {},
+  );
+  if (tip === recoveryTip) {
+    store.beginRun({
+      sessionId: 'session',
+      runId: 'recovery-run',
+      requestKey: 'recovery-request',
+      inputMessageId: 'recovery-in',
+      outputMessageId: 'recovery-out',
+      content: '保留恢复事实',
+    });
+    const initial: ModelAttempt = {
+      attemptId: 'attempt',
+      runId: 'recovery-run',
+      sessionId: 'session',
+      stepId: 'recovery-step',
+      stepOrdinal: 0,
+      attempt: 1,
+      maxAttempts: 3,
+      providerId: 'test',
+      providerName: 'test',
+      modelId: 'model',
+      modelName: 'model',
+      protocol: 'anthropic',
+      status: 'requesting',
+      startedAt: 1,
+      finishedAt: null,
+      outputCommitted: false,
+      reasoningRecoveryAllowed: true,
+      failure: null,
+      response: emptyModelResponse(),
+      usage: null,
+    };
+    store.saveModelAttempt(initial);
+    store.saveModelAttempt({
+      ...initial,
+      status: 'failed',
+      finishedAt: 2,
+      outputCommitted: true,
+      outputKind: 'reasoning',
+      failure: {
+        phase: 'stream',
+        category: 'network',
+        retryable: true,
+        providerCode: null,
+        message: 'connection closed',
+      },
+    });
+    const waiting = {
+      runId: initial.runId,
+      stepId: initial.stepId,
+      attemptId: initial.attemptId,
+      attempt: 1,
+      maxAttempts: 3,
+      state: 'waiting' as const,
+      category: 'network' as const,
+      statusCode: null,
+      stopReason: null,
+      nextAttemptAt: Date.now() + 100,
+    };
+    store.saveModelRetryState({ ...waiting, state: 'requesting', nextAttemptAt: null });
+    const part: ChatMessagePart = {
+      partId: 'reasoning',
+      kind: 'reasoning',
+      ordinal: 0,
+      text: '保留失败思考',
+      state: 'complete',
+      startedAt: 1,
+      endedAt: 2,
+      attemptId: initial.attemptId,
+    };
+    store.saveOutput({ runId: initial.runId, revision: 1, parts: [part] });
+    store.recoverModelAttempt({
+      runId: initial.runId,
+      attemptId: initial.attemptId,
+      revision: 2,
+      parts: [part],
+      retryState: waiting,
+    });
+    store.interruptRuns('process-interrupted');
+  }
+}
+
+function snapshot57(db: DatabaseSync) {
+  const rows = (table: string) => db.prepare(`SELECT * FROM ${table} ORDER BY 1`).all();
+  const has = (table: string) =>
+    !!db.prepare('SELECT 1 FROM sqlite_schema WHERE name=?').get(table);
+  return {
+    ledger: rows('_limea_migrations'),
+    search: rows('web_search_settings'),
+    plugins: has('plugin_settings') ? rows('plugin_settings') : null,
+    facts: {
+      sessions: rows('sessions'),
+      runs: rows('runs'),
+      messages: rows('messages'),
+      // 新列在旧插件分支仅能补 NULL；其余已有列原样保留。
+      parts: rows('message_parts').map(({ attempt_id: attemptId = null, ...part }) => ({
+        ...part,
+        attempt_id: attemptId,
+      })),
+      tools: rows('tool_executions'),
+      attempts: rows('model_attempts'),
+      retry: rows('model_retry_states'),
+      recoveries: has('model_attempt_recoveries') ? rows('model_attempt_recoveries') : [],
+    },
+  };
+}
+
+function verify57(db: DatabaseSync, before: ReturnType<typeof snapshot57>) {
+  const current = snapshot57(db);
+  assert.equal(current.ledger.length, before.ledger.length + 1);
+  assert.deepEqual(
+    current.ledger.filter((row) => before.ledger.some((old) => old['id'] === row['id'])),
+    before.ledger,
+  );
+  assert.deepEqual(current.facts, before.facts);
+  assert.equal(checkLedger(db, migrations).length, migrations.length);
+  assert.equal(db.prepare('PRAGMA integrity_check').get()!['integrity_check'], 'ok');
+  assert.equal(db.prepare('PRAGMA foreign_key_check').get(), undefined);
+  const { plugins, ...search } = legacySearch;
+  const store = createRepositories(db);
+  assert.deepEqual(store.getPluginState(), { revision: 17, plugins });
+  assert.deepEqual(store.getSearchState(), search);
+  if (before.facts.recoveries.length) {
+    assert.equal(store.getMessage('recovery-out')!.parts[0]!.recoveryExcluded, true);
+    assert.equal(store.getModelRetryState('recovery-run')!.state, 'interrupted');
+  }
+}
+
+for (const tip of [pluginTip, recoveryTip]) {
+  test(`双 0057：${tip} 升级保留原账本、工具、恢复事实和插件状态，备份可核验且重启不重放`, async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'limea-dual57-upgrade-'));
+    const databasePath = join(directory, 'limea.sqlite');
+    try {
+      const old = new DatabaseSync(databasePath);
+      let before;
+      try {
+        await seed57(old, tip);
+        before = snapshot57(old);
+      } finally {
+        old.close();
+      }
+      const upgraded = await openDatabase({ databasePath, migrationsDirectory: resources });
+      upgraded.close();
+      const backups = await readdir(join(directory, 'backups'));
+      assert.equal(backups.length, 1);
+      const backup = new DatabaseSync(join(directory, 'backups', backups[0]!), { readOnly: true });
+      try {
+        assert.deepEqual(snapshot57(backup), before);
+        assert.deepEqual(
+          checkLedger(backup, migrations).map((row) => row.id),
+          branch57(tip).map((entry) => entry.id),
+        );
+      } finally {
+        backup.close();
+      }
+      const current = new DatabaseSync(databasePath);
+      let after;
+      try {
+        verify57(current, before);
+        after = snapshot57(current);
+      } finally {
+        current.close();
+      }
+      const reopened = await openDatabase({ databasePath, migrationsDirectory: resources });
+      reopened.close();
+      assert.deepEqual(await readdir(join(directory, 'backups')), backups);
+      const again = new DatabaseSync(databasePath, { readOnly: true });
+      try {
+        assert.deepEqual(snapshot57(again), after);
+      } finally {
+        again.close();
+      }
+    } finally {
+      assert.ok(resolve(directory).startsWith(resolve(join(tmpdir(), 'limea-dual57-upgrade-'))));
+      await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  test(`双 0057：${tip} 备份和 SQL 失败均保留原状态，解除故障后只补缺少迁移`, async () => {
+    const db = new DatabaseSync(':memory:');
+    try {
+      await seed57(db, tip);
+      const before = snapshot57(db);
+      const missing = tip === pluginTip ? recoveryTip : pluginTip;
+      const upgrade = (backup: () => Promise<void>) =>
+        migrateDatabase(db, migrations, () => {}, backup);
+      await assert.rejects(
+        upgrade(async () => {
+          throw new Error('备份失败');
+        }),
+        /备份失败/,
+      );
+      assert.deepEqual(snapshot57(db), before);
+      db.exec(`CREATE TRIGGER fail_dual57 BEFORE INSERT ON _limea_migrations
+        WHEN NEW.id='${missing}' BEGIN SELECT RAISE(ABORT,'补齐失败'); END`);
+      const schema = db.prepare('SELECT * FROM sqlite_schema ORDER BY name').all();
+      await assert.rejects(
+        upgrade(async () => {}),
+        /补齐失败/,
+      );
+      assert.deepEqual(snapshot57(db), before);
+      assert.deepEqual(db.prepare('SELECT * FROM sqlite_schema ORDER BY name').all(), schema);
+      assert.equal(db.prepare('PRAGMA foreign_keys').get()!['foreign_keys'], 1);
+      db.exec('DROP TRIGGER fail_dual57');
+      await upgrade(async () => {});
+      verify57(db, before);
+    } finally {
+      db.close();
+    }
+  });
+}
+
+for (const [label, mutation] of [
+  ['公共历史缺号', "DELETE FROM _limea_migrations WHERE id='0056_context_compaction_reconcile'"],
+  [
+    '既有摘要篡改',
+    "UPDATE _limea_migrations SET checksum=printf('%064d',0) WHERE id LIKE '0057_%'",
+  ],
+  ['未来缺号历史', "INSERT INTO _limea_migrations VALUES ('0058_future',printf('%064d',0),1,0)"],
+] as const) {
+  for (const tip of [pluginTip, recoveryTip]) {
+    test(`双 0057：${tip} 拒绝${label}，不开始备份或改写数据`, async () => {
+      const db = new DatabaseSync(':memory:');
+      try {
+        await seed57(db, tip);
+        db.exec(mutation);
+        const before = snapshot57(db);
+        await assert.rejects(
+          migrateDatabase(
+            db,
+            migrations,
+            () => {},
+            async () => assert.fail('不得开始备份'),
+          ),
+          /迁移历史不兼容/,
+        );
+        assert.deepEqual(snapshot57(db), before);
+      } finally {
+        db.close();
+      }
+    });
+  }
+}
+
+test('双 0057：思考恢复分支兼容必须携带两份精确冻结资源，未来合法版本也不能豁免缺号', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    await seed57(db, recoveryTip);
+    for (const id of [pluginTip, recoveryTip]) {
+      assert.throws(
+        () =>
+          checkLedger(
+            db,
+            migrations.map((entry) =>
+              entry.id === id ? { ...entry, checksum: '0'.repeat(64) } : entry,
+            ),
+          ),
+        /迁移历史不兼容/,
+      );
+    }
+    const future = {
+      id: '0058_future',
+      sql: 'SELECT 1;',
+      checksum: createHash('sha256').update('SELECT 1;').digest('hex'),
+    };
+    db.prepare('INSERT INTO _limea_migrations VALUES (?, ?, 1, 0)').run(future.id, future.checksum);
+    assert.throws(() => checkLedger(db, [...migrations, future]), /迁移历史不兼容/);
+  } finally {
+    db.close();
+  }
+});
 
 // 0050 在首次提交前已执行的原文；摘要来自真实旧库，不能随当前迁移修改。
 const initialCommandSql = (

@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { resolve } from 'node:path';
 import { setImmediate as tick } from 'node:timers/promises';
 import { createPluginToolRegistry, pluginToolName } from './tool-registry.ts';
-import { searchPluginManifestSchema } from '../../shared/contracts/web-search.ts';
+import { pluginManifestSchema } from '../../shared/contracts/plugin-manifest.ts';
 import { loadMigrations, migrateDatabase } from '../../infrastructure/database/migrations.ts';
 import { createRepositories } from '../../infrastructure/database/repositories.ts';
 import { createRunController } from '../../harness/core/run-controller.ts';
@@ -15,7 +15,7 @@ import type { ToolStore } from '../../harness/ports/tool-store.ts';
 import type { RunEvent } from '../../harness/ports/run-events.ts';
 import { createPrivateModel } from '../../harness/core/private-model.ts';
 
-const manifest = searchPluginManifestSchema.parse({
+const manifest = pluginManifestSchema.parse({
   id: 'fixture.game',
   name: 'Game',
   version: '1.0.0',
@@ -42,7 +42,7 @@ const name = pluginToolName(manifest.id, 'start');
 
 test('接口8私有模型能力只存在于本次工具执行，公开结果不带私有响应', async () => {
   const registry = createPluginToolRegistry();
-  const current = searchPluginManifestSchema.parse({ ...manifest, apiVersion: 8 });
+  const current = pluginManifestSchema.parse({ ...manifest, apiVersion: 8 });
   let retained: import('@limea/plugin-api').PluginPrivateModel | undefined;
   const request = {
     inheritCharacter: false,
@@ -140,6 +140,47 @@ async function database() {
   return { db, repository, store };
 }
 
+test('停用取消在途工具但保留运行归属，收尾后其他插件才能接管', async () => {
+  const registry = createPluginToolRegistry();
+  const entered = Promise.withResolvers<void>();
+  const first = registry.facade(manifest, () => true);
+  first.register('start', async (_input, call) => {
+    entered.resolve();
+    return new Promise((_, reject) => {
+      call.signal.addEventListener('abort', () => reject(new Error('fixture-cancelled')), {
+        once: true,
+      });
+    });
+  });
+  first.interaction({ policy: async () => null, finished: async () => {} });
+  const other = pluginManifestSchema.parse({ ...manifest, id: 'fixture.other' });
+  const second = registry.facade(other, () => true);
+  second.register('start', async () => ({ ok: true }));
+  const tools = registry.definitions(context);
+  const one = tools.find((tool) => tool.name === name)!;
+  const two = tools.find((tool) => tool.name === pluginToolName(other.id, 'start'))!;
+  const scope = {
+    ...context,
+    workspaceRoot: resolve('.'),
+    executionId: 'execution',
+    conversationMode: 'chat' as const,
+    signal: new AbortController().signal,
+  };
+  const running = one.execute({}, scope);
+  const cancelled = assert.rejects(running, /fixture-cancelled/);
+  await entered.promise;
+  registry.remove(manifest.id);
+  await cancelled;
+  assert.equal(
+    registry.definitions(context).some((tool) => tool.name === name),
+    false,
+  );
+  await assert.rejects(registry.policy(context), /plugin-tool-unavailable/);
+  await assert.rejects(two.execute({}, scope), /plugin-interaction-busy/);
+  await registry.finished(context);
+  assert.equal((await two.execute({}, scope)).type, 'plugin');
+});
+
 test(
   '漏调用补一次指定工具，等待玩家期间不请求模型，结果后收尾持久保存',
   { timeout: 10000 },
@@ -181,7 +222,7 @@ test(
         } else {
           if (requests === 3) {
             assert.ok(ended);
-            assert.equal(input.tools?.length, 0);
+            assert.equal(input.tools?.length ?? 0, 0);
             assert.ok(input.interactionInstructions?.includes('用户手动结束'));
           }
           yield { type: 'text-delta', delta: requests === 1 ? '来玩吧' : '下次再玩' };

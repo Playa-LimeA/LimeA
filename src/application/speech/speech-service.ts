@@ -30,7 +30,7 @@ import {
   createMiniMaxChannel,
   minimaxDescriptor,
 } from '../../integrations/speech/minimax-channel.ts';
-import { createSearchPluginHost } from '../../plugins/backend/search-host.ts';
+import { createAbilityPluginHost } from '../../plugins/backend/plugin-host.ts';
 import type {
   SaveSpeechChannelInput,
   SpeechSelection,
@@ -59,13 +59,13 @@ export function createSpeechService(options: {
     ciphertext: string,
     binding?: Omit<SpeechCredentialRequest, 'ciphertext'>,
   ) => Promise<string | null>;
-  host?: ReturnType<typeof createSearchPluginHost>;
+  host?: ReturnType<typeof createAbilityPluginHost>;
   emit: (event: SpeechEvent) => void;
 }) {
   const { store } = options;
   const directory = join(options.dataDirectory, 'speech-audio');
   let disposed = false;
-  const host = options.host ?? createSearchPluginHost();
+  const host = options.host ?? createAbilityPluginHost();
   host.registerSpeechBuiltin(createMiniMaxChannel(options.provider), minimaxDescriptor);
   let current:
     | { id: string; providerId: string; controller: AbortController; completion: Promise<unknown> }

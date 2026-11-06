@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createAbilityPluginHost, inspectPlugin } from './plugin-host.ts';
 import {
-  searchPluginManifestSchema,
+  pluginManifestSchema,
   pluginPanels,
   pluginPermissions,
   pluginSettingsResource,
-} from '../../shared/contracts/web-search.ts';
+} from '../../shared/contracts/plugin-manifest.ts';
 import { panelAvailableInMode } from '../../shared/conversation-modes.ts';
 
 const manifest = {
@@ -35,15 +35,12 @@ const manifest = {
 test('独立设置声明使用版本7，拒绝无效路径和后台入口，保留旧插件兼容', async () => {
   const settingsManifest = { ...manifest, apiVersion: 7, panels: [], settings: 'settings.mjs' };
   assert.equal(
-    pluginSettingsResource(searchPluginManifestSchema.parse(settingsManifest)),
+    pluginSettingsResource(pluginManifestSchema.parse(settingsManifest)),
     'settings.mjs',
   );
-  assert.equal(pluginSettingsResource(searchPluginManifestSchema.parse(manifest)), undefined);
+  assert.equal(pluginSettingsResource(pluginManifestSchema.parse(manifest)), undefined);
   for (const settings of ['../bad.mjs', 'https://example.com/a.mjs', 'image.png'])
-    assert.equal(
-      searchPluginManifestSchema.safeParse({ ...settingsManifest, settings }).success,
-      false,
-    );
+    assert.equal(pluginManifestSchema.safeParse({ ...settingsManifest, settings }).success, false);
   const directory = await mkdtemp(join(tmpdir(), 'limea-settings-contract-'));
   try {
     await writeFile(
@@ -64,7 +61,7 @@ test('独立设置声明使用版本7，拒绝无效路径和后台入口，保�
   }
 });
 test('面板声明与宿主模式取交集，拒绝越界入口、重复标识和其他插件的标识', () => {
-  const parsed = searchPluginManifestSchema.parse(manifest);
+  const parsed = pluginManifestSchema.parse(manifest);
   const panel = pluginPanels(parsed)[0]!;
   assert.equal(panelAvailableInMode(panel, 'chat'), true);
   assert.equal(panelAvailableInMode(panel, 'work'), false);
@@ -72,13 +69,13 @@ test('面板声明与宿主模式取交集，拒绝越界入口、重复标识�
   assert.deepEqual(pluginPermissions(parsed), ['fs:plugin-data']);
   for (const patch of [{ entry: '../bad.mjs' }, { id: 'another.game' }])
     assert.throws(() =>
-      searchPluginManifestSchema.parse({
+      pluginManifestSchema.parse({
         ...manifest,
         panels: [{ ...manifest.panels[0], ...patch }],
       }),
     );
   assert.throws(() =>
-    searchPluginManifestSchema.parse({
+    pluginManifestSchema.parse({
       ...manifest,
       panels: [manifest.panels[0], manifest.panels[0]],
     }),

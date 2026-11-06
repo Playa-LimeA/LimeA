@@ -1,3 +1,5 @@
+import { createAbilityPluginHost } from '../../plugins/backend/plugin-host.ts';
+import { createPluginService } from '../../application/plugins/plugin-service.ts';
 import { coordinateCommands } from '../../application/commands/command-coordination.ts';
 import { createUserTerminalService } from '../../application/commands/user-terminal-service.ts';
 import { spawnUserTerminal } from '../../infrastructure/commands/user-terminal-process.ts';
@@ -105,8 +107,8 @@ export function composeServices(options: {
     request: import('../../shared/contracts/web-search').SearchCredentialRequest,
   ) => Promise<string | null>;
   pluginDialog?: (
-    request: import('../../shared/contracts/web-search').PluginDialogRequest,
-  ) => Promise<import('../../shared/contracts/web-search').PluginDialogResult>;
+    request: import('../../shared/contracts/plugin-management.ts').PluginDialogRequest,
+  ) => Promise<import('../../shared/contracts/plugin-management.ts').PluginDialogResult>;
   /** 定时任务派发前解析模型连接；缺省按无连接退避（测试环境）。 */
   resolveModelConnection?: (selection?: {
     profileId: string;
@@ -264,17 +266,26 @@ export function composeServices(options: {
       },
     }),
   });
-  const search = createSearchService({
-    pluginDatabaseWorkerPath: join(options.entryDirectory, 'plugin-database-worker.cjs'),
+  // 共用一个宿主；各业务先注册内置能力，再加载外部插件。
+  const pluginHost = createAbilityPluginHost(options.appVersion, undefined, {
+    databaseWorkerPath: join(options.entryDirectory, 'plugin-database-worker.cjs'),
     isSessionRunning: async (sessionId) => Boolean(await database.store.getActiveRun(sessionId)),
+    dataRoot: options.dataDirectory,
+    ...(options.pluginDialog ? { dialog: options.pluginDialog } : {}),
+  });
+  const plugins = createPluginService({
+    host: pluginHost,
     store: database.store,
     dataDirectory: options.dataDirectory,
     ...(options.appVersion ? { hostVersion: options.appVersion } : {}),
+  });
+  const search = createSearchService({
+    host: pluginHost,
+    store: database.store,
     resolveCredential: options.resolveSearchCredential ?? (async () => null),
-    ...(options.pluginDialog ? { pluginDialog: options.pluginDialog } : {}),
   });
   const pluginMarket = createPluginMarketService({
-    plugins: search,
+    plugins,
     hostVersion: options.appVersion ?? '0.1.0',
   });
   const skills = createSkillService({
@@ -290,7 +301,7 @@ export function composeServices(options: {
     store: database.store,
     dataDirectory: options.dataDirectory,
     provider: createMiniMaxProvider(),
-    host: search.host,
+    host: pluginHost,
     emit: options.onSpeechEvent ?? (() => {}),
     resolveCredential: (ciphertext, binding) =>
       options.resolveSpeechCredential?.({
@@ -319,6 +330,7 @@ export function composeServices(options: {
     .then(() => database.store.recoverImageUploads())
     .then(() => cleanup.start())
     .then(() => commands.initialize())
+    .then(() => plugins.initialize())
     .then(() => search.initialize())
     .then(() => speech.initialize())
     .then(() => skills.initialize())
@@ -423,13 +435,13 @@ export function composeServices(options: {
       ],
       store: database.store,
       dynamicDefinitions: (run) =>
-        search.host.tools.definitions({
+        plugins.tools.definitions({
           runId: run.runId,
           sessionId: run.sessionId,
           mode: run.conversationMode ?? 'work',
         }),
       interactionPolicy: (run) =>
-        search.host.tools.policy({
+        plugins.tools.policy({
           runId: run.runId,
           sessionId: run.sessionId,
           mode: run.conversationMode ?? 'work',
@@ -437,7 +449,7 @@ export function composeServices(options: {
       finished: async (run) => {
         await knowledge.finished(run);
         try {
-          await search.host.tools.finished({
+          await plugins.tools.finished({
             runId: run.runId,
             sessionId: run.sessionId,
             mode: run.conversationMode ?? 'work',
@@ -682,6 +694,7 @@ export function composeServices(options: {
     characterMarket,
     characterWorks,
     pluginMarket,
+    plugins,
     search,
     speech,
     usage,
@@ -723,6 +736,7 @@ export function composeServices(options: {
         await questions.dispose();
         await speech.dispose();
         await search.dispose();
+        await plugins.dispose();
         await commands.dispose();
         await cleanup.dispose();
         await sandbox.dispose();

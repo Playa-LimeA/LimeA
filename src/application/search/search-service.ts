@@ -1,35 +1,17 @@
-import { pluginToolName } from '../../plugins/backend/tool-registry.ts';
-import semver from 'semver';
-import { join } from 'node:path';
 import type { SearchStore } from '../ports/search-store.ts';
 import type { ToolScope } from '../../harness/ports/tool.ts';
+import type { PluginHost } from '../../plugins/backend/plugin-host.ts';
 import { builtinSearchProviders } from '@limea/search-providers';
-import {
-  createSearchPluginHost,
-  importSearchPlugin,
-  inspectSearchPlugin,
-} from '../../plugins/backend/search-host.ts';
-import { PLUGIN_STARTUP_BUDGET_MS } from '../../plugins/backend/plugin-host.ts';
 import { createSearchHttp, searchError } from '../../infrastructure/web/search-http.ts';
 import { abortable } from '../../infrastructure/web/network.ts';
 import {
   DEFAULT_SEARCH_STATE,
   publicSearchConfigSchema,
   searchProviderId,
-  pluginBackgroundResource,
-  pluginPanels,
-  pluginSettingsResource,
-  pluginIconResource,
-  pluginPermissions,
-  pluginCommandInputSchema,
-  type PluginCommandInput,
-  type PluginDialogRequest,
-  type PluginDialogResult,
   type SearchPlan,
   type SearchSettingsView,
   type SearchCredentialRequest,
   type PublicSearchConfig,
-  type PluginCapability,
 } from '../../shared/contracts/web-search.ts';
 import {
   WEB_SEARCH_TIMEOUT_MS,
@@ -58,23 +40,11 @@ const safeCodes = new Set([
 ]);
 export function createSearchService(options: {
   store: SearchStore;
-  dataDirectory: string;
-  hostVersion?: string;
-  pluginDatabaseWorkerPath?: string;
-  isSessionRunning?: (sessionId: string) => Promise<boolean>;
+  host: Pick<PluginHost, 'providers' | 'installations' | 'registerBuiltin' | 'onDisable'>;
   resolveCredential(request: SearchCredentialRequest): Promise<string | null>;
-  /** 插件文件选择桥接：转发到主进程对话框，路径只回给插件不回给渲染进程。 */
-  pluginDialog?: (request: PluginDialogRequest) => Promise<PluginDialogResult>;
   http?: typeof createSearchHttp;
 }) {
-  const host = createSearchPluginHost(options.hostVersion, undefined, {
-    ...(options.pluginDialog ? { dialog: options.pluginDialog } : {}),
-    dataRoot: options.dataDirectory,
-    ...(options.isSessionRunning ? { isSessionRunning: options.isSessionRunning } : {}),
-    ...(options.pluginDatabaseWorkerPath
-      ? { databaseWorkerPath: options.pluginDatabaseWorkerPath }
-      : {}),
-  });
+  const host = options.host;
   const builtinEndpoints = new Map(
     builtinSearchProviders.map(({ provider, endpoint }) => [provider.id, endpoint] as const),
   );
@@ -82,7 +52,7 @@ export function createSearchService(options: {
   let state = structuredClone(DEFAULT_SEARCH_STATE);
   let mutations: Promise<unknown> = Promise.resolve();
   const active = new Map<AbortController, string>();
-  host.onDisable((id) => {
+  const offDisable = host.onDisable((id) => {
     for (const [controller, owner] of active)
       if (owner === id) controller.abort(searchError('search-source-disabled'));
   });
@@ -119,7 +89,7 @@ export function createSearchService(options: {
     const names = new Map(
       builtinSearchProviders.map(({ provider }) => [provider.id, provider.name] as const),
     );
-    for (const plugin of state.plugins)
+    for (const plugin of host.installations.values())
       for (const p of plugin.manifest.providers) names.set(p.id, p.name);
     if (state.selectedProviderId && !names.has(state.selectedProviderId))
       names.set(state.selectedProviderId, state.selectedProviderId);
@@ -133,68 +103,6 @@ export function createSearchService(options: {
         config: structuredClone(configFor(id)),
         revision: state.sources[id]?.revision ?? 0,
       })),
-      plugins: state.plugins.map((p) => {
-        const background = pluginBackgroundResource(p.manifest);
-        const settingsEntry = pluginSettingsResource(p.manifest);
-        const icon = pluginIconResource(p.manifest);
-        const capabilities = new Set<PluginCapability>();
-        if (p.manifest.providers.length) capabilities.add('search');
-        if ('speech' in p.manifest && p.manifest.speech.length) capabilities.add('speech');
-        if (background) capabilities.add('background');
-        if (settingsEntry) capabilities.add('settings');
-        for (const panel of pluginPanels(p.manifest)) capabilities.add(panel.placement);
-        if ('tools' in p.manifest && p.manifest.tools.length) capabilities.add('tools');
-        const loadable = p.enabled && !p.pendingUpdate && !host.failures.has(p.manifest.id);
-        return {
-          id: p.manifest.id,
-          name: p.manifest.name,
-          version: p.manifest.version,
-          enabled: p.enabled,
-          ...(icon ? { iconUrl: `limea-plugin://${p.digest}/${icon}` } : {}),
-          capabilities: [...capabilities],
-          status: p.pendingUpdate
-            ? 'pending-restart'
-            : !p.enabled
-              ? 'disabled'
-              : host.failures.has(p.manifest.id)
-                ? 'failed'
-                : 'active',
-          ...(host.failures.has(p.manifest.id)
-            ? { reason: host.failures.get(p.manifest.id)! }
-            : {}),
-          // 背景地址只在插件可用时下发，渲染侧不自行拼接受控资源地址。
-          ...(loadable && background
-            ? { backgroundUrl: `limea-plugin://${p.digest}/${background}` }
-            : {}),
-          permissions: pluginPermissions(p.manifest),
-          ...(loadable && settingsEntry
-            ? {
-                settingsPanel: {
-                  entry: settingsEntry,
-                  resourceBase: `limea-plugin://${p.digest}/`,
-                },
-              }
-            : {}),
-          panels: loadable
-            ? pluginPanels(p.manifest).map((panel) => ({
-                ...panel,
-                pluginId: p.manifest.id,
-                resourceBase: `limea-plugin://${p.digest}/`,
-                ...('tools' in p.manifest
-                  ? {
-                      tools: p.manifest.tools
-                        .filter((tool) => tool.panelId === panel.id)
-                        .map((tool) => ({
-                          id: tool.id,
-                          name: pluginToolName(p.manifest.id, tool.id),
-                          title: tool.name,
-                        })),
-                    }
-                  : {}),
-              }))
-            : [],
-        };
-      }),
     };
   };
   const mutate = <T>(action: () => Promise<T>): Promise<T> => {
@@ -202,16 +110,11 @@ export function createSearchService(options: {
     mutations = task.catch(() => {});
     return task;
   };
-  const synchronizeInstallations = () => {
-    host.installations.clear();
-    for (const p of state.plugins) host.installations.set(p.manifest.id, p);
-  };
   const persist = async (next: typeof state) => {
     state = await options.store.saveSearchState({
       expectedRevision: state.revision,
       state: { ...next, revision: state.revision + 1 },
     });
-    synchronizeInstallations();
   };
   const externalPlan = (): SearchPlan => {
     const id = state.selectedProviderId;
@@ -245,10 +148,7 @@ export function createSearchService(options: {
     const found = host.providers.get(plan.providerId);
     if (!found || found.version !== plan.providerVersion || found.digest !== plan.pluginDigest)
       throw searchError('search-source-disabled');
-    if (
-      found.pluginId !== 'limea.builtin' &&
-      !state.plugins.some((p) => p.manifest.id === found.pluginId && p.enabled)
-    )
+    if (found.pluginId !== 'limea.builtin' && !host.installations.get(found.pluginId)?.enabled)
       throw searchError('search-source-disabled');
     if (scope.approvedWebOrigin !== new URL(plan.publicConfig.endpoint).origin)
       throw searchError('search-domain-not-approved');
@@ -366,52 +266,11 @@ export function createSearchService(options: {
     }
   };
   return {
-    host,
-    resources: (options?: { includeInactiveIcons?: boolean }) =>
-      options?.includeInactiveIcons
-        ? state.plugins.map((record) =>
-            record.enabled &&
-            !record.pendingUpdate &&
-            !host.failures.has(record.manifest.id) &&
-            host.records.has(record.manifest.id)
-              ? host.records.get(record.manifest.id)!
-              : { ...record, enabled: false },
-          )
-        : state.plugins
-            .filter((p) => p.enabled)
-            .flatMap((p) => {
-              const active = host.records.get(p.manifest.id);
-              return active ? [active] : [];
-            }),
     settings,
     externalPlan,
     execute,
-    /** 渲染侧触发插件命令；命令不是状态变更，不进入串行变更队列。 */
-    async command(input: PluginCommandInput) {
-      const parsed = pluginCommandInputSchema.parse(input);
-      const record = state.plugins.find((p) => p.manifest.id === parsed.pluginId);
-      if (!record || !record.enabled || record.pendingUpdate)
-        throw searchError('plugin-command-unknown');
-      const result = await host.invokeCommand(parsed.pluginId, parsed.method, parsed.payload);
-      return { result: (result ?? null) as import('../../shared/contracts/web-search').JsonValue };
-    },
     async initialize() {
       state = await options.store.getSearchState();
-      synchronizeInstallations();
-      if (state.plugins.some((p) => p.pendingUpdate))
-        await persist({
-          ...state,
-          plugins: state.plugins.map((p) => ({ ...p, pendingUpdate: false })),
-        });
-      const deadline = Date.now() + PLUGIN_STARTUP_BUDGET_MS;
-      for (const plugin of state.plugins)
-        if (plugin.enabled) {
-          if (Date.now() >= deadline) {
-            host.failures.set(plugin.manifest.id, 'search-plugin-load-failed');
-            continue;
-          }
-          await host.load(plugin, deadline - Date.now());
-        }
     },
     select(providerId: string | null) {
       return mutate(async () => {
@@ -450,74 +309,6 @@ export function createSearchService(options: {
         return settings();
       });
     },
-    import(directory: string, updatePluginId?: string) {
-      return mutate(async () => {
-        const checked = await inspectSearchPlugin(directory);
-        const previous = state.plugins.find((p) => p.manifest.id === checked.manifest.id);
-        if (updatePluginId !== undefined) {
-          searchProviderId.parse(updatePluginId);
-          if (checked.manifest.id !== updatePluginId || !previous)
-            throw searchError('search-plugin-update-target');
-          if (previous.digest === checked.digest) return settings();
-          if (!semver.gt(checked.manifest.version, previous.manifest.version))
-            throw searchError('search-plugin-update-version');
-        } else if (previous) throw searchError('search-plugin-duplicate-id');
-        const record = await importSearchPlugin(
-          directory,
-          join(options.dataDirectory, 'search-plugins'),
-          options.hostVersion,
-        );
-        if (record.digest !== checked.digest) throw searchError('search-plugin-changed');
-        const old = previous;
-        if (
-          state.plugins.some(
-            (p) =>
-              p.manifest.id !== record.manifest.id &&
-              p.manifest.providers.some((a) =>
-                record.manifest.providers.some((b) => a.id === b.id),
-              ),
-          )
-        )
-          throw searchError('search-duplicate-provider');
-        if (old?.digest === record.digest) return settings();
-        await persist({
-          ...state,
-          plugins: [
-            ...state.plugins.map((p) =>
-              p.manifest.id === record.manifest.id
-                ? { ...record, enabled: old?.enabled ?? false, pendingUpdate: Boolean(old) }
-                : p,
-            ),
-            ...(!old ? [record] : []),
-          ],
-        });
-        return settings();
-      });
-    },
-    enable(pluginId: string, enabled: boolean) {
-      return mutate(async () => {
-        if (typeof enabled !== 'boolean' || !state.plugins.some((p) => p.manifest.id === pluginId))
-          throw searchError('search-plugin-missing');
-        await persist({
-          ...state,
-          plugins: state.plugins.map((p) => (p.manifest.id === pluginId ? { ...p, enabled } : p)),
-        });
-        const record = state.plugins.find((p) => p.manifest.id === pluginId)!;
-        if (!enabled) await host.unload(pluginId);
-        else if (!record.pendingUpdate) await host.load(record);
-        return settings();
-      });
-    },
-    remove(pluginId: string) {
-      return mutate(async () => {
-        await persist({
-          ...state,
-          plugins: state.plugins.filter((p) => p.manifest.id !== pluginId),
-        });
-        await host.unload(pluginId);
-        return settings();
-      });
-    },
     async test(providerId: string) {
       // 测试不改变默认来源，也不创建虚假的聊天工具记录。
       const found = host.providers.get(providerId);
@@ -538,7 +329,8 @@ export function createSearchService(options: {
         {
           searchPlan: plan,
           approvedWebOrigin: new URL(plan.publicConfig.endpoint).origin,
-          workspaceRoot: options.dataDirectory,
+          // 连通性测试没有文件操作，不绑定用户工作区。
+          workspaceRoot: '',
           signal: new AbortController().signal,
         },
       );
@@ -547,7 +339,7 @@ export function createSearchService(options: {
     async dispose() {
       await mutations;
       for (const c of active.keys()) c.abort();
-      await host.dispose();
+      offDisable();
     },
   };
 }

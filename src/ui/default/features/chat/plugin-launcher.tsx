@@ -46,7 +46,7 @@ export function PluginLauncher({
     const refresh = () => {
       const id = ++request;
       void services
-        .getSearchSettings()
+        .getPluginSettings()
         .then((value) => {
           if (disposed || id !== request) return;
           setPanels(

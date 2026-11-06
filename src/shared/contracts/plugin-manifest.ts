@@ -1,0 +1,147 @@
+import { z } from 'zod';
+import { jsonValue } from './json.ts';
+import { pluginId, localAsset, pluginPermissionId } from './plugin-common.ts';
+import { speechDescriptorSchema } from './speech-channels.ts';
+import { pluginPanelDescriptorSchema } from './plugin-panels.ts';
+
+const legacySearchPluginManifestSchema = z
+  .object({
+    id: pluginId.refine((id) => !id.startsWith('limea.')),
+    name: z.string().trim().min(1).max(128),
+    version: z.string().min(1).max(64),
+    apiVersion: z.literal(1),
+    hostVersion: z.string().min(1).max(128),
+    entry: z.string().min(1).max(512),
+    providers: z
+      .array(
+        z
+          .object({
+            id: pluginId.refine((id) => !id.startsWith('limea.')),
+            name: z.string().trim().min(1).max(128),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(16),
+  })
+  .strict();
+const abilityPluginManifestSchema = legacySearchPluginManifestSchema
+  .extend({
+    apiVersion: z.literal(2),
+    providers: z
+      .array(legacySearchPluginManifestSchema.shape.providers.element)
+      .max(16)
+      .default([]),
+    speech: z.array(speechDescriptorSchema).max(16).default([]),
+    resources: z.array(localAsset).max(2048).default([]),
+  })
+  .refine((v) => v.providers.length + v.speech.length > 0);
+const backgroundPluginManifestSchema = legacySearchPluginManifestSchema.extend({
+  apiVersion: z.literal(3),
+  providers: z.array(legacySearchPluginManifestSchema.shape.providers.element).max(16).default([]),
+  speech: z.array(speechDescriptorSchema).max(16).default([]),
+  resources: z.array(localAsset).max(2048).default([]),
+  background: localAsset,
+  permissions: z.array(pluginPermissionId).max(32).default([]),
+});
+const panelPluginManifestSchema = backgroundPluginManifestSchema
+  .extend({
+    apiVersion: z.literal(4),
+    background: localAsset.optional(),
+    panels: z.array(pluginPanelDescriptorSchema).min(1).max(32),
+  })
+  .refine(
+    (v) =>
+      new Set(v.panels.map((p) => p.id)).size === v.panels.length &&
+      v.panels.every((p) => p.id.startsWith(v.id + '.')),
+  );
+// 版本 5 标识宿主托管存储能力；允许只注册后台命令的插件。
+const storagePluginManifestSchema = backgroundPluginManifestSchema
+  .extend({
+    apiVersion: z.literal(5),
+    background: localAsset.optional(),
+    panels: z.array(pluginPanelDescriptorSchema).max(32).default([]),
+  })
+  .refine(
+    (v) =>
+      new Set(v.panels.map((p) => p.id)).size === v.panels.length &&
+      v.panels.every((p) => p.id.startsWith(v.id + '.')),
+  );
+const toolPluginManifestBase = backgroundPluginManifestSchema.extend({
+  apiVersion: z.literal(6),
+  background: localAsset.optional(),
+  panels: z.array(pluginPanelDescriptorSchema).max(32).default([]),
+  tools: z
+    .array(
+      z
+        .object({
+          id: z.string().regex(/^[a-z][a-z0-9_]{0,31}$/),
+          name: z.string().min(1).max(128),
+          description: z.string().min(1).max(8000),
+          inputSchema: z.record(z.string(), jsonValue),
+          modes: z
+            .array(z.enum(['work', 'chat', 'learn', 'group']))
+            .min(1)
+            .max(4),
+          panelId: z.string().max(128).optional(),
+        })
+        .strict(),
+    )
+    .min(1)
+    .max(32),
+});
+const validToolContributions = (
+  v: Pick<z.infer<typeof toolPluginManifestBase>, 'id' | 'tools' | 'panels'>,
+) =>
+  new Set(v.tools.map((t) => t.id)).size === v.tools.length &&
+  new Set(v.panels.map((p) => p.id)).size === v.panels.length &&
+  v.panels.every((p) => p.id.startsWith(v.id + '.')) &&
+  v.tools.every((t) => !t.panelId || v.panels.some((p) => p.id === t.panelId));
+const toolPluginManifestSchema = toolPluginManifestBase.refine(validToolContributions);
+const settingsPluginManifestSchema = toolPluginManifestBase
+  .extend({
+    apiVersion: z.literal(7),
+    settings: localAsset.refine((value) => /\.m?js$/.test(value)),
+    tools: z.array(toolPluginManifestBase.shape.tools.element).max(32).default([]),
+  })
+  .refine(validToolContributions);
+const canvasPluginManifestSchema = toolPluginManifestBase
+  .extend({
+    apiVersion: z.literal(8),
+    settings: localAsset.refine((value) => /\.m?js$/.test(value)).optional(),
+  })
+  .refine(validToolContributions);
+export const pluginManifestSchema = z.union([
+  legacySearchPluginManifestSchema,
+  abilityPluginManifestSchema,
+  backgroundPluginManifestSchema,
+  panelPluginManifestSchema,
+  storagePluginManifestSchema,
+  toolPluginManifestSchema,
+  settingsPluginManifestSchema,
+  canvasPluginManifestSchema,
+]);
+export type PluginManifest = z.infer<typeof pluginManifestSchema>;
+/** 背景页资源路径：接口版本 3 及以上可声明。 */
+export function pluginBackgroundResource(manifest: PluginManifest): string | undefined {
+  return 'background' in manifest ? manifest.background : undefined;
+}
+/** 声明式权限列表：旧版本插件视为空。 */
+export function pluginPermissions(manifest: PluginManifest): string[] {
+  return 'permissions' in manifest ? manifest.permissions : [];
+}
+export function pluginPanels(manifest: PluginManifest) {
+  return 'panels' in manifest ? manifest.panels : [];
+}
+/** 独立于工作区和会话的插件设置界面，接口版本 7 提供。 */
+export function pluginSettingsResource(manifest: PluginManifest): string | undefined {
+  return 'settings' in manifest ? manifest.settings : undefined;
+}
+/** 管理页使用清单中首个图片图标；停用时也可展示，不包含可执行资源。 */
+export function pluginIconResource(manifest: PluginManifest): string | undefined {
+  const candidates = [
+    ...pluginPanels(manifest).map((panel) => panel.icon),
+    ...('speech' in manifest ? manifest.speech.map((channel) => channel.icon) : []),
+  ];
+  return candidates.find((path) => path && /\.(?:png|jpe?g|webp|svg)$/i.test(path));
+}

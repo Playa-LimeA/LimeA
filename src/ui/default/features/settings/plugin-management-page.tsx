@@ -13,9 +13,9 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type {
-  SearchSettingsView,
-  SearchSettingsApi,
-} from '../../../../shared/contracts/web-search';
+  PluginSettingsView,
+  PluginManagementApi,
+} from '../../../../shared/contracts/plugin-management';
 import { PluginSettingsDialog } from '../../../../plugins/renderer/settings-dialog';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -25,7 +25,7 @@ import './character-market.css';
 import './plugin-market.css';
 import './plugin-management.css';
 
-type InstalledPlugin = SearchSettingsView['plugins'][number];
+type InstalledPlugin = PluginSettingsView['plugins'][number];
 type Filter = 'all' | 'active' | 'disabled' | 'attention';
 
 function InstalledPluginIcon({ plugin }: { plugin: InstalledPlugin }) {
@@ -61,8 +61,8 @@ export function PluginManagementPage({
   services,
   active,
 }: {
-  settings: SearchSettingsView | null;
-  services: SearchSettingsApi;
+  settings: PluginSettingsView | null;
+  services: PluginManagementApi;
   active: boolean;
   pending: boolean;
   message: string;

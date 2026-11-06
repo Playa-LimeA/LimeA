@@ -1,3 +1,4 @@
+import type { PluginStore } from '../../application/ports/plugin-store.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
@@ -6,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ZipFile } from 'yazl';
 import { createPluginMarketService } from './plugin-market-service.ts';
-import { createSearchService } from '../../application/search/search-service.ts';
+import { createPluginSearchFixture } from '../../../tests/fixtures/plugin-search.ts';
 import { openDatabase } from '../../infrastructure/database/open-database.ts';
 import { pluginMarketCatalogSchema } from '../../shared/contracts/plugin-market.ts';
 import type { SearchStore } from '../../application/ports/search-store.ts';
@@ -49,12 +50,13 @@ async function fixture() {
     migrationsDirectory: resolve('src/infrastructure/database/migrations'),
   });
   const options = {
-    store: database.store as unknown as SearchStore,
+    store: database.store as unknown as SearchStore & PluginStore,
     dataDirectory: root,
     resolveCredential: async () => null,
   };
-  let plugins = createSearchService(options);
-  await plugins.initialize();
+  let runtime = createPluginSearchFixture(options);
+  let plugins = runtime.plugins;
+  await runtime.initialize();
   let bytes: Buffer = await archive();
   const entry = {
     id: 'fixture.market',
@@ -86,6 +88,7 @@ async function fixture() {
     entry,
     market,
     plugins: () => plugins,
+    host: () => runtime.host,
     response: (status: number | null) => {
       response = status;
     },
@@ -98,12 +101,13 @@ async function fixture() {
       entry.sha256 = createHash('sha256').update(bytes).digest('hex');
     },
     async restart() {
-      await plugins.dispose();
-      plugins = createSearchService(options);
-      await plugins.initialize();
+      await runtime.dispose();
+      runtime = createPluginSearchFixture(options);
+      plugins = runtime.plugins;
+      await runtime.initialize();
     },
     async close() {
-      await plugins.dispose();
+      await runtime.dispose();
       database.close();
       await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     },
@@ -117,7 +121,7 @@ test('市场安装不执行代码；启用、更新、重启状态由现有插�
     assert.equal((await f.market().list())[0]?.installedVersion, null);
     const installed = await f.market().install(selected());
     assert.equal(installed.plugins[0]?.status, 'disabled');
-    assert.equal(f.plugins().host.records.size, 0);
+    assert.equal(f.host().records.size, 0);
     await f.restart();
     assert.equal((await f.market().list())[0]?.installedVersion, '1.0.0');
     await f.plugins().enable(f.entry.id, true);
