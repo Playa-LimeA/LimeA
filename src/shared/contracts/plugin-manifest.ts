@@ -111,6 +111,13 @@ const canvasPluginManifestSchema = toolPluginManifestBase
     settings: localAsset.refine((value) => /\.m?js$/.test(value)).optional(),
   })
   .refine(validToolContributions);
+const appearancePluginManifestSchema = toolPluginManifestBase
+  .extend({
+    apiVersion: z.literal(9),
+    settings: localAsset.refine((value) => /\.m?js$/.test(value)).optional(),
+    tools: z.array(toolPluginManifestBase.shape.tools.element).max(32).default([]),
+  })
+  .refine(validToolContributions);
 export const pluginManifestSchema = z.union([
   legacySearchPluginManifestSchema,
   abilityPluginManifestSchema,
@@ -120,6 +127,7 @@ export const pluginManifestSchema = z.union([
   toolPluginManifestSchema,
   settingsPluginManifestSchema,
   canvasPluginManifestSchema,
+  appearancePluginManifestSchema,
 ]);
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
 /** 背景页资源路径：接口版本 3 及以上可声明。 */

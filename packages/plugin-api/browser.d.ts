@@ -25,6 +25,14 @@ export interface SpeechPanelModule {
 export interface BackgroundContext {
   /** 宿主撤销背景时触发；插件应停止动画并释放资源。 */
   signal: AbortSignal;
+  /** 接口版本 9：只允许调用所属插件的命令。 */
+  command(method: string, payload?: JsonValue): Promise<JsonValue>;
+  resourceBase: string;
+  onVisibilityChange(listener: (visible: boolean) => void): () => void;
+  /** 内容准备好后激活外观；null 恢复原生外观。shellDim 是 0–0.8 的外框额外加深，省略时为 0。 */
+  setAppearance(
+    value: { glass: boolean; opacity: number; blur: number; shellDim?: number } | null,
+  ): void;
 }
 export interface BackgroundModule {
   mount(

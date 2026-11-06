@@ -17,6 +17,7 @@ export interface WindowManager {
 
 export interface WindowState {
   isMaximized: boolean;
+  isVisible?: boolean;
 }
 
 export function createWindowManager(options: {
@@ -37,6 +38,12 @@ export function createWindowManager(options: {
   const stateListeners = new Set<(state: WindowState) => void>();
   const getWindowState = (): WindowState => ({
     isMaximized: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isMaximized()),
+    isVisible: Boolean(
+      mainWindow &&
+      !mainWindow.isDestroyed() &&
+      mainWindow.isVisible() &&
+      !mainWindow.isMinimized(),
+    ),
   });
   const publishWindowState = (): void => {
     const state = getWindowState();
@@ -120,6 +127,9 @@ export function createWindowManager(options: {
     window.on('move', rememberWindow);
     window.on('resize', rememberWindow);
     window.on('minimize', rememberWindow);
+    window.on('minimize', publishWindowState);
+    window.on('hide', publishWindowState);
+    window.on('show', publishWindowState);
     window.on('maximize', () => {
       lastMaximized = true;
       rememberWindow();

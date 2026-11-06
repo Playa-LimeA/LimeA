@@ -264,7 +264,7 @@ export default defineConfig({
               tag: 'meta',
               attrs: {
                 'http-equiv': 'Content-Security-Policy',
-                content: `default-src 'self'; script-src ${scripts} limea-plugin:; style-src 'self' 'unsafe-inline' limea-plugin:; img-src 'self' data: https: limea-plugin:; font-src 'self' limea-plugin:; media-src 'self' blob: limea-plugin:; connect-src ${connections} limea-plugin:; object-src 'none'; base-uri 'self'`,
+                content: `default-src 'self'; script-src ${scripts} limea-plugin:; style-src 'self' 'unsafe-inline' limea-plugin:; img-src 'self' data: https: limea-plugin:; font-src 'self' limea-plugin:; media-src 'self' blob: limea-plugin:; connect-src ${connections} limea-plugin:; frame-src http://127.0.0.1:*; object-src 'none'; base-uri 'self'`,
               },
               injectTo: 'head-prepend',
             },

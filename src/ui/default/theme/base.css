@@ -10,6 +10,7 @@
 @import './files.css';
 @import './settings.css';
 @import './select.css';
+@import './wallpaper.css';
 @import '../features/chat/mode-switch.css';
 @import '../features/chat/sidebar-toggle.css';
 @import '../features/chat/status-panel/session-status-panel.css';

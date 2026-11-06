@@ -1,109 +1,163 @@
 import type { BackgroundModule } from '@limea/plugin-api/browser';
 import type { DesktopApi } from '../../shared/contracts/app';
-import { notifyPluginsChanged } from './plugin-events';
+import { notifyPluginsChanged, subscribePluginsChanged } from './plugin-events';
 
-// 背景层是追加式插槽：宿主持有这个 fixed 图层，插件背景页挂进来，
-// 不参与 UI 插件的整体替换。渲染失败静默回退到默认界面背景。
-const INITIAL_RETRY_MS = 3000;
-const INITIAL_RETRY_LIMIT = 3;
-
-let layer: HTMLDivElement | undefined;
-let activeUrl: string | undefined;
-let controller: AbortController | undefined;
-let cleanup: (() => void) | undefined;
-let refreshQueued = false;
-let disposed = false;
-const changeListeners = new Set<() => void>();
-
-/** 插件状态变化后由设置页调用，驱动背景层重新对齐当前激活的背景插件。 */
 export function notifyBackgroundChanged(): void {
   notifyPluginsChanged();
-  for (const listener of changeListeners) listener();
 }
 
-function teardown(): void {
-  try {
-    cleanup?.();
-  } catch (error) {
-    console.warn('背景插件清理失败', error);
-  }
-  cleanup = undefined;
-  controller?.abort();
-  controller = undefined;
-  activeUrl = undefined;
-  layer?.replaceChildren();
-  delete document.documentElement.dataset.backgroundActive;
-}
-
-async function refresh(services: DesktopApi): Promise<void> {
-  if (disposed || !layer) return;
-  const settings = await services.getPluginSettings();
-  const url = settings.plugins.find((p) => p.backgroundUrl)?.backgroundUrl;
-  if (disposed || !layer || url === activeUrl) return;
-  teardown();
-  if (!url) return;
-  const state = new AbortController();
-  controller = state;
-  try {
-    const module = (await import(/* @vite-ignore */ url)) as Partial<BackgroundModule>;
-    if (state.signal.aborted) return;
-    if (typeof module.mount !== 'function') throw new Error('背景页缺少 mount 入口');
-    const result = await module.mount(layer, { signal: state.signal });
-    if (state.signal.aborted) {
-      if (typeof result === 'function') result();
-      return;
-    }
-    if (typeof result === 'function') cleanup = result;
-    activeUrl = url;
-    document.documentElement.dataset.backgroundActive = 'wallpaper';
-  } catch (error) {
-    if (!state.signal.aborted) {
-      console.warn('背景插件装载失败', error);
-      teardown();
-    }
-  }
-}
-
-function requestRefresh(services: DesktopApi): void {
-  if (refreshQueued || disposed) return;
-  refreshQueued = true;
-  void refresh(services)
-    .catch((error: unknown) => console.warn('背景状态获取失败', error))
-    .finally(() => {
-      refreshQueued = false;
-    });
-}
-
-export function mountBackgroundLayer(services: DesktopApi): () => void {
-  layer = document.createElement('div');
+/** 每个宿主独立持有状态；异步装载失效后只能清理自己的容器。 */
+export function mountBackgroundLayer(
+  services: DesktopApi,
+  load: (url: string) => Promise<Partial<BackgroundModule>> = (url) =>
+    import(/* @vite-ignore */ url),
+): () => void {
+  const layer = document.createElement('div');
   layer.className = 'limea-background-layer';
-  // 固定图层贴住窗口最底层；指针事件全部穿透，避免挡住聊天界面。
   Object.assign(layer.style, {
     position: 'fixed',
     inset: '0',
     zIndex: '-1',
     pointerEvents: 'none',
     overflow: 'hidden',
-  } satisfies Partial<CSSStyleDeclaration>);
+  });
   document.body.append(layer);
-  const listener = () => requestRefresh(services);
-  changeListeners.add(listener);
-  // 启动期后台可能尚未就绪：有限次延迟重试，之后仍以设置页操作触发的刷新为准。
-  let retries = 0;
-  const initial = () => {
-    if (disposed || activeUrl) return;
-    void refresh(services).catch(() => {
-      retries += 1;
-      if (retries < INITIAL_RETRY_LIMIT && !disposed && !activeUrl)
-        setTimeout(initial, INITIAL_RETRY_MS);
-    });
+  let disposed = false;
+  let generation = 0;
+  let activeUrl: string | undefined;
+  let active:
+    { abort: AbortController; clean: (() => void) | undefined; node: HTMLElement } | undefined;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  const root = document.documentElement;
+  const clearAppearance = () => {
+    delete root.dataset.backgroundActive;
+    delete root.dataset.backgroundGlass;
+    root.style.removeProperty('--ui-wallpaper-opacity');
+    root.style.removeProperty('--ui-wallpaper-blur');
+    root.style.removeProperty('--ui-wallpaper-shell-dim');
   };
-  initial();
+  const teardown = () => {
+    const old = active;
+    active = undefined;
+    activeUrl = undefined;
+    old?.abort.abort();
+    try {
+      old?.clean?.();
+    } catch (error) {
+      console.warn('背景插件清理失败', error);
+    }
+    old?.node.remove();
+    clearAppearance();
+  };
+  const refresh = async (attempt = 0): Promise<void> => {
+    const request = ++generation;
+    let mounting: typeof active;
+    try {
+      const settings = await services.getPluginSettings();
+      if (disposed || request !== generation) return;
+      const plugin = settings.plugins.find((p) => p.backgroundUrl);
+      const url = plugin?.backgroundUrl;
+      if (url === activeUrl) return;
+      teardown();
+      if (!url || !plugin) return;
+      const instance = {
+        abort: new AbortController(),
+        node: document.createElement('div'),
+        clean: undefined as (() => void) | undefined,
+      };
+      instance.node.style.cssText = 'position:absolute;inset:0';
+      layer.append(instance.node);
+      active = instance;
+      mounting = instance;
+      activeUrl = url;
+      const valid = () => !disposed && active === instance && !instance.abort.signal.aborted;
+      const module = await load(url);
+      if (!valid()) return;
+      if (typeof module.mount !== 'function') throw new Error('背景页缺少 mount 入口');
+      let appearanceManaged = false;
+      const clean = await module.mount(instance.node, {
+        signal: instance.abort.signal,
+        resourceBase: new URL('.', url).href,
+        command: async (method, payload) => {
+          if (!valid()) throw new Error('背景插件已停用');
+          const response = await services.pluginCommand({
+            pluginId: plugin.id,
+            method,
+            ...(payload === undefined ? {} : { payload }),
+          });
+          if (!valid()) throw new Error('背景插件已停用');
+          return response.result;
+        },
+        onVisibilityChange(listener) {
+          let nativeVisible = true;
+          let revision = 0;
+          const changed = () => listener(nativeVisible && document.visibilityState !== 'hidden');
+          const removeWindowListener = services.onWindowStateChanged((state) => {
+            revision++;
+            nativeVisible = state.isVisible !== false;
+            if (valid()) changed();
+          });
+          const initialRevision = revision;
+          void services
+            .getWindowState()
+            .then((state) => {
+              if (!valid() || revision !== initialRevision) return;
+              nativeVisible = state.isVisible !== false;
+              changed();
+            })
+            .catch(() => {});
+          document.addEventListener('visibilitychange', changed, { signal: instance.abort.signal });
+          instance.abort.signal.addEventListener('abort', removeWindowListener, { once: true });
+          changed();
+          return () => {
+            removeWindowListener();
+            document.removeEventListener('visibilitychange', changed);
+          };
+        },
+        setAppearance(value) {
+          appearanceManaged = true;
+          if (!valid()) return;
+          clearAppearance();
+          if (!value) return;
+          const bounded = (v: number, min: number, max: number, fallback: number) =>
+            Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+          root.dataset.backgroundActive = 'wallpaper';
+          root.dataset.backgroundGlass = String(value.glass);
+          root.style.setProperty(
+            '--ui-wallpaper-opacity',
+            `${bounded(value.opacity, 0.5, 1, 0.86) * 100}%`,
+          );
+          root.style.setProperty('--ui-wallpaper-blur', `${bounded(value.blur, 0, 24, 12)}px`);
+          root.style.setProperty(
+            '--ui-wallpaper-shell-dim',
+            String(bounded(value.shellDim ?? 0, 0, 0.8, 0)),
+          );
+        },
+      });
+      if (!valid()) {
+        if (typeof clean === 'function') clean();
+        return;
+      }
+      if (typeof clean === 'function') instance.clean = clean;
+      if (!appearanceManaged) root.dataset.backgroundActive = 'wallpaper';
+    } catch (error) {
+      if (disposed || (mounting ? active !== mounting : request !== generation)) return;
+      teardown();
+      console.warn('背景插件装载失败', error);
+      if (attempt < 2) retry = setTimeout(() => void refresh(attempt + 1), 3000);
+    }
+  };
+  const unsubscribe = subscribePluginsChanged(() => {
+    clearTimeout(retry);
+    void refresh();
+  });
+  void refresh();
   return () => {
     disposed = true;
-    changeListeners.delete(listener);
+    generation++;
+    clearTimeout(retry);
+    unsubscribe();
     teardown();
-    layer?.remove();
-    layer = undefined;
+    layer.remove();
   };
 }

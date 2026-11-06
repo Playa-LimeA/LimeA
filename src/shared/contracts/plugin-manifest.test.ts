@@ -30,9 +30,10 @@ const versions = [
   { apiVersion: 6, tools: [tool] },
   { apiVersion: 7, settings: 'settings.mjs' },
   { apiVersion: 8, tools: [tool] },
+  { apiVersion: 9, background: 'background.mjs', settings: 'settings.mjs' },
 ];
 
-test('版本 1–8 清单的旧输入和缺省字段保持兼容，非搜索插件不必声明来源', () => {
+test('版本 1–9 清单的旧输入和缺省字段保持兼容，非搜索插件不必声明来源', () => {
   for (const version of versions) {
     const manifest = pluginManifestSchema.parse({ ...base, ...version });
     assert.equal(manifest.apiVersion, version.apiVersion);

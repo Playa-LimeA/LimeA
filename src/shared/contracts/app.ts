@@ -42,6 +42,8 @@ export interface AppInfo {
 
 export interface WindowState {
   isMaximized: boolean;
+  /** 原生窗口可见且未最小化；旧版宿主可能不提供。 */
+  isVisible?: boolean;
 }
 
 export interface DesktopApi

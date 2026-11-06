@@ -1,0 +1,159 @@
+/* 默认界面的壁纸适配：媒体在宿主背景插槽中播放，材质只合成一次。
+   整窗材质覆盖标题栏、分隔槽和外壳留白，不改变布局与拖拽热区。
+   普通语义色保持实色；按组件适配材质，未适配的弹窗与浮层保留默认背景。 */
+html[data-background-active='wallpaper'] .limea-background-layer::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: color-mix(in oklab, var(--panel) var(--ui-wallpaper-opacity, 86%), transparent);
+  pointer-events: none;
+  content: '';
+}
+
+html[data-background-active='wallpaper'][data-background-glass='true']
+  .limea-background-layer::after {
+  backdrop-filter: blur(var(--ui-wallpaper-blur, 12px));
+}
+
+html[data-background-active='wallpaper'] .workspace-root {
+  background: transparent;
+}
+
+/* 插件单独控制外框加深，不叠加到聊天和右侧工作区。
+   标题栏、侧栏和外沿使用同一强度，保留原有拖拽与布局。 */
+html[data-background-active='wallpaper'] :is(.app-titlebar, .workspace-sidebar-panel) {
+  background: rgb(0 0 0 / var(--ui-wallpaper-shell-dim, 0));
+}
+
+html[data-background-active='wallpaper'] .workspace-main-panel {
+  position: relative;
+}
+
+/* 从工作区的圆角外沿向外铺色，由 main-panel 的 overflow 裁切。
+   留白和圆角缺口一起覆盖，不在四个角重复叠加半透明颜色。 */
+html[data-background-active='wallpaper'] .workspace-main-panel::before {
+  position: absolute;
+  inset: var(--ui-workspace-inset-top) var(--ui-workspace-inset-end)
+    var(--ui-workspace-inset-bottom) 0;
+  border-radius: var(--ui-pane-radius);
+  box-shadow: 0 0 0 100vmax rgb(0 0 0 / var(--ui-wallpaper-shell-dim, 0));
+  pointer-events: none;
+  content: '';
+}
+
+html[data-background-active='wallpaper']
+  .workspace-layout[data-sidebar-collapsed='true']
+  > .workspace-main-panel::before {
+  left: var(--ui-workspace-inset-end);
+}
+
+/* 模式切换复用组件已有配色变量，保留主色选中态与原有拖拽边界。 */
+html[data-background-active='wallpaper'] .cy-mode-switch {
+  --ui-mode-background: color-mix(in oklab, var(--surface) 52%, transparent);
+  --ui-mode-border: color-mix(in oklab, var(--foreground) 16%, transparent);
+  --ui-mode-foreground: color-mix(in oklab, var(--foreground) 88%, var(--background));
+}
+
+/* 输入框外壳统一承载材质，编辑区不再重复铺底，工具栏与文字共用一层。
+   保留现有圆角、裁切、焦点与输入法处理，模糊仍只在整窗背景层执行。 */
+html[data-background-active='wallpaper'] .cy-composer-shell {
+  background: color-mix(in oklab, var(--surface) 62%, transparent);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+}
+
+html[data-background-active='wallpaper'] .cy-composer.ant-sender {
+  background: transparent;
+}
+
+html[data-background-active='wallpaper'] .cy-composer .ant-sender-input::placeholder {
+  color: color-mix(in oklab, var(--foreground) 88%, var(--background));
+}
+
+/* 个人菜单与语言子菜单通过独立挂载节点显示，直接匹配共享的菜单类。
+   浮层的底色稍厚，保证它与后方页面内容可区分。 */
+html[data-background-active='wallpaper'] .sidebar-profile-menu {
+  --muted-foreground: color-mix(in oklab, var(--foreground) 88%, var(--background));
+  --subtle-foreground: color-mix(in oklab, var(--foreground) 78%, var(--background));
+  background: color-mix(in oklab, var(--popover) 82%, transparent);
+  border-color: color-mix(in oklab, var(--foreground) 16%, transparent);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 18%);
+}
+
+/* 菜单覆盖其他控件，局部模糊用于消除其后方文字重影；跟随玻璃开关。 */
+html[data-background-active='wallpaper'][data-background-glass='true'] .sidebar-profile-menu {
+  backdrop-filter: blur(var(--ui-wallpaper-blur, 12px));
+}
+
+html[data-background-active='wallpaper']
+  .sidebar-profile-menu-item:not([data-disabled]):is([data-highlighted], [data-state='open']) {
+  background: color-mix(in oklab, var(--foreground) 12%, transparent);
+}
+
+/* 不在各内容面板重复加深和模糊，避免与整窗材质叠加。
+   微弱的实色衬底保留内容表面层次；玻璃开关只控制模糊，
+   壁纸启用期间始终保留透明工作表面。 */
+html[data-background-active='wallpaper']
+  :is(.workspace-chat, .workspace-details, .workspace-single-surface) {
+  background: color-mix(in oklab, var(--panel) 8%, transparent);
+}
+
+/* 设置页共享卡片材质；提高次要文字的对比，兼顾明亮壁纸。
+   只调整页面内的表面色，不改变全局语义色或弹窗的实色底。 */
+html[data-background-active='wallpaper'] .workspace-single-surface .settings-page {
+  --settings-card-background: color-mix(in oklab, var(--background) 48%, transparent);
+  --muted-foreground: color-mix(in oklab, var(--foreground) 88%, var(--background));
+  background: transparent;
+}
+
+html[data-background-active='wallpaper']
+  .settings-page
+  :is(.plugin-market-card, .plugin-market-detail) {
+  background: var(--settings-card-background);
+}
+
+/* 导航和筛选保留可辨认的选中态；小控件不创建额外的模糊层。 */
+html[data-background-active='wallpaper']
+  :is(.settings-nav-item[aria-current='page'], .plugin-market-filters [aria-pressed='true']) {
+  background: color-mix(in oklab, var(--surface-hover) 62%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 24%, transparent);
+}
+
+html[data-background-active='wallpaper']
+  :is(.settings-nav-item[aria-current='page'], .plugin-market-filters [aria-pressed='true']):hover {
+  background: color-mix(in oklab, var(--surface-hover) 78%, transparent);
+}
+
+html[data-background-active='wallpaper']
+  :is(.settings-nav-item:not([aria-current]), .plugin-market-filters [aria-pressed='false']):not(
+    :disabled
+  ):hover {
+  background: color-mix(in oklab, var(--surface-hover) 36%, transparent);
+}
+
+html[data-background-active='wallpaper']
+  :is(.settings-nav-item, .plugin-market-filters [aria-pressed]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* 右侧工作区的文件与功能标签共用外壳，选中底色与导航保持同一层次。 */
+html[data-background-active='wallpaper']
+  .workspace-tab:has(> .workspace-tab-trigger[data-state='active']) {
+  background: color-mix(in oklab, var(--surface-hover) 62%, transparent);
+  border-color: color-mix(in oklab, var(--foreground) 24%, transparent);
+}
+
+html[data-background-active='wallpaper']
+  .workspace-tab:has(> .workspace-tab-trigger[data-state='active']):hover {
+  background: color-mix(in oklab, var(--surface-hover) 78%, transparent);
+}
+
+html[data-background-active='wallpaper']
+  .workspace-tab:not(:has(> .workspace-tab-trigger[data-state='active'])):hover {
+  background: color-mix(in oklab, var(--surface-hover) 36%, transparent);
+}
+
+html[data-background-active='wallpaper'] .workspace-tab-close:is(:hover, :focus-visible) {
+  background: color-mix(in oklab, var(--foreground) 12%, transparent);
+  color: var(--foreground);
+}

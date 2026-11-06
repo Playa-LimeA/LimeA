@@ -7,7 +7,7 @@
 | 文件（相对于 `src/shared/contracts/`）   | 职责                                                                 |
 | ---------------------------------------- | -------------------------------------------------------------------- |
 | `plugin-common.ts`                       | 插件标识、相对资源路径与声明式权限格式                               |
-| `plugin-manifest.ts`                     | 版本 1–8 清单校验与资源提取函数                                      |
+| `plugin-manifest.ts`                     | 版本 1–9 清单校验与资源提取函数                                      |
 | `plugin-management.ts`                   | 安装记录、持久状态、管理视图、命令、文件对话框及桌面管理接口         |
 | `plugin-panels.ts`、`speech-channels.ts` | 面板和语音能力各自的契约                                             |
 | `json.ts`                                | 复用 `@limea/plugin-api` 类型，并在应用侧校验 JSON（数据交换格式）值 |
