@@ -28,8 +28,48 @@ export const enUS = {
     approvalWrite: 'Allow organizing and updating this knowledge base?',
     approvalReadScope: 'Read pages, sources, and original material in this base for this run.',
     approvalWriteScope: 'Import sources, save tasks, and publish pages in this base for this run.',
-    description:
-      'Give a source path and goal in chat. Review saved sources, pages, and tasks here.',
+    description: 'Keep your sources together. Build knowledge you can return to.',
+    welcomeTitle: 'Give your knowledge a home',
+    welcomeDescription:
+      'Let your assistant turn documents into useful pages, with sources you can always trace back.',
+    welcomeHint: 'Start with a topic: project documents, study notes, or product research.',
+    createFirst: 'Create your first knowledge base',
+    namePlaceholder: 'e.g. Product research, Study notes',
+    configuration: 'Knowledge base settings',
+    configurationHint: 'Update the name and purpose of this knowledge base.',
+    newConfigurationHint: 'Choose a topic and give your sources a space of their own.',
+    basicInformation: 'Basic information',
+    backToLibrary: 'Back to knowledge bases',
+    nameHint: 'Choose a clear name to distinguish this collection.',
+    purposeHint: 'Optional. Describe the topic and what you want to organize.',
+    purposePlaceholder:
+      'e.g. Collect product features and user feedback to support planning and comparisons.',
+    cancel: 'Cancel',
+    saving: 'Saving…',
+    configurationFailed:
+      'Saving did not complete. Your input is still here. Retry, or return to check the knowledge base.',
+    addSources: 'Add sources',
+    searchResults: 'Results for “{{query}}”',
+    searchHint: 'Try a shorter keyword or a different phrase.',
+    guide: {
+      sources: {
+        title: 'Collect your sources',
+        description: 'Share a file or folder in chat and keep the original material.',
+      },
+      pages: {
+        title: 'Build lasting knowledge',
+        description: 'Organize pages by topic and trace every citation to its source.',
+      },
+      tasks: {
+        title: 'Pick up where you left off',
+        description: 'Keep your progress and continue unfinished tasks in chat.',
+      },
+    },
+    emptyTitle: {
+      sources: 'Start with your first source',
+      pages: 'A place for your knowledge',
+      tasks: 'No tasks yet',
+    },
     selectBase: 'Choose a knowledge base',
     create: 'New knowledge base',
     createHint: 'After creating a base, import material in chat.',

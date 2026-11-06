@@ -110,7 +110,7 @@ export function createKnowledgeManagement({
         },
         expectedRevision: null,
       });
-      return reply({ result: base });
+      return reply({ base, result: base });
     }
     if (input.action === 'resolveCitation') {
       const citation = requireKnowledge(await store.resolveKnowledgeCitation(input.citationId));

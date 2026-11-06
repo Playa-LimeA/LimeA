@@ -1,5 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { BookOpenText, FileText, ListTodo, Plus, RefreshCw, Search } from 'lucide-react';
+import {
+  ArrowRight,
+  BookOpenText,
+  FilePlus2,
+  FileText,
+  FolderOpen,
+  LibraryBig,
+  ListTodo,
+  MessageCircle,
+  Plus,
+  RefreshCw,
+  Search,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type {
   KnowledgeDeleteImpact,
@@ -17,6 +29,7 @@ import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Select } from '../../components/ui/select';
 import { Switch } from '../../components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import {
   Dialog,
   DialogContent,
@@ -26,9 +39,29 @@ import {
   DialogTitle,
 } from '../../components/ui/dialog';
 import { KnowledgePreview } from '../knowledge/knowledge-preview';
+import { KnowledgeBaseConfiguration } from '../knowledge/knowledge-base-configuration';
 import '../knowledge/knowledge.css';
 
 type Tab = 'sources' | 'pages' | 'tasks';
+const tabIcons = { sources: FileText, pages: BookOpenText, tasks: ListTodo };
+
+function KnowledgeLoading() {
+  const { t } = useTranslation('shell');
+  return (
+    <div className="knowledge-loading" role="status" aria-label={t('knowledge.loading')}>
+      {[0, 1, 2].map((row) => (
+        <div className="knowledge-loading-row" key={row} aria-hidden="true">
+          <span />
+          <div>
+            <span />
+            <span />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function KnowledgeSettingsPage({
   services,
   active,
@@ -44,6 +77,7 @@ export function KnowledgeSettingsPage({
 }) {
   const { t } = useTranslation('shell');
   const [bases, setBases] = useState<KnowledgeBase[]>([]);
+  const [basesLoading, setBasesLoading] = useState(true);
   const [baseCursor, setBaseCursor] = useState<string | null>(null);
   const [baseId, setBaseId] = useState('');
   const selectedBaseId = useRef(baseId);
@@ -56,16 +90,26 @@ export function KnowledgeSettingsPage({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [path, setPath] = useState('');
+  const pathInput = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [searchRequest, setSearchRequest] = useState<Extract<
     KnowledgeRequest,
     { action: 'search' }
   > | null>(null);
   const [preview, setPreview] = useState<KnowledgeRequest | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [name, setName] = useState('');
-  const [editing, setEditing] = useState(false);
-  const [purpose, setPurpose] = useState('');
+  const [configuringBase, setConfiguringBase] = useState<KnowledgeBase | 'new' | null>(null);
+  const libraryPage = useRef<HTMLElement>(null);
+  const libraryScroll = useRef(0);
+  const createTrigger = useRef<HTMLButtonElement>(null);
+  const editTrigger = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef<'create' | 'edit' | null>(null);
+  useEffect(() => {
+    if (configuringBase || !returnFocus.current) return;
+    const target = returnFocus.current === 'create' ? createTrigger : editTrigger;
+    target.current?.focus({ preventScroll: true });
+    if (libraryPage.current) libraryPage.current.scrollTop = libraryScroll.current;
+    returnFocus.current = null;
+  }, [configuringBase]);
   const [deleting, setDeleting] = useState(false);
   const [impact, setImpact] = useState<KnowledgeDeleteImpact | null>(null);
   const [keepHumanPages, setKeepHumanPages] = useState(true);
@@ -165,6 +209,7 @@ export function KnowledgeSettingsPage({
   useEffect(() => {
     if (!active) return;
     let current = true;
+    setBasesLoading(true);
     setError('');
     void services
       .knowledgeRequest({ action: 'listBases', limit: 50 })
@@ -193,6 +238,9 @@ export function KnowledgeSettingsPage({
       })
       .catch(() => {
         if (current) setError(t('knowledge.failed'));
+      })
+      .finally(() => {
+        if (current) setBasesLoading(false);
       });
     return () => {
       current = false;
@@ -230,12 +278,12 @@ export function KnowledgeSettingsPage({
     };
   }, [services, active, baseId, tab, cursor, revision, searchRequest, t]);
 
-  async function mutate(request: KnowledgeRequest, after?: () => void) {
+  async function mutate(request: KnowledgeRequest, after?: (reply: KnowledgeReply) => void) {
     setPending(true);
     setError('');
     try {
-      await services.knowledgeRequest(request);
-      after?.();
+      const reply = await services.knowledgeRequest(request);
+      after?.(reply);
       setRevision((value) => value + 1);
     } catch {
       setError(t('knowledge.failed'));
@@ -248,6 +296,7 @@ export function KnowledgeSettingsPage({
     setCursor(null);
     setSearchRequest(null);
     setQuery('');
+    setPath('');
   }
   function changeTab(value: Tab) {
     setTab(value);
@@ -446,78 +495,156 @@ export function KnowledgeSettingsPage({
   }
   const list =
     tab === 'sources' ? snapshot?.sources : tab === 'pages' ? snapshot?.pages : snapshot?.tasks;
+  const EmptyIcon = tabIcons[tab];
+  function startCreating() {
+    libraryScroll.current = libraryPage.current?.scrollTop ?? 0;
+    returnFocus.current = 'create';
+    setConfiguringBase('new');
+  }
+  if (configuringBase) {
+    return (
+      <KnowledgeBaseConfiguration
+        base={configuringBase === 'new' ? null : configuringBase}
+        services={services}
+        onBack={() => setConfiguringBase(null)}
+        onSaved={(reply) => {
+          if (configuringBase === 'new' && reply.base) {
+            const createdBase = reply.base;
+            setBases((previous) => [...previous, createdBase]);
+            changeBase(createdBase.baseId);
+            changeTab('sources');
+            libraryScroll.current = 0;
+            returnFocus.current = 'edit';
+          }
+          setError('');
+          setRevision((value) => value + 1);
+          setConfiguringBase(null);
+        }}
+      />
+    );
+  }
   return (
-    <section className="settings-page knowledge-settings-page">
+    <section ref={libraryPage} className="settings-page knowledge-settings-page">
       <div className="settings-page-content">
-        <header className="settings-page-header">
-          <h1>{t('settings.knowledgeBase')}</h1>
-          <p>{t('knowledge.description')}</p>
-        </header>
-        <div className="knowledge-actions">
-          <Select
-            aria-label={t('knowledge.selectBase')}
-            value={baseId}
-            options={bases.map((item) => ({
-              value: item.baseId,
-              label: `${item.name}${item.status !== 'active' ? ` · ${t('knowledge.disabled')}` : ''}`,
-            }))}
-            onValueChange={changeBase}
-            placeholder={t('knowledge.selectBase')}
-          />
-          <Button
-            variant="outline"
-            onClick={() => {
-              setName('');
-              setCreating(true);
-            }}
-          >
-            <Plus className="size-icon-sm" />
-            {t('knowledge.create')}
-          </Button>
-          <Button
-            variant="ghost"
-            aria-label={t('knowledge.refresh')}
-            onClick={() => setRevision((value) => value + 1)}
-          >
-            <RefreshCw className="size-icon-sm" />
-          </Button>
-          {baseCursor && (
-            <Button variant="ghost" disabled={pending} onClick={() => void loadMoreBases()}>
-              {t('knowledge.moreBases')}
+        <header className="settings-page-header knowledge-page-header">
+          <div>
+            <h1>
+              <LibraryBig aria-hidden="true" />
+              {t('settings.knowledgeBase')}
+            </h1>
+            <p>{t('knowledge.description')}</p>
+          </div>
+          <div className="knowledge-actions">
+            <Button
+              variant="ghost"
+              size="icon"
+              title={t('knowledge.refresh')}
+              aria-label={t('knowledge.refresh')}
+              disabled={basesLoading || loading}
+              onClick={() => setRevision((value) => value + 1)}
+            >
+              <RefreshCw aria-hidden="true" className="size-icon-sm" />
             </Button>
-          )}
-        </div>
+            {bases.length > 0 && (
+              <Button ref={createTrigger} onClick={startCreating} disabled={pending}>
+                <Plus aria-hidden="true" className="size-icon-sm" />
+                {t('knowledge.create')}
+              </Button>
+            )}
+          </div>
+        </header>
         {error && (
           <p role="alert" className="knowledge-error">
             {error}
           </p>
         )}
-        {bases.length === 0 && !error && (
-          <p className="knowledge-empty">{t('knowledge.emptyBases')}</p>
+        {bases.length === 0 && basesLoading && <KnowledgeLoading />}
+        {bases.length === 0 && !basesLoading && !error && (
+          <div className="knowledge-welcome">
+            <div className="knowledge-welcome-main">
+              <div className="knowledge-welcome-icon" aria-hidden="true">
+                <BookOpenText strokeWidth={1.4} />
+              </div>
+              <h2>{t('knowledge.welcomeTitle')}</h2>
+              <p>{t('knowledge.welcomeDescription')}</p>
+              <Button ref={createTrigger} size="lg" onClick={startCreating}>
+                <Plus aria-hidden="true" className="size-icon-md" />
+                {t('knowledge.createFirst')}
+              </Button>
+              <span className="knowledge-welcome-note">{t('knowledge.welcomeHint')}</span>
+            </div>
+            <div className="knowledge-guide">
+              {(['sources', 'pages', 'tasks'] as const).map((value) => {
+                const Icon = tabIcons[value];
+                return (
+                  <div className="knowledge-guide-item" key={value}>
+                    <Icon aria-hidden="true" className="size-icon-lg" />
+                    <div>
+                      <h3>{t(`knowledge.guide.${value}.title`)}</h3>
+                      <p>{t(`knowledge.guide.${value}.description`)}</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         )}
         {base && (
-          <>
-            <div className="knowledge-base-summary">
-              <p>{base.purpose || t('knowledge.noPurpose')}</p>
-              <div className="knowledge-actions">
-                <Button
-                  variant="outline"
-                  onClick={() => onChat(t('knowledge.askPrompt', { name: base.name, baseId }))}
-                >
-                  {t('knowledge.ask')}
-                </Button>
+          <div className="knowledge-workspace">
+            <div className="knowledge-library-bar">
+              <Select
+                aria-label={t('knowledge.selectBase')}
+                title={base.name}
+                value={baseId}
+                icon={<LibraryBig className="size-icon-md" />}
+                options={bases.map((item) => ({
+                  value: item.baseId,
+                  label: `${item.name}${item.status !== 'active' ? ` · ${t('knowledge.disabled')}` : ''}`,
+                }))}
+                onValueChange={changeBase}
+                placeholder={t('knowledge.selectBase')}
+              />
+              {baseCursor && (
                 <Button
                   variant="ghost"
+                  size="sm"
+                  disabled={pending}
+                  onClick={() => void loadMoreBases()}
+                >
+                  {t('knowledge.moreBases')}
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                className="knowledge-ask"
+                onClick={() => onChat(t('knowledge.askPrompt', { name: base.name, baseId }))}
+              >
+                <MessageCircle aria-hidden="true" className="size-icon-sm" />
+                {t('knowledge.ask')}
+              </Button>
+            </div>
+            <div className="knowledge-base-summary">
+              <div className="knowledge-base-copy">
+                <h2>{base.name}</h2>
+                <p>{base.purpose || t('knowledge.noPurpose')}</p>
+              </div>
+              <div className="knowledge-actions">
+                <Button
+                  ref={editTrigger}
+                  variant="ghost"
+                  size="sm"
+                  disabled={pending}
                   onClick={() => {
-                    setName(base.name);
-                    setPurpose(base.purpose);
-                    setEditing(true);
+                    libraryScroll.current = libraryPage.current?.scrollTop ?? 0;
+                    returnFocus.current = 'edit';
+                    setConfiguringBase(base);
                   }}
                 >
                   {t('knowledge.editBase')}
                 </Button>
                 <Button
                   variant="ghost"
+                  size="sm"
                   disabled={pending}
                   onClick={() =>
                     void mutate({ action: 'updateBase', baseId, enabled: base.status !== 'active' })
@@ -527,6 +654,8 @@ export function KnowledgeSettingsPage({
                 </Button>
                 <Button
                   variant="ghost"
+                  size="sm"
+                  className="knowledge-delete"
                   disabled={pending}
                   onClick={() => {
                     setConfirmName('');
@@ -538,161 +667,215 @@ export function KnowledgeSettingsPage({
               </div>
             </div>
             <form
-              className="knowledge-actions knowledge-import"
+              className="knowledge-import"
               onSubmit={(event) => {
                 event.preventDefault();
                 importInChat();
               }}
             >
-              <Input
-                aria-label={t('knowledge.path')}
-                placeholder={t('knowledge.pathPlaceholder')}
-                value={path}
-                onChange={(event) => setPath(event.target.value)}
-              />
-              <Button
-                type="submit"
-                variant="outline"
-                disabled={!path.trim() || base.status !== 'active'}
-              >
-                {t('knowledge.import')}
-              </Button>
-              <p>{t('knowledge.importHint')}</p>
-            </form>
-            <div className="knowledge-tabs" role="tablist" aria-label={t('settings.knowledgeBase')}>
-              {(['sources', 'pages', 'tasks'] as const).map((value) => (
-                <Button
-                  key={value}
-                  role="tab"
-                  aria-selected={tab === value}
-                  variant={tab === value ? 'secondary' : 'ghost'}
-                  onClick={() => changeTab(value)}
-                >
-                  {t(`knowledge.${value}`)}
+              <label className="knowledge-import-label" htmlFor="knowledge-source-path">
+                <FilePlus2 aria-hidden="true" className="size-icon-md" />
+                {t('knowledge.addSources')}
+              </label>
+              <div className="knowledge-import-controls">
+                <div className="knowledge-path-field">
+                  <FolderOpen aria-hidden="true" className="size-icon-sm" />
+                  <Input
+                    id="knowledge-source-path"
+                    ref={pathInput}
+                    aria-label={t('knowledge.path')}
+                    aria-describedby="knowledge-import-hint"
+                    placeholder={t('knowledge.pathPlaceholder')}
+                    value={path}
+                    onChange={(event) => setPath(event.target.value)}
+                  />
+                </div>
+                <Button type="submit" disabled={!path.trim() || base.status !== 'active'}>
+                  {t('knowledge.import')}
+                  <ArrowRight aria-hidden="true" className="size-icon-sm" />
                 </Button>
-              ))}
-            </div>
-            <form
-              className="knowledge-actions"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (query.trim())
-                  setSearchRequest({ action: 'search', baseId, query: query.trim(), limit: 8 });
-              }}
+              </div>
+              <p id="knowledge-import-hint">{t('knowledge.importHint')}</p>
+            </form>
+            <Tabs
+              value={tab}
+              onValueChange={(value) => changeTab(value as Tab)}
+              className="knowledge-browser"
             >
-              <Input
-                aria-label={t('knowledge.search')}
-                placeholder={t('knowledge.search')}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-              <Button type="submit" variant="outline" disabled={!query.trim()}>
-                <Search className="size-icon-sm" />
-                {t('knowledge.search')}
-              </Button>
+              <div className="knowledge-browser-toolbar">
+                <TabsList
+                  className="knowledge-tabs"
+                  variant="line"
+                  aria-label={t('settings.knowledgeBase')}
+                >
+                  {(['sources', 'pages', 'tasks'] as const).map((value) => (
+                    <TabsTrigger key={value} value={value}>
+                      {t(`knowledge.${value}`)}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+                <form
+                  className="knowledge-search"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (query.trim())
+                      setSearchRequest({ action: 'search', baseId, query: query.trim(), limit: 8 });
+                  }}
+                >
+                  <Search aria-hidden="true" className="size-icon-sm" />
+                  <Input
+                    aria-label={t('knowledge.search')}
+                    placeholder={t('knowledge.search')}
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                  />
+                  <Button
+                    type="submit"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t('knowledge.search')}
+                    disabled={!query.trim()}
+                  >
+                    <ArrowRight aria-hidden="true" className="size-icon-sm" />
+                  </Button>
+                </form>
+              </div>
               {searchRequest && (
-                <Button variant="ghost" onClick={() => setSearchRequest(null)}>
-                  {t('knowledge.clearSearch')}
-                </Button>
+                <div className="knowledge-search-summary">
+                  <span>{t('knowledge.searchResults', { query: searchRequest.query })}</span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setSearchRequest(null);
+                      setQuery('');
+                    }}
+                  >
+                    {t('knowledge.clearSearch')}
+                  </Button>
+                </div>
               )}
-            </form>
-            <div className="knowledge-list" role="tabpanel" aria-busy={loading}>
-              {loading ? (
-                <p role="status">{t('knowledge.loading')}</p>
-              ) : searchRequest ? (
-                <>
-                  {snapshot?.search?.items.map((hit) => (
-                    <div className="knowledge-row" key={`${hit.kind}:${hit.id}`}>
-                      <div className="knowledge-row-copy">
-                        <strong>{hit.title}</strong>
-                        <p>{hit.excerpt}</p>
-                        <span>
-                          {t(
-                            hit.kind === 'checkpoint'
-                              ? 'knowledge.note'
-                              : hit.kind === 'page'
-                                ? 'knowledge.pages'
-                                : 'knowledge.sources',
-                          )}
-                        </span>
-                      </div>
-                      {hit.versionId ? (
-                        <Button
-                          variant="outline"
-                          onClick={() =>
-                            setPreview({
-                              action: 'readSource',
-                              baseId,
-                              sourceVersionId: hit.versionId!,
-                            })
-                          }
-                        >
-                          {t('knowledge.original')}
-                        </Button>
-                      ) : (
-                        hit.pageId && (
+              <TabsContent value={tab} className="knowledge-list" aria-busy={loading}>
+                {loading ? (
+                  <KnowledgeLoading />
+                ) : searchRequest ? (
+                  <>
+                    {snapshot?.search?.items.map((hit) => (
+                      <div className="knowledge-row" key={`${hit.kind}:${hit.id}`}>
+                        <div className="knowledge-row-copy">
+                          <strong>{hit.title}</strong>
+                          <p>{hit.excerpt}</p>
+                          <span>
+                            {t(
+                              hit.kind === 'checkpoint'
+                                ? 'knowledge.note'
+                                : hit.kind === 'page'
+                                  ? 'knowledge.pages'
+                                  : 'knowledge.sources',
+                            )}
+                          </span>
+                        </div>
+                        {hit.versionId ? (
                           <Button
                             variant="outline"
                             onClick={() =>
                               setPreview({
-                                action: 'readPage',
+                                action: 'readSource',
                                 baseId,
-                                pageId: hit.pageId!,
-                                ...(hit.revisionId ? { revisionId: hit.revisionId } : {}),
+                                sourceVersionId: hit.versionId!,
                               })
                             }
                           >
-                            {t('knowledge.view')}
+                            {t('knowledge.original')}
                           </Button>
-                        )
-                      )}
-                    </div>
-                  ))}
-                  {!snapshot?.search?.items.length && (
-                    <p className="knowledge-empty">
-                      {t(
-                        snapshot?.search?.complete
-                          ? 'knowledge.noResults'
-                          : 'knowledge.searchIncomplete',
-                      )}
-                    </p>
-                  )}
-                  {snapshot?.search?.nextCursor && (
-                    <Button
-                      variant="outline"
-                      onClick={() =>
-                        setSearchRequest({ ...searchRequest, cursor: snapshot.search!.nextCursor! })
-                      }
-                    >
-                      {t('knowledge.next')}
-                    </Button>
-                  )}
-                </>
-              ) : (
-                <>
-                  {snapshot?.sources?.items.map(renderSource)}
-                  {snapshot?.pages?.items.map(renderPage)}
-                  {snapshot?.tasks?.items.map(renderTask)}
-                  {list?.items.length === 0 && (
-                    <p className="knowledge-empty">{t(`knowledge.empty.${tab}`)}</p>
-                  )}
-                  <div className="knowledge-actions">
-                    {cursor && (
-                      <Button variant="outline" onClick={() => setCursor(null)}>
-                        {t('knowledge.first')}
-                      </Button>
+                        ) : (
+                          hit.pageId && (
+                            <Button
+                              variant="outline"
+                              onClick={() =>
+                                setPreview({
+                                  action: 'readPage',
+                                  baseId,
+                                  pageId: hit.pageId!,
+                                  ...(hit.revisionId ? { revisionId: hit.revisionId } : {}),
+                                })
+                              }
+                            >
+                              {t('knowledge.view')}
+                            </Button>
+                          )
+                        )}
+                      </div>
+                    ))}
+                    {snapshot?.search?.items.length === 0 && (
+                      <div className="knowledge-empty">
+                        <Search aria-hidden="true" />
+                        <h3>{t('knowledge.noResults')}</h3>
+                        <p>
+                          {t(
+                            snapshot?.search?.complete
+                              ? 'knowledge.searchHint'
+                              : 'knowledge.searchIncomplete',
+                          )}
+                        </p>
+                      </div>
                     )}
-                    {list?.nextCursor && (
-                      <Button variant="outline" onClick={() => setCursor(list.nextCursor)}>
+                    {snapshot?.search?.nextCursor && (
+                      <Button
+                        variant="outline"
+                        onClick={() =>
+                          setSearchRequest({
+                            ...searchRequest,
+                            cursor: snapshot.search!.nextCursor!,
+                          })
+                        }
+                      >
                         {t('knowledge.next')}
                       </Button>
                     )}
-                  </div>
-                </>
-              )}
-            </div>
-            <p className="knowledge-notice">{t('knowledge.pauseHint')}</p>
-          </>
+                  </>
+                ) : (
+                  <>
+                    {snapshot?.sources?.items.map(renderSource)}
+                    {snapshot?.pages?.items.map(renderPage)}
+                    {snapshot?.tasks?.items.map(renderTask)}
+                    {list?.items.length === 0 && (
+                      <div className="knowledge-empty">
+                        <EmptyIcon aria-hidden="true" strokeWidth={1.5} />
+                        <h3>{t(`knowledge.emptyTitle.${tab}`)}</h3>
+                        <p>{t(`knowledge.empty.${tab}`)}</p>
+                        {tab === 'sources' && (
+                          <Button
+                            variant="outline"
+                            disabled={base.status !== 'active'}
+                            onClick={() => pathInput.current?.focus()}
+                          >
+                            <Plus aria-hidden="true" className="size-icon-sm" />
+                            {t('knowledge.addSources')}
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                    <div className="knowledge-actions knowledge-pagination">
+                      {cursor && (
+                        <Button variant="outline" onClick={() => setCursor(null)}>
+                          {t('knowledge.first')}
+                        </Button>
+                      )}
+                      {list?.nextCursor && (
+                        <Button variant="outline" onClick={() => setCursor(list.nextCursor)}>
+                          {t('knowledge.next')}
+                        </Button>
+                      )}
+                    </div>
+                  </>
+                )}
+              </TabsContent>
+            </Tabs>
+            {tab === 'tasks' && (
+              <p className="knowledge-notice knowledge-task-notice">{t('knowledge.pauseHint')}</p>
+            )}
+          </div>
         )}
         <KnowledgePreview api={services} request={preview} onClose={() => setPreview(null)} />
         <Dialog
@@ -809,72 +992,6 @@ export function KnowledgeSettingsPage({
                   {t('knowledge.next')}
                 </Button>
               )}
-          </DialogContent>
-        </Dialog>
-        <Dialog open={creating} onOpenChange={setCreating}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>{t('knowledge.create')}</DialogTitle>
-              <DialogDescription>{t('knowledge.createHint')}</DialogDescription>
-            </DialogHeader>
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                void mutate({ action: 'createBase', name: name.trim() }, () => setCreating(false));
-              }}
-            >
-              <Input
-                aria-label={t('knowledge.name')}
-                value={name}
-                maxLength={120}
-                onChange={(event) => setName(event.target.value)}
-              />
-              <DialogFooter>
-                <Button disabled={pending || !name.trim()} type="submit">
-                  {t('knowledge.create')}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
-        <Dialog open={editing} onOpenChange={setEditing}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>{t('knowledge.editBase')}</DialogTitle>
-              <DialogDescription>{t('knowledge.editBaseHint')}</DialogDescription>
-            </DialogHeader>
-            <form
-              className="knowledge-base-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void mutate({ action: 'updateBase', baseId, name: name.trim(), purpose }, () =>
-                  setEditing(false),
-                );
-              }}
-            >
-              <label>
-                {t('knowledge.name')}
-                <Input
-                  value={name}
-                  maxLength={120}
-                  onChange={(event) => setName(event.target.value)}
-                />
-              </label>
-              <label>
-                {t('knowledge.purpose')}
-                <textarea
-                  value={purpose}
-                  maxLength={2000}
-                  rows={4}
-                  onChange={(event) => setPurpose(event.target.value)}
-                />
-              </label>
-              <DialogFooter>
-                <Button type="submit" disabled={pending || !name.trim()}>
-                  {t('knowledge.save')}
-                </Button>
-              </DialogFooter>
-            </form>
           </DialogContent>
         </Dialog>
         <Dialog open={deleting} onOpenChange={setDeleting}>

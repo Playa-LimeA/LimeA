@@ -326,6 +326,7 @@ test('知识管理真实IPC、列表分页、离线PDF原页和原会话继续',
     await page.getByRole('option', { name: '桌面知识库', exact: true }).click();
     await settings.getByText('受管PDF原文.pdf', { exact: true }).waitFor();
     assert.equal(await settings.locator('.knowledge-row').count(), 20);
+    await settings.screenshot({ path: resolve('artifacts/knowledge-populated.png') });
     await settings.getByRole('button', { name: '下一页', exact: true }).click();
     await settings.getByText('素材20.txt', { exact: true }).waitFor();
     await settings.getByRole('button', { name: '回到开头', exact: true }).click();
@@ -408,6 +409,160 @@ test('知识管理真实IPC、列表分页、离线PDF原页和原会话继续',
     await chat.getByRole('link', { name: '编造来源', exact: true }).click();
     await page.getByRole('dialog').getByRole('alert').waitFor();
     assert.equal(app.context().pages().length, 1, '受管引用和编造引用不打开浏览器页面');
+    assert.deepEqual(errors, []);
+  } finally {
+    await app?.close();
+    const boundary = relative(tmpdir(), profile);
+    assert.ok(boundary && !boundary.startsWith('..') && !isAbsolute(boundary));
+    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test('知识库页内配置、创建与修改持久化、键盘切换和窄窗导入草稿', { timeout: 90000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'limea-knowledge-design-'));
+  let app: ElectronApplication | undefined;
+  const errors: string[] = [];
+  try {
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      LIMEA_USER_DATA_DIR: profile,
+      LIMEA_DISABLE_SANDBOX_SETUP: '1',
+    };
+    delete env.ELECTRON_RUN_AS_NODE;
+    delete env.ELECTRON_RENDERER_URL;
+    app = await electron.launch({
+      executablePath: createRequire(import.meta.url)('electron') as string,
+      args: [resolve('.')],
+      env,
+    });
+    const page = await app.firstWindow();
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.waitForFunction(
+      async () => (await window.limea.getStartupState()).phase === 'shell-ready',
+    );
+    await app.evaluate(({ BrowserWindow }) => {
+      const window = BrowserWindow.getAllWindows()[0]!;
+      window.setSize(1440, 960);
+    });
+    await page.locator('.sidebar-settings').first().click();
+    await page.getByRole('button', { name: '知识库', exact: true }).click();
+    const settings = page.locator('.knowledge-settings-page');
+    await settings.getByRole('button', { name: '创建第一个知识库', exact: true }).waitFor();
+    assert.equal(await settings.getByRole('combobox').count(), 0, '没有知识库时不显示空选择框');
+    await settings.screenshot({ path: resolve('artifacts/knowledge-empty.png') });
+    await settings.getByRole('button', { name: '创建第一个知识库', exact: true }).click();
+    const configuration = page.locator('.knowledge-configuration-page');
+    await configuration.getByRole('heading', { name: '新建知识库', exact: true }).waitFor();
+    assert.equal(await page.getByRole('dialog').count(), 0, '新建知识库使用页面而非弹窗');
+    await configuration.getByRole('textbox', { name: '知识库名称' }).fill('未保存的草稿');
+    await configuration.getByRole('button', { name: '返回知识库', exact: true }).click();
+    assert.equal(
+      (await page.evaluate(() => window.limea.knowledgeRequest({ action: 'listBases' }))).bases!
+        .items.length,
+      0,
+      '返回不创建知识库',
+    );
+    assert.equal(
+      await settings
+        .getByRole('button', { name: '创建第一个知识库' })
+        .evaluate((button) => button === document.activeElement),
+      true,
+      '返回后恢复创建入口焦点',
+    );
+    await settings.getByRole('button', { name: '创建第一个知识库', exact: true }).click();
+    await configuration.getByRole('textbox', { name: '知识库名称' }).fill('产品研究');
+    await configuration
+      .getByRole('textbox', { name: '用途', exact: true })
+      .fill('整理同类产品的功能与用户反馈。');
+    await configuration.screenshot({ path: resolve('artifacts/knowledge-configuration.png') });
+    await configuration.getByRole('button', { name: '新建知识库', exact: true }).click();
+    await settings.getByRole('heading', { name: '产品研究', exact: true }).waitFor();
+    await settings.getByText('整理同类产品的功能与用户反馈。', { exact: true }).waitFor();
+    await settings.screenshot({ path: resolve('artifacts/knowledge-library-empty.png') });
+    await settings.getByRole('button', { name: '修改知识库', exact: true }).click();
+    await configuration.getByRole('heading', { name: '知识库配置', exact: true }).waitFor();
+    assert.equal(await page.getByRole('dialog').count(), 0, '修改知识库同样使用页内配置');
+    assert.equal(
+      await configuration.getByRole('textbox', { name: '用途', exact: true }).inputValue(),
+      '整理同类产品的功能与用户反馈。',
+    );
+    await configuration.getByRole('textbox', { name: '知识库名称' }).fill('不应保存的名称');
+    await configuration.getByRole('button', { name: '取消', exact: true }).click();
+    await settings.getByRole('heading', { name: '产品研究', exact: true }).waitFor();
+    await settings.getByRole('button', { name: '修改知识库', exact: true }).click();
+    await configuration.getByRole('textbox', { name: '知识库名称' }).fill('产品研究与规划');
+    await configuration
+      .getByRole('textbox', { name: '用途', exact: true })
+      .fill('持续整理产品规划资料。');
+    await configuration.getByRole('button', { name: '保存', exact: true }).click();
+    await settings.getByRole('heading', { name: '产品研究与规划', exact: true }).waitFor();
+    const saved = await page.evaluate(() => window.limea.knowledgeRequest({ action: 'listBases' }));
+    assert.equal(saved.bases!.items.length, 1, '编辑更新原知识库');
+    assert.equal(saved.bases!.items[0]!.purpose, '持续整理产品规划资料。');
+    await settings.getByRole('button', { name: '添加资料', exact: true }).click();
+    assert.equal(
+      await settings
+        .getByRole('textbox', { name: '资料路径' })
+        .evaluate((input) => input === document.activeElement),
+      true,
+    );
+    await settings.getByRole('textbox', { name: '资料路径' }).fill('E:\\previous-library');
+    await settings.getByRole('tab', { name: '素材', exact: true }).focus();
+    await page.keyboard.press('ArrowRight');
+    await settings.getByRole('tab', { name: '知识页', selected: true }).waitFor();
+    await page.keyboard.press('ArrowRight');
+    await settings.getByRole('tab', { name: '整理任务', selected: true }).waitFor();
+    const longName = '学习资料与产品研究'.repeat(8);
+    await settings.getByRole('button', { name: '新建知识库', exact: true }).click();
+    await configuration.getByRole('textbox', { name: '知识库名称' }).fill(longName);
+    await configuration.getByRole('button', { name: '新建知识库', exact: true }).click();
+    await settings.getByRole('heading', { name: longName, exact: true }).waitFor();
+    await settings.getByRole('tab', { name: '素材', selected: true }).waitFor();
+    assert.equal(await settings.getByRole('textbox', { name: '资料路径' }).inputValue(), '');
+    await settings.getByRole('textbox', { name: '搜索此库' }).fill('unmatched-term');
+    await settings.getByRole('button', { name: '搜索此库' }).click();
+    await settings.getByRole('heading', { name: '没有匹配内容。' }).waitFor();
+    await settings.getByRole('button', { name: '返回列表' }).click();
+    await app.evaluate(({ BrowserWindow }) => {
+      const window = BrowserWindow.getAllWindows()[0]!;
+      window.setMinimumSize(700, 600);
+      window.setSize(900, 820);
+    });
+    await page.waitForFunction(() => innerWidth <= 900);
+    await settings.getByRole('button', { name: '添加资料', exact: true }).waitFor();
+    assert.equal(
+      await settings.evaluate((root) => root.scrollWidth > root.clientWidth),
+      false,
+      '窄窗口长名称不造成横向溢出',
+    );
+    await settings.screenshot({ path: resolve('artifacts/knowledge-narrow.png') });
+    await settings.getByRole('button', { name: '修改知识库', exact: true }).click();
+    await configuration.getByRole('heading', { name: '知识库配置', exact: true }).waitFor();
+    assert.equal(
+      await configuration.evaluate((root) => root.scrollWidth > root.clientWidth),
+      false,
+      '配置页面在窄窗口内不横向溢出',
+    );
+    await configuration.screenshot({
+      path: resolve('artifacts/knowledge-configuration-narrow.png'),
+    });
+    await configuration.getByRole('button', { name: '返回知识库', exact: true }).click();
+    await settings.getByRole('textbox', { name: '资料路径' }).fill('E:\\study-notes');
+    await settings.getByRole('button', { name: '在聊天中整理', exact: true }).click();
+    await page.waitForFunction(() => {
+      const root = document.querySelector('.workspace-root[data-conversation-mode="work"]');
+      return (
+        root &&
+        !root.hasAttribute('hidden') &&
+        root
+          .querySelector<HTMLTextAreaElement>('.cy-composer textarea')
+          ?.value.includes('E:\\study-notes')
+      );
+    });
+    const sessions = await page.evaluate(() =>
+      window.limea.listSessions({ conversationMode: 'work', limit: 20 }),
+    );
+    assert.equal(sessions.items.length, 0, '导入入口只准备草稿，不发送消息或启动模型');
     assert.deepEqual(errors, []);
   } finally {
     await app?.close();

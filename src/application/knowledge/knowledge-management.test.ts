@@ -25,6 +25,7 @@ test('管理服务真实持久化、原文分页、跨库拒绝、引用核验�
   const api = createKnowledgeManagement({ store });
   const created = await api.request({ action: 'createBase', name: '本地知识' });
   const baseId = (created.result as { baseId: string }).baseId;
+  assert.equal(created.base?.baseId, baseId, '创建回执提供可直接选中的知识库');
   const second = await api.request({ action: 'createBase', name: '另一个库' });
   const otherBaseId = (second.result as { baseId: string }).baseId;
   const now = Date.now();
