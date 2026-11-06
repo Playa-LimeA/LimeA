@@ -1489,6 +1489,7 @@ export const enUS = {
     reasoningComplete: 'Reasoning',
     reasoningCancelled: 'Reasoning stopped',
     reasoningFailed: 'Reasoning incomplete',
+    reasoningRetried: 'Interrupted reasoning retained (retry scheduled)',
     reasoningTruncated: 'Reasoning truncated',
     reasoningInterrupted: 'Reasoning interrupted',
     reasoningDuration: '{{seconds}}s',

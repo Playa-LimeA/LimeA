@@ -41,8 +41,9 @@ export function ReasoningPart({
         {t('chat.outputTruncated')}
       </div>
     ) : null;
-  const stateKey =
-    part.state === 'cancelled'
+  const stateKey = part.recoveryExcluded
+    ? 'chat.reasoningRetried'
+    : part.state === 'cancelled'
       ? 'chat.reasoningCancelled'
       : part.state === 'failed'
         ? 'chat.reasoningFailed'
@@ -60,6 +61,7 @@ export function ReasoningPart({
       data-part-id={part.partId}
       data-state={part.state}
       data-active={streaming}
+      data-recovery-excluded={part.recoveryExcluded || undefined}
       onOpenChange={(next) => {
         setReasoningPreference(preferences, part.partId, next);
         setOpen(next);

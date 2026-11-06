@@ -1415,6 +1415,7 @@ export const zhCN = {
     reasoningComplete: '思考过程',
     reasoningCancelled: '思考已停止',
     reasoningFailed: '思考未完成',
+    reasoningRetried: '已保留的中断思考（已安排重试）',
     reasoningTruncated: '思考已截断',
     reasoningInterrupted: '思考已中断',
     reasoningDuration: '{{seconds}} 秒',

@@ -8,18 +8,48 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import electronPath from 'electron';
 import { _electron as electron } from 'playwright';
+import { protocolStream } from './fixtures/model-protocol-stream.ts';
 
-test('真实桌面重试、工作区内错误详情、复制脱敏与重启记录恢复', { timeout: 60000 }, async () => {
+test('真实桌面重试、工作区内错误详情、复制脱敏与重启记录恢复', { timeout: 90000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-retry-ui-'));
   let application;
   const diagnostics = [];
   let requests = 0;
+  let reasoningRequests = 0;
+  let reasoningMode = false;
+  const releaseReasoning = Promise.withResolvers<void>();
+  const releaseAnswer = Promise.withResolvers<void>();
   const server = createServer(async (request, response) => {
     for await (const chunk of request) {
       void chunk;
       /* 消费测试请求；不记录认证头或用户请求副本。 */
     }
     requests++;
+    if (reasoningMode) {
+      response.writeHead(200, { 'content-type': 'text/event-stream' });
+      if (++reasoningRequests === 1) {
+        response.write(
+          protocolStream('chat-completions', {
+            chunks: [],
+            reasoning: '恢复前的思考',
+            finish: false,
+          }),
+        );
+        await releaseReasoning.promise;
+        response.end('data: {"error":{"type":"overloaded_error","message":"busy"}}\n\n');
+      } else {
+        response.write(
+          protocolStream('chat-completions', {
+            reasoning: '恢复后的思考',
+            chunks: [],
+            finish: false,
+          }),
+        );
+        await releaseAnswer.promise;
+        response.end(protocolStream('chat-completions', { chunks: ['恢复回答'] }));
+      }
+      return;
+    }
     response.writeHead(503, {
       'content-type': 'application/json',
       'x-request-id': `retry-test-${requests}`,
@@ -163,9 +193,46 @@ test('真实桌面重试、工作区内错误详情、复制脱敏与重启记�
       (await page.evaluate((input) => window.limea.listModelAttempts(input), identity)).length,
       3,
     );
+    reasoningMode = true;
+    await page.reload();
+    await page.locator('.cy-composer textarea').fill('思考恢复验证');
+    await page.locator('.cy-composer textarea').press('Enter');
+    const oldReasoning = page.locator('.chat-reasoning').first();
+    await oldReasoning.waitFor();
+    await oldReasoning.locator('button').click();
+    await oldReasoning.getByText('恢复前的思考', { exact: true }).waitFor();
+    releaseReasoning.resolve();
+    await page.locator('.chat-reasoning').nth(1).waitFor();
+    assert.equal(reasoningRequests, 2);
+    assert.equal(await oldReasoning.getAttribute('data-recovery-excluded'), 'true');
+    assert.match(await oldReasoning.innerText(), /已安排重试/);
+    assert.equal(await oldReasoning.locator('button').getAttribute('aria-expanded'), 'true');
+    assert.equal(
+      await oldReasoning
+        .locator('button')
+        .evaluate((element) => document.activeElement === element),
+      true,
+    );
+    assert.equal(await page.locator('.chat-reasoning').count(), 2);
+    releaseAnswer.resolve();
+    await page.getByTestId('chat').getByText('恢复回答', { exact: true }).waitFor();
+    await page.locator('.chat-process-trigger[aria-expanded="false"]').last().click();
+    await page.screenshot({ path: resolve('artifacts/model-reasoning-recovered.png') });
+    await page.reload();
+    await page.locator('.sidebar-session-list .sidebar-session').first().click();
+    await page.locator('.chat-process-trigger[aria-expanded="false"]').last().click();
+    await page.locator('.chat-reasoning[data-recovery-excluded="true"]').waitFor();
+    assert.equal(await page.locator('.chat-reasoning').count(), 2);
+    assert.equal(
+      await page.locator('.chat-reasoning').first().locator('button').getAttribute('aria-expanded'),
+      'false',
+    );
+    assert.equal(requests, 5);
   } catch (error) {
     throw new Error('桌面重试验收失败\n' + diagnostics.join('').slice(-6000), { cause: error });
   } finally {
+    releaseReasoning.resolve();
+    releaseAnswer.resolve();
     await application?.close().catch(() => {});
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
