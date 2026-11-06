@@ -74,6 +74,45 @@ export interface SettingsPanelContext {
   resourceBase: string;
   signal: AbortSignal;
   command(method: string, payload?: JsonValue): Promise<JsonValue>;
+  /** 宿主主题控件；可选以兼容旧宿主。挂载点须位于本设置面板内，关闭面板时自动销毁。 */
+  controls?: SettingsControls;
+}
+/** 标签同时作为控件的无障碍名称；插件无需携带宿主组件或界面框架。 */
+export type SettingsControl = { label: string; disabled?: boolean } & (
+  | {
+      type: 'button';
+      variant?: 'default' | 'outline' | 'secondary' | 'ghost';
+      onPress(): void;
+    }
+  | {
+      type: 'switch';
+      checked: boolean;
+      onCheckedChange(checked: boolean): void;
+    }
+  | {
+      type: 'select';
+      value: string;
+      options: { value: string; label: string; disabled?: boolean }[];
+      onValueChange(value: string): void;
+    }
+  | {
+      type: 'slider';
+      value: number;
+      min: number;
+      max: number;
+      step: number;
+      valueText?: string;
+      onValueChange(value: number): void;
+      onValueCommit(value: number): void;
+    }
+);
+export interface SettingsControlHandle {
+  /** 更新同一控件的完整配置，保留焦点和交互状态。 */
+  update(control: SettingsControl): void;
+  destroy(): void;
+}
+export interface SettingsControls {
+  mount(container: HTMLElement, control: SettingsControl): SettingsControlHandle;
 }
 export interface SettingsPanelModule {
   mount(

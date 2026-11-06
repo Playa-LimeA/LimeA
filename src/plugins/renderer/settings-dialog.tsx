@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactPortal } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tabbable } from 'tabbable';
 import type { SettingsPanelModule } from '@limea/plugin-api/browser';
@@ -7,6 +7,7 @@ import type {
   PluginSettingsView,
 } from '../../shared/contracts/plugin-management';
 import { Button } from '../../ui/default/components/ui/button';
+import { createSettingsControls } from './settings-controls';
 import {
   Dialog,
   DialogContent,
@@ -29,6 +30,7 @@ export function PluginSettingsDialog({
   const { t, i18n } = useTranslation('shell');
   const [retry, setRetry] = useState(0);
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [controlPortals, setControlPortals] = useState<ReactPortal[]>([]);
   const language = i18n.resolvedLanguage ?? i18n.language;
   const entry = plugin.settingsPanel?.entry;
   const resourceBase = plugin.settingsPanel?.resourceBase;
@@ -41,6 +43,7 @@ export function PluginSettingsDialog({
     const content = document.createElement('div');
     shadow.replaceChildren(content);
     const controller = new AbortController();
+    const controls = createSettingsControls(element, shadow, controller.signal, setControlPortals);
     let cleanup: (() => void) | undefined;
     setStatus('loading');
     void (async () => {
@@ -53,6 +56,7 @@ export function PluginSettingsDialog({
         language,
         resourceBase,
         signal: controller.signal,
+        controls,
         async command(method, payload) {
           controller.signal.throwIfAborted();
           const response = await services.pluginCommand({
@@ -136,6 +140,7 @@ export function PluginSettingsDialog({
           <DialogDescription>{t('pluginManager.settingsDescription')}</DialogDescription>
         </DialogHeader>
         <div className="plugin-settings-content" ref={setElement} />
+        {controlPortals}
         {status === 'loading' && <p role="status">{t('pluginPanels.loading')}</p>}
         {status === 'failed' && (
           <div role="alert">

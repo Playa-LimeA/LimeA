@@ -10,11 +10,28 @@
   gap: 14px;
 }
 .plugin-settings-dialog {
+  max-width: min(760px, calc(100vw - 48px));
   max-height: calc(100dvh - 48px);
   overflow-y: auto;
 }
 .plugin-settings-content {
   min-width: 0;
+}
+[data-plugin-settings-control] {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  width: 100%;
+}
+[data-plugin-settings-control='slider'] {
+  min-height: var(--ui-control-md);
+}
+[data-plugin-settings-control] > [data-variant='outline'] {
+  border-color: var(--border);
+}
+[data-plugin-settings-control] > :focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 .plugin-manager-card-heading {
   display: flex;

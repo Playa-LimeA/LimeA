@@ -37,7 +37,12 @@ test(
       `export async function mount(root, ctx) {
     const data = document.documentElement.dataset;
     data.settingsMounts = String(Number(data.settingsMounts || 0) + 1);
-    if (data.settingsMounts === '1') throw Error('fixture-first-load');
+    if (data.settingsMounts === '1') {
+      const target = document.createElement('span');
+      root.append(target);
+      ctx.controls.mount(target, { type: 'button', label: '待清理的控件', onPress() {} });
+      throw Error('fixture-first-load');
+    }
     data.settingsContext = Object.keys(ctx).sort().join(',');
     ctx.signal.addEventListener('abort', () => data.settingsAborts = String(Number(data.settingsAborts || 0) + 1));
     root.innerHTML = '<label>选项<input aria-label="插件选项"></label><button>保存选项</button><output></output>';
@@ -100,6 +105,11 @@ test(
       const field = dialog.getByRole('textbox', { name: '插件选项' });
       await field.waitFor();
       assert.equal(await field.inputValue(), '初始值');
+      assert.equal(
+        await dialog.locator('[data-plugin-settings-control]').count(),
+        0,
+        'failed mounts must release host controls before retry',
+      );
       await dialog.locator('[data-slot="dialog-close"]').focus();
       await page.keyboard.press('Tab');
       assert.ok(
@@ -108,7 +118,7 @@ test(
       );
       assert.equal(
         await page.evaluate(() => document.documentElement.dataset.settingsContext),
-        'command,language,resourceBase,signal',
+        'command,controls,language,resourceBase,signal',
       );
       await field.fill('保存后的值');
       await field.focus();
