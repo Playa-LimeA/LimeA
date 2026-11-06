@@ -26,6 +26,26 @@
 
 更新后的宿主还提供可选的 `context.controls.mount(container, control)`，直接挂载本体的按钮、开关、下拉选择器和单值滑动条，主题和键盘操作跟随本体。插件不需要引入 React 或复制组件样式；挂载点必须在当前设置内容内。返回的句柄通过 `update(完整配置)` 保留控件状态更新属性，`destroy()` 主动销毁；宿主在关闭、失败或重试时自动清理。滑动条的 `onValueChange` 用于即时预览，`onValueCommit` 用于松手或键盘调整后保存。旧宿主没有 `controls`，插件应检查该字段并保留原生控件或说明需要升级。
 
+### 复用宿主图标
+
+宿主控件也提供 Lucide（线条图标库）图标，不要求插件安装图标依赖或申请额外权限。通过 `controls.icons` 查询支持的名称，再挂载图标或为按钮设置 `icon`：
+
+```js
+if (context.controls?.icons?.includes('search')) {
+  context.controls.mount(iconContainer, { type: 'icon', name: 'search', size: 18 });
+}
+context.controls.mount(buttonContainer, {
+  type: 'button',
+  label: '连接账号',
+  ...(context.controls.icons?.includes('external-link') ? { icon: 'external-link' } : {}),
+  onPress: connect,
+});
+```
+
+支持的名称以 `PluginIconName` 和运行时的 `controls.icons` 为准；尺寸为 16、18（默认）、20、24。图标省略 `label` 时作为装饰，不重复朗读相邻文字；提供标签时作为图片朗读。按钮图标始终为装饰，按钮文字仍是无障碍名称。图标沿用控件的挂载范围、更新、主动销毁与撤销清理；未知名称在挂载前拒绝。旧宿主没有 `icons` 时保留文字即可。仅开放公开名称，不支持导入宿主内部模块或任意远程图标。
+
+品牌图标由插件包提供：把 `assets/icon.png` 等 `icon` 图片加入 `resources`，宿主列表和详情页就会使用它。品牌图标与可选横幅不需要纳入宿主图标库。
+
 ## 版本 10：插件独立页面与账号连接
 
 完整插件页使用 `page`，从插件卡片的名称或「打开插件」进入应用内新页面，不创建系统窗口。示例：
