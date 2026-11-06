@@ -1,6 +1,8 @@
+import { zhPluginDetail } from './plugin-detail';
 import { disclaimerZhCN } from './disclaimer-zh-CN';
 
 export const zhCN = {
+  pluginDetail: zhPluginDetail,
   disclaimer: disclaimerZhCN,
   contextArchive: {
     title: '会话归档',

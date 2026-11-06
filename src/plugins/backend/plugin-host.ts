@@ -15,6 +15,7 @@ import {
   pluginPermissions,
   pluginPanels,
   pluginSettingsResource,
+  pluginPage,
 } from '../../shared/contracts/plugin-manifest.ts';
 import { pluginId as pluginIdSchema } from '../../shared/contracts/plugin-common.ts';
 import {
@@ -507,6 +508,15 @@ export async function inspectPlugin(directory: string) {
     }
   }
   await walk(root);
+  const page = pluginPage(manifest);
+  for (const asset of [page?.entry, page?.illustration]) {
+    if (
+      asset &&
+      (asset === entryRelative.replaceAll('\\', '/') ||
+        !files.some((file) => file.replaceAll('\\', '/') === asset))
+    )
+      throw new Error('plugin-page-resource-invalid');
+  }
   if (!files.includes(entryRelative)) throw searchError('search-plugin-invalid-entry');
   if (
     settingsEntry &&

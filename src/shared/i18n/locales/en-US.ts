@@ -1,7 +1,9 @@
+import { enPluginDetail } from './plugin-detail';
 import { type TranslationShape, zhCN } from './zh-CN';
 import { disclaimerEnUS } from './disclaimer-en-US';
 
 export const enUS = {
+  pluginDetail: enPluginDetail,
   disclaimer: disclaimerEnUS,
   contextArchive: {
     title: 'Conversation archive',

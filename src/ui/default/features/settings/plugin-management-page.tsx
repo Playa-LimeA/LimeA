@@ -17,6 +17,8 @@ import type {
   PluginManagementApi,
 } from '../../../../shared/contracts/plugin-management';
 import { PluginSettingsDialog } from '../../../../plugins/renderer/settings-dialog';
+import type { ConnectionApi } from '../../../../shared/contracts/connections';
+import { PluginDetailPage } from './plugin-detail-page';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Skeleton } from '../../components/ui/skeleton';
@@ -62,7 +64,7 @@ export function PluginManagementPage({
   active,
 }: {
   settings: PluginSettingsView | null;
-  services: PluginManagementApi;
+  services: PluginManagementApi & ConnectionApi;
   active: boolean;
   pending: boolean;
   message: string;
@@ -78,6 +80,8 @@ export function PluginManagementPage({
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [settingsId, setSettingsId] = useState<string | null>(null);
+  const [pageId, setPageId] = useState<string | null>(null);
+  const listScroll = useRef(0);
   const settingsTrigger = useRef<HTMLButtonElement | null>(null);
   const plugins = settings?.plugins ?? [];
   const settingsPlugin = active
@@ -88,6 +92,16 @@ export function PluginManagementPage({
   useEffect(() => {
     if (settingsId && !settingsPlugin) setSettingsId(null);
   }, [settingsId, settingsPlugin]);
+  const pagePlugin = active
+    ? plugins.find((plugin) => plugin.id === pageId && plugin.page)
+    : undefined;
+  useEffect(() => {
+    if (pageId && !pagePlugin) setPageId(null);
+  }, [pageId, pagePlugin]);
+  function openPage(pluginId: string, trigger: HTMLButtonElement) {
+    listScroll.current = trigger.closest('.settings-page')?.scrollTop ?? 0;
+    setPageId(pluginId);
+  }
   const matchesFilter = (plugin: InstalledPlugin, value: Filter) =>
     value === 'all' ||
     (value === 'attention'
@@ -107,6 +121,30 @@ export function PluginManagementPage({
         .toLocaleLowerCase()
         .includes(query.trim().toLocaleLowerCase()),
   );
+  if (pagePlugin)
+    return (
+      <PluginDetailPage
+        key={`${pagePlugin.id}:${pagePlugin.connectionAccess?.installationId}:${pagePlugin.page!.resourceBase}:${pagePlugin.status}`}
+        plugin={pagePlugin}
+        services={services}
+        pending={pending}
+        message={message}
+        failed={failed}
+        onToggle={onToggle}
+        onImport={onImport}
+        onRemove={onRemove}
+        onBack={() => {
+          const id = pagePlugin.id;
+          setPageId(null);
+          requestAnimationFrame(() => {
+            const trigger = document.getElementById(`plugin-open-${id}`);
+            trigger?.focus({ preventScroll: true });
+            const list = trigger?.closest('.settings-page');
+            if (list) list.scrollTop = listScroll.current;
+          });
+        }}
+      />
+    );
   return (
     <section
       className="settings-page plugin-market-page plugin-management-page"
@@ -226,11 +264,37 @@ export function PluginManagementPage({
                     className="plugin-market-card plugin-manager-card"
                     key={plugin.id}
                     aria-label={plugin.name}
+                    data-has-page={Boolean(plugin.page)}
+                    onClick={(event) => {
+                      if (
+                        !plugin.page ||
+                        !(event.target instanceof Element) ||
+                        event.target.closest('button, a, input, label, [role="switch"]') ||
+                        window.getSelection()?.toString()
+                      )
+                        return;
+                      const trigger = event.currentTarget.querySelector<HTMLButtonElement>(
+                        '.plugin-manager-open-title',
+                      );
+                      if (trigger) openPage(plugin.id, trigger);
+                    }}
                   >
                     <div className="plugin-manager-card-heading">
                       <InstalledPluginIcon plugin={plugin} />
                       <div className="plugin-manager-identity">
-                        <h2>{plugin.name}</h2>
+                        <h2>
+                          {plugin.page ? (
+                            <button
+                              id={`plugin-open-${plugin.id}`}
+                              className="plugin-manager-open-title"
+                              onClick={(event) => openPage(plugin.id, event.currentTarget)}
+                            >
+                              {plugin.name}
+                            </button>
+                          ) : (
+                            plugin.name
+                          )}
+                        </h2>
                         <p title={plugin.id}>{plugin.id}</p>
                       </div>
                       <span className="plugin-manager-version" title={`v${plugin.version}`}>
@@ -265,17 +329,19 @@ export function PluginManagementPage({
                         </p>
                       )}
                       <p className="plugin-manager-permissions">
-                        {plugin.permissions?.length
-                          ? t('pluginPanels.permissions', {
-                              permissions: plugin.permissions
-                                .map((permission) =>
-                                  permission === 'fs:plugin-data'
-                                    ? t('pluginManager.localData')
-                                    : permission,
-                                )
-                                .join(', '),
-                            })
-                          : t('pluginManager.noPermissions')}
+                        {plugin.connectionAccess
+                          ? t('pluginDetail.connectionRequired')
+                          : plugin.permissions?.length
+                            ? t('pluginPanels.permissions', {
+                                permissions: plugin.permissions
+                                  .map((permission) =>
+                                    permission === 'fs:plugin-data'
+                                      ? t('pluginManager.localData')
+                                      : permission,
+                                  )
+                                  .join(', '),
+                              })
+                            : t('pluginManager.noPermissions')}
                       </p>
                     </div>
                     <footer className="plugin-manager-card-actions">
@@ -289,6 +355,15 @@ export function PluginManagementPage({
                         <span>{t('pluginManager.toggle')}</span>
                       </label>
                       <div className="plugin-manager-actions">
+                        {plugin.page && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={(event) => openPage(plugin.id, event.currentTarget)}
+                          >
+                            {t('pluginDetail.open')}
+                          </Button>
+                        )}
                         {plugin.capabilities?.includes('settings') && (
                           <Button
                             variant="outline"

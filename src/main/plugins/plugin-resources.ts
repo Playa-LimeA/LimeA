@@ -8,6 +8,7 @@ import {
   pluginPanels,
   pluginSettingsResource,
   pluginIconResource,
+  pluginPage,
 } from '../../shared/contracts/plugin-manifest';
 import { type PluginRecord } from '../../shared/contracts/plugin-management';
 
@@ -98,12 +99,17 @@ export function createPluginResources(options: {
           // 管理页可读取停用或待重启插件的图标，其余脚本、模型与运行数据仍要求启用。
           if (
             (!record.enabled || record.pendingUpdate) &&
-            name !== pluginIconResource(record.manifest)
+            name !== pluginIconResource(record.manifest) &&
+            name !== pluginPage(record.manifest)?.illustration
           )
             return new Response(null, { status: 403 });
           const checked = await inspectPlugin(record.directory);
           // Only the declared settings module may change its module-cache key for retry.
-          if (url.hash && name !== pluginSettingsResource(checked.manifest))
+          if (
+            url.hash &&
+            name !== pluginSettingsResource(checked.manifest) &&
+            name !== pluginPage(checked.manifest)?.entry
+          )
             return new Response(null, { status: 403 });
           if (
             checked.digest !== record.digest ||
@@ -137,6 +143,9 @@ export function createPluginResources(options: {
           );
           const settingsEntry = pluginSettingsResource(checked.manifest);
           if (settingsEntry) declared.add(settingsEntry);
+          const pageDeclaration = pluginPage(checked.manifest);
+          for (const path of [pageDeclaration?.entry, pageDeclaration?.illustration])
+            if (path) declared.add(path);
           if ('speech' in checked.manifest)
             for (const file of checked.manifest.speech)
               for (const path of [file.panel, file.icon]) if (path) declared.add(path);

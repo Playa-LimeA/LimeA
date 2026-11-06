@@ -3,6 +3,7 @@ import type {
   PluginSettingsView,
 } from '../../../../shared/contracts/plugin-management';
 import { useEffect, useRef, useState } from 'react';
+import type { ConnectionApi } from '../../../../shared/contracts/connections';
 import { Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type {
@@ -22,7 +23,7 @@ export function ServiceSettingsPage({
   onOpenPluginMarket,
   active = true,
 }: {
-  services: SearchSettingsApi & PluginManagementApi;
+  services: SearchSettingsApi & PluginManagementApi & ConnectionApi;
   page: 'services' | 'plugins';
   onOpenPluginMarket?: () => void;
   active?: boolean;

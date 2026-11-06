@@ -16,6 +16,7 @@ import {
   pluginSettingsResource,
   pluginIconResource,
   pluginPermissions,
+  pluginPage,
 } from '../../shared/contracts/plugin-manifest.ts';
 import {
   DEFAULT_PLUGIN_STATE,
@@ -41,6 +42,7 @@ export function createPluginService(options: {
       const background = pluginBackgroundResource(p.manifest);
       const settingsEntry = pluginSettingsResource(p.manifest);
       const icon = pluginIconResource(p.manifest);
+      const page = pluginPage(p.manifest);
       const capabilities = new Set<PluginCapability>();
       if (p.manifest.providers.length) capabilities.add('search');
       if ('speech' in p.manifest && p.manifest.speech.length) capabilities.add('speech');
@@ -69,6 +71,19 @@ export function createPluginService(options: {
           ? { backgroundUrl: `limea-plugin://${p.digest}/${background}` }
           : {}),
         permissions: pluginPermissions(p.manifest),
+        ...(page
+          ? {
+              page: {
+                entry: page.entry,
+                resourceBase: `limea-plugin://${p.digest}/`,
+                description: page.description,
+                ...(page.author ? { author: page.author } : {}),
+                ...(page.illustration
+                  ? { illustrationUrl: `limea-plugin://${p.digest}/${page.illustration}` }
+                  : {}),
+              },
+            }
+          : {}),
         ...(p.manifest.apiVersion === 10 && p.manifest.connections.length && p.installationId
           ? {
               connectionAccess: {
