@@ -2,7 +2,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile, readdir, unlink, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { CHARACTER_MARKET_ROOT } from '../../shared/contracts/character-market.ts';
+import {
+  CHARACTER_MARKET_ROOTS,
+  type CharacterMarketSource,
+} from '../../shared/contracts/character-market.ts';
 import {
   characterWorksSchema,
   characterWorkIconInputSchema,
@@ -17,9 +20,15 @@ export function createCharacterWorkService(options: {
   cacheDirectory?: string;
   fetch?: typeof fetch;
   now?: () => number;
+  /** 每次下载前读取当前来源；读取失败按 GitHub 处理。 */
+  source?: () => Promise<CharacterMarketSource>;
 }) {
   const fetcher = options.fetch ?? fetch;
   const now = options.now ?? Date.now;
+  async function root() {
+    const source = await options.source?.().catch(() => 'github' as const);
+    return CHARACTER_MARKET_ROOTS[source ?? 'github'];
+  }
   let index = EMPTY;
   let loaded: Promise<void> | undefined;
   let expires = 0;
@@ -51,7 +60,7 @@ export function createCharacterWorkService(options: {
     }
   }
   async function download(path: string, limit: number) {
-    const response = await fetcher(new URL(path, CHARACTER_MARKET_ROOT), {
+    const response = await fetcher(new URL(path, await root()), {
       redirect: 'error',
       signal: AbortSignal.timeout(20_000),
     });

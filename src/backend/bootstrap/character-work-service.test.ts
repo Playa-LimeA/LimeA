@@ -60,6 +60,27 @@ test('新作品图标按声明读取、合并并发请求，重启断网继续�
   }
 });
 
+test('作品资料按当前下载源读取', async () => {
+  const bytes = await picture('#334455');
+  const urls: string[] = [];
+  const service = createCharacterWorkService({
+    source: async () => 'gitcode',
+    fetch: async (url) => {
+      const address = new URL(String(url));
+      urls.push(`${address.hostname}${address.pathname}`);
+      return address.pathname.endsWith('works.json')
+        ? Response.json(registry(bytes))
+        : new Response(new Uint8Array(bytes));
+    },
+  });
+  assert.match((await service.icon({ workId: 'new-work' }))!, /^data:image\/webp;base64,/);
+  assert.ok(
+    urls.every((url) =>
+      url.startsWith('api.gitcode.com/api/v5/repos/Playa-LimeA/LimeA-Characters/raw/'),
+    ),
+  );
+});
+
 test('索引刷新后图标按新摘要更新，损坏索引不能覆盖已有资料', async () => {
   let bytes = await picture('#aabbcc');
   let invalid = false;

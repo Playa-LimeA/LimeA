@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { RefreshCw, SquareTerminal } from 'lucide-react';
+import { Download, RefreshCw, SquareTerminal } from 'lucide-react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { CommandSettings } from '../../../../shared/contracts/commands';
+import {
+  characterMarketSourceSchema,
+  DEFAULT_CHARACTER_MARKET_PREFERENCES,
+  type CharacterMarketSource,
+} from '../../../../shared/contracts/character-market';
 import { permissionModeSchema, type PermissionMode } from '../../../../shared/contracts/workspaces';
 import { shellLabel, shellPriority } from '../../../../shared/commands/shell-choice';
 import { Button } from '../../components/ui/button';
@@ -14,12 +19,20 @@ export function GeneralSettingsPage({
 }: {
   services: Pick<
     DesktopApi,
-    'getCommandSettings' | 'saveCommandSettings' | 'saveDefaultPermission'
+    | 'getCommandSettings'
+    | 'saveCommandSettings'
+    | 'saveDefaultPermission'
+    | 'getCharacterMarketPreferences'
+    | 'saveCharacterMarketPreferences'
   >;
   onDefaultPermissionChange?: (mode: PermissionMode) => void;
 }) {
   const { t } = useTranslation('shell');
   const [settings, setSettings] = useState<CommandSettings | null>(null);
+  const [marketSource, setMarketSource] = useState<CharacterMarketSource>(
+    DEFAULT_CHARACTER_MARKET_PREFERENCES.source,
+  );
+  const [marketSourceReady, setMarketSourceReady] = useState(false);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
   useEffect(() => {
@@ -31,6 +44,23 @@ export function GeneralSettingsPage({
       })
       .catch(() => {
         if (current) setMessage(t('command.settings.readFailed'));
+      });
+    return () => {
+      current = false;
+    };
+  }, [services, t]);
+  useEffect(() => {
+    let current = true;
+    void services
+      .getCharacterMarketPreferences()
+      .then((value) => {
+        if (current) setMarketSource(value.source);
+      })
+      .catch(() => {
+        if (current) setMessage(t('settings.marketSourceReadFailed'));
+      })
+      .finally(() => {
+        if (current) setMarketSourceReady(true);
       });
     return () => {
       current = false;
@@ -55,6 +85,19 @@ export function GeneralSettingsPage({
       setMessage('');
     } catch {
       setMessage(t('command.settings.refreshFailed'));
+    } finally {
+      setPending(false);
+    }
+  }
+  async function saveMarketSource(source: CharacterMarketSource) {
+    setPending(true);
+    setMessage('');
+    try {
+      const saved = await services.saveCharacterMarketPreferences({ source });
+      setMarketSource(saved.source);
+      setMessage(t('settings.marketSourceSaved'));
+    } catch {
+      setMessage(t('command.settings.saveFailed'));
     } finally {
       setPending(false);
     }
@@ -172,6 +215,33 @@ export function GeneralSettingsPage({
         {settings?.refreshFailed && (
           <p className="command-setting-note">{t('command.settings.refreshFailed')}</p>
         )}
+        <h2 className="settings-preference-heading">
+          <Download aria-hidden="true" />
+          {t('settings.marketSourceSection')}
+        </h2>
+        <div className="settings-preference-group settings-command-group">
+          <div className="command-setting-row">
+            <div>
+              <h3 id="market-source-title">{t('settings.marketSource')}</h3>
+              <p id="market-source-description">{t('settings.marketSourceDescription')}</p>
+            </div>
+            <div className="command-setting-control">
+              <Select
+                value={marketSource}
+                disabled={pending || !marketSourceReady}
+                aria-labelledby="market-source-title"
+                aria-describedby="market-source-description"
+                onValueChange={(value) =>
+                  void saveMarketSource(characterMarketSourceSchema.parse(value))
+                }
+                options={characterMarketSourceSchema.options.map((source) => ({
+                  value: source,
+                  label: t(`settings.marketSource_${source}`),
+                }))}
+              />
+            </div>
+          </div>
+        </div>
         <p role="status" className="command-setting-note">
           {message}
         </p>

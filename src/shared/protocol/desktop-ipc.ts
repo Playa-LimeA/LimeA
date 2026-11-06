@@ -9,6 +9,8 @@ export const DESKTOP_IPC = {
   pluginMarketInstall: 'limea:plugins:market:install',
   characterLibrary: 'limea:characters:library',
   characterMarketList: 'limea:characters:market:list',
+  getCharacterMarketPreferences: 'limea:characters:market:preferences:get',
+  saveCharacterMarketPreferences: 'limea:characters:market:preferences:save',
   characterWorkIcon: 'limea:characters:work:icon',
   characterMarketDetail: 'limea:characters:market:detail',
   characterMarketComments: 'limea:characters:market:comments',

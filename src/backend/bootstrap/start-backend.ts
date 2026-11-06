@@ -195,6 +195,10 @@ export function startBackend(): void {
         return services.pluginMarket.install(operation.input);
       case 'character-market-list':
         return services.characterMarket.list();
+      case 'get-character-market-preferences':
+        return services.characterMarketPreferences.get();
+      case 'save-character-market-preferences':
+        return services.characterMarketPreferences.save(operation.input);
       case 'character-work-icon':
         return services.characterWorks.icon(operation.input);
       case 'character-market-likes':

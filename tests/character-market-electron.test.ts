@@ -353,6 +353,23 @@ test('角色商店展示封面、组合筛选并保留详情返回与安装状�
     });
     await page.getByRole('button', { name: '刷新' }).click();
     await page.getByRole('alert').getByText('角色商店加载失败，请检查网络后重试。').waitFor();
+    await page
+      .locator('.settings-navigation:visible')
+      .getByRole('button', { name: '常规', exact: true })
+      .click();
+    const source = page.getByRole('combobox', { name: '角色商店下载源', exact: true });
+    await source.getByText('GitHub').waitFor();
+    await source.click();
+    await page.getByRole('option', { name: 'GitCode（国内）', exact: true }).click();
+    await page.getByText('下载源已保存。').waitFor();
+    assert.equal(
+      (
+        await page.evaluate(() =>
+          (window.limea as unknown as CharacterLibraryApi).getCharacterMarketPreferences(),
+        )
+      ).source,
+      'gitcode',
+    );
     assert.deepEqual(errors, []);
   } finally {
     await app?.close();

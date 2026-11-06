@@ -79,6 +79,7 @@ import { createFileChangeRewindService } from '../../application/files/file-chan
 import { createAutomationService } from '../../application/automations/automation-service';
 import { createAutomationTool } from '../../harness/tools/builtin/automation-tool';
 import { createModelPreferencesStore } from '../models/model-preferences-store';
+import { createCharacterMarketPreferencesStore } from './character-market-preferences-store';
 
 export function composeServices(options: {
   readAskSettings(signal: AbortSignal): Promise<AskSettings>;
@@ -150,13 +151,19 @@ export function composeServices(options: {
     store: database.store,
     legacy: () => characters.settings(),
   });
+  const characterMarketPreferences = createCharacterMarketPreferencesStore(
+    join(options.dataDirectory, 'character-market-preferences.json'),
+  );
+  const marketSource = async () => (await characterMarketPreferences.get()).source;
   const characterWorks = createCharacterWorkService({
     cacheDirectory: join(options.dataDirectory, 'cache/character-works'),
+    source: marketSource,
   });
   const characterMarket = createCharacterMarketService({
     library: characterLibrary,
     works: characterWorks,
     cacheDirectory: join(options.dataDirectory, 'cache/character-market'),
+    source: marketSource,
   });
   const imageFiles = createDeepSeekImageFiles(database.store);
   const images = createImageService(
@@ -685,6 +692,7 @@ export function composeServices(options: {
     characters,
     characterLibrary,
     characterMarket,
+    characterMarketPreferences,
     characterWorks,
     pluginMarket,
     plugins,
@@ -722,6 +730,7 @@ export function composeServices(options: {
         await chat.dispose();
         await agents.dispose();
         await modelPreferences.dispose();
+        await characterMarketPreferences.dispose();
       } catch (error) {
         failure = error;
       }

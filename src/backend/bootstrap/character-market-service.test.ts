@@ -510,3 +510,96 @@ test('社区校验合并并发、重启离线回退，已变化的清单和议�
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('下载源切换到 GitCode 后清单与角色包走镜像地址', async () => {
+  const f = await fixture();
+  try {
+    const urls: string[] = [];
+    const market = createCharacterMarketService({
+      library: f.library,
+      source: async () => 'gitcode',
+      fetch: async (url) => {
+        const address = new URL(String(url));
+        urls.push(`${address.hostname}${address.pathname}`);
+        if (address.pathname.endsWith('community.json')) return new Response(null, { status: 404 });
+        return new Response(
+          address.pathname.endsWith('catalog.json')
+            ? JSON.stringify(f.catalog)
+            : new Uint8Array(f.archive),
+        );
+      },
+    });
+    assert.equal((await market.list())[0]!.characters[0]!.id, f.entry.id);
+    await market.install({
+      workId: 'honkai-star-rail',
+      characterId: f.entry.id,
+      sha256: f.entry.sha256,
+    });
+    assert.ok(urls.length >= 2);
+    assert.ok(
+      urls.every((url) =>
+        url.startsWith('api.gitcode.com/api/v5/repos/Playa-LimeA/LimeA-Characters/raw/'),
+      ),
+    );
+  } finally {
+    await f.close();
+  }
+});
+
+test('单次操作固定同一来源，中途切换不影响清单与角色包', async () => {
+  const f = await fixture();
+  try {
+    let reads = 0;
+    const hosts: string[] = [];
+    const market = createCharacterMarketService({
+      library: f.library,
+      source: async () => (++reads === 1 ? 'gitcode' : 'github'),
+      fetch: async (url) => {
+        const address = new URL(String(url));
+        hosts.push(address.hostname);
+        if (address.pathname.endsWith('community.json')) return new Response(null, { status: 404 });
+        return new Response(
+          address.pathname.endsWith('catalog.json')
+            ? JSON.stringify(f.catalog)
+            : new Uint8Array(f.archive),
+        );
+      },
+    });
+    await market.install({
+      workId: 'honkai-star-rail',
+      characterId: f.entry.id,
+      sha256: f.entry.sha256,
+    });
+    assert.equal(reads, 1);
+    assert.ok(hosts.every((host) => host === 'api.gitcode.com'));
+  } finally {
+    await f.close();
+  }
+});
+
+test('下载源读取失败时按 GitHub 回退', async () => {
+  const f = await fixture();
+  try {
+    const hosts: string[] = [];
+    const market = createCharacterMarketService({
+      library: f.library,
+      source: async () => {
+        throw new Error('settings unavailable');
+      },
+      fetch: async (url) => {
+        const address = new URL(String(url));
+        hosts.push(address.hostname);
+        if (address.pathname.endsWith('community.json')) return new Response(null, { status: 404 });
+        return new Response(
+          address.pathname.endsWith('catalog.json')
+            ? JSON.stringify(f.catalog)
+            : new Uint8Array(f.archive),
+        );
+      },
+    });
+    assert.equal((await market.list())[0]!.characters[0]!.id, f.entry.id);
+    assert.ok(hosts.every((host) => host === 'raw.githubusercontent.com'));
+  } finally {
+    await f.close();
+  }
+});

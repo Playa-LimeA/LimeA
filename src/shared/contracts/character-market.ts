@@ -3,7 +3,23 @@ import { z } from 'zod';
 const CHARACTER_MARKET_SLUG = 'Playa-LimeA/LimeA-Characters';
 export const CHARACTER_MARKET_REPOSITORY = `https://github.com/${CHARACTER_MARKET_SLUG}`;
 export const CHARACTER_MARKET_ROOT = `https://raw.githubusercontent.com/${CHARACTER_MARKET_SLUG}/main/`;
+// raw.gitcode.com 对二进制文件返回“暂不支持预览”，下载统一走 GitCode API 的 raw 接口。
+export const CHARACTER_MARKET_GITCODE_ROOT = `https://api.gitcode.com/api/v5/repos/${CHARACTER_MARKET_SLUG}/raw/`;
 export const CHARACTER_MARKET_API = `https://api.github.com/repos/${CHARACTER_MARKET_SLUG}`;
+export const characterMarketSourceSchema = z.enum(['github', 'gitcode']);
+export type CharacterMarketSource = z.infer<typeof characterMarketSourceSchema>;
+export const characterMarketPreferencesSchema = z
+  .object({ source: characterMarketSourceSchema })
+  .strict();
+export type CharacterMarketPreferences = z.infer<typeof characterMarketPreferencesSchema>;
+export const DEFAULT_CHARACTER_MARKET_PREFERENCES: CharacterMarketPreferences = {
+  source: 'github',
+};
+/** 只影响角色商店的静态资源下载；点赞和评论仍走 GitHub 议题。 */
+export const CHARACTER_MARKET_ROOTS: Record<CharacterMarketSource, string> = {
+  github: CHARACTER_MARKET_ROOT,
+  gitcode: CHARACTER_MARKET_GITCODE_ROOT,
+};
 
 const marketId = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,127}$/);
 const archivePath = z

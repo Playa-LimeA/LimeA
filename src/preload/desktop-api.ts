@@ -23,6 +23,10 @@ export function createDesktopApi(): DesktopApi {
     installMarketPlugin: (input) => ipcRenderer.invoke(DESKTOP_IPC.pluginMarketInstall, input),
     characterLibrary: (input) => ipcRenderer.invoke(DESKTOP_IPC.characterLibrary, input),
     listCharacterMarket: () => ipcRenderer.invoke(DESKTOP_IPC.characterMarketList),
+    getCharacterMarketPreferences: () =>
+      ipcRenderer.invoke(DESKTOP_IPC.getCharacterMarketPreferences),
+    saveCharacterMarketPreferences: (input) =>
+      ipcRenderer.invoke(DESKTOP_IPC.saveCharacterMarketPreferences, input),
     getCharacterWorkIcon: (input) => ipcRenderer.invoke(DESKTOP_IPC.characterWorkIcon, input),
     getCharacterMarketLikes: (input) => ipcRenderer.invoke(DESKTOP_IPC.characterMarketLikes, input),
     getCharacterMarketComments: (input) =>

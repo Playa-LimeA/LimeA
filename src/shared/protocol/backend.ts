@@ -57,6 +57,11 @@ export type BackendOperation =
       input: import('../contracts/plugin-market').PluginMarketSelection;
     }
   | { type: 'character-market-list' }
+  | { type: 'get-character-market-preferences' }
+  | {
+      type: 'save-character-market-preferences';
+      input: import('../contracts/character-market').CharacterMarketPreferences;
+    }
   | {
       type: 'character-work-icon';
       input: import('../contracts/character-work').CharacterWorkIconInput;

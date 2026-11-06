@@ -2014,7 +2014,16 @@ export const enUS = {
     voiceGroup: 'Voice capabilities',
     dataGroup: 'Data and statistics',
     general: 'General',
-    generalDescription: 'Choose the command shell and default permissions.',
+    generalDescription:
+      'Choose the command shell, default permissions and character market source.',
+    marketSourceSection: 'Download source',
+    marketSource: 'Character market source',
+    marketSourceDescription:
+      'Where character cards, covers and work icons are downloaded; likes and comments still use GitHub.',
+    marketSource_github: 'GitHub',
+    marketSource_gitcode: 'GitCode (China)',
+    marketSourceSaved: 'Download source saved.',
+    marketSourceReadFailed: 'Failed to load the download source.',
     appearance: 'Appearance',
     appearanceDescription: 'Customize interface colors and message typography.',
     accentColorSection: 'Accent color',

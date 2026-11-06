@@ -12,6 +12,7 @@ import {
   characterMarketInstallSchema,
   characterMarketCommentsSchema,
   characterMarketLikesSchema,
+  characterMarketPreferencesSchema,
 } from '../../shared/contracts/character-market';
 import {
   characterLibraryRequestSchema,
@@ -52,6 +53,19 @@ export function registerCharacterIpc(options: {
     await options.backend.start();
     options.assertMainFrame(event);
     return options.backend.request({ type: 'character-market-list' });
+  });
+  ipcMain.handle(DESKTOP_IPC.getCharacterMarketPreferences, async (event) => {
+    options.assertMainFrame(event);
+    await options.backend.start();
+    options.assertMainFrame(event);
+    return options.backend.request({ type: 'get-character-market-preferences' });
+  });
+  ipcMain.handle(DESKTOP_IPC.saveCharacterMarketPreferences, async (event, raw: unknown) => {
+    options.assertMainFrame(event);
+    const input = characterMarketPreferencesSchema.parse(raw);
+    await options.backend.start();
+    options.assertMainFrame(event);
+    return options.backend.request({ type: 'save-character-market-preferences', input });
   });
   ipcMain.handle(DESKTOP_IPC.characterWorkIcon, async (event, raw: unknown) => {
     options.assertMainFrame(event);
@@ -155,6 +169,8 @@ export function registerCharacterIpc(options: {
     ipcMain.removeHandler(DESKTOP_IPC.chooseCharacterImage);
     ipcMain.removeHandler(DESKTOP_IPC.characterLibrary);
     ipcMain.removeHandler(DESKTOP_IPC.characterMarketList);
+    ipcMain.removeHandler(DESKTOP_IPC.getCharacterMarketPreferences);
+    ipcMain.removeHandler(DESKTOP_IPC.saveCharacterMarketPreferences);
     ipcMain.removeHandler(DESKTOP_IPC.characterWorkIcon);
     ipcMain.removeHandler(DESKTOP_IPC.characterMarketDetail);
     ipcMain.removeHandler(DESKTOP_IPC.characterMarketComments);

@@ -230,6 +230,10 @@ export interface CharacterLibraryApi {
     input: T,
   ): Promise<CharacterLibraryResults[T['type']]>;
   listCharacterMarket(): Promise<import('./character-market').CharacterMarketWork[]>;
+  getCharacterMarketPreferences(): Promise<import('./character-market').CharacterMarketPreferences>;
+  saveCharacterMarketPreferences(
+    input: import('./character-market').CharacterMarketPreferences,
+  ): Promise<import('./character-market').CharacterMarketPreferences>;
   getCharacterMarketLikes(
     input: import('./character-market').CharacterMarketLikesInput,
   ): Promise<import('./character-market').CharacterMarketLikes>;
