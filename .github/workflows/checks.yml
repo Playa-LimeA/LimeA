@@ -18,6 +18,7 @@ concurrency:
 
 jobs:
   check:
+    name: Static checks
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -58,6 +59,7 @@ jobs:
         run: pnpm check
 
   offline:
+    name: Offline tests
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -91,23 +93,23 @@ jobs:
       - name: Build test artifacts
         # 测试脚本没有先构建 search-providers，干净检出时类型解析会失败。
         run: pnpm build:search-providers && pnpm build:model-catalog && pnpm build:harness && pnpm build:database
-      - name: Database tests
+      - name: Test - database
         run: pnpm test:database
-      - name: Harness tests
+      - name: Test - harness
         run: pnpm test:harness
-      - name: Model retry tests
+      - name: Test - model retry
         run: pnpm test:model-retry
-      - name: Appearance tests
+      - name: Test - appearance
         run: pnpm test:appearance
-      - name: User profile tests
+      - name: Test - user profile
         run: pnpm test:user-profile
-      - name: Window state tests
+      - name: Test - window state
         run: pnpm test:window-state
-      - name: Subagent tests
+      - name: Test - subagents
         run: pnpm test:subagents
-      - name: Git tests
+      - name: Test - git
         run: pnpm test:git
-      - name: Automation tests
+      - name: Test - automations
         run: pnpm test:automations
-      - name: File reference tests
+      - name: Test - file references
         run: pnpm test:file-references
