@@ -159,7 +159,10 @@ function snapshot(db: DatabaseSync) {
     messages: db.prepare('SELECT * FROM messages ORDER BY message_id').all(),
     parts: db.prepare('SELECT * FROM message_parts ORDER BY message_id,part_id').all(),
     tools: db.prepare('SELECT * FROM tool_executions ORDER BY execution_id').all(),
-    approvals: db.prepare('SELECT * FROM tool_approvals ORDER BY approval_id').all(),
+    approvals: db
+      .prepare('SELECT * FROM tool_approvals ORDER BY approval_id')
+      .all()
+      .map((row) => ({ actor_name: null, ...row })),
     blocks: db
       .prepare(
         'SELECT block_id,extraction_id,version_id,base_id,ordinal,payload FROM knowledge_text_blocks ORDER BY block_id',
