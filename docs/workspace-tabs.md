@@ -21,6 +21,6 @@
 
 `right-workspace-panel.tsx` 持有当前标签选择和功能入口；`workspace-panel-tabs.ts` 组合功能标签与现有文件标签，处理身份去重和关闭后的选择。键盘及辅助技术语义复用现有 Radix Tabs，功能菜单复用 Radix Popover。文件路径规范化、十二份预算、阅读位置、请求取消和监听生命周期继续由 `FileViewController` 负责。
 
-交互结构参考 ZCode 的 `AnimatedSidePanePanel`、`SidePaneTabTrigger` 和 `workspaceSidePane`，未引入其业务存储与远程运行依赖。后续功能在同一入口描述和内容分派处接入，沿用统一的打开、激活、关闭及生命周期边界。
+交互结构参考同类桌面智能体的侧栏标签实现，未引入其业务存储与远程运行依赖。后续功能在同一入口描述和内容分派处接入，沿用统一的打开、激活、关闭及生命周期边界。
 
 文件浏览细节见[文件浏览](file-browser.md)，历史快照与差异限制见[文件改动](file-changes.md)。
