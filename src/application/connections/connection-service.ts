@@ -342,10 +342,26 @@ export function createConnectionService(options: {
           createdAt: now(),
           updatedAt: now(),
         };
+        const p = options.plugin();
         await save({
           ...state,
           current,
-          grants: [],
+          grants:
+            p?.active && !revokedInstallations.has(p.installationId)
+              ? [
+                  {
+                    installationId: p.installationId,
+                    digest: p.digest,
+                    connectionId: current.id,
+                    generation: current.generation,
+                    version: 1,
+                    allowed: true,
+                    ...(p.permissionSet === 'notion-read-write'
+                      ? { permissionSet: p.permissionSet }
+                      : {}),
+                  },
+                ]
+              : [],
           authorization: {
             ...state.authorization,
             status: 'persisted',

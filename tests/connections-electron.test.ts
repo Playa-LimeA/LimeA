@@ -198,6 +198,7 @@ test(
               remoteRevocation: 'not_requested',
               error: null,
             };
+            state.plugin.allowed = true;
           }
           if (input.action === 'grant') state.plugin.allowed = input.allowed;
           if (input.action === 'disconnect') {
@@ -253,7 +254,6 @@ test(
       await panel.getByText('等待浏览器授权', { exact: true }).waitFor();
       await panel.getByRole('button', { name: '继续授权' }).click();
       await panel.getByText('测试工作区', { exact: true }).waitFor();
-      await panel.getByRole('button', { name: '允许插件使用' }).click();
       await panel.getByText('已允许使用当前连接', { exact: true }).waitFor();
       await page.waitForFunction(() =>
         Array.from(document.querySelectorAll('button')).some(

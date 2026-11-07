@@ -534,6 +534,8 @@ test('connection, plugin grant, admitted run and installation identity are indep
   const api = f.service.capability(f.plugin(), f.scope());
   await assert.rejects(api.request(readRequest), { code: 'connection-access-denied' });
   await f.service.bindRun('run-1', 'session-1');
+  await f.service.revokePlugin();
+  await assert.rejects(api.request(readRequest), { code: 'connection-access-denied' });
   await f.service.request({ action: 'grant', allowed: true });
   await assert.rejects(api.request(readRequest), { code: 'connection-access-denied' });
   await f.service.bindRun('run-2', 'session-1');
@@ -542,6 +544,24 @@ test('connection, plugin grant, admitted run and installation identity are indep
   assert.equal(f.audit[0].status, 'completed');
   f.setPlugin({ ...f.plugin(), digest: 'b'.repeat(64) });
   await assert.rejects(valid.request(readRequest), { code: 'connection-access-denied' });
+  await f.service.dispose();
+});
+
+test('connecting an account grants the current plugin access automatically', async () => {
+  const f = fixture();
+  await f.service.initialize();
+  await f.connect();
+  assert.equal(f.service.view().plugin.allowed, true);
+  assert.deepEqual(f.state().grants, [
+    {
+      installationId: f.plugin().installationId,
+      digest: f.plugin().digest,
+      connectionId: f.service.view().connection!.id,
+      generation: 1,
+      version: 1,
+      allowed: true,
+    },
+  ]);
   await f.service.dispose();
 });
 

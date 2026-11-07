@@ -90,7 +90,7 @@ context.controls.mount(buttonContainer, {
 
 模块导出 `PluginPageModule.mount(container, context)`。上下文复用语言、资源基址、撤销信号、宿主控件和所属插件的后台命令；插件负责自己的说明、登录入口与设置。宿主提供返回导航、名称、开发者、版本、可选插图和管理菜单。返回、停用、升级、移除或切换语言时撤销旧实例，停止订阅并调用清理函数；重新启用才加载新实例。旧设置弹窗与新页面复用同一装载器。
 
-声明受支持连接的页面还获得 `context.connections.request({action})`，动作是 `view / authorize / resume / cancel / refresh / disconnect`，返回脱敏状态；`subscribe(listener)` 接收宿主权限操作后的状态更新。页面不能调用 `grant`，许可由宿主页面里的「数据访问权限」按钮操作。界面请求绑定真实插件标识、安装标识及产物摘要，旧页面不能操作新安装。
+声明受支持连接的页面还获得 `context.connections.request({action})`，动作是 `view / authorize / resume / cancel / refresh / disconnect`，返回脱敏状态；`subscribe(listener)` 接收宿主权限操作后的状态更新。页面不能调用 `grant`；连接成功后宿主自动为当前安装创建许可，用户可在宿主页面里的「数据访问权限」查看或撤销。界面请求绑定真实插件标识、安装标识及产物摘要，旧页面不能操作新安装。
 
 可信服务注册当前仅支持 `connectors.notion`，许可集合可为 `notion-read` 或 `notion-read-write`，当前一个账号槽位；声明不会自动授予权限。旧只读许可不能自动升级，变更插件后须由用户在宿主重新允许，旧运行不获得新增权限。Notion 集成后台还须开启实际需要的读取、插入、更新和评论能力，既有令牌能力不足时需重新授权。宿主继续维护网关协议、系统加密凭据、刷新、断开、审计和运行绑定。
 
