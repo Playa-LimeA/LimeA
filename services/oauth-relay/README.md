@@ -51,14 +51,14 @@ pnpm run deploy:dry-run
 
 若 `PUBLIC_ORIGIN` 或 `DISPATCH_ENABLED` 已被创建为普通变量，应按同名密钥重新配置，值保持不变，以匹配正常部署的必需密钥声明。控制台提示同步 Wrangler（Cloudflare 部署工具）配置时，以本项目的 `cloudflare.config.ts` 为配置来源，不另建一份配置文件。
 
-| 名称                   | 内容                                                                                          |
-| ---------------------- | --------------------------------------------------------------------------------------------- |
-| `PUBLIC_ORIGIN`        | 实际固定网关地址，例如 `https://limea-oauth-relay.<你的子域>.workers.dev`，不带末尾斜线或路径 |
-| `NOTION_CLIENT_ID`     | Notion 公开应用的客户端标识                                                                   |
-| `NOTION_CLIENT_SECRET` | 对应应用密钥                                                                                  |
-| `RESULT_KEYRING`       | 临时结果加密密钥环，格式见下文                                                                |
-| `FINGERPRINT_KEY`      | 另一份独立的随机 32 字节密钥，采用无填充 Base64URL（适合网址的二进制编码）                    |
-| `DISPATCH_ENABLED`     | 初始填 `false`；应用、回调和只读能力配置核对完成后改为 `true`                                 |
+| 名称                   | 内容                                                                                   |
+| ---------------------- | -------------------------------------------------------------------------------------- |
+| `PUBLIC_ORIGIN`        | 实际固定网关地址，LimeA 正式服务使用 `https://oauth.playalimea.cn`，不带末尾斜线或路径 |
+| `NOTION_CLIENT_ID`     | Notion 公开应用的客户端标识                                                            |
+| `NOTION_CLIENT_SECRET` | 对应应用密钥                                                                           |
+| `RESULT_KEYRING`       | 临时结果加密密钥环，格式见下文                                                         |
+| `FINGERPRINT_KEY`      | 另一份独立的随机 32 字节密钥，采用无填充 Base64URL（适合网址的二进制编码）             |
+| `DISPATCH_ENABLED`     | 初始填 `false`；应用、回调和只读能力配置核对完成后改为 `true`                          |
 
 密钥环格式：
 
@@ -103,6 +103,6 @@ pnpm run deploy:dry-run
 
 ### Google 邮箱注册
 
-同一个生产 Worker 服务 `notion` 与 `google` 两个注册。Google 使用 Web 应用的 `GOOGLE_CLIENT_ID` 与 `GOOGLE_CLIENT_SECRET` 运行时密钥，回调为 `https://limea-oauth-relay.ky2569ly.workers.dev/v1/registrations/google/callback`。保留原有 REGISTRATION_ID 和 Notion 的配置。
+同一个生产 Worker 服务 `notion` 与 `google` 两个注册。Google 使用 Web 应用的 `GOOGLE_CLIENT_ID` 与 `GOOGLE_CLIENT_SECRET` 运行时密钥，回调为 `https://oauth.playalimea.cn/v1/registrations/google/callback`。保留原有 REGISTRATION_ID 和 Notion 的配置。
 
 桌面端向 `/v1/registrations/google/authorizations` 提交固定 `permissionSet: "gmail-modify"`，并在同一注册路径下领取、确认或取消事务。例如领取路径为 `/v1/registrations/google/authorizations/a.<requestId>/result`。刷新与撤销使用同一前缀的 token-operations。既有 Notion 领取地址继续定位原持久对象。不同注册间即使请求标识相同，也不能相互领取结果。

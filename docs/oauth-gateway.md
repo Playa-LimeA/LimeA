@@ -22,7 +22,7 @@ LimeA 授权网关为外部账号连接提供应用密钥保管、浏览器授�
 | Notion 插件及宿主受控连接能力              | 源码已实现；插件在独立市场仓库分发   |
 | Google 授权、邮箱身份、刷新与撤销          | 已实现，真实 Gmail 账号联调待验证    |
 
-当前维护的网关地址为 `https://limea-oauth-relay.ky2569ly.workers.dev`，注册标识分别为 `notion` 和 `google`。可以访问[健康检查](https://limea-oauth-relay.ky2569ly.workers.dev/health)：
+当前维护的网关地址为 `https://oauth.playalimea.cn`，注册标识分别为 `notion` 和 `google`。可以访问[健康检查](https://oauth.playalimea.cn/health)：
 
 ```json
 { "protocolVersion": 1, "status": "ready" }
@@ -183,7 +183,7 @@ const createdAt = Date.now();
 正式注册的回调地址为：
 
 ```text
-https://limea-oauth-relay.ky2569ly.workers.dev/v1/registrations/notion/callback
+https://oauth.playalimea.cn/v1/registrations/notion/callback
 ```
 
 网关检查关联值、注册配置与当前阶段，拒绝重复参数、未知参数、空授权码、空错误值及成功和错误参数同时出现的回调。允许的参数为 `state`、`code（授权码）`、`error（服务商错误）` 和 `error_description（服务商错误描述）`。
@@ -415,7 +415,7 @@ Notion 注册的网关授权请求和令牌摘要使用 `notion-read`，这是�
 Google Cloud（谷歌云控制台）的 Web（网页应用）客户端使用此授权回调地址。
 
 ```text
-https://limea-oauth-relay.ky2569ly.workers.dev/v1/registrations/google/callback
+https://oauth.playalimea.cn/v1/registrations/google/callback
 ```
 
 在生产网关配置 `GOOGLE_CLIENT_ID` 和 `GOOGLE_CLIENT_SECRET` 两个运行时密钥。Gmail API（邮箱服务接口）需要在同一项目启用。处于测试状态的外部应用需将试用账号加入测试用户列表。
