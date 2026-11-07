@@ -24,6 +24,7 @@
     "browser.d.ts",
     "tools.d.ts",
     "private-model.d.ts",
-    "canvas.d.ts"
+    "canvas.d.ts",
+    "connections.d.ts"
   ]
 }

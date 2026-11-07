@@ -5,6 +5,8 @@ import {
   pluginPanels,
   pluginPermissions,
   pluginIconResource,
+  pluginPage,
+  pluginToolPresentation,
 } from './plugin-manifest.ts';
 import { pluginCommandInputSchema } from './plugin-management.ts';
 import { jsonValue } from './json.ts';
@@ -17,6 +19,46 @@ const base = {
   hostVersion: '>=0.1.0',
   entry: 'backend.mjs',
 };
+test('完整插件页独立于连接声明，插图可省略且不能加载外部地址或后台路径', () => {
+  const page = { entry: 'page.mjs', description: 'Plugin page', author: 'Fixture' };
+  const manifest = pluginManifestSchema.parse({ ...base, apiVersion: 10, page });
+  assert.deepEqual(pluginPage(manifest), page);
+  for (const illustration of ['https://evil.test/banner.png', '../banner.png', 'banner.mjs'])
+    assert.equal(
+      pluginManifestSchema.safeParse({ ...base, apiVersion: 10, page: { ...page, illustration } })
+        .success,
+      false,
+    );
+  assert.equal(
+    pluginPage(
+      pluginManifestSchema.parse({
+        ...base,
+        apiVersion: 10,
+        page: { ...page, illustration: 'assets/banner.webp' },
+      }),
+    )?.illustration,
+    'assets/banner.webp',
+  );
+});
+test('连接仅允许明确的只读或读写许可集合', () => {
+  for (const permissionSet of ['notion-read', 'notion-read-write'])
+    assert.equal(
+      pluginManifestSchema.safeParse({
+        ...base,
+        apiVersion: 10,
+        connections: [{ provider: 'notion', permissionSet }],
+      }).success,
+      true,
+    );
+  assert.equal(
+    pluginManifestSchema.safeParse({
+      ...base,
+      apiVersion: 10,
+      connections: [{ provider: 'notion', permissionSet: 'notion-admin' }],
+    }).success,
+    false,
+  );
+});
 const provider = { id: 'fixture.search', name: 'Search' };
 const panel = {
   id: 'fixture.compatibility.panel',
@@ -107,6 +149,49 @@ test('独立插件可声明静态图标，面板图标保持优先且不把其�
   assert.equal(
     pluginIconResource(pluginManifestSchema.parse({ ...base, ...versions[0] })),
     undefined,
+  );
+});
+
+test('工具品牌可覆盖默认名称与图标，但不能声明外部资源或空名称', () => {
+  const manifest = pluginManifestSchema.parse({
+    ...base,
+    apiVersion: 6,
+    tools: [tool],
+    resources: ['icon.png'],
+  });
+  assert.deepEqual(pluginToolPresentation(manifest), { name: base.name, icon: 'icon.png' });
+  assert.deepEqual(
+    pluginToolPresentation(
+      pluginManifestSchema.parse({
+        ...manifest,
+        toolPresentation: { name: 'Notion', icon: 'brand.webp' },
+      }),
+    ),
+    { name: 'Notion', icon: 'brand.webp' },
+  );
+  for (const icon of [
+    'https://example.test/icon.png',
+    '../icon.png',
+    'C:/icon.png',
+    'icon.mjs',
+    'data:image/png;base64,AAAA',
+  ]) {
+    assert.equal(
+      pluginManifestSchema.safeParse({ ...manifest, toolPresentation: { icon } }).success,
+      false,
+    );
+  }
+  for (const name of ['', '  ', 'a'.repeat(65)])
+    assert.equal(
+      pluginManifestSchema.safeParse({ ...manifest, toolPresentation: { name } }).success,
+      false,
+    );
+  assert.equal(
+    pluginManifestSchema.safeParse({
+      ...manifest,
+      toolPresentation: { name: 'Notion', renderer: 'page.mjs' },
+    }).success,
+    false,
   );
 });
 

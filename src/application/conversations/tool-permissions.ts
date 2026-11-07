@@ -26,6 +26,7 @@ import {
   resolveWorkspaceTarget,
 } from '../../infrastructure/filesystem/workspace-path.ts';
 import { confirmToolWrite } from '../../harness/tools/dispatcher.ts';
+import { resolveNotionToolWrite } from '../../infrastructure/connections/notion-operations.ts';
 
 /** 设备时间提示：模型没有时钟，用它对齐“今天/明天”等相对时间表达。 */
 function deviceTimeNotice(): ModelMessage {
@@ -131,6 +132,11 @@ export function createToolPermissions(
         saved.path !== path ||
         saved.inputJson !== JSON.stringify(execution.input)
       ) {
+        if (kind === 'connection-write')
+          throw new FileReadError(
+            'connection-write-denied',
+            '本次插件操作未获批准，不要更换工具重试同一操作。',
+          );
         if (isBrowserTool(execution.name)) throw new BrowserError('browser-approval-denied');
         throw new FileReadError(
           execution.name === 'WebFetch'
@@ -149,7 +155,65 @@ export function createToolPermissions(
       signal.removeEventListener('abort', abort);
     }
   }
+  async function authorizeWrite(
+    run: RunRecord,
+    execution: ToolExecution,
+    signal: AbortSignal,
+    onPending: () => Promise<void>,
+    target: string,
+  ): Promise<ToolScope> {
+    const session = await confirmToolWrite(() => store.getSession(run.sessionId));
+    const mode =
+      (session?.workspaceBoundAt != null ? session.permissionMode : run.permissionMode) ??
+      'request';
+    const policy = await confirmToolWrite(() =>
+      store.captureToolPolicy({ executionId: execution.executionId, permissionMode: mode }),
+    );
+    if (!policy)
+      throw new FileReadError('connection-write-denied', '会话权限已变化，本次操作未执行。');
+    await approve(
+      execution,
+      signal,
+      onPending,
+      target,
+      policy.permissionMode !== 'request',
+      'connection-write',
+      'write',
+    );
+    return { workspaceRoot: run.workspaceRoot ?? '', sessionId: run.sessionId, signal };
+  }
   return {
+    async authorizePluginWrite(
+      run: RunRecord,
+      execution: ToolExecution,
+      signal: AbortSignal,
+      onPending: () => Promise<void>,
+    ): Promise<ToolScope> {
+      return authorizeWrite(run, execution, signal, onPending, execution.name);
+    },
+    async authorizeConnectionWrite(
+      run: RunRecord,
+      execution: ToolExecution,
+      signal: AbortSignal,
+      onPending: () => Promise<void>,
+    ): Promise<ToolScope> {
+      let operation;
+      try {
+        operation = resolveNotionToolWrite(execution.name, execution.input);
+      } catch {
+        throw new FileReadError(
+          'connection-invalid-write',
+          '请求尚未发送。请使用声明的操作和参数；追加内容使用 append_blocks。',
+        );
+      }
+      return authorizeWrite(
+        run,
+        execution,
+        signal,
+        onPending,
+        `${operation.method} ${operation.path}`,
+      );
+    },
     async modelContext(run: RunRecord): Promise<readonly ModelMessage[]> {
       // 时间不依赖命令能力，即使没有 shell 也始终注入。
       const timeNotice = deviceTimeNotice();
@@ -547,6 +611,12 @@ export function createToolPermissions(
         ...(isMutation && latestReadSnapshot !== undefined ? { latestReadSnapshot } : {}),
         ...(run.permissionMode === 'full' ? { fullAccess: true } : { allowedFiles: [path] }),
       };
+    },
+    async getPendingApproval(approvalId: string) {
+      if (!waiting.has(approvalId)) throw new FileReadError('approval-expired');
+      const approval = await confirmToolWrite(() => store.getApproval(approvalId));
+      if (!approval || approval.status !== 'pending') throw new FileReadError('approval-expired');
+      return approval;
     },
     async decide(input: { approvalId: string; approved: boolean }) {
       if (!waiting.has(input.approvalId)) throw new FileReadError('approval-expired');

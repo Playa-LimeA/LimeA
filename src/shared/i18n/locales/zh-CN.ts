@@ -1,6 +1,8 @@
+import { zhPluginDetail } from './plugin-detail';
 import { disclaimerZhCN } from './disclaimer-zh-CN';
 
 export const zhCN = {
+  pluginDetail: zhPluginDetail,
   disclaimer: disclaimerZhCN,
   contextArchive: {
     title: '会话归档',
@@ -1146,6 +1148,9 @@ export const zhCN = {
     searchApprovalFile: '允许本次运行搜索此文件；运行结束后授权失效',
     searchPattern: '搜索条件',
     approvalRequests: '待审批请求',
+    connectionWriteApprovalTitle: '请求修改 Notion 内容',
+    connectionWriteApprovalScope: '请核对请求方法、目标和完整内容；允许仅对本次请求有效。',
+    connectionWriteRequest: '完整写入请求',
     approvalDetails: '查看详情',
     approvalReadScope: '仅允许本次运行读取这个文件；运行结束后授权失效',
     approvalWriteScope: '允许本次运行修改此文件；运行结束后授权失效',
@@ -1513,6 +1518,8 @@ export const zhCN = {
       tool: '工具',
       summary: '结果摘要',
       error: '错误',
+      allowedOnce: '已允许',
+      declinedOnce: '已拒绝',
       genericFailure: '工具执行未完成，展开详情核对参数或重新查询状态',
       expand: '展开 {{name}} 工具详情',
       collapse: '收起 {{name}} 工具详情',
@@ -1629,6 +1636,15 @@ export const zhCN = {
         'file-write-cancelled': '文件写入已取消',
         'file-write-io-failed': '无法写入文件',
         'tool-result-unknown': '执行结果尚未确认，请核对记录',
+        'connection-invalid-write': '参数有误，本次操作未发送。请使用工具声明的操作、目标和参数。',
+        'connection-write-rejected': 'Notion 拒绝了请求参数。请核对操作内容及目标字段的类型。',
+        'connection-write-denied': '本次操作未获批准。',
+        'connection-object-unavailable': '目标不存在，或当前连接无权访问。',
+        'connection-write-in-progress':
+          '本次写入尚未发送。请先等待其他写入完成，或在插件设置中核对结果未知的写入。',
+        'connection-capability-denied': 'Notion 拒绝了操作：请检查集成能力和目标页面的共享权限。',
+        'connection-reauthorization-required': 'Notion 授权已失效，请重新连接账号。',
+        'connection-rate-limited': 'Notion 请求过于频繁，请稍后重新审批再试。',
       },
     },
     outputTruncated: '输出达到容量上限，内容已截断',
@@ -2228,6 +2244,7 @@ export const zhCN = {
     close: '关闭窗口',
   },
   skills: {
+    pluginSection: '插件自带',
     subtitle: '管理可复用的任务指引，扩展助手的能力。',
     installedCount: '已安装 {{count}}',
     import: '导入技能',

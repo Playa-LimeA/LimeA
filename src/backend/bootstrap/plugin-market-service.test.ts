@@ -6,6 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ZipFile } from 'yazl';
+import sharp from 'sharp';
 import { createPluginMarketService } from './plugin-market-service.ts';
 import { createPluginSearchFixture } from '../../../tests/fixtures/plugin-search.ts';
 import { openDatabase } from '../../infrastructure/database/open-database.ts';
@@ -71,16 +72,23 @@ async function fixture() {
     sha256: createHash('sha256').update(bytes).digest('hex'),
   };
   let response: number | null = null;
-  const fetcher: typeof fetch = async (url) => {
-    assert.match(
-      String(url),
-      /^https:\/\/raw\.githubusercontent\.com\/Playa-LimeA\/LimeA-Plugins\/main\//,
-    );
+  const fetcher: typeof fetch = async (url, init) => {
+    const catalog = new URL(String(url)).pathname.endsWith('/contents/catalog.json');
+    if (catalog) {
+      assert.equal(
+        String(url),
+        'https://api.github.com/repos/Playa-LimeA/LimeA-Plugins/contents/catalog.json?ref=main',
+      );
+      assert.equal(init?.cache, 'no-store');
+      assert.equal(new Headers(init?.headers).get('accept'), 'application/vnd.github.raw+json');
+    } else
+      assert.match(
+        String(url),
+        /^https:\/\/raw\.githubusercontent\.com\/Playa-LimeA\/LimeA-Plugins\/main\//,
+      );
     if (response) return new Response(null, { status: response });
     return new Response(
-      String(url).endsWith('catalog.json')
-        ? JSON.stringify({ version: 1, plugins: [entry] })
-        : new Uint8Array(bytes),
+      catalog ? JSON.stringify({ version: 1, plugins: [entry] }) : new Uint8Array(bytes),
     );
   };
   const market = () => createPluginMarketService({ plugins, hostVersion: '0.1.0', fetch: fetcher });
@@ -207,6 +215,65 @@ test('空仓库、网络错误和超限响应分别处理；市场目录拒绝�
       pluginMarketCatalogSchema.safeParse({ version: 1, plugins: [f.entry, f.entry] }).success,
       false,
     );
+  } finally {
+    await f.close();
+  }
+});
+
+test('刷新避开分支文件旧缓存，图标复用显示目录，安装仍重新核对目录', async () => {
+  const f = await fixture();
+  try {
+    const image = await sharp({ create: { width: 2, height: 2, channels: 4, background: '#fff' } })
+      .png()
+      .toBuffer();
+    const entry = {
+      ...f.entry,
+      id: 'connectors.notion',
+      name: 'Notion',
+      version: '2.1.0',
+      icon: {
+        path: 'icons/connectors.notion/2.1.0.png',
+        sha256: createHash('sha256').update(image).digest('hex'),
+      },
+    };
+    let catalogReads = 0,
+      staleReads = 0,
+      imageReads = 0;
+    const market = createPluginMarketService({
+      plugins: f.plugins(),
+      hostVersion: '0.1.0',
+      fetch: async (url, init) => {
+        const address = new URL(String(url));
+        if (address.hostname === 'api.github.com') {
+          catalogReads++;
+          assert.equal(init?.cache, 'no-store');
+          assert.equal(new Headers(init?.headers).get('accept'), 'application/vnd.github.raw+json');
+          return Response.json({ version: 1, plugins: [entry] });
+        }
+        if (address.pathname.endsWith('/catalog.json')) {
+          staleReads++;
+          return Response.json({ version: 1, plugins: [] });
+        }
+        assert.equal(address.hostname, 'raw.githubusercontent.com');
+        assert.ok(address.pathname.endsWith(entry.icon.path));
+        imageReads++;
+        return new Response(new Uint8Array(image));
+      },
+    });
+    const selection = { id: entry.id, sha256: entry.sha256 };
+    assert.equal((await market.list())[0]?.version, '2.1.0');
+    assert.match((await market.icon(selection))!, /^data:image\/webp;base64,/);
+    await market.icon(selection);
+    assert.equal(catalogReads, 1);
+    assert.equal(imageReads, 1);
+    entry.version = '2.2.0';
+    entry.sha256 = 'a'.repeat(64);
+    await assert.rejects(() => market.install(selection), /内容已变化/);
+    assert.equal(catalogReads, 2);
+    assert.equal((await market.list())[0]?.version, '2.2.0');
+    assert.equal(catalogReads, 3);
+    assert.equal(staleReads, 0);
+    assert.equal(f.plugins().settings().plugins.length, 0);
   } finally {
     await f.close();
   }

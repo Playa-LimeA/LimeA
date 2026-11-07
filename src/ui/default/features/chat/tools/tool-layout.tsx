@@ -16,6 +16,7 @@ interface ToolLayoutProps {
   changeSummary?: ReactNode;
   secondaryText?: ReactNode;
   title?: string | undefined;
+  accessibleName?: string | undefined;
   renderer: string;
   renderContent: () => ReactNode;
 }
@@ -31,6 +32,7 @@ export function ToolLayout({
   changeSummary,
   secondaryText,
   title,
+  accessibleName,
   renderer,
   renderContent,
 }: ToolLayoutProps) {
@@ -75,7 +77,7 @@ export function ToolLayout({
       <Collapsible.Trigger
         className="chat-tool-trigger"
         aria-label={t(open ? 'chat.tools.collapse' : 'chat.tools.expand', {
-          name: title ? `${view.name} ${title}` : view.name,
+          name: accessibleName ?? (title ? `${view.name} ${title}` : view.name),
         })}
         aria-describedby={[
           'tool-status-' + partId,

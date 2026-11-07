@@ -82,6 +82,81 @@ const execution = {
   input: { url: 'https://example.test/article' },
 } as ToolExecution;
 
+test('请求审批档位确认连接写入，拒绝会阻止执行', async () => {
+  for (const approved of [true, false]) {
+    const fake = makeStore({ mode: 'request' });
+    const permissions = createToolPermissions(fake.store);
+    const request = {
+      method: 'PATCH',
+      path: '/v1/pages/11111111-1111-4111-8111-111111111111',
+      body: { properties: { title: '测试内容' } },
+    };
+    const task = permissions.authorizeConnectionWrite(
+      run,
+      {
+        ...execution,
+        name: 'plugin_3540bc67aaf4a7ad_request_write',
+        input: request,
+      } as ToolExecution,
+      new AbortController().signal,
+      async () => {
+        assert.equal(fake.approval?.kind, 'connection-write');
+        assert.equal(fake.approval?.path, 'PATCH /v1/pages/11111111-1111-4111-8111-111111111111');
+        assert.equal(fake.approval?.inputJson, JSON.stringify(request));
+        assert.equal(fake.approval?.automatic, false);
+        await permissions.decide({ approvalId: fake.approval!.approvalId, approved });
+      },
+    );
+    if (approved) await task;
+    else await assert.rejects(task, /connection-write-denied/);
+    assert.equal(fake.createApprovalCount, 1);
+  }
+});
+
+test('自动审批与完全访问直接批准有效操作，错误请求在审批前拒绝', async () => {
+  for (const mode of ['auto', 'full'] as const) {
+    const fake = makeStore({ mode });
+    const permissions = createToolPermissions(fake.store);
+    await permissions.authorizeConnectionWrite(
+      { ...run, permissionMode: mode },
+      {
+        ...execution,
+        name: 'plugin_3540bc67aaf4a7ad_append_blocks',
+        input: {
+          blockId: '11111111-1111-4111-8111-111111111111',
+          children: [{ paragraph: { rich_text: [] } }],
+        },
+      } as ToolExecution,
+      new AbortController().signal,
+      async () => assert.fail('不应出现审批'),
+    );
+    assert.equal(fake.approval?.automatic, true);
+    assert.equal(
+      fake.approval?.path,
+      'PATCH /v1/blocks/11111111-1111-4111-8111-111111111111/children',
+    );
+    const before = fake.createApprovalCount;
+    await assert.rejects(
+      permissions.authorizeConnectionWrite(
+        run,
+        {
+          ...execution,
+          name: 'plugin_3540bc67aaf4a7ad_request_write',
+          input: {
+            method: 'POST',
+            path: '/v1/blocks/11111111-1111-4111-8111-111111111111/children',
+            body: { children: [] },
+          },
+        } as ToolExecution,
+        new AbortController().signal,
+        async () => assert.fail('无效请求不应审批'),
+      ),
+      /connection-invalid-write/,
+    );
+    assert.equal(fake.createApprovalCount, before);
+  }
+});
+
 test('仅有浏览器授权不改变命令沙箱范围，也不禁止后台命令', async () => {
   const fake = makeStore({
     scopes: [{ kind: 'browser', path: 'https://example.test', accessMode: 'write' }],

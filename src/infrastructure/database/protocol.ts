@@ -1,3 +1,4 @@
+import type { ConnectionStore } from '../../application/ports/connection-store.ts';
 import type { PluginStore } from '../../application/ports/plugin-store.ts';
 import type {
   ContextArchiveStore,
@@ -21,6 +22,7 @@ import type { DatabaseProgress, StorageFailure } from '../../shared/contracts/da
 export type StoreMethod = keyof (ConversationStore &
   SearchStore &
   PluginStore &
+  ConnectionStore &
   SkillStore &
   SpeechStore &
   UsageStore &
@@ -180,6 +182,20 @@ export const STORE_METHODS: StoreMethod[] = [
   'listSpeechCache',
   'saveSpeechCache',
   'removeSpeechCache',
+  'beginConnectionRead',
+  'beginConnectionWrite',
+  'finishConnectionWrite',
+  'recoverConnectionWrites',
+  'listUnresolvedConnectionWrites',
+  'resolveConnectionWrite',
+  'getConnectionWriteStatus',
+  'finishConnectionRead',
+  'recoverConnectionReads',
+  'getConnectionState',
+  'saveConnectionState',
+  'bindConnectionRun',
+  'getConnectionRun',
+  'finishConnectionRun',
   'getPluginState',
   'savePluginState',
   'getSearchState',
@@ -308,6 +324,7 @@ export interface DatabaseMethods
     ConversationStore,
     SearchStore,
     PluginStore,
+    ConnectionStore,
     SkillStore,
     SpeechStore,
     UsageStore,

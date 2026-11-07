@@ -7,6 +7,7 @@ import { isBrowserTool } from '../../../../shared/contracts/browser';
 import { Button } from '../../components/ui/button';
 import { Item, ItemActions, ItemContent, ItemTitle } from '../../components/ui/item';
 import { commandTitle } from './tools/command-title';
+import { ConnectionApprovalCard } from './connection-approval-card';
 
 export function ToolApprovalPrompt({
   services,
@@ -58,8 +59,13 @@ export function ToolApprovalPrompt({
   return (
     <div className="tool-approval-prompt" role="region" aria-label={t('chat.approvalRequests')}>
       {visible.map((item) => {
+        if (item.kind === 'connection-write')
+          return (
+            <ConnectionApprovalCard key={item.request.approvalId} services={services} item={item} />
+          );
         const isCommand = item.kind === 'command';
         const isKnowledge = item.kind === 'knowledge-base';
+
         const isBrowser = item.kind === 'browser' && isBrowserTool(item.toolName ?? '');
         const isBrowserWrite = isBrowser && item.accessMode === 'write';
         const isSearch = item.toolName === 'Glob' || item.toolName === 'Grep';

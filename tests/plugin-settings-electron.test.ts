@@ -41,11 +41,21 @@ test(
       const target = document.createElement('span');
       root.append(target);
       ctx.controls.mount(target, { type: 'button', label: '待清理的控件', onPress() {} });
+      ctx.controls.mount(target, { type: 'icon', name: 'search' });
       throw Error('fixture-first-load');
     }
     data.settingsContext = Object.keys(ctx).sort().join(',');
     ctx.signal.addEventListener('abort', () => data.settingsAborts = String(Number(data.settingsAborts || 0) + 1));
     root.innerHTML = '<label>选项<input aria-label="插件选项"></label><button>保存选项</button><output></output>';
+    if (!ctx.controls.icons.includes('search')) throw Error('missing-host-icons');
+    const iconSlot = document.createElement('span'); root.append(iconSlot);
+    for (const [target, config] of [[document.body, {type:'icon',name:'search'}], [iconSlot, {type:'icon',name:'__proto__'}], [iconSlot, {type:'icon',name:'search',size:NaN}]]) {
+      let rejected = false;
+      try { ctx.controls.mount(target, config); } catch { rejected = true; }
+      if (!rejected) throw Error('invalid-icon-mount-accepted');
+    }
+    const icon = ctx.controls.mount(iconSlot, {type:'icon',name:'search',label:'宿主搜索图标'});
+    icon.update({type:'icon',name:'file-text',size:20,label:'宿主文档图标'});
     root.querySelector('input').value = await ctx.command('read');
     root.querySelector('button').onclick = async () => root.querySelector('output').textContent = await ctx.command('save', root.querySelector('input').value);
     return () => { data.settingsCleanups = String(Number(data.settingsCleanups || 0) + 1); root.replaceChildren(); };
@@ -106,10 +116,14 @@ test(
       await field.waitFor();
       assert.equal(await field.inputValue(), '初始值');
       assert.equal(
-        await dialog.locator('[data-plugin-settings-control]').count(),
+        await dialog.locator('[data-plugin-settings-control="button"]').count(),
         0,
         'failed mounts must release host controls before retry',
       );
+      const hostIcon = dialog.getByRole('img', { name: '宿主文档图标' });
+      await hostIcon.waitFor();
+      assert.equal(await hostIcon.getAttribute('width'), '20');
+      assert.equal(await dialog.locator('[data-plugin-settings-control="icon"]').count(), 1);
       await dialog.locator('[data-slot="dialog-close"]').focus();
       await page.keyboard.press('Tab');
       assert.ok(
@@ -140,6 +154,7 @@ test(
       await dialog.locator('output').filter({ hasText: '保存后的值' }).waitFor();
       await page.keyboard.press('Escape');
       await dialog.waitFor({ state: 'detached' });
+      assert.equal(await page.locator('[data-plugin-settings-control]').count(), 0);
       await page.waitForFunction(() => document.documentElement.dataset.settingsCleanups === '1');
       assert.equal(await page.evaluate(() => document.documentElement.dataset.settingsAborts), '1');
       assert.ok(await opener.evaluate((el) => document.activeElement === el));

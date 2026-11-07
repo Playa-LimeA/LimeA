@@ -43,11 +43,20 @@ export const pluginRecordSchema = z
     directory: z.string().min(1).max(4096),
     digest: z.string().length(64),
     enabled: z.boolean(),
+    installationId: z.uuid().optional(),
     pendingUpdate: z.boolean().default(false),
   })
   .strict();
 export type PluginRecord = z.infer<typeof pluginRecordSchema>;
+export interface PluginToolPresentation {
+  pluginId: string;
+  pluginName: string;
+  name: string;
+  title: string;
+  iconUrl?: string;
+}
 export interface PluginView {
+  skills?: { name: string; title: string }[];
   id: string;
   name: string;
   version: string;
@@ -59,7 +68,17 @@ export interface PluginView {
   iconUrl?: string;
   capabilities?: PluginCapability[];
   panels?: PluginPanelView[];
+  /** 声明式聊天展示；停用时保留供历史记录使用，不授予执行能力。 */
+  tools?: PluginToolPresentation[];
   settingsPanel?: { entry: string; resourceBase: string };
+  page?: {
+    entry: string;
+    resourceBase: string;
+    description: string;
+    author?: string;
+    illustrationUrl?: string;
+  };
+  connectionAccess?: { installationId: string; digest: string; permissionLabel: string };
   permissions?: string[];
 }
 

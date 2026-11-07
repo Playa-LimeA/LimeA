@@ -1,7 +1,9 @@
+import { enPluginDetail } from './plugin-detail';
 import { type TranslationShape, zhCN } from './zh-CN';
 import { disclaimerEnUS } from './disclaimer-en-US';
 
 export const enUS = {
+  pluginDetail: enPluginDetail,
   disclaimer: disclaimerEnUS,
   contextArchive: {
     title: 'Conversation archive',
@@ -1205,6 +1207,10 @@ export const enUS = {
     searchApprovalFile: 'Search this file for this run; access expires when the run ends',
     searchPattern: 'Search query',
     approvalRequests: 'Pending approval requests',
+    connectionWriteApprovalTitle: 'Request to modify Notion content',
+    connectionWriteApprovalScope:
+      'Review the method, target and complete content. Approval applies only to this request.',
+    connectionWriteRequest: 'Complete write request',
     approvalDetails: 'View details',
     approvalReadScope: 'Allow this run to read this file only; access expires when the run ends',
     approvalWriteScope: 'Allow this run to modify this file; access expires when the run ends',
@@ -1603,6 +1609,8 @@ export const enUS = {
       tool: 'Tool',
       summary: 'Result summary',
       error: 'Error',
+      allowedOnce: 'Allowed',
+      declinedOnce: 'Declined',
       genericFailure: 'The tool did not finish. Check its parameters or query its status again.',
       expand: 'Expand {{name}} tool details',
       collapse: 'Collapse {{name}} tool details',
@@ -1728,6 +1736,20 @@ export const enUS = {
         'file-write-cancelled': 'File writing was cancelled',
         'file-write-io-failed': 'Could not write the file',
         'tool-result-unknown': 'The execution result is unconfirmed; check the saved record',
+        'connection-invalid-write':
+          'Invalid parameters. Nothing was sent. Check the operation, target and parameters.',
+        'connection-write-rejected':
+          'Notion rejected the request. Check the content and target property types.',
+        'connection-write-denied': 'This operation was not approved.',
+        'connection-object-unavailable':
+          'The target does not exist or is not accessible to this connection.',
+        'connection-write-in-progress':
+          'This write was not sent. Wait for the other write to finish or review the uncertain write in plugin settings.',
+        'connection-capability-denied':
+          'Notion denied this request. Check integration capabilities and sharing for the target page.',
+        'connection-reauthorization-required':
+          'Notion authorization has expired. Reconnect your account.',
+        'connection-rate-limited': 'Notion rate limit reached. Retry later with a new approval.',
       },
     },
     outputTruncated: 'Output reached the capacity limit. Content was truncated.',
@@ -2381,6 +2403,7 @@ export const enUS = {
     close: 'Close window',
   },
   skills: {
+    pluginSection: 'Bundled with plugins',
     subtitle: 'Manage reusable instructions to extend your assistant’s capabilities.',
     installedCount: 'Installed {{count}}',
     import: 'Import skill',

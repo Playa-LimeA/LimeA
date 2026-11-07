@@ -133,6 +133,7 @@ export function SkillsSettingsPage({ services }: { services: SkillsApi }) {
       skill.description.toLowerCase().includes(query),
   );
   const officialSkills = filteredSkills.filter((skill) => skill.source === 'official');
+  const pluginSkills = filteredSkills.filter((skill) => skill.source === 'plugin');
   const userSkills = filteredSkills.filter((skill) => skill.source === 'user');
 
   function renderSkillRows(list: SkillView[]) {
@@ -150,7 +151,8 @@ export function SkillsSettingsPage({ services }: { services: SkillsApi }) {
           </span>
           <span className="skill-row-copy">
             <span className="skill-row-heading">
-              <span className="skill-row-name">{skill.name}</span>
+              <span className="skill-row-name">{skill.displayName ?? skill.name}</span>
+              {skill.pluginName && <span className="skill-row-version">{skill.pluginName}</span>}
               {skill.version ? <span className="skill-row-version">v{skill.version}</span> : null}
               {!skill.modelInvocable ? (
                 <span className="skill-row-version">{t('skills.modelHidden')}</span>
@@ -333,7 +335,7 @@ export function SkillsSettingsPage({ services }: { services: SkillsApi }) {
               ))}
             </div>
           )
-        ) : query !== '' && officialSkills.length === 0 && userSkills.length === 0 ? (
+        ) : query !== '' && filteredSkills.length === 0 ? (
           <div className="skills-settings-empty">
             <Search aria-hidden="true" className="size-icon-lg" />
             <h2>{t('skills.searchNoMatch')}</h2>
@@ -349,6 +351,12 @@ export function SkillsSettingsPage({ services }: { services: SkillsApi }) {
                 t('skills.officialSection'),
                 <BadgeCheck aria-hidden="true" />,
                 officialSkills,
+              )}
+            {pluginSkills.length > 0 &&
+              renderSkillSection(
+                t('skills.pluginSection'),
+                <Puzzle aria-hidden="true" />,
+                pluginSkills,
               )}
             {userSkills.length > 0 &&
               renderSkillSection(
@@ -425,9 +433,11 @@ export function SkillsSettingsPage({ services }: { services: SkillsApi }) {
             <div className="skill-detail-item">
               <p className="skill-detail-label">{t('skills.detailSource')}</p>
               <p className="skill-detail-value">
-                {detail?.source === 'official'
-                  ? t('skills.sourceOfficial')
-                  : t('skills.sourceUser')}
+                {detail?.source === 'plugin'
+                  ? detail.pluginName
+                  : detail?.source === 'official'
+                    ? t('skills.sourceOfficial')
+                    : t('skills.sourceUser')}
               </p>
             </div>
             <div className="skill-detail-item">

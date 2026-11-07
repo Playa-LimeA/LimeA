@@ -293,5 +293,30 @@
     "id": "0059_remove_builtin_persona",
     "file": "0059_remove_builtin_persona.sql",
     "sha256": "9730e6124893d63a34160559c850037f08c5e6340ff684317e2402870acdf1aa"
+  },
+  {
+    "id": "0060_connections",
+    "file": "0060_connections.sql",
+    "sha256": "b7dd991689b2079b822bd8932274355a8d65c76a64d081f7c28496cc577f76ba"
+  },
+  {
+    "id": "0061_connection_writes",
+    "file": "0061_connection_writes.sql",
+    "sha256": "a97109ba48687438c19c865ff0ce86c54e3f6e60f9cf9631088ec8ab875bbe93"
+  },
+  {
+    "id": "0062_connection_write_reconciliation",
+    "file": "0062_connection_write_reconciliation.sql",
+    "sha256": "bac59399a958c138841e96b701e5e5853ea3ac8e1403445d2fd71e8f91005f9c"
+  },
+  {
+    "id": "0063_connection_write_workspace",
+    "file": "0063_connection_write_workspace.sql",
+    "sha256": "4ded1be983f0cd4fa79273cd612c904a166f834da71d7e327ba9df30225e9881"
+  },
+  {
+    "id": "0064_approval_actor",
+    "file": "0064_approval_actor.sql",
+    "sha256": "fff80d842935ebd916d3c723f9b691e3de6b2fc8567bec4d5bf41593f854e4a7"
   }
 ]

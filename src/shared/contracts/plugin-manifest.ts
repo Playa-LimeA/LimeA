@@ -43,6 +43,10 @@ const backgroundPluginManifestSchema = legacySearchPluginManifestSchema.extend({
   resources: z.array(localAsset).max(2048).default([]),
   background: localAsset,
   permissions: z.array(pluginPermissionId).max(32).default([]),
+  skills: z
+    .array(localAsset.refine((value) => value.endsWith('/SKILL.md')))
+    .max(16)
+    .default([]),
 });
 const panelPluginManifestSchema = backgroundPluginManifestSchema
   .extend({
@@ -70,6 +74,13 @@ const storagePluginManifestSchema = backgroundPluginManifestSchema
 const toolPluginManifestBase = backgroundPluginManifestSchema.extend({
   apiVersion: z.literal(6),
   background: localAsset.optional(),
+  toolPresentation: z
+    .object({
+      name: z.string().trim().min(1).max(64).optional(),
+      icon: localAsset.refine((value) => /\.(png|jpe?g|webp|svg)$/i.test(value)).optional(),
+    })
+    .strict()
+    .optional(),
   panels: z.array(pluginPanelDescriptorSchema).max(32).default([]),
   tools: z
     .array(
@@ -78,6 +89,7 @@ const toolPluginManifestBase = backgroundPluginManifestSchema.extend({
           id: z.string().regex(/^[a-z][a-z0-9_]{0,31}$/),
           name: z.string().min(1).max(128),
           description: z.string().min(1).max(8000),
+          access: z.enum(['read', 'write']).optional(),
           inputSchema: z.record(z.string(), jsonValue),
           modes: z
             .array(z.enum(['work', 'chat', 'learn', 'group']))
@@ -118,6 +130,34 @@ const appearancePluginManifestSchema = toolPluginManifestBase
     tools: z.array(toolPluginManifestBase.shape.tools.element).max(32).default([]),
   })
   .refine(validToolContributions);
+const connectionPluginManifestSchema = toolPluginManifestBase
+  .extend({
+    apiVersion: z.literal(10),
+    page: z
+      .object({
+        entry: localAsset.refine((value) => /\.m?js$/.test(value)),
+        description: z.string().trim().min(1).max(1000),
+        author: z.string().trim().min(1).max(128).optional(),
+        illustration: localAsset
+          .refine((value) => /\.(png|jpe?g|webp|svg)$/i.test(value))
+          .optional(),
+      })
+      .strict()
+      .optional(),
+    tools: z.array(toolPluginManifestBase.shape.tools.element).max(32).default([]),
+    connections: z
+      .array(
+        z
+          .object({
+            provider: z.literal('notion'),
+            permissionSet: z.enum(['notion-read', 'notion-read-write']),
+          })
+          .strict(),
+      )
+      .max(1)
+      .default([]),
+  })
+  .refine(validToolContributions);
 export const pluginManifestSchema = z.union([
   legacySearchPluginManifestSchema,
   abilityPluginManifestSchema,
@@ -128,8 +168,19 @@ export const pluginManifestSchema = z.union([
   settingsPluginManifestSchema,
   canvasPluginManifestSchema,
   appearancePluginManifestSchema,
+  connectionPluginManifestSchema,
 ]);
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
+export function pluginToolPresentation(manifest: PluginManifest) {
+  const declared = 'toolPresentation' in manifest ? manifest.toolPresentation : undefined;
+  return {
+    name: declared?.name ?? manifest.name,
+    icon: declared?.icon ?? pluginIconResource(manifest),
+  };
+}
+export function pluginPage(manifest: PluginManifest) {
+  return 'page' in manifest ? manifest.page : undefined;
+}
 /** 背景页资源路径：接口版本 3 及以上可声明。 */
 export function pluginBackgroundResource(manifest: PluginManifest): string | undefined {
   return 'background' in manifest ? manifest.background : undefined;

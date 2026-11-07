@@ -9,6 +9,7 @@ import { inspectPlugin } from '../../plugins/backend/plugin-host.ts';
 import { pluginPermissions } from '../../shared/contracts/plugin-manifest.ts';
 import {
   PLUGIN_MARKET_ROOT,
+  PLUGIN_MARKET_CATALOG,
   pluginMarketCatalogSchema,
   pluginMarketSelectionSchema,
   type PluginMarketItem,
@@ -28,11 +29,22 @@ export function createPluginMarketService(options: {
   const fetcher = options.fetch ?? fetch;
   let installing = false;
   const icons = new Map<string, string>();
+  let shownCatalog: ReturnType<typeof pluginMarketCatalogSchema.parse>['plugins'] | undefined;
   async function download(path: string, maxBytes: number, missingIsEmpty = false) {
-    const response = await fetcher(new URL(path, PLUGIN_MARKET_ROOT), {
-      signal: AbortSignal.timeout(60_000),
-      redirect: 'error',
-    });
+    const isCatalog = path === 'catalog.json';
+    const response = await fetcher(
+      isCatalog ? PLUGIN_MARKET_CATALOG : new URL(path, PLUGIN_MARKET_ROOT),
+      {
+        signal: AbortSignal.timeout(60_000),
+        redirect: 'error',
+        ...(isCatalog
+          ? {
+              cache: 'no-store' as const,
+              headers: { Accept: 'application/vnd.github.raw+json', 'Cache-Control': 'no-cache' },
+            }
+          : {}),
+      },
+    );
     if (response.status === 404 && missingIsEmpty) return null;
     if (!response.ok || !response.body) throw new Error(`插件市场请求失败 (${response.status})`);
     const reader = response.body.getReader();
@@ -55,7 +67,7 @@ export function createPluginMarketService(options: {
   }
   async function catalog() {
     const bytes = await download('catalog.json', 1024 * 1024, true);
-    if (!bytes) return [];
+    if (!bytes) return (shownCatalog = []);
     const data = pluginMarketCatalogSchema.parse(
       JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)),
     );
@@ -63,11 +75,13 @@ export function createPluginMarketService(options: {
       if (!semver.valid(item.version) || !semver.validRange(item.hostVersion))
         throw new Error('插件市场版本信息无效');
     }
+    shownCatalog = data.plugins;
     return data.plugins;
   }
-  async function selected(raw: PluginMarketSelection) {
+  async function selected(raw: PluginMarketSelection, useShownCatalog = false) {
     const input = pluginMarketSelectionSchema.parse(raw);
-    const item = (await catalog()).find((entry) => entry.id === input.id);
+    const entries = useShownCatalog && shownCatalog ? shownCatalog : await catalog();
+    const item = entries.find((entry) => entry.id === input.id);
     if (!item || item.sha256 !== input.sha256) throw new Error('插件市场内容已变化，请刷新后重试');
     return item;
   }
@@ -91,7 +105,9 @@ export function createPluginMarketService(options: {
       });
     },
     async icon(input: PluginMarketSelection) {
-      const item = await selected(input);
+      // Icons belong to the displayed list. Only list refreshes and installs need a fresh
+      // Contents API read; fetching it for each thumbnail quickly exhausts anonymous limits.
+      const item = await selected(input, true);
       if (!item.icon) return null;
       const cached = icons.get(item.icon.sha256);
       if (cached) return cached;

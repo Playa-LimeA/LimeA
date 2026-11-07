@@ -1,3 +1,4 @@
+import { pluginToolName } from '../../infrastructure/connections/plugin-tool-name.ts';
 /** Runtime skill service: scan official/user roots, apply durable toggles, load bodies on demand. */
 
 import { randomUUID } from 'node:crypto';
@@ -25,6 +26,8 @@ import {
   MAX_SKILL_RESULT_RESOURCES,
 } from './limits.ts';
 import { SkillParseError, type SkillEntry, type SkillScanWarning } from './types.ts';
+import { scanPluginSkills, skillPreferenceId } from './plugin-skills.ts';
+import type { PluginRecord } from '../../shared/contracts/plugin-management.ts';
 
 const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
 const MAX_IMPORT_ENTRIES = 4096;
@@ -35,8 +38,9 @@ export interface SkillService {
   initialize(): Promise<void>;
   refresh(): Promise<void>;
   view(): Promise<SkillSettingsView>;
-  snapshot(): Promise<readonly SkillEntry[]>;
-  load(input: { name: string; reference?: string }): Promise<SkillLoadResult>;
+  snapshot(runId?: string): Promise<readonly SkillEntry[]>;
+  release(runId: string): void;
+  load(input: { name: string; reference?: string; runId?: string }): Promise<SkillLoadResult>;
   setEnabled(input: { name: string; enabled: boolean }): Promise<SkillSettingsView>;
   import(directory: string): Promise<SkillSettingsView>;
   remove(name: string): Promise<SkillSettingsView>;
@@ -56,7 +60,9 @@ export function createSkillService(options: {
   store: SkillStore;
   officialDirectory: string;
   userDirectory: string;
+  plugins?: () => readonly PluginRecord[];
 }): SkillService {
+  const snapshots = new Map<string, readonly SkillEntry[]>();
   let initialized = false;
   let scanning: Promise<void> | undefined;
   let skills: SkillEntry[] = [];
@@ -104,20 +110,23 @@ export function createSkillService(options: {
       }
     };
     try {
-      const [official, user, preferences] = await Promise.all([
+      const [official, user, preferences, plugin] = await Promise.all([
         scanRoot(options.officialDirectory, 'official'),
         scanRoot(options.userDirectory, 'user'),
         options.store.listSkillPreferences().catch((error: unknown) => {
           failedPath = options.userDirectory;
           throw error;
         }),
+        scanPluginSkills(options.plugins?.() ?? []),
       ]);
       const enabled = new Map(preferences.map((item) => [item.skillId, item.enabled]));
-      skills = mergeSkillRecords([official.skills, user.skills]).map((skill) => ({
-        ...skill,
-        enabled: enabled.get(skill.name) ?? true,
-      }));
-      warnings = [...official.warnings, ...user.warnings];
+      skills = [...mergeSkillRecords([official.skills, user.skills]), ...plugin.skills].map(
+        (skill) => ({
+          ...skill,
+          enabled: enabled.get(skillPreferenceId(skill)) ?? true,
+        }),
+      );
+      warnings = [...official.warnings, ...user.warnings, ...plugin.warnings];
     } catch (error) {
       console.error('[LimeA] 技能扫描失败', error);
       warnings = [
@@ -158,13 +167,38 @@ export function createSkillService(options: {
       await refresh();
       return settingsView();
     },
-    async snapshot() {
+    async snapshot(runId) {
+      if (runId && snapshots.has(runId)) return snapshots.get(runId)!;
       await ensure();
       await refresh();
-      return skills.filter((skill) => skill.enabled && skill.modelInvocable);
+      const snapshot = skills.filter((skill) => skill.enabled && skill.modelInvocable);
+      if (runId) snapshots.set(runId, snapshot);
+      return snapshot;
+    },
+    release(runId) {
+      snapshots.delete(runId);
     },
     async load(input) {
-      const skill = await ensureSkill(input.name);
+      const captured = input.runId ? snapshots.get(input.runId) : undefined;
+      if (input.runId && !captured) throw new SkillError('skill-stale', '本运行的技能目录已关闭');
+      const skill = captured
+        ? captured.find((item) => item.name === input.name)
+        : await ensureSkill(input.name);
+      if (!skill) throw new SkillError('skill-unknown', `本运行未加载此技能：${input.name}`);
+      if (
+        skill.pluginId &&
+        !options
+          .plugins?.()
+          .some(
+            (plugin) =>
+              plugin.enabled &&
+              !plugin.pendingUpdate &&
+              plugin.manifest.id === skill.pluginId &&
+              plugin.digest === skill.pluginDigest &&
+              plugin.installationId === skill.pluginInstallationId,
+          )
+      )
+        throw new SkillError('skill-stale', '插件已停用或更新，请开始新的任务');
       if (!skill.enabled) throw new SkillError('skill-disabled', `技能已禁用：${input.name}`);
       if (!skill.modelInvocable)
         throw new SkillError('skill-disabled', `技能不可由模型调用：${input.name}`);
@@ -189,7 +223,7 @@ export function createSkillService(options: {
           `技能内容已变化或不可用：${input.name}`,
         );
       }
-      if (parsed.name !== skill.name)
+      if (parsed.name !== (skill.localName ?? skill.name))
         throw new SkillError('skill-stale', `技能名称已变化：${skill.name}`);
 
       const resources = await liveResources(skill);
@@ -204,7 +238,15 @@ export function createSkillService(options: {
         });
       }
 
-      const body = truncateUtf8(parsed.body, MAX_SKILL_BODY_BYTES);
+      const tools = skill.pluginId
+        ? options.plugins?.().find((plugin) => plugin.manifest.id === skill.pluginId)?.manifest
+        : undefined;
+      const mapping =
+        tools && 'tools' in tools
+          ? '\n\n当前插件工具名称：\n' +
+            tools.tools.map((tool) => `${tool.id}: ${pluginToolName(tools.id, tool.id)}`).join('\n')
+          : '';
+      const body = truncateUtf8(parsed.body + mapping, MAX_SKILL_BODY_BYTES);
       return fitResult({
         name: skill.name,
         content: body.text,
@@ -215,7 +257,7 @@ export function createSkillService(options: {
     async setEnabled(input) {
       const skill = await ensureSkill(input.name);
       const preference = await options.store.setSkillEnabled({
-        skillId: skill.name,
+        skillId: skillPreferenceId(skill),
         enabled: input.enabled,
       });
       skills = skills.map((item) =>
@@ -406,6 +448,9 @@ function truncateUtf8(value: string, maxBytes: number): { text: string; truncate
 function toView(skill: SkillEntry): SkillView {
   return {
     name: skill.name,
+    ...(skill.pluginId
+      ? { displayName: skill.localName, pluginId: skill.pluginId, pluginName: skill.pluginName }
+      : {}),
     description: skill.description,
     ...(skill.version ? { version: skill.version } : {}),
     source: skill.source,

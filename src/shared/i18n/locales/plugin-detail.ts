@@ -1,0 +1,59 @@
+export const zhPluginDetail = {
+  breadcrumb: '插件导航',
+  open: '打开插件',
+  manage: '管理',
+  enable: '启用插件',
+  disable: '停用插件',
+  enableHint: '启用插件后，可使用它的专属页面。',
+  localPlugin: '已安装插件',
+  access: '数据访问权限',
+  readScope: '读取你在 Notion 中共享的页面：搜索页面标题、读取页面属性和内容块。不会写入内容。',
+  writeScope:
+    '读取你授权的 Notion 工作区成员及共享的页面、数据库、视图和评论，并可修改共享内容；操作权限跟随当前会话设置。实际范围取决于 Notion 集成授权。',
+  allowed: '已允许使用当前连接',
+  notAllowed: '尚未允许使用当前连接',
+  allow: '允许插件使用',
+  revoke: '撤销插件权限',
+  accessFailed: '权限变更未完成，请重试。',
+  accessHint:
+    '此权限由 LimeA 管理。新增权限从下一次发送消息开始生效；插件更新、停用或重新安装后，需要重新允许。',
+  connectionRequired: '需要连接账号并允许读取',
+  writeConnectionRequired: '需要连接账号并允许读取和修改',
+  unknownWrites: '等待核对的写入',
+  unknownWorkspace: '原工作区未知',
+  unknownWritesHint:
+    '这些请求可能已经在 Notion 生效。请先核对完整请求和实际结果；重新发送可能创建重复内容。',
+  unknownWritesRequest: '需要核对的完整写入请求',
+  unknownWritesResolve: '已核对，允许重新审批',
+  unknownWritesError: '无法读取或更新待核对请求，请稍后重试。',
+};
+export const enPluginDetail: Record<keyof typeof zhPluginDetail, string> = {
+  breadcrumb: 'Plugin navigation',
+  open: 'Open plugin',
+  manage: 'Manage',
+  enable: 'Enable plugin',
+  disable: 'Disable plugin',
+  enableHint: 'Enable this plugin to use its page.',
+  localPlugin: 'Installed plugin',
+  access: 'Data access',
+  readScope:
+    'Read pages shared in Notion: search page titles, read properties and content blocks. Does not write content.',
+  writeScope:
+    'Read authorized workspace members and shared pages, databases, views and comments, and modify shared content. Operations follow the current conversation permissions; actual access depends on Notion authorization.',
+  allowed: 'Allowed to use this connection',
+  notAllowed: 'Not allowed to use this connection',
+  allow: 'Allow plugin access',
+  revoke: 'Revoke plugin access',
+  accessFailed: 'Could not update access. Try again.',
+  accessHint:
+    'LimeA manages this permission. New access applies to your next message. Updating, disabling or reinstalling the plugin requires a new grant.',
+  connectionRequired: 'Requires a connected account and read access',
+  writeConnectionRequired: 'Requires a connected account and read and write access',
+  unknownWrites: 'Writes requiring review',
+  unknownWorkspace: 'Original workspace unknown',
+  unknownWritesHint:
+    'These requests may have already taken effect in Notion. Review the full request and actual result before allowing another attempt; resending may create duplicates.',
+  unknownWritesRequest: 'Complete write request requiring review',
+  unknownWritesResolve: 'Reviewed, allow a new approval',
+  unknownWritesError: 'Could not load or update requests requiring review. Try again.',
+};

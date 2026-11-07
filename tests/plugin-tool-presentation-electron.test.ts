@@ -1,0 +1,216 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createRequire } from 'node:module';
+import { _electron as electron } from 'playwright';
+import type { DesktopApi } from '../src/shared/contracts/app.ts';
+import { pluginToolName } from '../src/plugins/backend/tool-registry.ts';
+import { protocolStream } from './fixtures/model-protocol-stream.ts';
+import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
+
+declare const window: Window & { limea: DesktopApi };
+
+test(
+  '插件工具品牌贯穿运行、失败与历史回放，坏图标回退且停用不加载插件界面',
+  { timeout: 90000 },
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'limea-plugin-tool-ui-'));
+    const fixtureIcon =
+      process.env['LIMEA_TEST_PLUGIN_ICON'] ?? resolve('tests/fixtures/test-image.png');
+    const icon = await readFile(fixtureIcon);
+    for (const broken of [false, true]) {
+      const id = broken ? 'fixture.broken-brand' : 'fixture.notion-brand';
+      const source = join(root, id);
+      await mkdir(source);
+      await writeFile(
+        join(source, 'limea.plugin.json'),
+        JSON.stringify({
+          id,
+          name: broken ? 'Broken plugin' : 'Notion 只读',
+          version: '1.0.0',
+          apiVersion: 6,
+          hostVersion: '>=0.1.0',
+          entry: 'backend.mjs',
+          toolPresentation: { name: broken ? 'Broken' : 'Notion', icon: 'brand.png' },
+          tools: (broken ? ['read'] : ['search', 'info']).map((tool) => ({
+            id: tool,
+            name: tool === 'search' ? '搜索页面' : '读取页面信息',
+            description: 'Fixture read tool',
+            modes: ['work'],
+            inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+          })),
+        }),
+      );
+      await writeFile(join(source, 'brand.png'), broken ? Buffer.from('invalid image') : icon);
+      await writeFile(
+        join(source, 'backend.mjs'),
+        broken
+          ? 'export function apply(ctx) { ctx.tools.register("read", async () => ({ok:true})); }'
+          : `export function apply(ctx) {
+        let release; const gate = new Promise(resolve => {release=resolve;});
+        ctx.commands.register('release', () => {release();return null;});
+        ctx.tools.register('search', async () => {await gate;return {pages:['项目笔记']};});
+        ctx.tools.register('info', async () => {throw Error('fixture-read-failed');});
+      }`,
+      );
+    }
+    const names = [
+      pluginToolName('fixture.notion-brand', 'search'),
+      pluginToolName('fixture.notion-brand', 'info'),
+      pluginToolName('fixture.broken-brand', 'read'),
+    ];
+    const server = createServer(async (request, response) => {
+      let raw = '';
+      for await (const chunk of request) raw += chunk;
+      const body = JSON.parse(raw);
+      const count = body.messages.filter((item: { role: string }) => item.role === 'tool').length;
+      response.writeHead(200, { 'content-type': 'text/event-stream' });
+      response.end(
+        count < names.length
+          ? readProtocolStream(
+              'chat-completions',
+              {},
+              { name: names[count]!, callId: `call-${count}` },
+            )
+          : protocolStream('chat-completions', { chunks: ['工具展示验证完成'] }),
+      );
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      LIMEA_USER_DATA_DIR: join(root, 'profile'),
+      LIMEA_DISABLE_SANDBOX_SETUP: '1',
+    };
+    delete env.ELECTRON_RUN_AS_NODE;
+    delete env.ELECTRON_RENDERER_URL;
+    const app = await electron.launch({
+      executablePath: createRequire(import.meta.url)('electron') as string,
+      args: [resolve(process.env['LIMEA_TEST_APP_DIR'] ?? '.')],
+      env,
+    });
+    try {
+      const page = await app.firstWindow();
+      page.setDefaultTimeout(15000);
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await page.waitForFunction(
+        async () => (await window.limea?.getStartupState())?.phase === 'shell-ready',
+      );
+      await page.waitForFunction(async () => {
+        try {
+          await window.limea.getPluginSettings();
+          return true;
+        } catch {
+          return false;
+        }
+      });
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0]!.setBounds({ width: 1250, height: 900 }),
+      );
+      for (const id of ['fixture.notion-brand', 'fixture.broken-brand']) {
+        await app.evaluate(
+          ({ dialog }, path) => {
+            dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+          },
+          join(root, id),
+        );
+        await page.evaluate(async (id) => {
+          await window.limea.importPlugin();
+          await window.limea.setPluginEnabled({ pluginId: id, enabled: true });
+        }, id);
+      }
+      await page.evaluate(
+        async (baseURL) => {
+          const channel = (await window.limea.listModelServices())
+            .flatMap((v) => v.channels)
+            .find((c) => c.providerId === 'minimax-cn')!;
+          const model = channel.models.find((m) => m.apiModelId === 'MiniMax-M3')!;
+          await window.limea.saveModelSettings({
+            providerId: channel.providerId,
+            protocol: 'chat-completions',
+            name: 'Plugin UI fixture',
+            baseURL,
+            apiKey: 'local-fixture-only',
+            makeActive: true,
+            defaultOfferingId: model.offeringId,
+            models: [{ offeringId: model.offeringId, settings: { maxOutputTokens: 256 } }],
+          });
+        },
+        `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`,
+      );
+      await page.reload();
+      const composer = page.locator('.cy-composer textarea:visible');
+      await composer.fill('查找 Notion 项目笔记');
+      await composer.press('Enter');
+      const running = page.locator('.chat-tool[data-status="running"]');
+      await running.waitFor();
+      assert.equal(await running.locator('.chat-tool-kind').innerText(), 'Notion');
+      assert.equal(await running.locator('.chat-tool-name').innerText(), '搜索页面');
+      assert.equal(await running.locator('.chat-tool-icon img').count(), 1);
+      await page.evaluate(() =>
+        window.limea.pluginCommand({ pluginId: 'fixture.notion-brand', method: 'release' }),
+      );
+      await page
+        .locator('.chat-assistant-content')
+        .getByText('工具展示验证完成', { exact: true })
+        .waitFor();
+      const cards = page.locator('.chat-tool');
+      const expandProcess = async () => {
+        const trigger = page.locator('.chat-process-trigger');
+        if ((await trigger.getAttribute('aria-expanded')) === 'false') await trigger.click();
+      };
+      await expandProcess();
+      assert.equal(await cards.count(), 3);
+      assert.equal(await cards.nth(1).getAttribute('data-status'), 'failed');
+      assert.equal(await cards.nth(1).locator('.chat-tool-kind').innerText(), 'Notion');
+      assert.equal(await cards.nth(1).locator('.chat-tool-name').innerText(), '读取页面信息');
+      await cards.nth(2).locator('.chat-tool-icon svg').waitFor();
+      assert.equal(await cards.nth(2).locator('.chat-tool-kind').innerText(), 'Broken');
+      await cards.first().locator('.chat-tool-trigger').click();
+      assert.match(await cards.first().locator('.chat-tool-details').innerText(), /项目笔记/);
+      await cards.first().locator('.chat-tool-trigger').click();
+      await mkdir(resolve('artifacts'), { recursive: true });
+      await page.screenshot({ path: resolve('artifacts/notion-tool-branding.png') });
+      await cards.first().screenshot({ path: resolve('artifacts/notion-tool-row.png') });
+      // Reload reads persisted tool calls; disabled plugins retain passive images and metadata.
+      await page.evaluate(() =>
+        window.limea.setPluginEnabled({ pluginId: 'fixture.notion-brand', enabled: false }),
+      );
+      await page.reload();
+      await page.locator('.sidebar-session').first().click();
+      await expandProcess();
+      await cards.first().waitFor();
+      assert.equal(await cards.first().locator('.chat-tool-kind').innerText(), 'Notion');
+      await page.waitForFunction(
+        () =>
+          (document.querySelector<HTMLImageElement>('.chat-tool-icon img')?.naturalWidth ?? 0) > 0,
+      );
+      const record = (await page.evaluate(() => window.limea.getPluginSettings())).plugins.find(
+        (p) => p.id === 'fixture.notion-brand',
+      )!;
+      assert.equal(record.status, 'disabled');
+      await page.evaluate(() => window.limea.removePlugin('fixture.notion-brand'));
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await page.waitForFunction(
+        () => document.querySelector('.chat-tool')?.getAttribute('data-renderer') === 'fallback',
+      );
+      assert.equal(await cards.first().locator('.chat-tool-name').innerText(), '搜索页面');
+      assert.equal(await cards.first().locator('.chat-tool-icon img').count(), 0);
+      assert.deepEqual(errors, []);
+    } finally {
+      await app.close();
+      server.closeAllConnections();
+      await new Promise<void>((accept, reject) =>
+        server.close((error) => (error ? reject(error) : accept())),
+      );
+      assert.ok(root.startsWith(join(tmpdir(), 'limea-plugin-tool-ui-')));
+      await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    }
+  },
+);

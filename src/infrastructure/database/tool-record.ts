@@ -57,6 +57,13 @@ export function readToolExecution(db: DatabaseSync, executionId: string): ToolEx
         savedQuizGrades = grades;
     }
   }
+  const approval = db.prepare("SELECT 1 FROM sqlite_schema WHERE name='tool_approvals'").get()
+    ? db
+        .prepare(
+          `SELECT status,automatic,${extended ? 'kind' : 'NULL AS kind'} FROM tool_approvals WHERE execution_id=? ORDER BY (status='pending') DESC, created_at DESC LIMIT 1`,
+        )
+        .get(executionId)
+    : undefined;
   return {
     ...record,
     ...(savedQuizGrades ? { savedQuizGrades } : {}),
@@ -68,11 +75,11 @@ export function readToolExecution(db: DatabaseSync, executionId: string): ToolEx
       .get(executionId)
       ? { questionPending: true }
       : {}),
-    ...(db.prepare("SELECT 1 FROM sqlite_schema WHERE name='tool_approvals'").get() &&
-    db
-      .prepare("SELECT 1 FROM tool_approvals WHERE execution_id=? AND status='pending'")
-      .get(executionId)
-      ? { approvalPending: true }
+    ...(approval?.['status'] === 'pending' ? { approvalPending: true } : {}),
+    ...(approval?.['kind'] === 'connection-write' &&
+    !approval['automatic'] &&
+    (approval['status'] === 'approved' || approval['status'] === 'denied')
+      ? { pluginDecision: approval['status'] }
       : {}),
     ...(input ? { input } : {}),
     result: resultJson

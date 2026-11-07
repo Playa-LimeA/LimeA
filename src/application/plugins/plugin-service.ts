@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import semver from 'semver';
 import { join } from 'node:path';
 import { pluginToolName } from '../../plugins/backend/tool-registry.ts';
@@ -15,6 +16,8 @@ import {
   pluginSettingsResource,
   pluginIconResource,
   pluginPermissions,
+  pluginPage,
+  pluginToolPresentation,
 } from '../../shared/contracts/plugin-manifest.ts';
 import {
   DEFAULT_PLUGIN_STATE,
@@ -40,6 +43,8 @@ export function createPluginService(options: {
       const background = pluginBackgroundResource(p.manifest);
       const settingsEntry = pluginSettingsResource(p.manifest);
       const icon = pluginIconResource(p.manifest);
+      const page = pluginPage(p.manifest);
+      const toolPresentation = pluginToolPresentation(p.manifest);
       const capabilities = new Set<PluginCapability>();
       if (p.manifest.providers.length) capabilities.add('search');
       if ('speech' in p.manifest && p.manifest.speech.length) capabilities.add('speech');
@@ -51,9 +56,30 @@ export function createPluginService(options: {
       return {
         id: p.manifest.id,
         name: p.manifest.name,
+        ...('skills' in p.manifest
+          ? {
+              skills: p.manifest.skills.map((entry) => ({
+                name: `${p.manifest.id}:${entry.split('/').at(-2)!}`,
+                title: entry.split('/').at(-2)!,
+              })),
+            }
+          : {}),
         version: p.manifest.version,
         enabled: p.enabled,
         ...(icon ? { iconUrl: `limea-plugin://${p.digest}/${icon}` } : {}),
+        ...('tools' in p.manifest
+          ? {
+              tools: p.manifest.tools.map((tool) => ({
+                pluginId: p.manifest.id,
+                pluginName: toolPresentation.name,
+                name: pluginToolName(p.manifest.id, tool.id),
+                title: tool.name,
+                ...(toolPresentation.icon
+                  ? { iconUrl: `limea-plugin://${p.digest}/${toolPresentation.icon}` }
+                  : {}),
+              })),
+            }
+          : {}),
         capabilities: [...capabilities],
         status: p.pendingUpdate
           ? 'pending-restart'
@@ -68,6 +94,28 @@ export function createPluginService(options: {
           ? { backgroundUrl: `limea-plugin://${p.digest}/${background}` }
           : {}),
         permissions: pluginPermissions(p.manifest),
+        ...(page
+          ? {
+              page: {
+                entry: page.entry,
+                resourceBase: `limea-plugin://${p.digest}/`,
+                description: page.description,
+                ...(page.author ? { author: page.author } : {}),
+                ...(page.illustration
+                  ? { illustrationUrl: `limea-plugin://${p.digest}/${page.illustration}` }
+                  : {}),
+              },
+            }
+          : {}),
+        ...(p.manifest.apiVersion === 10 && p.manifest.connections.length && p.installationId
+          ? {
+              connectionAccess: {
+                installationId: p.installationId,
+                digest: p.digest,
+                permissionLabel: p.manifest.connections[0]!.permissionSet,
+              },
+            }
+          : {}),
         ...(loadable && settingsEntry
           ? {
               settingsPanel: {
@@ -146,10 +194,14 @@ export function createPluginService(options: {
     async initialize() {
       state = await options.store.getPluginState();
       synchronizeInstallations();
-      if (state.plugins.some((p) => p.pendingUpdate))
+      if (state.plugins.some((p) => p.pendingUpdate || !p.installationId))
         await persist({
           ...state,
-          plugins: state.plugins.map((p) => ({ ...p, pendingUpdate: false })),
+          plugins: state.plugins.map((p) => ({
+            ...p,
+            pendingUpdate: false,
+            installationId: p.installationId ?? randomUUID(),
+          })),
         });
       const deadline = Date.now() + PLUGIN_STARTUP_BUDGET_MS;
       for (const plugin of state.plugins)
@@ -174,11 +226,12 @@ export function createPluginService(options: {
           if (!semver.gt(checked.manifest.version, previous.manifest.version))
             throw searchError('search-plugin-update-version');
         } else if (previous) throw searchError('search-plugin-duplicate-id');
-        const record = await importPlugin(
+        const imported = await importPlugin(
           directory,
           join(options.dataDirectory, 'search-plugins'),
           options.hostVersion,
         );
+        const record = { ...imported, installationId: previous?.installationId ?? randomUUID() };
         if (record.digest !== checked.digest) throw searchError('search-plugin-changed');
         const old = previous;
         if (

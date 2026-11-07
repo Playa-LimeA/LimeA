@@ -1,3 +1,6 @@
+import { registerConnectionIpc } from './connection-ipc';
+import { createConnectionApprovalCards } from './connection-approval-card';
+import { z } from 'zod';
 import { pluginId as pluginIdSchema } from '../../shared/contracts/plugin-common';
 import { registerTerminalIpc } from './terminal-ipc';
 import { registerBrowserIpc } from './browser-ipc';
@@ -165,6 +168,7 @@ export function registerDesktopIpc(
   const disposePluginMarket = registerPluginMarketIpc({ backend, assertMainFrame });
   const disposeCharacters = registerCharacterIpc({ windows, backend, assertMainFrame });
   const disposeFiles = registerFilesIpc({ backend, assertMainFrame });
+  const disposeConnections = registerConnectionIpc({ backend, assertMainFrame });
   const disposeKnowledge = registerKnowledgeIpc({ backend, assertMainFrame });
   ipcMain.handle(DESKTOP_IPC.getPluginSettings, async (event) => {
     assertMainFrame(event);
@@ -607,10 +611,48 @@ export function registerDesktopIpc(
       input: fileChangeRewindRequestSchema.parse(raw),
     });
   });
+  const approvalCards = createConnectionApprovalCards({
+    parent: () => windows.getMainWindow(),
+    lookup: (approvalId) => backend.request({ type: 'get-pending-approval', approvalId }),
+    icon: async (name) => {
+      const settings = await backend.request<
+        import('../../shared/contracts/plugin-management').PluginSettingsView
+      >({ type: 'get-plugin-settings' });
+      return settings.plugins
+        .flatMap((plugin) => plugin.tools ?? [])
+        .find((tool) => tool.name === name);
+    },
+    decide: (input) => backend.request({ type: 'decide-approval', input }),
+  });
+  const mountApprovalSchema = z
+    .object({
+      approvalId: z.string().min(1).max(192),
+      sessionId: z.string().min(1).max(192),
+      visible: z.boolean(),
+      bounds: z
+        .object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() })
+        .strict(),
+      dark: z.boolean(),
+      accent: z.string().max(80),
+      language: z.enum(['zh-CN', 'en-US']),
+    })
+    .strict();
+  ipcMain.handle(DESKTOP_IPC.mountApprovalCard, async (event, raw: unknown) => {
+    assertMainFrame(event);
+    return approvalCards.mount(mountApprovalSchema.parse(raw));
+  });
   ipcMain.handle(
     DESKTOP_IPC.decideApproval,
-    (event, input: { approvalId: string; approved: boolean }) => {
+    async (event, input: { approvalId: string; approved: boolean }) => {
       assertMainFrame(event);
+      if (!input || typeof input.approvalId !== 'string' || typeof input.approved !== 'boolean')
+        throw new Error('approval-invalid');
+      const record = await backend.request<import('../../shared/contracts/approvals').ToolApproval>(
+        { type: 'get-pending-approval', approvalId: input.approvalId },
+      );
+      // Connection writes can only be approved by the isolated inline host surface.
+      if (record.kind === 'connection-write' && input.approved)
+        throw new Error('approval-trusted-card-required');
       return backend.request({ type: 'decide-approval', input });
     },
   );
@@ -1020,6 +1062,7 @@ export function registerDesktopIpc(
 
   return async () => {
     await disposeFiles();
+    disposeConnections();
     disposeKnowledge();
     disposeSpeech();
     disposeCharacters();
@@ -1072,6 +1115,8 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.listApprovals);
     ipcMain.removeHandler(DESKTOP_IPC.listModelAttempts);
     ipcMain.removeHandler(DESKTOP_IPC.getModelAttempt);
+    approvalCards.dispose();
+    ipcMain.removeHandler(DESKTOP_IPC.mountApprovalCard);
     ipcMain.removeHandler(DESKTOP_IPC.decideApproval);
     ipcMain.removeHandler(DESKTOP_IPC.getWorkspaces);
     ipcMain.removeHandler(DESKTOP_IPC.selectWorkspace);

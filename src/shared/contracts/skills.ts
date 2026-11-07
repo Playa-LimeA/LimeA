@@ -3,16 +3,26 @@ import { z } from 'zod';
 export const skillNamePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export const skillNameSchema = z.string().min(1).max(64).regex(skillNamePattern);
+/** Plugin skills use an owner-qualified identity; local frontmatter stays standard. */
+export const skillIdentitySchema = z
+  .string()
+  .min(1)
+  .max(193)
+  .refine(
+    (value) =>
+      (value.length <= 64 && skillNamePattern.test(value)) ||
+      /^[a-z0-9][a-z0-9._-]*:[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value),
+  );
 
 export const setSkillEnabledInputSchema = z
-  .object({ name: skillNameSchema, enabled: z.boolean() })
+  .object({ name: skillIdentitySchema, enabled: z.boolean() })
   .strict();
 export type SetSkillEnabledInput = z.infer<typeof setSkillEnabledInputSchema>;
 
-export const removeSkillInputSchema = z.object({ name: skillNameSchema }).strict();
+export const removeSkillInputSchema = z.object({ name: skillIdentitySchema }).strict();
 export type RemoveSkillInput = z.infer<typeof removeSkillInputSchema>;
 
-export type SkillSource = 'official' | 'user';
+export type SkillSource = 'official' | 'user' | 'plugin';
 
 /**
  * IPC-visible error codes. Renaming or removing a code is a renderer/plugin
@@ -44,6 +54,9 @@ export class SkillError extends Error {
 /** Renderer-safe skill metadata; absolute paths never cross the bridge. */
 export interface SkillView {
   name: string;
+  displayName?: string;
+  pluginId?: string;
+  pluginName?: string;
   description: string;
   version?: string;
   source: SkillSource;

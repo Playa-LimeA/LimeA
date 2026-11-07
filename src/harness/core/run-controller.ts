@@ -136,6 +136,9 @@ export function createRunController(options: {
     } | null>;
     finished?: (run: RunRecord) => Promise<void>;
     store: ToolStore;
+    readConnectionWriteStatus?: (
+      executionId: string,
+    ) => Promise<'pending' | 'completed' | 'failed' | 'unknown' | 'resolved' | null>;
     modelContext?: (run: RunRecord) => Promise<readonly ModelMessage[]>;
     projectMessages?: (
       run: RunRecord,
@@ -1089,6 +1092,7 @@ export function createRunController(options: {
                 ...(record.shellSnapshot ? { shellSnapshot: record.shellSnapshot } : {}),
               },
               store: stepTools.store,
+              readConnectionWriteStatus: stepTools.readConnectionWriteStatus,
               workspaceRoot: input.workspaceRoot ?? '',
               signal: controller.signal,
               ...(stepTools?.acquireWrite
@@ -1126,6 +1130,13 @@ export function createRunController(options: {
             });
             if (updated.status === 'succeeded' && updated.name === initialTool)
               initialTool = undefined;
+            // A write with an unconfirmed outcome must not be replayed by this response
+            // or by a subsequent model step. The persisted execution remains authoritative.
+            if (updated.status === 'unknown') {
+              status = 'failed';
+              errorCode = 'tool-result-unknown';
+              break;
+            }
             if (updated.status === 'cancelled' || updated.status === 'queued') break;
             results.push({
               role: 'tool',
@@ -1155,7 +1166,7 @@ export function createRunController(options: {
               ],
             });
           }
-          if (controller.signal.aborted) break;
+          if (controller.signal.aborted || errorCode === 'tool-result-unknown') break;
           if (observedTokens !== undefined) observedTokens += estimateContextTokens(results);
           // Same response and result projection is used for budgeting and for the next request.
           messages.push(...responseForContext, ...results);
@@ -1200,7 +1211,8 @@ export function createRunController(options: {
       } else if (
         controller.signal.aborted &&
         errorCode !== 'model-output-too-large' &&
-        errorCode !== 'tool-input-too-large'
+        errorCode !== 'tool-input-too-large' &&
+        errorCode !== 'tool-result-unknown'
       ) {
         status = 'cancelled';
         errorCode = undefined;

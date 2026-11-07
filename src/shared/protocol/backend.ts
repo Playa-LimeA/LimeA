@@ -31,6 +31,7 @@ export interface BackendModelContext {
 }
 
 export type BackendOperation =
+  | { type: 'connections'; input: import('../contracts/connections').ConnectionRequest }
   | { type: 'knowledge'; input: import('../contracts/knowledge-api').KnowledgeRequest }
   | { type: 'user-terminal'; input: import('../contracts/terminal').TerminalRequest }
   | { type: 'browser'; input: import('../contracts/browser').BrowserUiRequest }
@@ -203,6 +204,7 @@ export type BackendOperation =
   | { type: 'answer-question'; input: import('../contracts/tools/ask').AnswerQuestionInput }
   | { type: 'continue-pop-quiz'; input: import('../contracts/tools/pop-quiz').ContinuePopQuizInput }
   | { type: 'list-approvals'; sessionId: string }
+  | { type: 'get-pending-approval'; approvalId: string }
   | { type: 'decide-approval'; input: { approvalId: string; approved: boolean } }
   | { type: 'get-sandbox-state' }
   | { type: 'retry-sandbox-setup' }
@@ -295,6 +297,11 @@ export type BackendOperation =
 
 export type BackendCommand =
   | {
+      type: 'connection-host-response';
+      id: number;
+      value: import('../contracts/connections').ConnectionHostReply;
+    }
+  | {
       type: 'browser-response';
       id: number;
       value?: import('../contracts/browser').BrowserHostReply;
@@ -322,6 +329,11 @@ export type BackendCommand =
   | { type: 'finish' }
   | { type: 'request'; id: number; operation: BackendOperation };
 export type BackendEvent =
+  | {
+      type: 'connection-host-request';
+      id: number;
+      request: import('../contracts/connections').ConnectionHostRequest;
+    }
   | {
       type: 'browser-request';
       id: number;

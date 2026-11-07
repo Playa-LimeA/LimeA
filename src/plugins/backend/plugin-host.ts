@@ -15,6 +15,7 @@ import {
   pluginPermissions,
   pluginPanels,
   pluginSettingsResource,
+  pluginPage,
 } from '../../shared/contracts/plugin-manifest.ts';
 import { pluginId as pluginIdSchema } from '../../shared/contracts/plugin-common.ts';
 import {
@@ -49,6 +50,7 @@ export function pluginDataDirectory(storageRoot: string, pluginId: string): stri
   return join(storageRoot, 'plugin-data', pluginStorageId.parse(pluginId));
 }
 export interface PluginHostBridge {
+  connections?: import('./tool-registry.ts').PluginConnectionFactory;
   isSessionRunning?: (sessionId: string) => Promise<boolean>;
   databaseWorkerPath?: string;
   /** 后台进程没有对话框能力，选择文件的请求经主进程桥接完成。 */
@@ -80,7 +82,7 @@ export function createAbilityPluginHost(
   bridge: PluginHostBridge = {},
 ) {
   const context = new Context();
-  const tools = createPluginToolRegistry();
+  const tools = createPluginToolRegistry(bridge.connections);
   const providers = new Map<string, RegisteredSearchProvider>();
   const speechProviders = new Map<string, RegisteredSpeechProvider>();
   const commands = new Map<
@@ -179,7 +181,7 @@ export function createAbilityPluginHost(
                 },
               },
               storage,
-              tools: tools.facade(manifest, () => token.active),
+              tools: tools.facade(manifest, () => token.active, record),
               sessions: {
                 isRunning: async (sessionId) => {
                   if (!token.active || !bridge.isSessionRunning)
@@ -506,7 +508,25 @@ export async function inspectPlugin(directory: string) {
     }
   }
   await walk(root);
+  const page = pluginPage(manifest);
+  const toolIcon = 'toolPresentation' in manifest ? manifest.toolPresentation?.icon : undefined;
+  if (toolIcon && !files.some((file) => file.replaceAll('\\', '/') === toolIcon))
+    throw new Error('plugin-tool-icon-invalid');
+  for (const asset of [page?.entry, page?.illustration]) {
+    if (
+      asset &&
+      (asset === entryRelative.replaceAll('\\', '/') ||
+        !files.some((file) => file.replaceAll('\\', '/') === asset))
+    )
+      throw new Error('plugin-page-resource-invalid');
+  }
   if (!files.includes(entryRelative)) throw searchError('search-plugin-invalid-entry');
+  if (
+    'skills' in manifest &&
+    (new Set(manifest.skills).size !== manifest.skills.length ||
+      manifest.skills.some((skill) => !files.some((file) => file.replaceAll('\\', '/') === skill)))
+  )
+    throw new Error('plugin-skill-resource-invalid');
   if (
     settingsEntry &&
     (settingsEntry === entryRelative.replaceAll('\\', '/') ||

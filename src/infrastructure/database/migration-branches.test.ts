@@ -649,7 +649,14 @@ test('浏览器审批迁移保留旧授权原类型，并单独持久化登录�
       () => {},
       async () => {},
     );
-    assert.deepEqual(db.prepare('SELECT * FROM tool_approvals ORDER BY approval_id').all(), before);
+    // Historical approvals did not capture a role; do not assign today's role to them on upgrade.
+    assert.deepEqual(
+      db
+        .prepare('SELECT * FROM tool_approvals ORDER BY approval_id')
+        .all()
+        .map((row) => ({ ...row })),
+      before.map((row) => ({ ...row, actor_name: null })),
+    );
     const store = createRepositories(db);
     store.createApproval({
       approvalId: 'signed-in',

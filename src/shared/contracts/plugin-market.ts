@@ -4,6 +4,8 @@ import type { PluginSettingsView } from './plugin-management';
 export const PLUGIN_MARKET_REPOSITORY = 'https://github.com/Playa-LimeA/LimeA-Plugins';
 export const PLUGIN_MARKET_ROOT =
   'https://raw.githubusercontent.com/Playa-LimeA/LimeA-Plugins/main/';
+export const PLUGIN_MARKET_CATALOG =
+  'https://api.github.com/repos/Playa-LimeA/LimeA-Plugins/contents/catalog.json?ref=main';
 const id = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,127}$/);
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const path = z

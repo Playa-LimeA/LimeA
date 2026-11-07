@@ -1,32 +1,67 @@
-import { createHash } from 'node:crypto';
+import { pluginToolName } from '../../infrastructure/connections/plugin-tool-name.ts';
+export { pluginToolName } from '../../infrastructure/connections/plugin-tool-name.ts';
 import { z } from 'zod';
 import type { PluginTools, PluginRunContext, PluginInteractionPolicy } from '@limea/plugin-api';
 import type { PluginManifest } from '../../shared/contracts/plugin-manifest.ts';
 import type { ToolDefinition } from '../../harness/ports/tool.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
+import { ConnectionError } from '../../shared/contracts/connections.ts';
 import { MODE_CONFIG, panelAvailableInMode } from '../../shared/conversation-modes.ts';
 import {
   pluginToolInputSchema,
   pluginToolResultSchema,
 } from '../../shared/contracts/tools/plugin.ts';
 
-export function pluginToolName(pluginId: string, id: string): `plugin_${string}` {
-  return `plugin_${createHash('sha256').update(pluginId).digest('hex').slice(0, 16)}_${id}`;
-}
 type Hooks = Parameters<PluginTools['interaction']>[0];
+const connectionFailureDetails: Record<string, string> = {
+  'connection-invalid-write':
+    '请求尚未发送。请按当前工具的操作名称、目标 ID 和参数格式修正，不要传请求方法或路径。',
+  'connection-write-rejected':
+    'Notion 明确拒绝了请求参数；请核对对应操作的参考资料和目标字段类型。',
+  'connection-capability-denied': 'Notion 未授予此操作能力；请检查集成授权和页面共享范围。',
+  'connection-object-unavailable': '对象不存在或当前连接无法访问，请核对目标 ID 和共享范围。',
+  'connection-write-in-progress': '本次请求尚未发送，其他写入仍在执行或等待核对。',
+  'connection-write-unknown': '请求可能已经生效。先读取目标核对，不要自动重复写入。',
+};
+function validatedInput(schema: z.ZodType, input: unknown) {
+  const parsed = schema.safeParse(input);
+  if (!parsed.success)
+    throw new FileReadError(
+      'plugin-tool-invalid-input',
+      parsed.error.issues
+        .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+        .join('; ')
+        .slice(0, 1500),
+    );
+  return pluginToolInputSchema.parse(parsed.data);
+}
 export interface InteractionPolicy extends Omit<PluginInteractionPolicy, 'toolIds'> {
   toolNames: string[];
 }
-export function createPluginToolRegistry() {
+export type PluginConnectionFactory = (
+  record: import('../../shared/contracts/plugin-management.ts').PluginRecord,
+  scope: { runId: string; sessionId: string; executionId: string; signal: AbortSignal },
+) => import('@limea/plugin-api').PluginConnections;
+export function createPluginToolRegistry(connections?: PluginConnectionFactory) {
   const entries = new Map<
     string,
-    { pluginId: string; modes: string[]; definition: ToolDefinition }
+    {
+      pluginId: string;
+      modes: string[];
+      access?: 'read' | 'write';
+      schema: z.ZodType;
+      definition: ToolDefinition;
+    }
   >();
   const interactions = new Map<string, Hooks>();
   const owners = new Map<string, string>();
   const controllers = new Map<string, AbortController>();
   return {
-    facade(manifest: PluginManifest, alive: () => boolean): PluginTools {
+    facade(
+      manifest: PluginManifest,
+      alive: () => boolean,
+      record?: import('../../shared/contracts/plugin-management.ts').PluginRecord,
+    ): PluginTools {
       const controller = new AbortController();
       controllers.set(manifest.id, controller);
       return {
@@ -49,6 +84,8 @@ export function createPluginToolRegistry() {
           const schema = z.fromJSONSchema(descriptor.inputSchema);
           const entry = {
             pluginId: manifest.id,
+            schema,
+            ...(descriptor.access ? { access: descriptor.access } : {}),
             modes,
             definition: {
               name,
@@ -72,18 +109,29 @@ export function createPluginToolRegistry() {
                 const policy = await interactions.get(manifest.id)?.policy(context);
                 if (policy && !policy.toolIds.includes(id))
                   throw new FileReadError('plugin-tool-out-of-turn');
-                const parsed = schema.safeParse(input);
-                if (!parsed.success) throw new FileReadError('plugin-tool-invalid-input');
+                const parsed = validatedInput(schema, input);
                 if (interactions.has(manifest.id)) owners.set(context.runId, manifest.id);
                 const signal = AbortSignal.any([scope.signal, controller.signal]);
                 signal.throwIfAborted();
                 const lifetime = new AbortController();
                 let data;
                 try {
-                  data = await handler(pluginToolInputSchema.parse(parsed.data), {
+                  data = await handler(parsed, {
                     ...context,
                     executionId: scope.executionId,
                     signal,
+                    ...(manifest.apiVersion === 10 &&
+                    manifest.connections.length > 0 &&
+                    connections &&
+                    record
+                      ? {
+                          connections: connections(record, {
+                            ...context,
+                            executionId: scope.executionId,
+                            signal: AbortSignal.any([signal, lifetime.signal]),
+                          }),
+                        }
+                      : {}),
                     ...(manifest.apiVersion === 8 && scope.privateModel
                       ? {
                           privateModel: {
@@ -101,9 +149,20 @@ export function createPluginToolRegistry() {
                         }
                       : {}),
                   });
+                } catch (error) {
+                  if (error instanceof ConnectionError)
+                    throw new FileReadError(error.code, connectionFailureDetails[error.code]);
+                  if (
+                    manifest.apiVersion === 10 &&
+                    error instanceof Error &&
+                    /^connection-[a-z-]{1,64}$/.test(error.message)
+                  )
+                    throw new FileReadError(error.message, connectionFailureDetails[error.message]);
+                  throw error;
                 } finally {
                   lifetime.abort();
                 }
+                signal.throwIfAborted();
                 return pluginToolResultSchema.parse({
                   type: 'plugin',
                   pluginId: manifest.id,
@@ -135,6 +194,14 @@ export function createPluginToolRegistry() {
         manifest.tools.some((tool) => !entries.has(pluginToolName(manifest.id, tool.id)))
       )
         throw new Error('plugin-tool-missing');
+    },
+    requiresWriteApproval(name: string) {
+      return entries.get(name)?.access === 'write';
+    },
+    validateInput(name: string, input: unknown) {
+      const entry = entries.get(name);
+      if (!entry) throw new FileReadError('plugin-tool-unavailable');
+      validatedInput(entry.schema, input);
     },
     definitions(context: PluginRunContext) {
       return MODE_CONFIG[context.mode].available
