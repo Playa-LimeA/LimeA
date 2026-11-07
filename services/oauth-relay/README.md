@@ -101,7 +101,6 @@ pnpm run deploy:dry-run
 
 维护部署参数时同步核对公开实现说明。服务目录的自动化测试与构建流程见[检查流程](../../.github/workflows/oauth-relay.yml)。
 
-
 ### Google 邮箱注册
 
 同一个生产 Worker 服务 `notion` 与 `google` 两个注册。Google 使用 Web 应用的 `GOOGLE_CLIENT_ID` 与 `GOOGLE_CLIENT_SECRET` 运行时密钥，回调为 `https://limea-oauth-relay.ky2569ly.workers.dev/v1/registrations/google/callback`。保留原有 REGISTRATION_ID 和 Notion 的配置。
