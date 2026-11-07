@@ -6,7 +6,7 @@ on:
       - 'services/oauth-relay/**'
       - '.github/workflows/oauth-relay.yml'
   push:
-    branches: [master]
+    branches: [main, dev]
     paths:
       - 'services/oauth-relay/**'
       - '.github/workflows/oauth-relay.yml'
