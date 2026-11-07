@@ -150,6 +150,43 @@ export function createToolPermissions(
     }
   }
   return {
+    async authorizeConnectionWrite(
+      run: RunRecord,
+      execution: ToolExecution,
+      signal: AbortSignal,
+      onPending: () => Promise<void>,
+    ): Promise<ToolScope> {
+      const input: unknown = execution.input;
+      if (
+        !input ||
+        typeof input !== 'object' ||
+        Array.isArray(input) ||
+        !('method' in input) ||
+        !('path' in input) ||
+        typeof input.method !== 'string' ||
+        !['POST', 'PATCH', 'DELETE'].includes(input.method) ||
+        typeof input.path !== 'string' ||
+        !input.path.startsWith('/v1/') ||
+        (input.method === 'DELETE'
+          ? 'body' in input
+          : !('body' in input) ||
+            !input.body ||
+            typeof input.body !== 'object' ||
+            Array.isArray(input.body)) ||
+        Object.keys(input).some((key) => !['method', 'path', 'body'].includes(key))
+      )
+        throw new FileReadError('plugin-invalid-input');
+      await approve(
+        execution,
+        signal,
+        onPending,
+        `${input.method} ${input.path}`,
+        false,
+        'connection-write',
+        'write',
+      );
+      return { workspaceRoot: run.workspaceRoot ?? '', sessionId: run.sessionId, signal };
+    },
     async modelContext(run: RunRecord): Promise<readonly ModelMessage[]> {
       // 时间不依赖命令能力，即使没有 shell 也始终注入。
       const timeNotice = deviceTimeNotice();
@@ -547,6 +584,12 @@ export function createToolPermissions(
         ...(isMutation && latestReadSnapshot !== undefined ? { latestReadSnapshot } : {}),
         ...(run.permissionMode === 'full' ? { fullAccess: true } : { allowedFiles: [path] }),
       };
+    },
+    async getPendingApproval(approvalId: string) {
+      if (!waiting.has(approvalId)) throw new FileReadError('approval-expired');
+      const approval = await confirmToolWrite(() => store.getApproval(approvalId));
+      if (!approval || approval.status !== 'pending') throw new FileReadError('approval-expired');
+      return approval;
     },
     async decide(input: { approvalId: string; approved: boolean }) {
       if (!waiting.has(input.approvalId)) throw new FileReadError('approval-expired');

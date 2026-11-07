@@ -1207,6 +1207,10 @@ export const enUS = {
     searchApprovalFile: 'Search this file for this run; access expires when the run ends',
     searchPattern: 'Search query',
     approvalRequests: 'Pending approval requests',
+    connectionWriteApprovalTitle: 'Request to modify Notion content',
+    connectionWriteApprovalScope:
+      'Review the method, target and complete content. Approval applies only to this request.',
+    connectionWriteRequest: 'Complete write request',
     approvalDetails: 'View details',
     approvalReadScope: 'Allow this run to read this file only; access expires when the run ends',
     approvalWriteScope: 'Allow this run to modify this file; access expires when the run ends',
@@ -1730,6 +1734,13 @@ export const enUS = {
         'file-write-cancelled': 'File writing was cancelled',
         'file-write-io-failed': 'Could not write the file',
         'tool-result-unknown': 'The execution result is unconfirmed; check the saved record',
+        'connection-write-in-progress':
+          'This write was not sent. Wait for the other write to finish or review the uncertain write in plugin settings.',
+        'connection-capability-denied':
+          'Notion denied this request. Check integration capabilities and sharing for the target page.',
+        'connection-reauthorization-required':
+          'Notion authorization has expired. Reconnect your account.',
+        'connection-rate-limited': 'Notion rate limit reached. Retry later with a new approval.',
       },
     },
     outputTruncated: 'Output reached the capacity limit. Content was truncated.',

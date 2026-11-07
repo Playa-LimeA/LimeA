@@ -18,6 +18,7 @@ test(
     const plugin = join(root, 'plugin');
     await mkdir(plugin);
     const realPlugin = process.env['LIMEA_TEST_NOTION_PLUGIN_DIR'];
+    const pluginName = realPlugin ? 'Notion' : 'Notion 只读';
     if (realPlugin) await cp(realPlugin, plugin, { recursive: true });
     else {
       await writeFile(
@@ -38,6 +39,7 @@ test(
         join(plugin, 'page.mjs'),
         `export function mount(root, ctx) {
         const heading=document.createElement('strong');root.append(heading);
+        ctx.connections.request({action:'resolve-unknown',executionId:'fixture-unknown'}).then(()=>document.documentElement.dataset.unsafeResolve='accepted').catch(()=>document.documentElement.dataset.unsafeResolve='denied');
         const handles=[];
         const draw = v => { heading.textContent=v.authorization?.status==='authorizing'?'等待浏览器授权':v.connection?.status==='connected'?v.connection.workspaceName:v.connection?.remoteRevocation==='unknown'?'本地连接已关闭，远程撤销结果无法确认':'尚未连接账号'; };
         const unsubscribe=ctx.connections.subscribe(draw);
@@ -153,9 +155,24 @@ test(
           operation: null,
           plugin: { installed: true, active: true, allowed: false, name: 'Notion 只读' },
         };
+        let unknownWrites = [
+          {
+            executionId: 'fixture-unknown',
+            inputJson: '{"method":"POST","path":"/v1/pages","body":{"title":"需要核对的页面"}}',
+            createdAt: 1700000000000,
+          },
+        ];
         ipcMain.removeHandler(channel);
         ipcMain.handle(channel, (_event, raw) => {
           const input = raw.request;
+          if (input.action === 'review-unknown')
+            return { ok: true, value: { ...state, unknownWrites } };
+          if (input.action === 'resolve-unknown') {
+            unknownWrites = unknownWrites.filter(
+              (entry) => entry.executionId !== input.executionId,
+            );
+            return { ok: true, value: { ...state, unknownWrites } };
+          }
           if (input.action === 'authorize')
             state.authorization = {
               status: 'authorizing',
@@ -198,11 +215,19 @@ test(
         .getByRole('button', { name: '插件', exact: true })
         .click();
       await page
-        .getByRole('article', { name: 'Notion 只读', exact: true })
+        .getByRole('article', { name: pluginName, exact: true })
         .getByRole('button', { name: '打开插件', exact: true })
         .click();
       const panel = page.locator('.plugin-detail-page:visible');
-      await panel.getByRole('heading', { name: 'Notion 只读', exact: true }).waitFor();
+      await panel.getByRole('heading', { name: pluginName, exact: true }).waitFor();
+      if (!realPlugin)
+        await page.waitForFunction(
+          () => document.documentElement.dataset.unsafeResolve === 'denied',
+        );
+      await panel.getByRole('heading', { name: '等待核对的写入' }).waitFor();
+      assert.match(await panel.getByLabel('需要核对的完整写入请求').innerText(), /需要核对的页面/);
+      await panel.getByRole('button', { name: '已核对，允许重新审批' }).click();
+      await panel.getByRole('heading', { name: '等待核对的写入' }).waitFor({ state: 'detached' });
       assert.equal(await page.getByRole('dialog').count(), 0);
       assert.equal(await panel.locator('.plugin-detail-illustration').count(), realPlugin ? 1 : 0);
       if (realPlugin) {
@@ -256,7 +281,7 @@ test(
       await panel.getByRole('button', { name: '启用插件', exact: true }).click();
       await panel.getByText(/远程撤销结果无法确认/).waitFor();
       await panel.getByRole('button', { name: '插件', exact: true }).click();
-      await page.getByRole('article', { name: 'Notion 只读', exact: true }).waitFor();
+      await page.getByRole('article', { name: pluginName, exact: true }).waitFor();
       assert.equal(await page.locator('.plugin-detail-page').count(), 0);
       // Page-only plugins may provide artwork without declaring an account connection.
       for (const broken of [false, true]) {

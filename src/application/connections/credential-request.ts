@@ -8,7 +8,7 @@ const requestSchema = z
     url: z.string().max(4096),
     method: z.enum(['GET', 'POST']),
     headers: z.record(z.string(), z.string().max(128)).optional(),
-    body: z.string().max(4096).optional(),
+    body: z.string().max(16384).optional(),
   })
   .strict();
 const cursor = z.string().min(1).max(256).optional();
@@ -17,7 +17,9 @@ const search = z
     query: z.string().max(256).optional(),
     start_cursor: cursor,
     page_size: z.number().int().min(1).max(20).optional(),
-    filter: z.object({ property: z.literal('object'), value: z.literal('page') }).strict(),
+    filter: z
+      .object({ property: z.literal('object'), value: z.enum(['page', 'data_source']) })
+      .strict(),
     sort: z
       .object({
         direction: z.enum(['ascending', 'descending']),
@@ -28,6 +30,19 @@ const search = z
   })
   .strict();
 const uuid = '(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})';
+const uuidValue = z.string().regex(new RegExp(`^${uuid}$`, 'i'));
+function queryParameters(url: URL): Record<string, string> {
+  const params: Record<string, string> = Object.create(null) as Record<string, string>;
+  for (const [key, value] of url.searchParams) {
+    if (Object.hasOwn(params, key)) throw new Error();
+    params[key] = value;
+  }
+  return params;
+}
+const paging = {
+  start_cursor: cursor,
+  page_size: z.coerce.number().int().min(1).max(50).optional(),
+};
 /** Trusted registration policy: a plugin cannot choose a new token destination or expand its grant. */
 export function checkCredentialRequest(raw: ConnectionHttpRequest): NotionRead {
   try {
@@ -46,8 +61,88 @@ export function checkCredentialRequest(raw: ConnectionHttpRequest): NotionRead {
       search.parse(JSON.parse(input.body ?? '{}'));
       return 'search';
     }
+    // Data source queries are read-only even though Notion uses POST.
+    if (
+      new RegExp(`^/v1/data_sources/${uuid}/query$`, 'i').test(url.pathname) &&
+      input.method === 'POST' &&
+      !url.search
+    ) {
+      z.object({
+        start_cursor: cursor,
+        page_size: z.number().int().min(1).max(20).optional(),
+        filter: z.unknown().optional(),
+        sorts: z.array(z.unknown()).max(10).optional(),
+        result_type: z.enum(['page', 'data_source']).optional(),
+      })
+        .strict()
+        .parse(JSON.parse(input.body ?? '{}'));
+      return 'search';
+    }
     if (input.method !== 'GET' || input.body !== undefined) throw new Error();
     if (new RegExp(`^/v1/pages/${uuid}$`, 'i').test(url.pathname) && !url.search) return 'page';
+    if (
+      new RegExp(`^/v1/(?:databases|data_sources|blocks|users|comments|views)/${uuid}$`, 'i').test(
+        url.pathname,
+      ) &&
+      !url.search
+    )
+      return 'page';
+    if (url.pathname === '/v1/users/me' && !url.search) return 'page';
+    if (new RegExp(`^/v1/pages/${uuid}/markdown$`, 'i').test(url.pathname) && !url.search)
+      return 'page';
+    const property = new RegExp(`^/v1/pages/${uuid}/properties/([^/]+)$`, 'i').exec(url.pathname);
+    if (property) {
+      const id = decodeURIComponent(property[1]!);
+      if (
+        !id ||
+        id.length > 256 ||
+        /[\\/%?#]/.test(id) ||
+        [...id].some(
+          (character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127,
+        ) ||
+        id === '.' ||
+        id === '..'
+      )
+        throw new Error();
+      z.object(paging).strict().parse(queryParameters(url));
+      return 'children';
+    }
+    if (url.pathname === '/v1/users') {
+      z.object(paging).strict().parse(queryParameters(url));
+      return 'children';
+    }
+    if (url.pathname === '/v1/views') {
+      z.object({
+        ...paging,
+        database_id: uuidValue.optional(),
+        data_source_id: uuidValue.optional(),
+      })
+        .strict()
+        .refine((value) => Boolean(value.database_id) !== Boolean(value.data_source_id))
+        .parse(queryParameters(url));
+      return 'children';
+    }
+    if (new RegExp(`^/v1/data_sources/${uuid}/templates$`, 'i').test(url.pathname)) {
+      z.object({ ...paging, name: z.string().min(1).max(256).optional() })
+        .strict()
+        .parse(queryParameters(url));
+      return 'children';
+    }
+    if (url.pathname === '/v1/comments') {
+      const params: Record<string, string> = {};
+      for (const [key, value] of url.searchParams) {
+        if (key in params) throw new Error();
+        params[key] = value;
+      }
+      z.object({
+        block_id: z.string().regex(new RegExp(`^${uuid}$`, 'i')),
+        start_cursor: cursor,
+        page_size: z.coerce.number().int().min(1).max(50).optional(),
+      })
+        .strict()
+        .parse(params);
+      return 'children';
+    }
     if (new RegExp(`^/v1/blocks/${uuid}/children$`, 'i').test(url.pathname)) {
       const params: Record<string, string> = {};
       for (const [key, value] of url.searchParams) {

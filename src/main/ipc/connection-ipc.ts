@@ -1,7 +1,14 @@
-import { ipcMain, type IpcMainInvokeEvent } from 'electron';
-import { connectionRequestSchema, connectionViewSchema } from '../../shared/contracts/connections';
+import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
+import {
+  ConnectionError,
+  connectionRequestSchema,
+  connectionViewSchema,
+} from '../../shared/contracts/connections';
 import { DESKTOP_IPC } from '../../shared/protocol/desktop-ipc';
+import { reviewAndResolveWrite } from './connection-review';
+import { reviewConnectionRequest } from './connection-request-review';
 import type { createBackendHost } from '../backend/backend-host';
+import type { PluginSettingsView } from '../../shared/contracts/plugin-management';
 
 export function registerConnectionIpc(options: {
   backend: ReturnType<typeof createBackendHost>;
@@ -13,6 +20,96 @@ export function registerConnectionIpc(options: {
       const input = connectionRequestSchema.parse(raw);
       await options.backend.start();
       options.assertMainFrame(event);
+      if (input.request.action === 'grant' && input.request.allowed) {
+        const current = (await options.backend.request({
+          type: 'get-plugin-settings',
+        })) as PluginSettingsView;
+        const plugin = current.plugins.find((item) => item.id === input.pluginId);
+        const access = plugin?.connectionAccess;
+        if (
+          !plugin ||
+          plugin.status !== 'active' ||
+          !access ||
+          access.digest !== input.digest ||
+          access.installationId !== input.installationId ||
+          !['notion-read', 'notion-read-write'].includes(access.permissionLabel)
+        )
+          throw new ConnectionError('connection-grant-unavailable');
+        const view = connectionViewSchema.parse(
+          await options.backend.request({
+            type: 'connections',
+            input: { ...input, request: { action: 'view' } },
+          }),
+        );
+        const connection = view.connection;
+        if (!connection || connection.status !== 'connected')
+          throw new ConnectionError('connection-grant-unavailable');
+        const window = BrowserWindow.fromWebContents(event.sender);
+        if (!window) throw new ConnectionError('connection-grant-unavailable');
+        const write = access.permissionLabel === 'notion-read-write';
+        const decision = await dialog.showMessageBox(window, {
+          type: 'warning',
+          title: '允许插件使用 Notion / Allow Notion access',
+          message: `允许插件 ${plugin.name} 使用工作区“${connection.workspaceName}”？\nAllow ${plugin.name} to use workspace “${connection.workspaceName}”?`,
+          detail: write
+            ? '插件可读取授权的工作区成员及共享内容，并请求修改页面、数据库、视图和评论。每次修改还需单独确认。实际范围取决于 Notion 授权。\nThe plugin can read authorized workspace members and shared content and request changes; every write requires separate confirmation.'
+            : '插件可读取你共享的页面、数据库和评论。实际范围取决于 Notion 授权。\nThe plugin can read shared content subject to Notion authorization.',
+          buttons: ['取消 / Cancel', '允许 / Allow'],
+          defaultId: 0,
+          cancelId: 0,
+          noLink: true,
+        });
+        if (decision.response !== 1) throw new ConnectionError('connection-grant-cancelled');
+        options.assertMainFrame(event);
+        const fresh = (await options.backend.request({
+          type: 'get-plugin-settings',
+        })) as PluginSettingsView;
+        const next = fresh.plugins.find((item) => item.id === input.pluginId);
+        if (
+          !next ||
+          next.status !== 'active' ||
+          next.connectionAccess?.digest !== input.digest ||
+          next.connectionAccess.installationId !== input.installationId ||
+          next.connectionAccess.permissionLabel !== access.permissionLabel
+        )
+          throw new ConnectionError('connection-grant-unavailable');
+        return {
+          ok: true,
+          value: connectionViewSchema.parse(
+            await options.backend.request({
+              type: 'connections',
+              input: {
+                ...input,
+                request: {
+                  action: 'grant',
+                  allowed: true,
+                  expectedConnectionId: connection.id,
+                  expectedGeneration: connection.generation,
+                },
+              },
+            }),
+          ),
+        };
+      }
+      if (input.request.action === 'resolve-unknown') {
+        const window = BrowserWindow.fromWebContents(event.sender);
+        if (!window) throw new Error('connection-resolution-unavailable');
+        const value = await reviewAndResolveWrite(
+          { ...input, request: input.request },
+          (next) => options.backend.request({ type: 'connections', input: next }),
+          (record) =>
+            reviewConnectionRequest({
+              parent: window,
+              title: '核对 Notion 写入结果 / Review Notion write',
+              introduction:
+                '请先在 Notion 核对以下请求的实际结果。解除后，再次提交可能产生重复内容。\nReview the actual result in Notion. A new attempt may create duplicates.',
+              requestText: `${record.workspaceName ?? '原工作区未知 / Original workspace unknown'}${record.workspaceId ? ` (${record.workspaceId})` : ''}\n\n${record.inputJson}`,
+              confirmLabel: '已核对，允许重新审批 / Confirm',
+            }),
+          () => options.assertMainFrame(event),
+        );
+        return { ok: true, value };
+      }
       return {
         ok: true,
         value: connectionViewSchema.parse(

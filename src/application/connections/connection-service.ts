@@ -5,6 +5,7 @@ import type {
   ConnectionHttpResponse,
 } from '@limea/plugin-api';
 import { checkCredentialRequest } from './credential-request.ts';
+import { canonicalNotionWrite } from './credential-write.ts';
 import {
   ConnectionError,
   NOTION_GATEWAY,
@@ -33,6 +34,7 @@ export interface ConnectorPlugin {
   digest: string;
   active: boolean;
   name: string;
+  permissionSet?: 'notion-read' | 'notion-read-write';
 }
 export interface ConnectionScope {
   runId: string;
@@ -72,6 +74,11 @@ export function createConnectionService(options: {
   isRunActive(runId: string, sessionId: string): Promise<boolean>;
   read(
     input: ConnectionHttpRequest,
+    token: string,
+    signal: AbortSignal,
+  ): Promise<ConnectionHttpResponse>;
+  write?(
+    input: ReturnType<typeof canonicalNotionWrite>,
     token: string,
     signal: AbortSignal,
   ): Promise<ConnectionHttpResponse>;
@@ -133,6 +140,7 @@ export function createConnectionService(options: {
           g.digest === p.digest &&
           g.connectionId === c.id &&
           g.generation === c.generation &&
+          (g.permissionSet ?? 'notion-read') === (p.permissionSet ?? 'notion-read') &&
           g.allowed,
       )
     );
@@ -690,6 +698,7 @@ export function createConnectionService(options: {
       run.grantVersion !== grant.version ||
       run.installationId !== p.installationId ||
       run.digest !== p.digest ||
+      (run.permissionSet ?? 'notion-read') !== (p.permissionSet ?? 'notion-read') ||
       !running
     )
       throw new ConnectionError('connection-access-denied');
@@ -699,12 +708,16 @@ export function createConnectionService(options: {
     async initialize() {
       state = await options.store.getConnectionState();
       await options.store.recoverConnectionReads();
+      await options.store.recoverConnectionWrites();
       const p = options.plugin();
       if (
         state.grants.some(
           (g) =>
             g.allowed &&
-            (!p?.active || g.installationId !== p.installationId || g.digest !== p.digest),
+            (!p?.active ||
+              g.installationId !== p.installationId ||
+              g.digest !== p.digest ||
+              (g.permissionSet ?? 'notion-read') !== (p.permissionSet ?? 'notion-read')),
         )
       )
         await serial(async () => {
@@ -729,10 +742,31 @@ export function createConnectionService(options: {
           throw new ConnectionError('connection-access-denied');
       };
       assertOwner();
+      if (
+        input.request.action === 'grant' &&
+        input.request.allowed &&
+        (!input.request.expectedConnectionId || input.request.expectedGeneration === undefined)
+      )
+        throw new ConnectionError('connection-grant-unavailable');
       return this.request(input.request, assertOwner);
     },
     async request(raw: ConnectionAction, assertOwner = () => {}) {
       const input = connectionActionSchema.parse(raw);
+      if (input.action === 'review-unknown') {
+        const unknownWrites = await options.store.listUnresolvedConnectionWrites();
+        assertOwner();
+        return connectionViewSchema.parse({ ...view(), unknownWrites });
+      }
+      if (input.action === 'resolve-unknown') {
+        assertOwner();
+        await options.store.resolveConnectionWrite({
+          executionId: input.executionId,
+          resolvedAt: now(),
+        });
+        assertOwner();
+        const unknownWrites = await options.store.listUnresolvedConnectionWrites();
+        return connectionViewSchema.parse({ ...view(), unknownWrites });
+      }
       if (input.action === 'view') return view();
       if (input.action === 'refresh') {
         await refresh();
@@ -834,6 +868,12 @@ export function createConnectionService(options: {
             c = state.current;
           if (!p || !p.active || !c || c.status !== 'connected')
             throw new ConnectionError('connection-grant-unavailable');
+          if (
+            input.allowed &&
+            input.expectedConnectionId !== undefined &&
+            (input.expectedConnectionId !== c.id || input.expectedGeneration !== c.generation)
+          )
+            throw new ConnectionError('connection-grant-unavailable');
           const version = Math.max(0, ...state.grants.map((g) => g.version)) + 1;
           await save({
             ...state,
@@ -845,6 +885,9 @@ export function createConnectionService(options: {
                 generation: c.generation,
                 version,
                 allowed: input.allowed,
+                ...(p.permissionSet === 'notion-read-write'
+                  ? { permissionSet: p.permissionSet }
+                  : {}),
               },
             ],
           });
@@ -892,6 +935,7 @@ export function createConnectionService(options: {
             grantVersion: g.version,
             installationId: p.installationId,
             digest: p.digest,
+            ...(p.permissionSet === 'notion-read-write' ? { permissionSet: p.permissionSet } : {}),
           });
       });
     },
@@ -899,6 +943,162 @@ export function createConnectionService(options: {
     capability(plugin: ConnectorPlugin, scope: ConnectionScope): PluginConnections {
       let calls = 0;
       const read = async (input: ConnectionHttpRequest): Promise<ConnectionHttpResponse> => {
+        const url = new URL(input.url);
+        const isRead =
+          input.method === 'GET' ||
+          (input.method === 'POST' &&
+            (url.pathname === '/v1/search' ||
+              /^\/v1\/data_sources\/[a-f0-9-]+\/query$/i.test(url.pathname)));
+        if (!isRead) {
+          if (
+            !options.write ||
+            plugin.permissionSet !== 'notion-read-write' ||
+            url.origin !== 'https://api.notion.com' ||
+            url.username ||
+            url.password ||
+            url.hash ||
+            url.search ||
+            Object.keys(input.headers ?? {}).some(
+              (key) => !['content-type', 'notion-version'].includes(key.toLowerCase()),
+            )
+          )
+            throw new ConnectionError('connection-write-denied');
+          let body: unknown;
+          try {
+            body = input.body === undefined ? undefined : JSON.parse(input.body);
+          } catch {
+            throw new ConnectionError('connection-invalid-write');
+          }
+          const operation = canonicalNotionWrite({
+            method: input.method,
+            path: url.pathname,
+            ...(body === undefined ? {} : { body }),
+          });
+          if (++calls > 16) throw new ConnectionError('connection-read-budget');
+          const c = await assertScope(plugin, scope);
+          if (
+            (c.expiryKnowledge === 'known' &&
+              c.expiresAt !== null &&
+              c.expiresAt <= now() + 60_000) ||
+            state.operations.some(
+              (o) =>
+                o.connectionId === c.id &&
+                o.kind === 'refresh' &&
+                (activeOp(o.status) || o.status === 'unknown'),
+            )
+          )
+            throw new ConnectionError('connection-refresh-pending');
+          const token = await tokenFor(c);
+          const signal = AbortSignal.any([scope.signal, reads.signal]);
+          signal.throwIfAborted();
+          try {
+            await options.store.beginConnectionWrite({
+              runId: scope.runId,
+              sessionId: scope.sessionId,
+              executionId: scope.executionId,
+              connectionId: c.id,
+              generation: c.generation,
+              method: operation.method,
+              path: operation.path,
+              hash: operation.hash,
+              createdAt: now(),
+              ...(c.identity.workspaceId ? { workspaceId: c.identity.workspaceId } : {}),
+              ...(c.identity.workspaceName ? { workspaceName: c.identity.workspaceName } : {}),
+            });
+          } catch (error) {
+            if (
+              error &&
+              typeof error === 'object' &&
+              'detail' in error &&
+              error.detail &&
+              typeof error.detail === 'object' &&
+              'code' in error.detail &&
+              error.detail.code === 'connection-write-unknown'
+            )
+              throw new ConnectionError('connection-write-unknown');
+            if (
+              error &&
+              typeof error === 'object' &&
+              'detail' in error &&
+              error.detail &&
+              typeof error.detail === 'object' &&
+              'code' in error.detail &&
+              error.detail.code === 'connection-write-in-progress'
+            )
+              throw new ConnectionError('connection-write-in-progress');
+            throw error;
+          }
+          let dispatched = false;
+          try {
+            signal.throwIfAborted();
+            const beforeDispatch = await assertScope(plugin, scope);
+            if (
+              beforeDispatch.credentialVersion !== c.credentialVersion ||
+              (beforeDispatch.expiryKnowledge === 'known' &&
+                beforeDispatch.expiresAt !== null &&
+                beforeDispatch.expiresAt <= now() + 60_000) ||
+              state.operations.some(
+                (o) =>
+                  o.connectionId === c.id &&
+                  o.kind === 'refresh' &&
+                  (activeOp(o.status) || o.status === 'unknown'),
+              )
+            )
+              throw new ConnectionError('connection-refresh-pending');
+            dispatched = true;
+            const result = await options.write(operation, token.accessToken, signal);
+            signal.throwIfAborted();
+            await options.store.finishConnectionWrite({
+              executionId: scope.executionId,
+              status: 'completed',
+              code: null,
+            });
+            return result;
+          } catch (error) {
+            const rejected =
+              error instanceof ConnectionError &&
+              ((!dispatched && error.code === 'connection-refresh-pending') ||
+                (dispatched &&
+                  [
+                    'connection-invalid-write',
+                    'connection-reauthorization-required',
+                    'connection-capability-denied',
+                    'connection-object-unavailable',
+                    'connection-rate-limited',
+                  ].includes(error.code)));
+            try {
+              await options.store.finishConnectionWrite({
+                executionId: scope.executionId,
+                status: rejected ? 'failed' : 'unknown',
+                code: rejected ? error.code : 'connection-write-unknown',
+              });
+            } catch {
+              if (dispatched) throw new ConnectionError('connection-write-unknown');
+              throw error;
+            }
+            if (rejected && error.code === 'connection-reauthorization-required')
+              await serial(async () => {
+                if (
+                  state.current?.id === c.id &&
+                  state.current.generation === c.generation &&
+                  state.current.credentialVersion === c.credentialVersion
+                ) {
+                  await save({
+                    ...state,
+                    current: {
+                      ...state.current,
+                      status: 'reauthorization_required',
+                      error: error.code,
+                    },
+                  });
+                  invalidateReads();
+                }
+              });
+            if (rejected) throw error;
+            if (dispatched) throw new ConnectionError('connection-write-unknown');
+            throw error;
+          }
+        }
         const kind = checkCredentialRequest(input);
         if (++calls > 16) throw new ConnectionError('connection-read-budget');
         const accessSignal = reads.signal;

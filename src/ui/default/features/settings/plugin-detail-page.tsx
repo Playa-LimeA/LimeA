@@ -52,6 +52,13 @@ export function PluginDetailPage({
   const [view, setView] = useState<ConnectionView>();
   const [grantPending, setGrantPending] = useState(false);
   const [grantError, setGrantError] = useState(false);
+  const [unknownWrites, setUnknownWrites] = useState<NonNullable<ConnectionView['unknownWrites']>>(
+    [],
+  );
+  const [reviewPending, setReviewPending] = useState(false);
+  const [reviewError, setReviewError] = useState(false);
+  const reviewRequest = useRef(0);
+  const resolvingUnknown = useRef(false);
   const latest = useRef<ConnectionView>(undefined);
   const listeners = useRef(new Set<(value: ConnectionView) => void>());
   const alive = useRef(true);
@@ -120,6 +127,49 @@ export function PluginDetailPage({
       if (alive.current) setGrantPending(false);
     }
   }
+  const reviewUnknown = useCallback(
+    async (action: Extract<ConnectionAction, { action: 'review-unknown' | 'resolve-unknown' }>) => {
+      if (!digest || !installationId || plugin.status !== 'active') return;
+      if (resolvingUnknown.current) return;
+      if (action.action === 'resolve-unknown') resolvingUnknown.current = true;
+      const current = ++reviewRequest.current;
+      setReviewPending(true);
+      setReviewError(false);
+      try {
+        const response = await services.connectionRequest({
+          pluginId: plugin.id,
+          installationId,
+          digest,
+          request: action,
+        });
+        if (alive.current && current === reviewRequest.current)
+          setUnknownWrites(response.unknownWrites ?? []);
+      } catch (error) {
+        if (
+          alive.current &&
+          current === reviewRequest.current &&
+          !(
+            error &&
+            typeof error === 'object' &&
+            'code' in error &&
+            error.code === 'connection-resolution-cancelled'
+          )
+        )
+          setReviewError(true);
+      } finally {
+        if (action.action === 'resolve-unknown') resolvingUnknown.current = false;
+        if (alive.current && current === reviewRequest.current) setReviewPending(false);
+      }
+    },
+    [digest, installationId, plugin.id, plugin.status, services],
+  );
+  useEffect(() => {
+    if (!digest || !installationId || plugin.status !== 'active') return;
+    void reviewUnknown({ action: 'review-unknown' });
+    const refresh = () => void reviewUnknown({ action: 'review-unknown' });
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, [digest, installationId, plugin.status, reviewUnknown]);
   const page = plugin.page!;
   return (
     <section className="settings-page plugin-detail-page">
@@ -221,7 +271,13 @@ export function PluginDetailPage({
                   <ShieldCheck aria-hidden="true" />
                   {t('pluginDetail.access')}
                 </h2>
-                <p>{t('pluginDetail.readScope')}</p>
+                <p>
+                  {t(
+                    plugin.connectionAccess.permissionLabel === 'notion-read-write'
+                      ? 'pluginDetail.writeScope'
+                      : 'pluginDetail.readScope',
+                  )}
+                </p>
                 <div className="plugin-detail-permission-action">
                   <span className="plugin-detail-permission-status">
                     {view?.plugin.allowed ? (
@@ -241,6 +297,39 @@ export function PluginDetailPage({
                 </div>
                 {grantError && <p role="alert">{t('pluginDetail.accessFailed')}</p>}
                 <p className="plugin-detail-note">{t('pluginDetail.accessHint')}</p>
+              </section>
+            )}
+            {plugin.connectionAccess && (unknownWrites.length > 0 || reviewError) && (
+              <section className="plugin-detail-review" aria-labelledby="plugin-review-title">
+                <h2 id="plugin-review-title">{t('pluginDetail.unknownWrites')}</h2>
+                <p>{t('pluginDetail.unknownWritesHint')}</p>
+                {reviewError && <p role="alert">{t('pluginDetail.unknownWritesError')}</p>}
+                {unknownWrites.map((item) => (
+                  <div key={item.executionId} className="plugin-detail-review-entry">
+                    <p>
+                      {item.workspaceName ?? t('pluginDetail.unknownWorkspace')}
+                      {item.workspaceId ? ` (${item.workspaceId})` : ''}
+                    </p>
+                    <time dateTime={new Date(item.createdAt).toISOString()}>
+                      {new Date(item.createdAt).toLocaleString()}
+                    </time>
+                    <pre tabIndex={0} aria-label={t('pluginDetail.unknownWritesRequest')}>
+                      {item.inputJson}
+                    </pre>
+                    <Button
+                      variant="outline"
+                      disabled={reviewPending || pending}
+                      onClick={() =>
+                        void reviewUnknown({
+                          action: 'resolve-unknown',
+                          executionId: item.executionId,
+                        })
+                      }
+                    >
+                      {t('pluginDetail.unknownWritesResolve')}
+                    </Button>
+                  </div>
+                ))}
               </section>
             )}
           </>

@@ -14,6 +14,7 @@ import {
   toolInputMaxBytes,
 } from '../../../../out/execution/shared/contracts/tools/file-mutation.js';
 import { modelVisibleToolResult } from '../../../../out/execution/shared/contracts/tools/tool.js';
+import { pluginToolName } from '../../../plugins/backend/tool-registry.ts';
 
 async function fixture(action) {
   const directory = await mkdtemp(join(tmpdir(), 'limea-file-mutation-'));
@@ -46,6 +47,7 @@ test('旧文件修改结果不含行数统计时仍能读取，新统计拒绝�
 test('未知工具名不能通过对象原型取得错误的参数容量', () => {
   assert.equal(toolInputMaxBytes('Edit'), 2 * 1024 * 1024);
   assert.equal(toolInputMaxBytes('constructor'), 16 * 1024);
+  assert.equal(toolInputMaxBytes(pluginToolName('connectors.notion', 'request_write')), 32 * 1024);
 });
 
 test('Edit 和 Write 保存有界行级差异预览，但不把预览重复送入模型上下文', async () =>

@@ -330,7 +330,11 @@ export function PluginManagementPage({
                       )}
                       <p className="plugin-manager-permissions">
                         {plugin.connectionAccess
-                          ? t('pluginDetail.connectionRequired')
+                          ? t(
+                              plugin.connectionAccess.permissionLabel === 'notion-read-write'
+                                ? 'pluginDetail.writeConnectionRequired'
+                                : 'pluginDetail.connectionRequired',
+                            )
                           : plugin.permissions?.length
                             ? t('pluginPanels.permissions', {
                                 permissions: plugin.permissions

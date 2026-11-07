@@ -143,7 +143,10 @@ const connectionPluginManifestSchema = toolPluginManifestBase
     connections: z
       .array(
         z
-          .object({ provider: z.literal('notion'), permissionSet: z.literal('notion-read') })
+          .object({
+            provider: z.literal('notion'),
+            permissionSet: z.enum(['notion-read', 'notion-read-write']),
+          })
           .strict(),
       )
       .max(1)

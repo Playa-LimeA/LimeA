@@ -82,6 +82,37 @@ const execution = {
   input: { url: 'https://example.test/article' },
 } as ToolExecution;
 
+test('连接写入每次人工审批完整输入，拒绝会阻止执行', async () => {
+  for (const approved of [true, false]) {
+    const fake = makeStore({ mode: 'full' });
+    const permissions = createToolPermissions(fake.store);
+    const request = {
+      method: 'PATCH',
+      path: '/v1/pages/123',
+      body: { properties: { title: '测试内容' } },
+    };
+    const task = permissions.authorizeConnectionWrite(
+      run,
+      {
+        ...execution,
+        name: 'plugin_0123456789abcdef_request_write',
+        input: request,
+      } as ToolExecution,
+      new AbortController().signal,
+      async () => {
+        assert.equal(fake.approval?.kind, 'connection-write');
+        assert.equal(fake.approval?.path, 'PATCH /v1/pages/123');
+        assert.equal(fake.approval?.inputJson, JSON.stringify(request));
+        assert.equal(fake.approval?.automatic, false);
+        await permissions.decide({ approvalId: fake.approval!.approvalId, approved });
+      },
+    );
+    if (approved) await task;
+    else await assert.rejects(task, /file-write-approval-denied/);
+    assert.equal(fake.createApprovalCount, 1);
+  }
+});
+
 test('仅有浏览器授权不改变命令沙箱范围，也不禁止后台命令', async () => {
   const fake = makeStore({
     scopes: [{ kind: 'browser', path: 'https://example.test', accessMode: 'write' }],

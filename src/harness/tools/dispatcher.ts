@@ -10,6 +10,9 @@ import type { ToolExecution, ToolStore } from '../ports/tool-store.ts';
 import { parseToolInput } from '../../shared/contracts/tools/tool.ts';
 import { AskError } from '../../shared/contracts/tools/ask.ts';
 import { SkillError } from '../../shared/contracts/skills.ts';
+import { pluginToolName } from '../../plugins/backend/tool-registry.ts';
+
+const notionWriteTool = pluginToolName('connectors.notion', 'request_write');
 
 export class ToolStorageError extends Error {
   constructor() {
@@ -29,6 +32,11 @@ export async function dispatchTool(options: {
   invalid?: boolean;
   definition: ToolDefinition;
   store: ToolStore;
+  readConnectionWriteStatus?:
+    | ((
+        executionId: string,
+      ) => Promise<'pending' | 'completed' | 'failed' | 'unknown' | 'resolved' | null>)
+    | undefined;
   workspaceRoot: string;
   signal: AbortSignal;
   context?: Partial<ToolScope>;
@@ -95,6 +103,7 @@ export async function dispatchTool(options: {
   if (queued.status !== 'queued' || options.signal.aborted) return queued;
   let result: ToolExecution;
   let releaseWrite: (() => void) | undefined;
+  let claimedForExecution = false;
   try {
     const scope = options.authorize
       ? await options.authorize(queued, options.signal, async () => {
@@ -128,6 +137,7 @@ export async function dispatchTool(options: {
         throw new ToolStorageError();
       return claimed.record;
     }
+    claimedForExecution = true;
     const output = await options.definition.execute(claimed.record.input, {
       ...options.context,
       ...scope,
@@ -151,7 +161,7 @@ export async function dispatchTool(options: {
     );
   } catch (error) {
     if (error instanceof ToolStorageError) throw error;
-    const code =
+    let code =
       error instanceof ContextArchiveError ||
       error instanceof KnowledgeError ||
       error instanceof BrowserError ||
@@ -161,11 +171,29 @@ export async function dispatchTool(options: {
       error instanceof AskError
         ? error.code
         : prefix + '-io-failed';
+    let uncertainWrite =
+      code === 'connection-write-unknown' && options.record.name === notionWriteTool;
+    if (options.record.name === notionWriteTool && claimedForExecution) {
+      try {
+        // A completed request is still an unknown tool outcome when the handler did
+        // not return successfully: a model retry could duplicate its side effect.
+        const status = await options.readConnectionWriteStatus?.(queued.executionId);
+        if (!options.readConnectionWriteStatus || (status !== null && status !== 'failed'))
+          uncertainWrite = true;
+      } catch {
+        uncertainWrite = true;
+      }
+      if (uncertainWrite) code = 'connection-write-unknown';
+    }
     result = await confirmToolWrite(() =>
       options.store.finishTool({
         executionId: queued.executionId,
         status:
-          error instanceof BrowserError && error.uncertain
+          (error instanceof BrowserError && error.uncertain) ||
+          uncertainWrite ||
+          (options.record.name.startsWith('plugin_') &&
+            error instanceof FileReadError &&
+            error.code === 'connection-write-unknown')
             ? 'unknown'
             : options.signal.aborted ||
                 code === 'ask-cancelled' ||

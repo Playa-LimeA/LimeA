@@ -1,4 +1,6 @@
 import { registerConnectionIpc } from './connection-ipc';
+import { confirmConnectionWriteApproval } from './approval-confirmation';
+import { reviewConnectionRequest } from './connection-request-review';
 import { pluginId as pluginIdSchema } from '../../shared/contracts/plugin-common';
 import { registerTerminalIpc } from './terminal-ipc';
 import { registerBrowserIpc } from './browser-ipc';
@@ -611,9 +613,29 @@ export function registerDesktopIpc(
   });
   ipcMain.handle(
     DESKTOP_IPC.decideApproval,
-    (event, input: { approvalId: string; approved: boolean }) => {
+    async (event, input: { approvalId: string; approved: boolean }) => {
       assertMainFrame(event);
-      return backend.request({ type: 'decide-approval', input });
+      if (!input || typeof input.approvalId !== 'string' || typeof input.approved !== 'boolean')
+        throw new Error('approval-invalid');
+      return confirmConnectionWriteApproval(
+        input,
+        (approvalId) => backend.request({ type: 'get-pending-approval', approvalId }),
+        async (record) => {
+          const target = windows.getMainWindow();
+          if (!target || target.webContents !== event.sender)
+            throw new Error('approval-invalid-window');
+          return reviewConnectionRequest({
+            parent: target,
+            title: '确认 Notion 写入 / Confirm Notion write',
+            introduction:
+              '请核对请求的目标和完整内容，批准后将修改 Notion。 / Review the full request before modifying Notion.',
+            requestText: `${record.path}\n\n${record.inputJson}`,
+            confirmLabel: '允许本次写入 / Allow once',
+          });
+        },
+        () => assertMainFrame(event),
+        (decision) => backend.request({ type: 'decide-approval', input: decision }),
+      );
     },
   );
 

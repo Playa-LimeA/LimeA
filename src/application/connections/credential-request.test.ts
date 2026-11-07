@@ -17,7 +17,6 @@ test('read policy rejects writes, token overrides, external targets and paginati
     { ...base, url: 'https://api.notion.com/v1/pages' },
     { ...base, headers: { Authorization: 'Bearer stolen' } },
     { ...base, headers: { Cookie: 'session=stolen' } },
-    { ...base, body: JSON.stringify({ filter: { property: 'object', value: 'data_source' } }) },
     {
       ...base,
       body: JSON.stringify({ filter: { property: 'object', value: 'page' }, page_size: 100 }),
@@ -61,6 +60,95 @@ test('read policy rejects writes, token overrides, external targets and paginati
     }),
     'children',
   );
+});
+test('bounded data source queries and metadata reads cannot be used to dispatch writes', () => {
+  const request = (
+    method: 'GET' | 'POST',
+    path: string,
+    body?: unknown,
+  ): ConnectionHttpRequest => ({
+    provider: 'notion',
+    method,
+    url: `https://api.notion.com${path}`,
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  assert.equal(
+    checkCredentialRequest(
+      request('POST', '/v1/search', {
+        filter: { property: 'object', value: 'data_source' },
+        page_size: 20,
+      }),
+    ),
+    'search',
+  );
+  for (const path of [`/v1/databases/${id}`, `/v1/data_sources/${id}`, `/v1/blocks/${id}`])
+    assert.equal(checkCredentialRequest(request('GET', path)), 'page');
+  assert.equal(
+    checkCredentialRequest(
+      request('POST', `/v1/data_sources/${id}/query`, {
+        page_size: 20,
+        filter: { property: 'Status', status: { equals: 'Done' } },
+      }),
+    ),
+    'search',
+  );
+  assert.equal(
+    checkCredentialRequest(request('GET', `/v1/comments?block_id=${id}&page_size=50`)),
+    'children',
+  );
+  for (const invalid of [
+    request('POST', `/v1/data_sources/${id}/query`, { page_size: 21 }),
+    request('POST', `/v1/data_sources/${id}/query`, { page_size: 20, unknown: true }),
+    request('POST', `/v1/data_sources/${id}/query?other=true`, {}),
+    request('GET', `/v1/comments?block_id=${id}&block_id=${id}`),
+    request('GET', '/v1/comments?block_id=not-a-uuid'),
+    request('POST', '/v1/comments', { parent: { page_id: id }, rich_text: [] }),
+    request('POST', '/v1/pages', { parent: { page_id: id } }),
+    request('POST', `/v1/blocks/${id}/children`, { children: [] }),
+    {
+      provider: 'notion',
+      method: 'PATCH',
+      url: `https://api.notion.com/v1/pages/${id}`,
+      body: '{}',
+    } as unknown as ConnectionHttpRequest,
+  ])
+    assert.throws(() => checkCredentialRequest(invalid), { code: 'connection-invalid-read' });
+});
+test('additional Notion read routes restrict path segments, parameters and page sizes', () => {
+  const check = (path: string) =>
+    checkCredentialRequest({
+      provider: 'notion',
+      method: 'GET',
+      url: `https://api.notion.com${path}`,
+    });
+  for (const path of [
+    `/v1/users/${id}`,
+    '/v1/users/me',
+    `/v1/comments/${id}`,
+    `/v1/views/${id}`,
+    `/v1/pages/${id}/markdown`,
+  ])
+    assert.equal(check(path), 'page');
+  for (const path of [
+    '/v1/users?page_size=20',
+    `/v1/views?database_id=${id}&page_size=20`,
+    `/v1/views?data_source_id=${id}`,
+    `/v1/data_sources/${id}/templates?name=Weekly&page_size=20`,
+    `/v1/pages/${id}/properties/a%3Eb?page_size=20`,
+  ])
+    assert.equal(check(path), 'children');
+  for (const path of [
+    '/v1/users?page_size=51',
+    '/v1/users?unknown=x',
+    '/v1/views',
+    `/v1/views?database_id=${id}&data_source_id=${id}`,
+    `/v1/views?database_id=${id}&database_id=${id}`,
+    `/v1/pages/${id}/properties/%2Fescape`,
+    `/v1/pages/${id}/properties/%2558`,
+    `/v1/pages/${id}/markdown?unknown=x`,
+    `/v1/data_sources/${id}/templates?name=${'x'.repeat(257)}`,
+  ])
+    assert.throws(() => check(path), { code: 'connection-invalid-read' });
 });
 test('credentials stay in the transport, redirects are forbidden and headers returned to plugins are filtered', async () => {
   const read = createCredentialRequester(async (url, init) => {

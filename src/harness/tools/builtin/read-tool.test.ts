@@ -6,6 +6,13 @@ import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { z } from 'zod';
+import { pluginToolName } from '../../../plugins/backend/tool-registry.ts';
+import {
+  canonicalNotionWrite,
+  createCredentialWriter,
+} from '../../../application/connections/credential-write.ts';
+import { ConnectionError } from '../../../shared/contracts/connections.ts';
 import { getOfferingsOfProvider } from '@limea/model-catalog';
 import type { ToolStore } from '../../ports/tool-store.ts';
 import type { ToolDefinition } from '../../ports/tool.ts';
@@ -20,6 +27,7 @@ import { createRunController } from '../../index.ts';
 import type { ModelDriver, ModelEvent, RunController, StartRun } from '../../index.ts';
 import type { RunEvent } from '../../index.ts';
 import type { FileReader } from '../../ports/file-reader.ts';
+import { FileReadError } from '../../ports/file-reader.ts';
 import type { ReadResult, ReadResultSummary } from '../../../shared/contracts/tools/read.ts';
 import type { FileMutationResult } from '../../../shared/contracts/tools/file-mutation.ts';
 import { createModelDriver } from '../../../backend/bootstrap/model-driver.ts';
@@ -59,8 +67,12 @@ interface Runner {
 }
 interface RunnerOptions {
   definitions?: ToolDefinition[];
+  dynamicDefinitions?: () => ToolDefinition[];
   reader?: FileReader;
   toolStore?: ToolStore;
+  readConnectionWriteStatus?: (
+    executionId: string,
+  ) => Promise<'pending' | 'completed' | 'failed' | 'unknown' | 'resolved' | null>;
   authorize?: NonNullable<
     NonNullable<Parameters<typeof createRunController>[0]['tools']>['authorize']
   >;
@@ -114,7 +126,11 @@ async function fixture(action: (context: FixtureContext) => Promise<void>) {
           definitions: options.definitions ?? [
             createReadTool(options.reader ?? createFileReader()),
           ],
+          ...(options.dynamicDefinitions ? { dynamicDefinitions: options.dynamicDefinitions } : {}),
           store: options.toolStore ?? store,
+          ...(options.readConnectionWriteStatus
+            ? { readConnectionWriteStatus: options.readConnectionWriteStatus }
+            : {}),
           ...(options.authorize ? { authorize: options.authorize } : {}),
           ...(options.release ? { release: options.release } : {}),
         },
@@ -181,6 +197,224 @@ async function* namedCallEvents(
 }
 function textEvents(text = '读取完成'): ModelEvent[] {
   return [{ type: 'text-delta', delta: text }, { type: 'finish' }];
+}
+
+for (const interrupted of [false, true]) {
+  test(`插件写入结果未知时停止整轮且保留待核对记录（${interrupted ? '取消' : '超时'}）`, async () =>
+    fixture(async ({ store, create }) => {
+      const first = 'plugin_0123456789abcdef_write' as const;
+      const second = 'plugin_0123456789abcdef_append' as const;
+      const started = Promise.withResolvers<void>();
+      let modelSteps = 0,
+        writes = 0,
+        laterWrites = 0;
+      const model = {
+        toolsSupported: true,
+        async *stream() {
+          modelSteps++;
+          yield* namedCallEvents(first, {}, 'write-1');
+          yield* namedCallEvents(second, {}, 'write-2');
+          yield { type: 'finish', toolCalls: true };
+        },
+      } satisfies ModelDriver;
+      const runner = create(model, {
+        definitions: [],
+        dynamicDefinitions: () => [
+          {
+            name: first,
+            description: 'Write',
+            inputSchema: z.object({}),
+            async execute(_input, scope) {
+              writes++;
+              started.resolve();
+              if (interrupted)
+                await new Promise<void>((resolve) =>
+                  scope.signal.addEventListener('abort', () => resolve(), { once: true }),
+                );
+              throw new FileReadError('connection-write-unknown');
+            },
+          },
+          {
+            name: second,
+            description: 'Append',
+            inputSchema: z.object({}),
+            async execute() {
+              laterWrites++;
+              throw new Error('must not execute');
+            },
+          },
+        ],
+      });
+      const run = await runner.start();
+      await started.promise;
+      if (interrupted) runner.runs.cancel(run.runId);
+      const terminal = await runner.terminal();
+      assert.equal(terminal.status, 'failed');
+      assert.equal(terminal.errorCode, 'tool-result-unknown');
+      assert.equal(modelSteps, 1);
+      assert.equal(writes, 1);
+      assert.equal(laterWrites, 0);
+      const message = await store.getMessage(run.outputMessageId);
+      assert.ok(message);
+      const tools = message.parts
+        .filter((part) => part.kind === 'tool')
+        .map((part) => narrow<ChatToolView>(part.tool));
+      assert.equal(tools[0]!.status, 'unknown');
+      assert.equal(tools[0]!.errorCode, 'connection-write-unknown');
+      assert.equal((await store.getToolExecution(tools[0]!.executionId))?.status, 'unknown');
+      assert.equal(tools[1]!.status, 'cancelled');
+    }));
+}
+
+for (const audit of [
+  'pending',
+  'completed',
+  'unknown',
+  'resolved',
+  'failed',
+  'none',
+  'unavailable',
+] as const) {
+  test(`插件写工具异常后依据可信审计阻止重放（${audit}）`, async () =>
+    fixture(async ({ store, create }) => {
+      const write = pluginToolName('connectors.notion', 'request_write');
+      const next = 'plugin_0123456789abcdef_append' as const;
+      let steps = 0,
+        laterWrites = 0;
+      const model = {
+        toolsSupported: true,
+        async *stream() {
+          steps++;
+          if (steps === 1) {
+            yield* namedCallEvents(write, {}, 'write-1');
+            yield* namedCallEvents(next, {}, 'write-2');
+            yield { type: 'finish', toolCalls: true };
+          } else yield* textEvents('完成');
+        },
+      } satisfies ModelDriver;
+      const runner = create(model, {
+        definitions: [],
+        dynamicDefinitions: () => [
+          {
+            name: write,
+            description: 'Notion write',
+            inputSchema: z.object({}),
+            async execute() {
+              throw new Error('post-write-projection-failed');
+            },
+          },
+          {
+            name: next,
+            description: 'Another write',
+            inputSchema: z.object({}),
+            async execute() {
+              laterWrites++;
+              return {
+                type: 'plugin',
+                pluginId: 'fixture',
+                toolId: 'append',
+                title: 'Append',
+                data: { ok: true },
+              };
+            },
+          },
+        ],
+        async readConnectionWriteStatus() {
+          if (audit === 'unavailable') throw new Error('database-offline');
+          return audit === 'none' ? null : audit;
+        },
+      });
+      const run = await runner.start();
+      const terminal = await runner.terminal();
+      const message = await store.getMessage(run.outputMessageId);
+      assert.ok(message);
+      const tools = message.parts
+        .filter((part) => part.kind === 'tool')
+        .map((part) => narrow<ChatToolView>(part.tool));
+      if (audit === 'none' || audit === 'failed') {
+        assert.equal(terminal.status, 'completed');
+        assert.equal(tools[0]!.status, 'failed');
+        assert.equal(laterWrites, 1);
+        assert.equal(steps, 2);
+      } else {
+        assert.equal(terminal.status, 'failed');
+        assert.equal(terminal.errorCode, 'tool-result-unknown');
+        assert.equal(tools[0]!.status, 'unknown');
+        assert.equal(tools[0]!.errorCode, 'connection-write-unknown');
+        assert.equal((await store.getToolExecution(tools[0]!.executionId))?.status, 'unknown');
+        assert.equal(tools[1]!.status, 'cancelled');
+        assert.equal(laterWrites, 0);
+        assert.equal(steps, 1);
+      }
+    }));
+}
+
+for (const [status, code] of [
+  [401, 'connection-reauthorization-required'],
+  [403, 'connection-capability-denied'],
+] as const) {
+  test(`HTTP ${status} 的真实数据库 failed 审计保持确定失败`, async () =>
+    fixture(async ({ database, dbpath, store, create }) => {
+      let steps = 0;
+      const name = pluginToolName('connectors.notion', 'request_write');
+      const writer = createCredentialWriter(async () => new Response('redacted', { status }));
+      const model = {
+        toolsSupported: true,
+        async *stream() {
+          steps++;
+          if (steps === 1) {
+            yield* namedCallEvents(name, {}, 'write');
+            yield { type: 'finish', toolCalls: true };
+          } else yield* textEvents('已收到拒绝');
+        },
+      } satisfies ModelDriver;
+      const runner = create(model, {
+        definitions: [],
+        dynamicDefinitions: () => [
+          {
+            name,
+            description: 'Notion write',
+            inputSchema: z.object({}),
+            async execute(_input, scope) {
+              const db = new DatabaseSync(dbpath);
+              try {
+                db.prepare(
+                  "INSERT INTO connection_writes(execution_id,run_id,connection_id,generation,request_hash,status,created_at) VALUES(?,?,?,1,'hash','pending',0)",
+                ).run(scope.executionId!, scope.runId!, 'fixture');
+              } finally {
+                db.close();
+              }
+              try {
+                await writer(
+                  canonicalNotionWrite({ method: 'POST', path: '/v1/pages', body: { title: 'x' } }),
+                  'token',
+                  scope.signal,
+                );
+              } catch (error) {
+                assert.ok(error instanceof ConnectionError);
+                database.store.finishConnectionWrite({
+                  executionId: scope.executionId!,
+                  status: 'failed',
+                  code: error.code,
+                });
+                throw new FileReadError(error.code);
+              }
+              throw new Error('unexpected success');
+            },
+          },
+        ],
+        readConnectionWriteStatus: async (id) => database.store.getConnectionWriteStatus(id),
+      });
+      const run = await runner.start();
+      const terminal = await runner.terminal();
+      const message = await store.getMessage(run.outputMessageId);
+      const call = narrow<ChatToolView>(message?.parts.find((part) => part.kind === 'tool')?.tool);
+      assert.equal(database.store.getConnectionWriteStatus(call.executionId), 'failed');
+      assert.equal(call.status, 'failed');
+      assert.equal(call.errorCode, code);
+      assert.equal(terminal.status, 'completed');
+      assert.equal(steps, 2);
+    }));
 }
 
 test('文本按 1 起始行分页，CRLF 与 Unicode 完整，范围读取不标为容量截断', async () =>

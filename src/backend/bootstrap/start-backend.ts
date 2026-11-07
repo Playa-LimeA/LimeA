@@ -342,6 +342,8 @@ export function startBackend(): void {
         return services.questions.continuePopQuiz(operation.input);
       case 'list-approvals':
         return services.conversations.listApprovals(operation.sessionId);
+      case 'get-pending-approval':
+        return services.permissions.getPendingApproval(operation.approvalId);
       case 'decide-approval':
         return services.permissions.decide(operation.input);
       case 'get-sandbox-state':

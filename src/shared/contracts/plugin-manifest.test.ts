@@ -40,6 +40,25 @@ test('完整插件页独立于连接声明，插图可省略且不能加载外�
     'assets/banner.webp',
   );
 });
+test('连接仅允许明确的只读或读写许可集合', () => {
+  for (const permissionSet of ['notion-read', 'notion-read-write'])
+    assert.equal(
+      pluginManifestSchema.safeParse({
+        ...base,
+        apiVersion: 10,
+        connections: [{ provider: 'notion', permissionSet }],
+      }).success,
+      true,
+    );
+  assert.equal(
+    pluginManifestSchema.safeParse({
+      ...base,
+      apiVersion: 10,
+      connections: [{ provider: 'notion', permissionSet: 'notion-admin' }],
+    }).success,
+    false,
+  );
+});
 const provider = { id: 'fixture.search', name: 'Search' };
 const panel = {
   id: 'fixture.compatibility.panel',

@@ -44,7 +44,23 @@ export function FallbackRenderer(props: ToolRendererProps) {
           <ToolOutput
             label={t('chat.tools.summary')}
             output={props.view.result}
-            errorText={props.view.errorCode ? t('chat.tools.genericFailure') : undefined}
+            errorText={
+              props.view.errorCode
+                ? t(
+                    props.view.status === 'unknown'
+                      ? 'chat.tools.errors.tool-result-unknown'
+                      : props.view.errorCode === 'connection-write-in-progress'
+                        ? 'chat.tools.errors.connection-write-in-progress'
+                        : props.view.errorCode === 'connection-capability-denied'
+                          ? 'chat.tools.errors.connection-capability-denied'
+                          : props.view.errorCode === 'connection-reauthorization-required'
+                            ? 'chat.tools.errors.connection-reauthorization-required'
+                            : props.view.errorCode === 'connection-rate-limited'
+                              ? 'chat.tools.errors.connection-rate-limited'
+                              : 'chat.tools.genericFailure',
+                  )
+                : undefined
+            }
           />
         </>
       )}

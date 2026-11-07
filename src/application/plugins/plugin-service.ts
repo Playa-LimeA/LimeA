@@ -104,7 +104,7 @@ export function createPluginService(options: {
               connectionAccess: {
                 installationId: p.installationId,
                 digest: p.digest,
-                permissionLabel: 'notion-read',
+                permissionLabel: p.manifest.connections[0]!.permissionSet,
               },
             }
           : {}),

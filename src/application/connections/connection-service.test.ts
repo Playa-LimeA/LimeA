@@ -28,6 +28,47 @@ const token = {
   requestedPermissionSet: 'notion-read',
   capabilitiesVerified: false,
 };
+test('unknown write review and resolution require the current installed plugin identity', async () => {
+  const f = fixture();
+  const record = {
+    executionId: 'execution-review',
+    inputJson: '{"method":"POST","path":"/v1/pages","body":{"title":"saved"}}',
+    createdAt: 1,
+    workspaceId: null,
+    workspaceName: null,
+  };
+  let pending = [record];
+  f.store.listUnresolvedConnectionWrites = async () => pending;
+  f.store.resolveConnectionWrite = async ({ executionId }) => {
+    pending = pending.filter((entry) => entry.executionId !== executionId);
+  };
+  await f.service.initialize();
+  const owner = {
+    pluginId: 'connectors.notion',
+    installationId: f.plugin().installationId,
+    digest: f.plugin().digest,
+  };
+  const review = await f.service.requestForPlugin({
+    ...owner,
+    request: { action: 'review-unknown' },
+  });
+  assert.deepEqual(review.unknownWrites, [record]);
+  await assert.rejects(
+    f.service.requestForPlugin({
+      ...owner,
+      digest: 'b'.repeat(64),
+      request: { action: 'resolve-unknown', executionId: record.executionId },
+    }),
+    { code: 'connection-access-denied' },
+  );
+  assert.deepEqual(pending, [record]);
+  const result = await f.service.requestForPlugin({
+    ...owner,
+    request: { action: 'resolve-unknown', executionId: record.executionId },
+  });
+  assert.deepEqual(result.unknownWrites, []);
+  await f.service.dispose();
+});
 test('plugin page requests reject mismatched plugin identities, stale digests and disabled installations', async () => {
   const f = fixture();
   await f.service.initialize();
@@ -56,14 +97,61 @@ test('a queued permission change cannot authorize an updated installation', asyn
   const f = fixture();
   await f.service.initialize();
   await f.connect();
+  const current = f.service.view().connection!;
   const pending = f.service.requestForPlugin({
     pluginId: 'connectors.notion',
     installationId: f.plugin().installationId,
     digest: f.plugin().digest,
-    request: { action: 'grant', allowed: true },
+    request: {
+      action: 'grant',
+      allowed: true,
+      expectedConnectionId: current.id,
+      expectedGeneration: current.generation,
+    },
   });
   f.setPlugin({ ...f.plugin(), digest: 'b'.repeat(64) });
   await assert.rejects(pending, { code: 'connection-access-denied' });
+  assert.equal(f.service.view().plugin.allowed, false);
+  await f.service.dispose();
+});
+test('a grant captured for one connection cannot authorize a replacement', async () => {
+  const f = fixture();
+  await f.service.initialize();
+  await f.connect();
+  const owner = {
+    pluginId: 'connectors.notion',
+    installationId: f.plugin().installationId,
+    digest: f.plugin().digest,
+  };
+  const old = f.service.view().connection!;
+  await assert.rejects(
+    f.service.requestForPlugin({ ...owner, request: { action: 'grant', allowed: true } }),
+    { code: 'connection-grant-unavailable' },
+  );
+  await assert.rejects(
+    f.service.requestForPlugin({
+      ...owner,
+      request: {
+        action: 'grant',
+        allowed: true,
+        expectedConnectionId: randomUUID(),
+        expectedGeneration: old.generation,
+      },
+    }),
+    { code: 'connection-grant-unavailable' },
+  );
+  const disconnecting = f.service.request({ action: 'disconnect' });
+  const pending = f.service.requestForPlugin({
+    ...owner,
+    request: {
+      action: 'grant',
+      allowed: true,
+      expectedConnectionId: old.id,
+      expectedGeneration: old.generation,
+    },
+  });
+  await disconnecting;
+  await assert.rejects(pending, { code: 'connection-grant-unavailable' });
   assert.equal(f.service.view().plugin.allowed, false);
   await f.service.dispose();
 });
@@ -85,6 +173,16 @@ function fixture() {
     finishConnectionRun: async (id) => {
       bindings.delete(id);
     },
+    beginConnectionWrite: async () => {
+      audit.push({ status: 'pending' });
+    },
+    finishConnectionWrite: async (input) => {
+      audit.at(-1)!.status = input.status;
+    },
+    recoverConnectionWrites: async () => {},
+    listUnresolvedConnectionWrites: async () => [],
+    resolveConnectionWrite: async () => {},
+    getConnectionWriteStatus: async () => null,
     beginConnectionRead: async () => {
       audit.push({ status: 'pending' });
     },
@@ -128,6 +226,11 @@ function fixture() {
   const remote = new Map<string, 'refresh' | 'revoke'>();
   let gate: Promise<void> | undefined, refreshGate: Promise<void> | undefined;
   let read: () => Promise<unknown> = async () => ({ items: [] });
+  let write: (signal: AbortSignal) => Promise<unknown> = async () => ({
+    status: 200,
+    headers: {},
+    body: '{}',
+  });
   const make = () =>
     createConnectionService({
       store,
@@ -137,6 +240,7 @@ function fixture() {
       now: () => time,
       pollMs: 60_000,
       read: async () => (await read()) as never,
+      write: async (_input, _token, signal) => (await write(signal)) as never,
       gateway: {
         async post(path, value) {
           const body = value as Record<string, unknown>;
@@ -255,8 +359,151 @@ function fixture() {
     setRead: (value: typeof read) => {
       read = value;
     },
+    setWrite: (value: typeof write) => {
+      write = value;
+    },
   };
 }
+
+test('read grant cannot become read-write without explicit regrant and new run binding', async () => {
+  const f = fixture();
+  await f.service.initialize();
+  await f.connect();
+  await f.service.request({ action: 'grant', allowed: true });
+  await f.service.bindRun('run-1', 'session-1');
+  f.setPlugin({ ...f.plugin(), permissionSet: 'notion-read-write' });
+  assert.equal(f.service.view().plugin.allowed, false);
+  await assert.rejects(f.service.capability(f.plugin(), f.scope()).request(readRequest), {
+    code: 'connection-access-denied',
+  });
+  await f.service.request({ action: 'grant', allowed: true });
+  assert.equal(f.state().grants[0]?.permissionSet, 'notion-read-write');
+  await assert.rejects(f.service.capability(f.plugin(), f.scope()).request(readRequest), {
+    code: 'connection-access-denied',
+  });
+  await f.service.bindRun('run-2', 'session-1');
+  await f.service.capability(f.plugin(), f.scope('run-2')).request(readRequest);
+  await f.service.dispose();
+});
+
+for (const code of [
+  'connection-reauthorization-required',
+  'connection-capability-denied',
+  'connection-rate-limited',
+]) {
+  test(`definitive write rejection ${code} is recorded failed`, async () => {
+    const f = fixture();
+    await f.service.initialize();
+    await f.connect();
+    f.setPlugin({ ...f.plugin(), permissionSet: 'notion-read-write' });
+    await f.service.request({ action: 'grant', allowed: true });
+    await f.service.bindRun('run-1', 'session-1');
+    let calls = 0;
+    f.setWrite(async () => {
+      calls++;
+      throw new ConnectionError(code);
+    });
+    await assert.rejects(
+      f.service.capability(f.plugin(), f.scope()).request({
+        provider: 'notion',
+        method: 'POST',
+        url: 'https://api.notion.com/v1/pages',
+        body: '{"parent":{}}',
+      }),
+      { code },
+    );
+    assert.equal(calls, 1);
+    assert.equal(f.audit.at(-1)?.status, 'failed');
+    if (code === 'connection-reauthorization-required')
+      assert.equal(f.service.view().connection?.status, 'reauthorization_required');
+    await f.service.dispose();
+  });
+}
+test('write is not dispatched if credentials rotate while intent is being committed', async () => {
+  const f = fixture();
+  await f.service.initialize();
+  await f.connect();
+  f.setPlugin({ ...f.plugin(), permissionSet: 'notion-read-write' });
+  await f.service.request({ action: 'grant', allowed: true });
+  await f.service.bindRun('run-1', 'session-1');
+  f.store.beginConnectionWrite = async () => {
+    f.audit.push({ status: 'pending' });
+    await f.service.request({ action: 'refresh' });
+  };
+  let calls = 0;
+  f.setWrite(async () => {
+    calls++;
+    return { status: 200, headers: {}, body: '{}' };
+  });
+  await assert.rejects(
+    f.service.capability(f.plugin(), f.scope()).request({
+      provider: 'notion',
+      method: 'POST',
+      url: 'https://api.notion.com/v1/pages',
+      body: '{"parent":{}}',
+    }),
+    { code: 'connection-refresh-pending' },
+  );
+  assert.equal(calls, 0);
+  assert.equal(f.audit.at(-1)?.status, 'failed');
+  await f.service.dispose();
+});
+
+test('write response loss is recorded unknown and reported without replay', async () => {
+  const f = fixture();
+  await f.service.initialize();
+  await f.connect();
+  f.setPlugin({ ...f.plugin(), permissionSet: 'notion-read-write' });
+  await f.service.request({ action: 'grant', allowed: true });
+  await f.service.bindRun('run-1', 'session-1');
+  let calls = 0;
+  f.setWrite(async () => {
+    calls++;
+    throw new Error('connection reset');
+  });
+  await assert.rejects(
+    f.service.capability(f.plugin(), f.scope()).request({
+      provider: 'notion',
+      method: 'POST',
+      url: 'https://api.notion.com/v1/pages',
+      body: '{"parent":{}}',
+    }),
+    { code: 'connection-write-unknown' },
+  );
+  assert.equal(calls, 1);
+  assert.equal(f.audit.at(-1)?.status, 'unknown');
+  await f.service.dispose();
+});
+
+test('aborting an already dispatched write preserves unknown instead of cancellation', async () => {
+  const f = fixture();
+  await f.service.initialize();
+  await f.connect();
+  f.setPlugin({ ...f.plugin(), permissionSet: 'notion-read-write' });
+  await f.service.request({ action: 'grant', allowed: true });
+  await f.service.bindRun('run-1', 'session-1');
+  const started = Promise.withResolvers<void>();
+  f.setWrite(async (signal) => {
+    started.resolve();
+    await new Promise<void>((_resolve, reject) =>
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true }),
+    );
+  });
+  const controller = new AbortController();
+  const pending = f.service
+    .capability(f.plugin(), { ...f.scope(), signal: controller.signal })
+    .request({
+      provider: 'notion',
+      method: 'POST',
+      url: 'https://api.notion.com/v1/pages',
+      body: '{"parent":{}}',
+    });
+  await started.promise;
+  controller.abort();
+  await assert.rejects(pending, { code: 'connection-write-unknown' });
+  assert.equal(f.audit.at(-1)?.status, 'unknown');
+  await f.service.dispose();
+});
 
 test('credentials are encrypted before ack; lost ack survives restart without reopening browser', async () => {
   const f = fixture();
