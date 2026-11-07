@@ -48,6 +48,9 @@ jobs:
       - name: Prepare MXC SDK
         # 类型检查引用编译后的 MXC SDK；只编译上游接口，不构建 Windows 原生库。
         run: node scripts/prepare-mxc.mjs --sdk-only
+      - name: Build test artifacts
+        # 部分测试直接引用 out/execution 与 out/storage 的编译产物，类型检查前需要先生成。
+        run: pnpm build:search-providers && pnpm build:model-catalog && pnpm build:harness && pnpm build:database
       - name: Check
         # ESLint 在 2 GB 默认堆下会 OOM；runner 内存足够，显式放宽到 4 GB。
         env:
