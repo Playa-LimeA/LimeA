@@ -1,3 +1,7 @@
+import {
+  GITHUB_AUTHORIZATIONS_URL,
+  GITHUB_INSTALL_URL,
+} from '../../shared/contracts/connections.ts';
 import { timingSafeEqual } from 'node:crypto';
 import {
   connectionHostRequestSchema,
@@ -21,6 +25,18 @@ export function createConnectionVault(options: {
       if (input.action === 'check') return { ok: true, value: '' };
       if (input.action === 'browse') {
         const url = new URL(input.url);
+        if (input.registration === 'github') {
+          if (
+            ![
+              'https://github.com/login/device',
+              GITHUB_AUTHORIZATIONS_URL,
+              GITHUB_INSTALL_URL,
+            ].includes(url.href)
+          )
+            throw new Error();
+          await options.browse(url.href);
+          return { ok: true, value: '' };
+        }
         const google =
           url.origin === 'https://accounts.google.com' &&
           url.pathname === '/o/oauth2/v2/auth' &&
@@ -62,7 +78,9 @@ export function createConnectionVault(options: {
       // Only reads accept that exact legacy binding; new records use the current gateway.
       const expectedBindings = [
         Buffer.from(binding),
-        Buffer.from(JSON.stringify({ ...input.binding, gateway: legacyGateway })),
+        ...(input.binding.registration === 'github'
+          ? []
+          : [Buffer.from(JSON.stringify({ ...input.binding, gateway: legacyGateway }))]),
       ];
       const actual = Buffer.from(envelope.binding);
       if (

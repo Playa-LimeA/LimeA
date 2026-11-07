@@ -18,7 +18,7 @@ export const connectionTokenSchema = z
     expiresAt: z.number().nullable(),
     expiryKnowledge: z.enum(['known', 'unknown']),
     identity,
-    requestedPermissionSet: z.enum(['notion-read', 'gmail-modify']),
+    requestedPermissionSet: z.enum(['notion-read', 'gmail-modify', 'github-repository']),
     capabilitiesVerified: z.literal(false),
   })
   .strict();
@@ -60,6 +60,7 @@ const flow = z
     connectionId: z.uuid(),
     error: z.string().nullable(),
     cancelConfirmed: z.boolean(),
+    userCode: z.string().max(32).optional(),
   })
   .strict();
 const operation = z
@@ -86,7 +87,9 @@ const grant = z
     generation: z.number().int(),
     version: z.number().int(),
     allowed: z.boolean(),
-    permissionSet: z.enum(['notion-read', 'notion-read-write', 'gmail-modify']).optional(),
+    permissionSet: z
+      .enum(['notion-read', 'notion-read-write', 'gmail-modify', 'github-repository'])
+      .optional(),
   })
   .strict();
 export const connectionRunBindingSchema = z
@@ -98,7 +101,9 @@ export const connectionRunBindingSchema = z
     grantVersion: z.number().int(),
     installationId: z.uuid(),
     digest: z.string().length(64),
-    permissionSet: z.enum(['notion-read', 'notion-read-write', 'gmail-modify']).optional(),
+    permissionSet: z
+      .enum(['notion-read', 'notion-read-write', 'gmail-modify', 'github-repository'])
+      .optional(),
   })
   .strict();
 export type ConnectionRunBinding = z.infer<typeof connectionRunBindingSchema>;

@@ -8,15 +8,23 @@ import {
 import { fail } from './errors.ts';
 import {
   isConnectionWriteTool,
+  connectionWriteRegistration,
   resolveConnectionToolWrite,
 } from '../connections/connection-operations.ts';
 
-import { isGmailWriteTool } from '../connections/gmail-operations.ts';
 import type { Registration } from '../../shared/contracts/connections.ts';
 const stateTable = (registration?: Registration) =>
-  registration === 'google' ? 'google_connection_state' : 'connection_state';
+  registration === 'github'
+    ? 'github_connection_state'
+    : registration === 'google'
+      ? 'google_connection_state'
+      : 'connection_state';
 const bindingTable = (registration?: Registration) =>
-  registration === 'google' ? 'google_connection_run_bindings' : 'connection_run_bindings';
+  registration === 'github'
+    ? 'github_connection_run_bindings'
+    : registration === 'google'
+      ? 'google_connection_run_bindings'
+      : 'connection_run_bindings';
 export function createConnectionRepositories(db: DatabaseSync): {
   [K in keyof ConnectionStore]: (
     ...args: Parameters<ConnectionStore[K]>
@@ -60,7 +68,7 @@ export function createConnectionRepositories(db: DatabaseSync): {
       if (
         !row ||
         !isConnectionWriteTool(String(row['toolName'])) ||
-        isGmailWriteTool(String(row['toolName'])) !== (input.registration === 'google') ||
+        connectionWriteRegistration(String(row['toolName'])) !== (input.registration ?? 'notion') ||
         row['runStatus'] !== 'running' ||
         row['approvalStatus'] !== 'approved'
       )

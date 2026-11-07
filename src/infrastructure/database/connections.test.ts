@@ -11,6 +11,7 @@ import { createDatabaseClient } from './client.ts';
 import { loadMigrations, migrateDatabase } from './migrations.ts';
 import { createRepositories } from './repositories.ts';
 import { DEFAULT_CONNECTION_STATE } from '../../application/ports/connection-store.ts';
+import { resolveGithubToolWrite } from '../connections/github-operations.ts';
 import { resolveGmailToolWrite } from '../connections/gmail-operations.ts';
 import { canonicalNotionWrite } from '../../application/connections/credential-write.ts';
 import { pluginToolName } from '../../plugins/backend/tool-registry.ts';
@@ -597,101 +598,128 @@ test('real database worker persists connection snapshots across close/reopen and
   }
 });
 
-test('Gmail and Notion isolate state, run bindings and the exact approved mail write', async () => {
-  const db = new DatabaseSync(':memory:');
-  try {
-    const migrations = loadMigrations(resolve('src/infrastructure/database/migrations'));
-    await migrateDatabase(
-      db,
-      migrations,
-      () => {},
-      async () => {},
-    );
-    const repo = createRepositories(db);
-    const next = { ...DEFAULT_CONNECTION_STATE, revision: 1 };
-    repo.saveConnectionState({ state: next, expectedRevision: 0 });
-    assert.equal(repo.getConnectionState('google').revision, 0);
-    repo.saveConnectionState({ registration: 'google', state: next, expectedRevision: 0 });
-    repo.saveConnectionState({
-      registration: 'google',
-      state: { ...next, revision: 2 },
-      expectedRevision: 1,
-    });
-    assert.equal(repo.getConnectionState().revision, 1);
-    assert.equal(repo.getConnectionState('google').revision, 2);
-    repo.createSession({ sessionId: 'both', title: 'Two connections' });
-    repo.beginRun({
-      sessionId: 'both',
-      runId: 'shared',
-      requestKey: 'both',
-      inputMessageId: 'msg',
-      content: 'test',
-      outputMessageId: 'reply',
-    });
-    const run = {
-      runId: 'shared',
-      sessionId: 'both',
-      connectionId: randomUUID(),
-      generation: 1,
-      grantVersion: 1,
-      installationId: randomUUID(),
-      digest: 'a'.repeat(64),
-    };
-    repo.bindConnectionRun(run);
-    const mail = { ...run, connectionId: randomUUID(), permissionSet: 'gmail-modify' as const };
-    repo.bindConnectionRun(mail, 'google');
-    assert.equal(repo.getConnectionRun('shared')?.connectionId, run.connectionId);
-    assert.equal(repo.getConnectionRun('shared', 'google')?.connectionId, mail.connectionId);
-    const name = pluginToolName('connectors.gmail', 'send_message');
-    const input = { to: ['owner@example.org'], subject: 'Meeting', text: 'Confirmed' };
-    const request = resolveGmailToolWrite(name, input);
-    db.prepare(
-      "INSERT INTO model_steps(step_id,run_id,ordinal,status,started_at) VALUES('step','shared',0,'streaming',0)",
-    ).run();
-    db.prepare(
-      "INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,input_json,created_at,started_at) VALUES('mail','shared','step','call','reply','part',0,?,'running',?,0,0)",
-    ).run(name, JSON.stringify(input));
-    const intent = {
-      registration: 'google' as const,
-      runId: 'shared',
-      sessionId: 'both',
-      executionId: 'mail',
-      connectionId: mail.connectionId,
-      generation: 1,
-      method: request.method,
-      path: request.path,
-      hash: request.hash,
-      createdAt: 1,
-    };
-    assert.throws(() => repo.beginConnectionWrite(intent));
-    db.prepare(
-      "INSERT INTO tool_approvals(approval_id,execution_id,path,kind,access_mode,input_json,status,automatic,created_at) VALUES('approve','mail',?,'connection-write','write',?,'approved',0,0)",
-    ).run(request.method + ' ' + request.path, JSON.stringify(input));
-    assert.throws(() =>
-      repo.beginConnectionWrite({
-        ...intent,
-        registration: 'notion',
-        connectionId: run.connectionId,
-      }),
-    );
-    const replacement = resolveGmailToolWrite(name, { ...input, to: ['other@example.org'] });
-    assert.throws(() => repo.beginConnectionWrite({ ...intent, hash: replacement.hash }));
-    repo.beginConnectionWrite(intent);
-    repo.finishConnectionWrite({
-      executionId: 'mail',
-      status: 'unknown',
-      code: 'connection-write-unknown',
-    });
-    assert.equal(repo.listUnresolvedConnectionWrites('notion').length, 0);
-    assert.equal(repo.listUnresolvedConnectionWrites('google')[0]?.executionId, 'mail');
-    assert.throws(() =>
-      repo.resolveConnectionWrite({ registration: 'notion', executionId: 'mail', resolvedAt: 2 }),
-    );
-    repo.resolveConnectionWrite({ registration: 'google', executionId: 'mail', resolvedAt: 2 });
-    repo.finishConnectionRun('shared', 'google');
-    assert.ok(repo.getConnectionRun('shared'));
-    assert.equal(repo.getConnectionRun('shared', 'google'), null);
-  } finally {
-    db.close();
-  }
-});
+for (const registration of ['google', 'github'] as const)
+  test(`${registration} and Notion isolate state, run bindings and exact approved writes`, async () => {
+    const db = new DatabaseSync(':memory:');
+    try {
+      const migrations = loadMigrations(resolve('src/infrastructure/database/migrations'));
+      await migrateDatabase(
+        db,
+        migrations,
+        () => {},
+        async () => {},
+      );
+      const repo = createRepositories(db);
+      const next = { ...DEFAULT_CONNECTION_STATE, revision: 1 };
+      repo.saveConnectionState({ state: next, expectedRevision: 0 });
+      assert.equal(repo.getConnectionState(registration).revision, 0);
+      repo.saveConnectionState({ registration: registration, state: next, expectedRevision: 0 });
+      repo.saveConnectionState({
+        registration: registration,
+        state: { ...next, revision: 2 },
+        expectedRevision: 1,
+      });
+      assert.equal(repo.getConnectionState().revision, 1);
+      assert.equal(repo.getConnectionState(registration).revision, 2);
+      repo.createSession({ sessionId: 'both', title: 'Two connections' });
+      repo.beginRun({
+        sessionId: 'both',
+        runId: 'shared',
+        requestKey: 'both',
+        inputMessageId: 'msg',
+        content: 'test',
+        outputMessageId: 'reply',
+      });
+      const run = {
+        runId: 'shared',
+        sessionId: 'both',
+        connectionId: randomUUID(),
+        generation: 1,
+        grantVersion: 1,
+        installationId: randomUUID(),
+        digest: 'a'.repeat(64),
+      };
+      repo.bindConnectionRun(run);
+      const mail = {
+        ...run,
+        connectionId: randomUUID(),
+        permissionSet:
+          registration === 'github' ? ('github-repository' as const) : ('gmail-modify' as const),
+      };
+      repo.bindConnectionRun(mail, registration);
+      assert.equal(repo.getConnectionRun('shared')?.connectionId, run.connectionId);
+      assert.equal(repo.getConnectionRun('shared', registration)?.connectionId, mail.connectionId);
+      const name = pluginToolName(
+        registration === 'github' ? 'connectors.github' : 'connectors.gmail',
+        registration === 'github' ? 'write' : 'send_message',
+      );
+      const input =
+        registration === 'github'
+          ? {
+              method: 'PUT',
+              path: '/repos/Playa-LimeA/LimeA-Rules/contents/test.md',
+              body: { message: 'Update', content: 'Zml4dHVyZQ==', sha: 'base' },
+            }
+          : { to: ['owner@example.org'], subject: 'Meeting', text: 'Confirmed' };
+      const resolveWrite =
+        registration === 'github' ? resolveGithubToolWrite : resolveGmailToolWrite;
+      const request = resolveWrite(name, input);
+      db.prepare(
+        "INSERT INTO model_steps(step_id,run_id,ordinal,status,started_at) VALUES('step','shared',0,'streaming',0)",
+      ).run();
+      db.prepare(
+        "INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,input_json,created_at,started_at) VALUES('mail','shared','step','call','reply','part',0,?,'running',?,0,0)",
+      ).run(name, JSON.stringify(input));
+      const intent = {
+        registration,
+        runId: 'shared',
+        sessionId: 'both',
+        executionId: 'mail',
+        connectionId: mail.connectionId,
+        generation: 1,
+        method: request.method,
+        path: request.path,
+        hash: request.hash,
+        createdAt: 1,
+      };
+      assert.throws(() => repo.beginConnectionWrite(intent));
+      db.prepare(
+        "INSERT INTO tool_approvals(approval_id,execution_id,path,kind,access_mode,input_json,status,automatic,created_at) VALUES('approve','mail',?,'connection-write','write',?,'approved',0,0)",
+      ).run(request.method + ' ' + request.path, JSON.stringify(input));
+      assert.throws(() =>
+        repo.beginConnectionWrite({
+          ...intent,
+          registration: 'notion',
+          connectionId: run.connectionId,
+        }),
+      );
+      const replacement = resolveWrite(
+        name,
+        registration === 'github'
+          ? { ...input, body: { ...input.body, content: 'b3RoZXI=' } }
+          : { ...input, to: ['other@example.org'] },
+      );
+      assert.throws(() => repo.beginConnectionWrite({ ...intent, hash: replacement.hash }));
+      repo.beginConnectionWrite(intent);
+      repo.finishConnectionWrite({
+        executionId: 'mail',
+        status: 'unknown',
+        code: 'connection-write-unknown',
+      });
+      assert.equal(repo.listUnresolvedConnectionWrites('notion').length, 0);
+      assert.equal(repo.listUnresolvedConnectionWrites(registration)[0]?.executionId, 'mail');
+      assert.throws(() =>
+        repo.resolveConnectionWrite({ registration: 'notion', executionId: 'mail', resolvedAt: 2 }),
+      );
+      repo.resolveConnectionWrite({
+        registration: registration,
+        executionId: 'mail',
+        resolvedAt: 2,
+      });
+      repo.finishConnectionRun('shared', registration);
+      assert.ok(repo.getConnectionRun('shared'));
+      assert.equal(repo.getConnectionRun('shared', registration), null);
+    } finally {
+      db.close();
+    }
+  });

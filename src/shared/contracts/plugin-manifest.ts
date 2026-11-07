@@ -153,6 +153,10 @@ const connectionPluginManifestSchema = toolPluginManifestBase
             provider: z.literal('google'),
             permissionSet: z.literal('gmail-modify'),
           }),
+          z.strictObject({
+            provider: z.literal('github'),
+            permissionSet: z.literal('github-repository'),
+          }),
         ]),
       )
       .max(1)

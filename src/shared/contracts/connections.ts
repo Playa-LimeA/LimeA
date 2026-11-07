@@ -2,7 +2,12 @@ import { z } from 'zod';
 
 export const NOTION_GATEWAY = 'https://oauth.playalimea.cn';
 export const NOTION_REGISTRATION = 'notion';
-export type Registration = 'notion' | 'google';
+export type Registration = 'notion' | 'google' | 'github';
+export const GITHUB_CLIENT_ID = 'Iv23liVqyTYU12R0lEZo';
+export const GITHUB_INSTALL_URL = 'https://github.com/apps/limea-connector/installations/new';
+export const GITHUB_AUTHORIZATIONS_URL =
+  'https://github.com/settings/connections/applications/' + GITHUB_CLIENT_ID;
+export const GITHUB_PLUGIN_ID = 'connectors.github';
 export const GMAIL_PLUGIN_ID = 'connectors.gmail';
 export const NOTION_PLUGIN_ID = 'connectors.notion';
 export const connectionActionSchema = z.discriminatedUnion('action', [
@@ -12,6 +17,7 @@ export const connectionActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('cancel') }).strict(),
   z.object({ action: z.literal('disconnect') }).strict(),
   z.object({ action: z.literal('refresh') }).strict(),
+  z.object({ action: z.enum(['manage', 'install']) }).strict(),
   z
     .object({
       action: z.literal('grant'),
@@ -79,6 +85,7 @@ export const connectionViewSchema = z
           'unknown',
         ]),
         pending: z.boolean(),
+        userCode: z.string().max(32).optional(),
         expiresAt: z.number(),
         error: z.string().nullable(),
       })
@@ -106,21 +113,26 @@ export interface ConnectionApi {
 // This transport is only between the trusted backend and main process, never the preload API.
 export const connectionSecretBindingSchema = z
   .object({
-    gateway: z.literal(NOTION_GATEWAY),
-    registration: z.enum([NOTION_REGISTRATION, 'google']),
+    gateway: z.enum([NOTION_GATEWAY, 'https://github.com']),
+    registration: z.enum([NOTION_REGISTRATION, 'google', 'github']),
     id: z.uuid(),
     generation: z.number().int().nonnegative(),
     version: z.number().int().nonnegative(),
     purpose: z.enum(['authorization', 'operation', 'credentials']),
   })
-  .strict();
+  .strict()
+  .refine(
+    (binding) =>
+      binding.gateway ===
+      (binding.registration === 'github' ? 'https://github.com' : NOTION_GATEWAY),
+  );
 export type ConnectionSecretBinding = z.infer<typeof connectionSecretBindingSchema>;
 export const connectionHostRequestSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('check') }).strict(),
   z
     .object({
       action: z.literal('browse'),
-      registration: z.enum(['notion', 'google']).default('notion'),
+      registration: z.enum(['notion', 'google', 'github']).default('notion'),
       url: z.string().max(4096),
     })
     .strict(),

@@ -9,12 +9,21 @@ import {
   checkGmailRead,
   gmailOrigin,
 } from '../../infrastructure/connections/gmail-operations.ts';
+import {
+  canonicalGithubWrite,
+  checkGithubRead,
+  githubOrigin,
+} from '../../infrastructure/connections/github-operations.ts';
+import type { GithubDeviceProvider, GithubDeviceCode } from './github-device.ts';
 import { checkCredentialRequest } from './credential-request.ts';
 import { canonicalNotionWrite } from './credential-write.ts';
 import {
   ConnectionError,
   NOTION_GATEWAY,
   GMAIL_PLUGIN_ID,
+  GITHUB_PLUGIN_ID,
+  GITHUB_INSTALL_URL,
+  GITHUB_AUTHORIZATIONS_URL,
   type Registration,
   NOTION_PLUGIN_ID,
   connectionActionSchema,
@@ -40,7 +49,7 @@ export interface ConnectorPlugin {
   digest: string;
   active: boolean;
   name: string;
-  permissionSet?: 'notion-read' | 'notion-read-write' | 'gmail-modify';
+  permissionSet?: 'notion-read' | 'notion-read-write' | 'gmail-modify' | 'github-repository';
 }
 export interface ConnectionScope {
   runId: string;
@@ -49,7 +58,15 @@ export interface ConnectionScope {
   signal: AbortSignal;
 }
 export type { NotionRead } from '../../shared/contracts/connections.ts';
-type Secret = { verifier: string; request: Record<string, unknown>; url?: string };
+type Secret = {
+  verifier: string;
+  request: Record<string, unknown>;
+  url?: string;
+  device?: GithubDeviceCode;
+  nextPollAt?: number;
+  polling?: boolean;
+  token?: ReturnType<typeof connectionTokenSchema.parse>;
+};
 const activeAuth = (s: string) => ['preparing', 'authorizing', 'persisted'].includes(s);
 const activeOp = (s: string) => ['planned', 'in_flight', 'committed'].includes(s);
 const code = (e: unknown) =>
@@ -63,6 +80,7 @@ export function createConnectionService(options: {
   store: ConnectionStore;
   host(request: ConnectionHostRequest): Promise<ConnectionHostReply>;
   gateway: GatewayClient;
+  github?: GithubDeviceProvider;
   plugin(): ConnectorPlugin | null;
   isRunActive(runId: string, sessionId: string): Promise<boolean>;
   read(
@@ -71,7 +89,7 @@ export function createConnectionService(options: {
     signal: AbortSignal,
   ): Promise<ConnectionHttpResponse>;
   write?(
-    input: ReturnType<typeof canonicalNotionWrite>,
+    input: ReturnType<typeof canonicalNotionWrite> | ReturnType<typeof canonicalGithubWrite>,
     token: string,
     signal: AbortSignal,
   ): Promise<ConnectionHttpResponse>;
@@ -80,9 +98,10 @@ export function createConnectionService(options: {
 }) {
   const registration = options.registration ?? 'notion';
   const google = registration === 'google';
-  const permissionSet = google ? 'gmail-modify' : 'notion-read';
+  const github = registration === 'github';
+  const permissionSet = github ? 'github-repository' : google ? 'gmail-modify' : 'notion-read';
   const creationPath = '/v1/registrations/' + registration;
-  const resultPath = google ? creationPath : '/v1';
+  const resultPath = google || github ? creationPath : '/v1';
   const parseToken = (raw: unknown) => {
     const token = connectionTokenSchema.parse(raw);
     if (token.requestedPermissionSet !== permissionSet)
@@ -95,7 +114,7 @@ export function createConnectionService(options: {
     version: number,
     purpose: ConnectionSecretBinding['purpose'],
   ): ConnectionSecretBinding => ({
-    gateway: NOTION_GATEWAY,
+    gateway: github ? 'https://github.com' : NOTION_GATEWAY,
     registration,
     id,
     generation,
@@ -179,7 +198,9 @@ export function createConnectionService(options: {
             generation: c.generation,
             status: c.status,
             workspaceName:
-              c.identity.emailAddress ?? c.identity.workspaceName ?? (google ? 'Gmail' : 'Notion'),
+              c.identity.emailAddress ??
+              c.identity.workspaceName ??
+              (github ? 'GitHub' : google ? 'Gmail' : 'Notion'),
             userKnown: Boolean(c.identity.userId || c.identity.emailAddress),
             expiresAt: c.expiresAt,
             expiryKnowledge: c.expiryKnowledge,
@@ -188,14 +209,20 @@ export function createConnectionService(options: {
           }
         : null,
       authorization: f
-        ? { status: f.status, pending: Boolean(f.secret), expiresAt: f.expiresAt, error: f.error }
+        ? {
+            status: f.status,
+            pending: Boolean(f.secret),
+            ...(f.userCode ? { userCode: f.userCode } : {}),
+            expiresAt: f.expiresAt,
+            error: f.error,
+          }
         : null,
       operation: op ? { kind: op.kind, status: op.status } : null,
       plugin: {
         installed: Boolean(p),
         active: p?.active ?? false,
         allowed: Boolean(pluginGrant()),
-        name: p?.name ?? (google ? 'Gmail' : 'Notion 只读'),
+        name: p?.name ?? (github ? 'GitHub' : google ? 'Gmail' : 'Notion 只读'),
       },
     });
   };
@@ -271,7 +298,163 @@ export function createConnectionService(options: {
         : created;
     }
   };
+  async function commitAuthorization(
+    f: NonNullable<ConnectionState['authorization']>,
+    token: ReturnType<typeof parseToken>,
+    resultVersion: string,
+  ) {
+    const credentials = await seal(binding(f.connectionId, 1, 1, 'credentials'), token);
+    await serial(async () => {
+      if (
+        state.authorization?.id !== f.id ||
+        !['preparing', 'authorizing'].includes(state.authorization.status)
+      )
+        return;
+      const current: ConnectionRecord = {
+        id: f.connectionId,
+        generation: 1,
+        credentialVersion: 1,
+        status: 'connected',
+        identity: token.identity,
+        credentials,
+        expiresAt: token.expiresAt,
+        expiryKnowledge: token.expiryKnowledge,
+        remoteRevocation: 'not_requested',
+        error: null,
+        createdAt: now(),
+        updatedAt: now(),
+      };
+      const p = options.plugin();
+      await save({
+        ...state,
+        current,
+        grants:
+          p?.active && !revokedInstallations.has(p.installationId)
+            ? [
+                {
+                  installationId: p.installationId,
+                  digest: p.digest,
+                  connectionId: current.id,
+                  generation: current.generation,
+                  version: 1,
+                  allowed: true,
+                  ...(p.permissionSet && p.permissionSet !== 'notion-read'
+                    ? { permissionSet: p.permissionSet }
+                    : {}),
+                },
+              ]
+            : [],
+        authorization: {
+          ...state.authorization,
+          status: github ? 'completed' : 'persisted',
+          ...(github ? { secret: null, userCode: undefined } : {}),
+          resultVersion: resultVersion,
+          error: null,
+        },
+      });
+    });
+  }
+  async function driveGithubAuthorization() {
+    const f = state.authorization;
+    if (!f?.secret || !options.github) return;
+    const secret = await flowSecret(f);
+    const update = async (
+      next: Partial<NonNullable<ConnectionState['authorization']>>,
+      value?: Secret,
+    ) => {
+      const ciphertext = value
+        ? await seal(binding(f.id, 0, 0, 'authorization'), value)
+        : undefined;
+      return serial(async () => {
+        if (state.authorization?.id !== f.id || state.authorization.status !== f.status)
+          return false;
+        await save({
+          ...state,
+          authorization: {
+            ...state.authorization,
+            ...next,
+            ...(ciphertext ? { secret: ciphertext } : {}),
+          },
+        });
+        return true;
+      });
+    };
+    if (f.status === 'cancelled') {
+      await update({ secret: null, userCode: undefined, cancelConfirmed: true });
+      return;
+    }
+    if (!['preparing', 'authorizing'].includes(f.status)) return;
+    if (now() >= f.expiresAt) {
+      await update({
+        status: 'expired',
+        secret: null,
+        userCode: undefined,
+        error: 'connection-authorization-expired',
+      });
+      return;
+    }
+    if (f.status === 'preparing') {
+      const device = await options.github.start();
+      await update(
+        {
+          status: 'authorizing',
+          expiresAt: now() + device.expires_in * 1000,
+          userCode: device.user_code,
+          error: null,
+        },
+        {
+          ...secret,
+          device,
+          url: device.verification_uri,
+          nextPollAt: now() + device.interval * 1000,
+        },
+      );
+      return;
+    }
+    if (secret.token) {
+      const identified = await options.github.identify(parseToken(secret.token));
+      await commitAuthorization(f, identified, randomUUID());
+      return;
+    }
+    // A process interruption after a poll may have consumed the one-use device code.
+    if (secret.polling) {
+      await update({
+        status: 'unknown',
+        secret: null,
+        userCode: undefined,
+        error: 'connection-device-outcome-unknown',
+      });
+      return;
+    }
+    if (!secret.device || now() < (secret.nextPollAt ?? 0)) return;
+    if (!(await update({}, { ...secret, polling: true }))) return;
+    const result = await options.github.poll(secret.device.device_code);
+    if (typeof result !== 'string') {
+      // Persist the received credentials before the retryable profile request.
+      if (await update({}, { ...secret, token: result, polling: false }))
+        await commitAuthorization(f, await options.github.identify(result), randomUUID());
+    } else if (result === 'expired' || result === 'denied') {
+      await update({
+        status: result === 'expired' ? 'expired' : 'failed',
+        secret: null,
+        userCode: undefined,
+        error: 'connection-authorization-' + result,
+      });
+    } else {
+      const interval = Math.min(300, secret.device.interval + (result === 'slow_down' ? 5 : 0));
+      await update(
+        { error: null },
+        {
+          ...secret,
+          polling: false,
+          device: { ...secret.device, interval },
+          nextPollAt: now() + interval * 1000,
+        },
+      );
+    }
+  }
   async function driveAuthorization() {
+    if (github) return driveGithubAuthorization();
     const f = state.authorization;
     if (!f?.secret || (!activeAuth(f.status) && !(f.status === 'cancelled' && !f.cancelConfirmed)))
       return;
@@ -344,55 +527,7 @@ export function createConnectionService(options: {
       const token = parseToken(reply.result);
       if (!reply.resultVersion || (google && !token.identity.emailAddress))
         throw new ConnectionError('connection-gateway-invalid');
-      const credentials = await seal(binding(f.connectionId, 1, 1, 'credentials'), token);
-      await serial(async () => {
-        if (
-          state.authorization?.id !== f.id ||
-          !['preparing', 'authorizing'].includes(state.authorization.status)
-        )
-          return;
-        const current: ConnectionRecord = {
-          id: f.connectionId,
-          generation: 1,
-          credentialVersion: 1,
-          status: 'connected',
-          identity: token.identity,
-          credentials,
-          expiresAt: token.expiresAt,
-          expiryKnowledge: token.expiryKnowledge,
-          remoteRevocation: 'not_requested',
-          error: null,
-          createdAt: now(),
-          updatedAt: now(),
-        };
-        const p = options.plugin();
-        await save({
-          ...state,
-          current,
-          grants:
-            p?.active && !revokedInstallations.has(p.installationId)
-              ? [
-                  {
-                    installationId: p.installationId,
-                    digest: p.digest,
-                    connectionId: current.id,
-                    generation: current.generation,
-                    version: 1,
-                    allowed: true,
-                    ...(p.permissionSet && p.permissionSet !== 'notion-read'
-                      ? { permissionSet: p.permissionSet }
-                      : {}),
-                  },
-                ]
-              : [],
-          authorization: {
-            ...state.authorization,
-            status: 'persisted',
-            resultVersion: reply.resultVersion!,
-            error: null,
-          },
-        });
-      });
+      await commitAuthorization(f, token, reply.resultVersion!);
       // Cancellation may have won the local CAS; the cancelled flow will clean up remotely next tick.
     } else if (['failed', 'unknown', 'expired', 'cancelled', 'acked'].includes(reply.status)) {
       await serial(async () => {
@@ -434,16 +569,22 @@ export function createConnectionService(options: {
   }
   async function driveOperation(o: CredentialOperation) {
     if (!o.secret) return;
+    if (github && o.status === 'in_flight') {
+      await settleOperation(o, 'unknown');
+      return;
+    }
     const secret = await opSecret(o);
     if (o.status === 'committed') {
-      const ack = checked(
-        await options.gateway.post(`${resultPath}/token-operations/${o.remoteId}/ack`, {
-          deliveryVerifier: secret.verifier,
-          resultVersion: o.resultVersion,
-        }),
-        o.remoteId,
-        o.kind,
-      );
+      const ack = github
+        ? { status: 'acked' }
+        : checked(
+            await options.gateway.post(`${resultPath}/token-operations/${o.remoteId}/ack`, {
+              deliveryVerifier: secret.verifier,
+              resultVersion: o.resultVersion,
+            }),
+            o.remoteId,
+            o.kind,
+          );
       if (ack.status !== 'acked') throw new ConnectionError('connection-ack-unconfirmed');
       await serial(async () => {
         await save({
@@ -464,7 +605,24 @@ export function createConnectionService(options: {
           ),
         });
     });
-    const reply = await postResult(o, secret);
+    const reply: GatewayReply = github
+      ? {
+          protocolVersion: 1,
+          id: o.remoteId,
+          kind: o.kind,
+          registrationId: 'github',
+          gatewayId: 'limea-oauth-relay',
+          registrationVersion: '1',
+          status: 'ready',
+          certainty: 'confirmed',
+          expiresAt: now() + 600000,
+          resultVersion: randomUUID(),
+          result: {
+            ...(await options.github!.refresh(String(secret.request['token']))),
+            identity: state.current?.identity ?? {},
+          },
+        }
+      : await postResult(o, secret);
     if (reply.status === 'ready') {
       if (!reply.resultVersion) throw new ConnectionError('connection-gateway-invalid');
       if (o.kind === 'revoke' && (reply.result as { revoked?: unknown })?.revoked !== true)
@@ -490,6 +648,7 @@ export function createConnectionService(options: {
             if (
               (c.identity.workspaceId && c.identity.workspaceId !== token.identity.workspaceId) ||
               (c.identity.botId && c.identity.botId !== token.identity.botId) ||
+              (github && c.identity.userId !== token.identity.userId) ||
               (c.identity.emailAddress &&
                 token.identity.emailAddress &&
                 c.identity.emailAddress !== token.identity.emailAddress)
@@ -514,7 +673,7 @@ export function createConnectionService(options: {
               generation: o.generation,
               credentialVersion: o.credentialVersion + 1,
             };
-            extra = [await planOperation(source, revokeCredential(token), 'revoke')];
+            if (!github) extra = [await planOperation(source, revokeCredential(token), 'revoke')];
           }
         } else if (c?.id === o.connectionId && c.status === 'disconnected')
           current = {
@@ -644,7 +803,8 @@ export function createConnectionService(options: {
         await serial(async () => {
           const f = state.authorization;
           if (!f?.secret) return;
-          const expired = now() > f.createdAt + 15 * 60_000;
+          const disabled = github && code(e) === 'connection-device-disabled';
+          const expired = disabled || now() > f.createdAt + 15 * 60_000;
           await save({
             ...state,
             authorization: {
@@ -656,7 +816,9 @@ export function createConnectionService(options: {
                         ? 'completed'
                         : f.status === 'cancelled'
                           ? 'cancelled'
-                          : 'expired',
+                          : disabled
+                            ? 'failed'
+                            : 'expired',
                     secret: null,
                     cancelConfirmed: true,
                   }
@@ -670,7 +832,11 @@ export function createConnectionService(options: {
         try {
           await driveOperation(o);
         } catch (e) {
-          if (now() - o.createdAt > 15 * 60_000 || code(e) === 'connection-identity-mismatch')
+          if (
+            github ||
+            now() - o.createdAt > 15 * 60_000 ||
+            code(e) === 'connection-identity-mismatch'
+          )
             await settleOperation(o, 'unknown');
           else
             await serial(async () => {
@@ -715,7 +881,10 @@ export function createConnectionService(options: {
       });
     });
     await drive();
-    if (google && state.operations.some((op) => op.kind === 'refresh' && op.status === 'committed'))
+    if (
+      (google || github) &&
+      state.operations.some((op) => op.kind === 'refresh' && op.status === 'committed')
+    )
       await drive();
   }
   async function assertScope(plugin: ConnectorPlugin, scope: ConnectionScope) {
@@ -778,7 +947,8 @@ export function createConnectionService(options: {
       const assertOwner = () => {
         const p = options.plugin();
         if (
-          input.pluginId !== (google ? GMAIL_PLUGIN_ID : NOTION_PLUGIN_ID) ||
+          input.pluginId !==
+            (github ? GITHUB_PLUGIN_ID : google ? GMAIL_PLUGIN_ID : NOTION_PLUGIN_ID) ||
           !p?.active ||
           p.digest !== input.digest ||
           p.installationId !== input.installationId
@@ -813,6 +983,16 @@ export function createConnectionService(options: {
         return connectionViewSchema.parse({ ...view(), unknownWrites });
       }
       if (input.action === 'view') return view();
+      if (input.action === 'manage' || input.action === 'install') {
+        assertOwner();
+        if (!github) throw new ConnectionError('connection-access-denied');
+        await host({
+          action: 'browse',
+          registration,
+          url: input.action === 'manage' ? GITHUB_AUTHORIZATIONS_URL : GITHUB_INSTALL_URL,
+        });
+        return view();
+      }
       if (input.action === 'refresh') {
         await refresh();
         return view();
@@ -881,7 +1061,7 @@ export function createConnectionService(options: {
           let extra: CredentialOperation[] = [];
           // Local access is revoked even if the system vault cannot be unlocked for remote cleanup.
           try {
-            if (c.credentials && !rotating)
+            if (!github && c.credentials && !rotating)
               extra = [await planOperation(c, revokeCredential(await tokenFor(c)), 'revoke')];
           } catch {
             /* recorded below as unconfirmed */
@@ -1003,17 +1183,19 @@ export function createConnectionService(options: {
         if (!isRead) {
           if (
             !options.write ||
-            plugin.permissionSet !== (google ? 'gmail-modify' : 'notion-read-write') ||
-            url.origin !== (google ? gmailOrigin : 'https://api.notion.com') ||
+            plugin.permissionSet !==
+              (github ? 'github-repository' : google ? 'gmail-modify' : 'notion-read-write') ||
+            url.origin !==
+              (github ? githubOrigin : google ? gmailOrigin : 'https://api.notion.com') ||
             url.username ||
             url.password ||
             url.hash ||
             url.search ||
             Object.keys(input.headers ?? {}).some(
               (key) =>
-                !(google ? ['content-type'] : ['content-type', 'notion-version']).includes(
-                  key.toLowerCase(),
-                ),
+                !(
+                  google || github ? ['content-type'] : ['content-type', 'notion-version']
+                ).includes(key.toLowerCase()),
             )
           )
             throw new ConnectionError('connection-write-denied');
@@ -1023,7 +1205,9 @@ export function createConnectionService(options: {
           } catch {
             throw new ConnectionError('connection-invalid-write');
           }
-          const operation = (google ? canonicalGmailWrite : canonicalNotionWrite)({
+          const operation = (
+            github ? canonicalGithubWrite : google ? canonicalGmailWrite : canonicalNotionWrite
+          )({
             method: input.method,
             path: url.pathname,
             ...(body === undefined ? {} : { body }),
@@ -1031,7 +1215,7 @@ export function createConnectionService(options: {
           if (++calls > 16) throw new ConnectionError('connection-read-budget');
           let c = await assertScope(plugin, scope);
           if (
-            google &&
+            (google || github) &&
             c.expiryKnowledge === 'known' &&
             c.expiresAt !== null &&
             c.expiresAt <= now() + 60_000
@@ -1127,7 +1311,7 @@ export function createConnectionService(options: {
                 (dispatched &&
                   [
                     'connection-invalid-write',
-                    ...(google ? ['connection-write-rejected'] : []),
+                    ...(google || github ? ['connection-write-rejected'] : []),
                     'connection-reauthorization-required',
                     'connection-capability-denied',
                     'connection-object-unavailable',
@@ -1166,7 +1350,11 @@ export function createConnectionService(options: {
             throw error;
           }
         }
-        const kind = google ? checkGmailRead(input) : checkCredentialRequest(input);
+        const kind = github
+          ? checkGithubRead(input)
+          : google
+            ? checkGmailRead(input)
+            : checkCredentialRequest(input);
         if (++calls > 16) throw new ConnectionError('connection-read-budget');
         const accessSignal = reads.signal;
         let c = await assertScope(plugin, scope);

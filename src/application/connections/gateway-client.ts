@@ -9,7 +9,7 @@ export const gatewayReplySchema = z.object({
   protocolVersion: z.literal(1),
   id: z.string(),
   kind: z.enum(['authorization', 'refresh', 'revoke']),
-  registrationId: z.enum(['notion', 'google']),
+  registrationId: z.enum(['notion', 'google', 'github']),
   gatewayId: z.literal('limea-oauth-relay'),
   registrationVersion: z.literal('1'),
   status: z.enum([

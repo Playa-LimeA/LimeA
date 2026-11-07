@@ -1,3 +1,4 @@
+import { createGithubDeviceProvider } from '../../application/connections/github-device.ts';
 import { isConnectionWriteTool } from '../../infrastructure/connections/connection-operations.ts';
 import { createConnectionService } from '../../application/connections/connection-service.ts';
 import { createGatewayClient } from '../../application/connections/gateway-client.ts';
@@ -7,6 +8,7 @@ import {
   ConnectionError,
   NOTION_PLUGIN_ID,
   GMAIL_PLUGIN_ID,
+  GITHUB_PLUGIN_ID,
   type Registration,
   type ConnectionRequest,
 } from '../../shared/contracts/connections.ts';
@@ -321,7 +323,15 @@ export function composeServices(options: {
       createConnectionService({
         registration,
         store: database.store,
-        gateway: createGatewayClient(fetch, registration),
+        gateway:
+          registration === 'github'
+            ? {
+                post: async () => {
+                  throw new ConnectionError('connection-gateway-path');
+                },
+              }
+            : createGatewayClient(fetch, registration),
+        ...(registration === 'github' ? { github: createGithubDeviceProvider() } : {}),
         read: createCredentialRequester(),
         write: createCredentialWriter(fetch, registration),
         host:
@@ -354,6 +364,7 @@ export function composeServices(options: {
   }
   registerConnector(NOTION_PLUGIN_ID, 'notion');
   registerConnector(GMAIL_PLUGIN_ID, 'google');
+  registerConnector(GITHUB_PLUGIN_ID, 'github');
   const allConnectors = [...connectors.values()];
   const connections = {
     requestForPlugin: (input: ConnectionRequest) =>

@@ -155,15 +155,24 @@ test('a grant captured for one connection cannot authorize a replacement', async
   assert.equal(f.service.view().plugin.allowed, false);
   await f.service.dispose();
 });
-function fixture(registration: 'google' | 'notion' = 'notion') {
+function fixture(registration: 'google' | 'notion' | 'github' = 'notion') {
+  const github = registration === 'github';
   const google = registration === 'google';
-  const deliveredToken = google
+  const deliveredToken = github
     ? {
         ...token,
-        requestedPermissionSet: 'gmail-modify',
-        identity: { emailAddress: 'person@example.org' },
+        requestedPermissionSet: 'github-repository',
+        expiresAt: Date.now() + 28800000,
+        expiryKnowledge: 'known',
+        identity: { userId: '123', workspaceName: 'fixture-user' },
       }
-    : token;
+    : google
+      ? {
+          ...token,
+          requestedPermissionSet: 'gmail-modify',
+          identity: { emailAddress: 'person@example.org' },
+        }
+      : token;
   let state: ConnectionState = structuredClone(DEFAULT_CONNECTION_STATE);
   const bindings = new Map<string, ConnectionRunBinding>();
   const audit: { status: string }[] = [];
@@ -223,7 +232,8 @@ function fixture(registration: 'google' | 'notion' = 'notion') {
     installationId: randomUUID(),
     digest: 'a'.repeat(64),
     active: true,
-    name: google ? 'Gmail' : 'Notion',
+    name: github ? 'GitHub' : google ? 'Gmail' : 'Notion',
+    ...(github ? { permissionSet: 'github-repository' } : {}),
     ...(google ? { permissionSet: 'gmail-modify' } : {}),
   };
   let ready = false,
@@ -240,9 +250,59 @@ function fixture(registration: 'google' | 'notion' = 'notion') {
     headers: {},
     body: '{}',
   });
+  const deviceCalls = { start: 0, poll: 0, refresh: 0 };
   const make = () =>
     createConnectionService({
       registration,
+      ...(github
+        ? {
+            github: {
+              start: async () => {
+                deviceCalls.start++;
+                return {
+                  device_code: 'secret-device-code',
+                  user_code: 'ABCD-1234',
+                  verification_uri: 'https://github.com/login/device' as const,
+                  expires_in: 900,
+                  interval: 5,
+                };
+              },
+              poll: async () => {
+                deviceCalls.poll++;
+                if (gate) await gate;
+                return ready
+                  ? {
+                      ...deliveredToken,
+                      requestedPermissionSet: 'github-repository' as const,
+                      tokenType: 'bearer' as const,
+                      expiryKnowledge: 'known' as const,
+                      capabilitiesVerified: false as const,
+                    }
+                  : ('pending' as const);
+              },
+              identify: async (value: import('../ports/connection-store.ts').ConnectionToken) => ({
+                ...value,
+                identity: deliveredToken.identity,
+              }),
+              refresh: async () => {
+                deviceCalls.refresh++;
+                if (refreshGate) await refreshGate;
+                if (loseRefresh || refreshUnknown)
+                  throw new ConnectionError('connection-refresh-unknown');
+                return {
+                  ...deliveredToken,
+                  accessToken: 'secret-access-rotated',
+                  refreshToken: 'secret-refresh-rotated',
+                  requestedPermissionSet: 'github-repository' as const,
+                  tokenType: 'bearer' as const,
+                  expiryKnowledge: 'known' as const,
+                  capabilitiesVerified: false as const,
+                  expiresAt: time + 28800000,
+                };
+              },
+            },
+          }
+        : {}),
       store,
       host: vault,
       plugin: () => p,
@@ -326,6 +386,7 @@ function fixture(registration: 'google' | 'notion' = 'notion') {
   const connect = async () => {
     await service.request({ action: 'authorize' });
     ready = true;
+    if (github) time += 5001;
     await service.request({ action: 'resume' });
   };
   const scope = (runId = 'run-1') => ({
@@ -342,6 +403,10 @@ function fixture(registration: 'google' | 'notion' = 'notion') {
     scope,
     audit,
     requests,
+    deviceCalls,
+    advance: (ms: number) => {
+      time += ms;
+    },
     opened,
     vault,
     state: () => state,
@@ -378,6 +443,139 @@ function fixture(registration: 'google' | 'notion' = 'notion') {
     },
   };
 }
+
+test('GitHub device code is shown without secrets and resumes encrypted authorization after restart', async () => {
+  const f = fixture('github');
+  await f.service.initialize();
+  const waiting = await f.service.request({ action: 'authorize' });
+  assert.equal(waiting.authorization?.userCode, 'ABCD-1234');
+  assert.equal(f.opened[0], 'https://github.com/login/device');
+  assert.ok(!JSON.stringify(waiting).includes('secret-device-code'));
+  assert.ok(!JSON.stringify(f.state()).includes('secret-device-code'));
+  await f.service.request({ action: 'resume' });
+  assert.equal(f.deviceCalls.poll, 0);
+  await f.service.dispose();
+  const restarted = f.make();
+  await restarted.initialize();
+  f.advance(5001);
+  f.setReady();
+  await restarted.request({ action: 'resume' });
+  assert.equal(restarted.view().connection?.workspaceName, 'fixture-user');
+  assert.equal(restarted.view().plugin.allowed, true);
+  assert.equal(restarted.view().authorization?.pending, false);
+  assert.ok(!JSON.stringify(f.state()).includes('secret-access-original'));
+  assert.equal(f.requests.length, 0);
+  await restarted.bindRun('github-run', 'session-1');
+  const access = restarted.capability(f.plugin(), f.scope('github-run'));
+  await access.request({
+    provider: 'github',
+    method: 'GET',
+    url: 'https://api.github.com/repos/Playa-LimeA/LimeA-Rules',
+  });
+  await access.request({
+    provider: 'github',
+    method: 'PUT',
+    url: 'https://api.github.com/repos/Playa-LimeA/LimeA-Rules/contents/test.md',
+    body: JSON.stringify({ message: 'Fixture', content: 'dGVzdA==', sha: 'previous' }),
+  });
+  assert.equal(f.audit.at(-1)?.status, 'completed');
+  await restarted.request({ action: 'disconnect' });
+  assert.equal(restarted.view().connection?.remoteRevocation, 'unknown');
+  assert.equal(f.state().current?.credentials, null);
+  await assert.rejects(
+    access.request({
+      provider: 'github',
+      method: 'GET',
+      url: 'https://api.github.com/repos/Playa-LimeA/LimeA-Rules',
+    }),
+    { code: 'connection-access-denied' },
+  );
+  await restarted.dispose();
+});
+
+test('a recovered in-flight GitHub poll is not resubmitted after a crash', async () => {
+  const f = fixture('github');
+  await f.service.initialize();
+  await f.service.request({ action: 'authorize' });
+  const authorization = f.state().authorization!;
+  const binding = {
+    gateway: 'https://github.com' as const,
+    registration: 'github' as const,
+    id: authorization.id,
+    generation: 0,
+    version: 0,
+    purpose: 'authorization' as const,
+  };
+  const opened = await f.vault({ action: 'open', binding, ciphertext: authorization.secret! });
+  assert.equal(opened.ok, true);
+  if (!opened.ok) throw new Error('fixture vault failed');
+  const sealed = await f.vault({
+    action: 'seal',
+    binding,
+    value: JSON.stringify({ ...JSON.parse(opened.value), polling: true }),
+  });
+  if (!sealed.ok) throw new Error('fixture vault failed');
+  await f.store.saveConnectionState({
+    expectedRevision: f.state().revision,
+    state: {
+      ...f.state(),
+      revision: f.state().revision + 1,
+      authorization: { ...authorization, secret: sealed.value },
+    },
+  });
+  await f.service.dispose();
+  const restarted = f.make();
+  await restarted.initialize();
+  await restarted.request({ action: 'resume' });
+  assert.equal(restarted.view().authorization?.status, 'unknown');
+  assert.equal(f.deviceCalls.poll, 0);
+  assert.equal(f.state().authorization?.secret, null);
+  await restarted.dispose();
+});
+
+test('GitHub cancellation wins a racing token response', async () => {
+  const f = fixture('github');
+  await f.service.initialize();
+  await f.service.request({ action: 'authorize' });
+  f.advance(5001);
+  f.setReady();
+  let release!: () => void;
+  f.setGate(
+    new Promise<void>((resolve) => {
+      release = resolve;
+    }),
+  );
+  const poll = f.service.request({ action: 'resume' });
+  while (!f.deviceCalls.poll) await new Promise((resolve) => setTimeout(resolve, 1));
+  const cancel = f.service.request({ action: 'cancel' });
+  while (f.state().authorization?.status !== 'cancelled')
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  release();
+  await Promise.all([poll, cancel]);
+  assert.equal(f.state().current, null);
+  await f.service.request({ action: 'resume' });
+  assert.equal(f.state().authorization?.secret, null);
+  await f.service.dispose();
+});
+
+test('GitHub lost refresh is terminal and cannot replay a rotating refresh token', async () => {
+  const f = fixture('github');
+  await f.service.initialize();
+  await f.connect();
+  f.setLoseRefresh(true);
+  await f.service.request({ action: 'refresh' });
+  assert.equal(f.state().operations[0]?.status, 'unknown');
+  assert.equal(f.state().current?.status, 'reauthorization_required');
+  await f.service.dispose();
+  const restarted = f.make();
+  await restarted.initialize();
+  await restarted.request({ action: 'resume' });
+  await assert.rejects(restarted.request({ action: 'refresh' }), {
+    code: 'connection-refresh-unavailable',
+  });
+  assert.equal(f.deviceCalls.refresh, 1);
+  await restarted.dispose();
+});
 
 test('read grant cannot become read-write without explicit regrant and new run binding', async () => {
   const f = fixture();

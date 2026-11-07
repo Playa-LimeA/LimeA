@@ -32,7 +32,9 @@ export function registerConnectionIpc(options: {
           !access ||
           access.digest !== input.digest ||
           access.installationId !== input.installationId ||
-          !['notion-read', 'notion-read-write', 'gmail-modify'].includes(access.permissionLabel)
+          !['notion-read', 'notion-read-write', 'gmail-modify', 'github-repository'].includes(
+            access.permissionLabel,
+          )
         )
           throw new ConnectionError('connection-grant-unavailable');
         const view = connectionViewSchema.parse(
@@ -48,19 +50,26 @@ export function registerConnectionIpc(options: {
         if (!window) throw new ConnectionError('connection-grant-unavailable');
         const write = access.permissionLabel === 'notion-read-write';
         const gmail = access.permissionLabel === 'gmail-modify';
+        const github = access.permissionLabel === 'github-repository';
         const decision = await dialog.showMessageBox(window, {
           type: 'warning',
-          title: gmail
-            ? '允许插件使用 Gmail / Allow Gmail access'
-            : '允许插件使用 Notion / Allow Notion access',
-          message: gmail
-            ? `允许 ${plugin.name} 使用邮箱 ${connection.workspaceName}？`
-            : `允许插件 ${plugin.name} 使用工作区“${connection.workspaceName}”？\nAllow ${plugin.name} to use workspace “${connection.workspaceName}”?`,
-          detail: gmail
-            ? '可搜索和阅读邮件、创建草稿、发送邮件、整理标签和移入回收站。操作确认跟随当前会话的权限设置。'
-            : write
-              ? '插件可读取授权的工作区成员及共享内容，并请求修改页面、数据库、视图和评论。每次修改还需单独确认。实际范围取决于 Notion 授权。\nThe plugin can read authorized workspace members and shared content and request changes; every write requires separate confirmation.'
-              : '插件可读取你共享的页面、数据库和评论。实际范围取决于 Notion 授权。\nThe plugin can read shared content subject to Notion authorization.',
+          title: github
+            ? '允许插件使用 GitHub / Allow GitHub access'
+            : gmail
+              ? '允许插件使用 Gmail / Allow Gmail access'
+              : '允许插件使用 Notion / Allow Notion access',
+          message: github
+            ? `允许 ${plugin.name} 使用 GitHub 账号 ${connection.workspaceName}？`
+            : gmail
+              ? `允许 ${plugin.name} 使用邮箱 ${connection.workspaceName}？`
+              : `允许插件 ${plugin.name} 使用工作区“${connection.workspaceName}”？\nAllow ${plugin.name} to use workspace “${connection.workspaceName}”?`,
+          detail: github
+            ? '可操作你安装 LimeA Connector 时授权的仓库。写入确认跟随当前会话的权限设置，实际操作受 GitHub 授权权限限制。'
+            : gmail
+              ? '可搜索和阅读邮件、创建草稿、发送邮件、整理标签和移入回收站。操作确认跟随当前会话的权限设置。'
+              : write
+                ? '插件可读取授权的工作区成员及共享内容，并请求修改页面、数据库、视图和评论。每次修改还需单独确认。实际范围取决于 Notion 授权。\nThe plugin can read authorized workspace members and shared content and request changes; every write requires separate confirmation.'
+                : '插件可读取你共享的页面、数据库和评论。实际范围取决于 Notion 授权。\nThe plugin can read shared content subject to Notion authorization.',
           buttons: ['取消 / Cancel', '允许 / Allow'],
           defaultId: 0,
           cancelId: 0,

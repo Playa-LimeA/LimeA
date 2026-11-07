@@ -2,7 +2,7 @@
 export interface ConnectionHttpRequest {
   provider: string;
   url: string;
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   headers?: Record<string, string>;
   body?: string;
 }
@@ -11,12 +11,13 @@ export interface ConnectionHttpResponse {
   headers: Record<string, string>;
   body: string;
 }
-/** Bound to one admitted tool call. Redirects, writes and undeclared endpoints are rejected. */
+/** Bound to one admitted tool call. Redirects and undeclared endpoints are rejected; writes require host approval. */
 export interface PluginConnections {
   request(input: ConnectionHttpRequest): Promise<ConnectionHttpResponse>;
 }
 export type ConnectionPageAction = {
-  action: 'view' | 'authorize' | 'resume' | 'cancel' | 'refresh' | 'disconnect';
+  action:
+    'view' | 'authorize' | 'resume' | 'cancel' | 'refresh' | 'disconnect' | 'manage' | 'install';
 };
 export interface PluginConnectionView {
   revision: number;
@@ -42,6 +43,7 @@ export interface PluginConnectionView {
       | 'expired'
       | 'unknown';
     pending: boolean;
+    userCode?: string | undefined;
     expiresAt: number;
     error: string | null;
   };

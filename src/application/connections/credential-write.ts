@@ -1,4 +1,8 @@
 import {
+  githubOrigin,
+  canonicalGithubWrite,
+} from '../../infrastructure/connections/github-operations.ts';
+import {
   canonicalGmailWrite,
   gmailWireBody,
   gmailOrigin,
@@ -12,43 +16,57 @@ export function createCredentialWriter(
   registration: Registration = 'notion',
 ) {
   return async (
-    input: ReturnType<typeof canonicalNotionWrite>,
+    input: ReturnType<typeof canonicalNotionWrite> | ReturnType<typeof canonicalGithubWrite>,
     token: string,
     signal: AbortSignal,
   ) => {
     const google = registration === 'google';
+    const github = registration === 'github';
+    if (github)
+      canonicalGithubWrite({
+        method: input.method,
+        path: input.path,
+        ...(input.body === undefined ? {} : { body: input.body }),
+      });
     const body = google
       ? await gmailWireBody(
           canonicalGmailWrite({ method: input.method, path: input.path, body: input.body }),
         )
       : input.bodyText;
-    const response = await fetcher((google ? gmailOrigin : 'https://api.notion.com') + input.path, {
-      method: input.method,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        ...(google ? {} : { 'Notion-Version': '2026-03-11' }),
-        'Content-Type': 'application/json',
+    const response = await fetcher(
+      (github ? githubOrigin : google ? gmailOrigin : 'https://api.notion.com') + input.path,
+      {
+        method: input.method,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(github
+            ? { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2026-03-10' }
+            : google
+              ? {}
+              : { 'Notion-Version': '2026-03-11' }),
+          'Content-Type': 'application/json',
+        },
+        ...(body === undefined ? {} : { body }),
+        redirect: 'error',
+        signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
       },
-      ...(body === undefined ? {} : { body }),
-      redirect: 'error',
-      signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
-    });
+    );
     if (!response.ok) {
       await response.body?.cancel();
-      const code =
-        response.status === 400
-          ? 'connection-write-rejected'
-          : response.status === 401
-            ? 'connection-reauthorization-required'
-            : response.status === 403
-              ? 'connection-capability-denied'
-              : response.status === 404
-                ? 'connection-object-unavailable'
-                : response.status === 429
-                  ? 'connection-rate-limited'
-                  : 'connection-write-unknown';
+      const code = [400, 409, 422].includes(response.status)
+        ? 'connection-write-rejected'
+        : response.status === 401
+          ? 'connection-reauthorization-required'
+          : response.status === 403
+            ? 'connection-capability-denied'
+            : response.status === 404
+              ? 'connection-object-unavailable'
+              : response.status === 429
+                ? 'connection-rate-limited'
+                : 'connection-write-unknown';
       throw new ConnectionError(code);
     }
+    if (response.status === 204) return { status: 204, headers: {}, body: '' };
     const reader = response.body?.getReader();
     if (!reader) throw new ConnectionError('connection-write-unknown');
     const chunks: Uint8Array[] = [];

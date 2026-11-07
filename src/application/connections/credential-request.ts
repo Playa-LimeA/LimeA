@@ -1,3 +1,4 @@
+import { checkGithubRead } from '../../infrastructure/connections/github-operations.ts';
 import { checkGmailRead } from '../../infrastructure/connections/gmail-operations.ts';
 import { z } from 'zod';
 import type { ConnectionHttpRequest, ConnectionHttpResponse } from '@limea/plugin-api';
@@ -170,13 +171,18 @@ export function createCredentialRequester(fetcher: typeof fetch = fetch) {
     accessToken: string,
     signal: AbortSignal,
   ): Promise<ConnectionHttpResponse> => {
-    if (input.provider === 'google') checkGmailRead(input);
+    if (input.provider === 'github') checkGithubRead(input);
+    else if (input.provider === 'google') checkGmailRead(input);
     else checkCredentialRequest(input);
     signal.throwIfAborted();
     const headers = new Headers(input.headers);
     headers.set('Authorization', `Bearer ${accessToken}`);
     if (input.provider === 'notion') headers.set('Notion-Version', '2026-03-11');
     headers.set('Content-Type', 'application/json');
+    if (input.provider === 'github') {
+      headers.set('Accept', 'application/vnd.github+json');
+      headers.set('X-GitHub-Api-Version', '2026-03-10');
+    }
     try {
       const response = await fetcher(input.url, {
         method: input.method,
@@ -217,7 +223,12 @@ export function createCredentialRequester(fetcher: typeof fetch = fetch) {
       signal.throwIfAborted();
       return {
         status: response.status,
-        headers: { 'content-type': 'application/json' },
+        headers: {
+          'content-type': 'application/json',
+          ...(input.provider === 'github' && response.headers.get('link')
+            ? { link: response.headers.get('link')! }
+            : {}),
+        },
         body: Buffer.concat(chunks).toString('utf8'),
       };
     } catch (error) {
