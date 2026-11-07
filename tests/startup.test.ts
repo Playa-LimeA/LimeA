@@ -1837,6 +1837,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         assert.equal(info.versions.electron, manifest.devDependencies.electron);
         assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
         assert.deepEqual(await page.evaluate(() => Object.keys(window.limea)), [
+          'connectionRequest',
           'knowledgeRequest',
           'terminalRequest',
           'browserRequest',
@@ -1846,6 +1847,8 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           'installMarketPlugin',
           'characterLibrary',
           'listCharacterMarket',
+          'getCharacterMarketPreferences',
+          'saveCharacterMarketPreferences',
           'getCharacterWorkIcon',
           'getCharacterMarketLikes',
           'getCharacterMarketComments',
@@ -1888,6 +1891,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           'testSearchProvider',
           'importPlugin',
           'setPluginEnabled',
+          'setPluginViewMode',
           'removePlugin',
           'pluginCommand',
           'getCommandSettings',
@@ -1928,6 +1932,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           'saveModelPreferences',
           'listApprovals',
           'decideApproval',
+          'mountApprovalCard',
           'getAppInfo',
           'getStartupState',
           'getUserProfile',

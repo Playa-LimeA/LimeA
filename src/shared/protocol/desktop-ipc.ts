@@ -57,6 +57,7 @@ export const DESKTOP_IPC = {
   testSearchProvider: 'limea:search:testSearchProvider',
   importPlugin: 'limea:plugin:import',
   setPluginEnabled: 'limea:plugin:enabled',
+  setPluginViewMode: 'limea:plugin:view-mode',
   removePlugin: 'limea:plugin:remove',
   pluginCommand: 'limea:plugin:command',
   getCommandSettings: 'limea:commands:settings:get',

@@ -165,6 +165,10 @@ export type BackendOperation =
   | { type: 'test-search-provider'; providerId: string }
   | { type: 'import-plugin'; directory: string; updatePluginId?: string }
   | { type: 'set-plugin-enabled'; pluginId: string; enabled: boolean }
+  | {
+      type: 'set-plugin-view-mode';
+      viewMode: import('../contracts/plugin-management').PluginViewMode;
+    }
   | { type: 'remove-plugin'; pluginId: string }
   | { type: 'get-command-settings'; refresh?: boolean }
   | { type: 'save-command-settings'; selected: string }

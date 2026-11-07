@@ -14,6 +14,7 @@ import { StorageError } from './errors.ts';
 import { DEFAULT_SEARCH_STATE } from '../../shared/contracts/web-search.ts';
 import {
   pluginRecordSchema,
+  pluginStateSchema,
   DEFAULT_PLUGIN_STATE,
 } from '../../shared/contracts/plugin-management.ts';
 
@@ -32,6 +33,7 @@ const record = pluginRecordSchema.parse({
   directory: 'unchanged/search-plugins/fixture',
   digest: 'a'.repeat(64),
   enabled: true,
+  category: 'efficiency',
   pendingUpdate: true,
 });
 const legacy = {
@@ -59,6 +61,16 @@ async function seed(db: DatabaseSync) {
   );
   db.prepare('INSERT INTO web_search_settings VALUES(1,?)').run(JSON.stringify(legacy));
 }
+
+test('旧插件记录缺少 category 与 viewMode 时保持兼容', () => {
+  const legacyRecord = { ...record };
+  delete legacyRecord.category;
+  assert.equal(pluginRecordSchema.parse(legacyRecord).category, undefined);
+  assert.equal(
+    pluginStateSchema.parse({ revision: 1, plugins: [legacyRecord] }).viewMode,
+    undefined,
+  );
+});
 
 test('0057 拆表保留来源、凭据、启用与待重启状态，升级备份保留原快照', async () => {
   const root = await mkdtemp(join(tmpdir(), 'limea-plugin-settings-'));
@@ -164,7 +176,7 @@ test('真实数据库线程独立读写插件和搜索修订号，并发更新�
     assert.deepEqual(await client.store.getPluginState(), DEFAULT_PLUGIN_STATE);
     assert.deepEqual(await client.store.getSearchState(), DEFAULT_SEARCH_STATE);
     const search = { ...DEFAULT_SEARCH_STATE, revision: 1, selectedProviderId: 'fixture.search' };
-    const plugins = { revision: 1, plugins: [record] };
+    const plugins = { revision: 1, viewMode: 'list' as const, plugins: [record] };
     await Promise.all([
       client.store.saveSearchState({ expectedRevision: 0, state: search }),
       client.store.savePluginState({ expectedRevision: 0, state: plugins }),

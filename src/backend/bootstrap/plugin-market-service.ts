@@ -190,11 +190,10 @@ export function createPluginMarketService(options: {
           throw new Error('插件清单与市场信息不一致');
         }
         // Import persists the installation through the existing plugin service. It never runs new code.
-        return await options.plugins.import(
-          directory,
-          input.update ? item.id : undefined,
-          item.tier,
-        );
+        return await options.plugins.import(directory, input.update ? item.id : undefined, {
+          ...(item.tier ? { tier: item.tier } : {}),
+          category: item.category,
+        });
       } finally {
         if (directory) await rm(directory, { recursive: true, force: true }).catch(() => {});
         installing = false;

@@ -19,7 +19,7 @@ import { registerKnowledgeIpc } from './knowledge-ipc';
 import { messageImageInputSchema } from '../../shared/contracts/local-images';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { saveSearchSourceSchema, searchProviderId } from '../../shared/contracts/web-search';
-import { pluginCommandInputSchema } from '../../shared/contracts/plugin-management';
+import { pluginCommandInputSchema, pluginViewMode } from '../../shared/contracts/plugin-management';
 import { removeSkillInputSchema, setSkillEnabledInputSchema } from '../../shared/contracts/skills';
 import { usageStatsRangeSchema } from '../../shared/contracts/usage-stats';
 import { fileChangeDiffRequestSchema } from '../../shared/contracts/file-change-diff';
@@ -251,6 +251,13 @@ export function registerDesktopIpc(
       });
     },
   );
+  ipcMain.handle(DESKTOP_IPC.setPluginViewMode, (event, input: { viewMode?: string }) => {
+    assertMainFrame(event);
+    return backend.request({
+      type: 'set-plugin-view-mode',
+      viewMode: pluginViewMode.parse(input?.viewMode),
+    });
+  });
   ipcMain.handle(DESKTOP_IPC.removePlugin, (event, pluginId: string) => {
     assertMainFrame(event);
     return backend.request({
@@ -1086,6 +1093,7 @@ export function registerDesktopIpc(
       DESKTOP_IPC.testSearchProvider,
       DESKTOP_IPC.importPlugin,
       DESKTOP_IPC.setPluginEnabled,
+      DESKTOP_IPC.setPluginViewMode,
       DESKTOP_IPC.removePlugin,
       DESKTOP_IPC.pluginCommand,
       DESKTOP_IPC.getCommandSettings,

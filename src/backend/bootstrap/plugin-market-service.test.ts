@@ -131,9 +131,11 @@ test('市场安装不执行代码；启用、更新、重启状态由现有插�
     const installed = await f.market().install(selected());
     assert.equal(installed.plugins[0]?.status, 'disabled');
     assert.equal(installed.plugins[0]?.tier, 'official');
+    assert.equal(installed.plugins[0]?.category, 'games');
     assert.equal(f.host().records.size, 0);
     await f.restart();
     assert.equal(f.plugins().settings().plugins[0]?.tier, 'official');
+    assert.equal(f.plugins().settings().plugins[0]?.category, 'games');
     assert.equal((await f.market().list())[0]?.installedVersion, '1.0.0');
     await f.plugins().enable(f.entry.id, true);
     assert.equal(
@@ -143,15 +145,16 @@ test('市场安装不执行代码；启用、更新、重启状态由现有插�
     await f.version('1.1.0');
     assert.equal((await f.market().list())[0]?.updateAvailable, true);
     await assert.rejects(() => f.market().install(selected()), /标识已存在/);
-    assert.equal(
-      (await f.market().install({ ...selected(), update: true })).plugins[0]?.status,
-      'pending-restart',
-    );
+    f.entry.category = 'efficiency';
+    const updated = await f.market().install({ ...selected(), update: true });
+    assert.equal(updated.plugins[0]?.status, 'pending-restart');
+    assert.equal(updated.plugins[0]?.category, 'efficiency');
     await f.restart();
     const entry = (await f.market().list())[0]!;
     assert.equal(entry.installedVersion, '1.1.0');
     assert.equal(entry.installedStatus, 'active');
     assert.equal(entry.updateAvailable, false);
+    assert.equal(f.plugins().settings().plugins[0]?.category, 'efficiency');
     await f.version('1.0.0');
     await assert.rejects(() => f.market().install({ ...selected(), update: true }), /降级/);
   } finally {

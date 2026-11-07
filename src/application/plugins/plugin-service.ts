@@ -11,6 +11,7 @@ import {
 import { searchError } from '../../infrastructure/web/search-http.ts';
 import {
   pluginId as pluginIdSchema,
+  type PluginCategory,
   type PluginTier,
 } from '../../shared/contracts/plugin-common.ts';
 import {
@@ -25,9 +26,11 @@ import {
 import {
   DEFAULT_PLUGIN_STATE,
   pluginCommandInputSchema,
+  pluginViewMode,
   type PluginCommandInput,
   type PluginSettingsView,
   type PluginCapability,
+  type PluginViewMode,
 } from '../../shared/contracts/plugin-management.ts';
 import type { PluginStore } from '../ports/plugin-store.ts';
 
@@ -42,6 +45,7 @@ export function createPluginService(options: {
   let mutations: Promise<unknown> = Promise.resolve();
   const settings = (): PluginSettingsView => ({
     revision: state.revision,
+    viewMode: state.viewMode ?? 'auto',
     plugins: state.plugins.map((p) => {
       const background = pluginBackgroundResource(p.manifest);
       const settingsEntry = pluginSettingsResource(p.manifest);
@@ -70,6 +74,7 @@ export function createPluginService(options: {
         version: p.manifest.version,
         enabled: p.enabled,
         ...(p.tier ? { tier: p.tier } : {}),
+        ...(p.category ? { category: p.category } : {}),
         ...(icon ? { iconUrl: `limea-plugin://${p.digest}/${icon}` } : {}),
         ...('tools' in p.manifest
           ? {
@@ -218,7 +223,11 @@ export function createPluginService(options: {
         }
     },
 
-    import(directory: string, updatePluginId?: string, tier?: PluginTier) {
+    import(
+      directory: string,
+      updatePluginId?: string,
+      metadata?: { tier?: PluginTier; category?: PluginCategory },
+    ) {
       return mutate(async () => {
         const checked = await inspectPlugin(directory);
         const previous = state.plugins.find((p) => p.manifest.id === checked.manifest.id);
@@ -235,11 +244,13 @@ export function createPluginService(options: {
           join(options.dataDirectory, 'search-plugins'),
           options.hostVersion,
         );
-        const assignedTier = tier ?? previous?.tier;
+        const assignedTier = metadata?.tier ?? previous?.tier;
+        const assignedCategory = metadata?.category ?? previous?.category;
         const record = {
           ...imported,
           installationId: previous?.installationId ?? randomUUID(),
           ...(assignedTier ? { tier: assignedTier } : {}),
+          ...(assignedCategory ? { category: assignedCategory } : {}),
         };
         if (record.digest !== checked.digest) throw searchError('search-plugin-changed');
         const old = previous;
@@ -265,6 +276,14 @@ export function createPluginService(options: {
             ...(!old ? [record] : []),
           ],
         });
+        return settings();
+      });
+    },
+    setViewMode(viewMode: PluginViewMode) {
+      return mutate(async () => {
+        const next = pluginViewMode.parse(viewMode);
+        if ((state.viewMode ?? 'auto') === next) return settings();
+        await persist({ ...state, viewMode: next });
         return settings();
       });
     },

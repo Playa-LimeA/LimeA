@@ -81,6 +81,80 @@ test('工具展示来自安装清单，停用和重启保留，移除后撤销�
   }
 });
 
+test('插件管理视图偏好写入持久状态并在重启后保留', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'limea-plugin-view-'));
+  let state: PluginState = { revision: 0, plugins: [] };
+  const create = () =>
+    createPluginService({
+      host: createAbilityPluginHost(undefined, undefined, { dataRoot: root }),
+      dataDirectory: join(root, 'managed'),
+      store: {
+        getPluginState: async () => structuredClone(state),
+        savePluginState: async (input) => {
+          state = structuredClone(input.state);
+          return structuredClone(state);
+        },
+      },
+    });
+  let service = create();
+  try {
+    await service.initialize();
+    assert.equal(service.settings().viewMode, 'auto');
+    await service.setViewMode('list');
+    assert.equal(service.settings().viewMode, 'list');
+    assert.equal(state.viewMode, 'list');
+    await service.dispose();
+    service = create();
+    await service.initialize();
+    assert.equal(service.settings().viewMode, 'list');
+  } finally {
+    await service.dispose();
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('本地目录升级保留已有市场分类', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'limea-plugin-category-'));
+  let state: PluginState = { revision: 0, plugins: [] };
+  const create = () =>
+    createPluginService({
+      host: createAbilityPluginHost(undefined, undefined, { dataRoot: root }),
+      dataDirectory: join(root, 'managed'),
+      store: {
+        getPluginState: async () => structuredClone(state),
+        savePluginState: async (input) => {
+          state = structuredClone(input.state);
+          return structuredClone(state);
+        },
+      },
+    });
+  const source = join(root, 'source');
+  await mkdir(source);
+  const manifestPath = join(source, 'limea.plugin.json');
+  const manifest = {
+    id: 'fixture.category',
+    name: 'Category Plugin',
+    version: '1.0.0',
+    apiVersion: 5,
+    hostVersion: '>=0.1.0',
+    entry: 'backend.mjs',
+  };
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  await writeFile(join(source, 'backend.mjs'), 'export function apply() {}');
+  const service = create();
+  try {
+    await service.initialize();
+    await service.import(source, undefined, { category: 'games' });
+    assert.equal(service.settings().plugins[0]?.category, 'games');
+    await writeFile(manifestPath, JSON.stringify({ ...manifest, version: '1.0.1' }));
+    await service.import(source, 'fixture.category');
+    assert.equal(service.settings().plugins[0]?.category, 'games');
+  } finally {
+    await service.dispose();
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
 test('启动恢复隔离失败插件，搜索停止不关闭共享宿主，保存失败不撤销已启用能力', async () => {
   const root = await mkdtemp(join(tmpdir(), 'limea-plugin-service-'));
   const host = createAbilityPluginHost(undefined, undefined, { dataRoot: root });

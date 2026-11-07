@@ -293,6 +293,8 @@ export function startBackend(): void {
         return services.plugins.import(operation.directory, operation.updatePluginId);
       case 'set-plugin-enabled':
         return services.plugins.enable(operation.pluginId, operation.enabled);
+      case 'set-plugin-view-mode':
+        return services.plugins.setViewMode(operation.viewMode);
       case 'remove-plugin':
         return services.plugins.remove(operation.pluginId);
       case 'get-command-settings':

@@ -189,6 +189,14 @@ test(
         0,
         'settings must not create conversations',
       );
+      const viewMode = await page.evaluate(async () => {
+        const settings = await window.limea.setPluginViewMode({ viewMode: 'list' });
+        return settings.viewMode;
+      });
+      assert.equal(viewMode, 'list');
+      await assert.rejects(
+        page.evaluate(() => window.limea.setPluginViewMode({ viewMode: 'bad' as never })),
+      );
       assert.deepEqual(errors, []);
     } catch (error) {
       if (app) {
