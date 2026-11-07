@@ -136,7 +136,7 @@ test('设置页插件市场支持失败重试、筛选详情、安装更新及�
     assert.equal(
       await market
         .locator('header')
-        .getByRole('link', { name: '插件仓库', exact: true })
+        .getByRole('link', { name: 'GitHub 插件仓库', exact: true })
         .getAttribute('href'),
       'https://github.com/Playa-LimeA/LimeA-Plugins',
     );

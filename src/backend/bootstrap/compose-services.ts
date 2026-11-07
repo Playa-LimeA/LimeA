@@ -349,6 +349,7 @@ export function composeServices(options: {
   const pluginMarket = createPluginMarketService({
     plugins,
     hostVersion: options.appVersion ?? '0.1.0',
+    source: marketSource,
   });
   const skills = createSkillService({
     plugins: () => plugins.resources(),

@@ -1,11 +1,27 @@
 import { z } from 'zod';
 import type { PluginSettingsView } from './plugin-management';
 
-export const PLUGIN_MARKET_REPOSITORY = 'https://github.com/Playa-LimeA/LimeA-Plugins';
-export const PLUGIN_MARKET_ROOT =
-  'https://raw.githubusercontent.com/Playa-LimeA/LimeA-Plugins/main/';
-export const PLUGIN_MARKET_CATALOG =
-  'https://api.github.com/repos/Playa-LimeA/LimeA-Plugins/contents/catalog.json?ref=main';
+const PLUGIN_MARKET_SLUG = 'Playa-LimeA/LimeA-Plugins';
+export const PLUGIN_MARKET_REPOSITORY = `https://github.com/${PLUGIN_MARKET_SLUG}`;
+export const PLUGIN_MARKET_GITCODE_REPOSITORY = `https://gitcode.com/${PLUGIN_MARKET_SLUG}`;
+export const PLUGIN_MARKET_ROOT = `https://raw.githubusercontent.com/${PLUGIN_MARKET_SLUG}/main/`;
+export const PLUGIN_MARKET_CATALOG = `https://api.github.com/repos/${PLUGIN_MARKET_SLUG}/contents/catalog.json?ref=main`;
+// raw.gitcode.com 不支持二进制预览，插件包与图标统一走 API raw。
+export const PLUGIN_MARKET_GITCODE_ROOT = `https://api.gitcode.com/api/v5/repos/${PLUGIN_MARKET_SLUG}/raw/`;
+export const PLUGIN_MARKET_ROOTS: Record<
+  import('./character-market').CharacterMarketSource,
+  string
+> = {
+  github: PLUGIN_MARKET_ROOT,
+  gitcode: PLUGIN_MARKET_GITCODE_ROOT,
+};
+export const PLUGIN_MARKET_CATALOGS: Record<
+  import('./character-market').CharacterMarketSource,
+  string
+> = {
+  github: PLUGIN_MARKET_CATALOG,
+  gitcode: `${PLUGIN_MARKET_GITCODE_ROOT}catalog.json`,
+};
 const id = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,127}$/);
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const path = z

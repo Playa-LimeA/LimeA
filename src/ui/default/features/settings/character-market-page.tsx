@@ -3,13 +3,16 @@ import { BookOpen, Check, Download, RefreshCw, Search, UserRound } from 'lucide-
 import { useTranslation } from 'react-i18next';
 import type { CharacterLibraryApi } from '../../../../shared/contracts/character-library';
 import {
+  CHARACTER_MARKET_GITCODE_REPOSITORY,
   CHARACTER_MARKET_REPOSITORY,
+  type CharacterMarketSource,
   type CharacterMarketWork,
 } from '../../../../shared/contracts/character-market';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { CharacterWorkIcon } from '../../components/character-work-icon';
 import { GitHubIcon } from '../../components/github-icon';
+import gitcodeLogo from '../../assets/gitcode.png?url';
 import { CharacterMarketDetailPage } from './character-market-detail';
 import './character-market.css';
 
@@ -69,6 +72,7 @@ export function CharacterMarketPage({
   onChange: () => void;
 }) {
   const { t } = useTranslation('shell');
+  const [source, setSource] = useState<CharacterMarketSource>('github');
   const [works, setWorks] = useState<CharacterMarketWork[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [selectedCharacter, setSelectedCharacter] = useState<string | null>(null);
@@ -106,6 +110,18 @@ export function CharacterMarketPage({
     void load(controller.signal);
     return () => controller.abort();
   }, [load]);
+  useEffect(() => {
+    let active = true;
+    void services
+      .getCharacterMarketPreferences()
+      .then((value) => {
+        if (active) setSource(value.source);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [services]);
   const work = works.find((item) => item.characters.some((item) => item.id === selectedCharacter));
   const character = work?.characters.find((item) => item.id === selectedCharacter);
   const selectedWork = works.find((item) => item.id === selected);
@@ -171,9 +187,28 @@ export function CharacterMarketPage({
           </div>
           <div className="character-market-actions">
             <Button variant="outline" size="sm" asChild>
-              <a href={CHARACTER_MARKET_REPOSITORY} target="_blank" rel="noreferrer">
-                <GitHubIcon aria-hidden="true" />
-                {t('settings.marketRepository')}
+              <a
+                href={
+                  source === 'gitcode'
+                    ? CHARACTER_MARKET_GITCODE_REPOSITORY
+                    : CHARACTER_MARKET_REPOSITORY
+                }
+                target="_blank"
+                rel="noreferrer"
+                title={
+                  source === 'gitcode' ? 'GitCode · LimeA-Characters' : 'GitHub · LimeA-Characters'
+                }
+              >
+                {source === 'gitcode' ? (
+                  <img src={gitcodeLogo} alt="" className="size-icon-md" />
+                ) : (
+                  <GitHubIcon aria-hidden="true" />
+                )}
+                {t(
+                  source === 'gitcode'
+                    ? 'settings.marketRepositoryGitCode'
+                    : 'settings.marketRepositoryGitHub',
+                )}
               </a>
             </Button>
             <Button

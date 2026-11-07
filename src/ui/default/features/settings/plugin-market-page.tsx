@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Blocks, Download, RefreshCw, Search, Settings2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import type { CharacterLibraryApi } from '../../../../shared/contracts/character-library';
+import type { CharacterMarketSource } from '../../../../shared/contracts/character-market';
 import {
+  PLUGIN_MARKET_GITCODE_REPOSITORY,
   PLUGIN_MARKET_REPOSITORY,
   type PluginMarketApi,
   type PluginMarketItem,
@@ -10,6 +13,7 @@ import { notifyPluginsChanged } from '../../../../plugins/renderer/plugin-events
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { GitHubIcon } from '../../components/github-icon';
+import gitcodeLogo from '../../assets/gitcode.png?url';
 import './character-market.css';
 import './plugin-market.css';
 
@@ -50,13 +54,26 @@ export function PluginMarketPage({
   services,
   onManage,
 }: {
-  services: PluginMarketApi;
+  services: PluginMarketApi & Pick<CharacterLibraryApi, 'getCharacterMarketPreferences'>;
   onManage: () => void;
 }) {
   const { t } = useTranslation('shell');
+  const [source, setSource] = useState<CharacterMarketSource>('github');
   const [items, setItems] = useState<PluginMarketItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    void services
+      .getCharacterMarketPreferences()
+      .then((value) => {
+        if (active) setSource(value.source);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [services]);
   const busyRef = useRef(false);
   const request = useRef(0);
   const [error, setError] = useState('');
@@ -175,13 +192,21 @@ export function PluginMarketPage({
           <div className="plugin-market-actions">
             <Button variant="outline" size="sm" asChild>
               <a
-                href={PLUGIN_MARKET_REPOSITORY}
+                href={
+                  source === 'gitcode' ? PLUGIN_MARKET_GITCODE_REPOSITORY : PLUGIN_MARKET_REPOSITORY
+                }
                 target="_blank"
                 rel="noreferrer"
-                title="GitHub · LimeA-Plugins"
+                title={source === 'gitcode' ? 'GitCode · LimeA-Plugins' : 'GitHub · LimeA-Plugins'}
               >
-                <GitHubIcon aria-hidden="true" />
-                {t('pluginMarket.source')}
+                {source === 'gitcode' ? (
+                  <img src={gitcodeLogo} alt="" className="size-icon-md" />
+                ) : (
+                  <GitHubIcon aria-hidden="true" />
+                )}
+                {t(
+                  source === 'gitcode' ? 'pluginMarket.sourceGitCode' : 'pluginMarket.sourceGitHub',
+                )}
               </a>
             </Button>
             <Button variant="outline" size="sm" onClick={onManage}>

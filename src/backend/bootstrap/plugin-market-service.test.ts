@@ -156,6 +156,53 @@ test('市场安装不执行代码；启用、更新、重启状态由现有插�
   }
 });
 
+test('GitCode 下载源读取插件清单与二进制安装包', async () => {
+  const f = await fixture();
+  try {
+    const bytes = await archive();
+    const entry = {
+      id: 'fixture.market',
+      name: '市场测试',
+      version: '1.0.0',
+      hostVersion: '>=0.1.0 <1',
+      permissions: ['fs:plugin-data'],
+      author: '测试作者',
+      description: '测试插件',
+      category: 'games',
+      archive: 'packages/fixture.market/1.0.0.zip',
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+    };
+    const paths: string[] = [];
+    const market = createPluginMarketService({
+      plugins: f.plugins(),
+      hostVersion: '0.1.0',
+      source: async () => 'gitcode',
+      fetch: async (url, init) => {
+        const address = new URL(String(url));
+        paths.push(address.pathname);
+        assert.equal(address.hostname, 'api.gitcode.com');
+        assert.equal(address.search, '');
+        if (address.pathname.endsWith('/raw/catalog.json')) {
+          assert.equal(init?.cache, 'no-store');
+          return Response.json({ version: 1, plugins: [entry] });
+        }
+        assert.equal(
+          address.pathname,
+          `/api/v5/repos/Playa-LimeA/LimeA-Plugins/raw/${entry.archive}`,
+        );
+        return new Response(new Uint8Array(bytes));
+      },
+    });
+    assert.equal((await market.list())[0]?.id, entry.id);
+    const installed = await market.install({ id: entry.id, sha256: entry.sha256 });
+    assert.equal(installed.plugins[0]?.status, 'disabled');
+    assert.ok(paths.includes('/api/v5/repos/Playa-LimeA/LimeA-Plugins/raw/catalog.json'));
+    assert.ok(paths.includes(`/api/v5/repos/Playa-LimeA/LimeA-Plugins/raw/${entry.archive}`));
+  } finally {
+    await f.close();
+  }
+});
+
 test('清单漂移、下载损坏、权限不一致及不兼容均不改变已安装状态', async () => {
   const f = await fixture();
   try {

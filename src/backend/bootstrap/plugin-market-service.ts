@@ -8,13 +8,14 @@ import { readBoundedArchive } from '../../infrastructure/filesystem/bounded-arch
 import { inspectPlugin } from '../../plugins/backend/plugin-host.ts';
 import { pluginPermissions } from '../../shared/contracts/plugin-manifest.ts';
 import {
-  PLUGIN_MARKET_ROOT,
-  PLUGIN_MARKET_CATALOG,
+  PLUGIN_MARKET_CATALOGS,
+  PLUGIN_MARKET_ROOTS,
   pluginMarketCatalogSchema,
   pluginMarketSelectionSchema,
   type PluginMarketItem,
   type PluginMarketSelection,
 } from '../../shared/contracts/plugin-market.ts';
+import type { CharacterMarketSource } from '../../shared/contracts/character-market.ts';
 import type { createPluginService } from '../../application/plugins/plugin-service.ts';
 
 const PACKAGE_LIMIT = 32 * 1024 * 1024;
@@ -25,22 +26,40 @@ export function createPluginMarketService(options: {
   plugins: Plugins;
   hostVersion: string;
   fetch?: typeof fetch;
+  /** 与角色商店共用下载源；读取失败按 GitHub 处理。 */
+  source?: () => Promise<CharacterMarketSource>;
 }) {
   const fetcher = options.fetch ?? fetch;
   let installing = false;
   const icons = new Map<string, string>();
-  let shownCatalog: ReturnType<typeof pluginMarketCatalogSchema.parse>['plugins'] | undefined;
-  async function download(path: string, maxBytes: number, missingIsEmpty = false) {
+  let shownCatalog:
+    | {
+        source: CharacterMarketSource;
+        entries: ReturnType<typeof pluginMarketCatalogSchema.parse>['plugins'];
+      }
+    | undefined;
+  async function resolveSource(): Promise<CharacterMarketSource> {
+    return (await options.source?.().catch(() => 'github' as const)) ?? 'github';
+  }
+  async function download(
+    source: CharacterMarketSource,
+    path: string,
+    maxBytes: number,
+    missingIsEmpty = false,
+  ) {
     const isCatalog = path === 'catalog.json';
     const response = await fetcher(
-      isCatalog ? PLUGIN_MARKET_CATALOG : new URL(path, PLUGIN_MARKET_ROOT),
+      isCatalog ? PLUGIN_MARKET_CATALOGS[source] : new URL(path, PLUGIN_MARKET_ROOTS[source]),
       {
         signal: AbortSignal.timeout(60_000),
         redirect: 'error',
         ...(isCatalog
           ? {
               cache: 'no-store' as const,
-              headers: { Accept: 'application/vnd.github.raw+json', 'Cache-Control': 'no-cache' },
+              headers: {
+                'Cache-Control': 'no-cache',
+                ...(source === 'github' ? { Accept: 'application/vnd.github.raw+json' } : {}),
+              },
             }
           : {}),
       },
@@ -65,9 +84,12 @@ export function createPluginMarketService(options: {
       await reader.cancel().catch(() => {});
     }
   }
-  async function catalog() {
-    const bytes = await download('catalog.json', 1024 * 1024, true);
-    if (!bytes) return (shownCatalog = []);
+  async function catalog(source: CharacterMarketSource) {
+    const bytes = await download(source, 'catalog.json', 1024 * 1024, true);
+    if (!bytes) {
+      shownCatalog = { source, entries: [] };
+      return [];
+    }
     const data = pluginMarketCatalogSchema.parse(
       JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)),
     );
@@ -75,19 +97,24 @@ export function createPluginMarketService(options: {
       if (!semver.valid(item.version) || !semver.validRange(item.hostVersion))
         throw new Error('插件市场版本信息无效');
     }
-    shownCatalog = data.plugins;
+    shownCatalog = { source, entries: data.plugins };
     return data.plugins;
   }
   async function selected(raw: PluginMarketSelection, useShownCatalog = false) {
     const input = pluginMarketSelectionSchema.parse(raw);
-    const entries = useShownCatalog && shownCatalog ? shownCatalog : await catalog();
+    const source = await resolveSource();
+    const entries =
+      useShownCatalog && shownCatalog?.source === source
+        ? shownCatalog.entries
+        : await catalog(source);
     const item = entries.find((entry) => entry.id === input.id);
     if (!item || item.sha256 !== input.sha256) throw new Error('插件市场内容已变化，请刷新后重试');
-    return item;
+    return { item, source };
   }
   return {
     async list(): Promise<PluginMarketItem[]> {
-      const entries = await catalog();
+      const source = await resolveSource();
+      const entries = await catalog(source);
       const local = options.plugins.settings();
       return entries.map((entry) => {
         const installed = local.plugins.find((item) => item.id === entry.id);
@@ -106,12 +133,12 @@ export function createPluginMarketService(options: {
     },
     async icon(input: PluginMarketSelection) {
       // Icons belong to the displayed list. Only list refreshes and installs need a fresh
-      // Contents API read; fetching it for each thumbnail quickly exhausts anonymous limits.
-      const item = await selected(input, true);
+      // catalog read; fetching it for each thumbnail quickly exhausts anonymous limits.
+      const { item, source } = await selected(input, true);
       if (!item.icon) return null;
       const cached = icons.get(item.icon.sha256);
       if (cached) return cached;
-      const bytes = await download(item.icon.path, 2 * 1024 * 1024);
+      const bytes = await download(source, item.icon.path, 2 * 1024 * 1024);
       if (!bytes || digest(bytes) !== item.icon.sha256) throw new Error('插件图标校验失败');
       const output = await sharp(bytes, { limitInputPixels: 16_000_000 })
         .resize(128, 128, { fit: 'cover' })
@@ -127,7 +154,7 @@ export function createPluginMarketService(options: {
       installing = true;
       let directory: string | undefined;
       try {
-        const item = await selected(input);
+        const { item, source } = await selected(input);
         if (!semver.satisfies(options.hostVersion, item.hostVersion))
           throw new Error('插件不兼容当前 LimeA 版本');
         const local = options.plugins.settings().plugins.find((entry) => entry.id === item.id);
@@ -135,7 +162,7 @@ export function createPluginMarketService(options: {
         if (!local && input.update) throw new Error('待升级的插件已移除，请重新安装');
         if (local && semver.valid(local.version) && semver.lt(item.version, local.version))
           throw new Error('已安装更新版本，无需降级');
-        const bytes = await download(item.archive, PACKAGE_LIMIT);
+        const bytes = await download(source, item.archive, PACKAGE_LIMIT);
         if (!bytes || digest(bytes) !== item.sha256)
           throw new Error('插件安装包校验失败，请刷新后重试');
         const files = await readBoundedArchive(bytes, {
