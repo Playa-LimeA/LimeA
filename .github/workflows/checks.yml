@@ -88,6 +88,9 @@ jobs:
           key: ${{ runner.os }}-mxc-${{ hashFiles('src/shared/sandbox/mxc-version.ts') }}
       - name: Prepare MXC SDK
         run: node scripts/prepare-mxc.mjs --sdk-only
+      - name: Build test artifacts
+        # 测试脚本没有先构建 search-providers，干净检出时类型解析会失败。
+        run: pnpm build:search-providers && pnpm build:model-catalog && pnpm build:harness && pnpm build:database
       - name: Database tests
         run: pnpm test:database
       - name: Harness tests
