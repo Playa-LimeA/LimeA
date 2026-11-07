@@ -1,0 +1,122 @@
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '09:00'
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 6
+    versioning-strategy: increase
+    commit-message:
+      prefix: 'chore(依赖)'
+    labels:
+      - dependencies
+    ignore:
+      # 核心工具链按开发安排人工升级，不交给自动更新。
+      - dependency-name: electron
+      - dependency-name: electron-builder
+      - dependency-name: '@electron/asar'
+      - dependency-name: typescript
+      - dependency-name: '@typescript/native'
+      - dependency-name: '@types/node'
+      - dependency-name: vite
+      - dependency-name: electron-vite
+      - dependency-name: '@vitejs/plugin-react'
+      - dependency-name: tailwindcss
+      - dependency-name: '@tailwindcss/vite'
+      - dependency-name: eslint
+      - dependency-name: typescript-eslint
+      - dependency-name: prettier
+      - dependency-name: globals
+      - dependency-name: shadcn
+    groups:
+      ui:
+        patterns:
+          - react
+          - react-dom
+          - '@types/react'
+          - '@types/react-dom'
+          - antd
+          - '@ant-design/x'
+          - '@mantine/core'
+          - radix-ui
+          - lucide-react
+          - recharts
+          - embla-carousel-react
+          - react-resizable-panels
+          - '@tanstack/react-virtual'
+          - streamdown
+          - '@streamdown/*'
+          - shiki
+          - '@pierre/diffs'
+          - katex
+          - tabbable
+          - konva
+          - class-variance-authority
+          - react-colorful
+          - react-day-picker
+          - '@dnd-kit/*'
+          - tw-animate-css
+        update-types:
+          - minor
+          - patch
+      ai-sdk:
+        patterns:
+          - ai
+          - '@ai-sdk/*'
+        update-types:
+          - minor
+          - patch
+      native:
+        patterns:
+          - koffi
+          - node-pty
+          - sharp
+          - '@anthropic-ai/sandbox-runtime'
+          - '@vscode/ripgrep'
+        update-types:
+          - minor
+          - patch
+      testing:
+        patterns:
+          - playwright
+          - playwright-core
+          - c8
+          - jsdom
+          - '@types/jsdom'
+        update-types:
+          - minor
+          - patch
+      types:
+        patterns:
+          - '@types/*'
+        update-types:
+          - minor
+          - patch
+      misc:
+        patterns:
+          - '*'
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '09:00'
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: 'ci(持续集成)'
+    labels:
+      - dependencies
+      - ci
+    groups:
+      actions:
+        patterns:
+          - '*'

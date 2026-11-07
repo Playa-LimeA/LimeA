@@ -1,0 +1,51 @@
+name: Dependabot PR title
+
+# 把 Dependabot 的英文标题统一成仓库规范：type(scope): 中文描述。
+# 只读取 PR 标题并调用 API，不检出 PR 代码。
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  rename:
+    if: github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const raw = context.payload.pull_request.title;
+            if (/^(chore|ci)\(/.test(raw)) return;
+
+            const groups = {
+              ui: 'chore(依赖): 升级 UI 依赖组',
+              'ai-sdk': 'chore(依赖): 升级 AI SDK 依赖组',
+              native: 'chore(依赖): 升级原生模块依赖组',
+              testing: 'chore(依赖): 升级测试工具依赖组',
+              types: 'chore(依赖): 升级类型声明依赖组',
+              misc: 'chore(依赖): 升级杂项依赖组',
+              actions: 'ci(持续集成): 升级 GitHub Actions',
+            };
+
+            let next;
+            const grouped = raw.match(/^Bump the (.+?) group with .+ updates?$/i);
+            if (grouped) {
+              next = groups[grouped[1]] ?? `chore(依赖): 升级 ${grouped[1]} 依赖组`;
+            } else {
+              const single =
+                raw.match(/^Bump (.+?) from .+ to .+$/i) ??
+                raw.match(/^Bump (.+?) to .+$/i);
+              if (single) next = `chore(依赖): 升级 ${single[1]}`;
+            }
+            if (!next || next === raw) return;
+
+            await github.rest.pulls.update({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: context.payload.pull_request.number,
+              title: next,
+            });
