@@ -31,7 +31,7 @@ jobs:
       - name: Install pnpm
         run: npm install --global pnpm@12.10.1
       - name: Cache pnpm store
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.local/share/pnpm/store
           key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
@@ -41,4 +41,7 @@ jobs:
         # 静态门禁不需要 Electron 二进制、MXC SDK 或原生模块，跳过生命周期脚本。
         run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Check
+        # ESLint 在 2 GB 默认堆下会 OOM；runner 内存足够，显式放宽到 4 GB。
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: pnpm check
