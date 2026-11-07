@@ -198,16 +198,16 @@ export function CharacterMarketPage({
                 title={
                   source === 'gitcode' ? 'GitCode · LimeA-Characters' : 'GitHub · LimeA-Characters'
                 }
+                aria-label={t(
+                  source === 'gitcode'
+                    ? 'settings.marketRepositoryGitCode'
+                    : 'settings.marketRepositoryGitHub',
+                )}
               >
                 {source === 'gitcode' ? (
                   <img src={gitcodeLogo} alt="" className="size-icon-md" />
                 ) : (
                   <GitHubIcon aria-hidden="true" />
-                )}
-                {t(
-                  source === 'gitcode'
-                    ? 'settings.marketRepositoryGitCode'
-                    : 'settings.marketRepositoryGitHub',
                 )}
               </a>
             </Button>

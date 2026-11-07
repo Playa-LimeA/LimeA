@@ -198,14 +198,14 @@ export function PluginMarketPage({
                 target="_blank"
                 rel="noreferrer"
                 title={source === 'gitcode' ? 'GitCode · LimeA-Plugins' : 'GitHub · LimeA-Plugins'}
+                aria-label={t(
+                  source === 'gitcode' ? 'pluginMarket.sourceGitCode' : 'pluginMarket.sourceGitHub',
+                )}
               >
                 {source === 'gitcode' ? (
                   <img src={gitcodeLogo} alt="" className="size-icon-md" />
                 ) : (
                   <GitHubIcon aria-hidden="true" />
-                )}
-                {t(
-                  source === 'gitcode' ? 'pluginMarket.sourceGitCode' : 'pluginMarket.sourceGitHub',
                 )}
               </a>
             </Button>
