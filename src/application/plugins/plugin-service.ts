@@ -9,7 +9,10 @@ import {
   type PluginHost,
 } from '../../plugins/backend/plugin-host.ts';
 import { searchError } from '../../infrastructure/web/search-http.ts';
-import { pluginId as pluginIdSchema } from '../../shared/contracts/plugin-common.ts';
+import {
+  pluginId as pluginIdSchema,
+  type PluginTier,
+} from '../../shared/contracts/plugin-common.ts';
 import {
   pluginBackgroundResource,
   pluginPanels,
@@ -66,6 +69,7 @@ export function createPluginService(options: {
           : {}),
         version: p.manifest.version,
         enabled: p.enabled,
+        ...(p.tier ? { tier: p.tier } : {}),
         ...(icon ? { iconUrl: `limea-plugin://${p.digest}/${icon}` } : {}),
         ...('tools' in p.manifest
           ? {
@@ -214,7 +218,7 @@ export function createPluginService(options: {
         }
     },
 
-    import(directory: string, updatePluginId?: string) {
+    import(directory: string, updatePluginId?: string, tier?: PluginTier) {
       return mutate(async () => {
         const checked = await inspectPlugin(directory);
         const previous = state.plugins.find((p) => p.manifest.id === checked.manifest.id);
@@ -231,7 +235,12 @@ export function createPluginService(options: {
           join(options.dataDirectory, 'search-plugins'),
           options.hostVersion,
         );
-        const record = { ...imported, installationId: previous?.installationId ?? randomUUID() };
+        const assignedTier = tier ?? previous?.tier;
+        const record = {
+          ...imported,
+          installationId: previous?.installationId ?? randomUUID(),
+          ...(assignedTier ? { tier: assignedTier } : {}),
+        };
         if (record.digest !== checked.digest) throw searchError('search-plugin-changed');
         const old = previous;
         if (

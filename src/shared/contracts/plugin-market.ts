@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { pluginTier } from './plugin-common.ts';
 import type { PluginSettingsView } from './plugin-management';
 
 const PLUGIN_MARKET_SLUG = 'Playa-LimeA/LimeA-Plugins';
@@ -22,6 +23,16 @@ export const PLUGIN_MARKET_CATALOGS: Record<
   github: PLUGIN_MARKET_CATALOG,
   gitcode: `${PLUGIN_MARKET_GITCODE_ROOT}catalog.json`,
 };
+export const pluginMarketCategories = [
+  'games',
+  'appearance',
+  'efficiency',
+  'social',
+  'communication',
+  'code',
+  'design',
+  'other',
+] as const;
 const id = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,127}$/);
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const path = z
@@ -37,7 +48,9 @@ const entry = z
     author: z.string().trim().min(1).max(80),
     version: z.string().min(1).max(64),
     hostVersion: z.string().min(1).max(128),
-    category: z.enum(['games', 'appearance', 'tools', 'other']),
+    // tools 仅用于兼容尚未刷新的旧目录；新条目改用 efficiency。
+    category: z.enum([...pluginMarketCategories, 'tools']),
+    tier: pluginTier.optional(),
     permissions: z.array(z.string().min(1).max(128)).max(64),
     archive: path.refine((value) => value.endsWith('.zip')),
     sha256: hash,

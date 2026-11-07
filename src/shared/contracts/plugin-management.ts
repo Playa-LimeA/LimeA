@@ -1,7 +1,7 @@
 import type { JsonValue } from './json.ts';
 import { z } from 'zod';
 import { jsonValue } from './json.ts';
-import { pluginId } from './plugin-common.ts';
+import { pluginId, pluginTier, type PluginTier } from './plugin-common.ts';
 import { pluginManifestSchema } from './plugin-manifest.ts';
 import type { PluginPanelView } from './plugin-panels.ts';
 
@@ -43,6 +43,7 @@ export const pluginRecordSchema = z
     directory: z.string().min(1).max(4096),
     digest: z.string().length(64),
     enabled: z.boolean(),
+    tier: pluginTier.optional(),
     installationId: z.uuid().optional(),
     pendingUpdate: z.boolean().default(false),
   })
@@ -61,6 +62,8 @@ export interface PluginView {
   name: string;
   version: string;
   enabled: boolean;
+  /** 仅市场安装的插件带层级；本地导入不显示来源徽标。 */
+  tier?: PluginTier;
   status: 'active' | 'disabled' | 'failed' | 'pending-restart';
   reason?: string;
   // 由后台拼好的受控资源地址（limea-plugin://），渲染侧不自行拼接。

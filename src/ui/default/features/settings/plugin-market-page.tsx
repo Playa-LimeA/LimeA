@@ -6,10 +6,12 @@ import type { CharacterMarketSource } from '../../../../shared/contracts/charact
 import {
   PLUGIN_MARKET_GITCODE_REPOSITORY,
   PLUGIN_MARKET_REPOSITORY,
+  pluginMarketCategories,
   type PluginMarketApi,
   type PluginMarketItem,
 } from '../../../../shared/contracts/plugin-market';
 import { notifyPluginsChanged } from '../../../../plugins/renderer/plugin-events';
+import { PluginTierBadge } from './plugin-tier-badge';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { GitHubIcon } from '../../components/github-icon';
@@ -251,7 +253,10 @@ export function PluginMarketPage({
               <div className="plugin-market-detail-heading">
                 <PluginIcon key={selected.sha256} item={selected} services={services} />
                 <div>
-                  <h2>{selected.name}</h2>
+                  <div className="plugin-market-title">
+                    <h2>{selected.name}</h2>
+                    <PluginTierBadge tier={selected.tier} />
+                  </div>
                   <p>
                     {selected.author} · v{selected.version}
                   </p>
@@ -287,19 +292,17 @@ export function PluginMarketPage({
               role="group"
               aria-label={t('pluginMarket.categories')}
             >
-              {(['all', 'installed', 'games', 'appearance', 'tools', 'other'] as const).map(
-                (value) => (
-                  <Button
-                    key={value}
-                    size="sm"
-                    variant={category === value ? 'secondary' : 'ghost'}
-                    aria-pressed={category === value}
-                    onClick={() => setCategory(value)}
-                  >
-                    {t(`pluginMarket.${value}`)}
-                  </Button>
-                ),
-              )}
+              {(['all', 'installed', ...pluginMarketCategories] as const).map((value) => (
+                <Button
+                  key={value}
+                  size="sm"
+                  variant={category === value ? 'secondary' : 'ghost'}
+                  aria-pressed={category === value}
+                  onClick={() => setCategory(value)}
+                >
+                  {t(`pluginMarket.${value}`)}
+                </Button>
+              ))}
             </div>
             {!visible.length && !error ? (
               <div className="character-market-empty">
@@ -319,7 +322,10 @@ export function PluginMarketPage({
                     >
                       <PluginIcon key={item.sha256} item={item} services={services} />
                       <span>
-                        <strong>{item.name}</strong>
+                        <span className="plugin-market-title">
+                          <strong>{item.name}</strong>
+                          <PluginTierBadge tier={item.tier} />
+                        </span>
                         <small>
                           {item.author} · v{item.version}
                         </small>

@@ -21,6 +21,7 @@ import type {
   ConnectionView,
 } from '../../../../shared/contracts/connections';
 import { PluginSurface } from '../../../../plugins/renderer/plugin-surface';
+import { PluginTierBadge } from './plugin-tier-badge';
 import { Button } from '../../components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
 import './plugin-detail-page.css';
@@ -192,9 +193,12 @@ export function PluginDetailPage({
             )}
           </span>
           <div className="plugin-detail-identity">
-            <h1 ref={heading} tabIndex={-1}>
-              {plugin.name}
-            </h1>
+            <div className="plugin-detail-title">
+              <h1 ref={heading} tabIndex={-1}>
+                {plugin.name}
+              </h1>
+              <PluginTierBadge tier={plugin.tier} />
+            </div>
             <p>
               {page.author ?? plugin.id} <span aria-hidden="true">·</span> v{plugin.version}
             </p>

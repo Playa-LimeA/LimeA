@@ -28,6 +28,12 @@
   flex: 1;
   min-width: 0;
 }
+.plugin-detail-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
 .plugin-detail-identity h1 {
   margin: 0;
   font-size: 1.5rem;

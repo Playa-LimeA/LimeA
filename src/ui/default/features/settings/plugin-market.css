@@ -70,6 +70,36 @@
   outline: 2px solid var(--ring);
   outline-offset: 4px;
 }
+.plugin-market-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.plugin-tier-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: var(--ui-text-caption);
+  font-weight: var(--ui-weight-medium);
+  line-height: 1.6;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.plugin-tier-badge svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.plugin-tier-badge[data-tier='official'] {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 11%, transparent);
+}
+.plugin-tier-badge[data-tier='community'] {
+  color: var(--muted-foreground);
+  background: var(--muted);
+}
 .plugin-market-summary strong,
 .plugin-market-summary small {
   display: block;

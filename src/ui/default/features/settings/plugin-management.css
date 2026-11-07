@@ -44,6 +44,10 @@
   min-width: 0;
 }
 .plugin-manager-identity h2 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   margin: 0;
   font-size: var(--ui-text-lg);
   font-weight: var(--ui-weight-semibold);

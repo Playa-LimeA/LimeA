@@ -18,3 +18,6 @@ export const localAsset = z
   );
 // 声明式权限仅用于审计；宿主不据此执行运行时拦截。
 export const pluginPermissionId = z.string().regex(/^[a-z][a-z0-9-]{0,31}:[a-z][a-z0-9-]{0,63}$/);
+/** 市场层级由市场条目声明，插件包不能自证。 */
+export const pluginTier = z.enum(['official', 'community']);
+export type PluginTier = z.infer<typeof pluginTier>;

@@ -68,6 +68,7 @@ async function fixture() {
     author: '测试作者',
     description: '测试插件',
     category: 'games',
+    tier: 'official' as const,
     archive: 'packages/fixture.market/1.0.0.zip',
     sha256: createHash('sha256').update(bytes).digest('hex'),
   };
@@ -129,8 +130,10 @@ test('市场安装不执行代码；启用、更新、重启状态由现有插�
     assert.equal((await f.market().list())[0]?.installedVersion, null);
     const installed = await f.market().install(selected());
     assert.equal(installed.plugins[0]?.status, 'disabled');
+    assert.equal(installed.plugins[0]?.tier, 'official');
     assert.equal(f.host().records.size, 0);
     await f.restart();
+    assert.equal(f.plugins().settings().plugins[0]?.tier, 'official');
     assert.equal((await f.market().list())[0]?.installedVersion, '1.0.0');
     await f.plugins().enable(f.entry.id, true);
     assert.equal(

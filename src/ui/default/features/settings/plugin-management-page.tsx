@@ -17,6 +17,7 @@ import type {
 import { PluginSettingsDialog } from '../../../../plugins/renderer/settings-dialog';
 import type { ConnectionApi } from '../../../../shared/contracts/connections';
 import { PluginDetailPage } from './plugin-detail-page';
+import { PluginTierBadge } from './plugin-tier-badge';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Skeleton } from '../../components/ui/skeleton';
@@ -290,6 +291,7 @@ export function PluginManagementPage({
                           ) : (
                             plugin.name
                           )}
+                          <PluginTierBadge tier={plugin.tier} />
                         </h2>
                         <p title={plugin.id}>{plugin.id}</p>
                       </div>
