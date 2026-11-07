@@ -2,6 +2,28 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createGatewayClient } from './gateway-client.ts';
 
+test('Notion and Google requests use the custom gateway origin without following redirects', async () => {
+  for (const registration of ['notion', 'google'] as const) {
+    const path = `/v1/registrations/${registration}/authorizations`;
+    const client = createGatewayClient(async (url, init) => {
+      assert.equal(url, `https://oauth.playalimea.cn${path}`);
+      assert.equal(init?.redirect, 'error');
+      return Response.json({
+        protocolVersion: 1,
+        id: 'a.example',
+        kind: 'authorization',
+        registrationId: registration,
+        gatewayId: 'limea-oauth-relay',
+        registrationVersion: '1',
+        status: 'pending',
+        certainty: 'not_sent',
+        expiresAt: Date.now() + 60_000,
+      });
+    }, registration);
+    assert.equal((await client.post(path, {})).registrationId, registration);
+  }
+});
+
 test('gateway client refuses arbitrary paths, oversized bodies, HTTP errors and foreign registrations', async () => {
   const path = '/v1/registrations/notion/authorizations';
   let calls = 0;

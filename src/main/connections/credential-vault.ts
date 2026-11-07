@@ -5,6 +5,8 @@ import {
   type ConnectionHostReply,
 } from '../../shared/contracts/connections.ts';
 
+const legacyGateway = 'https://limea-oauth-relay.ky2569ly.workers.dev';
+
 /** Only the trusted utility process can access this vault. No renderer IPC exposes it. */
 export function createConnectionVault(options: {
   available(): boolean;
@@ -56,12 +58,18 @@ export function createConnectionVault(options: {
         binding: string;
         value: string;
       };
-      const expected = Buffer.from(binding);
+      // Existing encrypted records retain their original gateway binding after the domain move.
+      // Only reads accept that exact legacy binding; new records use the current gateway.
+      const expectedBindings = [
+        Buffer.from(binding),
+        Buffer.from(JSON.stringify({ ...input.binding, gateway: legacyGateway })),
+      ];
       const actual = Buffer.from(envelope.binding);
       if (
         envelope.version !== 1 ||
-        actual.length !== expected.length ||
-        !timingSafeEqual(actual, expected) ||
+        !expectedBindings.some(
+          (expected) => actual.length === expected.length && timingSafeEqual(actual, expected),
+        ) ||
         typeof envelope.value !== 'string'
       )
         throw new Error();

@@ -770,6 +770,75 @@ test('vault refuses wrong credential binding, plaintext storage and unrelated br
   });
 });
 
+test('gateway domain migration opens legacy records while preserving every credential binding', async () => {
+  const legacyGateway = 'https://limea-oauth-relay.ky2569ly.workers.dev';
+  const vault = createConnectionVault({
+    available: () => true,
+    encrypt: (value) => Buffer.from(value),
+    decrypt: (value) => value.toString('utf8'),
+    browse: async () => {},
+  });
+  for (const registration of ['notion', 'google'] as const) {
+    for (const purpose of ['credentials', 'authorization', 'operation'] as const) {
+      const binding = {
+        gateway: NOTION_GATEWAY,
+        registration,
+        id: randomUUID(),
+        generation: 1,
+        version: 1,
+        purpose,
+      };
+      const legacyBinding = { ...binding, gateway: legacyGateway };
+      const ciphertext = Buffer.from(
+        JSON.stringify({
+          version: 1,
+          binding: JSON.stringify(legacyBinding),
+          value: 'saved-token',
+        }),
+      ).toString('base64');
+      assert.deepEqual(await vault({ action: 'open', binding, ciphertext }), {
+        ok: true,
+        value: 'saved-token',
+      });
+      for (const change of [
+        { registration: registration === 'notion' ? 'google' : 'notion' },
+        { id: randomUUID() },
+        { generation: 2 },
+        { version: 2 },
+        { purpose: purpose === 'credentials' ? 'authorization' : 'credentials' },
+        { gateway: legacyGateway },
+        { gateway: 'https://untrusted.example' },
+      ]) {
+        assert.equal(
+          (await vault({ action: 'open', binding: { ...binding, ...change }, ciphertext })).ok,
+          false,
+        );
+      }
+      const foreignCiphertext = Buffer.from(
+        JSON.stringify({
+          version: 1,
+          binding: JSON.stringify({ ...legacyBinding, gateway: 'https://untrusted.example' }),
+          value: 'saved-token',
+        }),
+      ).toString('base64');
+      assert.equal(
+        (await vault({ action: 'open', binding, ciphertext: foreignCiphertext })).ok,
+        false,
+      );
+      const sealed = await vault({ action: 'seal', binding, value: 'new-token' });
+      assert.ok(sealed.ok);
+      assert.equal(
+        JSON.parse(Buffer.from(sealed.value, 'base64').toString('utf8')).binding,
+        JSON.stringify(binding),
+      );
+      assert.equal(
+        (await vault({ action: 'seal', binding: legacyBinding, value: 'new-token' })).ok,
+        false,
+      );
+    }
+  }
+});
+
 test('Google consent, refresh and tool access remain bound to the Gmail registration', async () => {
   const f = fixture('google');
   try {

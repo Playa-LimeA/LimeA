@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const NOTION_GATEWAY = 'https://limea-oauth-relay.ky2569ly.workers.dev';
+export const NOTION_GATEWAY = 'https://oauth.playalimea.cn';
 export const NOTION_REGISTRATION = 'notion';
 export type Registration = 'notion' | 'google';
 export const GMAIL_PLUGIN_ID = 'connectors.gmail';
