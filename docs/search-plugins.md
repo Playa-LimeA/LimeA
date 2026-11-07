@@ -89,6 +89,6 @@ export function apply(context: SearchPluginContext) {
 - `pnpm test:web-search`：路由、真实 SDK 事件、来源适配、取消、凭据变更、插件装卸、持久化和内容投影。
 - `pnpm test:web-search:electron`：桌面设置、密钥加密、审批、来源展示、真实后台插件导入和重启恢复。
 
-上述测试使用本机模拟服务，不依赖真实模型或搜索服务密钥，不消耗外部搜索额度。AnySearch 的实际服务可用性通过用户主动连接测试核对。
+上述测试使用本地模拟服务，不依赖真实模型或搜索服务密钥，不消耗外部搜索额度。AnySearch 的实际服务可用性通过用户主动连接测试核对。
 
 当前已在 Windows 完成开发产物与 ASAR 归档产物的桌面验证。macOS、Linux 尚未实测，不以接口的跨平台实现代替实际验收。
