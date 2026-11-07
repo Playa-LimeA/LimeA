@@ -1,6 +1,6 @@
 # Glob 与 Grep 搜索工具方案
 
-> 状态：已接入 Glob 与原生 Grep，验收范围与命令见文末。依据 LimeA 当前 Read、Edit、Write 工具边界，以及 2026-10-18 对 ZCode 搜索实现的本机调研。
+> 状态：已接入 Glob 与原生 Grep，验收范围与命令见文末。依据 LimeA 当前 Read、Edit、Write 工具边界，以及 2026-10-18 对同类搜索实现的调研。
 
 ## 目标
 
@@ -10,9 +10,9 @@
 
 ## 复用方案与引擎选择
 
-Glob 使用 Node.js 标准库 `fs.promises.opendir` 逐目录读取，模式匹配复用 picomatch（文件路径模式匹配库），显式设置 `dot: true`。这替代自写 glob 解析器，同时允许在枚举每个目录项前核对访问预算、取消和 VCS 排除规则。picomatch 是成熟的纯 JavaScript 库，需在施工时添加并锁定直接依赖，不能依赖锁文件中已有的传递依赖；LimeA 仅保留路径授权、遍历预算和排序适配。[picomatch 选项](https://github.com/micromatch/picomatch#options)
+Glob 使用 Node.js 标准库 `fs.promises.opendir` 逐目录读取，模式匹配复用 picomatch（文件路径模式匹配库），显式设置 `dot: true`。这替代自写 glob 解析器，同时允许在枚举每个目录项前核对访问预算、取消和 VCS 排除规则。picomatch 是成熟的纯 JavaScript 库，需在实施时添加并锁定直接依赖，不能依赖锁文件中已有的传递依赖；LimeA 仅保留路径授权、遍历预算和排序适配。[picomatch 选项](https://github.com/micromatch/picomatch#options)
 
-不直接采用 `fs.promises.glob` 默认行为。2026-10-18 在本机 Node.js 24.18.0 的临时目录中实测：`*` / `**/*` 不包含 `.env`、`src/.eslintrc` 或隐藏目录中的文件；传入已取消的 `signal` 仍会枚举结果。Node 24 的公开选项也没有 `dot` 或 `signal`。API 稳定不代表满足本方案的隐藏文件和取消契约，不能靠丢弃迭代结果宣称底层扫描已停止。[Node.js 文件系统 API](https://nodejs.org/docs/latest-v24.x/api/fs.html#fspromisesglobpattern-options)
+不直接采用 `fs.promises.glob` 默认行为。2026-10-18 在 Node.js 24.18.0 的临时目录中实测：`*` / `**/*` 不包含 `.env`、`src/.eslintrc` 或隐藏目录中的文件；传入已取消的 `signal` 仍会枚举结果。Node 24 的公开选项也没有 `dot` 或 `signal`。API 稳定不代表满足本方案的隐藏文件和取消契约，不能靠丢弃迭代结果宣称底层扫描已停止。[Node.js 文件系统 API](https://nodejs.org/docs/latest-v24.x/api/fs.html#fspromisesglobpattern-options)
 
 Grep 使用固定 `@vscode/ripgrep@1.18.0`，包含 ripgrep 15.0.0。Microsoft 维护的包装层替代自行构建和维护搜索引擎；平台包随依赖安装，固定参数直接启动，不经过 shell、不依赖用户 PATH，也不在运行时联网。[VS Code ripgrep 包装层](https://github.com/microsoft/vscode-ripgrep)
 
@@ -24,7 +24,7 @@ WASM 候选 `ripgrep@0.3.1` 已因源码契约不通过而淘汰：公开包装�
 
 以下保留实施前确定的候选验收目标，不是已测结果。WASM 的源码契约已失败，因此停止了完整两轮性能比较，不能把已有部分采样称为性能验收通过。可附加 `--benchmark` 重跑完整比较。WASM 与原生候选复用同一 `FileSearch` 端口和权限、隐藏项、ignore、输出预算，分别测量；开发阶段可保留两个探针，正式产品仅引入选定的运行依赖。
 
-- 样本固定为 LimeA、ZCode 的具体提交与依赖目录状态，以及包含 50,000 个以上目录项、深目录、隐藏项和中文文件的生成样本。记录 Windows x64 测试机的 CPU、内存、存储和运行时版本；查询包含字面量、正则、无命中、高命中、三种输出模式和上下文。先验证返回结果语义一致，再比较耗时。
+- 样本固定为 LimeA 的具体提交与依赖目录状态，以及包含 50,000 个以上目录项、深目录、隐藏项和中文文件的生成样本。记录 Windows x64 测试机的 CPU、内存、存储和运行时版本；查询包含字面量、正则、无命中、高命中、三种输出模式和上下文。先验证返回结果语义一致，再比较耗时。
 - 同一查询预热 1 次，至少测量 20 次；首次调用单列记录。耗时从调用准入到有界结果完成，包含实际采用的 Worker / 子进程创建和初始化，不以只测正则执行代替端到端耗时。
 - 每个正常查询的 WASM 中位耗时不超过 `max(100 毫秒, 2 × 原生中位耗时)`，P95（第 95 百分位耗时）不超过 `max(5 秒, 2 × 原生 P95)`。后者保留慢样本的原生基准，不把原生自身超过 5 秒直接判成 WASM 的独有问题。两轮独立测量均触线则切换原生方案；阈值不得在看到结果后临时放宽。
 - 原型必须通过源码/许可审查、固定依赖、离线运行、构建和实际安装包验证；取消、30 秒超时及灾难性回溯时，发出停止后本地样本须在 1 秒内确认 Worker 或子进程退出、输出停止且资源释放。任一语义、资源清理或分发验收不通过，WASM 不得作为首版引擎；原生候选也必须通过同一组验收才能交付。
@@ -49,7 +49,7 @@ WASM 候选 `ripgrep@0.3.1` 已因源码契约不通过而淘汰：公开包装�
 - 路径在工作区内时相对工作区根返回，统一使用 `/`；搜索获批的外部目录时返回绝对路径，便于后续 Read。
 - 包含隐藏文件及被 `.gitignore` 忽略的文件；跳过 `.git`、`.svn`、`.hg`、`.bzr`、`.jj` 和 `.sl` 等版本控制元数据目录，不跟随符号链接。
 
-ZCode 的 Grep 基础参数无条件包含 `--hidden`，两种搜索均包含隐藏文件并排除同一组 VCS 目录。保留的差异仅为 `.gitignore`：Glob 不遵守，Grep 遵守；工具描述须说明这一点。后续若需要让 Glob 遵守 ignore 规则，再评估成熟的解析依赖及其成本。
+参考实现的 Grep 基础参数无条件包含 `--hidden`，两种搜索均包含隐藏文件并排除同一组 VCS 目录。保留的差异仅为 `.gitignore`：Glob 不遵守，Grep 遵守；工具描述须说明这一点。后续若需要让 Glob 遵守 ignore 规则，再评估成熟的解析依赖及其成本。
 
 ### Grep
 
@@ -92,7 +92,7 @@ ZCode 的 Grep 基础参数无条件包含 `--hidden`，两种搜索均包含隐
 2. 新增 Harness `FileSearch` 端口，接口只接受已规范化的根路径、搜索参数和 `AbortSignal`。基础设施分别承载 Node Glob 遍历和原生 Grep 引擎，业务工具只负责模式校验、结果整理和模型描述。
 3. 把读取授权门从只接受 `file_path` 扩为可核验文件或目录根；外部目录审批明确为递归只读范围。完全访问仍通过现有文件读取能力，不复用命令沙箱执行器。
 4. 固定工具表顺序为 Read、Glob、Grep、Edit、Write、shell、job。更新 shell 工具描述，优先推荐 Glob / Grep 搜索和专用文件工具，避免模型用命令搜索项目。
-5. 当前[迁移清单](../src/infrastructure/database/migrations/manifest.json)已包含随 Edit / Write 提交的 `0011_file_mutation_tools`，不是预留空号。基于该清单追加 `0012_search_tools` 扩展工具名约束；施工前再核对下一可用编号。保留并复制已有执行、审批、消息和命令记录，历史迁移保持冻结，不新增搜索专用表。
+5. 当前[迁移清单](../src/infrastructure/database/migrations/manifest.json)已包含随 Edit / Write 提交的 `0011_file_mutation_tools`，不是预留空号。基于该清单追加 `0012_search_tools` 扩展工具名约束；实施前再核对下一可用编号。保留并复制已有执行、审批、消息和命令记录，历史迁移保持冻结，不新增搜索专用表。
 6. 搜索 UI 复用现有紧凑工具行：收起时显示模式、查询或文件模式、结果数量和状态；展开后显示结构化路径与命中行。首版不加设置项、不做后台任务、不另存搜索 artifact，也不改变右侧文件预览导航。
 
 ## 输出与运行限制
@@ -124,11 +124,11 @@ Glob 固定 30 秒、50,000 个访问目录项、100 条结果、总结果不超
 - 文件通道复用现有规范化、授权与前后路径复核，不是命令沙箱。检查会拒绝已发现的链接或根变更；没有声称宿主文件系统检查能在恶意并发替换下提供内核级原子隔离。
 - 当前验收平台仅 Windows x64；macOS、Linux 和其他架构未实测，不标为已验收。
 
-### 2026-10-18 本机验收记录
+### 验收记录
 
 Windows x64 / Node.js 24.18.0 / Electron 44.7.0：`pnpm check`、生产构建、138 项内核与工具测试、数据库迁移测试、搜索与既有读取的桌面三协议测试通过。使用 `electron-builder --dir --win` 生成的 `release/win-unpacked/LimeA.exe`，以独立 `--user-data-dir` 再跑搜索界面测试通过，确认实际 ASAR 外资源定位、摘要校验、原生搜索及重启恢复；未运行 NSIS 安装/卸载流程。
 
-50,100 个生成文件附带隐藏项、ignore 和 VCS 目录的单次压力检查：Glob 访问 50,000 项后停止，返回 100 条，约 26.38 秒，明确标记 `entry-limit` 与不完整；Grep 高命中内容搜索返回 100 条并截断，约 188 毫秒；无命中完整扫描约 16.39 秒。以上只是本机单次压力记录，不能替代跨平台或两轮性能比较。原始本机记录位于被忽略的 `internal-docs/search-tools-stress.json`。
+50,100 个生成文件附带隐藏项、ignore 和 VCS 目录的单次压力检查：Glob 访问 50,000 项后停止，返回 100 条，约 26.38 秒，明确标记 `entry-limit` 与不完整；Grep 高命中内容搜索返回 100 条并截断，约 188 毫秒；无命中完整扫描约 16.39 秒。以上只是单次压力记录，不能替代跨平台或两轮性能比较。
 
 候选探针需要先独立安装开发依赖：`pnpm --dir node_modules/.cache/limea-search-probe add ripgrep@0.3.1 @vscode/ripgrep@1.18.0 --ignore-scripts`，随后执行 `pnpm probe:search-engines`；加 `--benchmark` 才运行完整对比，不自动把失败候选加入产品依赖。
 
