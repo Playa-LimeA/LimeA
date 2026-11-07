@@ -64,9 +64,16 @@ export function PluginSurface({
                   controller.signal.throwIfAborted();
                   // Granting access remains a host-owned user action, never a plugin command.
                   if (
-                    !['view', 'authorize', 'resume', 'cancel', 'refresh', 'disconnect'].includes(
-                      input.action,
-                    )
+                    ![
+                      'view',
+                      'authorize',
+                      'resume',
+                      'cancel',
+                      'refresh',
+                      'disconnect',
+                      'manage',
+                      'install',
+                    ].includes(input.action)
                   )
                     throw new Error('connection-access-denied');
                   const reply = await connections.request(input);

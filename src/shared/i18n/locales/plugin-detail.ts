@@ -7,6 +7,8 @@ export const zhPluginDetail = {
   enableHint: '启用插件后，可使用它的专属页面。',
   localPlugin: '已安装插件',
   access: '数据访问权限',
+  githubScope:
+    '读取和修改已授权仓库，处理议题、拉取请求、发布和自动化运行。操作确认跟随当前会话的权限设置。',
   gmailScope:
     '搜索和阅读邮件、创建草稿、发送邮件、整理标签及移入回收站。操作确认跟随当前会话的权限设置。',
   readScope: '读取你在 Notion 中共享的页面：搜索页面标题、读取页面属性和内容块。不会写入内容。',
@@ -38,6 +40,8 @@ export const enPluginDetail: Record<keyof typeof zhPluginDetail, string> = {
   enableHint: 'Enable this plugin to use its page.',
   localPlugin: 'Installed plugin',
   access: 'Data access',
+  githubScope:
+    'Read and change authorized repositories, issues, pull requests, releases and workflow runs. Approvals follow the conversation permission mode.',
   gmailScope:
     'Search and read mail, create drafts, send messages, change labels and move messages to Trash. The conversation permission mode controls approvals.',
   readScope:
