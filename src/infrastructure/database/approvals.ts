@@ -74,7 +74,15 @@ export function createApprovalRepositories(db: DatabaseSync, transact: <T>(actio
           inputJson: z.string().max(2 * 1024 * 1024),
           automatic: z.boolean(),
           kind: z
-            .enum(['file', 'command', 'directory', 'domain', 'browser', 'knowledge-base'])
+            .enum([
+              'file',
+              'command',
+              'directory',
+              'domain',
+              'browser',
+              'knowledge-base',
+              'connection-write',
+            ])
             .default('file'),
           accessMode: z.enum(['read', 'write']).default('read'),
         })

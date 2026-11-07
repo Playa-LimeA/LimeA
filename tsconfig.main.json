@@ -10,6 +10,7 @@
     "src/shared/**/*.ts",
     "src/backend/**/*.ts",
     "src/infrastructure/database/**/*.ts",
+    "src/infrastructure/connections/**/*.ts",
     "src/infrastructure/filesystem/**/*.ts",
     "src/infrastructure/web/**/*.ts",
     "src/infrastructure/commands/**/*.ts",

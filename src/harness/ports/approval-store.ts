@@ -6,7 +6,14 @@ export interface ApprovalStore {
     path: string;
     inputJson: string;
     automatic: boolean;
-    kind?: 'file' | 'command' | 'directory' | 'domain' | 'browser' | 'knowledge-base';
+    kind?:
+      | 'file'
+      | 'command'
+      | 'directory'
+      | 'domain'
+      | 'browser'
+      | 'knowledge-base'
+      | 'connection-write';
     accessMode?: 'read' | 'write';
   }): Promise<ToolApproval>;
   getApproval(approvalId: string): Promise<ToolApproval | null>;

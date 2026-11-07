@@ -10,7 +10,18 @@ export const connectionActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('cancel') }).strict(),
   z.object({ action: z.literal('disconnect') }).strict(),
   z.object({ action: z.literal('refresh') }).strict(),
-  z.object({ action: z.literal('grant'), allowed: z.boolean() }).strict(),
+  z
+    .object({
+      action: z.literal('grant'),
+      allowed: z.boolean(),
+      expectedConnectionId: z.uuid().optional(),
+      expectedGeneration: z.number().int().nonnegative().optional(),
+    })
+    .strict(),
+  z.object({ action: z.literal('review-unknown') }).strict(),
+  z
+    .object({ action: z.literal('resolve-unknown'), executionId: z.string().min(1).max(192) })
+    .strict(),
 ]);
 export type ConnectionAction = z.infer<typeof connectionActionSchema>;
 export const connectionRequestSchema = z
@@ -25,6 +36,20 @@ export type ConnectionRequest = z.infer<typeof connectionRequestSchema>;
 export const connectionViewSchema = z
   .object({
     revision: z.number().int(),
+    unknownWrites: z
+      .array(
+        z
+          .object({
+            executionId: z.string().min(1).max(192),
+            inputJson: z.string().max(30000),
+            createdAt: z.number().int().nonnegative(),
+            workspaceId: z.string().max(256).nullable().optional(),
+            workspaceName: z.string().max(1024).nullable().optional(),
+          })
+          .strict(),
+      )
+      .max(100)
+      .optional(),
     connection: z
       .object({
         id: z.string(),

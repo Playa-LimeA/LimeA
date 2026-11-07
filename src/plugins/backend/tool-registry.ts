@@ -1,4 +1,5 @@
-import { createHash } from 'node:crypto';
+import { pluginToolName } from '../../infrastructure/connections/plugin-tool-name.ts';
+export { pluginToolName } from '../../infrastructure/connections/plugin-tool-name.ts';
 import { z } from 'zod';
 import type { PluginTools, PluginRunContext, PluginInteractionPolicy } from '@limea/plugin-api';
 import type { PluginManifest } from '../../shared/contracts/plugin-manifest.ts';
@@ -11,9 +12,6 @@ import {
   pluginToolResultSchema,
 } from '../../shared/contracts/tools/plugin.ts';
 
-export function pluginToolName(pluginId: string, id: string): `plugin_${string}` {
-  return `plugin_${createHash('sha256').update(pluginId).digest('hex').slice(0, 16)}_${id}`;
-}
 type Hooks = Parameters<PluginTools['interaction']>[0];
 export interface InteractionPolicy extends Omit<PluginInteractionPolicy, 'toolIds'> {
   toolNames: string[];

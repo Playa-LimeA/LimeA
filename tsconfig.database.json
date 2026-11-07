@@ -12,6 +12,7 @@
   },
   "include": [
     "src/infrastructure/database/**/*.ts",
+    "src/infrastructure/connections/**/*.ts",
     "src/application/ports/**/*.ts",
     "src/harness/ports/run-store.ts",
     "src/harness/ports/command-store.ts",

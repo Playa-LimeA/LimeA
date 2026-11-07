@@ -11,6 +11,414 @@ import { createDatabaseClient } from './client.ts';
 import { loadMigrations, migrateDatabase } from './migrations.ts';
 import { createRepositories } from './repositories.ts';
 import { DEFAULT_CONNECTION_STATE } from '../../application/ports/connection-store.ts';
+import { canonicalNotionWrite } from '../../application/connections/credential-write.ts';
+import { pluginToolName } from '../../plugins/backend/tool-registry.ts';
+
+test('0061 preserves pre-existing approval rows and their foreign keys', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    const migrations = loadMigrations(resolve('src/infrastructure/database/migrations'));
+    await migrateDatabase(
+      db,
+      migrations.filter((m) => m.id < '0061'),
+      () => {},
+      async () => {},
+    );
+    const store = createRepositories(db);
+    store.createSession({ sessionId: 's', title: 'Previous' });
+    store.beginRun({
+      sessionId: 's',
+      runId: 'r',
+      requestKey: 'req',
+      inputMessageId: 'i',
+      outputMessageId: 'o',
+      content: 'before',
+    });
+    db.prepare(
+      "INSERT INTO model_steps(step_id,run_id,ordinal,status,started_at) VALUES('step','r',0,'streaming',0)",
+    ).run();
+    db.prepare(
+      "INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,input_json,created_at,started_at) VALUES('e','r','step','c','o','part',0,'Read','running','{}',0,0)",
+    ).run();
+    db.prepare(
+      "INSERT INTO tool_approvals(approval_id,execution_id,path,kind,access_mode,input_json,status,automatic,created_at) VALUES('old','e','file','file','read','{}','approved',0,0)",
+    ).run();
+    await migrateDatabase(
+      db,
+      migrations,
+      () => {},
+      async () => {},
+    );
+    assert.equal(
+      db.prepare("SELECT status FROM tool_approvals WHERE approval_id='old'").get()?.['status'],
+      'approved',
+    );
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+    assert.ok(
+      db
+        .prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='approvals_status'")
+        .get(),
+    );
+  } finally {
+    db.close();
+  }
+});
+
+test('0062 preserves existing 0061 write intents and upgrades their recoverability', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    const migrations = loadMigrations(resolve('src/infrastructure/database/migrations'));
+    await migrateDatabase(
+      db,
+      migrations.filter((m) => m.id < '0062'),
+      () => {},
+      async () => {},
+    );
+    const store = createRepositories(db);
+    store.createSession({ sessionId: 's', title: 'Before migration' });
+    store.beginRun({
+      sessionId: 's',
+      runId: 'r',
+      requestKey: 'request',
+      inputMessageId: 'i',
+      outputMessageId: 'o',
+      content: 'x',
+    });
+    db.prepare(
+      "INSERT INTO model_steps(step_id,run_id,ordinal,status,started_at) VALUES('step','r',0,'streaming',0)",
+    ).run();
+    db.prepare(
+      "INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,input_json,created_at,started_at) VALUES('e','r','step','call','o','part',0,?,'running','{}',0,0)",
+    ).run(pluginToolName('connectors.notion', 'request_write'));
+    db.prepare(
+      "INSERT INTO connection_writes(execution_id,run_id,connection_id,generation,request_hash,status,created_at) VALUES('e','r','original',1,'hash','pending',123)",
+    ).run();
+    await migrateDatabase(
+      db,
+      migrations,
+      () => {},
+      async () => {},
+    );
+    const row = db
+      .prepare(
+        "SELECT connection_id,status,created_at,resolved_at FROM connection_writes WHERE execution_id='e'",
+      )
+      .get();
+    assert.equal(row?.['connection_id'], 'original');
+    assert.equal(row?.['status'], 'pending');
+    assert.equal(row?.['created_at'], 123);
+    assert.equal(row?.['resolved_at'], null);
+    createRepositories(db).recoverConnectionWrites();
+    assert.equal(
+      db.prepare("SELECT status FROM connection_writes WHERE execution_id='e'").get()?.['status'],
+      'unknown',
+    );
+    assert.equal(createRepositories(db).listUnresolvedConnectionWrites()[0]?.workspaceId, null);
+    assert.equal(createRepositories(db).listUnresolvedConnectionWrites()[0]?.workspaceName, null);
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally {
+    db.close();
+  }
+});
+
+test('write intent requires a matching manual approval, survives recovery, and cannot be replayed', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'limea-write-recovery-'));
+  const path = join(root, 'writes.sqlite');
+  let db = new DatabaseSync(path);
+  try {
+    const migrations = loadMigrations(resolve('src/infrastructure/database/migrations'));
+    await migrateDatabase(
+      db,
+      migrations,
+      () => {},
+      async () => {},
+    );
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+    assert.ok(
+      db
+        .prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='approvals_status'")
+        .get(),
+    );
+    let store = createRepositories(db);
+    store.createSession({ sessionId: 's', title: 'Existing' });
+    store.beginRun({
+      sessionId: 's',
+      runId: 'r',
+      requestKey: 'request',
+      inputMessageId: 'i',
+      outputMessageId: 'o',
+      content: 'x',
+    });
+    db.prepare(
+      "INSERT INTO model_steps(step_id,run_id,ordinal,status,started_at) VALUES('step','r',0,'streaming',0)",
+    ).run();
+    const payload = {
+      method: 'POST',
+      path: '/v1/pages',
+      body: { parent: { page_id: 'abc' }, properties: {} },
+    };
+    const request = canonicalNotionWrite(payload);
+    const addExecution = (id: string) =>
+      db
+        .prepare(
+          "INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,input_json,created_at,started_at) VALUES(?,'r','step',?,'o',?,0,?,'running',?,0,0)",
+        )
+        .run(
+          id,
+          id,
+          id,
+          pluginToolName('connectors.notion', 'request_write'),
+          JSON.stringify(payload),
+        );
+    addExecution('e1');
+    const connectionId = randomUUID();
+    store.bindConnectionRun({
+      runId: 'r',
+      sessionId: 's',
+      connectionId,
+      generation: 1,
+      grantVersion: 1,
+      installationId: randomUUID(),
+      digest: 'a'.repeat(64),
+    });
+    const intent = {
+      runId: 'r',
+      sessionId: 's',
+      executionId: 'e1',
+      connectionId,
+      generation: 1,
+      method: request.method,
+      path: request.path,
+      hash: request.hash,
+      createdAt: Date.now(),
+      workspaceId: 'original-workspace',
+      workspaceName: '原始工作区',
+    };
+    assert.throws(() => store.beginConnectionWrite(intent));
+    db.prepare(
+      "INSERT INTO tool_approvals(approval_id,execution_id,path,kind,access_mode,input_json,status,automatic,created_at) VALUES('a1','e1',?,'connection-write','write',?,'approved',0,0)",
+    ).run(`${request.method} ${request.path}`, JSON.stringify(payload));
+    assert.throws(() => store.beginConnectionWrite({ ...intent, hash: 'b'.repeat(64) }));
+    store.beginConnectionWrite(intent);
+    assert.throws(() => store.beginConnectionWrite(intent));
+    assert.throws(() =>
+      store.resolveConnectionWrite({ executionId: 'e1', resolvedAt: Date.now() }),
+    );
+    assert.throws(() =>
+      store.resolveConnectionWrite({ executionId: 'missing', resolvedAt: Date.now() }),
+    );
+    db.close();
+    db = new DatabaseSync(path);
+    store = createRepositories(db);
+    store.recoverConnectionWrites();
+    assert.equal(
+      db.prepare("SELECT status FROM connection_writes WHERE execution_id='e1'").get()?.['status'],
+      'unknown',
+    );
+    store.finishConnectionWrite({ executionId: 'e1', status: 'completed', code: null });
+    assert.equal(
+      db.prepare("SELECT status FROM connection_writes WHERE execution_id='e1'").get()?.['status'],
+      'unknown',
+    );
+    addExecution('e2');
+    db.prepare(
+      "INSERT INTO tool_approvals(approval_id,execution_id,path,kind,access_mode,input_json,status,automatic,created_at) VALUES('a2','e2',?,'connection-write','write',?,'approved',0,0)",
+    ).run(`${request.method} ${request.path}`, JSON.stringify(payload));
+    assert.throws(
+      () => store.beginConnectionWrite({ ...intent, executionId: 'e2' }),
+      (error: unknown) =>
+        Boolean(
+          error &&
+          typeof error === 'object' &&
+          'detail' in error &&
+          (error.detail as { code?: string }).code === 'connection-write-in-progress',
+        ),
+    );
+    assert.equal(store.getConnectionWriteStatus('e2'), null);
+    assert.equal(store.listUnresolvedConnectionWrites()[0]?.executionId, 'e1');
+    assert.deepEqual(JSON.parse(store.listUnresolvedConnectionWrites()[0]!.inputJson), payload);
+    assert.equal(store.listUnresolvedConnectionWrites()[0]?.workspaceId, 'original-workspace');
+    assert.equal(store.listUnresolvedConnectionWrites()[0]?.workspaceName, '原始工作区');
+    db.prepare("UPDATE runs SET status='interrupted',finished_at=1 WHERE run_id='r'").run();
+    store.beginRun({
+      sessionId: 's',
+      runId: 'r2',
+      requestKey: 'request2',
+      inputMessageId: 'i2',
+      outputMessageId: 'o2',
+      content: 'again',
+    });
+    db.prepare(
+      "INSERT INTO model_steps(step_id,run_id,ordinal,status,started_at) VALUES('step2','r2',0,'streaming',0)",
+    ).run();
+    const changedPayload = {
+      ...payload,
+      body: { ...payload.body, properties: { title: 'different' } },
+    };
+    db.prepare(
+      "INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,input_json,created_at,started_at) VALUES('e3','r2','step2','c3','o2','p3',0,?,'running',?,0,0)",
+    ).run(pluginToolName('connectors.notion', 'request_write'), JSON.stringify(changedPayload));
+    db.prepare(
+      "INSERT INTO tool_approvals(approval_id,execution_id,path,kind,access_mode,input_json,status,automatic,created_at) VALUES('a3','e3',?,'connection-write','write',?,'approved',0,0)",
+    ).run(`${request.method} ${request.path}`, JSON.stringify(changedPayload));
+    const secondConnection = randomUUID();
+    store.bindConnectionRun({
+      runId: 'r2',
+      sessionId: 's',
+      connectionId: secondConnection,
+      generation: 2,
+      grantVersion: 2,
+      installationId: randomUUID(),
+      digest: 'b'.repeat(64),
+    });
+    const changedIntent = {
+      ...intent,
+      runId: 'r2',
+      executionId: 'e3',
+      connectionId: secondConnection,
+      generation: 2,
+      hash: canonicalNotionWrite(changedPayload).hash,
+    };
+    assert.throws(
+      () => store.beginConnectionWrite(changedIntent),
+      (error: unknown) =>
+        Boolean(
+          error &&
+          typeof error === 'object' &&
+          'detail' in error &&
+          (error.detail as { code?: string }).code === 'connection-write-in-progress',
+        ),
+    );
+    assert.equal(store.getConnectionWriteStatus('e3'), null);
+    const resolvedAt = Date.now();
+    store.resolveConnectionWrite({ executionId: 'e1', resolvedAt });
+    assert.equal(
+      db.prepare("SELECT status FROM connection_writes WHERE execution_id='e1'").get()?.['status'],
+      'resolved',
+    );
+    assert.equal(
+      db.prepare("SELECT resolved_at FROM connection_writes WHERE execution_id='e1'").get()?.[
+        'resolved_at'
+      ],
+      resolvedAt,
+    );
+    assert.equal(store.listUnresolvedConnectionWrites().length, 0);
+    assert.equal(store.getConnectionWriteStatus('e1'), 'resolved');
+    store.beginConnectionWrite(changedIntent);
+    store.finishConnectionWrite({
+      executionId: 'e3',
+      status: 'failed',
+      code: 'connection-capability-denied',
+    });
+    assert.equal(store.getConnectionWriteStatus('e3'), 'failed');
+    db.prepare(
+      "INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,input_json,created_at,started_at) VALUES('e4','r2','step2','c4','o2','p4',0,?,'running',?,0,0)",
+    ).run(pluginToolName('connectors.notion', 'request_write'), JSON.stringify(changedPayload));
+    db.prepare(
+      "INSERT INTO tool_approvals(approval_id,execution_id,path,kind,access_mode,input_json,status,automatic,created_at) VALUES('a4','e4',?,'connection-write','write',?,'approved',0,0)",
+    ).run(`${request.method} ${request.path}`, JSON.stringify(changedPayload));
+    store.beginConnectionWrite({ ...changedIntent, executionId: 'e4' });
+    store.finishConnectionWrite({
+      executionId: 'e4',
+      status: 'failed',
+      code: 'connection-capability-denied',
+    });
+    const addCurrentExecution = (id: string) => {
+      db.prepare(
+        "INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,input_json,created_at,started_at) VALUES(?,'r2','step2',?,'o2',?,0,?,'running',?,0,0)",
+      ).run(
+        id,
+        id,
+        id,
+        pluginToolName('connectors.notion', 'request_write'),
+        JSON.stringify(changedPayload),
+      );
+      db.prepare(
+        "INSERT INTO tool_approvals(approval_id,execution_id,path,kind,access_mode,input_json,status,automatic,created_at) VALUES(?,?,?,'connection-write','write',?,'approved',0,0)",
+      ).run(
+        `approval_${id}`,
+        id,
+        `${request.method} ${request.path}`,
+        JSON.stringify(changedPayload),
+      );
+    };
+    addCurrentExecution('e5');
+    addCurrentExecution('e6');
+    store.beginConnectionWrite({ ...changedIntent, executionId: 'e5' });
+    store.finishConnectionWrite({ executionId: 'e5', status: 'completed', code: null });
+    assert.throws(() => store.beginConnectionWrite({ ...changedIntent, executionId: 'e6' }));
+    assert.equal(store.listUnresolvedConnectionWrites().length, 0);
+    db.prepare(
+      "UPDATE tool_executions SET status='unknown',finished_at=1 WHERE execution_id='e5'",
+    ).run();
+    assert.equal(store.listUnresolvedConnectionWrites()[0]?.executionId, 'e5');
+    store.resolveConnectionWrite({ executionId: 'e5', resolvedAt: Date.now() });
+    store.beginConnectionWrite({ ...changedIntent, executionId: 'e6' });
+    store.finishConnectionWrite({ executionId: 'e6', status: 'completed', code: null });
+    // A lost finishTool reply must not turn a persisted successful tool into an unknown write.
+    db.prepare(
+      "UPDATE tool_executions SET status='succeeded',result_json='{}',finished_at=1 WHERE execution_id='e6'",
+    ).run();
+    addCurrentExecution('e7');
+    store.beginConnectionWrite({ ...changedIntent, executionId: 'e7' });
+    store.finishConnectionWrite({ executionId: 'e7', status: 'completed', code: null });
+    // Simulate finishTool not being committed before process termination.
+    db.close();
+    db = new DatabaseSync(path);
+    store = createRepositories(db);
+    store.recoverConnectionWrites();
+    assert.equal(store.getConnectionWriteStatus('e6'), 'completed');
+    assert.equal(store.getConnectionWriteStatus('e7'), 'unknown');
+    assert.equal(store.listUnresolvedConnectionWrites()[0]?.executionId, 'e7');
+    addCurrentExecution('e8');
+    assert.throws(() => store.beginConnectionWrite({ ...changedIntent, executionId: 'e8' }));
+    store.resolveConnectionWrite({ executionId: 'e7', resolvedAt: Date.now() });
+    store.beginConnectionWrite({ ...changedIntent, executionId: 'e8' });
+    store.finishConnectionWrite({ executionId: 'e8', status: 'failed', code: null });
+    assert.equal(
+      db.prepare("SELECT status FROM connection_writes WHERE execution_id='e1'").get()?.['status'],
+      'resolved',
+    );
+    assert.equal(
+      db.prepare("SELECT resolved_at FROM connection_writes WHERE execution_id='e1'").get()?.[
+        'resolved_at'
+      ],
+      resolvedAt,
+    );
+    for (let i = 0; i < 101; i++) {
+      const id = `bulk_${i}`;
+      db.prepare(
+        "INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,input_json,created_at,started_at) VALUES(?,'r2','step2',?,'o2',?,0,?,'running',?,0,0)",
+      ).run(
+        id,
+        id,
+        id,
+        pluginToolName('connectors.notion', 'request_write'),
+        JSON.stringify(payload),
+      );
+      db.prepare(
+        "INSERT INTO connection_writes(execution_id,run_id,connection_id,generation,request_hash,status,created_at) VALUES(?,'r2',?,2,?,'unknown',?)",
+      ).run(id, secondConnection, `hash_${i}`, i + 1);
+    }
+    const firstPage = store.listUnresolvedConnectionWrites();
+    assert.equal(firstPage.length, 100);
+    store.resolveConnectionWrite({
+      executionId: firstPage[0]!.executionId,
+      resolvedAt: Date.now(),
+    });
+    assert.equal(store.listUnresolvedConnectionWrites().length, 100);
+    assert.ok(
+      !store
+        .listUnresolvedConnectionWrites()
+        .some((row) => row.executionId === firstPage[0]!.executionId),
+    );
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally {
+    db.close();
+    assert.ok(root.startsWith(join(tmpdir(), 'limea-write-recovery-')));
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+});
 
 test('0060 upgrades existing databases, preserves conversations and uses revision CAS for encrypted connection state', async () => {
   const db = new DatabaseSync(':memory:');

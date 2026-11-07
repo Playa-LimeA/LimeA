@@ -84,6 +84,7 @@ const grant = z
     generation: z.number().int(),
     version: z.number().int(),
     allowed: z.boolean(),
+    permissionSet: z.enum(['notion-read', 'notion-read-write']).optional(),
   })
   .strict();
 export const connectionRunBindingSchema = z
@@ -95,6 +96,7 @@ export const connectionRunBindingSchema = z
     grantVersion: z.number().int(),
     installationId: z.uuid(),
     digest: z.string().length(64),
+    permissionSet: z.enum(['notion-read', 'notion-read-write']).optional(),
   })
   .strict();
 export type ConnectionRunBinding = z.infer<typeof connectionRunBindingSchema>;
@@ -118,6 +120,38 @@ export const DEFAULT_CONNECTION_STATE: ConnectionState = {
   grants: [],
 };
 export interface ConnectionStore {
+  beginConnectionWrite(input: {
+    runId: string;
+    sessionId: string;
+    executionId: string;
+    connectionId: string;
+    generation: number;
+    method: string;
+    path: string;
+    hash: string;
+    createdAt: number;
+    workspaceId?: string | undefined;
+    workspaceName?: string | undefined;
+  }): Promise<void>;
+  finishConnectionWrite(input: {
+    executionId: string;
+    status: 'completed' | 'failed' | 'unknown';
+    code: string | null;
+  }): Promise<void>;
+  recoverConnectionWrites(): Promise<void>;
+  listUnresolvedConnectionWrites(): Promise<
+    Array<{
+      executionId: string;
+      inputJson: string;
+      createdAt: number;
+      workspaceId: string | null;
+      workspaceName: string | null;
+    }>
+  >;
+  resolveConnectionWrite(input: { executionId: string; resolvedAt: number }): Promise<void>;
+  getConnectionWriteStatus(
+    executionId: string,
+  ): Promise<'pending' | 'completed' | 'failed' | 'unknown' | 'resolved' | null>;
   beginConnectionRead(input: {
     id: string;
     runId: string;

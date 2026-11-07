@@ -6,6 +6,8 @@ import {
   type ConnectionStore,
 } from '../../application/ports/connection-store.ts';
 import { fail } from './errors.ts';
+import { canonicalNotionWrite } from '../connections/notion-write.ts';
+import { pluginToolName } from '../connections/plugin-tool-name.ts';
 
 export function createConnectionRepositories(db: DatabaseSync): {
   [K in keyof ConnectionStore]: (
@@ -18,7 +20,122 @@ export function createConnectionRepositories(db: DatabaseSync): {
       ? connectionStateSchema.parse(JSON.parse(String(row['payload'])))
       : structuredClone(DEFAULT_CONNECTION_STATE);
   };
+  const reconcileFinishedWrites = () => {
+    db.prepare(
+      "UPDATE connection_writes SET status='unknown',error_code='connection-write-unknown' WHERE status='completed' AND EXISTS (SELECT 1 FROM tool_executions t WHERE t.execution_id=connection_writes.execution_id AND t.status IN ('failed','cancelled','unknown'))",
+    ).run();
+  };
   return {
+    beginConnectionWrite(input) {
+      const binding = connectionRunBindingSchema.parse(
+        JSON.parse(
+          String(
+            db
+              .prepare('SELECT payload FROM connection_run_bindings WHERE run_id=?')
+              .get(input.runId)?.['payload'] ?? 'null',
+          ),
+        ),
+      );
+      if (
+        binding.sessionId !== input.sessionId ||
+        binding.connectionId !== input.connectionId ||
+        binding.generation !== input.generation
+      )
+        fail('connection-write-invalid', '连接写入无效');
+      const row = db
+        .prepare(
+          `SELECT t.input_json AS inputJson, t.name AS toolName, r.status AS runStatus, a.status AS approvalStatus, a.automatic AS automatic FROM tool_executions t JOIN runs r ON r.run_id=t.run_id JOIN tool_approvals a ON a.execution_id=t.execution_id AND a.kind='connection-write' AND a.path=? AND a.access_mode='write' AND a.input_json=t.input_json WHERE t.execution_id=? AND t.run_id=? AND r.session_id=?`,
+        )
+        .get(`${input.method} ${input.path}`, input.executionId, input.runId, input.sessionId);
+      if (
+        !row ||
+        row['toolName'] !== pluginToolName('connectors.notion', 'request_write') ||
+        row['runStatus'] !== 'running' ||
+        row['approvalStatus'] !== 'approved' ||
+        row['automatic'] !== 0
+      )
+        fail('connection-write-denied', '连接写入未获批准');
+      const approved = canonicalNotionWrite(JSON.parse(String(row['inputJson'])));
+      if (
+        approved.hash !== input.hash ||
+        approved.method !== input.method ||
+        approved.path !== input.path
+      )
+        fail('connection-write-denied', '连接写入与批准内容不一致');
+      if (db.prepare('SELECT 1 FROM connection_writes WHERE execution_id=?').get(input.executionId))
+        fail('connection-write-unknown', '此执行已发起过写入');
+      const unknown = db
+        .prepare(
+          "SELECT 1 FROM connection_writes w JOIN tool_executions t ON t.execution_id=w.execution_id WHERE w.status IN ('pending','unknown') OR (w.status='completed' AND t.status<>'succeeded') LIMIT 1",
+        )
+        .get();
+      if (unknown) fail('connection-write-in-progress', '存在未完成或待核对的写入，本次未发送');
+      db.prepare(
+        "INSERT INTO connection_writes(execution_id,run_id,connection_id,generation,request_hash,status,created_at,workspace_id,workspace_name) VALUES(?,?,?,?,?,'pending',?,?,?)",
+      ).run(
+        input.executionId,
+        input.runId,
+        input.connectionId,
+        input.generation,
+        input.hash,
+        input.createdAt,
+        input.workspaceId ?? null,
+        input.workspaceName ?? null,
+      );
+    },
+    finishConnectionWrite(input) {
+      if (!['completed', 'failed', 'unknown'].includes(input.status))
+        fail('connection-write-invalid', '连接写入无效');
+      db.prepare(
+        "UPDATE connection_writes SET status=?,error_code=? WHERE execution_id=? AND status='pending'",
+      ).run(input.status, input.code, input.executionId);
+    },
+    recoverConnectionWrites() {
+      db.prepare(
+        "UPDATE connection_writes SET status='unknown',error_code='connection-write-unknown' WHERE status='pending' OR (status='completed' AND EXISTS (SELECT 1 FROM tool_executions t WHERE t.execution_id=connection_writes.execution_id AND t.status<>'succeeded'))",
+      ).run();
+    },
+    listUnresolvedConnectionWrites() {
+      reconcileFinishedWrites();
+      return db
+        .prepare(
+          "SELECT w.execution_id AS executionId, t.input_json AS inputJson, w.created_at AS createdAt, w.workspace_id AS workspaceId, w.workspace_name AS workspaceName FROM connection_writes w JOIN tool_executions t ON t.execution_id=w.execution_id WHERE w.status='unknown' ORDER BY w.created_at,w.execution_id LIMIT 100",
+        )
+        .all()
+        .map((row) => ({
+          executionId: String(row['executionId']),
+          inputJson: String(row['inputJson']),
+          createdAt: Number(row['createdAt']),
+          workspaceId: row['workspaceId'] == null ? null : String(row['workspaceId']),
+          workspaceName: row['workspaceName'] == null ? null : String(row['workspaceName']),
+        }));
+    },
+    resolveConnectionWrite(input) {
+      if (!Number.isSafeInteger(input.resolvedAt) || input.resolvedAt <= 0)
+        fail('connection-write-invalid', '核对时间无效');
+      const updated = db
+        .prepare(
+          "UPDATE connection_writes SET status='resolved',resolved_at=? WHERE execution_id=? AND status='unknown'",
+        )
+        .run(input.resolvedAt, input.executionId);
+      if (updated.changes !== 1) fail('connection-write-invalid', '待核对记录不存在或仍在执行');
+    },
+    getConnectionWriteStatus(executionId) {
+      const row = db
+        .prepare('SELECT status FROM connection_writes WHERE execution_id=?')
+        .get(executionId);
+      if (!row) return null;
+      const status = row['status'];
+      if (
+        status !== 'pending' &&
+        status !== 'completed' &&
+        status !== 'failed' &&
+        status !== 'unknown' &&
+        status !== 'resolved'
+      )
+        fail('connection-write-invalid', '连接写入状态无效');
+      return status;
+    },
     beginConnectionRead(input) {
       const value = connectionRunBindingSchema.parse(
         JSON.parse(
