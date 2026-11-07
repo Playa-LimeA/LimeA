@@ -1,12 +1,12 @@
 # 侧边浏览器接入 Playwright 评估
 
-日期：2026-11-04。评估基线：`9f6f52b`。下文保留最初独立原型的证据；用户确认后已在 `fix/playwright-browser` 接入正式控制层，运行依赖与测试依赖均锁定 1.64.1。当前实现以 [会话浏览器说明](browser-control.md) 为准。
+日期：2026-11-04。评估基线：`9f6f52b`。下文保留最初独立原型的证据；正式控制层已接入，运行依赖与测试依赖均锁定 1.64.1。当前实现以[会话浏览器说明](browser-control.md)为准。
 
 ## 1. 结论
 
 **建议接入 Playwright（浏览器自动化库），保留 Electron（桌面应用框架）的 WebContentsView（原生网页视图）。采用公开的自定义传输接口，不开放全局调试端口。**
 
-真实 Electron 原型已确认这条路线可行；用户确认后的正式迁移记录见第 7 节。定位、交互、跨框架读取交给 Playwright；页面宿主、截图、会话归属、权限、持久化和人工协助仍归 LimeA。
+真实 Electron 原型已确认这条路线可行；正式迁移记录见第 7 节。定位、交互、跨框架读取交给 Playwright；页面宿主、截图、会话归属、权限、持久化和人工协助仍归 LimeA。
 
 此前“采用 Playwright 就需要开放应用级网络调试入口”的评估不充分。当前安装的 `playwright-core@1.64.0` 已有公开重载 `chromium.connectOverCDP(transport)`；其传输类型存在于发布包的公共类型声明中，官网主 API（应用程序接口）页没有完整列出这一重载。上游明确说明这是公开入口，不需要导入内部类或提取内部脚本。[官方变更 #40972](https://github.com/microsoft/playwright/pull/40972)
 
@@ -26,7 +26,7 @@ Playwright 公开支持框架定位与拖拽；通过 CDP 连接的能力完整�
 
 成熟实现参考：VS Code（微软代码编辑器）当前源码将浏览器视图组成有范围的目标组，并用 `ConnectOverCDPTransport`（自定义调试传输接口）连接 Playwright；其 Electron 调试适配维护根页面与子目标的会话路由。可以参考这个分层，不能把其依赖整套编辑器服务的模块直接当成独立库引入。原型只采用相同的公开接口组合，没有复制其源码。[Playwright 服务](https://github.com/microsoft/vscode/blob/main/src/vs/platform/browserView/node/playwrightService.ts)、[视图调试适配](https://github.com/microsoft/vscode/blob/main/src/vs/platform/browserView/electron-main/browserViewDebugger.ts)、[视图目标组](https://github.com/microsoft/vscode/blob/main/src/vs/platform/browserView/electron-main/browserViewGroup.ts)
 
-DSH（DeepSeek 智能体框架）上游也有同方向的讨论，但它是贡献者提案，不能当作已合入的正式能力或验收证据。[讨论 #10277](https://github.com/deepseek-ai/deepseek-harness/discussions/10277)
+同类项目也有同方向的讨论，但仅是贡献者提案，不能当作已合入的正式能力或验收证据。
 
 ## 3. 推荐接入边界
 
@@ -115,7 +115,7 @@ node scripts/probes/playwright-embedding/run.mjs --asar
 ### 4.1 发现的实际限制
 
 1. **后台焦点模拟必须保留。** 原型最初未开启 `Emulation.setFocusEmulationEnabled`（页面焦点模拟），点击在可见性和稳定性等待中超时；开启后通过。该配置已存在于当前产品控制层，迁移时不能遗漏。
-2. **整个窗口隐藏与仅侧栏页面隐藏，性能不同。** 在主窗口尚未显示时，“填写 + 点击”约 2 秒，卡片拖放约 6 秒，8 段鼠标移动约 9 秒；主窗口显示 B 页后，隐藏 A 页和可见 B 页的“填写 + 点击”均约 19–27 毫秒。最小化场景约 2 秒。是本机少量样本，不是性能承诺，具体慢因尚未定位。不能把整体窗口隐藏的耗时误报成切换会话必然变慢，也不能为了速度默认使用 `force`（跳过部分可操作性检查）或把网页强行切到前台。
+2. **整个窗口隐藏与仅侧栏页面隐藏，性能不同。** 在主窗口尚未显示时，“填写 + 点击”约 2 秒，卡片拖放约 6 秒，8 段鼠标移动约 9 秒；主窗口显示 B 页后，隐藏 A 页和可见 B 页的“填写 + 点击”均约 19–27 毫秒。最小化场景约 2 秒。是少量本地样本，不是性能承诺，具体慢因尚未定位。不能把整体窗口隐藏的耗时误报成切换会话必然变慢，也不能为了速度默认使用 `force`（跳过部分可操作性检查）或把网页强行切到前台。
 3. **Playwright 隐藏截图不稳定。** 早期运行有一次在 `Page.captureScreenshot` 后等待超过 10 秒；后续运行成功。结论是不能替代现有已验证的 Electron 截图入口，而不是声称 Playwright 永远不能截图。
 4. **连接清理存在上游已知缺陷。** 当前本地 1.64.0 的断开实现只清理根会话，上游 #43200 报告子会话请求可能不结束、保留内存；#43221 已合入修复，但不能据此声称本地版本已包含它。原型主动对已知挂起命令返回关闭错误，只是验证用清理，不证明崩溃路径全部安全。正式迁移必须选定包含修复的版本或完成可验证的受控收尾，并测试异常退出。[问题](https://github.com/microsoft/playwright/issues/43200)、[修复](https://github.com/microsoft/playwright/pull/43221)
 5. **内核版本不是 Playwright 默认配套版本。** 本地依赖清单的默认 Chromium 为 `156.0.8078.4`，Electron 使用 152。上述功能实测可用，但新接口和两边版本升级都需固定版本回归。
@@ -124,7 +124,7 @@ node scripts/probes/playwright-embedding/run.mjs --asar
 
 原型把完整 `playwright-core` 包置入 ASAR（应用资源归档），使用公开包入口加载并运行相同检查，没有提取内部脚本，也没有启动额外浏览器。
 
-- 本机核心包文件合计约 13.0 MiB（兆字节，按 1024 换算）。
+- 核心包文件合计约 13.0 MiB（兆字节，按 1024 换算）。
 - 包含核心库和评估脚本的原型归档约 12.9 MiB；不是正式安装包的最终压缩增量。
 - 正式集成应将 `playwright-core` 声明为直接生产依赖，保留测试用 `playwright`，按包版本统一锁定。
 - 不安装 Playwright 浏览器二进制，使用 Electron 已有内核；保留上游许可证。
