@@ -19,7 +19,9 @@ jobs:
         with:
           script: |
             const raw = context.payload.pull_request.title;
-            if (/^(chore|ci)\(/.test(raw)) return;
+            // Dependabot 的 commit-message 前缀会带进标题，先剥掉再解析。
+            const payload = raw.replace(/^(chore|ci)\([^)]*\):\s*/i, '');
+            if (/^升级 /.test(payload)) return;
 
             const groups = {
               ui: 'chore(依赖): 升级 UI 依赖组',
@@ -32,13 +34,13 @@ jobs:
             };
 
             let next;
-            const grouped = raw.match(/^Bump the (.+?) group with .+ updates?$/i);
+            const grouped = payload.match(/^bump the (.+?) group with .+ updates?$/i);
             if (grouped) {
               next = groups[grouped[1]] ?? `chore(依赖): 升级 ${grouped[1]} 依赖组`;
             } else {
               const single =
-                raw.match(/^Bump (.+?) from .+ to .+$/i) ??
-                raw.match(/^Bump (.+?) to .+$/i);
+                payload.match(/^bump (.+?) from .+ to .+$/i) ??
+                payload.match(/^bump (.+?) to .+$/i);
               if (single) next = `chore(依赖): 升级 ${single[1]}`;
             }
             if (!next || next === raw) return;
