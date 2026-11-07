@@ -1,4 +1,6 @@
 import { MAX_BODY, RelayError } from './protocol.ts';
+import { randomSecret } from './crypto.ts';
+import { callbackDocument } from './callback-page.ts';
 
 export async function boundedText(
   body: ReadableStream<Uint8Array> | null,
@@ -56,11 +58,13 @@ export function json(value: unknown, status = 200, headers: Record<string, strin
   return Response.json(value, { status, headers: { ...secureHeaders, ...headers } });
 }
 export function callbackPage(success: boolean) {
-  return new Response(
-    `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>LimeA 授权</title><h1>${success ? '授权已提交，请回到 LimeA' : '授权未完成，请回到 LimeA 检查状态'}</h1><p>是否连接成功以 LimeA 中的显示为准。你可以关闭此页面。</p></html>`,
-    {
-      status: success ? 200 : 400,
-      headers: { ...secureHeaders, 'Content-Type': 'text/html; charset=utf-8' },
+  const nonce = randomSecret();
+  return new Response(callbackDocument(success, nonce), {
+    status: success ? 200 : 400,
+    headers: {
+      ...secureHeaders,
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Security-Policy': `${secureHeaders['Content-Security-Policy']}; style-src 'nonce-${nonce}'; img-src data:`,
     },
-  );
+  });
 }
