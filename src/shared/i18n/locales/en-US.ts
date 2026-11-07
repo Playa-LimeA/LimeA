@@ -2402,7 +2402,7 @@ export const enUS = {
     close: 'Close window',
   },
   skills: {
-    pluginSection: 'Bundled with plugins',
+    pluginSection: 'Plugin skills',
     subtitle: 'Manage reusable instructions to extend your assistant’s capabilities.',
     installedCount: 'Installed {{count}}',
     import: 'Import skill',

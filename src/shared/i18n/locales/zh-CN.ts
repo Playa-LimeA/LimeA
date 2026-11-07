@@ -2243,7 +2243,7 @@ export const zhCN = {
     close: '关闭窗口',
   },
   skills: {
-    pluginSection: '插件自带',
+    pluginSection: '插件技能',
     subtitle: '管理可复用的任务指引，扩展助手的能力。',
     installedCount: '已安装 {{count}}',
     import: '导入技能',

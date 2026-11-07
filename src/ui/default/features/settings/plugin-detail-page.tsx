@@ -5,6 +5,7 @@ import {
   ChevronRight,
   CircleCheck,
   CircleDashed,
+  Puzzle,
   Settings2,
   ShieldCheck,
 } from 'lucide-react';
@@ -351,11 +352,19 @@ export function PluginDetailPage({
           </div>
         )}
         {!!plugin.skills?.length && (
-          <section className="plugin-detail-access">
-            <h2>{t('skills.pluginSection')}</h2>
-            {plugin.skills.map((skill) => (
-              <p key={skill.name}>{skill.title}</p>
-            ))}
+          <section className="plugin-detail-skills" aria-labelledby="plugin-skills-title">
+            <h2 id="plugin-skills-title">
+              <Puzzle aria-hidden="true" />
+              {t('skills.pluginSection')}
+            </h2>
+            <ul>
+              {plugin.skills.map((skill) => (
+                <li key={skill.name}>
+                  <Puzzle aria-hidden="true" />
+                  <span>{skill.title}</span>
+                </li>
+              ))}
+            </ul>
           </section>
         )}
         <footer className="plugin-detail-footer">

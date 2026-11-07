@@ -136,6 +136,40 @@
 .plugin-detail-footer {
   color: var(--muted-foreground);
 }
+.plugin-detail-skills {
+  margin-top: var(--ui-space-8);
+}
+.plugin-detail-skills h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin: 0 0 var(--ui-space-4);
+  padding-bottom: var(--ui-space-3);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--ui-text-base);
+  font-weight: 600;
+}
+.plugin-detail-skills h2 svg,
+.plugin-detail-skills li svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+  color: var(--muted-foreground);
+  stroke-width: 1.75;
+}
+.plugin-detail-skills ul {
+  display: grid;
+  gap: var(--ui-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plugin-detail-skills li {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  font-size: var(--ui-text-sm);
+}
 .plugin-detail-review {
   margin-top: var(--ui-space-8);
   font-size: var(--ui-text-sm);
