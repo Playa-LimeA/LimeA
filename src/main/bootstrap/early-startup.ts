@@ -16,7 +16,7 @@ export function prepareEarlyStartup(): EarlyStartup {
 
   // 开发和测试隔离数据目录；发布版始终使用 Electron 的标准目录。
   const userData = process.env['LIMEA_USER_DATA_DIR'];
-  if (!app.isPackaged && userData) {
+  if (process.defaultApp && userData) {
     if (!isAbsolute(userData)) throw new Error(tHost('errors.userDataPath'));
     mkdirSync(userData, { recursive: true });
     app.setPath('userData', userData);
