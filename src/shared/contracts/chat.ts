@@ -340,6 +340,7 @@ export interface ChatApi {
   ): Promise<import('./tools/ask').ToolQuestion>;
   listApprovals(sessionId: string): Promise<ToolApproval[]>;
   decideApproval(input: { approvalId: string; approved: boolean }): Promise<ToolApproval>;
+  mountApprovalCard(input: import('./approvals').ApprovalCardMount): Promise<boolean | undefined>;
   chooseWorkspace(draftId: string): Promise<Workspace | null>;
   getWorkspaces(): Promise<WorkspaceSelection>;
   selectWorkspace(workspaceId: string): Promise<Workspace>;

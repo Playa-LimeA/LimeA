@@ -80,7 +80,7 @@ test(
     delete env.ELECTRON_RENDERER_URL;
     const app = await electron.launch({
       executablePath: createRequire(import.meta.url)('electron') as string,
-      args: [resolve('.')],
+      args: [resolve(process.env['LIMEA_TEST_APP_DIR'] ?? '.')],
       env,
     });
     try {

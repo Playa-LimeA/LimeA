@@ -49,7 +49,7 @@ test('真实连接桥的未知写入必须通过原生用户确认后才能解�
   delete env.ELECTRON_RENDERER_URL;
   const app = await electron.launch({
     executablePath: createRequire(import.meta.url)('electron') as string,
-    args: [resolve('.')],
+    args: [resolve(process.env['LIMEA_TEST_APP_DIR'] ?? '.')],
     env,
   });
   try {

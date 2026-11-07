@@ -1,4 +1,5 @@
 export const DESKTOP_IPC = {
+  mountApprovalCard: 'limea:approvals:mount-card',
   connectionRequest: 'limea:connections:request',
   knowledgeRequest: 'limea:knowledge:request',
   terminalRequest: 'limea:terminal:request',

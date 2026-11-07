@@ -357,6 +357,7 @@ export interface ChatToolView {
   name: ToolName;
   status: ToolStatus;
   approvalPending?: boolean;
+  pluginDecision?: 'approved' | 'denied';
   questionPending?: boolean;
   /** 仅用于展示数据库已确认的批改；中断等待不抹掉已保存结果。 */
   savedQuizGrades?: import('./pop-quiz.ts').PopQuizGrade[];

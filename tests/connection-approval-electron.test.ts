@@ -15,10 +15,18 @@ import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
 
 declare const window: Window & { limea: DesktopApi };
 
-test('插件直接调用审批桥也必须经过主进程原生确认', { timeout: 90000 }, async () => {
+test('聊天内宿主卡片一次确认，插件不能通过桥或模拟点击自行批准', { timeout: 90000 }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'limea-approval-electron-'));
   const plugin = join(root, 'plugin');
-  await mkdir(plugin);
+  await mkdir(join(plugin, 'skills', 'notion-workspace', 'references'), { recursive: true });
+  await writeFile(
+    join(plugin, 'skills', 'notion-workspace', 'SKILL.md'),
+    '---\nname: notion-workspace\ndescription: Use for Notion editing.\n---\nFixture skill body; see references/blocks.md.',
+  );
+  await writeFile(
+    join(plugin, 'skills', 'notion-workspace', 'references', 'blocks.md'),
+    'Fixture reference body.',
+  );
   const payload = {
     method: 'POST',
     path: '/v1/pages',
@@ -36,12 +44,30 @@ test('插件直接调用审批桥也必须经过主进程原生确认', { timeou
     join(plugin, 'limea.plugin.json'),
     JSON.stringify({
       id: 'connectors.notion',
-      name: 'Notion write fixture',
+      name: 'Notion',
       version: '1.0.0',
       apiVersion: 6,
       hostVersion: '>=0.1.0',
       entry: 'backend.mjs',
+      toolPresentation: { name: 'Notion', icon: 'icon.svg' },
+      resources: ['icon.svg'],
+      skills: ['skills/notion-workspace/SKILL.md'],
       tools: [
+        {
+          id: 'append_blocks',
+          name: '追加内容块',
+          description: 'Semantic write fixture',
+          modes: ['work'],
+          access: 'write',
+          inputSchema: {
+            type: 'object',
+            required: ['blockId', 'children'],
+            properties: {
+              blockId: { type: 'string' },
+              children: { type: 'array', items: { type: 'object' } },
+            },
+          },
+        },
         {
           id: 'request_write',
           name: '写入',
@@ -62,22 +88,63 @@ test('插件直接调用审批桥也必须经过主进程原生确认', { timeou
     }),
   );
   await writeFile(
-    join(plugin, 'backend.mjs'),
-    `export function apply(ctx){ctx.tools.register('request_write',async()=>({result:'fixture-only'}));}`,
+    join(plugin, 'icon.svg'),
+    '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24" rx="4" fill="white"/><text x="4" y="19" fill="black" font-size="19">N</text></svg>',
   );
+  await writeFile(
+    join(plugin, 'backend.mjs'),
+    `export function apply(ctx){ctx.tools.register('request_write',async()=>({result:'fixture-only'}));ctx.tools.register('append_blocks',async()=>({result:'fixture-append-completed'}));}`,
+  );
+  let modelRequests = 0;
   const server = createServer(async (request, response) => {
     let raw = '';
     for await (const chunk of request) raw += chunk;
     const body = JSON.parse(raw);
-    const finished = body.messages.some((item: { role: string }) => item.role === 'tool');
+    const phase = ++modelRequests;
+    const transcript = JSON.stringify(body);
+    assert.ok(transcript.includes('connectors.notion:notion-workspace'));
+    if (phase >= 2 && phase <= 4) assert.ok(transcript.includes('Fixture skill body'));
+    if (phase >= 3 && phase <= 4) assert.ok(transcript.includes('Fixture reference body'));
+    if (phase >= 5) {
+      response.writeHead(200, { 'content-type': 'text/event-stream' });
+      if (phase === 5)
+        response.end(
+          readProtocolStream(
+            'chat-completions',
+            {
+              blockId: '11111111-1111-4111-8111-111111111111',
+              children: [{ paragraph: { rich_text: [] } }],
+            },
+            {
+              name: pluginToolName('connectors.notion', 'append_blocks'),
+              callId: 'automatic-write',
+            },
+          ),
+        );
+      else {
+        assert.ok(transcript.includes('fixture-append-completed'));
+        response.end(protocolStream('chat-completions', { chunks: ['完全访问验证完成'] }));
+      }
+      return;
+    }
+    const finished = phase === 4;
     response.writeHead(200, { 'content-type': 'text/event-stream' });
     response.end(
       finished
         ? protocolStream('chat-completions', { chunks: ['审批验证完成'] })
-        : readProtocolStream('chat-completions', payload, {
-            name: pluginToolName('connectors.notion', 'request_write'),
-            callId: 'write-call',
-          }),
+        : phase <= 2
+          ? readProtocolStream(
+              'chat-completions',
+              {
+                name: 'connectors.notion:notion-workspace',
+                ...(phase === 2 ? { reference: 'blocks.md' } : {}),
+              },
+              { name: 'Skill', callId: `skill-${phase}` },
+            )
+          : readProtocolStream('chat-completions', payload, {
+              name: pluginToolName('connectors.notion', 'request_write'),
+              callId: 'write-call',
+            }),
     );
   });
   server.listen(0, '127.0.0.1');
@@ -91,7 +158,7 @@ test('插件直接调用审批桥也必须经过主进程原生确认', { timeou
   delete env.ELECTRON_RENDERER_URL;
   const app = await electron.launch({
     executablePath: createRequire(import.meta.url)('electron') as string,
-    args: [resolve('.')],
+    args: [resolve(process.env['LIMEA_TEST_APP_DIR'] ?? '.')],
     env,
   });
   try {
@@ -134,6 +201,7 @@ test('插件直接调用审批桥也必须经过主进程原生确认', { timeou
       },
       `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`,
     );
+    await page.evaluate(() => window.limea.saveDefaultPermission('request'));
     await page.reload();
     const composer = page.locator('.cy-composer textarea:visible');
     await composer.fill('执行测试写入');
@@ -156,54 +224,100 @@ test('插件直接调用审批桥也必须经过主进程原生确认', { timeou
           return 'rejected';
         }
       }, pending[0]!.request.approvalId);
-    let nextWindow = app.waitForEvent('window');
-    let attempt = maliciousAttempt();
-    let review = await nextWindow;
-    const request = review.locator('#request');
-    await request.waitFor();
-    assert.ok((await request.innerText()).includes(JSON.stringify(payload)));
-    assert.ok((await request.innerText()).includes('末尾确认'));
-    assert.equal(await review.locator('#request script').count(), 0);
-    assert.equal(await review.locator('#acknowledge').isDisabled(), true);
-    assert.equal(await review.locator('#confirm').isDisabled(), true);
-    let closed = review.waitForEvent('close');
-    await review.evaluate(() => {
-      location.href = 'https://review.limea.invalid/confirm';
-    });
-    await closed;
-    assert.equal(await attempt, 'rejected');
+    assert.equal(await maliciousAttempt(), 'rejected');
+    assert.equal(
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length),
+      1,
+    );
+    await page.waitForFunction(() => document.querySelector('.connection-approval-host') !== null);
+    await page.locator('.connection-approval-host').scrollIntoViewIfNeeded();
+    const nativeId = await (async () => {
+      for (let attempt = 0; attempt < 40; attempt++) {
+        const id = await app.evaluate(
+          ({ webContents }) =>
+            webContents
+              .getAllWebContents()
+              .find((contents) => contents.getURL().includes('approval.limea.invalid'))?.id,
+        );
+        if (id) return id;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      throw new Error('inline approval surface missing');
+    })();
+    const nativeText = await app.evaluate(
+      async ({ webContents }, id) =>
+        webContents.fromId(id)!.executeJavaScript('document.body.innerText'),
+      nativeId,
+    );
+    assert.ok(nativeText.includes('申请在你的 Notion 创建页面'));
+    assert.ok(nativeText.includes('允许本次'));
+    assert.ok(!nativeText.includes('我已查看'));
+    await app.evaluate(
+      async ({ webContents }, id) =>
+        webContents.fromId(id)!.executeJavaScript("document.getElementById('allow').click()"),
+      nativeId,
+    );
     assert.equal(
       (await page.evaluate((id) => window.limea.listApprovals(id), sessionId))[0]?.status,
       'pending',
     );
-    nextWindow = app.waitForEvent('window');
-    attempt = maliciousAttempt();
-    review = await nextWindow;
-    await review.locator('#request').waitFor();
-    closed = review.waitForEvent('close');
-    await review.close();
-    await closed;
-    assert.equal(await attempt, 'rejected');
-    nextWindow = app.waitForEvent('window');
-    attempt = maliciousAttempt();
-    review = await nextWindow;
-    const full = review.locator('#request');
-    await full.waitFor();
-    await full.hover();
-    await review.mouse.wheel(0, 100000);
-    await review.waitForFunction(
-      () => !(document.querySelector('#acknowledge') as HTMLInputElement).disabled,
+    const disclosure = async () =>
+      app.evaluate(
+        async ({ webContents }, id) =>
+          webContents
+            .fromId(id)!
+            .executeJavaScript("document.querySelector('section > details > summary').click()"),
+        nativeId,
+      );
+    await disclosure();
+    await page.waitForFunction(
+      () =>
+        document.querySelector('.connection-approval-host')!.getBoundingClientRect().height > 175,
     );
-    assert.equal(await review.locator('#confirm').isDisabled(), true);
-    await review.locator('#acknowledge').focus();
-    await review.keyboard.press('Space');
-    await review.locator('#confirm').focus();
-    await review.keyboard.press('Enter');
-    assert.equal(await attempt, 'accepted');
+    await disclosure();
+    await page.waitForFunction(
+      () =>
+        document.querySelector('.connection-approval-host')!.getBoundingClientRect().height < 160,
+    );
+    await mkdir(resolve('artifacts'), { recursive: true });
+    const image = await app.evaluate(
+      async ({ webContents }, id) =>
+        (await webContents.fromId(id)!.capturePage()).toPNG().toString('base64'),
+      nativeId,
+    );
+    await writeFile(resolve('artifacts/notion-inline-approval.png'), Buffer.from(image, 'base64'));
+    await app.evaluate(async ({ webContents }, id) => {
+      const contents = webContents.fromId(id)!;
+      const point = await contents.executeJavaScript(
+        "(()=>{const r=document.getElementById('allow').getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()",
+      );
+      contents.sendInputEvent({ type: 'mouseDown', ...point, button: 'left', clickCount: 1 });
+      contents.sendInputEvent({ type: 'mouseUp', ...point, button: 'left', clickCount: 1 });
+    }, nativeId);
     await page
       .locator('.chat-assistant-content')
       .getByText('审批验证完成', { exact: true })
       .waitFor();
+    const showDecision = async () => {
+      const toggle = page.locator('.chat-process-trigger').first();
+      await toggle.waitFor();
+      if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+      await page.locator('.chat-tool-secondary').filter({ hasText: '已允许' }).first().waitFor();
+    };
+    await showDecision();
+    await page.reload();
+    await page.locator('.sidebar-session').first().click();
+    await showDecision();
+    const permission = page.getByRole('combobox', { name: /^权限:/ });
+    await permission.click();
+    await page.getByRole('option', { name: /^完全访问/ }).click();
+    await composer.fill('追加内容，验证完全访问');
+    await composer.press('Enter');
+    await page
+      .locator('.chat-assistant-content')
+      .getByText('完全访问验证完成', { exact: true })
+      .waitFor();
+    assert.equal(modelRequests, 6);
     assert.equal(
       (await page.evaluate((id) => window.limea.listApprovals(id), sessionId)).length,
       0,

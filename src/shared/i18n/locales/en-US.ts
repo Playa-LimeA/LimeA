@@ -1609,6 +1609,8 @@ export const enUS = {
       tool: 'Tool',
       summary: 'Result summary',
       error: 'Error',
+      allowedOnce: 'Allowed',
+      declinedOnce: 'Declined',
       genericFailure: 'The tool did not finish. Check its parameters or query its status again.',
       expand: 'Expand {{name}} tool details',
       collapse: 'Collapse {{name}} tool details',
@@ -1734,6 +1736,13 @@ export const enUS = {
         'file-write-cancelled': 'File writing was cancelled',
         'file-write-io-failed': 'Could not write the file',
         'tool-result-unknown': 'The execution result is unconfirmed; check the saved record',
+        'connection-invalid-write':
+          'Invalid parameters. Nothing was sent. Check the operation, target and parameters.',
+        'connection-write-rejected':
+          'Notion rejected the request. Check the content and target property types.',
+        'connection-write-denied': 'This operation was not approved.',
+        'connection-object-unavailable':
+          'The target does not exist or is not accessible to this connection.',
         'connection-write-in-progress':
           'This write was not sent. Wait for the other write to finish or review the uncertain write in plugin settings.',
         'connection-capability-denied':

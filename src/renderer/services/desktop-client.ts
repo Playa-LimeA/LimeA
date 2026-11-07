@@ -112,6 +112,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     saveModelPreferences: (input) => bridge.saveModelPreferences(input),
     listApprovals: (id) => bridge.listApprovals(id),
     decideApproval: (input) => bridge.decideApproval(input),
+    mountApprovalCard: (input) => bridge.mountApprovalCard(input),
     getAppInfo: () => bridge.getAppInfo(),
     getStartupState: () => bridge.getStartupState(),
     getUserProfile: () => bridge.getUserProfile(),

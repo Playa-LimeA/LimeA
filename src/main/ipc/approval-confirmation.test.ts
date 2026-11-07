@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ToolApproval } from '../../shared/contracts/approvals.ts';
-import { confirmConnectionWriteApproval } from './approval-confirmation.ts';
+import { assertSamePendingApproval } from './approval-confirmation.ts';
 
 const record: ToolApproval = {
   request: { type: 'tool-approval-request', approvalId: 'approval-1', toolCallId: 'call-1' },
@@ -17,36 +17,21 @@ const record: ToolApproval = {
   createdAt: 1,
 };
 
-test('写入批准必须显示真实等待请求并通过原生确认，取消或请求变化均不得批准', async () => {
-  for (const mode of ['decline', 'expired', 'changed', 'accepted'] as const) {
-    let lookups = 0,
-      decisions = 0,
-      confirmations = 0;
-    const lookup = async () => {
-      lookups++;
-      if (mode === 'expired' && lookups > 1) throw new Error('approval-expired');
-      return mode === 'changed' && lookups > 1 ? { ...record, inputJson: '{}' } : record;
-    };
-    const confirm = async (actual: ToolApproval) => {
-      confirmations++;
-      assert.deepEqual(actual, record);
-      return mode !== 'decline';
-    };
-    const decide = async () => {
-      decisions++;
-      return { ...record, status: 'approved' as const };
-    };
-    const action = confirmConnectionWriteApproval(
-      { approvalId: 'approval-1', approved: true },
-      lookup,
-      confirm,
-      () => {},
-      decide,
+test('聊天卡片只能批准仍在等待的同一项请求', () => {
+  assert.doesNotThrow(() => assertSamePendingApproval(record, { ...record }));
+  for (const patch of [
+    { status: 'denied' as const },
+    { inputJson: '{}' },
+    { executionId: 'other' },
+    { runId: 'other' },
+    { sessionId: 'other' },
+    { path: 'wrong' },
+    { kind: 'file' as const },
+    { request: { ...record.request, approvalId: 'other' } },
+  ]) {
+    assert.throws(
+      () => assertSamePendingApproval(record, { ...record, ...patch }),
+      /approval-expired/,
     );
-    if (mode === 'accepted') assert.equal((await action).status, 'approved');
-    else await assert.rejects(action);
-    assert.equal(confirmations, 1);
-    assert.equal(decisions, mode === 'accepted' ? 1 : 0);
-    assert.equal(lookups, mode === 'decline' ? 1 : 2);
   }
 });

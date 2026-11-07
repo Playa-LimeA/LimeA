@@ -6,6 +6,17 @@ import { ToolLayout } from '../tool-layout';
 import type { ToolRendererProps } from '../types';
 import { PluginToolPresentationContext } from '../../../../../../plugins/renderer/tool-presentation';
 
+const errorKeys = {
+  'connection-invalid-write': 'chat.tools.errors.connection-invalid-write',
+  'connection-write-rejected': 'chat.tools.errors.connection-write-rejected',
+  'connection-write-denied': 'chat.tools.errors.connection-write-denied',
+  'connection-object-unavailable': 'chat.tools.errors.connection-object-unavailable',
+  'connection-write-in-progress': 'chat.tools.errors.connection-write-in-progress',
+  'connection-capability-denied': 'chat.tools.errors.connection-capability-denied',
+  'connection-reauthorization-required': 'chat.tools.errors.connection-reauthorization-required',
+  'connection-rate-limited': 'chat.tools.errors.connection-rate-limited',
+} as const;
+
 /** 未识别工具只读公开摘要，不按名称猜执行器，也不调用 Read 详情接口。 */
 export function FallbackRenderer(props: ToolRendererProps) {
   const { t } = useTranslation('shell');
@@ -19,6 +30,15 @@ export function FallbackRenderer(props: ToolRendererProps) {
       : props.view.name.startsWith('plugin_')
         ? t('chat.tools.pluginInteraction')
         : props.view.name);
+  const code = props.view.errorCode;
+  const errorKey =
+    props.view.status === 'unknown'
+      ? 'chat.tools.errors.tool-result-unknown'
+      : !code
+        ? undefined
+        : Object.hasOwn(errorKeys, code)
+          ? errorKeys[code as keyof typeof errorKeys]
+          : 'chat.tools.genericFailure';
   return (
     <ToolLayout
       {...props}
@@ -32,6 +52,13 @@ export function FallbackRenderer(props: ToolRendererProps) {
       }
       kindLabel={presentation?.pluginName ?? t('chat.tools.tool')}
       primaryText={primaryText}
+      secondaryText={
+        props.view.pluginDecision === 'approved'
+          ? t('chat.tools.allowedOnce')
+          : props.view.pluginDecision === 'denied'
+            ? t('chat.tools.declinedOnce')
+            : undefined
+      }
       accessibleName={presentation ? `${presentation.pluginName} · ${primaryText}` : undefined}
       title={presentation ? `${presentation.pluginName} · ${primaryText}` : undefined}
       renderContent={() => (
@@ -44,23 +71,7 @@ export function FallbackRenderer(props: ToolRendererProps) {
           <ToolOutput
             label={t('chat.tools.summary')}
             output={props.view.result}
-            errorText={
-              props.view.errorCode
-                ? t(
-                    props.view.status === 'unknown'
-                      ? 'chat.tools.errors.tool-result-unknown'
-                      : props.view.errorCode === 'connection-write-in-progress'
-                        ? 'chat.tools.errors.connection-write-in-progress'
-                        : props.view.errorCode === 'connection-capability-denied'
-                          ? 'chat.tools.errors.connection-capability-denied'
-                          : props.view.errorCode === 'connection-reauthorization-required'
-                            ? 'chat.tools.errors.connection-reauthorization-required'
-                            : props.view.errorCode === 'connection-rate-limited'
-                              ? 'chat.tools.errors.connection-rate-limited'
-                              : 'chat.tools.genericFailure',
-                  )
-                : undefined
-            }
+            errorText={errorKey ? t(errorKey) : undefined}
           />
         </>
       )}

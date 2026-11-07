@@ -19,3 +19,13 @@ export interface ToolApproval {
   status: 'pending' | 'approved' | 'denied' | 'expired';
   createdAt: number;
 }
+
+export interface ApprovalCardMount {
+  approvalId: string;
+  sessionId: string;
+  visible: boolean;
+  bounds: { x: number; y: number; width: number; height: number };
+  dark: boolean;
+  accent: string;
+  language: 'zh-CN' | 'en-US';
+}

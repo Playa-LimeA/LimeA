@@ -7,6 +7,7 @@ import { isBrowserTool } from '../../../../shared/contracts/browser';
 import { Button } from '../../components/ui/button';
 import { Item, ItemActions, ItemContent, ItemTitle } from '../../components/ui/item';
 import { commandTitle } from './tools/command-title';
+import { ConnectionApprovalCard } from './connection-approval-card';
 
 export function ToolApprovalPrompt({
   services,
@@ -58,63 +59,63 @@ export function ToolApprovalPrompt({
   return (
     <div className="tool-approval-prompt" role="region" aria-label={t('chat.approvalRequests')}>
       {visible.map((item) => {
+        if (item.kind === 'connection-write')
+          return (
+            <ConnectionApprovalCard key={item.request.approvalId} services={services} item={item} />
+          );
         const isCommand = item.kind === 'command';
         const isKnowledge = item.kind === 'knowledge-base';
-        const isConnectionWrite = item.kind === 'connection-write';
+
         const isBrowser = item.kind === 'browser' && isBrowserTool(item.toolName ?? '');
         const isBrowserWrite = isBrowser && item.accessMode === 'write';
         const isSearch = item.toolName === 'Glob' || item.toolName === 'Grep';
         const isFileWrite = item.kind === 'file' && item.accessMode === 'write';
-        const title = isConnectionWrite
-          ? t('chat.connectionWriteApprovalTitle')
-          : isKnowledge
-            ? t(item.accessMode === 'write' ? 'knowledge.approvalWrite' : 'knowledge.approvalRead')
-            : isBrowserWrite
-              ? t('browser.approveInteraction')
-              : isBrowser
-                ? t('browser.approveAccess')
-                : isSearch
-                  ? t('chat.searchApprovalTitle')
-                  : isCommand
-                    ? t('command.approvalCommandTitle')
-                    : isFileWrite
-                      ? t('chat.approvalWriteTitle')
-                      : item.kind === 'directory'
-                        ? item.accessMode === 'write'
-                          ? t('command.approvalWriteTitle')
-                          : t('command.approvalReadTitle')
-                        : item.kind === 'domain'
-                          ? t('command.approvalDomainTitle')
-                          : t('chat.approvalTitle');
-        const scope = isConnectionWrite
-          ? t('chat.connectionWriteApprovalScope')
-          : isKnowledge
-            ? t(
-                item.accessMode === 'write'
-                  ? 'knowledge.approvalWriteScope'
-                  : 'knowledge.approvalReadScope',
-              )
-            : isBrowserWrite
-              ? t('browser.interactionScope')
-              : isBrowser
-                ? t('browser.accessScope')
-                : isSearch
-                  ? t(
-                      item.kind === 'directory'
-                        ? 'chat.searchApprovalDirectory'
-                        : 'chat.searchApprovalFile',
-                    )
-                  : isCommand
-                    ? t('command.approvalCommand')
-                    : isFileWrite
-                      ? t('chat.approvalWriteScope')
-                      : item.kind === 'directory'
-                        ? item.accessMode === 'write'
-                          ? t('command.approvalWrite')
-                          : t('command.approvalRead')
-                        : item.kind === 'domain'
-                          ? t('command.approvalDomain')
-                          : t('chat.approvalReadScope');
+        const title = isKnowledge
+          ? t(item.accessMode === 'write' ? 'knowledge.approvalWrite' : 'knowledge.approvalRead')
+          : isBrowserWrite
+            ? t('browser.approveInteraction')
+            : isBrowser
+              ? t('browser.approveAccess')
+              : isSearch
+                ? t('chat.searchApprovalTitle')
+                : isCommand
+                  ? t('command.approvalCommandTitle')
+                  : isFileWrite
+                    ? t('chat.approvalWriteTitle')
+                    : item.kind === 'directory'
+                      ? item.accessMode === 'write'
+                        ? t('command.approvalWriteTitle')
+                        : t('command.approvalReadTitle')
+                      : item.kind === 'domain'
+                        ? t('command.approvalDomainTitle')
+                        : t('chat.approvalTitle');
+        const scope = isKnowledge
+          ? t(
+              item.accessMode === 'write'
+                ? 'knowledge.approvalWriteScope'
+                : 'knowledge.approvalReadScope',
+            )
+          : isBrowserWrite
+            ? t('browser.interactionScope')
+            : isBrowser
+              ? t('browser.accessScope')
+              : isSearch
+                ? t(
+                    item.kind === 'directory'
+                      ? 'chat.searchApprovalDirectory'
+                      : 'chat.searchApprovalFile',
+                  )
+                : isCommand
+                  ? t('command.approvalCommand')
+                  : isFileWrite
+                    ? t('chat.approvalWriteScope')
+                    : item.kind === 'directory'
+                      ? item.accessMode === 'write'
+                        ? t('command.approvalWrite')
+                        : t('command.approvalRead')
+                      : item.kind === 'domain'
+                        ? t('command.approvalDomain')
+                        : t('chat.approvalReadScope');
         let command = '';
         let searchPattern = '';
         if (isSearch) {
@@ -187,15 +188,6 @@ export function ToolApprovalPrompt({
                 </code>
               )}
               <p className="tool-approval-scope">{scope}</p>
-              {isConnectionWrite && (
-                <pre
-                  className="command-output"
-                  tabIndex={0}
-                  aria-label={t('chat.connectionWriteRequest')}
-                >
-                  {item.inputJson}
-                </pre>
-              )}
             </ItemContent>
             <ItemActions className="tool-approval-actions">
               <Button

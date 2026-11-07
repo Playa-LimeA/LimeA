@@ -120,8 +120,8 @@
     "test:knowledge:electron": "pnpm build && node --test --test-concurrency=1 tests/knowledge-ui-electron.test.ts",
     "test:context-archive": "node --test src/infrastructure/database/context-archive.test.ts src/infrastructure/database/context-compaction-progress.test.ts src/application/conversations/context-archive-service.test.ts src/application/conversations/context-archive-run.test.ts src/harness/tools/builtin/context-archive.test.ts src/application/conversations/context-compaction.test.ts",
     "test:context-archive:electron": "pnpm build && node --test --test-concurrency=1 tests/context-archive-electron.test.ts tests/context-compaction-progress-electron.test.ts",
-    "test:connections": "node --test src/application/connections/connection-service.test.ts src/application/connections/gateway-client.test.ts src/application/connections/credential-request.test.ts src/infrastructure/database/connections.test.ts",
-    "test:connections:electron": "pnpm build && node --test tests/connections-electron.test.ts"
+    "test:connections": "node --test src/main/ipc/connection-approval-card.test.ts src/infrastructure/connections/notion-operations.test.ts src/shared/approval-presentation.test.ts src/main/ipc/approval-confirmation.test.ts src/application/connections/credential-write.test.ts src/application/connections/connection-service.test.ts src/application/connections/gateway-client.test.ts src/application/connections/credential-request.test.ts src/infrastructure/database/connections.test.ts",
+    "test:connections:electron": "pnpm build && node --test --test-concurrency=1 tests/connections-electron.test.ts tests/connection-approval-electron.test.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.78",
