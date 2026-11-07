@@ -153,7 +153,7 @@ pnpm typecheck
 pnpm build
 ```
 
-`pnpm test:skills` 覆盖 frontmatter、目录扫描、来源覆盖、启用状态、导入/删除、目录生成、工具结果和数据库 toggle。`pnpm test:skills:electron` 启动真实 Electron 窗口，通过受限桥接验证官方技能发现、启停、导入和删除，并用本机模拟模型验证目录注入与 `Skill` 工具执行。
+`pnpm test:skills` 覆盖 frontmatter、目录扫描、来源覆盖、启用状态、导入/删除、目录生成、工具结果和数据库 toggle。`pnpm test:skills:electron` 启动真实 Electron 窗口，通过受限桥接验证官方技能发现、启停、导入和删除，并用本地模拟模型验证目录注入与 `Skill` 工具执行。
 
 ## 插件自带技能
 
