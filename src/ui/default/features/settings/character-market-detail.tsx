@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Download, ExternalLink, UserRound } from 'lucide-react';
+import { ArrowLeft, Download, ExternalLink, LoaderCircle, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { CharacterLibraryApi } from '../../../../shared/contracts/character-library';
 import {
@@ -126,7 +126,11 @@ export function CharacterMarketDetailPage({
                 </dl>
                 <div className="character-market-detail-actions">
                   <Button disabled={character.installed || busy || refreshing} onClick={onInstall}>
-                    {!character.installed && <Download aria-hidden="true" />}
+                    {character.installed ? null : busy ? (
+                      <LoaderCircle className="animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Download aria-hidden="true" />
+                    )}
                     {character.installed
                       ? t('settings.marketInstalled')
                       : busy

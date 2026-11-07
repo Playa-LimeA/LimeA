@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpen, Check, Download, RefreshCw, Search, UserRound } from 'lucide-react';
+import {
+  BookOpen,
+  Check,
+  Download,
+  LoaderCircle,
+  RefreshCw,
+  Search,
+  UserRound,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { CharacterLibraryApi } from '../../../../shared/contracts/character-library';
 import {
@@ -359,18 +367,21 @@ export function CharacterMarketPage({
                         size="sm"
                         variant={character.installed ? 'secondary' : 'default'}
                         disabled={character.installed || Boolean(busy) || loading}
+                        aria-label={
+                          busy === character.id ? t('settings.marketInstalling') : undefined
+                        }
                         onClick={() => void install(work, character)}
                       >
                         {character.installed ? (
                           <Check aria-hidden="true" />
+                        ) : busy === character.id ? (
+                          <LoaderCircle className="animate-spin" aria-hidden="true" />
                         ) : (
                           <Download aria-hidden="true" />
                         )}
                         {character.installed
                           ? t('settings.marketInstalled')
-                          : busy === character.id
-                            ? t('settings.marketInstalling')
-                            : t('settings.marketInstall')}
+                          : t('settings.marketInstall')}
                       </Button>
                     </footer>
                   </article>
