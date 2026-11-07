@@ -63,6 +63,8 @@ export function callbackPage(success: boolean) {
     status: success ? 200 : 400,
     headers: {
       ...secureHeaders,
+      // Callback URLs carry authorization codes; prevent proxy-injected analytics scripts.
+      'Cache-Control': 'no-store, no-transform',
       'Content-Type': 'text/html; charset=utf-8',
       'Content-Security-Policy': `${secureHeaders['Content-Security-Policy']}; style-src 'nonce-${nonce}'; img-src data:`,
     },

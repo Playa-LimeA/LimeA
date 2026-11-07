@@ -12,7 +12,7 @@ describe('authorization callback page', () => {
       const nonce = /<style nonce="([\w-]{43})">/.exec(html)?.[1];
       expect(response.status).toBe(success ? 200 : 400);
       expect(response.headers.get('Content-Type')).toBe('text/html; charset=utf-8');
-      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      expect(response.headers.get('Cache-Control')).toBe('no-store, no-transform');
       expect(response.headers.get('Referrer-Policy')).toBe('no-referrer');
       expect(html).toContain(success ? '授权已提交，请回到 LimeA' : '授权未完成，请回到 LimeA');
       expect(html).toContain('name="viewport"');
