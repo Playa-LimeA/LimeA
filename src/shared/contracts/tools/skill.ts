@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { skillNameSchema } from '../skills.ts';
+import { skillIdentitySchema } from '../skills.ts';
 
 export const skillResourceNameSchema = z
   .string()
@@ -12,7 +12,7 @@ export const skillResourceNameSchema = z
 
 export const skillInputSchema = z
   .object({
-    name: skillNameSchema,
+    name: skillIdentitySchema,
     reference: skillResourceNameSchema.optional(),
   })
   .strict();
@@ -22,7 +22,7 @@ export type SkillInput = z.infer<typeof skillInputSchema>;
 export const skillResultSchema = z
   .object({
     type: z.literal('skill'),
-    name: skillNameSchema,
+    name: skillIdentitySchema,
     content: z.string(),
     references: z.array(skillResourceNameSchema).max(64),
     scripts: z.array(skillResourceNameSchema).max(64),

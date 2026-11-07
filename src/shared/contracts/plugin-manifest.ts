@@ -43,6 +43,10 @@ const backgroundPluginManifestSchema = legacySearchPluginManifestSchema.extend({
   resources: z.array(localAsset).max(2048).default([]),
   background: localAsset,
   permissions: z.array(pluginPermissionId).max(32).default([]),
+  skills: z
+    .array(localAsset.refine((value) => value.endsWith('/SKILL.md')))
+    .max(16)
+    .default([]),
 });
 const panelPluginManifestSchema = backgroundPluginManifestSchema
   .extend({

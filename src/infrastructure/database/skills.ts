@@ -9,7 +9,8 @@ type SyncSkillStore = {
   ) => Awaited<ReturnType<SkillStore[K]>>;
 };
 
-const skillIdSchema = skillNameSchema;
+// The colon reserves plugin preference keys separately from all valid local skill names.
+const skillIdSchema = z.union([skillNameSchema, z.string().regex(/^plugin:[a-f0-9]{48}$/)]);
 const setEnabledInput = z.object({ skillId: skillIdSchema, enabled: z.boolean() }).strict();
 
 export function createSkillRepositories(db: DatabaseSync): SyncSkillStore {

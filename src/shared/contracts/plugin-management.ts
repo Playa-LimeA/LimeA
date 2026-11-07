@@ -56,6 +56,7 @@ export interface PluginToolPresentation {
   iconUrl?: string;
 }
 export interface PluginView {
+  skills?: { name: string; title: string }[];
   id: string;
   name: string;
   version: string;

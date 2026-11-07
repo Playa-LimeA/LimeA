@@ -522,6 +522,12 @@ export async function inspectPlugin(directory: string) {
   }
   if (!files.includes(entryRelative)) throw searchError('search-plugin-invalid-entry');
   if (
+    'skills' in manifest &&
+    (new Set(manifest.skills).size !== manifest.skills.length ||
+      manifest.skills.some((skill) => !files.some((file) => file.replaceAll('\\', '/') === skill)))
+  )
+    throw new Error('plugin-skill-resource-invalid');
+  if (
     settingsEntry &&
     (settingsEntry === entryRelative.replaceAll('\\', '/') ||
       !files.some((file) => file.replaceAll('\\', '/') === settingsEntry))

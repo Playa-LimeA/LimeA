@@ -350,6 +350,14 @@ export function PluginDetailPage({
             )}
           </div>
         )}
+        {!!plugin.skills?.length && (
+          <section className="plugin-detail-access">
+            <h2>{t('skills.pluginSection')}</h2>
+            {plugin.skills.map((skill) => (
+              <p key={skill.name}>{skill.title}</p>
+            ))}
+          </section>
+        )}
         <footer className="plugin-detail-footer">
           <span>{plugin.id}</span>
           <span>{t('pluginDetail.localPlugin')}</span>

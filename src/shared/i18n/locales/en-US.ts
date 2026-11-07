@@ -2384,6 +2384,7 @@ export const enUS = {
     close: 'Close window',
   },
   skills: {
+    pluginSection: 'Bundled with plugins',
     subtitle: 'Manage reusable instructions to extend your assistant’s capabilities.',
     installedCount: 'Installed {{count}}',
     import: 'Import skill',

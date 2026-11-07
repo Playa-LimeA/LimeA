@@ -344,6 +344,7 @@ export function composeServices(options: {
     hostVersion: options.appVersion ?? '0.1.0',
   });
   const skills = createSkillService({
+    plugins: () => plugins.resources(),
     store: database.store,
     officialDirectory: join(options.entryDirectory, 'skill-resources'),
     userDirectory: join(options.dataDirectory, 'skills'),
@@ -505,6 +506,7 @@ export function composeServices(options: {
           mode: run.conversationMode ?? 'work',
         }),
       finished: async (run) => {
+        skills.release(run.runId);
         await knowledge.finished(run);
         try {
           await connections.finishRun(run.runId);
@@ -712,7 +714,7 @@ export function composeServices(options: {
       conversationMode,
     ) => {
       const [skillSnapshot, systemPrompts] = await Promise.all([
-        skills.snapshot(),
+        skills.snapshot(runId),
         getSystemPrompts(),
       ]);
       return createModelDriver(

@@ -73,7 +73,7 @@
     "test:turn-navigation:electron": "pnpm build && node --test tests/turn-navigation-electron.test.ts",
     "test:chat-scroll:electron": "pnpm build && node --test --test-concurrency=1 tests/chat-scroll-electron.test.ts tests/turn-navigation-electron.test.ts",
     "test:workspaces": "pnpm build:harness && pnpm build:database && node --test src/application/projects/workspaces.test.ts",
-    "test:skills": "node --test src/application/skills/skill-scanner.test.ts src/application/skills/skill-service.test.ts src/application/skills/skill-import-safety.test.ts src/application/skills/official-skills.test.ts src/harness/tools/builtin/skill-tool.test.ts src/infrastructure/database/skills.test.ts src/infrastructure/database/skills-migration.test.ts",
+    "test:skills": "node --test src/application/skills/plugin-skills.test.ts src/application/skills/skill-scanner.test.ts src/application/skills/skill-service.test.ts src/application/skills/skill-import-safety.test.ts src/application/skills/official-skills.test.ts src/harness/tools/builtin/skill-tool.test.ts src/infrastructure/database/skills.test.ts src/infrastructure/database/skills-migration.test.ts",
     "test:skills:electron": "pnpm build && node --test tests/skill-electron.test.ts",
     "test:model-retry": "pnpm build:model-catalog && pnpm build:harness && pnpm build:database && node --test src/backend/models/model-retry.test.ts src/integrations/models/model-failure.test.ts src/infrastructure/database/model-attempt-recovery.test.ts src/backend/models/model-preferences-store.test.ts src/backend/models/output-budget.test.ts",
     "test:model-retry:electron": "pnpm build && node --test tests/model-retry-electron.test.ts tests/model-preferences-electron.test.ts",

@@ -56,6 +56,14 @@ export function createPluginService(options: {
       return {
         id: p.manifest.id,
         name: p.manifest.name,
+        ...('skills' in p.manifest
+          ? {
+              skills: p.manifest.skills.map((entry) => ({
+                name: `${p.manifest.id}:${entry.split('/').at(-2)!}`,
+                title: entry.split('/').at(-2)!,
+              })),
+            }
+          : {}),
         version: p.manifest.version,
         enabled: p.enabled,
         ...(icon ? { iconUrl: `limea-plugin://${p.digest}/${icon}` } : {}),
