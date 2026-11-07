@@ -409,7 +409,7 @@ test('首版 0008 升级到追加版本时保留审批、工具及历史账本',
         '原始回复',
       );
       upgraded.exec(
-        `INSERT INTO tool_approvals VALUES('approval-domain','tool','example.test','domain','read','{"command":"old command"}','denied',0,3,4)`,
+        `INSERT INTO tool_approvals(approval_id,execution_id,path,kind,access_mode,input_json,status,automatic,created_at,decided_at) VALUES('approval-domain','tool','example.test','domain','read','{"command":"old command"}','denied',0,3,4)`,
       );
       assert.equal(upgraded.prepare('SELECT count(*) AS n FROM tool_approvals').get().n, 2);
       assert.deepEqual(upgraded.prepare('PRAGMA foreign_key_check').all(), []);
