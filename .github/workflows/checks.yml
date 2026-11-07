@@ -56,3 +56,55 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=4096
         run: pnpm check
+
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # 迁移审计会读取 Git 历史。
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: '.node-version'
+      - name: Install pnpm
+        run: npm install --global pnpm@12.10.1
+      - name: Cache pnpm store
+        uses: actions/cache@v6
+        with:
+          path: ~/.local/share/pnpm/store
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Cache MXC SDK
+        uses: actions/cache@v6
+        with:
+          path: node_modules/.cache/limea-mxc
+          key: ${{ runner.os }}-mxc-${{ hashFiles('src/shared/sandbox/mxc-version.ts') }}
+      - name: Prepare MXC SDK
+        run: node scripts/prepare-mxc.mjs --sdk-only
+      - name: Database tests
+        run: pnpm test:database
+      - name: Harness tests
+        run: pnpm test:harness
+      - name: Model retry tests
+        run: pnpm test:model-retry
+      - name: Appearance tests
+        run: pnpm test:appearance
+      - name: User profile tests
+        run: pnpm test:user-profile
+      - name: Window state tests
+        run: pnpm test:window-state
+      - name: Subagent tests
+        run: pnpm test:subagents
+      - name: Git tests
+        run: pnpm test:git
+      - name: Automation tests
+        run: pnpm test:automations
+      - name: File reference tests
+        run: pnpm test:file-references
