@@ -145,12 +145,6 @@
 .plugin-manager-remove:hover:enabled {
   color: var(--destructive);
 }
-.plugin-manager-wallpaper {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  flex-basis: 100%;
-}
 .plugin-manager-count {
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;

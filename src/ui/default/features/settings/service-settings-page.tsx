@@ -100,24 +100,6 @@ export function ServiceSettingsPage({
       setPending(false);
     }
   }
-  // 插件命令不返回设置视图，单独跑：成功失败都只更新提示文案。
-  async function runCommand(pluginId: string, method: string) {
-    if (pendingRef.current) return;
-    pendingRef.current = true;
-    setPending(true);
-    setMessage('');
-    setFailed(false);
-    try {
-      await services.pluginCommand({ pluginId, method });
-      setMessage(t('webSearch.wallpaperUpdated'));
-    } catch {
-      setFailed(true);
-      setMessage(t('webSearch.commandFailed'));
-    } finally {
-      pendingRef.current = false;
-      setPending(false);
-    }
-  }
   if (page === 'plugins')
     return (
       <PluginManagementPage
@@ -133,7 +115,6 @@ export function ServiceSettingsPage({
           void update(() => services.setPluginEnabled({ pluginId, enabled }))
         }
         onRemove={(id) => void update(() => services.removePlugin(id))}
-        onCommand={(pluginId, method) => void runCommand(pluginId, method)}
         onRetry={() => setLoadRevision((revision) => revision + 1)}
       />
     );

@@ -3,8 +3,6 @@ import {
   Blocks,
   FolderInput,
   FolderUp,
-  Image,
-  ImageOff,
   Info,
   Search,
   Settings2,
@@ -57,7 +55,6 @@ export function PluginManagementPage({
   onImport,
   onToggle,
   onRemove,
-  onCommand,
   onRetry,
   onOpenMarket,
   services,
@@ -72,7 +69,6 @@ export function PluginManagementPage({
   onImport: (pluginId?: string) => void;
   onToggle: (pluginId: string, enabled: boolean) => void;
   onRemove: (pluginId: string) => void;
-  onCommand: (pluginId: string, method: string) => void;
   onRetry: () => void;
   onOpenMarket?: (() => void) | undefined;
 }) {
@@ -405,28 +401,6 @@ export function PluginManagementPage({
                           {t('webSearch.remove')}
                         </Button>
                       </div>
-                      {plugin.backgroundUrl && (
-                        <div className="plugin-manager-wallpaper">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            disabled={pending}
-                            onClick={() => onCommand(plugin.id, 'pick')}
-                          >
-                            <Image aria-hidden="true" />
-                            {t('webSearch.pickWallpaper')}
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            disabled={pending}
-                            onClick={() => onCommand(plugin.id, 'clear')}
-                          >
-                            <ImageOff aria-hidden="true" />
-                            {t('webSearch.clearWallpaper')}
-                          </Button>
-                        </div>
-                      )}
                     </footer>
                   </article>
                 ))}
