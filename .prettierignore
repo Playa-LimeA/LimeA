@@ -10,7 +10,6 @@ internal-docs/
 # 本地独立角色库和插件工作区
 /LimeA-Characters/
 /LimeA-Plugins/
-.Local.AGENT.md
 PRODUCT.md
 AGENTS.md
 .env*

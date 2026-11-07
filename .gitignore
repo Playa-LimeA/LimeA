@@ -1,9 +1,6 @@
 # 内部开发文档
 /internal-docs
 
-# 本机专用的 Codex 补充指令
-/.Local.AGENT.md
-
 # 本机专用的 WorkBuddy 工作目录
 /.workbuddy/
 
