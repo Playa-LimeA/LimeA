@@ -41,6 +41,7 @@ test('official limea-guide parses and ships its references', async () => {
   assert.match(guide.description, /LimeA/);
   assert.deepEqual(guide.references, [
     'limea-basics.md',
+    'market-repositories.md',
     'minimax-error-codes.md',
     'minimax-voice-cloning.md',
   ]);
