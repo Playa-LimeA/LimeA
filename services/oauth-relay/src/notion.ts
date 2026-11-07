@@ -27,7 +27,7 @@ const responseSchema = z.object({
 export function authorizationUrl(config: Settings, state: string) {
   const url = new URL('https://api.notion.com/v1/oauth/authorize');
   url.search = new URLSearchParams({
-    client_id: config.NOTION_CLIENT_ID,
+    client_id: config.CLIENT_ID,
     response_type: 'code',
     owner: 'user',
     redirect_uri: callbackUrl(config),
@@ -97,7 +97,7 @@ export async function performNotion(
       return new Response(text, { status: response.status, headers: response.headers });
     },
   });
-  const auth = { client_id: config.NOTION_CLIENT_ID, client_secret: config.NOTION_CLIENT_SECRET };
+  const auth = { client_id: config.CLIENT_ID, client_secret: config.CLIENT_SECRET };
   try {
     if (kind === 'revoke') {
       await client.oauth.revoke({ ...auth, token: credential });

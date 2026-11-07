@@ -532,3 +532,104 @@ describe('request boundaries and cryptography', () => {
     expect(RESULT_TTL).toBeLessThan(AUTH_TTL);
   });
 });
+describe('Google web client', () => {
+  it('isolates deliveries, exchanges with PKCE and verifies mailbox identity', async () => {
+    const reg = '/v1/registrations/google';
+    const delivery = randomSecret();
+    const input = {
+      protocolVersion: 1,
+      requestId: crypto.randomUUID(),
+      createdAt: Date.now(),
+      deliveryChallenge: await digest(delivery),
+      permissionSet: 'gmail-modify',
+    };
+    expect(
+      (await post(reg + '/authorizations', { ...input, permissionSet: 'notion-read' })).status,
+    ).toBe(400);
+    const reply = await (
+      await post(reg + '/authorizations', input)
+    ).json<{ id: string; authorizationUrl: string; registrationId: string }>();
+    expect(reply.registrationId).toBe('google');
+    const url = new URL(reply.authorizationUrl);
+    const state = url.searchParams.get('state')!;
+    expect(url.origin).toBe('https://accounts.google.com');
+    expect(url.searchParams.get('client_id')).toBe('test-google-client');
+    expect(url.searchParams.get('redirect_uri')).toBe(base + reg + '/callback');
+    expect((await result(reply.id, delivery)).status).toBe(403);
+    const grant = 'https://www.googleapis.com/auth/gmail.modify';
+    expectedRequests += 2;
+    network.use(
+      http.post('https://oauth2.googleapis.com/token', async ({ request }) => {
+        actualRequests++;
+        const form = new URLSearchParams(await request.text());
+        expect(form.get('client_secret')).toBe('test-google-secret');
+        expect(form.get('redirect_uri')).toBe(base + reg + '/callback');
+        expect(await digest(form.get('code_verifier')!)).toBe(
+          url.searchParams.get('code_challenge'),
+        );
+        return HttpResponse.json({
+          token_type: 'Bearer',
+          access_token: 'g-access',
+          refresh_token: 'g-refresh',
+          expires_in: 3600,
+          scope: grant,
+        });
+      }),
+      http.get('https://gmail.googleapis.com/gmail/v1/users/me/profile', ({ request }) => {
+        actualRequests++;
+        expect(request.headers.get('Authorization')).toBe('Bearer g-access');
+        return HttpResponse.json({ emailAddress: 'tester@example.com' });
+      }),
+    );
+    const callback = await exports.default.fetch(
+      base +
+        reg +
+        '/callback?' +
+        new URLSearchParams({
+          state,
+          code: 'g-code',
+          scope: grant,
+          authuser: '0',
+          prompt: 'consent',
+        }),
+      { headers: headers() },
+    );
+    expect(callback.status).toBe(200);
+    const path = reg + '/authorizations/' + reply.id + '/result';
+    expect((await post(path, { deliveryVerifier: randomSecret() })).status).toBe(403);
+    expect(await (await post(path, { deliveryVerifier: delivery })).json()).toMatchObject({
+      registrationId: 'google',
+      status: 'ready',
+      result: {
+        requestedPermissionSet: 'gmail-modify',
+        identity: { emailAddress: 'tester@example.com' },
+        accessToken: 'g-access',
+      },
+    });
+  });
+  it('retains the existing Google refresh token when the provider does not rotate it', async () => {
+    const delivery = randomSecret();
+    expectedRequests++;
+    network.use(
+      http.post('https://oauth2.googleapis.com/token', async ({ request }) => {
+        actualRequests++;
+        expect(new URLSearchParams(await request.text()).get('refresh_token')).toBe('original');
+        return HttpResponse.json({ access_token: 'next', token_type: 'Bearer', expires_in: 3600 });
+      }),
+    );
+    const reg = '/v1/registrations/google/token-operations';
+    const created = await (
+      await post(reg, {
+        protocolVersion: 1,
+        requestId: crypto.randomUUID(),
+        createdAt: Date.now(),
+        deliveryChallenge: await digest(delivery),
+        operation: 'refresh',
+        token: 'original',
+      })
+    ).json<{ id: string }>();
+    expect(
+      await (await post(reg + '/' + created.id + '/result', { deliveryVerifier: delivery })).json(),
+    ).toMatchObject({ result: { refreshToken: 'original', accessToken: 'next' } });
+  });
+});

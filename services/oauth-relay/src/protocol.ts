@@ -17,7 +17,7 @@ const base = {
 };
 export const authorizationSchema = z.strictObject({
   ...base,
-  permissionSet: z.literal('notion-read'),
+  permissionSet: z.enum(['notion-read', 'gmail-modify']),
 });
 export const tokenOperationSchema = z.strictObject({
   ...base,
@@ -38,8 +38,14 @@ export interface TokenResult {
   tokenType: 'bearer';
   expiresAt: number | null;
   expiryKnowledge: 'known' | 'unknown';
-  identity: { botId?: string; workspaceId?: string; workspaceName?: string; userId?: string };
-  requestedPermissionSet: 'notion-read';
+  identity: {
+    botId?: string;
+    workspaceId?: string;
+    workspaceName?: string;
+    userId?: string;
+    emailAddress?: string;
+  };
+  requestedPermissionSet: 'notion-read' | 'gmail-modify';
   capabilitiesVerified: false;
 }
 export type OperationResult = TokenResult | { revoked: true };

@@ -169,6 +169,9 @@ importers:
       '@notionhq/client':
         specifier: 5.31.0
         version: 5.31.0
+      oauth4webapi:
+        specifier: ^3.8.8
+        version: 3.8.8
       zod:
         specifier: 4.6.5
         version: 4.6.5
@@ -1528,6 +1531,9 @@ packages:
               libc: musl
     version: 24.22.0
     hasBin: true
+
+  oauth4webapi@3.8.8:
+    resolution: {integrity: sha512-8N28E+a/oxfXWBgOMt+ZP/JUf/XR+IFbvkAEPP3gznXOMv9BpAAwiIj0TFNz3tGTPc0ZQ8zmWBNgN1nAys0gng==}
 
   obug@3.0.0:
     resolution: {integrity: sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==}
@@ -2893,6 +2899,8 @@ snapshots:
   natural-compare@1.4.0: {}
 
   node@runtime:24.22.0: {}
+
+  oauth4webapi@3.8.8: {}
 
   obug@3.0.0: {}
 

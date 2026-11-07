@@ -29,6 +29,7 @@
   },
   "dependencies": {
     "@notionhq/client": "5.31.0",
+    "oauth4webapi": "^3.8.8",
     "zod": "4.6.5"
   },
   "devDependencies": {
