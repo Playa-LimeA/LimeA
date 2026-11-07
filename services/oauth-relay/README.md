@@ -100,3 +100,10 @@ pnpm run deploy:dry-run
 - 桌面端与插件的后续接入边界、当前验证范围和实现入口。
 
 维护部署参数时同步核对公开实现说明。服务目录的自动化测试与构建流程见[检查流程](../../.github/workflows/oauth-relay.yml)。
+
+
+### Google 邮箱注册
+
+同一个生产 Worker 服务 `notion` 与 `google` 两个注册。Google 使用 Web 应用的 `GOOGLE_CLIENT_ID` 与 `GOOGLE_CLIENT_SECRET` 运行时密钥，回调为 `https://limea-oauth-relay.ky2569ly.workers.dev/v1/registrations/google/callback`。保留原有 REGISTRATION_ID 和 Notion 的配置。
+
+桌面端向 `/v1/registrations/google/authorizations` 提交固定 `permissionSet: "gmail-modify"`，并在同一注册路径下领取、确认或取消事务。例如领取路径为 `/v1/registrations/google/authorizations/a.<requestId>/result`。刷新与撤销使用同一前缀的 token-operations。既有 Notion 领取地址继续定位原持久对象。不同注册间即使请求标识相同，也不能相互领取结果。

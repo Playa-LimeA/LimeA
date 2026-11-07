@@ -35,7 +35,8 @@ export default {
       const source = await digest(request.headers.get('CF-Connecting-IP') ?? 'unavailable');
       if (!(await env.REQUEST_LIMIT.limit({ key: source })).success)
         throw new RelayError('rate_limited', 429);
-      const config = settings(env);
+      const scoped = /^\/v1\/registrations\/([a-z0-9-]+)\//.exec(url.pathname)?.[1];
+      const config = settings(env, scoped);
       if (url.origin !== config.PUBLIC_ORIGIN) throw new RelayError('invalid_origin', 403);
       if (request.headers.has('Origin') && request.headers.get('Origin') !== config.PUBLIC_ORIGIN)
         throw new RelayError('invalid_origin', 403);
@@ -50,11 +51,15 @@ export default {
           );
         if (route[2] === 'callback') {
           if (request.method !== 'GET') throw new RelayError('method_not_allowed', 405);
+          const allowed = ['state', 'code', 'error', 'error_description'];
+          if (scoped === 'google') allowed.push('scope', 'authuser', 'prompt', 'hd', 'iss');
+          if (
+            url.searchParams.has('iss') &&
+            url.searchParams.get('iss') !== 'https://accounts.google.com'
+          )
+            throw new RelayError('invalid_callback');
           for (const key of url.searchParams.keys()) {
-            if (
-              !['state', 'code', 'error', 'error_description'].includes(key) ||
-              url.searchParams.getAll(key).length !== 1
-            )
+            if (!allowed.includes(key) || url.searchParams.getAll(key).length !== 1)
               throw new RelayError('invalid_callback');
           }
           const state = url.searchParams.get('state') ?? '';
@@ -71,12 +76,15 @@ export default {
             throw new RelayError('invalid_callback');
           if (!(await env.TRANSACTION_LIMIT.limit({ key: match[1] })).success)
             throw new RelayError('rate_limited', 429);
-          const response = await object(match[1]).handle({
-            action: 'callback',
-            state,
-            code: code ?? undefined,
-            denied: !!error,
-          });
+          const response = await object(match[1]).handle(
+            {
+              action: 'callback',
+              state,
+              code: code ?? undefined,
+              denied: !!error,
+            },
+            config.REGISTRATION_ID,
+          );
           return callbackPage(response.ok);
         }
         if (request.method !== 'POST') throw new RelayError('method_not_allowed', 405);
@@ -89,12 +97,22 @@ export default {
         const body = await requestBody(request);
         if (route[2] === 'authorizations') {
           const input = parse(authorizationSchema, body);
-          return await object(`a.${input.requestId}`).handle({ action: 'authorize', input });
+          if (input.permissionSet !== config.permissionSet) throw new RelayError('invalid_request');
+          return await object(`a.${input.requestId}`).handle(
+            { action: 'authorize', input },
+            config.REGISTRATION_ID,
+          );
         }
         const input = parse(tokenOperationSchema, body);
-        return await object(`t.${input.requestId}`).handle({ action: 'token', input });
+        return await object(`t.${input.requestId}`).handle(
+          { action: 'token', input },
+          config.REGISTRATION_ID,
+        );
       }
-      const access = url.pathname.match(
+      const accessPath = scoped
+        ? url.pathname.replace('/v1/registrations/' + scoped + '/', '/v1/')
+        : url.pathname;
+      const access = accessPath.match(
         /^\/v1\/(authorizations|token-operations)\/([^/]+)\/(result|ack|cancel)$/,
       );
       if (!access) throw new RelayError('not_found', 404);
@@ -113,11 +131,14 @@ export default {
       const stub = ctx.exports.OAuthTransaction.getByName(
         `${config.STORAGE_EPOCH}:${config.REGISTRATION_ID}:${id}`,
       );
-      return await stub.handle({
-        action,
-        verifier: input.deliveryVerifier,
-        resultVersion: 'resultVersion' in input ? String(input.resultVersion) : undefined,
-      });
+      return await stub.handle(
+        {
+          action,
+          verifier: input.deliveryVerifier,
+          resultVersion: 'resultVersion' in input ? String(input.resultVersion) : undefined,
+        },
+        config.REGISTRATION_ID,
+      );
     } catch (error) {
       const failure =
         error instanceof RelayError ? error : new RelayError('internal_error', 500, 'unknown');

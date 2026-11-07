@@ -5,6 +5,8 @@ export const testBindings = {
   PUBLIC_ORIGIN: 'https://relay.example',
   NOTION_CLIENT_ID: 'test-client',
   NOTION_CLIENT_SECRET: 'test-client-secret',
+  GOOGLE_CLIENT_ID: 'test-google-client',
+  GOOGLE_CLIENT_SECRET: 'test-google-secret',
   DISPATCH_ENABLED: 'true',
   // Synthetic test keys. These values must never be used by a deployed service.
   RESULT_KEYRING: JSON.stringify({

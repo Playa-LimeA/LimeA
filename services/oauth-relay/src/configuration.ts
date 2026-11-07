@@ -4,8 +4,6 @@ import { RelayError } from './protocol.ts';
 
 const settingsSchema = z.object({
   PUBLIC_ORIGIN: z.url(),
-  NOTION_CLIENT_ID: z.string().min(1).max(256),
-  NOTION_CLIENT_SECRET: z.string().min(1).max(2048),
   RESULT_KEYRING: z.string().min(1),
   FINGERPRINT_KEY: z.string().min(1),
   GATEWAY_ID: z.string().min(1),
@@ -15,8 +13,12 @@ const settingsSchema = z.object({
   ACCEPT_CREATED_AFTER: z.string().regex(/^\d{1,15}$/),
   DISPATCH_ENABLED: z.enum(['true', 'false']),
 });
-export type Settings = z.infer<typeof settingsSchema>;
-export function settings(env: unknown): Settings {
+export type Settings = z.infer<typeof settingsSchema> & {
+  CLIENT_ID: string;
+  CLIENT_SECRET: string;
+  permissionSet: 'gmail-modify' | 'notion-read';
+};
+export function settings(env: unknown, registration?: string): Settings {
   const parsed = settingsSchema.safeParse(env);
   if (!parsed.success) throw new RelayError('configuration_error', 503);
   const result = parsed.data;
@@ -34,7 +36,31 @@ export function settings(env: unknown): Settings {
   } catch {
     throw new RelayError('configuration_error', 503);
   }
-  return result;
+  const id = registration ?? result.REGISTRATION_ID;
+  if (result.REGISTRATION_ID === 'google') throw new RelayError('configuration_error', 503);
+  if (id !== 'google' && id !== result.REGISTRATION_ID)
+    throw new RelayError('unknown_registration', 404);
+  const google = id === 'google';
+  const prefix = google ? 'GOOGLE' : 'NOTION';
+  const values = env as Record<string, unknown>;
+  const client = z
+    .string()
+    .min(1)
+    .max(256)
+    .safeParse(values[prefix + '_CLIENT_ID']);
+  const secret = z
+    .string()
+    .min(1)
+    .max(2048)
+    .safeParse(values[prefix + '_CLIENT_SECRET']);
+  if (!client.success || !secret.success) throw new RelayError('configuration_error', 503);
+  return {
+    ...result,
+    REGISTRATION_ID: id,
+    CLIENT_ID: client.data,
+    CLIENT_SECRET: secret.data,
+    permissionSet: google ? 'gmail-modify' : 'notion-read',
+  };
 }
 export function requireDispatch(config: Settings) {
   if (config.DISPATCH_ENABLED !== 'true') throw new RelayError('registration_disabled', 503);
@@ -48,10 +74,10 @@ export function configStamp(config: Settings) {
       config.GATEWAY_ID,
       config.REGISTRATION_ID,
       config.PUBLIC_ORIGIN,
-      config.NOTION_CLIENT_ID,
+      config.CLIENT_ID,
       config.CONFIG_VERSION,
       config.STORAGE_EPOCH,
-      'notion-read',
+      config.permissionSet,
     ]),
   );
 }

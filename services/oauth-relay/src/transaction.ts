@@ -1,7 +1,8 @@
 import { DurableObject } from 'cloudflare:workers';
-import { settings, configStamp, requireDispatch } from './configuration.ts';
+import { settings, configStamp, requireDispatch, type Settings } from './configuration.ts';
 import { digest, equalHash, fingerprint, randomSecret, seal, unseal } from './crypto.ts';
 import { json } from './http.ts';
+import { googleAuthorizationUrl, performGoogle } from './google.ts';
 import { authorizationUrl, performNotion } from './notion.ts';
 import {
   AUTH_TTL,
@@ -85,12 +86,13 @@ export class OAuthTransaction extends DurableObject<Env> {
     }
   }
 
-  async handle(command: Command): Promise<Response> {
+  async handle(command: Command, registration?: string): Promise<Response> {
     try {
-      if (command.action === 'authorize') return json(await this.create(command.input));
-      if (command.action === 'token') return json(await this.create(command.input));
-      if (command.action === 'callback') return json(await this.callback(command));
-      return json(await this.access(command));
+      const config = settings(this.env, registration);
+      if (command.action === 'authorize') return json(await this.create(command.input, config));
+      if (command.action === 'token') return json(await this.create(command.input, config));
+      if (command.action === 'callback') return json(await this.callback(command, config));
+      return json(await this.access(command, config));
     } catch (error) {
       if (error instanceof RelayError)
         return json({ error: error.code, certainty: error.certainty }, error.status);
@@ -100,14 +102,13 @@ export class OAuthTransaction extends DurableObject<Env> {
     }
   }
 
-  private async create(input: AuthorizationInput | TokenOperationInput) {
-    const config = settings(this.env);
+  private async create(input: AuthorizationInput | TokenOperationInput, config: Settings) {
     const kind = 'operation' in input ? input.operation : 'authorization';
     const stamp = await configStamp(config);
     const requestFingerprint = await fingerprint(config.FINGERPRINT_KEY, [stamp, input]);
     // Existing requests remain recoverable even when dispatch is disabled.
     let existing = await this.snapshot();
-    if (existing) return this.created(existing, requestFingerprint);
+    if (existing) return this.created(existing, requestFingerprint, config);
     requireDispatch(config);
     fresh(input.createdAt);
     if (input.createdAt < Number(config.ACCEPT_CREATED_AFTER))
@@ -135,7 +136,9 @@ export class OAuthTransaction extends DurableObject<Env> {
       record.stateHash = await digest(state);
       record.material = await seal(
         config.RESULT_KEYRING,
-        authorizationUrl(config, state),
+        config.REGISTRATION_ID === 'google'
+          ? await googleAuthorizationUrl(config, state)
+          : authorizationUrl(config, state),
         context(record, 'authorization-url'),
       );
     } else {
@@ -149,21 +152,21 @@ export class OAuthTransaction extends DurableObject<Env> {
     if (!inserted) {
       existing = await this.snapshot();
       if (!existing) throw new RelayError('transaction_expired', 410);
-      return this.created(existing, requestFingerprint);
+      return this.created(existing, requestFingerprint, config);
     }
-    if ('token' in input) await this.execute(record, input.token);
+    if ('token' in input) await this.execute(config, record, input.token);
     const current = await this.snapshot();
     if (!current) throw new RelayError('transaction_expired', 410);
-    return this.created(current, requestFingerprint);
+    return this.created(current, requestFingerprint, config);
   }
 
-  private async created(record: Transaction, expectedFingerprint: string) {
+  private async created(record: Transaction, expectedFingerprint: string, config: Settings) {
     if (!(await equalHash(record.fingerprint, expectedFingerprint)))
       throw new RelayError('request_conflict', 409);
     let url: string | undefined;
     if (record.status === 'pending' && record.material) {
       url = await unseal<string>(
-        settings(this.env).RESULT_KEYRING,
+        config.RESULT_KEYRING,
         record.material,
         context(record, 'authorization-url'),
       );
@@ -173,8 +176,7 @@ export class OAuthTransaction extends DurableObject<Env> {
     return { ...summary(latest), authorizationUrl: latest.status === 'pending' ? url : undefined };
   }
 
-  private async callback(command: Extract<Command, { action: 'callback' }>) {
-    const config = settings(this.env);
+  private async callback(command: Extract<Command, { action: 'callback' }>, config: Settings) {
     requireDispatch(config);
     const stamp = await configStamp(config);
     const stateHash = await digest(command.state);
@@ -196,15 +198,18 @@ export class OAuthTransaction extends DurableObject<Env> {
       };
       return { record: next, value: next };
     });
-    if (!command.denied && command.code) await this.execute(claimed, command.code);
+    if (!command.denied && command.code)
+      await this.execute(config, claimed, command.code, command.state);
     return summary((await this.snapshot()) ?? claimed);
   }
 
-  private async execute(record: Transaction, credential: string) {
-    const config = settings(this.env);
+  private async execute(config: Settings, record: Transaction, credential: string, state?: string) {
     let result: OperationResult;
     try {
-      result = await performNotion(config, record.kind, credential);
+      result =
+        config.REGISTRATION_ID === 'google'
+          ? await performGoogle(config, record.kind, credential, state)
+          : await performNotion(config, record.kind, credential);
     } catch (error) {
       const failure =
         error instanceof RelayError
@@ -247,17 +252,18 @@ export class OAuthTransaction extends DurableObject<Env> {
       };
       return { record: next, value: true };
     });
-    if (!saved && 'accessToken' in result) await this.cleanup(result.accessToken);
+    if (!saved && 'accessToken' in result) await this.cleanup(config, result.accessToken);
   }
 
-  private async cleanup(accessToken: string) {
+  private async cleanup(config: Settings, accessToken: string) {
     // Record intent before revocation. Neither alarms nor restarts repeat cleanup.
     await this.change((record) => ({
       record: record && { ...record, cleanup: 'unconfirmed' },
       value: undefined,
     }));
     try {
-      await performNotion(settings(this.env), 'revoke', accessToken);
+      if (config.REGISTRATION_ID === 'google') await performGoogle(config, 'revoke', accessToken);
+      else await performNotion(config, 'revoke', accessToken);
       await this.change((record) => ({
         record: record && { ...record, cleanup: 'confirmed' },
         value: undefined,
@@ -267,7 +273,10 @@ export class OAuthTransaction extends DurableObject<Env> {
     }
   }
 
-  private async access(command: Extract<Command, { action: 'result' | 'cancel' | 'ack' }>) {
+  private async access(
+    command: Extract<Command, { action: 'result' | 'cancel' | 'ack' }>,
+    config: Settings,
+  ) {
     const hash = await digest(command.verifier);
     const previous = await this.snapshot();
     if (!previous || !(await equalHash(previous.deliveryChallenge, hash)))
@@ -299,18 +308,18 @@ export class OAuthTransaction extends DurableObject<Env> {
       );
       if (cancelled.before?.status === 'ready' && cancelled.before.material) {
         const token = await unseal<OperationResult>(
-          settings(this.env).RESULT_KEYRING,
+          config.RESULT_KEYRING,
           cancelled.before.material,
           context(cancelled.before, `result:${cancelled.before.resultVersion}`),
         );
-        if ('accessToken' in token) await this.cleanup(token.accessToken);
+        if ('accessToken' in token) await this.cleanup(config, token.accessToken);
       }
       return summary((await this.snapshot()) ?? cancelled.after);
     }
     let result: OperationResult | undefined;
     if (previous.status === 'ready' && previous.material) {
       result = await unseal<OperationResult>(
-        settings(this.env).RESULT_KEYRING,
+        config.RESULT_KEYRING,
         previous.material,
         context(previous, `result:${previous.resultVersion}`),
       );

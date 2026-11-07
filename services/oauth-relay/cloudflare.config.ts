@@ -22,6 +22,8 @@ export default defineConfig(({ mode }) => ({
       PUBLIC_ORIGIN: mode !== 'bootstrap' && bindings.secret(),
       NOTION_CLIENT_ID: mode !== 'bootstrap' && bindings.secret(),
       NOTION_CLIENT_SECRET: mode !== 'bootstrap' && bindings.secret(),
+      GOOGLE_CLIENT_ID: mode !== 'bootstrap' && bindings.secret(),
+      GOOGLE_CLIENT_SECRET: mode !== 'bootstrap' && bindings.secret(),
       RESULT_KEYRING: mode !== 'bootstrap' && bindings.secret(),
       FINGERPRINT_KEY: mode !== 'bootstrap' && bindings.secret(),
       DISPATCH_ENABLED: mode !== 'bootstrap' && bindings.secret(),
