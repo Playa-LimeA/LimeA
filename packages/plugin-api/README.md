@@ -88,9 +88,9 @@ context.controls.mount(buttonContainer, {
 
 `page` 与 `connections` 独立可选。没有插图时不预留空间；`illustration` 必须是包内 PNG/JPEG/WebP/SVG 图片，不接受外部网址。图片损坏时收起。页面入口必须是包内浏览器模块，不能复用后台入口；入口与插图均经过资源声明、路径和摘要校验。
 
-## 版本 11：工具插件独立页面
+## 版本 11：工具或外观插件独立页面
 
-没有账号连接的工具插件使用同一 `page` 与 `mount` 契约，并继承版本 8 的工具、面板、可选 `settings` 与 `privateModel` 能力：
+没有账号连接的工具或外观插件使用同一 `page` 与 `mount` 契约，并继承版本 8 的工具、面板、可选 `settings`、`privateModel` 与背景能力；`tools` 可省略：
 
 ```json
 {

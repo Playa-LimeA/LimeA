@@ -68,8 +68,8 @@ const panel = {
   modes: ['work'],
 };
 const tool = { id: 'run', name: 'Run', description: 'Run tool', inputSchema: {}, modes: ['work'] };
-test('接口 11 允许无账号连接的工具插件声明独立页面并保留原有能力', () => {
-  const page = { entry: 'page.mjs', description: 'Tool plugin page', author: 'Fixture' };
+test('接口 11 允许无账号连接的工具或外观插件声明独立页面', () => {
+  const page = { entry: 'page.mjs', description: 'Plugin page', author: 'Fixture' };
   const manifest = pluginManifestSchema.parse({
     ...base,
     apiVersion: 11,
@@ -86,7 +86,17 @@ test('接口 11 允许无账号连接的工具插件声明独立页面并保留�
     pluginManifestSchema.safeParse({ ...base, apiVersion: 11, tools: [tool] }).success,
     true,
   );
-  assert.equal(pluginManifestSchema.safeParse({ ...base, apiVersion: 11, page }).success, false);
+  assert.equal(pluginManifestSchema.safeParse({ ...base, apiVersion: 11, page }).success, true);
+  assert.equal(
+    pluginManifestSchema.safeParse({
+      ...base,
+      apiVersion: 11,
+      background: 'background.mjs',
+      settings: 'settings.mjs',
+      page,
+    }).success,
+    true,
+  );
   assert.equal(
     pluginManifestSchema.safeParse({ ...base, apiVersion: 11, tools: [tool, tool] }).success,
     false,

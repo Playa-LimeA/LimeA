@@ -159,6 +159,7 @@ const pageToolPluginManifestSchema = canvasPluginManifestBase
   .extend({
     apiVersion: z.literal(11),
     page: pluginPageSchema.optional(),
+    tools: z.array(toolPluginManifestBase.shape.tools.element).max(32).default([]),
   })
   .refine(validToolContributions);
 export const pluginManifestSchema = z.union([
