@@ -16,9 +16,8 @@ type Hooks = Parameters<PluginTools['interaction']>[0];
 const connectionFailureDetails: Record<string, string> = {
   'connection-invalid-write':
     '请求尚未发送。请按当前工具的操作名称、目标 ID 和参数格式修正，不要传请求方法或路径。',
-  'connection-write-rejected':
-    'Notion 明确拒绝了请求参数；请核对对应操作的参考资料和目标字段类型。',
-  'connection-capability-denied': 'Notion 未授予此操作能力；请检查集成授权和页面共享范围。',
+  'connection-write-rejected': '服务商明确拒绝了请求参数；请核对对应操作的参考资料和目标字段类型。',
+  'connection-capability-denied': '服务商未授予此操作能力；请检查集成授权和页面共享范围。',
   'connection-object-unavailable': '对象不存在或当前连接无法访问，请核对目标 ID 和共享范围。',
   'connection-write-in-progress': '本次请求尚未发送，其他写入仍在执行或等待核对。',
   'connection-write-unknown': '请求可能已经生效。先读取目标核对，不要自动重复写入。',

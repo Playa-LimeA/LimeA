@@ -1,21 +1,35 @@
-import { ConnectionError } from '../../shared/contracts/connections.ts';
+import {
+  canonicalGmailWrite,
+  gmailWireBody,
+  gmailOrigin,
+} from '../../infrastructure/connections/gmail-operations.ts';
+import { ConnectionError, type Registration } from '../../shared/contracts/connections.ts';
 import { canonicalNotionWrite } from '../../infrastructure/connections/notion-write.ts';
 export { canonicalNotionWrite } from '../../infrastructure/connections/notion-write.ts';
 
-export function createCredentialWriter(fetcher: typeof fetch = fetch) {
+export function createCredentialWriter(
+  fetcher: typeof fetch = fetch,
+  registration: Registration = 'notion',
+) {
   return async (
     input: ReturnType<typeof canonicalNotionWrite>,
     token: string,
     signal: AbortSignal,
   ) => {
-    const response = await fetcher(`https://api.notion.com${input.path}`, {
+    const google = registration === 'google';
+    const body = google
+      ? await gmailWireBody(
+          canonicalGmailWrite({ method: input.method, path: input.path, body: input.body }),
+        )
+      : input.bodyText;
+    const response = await fetcher((google ? gmailOrigin : 'https://api.notion.com') + input.path, {
       method: input.method,
       headers: {
         Authorization: `Bearer ${token}`,
-        'Notion-Version': '2026-03-11',
+        ...(google ? {} : { 'Notion-Version': '2026-03-11' }),
         'Content-Type': 'application/json',
       },
-      ...(input.bodyText === undefined ? {} : { body: input.bodyText }),
+      ...(body === undefined ? {} : { body }),
       redirect: 'error',
       signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
     });

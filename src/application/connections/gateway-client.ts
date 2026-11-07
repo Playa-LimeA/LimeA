@@ -2,14 +2,14 @@ import { z } from 'zod';
 import {
   ConnectionError,
   NOTION_GATEWAY,
-  NOTION_REGISTRATION,
+  type Registration,
 } from '../../shared/contracts/connections.ts';
 
 export const gatewayReplySchema = z.object({
   protocolVersion: z.literal(1),
   id: z.string(),
   kind: z.enum(['authorization', 'refresh', 'revoke']),
-  registrationId: z.literal(NOTION_REGISTRATION),
+  registrationId: z.enum(['notion', 'google']),
   gatewayId: z.literal('limea-oauth-relay'),
   registrationVersion: z.literal('1'),
   status: z.enum([
@@ -32,15 +32,19 @@ export const gatewayReplySchema = z.object({
 });
 export type GatewayReply = z.infer<typeof gatewayReplySchema>;
 export type GatewayClient = ReturnType<typeof createGatewayClient>;
-export function createGatewayClient(fetcher: typeof fetch = fetch) {
+export function createGatewayClient(
+  fetcher: typeof fetch = fetch,
+  registration: Registration = 'notion',
+) {
   let retryAt = 0;
   return {
     async post(path: string, body: unknown, signal?: AbortSignal): Promise<GatewayReply> {
       // Paths are generated exclusively by this host, never by plugins or the renderer.
       if (
-        !/^\/v1\/(registrations\/notion\/(authorizations|token-operations)|(?:authorizations|token-operations)\/[at]\.[0-9a-f-]+\/(?:result|ack|cancel))$/.test(
+        !/^\/v1\/(registrations\/(?:notion|google)\/(authorizations|token-operations)|(?:registrations\/google\/)?(?:authorizations|token-operations)\/[at]\.[0-9a-f-]+\/(?:result|ack|cancel))$/.test(
           path,
-        )
+        ) ||
+        (registration === 'google') !== path.startsWith('/v1/registrations/google/')
       )
         throw new ConnectionError('connection-gateway-path');
       if (Date.now() < retryAt) throw new ConnectionError('connection-rate-limited');
@@ -81,7 +85,10 @@ export function createGatewayClient(fetcher: typeof fetch = fetch) {
         } finally {
           await reader.cancel().catch(() => {});
         }
-        return gatewayReplySchema.parse(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+        const reply = gatewayReplySchema.parse(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+        if (reply.registrationId !== registration)
+          throw new ConnectionError('connection-gateway-invalid');
+        return reply;
       } catch (error) {
         if (error instanceof ConnectionError) throw error;
         throw new ConnectionError('connection-gateway-unavailable');

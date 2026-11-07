@@ -4,12 +4,18 @@ import type {
   ConnectionHttpRequest,
   ConnectionHttpResponse,
 } from '@limea/plugin-api';
+import {
+  canonicalGmailWrite,
+  checkGmailRead,
+  gmailOrigin,
+} from '../../infrastructure/connections/gmail-operations.ts';
 import { checkCredentialRequest } from './credential-request.ts';
 import { canonicalNotionWrite } from './credential-write.ts';
 import {
   ConnectionError,
   NOTION_GATEWAY,
-  NOTION_REGISTRATION,
+  GMAIL_PLUGIN_ID,
+  type Registration,
   NOTION_PLUGIN_ID,
   connectionActionSchema,
   connectionRequestSchema,
@@ -34,7 +40,7 @@ export interface ConnectorPlugin {
   digest: string;
   active: boolean;
   name: string;
-  permissionSet?: 'notion-read' | 'notion-read-write';
+  permissionSet?: 'notion-read' | 'notion-read-write' | 'gmail-modify';
 }
 export interface ConnectionScope {
   runId: string;
@@ -52,21 +58,8 @@ const proof = () => {
   const verifier = randomBytes(32).toString('base64url');
   return { verifier, challenge: createHash('sha256').update(verifier).digest('base64url') };
 };
-const binding = (
-  id: string,
-  generation: number,
-  version: number,
-  purpose: ConnectionSecretBinding['purpose'],
-): ConnectionSecretBinding => ({
-  gateway: NOTION_GATEWAY,
-  registration: NOTION_REGISTRATION,
-  id,
-  generation,
-  version,
-  purpose,
-});
-
 export function createConnectionService(options: {
+  registration?: Registration;
   store: ConnectionStore;
   host(request: ConnectionHostRequest): Promise<ConnectionHostReply>;
   gateway: GatewayClient;
@@ -85,6 +78,31 @@ export function createConnectionService(options: {
   now?: () => number;
   pollMs?: number;
 }) {
+  const registration = options.registration ?? 'notion';
+  const google = registration === 'google';
+  const permissionSet = google ? 'gmail-modify' : 'notion-read';
+  const creationPath = '/v1/registrations/' + registration;
+  const resultPath = google ? creationPath : '/v1';
+  const parseToken = (raw: unknown) => {
+    const token = connectionTokenSchema.parse(raw);
+    if (token.requestedPermissionSet !== permissionSet)
+      throw new ConnectionError('connection-gateway-invalid');
+    return token;
+  };
+  const binding = (
+    id: string,
+    generation: number,
+    version: number,
+    purpose: ConnectionSecretBinding['purpose'],
+  ): ConnectionSecretBinding => ({
+    gateway: NOTION_GATEWAY,
+    registration,
+    id,
+    generation,
+    version,
+    purpose,
+  });
+
   const now = options.now ?? Date.now;
   let state: ConnectionState;
   let closed = false;
@@ -101,6 +119,7 @@ export function createConnectionService(options: {
   const save = async (next: ConnectionState) => {
     if (closed) throw new ConnectionError('connection-closed');
     state = await options.store.saveConnectionState({
+      registration,
       expectedRevision: state.revision,
       state: { ...next, revision: state.revision + 1 },
     });
@@ -119,9 +138,11 @@ export function createConnectionService(options: {
   const opSecret = (o: CredentialOperation) =>
     open<Secret>(binding(o.id, o.generation, o.credentialVersion, 'operation'), o.secret!);
   const tokenFor = async (c: ConnectionRecord) =>
-    connectionTokenSchema.parse(
+    parseToken(
       await open(binding(c.id, c.generation, c.credentialVersion, 'credentials'), c.credentials!),
     );
+  const revokeCredential = (token: ReturnType<typeof parseToken>) =>
+    google ? (token.refreshToken ?? token.accessToken) : token.accessToken;
   const invalidateReads = () => {
     reads.abort();
     reads = new AbortController();
@@ -157,8 +178,9 @@ export function createConnectionService(options: {
             id: c.id,
             generation: c.generation,
             status: c.status,
-            workspaceName: c.identity.workspaceName ?? 'Notion',
-            userKnown: Boolean(c.identity.userId),
+            workspaceName:
+              c.identity.emailAddress ?? c.identity.workspaceName ?? (google ? 'Gmail' : 'Notion'),
+            userKnown: Boolean(c.identity.userId || c.identity.emailAddress),
             expiresAt: c.expiresAt,
             expiryKnowledge: c.expiryKnowledge,
             remoteRevocation: c.remoteRevocation,
@@ -173,7 +195,7 @@ export function createConnectionService(options: {
         installed: Boolean(p),
         active: p?.active ?? false,
         allowed: Boolean(pluginGrant()),
-        name: p?.name ?? 'Notion 只读',
+        name: p?.name ?? (google ? 'Gmail' : 'Notion 只读'),
       },
     });
   };
@@ -212,7 +234,7 @@ export function createConnectionService(options: {
     };
   };
   const checked = (reply: GatewayReply, id: string, kind: GatewayReply['kind']) => {
-    if (reply.id !== id || reply.kind !== kind)
+    if (reply.id !== id || reply.kind !== kind || reply.registrationId !== registration)
       throw new ConnectionError('connection-gateway-invalid');
     return reply;
   };
@@ -220,7 +242,7 @@ export function createConnectionService(options: {
     // Missing records may be created only with the original persisted request, inside its freshness window.
     try {
       return checked(
-        await options.gateway.post(`/v1/token-operations/${o.remoteId}/result`, {
+        await options.gateway.post(`${resultPath}/token-operations/${o.remoteId}/result`, {
           deliveryVerifier: secret.verifier,
         }),
         o.remoteId,
@@ -234,13 +256,13 @@ export function createConnectionService(options: {
       )
         throw e;
       const created = checked(
-        await options.gateway.post('/v1/registrations/notion/token-operations', secret.request),
+        await options.gateway.post(creationPath + '/token-operations', secret.request),
         o.remoteId,
         o.kind,
       );
       return created.status === 'ready'
         ? checked(
-            await options.gateway.post(`/v1/token-operations/${o.remoteId}/result`, {
+            await options.gateway.post(`${resultPath}/token-operations/${o.remoteId}/result`, {
               deliveryVerifier: secret.verifier,
             }),
             o.remoteId,
@@ -254,7 +276,7 @@ export function createConnectionService(options: {
     if (!f?.secret || (!activeAuth(f.status) && !(f.status === 'cancelled' && !f.cancelConfirmed)))
       return;
     const secret = await flowSecret(f),
-      base = `/v1/authorizations/a.${f.id}`;
+      base = `${resultPath}/authorizations/a.${f.id}`;
     if (f.status === 'cancelled') {
       const reply = checked(
         await options.gateway.post(`${base}/cancel`, { deliveryVerifier: secret.verifier }),
@@ -302,7 +324,7 @@ export function createConnectionService(options: {
     let reply: GatewayReply;
     if (f.status === 'preparing')
       reply = checked(
-        await options.gateway.post('/v1/registrations/notion/authorizations', secret.request),
+        await options.gateway.post(creationPath + '/authorizations', secret.request),
         `a.${f.id}`,
         'authorization',
       );
@@ -319,8 +341,9 @@ export function createConnectionService(options: {
         'authorization',
       );
     if (reply.status === 'ready') {
-      const token = connectionTokenSchema.parse(reply.result);
-      if (!reply.resultVersion) throw new ConnectionError('connection-gateway-invalid');
+      const token = parseToken(reply.result);
+      if (!reply.resultVersion || (google && !token.identity.emailAddress))
+        throw new ConnectionError('connection-gateway-invalid');
       const credentials = await seal(binding(f.connectionId, 1, 1, 'credentials'), token);
       await serial(async () => {
         if (
@@ -356,7 +379,7 @@ export function createConnectionService(options: {
                     generation: current.generation,
                     version: 1,
                     allowed: true,
-                    ...(p.permissionSet === 'notion-read-write'
+                    ...(p.permissionSet && p.permissionSet !== 'notion-read'
                       ? { permissionSet: p.permissionSet }
                       : {}),
                   },
@@ -414,7 +437,7 @@ export function createConnectionService(options: {
     const secret = await opSecret(o);
     if (o.status === 'committed') {
       const ack = checked(
-        await options.gateway.post(`/v1/token-operations/${o.remoteId}/ack`, {
+        await options.gateway.post(`${resultPath}/token-operations/${o.remoteId}/ack`, {
           deliveryVerifier: secret.verifier,
           resultVersion: o.resultVersion,
         }),
@@ -446,7 +469,7 @@ export function createConnectionService(options: {
       if (!reply.resultVersion) throw new ConnectionError('connection-gateway-invalid');
       if (o.kind === 'revoke' && (reply.result as { revoked?: unknown })?.revoked !== true)
         throw new ConnectionError('connection-gateway-invalid');
-      const token = o.kind === 'refresh' ? connectionTokenSchema.parse(reply.result) : null;
+      const token = o.kind === 'refresh' ? parseToken(reply.result) : null;
       const cipher = token
         ? await seal(
             binding(o.connectionId, o.generation, o.credentialVersion + 1, 'credentials'),
@@ -466,7 +489,10 @@ export function createConnectionService(options: {
           ) {
             if (
               (c.identity.workspaceId && c.identity.workspaceId !== token.identity.workspaceId) ||
-              (c.identity.botId && c.identity.botId !== token.identity.botId)
+              (c.identity.botId && c.identity.botId !== token.identity.botId) ||
+              (c.identity.emailAddress &&
+                token.identity.emailAddress &&
+                c.identity.emailAddress !== token.identity.emailAddress)
             )
               throw new ConnectionError('connection-identity-mismatch');
             current = {
@@ -474,7 +500,7 @@ export function createConnectionService(options: {
               status: 'connected',
               credentialVersion: c.credentialVersion + 1,
               credentials: cipher,
-              identity: token.identity,
+              identity: { ...c.identity, ...token.identity },
               expiresAt: token.expiresAt,
               expiryKnowledge: token.expiryKnowledge,
               error: null,
@@ -488,7 +514,7 @@ export function createConnectionService(options: {
               generation: o.generation,
               credentialVersion: o.credentialVersion + 1,
             };
-            extra = [await planOperation(source, token.accessToken, 'revoke')];
+            extra = [await planOperation(source, revokeCredential(token), 'revoke')];
           }
         } else if (c?.id === o.connectionId && c.status === 'disconnected')
           current = {
@@ -559,7 +585,7 @@ export function createConnectionService(options: {
           credentials: o.source,
         };
         try {
-          extra = [await planOperation(old, (await tokenFor(old)).accessToken, 'revoke')];
+          extra = [await planOperation(old, revokeCredential(await tokenFor(old)), 'revoke')];
         } catch {
           /* keep remote cleanup unconfirmed */
         }
@@ -689,11 +715,13 @@ export function createConnectionService(options: {
       });
     });
     await drive();
+    if (google && state.operations.some((op) => op.kind === 'refresh' && op.status === 'committed'))
+      await drive();
   }
   async function assertScope(plugin: ConnectorPlugin, scope: ConnectionScope) {
     scope.signal.throwIfAborted();
     if (closed) throw new ConnectionError('connection-closed');
-    const run = await options.store.getConnectionRun(scope.runId);
+    const run = await options.store.getConnectionRun(scope.runId, registration);
     const running = await options.isRunActive(scope.runId, scope.sessionId);
     scope.signal.throwIfAborted();
     const p = options.plugin(),
@@ -722,7 +750,7 @@ export function createConnectionService(options: {
   }
   return {
     async initialize() {
-      state = await options.store.getConnectionState();
+      state = await options.store.getConnectionState(registration);
       await options.store.recoverConnectionReads();
       await options.store.recoverConnectionWrites();
       const p = options.plugin();
@@ -750,7 +778,7 @@ export function createConnectionService(options: {
       const assertOwner = () => {
         const p = options.plugin();
         if (
-          input.pluginId !== NOTION_PLUGIN_ID ||
+          input.pluginId !== (google ? GMAIL_PLUGIN_ID : NOTION_PLUGIN_ID) ||
           !p?.active ||
           p.digest !== input.digest ||
           p.installationId !== input.installationId
@@ -769,18 +797,19 @@ export function createConnectionService(options: {
     async request(raw: ConnectionAction, assertOwner = () => {}) {
       const input = connectionActionSchema.parse(raw);
       if (input.action === 'review-unknown') {
-        const unknownWrites = await options.store.listUnresolvedConnectionWrites();
+        const unknownWrites = await options.store.listUnresolvedConnectionWrites(registration);
         assertOwner();
         return connectionViewSchema.parse({ ...view(), unknownWrites });
       }
       if (input.action === 'resolve-unknown') {
         assertOwner();
         await options.store.resolveConnectionWrite({
+          registration,
           executionId: input.executionId,
           resolvedAt: now(),
         });
         assertOwner();
-        const unknownWrites = await options.store.listUnresolvedConnectionWrites();
+        const unknownWrites = await options.store.listUnresolvedConnectionWrites(registration);
         return connectionViewSchema.parse({ ...view(), unknownWrites });
       }
       if (input.action === 'view') return view();
@@ -794,7 +823,7 @@ export function createConnectionService(options: {
         if (f?.status === 'authorizing' && f.secret) {
           const secret = await flowSecret(f);
           assertOwner();
-          if (secret.url) await host({ action: 'browse', url: secret.url });
+          if (secret.url) await host({ action: 'browse', registration, url: secret.url });
         }
         return view();
       }
@@ -817,7 +846,7 @@ export function createConnectionService(options: {
               requestId: id,
               createdAt,
               deliveryChallenge: p.challenge,
-              permissionSet: 'notion-read',
+              permissionSet,
             },
           });
           assertOwner();
@@ -853,7 +882,7 @@ export function createConnectionService(options: {
           // Local access is revoked even if the system vault cannot be unlocked for remote cleanup.
           try {
             if (c.credentials && !rotating)
-              extra = [await planOperation(c, (await tokenFor(c)).accessToken, 'revoke')];
+              extra = [await planOperation(c, revokeCredential(await tokenFor(c)), 'revoke')];
           } catch {
             /* recorded below as unconfirmed */
           }
@@ -901,7 +930,7 @@ export function createConnectionService(options: {
                 generation: c.generation,
                 version,
                 allowed: input.allowed,
-                ...(p.permissionSet === 'notion-read-write'
+                ...(p.permissionSet && p.permissionSet !== 'notion-read'
                   ? { permissionSet: p.permissionSet }
                   : {}),
               },
@@ -920,7 +949,7 @@ export function createConnectionService(options: {
         if (f?.status === 'authorizing' && f.secret) {
           const secret = await flowSecret(f);
           assertOwner();
-          if (secret.url) await host({ action: 'browse', url: secret.url });
+          if (secret.url) await host({ action: 'browse', registration, url: secret.url });
         }
       }
       return view();
@@ -943,23 +972,29 @@ export function createConnectionService(options: {
           p = options.plugin(),
           g = pluginGrant();
         if (c?.status === 'connected' && p && g)
-          await options.store.bindConnectionRun({
-            runId,
-            sessionId,
-            connectionId: c.id,
-            generation: c.generation,
-            grantVersion: g.version,
-            installationId: p.installationId,
-            digest: p.digest,
-            ...(p.permissionSet === 'notion-read-write' ? { permissionSet: p.permissionSet } : {}),
-          });
+          await options.store.bindConnectionRun(
+            {
+              runId,
+              sessionId,
+              connectionId: c.id,
+              generation: c.generation,
+              grantVersion: g.version,
+              installationId: p.installationId,
+              digest: p.digest,
+              ...(p.permissionSet && p.permissionSet !== 'notion-read'
+                ? { permissionSet: p.permissionSet }
+                : {}),
+            },
+            registration,
+          );
       });
     },
-    finishRun: (runId: string) => options.store.finishConnectionRun(runId),
+    finishRun: (runId: string) => options.store.finishConnectionRun(runId, registration),
     capability(plugin: ConnectorPlugin, scope: ConnectionScope): PluginConnections {
       let calls = 0;
       const read = async (input: ConnectionHttpRequest): Promise<ConnectionHttpResponse> => {
         const url = new URL(input.url);
+        if (input.provider !== registration) throw new ConnectionError('connection-access-denied');
         const isRead =
           input.method === 'GET' ||
           (input.method === 'POST' &&
@@ -968,14 +1003,17 @@ export function createConnectionService(options: {
         if (!isRead) {
           if (
             !options.write ||
-            plugin.permissionSet !== 'notion-read-write' ||
-            url.origin !== 'https://api.notion.com' ||
+            plugin.permissionSet !== (google ? 'gmail-modify' : 'notion-read-write') ||
+            url.origin !== (google ? gmailOrigin : 'https://api.notion.com') ||
             url.username ||
             url.password ||
             url.hash ||
             url.search ||
             Object.keys(input.headers ?? {}).some(
-              (key) => !['content-type', 'notion-version'].includes(key.toLowerCase()),
+              (key) =>
+                !(google ? ['content-type'] : ['content-type', 'notion-version']).includes(
+                  key.toLowerCase(),
+                ),
             )
           )
             throw new ConnectionError('connection-write-denied');
@@ -985,13 +1023,22 @@ export function createConnectionService(options: {
           } catch {
             throw new ConnectionError('connection-invalid-write');
           }
-          const operation = canonicalNotionWrite({
+          const operation = (google ? canonicalGmailWrite : canonicalNotionWrite)({
             method: input.method,
             path: url.pathname,
             ...(body === undefined ? {} : { body }),
           });
           if (++calls > 16) throw new ConnectionError('connection-read-budget');
-          const c = await assertScope(plugin, scope);
+          let c = await assertScope(plugin, scope);
+          if (
+            google &&
+            c.expiryKnowledge === 'known' &&
+            c.expiresAt !== null &&
+            c.expiresAt <= now() + 60_000
+          ) {
+            await refresh();
+            c = await assertScope(plugin, scope);
+          }
           if (
             (c.expiryKnowledge === 'known' &&
               c.expiresAt !== null &&
@@ -1009,6 +1056,7 @@ export function createConnectionService(options: {
           signal.throwIfAborted();
           try {
             await options.store.beginConnectionWrite({
+              registration,
               runId: scope.runId,
               sessionId: scope.sessionId,
               executionId: scope.executionId,
@@ -1019,7 +1067,9 @@ export function createConnectionService(options: {
               hash: operation.hash,
               createdAt: now(),
               ...(c.identity.workspaceId ? { workspaceId: c.identity.workspaceId } : {}),
-              ...(c.identity.workspaceName ? { workspaceName: c.identity.workspaceName } : {}),
+              ...((c.identity.emailAddress ?? c.identity.workspaceName)
+                ? { workspaceName: c.identity.emailAddress ?? c.identity.workspaceName }
+                : {}),
             });
           } catch (error) {
             if (
@@ -1077,6 +1127,7 @@ export function createConnectionService(options: {
                 (dispatched &&
                   [
                     'connection-invalid-write',
+                    ...(google ? ['connection-write-rejected'] : []),
                     'connection-reauthorization-required',
                     'connection-capability-denied',
                     'connection-object-unavailable',
@@ -1115,7 +1166,7 @@ export function createConnectionService(options: {
             throw error;
           }
         }
-        const kind = checkCredentialRequest(input);
+        const kind = google ? checkGmailRead(input) : checkCredentialRequest(input);
         if (++calls > 16) throw new ConnectionError('connection-read-budget');
         const accessSignal = reads.signal;
         let c = await assertScope(plugin, scope);
@@ -1138,6 +1189,7 @@ export function createConnectionService(options: {
         const signal = AbortSignal.any([scope.signal, accessSignal]);
         const readId = randomUUID();
         await options.store.beginConnectionRead({
+          registration,
           id: readId,
           runId: scope.runId,
           sessionId: scope.sessionId,

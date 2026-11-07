@@ -1,9 +1,15 @@
-import { isNotionWriteTool } from '../../infrastructure/connections/notion-operations.ts';
+import { isConnectionWriteTool } from '../../infrastructure/connections/connection-operations.ts';
 import { createConnectionService } from '../../application/connections/connection-service.ts';
 import { createGatewayClient } from '../../application/connections/gateway-client.ts';
 import { createCredentialRequester } from '../../application/connections/credential-request.ts';
 import { createCredentialWriter } from '../../application/connections/credential-write.ts';
-import { ConnectionError, NOTION_PLUGIN_ID } from '../../shared/contracts/connections.ts';
+import {
+  ConnectionError,
+  NOTION_PLUGIN_ID,
+  GMAIL_PLUGIN_ID,
+  type Registration,
+  type ConnectionRequest,
+} from '../../shared/contracts/connections.ts';
 import { createAbilityPluginHost } from '../../plugins/backend/plugin-host.ts';
 import { createPluginService } from '../../application/plugins/plugin-service.ts';
 import { coordinateCommands } from '../../application/commands/command-coordination.ts';
@@ -276,11 +282,16 @@ export function composeServices(options: {
     }),
   });
   // 共用一个宿主；各业务先注册内置能力，再加载外部插件。
+  const connectors = new Map<string, ReturnType<typeof createConnectionService>>();
+  const connectorFor = (pluginId: string) => {
+    const connector = connectors.get(pluginId);
+    if (!connector) throw new ConnectionError('connection-access-denied');
+    return connector;
+  };
   const pluginHost = createAbilityPluginHost(options.appVersion, undefined, {
     connections: (record, scope) => {
-      if (record.manifest.id !== NOTION_PLUGIN_ID || !record.installationId)
-        throw new ConnectionError('connection-access-denied');
-      return connections.capability(
+      if (!record.installationId) throw new ConnectionError('connection-access-denied');
+      return connectorFor(record.manifest.id).capability(
         {
           installationId: record.installationId,
           digest: record.digest,
@@ -304,42 +315,61 @@ export function composeServices(options: {
     dataDirectory: options.dataDirectory,
     ...(options.appVersion ? { hostVersion: options.appVersion } : {}),
   });
-  const connections = createConnectionService({
-    store: database.store,
-    gateway: createGatewayClient(),
-    read: createCredentialRequester(),
-    write: createCredentialWriter(),
-    host:
-      options.connectionHost ?? (async () => ({ ok: false, code: 'connection-vault-unavailable' })),
-    plugin: () => {
-      const p = pluginHost.installations.get(NOTION_PLUGIN_ID);
-      return p?.installationId &&
-        p.manifest.apiVersion === 10 &&
-        p.manifest.connections.some(
-          (c) =>
-            c.provider === 'notion' &&
-            ['notion-read', 'notion-read-write'].includes(c.permissionSet),
-        )
-        ? {
-            installationId: p.installationId,
-            digest: p.digest,
-            active: Boolean(
-              p.enabled &&
-              !p.pendingUpdate &&
-              pluginHost.records.get(NOTION_PLUGIN_ID)?.digest === p.digest,
-            ),
-            name: p.manifest.name,
-            permissionSet: p.manifest.connections[0]!.permissionSet,
-          }
-        : null;
-    },
-    isRunActive: async (id, sessionId) => {
-      const run = await database.store.getRun(id);
-      return run?.sessionId === sessionId && run.status === 'running';
-    },
-  });
+  function registerConnector(pluginId: string, registration: Registration) {
+    connectors.set(
+      pluginId,
+      createConnectionService({
+        registration,
+        store: database.store,
+        gateway: createGatewayClient(fetch, registration),
+        read: createCredentialRequester(),
+        write: createCredentialWriter(fetch, registration),
+        host:
+          options.connectionHost ??
+          (async () => ({ ok: false, code: 'connection-vault-unavailable' })),
+        plugin: () => {
+          const p = pluginHost.installations.get(pluginId);
+          return p?.installationId &&
+            p.manifest.apiVersion === 10 &&
+            p.manifest.connections.some((c) => c.provider === registration)
+            ? {
+                installationId: p.installationId,
+                digest: p.digest,
+                active: Boolean(
+                  p.enabled &&
+                  !p.pendingUpdate &&
+                  pluginHost.records.get(pluginId)?.digest === p.digest,
+                ),
+                name: p.manifest.name,
+                permissionSet: p.manifest.connections[0]!.permissionSet,
+              }
+            : null;
+        },
+        isRunActive: async (id, sessionId) => {
+          const run = await database.store.getRun(id);
+          return run?.sessionId === sessionId && run.status === 'running';
+        },
+      }),
+    );
+  }
+  registerConnector(NOTION_PLUGIN_ID, 'notion');
+  registerConnector(GMAIL_PLUGIN_ID, 'google');
+  const allConnectors = [...connectors.values()];
+  const connections = {
+    requestForPlugin: (input: ConnectionRequest) =>
+      connectorFor(input.pluginId).requestForPlugin(input),
+    initialize: () => Promise.all(allConnectors.map((connector) => connector.initialize())),
+    dispose: () => Promise.all(allConnectors.map((connector) => connector.dispose())),
+    bindRun: (id: string, sessionId: string) =>
+      Promise.all(allConnectors.map((connector) => connector.bindRun(id, sessionId))),
+    finishRun: (id: string) =>
+      Promise.all(allConnectors.map((connector) => connector.finishRun(id))),
+  };
   pluginHost.onDisable((id) => {
-    if (id === NOTION_PLUGIN_ID) void connections.revokePlugin().catch(() => {});
+    void connectors
+      .get(id)
+      ?.revokePlugin()
+      .catch(() => {});
   });
   const search = createSearchService({
     host: pluginHost,
@@ -565,7 +595,7 @@ export function composeServices(options: {
       },
       authorize: async (run, record, signal, pending) => {
         await agents.checkPermission(run);
-        if (isNotionWriteTool(record.name))
+        if (isConnectionWriteTool(record.name))
           return permissions.authorizeConnectionWrite(run, record, signal, pending);
         if (plugins.tools.requiresWriteApproval(record.name)) {
           plugins.tools.validateInput(record.name, record.input);

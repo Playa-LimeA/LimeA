@@ -19,15 +19,23 @@ export function createConnectionVault(options: {
       if (input.action === 'check') return { ok: true, value: '' };
       if (input.action === 'browse') {
         const url = new URL(input.url);
+        const google =
+          url.origin === 'https://accounts.google.com' &&
+          url.pathname === '/o/oauth2/v2/auth' &&
+          url.searchParams.get('scope') === 'https://www.googleapis.com/auth/gmail.modify' &&
+          url.searchParams.get('code_challenge_method') === 'S256' &&
+          /^[\w-]{43}$/.test(url.searchParams.get('code_challenge') ?? '');
         if (
-          url.origin !== 'https://api.notion.com' ||
-          url.pathname !== '/v1/oauth/authorize' ||
+          google !== (input.registration === 'google') ||
+          (!google &&
+            (url.origin !== 'https://api.notion.com' || url.pathname !== '/v1/oauth/authorize')) ||
+          [...url.searchParams.keys()].some((key) => url.searchParams.getAll(key).length !== 1) ||
           url.username ||
           url.password ||
           url.hash ||
           url.searchParams.get('response_type') !== 'code' ||
           url.searchParams.get('redirect_uri') !==
-            `${NOTION_GATEWAY}/v1/registrations/notion/callback` ||
+            `${NOTION_GATEWAY}/v1/registrations/${google ? 'google' : 'notion'}/callback` ||
           !url.searchParams.get('state') ||
           !url.searchParams.get('client_id')
         )

@@ -318,5 +318,10 @@
     "id": "0064_approval_actor",
     "file": "0064_approval_actor.sql",
     "sha256": "fff80d842935ebd916d3c723f9b691e3de6b2fc8567bec4d5bf41593f854e4a7"
+  },
+  {
+    "id": "0065_google_connections",
+    "file": "0065_google_connections.sql",
+    "sha256": "ea7c869419c2d13dd099ecbccc7c518cd7802098f9b75489f3a3b69bea0774c7"
   }
 ]

@@ -6,15 +6,26 @@ import {
   type ConnectionStore,
 } from '../../application/ports/connection-store.ts';
 import { fail } from './errors.ts';
-import { isNotionWriteTool, resolveNotionToolWrite } from '../connections/notion-operations.ts';
+import {
+  isConnectionWriteTool,
+  resolveConnectionToolWrite,
+} from '../connections/connection-operations.ts';
 
+import { isGmailWriteTool } from '../connections/gmail-operations.ts';
+import type { Registration } from '../../shared/contracts/connections.ts';
+const stateTable = (registration?: Registration) =>
+  registration === 'google' ? 'google_connection_state' : 'connection_state';
+const bindingTable = (registration?: Registration) =>
+  registration === 'google' ? 'google_connection_run_bindings' : 'connection_run_bindings';
 export function createConnectionRepositories(db: DatabaseSync): {
   [K in keyof ConnectionStore]: (
     ...args: Parameters<ConnectionStore[K]>
   ) => Awaited<ReturnType<ConnectionStore[K]>>;
 } {
-  const getConnectionState = () => {
-    const row = db.prepare('SELECT payload FROM connection_state WHERE singleton=1').get();
+  const getConnectionState = (registration?: Registration) => {
+    const row = db
+      .prepare(`SELECT payload FROM ${stateTable(registration)} WHERE singleton=1`)
+      .get();
     return row
       ? connectionStateSchema.parse(JSON.parse(String(row['payload'])))
       : structuredClone(DEFAULT_CONNECTION_STATE);
@@ -30,7 +41,7 @@ export function createConnectionRepositories(db: DatabaseSync): {
         JSON.parse(
           String(
             db
-              .prepare('SELECT payload FROM connection_run_bindings WHERE run_id=?')
+              .prepare(`SELECT payload FROM ${bindingTable(input.registration)} WHERE run_id=?`)
               .get(input.runId)?.['payload'] ?? 'null',
           ),
         ),
@@ -48,7 +59,8 @@ export function createConnectionRepositories(db: DatabaseSync): {
         .get(`${input.method} ${input.path}`, input.executionId, input.runId, input.sessionId);
       if (
         !row ||
-        !isNotionWriteTool(String(row['toolName'])) ||
+        !isConnectionWriteTool(String(row['toolName'])) ||
+        isGmailWriteTool(String(row['toolName'])) !== (input.registration === 'google') ||
         row['runStatus'] !== 'running' ||
         row['approvalStatus'] !== 'approved'
       )
@@ -60,7 +72,7 @@ export function createConnectionRepositories(db: DatabaseSync): {
         if (!policy || !['auto', 'full'].includes(String(policy['permission_mode'])))
           fail('connection-write-denied', '自动批准缺少有效的宿主执行策略');
       }
-      const approved = resolveNotionToolWrite(
+      const approved = resolveConnectionToolWrite(
         String(row['toolName']),
         JSON.parse(String(row['inputJson'])),
       );
@@ -74,12 +86,12 @@ export function createConnectionRepositories(db: DatabaseSync): {
         fail('connection-write-unknown', '此执行已发起过写入');
       const unknown = db
         .prepare(
-          "SELECT 1 FROM connection_writes w JOIN tool_executions t ON t.execution_id=w.execution_id WHERE w.status IN ('pending','unknown') OR (w.status='completed' AND t.status<>'succeeded') LIMIT 1",
+          "SELECT 1 FROM connection_writes w JOIN tool_executions t ON t.execution_id=w.execution_id WHERE w.registration=? AND (w.status IN ('pending','unknown') OR (w.status='completed' AND t.status<>'succeeded')) LIMIT 1",
         )
-        .get();
+        .get(input.registration ?? 'notion');
       if (unknown) fail('connection-write-in-progress', '存在未完成或待核对的写入，本次未发送');
       db.prepare(
-        "INSERT INTO connection_writes(execution_id,run_id,connection_id,generation,request_hash,status,created_at,workspace_id,workspace_name) VALUES(?,?,?,?,?,'pending',?,?,?)",
+        "INSERT INTO connection_writes(execution_id,run_id,connection_id,generation,request_hash,status,created_at,workspace_id,workspace_name,registration) VALUES(?,?,?,?,?,'pending',?,?,?,?)",
       ).run(
         input.executionId,
         input.runId,
@@ -89,6 +101,7 @@ export function createConnectionRepositories(db: DatabaseSync): {
         input.createdAt,
         input.workspaceId ?? null,
         input.workspaceName ?? null,
+        input.registration ?? 'notion',
       );
     },
     finishConnectionWrite(input) {
@@ -103,13 +116,13 @@ export function createConnectionRepositories(db: DatabaseSync): {
         "UPDATE connection_writes SET status='unknown',error_code='connection-write-unknown' WHERE status='pending' OR (status='completed' AND EXISTS (SELECT 1 FROM tool_executions t WHERE t.execution_id=connection_writes.execution_id AND t.status<>'succeeded'))",
       ).run();
     },
-    listUnresolvedConnectionWrites() {
+    listUnresolvedConnectionWrites(registration) {
       reconcileFinishedWrites();
       return db
         .prepare(
-          "SELECT w.execution_id AS executionId, t.input_json AS inputJson, w.created_at AS createdAt, w.workspace_id AS workspaceId, w.workspace_name AS workspaceName FROM connection_writes w JOIN tool_executions t ON t.execution_id=w.execution_id WHERE w.status='unknown' ORDER BY w.created_at,w.execution_id LIMIT 100",
+          "SELECT w.execution_id AS executionId, t.input_json AS inputJson, w.created_at AS createdAt, w.workspace_id AS workspaceId, w.workspace_name AS workspaceName FROM connection_writes w JOIN tool_executions t ON t.execution_id=w.execution_id WHERE w.status='unknown' AND w.registration=? ORDER BY w.created_at,w.execution_id LIMIT 100",
         )
-        .all()
+        .all(registration ?? 'notion')
         .map((row) => ({
           executionId: String(row['executionId']),
           inputJson: String(row['inputJson']),
@@ -123,9 +136,9 @@ export function createConnectionRepositories(db: DatabaseSync): {
         fail('connection-write-invalid', '核对时间无效');
       const updated = db
         .prepare(
-          "UPDATE connection_writes SET status='resolved',resolved_at=? WHERE execution_id=? AND status='unknown'",
+          "UPDATE connection_writes SET status='resolved',resolved_at=? WHERE execution_id=? AND status='unknown' AND registration=?",
         )
-        .run(input.resolvedAt, input.executionId);
+        .run(input.resolvedAt, input.executionId, input.registration ?? 'notion');
       if (updated.changes !== 1) fail('connection-write-invalid', '待核对记录不存在或仍在执行');
     },
     getConnectionWriteStatus(executionId) {
@@ -149,7 +162,7 @@ export function createConnectionRepositories(db: DatabaseSync): {
         JSON.parse(
           String(
             db
-              .prepare('SELECT payload FROM connection_run_bindings WHERE run_id=?')
+              .prepare(`SELECT payload FROM ${bindingTable(input.registration)} WHERE run_id=?`)
               .get(input.runId)?.['payload'] ?? 'null',
           ),
         ),
@@ -194,10 +207,10 @@ export function createConnectionRepositories(db: DatabaseSync): {
         fail('connection-state-invalid', '连接记录无效');
       db.exec('BEGIN IMMEDIATE');
       try {
-        if (getConnectionState().revision !== input.expectedRevision)
+        if (getConnectionState(input.registration).revision !== input.expectedRevision)
           fail('connection-state-conflict', '连接状态已变化');
         db.prepare(
-          'INSERT INTO connection_state(singleton,payload) VALUES(1,?) ON CONFLICT(singleton) DO UPDATE SET payload=excluded.payload',
+          `INSERT INTO ${stateTable(input.registration)}(singleton,payload) VALUES(1,?) ON CONFLICT(singleton) DO UPDATE SET payload=excluded.payload`,
         ).run(payload);
         db.exec('COMMIT');
         return state;
@@ -206,7 +219,7 @@ export function createConnectionRepositories(db: DatabaseSync): {
         throw error;
       }
     },
-    bindConnectionRun(input) {
+    bindConnectionRun(input, registration) {
       const value = connectionRunBindingSchema.parse(input);
       const run = db.prepare('SELECT session_id, status FROM runs WHERE run_id=?').get(value.runId);
       if (
@@ -216,17 +229,17 @@ export function createConnectionRepositories(db: DatabaseSync): {
       )
         fail('connection-run-invalid', '运行已失效');
       db.prepare(
-        'INSERT INTO connection_run_bindings(run_id,payload) VALUES(?,?) ON CONFLICT(run_id) DO NOTHING',
+        `INSERT INTO ${bindingTable(registration)}(run_id,payload) VALUES(?,?) ON CONFLICT(run_id) DO NOTHING`,
       ).run(value.runId, JSON.stringify(value));
     },
-    getConnectionRun(runId) {
+    getConnectionRun(runId, registration) {
       const row = db
-        .prepare('SELECT payload FROM connection_run_bindings WHERE run_id=?')
+        .prepare(`SELECT payload FROM ${bindingTable(registration)} WHERE run_id=?`)
         .get(runId);
       return row ? connectionRunBindingSchema.parse(JSON.parse(String(row['payload']))) : null;
     },
-    finishConnectionRun(runId) {
-      db.prepare('DELETE FROM connection_run_bindings WHERE run_id=?').run(runId);
+    finishConnectionRun(runId, registration) {
+      db.prepare(`DELETE FROM ${bindingTable(registration)} WHERE run_id=?`).run(runId);
     },
   };
 }

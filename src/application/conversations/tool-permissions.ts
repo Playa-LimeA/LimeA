@@ -26,7 +26,7 @@ import {
   resolveWorkspaceTarget,
 } from '../../infrastructure/filesystem/workspace-path.ts';
 import { confirmToolWrite } from '../../harness/tools/dispatcher.ts';
-import { resolveNotionToolWrite } from '../../infrastructure/connections/notion-operations.ts';
+import { resolveConnectionToolWrite } from '../../infrastructure/connections/connection-operations.ts';
 
 /** 设备时间提示：模型没有时钟，用它对齐“今天/明天”等相对时间表达。 */
 function deviceTimeNotice(): ModelMessage {
@@ -199,11 +199,11 @@ export function createToolPermissions(
     ): Promise<ToolScope> {
       let operation;
       try {
-        operation = resolveNotionToolWrite(execution.name, execution.input);
+        operation = resolveConnectionToolWrite(execution.name, execution.input);
       } catch {
         throw new FileReadError(
           'connection-invalid-write',
-          '请求尚未发送。请使用声明的操作和参数；追加内容使用 append_blocks。',
+          '请求尚未发送。请使用声明的操作和参数。',
         );
       }
       return authorizeWrite(

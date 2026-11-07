@@ -1,7 +1,9 @@
 import { z } from 'zod';
+import type { Registration } from '../../shared/contracts/connections.ts';
 const ciphertext = z.string().min(1).max(262144);
 const identity = z
   .object({
+    emailAddress: z.string().max(320).optional(),
     botId: z.string().max(256).optional(),
     workspaceId: z.string().max(256).optional(),
     workspaceName: z.string().max(1024).optional(),
@@ -16,7 +18,7 @@ export const connectionTokenSchema = z
     expiresAt: z.number().nullable(),
     expiryKnowledge: z.enum(['known', 'unknown']),
     identity,
-    requestedPermissionSet: z.literal('notion-read'),
+    requestedPermissionSet: z.enum(['notion-read', 'gmail-modify']),
     capabilitiesVerified: z.literal(false),
   })
   .strict();
@@ -84,7 +86,7 @@ const grant = z
     generation: z.number().int(),
     version: z.number().int(),
     allowed: z.boolean(),
-    permissionSet: z.enum(['notion-read', 'notion-read-write']).optional(),
+    permissionSet: z.enum(['notion-read', 'notion-read-write', 'gmail-modify']).optional(),
   })
   .strict();
 export const connectionRunBindingSchema = z
@@ -96,7 +98,7 @@ export const connectionRunBindingSchema = z
     grantVersion: z.number().int(),
     installationId: z.uuid(),
     digest: z.string().length(64),
-    permissionSet: z.enum(['notion-read', 'notion-read-write']).optional(),
+    permissionSet: z.enum(['notion-read', 'notion-read-write', 'gmail-modify']).optional(),
   })
   .strict();
 export type ConnectionRunBinding = z.infer<typeof connectionRunBindingSchema>;
@@ -121,6 +123,7 @@ export const DEFAULT_CONNECTION_STATE: ConnectionState = {
 };
 export interface ConnectionStore {
   beginConnectionWrite(input: {
+    registration?: Registration;
     runId: string;
     sessionId: string;
     executionId: string;
@@ -139,7 +142,7 @@ export interface ConnectionStore {
     code: string | null;
   }): Promise<void>;
   recoverConnectionWrites(): Promise<void>;
-  listUnresolvedConnectionWrites(): Promise<
+  listUnresolvedConnectionWrites(registration?: Registration): Promise<
     Array<{
       executionId: string;
       inputJson: string;
@@ -148,11 +151,16 @@ export interface ConnectionStore {
       workspaceName: string | null;
     }>
   >;
-  resolveConnectionWrite(input: { executionId: string; resolvedAt: number }): Promise<void>;
+  resolveConnectionWrite(input: {
+    registration?: Registration;
+    executionId: string;
+    resolvedAt: number;
+  }): Promise<void>;
   getConnectionWriteStatus(
     executionId: string,
   ): Promise<'pending' | 'completed' | 'failed' | 'unknown' | 'resolved' | null>;
   beginConnectionRead(input: {
+    registration?: Registration;
     id: string;
     runId: string;
     sessionId: string;
@@ -168,12 +176,16 @@ export interface ConnectionStore {
     code: string | null;
   }): Promise<void>;
   recoverConnectionReads(): Promise<void>;
-  getConnectionState(): Promise<ConnectionState>;
+  getConnectionState(registration?: Registration): Promise<ConnectionState>;
   saveConnectionState(input: {
+    registration?: Registration;
     expectedRevision: number;
     state: ConnectionState;
   }): Promise<ConnectionState>;
-  bindConnectionRun(input: ConnectionRunBinding): Promise<void>;
-  getConnectionRun(runId: string): Promise<ConnectionRunBinding | null>;
-  finishConnectionRun(runId: string): Promise<void>;
+  bindConnectionRun(input: ConnectionRunBinding, registration?: Registration): Promise<void>;
+  getConnectionRun(
+    runId: string,
+    registration?: Registration,
+  ): Promise<ConnectionRunBinding | null>;
+  finishConnectionRun(runId: string, registration?: Registration): Promise<void>;
 }

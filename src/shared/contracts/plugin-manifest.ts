@@ -144,12 +144,16 @@ const connectionPluginManifestSchema = toolPluginManifestBase
     tools: z.array(toolPluginManifestBase.shape.tools.element).max(32).default([]),
     connections: z
       .array(
-        z
-          .object({
+        z.discriminatedUnion('provider', [
+          z.strictObject({
             provider: z.literal('notion'),
             permissionSet: z.enum(['notion-read', 'notion-read-write']),
-          })
-          .strict(),
+          }),
+          z.strictObject({
+            provider: z.literal('google'),
+            permissionSet: z.literal('gmail-modify'),
+          }),
+        ]),
       )
       .max(1)
       .default([]),

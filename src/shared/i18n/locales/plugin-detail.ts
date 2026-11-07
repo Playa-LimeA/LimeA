@@ -7,6 +7,8 @@ export const zhPluginDetail = {
   enableHint: '启用插件后，可使用它的专属页面。',
   localPlugin: '已安装插件',
   access: '数据访问权限',
+  gmailScope:
+    '搜索和阅读邮件、创建草稿、发送邮件、整理标签及移入回收站。操作确认跟随当前会话的权限设置。',
   readScope: '读取你在 Notion 中共享的页面：搜索页面标题、读取页面属性和内容块。不会写入内容。',
   writeScope:
     '读取你授权的 Notion 工作区成员及共享的页面、数据库、视图和评论，并可修改共享内容；操作权限跟随当前会话设置。实际范围取决于 Notion 集成授权。',
@@ -22,7 +24,7 @@ export const zhPluginDetail = {
   unknownWrites: '等待核对的写入',
   unknownWorkspace: '原工作区未知',
   unknownWritesHint:
-    '这些请求可能已经在 Notion 生效。请先核对完整请求和实际结果；重新发送可能创建重复内容。',
+    '这些请求可能已经在对应账号 生效。请先核对完整请求和实际结果；重新发送可能创建重复内容。',
   unknownWritesRequest: '需要核对的完整写入请求',
   unknownWritesResolve: '已核对，允许重新审批',
   unknownWritesError: '无法读取或更新待核对请求，请稍后重试。',
@@ -36,6 +38,8 @@ export const enPluginDetail: Record<keyof typeof zhPluginDetail, string> = {
   enableHint: 'Enable this plugin to use its page.',
   localPlugin: 'Installed plugin',
   access: 'Data access',
+  gmailScope:
+    'Search and read mail, create drafts, send messages, change labels and move messages to Trash. The conversation permission mode controls approvals.',
   readScope:
     'Read pages shared in Notion: search page titles, read properties and content blocks. Does not write content.',
   writeScope:
@@ -52,7 +56,7 @@ export const enPluginDetail: Record<keyof typeof zhPluginDetail, string> = {
   unknownWrites: 'Writes requiring review',
   unknownWorkspace: 'Original workspace unknown',
   unknownWritesHint:
-    'These requests may have already taken effect in Notion. Review the full request and actual result before allowing another attempt; resending may create duplicates.',
+    'These requests may have already taken effect in the connected account. Review the full request and actual result before allowing another attempt; resending may create duplicates.',
   unknownWritesRequest: 'Complete write request requiring review',
   unknownWritesResolve: 'Reviewed, allow a new approval',
   unknownWritesError: 'Could not load or update requests requiring review. Try again.',

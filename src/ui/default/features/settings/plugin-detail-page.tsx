@@ -278,9 +278,11 @@ export function PluginDetailPage({
                 </h2>
                 <p>
                   {t(
-                    plugin.connectionAccess.permissionLabel === 'notion-read-write'
-                      ? 'pluginDetail.writeScope'
-                      : 'pluginDetail.readScope',
+                    plugin.connectionAccess.permissionLabel === 'gmail-modify'
+                      ? 'pluginDetail.gmailScope'
+                      : plugin.connectionAccess.permissionLabel === 'notion-read-write'
+                        ? 'pluginDetail.writeScope'
+                        : 'pluginDetail.readScope',
                   )}
                 </p>
                 <div className="plugin-detail-permission-action">

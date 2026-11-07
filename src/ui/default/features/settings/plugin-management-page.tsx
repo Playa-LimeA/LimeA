@@ -329,7 +329,7 @@ export function PluginManagementPage({
                       <p className="plugin-manager-permissions">
                         {plugin.connectionAccess
                           ? t(
-                              plugin.connectionAccess.permissionLabel === 'notion-read-write'
+                              plugin.connectionAccess.permissionLabel !== 'notion-read'
                                 ? 'pluginDetail.writeConnectionRequired'
                                 : 'pluginDetail.connectionRequired',
                             )

@@ -25,6 +25,26 @@ export function connectionApprovalPresentation(
   const creating = record.path === 'POST /v1/pages';
   const commenting = record.path === 'POST /v1/comments';
   const actor = record.actorName || 'LimeA';
+  if (record.path.startsWith('POST /gmail/v1/users/me/')) {
+    const sending = record.path.endsWith('/messages/send'),
+      draft = record.path.endsWith('/drafts');
+    const action = sending
+      ? english
+        ? 'send an email'
+        : '发送邮件'
+      : draft
+        ? english
+          ? 'create a draft'
+          : '创建邮件草稿'
+        : (toolTitle ?? (english ? 'modify a message' : '修改邮件'));
+    return {
+      title: english ? `${actor} requests to ${action} in Gmail` : `${actor}申请在 Gmail ${action}`,
+      summary: Array.isArray(input['to'])
+        ? input['to'].join(', ') + ' · ' + String(input['subject'] ?? '')
+        : [input['messageId'], input['change']].filter(Boolean).join(' · '),
+      content: typeof input['text'] === 'string' ? input['text'] : '',
+    };
+  }
   const title = english
     ? `${actor} requests to ${trashing ? 'move content to trash in' : deleting ? 'remove content from' : creating ? 'create a page in' : commenting ? 'comment in' : 'modify'} your ${app}`
     : `${actor}申请${trashing ? `将你的 ${app} 内容移入回收站` : deleting ? `删除你的 ${app} 内容` : creating ? `在你的 ${app} 创建页面` : commenting ? `在你的 ${app} 发表评论` : `修改你的 ${app}`}`;

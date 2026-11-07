@@ -37,3 +37,20 @@ test('历史损坏或非对象输入仍可展示申请并查看原始内容', ()
     assert.doesNotThrow(() => connectionApprovalPresentation(record));
   }
 });
+
+test('Gmail sends surface the approved recipient list, subject and full body in the host card', () => {
+  const input = { to: ['a@example.org', 'b@example.org'], subject: '交付', text: '第一行\n第二行' };
+  const card = connectionApprovalPresentation(
+    {
+      path: 'POST /gmail/v1/users/me/messages/send',
+      inputJson: JSON.stringify(input),
+      actorName: '西西',
+    } as ToolApproval,
+    false,
+    'Gmail',
+    '发送邮件',
+  );
+  assert.match(card.title, /西西.*Gmail.*发送邮件/);
+  assert.match(card.summary, /a@example.org, b@example.org.*交付/);
+  assert.equal(card.content, input.text);
+});

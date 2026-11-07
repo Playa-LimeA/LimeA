@@ -595,3 +595,56 @@ test('real database worker persists connection snapshots across close/reopen and
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('Google account state coexist with existing Notion records', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    const migrations = loadMigrations(resolve('src/infrastructure/database/migrations'));
+    await migrateDatabase(
+      db,
+      migrations,
+      () => {},
+      async () => {},
+    );
+    const repo = createRepositories(db);
+    const next = { ...DEFAULT_CONNECTION_STATE, revision: 1 };
+    repo.saveConnectionState({ state: next, expectedRevision: 0 });
+    assert.equal(repo.getConnectionState('google').revision, 0);
+    repo.saveConnectionState({ registration: 'google', state: next, expectedRevision: 0 });
+    repo.saveConnectionState({
+      registration: 'google',
+      state: { ...next, revision: 2 },
+      expectedRevision: 1,
+    });
+    assert.equal(repo.getConnectionState().revision, 1);
+    assert.equal(repo.getConnectionState('google').revision, 2);
+    repo.createSession({ sessionId: 'both', title: 'Two connections' });
+    repo.beginRun({
+      sessionId: 'both',
+      runId: 'shared',
+      requestKey: 'both',
+      inputMessageId: 'msg',
+      content: 'test',
+      outputMessageId: 'reply',
+    });
+    const run = {
+      runId: 'shared',
+      sessionId: 'both',
+      connectionId: randomUUID(),
+      generation: 1,
+      grantVersion: 1,
+      installationId: randomUUID(),
+      digest: 'a'.repeat(64),
+    };
+    repo.bindConnectionRun(run);
+    const mail = { ...run, connectionId: randomUUID(), permissionSet: 'gmail-modify' as const };
+    repo.bindConnectionRun(mail, 'google');
+    assert.equal(repo.getConnectionRun('shared')?.connectionId, run.connectionId);
+    assert.equal(repo.getConnectionRun('shared', 'google')?.connectionId, mail.connectionId);
+    repo.finishConnectionRun('shared', 'google');
+    assert.ok(repo.getConnectionRun('shared'));
+    assert.equal(repo.getConnectionRun('shared', 'google'), null);
+  } finally {
+    db.close();
+  }
+});

@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 export const NOTION_GATEWAY = 'https://limea-oauth-relay.ky2569ly.workers.dev';
 export const NOTION_REGISTRATION = 'notion';
+export type Registration = 'notion' | 'google';
+export const GMAIL_PLUGIN_ID = 'connectors.gmail';
 export const NOTION_PLUGIN_ID = 'connectors.notion';
 export const connectionActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('view') }).strict(),
@@ -105,7 +107,7 @@ export interface ConnectionApi {
 export const connectionSecretBindingSchema = z
   .object({
     gateway: z.literal(NOTION_GATEWAY),
-    registration: z.literal(NOTION_REGISTRATION),
+    registration: z.enum([NOTION_REGISTRATION, 'google']),
     id: z.uuid(),
     generation: z.number().int().nonnegative(),
     version: z.number().int().nonnegative(),
@@ -115,7 +117,13 @@ export const connectionSecretBindingSchema = z
 export type ConnectionSecretBinding = z.infer<typeof connectionSecretBindingSchema>;
 export const connectionHostRequestSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('check') }).strict(),
-  z.object({ action: z.literal('browse'), url: z.string().max(4096) }).strict(),
+  z
+    .object({
+      action: z.literal('browse'),
+      registration: z.enum(['notion', 'google']).default('notion'),
+      url: z.string().max(4096),
+    })
+    .strict(),
   z
     .object({
       action: z.literal('seal'),

@@ -155,7 +155,15 @@ test('a grant captured for one connection cannot authorize a replacement', async
   assert.equal(f.service.view().plugin.allowed, false);
   await f.service.dispose();
 });
-function fixture() {
+function fixture(registration: 'google' | 'notion' = 'notion') {
+  const google = registration === 'google';
+  const deliveredToken = google
+    ? {
+        ...token,
+        requestedPermissionSet: 'gmail-modify',
+        identity: { emailAddress: 'person@example.org' },
+      }
+    : token;
   let state: ConnectionState = structuredClone(DEFAULT_CONNECTION_STATE);
   const bindings = new Map<string, ConnectionRunBinding>();
   const audit: { status: string }[] = [];
@@ -215,7 +223,8 @@ function fixture() {
     installationId: randomUUID(),
     digest: 'a'.repeat(64),
     active: true,
-    name: 'Notion',
+    name: google ? 'Gmail' : 'Notion',
+    ...(google ? { permissionSet: 'gmail-modify' } : {}),
   };
   let ready = false,
     loseAck = false,
@@ -233,6 +242,7 @@ function fixture() {
   });
   const make = () =>
     createConnectionService({
+      registration,
       store,
       host: vault,
       plugin: () => p,
@@ -245,16 +255,17 @@ function fixture() {
         async post(path, value) {
           const body = value as Record<string, unknown>;
           requests.push({ path, body });
-          const id = path.includes('/registrations/')
-            ? `${path.endsWith('authorizations') ? 'a' : 't'}.${body['requestId']}`
-            : path.split('/')[3]!;
+          const id =
+            path.endsWith('/authorizations') || path.endsWith('/token-operations')
+              ? `${path.endsWith('authorizations') ? 'a' : 't'}.${body['requestId']}`
+              : path.split('/').at(-2)!;
           const kind = id.startsWith('a.') ? 'authorization' : (remote.get(id) ?? 'refresh');
           const reply: GatewayReply = {
             id,
             kind,
             protocolVersion: 1,
             gatewayId: 'limea-oauth-relay',
-            registrationId: 'notion',
+            registrationId: registration,
             registrationVersion: '1',
             expiresAt: time + 300_000,
             certainty: 'confirmed',
@@ -278,7 +289,9 @@ function fixture() {
           if (path.endsWith('/authorizations'))
             return {
               ...reply,
-              authorizationUrl: `https://api.notion.com/v1/oauth/authorize?response_type=code&client_id=fixture&state=fixture&redirect_uri=${encodeURIComponent(NOTION_GATEWAY + '/v1/registrations/notion/callback')}`,
+              authorizationUrl: google
+                ? `https://accounts.google.com/o/oauth2/v2/auth?response_type=code&client_id=fixture&state=fixture&scope=https://www.googleapis.com/auth/gmail.modify&code_challenge_method=S256&code_challenge=${'a'.repeat(43)}&redirect_uri=${encodeURIComponent(NOTION_GATEWAY + '/v1/registrations/google/callback')}`
+                : `https://api.notion.com/v1/oauth/authorize?response_type=code&client_id=fixture&state=fixture&redirect_uri=${encodeURIComponent(NOTION_GATEWAY + '/v1/registrations/notion/callback')}`,
             };
           if (id.startsWith('t.') && !remote.has(id))
             throw new ConnectionError('connection-record-unavailable');
@@ -298,11 +311,12 @@ function fixture() {
                     ? { revoked: true }
                     : kind === 'refresh'
                       ? {
-                          ...token,
+                          ...deliveredToken,
+                          ...(google ? { identity: {} } : {}),
                           accessToken: 'secret-access-rotated',
                           refreshToken: 'secret-refresh-rotated',
                         }
-                      : token,
+                      : deliveredToken,
               }
             : reply;
         },
@@ -754,4 +768,43 @@ test('vault refuses wrong credential binding, plaintext storage and unrelated br
     ok: false,
     code: 'connection-vault-unavailable',
   });
+});
+
+test('Google consent, refresh and tool access remain bound to the Gmail registration', async () => {
+  const f = fixture('google');
+  try {
+    await f.service.initialize();
+    await f.connect();
+    assert.equal(f.service.view().connection?.workspaceName, 'person@example.org');
+    assert.ok(f.opened.some((url) => url.startsWith('https://accounts.google.com/')));
+    await f.service.request({ action: 'refresh' });
+    assert.equal(f.service.view().connection?.workspaceName, 'person@example.org');
+    await f.service.bindRun('run-1', 'session-1');
+    const cap = f.service.capability(f.plugin(), f.scope());
+    await cap.request({
+      provider: 'google',
+      method: 'GET',
+      url: 'https://gmail.googleapis.com/gmail/v1/users/me/labels',
+    });
+    await assert.rejects(cap.request(readRequest), { code: 'connection-access-denied' });
+    await assert.rejects(
+      cap.request({ provider: 'google', method: 'GET', url: 'https://example.org/labels' }),
+      { code: 'connection-invalid-read' },
+    );
+    assert.ok(
+      f.requests.length > 2 &&
+        f.requests.every((r) => r.path.startsWith('/v1/registrations/google/')),
+    );
+    await f.service.request({ action: 'disconnect' });
+    await assert.rejects(
+      cap.request({
+        provider: 'google',
+        method: 'GET',
+        url: 'https://gmail.googleapis.com/gmail/v1/users/me/labels',
+      }),
+      { code: 'connection-access-denied' },
+    );
+  } finally {
+    await f.service.dispose();
+  }
 });

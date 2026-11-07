@@ -1,3 +1,4 @@
+import { checkGmailRead } from '../../infrastructure/connections/gmail-operations.ts';
 import { z } from 'zod';
 import type { ConnectionHttpRequest, ConnectionHttpResponse } from '@limea/plugin-api';
 import { ConnectionError, type NotionRead } from '../../shared/contracts/connections.ts';
@@ -169,11 +170,12 @@ export function createCredentialRequester(fetcher: typeof fetch = fetch) {
     accessToken: string,
     signal: AbortSignal,
   ): Promise<ConnectionHttpResponse> => {
-    checkCredentialRequest(input);
+    if (input.provider === 'google') checkGmailRead(input);
+    else checkCredentialRequest(input);
     signal.throwIfAborted();
     const headers = new Headers(input.headers);
     headers.set('Authorization', `Bearer ${accessToken}`);
-    headers.set('Notion-Version', '2026-03-11');
+    if (input.provider === 'notion') headers.set('Notion-Version', '2026-03-11');
     headers.set('Content-Type', 'application/json');
     try {
       const response = await fetcher(input.url, {
