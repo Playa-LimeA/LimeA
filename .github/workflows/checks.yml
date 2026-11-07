@@ -95,8 +95,20 @@ jobs:
         run: pnpm build:search-providers && pnpm build:model-catalog && pnpm build:harness && pnpm build:database
       - name: Test - database
         run: pnpm test:database
-      - name: Test - harness
-        run: pnpm test:harness
+      - name: Test - harness core
+        run: pnpm test:harness:core
+      - name: Test - tools
+        run: pnpm test:harness:tools
+      - name: Test - context
+        run: pnpm test:harness:context
+      - name: Test - files
+        run: node --test --test-concurrency=1 src/application/files/file-browser.test.ts src/application/files/file-browser-load.test.ts src/ui/default/features/chat/files/file-view-controller.test.ts src/ui/default/features/chat/workspace-panel-tabs.test.ts src/application/files/file-reference-location.test.ts
+      - name: Test - plugins
+        run: pnpm test:plugins
+      - name: Test - skills
+        run: pnpm test:skills
+      - name: Test - knowledge
+        run: pnpm test:knowledge
       - name: Test - model retry
         run: pnpm test:model-retry
       - name: Test - appearance
