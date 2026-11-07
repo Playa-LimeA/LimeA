@@ -1,0 +1,44 @@
+name: Main checks
+
+# 宿主静态门禁：迁移冻结检查、ESLint、Prettier 与全部 TypeScript 类型检查。
+# 不运行 Electron 窗口测试，也不构建 MXC 原生资源；这些继续由本机验证。
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: main-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # 迁移冻结检查通过 Git 读取历史迁移清单，浅克隆会缺少对象。
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: '.node-version'
+      - name: Install pnpm
+        run: npm install --global pnpm@12.10.1
+      - name: Cache pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/pnpm/store
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+      - name: Install dependencies
+        # 静态门禁不需要 Electron 二进制、MXC SDK 或原生模块，跳过生命周期脚本。
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Check
+        run: pnpm check
