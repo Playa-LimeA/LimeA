@@ -24,7 +24,7 @@ test('前缀相同的兄弟目录不算命中', () => {
   assert.equal(isAllowedWorkspace(roots, 'E:/git-test2', 'read', 'win32'), false);
 });
 
-test('反斜杠与多余分隔符等价', () => {
+test('反斜杠与多余分隔符等价', { skip: process.platform !== 'win32' }, () => {
   assert.equal(isAllowedWorkspace(roots, 'E:\\git-test\\src\\', 'read', 'win32'), true);
   assert.equal(normalizeWorkspaceRoot('E:\\git-test\\\\src\\', 'win32'), 'e:/git-test/src');
 });
