@@ -28,6 +28,7 @@ test('插件管理页展示状态、搜索筛选、失败恢复、升级目标�
       BrowserWindow.getAllWindows()[0]!.setBounds({ width: 1400, height: 1000 });
       const state: PluginSettingsView = {
         revision: 1,
+        viewMode: 'auto',
         plugins: [
           {
             id: 'fixture.game',
@@ -35,6 +36,7 @@ test('插件管理页展示状态、搜索筛选、失败恢复、升级目标�
             version: '0.3.3',
             enabled: true,
             status: 'active',
+            category: 'games',
             capabilities: ['miniGame', 'tools'],
             permissions: ['fs:plugin-data'],
           },
@@ -44,6 +46,7 @@ test('插件管理页展示状态、搜索筛选、失败恢复、升级目标�
             version: '1.1.0',
             enabled: false,
             status: 'disabled',
+            category: 'appearance',
             capabilities: ['background'],
             permissions: [],
           },
@@ -63,6 +66,7 @@ test('插件管理页展示状态、搜索筛选、失败恢复、升级目标�
             version: '1.2.0',
             enabled: true,
             status: 'pending-restart',
+            category: 'efficiency',
             capabilities: ['miniApp'],
             permissions: ['fs:plugin-data'],
           },
@@ -72,6 +76,7 @@ test('插件管理页展示状态、搜索筛选、失败恢复、升级目标�
         channels.getSearchSettings,
         channels.getPluginSettings,
         channels.setPluginEnabled,
+        channels.setPluginViewMode,
         channels.importPlugin,
         channels.removePlugin,
       ])
@@ -94,6 +99,13 @@ test('插件管理页展示状态、搜索筛选、失败恢复、升级目标�
         plugin.status = input.enabled ? 'active' : 'disabled';
         return state;
       });
+      ipcMain.handle(
+        channels.setPluginViewMode,
+        (_event, input: { viewMode: 'auto' | 'list' | 'grid' }) => {
+          state.viewMode = input.viewMode;
+          return state;
+        },
+      );
       ipcMain.handle(channels.importPlugin, (_event, input) => {
         if (!input) return null;
         if (input !== 'fixture.game') throw new Error('wrong-plugin-target');
@@ -138,7 +150,8 @@ test('插件管理页展示状态、搜索筛选、失败恢复、升级目标�
     assert.equal(await game.getByRole('switch').getAttribute('aria-checked'), 'true');
     await game.getByRole('switch').click();
     await game.locator('.plugin-manager-status[data-status=disabled]').waitFor();
-    await game.getByRole('button', { name: '从目录升级' }).click();
+    await game.getByRole('button', { name: /更多操作/ }).click();
+    await page.getByRole('button', { name: '从目录升级', exact: true }).click();
     await game.getByText('v0.4.0', { exact: true }).waitFor();
     await mkdir(resolve('artifacts'), { recursive: true });
     await manager.screenshot({ path: resolve('artifacts/plugin-management-states.png') });
@@ -147,12 +160,24 @@ test('插件管理页展示状态、搜索筛选、失败恢复、升级目标�
     );
     assert.ok(await manager.evaluate((element) => element.scrollWidth <= element.clientWidth));
     await manager.screenshot({ path: resolve('artifacts/plugin-management-narrow.png') });
+    await manager.getByRole('button', { name: '列表视图' }).click();
+    await manager.locator('.plugin-manager-row').last().waitFor();
+    assert.equal(await manager.locator('.plugin-manager-row').count(), 4);
+    assert.equal(await manager.locator('.plugin-manager-group').count(), 3);
+    assert.equal(
+      await manager.locator('.plugin-manager-status[data-status=pending-restart]').count(),
+      2,
+    );
+    await manager.screenshot({ path: resolve('artifacts/plugin-management-list.png') });
+    await manager.getByRole('button', { name: '卡片视图' }).click();
+    await cards.last().waitFor();
     while (await cards.count()) {
       const before = await cards.count();
       await cards
         .first()
-        .getByRole('button', { name: /^移除 / })
+        .getByRole('button', { name: /更多操作/ })
         .click();
+      await page.getByRole('button', { name: /^移除 / }).click();
       await page.waitForFunction(
         (count) =>
           document.querySelectorAll('.plugin-management-page .plugin-manager-card').length < count,

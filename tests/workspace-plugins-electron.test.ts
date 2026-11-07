@@ -189,7 +189,8 @@ test(
       const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as { version: string };
       manifest.version = '1.1.0';
       await writeFile(manifestPath, JSON.stringify(manifest));
-      await settings.getByRole('button', { name: '从目录升级', exact: true }).click();
+      await settings.getByRole('button', { name: /更多操作/ }).click();
+      await page.getByRole('button', { name: '从目录升级', exact: true }).click();
       await settings.getByText('v1.1.0', { exact: true }).waitFor();
       await page.waitForFunction(
         async () =>
@@ -199,6 +200,19 @@ test(
       await app!.close();
       app = undefined;
       page = await launch();
+      await page.reload();
+      await page.waitForFunction(
+        async (pluginId) => {
+          try {
+            await window.limea.pluginCommand({ pluginId, method: 'read' });
+            return true;
+          } catch {
+            return false;
+          }
+        },
+        id,
+        { timeout: 30000 },
+      );
       await workspace().locator('.cy-mode-switch').getByText('Chat', { exact: true }).click();
       if (
         (await workspace()
@@ -206,8 +220,11 @@ test(
           .getAttribute('data-details-collapsed')) === 'true'
       )
         await workspace().locator('.cy-sidebar-toggle[data-side=right]').click();
-      await workspace().getByRole('button', { name: '小游戏', exact: true }).click();
-      await workspace().getByRole('button', { name: '外部小游戏', exact: true }).click();
+      const panelEntry = workspace().getByRole('button', { name: '外部小游戏', exact: true });
+      if (!(await panelEntry.isVisible())) {
+        await workspace().getByRole('button', { name: '小游戏', exact: true }).click();
+      }
+      await panelEntry.click({ timeout: 30000 });
       await workspace().getByRole('button', { name: '执行插件动作' }).waitFor();
       assert.equal(await workspace().locator('output').textContent(), '1');
       await workspace().getByRole('button', { name: '管理插件', exact: true }).click();
