@@ -1,7 +1,7 @@
 ---
 name: limea-guide
-description: LimeA 桌面应用的基础使用指南：模型配置、工作区、对话与审批、技能安装、语音合成和 MiniMax 音色复刻。用户问怎么使用 LimeA、怎么配置模型或工作区、怎么导入技能，或想复刻 MiniMax 音色时使用。
-version: 1.0.0
+description: LimeA 桌面应用的基础使用指南：模型配置、工作区、对话与审批、技能安装、插件仓库与角色仓库、商店下载源、语音合成和 MiniMax 音色复刻。用户问怎么使用 LimeA、怎么配置模型或工作区、怎么导入技能、插件或角色从哪来、下载慢怎么切源，或想复刻 MiniMax 音色时使用。
+version: 1.1.0
 ---
 
 # LimeA 使用指南
@@ -13,6 +13,7 @@ LimeA 是本地运行的桌面智能体。模型、会话、工作区和工具�
 - **第一次使用**：先读 `references/limea-basics.md` 的「快速开始」和「设置地图」。
 - **模型/工作区/审批**：读 `references/limea-basics.md`，按用户当前界面逐步说明。
 - **技能安装或编写**：读 `references/limea-basics.md` 的「技能」一节；如果用户要新建技能，再读官方 `skill-creator` 技能。
+- **插件/角色从哪来、下载慢、想投稿**：先读下面的「插件仓库与角色仓库」，需要细节再读 `references/market-repositories.md`。
 - **语音合成**：读 `references/minimax-voice-cloning.md`。
 - **音色复刻失败或报错**：先读 `references/minimax-voice-cloning.md` 的「排错」，需要错误码时读 `references/minimax-error-codes.md`。
 
@@ -35,6 +36,21 @@ LimeA 是本地运行的桌面智能体。模型、会话、工作区和工具�
 - 生效时机：技能目录在运行开始时冻结。用户新导入或禁用技能后，需要**开始新一轮对话**，当前运行不会热更新。
 - 编写：让用户用 `skill-creator` 技能，或按 `skill-creator/SKILL.md` 的格式创建；不要把密钥、个人路径或大段二进制放进技能。
 
+## 插件仓库与角色仓库
+
+插件市场和角色商店的内容都来自公开仓库。**GitHub 上的两个仓库才是真仓库**，GitCode 上的同名仓库是国内的镜像，只负责让国内网络读清单、下安装包更快。
+
+| 仓库     | 地址                                              | 内容                                   |
+| -------- | ------------------------------------------------- | -------------------------------------- |
+| 插件仓库 | `https://github.com/Playa-LimeA/LimeA-Plugins`    | 插件源码、正式安装包、清单             |
+| 角色仓库 | `https://github.com/Playa-LimeA/LimeA-Characters` | 角色源文件、正式角色卡、作品索引、清单 |
+
+- 贡献只有一条路：新插件、新角色、修正和报错反馈都去 GitHub 提 issue 或 PR。GitCode 镜像同步代码和清单，**不是贡献入口**，不要让用户在那里提 PR 或等合并。
+- 国内下载慢、加载失败：让用户打开 **设置 → 常规 → 商店下载源**，切到 `GitCode（国内）` 再刷新。这个开关对角色商店和插件市场同时生效，只影响之后的请求，已安装内容不用重装。
+- 市场页右上角的仓库按钮（插件市场「插件仓库」、角色商店「角色仓库」）跟着下载源走，点开的是 GitHub 或 GitCode 对应页面；用户看到的链接取决于当前来源，别据一个链接就断定没有另一个。
+- 角色评论按当前下载源读取对应站点的议题，两套议题编号互不相通，切换来源后看到的是另一批讨论。
+- 目录结构、贡献格式、同步延迟等细节读 `references/market-repositories.md`；各仓库的 `README.md` 和 `CONTRIBUTING.md` 优先于本技能的摘要。
+
 ## 语音与音色复刻
 
 LimeA 已经提供上传音频、复刻音色、填入音色 ID 的界面；用户主要只需要准备合规的音频文件和 MiniMax 密钥。
@@ -54,8 +70,9 @@ LimeA 已经提供上传音频、复刻音色、填入音色 ID 的界面；用�
 
 ## 参考文件
 
-| 文件                                  | 什么时候读                                     |
-| ------------------------------------- | ---------------------------------------------- |
-| `references/limea-basics.md`          | 首次使用、模型/工作区/审批、技能安装与常见问题 |
-| `references/minimax-voice-cloning.md` | MiniMax 音色复刻的音频要求、界面步骤和排错     |
-| `references/minimax-error-codes.md`   | MiniMax 返回错误码时的含义和处理               |
+| 文件                                  | 什么时候读                                                  |
+| ------------------------------------- | ----------------------------------------------------------- |
+| `references/limea-basics.md`          | 首次使用、模型/工作区/审批、技能安装与常见问题              |
+| `references/market-repositories.md`   | 插件/角色仓库、GitHub 与 GitCode 镜像、下载源切换、投稿流程 |
+| `references/minimax-voice-cloning.md` | MiniMax 音色复刻的音频要求、界面步骤和排错                  |
+| `references/minimax-error-codes.md`   | MiniMax 返回错误码时的含义和处理                            |
