@@ -88,6 +88,33 @@ context.controls.mount(buttonContainer, {
 
 `page` 与 `connections` 独立可选。没有插图时不预留空间；`illustration` 必须是包内 PNG/JPEG/WebP/SVG 图片，不接受外部网址。图片损坏时收起。页面入口必须是包内浏览器模块，不能复用后台入口；入口与插图均经过资源声明、路径和摘要校验。
 
+## 版本 11：工具插件独立页面
+
+没有账号连接的工具插件使用同一 `page` 与 `mount` 契约，并继承版本 8 的工具、面板、可选 `settings` 与 `privateModel` 能力：
+
+```json
+{
+  "apiVersion": 11,
+  "tools": [
+    {
+      "id": "play",
+      "name": "开始游戏",
+      "description": "说明",
+      "inputSchema": {},
+      "modes": ["chat"]
+    }
+  ],
+  "page": {
+    "entry": "page.mjs",
+    "description": "插件简介",
+    "author": "开发者",
+    "illustration": "assets/cover.webp"
+  }
+}
+```
+
+页面上下文提供语言、资源基址、撤销信号、宿主控件和后台命令，但不提供 `connections`。
+
 模块导出 `PluginPageModule.mount(container, context)`。上下文复用语言、资源基址、撤销信号、宿主控件和所属插件的后台命令；插件负责自己的说明、登录入口与设置。宿主提供返回导航、名称、开发者、版本、可选插图和管理菜单。返回、停用、升级、移除或切换语言时撤销旧实例，停止订阅并调用清理函数；重新启用才加载新实例。旧设置弹窗与新页面复用同一装载器。
 
 声明受支持连接的页面还获得 `context.connections.request({action})`，动作是 `view / authorize / resume / cancel / refresh / disconnect`，返回脱敏状态；`subscribe(listener)` 接收宿主权限操作后的状态更新。页面不能调用 `grant`；连接成功后宿主自动为当前安装创建许可，用户可在宿主页面里的「数据访问权限」查看或撤销。界面请求绑定真实插件标识、安装标识及产物摘要，旧页面不能操作新安装。

@@ -117,12 +117,11 @@ const settingsPluginManifestSchema = toolPluginManifestBase
     tools: z.array(toolPluginManifestBase.shape.tools.element).max(32).default([]),
   })
   .refine(validToolContributions);
-const canvasPluginManifestSchema = toolPluginManifestBase
-  .extend({
-    apiVersion: z.literal(8),
-    settings: localAsset.refine((value) => /\.m?js$/.test(value)).optional(),
-  })
-  .refine(validToolContributions);
+const canvasPluginManifestBase = toolPluginManifestBase.extend({
+  apiVersion: z.literal(8),
+  settings: localAsset.refine((value) => /\.m?js$/.test(value)).optional(),
+});
+const canvasPluginManifestSchema = canvasPluginManifestBase.refine(validToolContributions);
 const appearancePluginManifestSchema = toolPluginManifestBase
   .extend({
     apiVersion: z.literal(9),
@@ -130,20 +129,18 @@ const appearancePluginManifestSchema = toolPluginManifestBase
     tools: z.array(toolPluginManifestBase.shape.tools.element).max(32).default([]),
   })
   .refine(validToolContributions);
+const pluginPageSchema = z
+  .object({
+    entry: localAsset.refine((value) => /\.m?js$/.test(value)),
+    description: z.string().trim().min(1).max(1000),
+    author: z.string().trim().min(1).max(128).optional(),
+    illustration: localAsset.refine((value) => /\.(png|jpe?g|webp|svg)$/i.test(value)).optional(),
+  })
+  .strict();
 const connectionPluginManifestSchema = toolPluginManifestBase
   .extend({
     apiVersion: z.literal(10),
-    page: z
-      .object({
-        entry: localAsset.refine((value) => /\.m?js$/.test(value)),
-        description: z.string().trim().min(1).max(1000),
-        author: z.string().trim().min(1).max(128).optional(),
-        illustration: localAsset
-          .refine((value) => /\.(png|jpe?g|webp|svg)$/i.test(value))
-          .optional(),
-      })
-      .strict()
-      .optional(),
+    page: pluginPageSchema.optional(),
     tools: z.array(toolPluginManifestBase.shape.tools.element).max(32).default([]),
     connections: z
       .array(
@@ -158,6 +155,12 @@ const connectionPluginManifestSchema = toolPluginManifestBase
       .default([]),
   })
   .refine(validToolContributions);
+const pageToolPluginManifestSchema = canvasPluginManifestBase
+  .extend({
+    apiVersion: z.literal(11),
+    page: pluginPageSchema.optional(),
+  })
+  .refine(validToolContributions);
 export const pluginManifestSchema = z.union([
   legacySearchPluginManifestSchema,
   abilityPluginManifestSchema,
@@ -169,6 +172,7 @@ export const pluginManifestSchema = z.union([
   canvasPluginManifestSchema,
   appearancePluginManifestSchema,
   connectionPluginManifestSchema,
+  pageToolPluginManifestSchema,
 ]);
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
 export function pluginToolPresentation(manifest: PluginManifest) {

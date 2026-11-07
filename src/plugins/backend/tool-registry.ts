@@ -132,7 +132,8 @@ export function createPluginToolRegistry(connections?: PluginConnectionFactory) 
                           }),
                         }
                       : {}),
-                    ...(manifest.apiVersion === 8 && scope.privateModel
+                    ...((manifest.apiVersion === 8 || manifest.apiVersion === 11) &&
+                    scope.privateModel
                       ? {
                           privateModel: {
                             imageInputSupported: scope.privateModel.imageInputSupported,
