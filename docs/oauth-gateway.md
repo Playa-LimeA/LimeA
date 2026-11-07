@@ -1,6 +1,6 @@
 # OAuth（开放授权）网关
 
-LimeA 授权网关为外部账号连接提供应用密钥保管、浏览器授权回调、令牌兑换、刷新、撤销和短期结果交付。当前实现支持 Notion（笔记协作平台），部署在 Cloudflare Workers（边缘函数服务）上。
+LimeA 授权网关为外部账号连接提供应用密钥保管、浏览器授权回调、令牌兑换、刷新、撤销和短期结果交付。当前实现支持 Notion（笔记协作平台）与 Gmail（谷歌邮箱），部署在 Cloudflare Workers（边缘函数服务）上。
 
 网关将需要应用密钥的授权步骤放在服务端执行。接入客户端领取结果后，在本地保存用户凭据；笔记内容等业务请求由客户端直接访问服务商。网关不建立 LimeA 云账号，也不长期托管用户令牌。
 
@@ -8,7 +8,7 @@ LimeA 授权网关为外部账号连接提供应用密钥保管、浏览器授�
 
 ## 当前状态
 
-截至 2026-11-06，网关协议版本为 `1`。
+截至 2026-11-07，网关协议版本为 `1`。
 
 | 能力                                       | 状态                                 |
 | ------------------------------------------ | ------------------------------------ |
@@ -20,8 +20,9 @@ LimeA 授权网关为外部账号连接提供应用密钥保管、浏览器授�
 | 真实 Notion 账号的完整授权、刷新与撤销联调 | 待验证                               |
 | LimeA 桌面连接管理、连接仓储与设置界面     | 源码已实现                           |
 | Notion 插件及宿主受控连接能力              | 源码已实现；插件在独立市场仓库分发   |
+| Google 授权、邮箱身份、刷新与撤销          | 已实现，真实 Gmail 账号联调待验证    |
 
-当前维护的网关地址为 `https://limea-oauth-relay.ky2569ly.workers.dev`，注册标识为 `notion`。可以访问[健康检查](https://limea-oauth-relay.ky2569ly.workers.dev/health)：
+当前维护的网关地址为 `https://limea-oauth-relay.ky2569ly.workers.dev`，注册标识分别为 `notion` 和 `google`。可以访问[健康检查](https://limea-oauth-relay.ky2569ly.workers.dev/health)：
 
 ```json
 { "protocolVersion": 1, "status": "ready" }
@@ -154,7 +155,7 @@ const createdAt = Date.now();
 | `requestId`         | 合法随机 UUID；作为本次创建请求的稳定标识                                                   |
 | `createdAt`         | 正整数毫秒时间戳；首次创建接纳过去 10 分钟内、最多超前 1 分钟的请求，同时受恢复时间门槛约束 |
 | `deliveryChallenge` | 43 字符无填充 Base64URL 摘要                                                                |
-| `permissionSet`     | 当前仅支持 `notion-read`                                                                    |
+| `permissionSet`     | Notion 使用 `notion-read`，Google 使用 `gmail-modify`                                       |
 
 成功创建返回事务摘要，并仅在事务仍为 `pending` 时附带 `authorizationUrl（浏览器授权地址）`：
 
@@ -211,7 +212,7 @@ https://limea-oauth-relay.ky2569ly.workers.dev/v1/registrations/notion/callback
 | `expiresAt`              | 令牌到期时间；服务商未提供期限时为 `null`                              |
 | `expiryKnowledge`        | 提供期限时为 `known`，否则为 `unknown`                                 |
 | `identity`               | 白名单身份元数据；机器人、工作区、工作区名称和外部用户标识均为可选字段 |
-| `requestedPermissionSet` | 当前固定为 `notion-read`                                               |
+| `requestedPermissionSet` | 由注册配置确定，为 `notion-read` 或 `gmail-modify`                     |
 | `capabilitiesVerified`   | 当前固定为 `false`，表示未核实服务商逐项授予的能力                     |
 
 摘要里的 `expiresAt（阶段期限）` 与 `result.expiresAt（令牌到期时间）` 是不同概念。未知令牌期限不能解释为永久有效；网关不填固定的 Notion 令牌寿命。
@@ -407,7 +408,21 @@ Notion 应用在[开发者入口](https://app.notion.com/developers/connections)
 
 插件无法通过该接口取得原始令牌、领取凭证或解密能力，也不能扩大到未登记的端点或自定义认证请求头。实际安装身份、产物摘要、当前连接及代次、许可集合和修订、会话与运行、工具执行作用域分别校验；工具收尾、停用和取消后保留的句柄失效。更新、停用、卸载或重新安装插件后需要重新许可。当前本机原生插件机制仍以信任代码为前提，不是恶意代码沙箱。
 
-网关授权请求的 `permissionSet` 和令牌摘要的 `requestedPermissionSet` 目前仍固定为 `notion-read`，这是现有网关协议中的注册配置标识；它与桌面插件清单中的 `notion-read` / `notion-read-write` 本地许可是不同字段，也不证明 Notion 服务端实际授予了哪些能力。修改 Notion 集成后台配置可能需要用户重新授权。
+Notion 注册的网关授权请求和令牌摘要使用 `notion-read`，这是现有网关协议中的注册配置标识；它与桌面插件清单中的 `notion-read` / `notion-read-write` 本地许可是不同字段，也不证明 Notion 服务端实际授予了哪些能力。修改 Notion 集成后台配置可能需要用户重新授权。
+
+## Gmail 接入
+
+Google Cloud（谷歌云控制台）的 Web（网页应用）客户端使用此授权回调地址。
+
+```text
+https://limea-oauth-relay.ky2569ly.workers.dev/v1/registrations/google/callback
+```
+
+在生产网关配置 `GOOGLE_CLIENT_ID` 和 `GOOGLE_CLIENT_SECRET` 两个运行时密钥。Gmail API（邮箱服务接口）需要在同一项目启用。处于测试状态的外部应用需将试用账号加入测试用户列表。
+
+桌面端以 `gmail-modify` 请求 `/v1/registrations/google/authorizations`，刷新和撤销使用同一注册下的 `token-operations`。该注册的事务结果、确认和取消路径也在 `/v1/registrations/google/` 下。授权使用 PKCE（授权码交换证明密钥），请求 `https://www.googleapis.com/auth/gmail.modify` 与离线访问，并从邮箱资料取得 `identity.emailAddress`。邮件数据由桌面宿主直接访问 Gmail。
+
+`connectors.gmail` 在清单中声明 `{"provider":"google","permissionSet":"gmail-modify"}`。邮箱连接与 Notion 可以同时使用。插件通过宿主读取邮件、会话、标签，以及发起草稿、发送、标签修改和移入回收站请求。写操作复用会话审批策略，发送卡显示收件人、主题及正文。
 
 ## 宿主凭据与恢复
 
