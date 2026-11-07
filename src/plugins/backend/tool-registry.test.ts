@@ -40,6 +40,27 @@ const runtimeContext = (run: RunRecord) => ({
 });
 const name = pluginToolName(manifest.id, 'start');
 
+test('插件写入声明交给宿主审批，插件停用撤销运行定义', () => {
+  const registry = createPluginToolRegistry();
+  assert.ok('tools' in manifest);
+  const declared = pluginManifestSchema.parse({
+    ...manifest,
+    tools: [{ ...manifest.tools[0], access: 'write' }],
+  });
+  registry.facade(declared, () => true).register('start', async () => ({ ok: true }));
+  assert.equal(registry.requiresWriteApproval(name), true);
+  assert.doesNotThrow(() => registry.validateInput(name, {}));
+  assert.throws(
+    () => registry.validateInput(name, { unexpected: true }),
+    /plugin-tool-invalid-input/,
+  );
+  assert.throws(() => registry.validateInput(name, null), /plugin-tool-invalid-input/);
+  registry.remove(declared.id);
+  assert.throws(() => registry.validateInput(name, {}), /plugin-tool-unavailable/);
+  assert.equal(registry.requiresWriteApproval(name), false);
+  assert.deepEqual(registry.definitions(context), []);
+});
+
 test('接口10连接句柄绑定真实工具执行，收尾和插件停用立即撤销，旧接口不获得连接', async () => {
   const contexts: { signal: AbortSignal; runId: string; sessionId: string; executionId: string }[] =
     [];

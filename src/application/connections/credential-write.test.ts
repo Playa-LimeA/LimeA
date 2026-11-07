@@ -66,7 +66,7 @@ test('writer dispatches exactly once with fixed credential destination and refus
   assert.equal(calls, 1);
 });
 for (const [status, code] of [
-  [400, 'connection-invalid-write'],
+  [400, 'connection-write-rejected'],
   [401, 'connection-reauthorization-required'],
   [403, 'connection-capability-denied'],
   [404, 'connection-object-unavailable'],

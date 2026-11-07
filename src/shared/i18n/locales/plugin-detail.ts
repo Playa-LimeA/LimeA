@@ -9,7 +9,7 @@ export const zhPluginDetail = {
   access: '数据访问权限',
   readScope: '读取你在 Notion 中共享的页面：搜索页面标题、读取页面属性和内容块。不会写入内容。',
   writeScope:
-    '读取你授权的 Notion 工作区成员及共享的页面、数据库、视图和评论，并可修改共享内容；每次写入都需要单独确认。实际范围取决于 Notion 集成授权。',
+    '读取你授权的 Notion 工作区成员及共享的页面、数据库、视图和评论，并可修改共享内容；操作权限跟随当前会话设置。实际范围取决于 Notion 集成授权。',
   allowed: '已允许使用当前连接',
   notAllowed: '尚未允许使用当前连接',
   allow: '允许插件使用',
@@ -39,7 +39,7 @@ export const enPluginDetail: Record<keyof typeof zhPluginDetail, string> = {
   readScope:
     'Read pages shared in Notion: search page titles, read properties and content blocks. Does not write content.',
   writeScope:
-    'Read authorized workspace members and shared pages, databases, views and comments, and modify shared content. Each write requires separate confirmation; actual access depends on Notion authorization.',
+    'Read authorized workspace members and shared pages, databases, views and comments, and modify shared content. Operations follow the current conversation permissions; actual access depends on Notion authorization.',
   allowed: 'Allowed to use this connection',
   notAllowed: 'Not allowed to use this connection',
   allow: 'Allow plugin access',

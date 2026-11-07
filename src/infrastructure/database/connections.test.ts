@@ -194,6 +194,62 @@ test('write intent requires a matching manual approval, survives recovery, and c
       workspaceId: 'original-workspace',
       workspaceName: '原始工作区',
     };
+    // A semantic tool's automatic approval is valid only with a persisted permissive policy.
+    const semantic = JSON.stringify({ body: payload.body });
+    for (const [n, mode] of [
+      [1, 'request'],
+      [2, 'auto'],
+      [3, 'full'],
+    ] as const) {
+      const e = 'semantic' + n;
+      addExecution(e);
+      db.prepare('UPDATE tool_executions SET name=?, input_json=? WHERE execution_id=?').run(
+        pluginToolName('connectors.notion', 'create_page'),
+        semantic,
+        e,
+      );
+      if (n === 1) {
+        db.prepare('INSERT INTO character_library(character_id, latest_revision) VALUES(?,1)').run(
+          'role:test',
+        );
+        db.prepare(
+          "INSERT INTO character_revisions(character_id,revision,summary,runtime,archive) VALUES(?,1,?,'{}',X'00')",
+        ).run('role:test', JSON.stringify({ name: '西西' }));
+        db.prepare("INSERT OR REPLACE INTO run_characters(run_id,snapshot) VALUES('r',?)").run(
+          JSON.stringify({ characterId: 'role:test', revision: 1 }),
+        );
+      }
+      const approval = store.createApproval({
+        approvalId: 'approval-' + e,
+        executionId: e,
+        inputJson: semantic,
+        path: request.method + ' ' + request.path,
+        kind: 'connection-write',
+        accessMode: 'write',
+        automatic: true,
+      });
+      if (n === 1) {
+        assert.equal(approval.actorName, '西西');
+        db.prepare('UPDATE character_revisions SET summary=? WHERE character_id=?').run(
+          JSON.stringify({ name: '新名字' }),
+          'role:test',
+        );
+        assert.equal(store.getApproval(approval.request.approvalId)?.actorName, '西西');
+      }
+      const nextIntent = { ...intent, executionId: e };
+      assert.throws(() => store.beginConnectionWrite(nextIntent), /策略/);
+      db.prepare("UPDATE runs SET permission_mode=? WHERE run_id='r'").run(mode);
+      store.captureToolPolicy({ executionId: e, permissionMode: mode });
+      if (mode === 'request') assert.throws(() => store.beginConnectionWrite(nextIntent), /策略/);
+      else {
+        assert.throws(() => store.beginConnectionWrite({ ...nextIntent, hash: 'f'.repeat(64) }));
+        store.beginConnectionWrite(nextIntent);
+        store.finishConnectionWrite({ executionId: e, status: 'completed', code: null });
+        db.prepare(
+          "UPDATE tool_executions SET status='succeeded',result_json='{}',finished_at=1 WHERE execution_id=?",
+        ).run(e);
+      }
+    }
     assert.throws(() => store.beginConnectionWrite(intent));
     db.prepare(
       "INSERT INTO tool_approvals(approval_id,execution_id,path,kind,access_mode,input_json,status,automatic,created_at) VALUES('a1','e1',?,'connection-write','write',?,'approved',0,0)",

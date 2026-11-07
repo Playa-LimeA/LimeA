@@ -89,6 +89,7 @@ const toolPluginManifestBase = backgroundPluginManifestSchema.extend({
           id: z.string().regex(/^[a-z][a-z0-9_]{0,31}$/),
           name: z.string().min(1).max(128),
           description: z.string().min(1).max(8000),
+          access: z.enum(['read', 'write']).optional(),
           inputSchema: z.record(z.string(), jsonValue),
           modes: z
             .array(z.enum(['work', 'chat', 'learn', 'group']))

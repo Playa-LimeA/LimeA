@@ -1,3 +1,4 @@
+import { isNotionWriteTool } from '../../infrastructure/connections/notion-operations.ts';
 import { createConnectionService } from '../../application/connections/connection-service.ts';
 import { createGatewayClient } from '../../application/connections/gateway-client.ts';
 import { createCredentialRequester } from '../../application/connections/credential-request.ts';
@@ -21,7 +22,6 @@ import { createAgentWriteGate } from '../../application/agents/write-gate.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
 import { isAgentTool } from '../../shared/contracts/subagents.ts';
 import { isPluginToolName } from '../../shared/contracts/tools/plugin.ts';
-import { pluginToolName } from '../../plugins/backend/tool-registry.ts';
 import { createQuestionService } from '../../application/conversations/question-service';
 import type { AskSettings } from '../../shared/contracts/tools/ask';
 import { createSearchService } from '../../application/search/search-service';
@@ -557,8 +557,12 @@ export function composeServices(options: {
       },
       authorize: async (run, record, signal, pending) => {
         await agents.checkPermission(run);
-        if (record.name === pluginToolName('connectors.notion', 'request_write'))
+        if (isNotionWriteTool(record.name))
           return permissions.authorizeConnectionWrite(run, record, signal, pending);
+        if (plugins.tools.requiresWriteApproval(record.name)) {
+          plugins.tools.validateInput(record.name, record.input);
+          return permissions.authorizePluginWrite(run, record, signal, pending);
+        }
         if (isPluginToolName(record.name) || isAgentTool(record.name))
           return { workspaceRoot: run.workspaceRoot ?? '', signal };
         return permissions.authorize(run, record, signal, pending);

@@ -125,6 +125,10 @@ export const TOOL_INPUT_MAX_BYTES: Record<string, number> = {
   KnowledgeTask: 32 * 1024,
   // 24,000-byte Notion write body plus its JSON envelope.
   plugin_3540bc67aaf4a7ad_request_write: 32 * 1024,
+  plugin_3540bc67aaf4a7ad_create_page: 32 * 1024,
+  plugin_3540bc67aaf4a7ad_append_blocks: 32 * 1024,
+  plugin_3540bc67aaf4a7ad_update_page: 32 * 1024,
+  plugin_3540bc67aaf4a7ad_create_comment: 32 * 1024,
   // 子任务和背景各 16000 字符，需容纳 UTF-8 与 JSON 转义，而非默认 16 KiB。
   SpawnAgent: 256 * 1024,
   SendAgent: 128 * 1024,

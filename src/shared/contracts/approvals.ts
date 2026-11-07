@@ -4,6 +4,7 @@ import type { ToolName } from './tools/tool.ts';
 export type ApprovalRequestChunk = Extract<UIMessageChunk, { type: 'tool-approval-request' }>;
 export type ApprovalResponseChunk = Extract<UIMessageChunk, { type: 'tool-approval-response' }>;
 export interface ToolApproval {
+  actorName?: string;
   request: ApprovalRequestChunk;
   response: ApprovalResponseChunk | null;
   sessionId: string;

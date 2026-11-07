@@ -23,7 +23,7 @@ export function createCredentialWriter(fetcher: typeof fetch = fetch) {
       await response.body?.cancel();
       const code =
         response.status === 400
-          ? 'connection-invalid-write'
+          ? 'connection-write-rejected'
           : response.status === 401
             ? 'connection-reauthorization-required'
             : response.status === 403

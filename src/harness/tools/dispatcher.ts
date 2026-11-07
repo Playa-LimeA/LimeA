@@ -10,9 +10,7 @@ import type { ToolExecution, ToolStore } from '../ports/tool-store.ts';
 import { parseToolInput } from '../../shared/contracts/tools/tool.ts';
 import { AskError } from '../../shared/contracts/tools/ask.ts';
 import { SkillError } from '../../shared/contracts/skills.ts';
-import { pluginToolName } from '../../plugins/backend/tool-registry.ts';
-
-const notionWriteTool = pluginToolName('connectors.notion', 'request_write');
+import { isNotionWriteTool } from '../../infrastructure/connections/notion-operations.ts';
 
 export class ToolStorageError extends Error {
   constructor() {
@@ -172,8 +170,8 @@ export async function dispatchTool(options: {
         ? error.code
         : prefix + '-io-failed';
     let uncertainWrite =
-      code === 'connection-write-unknown' && options.record.name === notionWriteTool;
-    if (options.record.name === notionWriteTool && claimedForExecution) {
+      code === 'connection-write-unknown' && isNotionWriteTool(options.record.name);
+    if (isNotionWriteTool(options.record.name) && claimedForExecution) {
       try {
         // A completed request is still an unknown tool outcome when the handler did
         // not return successfully: a model retry could duplicate its side effect.
@@ -205,6 +203,9 @@ export async function dispatchTool(options: {
               ? 'cancelled'
               : 'failed',
         errorCode: code,
+        ...(error instanceof FileReadError && error.detail
+          ? { errorMessage: error.detail.slice(0, 2048) }
+          : {}),
         ...(error instanceof ContextArchiveError ||
         error instanceof KnowledgeError ||
         error instanceof CommandError ||

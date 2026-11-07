@@ -26,6 +26,7 @@ import {
   resolveWorkspaceTarget,
 } from '../../infrastructure/filesystem/workspace-path.ts';
 import { confirmToolWrite } from '../../harness/tools/dispatcher.ts';
+import { resolveNotionToolWrite } from '../../infrastructure/connections/notion-operations.ts';
 
 /** 设备时间提示：模型没有时钟，用它对齐“今天/明天”等相对时间表达。 */
 function deviceTimeNotice(): ModelMessage {
@@ -131,6 +132,11 @@ export function createToolPermissions(
         saved.path !== path ||
         saved.inputJson !== JSON.stringify(execution.input)
       ) {
+        if (kind === 'connection-write')
+          throw new FileReadError(
+            'connection-write-denied',
+            '本次插件操作未获批准，不要更换工具重试同一操作。',
+          );
         if (isBrowserTool(execution.name)) throw new BrowserError('browser-approval-denied');
         throw new FileReadError(
           execution.name === 'WebFetch'
@@ -149,43 +155,64 @@ export function createToolPermissions(
       signal.removeEventListener('abort', abort);
     }
   }
+  async function authorizeWrite(
+    run: RunRecord,
+    execution: ToolExecution,
+    signal: AbortSignal,
+    onPending: () => Promise<void>,
+    target: string,
+  ): Promise<ToolScope> {
+    const session = await confirmToolWrite(() => store.getSession(run.sessionId));
+    const mode =
+      (session?.workspaceBoundAt != null ? session.permissionMode : run.permissionMode) ??
+      'request';
+    const policy = await confirmToolWrite(() =>
+      store.captureToolPolicy({ executionId: execution.executionId, permissionMode: mode }),
+    );
+    if (!policy)
+      throw new FileReadError('connection-write-denied', '会话权限已变化，本次操作未执行。');
+    await approve(
+      execution,
+      signal,
+      onPending,
+      target,
+      policy.permissionMode !== 'request',
+      'connection-write',
+      'write',
+    );
+    return { workspaceRoot: run.workspaceRoot ?? '', sessionId: run.sessionId, signal };
+  }
   return {
+    async authorizePluginWrite(
+      run: RunRecord,
+      execution: ToolExecution,
+      signal: AbortSignal,
+      onPending: () => Promise<void>,
+    ): Promise<ToolScope> {
+      return authorizeWrite(run, execution, signal, onPending, execution.name);
+    },
     async authorizeConnectionWrite(
       run: RunRecord,
       execution: ToolExecution,
       signal: AbortSignal,
       onPending: () => Promise<void>,
     ): Promise<ToolScope> {
-      const input: unknown = execution.input;
-      if (
-        !input ||
-        typeof input !== 'object' ||
-        Array.isArray(input) ||
-        !('method' in input) ||
-        !('path' in input) ||
-        typeof input.method !== 'string' ||
-        !['POST', 'PATCH', 'DELETE'].includes(input.method) ||
-        typeof input.path !== 'string' ||
-        !input.path.startsWith('/v1/') ||
-        (input.method === 'DELETE'
-          ? 'body' in input
-          : !('body' in input) ||
-            !input.body ||
-            typeof input.body !== 'object' ||
-            Array.isArray(input.body)) ||
-        Object.keys(input).some((key) => !['method', 'path', 'body'].includes(key))
-      )
-        throw new FileReadError('plugin-invalid-input');
-      await approve(
+      let operation;
+      try {
+        operation = resolveNotionToolWrite(execution.name, execution.input);
+      } catch {
+        throw new FileReadError(
+          'connection-invalid-write',
+          '请求尚未发送。请使用声明的操作和参数；追加内容使用 append_blocks。',
+        );
+      }
+      return authorizeWrite(
+        run,
         execution,
         signal,
         onPending,
-        `${input.method} ${input.path}`,
-        false,
-        'connection-write',
-        'write',
+        `${operation.method} ${operation.path}`,
       );
-      return { workspaceRoot: run.workspaceRoot ?? '', sessionId: run.sessionId, signal };
     },
     async modelContext(run: RunRecord): Promise<readonly ModelMessage[]> {
       // 时间不依赖命令能力，即使没有 shell 也始终注入。

@@ -6,8 +6,7 @@ import {
   type ConnectionStore,
 } from '../../application/ports/connection-store.ts';
 import { fail } from './errors.ts';
-import { canonicalNotionWrite } from '../connections/notion-write.ts';
-import { pluginToolName } from '../connections/plugin-tool-name.ts';
+import { isNotionWriteTool, resolveNotionToolWrite } from '../connections/notion-operations.ts';
 
 export function createConnectionRepositories(db: DatabaseSync): {
   [K in keyof ConnectionStore]: (
@@ -49,13 +48,22 @@ export function createConnectionRepositories(db: DatabaseSync): {
         .get(`${input.method} ${input.path}`, input.executionId, input.runId, input.sessionId);
       if (
         !row ||
-        row['toolName'] !== pluginToolName('connectors.notion', 'request_write') ||
+        !isNotionWriteTool(String(row['toolName'])) ||
         row['runStatus'] !== 'running' ||
-        row['approvalStatus'] !== 'approved' ||
-        row['automatic'] !== 0
+        row['approvalStatus'] !== 'approved'
       )
         fail('connection-write-denied', '连接写入未获批准');
-      const approved = canonicalNotionWrite(JSON.parse(String(row['inputJson'])));
+      if (row['automatic']) {
+        const policy = db
+          .prepare('SELECT permission_mode FROM tool_execution_policies WHERE execution_id=?')
+          .get(input.executionId);
+        if (!policy || !['auto', 'full'].includes(String(policy['permission_mode'])))
+          fail('connection-write-denied', '自动批准缺少有效的宿主执行策略');
+      }
+      const approved = resolveNotionToolWrite(
+        String(row['toolName']),
+        JSON.parse(String(row['inputJson'])),
+      );
       if (
         approved.hash !== input.hash ||
         approved.method !== input.method ||

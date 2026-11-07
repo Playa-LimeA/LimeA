@@ -9,10 +9,14 @@ export function createApprovalRepositories(db: DatabaseSync, transact: <T>(actio
     .prepare('PRAGMA table_info(tool_approvals)')
     .all()
     .some((row) => row['name'] === 'kind');
+  const hasActor = db
+    .prepare('PRAGMA table_info(tool_approvals)')
+    .all()
+    .some((row) => row['name'] === 'actor_name');
   const getApproval = (value: string): ToolApproval | null => {
     const row = db
       .prepare(
-        `SELECT ${extended ? 'a.kind,a.access_mode AS accessMode,' : "'file' AS kind,'read' AS accessMode,"}a.approval_id AS approvalId,a.execution_id AS executionId,a.path,a.input_json AS inputJson,a.status,a.automatic,a.created_at AS createdAt,t.call_id AS toolCallId,t.name AS toolName,t.run_id AS runId,r.session_id AS sessionId FROM tool_approvals a JOIN tool_executions t ON t.execution_id=a.execution_id JOIN runs r ON r.run_id=t.run_id WHERE a.approval_id=?`,
+        `SELECT ${hasActor ? 'a.actor_name AS actorName,' : ''}${extended ? 'a.kind,a.access_mode AS accessMode,' : "'file' AS kind,'read' AS accessMode,"}a.approval_id AS approvalId,a.execution_id AS executionId,a.path,a.input_json AS inputJson,a.status,a.automatic,a.created_at AS createdAt,t.call_id AS toolCallId,t.name AS toolName,t.run_id AS runId,r.session_id AS sessionId FROM tool_approvals a JOIN tool_executions t ON t.execution_id=a.execution_id JOIN runs r ON r.run_id=t.run_id WHERE a.approval_id=?`,
       )
       .get(id.parse(value));
     if (!row) return null;
@@ -23,18 +27,25 @@ export function createApprovalRepositories(db: DatabaseSync, transact: <T>(actio
       toolCallId: String(row['toolCallId']),
       reason: automatic
         ? 'Allowed by the saved run policy'
-        : row['kind'] === 'knowledge-base'
-          ? 'Access the selected knowledge base for this session'
-          : row['kind'] === 'browser'
-            ? 'Use the signed-in browser for this run, including website third-party resources and requests'
-            : row['accessMode'] === 'write'
-              ? `${String(row['toolName'])} may write this file for this run`
-              : row['kind'] === 'directory'
-                ? 'Recursively read this directory for this run'
-                : 'Read a file outside the workspace for this run',
+        : row['kind'] === 'connection-write'
+          ? 'Permit this plugin operation for the current request'
+          : row['kind'] === 'knowledge-base'
+            ? 'Access the selected knowledge base for this session'
+            : row['kind'] === 'browser'
+              ? 'Use the signed-in browser for this run, including website third-party resources and requests'
+              : row['accessMode'] === 'write'
+                ? `${String(row['toolName'])} may write this file for this run`
+                : row['kind'] === 'directory'
+                  ? 'Recursively read this directory for this run'
+                  : 'Read a file outside the workspace for this run',
       isAutomatic: automatic,
     };
     return {
+      ...(hasActor
+        ? {
+            actorName: String(row['actorName'] ?? 'LimeA'),
+          }
+        : {}),
       request,
       response: ['approved', 'denied'].includes(String(row['status']))
         ? {
@@ -127,6 +138,17 @@ export function createApprovalRepositories(db: DatabaseSync, transact: <T>(actio
           input.automatic ? Date.now() : null,
           ...(extended ? [input.kind, input.accessMode] : []),
         );
+        if (hasActor) {
+          const actor = db
+            .prepare(
+              "SELECT json_extract(v.summary,'$.name') AS name FROM tool_executions t JOIN run_characters c ON c.run_id=t.run_id JOIN character_revisions v ON v.character_id=json_extract(c.snapshot,'$.characterId') AND v.revision=json_extract(c.snapshot,'$.revision') WHERE t.execution_id=?",
+            )
+            .get(input.executionId);
+          db.prepare('UPDATE tool_approvals SET actor_name=? WHERE approval_id=?').run(
+            String(actor?.['name'] ?? 'LimeA'),
+            input.approvalId,
+          );
+        }
         return getApproval(input.approvalId)!;
       });
     },
