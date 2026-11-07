@@ -1,6 +1,6 @@
 # 界面消息流依赖契约
 
-核对日期：2026-10-13。本文记录 LimeA 拟复用的 AI SDK UI（界面消息与流处理模块）公共 API（应用编程接口）及实际行为，作为开工前决策门和依赖升级检查清单。已安装版本是 `ai@7.0.137`；正文、可见推理及首个文本 Read 工具已按此契约接入产品。SDK 能力门与产品交接测试分别验证。
+核对日期：2026-10-13。本文记录 LimeA 拟复用的 AI SDK UI（界面消息与流处理模块）公共 API（应用编程接口）及实际行为，作为接入前决策门和依赖升级检查清单。已安装版本是 `ai@7.0.137`；正文、可见推理及首个文本 Read 工具已按此契约接入产品。SDK 能力门与产品交接测试分别验证。
 
 ## 依赖范围
 
@@ -49,7 +49,7 @@ pnpm test:ui-message-stream
 
 对应 [ui-message-stream.test.mjs](../tests/ui-message-stream.test.mjs)，只使用真实 SDK 与内存标准流，不访问网络或读取凭据。验证结果须同时记录精确依赖版本和测试结果；这些测试不证明产品桥接或数据库恢复已经完成。
 
-2026-10-13 验证结果：`ai@7.0.137` 的 10 项行为测试全部通过。显式标识路由及空解析器有界重建接续两项 SDK 能力门通过；使用该方案的条件是独立后台身份、前置顺序校验、错误终止和权威快照隔离。产品层对应 [conversation-view.test.mjs](../tests/conversation-view.test.mjs) 和 [conversation-stream-backend.test.mjs](../tests/conversation-stream-backend.test.mjs)，分别验证真实读取器的身份关联、快照交接、去重与异常恢复，以及异步仓储期间的真实尾部水位、切批与订阅代次。它们包含在 `pnpm test:harness`；真实桌面路径由 `pnpm test:harness:electron` 验证。
+`ai@7.0.137` 的行为测试已通过：显式标识路由及空解析器有界重建接续两项 SDK 能力门通过；使用该方案的条件是独立后台身份、前置顺序校验、错误终止和权威快照隔离。产品层对应 [conversation-view.test.mjs](../tests/conversation-view.test.mjs) 和 [conversation-stream-backend.test.mjs](../tests/conversation-stream-backend.test.mjs)，分别验证真实读取器的身份关联、快照交接、去重与异常恢复，以及异步仓储期间的真实尾部水位、切批与订阅代次。它们包含在 `pnpm test:harness`；真实桌面路径由 `pnpm test:harness:electron` 验证。
 
 ## 升级检查
 
@@ -62,7 +62,7 @@ pnpm test:ui-message-stream
 
 按 API 行为锁定，不依赖特定内部行号、私有函数名称或某个版本的偶然输出格式。
 
-2026-10-13 产品集成验收：公共读取器能力门 10/10、界面适配 13/13、后端交接 14/14；完整检查通过，207/207 全量回归通过。桌面三协议验证使用本机模拟接口，不代表所有在线渠道已逐一验证。
+集成验证覆盖公共读取器能力门、界面适配和后端交接；完整检查与回归通过。桌面三协议验证使用本地模拟接口，不代表所有在线渠道已逐一验证。
 
 ## 已接入的 Read 工具分块
 
