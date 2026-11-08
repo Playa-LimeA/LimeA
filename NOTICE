@@ -85,11 +85,12 @@ Microsoft MXC
 源码:             https://github.com/lobehub/lobe-icons
 包校验:           sha512-Hw7EPPgVnC4NZLXBfTNJG6hyQgqECfUPC11VVXodPSr1aebKcFxDZlSpxhWwYNdCc6bhxps/x5TtXoPmfKH2ag==
 完整声明:         LICENSES/Lobe-Icons-LICENSE.txt
-说明:             保留 SVG 原始内容；GLM 和智谱统一使用 Z.ai 标识，小米使用 XiaomiMiMo 标识。
+说明:             除下述主题适配外保留 SVG 原始内容；GLM 和智谱统一使用 Z.ai 标识，小米使用 XiaomiMiMo 标识。
                   阿里云百炼使用 alibabacloud-color.svg，火山方舟使用 volcengine-color.svg，
                   模型使用 Claude、Qwen、Doubao、Gemma、Grok、Meta、Mistral、Cohere、Yi 的独立标识。
                   21 个资源均取自上述固定版本，包校验不变；MCP 导航使用 mcp.svg。
                   单色 SVG 通过遮罩继承界面文字颜色，彩色 SVG 保留上游配色。
+                  Kimi 图标在原始路径上增加宿主主题适配：浅色使用黑色 K，深色使用白色 K，蓝色点缀保留原色。
                   model-brand.ts 参考同一上游提交 src/features/modelConfig.ts 的家族别名，
                   加入 canonical ID 和目录家族优先、名称边界与未知回退，GLM 全系列按产品要求使用 Z.ai。
 
