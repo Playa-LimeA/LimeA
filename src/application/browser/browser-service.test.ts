@@ -326,6 +326,47 @@ test('tool create, reopen and close carry the run and cancellation signal; manua
   assert.equal(calls.length, count);
 });
 
+test('浏览器能力跟随模式配置：学习模式可用，未开放模式的会话被拒绝', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-browser-mode-'));
+  const db = await openDatabase({
+    databasePath: join(directory, 'limea.sqlite'),
+    migrationsDirectory,
+  });
+  t.after(async () => {
+    await db.close();
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  });
+  db.store.createSession({ sessionId: 'LEARN', title: '学习', conversationMode: 'learn' });
+  db.store.createSession({ sessionId: 'CHAT', title: '聊天', conversationMode: 'chat' });
+  const calls: BrowserHostRequest[] = [];
+  const service = createBrowserService({
+    store: db.store as unknown as BrowserStore & ConversationStore,
+    host: {
+      async request(input) {
+        calls.push(input);
+        return {};
+      },
+    },
+    screenshot: async () => {
+      throw Error('unused');
+    },
+  });
+  const tool = (name: string) => service.tools.find((t) => t.name === name)!;
+  const scope = (sessionId: string) => ({
+    sessionId,
+    runId: `run-${sessionId}`,
+    executionId: 'execution',
+    workspaceRoot: directory,
+    signal: new AbortController().signal,
+  });
+  await tool('BrowserControl').execute({ action: 'start' }, scope('LEARN'));
+  assert.ok(calls.length > 0, '学习模式应能驱动浏览器宿主');
+  await assert.rejects(
+    tool('BrowserControl').execute({ action: 'start' }, scope('CHAT')),
+    /browser-session-unavailable/,
+  );
+});
+
 test('host events cannot resurrect closed pages or update a different owner through the database worker', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-browser-event-race-'));
   const databasePath = join(directory, 'limea.sqlite');

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { ModelMessage } from 'ai';
+import { modeAllowsTool } from '../../shared/conversation-modes.ts';
 import { BROWSER_LIFECYCLE, BROWSER_READ, browserStateNotice } from './browser-guidance.ts';
 import { browserAssistanceQuestion } from '../../shared/contracts/browser-assistance.ts';
 import type { BrowserStore } from '../ports/browser-store.ts';
@@ -49,7 +50,8 @@ export function createBrowserService(options: {
   };
   async function session(sessionId: string) {
     const record = await store.getSession(sessionId);
-    if (!record || (record.conversationMode ?? 'work') !== 'work')
+    // 浏览器能力跟随模式配置，不再写死工作模式；新增模式只改 MODE_CONFIG 即可。
+    if (!record || !modeAllowsTool(record.conversationMode ?? 'work', 'BrowserControl'))
       throw new BrowserError('browser-session-unavailable');
   }
   async function page(sessionId: string, pageId: string) {

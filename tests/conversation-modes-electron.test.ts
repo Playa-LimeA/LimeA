@@ -283,10 +283,28 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     for (let attempt = 0; pending.length < 5 && attempt < 150; attempt++)
       await page.waitForTimeout(100);
     assert.equal(pending.length, 5);
-    assert.deepEqual(
-      requests[4]!.tools!.map((tool) => tool.function.name),
-      ['PopQuiz'],
-    );
+    // Learn 开放共享工具，子代理与定时任务仍只在 Work 提供。
+    const learnTools = requests[4]!.tools!.map((tool) => tool.function.name);
+    for (const tool of [
+      'PopQuiz',
+      'ContextArchive',
+      'Read',
+      'Write',
+      'shell',
+      'KnowledgeBase',
+      'BrowserControl',
+    ])
+      assert.ok(learnTools.includes(tool), `learn 应开放 ${tool}`);
+    for (const tool of [
+      'SpawnAgent',
+      'GetAgent',
+      'SendAgent',
+      'WaitAgents',
+      'StopAgent',
+      'Automation',
+    ])
+      assert.ok(!learnTools.includes(tool), `learn 不应开放 ${tool}`);
+    assert.ok(learnTools.length >= 20, 'learn 工具集不应回落到少量内置工具');
     pending[4]!.end(
       readProtocolStream(
         'chat-completions',
