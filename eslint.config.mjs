@@ -72,6 +72,7 @@ export default defineConfig(
     // 本地独立角色库和插件工作区不进主仓库质量门禁。
     'LimeA-Characters/**',
     'LimeA-Plugins/**',
+    'LimeA-Web/**',
     'src/ui/default/assets/**',
     'src/infrastructure/database/migrations/**',
     'packages/*/dist/**',

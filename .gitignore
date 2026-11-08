@@ -39,3 +39,6 @@ node_modules/
 
 # 本机专用的角色设计文件夹
 /.character-design/
+
+# 官网静态站点（独立维护，不随仓库分发）
+/LimeA-Web/
