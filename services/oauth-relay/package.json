@@ -2,6 +2,7 @@
   "name": "@limea/oauth-relay",
   "version": "0.1.0",
   "private": true,
+  "license": "Apache-2.0",
   "type": "module",
   "packageManager": "pnpm@12.10.1",
   "engines": {

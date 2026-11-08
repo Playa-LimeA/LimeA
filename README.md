@@ -73,4 +73,4 @@ pnpm start
 - [技能（SKILL.md）](docs/skills.md)
 - [第三方来源声明](NOTICE)
 
-LimeA 自有代码使用 MIT 许可，见 [LICENSE](LICENSE)。AI Elements 参数与结果组件的衍生文件使用 Apache-2.0 许可，来源与修改见 [NOTICE](NOTICE)，完整条款见 [LICENSES/AI-Elements-LICENSE.txt](LICENSES/AI-Elements-LICENSE.txt)。
+LimeA 自有代码使用 Apache-2.0 许可，见 [LICENSE](LICENSE)。第三方作品的来源、修改与许可归属见 [NOTICE](NOTICE)；AI Elements 参数与结果组件的衍生文件同样按 Apache-2.0 分发，完整条款见 [LICENSES/AI-Elements-LICENSE.txt](LICENSES/AI-Elements-LICENSE.txt)。

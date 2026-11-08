@@ -26,7 +26,7 @@ Set your own boundaries and maintain real-world relationships and support. If in
 
 ## 3. Open-source licensing and software warranties
 
-The project’s own code is released under the **MIT License**. Subject to its conditions, including retaining the relevant copyright and permission notices, you may use, copy, modify, and distribute the covered code, including commercially. The license text distributed with the project governs the complete rights and obligations. [Full license](https://opensource.org/license/mit)
+The project’s own code is released under the **Apache License 2.0**. Subject to its conditions, you may use, copy, modify, and distribute the covered code, including commercially. The license requires retaining copyright, license, and NOTICE notices, marking modified files, and it provides an express patent grant. The license text distributed with the project governs the complete rights and obligations. [Full license](https://www.apache.org/licenses/LICENSE-2.0)
 
 The software is provided as is, without the express or implied warranties excluded by the license. This project does not guarantee that the software will be error-free, continuously available, or suitable for every purpose.
 
