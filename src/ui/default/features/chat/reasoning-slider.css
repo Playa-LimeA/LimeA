@@ -96,10 +96,8 @@
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: white;
-  box-shadow:
-    0 1px 3px rgb(0 0 0 / 18%),
-    0 0 0 1px rgb(0 0 0 / 12%);
+  background: var(--ui-slider-thumb);
+  box-shadow: var(--ui-slider-thumb-shadow);
   transition: left 120ms ease-out;
 }
 .reasoning-slider-bubble {

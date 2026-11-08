@@ -71,7 +71,7 @@
   flex: 0 0 auto;
   border-radius: var(--ui-radius-md);
   background: color-mix(in oklch, var(--primary) 10%, transparent);
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 .subagent-settings-preset-copy {
   display: grid;

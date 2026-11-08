@@ -7,7 +7,7 @@
 }
 .canvas-editor {
   overflow: hidden;
-  border: 1px solid var(--border, #353535);
+  border: 1px solid var(--border);
   border-radius: 10px;
 }
 .canvas-toolbar {
@@ -16,12 +16,12 @@
   align-items: center;
   gap: 6px;
   padding: 8px;
-  background: var(--background, #171717);
+  background: var(--background);
 }
 button {
-  border: 1px solid var(--border, #353535);
+  border: 1px solid var(--border);
   border-radius: 6px;
-  color: var(--foreground, #eee);
+  color: var(--foreground);
   background: transparent;
   font: inherit;
   font-size: 12px;
@@ -35,8 +35,8 @@ button {
 }
 button:hover:not(:disabled),
 button[aria-pressed='true'] {
-  color: var(--primary-foreground, #172612);
-  background: var(--primary, #adeb78);
+  color: var(--primary-foreground);
+  background: var(--primary);
 }
 button:disabled {
   opacity: 0.4;
@@ -45,14 +45,14 @@ button:disabled {
 button:focus-visible,
 input:focus-visible,
 [data-slot='slider-thumb']:focus-visible {
-  outline: 2px solid var(--primary, #adeb78);
+  outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 input[type='color'] {
   width: 32px;
   height: 32px;
   padding: 3px;
-  border: 1px solid var(--border, #353535);
+  border: 1px solid var(--border);
   border-radius: 6px;
   background: transparent;
   cursor: pointer;
@@ -63,7 +63,7 @@ input[type='color'] {
   gap: 4px;
 }
 .canvas-history {
-  border-inline-start: 1px solid var(--border, #353535);
+  border-inline-start: 1px solid var(--border);
   padding-inline-start: 6px;
 }
 .canvas-width {
@@ -78,7 +78,7 @@ input[type='color'] {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  color: var(--muted-foreground, #aaa);
+  color: var(--muted-foreground);
 }
 [data-slot='slider'] {
   position: relative;
@@ -95,29 +95,30 @@ input[type='color'] {
   height: 4px;
   overflow: hidden;
   border-radius: 999px;
-  background: var(--border, #353535);
+  background: var(--border);
 }
 [data-slot='slider-range'] {
   position: absolute;
   height: 100%;
-  background: var(--primary, #adeb78);
+  background: var(--primary);
 }
 [data-slot='slider-thumb'] {
   display: block;
   width: 14px;
   height: 14px;
-  border: 2px solid var(--primary, #adeb78);
+  border: 2px solid var(--primary);
   border-radius: 50%;
-  background: var(--background, #171717);
+  background: var(--background);
   cursor: ew-resize;
 }
 .canvas-surface:focus-visible {
-  outline: 2px solid var(--primary, #adeb78);
+  outline: 2px solid var(--primary);
   outline-offset: -2px;
 }
 .canvas-surface {
   width: 100%;
   aspect-ratio: 4 / 3;
+  /* 作品使用白色纸面；它是导出内容的一部分，不跟随编辑器主题。 */
   background: white;
   touch-action: none;
 }

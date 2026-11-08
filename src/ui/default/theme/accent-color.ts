@@ -28,7 +28,7 @@ const CUSTOM_REASONING_PEAK =
 const ACCENT_VARIABLES = [
   '--primary',
   '--primary-foreground',
-  '--ring',
+  '--ui-accent-ring',
   '--ui-reasoning-peak',
   '--ui-reasoning-mark',
   '--ui-reasoning-mark-opacity',
@@ -86,7 +86,7 @@ export function applyAccentColor(settings: AccentColorSettings): void {
   const color = resolveAccentPalette(settings);
   rootStyle.setProperty('--primary', color.primary);
   rootStyle.setProperty('--primary-foreground', color.foreground);
-  rootStyle.setProperty('--ring', color.ring);
+  rootStyle.setProperty('--ui-accent-ring', color.ring);
   rootStyle.setProperty(
     '--ui-reasoning-peak',
     settings.accentColorId === 'custom'

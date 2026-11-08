@@ -406,8 +406,8 @@ body[data-sidebar-resizing='true'] * {
   color: var(--foreground);
 }
 .app-window-control-close:hover {
-  background: #c42b1c;
-  color: white;
+  background: var(--ui-window-close-background);
+  color: var(--ui-window-close-foreground);
 }
 .sidebar-actions {
   display: grid;
@@ -779,7 +779,7 @@ body[data-sidebar-resizing='true'] * {
   border-radius: var(--ui-radius-md);
   background: var(--popover);
   color: var(--popover-foreground);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 28%);
+  box-shadow: var(--ui-shadow-popover);
 }
 .sidebar-menu-arrow {
   fill: var(--popover);
@@ -841,7 +841,7 @@ body[data-sidebar-resizing='true'] * {
   background: var(--popover);
   color: var(--popover-foreground);
   font-size: var(--ui-text-sm);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 28%);
+  box-shadow: var(--ui-shadow-popover);
 }
 .sidebar-rename-dialog {
   gap: var(--ui-space-4);
@@ -917,7 +917,7 @@ body[data-sidebar-resizing='true'] * {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--primary);
+  color: var(--primary-ink);
   line-height: 0;
 }
 .sidebar-empty {
@@ -983,7 +983,7 @@ body[data-sidebar-resizing='true'] * {
   border-radius: var(--ui-radius-lg);
   background: var(--popover);
   color: var(--popover-foreground);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 30%);
+  box-shadow: var(--ui-shadow-popover);
   outline: none;
 }
 .sidebar-profile-menu-identity {
@@ -1057,7 +1057,7 @@ body[data-sidebar-resizing='true'] * {
   position: absolute;
   left: var(--ui-space-2-5);
   display: flex;
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 .sidebar-profile-menu-chevron {
   flex: 0 0 auto;
@@ -1077,7 +1077,7 @@ body[data-sidebar-resizing='true'] * {
   position: absolute;
   z-index: 80;
   inset: 0;
-  background: rgb(0 0 0 / 48%);
+  background: var(--ui-overlay-scrim);
   backdrop-filter: blur(3px);
 }
 .user-profile-dialog {
@@ -1095,7 +1095,7 @@ body[data-sidebar-resizing='true'] * {
   border-radius: var(--ui-radius-lg);
   background: var(--background);
   color: var(--foreground);
-  box-shadow: 0 16px 48px rgb(0 0 0 / 42%);
+  box-shadow: var(--ui-shadow-dialog);
   outline: none;
 }
 .user-profile-dialog-header {
@@ -1235,10 +1235,10 @@ body[data-sidebar-resizing='true'] * {
   --user-profile-gender-color: var(--success);
 }
 .user-profile-gender-option[data-gender='male'] {
-  --user-profile-gender-color: oklch(0.72 0.13 250);
+  --user-profile-gender-color: var(--ui-gender-male);
 }
 .user-profile-gender-option[data-gender='female'] {
-  --user-profile-gender-color: oklch(0.78 0.12 350);
+  --user-profile-gender-color: var(--ui-gender-female);
 }
 .user-profile-gender-icon {
   color: var(--user-profile-gender-color);
@@ -1486,7 +1486,7 @@ body[data-sidebar-resizing='true'] * {
   border-radius: var(--ui-radius-md);
   background: var(--popover);
   color: var(--popover-foreground);
-  box-shadow: 0 var(--ui-space-2) var(--ui-space-6) #0003;
+  box-shadow: var(--ui-shadow-popover);
   font-size: var(--ui-text-base);
   line-height: 1.5;
   overflow: hidden;
@@ -1740,7 +1740,7 @@ body[data-sidebar-resizing='true'] * {
   border: 0;
   border-radius: var(--ui-radius-xs);
   background: color-mix(in oklch, var(--foreground) 7%, transparent);
-  color: var(--primary);
+  color: var(--primary-ink);
   font-family: var(--font-mono);
   font-size: var(--code-font-size);
   font-weight: inherit;
@@ -1845,7 +1845,7 @@ body[data-sidebar-resizing='true'] * {
   border: 1px solid var(--border-subtle);
   border-radius: var(--ui-radius-xs);
   background: var(--surface);
-  color: var(--primary);
+  color: var(--primary-ink);
   text-decoration: none;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
@@ -1862,7 +1862,7 @@ body[data-sidebar-resizing='true'] * {
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--primary);
+  color: var(--primary-ink);
   font-weight: inherit;
   text-decoration: none;
   overflow-wrap: anywhere;
@@ -1946,7 +1946,7 @@ body[data-sidebar-resizing='true'] * {
 .file-icon-fallback {
   display: inline-block;
   flex: none;
-  background-color: var(--primary);
+  background-color: var(--primary-ink);
   -webkit-mask-position: center;
   mask-position: center;
   -webkit-mask-repeat: no-repeat;
@@ -2440,7 +2440,7 @@ body[data-sidebar-resizing='true'] * {
   color: var(--success);
 }
 .chat-tool-todo-item[data-state='active'] svg {
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
 .chat-tool-retry {
@@ -2585,7 +2585,7 @@ body[data-sidebar-resizing='true'] * {
   overflow: hidden;
   border-radius: var(--ui-composer-radius);
   background: var(--surface);
-  box-shadow: 0 10px 32px rgb(0 0 0 / 22%);
+  box-shadow: var(--ui-shadow-popover);
 }
 .cy-composer.ant-sender {
   position: relative;
@@ -2594,7 +2594,7 @@ body[data-sidebar-resizing='true'] * {
   border-radius: var(--ui-composer-radius);
   background: var(--surface);
   /* 输入区浮在底部工具栏上方，保持中性描边与分层投影。 */
-  box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
+  box-shadow: var(--ui-shadow-popover);
 }
 .cy-composer .ant-sender-content {
   align-items: flex-end;
@@ -2605,7 +2605,7 @@ body[data-sidebar-resizing='true'] * {
   resize: none;
   background: transparent;
   color: var(--foreground);
-  caret-color: var(--primary);
+  caret-color: var(--primary-ink);
   font: var(--ui-weight-normal) var(--ui-text-input)/var(--ui-leading-description) var(--font-ui);
   min-height: var(--ui-composer-input-height);
 }
@@ -2646,7 +2646,7 @@ body[data-sidebar-resizing='true'] * {
 }
 .cy-composer .cy-composer__steer-button:not(:disabled):is(:hover, :focus-visible) {
   background: var(--surface-raised);
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 @media (prefers-reduced-motion: reduce) {
   .cy-composer .ant-sender-actions-btn-loading-icon > circle:last-of-type {
@@ -2708,7 +2708,7 @@ body[data-sidebar-resizing='true'] * {
   white-space: nowrap;
 }
 .cy-composer__footer-button:not(:disabled):hover {
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 .cy-composer__footer-button--placeholder small {
   padding: var(--ui-space-0-5) var(--ui-space-1);
@@ -2746,7 +2746,7 @@ body[data-sidebar-resizing='true'] * {
 }
 .cy-composer__context-usage:hover,
 .cy-composer__context-usage:focus-visible {
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 .cy-composer__context-usage:focus-visible {
   outline: 2px solid var(--primary);
@@ -2896,7 +2896,7 @@ body[data-sidebar-resizing='true'] * {
   border-radius: var(--ui-radius-md);
   background: var(--popover);
   color: var(--popover-foreground);
-  box-shadow: 0 4px 12px rgb(0 0 0 / 28%);
+  box-shadow: var(--ui-shadow-popover);
   outline: none;
 }
 .chat-model-menu-content {
@@ -2980,7 +2980,7 @@ body[data-sidebar-resizing='true'] * {
 }
 .chat-model-menu-item > svg:last-child {
   flex: 0 0 auto;
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 .chat-model-menu-separator {
   height: 1px;
@@ -3283,7 +3283,7 @@ body[data-sidebar-resizing='true'] * {
   color: var(--subtle-foreground);
 }
 .chat-title-icon {
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 .chat-virtual-space {
   min-height: 100%;
@@ -3633,11 +3633,11 @@ body[data-sidebar-resizing='true'] * {
   border-radius: var(--ui-radius-lg);
   background: var(--popover);
   color: var(--popover-foreground);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 40%);
+  box-shadow: var(--ui-shadow-popover);
   outline: none;
 }
 [data-slot='calendar'] {
-  --rdp-accent-color: var(--primary);
+  --rdp-accent-color: var(--primary-ink);
   --rdp-accent-background-color: var(--accent);
   color: var(--popover-foreground);
 }
@@ -3727,11 +3727,11 @@ body[data-sidebar-resizing='true'] * {
 }
 .ask-option[data-selected='true'] {
   background: var(--surface-hover);
-  border-color: var(--primary);
+  border-color: var(--primary-ink);
 }
 .ask-option input {
   margin-top: var(--ui-space-1);
-  accent-color: var(--primary);
+  accent-color: var(--primary-ink);
   flex-shrink: 0;
 }
 .ask-options:disabled .ask-option {
@@ -3756,7 +3756,7 @@ body[data-sidebar-resizing='true'] * {
   font-variant-numeric: tabular-nums;
 }
 .ask-recommended {
-  color: var(--primary);
+  color: var(--primary-ink);
   font-size: var(--ui-text-xs);
 }
 .ask-custom-label {
@@ -3799,7 +3799,7 @@ body[data-sidebar-resizing='true'] * {
   width: 24px;
   height: 24px;
   flex-shrink: 0;
-  color: var(--primary);
+  color: var(--primary-ink);
   animation: quiz-review-spin 1.2s linear infinite;
 }
 .quiz-review-results {
@@ -3936,7 +3936,7 @@ body[data-sidebar-resizing='true'] * {
   border-radius: 999px;
   background: var(--popover);
   color: var(--foreground);
-  box-shadow: 0 10px 28px rgb(0 0 0 / 35%);
+  box-shadow: var(--ui-shadow-popover);
   cursor: pointer;
 }
 .ask-resume:hover {

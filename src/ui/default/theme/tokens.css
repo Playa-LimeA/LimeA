@@ -1,4 +1,4 @@
-/* 夜班工作台里一盏青柠指示灯，正文与工具记录安静地压在石墨底色上。 */
+/* 夜间石墨与日间中性白共用语义色；素材、作品颜色不属于界面主题。 */
 :root {
   color-scheme: dark;
 
@@ -30,8 +30,9 @@
   /* 主色三值与 shared/contracts/appearance.ts 的 lime 预置色保持一致，
      运行时切换主题色会内联覆盖这三个变量。 */
   --primary: #adeb78;
+  --primary-ink: var(--primary);
   --primary-foreground: #1c2b12;
-  --ring: #c9f59d;
+  --ring: var(--ui-accent-ring, #c9f59d);
   /* 思考滑块以重点色为种子，限制过暗/过亮及过艳的输入；默认终点是青蓝色。
      与用户重点色的值保持联动，浏览器负责 OKLCH 转换，不维护另一份颜色转换算法。 */
   --ui-reasoning-fill: oklch(from var(--primary) clamp(0.62, l, 0.82) min(c, 0.18) h);
@@ -50,6 +51,15 @@
   --warning: oklch(0.78 0.14 78);
   --destructive: oklch(0.67 0.19 25);
   --destructive-foreground: oklch(0.98 0.004 25);
+  --ui-model-unavailable: #ce7244;
+  --ui-gender-male: oklch(0.72 0.13 250);
+  --ui-gender-female: oklch(0.78 0.12 350);
+  --ui-window-close-background: #c42b1c;
+  --ui-window-close-foreground: #ffffff;
+  --ui-slider-thumb: #ffffff;
+  --ui-slider-thumb-shadow: 0 1px 3px rgb(0 0 0 / 18%), 0 0 0 1px rgb(0 0 0 / 12%);
+  --ui-usage-heat-base: color-mix(in oklch, var(--primary) 30%, #000000);
+  --ui-wallpaper-dim-color: 0 0 0;
 
   /* antd 组件的主题种子色（目前只有消息输入框 Sender 用到）。
      antd 只接受真实颜色去推导派生色板，无法直接读 oklch/var()，
@@ -130,6 +140,8 @@
   /* 层高表现集中在这里：浮层、弹窗、遮罩各用一条，避免每个组件各写一套 rgb(0 0 0 / x%)。 */
   --ui-shadow-popover: 0 18px 40px -18px oklch(0 0 0 / 0.6), 0 2px 8px -2px oklch(0 0 0 / 0.35);
   --ui-shadow-dialog: 0 16px 48px oklch(0 0 0 / 0.42);
+  --ui-shadow-control: 0 4px 8px rgb(0 0 0 / 28%);
+  --ui-shadow-soft: 0 4px 12px rgb(0 0 0 / 12%);
   --ui-overlay-scrim: rgb(0 0 0 / 48%);
 
   /* 层级阶梯：面板 < 弹窗遮罩 < 弹窗 < 浮层。
@@ -279,6 +291,7 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-subtle-foreground: var(--subtle-foreground);
   --color-primary: var(--primary);
+  --color-primary-ink: var(--primary-ink);
   --color-primary-foreground: var(--primary-foreground);
   --color-ring: var(--ring);
   --color-success: var(--success);

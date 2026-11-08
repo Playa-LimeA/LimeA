@@ -189,7 +189,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--primary);
+  color: var(--primary-ink);
   font-size: var(--ui-text-caption);
   cursor: pointer;
 }
@@ -770,7 +770,7 @@
   height: var(--ui-icon-sm);
   flex: 0 0 auto;
   margin: 0;
-  accent-color: var(--primary);
+  accent-color: var(--primary-ink);
   width: var(--ui-icon-sm);
 }
 .settings-model-name {
@@ -830,7 +830,7 @@
   border-radius: var(--ui-radius-input);
   background: var(--surface-raised);
   color: var(--foreground);
-  box-shadow: 0 4px 8px rgb(0 0 0 / 28%);
+  box-shadow: var(--ui-shadow-control);
 }
 .settings-model-parameters-dialog {
   max-width: min(760px, calc(100vw - var(--ui-space-8)));
@@ -1259,7 +1259,7 @@
   flex: 0 0 auto;
 }
 .settings-preference-heading > svg {
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 .settings-preference-group ~ .settings-preference-heading {
   margin-top: var(--ui-space-7);
@@ -1405,7 +1405,7 @@
   outline-offset: 2px;
 }
 .settings-color-trigger[data-selected='true'] {
-  border-color: var(--primary);
+  border-color: var(--primary-ink);
   box-shadow: 0 0 0 1px var(--primary);
 }
 .settings-color-chip {
@@ -1665,7 +1665,7 @@
 }
 .speech-engine-check {
   margin-left: auto;
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 .speech-voice-control {
   display: flex;
@@ -1867,7 +1867,7 @@
 .usage-heatmap-section {
   /* 色阶公共底色：主色压暗的同色相暗影（不掺灰），空格与低档从暗到亮一条色带。
      定义在 section 上，网格与图例都能取到。 */
-  --usage-heat-base: color-mix(in oklch, var(--primary) 30%, black);
+  --usage-heat-base: var(--ui-usage-heat-base);
   display: flex;
   flex-direction: column;
   gap: var(--ui-space-3);

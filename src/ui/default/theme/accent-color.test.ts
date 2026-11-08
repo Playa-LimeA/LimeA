@@ -48,7 +48,7 @@ test('applyAccentColor writes custom triple and clears the default', () => {
     applyAccentColor({ accentColorId: 'custom', customAccentColor: '#1b2a4a' });
     assert.equal(properties.get('--primary'), '#1b2a4a');
     assert.equal(properties.get('--primary-foreground'), '#ffffff');
-    assert.ok(properties.has('--ring'));
+    assert.ok(properties.has('--ui-accent-ring'));
     assert.match(properties.get('--ui-reasoning-peak')!, /^oklch\(from var\(--ui-reasoning-fill\)/);
     assert.equal(properties.get('--ui-reasoning-mark'), '#ffffff');
 

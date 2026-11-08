@@ -93,7 +93,7 @@
   height: 0.875rem;
 }
 .plugin-tier-badge[data-tier='official'] {
-  color: var(--primary);
+  color: var(--primary-ink);
   background: color-mix(in srgb, var(--primary) 11%, transparent);
 }
 .plugin-tier-badge[data-tier='community'] {

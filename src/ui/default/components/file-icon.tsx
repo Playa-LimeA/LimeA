@@ -149,7 +149,7 @@ export function FileIcon({
       <FileFallback
         aria-hidden="true"
         className={className}
-        style={{ width: size, height: size, color: 'var(--primary)' }}
+        style={{ width: size, height: size, color: 'var(--primary-ink)' }}
         strokeWidth={1.6}
       />
     );

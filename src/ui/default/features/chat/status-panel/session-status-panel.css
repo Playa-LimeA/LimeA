@@ -304,7 +304,7 @@
   color: var(--success);
 }
 .session-status-todo-active {
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 .session-status-row[data-state='done'] .session-status-row-label {
   color: var(--subtle-foreground);
@@ -363,7 +363,7 @@
   width: 14px;
   height: 14px;
   flex: 0 0 auto;
-  accent-color: var(--primary);
+  accent-color: var(--primary-ink);
 }
 .session-status-commit-count {
   margin-inline-start: auto;
@@ -429,7 +429,7 @@
 }
 .session-status-commit-file-status[data-status='R'],
 .session-status-commit-file-status[data-status='C'] {
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 .session-status-commit-file-body {
   display: flex;
@@ -691,7 +691,7 @@
   color: var(--subtle-foreground);
 }
 .session-status-dialog-input:focus-visible {
-  border-color: var(--primary);
+  border-color: var(--primary-ink);
 }
 .session-status-dialog-hint {
   margin: 0;
@@ -900,7 +900,7 @@
   flex: 0 0 auto;
 }
 .session-status-graph-ref[data-head='true'] {
-  border-color: var(--primary);
+  border-color: var(--primary-ink);
   background: var(--surface-raised);
   color: var(--foreground);
 }

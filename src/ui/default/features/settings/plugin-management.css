@@ -97,7 +97,7 @@
   background: currentColor;
 }
 .plugin-manager-status[data-status='active'] {
-  color: var(--primary);
+  color: var(--primary-ink);
   background: color-mix(in srgb, var(--primary) 10%, transparent);
 }
 .plugin-manager-status[data-status='pending-restart'] {
@@ -260,7 +260,7 @@
   background: var(--settings-card-background);
 }
 .plugin-manager-view-switch button[aria-pressed='true'] {
-  color: var(--primary);
+  color: var(--primary-ink);
   background: color-mix(in srgb, var(--primary) 12%, transparent);
 }
 

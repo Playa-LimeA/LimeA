@@ -108,7 +108,7 @@
 }
 .subagent-status[data-phase='running'],
 .subagent-status[data-phase='completed'] {
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 .subagent-status[data-phase='waitingApproval'],
 .subagent-status[data-phase='waitingWrite'],

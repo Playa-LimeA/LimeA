@@ -60,7 +60,7 @@
   border-radius: var(--ui-radius-md);
   background: var(--popover);
   color: var(--popover-foreground);
-  box-shadow: 0 4px 12px rgb(0 0 0 / 28%);
+  box-shadow: var(--ui-shadow-popover);
 }
 .ui-select-viewport {
   max-height: var(--radix-select-content-available-height);
@@ -107,14 +107,14 @@
 }
 .ui-select-item-full-access,
 .ui-select-item[data-highlighted].ui-select-item-full-access {
-  color: #ce7244;
+  color: var(--ui-model-unavailable);
 }
 .ui-select-item-full-access .ui-select-item-indicator,
 .ui-select-item-full-access .ui-select-item-description {
-  color: #ce7244;
+  color: var(--ui-model-unavailable);
 }
 .ui-select-full-access .ui-select-value {
-  color: #ce7244;
+  color: var(--ui-model-unavailable);
 }
 .ui-select-item[data-highlighted] {
   background: var(--surface-hover);
@@ -130,7 +130,7 @@
   right: var(--ui-space-2);
   display: inline-flex;
   align-items: center;
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
 .startup-language-select {
@@ -171,7 +171,7 @@
   min-width: 224px;
 }
 .chat-composer-select[data-permission-mode='full'] .chat-composer-select-trigger {
-  color: #ce7244;
+  color: var(--ui-model-unavailable);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -162,7 +162,7 @@ export function ContextUsage({
               aria-hidden="true"
               percent={percent}
               showInfo={false}
-              strokeColor="var(--primary)"
+              strokeColor="var(--primary-ink)"
               railColor="var(--surface-hover)"
               size="small"
             />

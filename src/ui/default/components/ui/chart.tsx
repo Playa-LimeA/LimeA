@@ -2,7 +2,7 @@ import * as React from 'react';
 import * as RechartsPrimitive from 'recharts';
 import { cn } from 'cn';
 
-const THEMES = { light: '', dark: '.dark' } as const;
+const THEMES = { light: '', dark: '[data-theme="dark"]' } as const;
 
 export type ChartConfig = {
   [k in string]: {

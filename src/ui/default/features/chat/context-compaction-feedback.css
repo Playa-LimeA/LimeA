@@ -27,7 +27,7 @@
 
 .context-compaction-notice[data-status='running'] .context-compaction-icon,
 .context-compaction-notice[data-status='completed'] .context-compaction-icon {
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
 .context-compaction-notice[data-status='failed'] .context-compaction-icon {

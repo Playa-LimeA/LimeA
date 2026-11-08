@@ -9,7 +9,7 @@
   margin-top: var(--ui-space-1);
 }
 .skills-settings-import > svg {
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 .settings-skill-toolbar {
   display: flex;
@@ -108,7 +108,7 @@
   place-items: center;
   border-radius: var(--ui-radius-md);
   background: color-mix(in oklch, var(--primary) 8%, transparent);
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 .skill-setting-row[data-enabled='false'] .skill-row-icon {
   background: color-mix(in oklch, var(--muted) 60%, transparent);

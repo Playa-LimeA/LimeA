@@ -22,7 +22,7 @@ html[data-background-active='wallpaper'] .workspace-root {
 /* 插件单独控制外框加深，不叠加到聊天和右侧工作区。
    标题栏、侧栏和外沿使用同一强度，保留原有拖拽与布局。 */
 html[data-background-active='wallpaper'] :is(.app-titlebar, .workspace-sidebar-panel) {
-  background: rgb(0 0 0 / var(--ui-wallpaper-shell-dim, 0));
+  background: rgb(var(--ui-wallpaper-dim-color) / var(--ui-wallpaper-shell-dim, 0));
 }
 
 html[data-background-active='wallpaper'] .workspace-main-panel {
@@ -36,7 +36,7 @@ html[data-background-active='wallpaper'] .workspace-main-panel::before {
   inset: var(--ui-workspace-inset-top) var(--ui-workspace-inset-end)
     var(--ui-workspace-inset-bottom) 0;
   border-radius: var(--ui-pane-radius);
-  box-shadow: 0 0 0 100vmax rgb(0 0 0 / var(--ui-wallpaper-shell-dim, 0));
+  box-shadow: 0 0 0 100vmax rgb(var(--ui-wallpaper-dim-color) / var(--ui-wallpaper-shell-dim, 0));
   pointer-events: none;
   content: '';
 }
@@ -58,7 +58,7 @@ html[data-background-active='wallpaper'] .cy-mode-switch {
    保留现有圆角、裁切、焦点与输入法处理，模糊仍只在整窗背景层执行。 */
 html[data-background-active='wallpaper'] .cy-composer-shell {
   background: color-mix(in oklab, var(--surface) 62%, transparent);
-  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+  box-shadow: var(--ui-shadow-soft);
 }
 
 html[data-background-active='wallpaper'] .cy-composer.ant-sender {
@@ -76,7 +76,7 @@ html[data-background-active='wallpaper'] .sidebar-profile-menu {
   --subtle-foreground: color-mix(in oklab, var(--foreground) 78%, var(--background));
   background: color-mix(in oklab, var(--popover) 82%, transparent);
   border-color: color-mix(in oklab, var(--foreground) 16%, transparent);
-  box-shadow: 0 4px 12px rgb(0 0 0 / 18%);
+  box-shadow: var(--ui-shadow-popover);
 }
 
 /* 菜单覆盖其他控件，局部模糊用于消除其后方文字重影；跟随玻璃开关。 */

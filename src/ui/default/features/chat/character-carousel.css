@@ -10,6 +10,7 @@
   overflow: hidden;
   cursor: grab;
   touch-action: pan-y pinch-zoom;
+  /* 遮罩只使用透明度，不参与界面颜色。 */
   mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent);
 }
 .character-carousel-viewport:active {

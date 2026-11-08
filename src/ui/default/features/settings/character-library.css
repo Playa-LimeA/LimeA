@@ -52,7 +52,7 @@
   gap: 8px;
 }
 .character-tile:not(.character-tile-carousel)[aria-pressed='true'] {
-  border-color: var(--primary);
+  border-color: var(--primary-ink);
   outline: 1px solid var(--primary);
 }
 .character-tile:focus-visible {
@@ -349,7 +349,7 @@
   display: inline-block;
   max-inline-size: min(12ch, 30%);
   overflow: hidden;
-  color: var(--primary);
+  color: var(--primary-ink);
   font-weight: var(--ui-weight-semibold);
   text-overflow: ellipsis;
   vertical-align: bottom;

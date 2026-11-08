@@ -10,7 +10,7 @@ export function showRecovery(container: HTMLElement, error: unknown, i18n?: i18n
   retry.onclick = () => window.location.reload();
   const panel = document.createElement('main');
   panel.style.cssText =
-    'padding:48px;font-family:system-ui;color:#e5e5e5;background:#141414;min-height:100vh;box-sizing:border-box';
+    'padding:48px;font-family:system-ui;color:var(--foreground,CanvasText);background:var(--background,Canvas);min-height:100vh;box-sizing:border-box';
   panel.append(title, message, retry);
   container.replaceChildren(panel);
 }
