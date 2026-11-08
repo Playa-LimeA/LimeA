@@ -87,27 +87,29 @@ export const DEFAULT_SUBAGENT_SETTINGS: SubagentSettings = {
   presets: [
     {
       id: 'explore',
-      name: '调研分析',
-      description: '查找资料、梳理现状，提供证据与结论。',
-      instructions: '调查任务，提供具体证据与结论。',
+      name: 'Research and analysis',
+      description: 'Find sources, map the current state, and back conclusions with evidence.',
+      instructions: 'Investigate the task and provide concrete evidence and conclusions.',
       modelId: null,
       reasoningLevel: null,
       tools: [...AGENT_READ_TOOLS],
     },
     {
       id: 'review',
-      name: '质量审查',
-      description: '检查问题与风险，核对结果与验证缺口。',
-      instructions: '优先发现可复现的问题、回归和验证缺口，提供文件位置与证据。',
+      name: 'Quality review',
+      description: 'Check for issues and risks, verify results, and identify verification gaps.',
+      instructions:
+        'Focus on finding reproducible issues, regressions, and verification gaps; provide file locations and evidence.',
       modelId: null,
       reasoningLevel: null,
       tools: [...AGENT_READ_TOOLS],
     },
     {
       id: 'execute',
-      name: '通用助手',
-      description: '处理综合任务，按需使用已授权的工具。',
-      instructions: '完成明确的子任务，核对文件最新内容，验证后报告改动与限制。',
+      name: 'General assistant',
+      description: 'Handle mixed tasks and use authorized tools as needed.',
+      instructions:
+        'Complete the scoped subtask, read the latest file contents, and report changes and limitations after verification.',
       modelId: null,
       reasoningLevel: null,
       tools: [...AGENT_READ_TOOLS, ...browserTools, 'Write', 'Edit', 'shell', 'job'],

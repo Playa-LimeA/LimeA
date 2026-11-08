@@ -606,7 +606,7 @@ test('子代理描述升级仅补齐旧预设的缺失字段，保留用户描�
     );
     await migrateDatabase(
       db,
-      migrations,
+      history(48),
       () => {},
       async () => {},
     );
@@ -624,6 +624,100 @@ test('子代理描述升级仅补齐旧预设的缺失字段，保留用户描�
     assert.deepEqual(
       settings.presets.map(({ description: _description, ...preset }) => preset),
       presets.map(({ description: _description, ...preset }) => preset),
+    );
+  } finally {
+    db.close();
+  }
+});
+
+test('内置子代理预设升级为英文，只改写未被用户编辑的字段', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    await migrateDatabase(
+      db,
+      history(66),
+      () => {},
+      async () => {},
+    );
+    const presets = [
+      {
+        id: 'explore',
+        name: '调研分析',
+        description: '查找资料、梳理现状，提供证据与结论。',
+        instructions: '调查任务，提供具体证据与结论。',
+      },
+      {
+        id: 'review',
+        name: '我的审查',
+        description: '检查问题与风险，核对结果与验证缺口。',
+        instructions: '优先发现可复现的问题、回归和验证缺口，提供文件位置与证据。',
+      },
+      {
+        id: 'execute',
+        name: '通用助手',
+        description: '按项目需要处理综合任务。',
+        instructions: '完成明确的子任务，核对文件最新内容，验证后报告改动与限制。',
+      },
+      {
+        id: 'custom_00000000-0000-0000-0000-000000000000',
+        name: '我的助手',
+        description: '查找资料、梳理现状，提供证据与结论。',
+        instructions: '调查任务，提供具体证据与结论。',
+      },
+    ].map((preset) => ({ ...preset, modelId: null, reasoningLevel: null, tools: ['Read'] }));
+    db.prepare('INSERT INTO subagent_settings VALUES (1, ?)').run(
+      JSON.stringify({ enabled: false, concurrency: 5, presets }),
+    );
+    await migrateDatabase(
+      db,
+      migrations,
+      () => {},
+      async () => {},
+    );
+    const settings = createRepositories(db).getSubagentSettings();
+    assert.deepEqual(
+      settings.presets.map(({ name, description, instructions }) => ({
+        name,
+        description,
+        instructions,
+      })),
+      [
+        {
+          name: 'Research and analysis',
+          description: 'Find sources, map the current state, and back conclusions with evidence.',
+          instructions: 'Investigate the task and provide concrete evidence and conclusions.',
+        },
+        {
+          name: '我的审查',
+          description:
+            'Check for issues and risks, verify results, and identify verification gaps.',
+          instructions:
+            'Focus on finding reproducible issues, regressions, and verification gaps; provide file locations and evidence.',
+        },
+        {
+          name: 'General assistant',
+          description: '按项目需要处理综合任务。',
+          instructions:
+            'Complete the scoped subtask, read the latest file contents, and report changes and limitations after verification.',
+        },
+        {
+          name: '我的助手',
+          description: '查找资料、梳理现状，提供证据与结论。',
+          instructions: '调查任务，提供具体证据与结论。',
+        },
+      ],
+    );
+    assert.deepEqual(
+      settings.presets.map(({ tools, modelId, reasoningLevel }) => ({
+        tools,
+        modelId,
+        reasoningLevel,
+      })),
+      presets.map(({ tools, modelId, reasoningLevel }) => ({
+        tools,
+        modelId,
+        reasoningLevel,
+      })),
     );
   } finally {
     db.close();

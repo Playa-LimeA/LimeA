@@ -472,7 +472,7 @@ test(
         initialSettings.presets.filter((preset) => preset.id !== 'explore'),
       );
       await settingsPage
-        .getByRole('button', { name: '复制通用助手为新子代理', exact: true })
+        .getByRole('button', { name: '复制General assistant为新子代理', exact: true })
         .click();
       assert.equal(
         await settingsPage.getByRole('textbox', { name: '任务指导', exact: true }).inputValue(),

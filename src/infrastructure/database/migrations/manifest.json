@@ -328,5 +328,10 @@
     "id": "0066_github_connections",
     "file": "0066_github_connections.sql",
     "sha256": "33f8a85b55d245507e70e3d2e41b461215f085f77cc89e055a112723d42159a1"
+  },
+  {
+    "id": "0067_subagent_english_presets",
+    "file": "0067_subagent_english_presets.sql",
+    "sha256": "8fd11fb0ebf0795cd0a33007ac92fd27e863cd677fb6cce340dad71a1db1cb85"
   }
 ]
