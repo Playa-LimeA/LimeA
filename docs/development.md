@@ -18,7 +18,7 @@
 
 当前基线为 Node.js（JavaScript 运行环境）24、pnpm（包管理工具）12.10.1、Electron（桌面应用框架）44.7.0、TypeScript（带类型检查的开发语言）7.0.2、Vite（前端构建工具）8.3.4 和 electron-vite（Electron 构建与开发工具）6.0.0-beta.7。electron-vite 使用测试版以配套 Vite 8；其开发与构建路径已在 Windows 上验证，安装包验证留待交付阶段。
 
-应用依赖还包括 React（界面开发库）19.3.0、Cordis（插件运行框架）4.0.4、electron-log（桌面日志库），以及[国际化依赖](i18n.md)。Playwright（浏览器控制与测试工具）通过 Electron 适配器测试真实窗口，无需额外下载测试浏览器。
+应用依赖还包括 React（界面开发库）19.3.0、Cordis（插件运行框架）4.1.0、electron-log（桌面日志库），以及[国际化依赖](i18n.md)。Playwright（浏览器控制与测试工具）通过 Electron 适配器测试真实窗口，无需额外下载测试浏览器。
 
 精确版本记录在 `package.json` 与 `pnpm-lock.yaml`。模型目录、三协议模型工厂与单次流式调用的实现和验证见[模型接入说明](models.md)。SQLite 的正式迁移、最小仓储、备份恢复和后台生命周期已接入，见[数据库说明](database.md)；模型运行、历史读取、输出快照与关闭等待已贯通，见[运行内核说明](harness.md)。
 

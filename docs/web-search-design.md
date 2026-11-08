@@ -22,7 +22,7 @@
 | `ui/default/features/settings/model-parameters-dialog.tsx` | 开关要求目录声明支持且协议、地址在接入名单中                                 | 两种协议下均可选择，其他协议禁用                                      |
 | `integrations/models/text-stream.ts`                       | 厂商执行的搜索不进入本地工具调度；引用 `source` 事件目前被忽略               | 保留厂商托管执行方式，补搜索活动和引用投影                            |
 | `backend/bootstrap/builtin-tools.ts`                       | 装配固定的本地工具，没有互联网搜索工具                                       | 根据本次运行的搜索计划决定是否开放 `WebSearch`                        |
-| `plugins/renderer/ui-host.ts`                              | 已用 `@deepseek-ai/cordis@4.0.4` 管理内置界面插件生命周期                    | 在后台进程建立独立的 Cordis 上下文，开放搜索来源注册                  |
+| `plugins/renderer/ui-host.ts`                              | 已用 `@deepseek-ai/cordis@4.1.0` 管理内置界面插件生命周期                    | 在后台进程建立独立的 Cordis 上下文，开放搜索来源注册                  |
 | `infrastructure/web/web-fetcher.ts`                        | 已有单页请求、地址检查、跳转控制和有界正文提取                               | 只复用可共享的网络适配，不把网页抓取器当作搜索接口                    |
 
 原生搜索工具格式由协议决定：Responses 使用 `web_search`，Anthropic Messages 使用该协议的 `web_search` 工具。模型和服务商实际支持范围不参与开关判断，用户开启后由服务端处理请求。独立的 `/v1/tools/search` 是另一项 HTTP API，不等于模型原生托管搜索，也不增加为第二个内置来源。Kimi 的联网搜索走内置 `$web_search` 函数（且已弃用）；Anthropic 和 Responses 兼容服务可能只实现协议的部分能力，可能拒绝、忽略搜索工具或返回错误。[DeepSeek Responses 接口](https://api-docs.deepseek.com/api/create-response/)、[Anthropic 网页搜索工具](https://docs.anthropic.com/zh-CN/docs/agents-and-tools/tool-use/web-search-tool)、[MiniMax 服务端工具](https://platform.minimax.cn/docs/guides/server-tools)
