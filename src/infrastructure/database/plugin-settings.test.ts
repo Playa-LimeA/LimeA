@@ -200,6 +200,63 @@ test('真实数据库线程独立读写插件和搜索修订号，并发更新�
   }
 });
 
+test('清单解析失败的插件进入隔离区，其余插件与保存不受影响', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    await migrateDatabase(
+      db,
+      migrations,
+      () => {},
+      async () => {},
+    );
+    const store = createRepositories(db);
+    store.savePluginState({ expectedRevision: 0, state: { revision: 1, plugins: [record] } });
+    // 模拟规则收紧后不再合法的旧记录：接口 12 却缺 access。
+    db.prepare('UPDATE plugin_settings SET payload=? WHERE singleton=1').run(
+      JSON.stringify({
+        revision: 1,
+        plugins: [
+          record,
+          {
+            ...record,
+            directory: 'broken/search-plugins/fixture',
+            manifest: {
+              ...record.manifest,
+              apiVersion: 12,
+              tools: [
+                { id: 'run', name: 'Run', description: 'Run', inputSchema: {}, modes: ['work'] },
+              ],
+            },
+          },
+        ],
+      }),
+    );
+    const state = store.getPluginState();
+    assert.equal(state.plugins.length, 1);
+    assert.equal(state.plugins[0]!.directory, record.directory);
+    const quarantine = () =>
+      JSON.parse(
+        String(
+          (
+            db.prepare('SELECT quarantine FROM plugin_settings WHERE singleton=1').get() as {
+              quarantine: string;
+            }
+          ).quarantine,
+        ),
+      ) as { directory: string; error: string; record?: unknown }[];
+    assert.equal(quarantine().length, 1);
+    assert.match(quarantine()[0]!.error, /access/);
+    // 原始记录保留在隔离区：payload 会被下一次保存改写成合法集合。
+    assert.ok(quarantine()[0]!.record);
+    // 保存合法状态不清理隔离区：诊断数据不能因为一次保存丢失。
+    store.savePluginState({ expectedRevision: 1, state: { revision: 2, plugins: [record] } });
+    assert.equal(store.getPluginState().revision, 2);
+    assert.equal(quarantine().length, 1);
+  } finally {
+    db.close();
+  }
+});
+
 test('插件存储保留 1 MiB 上限，超限失败不写入或推进修订号', async () => {
   const db = new DatabaseSync(':memory:');
   try {

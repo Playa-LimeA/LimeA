@@ -83,6 +83,7 @@ export function createPluginService(options: {
                 pluginName: toolPresentation.name,
                 name: pluginToolName(p.manifest.id, tool.id),
                 title: tool.name,
+                ...(tool.access ? { access: tool.access } : {}),
                 ...(toolPresentation.icon
                   ? { iconUrl: `limea-plugin://${p.digest}/${toolPresentation.icon}` }
                   : {}),

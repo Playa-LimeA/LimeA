@@ -191,6 +191,23 @@ export function createToolPermissions(
     ): Promise<ToolScope> {
       return authorizeWrite(run, execution, signal, onPending, execution.name);
     },
+    /**
+     * 只读与只写插件自身存储的工具：尽力留下策略快照，失败不阻断执行。
+     * 写工具仍走 authorizeWrite，保持强制的档位与审批语义。
+     */
+    async capturePluginPolicy(run: RunRecord, execution: ToolExecution): Promise<void> {
+      try {
+        const session = await confirmToolWrite(() => store.getSession(run.sessionId));
+        const mode =
+          (session?.workspaceBoundAt != null ? session.permissionMode : run.permissionMode) ??
+          'request';
+        await confirmToolWrite(() =>
+          store.captureToolPolicy({ executionId: execution.executionId, permissionMode: mode }),
+        );
+      } catch {
+        // 竞态下拿不到策略快照时保持原执行结果，只读工具不因此失败。
+      }
+    },
     async authorizeConnectionWrite(
       run: RunRecord,
       execution: ToolExecution,

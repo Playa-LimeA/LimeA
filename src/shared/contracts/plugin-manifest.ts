@@ -71,6 +71,8 @@ const storagePluginManifestSchema = backgroundPluginManifestSchema
       new Set(v.panels.map((p) => p.id)).size === v.panels.length &&
       v.panels.every((p) => p.id.startsWith(v.id + '.')),
   );
+/** read：只读；local：只写插件自身存储；write：可能写外部服务，需按档位授权。 */
+export const toolAccessSchema = z.enum(['read', 'write', 'local']);
 const toolPluginManifestBase = backgroundPluginManifestSchema.extend({
   apiVersion: z.literal(6),
   background: localAsset.optional(),
@@ -89,7 +91,7 @@ const toolPluginManifestBase = backgroundPluginManifestSchema.extend({
           id: z.string().regex(/^[a-z][a-z0-9_]{0,31}$/),
           name: z.string().min(1).max(128),
           description: z.string().min(1).max(8000),
-          access: z.enum(['read', 'write']).optional(),
+          access: toolAccessSchema.optional(),
           inputSchema: z.record(z.string(), jsonValue),
           modes: z
             .array(z.enum(['work', 'chat', 'learn', 'group']))
@@ -102,9 +104,11 @@ const toolPluginManifestBase = backgroundPluginManifestSchema.extend({
     .min(1)
     .max(32),
 });
-const validToolContributions = (
-  v: Pick<z.infer<typeof toolPluginManifestBase>, 'id' | 'tools' | 'panels'>,
-) =>
+const validToolContributions = (v: {
+  id: string;
+  tools: readonly { id: string; panelId?: string | undefined }[];
+  panels: readonly { id: string }[];
+}) =>
   new Set(v.tools.map((t) => t.id)).size === v.tools.length &&
   new Set(v.panels.map((p) => p.id)).size === v.panels.length &&
   v.panels.every((p) => p.id.startsWith(v.id + '.')) &&
@@ -170,6 +174,17 @@ const pageToolPluginManifestSchema = canvasPluginManifestBase
     tools: z.array(toolPluginManifestBase.shape.tools.element).max(32).default([]),
   })
   .refine(validToolContributions);
+/** 接口版本 12 起，插件必须为每个工具显式声明写入级别。 */
+const toolAccessPluginManifestSchema = canvasPluginManifestBase
+  .extend({
+    apiVersion: z.literal(12),
+    page: pluginPageSchema.optional(),
+    tools: z
+      .array(toolPluginManifestBase.shape.tools.element.extend({ access: toolAccessSchema }))
+      .max(32)
+      .default([]),
+  })
+  .refine(validToolContributions);
 export const pluginManifestSchema = z.union([
   legacySearchPluginManifestSchema,
   abilityPluginManifestSchema,
@@ -182,8 +197,42 @@ export const pluginManifestSchema = z.union([
   appearancePluginManifestSchema,
   connectionPluginManifestSchema,
   pageToolPluginManifestSchema,
+  toolAccessPluginManifestSchema,
 ]);
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
+
+const manifestSchemasByVersion = new Map<number, typeof pluginManifestSchema>([
+  [1, legacySearchPluginManifestSchema],
+  [2, abilityPluginManifestSchema],
+  [3, backgroundPluginManifestSchema],
+  [4, panelPluginManifestSchema],
+  [5, storagePluginManifestSchema],
+  [6, toolPluginManifestSchema],
+  [7, settingsPluginManifestSchema],
+  [8, canvasPluginManifestSchema],
+  [9, appearancePluginManifestSchema],
+  [10, connectionPluginManifestSchema],
+  [11, pageToolPluginManifestSchema],
+  [12, toolAccessPluginManifestSchema],
+] as unknown as [number, typeof pluginManifestSchema][]);
+
+/**
+ * 清单解析入口：先按 apiVersion 选分支再校验，避免联合类型把错误折叠成根节点，
+ * 失败时抛出带字段路径的 `plugin-manifest-field`，便于插件作者定位。
+ */
+export function parsePluginManifest(value: unknown): PluginManifest {
+  const version =
+    typeof value === 'object' && value !== null && 'apiVersion' in value
+      ? Number((value as { apiVersion: unknown }).apiVersion)
+      : Number.NaN;
+  const parsed = (manifestSchemasByVersion.get(version) ?? pluginManifestSchema).safeParse(value);
+  if (parsed.success) return parsed.data;
+  const detail = parsed.error.issues
+    .map((issue) => `${issue.path.join('.') || 'manifest'}: ${issue.message}`)
+    .join('; ')
+    .slice(0, 600);
+  throw new Error(`plugin-manifest-field: ${detail}`);
+}
 export function pluginToolPresentation(manifest: PluginManifest) {
   const declared = 'toolPresentation' in manifest ? manifest.toolPresentation : undefined;
   return {

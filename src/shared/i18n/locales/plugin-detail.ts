@@ -21,6 +21,13 @@ export const zhPluginDetail = {
   accessFailed: '权限变更未完成，请重试。',
   accessHint:
     '此权限由 LimeA 管理。新增权限从下一次发送消息开始生效；插件更新、停用或重新安装后，需要重新允许。',
+  tools: '模型工具',
+  toolsHint:
+    '写工具在「请求审批」档位逐次确认；「自动审批」与「完全访问」档位下自动放行。只读与写插件自身数据的工具不弹确认。',
+  accessRead: '只读',
+  accessWrite: '写外部服务',
+  accessLocal: '写插件自身数据',
+  accessUnknown: '未声明写入级别',
   connectionRequired: '需要连接账号并允许读取',
   writeConnectionRequired: '需要连接账号并允许读取和修改',
   unknownWrites: '等待核对的写入',
@@ -55,6 +62,13 @@ export const enPluginDetail: Record<keyof typeof zhPluginDetail, string> = {
   accessFailed: 'Could not update access. Try again.',
   accessHint:
     'LimeA manages this permission. New access applies to your next message. Updating, disabling or reinstalling the plugin requires a new grant.',
+  tools: 'Model tools',
+  toolsHint:
+    'Write tools are confirmed per call in Request approval mode; Auto and Full access run them without a prompt. Read-only and plugin-local writes never prompt.',
+  accessRead: 'Read only',
+  accessWrite: 'Writes external services',
+  accessLocal: 'Writes plugin data',
+  accessUnknown: 'Write level not declared',
   connectionRequired: 'Requires a connected account and read access',
   writeConnectionRequired: 'Requires a connected account and read and write access',
   unknownWrites: 'Writes requiring review',

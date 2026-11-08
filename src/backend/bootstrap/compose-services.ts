@@ -612,8 +612,12 @@ export function composeServices(options: {
           plugins.tools.validateInput(record.name, record.input);
           return permissions.authorizePluginWrite(run, record, signal, pending);
         }
-        if (isPluginToolName(record.name) || isAgentTool(record.name))
+        if (isPluginToolName(record.name)) {
+          // 只读与本地存储写入也要留策略快照，但不阻断执行；写工具在上面的分支已强制授权。
+          await permissions.capturePluginPolicy(run, record);
           return { workspaceRoot: run.workspaceRoot ?? '', signal };
+        }
+        if (isAgentTool(record.name)) return { workspaceRoot: run.workspaceRoot ?? '', signal };
         return permissions.authorize(run, record, signal, pending);
       },
       modelContext: async (run) => [

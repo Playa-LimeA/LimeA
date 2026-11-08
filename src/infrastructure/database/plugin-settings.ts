@@ -1,21 +1,111 @@
 import type { DatabaseSync } from 'node:sqlite';
 import {
+  pluginRecordSchema,
   pluginStateSchema,
   DEFAULT_PLUGIN_STATE,
 } from '../../shared/contracts/plugin-management.ts';
+import { parsePluginManifest } from '../../shared/contracts/plugin-manifest.ts';
 import type { PluginStore } from '../../application/ports/plugin-store.ts';
 import { fail } from './errors.ts';
+
+/** 清单解析失败的插件记录：原始条目留在隔离区，不再让整份配置失效。 */
+interface QuarantineEntry {
+  directory: string;
+  error: string;
+  /** 原始记录：payload 会被下一次保存改写成合法集合，这里保留以便恢复与排查。 */
+  record?: unknown;
+}
 
 export function createPluginRepositories(db: DatabaseSync): {
   [K in keyof PluginStore]: (
     ...args: Parameters<PluginStore[K]>
   ) => Awaited<ReturnType<PluginStore[K]>>;
 } {
+  const readQuarantine = (): QuarantineEntry[] => {
+    const row = db.prepare('SELECT quarantine FROM plugin_settings WHERE singleton=1').get() as
+      { quarantine?: string } | undefined;
+    if (!row?.quarantine) return [];
+    try {
+      const parsed: unknown = JSON.parse(row.quarantine);
+      return Array.isArray(parsed)
+        ? parsed.filter(
+            (entry): entry is QuarantineEntry =>
+              typeof entry === 'object' &&
+              entry !== null &&
+              typeof (entry as QuarantineEntry).directory === 'string',
+          )
+        : [];
+    } catch {
+      return [];
+    }
+  };
+  /** 只更新隔离区，绝不触碰 payload：解析失败的数据不能因为一次读取被覆盖。 */
+  const writeQuarantine = (entries: QuarantineEntry[]): void => {
+    db.prepare('UPDATE plugin_settings SET quarantine=? WHERE singleton=1').run(
+      JSON.stringify(entries),
+    );
+  };
   const getPluginState = () => {
     const row = db.prepare('SELECT payload FROM plugin_settings WHERE singleton=1').get();
-    return row
-      ? pluginStateSchema.parse(JSON.parse(String(row['payload'])))
-      : structuredClone(DEFAULT_PLUGIN_STATE);
+    if (!row) return structuredClone(DEFAULT_PLUGIN_STATE);
+    let raw: unknown;
+    try {
+      raw = JSON.parse(String(row['payload']));
+    } catch {
+      fail('plugin-settings-corrupt', '插件配置已损坏，需要重置后重新安装插件');
+    }
+    const container = raw as { plugins?: unknown };
+    if (!Array.isArray(container?.plugins)) return pluginStateSchema.parse(raw);
+    const plugins: unknown[] = [];
+    const quarantined: QuarantineEntry[] = [];
+    for (const item of container.plugins) {
+      const parsed = pluginRecordSchema.safeParse(item);
+      if (parsed.success) {
+        plugins.push(parsed.data);
+        continue;
+      }
+      const directory =
+        typeof (item as { directory?: unknown })?.directory === 'string'
+          ? (item as { directory: string }).directory
+          : '';
+      // 记录级 schema 走联合类型，错误会被折叠；清单本身再按版本解析一次拿到字段路径。
+      let manifestError: string | undefined;
+      try {
+        parsePluginManifest((item as { manifest?: unknown })?.manifest);
+      } catch (error) {
+        manifestError = error instanceof Error ? error.message : undefined;
+      }
+      const error = (
+        manifestError ??
+        parsed.error.issues
+          .map((issue) => `${issue.path.join('.') || 'manifest'}: ${issue.message}`)
+          .join('; ')
+      ).slice(0, 600);
+      quarantined.push({ directory, error, record: item });
+    }
+    const state = pluginStateSchema.parse({ ...(raw as object), plugins });
+    // 每次读取都做一次对账：恢复正常的目录移出隔离区，新失败的写入并保留原始记录。
+    const recovered = new Set(
+      state.plugins
+        .map((plugin) => plugin.directory)
+        .filter((directory): directory is string => typeof directory === 'string'),
+    );
+    const previous = readQuarantine();
+    const merged = [
+      ...previous.filter(
+        (entry) =>
+          !recovered.has(entry.directory) &&
+          !quarantined.some((next) => next.directory === entry.directory),
+      ),
+      ...quarantined,
+    ];
+    if (JSON.stringify(merged) !== JSON.stringify(previous))
+      try {
+        writeQuarantine(merged);
+      } catch {
+        // 隔离区维护失败不能影响读取：诊断数据下次再对账。
+      }
+    return state;
   };
   return {
     getPluginState,
@@ -30,6 +120,7 @@ export function createPluginRepositories(db: DatabaseSync): {
       try {
         if (getPluginState().revision !== input.expectedRevision)
           fail('plugin-settings-conflict', '插件配置已变化，请重新加载');
+        // 只写合法记录；隔离区由读取维护，保存不动它，避免解析失败时丢数据。
         db.prepare(
           'INSERT INTO plugin_settings(singleton,payload) VALUES(1,?) ON CONFLICT(singleton) DO UPDATE SET payload=excluded.payload',
         ).run(JSON.stringify(state));

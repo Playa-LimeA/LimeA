@@ -343,5 +343,10 @@
     "id": "0069_workspace_mode_cleanup",
     "file": "0069_workspace_mode_cleanup.sql",
     "sha256": "d1310486815021aa1315c74771283d175e42fed7eb00e5afd613de8b48261f75"
+  },
+  {
+    "id": "0070_plugin_quarantine",
+    "file": "0070_plugin_quarantine.sql",
+    "sha256": "77a5203e67a0fc988a0a6a9559ae6dfb37dafe91e0b9ae38c3cd95a3999045aa"
   }
 ]

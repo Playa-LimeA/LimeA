@@ -65,6 +65,8 @@ export interface PluginToolPresentation {
   name: string;
   title: string;
   iconUrl?: string;
+  /** 写入级别；接口版本 12 以下未声明时缺省。 */
+  access?: 'read' | 'write' | 'local';
 }
 export interface PluginView {
   skills?: { name: string; title: string }[];

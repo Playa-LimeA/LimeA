@@ -128,10 +128,17 @@ test('接口10连接句柄绑定真实工具执行，收尾和插件停用立即
   assert.equal(contexts.length, 1);
 });
 
-for (const apiVersion of [8, 11]) {
+for (const apiVersion of [8, 11, 12]) {
   test(`接口${apiVersion}私有模型能力只存在于本次工具执行，公开结果不带私有响应`, async () => {
     const registry = createPluginToolRegistry();
-    const current = pluginManifestSchema.parse({ ...manifest, apiVersion });
+    const current = pluginManifestSchema.parse({
+      ...manifest,
+      apiVersion,
+      // 接口 12 起工具必须声明写入级别，其余版本保持原样。
+      ...(apiVersion >= 12 && 'tools' in manifest
+        ? { tools: manifest.tools.map((tool) => ({ ...tool, access: 'local' as const })) }
+        : {}),
+    });
     let retained: import('@limea/plugin-api').PluginPrivateModel | undefined;
     const request = {
       inheritCharacter: false,

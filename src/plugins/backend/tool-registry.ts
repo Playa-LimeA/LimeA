@@ -41,13 +41,16 @@ export type PluginConnectionFactory = (
   record: import('../../shared/contracts/plugin-management.ts').PluginRecord,
   scope: { runId: string; sessionId: string; executionId: string; signal: AbortSignal },
 ) => import('@limea/plugin-api').PluginConnections;
+/** 支持私有模型能力的接口版本；新增版本时同步补测试。 */
+const PRIVATE_MODEL_VERSIONS = new Set([8, 11, 12]);
 export function createPluginToolRegistry(connections?: PluginConnectionFactory) {
   const entries = new Map<
     string,
     {
       pluginId: string;
       modes: string[];
-      access?: 'read' | 'write';
+      /** 未声明的旧清单按只读处理，仍走策略快照但不弹审批。 */
+      access: 'read' | 'write' | 'local';
       schema: z.ZodType;
       definition: ToolDefinition;
     }
@@ -84,7 +87,7 @@ export function createPluginToolRegistry(connections?: PluginConnectionFactory) 
           const entry = {
             pluginId: manifest.id,
             schema,
-            ...(descriptor.access ? { access: descriptor.access } : {}),
+            access: descriptor.access ?? 'read',
             modes,
             definition: {
               name,
@@ -131,8 +134,7 @@ export function createPluginToolRegistry(connections?: PluginConnectionFactory) 
                           }),
                         }
                       : {}),
-                    ...((manifest.apiVersion === 8 || manifest.apiVersion === 11) &&
-                    scope.privateModel
+                    ...(PRIVATE_MODEL_VERSIONS.has(manifest.apiVersion) && scope.privateModel
                       ? {
                           privateModel: {
                             imageInputSupported: scope.privateModel.imageInputSupported,
@@ -195,6 +197,7 @@ export function createPluginToolRegistry(connections?: PluginConnectionFactory) 
       )
         throw new Error('plugin-tool-missing');
     },
+    /** 写工具走严格授权路径；只读与只写插件自身存储的工具只做尽力而为的策略快照。 */
     requiresWriteApproval(name: string) {
       return entries.get(name)?.access === 'write';
     },
@@ -219,7 +222,11 @@ export function createPluginToolRegistry(connections?: PluginConnectionFactory) 
       return {
         ...policy,
         revision: `${owner}:${policy.revision}`,
-        toolNames: policy.toolIds.map((id) => pluginToolName(owner, id)),
+        // 只保留本轮真正注册过的工具：交互插件跨模式拆分时给出可读错误，
+        // 而不是让下游 definitions.find(...)! 抛 TypeError。
+        toolNames: policy.toolIds
+          .map((id) => pluginToolName(owner, id))
+          .filter((name) => entries.get(name)?.modes.includes(context.mode) === true),
       };
     },
     async finished(context: PluginRunContext) {

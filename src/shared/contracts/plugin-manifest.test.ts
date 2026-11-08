@@ -7,6 +7,7 @@ import {
   pluginIconResource,
   pluginPage,
   pluginToolPresentation,
+  parsePluginManifest,
 } from './plugin-manifest.ts';
 import { pluginCommandInputSchema } from './plugin-management.ts';
 import { jsonValue } from './json.ts';
@@ -261,5 +262,25 @@ test('公共路径与 JSON 校验仍保护跨进程输入边界', () => {
   assert.equal(
     pluginCommandInputSchema.safeParse({ pluginId: '../other', method: 'run' }).success,
     false,
+  );
+});
+
+test('接口版本 12 要求工具声明写入级别，允许写插件自身数据', () => {
+  const withoutAccess = { ...base, apiVersion: 12, tools: [tool] };
+  assert.throws(
+    () => parsePluginManifest(withoutAccess),
+    (error) =>
+      error instanceof Error && /plugin-manifest-field: tools\.0\.access/.test(error.message),
+  );
+  const local = parsePluginManifest({
+    ...base,
+    apiVersion: 12,
+    tools: [{ ...tool, access: 'local' }],
+  });
+  assert.equal(local.apiVersion, 12);
+  // 旧版本保持兼容：缺少写入级别仍可加载，按只读处理。
+  assert.equal(
+    pluginManifestSchema.safeParse({ ...base, apiVersion: 11, tools: [tool] }).success,
+    true,
   );
 });

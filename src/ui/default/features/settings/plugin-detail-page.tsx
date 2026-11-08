@@ -48,6 +48,15 @@ export function PluginDetailPage({
   onRemove(pluginId: string): void;
 }) {
   const { t } = useTranslation('shell');
+  // 写入级别只做事实描述：具体是否弹审批由会话档位决定，不能在文案里承诺。
+  const accessLabel = (access: 'read' | 'write' | 'local' | undefined): string =>
+    access === 'write'
+      ? t('pluginDetail.accessWrite')
+      : access === 'local'
+        ? t('pluginDetail.accessLocal')
+        : access === 'read'
+          ? t('pluginDetail.accessRead')
+          : t('pluginDetail.accessUnknown');
   const [menuOpen, setMenuOpen] = useState(false);
   const [failedIcon, setFailedIcon] = useState('');
   const [failedIllustration, setFailedIllustration] = useState('');
@@ -267,6 +276,28 @@ export function PluginDetailPage({
               services={services}
               connections={connectionApi}
             />
+            {plugin.tools && plugin.tools.length > 0 && (
+              <section className="plugin-detail-permission" aria-labelledby="plugin-tools-title">
+                <h2 id="plugin-tools-title">
+                  <ShieldCheck aria-hidden="true" />
+                  {t('pluginDetail.tools')}
+                </h2>
+                <ul className="plugin-detail-tools">
+                  {plugin.tools.map((tool) => (
+                    <li key={tool.name}>
+                      <span className="plugin-detail-tool-title">{tool.title}</span>
+                      <span
+                        className="plugin-detail-tool-access"
+                        data-access={tool.access ?? 'unknown'}
+                      >
+                        {accessLabel(tool.access)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <p>{t('pluginDetail.toolsHint')}</p>
+              </section>
+            )}
             {plugin.connectionAccess && (
               <section
                 className="plugin-detail-permission"

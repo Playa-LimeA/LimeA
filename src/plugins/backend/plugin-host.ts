@@ -10,7 +10,7 @@ import type { WebSearchProvider } from './search-api.ts';
 import type { AbilityPluginContext, SpeechChannelProvider } from '@limea/plugin-api';
 import type { SpeechDescriptor } from '../../shared/contracts/speech-channels.ts';
 import {
-  pluginManifestSchema,
+  parsePluginManifest,
   pluginBackgroundResource,
   pluginPermissions,
   pluginPanels,
@@ -460,7 +460,8 @@ export async function inspectPlugin(directory: string) {
   if ((await lstat(manifestPath)).isSymbolicLink() || (await lstat(manifestPath)).size > 262144)
     throw searchError('search-plugin-invalid-manifest');
   const manifestBytes = (await lstat(manifestPath)).size;
-  const manifest = pluginManifestSchema.parse(JSON.parse(await readFile(manifestPath, 'utf8')));
+  // 按 apiVersion 分派解析，失败时错误带字段路径，插件作者能定位到具体字段。
+  const manifest = parsePluginManifest(JSON.parse(await readFile(manifestPath, 'utf8')));
   pluginStorageId.parse(manifest.id);
   if (
     !semver.valid(manifest.version) ||
