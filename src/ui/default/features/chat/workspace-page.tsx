@@ -889,19 +889,19 @@ function WorkspaceContent({
                   }}
                   onRemoveWorkspace={(id) =>
                     void services
-                      .removeWorkspace(id)
+                      .removeWorkspace(id, conversationMode)
                       .then(() => chat.workspaceChoice.refresh())
                       .catch(() => chat.setSidebarError())
                   }
                   onSetWorkspaceArchived={(id, archived) =>
                     void services
-                      .setWorkspaceArchived({ workspaceId: id, archived })
+                      .setWorkspaceArchived({ workspaceId: id, archived }, conversationMode)
                       .then(() => chat.workspaceChoice.refresh())
                       .catch(() => chat.setSidebarError())
                   }
                   onSetWorkspaceOrder={(ids) =>
                     void services
-                      .setWorkspaceOrder(ids)
+                      .setWorkspaceOrder(ids, conversationMode)
                       .then(() => chat.workspaceChoice.refresh())
                       .catch(() => chat.setSidebarError())
                   }

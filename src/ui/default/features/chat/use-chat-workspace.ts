@@ -54,7 +54,7 @@ export function useChatWorkspace(
   const [characterBinding, setCharacterBinding] = useState<ConversationCharacter | null>(null);
   const characterSession = useRef<string | null>(null);
   const [characterGeneration, setCharacterGeneration] = useState(0);
-  const workspaceChoice = useWorkspaceChoice(services);
+  const workspaceChoice = useWorkspaceChoice(services, conversationMode);
   const choiceRef = useRef(workspaceChoice);
   useEffect(() => {
     choiceRef.current = workspaceChoice;
@@ -294,7 +294,7 @@ export function useChatWorkspace(
         services.listChatModels(),
         services.getModelSettings(),
         services.listModelServices(),
-        services.getWorkspaces(),
+        services.getWorkspaces(conversationMode),
         services.listSessions({ limit: 100, archived: true, conversationMode }),
       ])
         .then(([sessionPage, options, settings, catalog, workspaceChoices, archivedPage]) => {
@@ -372,7 +372,7 @@ export function useChatWorkspace(
       services.getModelSettings(),
       services.listChatModels(),
       services.listModelServices(),
-      services.getWorkspaces(),
+      services.getWorkspaces(conversationMode),
     ])
       .then(([settings, models, catalog, selection]) => {
         if (!current) return;
@@ -385,7 +385,7 @@ export function useChatWorkspace(
     return () => {
       current = false;
     };
-  }, [active, services, markSessionRead]);
+  }, [active, services, markSessionRead, conversationMode]);
 
   const selectSession = useCallback(
     async (sessionId: string) => {
@@ -439,7 +439,7 @@ export function useChatWorkspace(
     setIsLoadingMessages(true);
     try {
       // 草稿立即创建；异步默认值只补齐权限，不能覆盖用户随后选中的目录。
-      const selection = await services.getWorkspaces();
+      const selection = await services.getWorkspaces(conversationMode);
       if (!mounted.current || captured !== generation.current) return;
       choiceRef.current.applySelection(selection);
       setIsLoadingMessages(false);
@@ -451,7 +451,7 @@ export function useChatWorkspace(
       }
       return;
     }
-  }, [characters, closeSubscription, services]);
+  }, [characters, closeSubscription, services, conversationMode]);
 
   const chooseWorkspace = useCallback(async () => {
     const target = activeSessionRef.current;

@@ -175,12 +175,14 @@ export function createDesktopApi(): DesktopApi {
         ipcRenderer.removeListener(DESKTOP_IPC.windowStateChanged, onChanged);
       };
     },
-    chooseWorkspace: (draftId) => ipcRenderer.invoke(DESKTOP_IPC.chatChooseWorkspace, draftId),
-    getWorkspaces: () => ipcRenderer.invoke(DESKTOP_IPC.getWorkspaces),
-    selectWorkspace: (id) => ipcRenderer.invoke(DESKTOP_IPC.selectWorkspace, id),
-    removeWorkspace: (id) => ipcRenderer.invoke(DESKTOP_IPC.removeWorkspace, id),
-    setWorkspaceArchived: (input) => ipcRenderer.invoke(DESKTOP_IPC.setWorkspaceArchived, input),
-    setWorkspaceOrder: (ids) => ipcRenderer.invoke(DESKTOP_IPC.setWorkspaceOrder, ids),
+    chooseWorkspace: (draftId, mode) =>
+      ipcRenderer.invoke(DESKTOP_IPC.chatChooseWorkspace, draftId, mode),
+    getWorkspaces: (mode) => ipcRenderer.invoke(DESKTOP_IPC.getWorkspaces, mode),
+    selectWorkspace: (id, mode) => ipcRenderer.invoke(DESKTOP_IPC.selectWorkspace, id, mode),
+    removeWorkspace: (id, mode) => ipcRenderer.invoke(DESKTOP_IPC.removeWorkspace, id, mode),
+    setWorkspaceArchived: (input, mode) =>
+      ipcRenderer.invoke(DESKTOP_IPC.setWorkspaceArchived, input, mode),
+    setWorkspaceOrder: (ids, mode) => ipcRenderer.invoke(DESKTOP_IPC.setWorkspaceOrder, ids, mode),
     setPermission: (input) => ipcRenderer.invoke(DESKTOP_IPC.setPermission, input),
     setReasoningLevel: (input) => ipcRenderer.invoke(DESKTOP_IPC.setReasoningLevel, input),
     getSandboxState: () => ipcRenderer.invoke(DESKTOP_IPC.getSandboxState),

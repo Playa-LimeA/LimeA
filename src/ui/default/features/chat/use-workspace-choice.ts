@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
+import type { ActiveConversationMode } from '../../../../shared/conversation-modes';
 import type { ChatSession } from '../../../../shared/contracts/chat';
 import type {
   PermissionMode,
@@ -16,7 +17,7 @@ export interface Draft {
   modeChosen?: boolean;
 }
 export const DRAFT_CACHE_LIMIT = 32;
-export function useWorkspaceChoice(services: DesktopApi) {
+export function useWorkspaceChoice(services: DesktopApi, mode: ActiveConversationMode = 'work') {
   const [selection, setSelection] = useState<WorkspaceSelection | null>(null);
   const [draft, setDraft] = useState<Draft>(() => ({
     id: crypto.randomUUID(),
@@ -61,10 +62,10 @@ export function useWorkspaceChoice(services: DesktopApi) {
     [update],
   );
   const refresh = useCallback(async () => {
-    const result = await services.getWorkspaces();
+    const result = await services.getWorkspaces(mode);
     applySelection(result);
     return result;
-  }, [services, applySelection]);
+  }, [services, mode, applySelection]);
   const setDefaultPermission = useCallback(
     (mode: PermissionMode, applyToDraft = true) => {
       defaultMode.current = mode;
@@ -126,7 +127,7 @@ export function useWorkspaceChoice(services: DesktopApi) {
     async choose() {
       const id = current.current.id;
       drafts.current.set(id, current.current);
-      const workspace = await services.chooseWorkspace(id);
+      const workspace = await services.chooseWorkspace(id, mode);
       if (workspace) {
         update(id, { workspace });
         await refresh();
@@ -134,7 +135,7 @@ export function useWorkspaceChoice(services: DesktopApi) {
     },
     async select(workspaceId: string) {
       const id = current.current.id;
-      const workspace = await services.selectWorkspace(workspaceId);
+      const workspace = await services.selectWorkspace(workspaceId, mode);
       update(id, { workspace });
       await refresh();
     },

@@ -592,12 +592,15 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         if (projectsAvailable && getSession(input.sessionId)?.workspaceBoundAt != null)
           fail('workspace-bound', '会话工作区已永久绑定');
         if (projectsAvailable) {
-          const workspace = workspaces.registerWorkspace({
-            workspaceId: randomUUID(),
-            root: input.workspaceRoot,
-            kind: 'project',
-            selected: false,
-          });
+          const workspace = workspaces.registerWorkspace(
+            {
+              workspaceId: randomUUID(),
+              root: input.workspaceRoot,
+              kind: 'project',
+              selected: false,
+            },
+            getSession(input.sessionId)?.conversationMode ?? 'work',
+          );
           db.prepare('UPDATE sessions SET workspace_id=? WHERE session_id=?').run(
             workspace.workspaceId,
             input.sessionId,

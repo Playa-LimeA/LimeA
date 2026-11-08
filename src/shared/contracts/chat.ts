@@ -341,12 +341,30 @@ export interface ChatApi {
   listApprovals(sessionId: string): Promise<ToolApproval[]>;
   decideApproval(input: { approvalId: string; approved: boolean }): Promise<ToolApproval>;
   mountApprovalCard(input: import('./approvals').ApprovalCardMount): Promise<boolean | undefined>;
-  chooseWorkspace(draftId: string): Promise<Workspace | null>;
-  getWorkspaces(): Promise<WorkspaceSelection>;
-  selectWorkspace(workspaceId: string): Promise<Workspace>;
-  removeWorkspace(workspaceId: string): Promise<void>;
-  setWorkspaceArchived(input: { workspaceId: string; archived: boolean }): Promise<void>;
-  setWorkspaceOrder(workspaceIds: string[]): Promise<void>;
+  /** 工作区登记按会话模式分开：mode 决定读写哪一份项目列表。 */
+  chooseWorkspace(
+    draftId: string,
+    mode?: import('../conversation-modes').ActiveConversationMode,
+  ): Promise<Workspace | null>;
+  getWorkspaces(
+    mode?: import('../conversation-modes').ActiveConversationMode,
+  ): Promise<WorkspaceSelection>;
+  selectWorkspace(
+    workspaceId: string,
+    mode?: import('../conversation-modes').ActiveConversationMode,
+  ): Promise<Workspace>;
+  removeWorkspace(
+    workspaceId: string,
+    mode?: import('../conversation-modes').ActiveConversationMode,
+  ): Promise<void>;
+  setWorkspaceArchived(
+    input: { workspaceId: string; archived: boolean },
+    mode?: import('../conversation-modes').ActiveConversationMode,
+  ): Promise<void>;
+  setWorkspaceOrder(
+    workspaceIds: string[],
+    mode?: import('../conversation-modes').ActiveConversationMode,
+  ): Promise<void>;
   setPermission(input: { sessionId: string; mode: PermissionMode }): Promise<ChatSession>;
   setReasoningLevel(input: { sessionId: string; level: string }): Promise<ChatSession>;
   getSandboxState(): Promise<SandboxState>;

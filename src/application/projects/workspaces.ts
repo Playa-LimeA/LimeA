@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ConversationStore } from '../ports/conversation-store.ts';
+import type { ActiveConversationMode } from '../../shared/conversation-modes.ts';
 import { ChatServiceError } from '../conversations/errors.ts';
 
 export function createWorkspaceService(
@@ -24,20 +25,24 @@ export function createWorkspaceService(
       const directory = join(dataDirectory, 'conversation-files');
       await mkdir(directory, { recursive: true });
       const root = await canonicalize(directory);
-      const workspace = await store.registerWorkspace({
-        workspaceId: randomUUID(),
-        root,
-        kind: 'conversation',
-        selected: false,
-      });
+      // 普通对话目录不属于任何模式，模式参数只用于满足登记接口。
+      const workspace = await store.registerWorkspace(
+        {
+          workspaceId: randomUUID(),
+          root,
+          kind: 'conversation',
+          selected: false,
+        },
+        'work',
+      );
       defaultId = workspace.workspaceId;
     },
-    async getSelection() {
+    async getSelection(mode: ActiveConversationMode = 'work') {
       const defaultWorkspace = await store.getWorkspace(defaultId);
       if (!defaultWorkspace)
         throw new ChatServiceError('workspace-missing', '普通对话目录尚未准备');
       const recent = await Promise.all(
-        (await store.listWorkspaces()).map(async (workspace) => ({
+        (await store.listWorkspaces(mode)).map(async (workspace) => ({
           ...workspace,
           available: await validate(workspace.root).then(
             () => true,
@@ -46,7 +51,7 @@ export function createWorkspaceService(
         })),
       );
       const archived = await Promise.all(
-        (await store.listArchivedWorkspaces()).map(async (workspace) => ({
+        (await store.listArchivedWorkspaces(mode)).map(async (workspace) => ({
           ...workspace,
           available: await validate(workspace.root).then(
             () => true,
@@ -67,16 +72,19 @@ export function createWorkspaceService(
         archived,
       };
     },
-    async register(path: string) {
+    async register(path: string, mode: ActiveConversationMode = 'work') {
       const root = await canonicalize(path).catch(() => {
         throw new ChatServiceError('workspace-invalid', '所选目录不可用');
       });
-      return store.registerWorkspace({
-        workspaceId: randomUUID(),
-        root,
-        kind: 'project',
-        selected: true,
-      });
+      return store.registerWorkspace(
+        {
+          workspaceId: randomUUID(),
+          root,
+          kind: 'project',
+          selected: true,
+        },
+        mode,
+      );
     },
     async resolve(workspaceId?: string, check = true) {
       const workspace = await store.getWorkspace(workspaceId ?? defaultId);
@@ -84,14 +92,20 @@ export function createWorkspaceService(
       if (check) await validate(workspace.root);
       return workspace;
     },
-    async select(workspaceId: string) {
+    async select(workspaceId: string, mode: ActiveConversationMode = 'work') {
       await this.resolve(workspaceId);
-      return store.selectWorkspace(workspaceId);
+      return store.selectWorkspace(workspaceId, mode);
     },
-    remove: (workspaceId: string) => store.removeWorkspace(workspaceId),
-    setArchived: (input: { workspaceId: string; archived: boolean }) =>
-      store.setWorkspaceArchived(input),
-    setOrder: (workspaceIds: string[]) => store.setWorkspaceOrder(workspaceIds),
+    // 跨模式的白名单判定（例如 Git 仓库根目录）需要全部可见工作区。
+    roots: () => store.listWorkspaceRoots(),
+    remove: (workspaceId: string, mode: ActiveConversationMode = 'work') =>
+      store.removeWorkspace(workspaceId, mode),
+    setArchived: (
+      input: { workspaceId: string; archived: boolean },
+      mode: ActiveConversationMode,
+    ) => store.setWorkspaceArchived(input, mode),
+    setOrder: (workspaceIds: string[], mode: ActiveConversationMode = 'work') =>
+      store.setWorkspaceOrder(workspaceIds, mode),
   };
 }
 export type WorkspaceService = ReturnType<typeof createWorkspaceService>;

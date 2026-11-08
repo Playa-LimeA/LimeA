@@ -8,6 +8,7 @@ import type {
 } from '../contracts/chat';
 import type { DatabaseProgress, StorageFailure } from '../contracts/database';
 import type { PermissionMode } from '../contracts/workspaces';
+import type { ActiveConversationMode } from '../conversation-modes';
 import type { UserProfile } from '../contracts/user-profile';
 
 /** start-run 与模型连接解析共用的连接快照形状。 */
@@ -212,10 +213,11 @@ export type BackendOperation =
   | { type: 'decide-approval'; input: { approvalId: string; approved: boolean } }
   | { type: 'get-sandbox-state' }
   | { type: 'retry-sandbox-setup' }
-  | { type: 'register-workspace'; path: string }
-  | { type: 'get-workspaces' }
-  | { type: 'select-workspace'; workspaceId: string }
-  | { type: 'remove-workspace'; workspaceId: string }
+  | { type: 'register-workspace'; path: string; conversationMode: ActiveConversationMode }
+  | { type: 'get-workspaces'; conversationMode: ActiveConversationMode }
+  | { type: 'get-workspace-roots' }
+  | { type: 'select-workspace'; workspaceId: string; conversationMode: ActiveConversationMode }
+  | { type: 'remove-workspace'; workspaceId: string; conversationMode: ActiveConversationMode }
   | { type: 'set-permission'; input: { sessionId: string; mode: PermissionMode } }
   | { type: 'set-reasoning-level'; input: { sessionId: string; level: string } }
   | { type: 'get-tool-result'; input: { sessionId: string; executionId: string } }
@@ -248,8 +250,16 @@ export type BackendOperation =
         unread?: boolean;
       };
     }
-  | { type: 'set-workspace-archived'; input: { workspaceId: string; archived: boolean } }
-  | { type: 'set-workspace-order'; workspaceIds: string[] }
+  | {
+      type: 'set-workspace-archived';
+      input: { workspaceId: string; archived: boolean };
+      conversationMode: ActiveConversationMode;
+    }
+  | {
+      type: 'set-workspace-order';
+      workspaceIds: string[];
+      conversationMode: ActiveConversationMode;
+    }
   | {
       type: 'list-messages';
       input: { sessionId: string; limit?: number; before?: ChatMessageCursor };

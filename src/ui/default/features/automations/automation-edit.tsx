@@ -153,7 +153,7 @@ export function AutomationEdit({
     if (!active) return;
     let current = true;
     void services
-      .getWorkspaces()
+      .getWorkspaces('work')
       .then((selection) => {
         if (current)
           setWorkspaces([

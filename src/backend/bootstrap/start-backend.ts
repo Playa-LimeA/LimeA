@@ -357,17 +357,19 @@ export function startBackend(): void {
       case 'retry-sandbox-setup':
         return services.sandbox.prepare(true);
       case 'register-workspace':
-        return services.chat.registerWorkspace(operation.path);
+        return services.chat.registerWorkspace(operation.path, operation.conversationMode);
       case 'get-workspaces':
-        return services.chat.getWorkspaces();
+        return services.chat.getWorkspaces(operation.conversationMode);
+      case 'get-workspace-roots':
+        return services.chat.listWorkspaceRoots();
       case 'select-workspace':
-        return services.chat.selectWorkspace(operation.workspaceId);
+        return services.chat.selectWorkspace(operation.workspaceId, operation.conversationMode);
       case 'remove-workspace':
-        return services.chat.removeWorkspace(operation.workspaceId);
+        return services.chat.removeWorkspace(operation.workspaceId, operation.conversationMode);
       case 'set-workspace-archived':
-        return services.chat.setWorkspaceArchived(operation.input);
+        return services.chat.setWorkspaceArchived(operation.input, operation.conversationMode);
       case 'set-workspace-order':
-        return services.chat.setWorkspaceOrder(operation.workspaceIds);
+        return services.chat.setWorkspaceOrder(operation.workspaceIds, operation.conversationMode);
       case 'set-permission':
         return services.chat.setPermission(operation.input);
       case 'set-reasoning-level':

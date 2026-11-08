@@ -51,11 +51,8 @@ import type { WindowManager } from '../windows/window-manager';
 import { tHost } from '../i18n/host-i18n';
 import { canCallModelProfile, getModelEndpoint } from '../../shared/models/model-endpoint';
 import type { StartupStateStore } from '../lifecycle/startup-state';
-import type {
-  Workspace,
-  WorkspaceSelection,
-  PermissionMode,
-} from '../../shared/contracts/workspaces';
+import type { Workspace, PermissionMode } from '../../shared/contracts/workspaces';
+import type { ActiveConversationMode } from '../../shared/conversation-modes';
 import type { ChooseAvatarResult } from '../../shared/contracts/user-profile';
 import type { createBackendHost } from '../backend/backend-host';
 import type { createModelSettingsStore } from '../settings/model-settings-store';
@@ -156,12 +153,8 @@ export function registerDesktopIpc(
   });
 
   async function isGitWorkspaceAllowed(root: string, mode: 'read' | 'write'): Promise<boolean> {
-    const selection = await backend.request<WorkspaceSelection>({ type: 'get-workspaces' });
-    const roots = [
-      selection.defaultWorkspace.root,
-      ...selection.recent.map((item) => item.root),
-      ...selection.archived.map((item) => item.root),
-    ];
+    // 工作区按模式登记，白名单取全部可见目录的并集，避免跨模式误拒。
+    const roots = await backend.request<string[]>({ type: 'get-workspace-roots' });
     return isAllowedWorkspace(roots, root, mode);
   }
 
@@ -665,45 +658,63 @@ export function registerDesktopIpc(
     },
   );
 
-  ipcMain.handle(DESKTOP_IPC.chatChooseWorkspace, async (event, draftId: string) => {
-    assertMainFrame(event);
-    if (typeof draftId !== 'string' || !draftId || draftId.length > 128)
-      throw new Error('会话参数无效');
-    bindOwner(event.sender);
-    const generation = ownerGeneration;
-    const selected = await dialog.showOpenDialog(windows.getMainWindow()!, {
-      properties: ['openDirectory'],
-    });
-    assertMainFrame(event);
-    if (generation !== ownerGeneration || selected.canceled || !selected.filePaths[0]) return null;
-    return backend.request<Workspace>({
-      type: 'register-workspace',
-      path: selected.filePaths[0],
-    });
-  });
-  ipcMain.handle(DESKTOP_IPC.getWorkspaces, (event) => {
-    assertMainFrame(event);
-    return backend.request({ type: 'get-workspaces' });
-  });
-  ipcMain.handle(DESKTOP_IPC.selectWorkspace, (event, workspaceId: string) => {
-    assertMainFrame(event);
-    return backend.request({ type: 'select-workspace', workspaceId });
-  });
-  ipcMain.handle(DESKTOP_IPC.removeWorkspace, (event, workspaceId: string) => {
-    assertMainFrame(event);
-    return backend.request({ type: 'remove-workspace', workspaceId });
-  });
   ipcMain.handle(
-    DESKTOP_IPC.setWorkspaceArchived,
-    (event, input: { workspaceId: string; archived: boolean }) => {
+    DESKTOP_IPC.chatChooseWorkspace,
+    async (event, draftId: string, conversationMode: ActiveConversationMode) => {
       assertMainFrame(event);
-      return backend.request({ type: 'set-workspace-archived', input });
+      if (typeof draftId !== 'string' || !draftId || draftId.length > 128)
+        throw new Error('会话参数无效');
+      bindOwner(event.sender);
+      const generation = ownerGeneration;
+      const selected = await dialog.showOpenDialog(windows.getMainWindow()!, {
+        properties: ['openDirectory'],
+      });
+      assertMainFrame(event);
+      if (generation !== ownerGeneration || selected.canceled || !selected.filePaths[0])
+        return null;
+      return backend.request<Workspace>({
+        type: 'register-workspace',
+        path: selected.filePaths[0],
+        conversationMode,
+      });
     },
   );
-  ipcMain.handle(DESKTOP_IPC.setWorkspaceOrder, (event, workspaceIds: string[]) => {
+  ipcMain.handle(DESKTOP_IPC.getWorkspaces, (event, conversationMode: ActiveConversationMode) => {
     assertMainFrame(event);
-    return backend.request({ type: 'set-workspace-order', workspaceIds });
+    return backend.request({ type: 'get-workspaces', conversationMode });
   });
+  ipcMain.handle(
+    DESKTOP_IPC.selectWorkspace,
+    (event, workspaceId: string, conversationMode: ActiveConversationMode) => {
+      assertMainFrame(event);
+      return backend.request({ type: 'select-workspace', workspaceId, conversationMode });
+    },
+  );
+  ipcMain.handle(
+    DESKTOP_IPC.removeWorkspace,
+    (event, workspaceId: string, conversationMode: ActiveConversationMode) => {
+      assertMainFrame(event);
+      return backend.request({ type: 'remove-workspace', workspaceId, conversationMode });
+    },
+  );
+  ipcMain.handle(
+    DESKTOP_IPC.setWorkspaceArchived,
+    (
+      event,
+      input: { workspaceId: string; archived: boolean },
+      conversationMode: ActiveConversationMode,
+    ) => {
+      assertMainFrame(event);
+      return backend.request({ type: 'set-workspace-archived', input, conversationMode });
+    },
+  );
+  ipcMain.handle(
+    DESKTOP_IPC.setWorkspaceOrder,
+    (event, workspaceIds: string[], conversationMode: ActiveConversationMode) => {
+      assertMainFrame(event);
+      return backend.request({ type: 'set-workspace-order', workspaceIds, conversationMode });
+    },
+  );
   ipcMain.handle(
     DESKTOP_IPC.setPermission,
     (event, input: { sessionId: string; mode: PermissionMode }) => {

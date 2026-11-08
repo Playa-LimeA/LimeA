@@ -333,5 +333,10 @@
     "id": "0067_subagent_english_presets",
     "file": "0067_subagent_english_presets.sql",
     "sha256": "8fd11fb0ebf0795cd0a33007ac92fd27e863cd677fb6cce340dad71a1db1cb85"
+  },
+  {
+    "id": "0068_workspace_modes",
+    "file": "0068_workspace_modes.sql",
+    "sha256": "89b4ce1eeb5cd9001a2d2f83483304593684518b84f6da637f724c3cabbedd95"
   }
 ]

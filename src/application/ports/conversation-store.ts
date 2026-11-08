@@ -12,6 +12,7 @@ import type { ModelRetryState } from '../../shared/contracts/model-attempts.ts';
 import type { ContextCompactionProgress } from '../../shared/contracts/context-compaction.ts';
 import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
 import type { PermissionMode, Workspace, SandboxState } from '../../shared/contracts/workspaces.ts';
+import type { ActiveConversationMode } from '../../shared/conversation-modes.ts';
 export type {
   BeginRun,
   FinishRun,
@@ -121,19 +122,32 @@ export interface ConversationStore
     summary: string;
     usage?: import('../../shared/contracts/model-attempts.ts').ModelTokenUsage;
   }): Promise<void>;
-  registerWorkspace(input: {
-    workspaceId: string;
-    root: string;
-    kind: Workspace['kind'];
-    selected: boolean;
-  }): Promise<Workspace>;
+  registerWorkspace(
+    input: {
+      workspaceId: string;
+      root: string;
+      kind: Workspace['kind'];
+      selected: boolean;
+    },
+    conversationMode?: ActiveConversationMode,
+  ): Promise<Workspace>;
   getWorkspace(workspaceId: string): Promise<Workspace | null>;
-  listWorkspaces(): Promise<Workspace[]>;
-  selectWorkspace(workspaceId: string): Promise<Workspace>;
-  removeWorkspace(workspaceId: string): Promise<void>;
-  listArchivedWorkspaces(): Promise<Workspace[]>;
-  setWorkspaceArchived(input: { workspaceId: string; archived: boolean }): Promise<void>;
-  setWorkspaceOrder(workspaceIds: string[]): Promise<void>;
+  listWorkspaceRoots(): Promise<string[]>;
+  listWorkspaces(conversationMode?: ActiveConversationMode): Promise<Workspace[]>;
+  selectWorkspace(
+    workspaceId: string,
+    conversationMode?: ActiveConversationMode,
+  ): Promise<Workspace>;
+  removeWorkspace(workspaceId: string, conversationMode?: ActiveConversationMode): Promise<void>;
+  listArchivedWorkspaces(conversationMode?: ActiveConversationMode): Promise<Workspace[]>;
+  setWorkspaceArchived(
+    input: { workspaceId: string; archived: boolean },
+    conversationMode?: ActiveConversationMode,
+  ): Promise<void>;
+  setWorkspaceOrder(
+    workspaceIds: string[],
+    conversationMode?: ActiveConversationMode,
+  ): Promise<void>;
   setPermission(input: { sessionId: string; mode: PermissionMode }): Promise<SessionSummary>;
   setReasoningLevel(input: { sessionId: string; level: string }): Promise<SessionSummary>;
   getSandboxSetup(): Promise<{ attempted: boolean; state: SandboxState } | null>;

@@ -1615,6 +1615,67 @@ test('侧边栏会话状态和项目顺序归档在数据库重启后保留', as
   });
 });
 
+test('工作区登记按模式分开：同一目录的列表、排序、归档与移除互不影响', async () => {
+  await temporary(async (_directory, databasePath) => {
+    const database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    try {
+      const { store } = database;
+      store.registerWorkspace(
+        {
+          workspaceId: 'mode-project-a',
+          root: 'E:/mode-a',
+          kind: 'project',
+          selected: true,
+        },
+        'work',
+      );
+      store.registerWorkspace(
+        {
+          workspaceId: 'mode-project-b',
+          root: 'E:/mode-b',
+          kind: 'project',
+          selected: true,
+        },
+        'work',
+      );
+      const ids = (items: { workspaceId: string }[]) => items.map((item) => item.workspaceId);
+      assert.deepEqual(ids(store.listWorkspaces('work')), ['mode-project-b', 'mode-project-a']);
+      // 工作模式登记的项目不自动出现在学习模式
+      assert.deepEqual(store.listWorkspaces('learn'), []);
+      // 在学习模式选中已登记的目录，即为该模式建立独立登记
+      store.selectWorkspace('mode-project-a', 'learn');
+      assert.deepEqual(ids(store.listWorkspaces('learn')), ['mode-project-a']);
+      assert.deepEqual(ids(store.listWorkspaces('work')), ['mode-project-b', 'mode-project-a']);
+      // 归档只作用于当前模式
+      store.setWorkspaceArchived({ workspaceId: 'mode-project-a', archived: true }, 'learn');
+      assert.deepEqual(ids(store.listArchivedWorkspaces('learn')), ['mode-project-a']);
+      assert.deepEqual(store.listArchivedWorkspaces('work'), []);
+      assert.deepEqual(ids(store.listWorkspaces('work')), ['mode-project-b', 'mode-project-a']);
+      // 移除学习模式的登记不影响工作模式
+      store.removeWorkspace('mode-project-a', 'learn');
+      assert.deepEqual(store.listWorkspaces('learn'), []);
+      assert.deepEqual(ids(store.listWorkspaces('work')), ['mode-project-b', 'mode-project-a']);
+      // 没有任何模式登记后目录隐藏，但工作区身份保留
+      store.removeWorkspace('mode-project-a', 'work');
+      assert.deepEqual(ids(store.listWorkspaces('work')), ['mode-project-b']);
+      assert.ok(store.getWorkspace('mode-project-a'));
+      const again = store.registerWorkspace(
+        {
+          workspaceId: 'ignored',
+          root: 'E:/mode-a',
+          kind: 'project',
+          selected: true,
+        },
+        'work',
+      );
+      assert.equal(again.workspaceId, 'mode-project-a');
+      assert.deepEqual(ids(store.listWorkspaces('work')), ['mode-project-a', 'mode-project-b']);
+    } finally {
+      database.close();
+    }
+  });
+});
+
 test('文件改动快照：建表、幂等 begin、跨会话外键拦截与孤儿 blob 回收', async () => {
   await temporary(async (_directory, databasePath) => {
     const database = await openDatabase({ databasePath, migrationsDirectory: resources });

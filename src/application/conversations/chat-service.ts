@@ -817,23 +817,29 @@ export function createChatService(options: {
 
   return {
     notifyCommands,
-    getWorkspaces() {
-      return options.workspaces!.getSelection();
+    getWorkspaces(mode: ActiveConversationMode) {
+      return options.workspaces!.getSelection(mode);
     },
-    registerWorkspace(path: string) {
-      return options.workspaces!.register(path);
+    listWorkspaceRoots() {
+      return options.workspaces!.roots();
     },
-    selectWorkspace(workspaceId: string) {
-      return options.workspaces!.select(workspaceId);
+    registerWorkspace(path: string, mode: ActiveConversationMode) {
+      return options.workspaces!.register(path, mode);
     },
-    removeWorkspace(workspaceId: string) {
-      return options.workspaces!.remove(workspaceId);
+    selectWorkspace(workspaceId: string, mode: ActiveConversationMode) {
+      return options.workspaces!.select(workspaceId, mode);
     },
-    setWorkspaceArchived(input: { workspaceId: string; archived: boolean }) {
-      return options.workspaces!.setArchived(input);
+    removeWorkspace(workspaceId: string, mode: ActiveConversationMode) {
+      return options.workspaces!.remove(workspaceId, mode);
     },
-    setWorkspaceOrder(workspaceIds: string[]) {
-      return options.workspaces!.setOrder(workspaceIds);
+    setWorkspaceArchived(
+      input: { workspaceId: string; archived: boolean },
+      mode: ActiveConversationMode,
+    ) {
+      return options.workspaces!.setArchived(input, mode);
+    },
+    setWorkspaceOrder(workspaceIds: string[], mode: ActiveConversationMode) {
+      return options.workspaces!.setOrder(workspaceIds, mode);
     },
     setPermission(input: {
       sessionId: string;
