@@ -23,11 +23,17 @@ const nodeModules = [...new Set(builtinModules.map((name) => name.replace(/^node
 
 // Use ESLint's existing import/AST rules; only the LimeA layer boundaries live here.
 // Hex-escaped slashes also work in esquery's regular-expression selectors.
-function layerRestrictions({ layers, packages = [], denyNode = false, publicImports = {} }) {
+function layerRestrictions({
+  layers,
+  packages = [],
+  denyNode = false,
+  publicImports = {},
+  restrictedPaths = [],
+}) {
   const layerPattern = `^(?:@/|(?:\\.\\.?/)+(?:src/)?)(?:${layers.join('|')})(?:/|$)`;
   const packagePattern = packages.length > 0 ? `^(?:${packages.join('|')})(?:/|$)` : null;
   const message = '保持模块边界：通过 shared 公开契约及注入的服务调用实现';
-  const patterns = [{ regex: layerPattern, message }];
+  const patterns = [layerPattern, ...restrictedPaths].map((regex) => ({ regex, message }));
   for (const name of packages) {
     if (publicImports[name]) patterns.push({ regex: `^${name}/`, message });
     patterns.push({
@@ -43,6 +49,7 @@ function layerRestrictions({ layers, packages = [], denyNode = false, publicImpo
     });
   const dynamicPatterns = [
     layerPattern,
+    ...restrictedPaths,
     packagePattern,
     ...(denyNode ? ['^node:', `^(?:${nodeModules.join('|')})(?:/|$)`] : []),
   ].filter(Boolean);
@@ -50,10 +57,12 @@ function layerRestrictions({ layers, packages = [], denyNode = false, publicImpo
     'no-restricted-imports': ['error', { patterns }],
     'no-restricted-syntax': [
       'error',
-      ...dynamicPatterns.map((pattern) => ({
-        selector: `ImportExpression > Literal.source[value=/${pattern.replaceAll('/', '\\x2F')}/]`,
-        message,
-      })),
+      ...dynamicPatterns.flatMap((pattern) =>
+        ['ImportExpression', 'TSImportType'].map((kind) => ({
+          selector: `${kind} > Literal.source[value=/${pattern.replaceAll('/', '\\x2F')}/]`,
+          message,
+        })),
+      ),
     ],
   };
 }
@@ -241,8 +250,29 @@ export default defineConfig(
   {
     files: ['src/harness/**/*.ts'],
     rules: layerRestrictions({
+      layers: [
+        'renderer',
+        'ui',
+        'preload',
+        'main',
+        'backend',
+        'application',
+        'infrastructure',
+        'integrations',
+        'plugins',
+      ],
+      packages: ['electron', 'react', 'react-dom'],
+    }),
+  },
+  {
+    files: ['src/plugins/backend/**/*.ts'],
+    rules: layerRestrictions({
       layers: ['renderer', 'ui', 'preload', 'main', 'backend', 'application'],
       packages: ['electron', 'react', 'react-dom'],
+      restrictedPaths: [
+        '^(?:@/|(?:\\.\\.?/)+(?:src/)?)(?:harness(?:\\.ts)?$|harness/(?!ports/))',
+        '^(?:@/|(?:\\.\\.?/)+(?:src/)?)harness/ports/(?:.*/)?\\.\\.(?:/|$)',
+      ],
     }),
   },
   // 测试直接导入 src 源码，不参与分层限制；只做语法与未使用变量检查。

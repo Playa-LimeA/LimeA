@@ -1,5 +1,6 @@
 import { createGithubDeviceProvider } from '../../application/connections/github-device.ts';
 import { isConnectionWriteTool } from '../../infrastructure/connections/connection-operations.ts';
+import { applyConnectionToolPolicy } from './connection-tool-policy.ts';
 import { createConnectionService } from '../../application/connections/connection-service.ts';
 import { createGatewayClient } from '../../application/connections/gateway-client.ts';
 import { createCredentialRequester } from '../../application/connections/credential-request.ts';
@@ -543,11 +544,13 @@ export function composeServices(options: {
       readConnectionWriteStatus: (executionId) =>
         database.store.getConnectionWriteStatus(executionId),
       dynamicDefinitions: (run) =>
-        plugins.tools.definitions({
-          runId: run.runId,
-          sessionId: run.sessionId,
-          mode: run.conversationMode ?? 'work',
-        }),
+        applyConnectionToolPolicy(
+          plugins.tools.definitions({
+            runId: run.runId,
+            sessionId: run.sessionId,
+            mode: run.conversationMode ?? 'work',
+          }),
+        ),
       interactionPolicy: (run) =>
         plugins.tools.policy({
           runId: run.runId,

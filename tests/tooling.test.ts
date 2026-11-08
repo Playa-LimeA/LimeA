@@ -68,6 +68,48 @@ const boundaryCases = [
   ],
 ] as const;
 const boundaryProbes = boundaryCases.map(([filePath, code]) => probe(code, filePath));
+const harnessBoundaryCases = [
+  'import { isConnectionWriteTool } from "../../infrastructure/connections/connection-operations.ts"; export { isConnectionWriteTool };',
+  'export { createModelTools } from "../../integrations/models/model-tools.ts";',
+  'import type { PluginConnectionFactory } from "../../plugins/backend/tool-registry.ts"; export type Factory = PluginConnectionFactory;',
+  'void import("@/infrastructure/connections/connection-operations.ts");',
+  'void import("../../integrations/models/model-tools.ts");',
+  'void import("../../plugins/backend/tool-registry.ts");',
+  'export type Registry = import("../../plugins/backend/tool-registry.ts").PluginConnectionFactory;',
+] as const;
+const harnessBoundaryProbes = harnessBoundaryCases.map((code) =>
+  probe(code, 'src/harness/tools/dispatcher.ts'),
+);
+const pluginBackendBoundaryCases = [
+  'export { createRunController } from "../../harness/index.ts";',
+  'void import("../../harness/core/run-controller.ts");',
+  'void import("@/harness/tools/dispatcher.ts");',
+  'void import("@/harness");',
+  'export type Controller = import("../../harness/core/run-controller.ts").RunController;',
+  'export type Store = import("../../application/ports/connection-store.ts").ConnectionStore;',
+  'export { createRunController } from "../../harness/ports/../index.ts";',
+  'void import("../../harness/ports/../core/run-controller.ts");',
+  'export type Controller = import("@/harness/ports/../core/run-controller.ts").RunController;',
+  'void import("../../main/windows/window-manager.ts");',
+  'void import("../../preload/desktop-api.ts");',
+  'void import("../../renderer/index.ts");',
+  'void import("../../ui/default/features/chat/message-events.ts");',
+  'void import("../../backend/bootstrap/compose-services.ts");',
+  'import type { ConnectionStore } from "../../application/ports/connection-store.ts"; export type Store = ConnectionStore;',
+] as const;
+const pluginBackendBoundaryProbes = pluginBackendBoundaryCases.map((code) =>
+  probe(code, 'src/plugins/backend/plugin-host.ts'),
+);
+const hostBoundaryAllowedProbes = [
+  probe(
+    'import type { ToolDefinition } from "../ports/tool.ts"; import { isPluginToolName } from "../../shared/contracts/tools/plugin.ts"; export { isPluginToolName }; export type Definition = ToolDefinition;',
+    'src/harness/tools/dispatcher.ts',
+  ),
+  probe(
+    'import type { ToolDefinition } from "../../harness/ports/tool.ts"; import { FileReadError } from "../../harness/ports/file-reader.ts"; import { pluginToolName } from "../../infrastructure/connections/plugin-tool-name.ts"; import { createHash } from "node:crypto"; export { FileReadError, pluginToolName, createHash }; export type Definition = ToolDefinition; export type Port = import("../../harness/ports/tool.ts").ToolDefinition;',
+    'src/plugins/backend/plugin-host.ts',
+  ),
+];
 const boundaryAllowedProbe = probe(
   'import type { DesktopApi } from "../../../../shared/contracts/app"; export type Api = DesktopApi;',
   'src/ui/default/features/chat/workspace-page.tsx',
@@ -136,6 +178,18 @@ test('浏览器、共享与预加载边界拒绝静态和动态实现导入', as
     assert.ok((await ruleIds(boundaryProbes[index])).includes(expected), `${filePath}: ${code}`);
   }
   assert.deepEqual(await ruleIds(boundaryAllowedProbe), []);
+});
+
+test('内核拒绝适配实现，插件后台只通过内核端口访问工具契约', async () => {
+  for (const probePath of [...harnessBoundaryProbes, ...pluginBackendBoundaryProbes]) {
+    const rules = await ruleIds(probePath);
+    assert.ok(
+      rules.includes('no-restricted-imports') || rules.includes('no-restricted-syntax'),
+      probePath,
+    );
+  }
+  for (const probePath of hostBoundaryAllowedProbes)
+    assert.deepEqual(await ruleIds(probePath), [], probePath);
 });
 
 test('检查与格式化排除第三方资源、生成产物和冻结迁移', async () => {

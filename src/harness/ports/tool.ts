@@ -28,6 +28,8 @@ export interface ToolScope
 export interface ToolDefinition {
   name: ToolName;
   description: string;
+  /** Trusted host policy: confirm persisted write facts when execution fails. */
+  requiresWriteOutcomeConfirmation?: boolean;
   descriptionByLanguage?: Partial<Record<ToolPromptLanguage, string>>;
   inputSchema: FlexibleSchema<unknown>;
   inputSchemaByLanguage?: Partial<Record<ToolPromptLanguage, FlexibleSchema<unknown>>>;

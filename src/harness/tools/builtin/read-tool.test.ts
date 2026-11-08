@@ -31,6 +31,7 @@ import { FileReadError } from '../../ports/file-reader.ts';
 import type { ReadResult, ReadResultSummary } from '../../../shared/contracts/tools/read.ts';
 import type { FileMutationResult } from '../../../shared/contracts/tools/file-mutation.ts';
 import { createModelDriver } from '../../../backend/bootstrap/model-driver.ts';
+import { applyConnectionToolPolicy } from '../../../backend/bootstrap/connection-tool-policy.ts';
 import { createChatService } from '../../../application/conversations/chat-service.ts';
 import { createConversationStream } from '../../../application/conversations/conversation-stream.ts';
 import { ConversationView } from '../../../ui/default/features/chat/message-events.ts';
@@ -126,7 +127,9 @@ async function fixture(action: (context: FixtureContext) => Promise<void>) {
           definitions: options.definitions ?? [
             createReadTool(options.reader ?? createFileReader()),
           ],
-          ...(options.dynamicDefinitions ? { dynamicDefinitions: options.dynamicDefinitions } : {}),
+          ...(options.dynamicDefinitions
+            ? { dynamicDefinitions: () => applyConnectionToolPolicy(options.dynamicDefinitions!()) }
+            : {}),
           store: options.toolStore ?? store,
           ...(options.readConnectionWriteStatus
             ? { readConnectionWriteStatus: options.readConnectionWriteStatus }
@@ -274,12 +277,17 @@ for (const audit of [
   'failed',
   'none',
   'unavailable',
+  'missing',
+  'explicit-none',
+  'explicit-failed',
+  'cancelled-completed',
 ] as const) {
   test(`插件写工具异常后依据可信审计阻止重放（${audit}）`, async () =>
     fixture(async ({ store, create }) => {
       const write = pluginToolName('connectors.notion', 'request_write');
       const next = 'plugin_0123456789abcdef_append' as const;
-      let steps = 0,
+      let auditReads = 0,
+        steps = 0,
         laterWrites = 0;
       const model = {
         toolsSupported: true,
@@ -299,7 +307,10 @@ for (const audit of [
             name: write,
             description: 'Notion write',
             inputSchema: z.object({}),
-            async execute() {
+            async execute(_input, scope) {
+              if (audit === 'cancelled-completed') runner.runs.cancel(scope.runId!);
+              if (audit === 'explicit-none' || audit === 'explicit-failed')
+                throw new FileReadError('connection-write-unknown');
               throw new Error('post-write-projection-failed');
             },
           },
@@ -319,13 +330,25 @@ for (const audit of [
             },
           },
         ],
-        async readConnectionWriteStatus() {
-          if (audit === 'unavailable') throw new Error('database-offline');
-          return audit === 'none' ? null : audit;
-        },
+        ...(audit === 'missing'
+          ? {}
+          : {
+              async readConnectionWriteStatus() {
+                auditReads++;
+                if (audit === 'unavailable') throw new Error('database-offline');
+                return audit === 'none' || audit === 'explicit-none'
+                  ? null
+                  : audit === 'explicit-failed'
+                    ? ('failed' as const)
+                    : audit === 'cancelled-completed'
+                      ? ('completed' as const)
+                      : audit;
+              },
+            }),
       });
       const run = await runner.start();
       const terminal = await runner.terminal();
+      assert.equal(auditReads, audit === 'missing' ? 0 : 1);
       const message = await store.getMessage(run.outputMessageId);
       assert.ok(message);
       const tools = message.parts
@@ -348,6 +371,48 @@ for (const audit of [
       }
     }));
 }
+
+test('普通插件写工具异常不查询连接审计，插件提供的内部标记不能扩大策略范围', async () =>
+  fixture(async ({ create, store }) => {
+    const name = pluginToolName('fixture.policy', 'write');
+    let steps = 0,
+      auditReads = 0;
+    const runner = create(
+      {
+        toolsSupported: true,
+        async *stream() {
+          if (++steps === 1) {
+            yield* namedCallEvents(name, {}, 'ordinary-write');
+            yield { type: 'finish', toolCalls: true };
+          } else yield* textEvents();
+        },
+      },
+      {
+        definitions: [],
+        dynamicDefinitions: () => [
+          {
+            name,
+            description: 'Ordinary plugin write',
+            requiresWriteOutcomeConfirmation: true,
+            inputSchema: z.object({}),
+            async execute() {
+              throw new Error('ordinary-failure');
+            },
+          },
+        ],
+        async readConnectionWriteStatus() {
+          auditReads++;
+          return 'completed';
+        },
+      },
+    );
+    const run = await runner.start();
+    assert.equal((await runner.terminal()).status, 'completed');
+    const message = await store.getMessage(run.outputMessageId);
+    assert.equal(message?.parts.find((part) => part.tool)?.tool?.status, 'failed');
+    assert.equal(auditReads, 0);
+    assert.equal(steps, 2);
+  }));
 
 for (const [status, code] of [
   [401, 'connection-reauthorization-required'],
