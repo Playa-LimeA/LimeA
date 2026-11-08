@@ -207,11 +207,14 @@ export function CharacterLibraryPage({
     setDirty(true);
   };
   return (
-    <section className="settings-page character-library-page" aria-label="角色卡">
+    <section
+      className="settings-page character-library-page"
+      aria-label={t('settings.characterCard')}
+    >
       <div className="settings-page-content character-library-content">
         <header className="settings-page-header character-library-heading">
           <div>
-            <h1>角色卡</h1>
+            <h1>{t('settings.characterCard')}</h1>
             <p className="text-ui-sm leading-relaxed">{t('settings.roleManagementDescription')}</p>
           </div>
           <div className="character-library-actions">
@@ -227,7 +230,7 @@ export function CharacterLibraryPage({
                 })
               }
             >
-              新建角色
+              {t('settings.characterCardNew')}
             </Button>
             <Button
               disabled={busy || dirty || entryEditing}
@@ -243,7 +246,7 @@ export function CharacterLibraryPage({
                 })
               }
             >
-              导入角色卡
+              {t('settings.characterCardImport')}
             </Button>
           </div>
         </header>

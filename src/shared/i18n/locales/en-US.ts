@@ -2134,6 +2134,9 @@ export const enUS = {
       'Choose a role for new chats. Existing chats keep their bound role and version.',
     modelSettingsDescription: 'Manage model providers, connections and available models.',
     characterMarket: 'Character store',
+    characterCard: 'Character cards',
+    characterCardNew: 'New character',
+    characterCardImport: 'Import card',
     marketGoToLike: 'Go to like',
     marketLikeHint:
       'Sign in on the issue page and give it a thumbs up. The count refreshes when you return.',
