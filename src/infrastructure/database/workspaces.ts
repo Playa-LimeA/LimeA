@@ -36,8 +36,8 @@ export function createWorkspaceRepositories(db: DatabaseSync, transact: <T>(acti
       .prepare(
         `SELECT ${workspaceColumns} FROM workspaces w
          JOIN workspace_modes m ON m.workspace_id = w.workspace_id AND m.conversation_mode = ?
-         WHERE w.kind='project' AND w.visible=1 AND ${archived ? 'm.archived_at IS NOT NULL' : 'm.archived_at IS NULL'}
-         ORDER BY ${archived ? 'm.archived_at DESC' : 'm.sort_order ASC, w.last_selected_at DESC'}, w.workspace_id DESC${archived ? '' : ' LIMIT ?'}`,
+         WHERE w.kind='project' AND w.visible=1 AND ${archived ? 'm.archived_at IS NOT NULL' : 'm.archived_at IS NULL AND w.last_selected_at > 0'}
+         ORDER BY ${archived ? 'm.archived_at DESC' : 'm.sort_order ASC, m.added_at DESC'}, w.workspace_id DESC${archived ? '' : ' LIMIT ?'}`,
       )
       .all(...(archived ? [mode] : [mode, RECENT_WORKSPACE_LIMIT]))
       .map((row) => normalize(row as Record<string, unknown>));
@@ -140,6 +140,7 @@ export function createWorkspaceRepositories(db: DatabaseSync, transact: <T>(acti
       )
         fail('workspace-busy', '工作区仍有运行中的任务');
       transact(() => {
+        if (!linkOf(workspaceId, parsedMode)) fail('workspace-missing', '项目未在当前模式登记');
         db.prepare('DELETE FROM workspace_modes WHERE workspace_id=? AND conversation_mode=?').run(
           workspaceId,
           parsedMode,

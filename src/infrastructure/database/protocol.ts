@@ -251,6 +251,7 @@ export const STORE_METHODS: StoreMethod[] = [
   'decideApproval',
   'registerWorkspace',
   'getWorkspace',
+  'listWorkspaceRoots',
   'listWorkspaces',
   'selectWorkspace',
   'removeWorkspace',

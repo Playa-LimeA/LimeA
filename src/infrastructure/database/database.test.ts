@@ -693,6 +693,8 @@ test('数据库线程异常结束后，重启保留部分输出并标记中断�
       assert.equal(message.parts[1].state, 'interrupted');
       assert.ok((message.parts[1].endedAt ?? 0) >= message.parts[1].startedAt);
       assert.equal(await client.store.getActiveRun('session'), null);
+      // 仓储方法名白名单：未登记的方法会被 worker 拒绝，这里守住跨进程调用面。
+      assert.deepEqual(await client.store.listWorkspaceRoots(), []);
     } finally {
       await client.close();
     }
@@ -1670,6 +1672,19 @@ test('工作区登记按模式分开：同一目录的列表、排序、归档�
       );
       assert.equal(again.workspaceId, 'mode-project-a');
       assert.deepEqual(ids(store.listWorkspaces('work')), ['mode-project-a', 'mode-project-b']);
+      // 排序按模式各自生效，不会改动另一模式
+      store.setWorkspaceOrder(['mode-project-b', 'mode-project-a'], 'work');
+      assert.deepEqual(ids(store.listWorkspaces('work')), ['mode-project-b', 'mode-project-a']);
+      store.selectWorkspace('mode-project-a', 'learn');
+      assert.deepEqual(ids(store.listWorkspaces('learn')), ['mode-project-a']);
+      // 在 Work 移除后 Learn 仍保留自己的登记
+      store.removeWorkspace('mode-project-a', 'work');
+      assert.deepEqual(ids(store.listWorkspaces('work')), ['mode-project-b']);
+      assert.deepEqual(ids(store.listWorkspaces('learn')), ['mode-project-a']);
+      // 未在当前模式登记的项目不能在该模式移除
+      assert.throws(() => store.removeWorkspace('mode-project-b', 'learn'), /项目未在当前模式登记/);
+      // 内部白名单只看可见目录
+      assert.deepEqual(store.listWorkspaceRoots(), ['E:/mode-a', 'E:/mode-b']);
     } finally {
       database.close();
     }
