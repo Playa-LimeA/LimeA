@@ -337,7 +337,7 @@ JSON 接口的常见状态码如下。**`200` 仍可能包含 `failed` 或 `unkn
 
 初始化模式只解决新服务的配置顺序，不强制清除已有密钥或覆盖派发开关。已有服务应通过 `DISPATCH_ENABLED=false` 停用派发。
 
-构建根目录为 `services/oauth-relay`，发布分支为包含服务代码的分支；当前主仓库使用 `master`。构建环境锁定 `NODE_VERSION=24.22.0` 和 `PNPM_VERSION=12.10.1`。使用 Cloudflare 原生仓库构建能力，构建令牌由平台生成或由部署者指定；它与 Notion 应用密钥用途不同。[平台构建配置](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)
+构建根目录为 `services/oauth-relay`，发布分支为包含服务代码的分支；当前主仓库使用 `main`。构建环境锁定 `NODE_VERSION=24.22.0` 和 `PNPM_VERSION=12.10.1`。使用 Cloudflare 原生仓库构建能力，构建令牌由平台生成或由部署者指定；它与 Notion 应用密钥用途不同。[平台构建配置](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)
 
 首版关闭预览构建。如果控制台即使关闭预览仍要求填写预览命令，填写 `pnpm run build`，保持预览开关关闭。观察路径设置为 `services/oauth-relay/*`；增加共享依赖时同步增加路径。
 

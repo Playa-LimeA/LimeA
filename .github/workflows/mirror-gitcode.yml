@@ -5,7 +5,7 @@ name: Mirror to GitCode
 #   GITCODE_TOKEN：具有 Playa-LimeA/LimeA 仓库写权限的个人访问令牌
 on:
   push:
-    branches: [master]
+    branches: [main, dev]
   workflow_dispatch:
 
 permissions:
@@ -35,4 +35,4 @@ jobs:
           fi
           git config --local credential.helper '!f() { echo username=$GITCODE_USERNAME; echo password=$GITCODE_TOKEN; }; f'
           git remote add gitcode https://gitcode.com/Playa-LimeA/LimeA.git
-          git push gitcode HEAD:master
+          git push gitcode HEAD:${GITHUB_REF_NAME}

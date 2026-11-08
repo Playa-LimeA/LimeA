@@ -4,9 +4,9 @@ name: Main checks
 # 不运行 Electron 窗口测试，也不构建 MXC 原生资源；这些继续由本机验证。
 on:
   push:
-    branches: [master]
+    branches: [main, dev]
   pull_request:
-    branches: [master]
+    branches: [main, dev]
   workflow_dispatch:
 
 permissions:
