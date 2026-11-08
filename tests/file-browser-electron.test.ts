@@ -215,6 +215,25 @@ test('真实桌面文件树按需展开、预览与搜索，返回后重建视�
     );
     await mkdir('artifacts', { recursive: true });
     await page.screenshot({ path: 'artifacts/file-browser-real-code.png' });
+    const paletteSwitch = await page.evaluate(() => {
+      const root = document.documentElement;
+      const tokens = [...document.querySelectorAll<HTMLElement>('.file-code-token')];
+      const dark = tokens.map((token) => getComputedStyle(token).color);
+      root.dataset.theme = 'light';
+      const light = tokens.map((token) => getComputedStyle(token).color);
+      root.dataset.theme = 'dark';
+      return {
+        dark,
+        light,
+        complete: tokens.every((token) => token.style.getPropertyValue('--file-token-light-color')),
+      };
+    });
+    assert.ok(paletteSwitch.complete, '每个代码标记同时带有两套经过契约校验的配色');
+    assert.notDeepEqual(
+      paletteSwitch.light,
+      paletteSwitch.dark,
+      '已打开的文件无需重新分词即可切换高亮',
+    );
     for (let index = 0; index < 3; index++) {
       await page.locator('[data-key="src/card.tsx"]').click();
       await page

@@ -2,9 +2,7 @@ import {
   Component,
   createContext,
   useContext,
-  useEffect,
   useMemo,
-  useState,
   type CSSProperties,
   type ReactNode,
 } from 'react';
@@ -19,6 +17,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import type { FileChangeDiff } from '../../../../shared/contracts/file-change-diff';
 import { planFileChangeDiff } from './file-change-diff-adapter';
+import { useColorScheme } from '../../theme/use-theme';
 
 const ThemeContext = createContext<'light' | 'dark'>('dark');
 const THEMES = { light: 'github-light', dark: 'github-dark' } as const;
@@ -41,19 +40,9 @@ const VIEW_STYLE = {
   minWidth: 0,
 } as CSSProperties;
 
-function currentTheme(): 'light' | 'dark' {
-  if (typeof document === 'undefined') return 'dark';
-  const root = document.documentElement;
-  if (root.classList.contains('dark')) return 'dark';
-  if (root.classList.contains('light')) return 'light';
-  const scheme = getComputedStyle(root).colorScheme;
-  if (scheme === 'light' || scheme === 'dark') return scheme;
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
-
 /** 一个审阅面板共享一个后台高亮池；切换轮次卸载后由库回收工作线程。 */
 export function FileChangeDiffProvider({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState(currentTheme);
+  const theme = useColorScheme();
   const poolOptions = useMemo<WorkerPoolOptions>(
     () => ({
       workerFactory: () =>
@@ -66,20 +55,6 @@ export function FileChangeDiffProvider({ children }: { children: ReactNode }) {
     }),
     [],
   );
-  useEffect(() => {
-    const syncTheme = () => setTheme(currentTheme());
-    const observer = new MutationObserver(syncTheme);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['class', 'style'],
-    });
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
-    media.addEventListener('change', syncTheme);
-    return () => {
-      observer.disconnect();
-      media.removeEventListener('change', syncTheme);
-    };
-  }, []);
   return (
     <ThemeContext.Provider value={theme}>
       <WorkerPoolContextProvider poolOptions={poolOptions} highlighterOptions={HIGHLIGHTER_OPTIONS}>

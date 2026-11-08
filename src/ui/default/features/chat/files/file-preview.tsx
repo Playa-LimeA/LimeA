@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, useLayoutEffect } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useTranslation } from 'react-i18next';
 import type { HighlightResult, PreviewResult } from '../../../../../shared/contracts/files';
+import type { CSSProperties } from 'react';
 
 export interface FileReadingPosition {
   lineIndex: number;
@@ -148,7 +149,16 @@ export function FilePreview({
             </span>
             <code>
               {highlighted?.tokens[row.index]?.map((token, index) => (
-                <span key={index} style={token.color ? { color: token.color } : undefined}>
+                <span
+                  key={index}
+                  className="file-code-token"
+                  style={
+                    {
+                      '--file-token-dark-color': token.color,
+                      '--file-token-light-color': token.lightColor,
+                    } as CSSProperties
+                  }
+                >
                   {token.content}
                 </span>
               )) ?? lines[row.index]}

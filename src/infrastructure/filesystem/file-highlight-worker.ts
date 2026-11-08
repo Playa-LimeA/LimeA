@@ -2,6 +2,7 @@ import { parentPort } from 'node:worker_threads';
 import { createHighlighterCore } from 'shiki/core';
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
 import dark from 'shiki/themes/github-dark.mjs';
+import light from 'shiki/themes/github-light.mjs';
 
 const languages = {
   tsx: () => import('shiki/langs/tsx.mjs'),
@@ -16,7 +17,7 @@ const languages = {
 };
 async function start() {
   const highlighter = await createHighlighterCore({
-    themes: [dark],
+    themes: [dark, light],
     langs: [],
     engine: createJavaScriptRegexEngine({ forgiving: true }),
   });
@@ -25,21 +26,22 @@ async function start() {
     try {
       if (!Object.hasOwn(languages, input.language)) throw new Error('language');
       await highlighter.loadLanguage(await languages[input.language]());
-      const result = highlighter.codeToTokens(input.code, {
+      const tokens = highlighter.codeToTokensWithThemes(input.code, {
         lang: input.language,
-        theme: 'github-dark',
+        themes: { dark: 'github-dark', light: 'github-light' },
       });
-      if (result.tokens.reduce((count, line) => count + line.length, 0) > 40_000)
+      if (tokens.reduce((count, line) => count + line.length, 0) > 40_000)
         throw new Error('token-budget');
       // 结果只保留可克隆的标记；不返回 HTML、状态对象和可执行函数。
       const output = {
         type: 'result',
-        fg: result.fg,
-        bg: result.bg,
-        tokens: result.tokens.map((line) =>
+        fg: highlighter.getTheme('github-dark').fg,
+        bg: highlighter.getTheme('github-dark').bg,
+        tokens: tokens.map((line) =>
           line.map((token) => ({
             content: token.content,
-            color: token.color,
+            color: token.variants.dark?.color,
+            lightColor: token.variants.light?.color,
             offset: token.offset,
           })),
         ),

@@ -259,6 +259,7 @@ export type PreviewResult = PreviewBase &
 export interface HighlightToken {
   content: string;
   color?: string;
+  lightColor?: string;
   offset: number;
 }
 export type HighlightResult =
@@ -396,6 +397,7 @@ export const highlightResultSchema = z
                 content: z.string().max(FILE_LIMITS.highlightBytes),
                 offset: revision,
                 color: highlightColor.optional(),
+                lightColor: highlightColor.optional(),
               }),
             )
             .max(FILE_LIMITS.highlightTokens),
