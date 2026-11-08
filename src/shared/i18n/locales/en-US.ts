@@ -2058,6 +2058,11 @@ export const enUS = {
     marketSourceReadFailed: 'Failed to load the download source.',
     appearance: 'Appearance',
     appearanceDescription: 'Customize interface colors and message typography.',
+    colorSchemeTitle: 'Color scheme',
+    colorSchemeDescription:
+      'Switch the interface palette. Custom backgrounds are saved separately for light and dark.',
+    colorSchemeDark: 'Dark',
+    colorSchemeLight: 'Light',
     accentColorSection: 'Accent color',
     accentColorTitle: 'Interface accent color',
     accentColorDescription:

@@ -1,5 +1,5 @@
 import { Sender } from '@ant-design/x';
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { ConfigProvider, theme as antdTheme } from 'antd';
 import { Plus, ScanLine, ShieldCheck } from 'lucide-react';
 import type {
@@ -22,6 +22,7 @@ import {
 import { Select } from '../../components/ui/select';
 import { ModelProfileSelector } from './model-profile-selector';
 import { ReasoningSlider } from './reasoning-slider';
+import { currentColorScheme, useThemeSnapshot } from '../../theme/use-theme';
 
 export interface ComposerReasoningSelection {
   key: string;
@@ -71,10 +72,10 @@ const composerAutoSize =
 // antd 只认 hex/rgb 这类真实颜色来推导派生色板（FastColor 不解析 oklch/var()），
 // 因此首次渲染时把 tokens.css 的 --ui-antd-* 解析成 sRGB hex 再交给 antd。
 // 颜色来源仍集中在 tokens.css，浅色主题覆盖语义 token 即可同步。
-function resolveThemeColor(varName: string): string | null {
-  if (typeof document === 'undefined' || !document.body) return null;
+function resolveThemeColor(varName: string): string | undefined {
+  if (typeof document === 'undefined' || !document.body) return undefined;
   const raw = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
-  if (!raw) return null;
+  if (!raw) return undefined;
   // 先把 var()/oklch 交给浏览器解析，再用 canvas 归一化成 hex。
   const probe = document.createElement('span');
   probe.style.color = raw;
@@ -83,43 +84,33 @@ function resolveThemeColor(varName: string): string | null {
   probe.remove();
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-  // 哨兵值：canvas 解析失败时会保留上一次的 fillStyle，用它判定失败。
-  ctx.fillStyle = '#010203';
+  if (!ctx || !CSS.supports('color', resolved)) return undefined;
   ctx.fillStyle = resolved;
-  const hex = ctx.fillStyle;
-  if (hex === '#010203' || typeof hex !== 'string' || !hex.startsWith('#')) return null;
-  return hex;
+  ctx.fillRect(0, 0, 1, 1);
+  const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+  return `#${[r, g, b].map((value) => value!.toString(16).padStart(2, '0')).join('')}`;
 }
 
-// 解析失败（如无 DOM 的测试环境）时退回旧值，行为保持一致。
+// 解析失败时使用组件库自身的主题默认值，不维护另一套颜色表。
 function buildComposerTheme() {
+  const algorithm =
+    currentColorScheme() === 'light' ? antdTheme.defaultAlgorithm : antdTheme.darkAlgorithm;
+  const fallback = antdTheme.getDesignToken({ algorithm });
   return {
-    algorithm: antdTheme.darkAlgorithm,
+    algorithm,
     token: {
-      colorPrimary: resolveThemeColor('--ui-antd-color-primary') ?? '#7868e6',
-      colorText: resolveThemeColor('--ui-antd-color-text') ?? '#f0f0f0',
-      colorTextSecondary: resolveThemeColor('--ui-antd-color-text-secondary') ?? '#b4b4b4',
-      colorBgBase: resolveThemeColor('--ui-antd-color-bg-base') ?? '#1b1b1b',
-      colorBgContainer: resolveThemeColor('--ui-antd-color-bg-container') ?? '#242424',
-      colorBorderSecondary: resolveThemeColor('--ui-antd-color-border-secondary') ?? '#3c3c3c',
+      colorPrimary: resolveThemeColor('--ui-antd-color-primary') ?? fallback.colorPrimary,
+      colorText: resolveThemeColor('--ui-antd-color-text') ?? fallback.colorText,
+      colorTextSecondary:
+        resolveThemeColor('--ui-antd-color-text-secondary') ?? fallback.colorTextSecondary,
+      colorBgBase: resolveThemeColor('--ui-antd-color-bg-base') ?? fallback.colorBgBase,
+      colorBgContainer:
+        resolveThemeColor('--ui-antd-color-bg-container') ?? fallback.colorBgContainer,
+      colorBorderSecondary:
+        resolveThemeColor('--ui-antd-color-border-secondary') ?? fallback.colorBorderSecondary,
       fontFamily: 'var(--font-ui)',
     },
   };
-}
-
-// 缓存以上次构建时的主色为 key：主题色切换后 --ui-antd-color-primary 跟随变化，
-// 下次取主题时检测到 key 不同就重建，让 antd 派生色板跟上新主色。
-let cachedComposerTheme: ReturnType<typeof buildComposerTheme> | undefined;
-let cachedComposerThemeKey: string | undefined;
-
-function getComposerTheme() {
-  const key = resolveThemeColor('--ui-antd-color-primary') ?? '';
-  if (!cachedComposerTheme || cachedComposerThemeKey !== key) {
-    cachedComposerTheme = buildComposerTheme();
-    cachedComposerThemeKey = key;
-  }
-  return cachedComposerTheme;
 }
 
 /**
@@ -159,6 +150,8 @@ export function ChatComposer({
   onSelectModel,
 }: ChatComposerProps) {
   const { t } = useTranslation('shell');
+  const themeSnapshot = useThemeSnapshot();
+  const composerTheme = useMemo(buildComposerTheme, [themeSnapshot]);
   const activeProfile = modelSettings.profiles.find(
     (profile) => profile.profileId === modelSettings.activeProfileId,
   );
@@ -226,7 +219,7 @@ export function ChatComposer({
 
   return (
     <div className="chat-composer-area" data-centered={centered}>
-      <ConfigProvider theme={getComposerTheme()}>
+      <ConfigProvider theme={composerTheme}>
         <div className={`cy-composer-stack${centered ? ' is-centered' : ' is-docked'}`}>
           {characterControl}
           <div className="cy-composer-shell">

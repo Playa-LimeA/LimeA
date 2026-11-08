@@ -22,6 +22,7 @@ import { createUserProfileStore } from '../settings/user-profile-store';
 import type { ChatEvent } from '../../shared/contracts/chat';
 import { DESKTOP_IPC } from '../../shared/protocol/desktop-ipc';
 import { getOffering } from '../../integrations/models/catalog';
+import { resolveThemeColors } from '../../shared/contracts/appearance';
 
 export function composeHost(disposeEarlyStartup: () => Promise<void>) {
   const startup = createStartupState();
@@ -35,6 +36,8 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
     onStateError: (error) => log.warn('窗口偏好读写失败', error),
     iconPath: windowIconPath,
     prepareSession: (session) => resources.register(session),
+    readBackgroundColor: async () =>
+      resolveThemeColors(await appearanceSettings.get()).shellCanvasColor,
   });
   let disposal: Promise<void> | undefined;
   let failure: Promise<void> | undefined;

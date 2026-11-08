@@ -8,7 +8,14 @@ import { WorkspacePage } from './features/chat/workspace-page';
 import { applyAccentColor } from './theme/accent-color';
 import { applyMarkdownTypography } from './theme/markdown-typography';
 import { applyThemeColors } from './theme/theme-colors';
+import { useColorScheme } from './theme/use-theme';
+import type { ReactNode } from 'react';
 import './theme/base.css';
+
+function ThemeProvider({ children }: { children: ReactNode }) {
+  const colorScheme = useColorScheme();
+  return <MantineProvider forceColorScheme={colorScheme}>{children}</MantineProvider>;
+}
 
 export const defaultUi: UiPlugin = {
   id: 'limea.default-ui',
@@ -26,11 +33,11 @@ export const defaultUi: UiPlugin = {
     root.render(
       <StrictMode>
         <I18nextProvider i18n={i18n}>
-          <MantineProvider forceColorScheme="dark">
+          <ThemeProvider>
             <PluginToolPresentationProvider services={services}>
               <WorkspacePage services={services} />
             </PluginToolPresentationProvider>
-          </MantineProvider>
+          </ThemeProvider>
         </I18nextProvider>
       </StrictMode>,
     );

@@ -19,7 +19,7 @@ export const ACCENT_COLORS = [
   { id: 'indigo', primary: '#4c65ca', foreground: '#f2f4ff', ring: '#7d92e2' },
   { id: 'azure', primary: '#4fb3e8', foreground: '#0d2230', ring: '#8ed2f2' },
   { id: 'amber', primary: '#e8a33d', foreground: '#2b1d08', ring: '#f2c47d' },
-  { id: 'rose', primary: '#e4657a', foreground: '#fff2f4', ring: '#efa3b0' },
+  { id: 'rose', primary: '#e4657a', foreground: '#321018', ring: '#efa3b0' },
   { id: 'mint', primary: '#4fc8b0', foreground: '#0a2620', ring: '#93e0d0' },
 ] as const satisfies readonly AccentColor[];
 
@@ -36,6 +36,18 @@ export const accentColorIdSchema = z.enum(accentColorIds);
 export const DEFAULT_SHELL_CANVAS_COLOR = '#2b2b2b';
 export const DEFAULT_BACKGROUND_COLOR = '#171717';
 export const DEFAULT_PANEL_COLOR = '#121314';
+
+export type ColorScheme = 'dark' | 'light';
+export interface ThemeColors {
+  shellCanvasColor: string;
+  backgroundColor: string;
+  panelColor: string;
+}
+export const DEFAULT_LIGHT_THEME_COLORS: ThemeColors = {
+  shellCanvasColor: '#e8e9ec',
+  backgroundColor: '#ffffff',
+  panelColor: '#f6f7f9',
+};
 
 export const hexColorSchema = z.string().regex(/^#[0-9a-f]{6}$/i);
 
@@ -135,11 +147,19 @@ export const markdownTypographySchema = z
 
 export const appearanceSettingsSchema = z
   .object({
+    colorScheme: z.enum(['dark', 'light']).default('dark'),
     accentColorId: accentColorIdSchema,
     customAccentColor: hexColorSchema.default(DEFAULT_CUSTOM_ACCENT_COLOR),
     shellCanvasColor: hexColorSchema.default(DEFAULT_SHELL_CANVAS_COLOR),
     backgroundColor: hexColorSchema.default(DEFAULT_BACKGROUND_COLOR),
     panelColor: hexColorSchema.default(DEFAULT_PANEL_COLOR),
+    lightThemeColors: z
+      .strictObject({
+        shellCanvasColor: hexColorSchema.default(DEFAULT_LIGHT_THEME_COLORS.shellCanvasColor),
+        backgroundColor: hexColorSchema.default(DEFAULT_LIGHT_THEME_COLORS.backgroundColor),
+        panelColor: hexColorSchema.default(DEFAULT_LIGHT_THEME_COLORS.panelColor),
+      })
+      .default(() => ({ ...DEFAULT_LIGHT_THEME_COLORS })),
     markdownTypography: markdownTypographySchema.default(() => ({
       ...DEFAULT_MARKDOWN_TYPOGRAPHY,
     })),
@@ -147,22 +167,30 @@ export const appearanceSettingsSchema = z
   .strict();
 
 export interface AppearanceSettings {
+  colorScheme: ColorScheme;
   accentColorId: AccentColorId;
   customAccentColor: string;
   shellCanvasColor: string;
   backgroundColor: string;
   panelColor: string;
+  lightThemeColors: ThemeColors;
   markdownTypography: MarkdownTypography;
 }
 
 export const DEFAULT_APPEARANCE_SETTINGS: AppearanceSettings = {
+  colorScheme: 'dark',
   accentColorId: DEFAULT_ACCENT_COLOR_ID,
   customAccentColor: DEFAULT_CUSTOM_ACCENT_COLOR,
   shellCanvasColor: DEFAULT_SHELL_CANVAS_COLOR,
   backgroundColor: DEFAULT_BACKGROUND_COLOR,
   panelColor: DEFAULT_PANEL_COLOR,
+  lightThemeColors: { ...DEFAULT_LIGHT_THEME_COLORS },
   markdownTypography: { ...DEFAULT_MARKDOWN_TYPOGRAPHY },
 };
+
+export function resolveThemeColors(settings: AppearanceSettings): ThemeColors {
+  return settings.colorScheme === 'light' ? settings.lightThemeColors : settings;
+}
 
 // 未知 id（损坏的历史数据等）回退到默认青柠绿。
 export function resolveAccentColor(id: string): AccentColor {

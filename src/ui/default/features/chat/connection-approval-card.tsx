@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { ToolApproval } from '../../../../shared/contracts/approvals';
+import { currentColorScheme } from '../../theme/use-theme';
 
 /** Reserves the inline space; the host owns both the visible content and the decision buttons. */
 export function ConnectionApprovalCard({
@@ -23,8 +24,6 @@ export function ConnectionApprovalCard({
       const element = container.current;
       const rect = element?.getBoundingClientRect();
       const style = getComputedStyle(document.documentElement);
-      const foreground = element ? getComputedStyle(element).color : '';
-      const lightText = Number(foreground.match(/\d+/)?.[0] ?? 0) > 128;
       const uncovered = Boolean(
         element &&
         rect &&
@@ -57,7 +56,7 @@ export function ConnectionApprovalCard({
             width: rect?.width ?? 0,
             height: rect?.height ?? 0,
           },
-          dark: lightText,
+          dark: currentColorScheme() === 'dark',
           accent: style.getPropertyValue('--primary').trim(),
           language,
         });

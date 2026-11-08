@@ -3,6 +3,7 @@ import { app, BrowserWindow, nativeImage, screen, shell } from 'electron';
 import { resolveWindowPlacement } from './window-placement.ts';
 import type { SavedWindowState } from './window-placement.ts';
 import { createWindowStateStore } from './window-state-store.ts';
+import { DEFAULT_SHELL_CANVAS_COLOR } from '../../shared/contracts/appearance.ts';
 
 export interface WindowManager {
   getMainWindow(): BrowserWindow | undefined;
@@ -26,6 +27,7 @@ export function createWindowManager(options: {
   onStateError: (error: unknown) => void;
   iconPath?: string;
   prepareSession?: (session: Electron.Session) => void;
+  readBackgroundColor?: () => Promise<string>;
 }): WindowManager {
   const { isQuitting, iconPath } = options;
   const stateStore = createWindowStateStore(options.stateFilePath, options.onStateError);
@@ -98,7 +100,11 @@ export function createWindowManager(options: {
   screen.on('display-metrics-changed', onDisplayMetricsChanged);
 
   const openNewWindow = async (): Promise<void> => {
-    const saved = await stateStore.read();
+    const [saved, backgroundColor] = await Promise.all([
+      stateStore.read(),
+      options.readBackgroundColor?.().catch(() => DEFAULT_SHELL_CANVAS_COLOR) ??
+        Promise.resolve(DEFAULT_SHELL_CANVAS_COLOR),
+    ]);
     if (disposed || isQuitting()) return;
     const placement = resolvePlacement(saved);
     // 图标资源缺失或解不出图像时不传，回退到 Electron 默认图标。
@@ -111,7 +117,7 @@ export function createWindowManager(options: {
       minHeight: placement.minHeight,
       show: false,
       frame: false,
-      backgroundColor: '#141414',
+      backgroundColor,
       autoHideMenuBar: true,
       webPreferences: {
         preload: join(__dirname, '../preload/index.cjs'),

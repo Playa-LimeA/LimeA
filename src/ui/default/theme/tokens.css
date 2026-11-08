@@ -256,6 +256,57 @@
   --ui-tracking-badge: 0.04em;
 }
 
+:root[data-theme='light'] {
+  color-scheme: light;
+  --background: var(--ui-theme-background, #ffffff);
+  --shell-canvas: var(--ui-theme-shell-canvas, #e8e9ec);
+  --foreground: #202126;
+  --sidebar: #eceef1;
+  --panel: var(--ui-theme-panel, #f6f7f9);
+  --surface: #f0f2f5;
+  --surface-raised: #ffffff;
+  --surface-hover: #e3e6eb;
+  --card: #f6f7f9;
+  --card-foreground: var(--foreground);
+  --popover: #ffffff;
+  --popover-foreground: var(--foreground);
+  --secondary: #eceef2;
+  --secondary-foreground: var(--foreground);
+  --muted: #eceef2;
+  --accent: #e3e6eb;
+  --accent-foreground: var(--foreground);
+  --input: #b1b6c0;
+  --border: #cbd0d8;
+  --border-subtle: #dce0e6;
+  --muted-foreground: #555b65;
+  --subtle-foreground: #606671;
+  --ui-scrollbar-thumb: #858c98;
+  /* 青柠按钮保留品牌原色；文字与焦点单独收紧亮度，兼顾所有自定义重点色。 */
+  --primary-ink: oklch(from var(--primary) min(l, 0.44) min(c, 0.14) h);
+  --ui-antd-color-primary: var(--primary-ink);
+  --ring: var(--primary-ink);
+  --success: #197442;
+  --warning: #8a5900;
+  --destructive: #b32d37;
+  --destructive-foreground: #ffffff;
+  --ui-model-unavailable: #a34a23;
+  --ui-gender-male: #286baa;
+  --ui-gender-female: #a73170;
+  --chart-1: var(--primary-ink);
+  --chart-2: #7340cf;
+  --chart-3: #9a6700;
+  --chart-4: #087b59;
+  --chart-5: #2563c6;
+  --chart-6: #c33438;
+  --chart-other: #64748b;
+  --ui-usage-heat-base: color-mix(in oklch, var(--primary) 10%, var(--surface));
+  --ui-shadow-popover: 0 8px 24px -8px rgb(28 35 48 / 18%), 0 2px 6px rgb(28 35 48 / 8%);
+  --ui-shadow-dialog: 0 16px 48px rgb(28 35 48 / 18%);
+  --ui-shadow-control: 0 2px 6px rgb(28 35 48 / 14%);
+  --ui-shadow-soft: 0 4px 12px rgb(28 35 48 / 8%);
+  --ui-overlay-scrim: rgb(28 35 48 / 30%);
+}
+
 @theme inline {
   --spacing: var(--ui-space-unit);
   --spacing-control-xs: var(--ui-control-xs);

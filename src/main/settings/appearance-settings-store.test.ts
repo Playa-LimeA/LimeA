@@ -33,11 +33,45 @@ test('appearance settings reject unknown colors and corrupt files', async () => 
     await assert.rejects(store.save({ accentColorId: 'nope' }), {
       code: 'invalid-appearance-settings',
     });
+    await assert.rejects(store.save({ accentColorId: 'lime', colorScheme: 'sepia' }), {
+      code: 'invalid-appearance-settings',
+    });
+    await assert.rejects(
+      store.save({ accentColorId: 'lime', lightThemeColors: { panelColor: 'white' } }),
+      {
+        code: 'invalid-appearance-settings',
+      },
+    );
     await assert.rejects(store.save({ accentColorId: 'lime', extra: true }), {
       code: 'invalid-appearance-settings',
     });
     await writeFile(filePath, '{broken', 'utf8');
     await assert.rejects(store.get(), { code: 'appearance-corrupt' });
+  } finally {
+    await store.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('legacy dark backgrounds survive light theme changes and restart', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-appearance-'));
+  const filePath = join(directory, 'appearance.json');
+  const store = createAppearanceSettingsStore({ filePath });
+  try {
+    await writeFile(filePath, JSON.stringify({ accentColorId: 'lime', panelColor: '#20304a' }));
+    const legacy = await store.get();
+    assert.equal(legacy.colorScheme, 'dark');
+    assert.equal(legacy.panelColor, '#20304a');
+    assert.equal(legacy.lightThemeColors.panelColor, '#f6f7f9');
+    const saved = await store.save({
+      ...legacy,
+      colorScheme: 'light',
+      lightThemeColors: { ...legacy.lightThemeColors, panelColor: '#f0f4ff' },
+    });
+    const restarted = createAppearanceSettingsStore({ filePath });
+    assert.deepEqual(await restarted.get(), saved);
+    assert.equal((await restarted.get()).panelColor, '#20304a');
+    await restarted.dispose();
   } finally {
     await store.dispose();
     await rm(directory, { recursive: true, force: true });

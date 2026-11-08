@@ -250,6 +250,17 @@ test('聊天内宿主卡片一次确认，插件不能通过桥或模拟点击�
       nativeId,
     );
     assert.ok(nativeText.includes('申请在你的 Notion 创建页面'));
+    assert.equal(
+      await app.evaluate(
+        async ({ webContents }, id) =>
+          webContents
+            .fromId(id)!
+            .executeJavaScript('getComputedStyle(document.body).backgroundColor'),
+        nativeId,
+      ),
+      'rgb(35, 35, 35)',
+      '可信审批页面跟随应用主题，不按 OKLCH 字符串错误推断明暗',
+    );
     assert.ok(nativeText.includes('允许本次'));
     assert.ok(!nativeText.includes('我已查看'));
     await app.evaluate(

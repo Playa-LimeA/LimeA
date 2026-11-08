@@ -61,6 +61,7 @@ import type { createBackendHost } from '../backend/backend-host';
 import type { createModelSettingsStore } from '../settings/model-settings-store';
 import type { createUserProfileStore } from '../settings/user-profile-store';
 import type { createAppearanceSettingsStore } from '../settings/appearance-settings-store';
+import { resolveThemeColors } from '../../shared/contracts/appearance';
 import type {
   ChatMessage,
   ChatConversationSnapshot,
@@ -1010,9 +1011,13 @@ export function registerDesktopIpc(
     assertMainFrame(event);
     return appearanceSettings.get();
   });
-  ipcMain.handle(DESKTOP_IPC.saveAppearanceSettings, (event, input: unknown) => {
+  ipcMain.handle(DESKTOP_IPC.saveAppearanceSettings, async (event, input: unknown) => {
     assertMainFrame(event);
-    return appearanceSettings.save(input);
+    const settings = await appearanceSettings.save(input);
+    const window = windows.getMainWindow();
+    if (window && !window.isDestroyed())
+      window.setBackgroundColor(resolveThemeColors(settings).shellCanvasColor);
+    return settings;
   });
   const siteIcons = createSiteIconLoader({
     // net.fetch 在这个 Electron 版本不返回 response.url，校验会拒绝；回退到 Node fetch。

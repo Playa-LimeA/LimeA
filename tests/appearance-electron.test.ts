@@ -76,6 +76,7 @@ async function assertDefaultOverrides(page: Page) {
         (key) =>
           key.startsWith('--ui-theme-') ||
           key.startsWith('--ui-reasoning-') ||
+          key.startsWith('--ui-accent-') ||
           key.startsWith('--ui-message-') ||
           ['--primary', '--primary-foreground', '--ring', '--ui-tracking-prose'].includes(key),
       );
@@ -140,6 +141,7 @@ test(
       );
       const wallpaper = await page.evaluate(() => {
         const root = document.documentElement;
+        const backgroundBefore = getComputedStyle(root).getPropertyValue('--background').trim();
         root.dataset.backgroundActive = 'wallpaper';
         const canvas = document.createElement('canvas');
         const context = canvas.getContext('2d')!;
@@ -150,13 +152,21 @@ test(
         const pixel = [...context.getImageData(0, 0, 1, 1).data];
         const background = getComputedStyle(root).getPropertyValue('--background').trim();
         delete root.dataset.backgroundActive;
-        return { pixel, background };
+        return { pixel, background, backgroundBefore };
       });
-      assert.ok(Math.abs(wallpaper.pixel[0] - 32) <= 1);
-      assert.ok(Math.abs(wallpaper.pixel[1] - 48) <= 1);
-      assert.ok(Math.abs(wallpaper.pixel[2] - 74) <= 1);
-      assert.equal(wallpaper.pixel[3], 219);
-      assert.equal(wallpaper.background, 'transparent');
+      assert.ok(wallpaper.pixel[3] > 0 && wallpaper.pixel[3] < 255, '壁纸面板使用半透明自定义底色');
+      // 低透明度像素经过预乘和 8 位量化，读回 RGB 时误差会按透明度放大。
+      const tolerance = Math.ceil(128 / wallpaper.pixel[3]) + 1;
+      for (const [index, channel] of [32, 48, 74].entries())
+        assert.ok(
+          Math.abs(wallpaper.pixel[index] - channel) <= tolerance,
+          JSON.stringify(wallpaper.pixel),
+        );
+      assert.equal(
+        wallpaper.background,
+        wallpaper.backgroundBefore,
+        '壁纸不改写弹层共用的语义底色',
+      );
       await application.close();
       application = undefined;
 
@@ -207,6 +217,162 @@ test(
 );
 
 type SaveProbe = { calls: AppearanceSettings[]; release?: () => void; fail: boolean };
+
+test('浅色主题切换、独立底色、对比度和重启恢复', { timeout: 90_000 }, async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'limea-light-theme-'));
+  let application: ElectronApplication | undefined;
+  try {
+    const original = { ...DEFAULT_APPEARANCE_SETTINGS, panelColor: '#20304a' };
+    const filePath = join(userData, 'settings', 'appearance.json');
+    await mkdir(dirname(filePath), { recursive: true });
+    await writeFile(filePath, JSON.stringify(original));
+    let current = await launch(userData);
+    application = current.application;
+    let page = current.page;
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await openAppearance(page);
+    await page.getByRole('combobox', { name: '明暗主题' }).click();
+    await page.getByRole('option', { name: '浅色', exact: true }).click();
+    await page.waitForFunction(
+      () =>
+        document.documentElement.dataset.theme === 'light' &&
+        document.documentElement.dataset.mantineColorScheme === 'light',
+    );
+    const light = { ...original, colorScheme: 'light' as const };
+    await waitForSettings(page, light);
+    const contrast = await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('2d')!;
+      const luminance = (color: string) => {
+        const probe = document.createElement('span');
+        probe.style.color = `var(${color})`;
+        document.body.append(probe);
+        context.fillStyle = getComputedStyle(probe).color;
+        probe.remove();
+        context.fillRect(0, 0, 1, 1);
+        const values = [...context.getImageData(0, 0, 1, 1).data].slice(0, 3).map((byte) => {
+          const value = byte / 255;
+          return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+        });
+        return values[0] * 0.2126 + values[1] * 0.7152 + values[2] * 0.0722;
+      };
+      return ['--background', '--surface', '--panel', '--surface-hover'].flatMap((background) => {
+        const bg = luminance(background);
+        return [
+          '--foreground',
+          '--muted-foreground',
+          '--subtle-foreground',
+          '--primary-ink',
+          '--success',
+          '--warning',
+          '--destructive',
+        ].map((foreground) => {
+          const fg = luminance(foreground);
+          return {
+            background,
+            foreground,
+            ratio: (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05),
+          };
+        });
+      });
+    });
+    for (const pair of contrast)
+      assert.ok(pair.ratio >= 4.5, `${pair.foreground} / ${pair.background}: ${pair.ratio}`);
+    await mkdir(join(project, 'artifacts'), { recursive: true });
+    await page.screenshot({ path: join(project, 'artifacts', 'theme-light-settings.png') });
+    await page.getByRole('button', { name: '返回工作区', exact: true }).click();
+    await page.locator('.ant-sender-input').waitFor();
+    await page.screenshot({
+      path: join(project, 'artifacts', 'theme-light-workspace-default.png'),
+    });
+    await openAppearance(page);
+    const windowSize = await application.evaluate(({ BrowserWindow }) => {
+      const window = BrowserWindow.getAllWindows()[0];
+      const size = window.getSize();
+      window.setSize(900, 650);
+      return size;
+    });
+    await page.waitForFunction(() => innerWidth <= 900);
+    await page.getByRole('combobox', { name: '明暗主题' }).click();
+    await page.getByRole('option', { name: '浅色', exact: true }).waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.screenshot({ path: join(project, 'artifacts', 'theme-light-settings-narrow.png') });
+    await page.keyboard.press('Escape');
+    await application.evaluate(
+      ({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setSize(size[0], size[1]),
+      windowSize,
+    );
+    await page.getByRole('button', { name: '面板底色', exact: true }).click();
+    await page.getByRole('textbox', { name: '面板底色', exact: true }).fill('#f0f4ff');
+    await page.keyboard.press('Escape');
+    const customized = {
+      ...light,
+      lightThemeColors: { ...light.lightThemeColors, panelColor: '#f0f4ff' },
+    };
+    await waitForSettings(page, customized);
+    await page.getByRole('combobox', { name: '明暗主题' }).click();
+    await page.getByRole('option', { name: '深色', exact: true }).click();
+    await waitForSettings(page, { ...customized, colorScheme: 'dark' });
+    assert.equal(
+      await page.evaluate(() =>
+        document.documentElement.style.getPropertyValue('--ui-theme-panel'),
+      ),
+      '#20304a',
+    );
+    await page.getByRole('combobox', { name: '明暗主题' }).click();
+    await page.getByRole('option', { name: '浅色', exact: true }).click();
+    await waitForSettings(page, customized);
+    await page.getByRole('button', { name: '返回工作区', exact: true }).click();
+    await page.locator('.ant-sender-input').waitFor();
+    const inputColor = await page.locator('.ant-sender-input').evaluate((node) => {
+      const context = document.createElement('canvas').getContext('2d')!;
+      context.fillStyle = getComputedStyle(node).color;
+      context.fillRect(0, 0, 1, 1);
+      return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+    });
+    assert.ok(
+      inputColor.every((channel) => channel < 128),
+      '浅色输入框使用深色文字，禁用态也跟随主题',
+    );
+    await page.screenshot({ path: join(project, 'artifacts', 'theme-light-workspace.png') });
+    await page.reload();
+    await waitForReady(page);
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+    await application.close();
+    application = undefined;
+    current = await launch(userData);
+    application = current.application;
+    page = current.page;
+    await page.waitForFunction(
+      () => document.documentElement.style.getPropertyValue('--ui-theme-panel') === '#f0f4ff',
+    );
+    assert.equal(
+      await application.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].getBackgroundColor().toLowerCase(),
+      ),
+      '#e8e9ec',
+    );
+    await openAppearance(page);
+    await page.getByRole('button', { name: '面板底色', exact: true }).click();
+    await page.getByRole('button', { name: '恢复默认', exact: true }).click();
+    await waitForSettings(page, light);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: '恢复全部外观默认值', exact: true }).click();
+    await waitForSettings(page, DEFAULT_APPEARANCE_SETTINGS);
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+    await assertDefaultOverrides(page);
+    await page.screenshot({ path: join(project, 'artifacts', 'theme-dark-settings.png') });
+    assert.deepEqual(errors, []);
+  } finally {
+    if (application) await application.close();
+    assert.ok(
+      resolve(userData).startsWith(resolve(tmpdir()) + '\\') ||
+        resolve(userData).startsWith(resolve(tmpdir()) + '/'),
+    );
+    await rm(userData, { recursive: true, force: true });
+  }
+});
 
 test(
   '思考滑块随预设及自定义重点色变化，灰阶保持中性且重启恢复配色',
@@ -496,6 +662,12 @@ test('旧保存回包不覆盖新编辑或恢复默认，保存失败回退最�
     await page.getByRole('status').filter({ hasText: '外观设置保存失败' }).waitFor();
     assert.equal(await input.inputValue(), '#121314');
     await assertDefaultOverrides(page);
+    await page.keyboard.press('Escape');
+    await page.getByRole('combobox', { name: '明暗主题' }).click();
+    await page.getByRole('option', { name: '浅色', exact: true }).click();
+    await page.getByRole('status').filter({ hasText: '外观设置保存失败' }).waitFor();
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+    assert.equal(await page.getByRole('combobox', { name: '明暗主题' }).innerText(), '深色');
   } finally {
     if (application) await application.close();
     assert.ok(

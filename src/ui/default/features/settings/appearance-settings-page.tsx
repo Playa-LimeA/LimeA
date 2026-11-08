@@ -7,9 +7,12 @@ import type { DesktopApi } from '../../../../shared/contracts/app';
 import {
   ACCENT_COLORS,
   DEFAULT_APPEARANCE_SETTINGS,
+  DEFAULT_LIGHT_THEME_COLORS,
+  resolveThemeColors,
   MARKDOWN_TYPOGRAPHY_LIMITS,
   type AccentColorId,
   type AppearanceSettings,
+  type ColorScheme,
   type MarkdownTypography,
 } from '../../../../shared/contracts/appearance';
 import { applyAccentColor } from '../../theme/accent-color';
@@ -19,6 +22,7 @@ import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
 import { Slider } from '../../components/ui/slider';
+import { Select } from '../../components/ui/select';
 
 type TypographyFieldKey = keyof MarkdownTypography;
 type ThemeColorKey = 'shellCanvasColor' | 'backgroundColor' | 'panelColor';
@@ -314,7 +318,10 @@ export function AppearanceSettingsPage({
 
   function changeThemeColor(key: ThemeColorKey, value: string) {
     if (!settings) return;
-    const next = { ...settings, [key]: value } as AppearanceSettings;
+    const next =
+      settings.colorScheme === 'light'
+        ? { ...settings, lightThemeColors: { ...settings.lightThemeColors, [key]: value } }
+        : { ...settings, [key]: value };
     setSettings(next);
     applyThemeColors(next);
     scheduleSave(next);
@@ -322,7 +329,24 @@ export function AppearanceSettingsPage({
 
   function resetThemeColor(key: ThemeColorKey) {
     if (!settings) return;
-    const next = { ...settings, [key]: DEFAULT_APPEARANCE_SETTINGS[key] };
+    const next =
+      settings.colorScheme === 'light'
+        ? {
+            ...settings,
+            lightThemeColors: {
+              ...settings.lightThemeColors,
+              [key]: DEFAULT_LIGHT_THEME_COLORS[key],
+            },
+          }
+        : { ...settings, [key]: DEFAULT_APPEARANCE_SETTINGS[key] };
+    setSettings(next);
+    applyThemeColors(next);
+    saveImmediately(next);
+  }
+
+  function selectColorScheme(colorScheme: ColorScheme) {
+    if (!settings) return;
+    const next = { ...settings, colorScheme };
     setSettings(next);
     applyThemeColors(next);
     saveImmediately(next);
@@ -347,6 +371,8 @@ export function AppearanceSettingsPage({
     saveImmediately(next);
   }
 
+  const themeColors = resolveThemeColors(settings ?? DEFAULT_APPEARANCE_SETTINGS);
+
   return (
     <section className="settings-page">
       <div className="settings-page-content">
@@ -361,6 +387,25 @@ export function AppearanceSettingsPage({
           {t('settings.accentColorSection')}
         </h2>
         <div className="settings-preference-group settings-appearance-colors">
+          <div className="command-setting-row">
+            <div>
+              <h3 id="color-scheme-title">{t('settings.colorSchemeTitle')}</h3>
+              <p id="color-scheme-description">{t('settings.colorSchemeDescription')}</p>
+            </div>
+            <div className="command-setting-control">
+              <Select<ColorScheme>
+                aria-labelledby="color-scheme-title"
+                aria-describedby="color-scheme-description"
+                disabled={!settings}
+                value={settings?.colorScheme ?? 'dark'}
+                onValueChange={selectColorScheme}
+                options={[
+                  { value: 'dark', label: t('settings.colorSchemeDark') },
+                  { value: 'light', label: t('settings.colorSchemeLight') },
+                ]}
+              />
+            </div>
+          </div>
           <div className="command-setting-row">
             <div>
               <h3 id="accent-color-title">{t('settings.accentColorTitle')}</h3>
@@ -402,7 +447,7 @@ export function AppearanceSettingsPage({
             onCommit={flushSave}
             onReset={() => resetThemeColor('shellCanvasColor')}
             title={t('settings.shellCanvasColorTitle')}
-            value={settings?.shellCanvasColor ?? DEFAULT_APPEARANCE_SETTINGS.shellCanvasColor}
+            value={themeColors.shellCanvasColor}
           />
           <ColorSettingRow
             description={t('settings.backgroundColorDescription')}
@@ -410,7 +455,7 @@ export function AppearanceSettingsPage({
             onCommit={flushSave}
             onReset={() => resetThemeColor('backgroundColor')}
             title={t('settings.backgroundColorTitle')}
-            value={settings?.backgroundColor ?? DEFAULT_APPEARANCE_SETTINGS.backgroundColor}
+            value={themeColors.backgroundColor}
           />
           <ColorSettingRow
             description={t('settings.panelColorDescription')}
@@ -418,7 +463,7 @@ export function AppearanceSettingsPage({
             onCommit={flushSave}
             onReset={() => resetThemeColor('panelColor')}
             title={t('settings.panelColorTitle')}
-            value={settings?.panelColor ?? DEFAULT_APPEARANCE_SETTINGS.panelColor}
+            value={themeColors.panelColor}
           />
         </div>
 
