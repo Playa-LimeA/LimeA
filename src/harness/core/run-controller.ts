@@ -1174,6 +1174,7 @@ export function createRunController(options: {
       }
     } catch (error) {
       trace('run.catch', { error, boundaryError, persistFailed });
+      status = 'failed';
       // 不把供应商异常正文、用户输入或凭据转成界面错误。
       if (error instanceof ToolStorageError || error instanceof ModelAttemptStorageError) {
         persistFailed = true;

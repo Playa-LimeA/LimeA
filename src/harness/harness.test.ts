@@ -640,6 +640,97 @@ for (const [name, tail, expected] of [
   });
 }
 
+for (const phase of ['afterStep', 'beforeComplete', 'interactionPolicy', 'prepareModel'] as const) {
+  test(
+    `模型完成后的 ${phase} 异常必须持久记录失败，不能沿用本步成功`,
+    { timeout: 5000 },
+    async () => {
+      await fixture(async ({ create, terminal, database, store }) => {
+        let requests = 0,
+          policyReads = 0;
+        let submitted: { status: string; errorCode?: string } | undefined;
+        const failure = () => {
+          throw new Error('post-step-private-detail');
+        };
+        const model: ModelDriver = {
+          async *stream() {
+            requests++;
+            yield { type: 'text-delta', delta: '已生成的正文' };
+            yield { type: 'finish' };
+          },
+        };
+        const runs = create({
+          store: {
+            ...store,
+            async finishRun(input) {
+              submitted = input;
+              return store.finishRun(input);
+            },
+          },
+          coordination: {
+            async started() {},
+            permits: () => true,
+            async beforeStep() {
+              return [];
+            },
+            async afterStep() {
+              if (phase === 'afterStep') failure();
+            },
+            async beforeComplete() {
+              if (phase === 'beforeComplete') failure();
+              return phase === 'prepareModel';
+            },
+            async finishing() {},
+          },
+          ...(phase === 'interactionPolicy'
+            ? {
+                tools: {
+                  definitions: [],
+                  store,
+                  async interactionPolicy() {
+                    if (++policyReads === 2) failure();
+                    return null;
+                  },
+                },
+              }
+            : {}),
+        });
+        const run = await runs.start({
+          ...defaults,
+          model,
+          ...(phase === 'prepareModel'
+            ? {
+                prepareModel: async (_id: string, _plan: unknown, ordinal?: number) => {
+                  if (ordinal === 1) failure();
+                  return model;
+                },
+              }
+            : {}),
+        });
+        const ended = await terminal();
+        assert.deepEqual(
+          submitted && { status: submitted.status, errorCode: submitted.errorCode },
+          {
+            status: 'failed',
+            errorCode: 'request-failed',
+          },
+        );
+        assert.equal(ended.type, 'run-finished');
+        assert.equal(ended.status, 'failed');
+        assert.equal(ended.errorCode, 'request-failed');
+        const saved = database.store.getRun(run.runId);
+        assert.equal(saved.status, 'failed');
+        assert.equal(saved.errorCode, 'request-failed');
+        const message = database.store.getMessage(run.outputMessageId);
+        assert.equal(message.status, 'interrupted');
+        assert.equal(message.content, '已生成的正文');
+        assert.equal(message.parts[0]!.state, 'complete');
+        assert.equal(requests, 1);
+      });
+    },
+  );
+}
+
 test('模型抛出原始异常只发布安全错误码，输出上限按 UTF-8 字节执行', { timeout: 5000 }, async () => {
   await fixture(async ({ create, terminal, database }) => {
     const runs = create();
