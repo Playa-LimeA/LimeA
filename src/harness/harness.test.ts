@@ -731,6 +731,117 @@ for (const phase of ['afterStep', 'beforeComplete', 'interactionPolicy', 'prepar
   );
 }
 
+test('本步完成检查点期间取消，不进入步骤后处理或整轮完成决策', { timeout: 5000 }, async () => {
+  await fixture(async ({ create, terminal, database, store }) => {
+    let afterSteps = 0,
+      completions = 0,
+      requests = 0;
+    const runs = create({
+      store: {
+        ...store,
+        async saveOutput(input) {
+          const saved = await store.saveOutput(input);
+          if (input.parts?.some((part) => part.kind === 'text' && part.state === 'complete'))
+            runs.cancel(input.runId);
+          return saved;
+        },
+      },
+      coordination: {
+        async started() {},
+        permits: () => true,
+        async beforeStep() {
+          return [];
+        },
+        async afterStep() {
+          afterSteps++;
+        },
+        async beforeComplete() {
+          completions++;
+          return false;
+        },
+        async finishing() {},
+      },
+    });
+    const run = await runs.start({
+      ...defaults,
+      model: {
+        async *stream() {
+          requests++;
+          yield { type: 'text-delta', delta: '已结束的分块' };
+          yield { type: 'finish' };
+        },
+      },
+    });
+    const ended = await terminal();
+    assert.equal(ended.status, 'cancelled');
+    assert.equal(ended.errorCode, undefined);
+    assert.equal(database.store.getRun(run.runId).status, 'cancelled');
+    assert.equal(database.store.getRun(run.runId).errorCode, null);
+    assert.equal(database.store.getMessage(run.outputMessageId).content, '已结束的分块');
+    assert.equal(afterSteps, 0);
+    assert.equal(completions, 0);
+    assert.equal(requests, 1);
+  });
+});
+
+test('工具已确认后下一步模型准备失败，保留成功事实且不重放工具', { timeout: 5000 }, async () => {
+  await fixture(async ({ create, terminal, database, store }) => {
+    let executions = 0,
+      requests = 0,
+      preparations = 0;
+    const glob: ToolDefinition = {
+      name: 'Glob',
+      description: 'Lookup',
+      inputSchema: z.object({ pattern: z.string() }),
+      async execute() {
+        executions++;
+        return {
+          type: 'glob',
+          rootPath: '/',
+          files: [],
+          visitedEntries: 0,
+          matchedFiles: 0,
+          scanComplete: true,
+          truncated: false,
+          truncationReason: null,
+        };
+      },
+    };
+    const model: ModelDriver = {
+      toolsSupported: true,
+      async *stream() {
+        requests++;
+        yield { type: 'text-delta', delta: '先查找文件。' };
+        yield { type: 'tool-call', id: 'lookup', name: 'Glob', input: { pattern: '*.ts' } };
+        yield { type: 'finish', toolCalls: true, finishReason: 'tool-calls' };
+      },
+    };
+    const runs = create({ tools: { definitions: [glob], store } });
+    const run = await runs.start({
+      ...defaults,
+      model,
+      workspaceRoot: process.cwd(),
+      async prepareModel() {
+        if (++preparations > 1) throw new Error('next-model-preparation-failed');
+        return model;
+      },
+    });
+    const ended = await terminal();
+    assert.equal(ended.status, 'failed');
+    assert.equal(ended.errorCode, 'request-failed');
+    assert.equal(database.store.getRun(run.runId).status, 'failed');
+    const message = database.store.getMessage(run.outputMessageId);
+    assert.equal(message.status, 'interrupted');
+    assert.equal(message.content, '先查找文件。');
+    const tool = message.parts.find((part) => part.kind === 'tool')!.tool!;
+    assert.equal(tool.status, 'succeeded');
+    assert.equal(database.store.getToolExecution(tool.executionId).status, 'succeeded');
+    assert.equal(executions, 1);
+    assert.equal(requests, 1);
+    assert.equal(preparations, 2);
+  });
+});
+
 test('模型抛出原始异常只发布安全错误码，输出上限按 UTF-8 字节执行', { timeout: 5000 }, async () => {
   await fixture(async ({ create, terminal, database }) => {
     const runs = create();

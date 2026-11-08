@@ -1,0 +1,111 @@
+import type { ModelMessage } from 'ai';
+import type { PermissionMode } from '../../shared/contracts/workspaces.ts';
+import type { ContextCompactionProgress } from '../../shared/contracts/context-compaction.ts';
+import type { ModelDriver } from '../ports/model-driver.ts';
+import type { RunRecord, RunStore } from '../ports/run-store.ts';
+import type { RunCoordination } from '../ports/run-coordination.ts';
+import type { RunEvent } from '../ports/run-events.ts';
+import type { ModelAttemptStore } from '../ports/model-attempt-store.ts';
+import type { ModelImageRoute } from '../ports/image-request.ts';
+import type { ToolDefinition, ToolScope } from '../ports/tool.ts';
+import type { ToolExecution, ToolStore } from '../ports/tool-store.ts';
+
+export interface StartRun {
+  agentTaskId?: string;
+  origin?: 'automation';
+  admitted?: (run: RunRecord) => Promise<void>;
+  requiredTool?: string;
+  conversationMode?: import('../../shared/conversation-modes.ts').ActiveConversationMode;
+  characterId?: string;
+  /** step 边界重建 Driver：stepOrdinal=0 在首步前调用，其后每个 step 开头再调用一次。 */
+  prepareModel?: (
+    runId: string,
+    searchPlan?: NonNullable<RunRecord['searchPlan']>,
+    stepOrdinal?: number,
+  ) => Promise<ModelDriver>;
+  /** 本轮生效的思考档位；由存储层固化进会话，作为后续轮次的会话活值。 */
+  reasoningLevel?: string;
+  shellSnapshot?: import('../../shared/contracts/commands.ts').ShellSnapshot;
+  source?: 'user' | 'command-notification';
+  notificationExecutions?: string[];
+  sessionId: string;
+  title?: string;
+  requestKey: string;
+  content: string;
+  modelRef: string;
+  loadHistory: (
+    inputMessageId: string,
+    context: {
+      runId: string;
+      model: ModelDriver;
+      signal: AbortSignal;
+      reportContextCompaction: (state: ContextCompactionProgress) => void;
+      observedTokens?: number;
+      additionalTokens?: number;
+      preferences?: import('../../shared/contracts/model-preferences.ts').ModelPreferences;
+    },
+  ) => Promise<readonly ModelMessage[]>;
+  model: ModelDriver;
+  workspaceRoot?: string;
+  workspaceId?: string;
+  permissionMode?: PermissionMode;
+  createSession?: boolean;
+}
+
+export interface RunControllerOptions {
+  coordination?: RunCoordination;
+  attempts?: ModelAttemptStore;
+  retryPolicy?: { timeoutMs?: number; baseDelayMs?: number };
+  readModelPreferences?: () => Promise<
+    import('../../shared/contracts/model-preferences.ts').ModelPreferences
+  >;
+  store: RunStore;
+  emit: (event: RunEvent) => void;
+  onDiagnostic?: (event: string, detail: unknown) => void;
+  tools?: {
+    definitions: readonly ToolDefinition[];
+    dynamicDefinitions?: (run: RunRecord) => readonly ToolDefinition[];
+    interactionPolicy?: (run: RunRecord) => Promise<{
+      revision: string;
+      toolNames: string[];
+      required: boolean;
+      instruction: string;
+    } | null>;
+    finished?: (run: RunRecord) => Promise<void>;
+    store: ToolStore;
+    readConnectionWriteStatus?: (
+      executionId: string,
+    ) => Promise<'pending' | 'completed' | 'failed' | 'unknown' | 'resolved' | null>;
+    modelContext?: (run: RunRecord) => Promise<readonly ModelMessage[]>;
+    projectMessages?: (
+      run: RunRecord,
+      messages: readonly ModelMessage[],
+    ) => Promise<readonly ModelMessage[]>;
+    modelAttempt?: (
+      run: RunRecord,
+      attemptId: string,
+      messages: readonly ModelMessage[],
+    ) => Promise<void>;
+    prepareModelMessages?: (
+      run: RunRecord,
+      messages: readonly ModelMessage[],
+      signal: AbortSignal,
+      imageInputSupported: boolean,
+      imageRoute?: ModelImageRoute,
+    ) => Promise<readonly ModelMessage[]>;
+    authorize?: (
+      run: RunRecord,
+      record: ToolExecution,
+      signal: AbortSignal,
+      onPending: () => Promise<void>,
+    ) => Promise<ToolScope>;
+    acquireWrite?: (
+      run: RunRecord,
+      tool: ToolExecution,
+      signal: AbortSignal,
+    ) => Promise<() => void>;
+    release?: (runId: string) => void;
+  };
+}
+export type RunTools = NonNullable<RunControllerOptions['tools']>;
+export type RunTrace = (event: string, detail?: Record<string, unknown>) => void;

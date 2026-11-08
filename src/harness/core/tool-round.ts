@@ -1,0 +1,155 @@
+import type { ModelMessage } from 'ai';
+import type { ModelPreferences } from '../../shared/contracts/model-preferences.ts';
+import {
+  remainingKnowledgeBudgetBytes,
+  isBudgetedContextTool,
+} from '../../shared/knowledge-context-budget.ts';
+import { knowledgeErrorReference } from '../../shared/contracts/tools/knowledge.ts';
+import { modelVisibleToolResult } from '../../shared/contracts/tools/tool.ts';
+import type { ToolExecution } from '../ports/tool-store.ts';
+import type { RunRecord } from '../ports/run-store.ts';
+import { dispatchTool } from '../tools/dispatcher.ts';
+import { createPrivateModel } from './private-model.ts';
+import type { RunOutput } from './run-output.ts';
+import type { ModelStepResult } from './model-step.ts';
+import type { RunTools, RunTrace, StartRun } from './run-types.ts';
+
+/** Executes an accepted tool round without deciding whole-run success. */
+export async function executeToolRound(args: {
+  input: Pick<StartRun, 'model' | 'workspaceRoot' | 'conversationMode'>;
+  record: RunRecord;
+  stepId: string;
+  stepTools: RunTools;
+  step: ModelStepResult;
+  initialTool: string | undefined;
+  preferences: ModelPreferences | undefined;
+  controller: Pick<AbortController, 'signal'>;
+  output: RunOutput;
+  trace: RunTrace;
+}) {
+  const { input, record, stepId, stepTools, preferences, controller, output, trace } = args;
+  const { calls, responseMessages, stepStart, modelMessages, knowledgeBudget, observedTokens } =
+    args.step;
+  const parts = output.parts;
+  let { initialTool } = args;
+  let unknown = false;
+  const responseForContext: ModelMessage[] = responseMessages ?? [
+    {
+      role: 'assistant',
+      content: [
+        ...parts
+          .slice(stepStart)
+          .filter((part) => part.kind === 'text')
+          .map((part) => ({ type: 'text' as const, text: part.text })),
+        ...[...calls.values()].map((entry) => ({
+          type: 'tool-call' as const,
+          toolCallId: entry.record.callId,
+          toolName: entry.record.name,
+          input: entry.input,
+        })),
+      ],
+    },
+  ];
+  const results: ModelMessage[] = [];
+  for (const entry of calls.values()) {
+    if (controller.signal.aborted) break;
+    // Earlier calls in this same response may have opened an interaction or advanced it.
+    // Recheck before queuing side effects; an interactive move requires a fresh model step.
+    const currentInteraction = await stepTools.interactionPolicy?.(record);
+    const outOfTurn = Boolean(
+      currentInteraction &&
+      (results.length > 0 || !currentInteraction.toolNames.includes(entry.record.name)),
+    );
+    trace('run.tool-dispatch', { executionId: entry.record.executionId, stepId });
+    const updated = await dispatchTool({
+      record: entry.record,
+      input: entry.input,
+      invalid: entry.invalid || outOfTurn || (entry.record.name === 'WaitAgents' && calls.size > 1),
+      definition: stepTools.definitions.find(
+        (definition) => definition.name === entry.record.name,
+      )!,
+      context: {
+        ...(isBudgetedContextTool(entry.record.name)
+          ? {
+              knowledgeBudgetBytes: remainingKnowledgeBudgetBytes({
+                ...knowledgeBudget,
+                observedTokens,
+                messages: [...modelMessages, ...responseForContext, ...results],
+              }),
+            }
+          : {}),
+        privateModel: createPrivateModel(input.model, controller.signal, preferences?.timeoutMs),
+        conversationMode: record.conversationMode ?? input.conversationMode ?? 'work',
+        sessionId: record.sessionId,
+        workspaceId: record.workspaceId ?? null,
+        permissionMode: record.permissionMode ?? 'request',
+        messageId: record.outputMessageId,
+        stepId,
+        ...(record.shellSnapshot ? { shellSnapshot: record.shellSnapshot } : {}),
+      },
+      store: stepTools.store,
+      readConnectionWriteStatus: stepTools.readConnectionWriteStatus,
+      workspaceRoot: input.workspaceRoot ?? '',
+      signal: controller.signal,
+      ...(stepTools?.acquireWrite
+        ? {
+            acquireWrite: () => stepTools.acquireWrite!(record, entry.record, controller.signal),
+          }
+        : {}),
+      ...(stepTools?.authorize
+        ? {
+            authorize: (
+              execution: ToolExecution,
+              signal: AbortSignal,
+              onPending: () => Promise<void>,
+            ) => stepTools.authorize!(record, execution, signal, onPending),
+          }
+        : {}),
+      publish(value) {
+        trace('run.tool-state', {
+          executionId: value.executionId,
+          status: value.status,
+          errorCode: value.errorCode,
+          ...(value.errorMessage ? { errorMessage: value.errorMessage } : {}),
+        });
+        output.updateTool(entry.part, value);
+        entry.record = value;
+      },
+    });
+    if (updated.status === 'succeeded' && updated.name === initialTool) initialTool = undefined;
+    // A write with an unconfirmed outcome must not be replayed by this response
+    // or by a subsequent model step. The persisted execution remains authoritative.
+    if (updated.status === 'unknown') {
+      unknown = true;
+      break;
+    }
+    if (updated.status === 'cancelled' || updated.status === 'queued') break;
+    results.push({
+      role: 'tool',
+      content: [
+        {
+          type: 'tool-result',
+          toolCallId: updated.callId,
+          toolName: updated.name,
+          output: updated.result
+            ? {
+                type: 'text',
+                value: JSON.stringify(modelVisibleToolResult(updated.result, updated.executionId)),
+              }
+            : {
+                type: 'error-text',
+                value: knowledgeErrorReference(
+                  updated.name,
+                  updated.errorMessage
+                    ? `${updated.errorCode}: ${updated.errorMessage}`
+                    : (updated.errorCode ?? 'read-io-failed'),
+                  updated.executionId,
+                ),
+              },
+        },
+      ],
+    });
+  }
+
+  return { initialTool, unknown, results, responseForContext };
+}

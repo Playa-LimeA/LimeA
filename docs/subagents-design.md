@@ -32,7 +32,7 @@
 
 ### 2.1 当前实现
 
-- `src/harness/core/run-controller.ts` 已负责运行准入、模型步骤、工具调用、输出快照、取消及终态保存。
+- `src/harness/core/run-controller.ts` 负责运行准入、整轮编排、取消和关闭；模型步骤、工具回合、输出分块、保存版本与最终收尾由 `core` 内对应模块分别负责。
 - `src/application/conversations/chat-service.ts` 已负责普通聊天准入、模型配置和历史组装；上下文压缩也已有实现。
 - `src/infrastructure/database/` 已提供运行、消息、工具执行、审批、用量和启动核对；同一会话同时只允许一个活跃运行。
 - `src/application/conversations/tool-permissions.ts` 与工具调度共同构成执行授权边界；命令还有自身的沙箱和执行器准入。
