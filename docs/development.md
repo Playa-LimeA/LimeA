@@ -231,7 +231,7 @@ Windows 与 Linux 的窗口关闭会先进入上述流程，窗口保留到资�
 | `pnpm start`                                  | 运行现有构建产物                                                          |
 | `pnpm test`                                   | 构建后运行真实窗口、界面插件、模型接入及数据库运行环境验证                |
 
-构建复用 electron-vite；主进程和预加载输出为 CommonJS（Node 模块格式），预加载的应用代码打进单个文件，以适配 Electron 沙箱。渲染产物使用相对资源路径，直接从本地文件装载。开发模式按需要允许热更新脚本与本地连接，构建产物使用独立的 CSP（内容安全策略）。
+构建复用 electron-vite；主进程和预加载输出为 CommonJS（Node 模块格式），预加载的应用代码打进单个文件，以适配 Electron 沙箱。渲染产物使用相对资源路径，直接从本地文件装载。开发模式按需要允许热更新脚本与本地连接，构建产物使用独立的 CSP（内容安全策略）。CSP 由 `electron.vite.config.ts` 的 `limea-content-security-policy` 插件在构建期注入渲染层 HTML，策略本身不写在 `src/` 下。`font-src` 必须保留 `data:`：KaTeX 的伸缩定界符字体（`KaTeX_Size3`）在构建时被内联为 `data:` URL，缺失该来源会让浏览器拦截字体并回退到系统字体，大号括号不再伸展。资源被 CSP 拦截时不会产生 `requestfailed`，只能从控制台错误发现，因此 `tests/markdown-math-electron.test.ts` 与 `tests/markdown-xss-electron.test.ts` 直接断言控制台没有策略拦截，并核对 `document.fonts` 的真实加载状态。
 
 覆盖率用 c8 采集，配置见 `.c8rc.json`。tsc 构建打开 source map（源映射），报告行号直接对应 `src` 下的 TypeScript 源码，输出到已忽略的 `coverage/` 目录，含终端表格、lcov 与 HTML。统计范围是后台可执行模块：`.tsx` 界面组件、`src/renderer` 和语言包不计入。需要知道三点：`pnpm test:coverage` 只跑离线用例，因此 `src/main`、`src/preload` 与界面代码在报告中记为 0，这表示它们由真实 Electron 用例覆盖而不是没有验证；真实 Electron 用例在独立进程运行，Electron 不写 `NODE_V8_COVERAGE`，`pnpm test:coverage:full` 同样拿不到窗口、IPC 与预加载的执行数据，这部分目前只有行为断言，没有行级数据；`src/application/ports`、`src/harness/ports` 等只有类型没有运行时代码的文件同样记为 0。
 

@@ -60,6 +60,8 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
   const processOutput: string[] = [];
   const failedFonts: string[] = [];
   const imageDiagnostics: string[] = [];
+  // 内容安全策略拦截的资源不会产生 requestfailed，只能从控制台错误里发现。
+  const cspViolations: string[] = [];
   const launch = async () => {
     application = await electron.launch({
       executablePath: createRequire(import.meta.url)('electron') as string,
@@ -82,6 +84,7 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
     page.on('console', (message) => {
       if (message.type() === 'error' && message.text().includes(imageUrl))
         imageDiagnostics.push(message.text());
+      if (message.text().includes('Content Security Policy')) cspViolations.push(message.text());
     });
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('requestfailed', (request) => {
@@ -255,15 +258,22 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
       const font = await markdown()
         .locator('.katex')
         .first()
-        .evaluate((element) => ({
-          family: getComputedStyle(element).fontFamily,
-          mathmlPosition: getComputedStyle(element.querySelector('.katex-mathml')!).position,
-          loaded: document.fonts.check('16px KaTeX_Main'),
-        }));
+        .evaluate((element) => {
+          const faces = Array.from(document.fonts).filter((face) => face.family.includes('KaTeX'));
+          return {
+            family: getComputedStyle(element).fontFamily,
+            mathmlPosition: getComputedStyle(element.querySelector('.katex-mathml')!).position,
+            // fonts.check() 对从未发起的字体同样返回 true，只能核对真实加载状态。
+            loaded: faces.filter((face) => face.status === 'loaded').map((face) => face.family),
+            failed: faces.filter((face) => face.status === 'error').map((face) => face.family),
+          };
+        });
       assert.match(font.family, /KaTeX_Main/);
       assert.equal(font.mathmlPosition, 'absolute', '辅助数学表示不可重复显示');
-      assert.equal(font.loaded, true);
+      assert.ok(font.loaded.length > 0, 'KaTeX 字体没有真正加载');
+      assert.deepEqual(font.failed, [], 'KaTeX 字体加载失败');
       assert.deepEqual(failedFonts, []);
+      assert.deepEqual(cspViolations, [], `内容安全策略拦截了资源：${cspViolations.join('\n')}`);
       const long = markdown().locator('.katex-display').last();
       await long.scrollIntoViewIfNeeded();
       const size = await long.evaluate((element) => {
