@@ -2157,7 +2157,7 @@ export const enUS = {
     marketCommentsEmpty: 'No comments yet.',
     marketCommentsMore: 'Load more',
     marketCommentDeletedUser: 'Deleted user',
-    marketViewDetail: 'View details',
+    marketViewDetail: 'View',
     marketBackToCharacters: 'Back to characters',
     marketDetailLoading: 'Loading character details…',
     marketDetailFailed: 'Could not load character details. Check your connection and retry.',
