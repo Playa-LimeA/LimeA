@@ -67,6 +67,8 @@ Electron 44.7.0 的 npm 包提供 `install-electron` 命令；项目 `postinstal
 | `pnpm check`        | 顺序执行代码、格式、冻结迁移和 TypeScript 7 类型检查 |
 | `pnpm test:tooling` | 验证异步、钩子、导入边界规则及排除范围确实生效       |
 
+完成依赖安装后，即使工作目录没有 `out/`，也可以直接运行 `pnpm check`。其中的 `pnpm typecheck:test` 会先调用 `pnpm build:test-artifacts`，依次构建搜索来源包、模型目录、执行层和存储层，再检查测试对 `out/execution` 和 `out/storage` 的引用。单独运行测试类型检查也会准备这些产物。
+
 配置入口为 `eslint.config.mjs` 和 `.prettierrc.json`。规则从现成推荐集起步，类型信息使用当前主进程、预加载、渲染和构建配置；开启未处理异步调用、误用异步回调及对非异步结果使用 `await` 的检查，渲染层启用钩子调用与依赖检查。源码采用各自平台全局变量；Electron 集成测试同时包含宿主和页面中的代码。
 
 导入边界复用 ESLint 的 `no-restricted-imports`（受限导入）和语法选择规则，同时覆盖静态及字符串字面量动态导入：渲染层通过 `shared` 契约和注入的服务访问业务；共享层不导入平台或业务实现；预加载只提供桥接；后台业务、数据库和模型接入不导入桌面界面及 Electron。当前应用层保留模型连接类型和目录查询，单轮执行已迁入 Harness（智能体运行与编排内核），真实适配器由后台装配注入。静态检查不能替代主进程的受限能力入口与运行时校验。
@@ -267,4 +269,4 @@ Read 复用现成 AI SDK 工具参数格式、Zod 校验和 Node.js 文件能力
 
 Ask 通过独立的问题服务持有内存等待点，数据库保存提问与答案事实；普通工具注册表、统一调度、主进程设置桥接和默认聊天界面共同接入，不通过审批授权来代替用户作答。接口、恢复与默认行为见 [Ask 工具说明](ask-tool.md)。
 
-专项验证：`pnpm test:ask`、`pnpm test:ask:electron`。完整回归同时包含这两组用例。创建新工作目录后，先按项目构建流程生成模型目录、执行层与数据库产物，再运行依赖这些产物的测试类型检查。
+专项验证：`pnpm test:ask`、`pnpm test:ask:electron`。完整回归同时包含这两组用例。

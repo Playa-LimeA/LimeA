@@ -8,6 +8,7 @@
 /*.md text eol=lf
 /*.yaml text eol=lf
 /*.yml text eol=lf
+/.github/**/*.yml text eol=lf
 /.gitee/** text eol=lf
 /src/**/*.ts text eol=lf
 /src/**/*.tsx text eol=lf
