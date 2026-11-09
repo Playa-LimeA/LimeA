@@ -128,10 +128,10 @@
     "test:connections:electron": "pnpm build && node --test --test-concurrency=1 tests/connections-electron.test.ts tests/connection-approval-electron.test.ts"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "4.0.78",
-    "@ai-sdk/openai": "4.0.91",
-    "@ai-sdk/openai-compatible": "3.0.67",
-    "@ai-sdk/provider-utils": "5.0.58",
+    "@ai-sdk/anthropic": "4.0.97",
+    "@ai-sdk/openai": "4.0.109",
+    "@ai-sdk/openai-compatible": "3.0.85",
+    "@ai-sdk/provider-utils": "5.0.75",
     "@ant-design/x": "2.9.0",
     "@anthropic-ai/sandbox-runtime": "0.0.79",
     "@deepseek-ai/cordis": "4.1.0",
@@ -154,7 +154,7 @@
     "@xterm/addon-serialize": "0.14.0",
     "@xterm/headless": "6.0.0",
     "@xterm/xterm": "6.0.0",
-    "ai": "7.0.137",
+    "ai": "7.0.163",
     "antd": "6.6.5",
     "class-variance-authority": "0.7.1",
     "cn": "0.5.2",
