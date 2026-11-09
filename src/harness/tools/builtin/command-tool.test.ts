@@ -311,31 +311,32 @@ test('受限启动错误经父进程传递安全诊断，未取得句柄时保�
         command,
         cwd: directory,
         shell: snapshot,
+        permissionMode: command === 'before' ? 'request' : 'auto',
         pid: null,
         startedAt: Date.now(),
         deadlineAt: Date.now() + 10000,
       } as unknown as CommandRecord;
-      await assert.rejects(
-        startMxcProcess(
-          record,
-          { workspaceRoot: directory, signal: new AbortController().signal } as CommandScope,
-          {
-            controlDirectory: directory,
-            hostPath: host,
-            resources: directory,
-            srtHelper: 'unused',
-            environment: commandEnvironment(),
-          },
-        ),
-        (error: NodeJS.ErrnoException) => {
-          assert.equal(
-            error.code,
-            command === 'before' ? 'SANDBOX_EXECUTION_FAILED' : 'SPAWN_UNCONFIRMED',
-          );
-          assert.match(error.message, /CreateProcessW，系统错误 5/);
-          return true;
-        },
-      );
+      const scope = {
+        workspaceRoot: directory,
+        signal: new AbortController().signal,
+      } as CommandScope;
+      const mxc = { hostPath: host, resources: directory, srtHelper: 'unused' };
+      const start =
+        process.platform === 'win32' && process.arch === 'x64'
+          ? createCommandProcessDriver({ controlDirectory: directory, mxc }).start(record, scope)
+          : startMxcProcess(record, scope, {
+              ...mxc,
+              controlDirectory: directory,
+              environment: commandEnvironment(),
+            });
+      await assert.rejects(start, (error: NodeJS.ErrnoException) => {
+        assert.equal(
+          error.code,
+          command === 'before' ? 'SANDBOX_EXECUTION_FAILED' : 'SPAWN_UNCONFIRMED',
+        );
+        assert.match(error.message, /CreateProcessW，系统错误 5/);
+        return true;
+      });
     }
   } finally {
     assert.ok(directory.startsWith(join(tmpdir(), 'limea-mxc-start-failure-')));
