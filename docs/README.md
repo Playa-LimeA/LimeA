@@ -72,6 +72,7 @@
 | [网页抓取](web-fetch.md)                                   | 使用与实现 | 单页正文提取、访问限制与结果边界。                                                                       |
 | [联网搜索方案](web-search-design.md)                       | 设计与实施 | 原生搜索与第三方来源的路由、审批和结果保存；配置入口见[搜索来源插件](search-plugins.md)。                |
 | [本地知识库](knowledge-base.md)                            | 使用与实现 | 资料导入、来源保留、整理检索、取消与恢复。                                                               |
+| [知识工具执行与任务状态拆分](knowledge-execute-design.md)  | 设计与实施 | 模型调用、工具执行与知识任务提交的职责边界、行为约束和回归用例。                                         |
 | [浏览器控制接入评估](playwright-integration-assessment.md) | 评估记录   | Playwright（浏览器自动化库）的选型、原型限制和后续实施记录；当前行为见[会话浏览器](browser-control.md)。 |
 
 ## 角色与语音

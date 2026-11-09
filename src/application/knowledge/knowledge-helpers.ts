@@ -27,7 +27,7 @@ export function boundedText(
   }
 }
 export async function citationFor(
-  store: KnowledgeStore,
+  store: Pick<KnowledgeStore, 'getKnowledgeTextBlock' | 'getKnowledgeSourceVersion'>,
   baseId: string,
   range: KnowledgeRange,
 ): Promise<KnowledgeCitation> {

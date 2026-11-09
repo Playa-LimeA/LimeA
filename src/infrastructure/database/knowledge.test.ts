@@ -413,6 +413,67 @@ test('知识库：幂等发布、版本冲突、人工维护保护与旧引用',
     stale.candidates[0]!.expectedRevision = r.revisionId;
     s.stageKnowledgeChangeSet(stale);
     assert.equal(s.publishKnowledgeChangeSet({ changeSetId: 'stale', now: 13 }).status, 'conflict');
+    const group = changes(citation, 'multi-page');
+    group.candidates.unshift({ ...group.candidates[0]!, pageId: 'new-page' });
+    const before = s.listKnowledgePageVersions({ pageId: 'page' });
+    s.stageKnowledgeChangeSet(group);
+    const conflict = s.publishKnowledgeChangeSet({ changeSetId: 'multi-page', now: 14 });
+    assert.equal(conflict.status, 'conflict');
+    assert.deepEqual(conflict.revisionIds, []);
+    assert.equal(s.getKnowledgePage({ pageId: 'new-page' }), null);
+    assert.deepEqual(s.listKnowledgePageVersions({ pageId: 'page' }), before);
+  }));
+
+test('重开后显式恢复暂停活动任务，旧代次仅可查回同指纹检查点', async () =>
+  temporary(async (d, path) => {
+    const s = seed(d);
+    const { range, citation } = extract(s);
+    const started = task(s, [range]);
+    receipt(s, citation);
+    attempt(d, 'accepted');
+    s.recordKnowledgeDelivery({
+      deliveryId: 'accepted-delivery',
+      receiptId: 'receipt',
+      attemptId: 'accepted',
+      projectionVersion: 'v1',
+      ranges: [range],
+      bodyIncluded: true,
+      createdAt: 6,
+    });
+    const saved = s.saveKnowledgeCheckpoint(checkpoint(citation));
+    s.stageKnowledgeChangeSet(changes(citation));
+    const published = s.publishKnowledgeChangeSet({ changeSetId: 'change', now: 8 });
+    assert.equal(published.status, 'published');
+    const attemptsBefore = d.store.listModelAttempts({ sessionId: 'session', runId: 'run' });
+    const revisionsBefore = s.listKnowledgePageVersions({ pageId: 'page' });
+    d.close();
+    const reopened = await openDatabase({ databasePath: path, migrationsDirectory });
+    try {
+      const { store } = reopened;
+      assert.equal(store.getKnowledgeTask('task')?.status, 'active');
+      store.recoverKnowledge({ now: 9 });
+      const restored = store.getKnowledgeTask('task')!;
+      assert.equal(restored.status, 'paused');
+      assert.equal(restored.generation, started.generation + 1);
+      assert.deepEqual(store.saveKnowledgeCheckpoint(saved), saved);
+      assert.throws(
+        () => store.saveKnowledgeCheckpoint({ ...saved, fingerprint: 'different' }),
+        /幂等键内容冲突/,
+      );
+      assert.throws(
+        () =>
+          store.saveKnowledgeCheckpoint({ ...saved, checkpointId: 'late', operationKey: 'new' }),
+        /代次/,
+      );
+      assert.equal(store.listKnowledgeCheckpoints({ taskId: 'task' }).items.length, 1);
+      assert.deepEqual(
+        store.listModelAttempts({ sessionId: 'session', runId: 'run' }),
+        attemptsBefore,
+      );
+      assert.deepEqual(store.listKnowledgePageVersions({ pageId: 'page' }), revisionsBefore);
+    } finally {
+      reopened.close();
+    }
   }));
 
 test('知识库：完整清单超过100条、重启核对、删除与一致性备份', async () =>

@@ -10,10 +10,11 @@ import type {
   KnowledgeToolName,
   KnowledgeToolResult,
 } from '../../shared/contracts/tools/knowledge.ts';
-import type { KnowledgeRange } from '../../shared/contracts/knowledge.ts';
+import type { KnowledgeRange, KnowledgeSearchResult } from '../../shared/contracts/knowledge.ts';
 import { createKnowledgeRepositories } from '../../infrastructure/database/knowledge.ts';
 import { createKnowledgeImporter } from './knowledge-import.ts';
 import { createKnowledgeService } from './knowledge-service.ts';
+import { createKnowledgeTools } from '../../harness/tools/builtin/knowledge.ts';
 
 const schema = await readFile(
   new URL('../../infrastructure/database/migrations/0053_knowledge.sql', import.meta.url),
@@ -118,6 +119,7 @@ async function fixture() {
     directory,
     sources,
     store,
+    service,
     importer,
     call,
     baseId,
@@ -204,7 +206,12 @@ test('a task finished with explicit exclusions is terminal and resume preserves 
       receiptIds: [read.receiptId],
       noNewContentReason: '没有需要建立独立知识页的新结论',
     });
-    await f.call('KnowledgeTask', { action: 'finish', baseId: f.baseId, taskId });
+    const completion = await f.call('KnowledgeTask', {
+      action: 'finish',
+      baseId: f.baseId,
+      taskId,
+    });
+    assert.equal((completion.data as { task: { status: string } }).task.status, 'partial');
     const finished = (await f.store.getKnowledgeTask(taskId))!;
     assert.equal(finished.status, 'partial');
     assert.deepEqual(finished.issues, []);
@@ -315,43 +322,45 @@ test('task change groups can be paged independently from checkpoints', async () 
   }
 });
 
-test('cancelling a plan during source pagination does not commit task input changes', async () => {
-  const f = await fixture();
-  try {
-    const source = await f.importText('a'.repeat(50_000));
-    const taskId = await f.task();
-    const before = (await f.store.getKnowledgeTask(taskId))!;
-    const controller = new AbortController();
-    const list = f.store.listKnowledgeTextBlocks;
-    let queries = 0;
-    f.store.listKnowledgeTextBlocks = async (input) => {
-      const result = await list(input);
-      queries++;
-      controller.abort(new Error('cancel-plan'));
-      return result;
-    };
-    await assert.rejects(
-      f.call(
-        'KnowledgeTask',
-        {
-          action: 'plan',
-          baseId: f.baseId,
-          taskId,
-          manifestIds: [source.scan.manifest.manifestId],
-        },
-        controller.signal,
-      ),
-      /cancel-plan/,
-    );
-    assert.equal(queries, 1);
-    const after = (await f.store.getKnowledgeTask(taskId))!;
-    assert.equal(after.inputRevision, before.inputRevision);
-    assert.deepEqual(after.ranges, before.ranges);
-    assert.deepEqual(after.manifestIds, before.manifestIds);
-  } finally {
-    await f.close();
-  }
-});
+for (const phase of ['页间', '提交前'] as const)
+  test('规划在' + phase + '取消不改变已存输入', async () => {
+    const f = await fixture();
+    try {
+      const source = await f.importText('a'.repeat(50_000));
+      const taskId = await f.task();
+      const before = (await f.store.getKnowledgeTask(taskId))!;
+      const controller = new AbortController();
+      const list = f.store.listKnowledgeTextBlocks;
+      let queries = 0;
+      f.store.listKnowledgeTextBlocks = async (input) => {
+        const result = await list(phase === '页间' ? { ...input, limit: 1 } : input);
+        assert.equal(Boolean(result.nextCursor), phase === '页间');
+        queries++;
+        controller.abort(new Error('cancel-plan'));
+        return result;
+      };
+      await assert.rejects(
+        f.call(
+          'KnowledgeTask',
+          {
+            action: 'plan',
+            baseId: f.baseId,
+            taskId,
+            manifestIds: [source.scan.manifest.manifestId],
+          },
+          controller.signal,
+        ),
+        /cancel-plan/,
+      );
+      assert.equal(queries, 1);
+      const after = (await f.store.getKnowledgeTask(taskId))!;
+      assert.equal(after.inputRevision, before.inputRevision);
+      assert.deepEqual(after.ranges, before.ranges);
+      assert.deepEqual(after.manifestIds, before.manifestIds);
+    } finally {
+      await f.close();
+    }
+  });
 
 test('pending range pages omit accepted coverage and expose the rest without calling finish', async () => {
   const f = await fixture();
@@ -378,6 +387,16 @@ test('pending range pages omit accepted coverage and expose the rest without cal
       ranges: [first],
       receiptIds: [read.receiptId],
     });
+    await assert.rejects(
+      f.call('KnowledgeTask', {
+        action: 'plan',
+        baseId: f.baseId,
+        taskId,
+        versionIds: [source.versionId],
+      }),
+      { code: 'knowledge-plan-frozen' },
+    );
+    assert.deepEqual(await f.store.getKnowledgeTask(taskId), task);
     const remaining: KnowledgeRange[] = [];
     let cursor: string | undefined;
     let oldCursor: string | undefined;
@@ -512,4 +531,202 @@ test('saved draft candidate bodies are retrievable in bounded pages', async () =
   } finally {
     await f.close();
   }
+});
+
+test('建库已提交而绑定失败时，同键补绑定；撤权后写规划拒绝，选库可恢复绑定', async (t) => {
+  const f = await fixture();
+  t.after(f.close);
+  const input = { action: 'create', name: '独立库', operationKey: 'bind-retry' };
+  const save = f.store.saveKnowledgeBinding;
+  f.store.saveKnowledgeBinding = async () => {
+    throw new Error('binding-offline');
+  };
+  await assert.rejects(f.call('KnowledgeBase', input), /binding-offline/);
+  const created = (await f.store.listKnowledgeBases({})).items.find(
+    (base) => base.name === input.name,
+  )!;
+  assert.ok(created);
+  assert.equal(
+    await f.store.getKnowledgeBinding({ sessionId: 'session', baseId: created.baseId }),
+    null,
+  );
+  f.store.saveKnowledgeBinding = save;
+  assert.equal((await f.call('KnowledgeBase', input)).baseId, created.baseId);
+  assert.equal(
+    (await f.store.listKnowledgeBases({})).items.filter((base) => base.name === input.name).length,
+    1,
+  );
+  const taskId = await f.task();
+  const binding = (await f.store.getKnowledgeBinding({ sessionId: 'session', baseId: f.baseId }))!;
+  const original = await f.store.getKnowledgeTask(taskId);
+  await save({ ...binding, revoked: true, revision: binding.revision + 1 });
+  await assert.rejects(f.call('KnowledgeTask', { action: 'plan', baseId: f.baseId, taskId }), {
+    code: 'knowledge-access-denied',
+  });
+  assert.deepEqual(await f.store.getKnowledgeTask(taskId), original);
+  await f.call('KnowledgeBase', { action: 'select', baseId: f.baseId, access: 'read' });
+  assert.equal(
+    (await f.store.getKnowledgeBinding({ sessionId: 'session', baseId: f.baseId }))?.access,
+    'read',
+  );
+  await f.call('KnowledgeBase', { action: 'create', operationKey: 'base', name: '测试库' });
+  assert.equal(
+    (await f.store.getKnowledgeBinding({ sessionId: 'session', baseId: f.baseId }))?.access,
+    'write',
+  );
+});
+
+test('知识搜索从已绑定库翻页到查完，撤销绑定后不能再取命中', async (t) => {
+  const f = await fixture();
+  t.after(f.close);
+  const a = await f.importText('石墨样本一', 'one.txt');
+  const b = await f.importText('石墨样本二', 'two.txt');
+  const input = { baseId: f.baseId, query: '石墨', kinds: ['source'], limit: 1 };
+  const first = await f.call('KnowledgeSearch', input);
+  const firstPage = first.data as unknown as KnowledgeSearchResult;
+  assert.equal(first.tool, 'KnowledgeSearch');
+  assert.equal(first.action, 'search');
+  assert.equal(first.baseId, f.baseId);
+  assert.match(first.summary, /尚未查完/);
+  assert.equal(firstPage.complete, false);
+  assert.ok(firstPage.nextCursor);
+  const second = await f.call('KnowledgeSearch', { ...input, cursor: firstPage.nextCursor });
+  const secondPage = second.data as unknown as KnowledgeSearchResult;
+  assert.match(second.summary, /查询已结束/);
+  assert.equal(secondPage.complete, true);
+  assert.equal(secondPage.nextCursor, null);
+  assert.deepEqual([firstPage.items.length, secondPage.items.length], [1, 1]);
+  assert.deepEqual(
+    new Set([firstPage.items[0]!.versionId, secondPage.items[0]!.versionId]),
+    new Set([a.versionId, b.versionId]),
+  );
+  const binding = (await f.store.getKnowledgeBinding({
+    baseId: f.baseId,
+    sessionId: f.scope.sessionId,
+  }))!;
+  await f.store.saveKnowledgeBinding({ ...binding, revoked: true, revision: binding.revision + 1 });
+  await assert.rejects(f.call('KnowledgeSearch', { ...input, cursor: firstPage.nextCursor }), {
+    code: 'knowledge-access-denied',
+  });
+});
+
+test('查询超出回包预算仍有原文回执，未提供的范围不能保存检查点', async (t) => {
+  const f = await fixture();
+  t.after(f.close);
+  const source = await f.importText('文'.repeat(6000));
+  const taskId = await f.task(source.scan.manifest.manifestId);
+  const read = createKnowledgeTools(f.service).find((tool) => tool.name === 'KnowledgeRead')!;
+  await assert.rejects(
+    read.execute(
+      { target: 'source', baseId: f.baseId, taskId, versionId: source.versionId, maxBytes: 8192 },
+      { ...f.scope, knowledgeBudgetBytes: 8192 },
+    ),
+    { code: 'knowledge-result-budget' },
+  );
+  const receipts = (await f.store.listKnowledgeReceipts({ runId: f.scope.runId })).items;
+  assert.equal(receipts.length, 1);
+  assert.ok(receipts[0]!.content.length > 0);
+  assert.equal(f.db.prepare('SELECT count(*) n FROM knowledge_deliveries').get()?.n, 0);
+  await assert.rejects(
+    f.call('KnowledgeTask', {
+      action: 'checkpoint',
+      baseId: f.baseId,
+      taskId,
+      operationKey: 'over',
+      note: '未提供',
+      receiptIds: [receipts[0]!.receiptId],
+      ranges: receipts[0]!.ranges,
+    }),
+    /真实模型请求/,
+  );
+  assert.equal((await f.store.listKnowledgeCheckpoints({ taskId })).items.length, 0);
+});
+
+test('扫描使用获准目录，写回包超限仍可按返回的清单标识回查', async (t) => {
+  const f = await fixture();
+  t.after(f.close);
+  for (let i = 0; i < 15; i++)
+    await writeFile(join(f.sources, i + '-资料笔记'.repeat(10) + '.txt'), 'source');
+  const scan = createKnowledgeTools(f.service).find((tool) => tool.name === 'KnowledgeImport')!;
+  const input = {
+    action: 'scan',
+    baseId: f.baseId,
+    operationKey: 'scan-budget',
+    path: 'other-path',
+  };
+  const result = await scan.execute(input, {
+    ...f.scope,
+    knowledgeApprovedPath: f.sources,
+    knowledgeBudgetBytes: 1,
+  });
+  assert.ok(result.type === 'knowledge');
+  const details = result.data as { detailsOmitted: boolean; manifestId: string };
+  assert.equal(details.detailsOmitted, true);
+  const manifest = await f.store.getKnowledgeManifest(details.manifestId);
+  assert.equal(manifest?.rootPath, f.sources);
+  assert.equal((await f.store.listKnowledgeManifests({ baseId: f.baseId })).items.length, 1);
+  const items = await f.store.listKnowledgeManifestEntries({
+    manifestId: details.manifestId,
+    limit: 30,
+  });
+  assert.equal(items.items.length, 15);
+});
+
+test('存完草稿后取消不发布；仍可回查，显式重试发布不会新增修订', async (t) => {
+  const f = await fixture();
+  t.after(f.close);
+  const source = await f.importText('原文');
+  const taskId = await f.task(source.scan.manifest.manifestId);
+  const read = await f.call('KnowledgeRead', {
+    target: 'source',
+    baseId: f.baseId,
+    taskId,
+    versionId: source.versionId,
+  });
+  await f.provide(read);
+  const controller = new AbortController();
+  const stage = f.store.stageKnowledgeChangeSet;
+  f.store.stageKnowledgeChangeSet = async (input) => {
+    const saved = await stage(input);
+    controller.abort(new Error('after-stage'));
+    return saved;
+  };
+  const input = {
+    action: 'stage',
+    baseId: f.baseId,
+    taskId,
+    operationKey: 'draft',
+    candidates: [{ pageId: 'page', title: '页', content: '证据页', citationIds: read.citationIds }],
+  };
+  await assert.rejects(f.call('KnowledgeWritePage', input, controller.signal), /after-stage/);
+  const [draft] = (await f.store.listKnowledgeChangeSets({ taskId })).items;
+  assert.equal(draft?.status, 'draft');
+  assert.equal((await f.store.listKnowledgePages({ baseId: f.baseId })).items.length, 0);
+  const get = { baseId: f.baseId, taskId, changeSetId: draft!.changeSetId };
+  assert.equal((await f.call('KnowledgeWritePage', { action: 'get', ...get })).content, '证据页');
+  const published = await f.call('KnowledgeWritePage', { action: 'publish', ...get });
+  assert.equal((published.data as { status: string }).status, 'published');
+  assert.deepEqual(await f.call('KnowledgeWritePage', { action: 'publish', ...get }), published);
+  assert.equal((await f.store.listKnowledgePageVersions({ pageId: 'page' })).items.length, 1);
+});
+
+test('完成核对返回仓储中的问题和未覆盖总数，并保留初始范围', async (t) => {
+  const f = await fixture();
+  t.after(f.close);
+  const source = await f.importText('未读材料');
+  const taskId = await f.task(source.scan.manifest.manifestId);
+  const before = (await f.store.getKnowledgeTask(taskId))!;
+  const result = await f.call('KnowledgeTask', { action: 'finish', taskId, baseId: f.baseId });
+  const saved = (await f.store.getKnowledgeTask(taskId))!;
+  const info = result.data as {
+    issues: string[];
+    uncovered: unknown[];
+    uncoveredCount: number;
+    task: { status: string };
+  };
+  assert.equal(info.task.status, 'needs-attention');
+  assert.equal(saved.status, info.task.status);
+  assert.deepEqual(info.issues, saved.issues);
+  assert.equal(info.uncoveredCount, before.ranges.length);
+  assert.deepEqual(info.uncovered, before.ranges);
 });
