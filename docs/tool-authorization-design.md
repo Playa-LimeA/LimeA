@@ -61,3 +61,5 @@ RFC（设计提案），2026-11-09。源码基线 `175f6d8`。提案仅涉及应
 授权入口检查取消和免审批工具，按当前执行捕获策略，再按工具种类分派。命令模块持有模型提示与准入共用的解释器快照，文件模块按运行保存文件路径授权，普通域与浏览器来源分别核对，审批协调器独占待批唤醒表。命令服务、进程驱动与数据库沿用原有接口。[策略捕获](../src/application/conversations/tool-policy.ts) · [审批协调](../src/application/conversations/tool-approval.ts) · [命令授权](../src/application/conversations/command-authorization.ts) · [文件与本地搜索](../src/application/conversations/file-authorization.ts) · [网络与浏览器](../src/application/conversations/network-authorization.ts)
 
 拆分前在实际调度器和临时数据库上补了 12 项回归，其中包括决定提交后丢回执、降档后的同路径再次写入，以及目录和域已获批准而命令本身被拒绝。可用 `pnpm test:tool-permissions` 单独复跑新旧授权用例。Windows x64 下的受限启动故障测试通过实际进程驱动注入失败回执。[授权回归](../src/application/conversations/tool-authorization.test.ts) · [命令启动故障回归](../src/harness/tools/builtin/command-tool.test.ts)
+
+独立实现初审要求补齐两项正向证据。新增混合范围用例核对批准后的命令只把可写目录交给写路径，单文件、只读目录和浏览器站点均保留各自边界；前台命令用例同时核对驱动实际收到的只读路径。对于受限启动的已确认失败和未知结果，故障用例记录父进程实际启动的程序，两次都只启动了测试用沙箱宿主。

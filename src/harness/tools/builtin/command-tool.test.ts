@@ -10,7 +10,8 @@ import { PassThrough } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
-import { execFile, spawn } from 'node:child_process';
+import childProcess, { execFile, spawn } from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
 import { once } from 'node:events';
 import { promisify } from 'node:util';
 import { createRunController } from '../../../../out/execution/harness/index.js';
@@ -295,7 +296,13 @@ test('未核实启动的遗留执行只在系统重启后恢复占用，结果�
     driver.start = originalStart;
   }));
 
-test('受限启动错误经父进程传递安全诊断，未取得句柄时保持未知', async () => {
+test('受限启动错误经父进程传递安全诊断，未取得句柄时保持未知', async (t) => {
+  const launches = t.mock.method(childProcess, 'spawn');
+  syncBuiltinESMExports();
+  t.after(() => {
+    launches.mock.restore();
+    syncBuiltinESMExports();
+  });
   const directory = await mkdtemp(join(tmpdir(), 'limea-mxc-start-failure-'));
   try {
     const host = join(directory, 'fake-host.mjs');
@@ -338,6 +345,13 @@ test('受限启动错误经父进程传递安全诊断，未取得句柄时保�
         return true;
       });
     }
+    assert.deepEqual(
+      launches.mock.calls.map((call) => [call.arguments[0], call.arguments[1]?.[0]]),
+      [
+        [process.execPath, host],
+        [process.execPath, host],
+      ],
+    );
   } finally {
     assert.ok(directory.startsWith(join(tmpdir(), 'limea-mxc-start-failure-')));
     await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
@@ -708,6 +722,7 @@ type AsyncStore = {
 // fake 驱动派生的进程句柄；process 在 start 之后才挂上。
 type FakeHandle = {
   record: CommandRecord;
+  scope: CommandScope;
   stdout: PassThrough;
   stderr: PassThrough;
   stopCalls: number;
@@ -781,13 +796,14 @@ async function fixture(
     const handles: FakeHandle[] = [];
     let starts = 0;
     const fake: CommandProcessDriver = {
-      async start(record) {
+      async start(record, scope) {
         starts++;
         const stdout = new PassThrough(),
           stderr = new PassThrough(),
           done = Promise.withResolvers<{ exitCode: number | null; treeExited: boolean }>();
         const handle: FakeHandle = {
           record,
+          scope,
           stdout,
           stderr,
           stopCalls: 0,
@@ -1715,6 +1731,9 @@ test('请求审批拒绝不启动命令，额外授权使后台移交保持前�
     assert.equal(grant.kind, 'directory');
     await permissions.decide({ approvalId: grant.request.approvalId, approved: true });
     await until(() => handles[0]);
+    assert.deepEqual(handles[0].scope.readPaths, [grant.path]);
+    assert.deepEqual(handles[0].scope.writePaths, []);
+    assert.equal(handles[0].scope.hasTemporaryGrants, true);
     await delay(1100);
     assert.equal((await temporary.record()).jobId, null);
     handles[0].finish();

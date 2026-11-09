@@ -61,7 +61,13 @@ async function fixture(t: TestContext, mode: PermissionMode = 'request') {
       content: '核对授权',
     });
   const run = await begin('run', mode);
-  const permissions = createToolPermissions(store, undefined, async () => shell);
+  const permissions = createToolPermissions(
+    store,
+    undefined,
+    async () => shell,
+    undefined,
+    async () => ['https://signed-in.test'],
+  );
   const signal = new AbortController().signal;
   const messages = new Map<string, ChatMessagePart[]>();
   async function record(name: ToolName, owner = run) {
@@ -491,4 +497,46 @@ test('命令依次批准外部只读目录、工作目录写权限及域，拒�
     null,
   );
   assert.deepEqual(f.calls, { authorize: 1, claim: 0, execute: 0 });
+});
+
+test('成功授权的命令只投影可写目录，浏览器站点未进入普通网络范围', async (t) => {
+  const f = await fixture(t);
+  const single = join(f.dir, 'one.txt'),
+    ro = join(f.dir, 'readonly'),
+    rw = join(f.dir, 'writable');
+  await writeFile(single, 'sample');
+  await mkdir(ro);
+  await mkdir(rw);
+  const approve = async () => {
+    await f.permissions.decide({ approvalId: f.pending().request.approvalId, approved: true });
+  };
+  await f.permissions.authorize(
+    f.run,
+    await f.queued('Read', { file_path: single }),
+    f.signal,
+    approve,
+  );
+  await f.permissions.authorize(
+    f.run,
+    await f.queued('BrowserRead', { pageId: 'page-1' }),
+    f.signal,
+    approve,
+  );
+  const command = await f.queued('shell', {
+    command: 'echo fixture',
+    access: {
+      directories: [
+        { path: ro, mode: 'read' },
+        { path: rw, mode: 'write' },
+      ],
+      domains: ['ordinary.test'],
+    },
+  });
+  const scoped = await f.permissions.authorize(f.run, command, f.signal, approve);
+  assert.equal(scoped.permissionMode, 'request');
+  assert.equal(scoped.hasTemporaryGrants, true);
+  assert.deepEqual(new Set(scoped.readPaths), new Set([single, ro, rw]));
+  assert.deepEqual(scoped.writePaths, [rw]);
+  assert.deepEqual(scoped.domains, ['ordinary.test']);
+  assert.deepEqual(scoped.shellSnapshot, shell);
 });
