@@ -74,6 +74,7 @@ import { createModelDiagnosticLogger } from './model-diagnostics';
 import { createModelAttemptCleanup } from '../../application/conversations/model-attempt-cleanup';
 import { createImageService } from '../../application/images/image-service';
 import { createMessageImageService } from '../../application/images/message-image-service.ts';
+import { createImageAnnotationService } from '../../application/images/image-annotation-service.ts';
 import { createImageFiles } from '../../infrastructure/filesystem/image-files';
 import { createDeepSeekImageFiles } from '../../integrations/models/deepseek-image-files';
 import { createSkillService } from '../../application/skills/skill-service';
@@ -469,6 +470,7 @@ export function composeServices(options: {
     join(options.dataDirectory, 'model-preferences.json'),
   );
   const messageImages = createMessageImageService(database.store);
+  const imageAnnotations = createImageAnnotationService(database.store);
   const agents = createAgentService({
     store: database.store,
     cancelRun: (id) => runs.cancel(id),
@@ -812,6 +814,7 @@ export function composeServices(options: {
     agents,
     modelPreferences,
     messageImages,
+    imageAnnotations,
     files,
     ready,
     characters,

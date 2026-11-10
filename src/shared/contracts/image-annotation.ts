@@ -59,7 +59,24 @@ export const imageAnnotationInputSchema = z.strictObject({
   source: z.string().min(1).max(4096),
 });
 
+export const imageAnnotationSaveSchema = imageAnnotationInputSchema.extend({
+  document: annotationDocumentSchema,
+});
+
 export type ImageAnnotationInput = z.infer<typeof imageAnnotationInputSchema>;
+export type ImageAnnotationSave = z.infer<typeof imageAnnotationSaveSchema>;
+
+export interface ImageAnnotationRecord {
+  document: AnnotationDocument;
+  bytes: number;
+  updatedAt: number;
+}
+
+/** 渲染进程经 preload 访问标注存储；读写都按已保存快照归属。 */
+export interface ImageAnnotationsApi {
+  getImageAnnotation(input: ImageAnnotationInput): Promise<ImageAnnotationRecord | null>;
+  saveImageAnnotation(input: ImageAnnotationSave): Promise<void>;
+}
 
 /** 文档序列化后的字节上限，与迁移 0080 的 CHECK 保持一致。 */
 export const ANNOTATION_DOCUMENT_MAX_BYTES = 262_144;

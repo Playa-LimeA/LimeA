@@ -17,6 +17,10 @@ import { registerPluginMarketIpc } from './plugin-market-ipc';
 import { registerFilesIpc } from './files-ipc';
 import { registerKnowledgeIpc } from './knowledge-ipc';
 import { messageImageInputSchema } from '../../shared/contracts/local-images';
+import {
+  imageAnnotationInputSchema,
+  imageAnnotationSaveSchema,
+} from '../../shared/contracts/image-annotation';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { saveSearchSourceSchema, searchProviderId } from '../../shared/contracts/web-search';
 import { pluginCommandInputSchema, pluginViewMode } from '../../shared/contracts/plugin-management';
@@ -530,6 +534,20 @@ export function registerDesktopIpc(
   ipcMain.handle(DESKTOP_IPC.messageImage, (event, raw: unknown) => {
     assertMainFrame(event);
     return backend.request({ type: 'message-image', input: messageImageInputSchema.parse(raw) });
+  });
+  ipcMain.handle(DESKTOP_IPC.imageAnnotationGet, (event, raw: unknown) => {
+    assertMainFrame(event);
+    return backend.request({
+      type: 'get-image-annotation',
+      input: imageAnnotationInputSchema.parse(raw),
+    });
+  });
+  ipcMain.handle(DESKTOP_IPC.imageAnnotationSave, (event, raw: unknown) => {
+    assertMainFrame(event);
+    return backend.request({
+      type: 'save-image-annotation',
+      input: imageAnnotationSaveSchema.parse(raw),
+    });
   });
   ipcMain.handle(DESKTOP_IPC.getModelPreferences, async (event) => {
     assertMainFrame(event);
@@ -1153,6 +1171,8 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.retrySandboxSetup);
     ipcMain.removeHandler(DESKTOP_IPC.chatGetToolResult);
     ipcMain.removeHandler(DESKTOP_IPC.messageImage);
+    ipcMain.removeHandler(DESKTOP_IPC.imageAnnotationGet);
+    ipcMain.removeHandler(DESKTOP_IPC.imageAnnotationSave);
     ipcMain.removeHandler(DESKTOP_IPC.getAppInfo);
     ipcMain.removeHandler(DESKTOP_IPC.getStartupState);
     ipcMain.removeHandler(DESKTOP_IPC.windowGetState);
