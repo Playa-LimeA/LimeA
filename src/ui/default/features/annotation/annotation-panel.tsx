@@ -1,0 +1,271 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Copy, Redo2, Trash2, Undo2, X } from 'lucide-react';
+import type {
+  AnnotationDocument,
+  ImageAnnotationsApi,
+} from '../../../../shared/contracts/image-annotation';
+import type { MessageImageInput, PreviewImage } from '../../../../shared/contracts/local-images';
+import { annotationListText } from '../../../../shared/annotation-list';
+import { Button } from '../../components/ui/button';
+import { mountAnnotator, type AnnotatorHandle } from './annotator';
+import { createAnnotationSaver } from './annotation-saver';
+import './annotation-panel.css';
+
+type Status = 'idle' | 'saving' | 'saved' | 'error' | 'copied' | 'copyFailed';
+
+export function AnnotationPanel({
+  api,
+  target,
+  image,
+  language,
+  onClose,
+}: {
+  api: ImageAnnotationsApi;
+  target: Pick<MessageImageInput, 'sessionId' | 'messageId' | 'source'>;
+  image: PreviewImage;
+  language: 'zh-CN' | 'en-US';
+  onClose: () => void;
+}) {
+  const { t } = useTranslation('shell');
+  const surface = useRef<HTMLDivElement>(null);
+  const editor = useRef<AnnotatorHandle | null>(null);
+  const latest = useRef<AnnotationDocument | null>(null);
+  const [document_, setDocument] = useState<AnnotationDocument | null>(null);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [status, setStatus] = useState<Status>('idle');
+  const [loadError, setLoadError] = useState(false);
+  const [reloadToken, setReloadToken] = useState(0);
+
+  const key = `${target.sessionId}\u0000${target.messageId}\u0000${target.source}`;
+  const identity = useMemo(
+    () => ({ sessionId: target.sessionId, messageId: target.messageId, source: target.source }),
+    [target.sessionId, target.messageId, target.source],
+  );
+  const saver = useMemo(
+    () =>
+      createAnnotationSaver({
+        save: (value) => api.saveImageAnnotation({ ...identity, document: value }),
+        onStatus: setStatus,
+      }),
+    [api, identity],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    setDocument(null);
+    setLoadedKey(null);
+    setLoadError(false);
+    setStatus('idle');
+    void api
+      .getImageAnnotation(identity)
+      .then((record) => {
+        if (cancelled) return;
+        const next: AnnotationDocument = record?.document ?? {
+          version: 1,
+          target: { messageId: identity.messageId, source: identity.source },
+          nextIndex: 1,
+          image: { width: image.width, height: image.height },
+          items: [],
+        };
+        latest.current = next;
+        setDocument(next);
+        setLoadedKey(key);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, identity, key, image.width, image.height, reloadToken]);
+
+  useEffect(() => {
+    if (!loadedKey || loadedKey !== key || !surface.current || !latest.current) return;
+    const handle = mountAnnotator(surface.current, {
+      image: { url: image.dataUrl, width: image.width, height: image.height },
+      document: latest.current,
+      onChange(value) {
+        latest.current = value;
+        setDocument(value);
+        saver.set(value);
+      },
+      onSelectionChange: setSelected,
+    });
+    editor.current = handle;
+    return () => {
+      handle.destroy();
+      editor.current = null;
+    };
+  }, [loadedKey, image.dataUrl, image.width, image.height, key, saver]);
+
+  useEffect(() => () => saver.dispose(), [saver]);
+
+  const updateNote = (id: string, note: string) => {
+    const value = latest.current;
+    if (!value) return;
+    const next = {
+      ...value,
+      items: value.items.map((item) => (item.id === id ? { ...item, note } : item)),
+    };
+    latest.current = next;
+    setDocument(next);
+    editor.current?.setNote(id, note);
+    saver.set(next);
+  };
+
+  const close = useCallback(async () => {
+    const ok = await saver.flush();
+    if (!ok) {
+      setStatus('error');
+      return;
+    }
+    onClose();
+  }, [saver, onClose]);
+
+  const ordered = document_
+    ? [...document_.items].sort((left, right) => left.index - right.index)
+    : [];
+
+  return (
+    <section className="annotation-panel" aria-label={t('annotation.title')}>
+      <header className="annotation-panel-header">
+        <span>{t('annotation.title')}</span>
+        <span className="annotation-panel-status" role="status">
+          {status === 'saving'
+            ? t('annotation.saving')
+            : status === 'saved'
+              ? t('annotation.saved')
+              : status === 'error'
+                ? t('annotation.saveFailed')
+                : status === 'copied'
+                  ? t('annotation.copied')
+                  : status === 'copyFailed'
+                    ? t('annotation.copyFailed')
+                    : ''}
+        </span>
+        <div className="annotation-panel-actions">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t('annotation.undo')}
+            title={t('annotation.undo')}
+            onClick={() => editor.current?.undo()}
+          >
+            <Undo2 size={15} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t('annotation.redo')}
+            title={t('annotation.redo')}
+            onClick={() => editor.current?.redo()}
+          >
+            <Redo2 size={15} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t('annotation.removeSelected')}
+            title={t('annotation.removeSelected')}
+            disabled={!selected}
+            onClick={() => editor.current?.removeSelected()}
+          >
+            <Trash2 size={15} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t('annotation.close')}
+            title={t('annotation.close')}
+            onClick={() => void close()}
+          >
+            <X size={15} />
+          </Button>
+        </div>
+      </header>
+      {loadError ? (
+        <div className="annotation-panel-error" role="alert">
+          <p>{t('annotation.loadFailed')}</p>
+          <Button variant="outline" size="sm" onClick={() => setReloadToken((value) => value + 1)}>
+            {t('annotation.retry')}
+          </Button>
+        </div>
+      ) : (
+        <>
+          <p className="annotation-panel-hint">{t('annotation.hint')}</p>
+          <div className="annotation-surface" ref={surface} />
+          {status === 'error' && (
+            <div className="annotation-panel-error" role="alert">
+              <p>{t('annotation.saveFailed')}</p>
+              <div className="annotation-panel-error-actions">
+                <Button variant="outline" size="sm" onClick={() => void saver.flush()}>
+                  {t('annotation.retry')}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    saver.discard();
+                    onClose();
+                  }}
+                >
+                  {t('annotation.discardAndClose')}
+                </Button>
+              </div>
+            </div>
+          )}
+          {document_ && (
+            <div className="annotation-list">
+              <div className="annotation-list-header">
+                <span>{t('annotation.count', { count: ordered.length })}</span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!ordered.length}
+                  onClick={() => {
+                    void navigator.clipboard
+                      .writeText(annotationListText(document_, language))
+                      .then(() => setStatus('copied'))
+                      .catch(() => setStatus('copyFailed'));
+                  }}
+                >
+                  <Copy size={13} aria-hidden="true" />
+                  {t('annotation.copyList')}
+                </Button>
+              </div>
+              {ordered.length ? (
+                ordered.map((item) => (
+                  <div className="annotation-item" key={item.id}>
+                    <span className="annotation-item-index">#{item.index}</span>
+                    <input
+                      className="annotation-item-note"
+                      value={item.note ?? ''}
+                      maxLength={200}
+                      placeholder={t('annotation.notePlaceholder')}
+                      aria-label={t('annotation.noteLabel', { index: item.index })}
+                      onChange={(event) => updateNote(item.id, event.target.value)}
+                      onFocus={() => editor.current?.select(item.id)}
+                    />
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={t('annotation.remove', { index: item.index })}
+                      title={t('annotation.remove', { index: item.index })}
+                      onClick={() => editor.current?.remove(item.id)}
+                    >
+                      <Trash2 size={14} />
+                    </Button>
+                  </div>
+                ))
+              ) : (
+                <p className="annotation-panel-empty">{t('annotation.empty')}</p>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

@@ -136,6 +136,15 @@ export function RightWorkspacePanel({
   const controller = useMemo(() => new FileViewController(services.files), [services.files]);
   const files = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [entries, setEntries] = useState<WorkspaceEntry[]>([]);
+  // 标注 API 逐层传进文件工作区；这里固定引用，避免每次渲染都触发面板重新载入。
+  const annotationApi = useMemo(
+    () => ({
+      getImageAnnotation: services.getImageAnnotation,
+      saveImageAnnotation: services.saveImageAnnotation,
+    }),
+    [services],
+  );
+
   const [agentTaskId, setAgentTaskId] = useState<string | null>(null);
   const [agentChanges, setAgentChanges] = useState<FileChangeDetailsIdentity | null>(null);
   const [selected, setSelected] = useState<WorkspacePanelTab | null>(null);
@@ -491,6 +500,7 @@ export function RightWorkspacePanel({
                   onNavigationComplete={finishNavigation}
                   snapshot={selected?.kind === 'image' ? selected : undefined}
                   getMessageImage={services.getMessageImage}
+                  annotations={annotationApi}
                 />
               ) : (
                 <div className="file-workspace-loading" role="status">
