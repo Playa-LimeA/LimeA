@@ -39,16 +39,7 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
     automations: true,
     sessionStatus: true,
     detailsInitiallyOpen: true,
-    panels: [
-      'files',
-      'conversation',
-      'browser',
-      'terminal',
-      'review',
-      'canvas',
-      'miniApp',
-      'subagents',
-    ],
+    panels: ['files', 'conversation', 'browser', 'terminal', 'review', 'canvas', 'subagents'],
     tools: [
       'ContextArchive',
       ...knowledgeTools,
