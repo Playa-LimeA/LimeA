@@ -110,7 +110,7 @@ export function RightWorkspacePanel({
   onReveal?: () => void;
   conversationMode: ConversationMode;
   onManagePlugins: () => void;
-  onInsertDraftText?: (text: string) => void;
+  onInsertDraftText?: (text: string, sessionId: string) => boolean;
   availableEntries?: readonly WorkspaceEntry[];
   services: DesktopApi;
   workspace: Workspace | null;

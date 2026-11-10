@@ -119,6 +119,13 @@ test('标注按消息快照读写，字节数按文档序列化长度写入', as
     assert.deepEqual(saved?.document, value);
     assert.equal(saved?.bytes, Buffer.byteLength(JSON.stringify(value), 'utf8'));
     assert.equal(saved?.updatedAt, 1700);
+    // 读取会刷新最近访问时间；清理扫描按这一列排序，不能只依赖写入时间。
+    const accessed = Number(
+      fixture.db
+        .prepare('SELECT last_accessed FROM image_annotations WHERE message_id=? AND source=?')
+        .get('assistant-1', 'draft.png')?.['last_accessed'],
+    );
+    assert.ok(accessed > 1700);
     assert.equal(
       await fixture.store.getImageAnnotation({
         sessionId: 'session-1',

@@ -39,7 +39,8 @@ export function AnnotationPanel({
   image: PreviewImage;
   language: 'zh-CN' | 'en-US';
   onClose: () => void;
-  onInsertText?: ((text: string) => void) | undefined;
+  /** 返回 false 表示草稿已切走（会话已变），调用方应提示未插入。 */
+  onInsertText?: ((text: string, sessionId: string) => boolean) | undefined;
 }) {
   const { t } = useTranslation('shell');
   const surface = useRef<HTMLDivElement>(null);
@@ -56,7 +57,7 @@ export function AnnotationPanel({
     plan: ImageAnnotationInsertPlan;
     count: number;
   } | null>(null);
-  const [insertError, setInsertError] = useState(false);
+  const [insertError, setInsertError] = useState<'failed' | 'session-changed' | null>(null);
 
   const key = `${target.sessionId}\u0000${target.messageId}\u0000${target.source}`;
   const identity = useMemo(
@@ -111,7 +112,7 @@ export function AnnotationPanel({
         setDocument(value);
         // 内容变了，上一次「已插入」的说明不再准确。
         setInserted(null);
-        setInsertError(false);
+        setInsertError(null);
         saver.set(value);
       },
       onSelectionChange: setSelected,
@@ -135,7 +136,7 @@ export function AnnotationPanel({
     latest.current = next;
     setDocument(next);
     setInserted(null);
-    setInsertError(false);
+    setInsertError(null);
     editor.current?.setNote(id, note);
     saver.set(next);
   };
@@ -146,7 +147,7 @@ export function AnnotationPanel({
     // 连点两次会插两段：按钮在 flush 期间也必须保持禁用。
     setInserting(true);
     setInserted(null);
-    setInsertError(false);
+    setInsertError(null);
     try {
       // 插入前必须落库：清单与存储不一致时，模型拿到的说明会和重新打开的标注不符。
       if (!(await saver.flush())) {
@@ -154,10 +155,14 @@ export function AnnotationPanel({
         return;
       }
       const plan = await api.planImageAnnotationInsert(identity);
-      onInsertText(annotationInsertText(value, language, plan));
+      // 等待期间用户可能切了会话：由宿主按当前草稿判断，避免把 A 会话的清单写进 B。
+      if (!onInsertText(annotationInsertText(value, language, plan), identity.sessionId)) {
+        setInsertError('session-changed');
+        return;
+      }
       setInserted({ plan, count: value.items.length });
     } catch {
-      setInsertError(true);
+      setInsertError('failed');
     } finally {
       setInserting(false);
     }
@@ -305,7 +310,11 @@ export function AnnotationPanel({
               ) : null}
               {insertError ? (
                 <p className="annotation-panel-insert" role="alert">
-                  {t('annotation.insertFailed')}
+                  {t(
+                    insertError === 'session-changed'
+                      ? 'annotation.insertSessionChanged'
+                      : 'annotation.insertFailed',
+                  )}
                 </p>
               ) : null}
               {ordered.length ? (

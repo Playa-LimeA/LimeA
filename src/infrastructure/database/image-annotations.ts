@@ -82,6 +82,10 @@ export function createImageAnnotationRepositories(
         bytes: Number(row['bytes']),
         updatedAt: Number(row['updated_at']),
       };
+      // 读取刷新最近访问时间：清理扫描按这一列排序，只看写入会让长期只读的标注先被删。
+      db.prepare(
+        'UPDATE image_annotations SET last_accessed=? WHERE message_id=? AND source=?',
+      ).run(Date.now(), key.messageId, key.source);
       return record;
     },
     saveImageAnnotation({ document, now, ...raw }) {

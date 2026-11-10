@@ -4,6 +4,7 @@ import type {
   AnnotationItem,
 } from '../../../../shared/contracts/image-annotation';
 import { boxFromPoints, hitTest, nextAnnotationIndex, pointToRatio } from './geometry';
+import { restoreDocument } from './annotation-history';
 
 export interface AnnotatorHandle {
   setDocument(document: AnnotationDocument): void;
@@ -262,21 +263,21 @@ export function mountAnnotator(container: HTMLDivElement, options: Options): Ann
       const previous = undoStack.pop();
       if (!previous) return;
       redoStack.push(structuredClone(document_.current));
-      document_.current = previous;
+      document_.current = restoreDocument(document_.current, previous);
       selected = null;
       options.onSelectionChange(null);
       render();
-      options.onChange(structuredClone(previous));
+      options.onChange(structuredClone(document_.current));
     },
     redo() {
       const next = redoStack.pop();
       if (!next) return;
       undoStack.push(structuredClone(document_.current));
-      document_.current = next;
+      document_.current = restoreDocument(document_.current, next);
       selected = null;
       options.onSelectionChange(null);
       render();
-      options.onChange(structuredClone(next));
+      options.onChange(structuredClone(document_.current));
     },
     setNote(id, note) {
       const items = document_.current.items.map((item) =>

@@ -504,8 +504,10 @@ export const enUS = {
     insertDraft: 'Insert into draft',
     inserting: 'Inserting…',
     insertFailed: 'Could not insert into the draft, try again',
-    insertedPath: 'Inserted: path + {{count}} annotations (verified at insert time)',
+    insertedPath:
+      'Inserted: image path + annotation list ({{count}} items, verified at insert time)',
     insertedList: 'Inserted: list only ({{reason}})',
+    insertSessionChanged: 'The conversation changed, so nothing was inserted',
     reason: {
       workspaceMismatch: 'the image is no longer in the current workspace',
       noRelativePath: 'the image is outside the workspace, so there is no relative path',

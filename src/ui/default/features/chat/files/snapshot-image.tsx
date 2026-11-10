@@ -25,7 +25,7 @@ export function SnapshotImage({
   onCurrent?: (() => void) | undefined;
   annotations?: ImageAnnotationsApi | undefined;
   language?: 'zh-CN' | 'en-US';
-  onInsertText?: ((text: string) => void) | undefined;
+  onInsertText?: ((text: string, sessionId: string) => boolean) | undefined;
 }) {
   const { t, i18n } = useTranslation('shell');
   const resolved =

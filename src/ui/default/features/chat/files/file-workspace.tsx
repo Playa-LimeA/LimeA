@@ -54,7 +54,7 @@ export function FileWorkspace({
   snapshot?: Extract<WorkspacePanelTab, { kind: 'image' }> | undefined;
   getMessageImage?: LocalImagesApi['getMessageImage'];
   annotations?: ImageAnnotationsApi | undefined;
-  onInsertText?: ((text: string) => void) | undefined;
+  onInsertText?: ((text: string, sessionId: string) => boolean) | undefined;
 }) {
   const { t } = useTranslation('shell');
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);

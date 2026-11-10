@@ -146,12 +146,27 @@ test('当前配置读不了图时只插清单', async () => {
   assert.deepEqual(await noTools.service.plan(noTools.input), {
     reason: 'read-image-unavailable',
   });
+
+  // 模式不开放 ReadImage 时不写路径；现有三个 active 模式都开放，这里是防御分支。
+  const closedMode = insertFixture();
+  closedMode.state.session = {
+    ...closedMode.state.session!,
+    conversationMode: 'group' as never,
+  };
+  assert.deepEqual(await closedMode.service.plan(closedMode.input), {
+    reason: 'read-image-unavailable',
+  });
 });
 
 test('会话不存在或重读失败时分别拒绝与降级', async () => {
   const missing = insertFixture();
   missing.state.session = null;
   await assert.rejects(missing.service.plan(missing.input), /image-reference-missing/);
+
+  // 会话未绑定工作区：没有「当前工作区」可比，只能插清单。
+  const unbound = insertFixture();
+  unbound.state.session = { ...unbound.state.session!, workspaceId: null };
+  assert.deepEqual(await unbound.service.plan(unbound.input), { reason: 'workspace-mismatch' });
 
   const unreadable = insertFixture();
   const service = createImageAnnotationService(

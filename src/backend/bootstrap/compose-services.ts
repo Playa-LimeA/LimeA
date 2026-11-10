@@ -475,8 +475,16 @@ export function composeServices(options: {
     getSavedMessageImage: (input) => database.store.getSavedMessageImage(input),
     readCurrent: (input) => messageImages.get(input),
     resolveModel: async () => {
-      // 未配置模型 / 主进程无应答时只影响「能不能写路径」，不能挡住插入清单。
-      const context = await options.resolveModelConnection?.().catch(() => null);
+      // 未配置模型 / 主进程无应答时只影响「能不能写路径」，不能挡住插入清单；
+      // 宿主回调最长会等 10 秒，这里给插入单独设上限，避免点一次卡住整个面板。
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const context = await Promise.race([
+        options.resolveModelConnection?.().catch(() => null) ?? Promise.resolve(null),
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), 3000);
+        }),
+      ]);
+      clearTimeout(timer);
       if (!context) return null;
       try {
         return await resolveCallCapabilities(context.connection);
