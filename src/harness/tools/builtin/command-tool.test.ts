@@ -10,7 +10,8 @@ import { PassThrough } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
-import { execFile, spawn } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { tracingChannel } from 'node:diagnostics_channel';
 import { once } from 'node:events';
 import { promisify } from 'node:util';
 import { createRunController } from '../../../../out/execution/harness/index.js';
@@ -295,15 +296,32 @@ test('未核实启动的遗留执行只在系统重启后恢复占用，结果�
     driver.start = originalStart;
   }));
 
-test('受限启动错误经父进程传递安全诊断，未取得句柄时保持未知', async () => {
+test('受限启动错误经父进程传递安全诊断，未取得句柄时保持未知', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-mxc-start-failure-'));
   try {
     const host = join(directory, 'fake-host.mjs');
+    const executions = ['before', 'unknown'];
+    const ordinaryScripts = executions.map((id) => join(directory, id + '.ps1'));
+    const sandboxPlans: string[] = [];
+    const ordinaryLaunches: string[] = [];
+    const starts = tracingChannel('child_process.spawn').start;
+    const observe = (message: unknown) => {
+      const { process: child } = message as { process: ChildProcess };
+      const [, entry, plan] = child.spawnargs;
+      if (child.spawnfile === process.execPath && entry === host && plan) sandboxPlans.push(plan);
+      // 完全访问驱动用 -File 启动本次执行的脚本。和宿主启动分开核对，避免漏掉回退。
+      const script = child.spawnargs.find((arg) => ordinaryScripts.includes(arg));
+      if (script) ordinaryLaunches.push(script);
+    };
+    starts.subscribe(observe);
+    t.after(() => {
+      starts.unsubscribe(observe);
+    });
     await writeFile(
       host,
       `import{readFile,writeFile}from'node:fs/promises';import{join,dirname}from'node:path';const p=JSON.parse(await readFile(process.argv[2],'utf8'));await writeFile(join(dirname(process.argv[2]),p.executionId+'.json'),JSON.stringify({executionId:p.executionId,logVersion:p.logVersion,phase:'failed',pid:0,startedAt:1,verified:p.command==='before',...(p.command==='before'?{started:false}:{}),code:'SANDBOX_EXECUTION_FAILED',diagnostic:{stage:'spawn',category:'backend_error',operation:'CreateProcessW',nativeCode:'5'}}));`,
     );
-    for (const command of ['before', 'unknown']) {
+    for (const command of executions) {
       // startMxcProcess 只消费标识、shell 与时间窗口；类型上补齐 CommandRecord 契约形态。
       const record = {
         executionId: command,
@@ -311,32 +329,38 @@ test('受限启动错误经父进程传递安全诊断，未取得句柄时保�
         command,
         cwd: directory,
         shell: snapshot,
+        permissionMode: command === 'before' ? 'request' : 'auto',
         pid: null,
         startedAt: Date.now(),
         deadlineAt: Date.now() + 10000,
       } as unknown as CommandRecord;
-      await assert.rejects(
-        startMxcProcess(
-          record,
-          { workspaceRoot: directory, signal: new AbortController().signal } as CommandScope,
-          {
-            controlDirectory: directory,
-            hostPath: host,
-            resources: directory,
-            srtHelper: 'unused',
-            environment: commandEnvironment(),
-          },
-        ),
-        (error: NodeJS.ErrnoException) => {
-          assert.equal(
-            error.code,
-            command === 'before' ? 'SANDBOX_EXECUTION_FAILED' : 'SPAWN_UNCONFIRMED',
-          );
-          assert.match(error.message, /CreateProcessW，系统错误 5/);
-          return true;
-        },
-      );
+      const scope = {
+        workspaceRoot: directory,
+        signal: new AbortController().signal,
+      } as CommandScope;
+      const mxc = { hostPath: host, resources: directory, srtHelper: 'unused' };
+      const start =
+        process.platform === 'win32' && process.arch === 'x64'
+          ? createCommandProcessDriver({ controlDirectory: directory, mxc }).start(record, scope)
+          : startMxcProcess(record, scope, {
+              ...mxc,
+              controlDirectory: directory,
+              environment: commandEnvironment(),
+            });
+      await assert.rejects(start, (error: NodeJS.ErrnoException) => {
+        assert.equal(
+          error.code,
+          command === 'before' ? 'SANDBOX_EXECUTION_FAILED' : 'SPAWN_UNCONFIRMED',
+        );
+        assert.match(error.message, /CreateProcessW，系统错误 5/);
+        return true;
+      });
     }
+    assert.deepEqual(
+      sandboxPlans,
+      executions.map((id) => join(directory, id + '.plan.json')),
+    );
+    assert.deepEqual(ordinaryLaunches, []);
   } finally {
     assert.ok(directory.startsWith(join(tmpdir(), 'limea-mxc-start-failure-')));
     await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
@@ -707,6 +731,7 @@ type AsyncStore = {
 // fake 驱动派生的进程句柄；process 在 start 之后才挂上。
 type FakeHandle = {
   record: CommandRecord;
+  scope: CommandScope;
   stdout: PassThrough;
   stderr: PassThrough;
   stopCalls: number;
@@ -780,13 +805,14 @@ async function fixture(
     const handles: FakeHandle[] = [];
     let starts = 0;
     const fake: CommandProcessDriver = {
-      async start(record) {
+      async start(record, scope) {
         starts++;
         const stdout = new PassThrough(),
           stderr = new PassThrough(),
           done = Promise.withResolvers<{ exitCode: number | null; treeExited: boolean }>();
         const handle: FakeHandle = {
           record,
+          scope,
           stdout,
           stderr,
           stopCalls: 0,
@@ -1714,6 +1740,9 @@ test('请求审批拒绝不启动命令，额外授权使后台移交保持前�
     assert.equal(grant.kind, 'directory');
     await permissions.decide({ approvalId: grant.request.approvalId, approved: true });
     await until(() => handles[0]);
+    assert.deepEqual(handles[0].scope.readPaths, [grant.path]);
+    assert.deepEqual(handles[0].scope.writePaths, []);
+    assert.equal(handles[0].scope.hasTemporaryGrants, true);
     await delay(1100);
     assert.equal((await temporary.record()).jobId, null);
     handles[0].finish();

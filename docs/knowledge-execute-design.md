@@ -4,7 +4,7 @@
 
 ## 问题与范围
 
-`createKnowledgeService.execute`（知识工具执行入口）在基线的第 358–1042 行，共 685 行。它根据工具名处理六种请求，其中任务查询、规划、检查点和候选页发布还各有自己的权限、分页和提交条件。模型决定下一次调用哪个工具，实际模型请求在 Harness（智能体运行内核）。这里值得拆的是**一次工具调用如何读写知识业务**。把会话模型循环搬进知识服务，会让同一个请求出现两个重试和取消的责任方。[当前执行入口](../src/application/knowledge/knowledge-service.ts#L46) · [知识库公开契约](knowledge-base.md) · [运行内核设计](run-controller-refactor-design.md)
+`createKnowledgeService.execute`（知识工具执行入口）在基线的第 358–1042 行，共 685 行。它根据工具名处理六种请求，其中任务查询、规划、检查点和候选页发布还各有自己的权限、分页和提交条件。模型决定下一次调用哪个工具，实际模型请求在 Harness（智能体运行内核）。这里值得拆的是**一次工具调用如何读写知识业务**。把会话模型循环搬进知识服务，会让同一个请求出现两个重试和取消的责任方。[当前执行入口](../src/application/knowledge/knowledge-service.ts#L47) · [知识库公开契约](knowledge-base.md) · [运行内核设计](run-controller-refactor-design.md)
 
 本提案是行为等价重构。公开工具名称、参数与结果结构、模型可见的返回和错误、数据库结构及已有事务顺序都是验收基线。管理界面、通用工具权限、模型接入和知识归档策略均沿用现有入口。设计和验证清单以基线为准；实施结果见文末。
 
@@ -36,7 +36,7 @@
 
 ## 必须保持的行为
 
-1. **权限在两处生效。** 通用权限服务按每次调用捕获会话权限档位，知识授权核对库状态、会话绑定、清单归属和真实路径，再由执行端按动作复核绑定、任务归属及当前运行。保留调用层的差异：通过真实调度访问 `KnowledgeWritePage get` 也需写绑定，而直接在服务中查看草稿走任务只读检查；`KnowledgeTask resume` 需要写绑定，但允许领取非当前运行的任务。读回历史执行必须同会话、知识工具且输入属于目标库。用交互审批拒绝、撤销绑定或路径变化时，保持现有错误和写入边界。[权限入口](../src/application/conversations/tool-permissions.ts) · [知识授权](../src/application/knowledge/knowledge-service.ts#L77)
+1. **权限在两处生效。** 通用权限服务按每次调用捕获会话权限档位，知识授权核对库状态、会话绑定、清单归属和真实路径，再由执行端按动作复核绑定、任务归属及当前运行。保留调用层的差异：通过真实调度访问 `KnowledgeWritePage get` 也需写绑定，而直接在服务中查看草稿走任务只读检查；`KnowledgeTask resume` 需要写绑定，但允许领取非当前运行的任务。读回历史执行必须同会话、知识工具且输入属于目标库。用交互审批拒绝、撤销绑定或路径变化时，保持现有错误和写入边界。[权限入口](../src/application/conversations/tool-permissions.ts) · [知识授权](../src/application/knowledge/knowledge-service.ts#L78)
 2. **预算和证据分开计算。** 同一模型响应中的多个调用顺序执行，较早的结果参与下一个调用的剩余预算。知识工作集受 96 KiB（千二进制字节）和模型窗口约束。查询剩余不足 8 KiB 时适配器先拒绝；执行后查询回包仍可能超限，此时已保存的回执保留。写结果过大只返回有界摘要和查回标识。原文按编码字节截取，继续位置使用原文字符串偏移，保留版本、提取、块及引用范围。仅正文与回执匹配且未归档时记录正文已提供；尝试失败、取消或只有归档摘要，均不能凭它推进覆盖。[知识预算](../src/shared/knowledge-context-budget.ts) · [输入输出契约](../src/shared/contracts/tools/knowledge.ts)
 3. **任务归属与代次。** 创建用稳定标识保存一次，初始为 `active`（活动），代次和输入修订均为 1。对同一活动运行重复恢复保持代次，从暂停或其他可领取状态恢复递增代次；旧运行仍在运行则拒绝抢占。已完成、部分完成、已取消是终态。`plan`（规划）分页检查取消，累积可处理范围、失败项和排除项，提交前再次检查取消，并以原代次和输入修订为条件递增输入修订。已有检查点时拒绝重新规划。范围只按当前输入修订的检查点计算；继续游标绑定任务、修订、是否只查缺口及检查点集合，过期游标明确报错。
 4. **检查点和完成。** 自报已读、持有引用、拿到工具结果均不足以保存覆盖。仓储核验回执的库、任务、会话和运行，检查申报范围既在任务计划内又在成功尝试实际提供的正文范围内。操作键及输入指纹用于检查点去重和冲突检测。`finish`（完成核对）读取当前修订的检查点、清单、来源和待发布变更。尚有问题返回 `needs-attention`（需处理），核对通过但有排除项返回 `partial`（部分完成），其余通过才为 `completed`（已完成）。保留无新内容理由及已发布成果的现有核对规则，以及有界问题列表和未覆盖总数。[保存与完成事务](../src/infrastructure/database/knowledge.ts#L848)
@@ -71,7 +71,7 @@
 
 ## 实施记录
 
-六个工具沿用[同一个执行入口](../src/application/knowledge/knowledge-service.ts#L46)，按原顺序检查取消、会话和各工具的输入。库管理和搜索见[库操作](../src/application/knowledge/knowledge-library-actions.ts)，导入和读取分别复用[导入器适配](../src/application/knowledge/knowledge-import-action.ts)和[有界读取](../src/application/knowledge/knowledge-read.ts)。调用端与授权端共用[会话绑定和任务归属检查](../src/application/knowledge/knowledge-access.ts)。
+六个工具沿用[同一个执行入口](../src/application/knowledge/knowledge-service.ts#L47)，按原顺序检查取消、会话和各工具的输入。库管理和搜索见[库操作](../src/application/knowledge/knowledge-library-actions.ts)，导入和读取分别复用[导入器适配](../src/application/knowledge/knowledge-import-action.ts)和[有界读取](../src/application/knowledge/knowledge-read.ts)。调用端与授权端共用[会话绑定和任务归属检查](../src/application/knowledge/knowledge-access.ts)。
 
 [任务查询](../src/application/knowledge/knowledge-task-query.ts)只读取持久记录；[规划](../src/application/knowledge/knowledge-task-plan.ts)收集完整清单和范围，由[任务写动作](../src/application/knowledge/knowledge-task-actions.ts)在最后一次取消检查后按旧代次、旧修订提交一次。[页面动作](../src/application/knowledge/knowledge-page-actions.ts)保留暂存与发布之间的取消点。模型请求、工具调度和数据库事务的实现未变。
 
