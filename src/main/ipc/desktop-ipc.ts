@@ -549,6 +549,13 @@ export function registerDesktopIpc(
       input: imageAnnotationSaveSchema.parse(raw),
     });
   });
+  ipcMain.handle(DESKTOP_IPC.imageAnnotationPlan, (event, raw: unknown) => {
+    assertMainFrame(event);
+    return backend.request({
+      type: 'plan-image-annotation-insert',
+      input: imageAnnotationInputSchema.parse(raw),
+    });
+  });
   ipcMain.handle(DESKTOP_IPC.getModelPreferences, async (event) => {
     assertMainFrame(event);
     return backend.request({ type: 'get-model-preferences' });
@@ -1173,6 +1180,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.messageImage);
     ipcMain.removeHandler(DESKTOP_IPC.imageAnnotationGet);
     ipcMain.removeHandler(DESKTOP_IPC.imageAnnotationSave);
+    ipcMain.removeHandler(DESKTOP_IPC.imageAnnotationPlan);
     ipcMain.removeHandler(DESKTOP_IPC.getAppInfo);
     ipcMain.removeHandler(DESKTOP_IPC.getStartupState);
     ipcMain.removeHandler(DESKTOP_IPC.windowGetState);

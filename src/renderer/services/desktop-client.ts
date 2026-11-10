@@ -145,6 +145,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     getMessageImage: (input) => bridge.getMessageImage(input),
     getImageAnnotation: (input) => bridge.getImageAnnotation(input),
     saveImageAnnotation: (input) => bridge.saveImageAnnotation(input),
+    planImageAnnotationInsert: (input) => bridge.planImageAnnotationInsert(input),
     listSessions: (input) => bridge.listSessions(input),
     updateSessionSidebar: (input) => bridge.updateSessionSidebar(input),
     listMessages: (input) => bridge.listMessages(input),

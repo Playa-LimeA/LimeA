@@ -47,6 +47,10 @@ export type BackendOperation =
       type: 'save-image-annotation';
       input: import('../contracts/image-annotation').ImageAnnotationSave;
     }
+  | {
+      type: 'plan-image-annotation-insert';
+      input: import('../contracts/image-annotation').ImageAnnotationInput;
+    }
   | { type: 'get-model-preferences' }
   | {
       type: 'save-model-preferences';

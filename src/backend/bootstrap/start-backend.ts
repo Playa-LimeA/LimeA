@@ -239,6 +239,8 @@ export function startBackend(): void {
         return services.imageAnnotations.get(operation.input);
       case 'save-image-annotation':
         return services.imageAnnotations.save(operation.input);
+      case 'plan-image-annotation-insert':
+        return services.imageAnnotations.plan(operation.input);
       case 'file-browser':
         return fileResultSchemas[operation.input.type].parse(
           await services.files.request(operation.input, operation.epoch),

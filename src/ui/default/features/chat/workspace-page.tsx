@@ -1254,6 +1254,10 @@ function WorkspaceContent({
                           setSettingsPage('plugins');
                           openSettings();
                         }}
+                        onInsertDraftText={(text) => {
+                          const current = chat.workspaceChoice.draft.content.trimEnd();
+                          chat.workspaceChoice.setContent(current ? `${current}\n\n${text}` : text);
+                        }}
                         availableEntries={modeConfig.panels}
                         key={JSON.stringify([
                           chat.activeSessionId,

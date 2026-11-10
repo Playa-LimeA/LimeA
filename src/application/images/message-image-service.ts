@@ -87,6 +87,7 @@ export function createMessageImageService(store: ConversationStore) {
       Object.assign(value, {
         state: 'ready',
         image: result.image,
+        sourceSize: result.source,
         path: resolved,
         size: result.size,
         ...(inside && run.workspaceId ? { workspaceId: run.workspaceId, relativePath: local } : {}),

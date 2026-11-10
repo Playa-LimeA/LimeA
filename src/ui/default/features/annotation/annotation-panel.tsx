@@ -3,10 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { Copy, Redo2, Trash2, Undo2, X } from 'lucide-react';
 import type {
   AnnotationDocument,
+  AnnotationInsertReason,
+  ImageAnnotationInsertPlan,
   ImageAnnotationsApi,
 } from '../../../../shared/contracts/image-annotation';
 import type { MessageImageInput, PreviewImage } from '../../../../shared/contracts/local-images';
-import { annotationListText } from '../../../../shared/annotation-list';
+import { annotationInsertText, annotationListText } from '../../../../shared/annotation-list';
 import { Button } from '../../components/ui/button';
 import { mountAnnotator, type AnnotatorHandle } from './annotator';
 import { createAnnotationSaver } from './annotation-saver';
@@ -14,18 +16,30 @@ import './annotation-panel.css';
 
 type Status = 'idle' | 'saving' | 'saved' | 'error' | 'copied' | 'copyFailed';
 
+/** 只插清单的原因直接决定界面文案，避免把错误码原样抛给用户。 */
+const REASON_KEYS = {
+  'workspace-mismatch': 'annotation.reason.workspaceMismatch',
+  'no-relative-path': 'annotation.reason.noRelativePath',
+  'version-changed': 'annotation.reason.versionChanged',
+  'source-too-large': 'annotation.reason.sourceTooLarge',
+  'read-image-unavailable': 'annotation.reason.readImageUnavailable',
+  'preview-missing': 'annotation.reason.previewMissing',
+} as const satisfies Record<AnnotationInsertReason, string>;
+
 export function AnnotationPanel({
   api,
   target,
   image,
   language,
   onClose,
+  onInsertText,
 }: {
   api: ImageAnnotationsApi;
   target: Pick<MessageImageInput, 'sessionId' | 'messageId' | 'source'>;
   image: PreviewImage;
   language: 'zh-CN' | 'en-US';
   onClose: () => void;
+  onInsertText?: ((text: string) => void) | undefined;
 }) {
   const { t } = useTranslation('shell');
   const surface = useRef<HTMLDivElement>(null);
@@ -37,6 +51,12 @@ export function AnnotationPanel({
   const [status, setStatus] = useState<Status>('idle');
   const [loadError, setLoadError] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
+  const [inserting, setInserting] = useState(false);
+  const [inserted, setInserted] = useState<{
+    plan: ImageAnnotationInsertPlan;
+    count: number;
+  } | null>(null);
+  const [insertError, setInsertError] = useState(false);
 
   const key = `${target.sessionId}\u0000${target.messageId}\u0000${target.source}`;
   const identity = useMemo(
@@ -89,6 +109,9 @@ export function AnnotationPanel({
       onChange(value) {
         latest.current = value;
         setDocument(value);
+        // 内容变了，上一次「已插入」的说明不再准确。
+        setInserted(null);
+        setInsertError(false);
         saver.set(value);
       },
       onSelectionChange: setSelected,
@@ -111,9 +134,34 @@ export function AnnotationPanel({
     };
     latest.current = next;
     setDocument(next);
+    setInserted(null);
+    setInsertError(false);
     editor.current?.setNote(id, note);
     saver.set(next);
   };
+
+  const insertDraft = useCallback(async () => {
+    const value = latest.current;
+    if (!value?.items.length || !onInsertText || inserting) return;
+    // 连点两次会插两段：按钮在 flush 期间也必须保持禁用。
+    setInserting(true);
+    setInserted(null);
+    setInsertError(false);
+    try {
+      // 插入前必须落库：清单与存储不一致时，模型拿到的说明会和重新打开的标注不符。
+      if (!(await saver.flush())) {
+        setStatus('error');
+        return;
+      }
+      const plan = await api.planImageAnnotationInsert(identity);
+      onInsertText(annotationInsertText(value, language, plan));
+      setInserted({ plan, count: value.items.length });
+    } catch {
+      setInsertError(true);
+    } finally {
+      setInserting(false);
+    }
+  }, [api, identity, inserting, language, onInsertText, saver]);
 
   const close = useCallback(async () => {
     const ok = await saver.flush();
@@ -220,21 +268,46 @@ export function AnnotationPanel({
             <div className="annotation-list">
               <div className="annotation-list-header">
                 <span>{t('annotation.count', { count: ordered.length })}</span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={!ordered.length}
-                  onClick={() => {
-                    void navigator.clipboard
-                      .writeText(annotationListText(document_, language))
-                      .then(() => setStatus('copied'))
-                      .catch(() => setStatus('copyFailed'));
-                  }}
-                >
-                  <Copy size={13} aria-hidden="true" />
-                  {t('annotation.copyList')}
-                </Button>
+                <div className="annotation-list-actions">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!ordered.length}
+                    onClick={() => {
+                      void navigator.clipboard
+                        .writeText(annotationListText(document_, language))
+                        .then(() => setStatus('copied'))
+                        .catch(() => setStatus('copyFailed'));
+                    }}
+                  >
+                    <Copy size={13} aria-hidden="true" />
+                    {t('annotation.copyList')}
+                  </Button>
+                  {onInsertText ? (
+                    <Button
+                      size="sm"
+                      disabled={!ordered.length || inserting}
+                      onClick={() => void insertDraft()}
+                    >
+                      {t(inserting ? 'annotation.inserting' : 'annotation.insertDraft')}
+                    </Button>
+                  ) : null}
+                </div>
               </div>
+              {inserted ? (
+                <p className="annotation-panel-insert" aria-live="polite">
+                  {'relativePath' in inserted.plan
+                    ? t('annotation.insertedPath', { count: inserted.count })
+                    : t('annotation.insertedList', {
+                        reason: t(REASON_KEYS[inserted.plan.reason]),
+                      })}
+                </p>
+              ) : null}
+              {insertError ? (
+                <p className="annotation-panel-insert" role="alert">
+                  {t('annotation.insertFailed')}
+                </p>
+              ) : null}
               {ordered.length ? (
                 ordered.map((item) => (
                   <div className="annotation-item" key={item.id}>

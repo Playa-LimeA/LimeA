@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
-import { annotationListText } from './annotation-list.ts';
+import { annotationInsertText, annotationListText } from './annotation-list.ts';
 import type { AnnotationDocument } from './contracts/image-annotation.ts';
 
 const item = (
@@ -83,4 +83,43 @@ test('贴边与越界输入都钳制到 100%，不会输出 100.1%', () => {
 
 test('没有标注时返回空串，调用方据此不插入说明', () => {
   assert.equal(annotationListText(document([]), 'zh-CN'), '');
+});
+
+test('插入草稿：有路径时带上原图位置与读取提示', () => {
+  const text = annotationInsertText(
+    document([item(2, { x: 0.18, y: 0.55, width: 0.16, height: 0.13 }, '这个按钮点不动')]),
+    'zh-CN',
+    { relativePath: 'docs/a.png' },
+  );
+  assert.deepEqual(text.split('\n'), [
+    '图片标注（共 1 处，坐标为相对图片宽高的百分比，编号可能不连续）：',
+    '原图：docs/a.png（插入时已核对，请用 ReadImage 读取）',
+    '#2 区域 [x 18.0%–34.0%, y 55.0%–68.0%] 备注：这个按钮点不动',
+  ]);
+});
+
+test('插入草稿：没有路径时标题写明仅清单，且不出现原图行', () => {
+  const text = annotationInsertText(
+    document([item(1, { x: 0.1, y: 0.2, width: 0.3, height: 0.4 })]),
+    'zh-CN',
+    { reason: 'version-changed' },
+  );
+  const lines = text.split('\n');
+  assert.match(lines[0]!, /本次只插入清单/);
+  assert.equal(lines.length, 2);
+  assert.ok(!text.includes('原图：'));
+});
+
+test('插入草稿：英文文案同步，空标注返回空串', () => {
+  const text = annotationInsertText(
+    document([item(1, { x: 0.1, y: 0.2, width: 0.3, height: 0.4 }, '')]),
+    'en-US',
+    { relativePath: 'docs/a.png' },
+  );
+  assert.deepEqual(text.split('\n'), [
+    'Image annotations (1 total; coordinates are percentages of image width and height; numbering may skip):',
+    'Image: docs/a.png (verified at insert time; read it with ReadImage)',
+    '#1 area [x 10.0%–40.0%, y 20.0%–60.0%] note: no note',
+  ]);
+  assert.equal(annotationInsertText(document([]), 'zh-CN', { reason: 'version-changed' }), '');
 });

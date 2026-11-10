@@ -77,6 +77,7 @@ export function RightWorkspacePanel({
   active = true,
   conversationMode,
   onManagePlugins,
+  onInsertDraftText,
   busy = false,
   characterName = null,
   onStartPluginRun,
@@ -109,6 +110,7 @@ export function RightWorkspacePanel({
   onReveal?: () => void;
   conversationMode: ConversationMode;
   onManagePlugins: () => void;
+  onInsertDraftText?: (text: string) => void;
   availableEntries?: readonly WorkspaceEntry[];
   services: DesktopApi;
   workspace: Workspace | null;
@@ -139,6 +141,7 @@ export function RightWorkspacePanel({
     () => ({
       getImageAnnotation: services.getImageAnnotation,
       saveImageAnnotation: services.saveImageAnnotation,
+      planImageAnnotationInsert: services.planImageAnnotationInsert,
     }),
     [services],
   );
@@ -499,6 +502,7 @@ export function RightWorkspacePanel({
                   snapshot={selected?.kind === 'image' ? selected : undefined}
                   getMessageImage={services.getMessageImage}
                   annotations={annotationApi}
+                  onInsertText={onInsertDraftText}
                 />
               ) : (
                 <div className="file-workspace-loading" role="status">

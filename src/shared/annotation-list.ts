@@ -1,4 +1,7 @@
-import type { AnnotationDocument } from './contracts/image-annotation.ts';
+import type {
+  AnnotationDocument,
+  ImageAnnotationInsertPlan,
+} from './contracts/image-annotation.ts';
 
 export type AnnotationLanguage = 'zh-CN' | 'en-US';
 
@@ -45,6 +48,36 @@ export function annotationListText(
       : `Image annotations (${items.length} total; coordinates are percentages of image width and height; numbering may skip):`;
   return [
     header,
+    ...items.map((item) => entry(item.index, item.box, note(item.note, language), language)),
+  ].join('\n');
+}
+
+/**
+ * 插入输入框的草稿文本。有路径时一并给出原图位置，模型可先用 ReadImage 读原图、
+ * 再按清单的百分比坐标定位；没有路径时只给清单，调用方负责在界面上说明原因。
+ */
+export function annotationInsertText(
+  document: AnnotationDocument,
+  language: AnnotationLanguage,
+  plan: ImageAnnotationInsertPlan,
+): string {
+  if (!document.items.length) return '';
+  const items = [...document.items].sort((left, right) => left.index - right.index);
+  const zh = language === 'zh-CN';
+  const relativePath = 'relativePath' in plan ? plan.relativePath : null;
+  const header = zh
+    ? `图片标注（共 ${items.length} 处，坐标为相对图片宽高的百分比，编号可能不连续${relativePath ? '' : '，本次只插入清单'}）：`
+    : `Image annotations (${items.length} total; coordinates are percentages of image width and height; numbering may skip${relativePath ? '' : '; list only'}):`;
+  const path = relativePath
+    ? [
+        zh
+          ? `原图：${relativePath}（插入时已核对，请用 ReadImage 读取）`
+          : `Image: ${relativePath} (verified at insert time; read it with ReadImage)`,
+      ]
+    : [];
+  return [
+    header,
+    ...path,
     ...items.map((item) => entry(item.index, item.box, note(item.note, language), language)),
   ].join('\n');
 }

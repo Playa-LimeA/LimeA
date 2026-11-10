@@ -1963,6 +1963,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           'getMessageImage',
           'getImageAnnotation',
           'saveImageAnnotation',
+          'planImageAnnotationInsert',
           'listSessions',
           'updateSessionSidebar',
           'openConversation',

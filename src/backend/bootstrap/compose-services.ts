@@ -57,7 +57,7 @@ import { createKnowledgeTools } from '../../harness/tools/builtin/knowledge.ts';
 import { createContextArchiveService } from '../../application/conversations/context-archive-service.ts';
 import { createContextArchiveTool } from '../../harness/tools/builtin/context-archive.ts';
 import { createRunController } from '../../harness';
-import { createModelDriver } from './model-driver';
+import { createModelDriver, resolveCallCapabilities } from './model-driver';
 import { createConversationStream } from '../../application/conversations/conversation-stream';
 import type { DatabaseProgress } from '../../shared/contracts/database';
 import type { ChatEvent } from '../../shared/contracts/chat';
@@ -470,7 +470,22 @@ export function composeServices(options: {
     join(options.dataDirectory, 'model-preferences.json'),
   );
   const messageImages = createMessageImageService(database.store);
-  const imageAnnotations = createImageAnnotationService(database.store);
+  const imageAnnotations = createImageAnnotationService(database.store, {
+    getSession: (sessionId) => database.store.getSession(sessionId),
+    getSavedMessageImage: (input) => database.store.getSavedMessageImage(input),
+    readCurrent: (input) => messageImages.get(input),
+    resolveModel: async () => {
+      // 未配置模型 / 主进程无应答时只影响「能不能写路径」，不能挡住插入清单。
+      const context = await options.resolveModelConnection?.().catch(() => null);
+      if (!context) return null;
+      try {
+        return await resolveCallCapabilities(context.connection);
+      } catch (error) {
+        console.warn('[LimeA] 插入核对无法解析模型能力，按不可读图处理', error);
+        return null;
+      }
+    },
+  });
   const agents = createAgentService({
     store: database.store,
     cancelRun: (id) => runs.cancel(id),

@@ -72,10 +72,27 @@ export interface ImageAnnotationRecord {
   updatedAt: number;
 }
 
+/** 只插清单的原因；界面据此说明「本次已插入草稿的内容」。 */
+export const annotationInsertReasonSchema = z.enum([
+  'workspace-mismatch',
+  'no-relative-path',
+  'version-changed',
+  'source-too-large',
+  'read-image-unavailable',
+  'preview-missing',
+]);
+export type AnnotationInsertReason = z.infer<typeof annotationInsertReasonSchema>;
+
+/** 二选一：要么给出核对通过的相对路径，要么给出只插清单的原因。 */
+export type ImageAnnotationInsertPlan =
+  { relativePath: string } | { reason: AnnotationInsertReason };
+
 /** 渲染进程经 preload 访问标注存储；读写都按已保存快照归属。 */
 export interface ImageAnnotationsApi {
   getImageAnnotation(input: ImageAnnotationInput): Promise<ImageAnnotationRecord | null>;
   saveImageAnnotation(input: ImageAnnotationSave): Promise<void>;
+  /** 插入草稿前由后台核对「能不能把原图路径写给模型」。 */
+  planImageAnnotationInsert(input: ImageAnnotationInput): Promise<ImageAnnotationInsertPlan>;
 }
 
 /** 文档序列化后的字节上限，与迁移 0080 的 CHECK 保持一致。 */

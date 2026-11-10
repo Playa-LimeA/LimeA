@@ -509,3 +509,33 @@ export async function createModelDriver(
     },
   };
 }
+
+/**
+ * 非运行场景（如插入草稿前的核对）只需要能力位：沿用与运行期相同的绑定解析，
+ * 避免「能收图但不能调工具」的配置被误判成可读图。
+ */
+export async function resolveCallCapabilities(
+  connection: Pick<
+    ChatModelConnection,
+    'offeringId' | 'apiKey' | 'protocol' | 'baseURL' | 'imageInputEnabled'
+  >,
+): Promise<{ toolsSupported: boolean; imageInputSupported: boolean }> {
+  // 只镜像宿主连接快照的字段；将来快照若带上 userDisabled / settings，必须在这里同步透传。
+  const [{ createModelBinding }, { getOffering }] = await Promise.all([
+    import('../../integrations/models/model-factory.ts'),
+    import('../../integrations/models/catalog.ts'),
+  ]);
+  const binding = createModelBinding({
+    offeringId: connection.offeringId,
+    apiKey: connection.apiKey,
+    ...(connection.protocol ? { protocol: connection.protocol } : {}),
+    ...(connection.baseURL ? { baseURL: connection.baseURL } : {}),
+  });
+  const offering = getOffering(connection.offeringId);
+  return {
+    toolsSupported: binding.resolved.capabilities['tools.calling'].status === 'supported',
+    imageInputSupported:
+      offering?.capabilities.input.includes('image') === true &&
+      connection.imageInputEnabled !== false,
+  };
+}

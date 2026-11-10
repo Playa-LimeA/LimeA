@@ -235,11 +235,11 @@ export async function readBrowserPreview(
         offset += read.bytesRead;
       }
       await verify();
-      const image = await preparePreviewImage(bytes, signal).catch(() => {
+      const prepared = await preparePreviewImage(bytes, signal).catch(() => {
         signal.throwIfAborted();
         throw new FileBrowserError('image-invalid');
       });
-      return await finish({ ...base, kind: 'image', image });
+      return await finish({ ...base, kind: 'image', ...prepared });
     }
     if (
       first.length >= 2 &&
