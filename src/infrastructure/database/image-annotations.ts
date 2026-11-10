@@ -1,9 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
+import type { ImageAnnotationStore } from '../../application/ports/image-annotation-store.ts';
 import type {
+  AnnotationDocument,
   ImageAnnotationRecord,
-  ImageAnnotationStore,
-} from '../../application/ports/image-annotation-store.ts';
-import type { AnnotationDocument } from '../../shared/contracts/image-annotation.ts';
+} from '../../shared/contracts/image-annotation.ts';
 import {
   ANNOTATION_DOCUMENT_MAX_BYTES,
   annotationDocumentSchema,
