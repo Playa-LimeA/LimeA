@@ -20,7 +20,8 @@ jobs:
   check:
     name: Static checks
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # 元数据缓存未命中时（lockfile 变更那一次）install 仍要联网核对发布时间，镜像变慢会明显拉长该步骤，留出余量。
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
         with:
@@ -38,6 +39,16 @@ jobs:
           key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: |
             ${{ runner.os }}-pnpm-
+      - name: Cache pnpm metadata
+        # pnpm 12 在 --frozen-lockfile 下要为 lockfile 的每条依赖核对发布时间（本仓库 1365 条），
+        # 元数据与复核结论都缓存在 cacheDir 里。缓存后 lockfile 未变时不产生网络请求，
+        # 镜像变慢也不会再逐条等十几秒。
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pnpm
+          key: ${{ runner.os }}-pnpm-metadata-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-metadata-
       - name: Install dependencies
         # 静态门禁不需要 Electron 二进制或原生模块，跳过生命周期脚本。
         run: pnpm install --frozen-lockfile --ignore-scripts
@@ -78,6 +89,14 @@ jobs:
           key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: |
             ${{ runner.os }}-pnpm-
+      - name: Cache pnpm metadata
+        # 同 Static checks：缓存元数据与复核结论，避免 lockfile 未变时重复联网核对。
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pnpm
+          key: ${{ runner.os }}-pnpm-metadata-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-metadata-
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Cache MXC SDK

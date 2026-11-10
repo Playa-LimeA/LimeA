@@ -59,6 +59,8 @@ pnpm dev
 
 pnpm 自身的版本下载使用用户或命令行指定的仓库，不能仅依靠项目 `.npmrc`；对应配置见 [pnpm 官方设置](https://pnpm.io/settings)。正常网络可以将项目仓库设置改为官方仓库。不要通过关闭证书验证解决下载问题。
 
+CI 的静态门禁与本地使用同一条 `pnpm install --frozen-lockfile --ignore-scripts`。pnpm 12 会为锁文件中的每条依赖核对发布时间，并把元数据与校验结论缓存在 `~/.cache/pnpm`；工作流在包存储之外单独缓存了这个目录，锁文件未变时安装不再联网核对。去掉这份缓存不影响正确性，但每次安装都要重新拉取一千三百多条依赖的元数据，镜像变慢时会表现为 install 长时间没有输出，直至撞上 job 超时。
+
 Electron 44.7.0 的 npm 包提供 `install-electron` 命令；项目 `postinstall` 调用它完成运行时安装，保留下载校验。跳过安装脚本时，启动前执行 `pnpm exec install-electron`。
 
 ## 代码检查与格式化
