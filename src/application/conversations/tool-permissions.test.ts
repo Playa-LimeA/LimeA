@@ -4,6 +4,8 @@ import type { ConversationStore } from '../ports/conversation-store.ts';
 import type { RunRecord } from '../../harness/ports/run-store.ts';
 import type { ToolExecution } from '../../harness/ports/tool-store.ts';
 import { createToolPermissions } from './tool-permissions.ts';
+import { createCommandAuthorization } from './command-authorization.ts';
+import { ToolStorageError } from '../../harness/tools/dispatcher.ts';
 import { CommandError, type ShellSnapshot } from '../../shared/contracts/commands.ts';
 
 function makeStore(options: { mode?: 'request' | 'auto' | 'full'; scopes?: unknown[] } = {}) {
@@ -155,6 +157,79 @@ test('自动审批与完全访问直接批准有效操作，错误请求在审�
     );
     assert.equal(fake.createApprovalCount, before);
   }
+});
+
+test('策略读取与保存失败沿用内置工具、插件写入和尽力留痕各自的错误契约', async () => {
+  const fake = makeStore();
+  const permissions = createToolPermissions(fake.store);
+  const plugin: ToolExecution = { ...execution, name: 'plugin_3540bc67aaf4a7ad_request_write' };
+  const signal = new AbortController().signal;
+  const unexpectedPrompt = async () => assert.fail('捕获失败不得进入审批');
+  const originalRead = fake.store.getSession;
+  const fault = new Error('storage unavailable');
+  for (const stage of ['read', 'save'] as const) {
+    if (stage === 'read')
+      fake.store.getSession = async () => {
+        throw fault;
+      };
+    else {
+      fake.store.getSession = originalRead;
+      fake.store.captureToolPolicy = async () => {
+        throw fault;
+      };
+    }
+    await assert.rejects(
+      permissions.authorize(run, execution, signal, unexpectedPrompt),
+      (error) => (stage === 'read' ? error === fault : error instanceof ToolStorageError),
+    );
+    await assert.rejects(
+      permissions.authorizePluginWrite(run, plugin, signal, unexpectedPrompt),
+      ToolStorageError,
+    );
+    await permissions.capturePluginPolicy(run, plugin);
+  }
+  fake.store.captureToolPolicy = async () => null;
+  await assert.rejects(permissions.authorize(run, execution, signal, unexpectedPrompt), {
+    code: 'COMMAND_POLICY_CHANGED',
+  });
+  await assert.rejects(permissions.authorizePluginWrite(run, plugin, signal, unexpectedPrompt), {
+    code: 'connection-write-denied',
+  });
+  await permissions.capturePluginPolicy(run, plugin);
+  assert.equal(fake.createApprovalCount, 0);
+});
+
+test('命令必须取得已保存的解释器快照，缺失时在授权和启动之前报不可用', async () => {
+  const fake = makeStore();
+  const shell: ShellSnapshot = {
+    id: 'test',
+    name: 'fixture',
+    dialect: 'pwsh',
+    version: '1',
+    file: process.execPath,
+    args: [],
+    platform: 'win32',
+  };
+  const owner = { ...run, shellSnapshot: shell };
+  const call: ToolExecution = { ...execution, name: 'shell', input: { command: 'echo fixture' } };
+  const scope = { workspaceRoot: process.cwd(), signal: new AbortController().signal };
+  const unexpected = async () => assert.fail('缺少快照不能请求审批');
+  const incomplete = { executionId: call.executionId, permissionMode: 'auto' as const };
+  fake.store.captureToolPolicy = async (candidate) => {
+    assert.equal(candidate.shellSnapshot, shell);
+    return incomplete;
+  };
+  await assert.rejects(
+    createToolPermissions(fake.store).authorize(owner, call, scope.signal, unexpected),
+    { code: 'SHELL_UNAVAILABLE' },
+  );
+  const commands = createCommandAuthorization(fake.store);
+  await assert.rejects(
+    // @ts-expect-error 旧调用方绕开类型检查时，也须得到同一个业务错误。
+    commands.authorize(owner, call.input, scope, incomplete, unexpected),
+    { code: 'SHELL_UNAVAILABLE' },
+  );
+  assert.equal(fake.createApprovalCount, 0);
 });
 
 test('仅有浏览器授权不改变命令沙箱范围，也不禁止后台命令', async () => {

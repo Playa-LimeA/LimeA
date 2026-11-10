@@ -3,7 +3,6 @@ import { resolve } from 'node:path';
 import type { ModelMessage } from 'ai';
 import type { RunRecord } from '../../harness/ports/run-store.ts';
 import type { ToolScope } from '../../harness/ports/tool.ts';
-import type { ToolExecutionPolicy } from '../../harness/ports/tool-store.ts';
 import { confirmToolWrite } from '../../harness/tools/dispatcher.ts';
 import { modeAllowsTool } from '../../shared/conversation-modes.ts';
 import {
@@ -15,7 +14,12 @@ import {
 import type { PermissionMode } from '../../shared/contracts/workspaces.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 import type { ApproveTarget } from './tool-approval.ts';
-import { isWithinGrant, permissionModeFor } from './tool-policy.ts';
+import {
+  type CommandPolicy,
+  isWithinGrant,
+  permissionModeFor,
+  requireShellSnapshot,
+} from './tool-policy.ts';
 
 /** 设备时间提示：模型没有时钟，用它对齐“今天/明天”等相对时间表达。 */
 function deviceTimeNotice(): ModelMessage {
@@ -116,11 +120,11 @@ export function createCommandAuthorization(
       run: RunRecord,
       raw: unknown,
       base: ToolScope,
-      policy: ToolExecutionPolicy,
+      policy: CommandPolicy,
       approve: ApproveTarget,
     ): Promise<ToolScope> {
       const expected = commandShells.get(run.runId) ?? run.shellSnapshot;
-      const actual = policy.shellSnapshot!;
+      const actual = requireShellSnapshot(policy.shellSnapshot);
       commandShells.set(run.runId, actual);
       if (
         !expected ||

@@ -1,6 +1,10 @@
 import { createCommandAuthorization } from './command-authorization.ts';
 import { type ApproveTarget, createToolApprovals } from './tool-approval.ts';
-import { captureBuiltinToolPolicy, permissionModeFor } from './tool-policy.ts';
+import {
+  captureBuiltinToolPolicy,
+  captureExecutionPolicy,
+  requireShellSnapshot,
+} from './tool-policy.ts';
 import { isPluginToolName } from '../../shared/contracts/tools/plugin.ts';
 import { isKnowledgeTool } from '../../shared/contracts/tools/knowledge.ts';
 import { BrowserError, isBrowserTool, type BrowserInput } from '../../shared/contracts/browser.ts';
@@ -72,10 +76,8 @@ export function createToolPermissions(
     onPending: () => Promise<void>,
     target: string,
   ): Promise<ToolScope> {
-    const session = await confirmToolWrite(() => store.getSession(run.sessionId));
-    const mode = permissionModeFor(run, session);
     const policy = await confirmToolWrite(() =>
-      store.captureToolPolicy({ executionId: execution.executionId, permissionMode: mode }),
+      captureExecutionPolicy(store, run, execution.executionId),
     );
     if (!policy)
       throw new FileReadError('connection-write-denied', '会话权限已变化，本次操作未执行。');
@@ -105,11 +107,7 @@ export function createToolPermissions(
      */
     async capturePluginPolicy(run: RunRecord, execution: ToolExecution): Promise<void> {
       try {
-        const session = await confirmToolWrite(() => store.getSession(run.sessionId));
-        const mode = permissionModeFor(run, session);
-        await confirmToolWrite(() =>
-          store.captureToolPolicy({ executionId: execution.executionId, permissionMode: mode }),
-        );
+        await captureExecutionPolicy(store, run, execution.executionId);
       } catch {
         // 竞态下拿不到策略快照时保持原执行结果，只读工具不因此失败。
       }
@@ -151,7 +149,13 @@ export function createToolPermissions(
       const policy = await captureBuiltinToolPolicy(store, run, execution, resolveCommandShell);
       const approveTarget: ApproveTarget = (path, automatic, kind, access) =>
         approve(execution, signal, onPending, path, automatic, kind, access);
-      if (name === 'shell') return commands.authorize(run, input, base, policy, approveTarget);
+      if (name === 'shell') {
+        const commandPolicy = {
+          ...policy,
+          shellSnapshot: requireShellSnapshot(policy.shellSnapshot),
+        };
+        return commands.authorize(run, input, base, commandPolicy, approveTarget);
+      }
       const admitted = {
         ...run,
         permissionMode: policy.permissionMode,
