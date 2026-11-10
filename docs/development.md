@@ -237,6 +237,7 @@ Windows 与 Linux 的窗口关闭会先进入上述流程，窗口保留到资�
 | `pnpm smoke:models`                           | 加载 `.env.local`，发送一次真实文本流式请求，详见模型接入说明             |
 | `pnpm test:sqlite`                            | 编译数据库验证程序，验证开发 Node、真实 Electron 辅助进程、线程与归档路径 |
 | `pnpm test:database`                          | 验证正式迁移、最小仓储、重启、中断、事务、分页和备份恢复                  |
+| `pnpm test:annotations`                       | 验证图片标注清单序列化、宿主时间戳与快照就绪门禁                          |
 | `pnpm test:database:electron`                 | 构建并验证生产后台与数据库线程在真实 Electron 归档中的生命周期            |
 | `pnpm test:window-state`                      | 验证首次比例、小屏幕、多个显示器、边界修正、偏好校验与写入失败            |
 | `pnpm test:window-state:electron`             | 构建并验证真实窗口重启恢复、最大化与最小化退出                            |
