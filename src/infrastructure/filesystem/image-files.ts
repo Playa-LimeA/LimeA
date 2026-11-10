@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { fileTypeFromBuffer } from 'file-type';
 import { FileReadError, type FileReadScope } from '../../harness/ports/file-reader.ts';
+import type { ImageFiles } from '../../application/ports/image-files.ts';
 import { resolveWorkspaceFile } from './workspace-path.ts';
 import { CompressionLimiter } from '../images/dsh/compression-limiter.ts';
 import { SharedRequest } from '../../shared/async/shared-request.ts';
@@ -33,7 +34,7 @@ import {
 } from '../../shared/contracts/tools/image-read.ts';
 
 /** 图片只保存为应用私有的不可变副本；路径由后台执行 ID 派生，模型不能指定存储位置。 */
-export function createImageFiles(directory: string) {
+export function createImageFiles(directory: string): ImageFiles {
   const compression = new CompressionLimiter(2);
   const normalization = {
     maxPixels: IMAGE_NORMALIZED_MAX_PIXELS,
@@ -316,4 +317,4 @@ export function createImageFiles(directory: string) {
     },
   };
 }
-export type ImageFiles = ReturnType<typeof createImageFiles>;
+export type { ImageFiles };

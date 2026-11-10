@@ -3,7 +3,7 @@ import type { ConversationStore } from '../ports/conversation-store.ts';
 import type { RunRecord } from '../../harness/ports/run-store.ts';
 import type { ImageReader } from '../../harness/ports/image-reader.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
-import type { ImageFiles } from '../../infrastructure/filesystem/image-files.ts';
+import type { ImageFiles } from '../ports/image-files.ts';
 import type { ModelImageRoute, RequestImage } from '../../harness/ports/image-request.ts';
 import { DEFAULT_IMAGE_REQUEST_POLICY } from '../../shared/contracts/image-policy.ts';
 import { offloadedImagePrefixCount } from './image-budget.ts';
