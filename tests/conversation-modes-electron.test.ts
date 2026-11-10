@@ -101,6 +101,12 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     };
     assert.equal(await visible().getByText('Craft', { exact: true }).count(), 0);
     assert.equal(await visible().getByRole('button', { name: '小游戏', exact: true }).count(), 0);
+    // 先确认入口列表本身已渲染，负向断言才有意义。
+    assert.ok(
+      (await visible().getByRole('navigation', { name: '工作区入口', exact: true }).count()) > 0,
+      'Work 的右侧入口列表应可见',
+    );
+    assert.equal(await visible().getByRole('button', { name: 'Mini App', exact: true }).count(), 0);
     assert.equal(
       await visible().getByRole('radio', { name: 'Learn', exact: true }).isDisabled(),
       false,
