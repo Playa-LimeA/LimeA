@@ -247,6 +247,29 @@ export default defineConfig(
       packages: ['electron', 'react', 'react-dom'],
     }),
   },
+  // 应用层按职责分批治理：已改为依赖本层端口的目录不再直接引用适配实现。
+  // 同时保留上一块的界面与主进程禁项，因为同一规则在后一块中会整体覆盖。
+  {
+    files: [
+      'src/application/ports/**/*.ts',
+      'src/application/commands/**/*.ts',
+      // message-image-service 仍直接访问文件系统实现，留待文件系统批次。
+      'src/application/images/image-{budget,service}*.ts',
+    ],
+    rules: layerRestrictions({
+      layers: [
+        'renderer',
+        'ui',
+        'preload',
+        'main',
+        'backend',
+        'infrastructure',
+        'integrations',
+        'plugins',
+      ],
+      packages: ['electron', 'react', 'react-dom'],
+    }),
+  },
   {
     files: ['src/harness/**/*.ts'],
     rules: layerRestrictions({

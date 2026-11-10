@@ -4,8 +4,8 @@ import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { CommandStore } from '../../harness/ports/command-store.ts';
 import type { CommandProcess, CommandProcessDriver } from '../ports/command-process.ts';
-import type { CommandLogs } from '../../infrastructure/commands/logs.ts';
-import type { ShellCatalog } from '../../infrastructure/commands/shells.ts';
+import type { CommandLogCapture, CommandLogs } from '../ports/command-logs.ts';
+import type { ShellCatalog } from '../ports/shell-catalog.ts';
 import {
   CommandError,
   COMMAND_GLOBAL_CAPACITY,
@@ -24,11 +24,10 @@ import {
   type JobInput,
 } from '../../shared/contracts/commands.ts';
 
-type Capture = Awaited<ReturnType<CommandLogs['create']>>;
 interface Active {
   record: CommandRecord;
   process: CommandProcess | null;
-  capture: Capture | null;
+  capture: CommandLogCapture | null;
   queue: Promise<void>;
   done: Promise<void>;
   stopRequested: boolean;

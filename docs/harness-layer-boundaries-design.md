@@ -1,6 +1,6 @@
 # 运行内核与插件后台分层治理方案
 
-> 状态：方案草案，尚未实施。日期：2026-11-08。依据 `dev` 分支 `f893d7d` 的当前实现。运行与插件职责见[持久运行内核](harness.md)、[插件管理](plugin-management.md)和[工作区插件](workspace-plugins.md)。
+> 状态：第一、二批已实施（`d11dfe6`）；应用层后续批次的首批“类型已注入”已实施，其余分批进行。方案日期：2026-11-08，依据 `dev` 分支 `f893d7d`；应用层清单于 2026-11-10 按 `dev` 分支 `2fa9bc5` 复核。运行与插件职责见[持久运行内核](harness.md)、[插件管理](plugin-management.md)和[工作区插件](workspace-plugins.md)。
 
 本方案优先移除 Harness（智能体运行与编排内核）对具体连接实现的依赖，并补齐内核和插件后台的导入边界。通过可信后台装配为工具附加内部策略，保留现有写入审计和结果未知处理，不改变用户审批、工具名称或持久化格式。
 
@@ -161,17 +161,25 @@ flowchart TD
 
 ### 后续批次 应用层按职责治理
 
-已核实有 13 个应用层非测试文件直接引用基础设施，但它们不等价于 13 个运行时缺陷。
+方案起草时核实有 13 个应用层非测试文件直接引用基础设施；2026-11-10 复核为 16 个，新增来自工具授权拆分和知识服务拆分。它们不等价于运行时缺陷。
 
-| 类别                 | 文件                                                                                                                                   | 治理方向                                                                             |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| 类型已注入           | `commands/command-service.ts`、`images/image-service.ts`                                                                               | 优先梳理日志、解释器和图片文件接口的归属，保留现有对象注入                           |
-| 文件系统与路径安全   | `files/file-browser-service.ts`、`files/file-change-rewind.ts`、`images/message-image-service.ts`、`conversations/tool-permissions.ts` | 按实际系统操作提取必要端口，保留真实路径、链接和权限核验，不把文件系统调用迁入共享层 |
-| 知识导入与并发调度   | `knowledge/knowledge-import.ts`                                                                                                        | 区分来源读取、解析和有状态限流，复用已有取消和资源预算约束                           |
-| 连接策略与协议编码   | `connections/connection-service.ts`、`connections/credential-request.ts`、`connections/credential-write.ts`                            | 按导入符号区分策略校验、编码和网络调用，保留现有请求注入与审批绑定                   |
-| 网络、错误与工具命名 | `search/search-service.ts`、`plugins/plugin-service.ts`、`skills/skill-service.ts`                                                     | 分开处理客户端创建、错误构造与系统加密依赖，只将平台无关逻辑放入共享层               |
+| 类别                 | 文件                                                                                                                                                                                                                 | 状态与治理方向                                                                       |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| 类型已注入           | `commands/command-service.ts`、`images/image-service.ts`                                                                                                                                                             | 已实施，见下文                                                                       |
+| 文件系统与路径安全   | `files/file-browser-service.ts`、`files/file-change-rewind.ts`、`images/message-image-service.ts`、`conversations/command-authorization.ts`、`conversations/file-authorization.ts`、`knowledge/knowledge-service.ts` | 按实际系统操作提取必要端口，保留真实路径、链接和权限核验，不把文件系统调用迁入共享层 |
+| 知识导入与并发调度   | `knowledge/knowledge-import.ts`                                                                                                                                                                                      | 区分来源读取、解析和有状态限流，复用已有取消和资源预算约束                           |
+| 连接策略与协议编码   | `connections/connection-service.ts`、`connections/credential-request.ts`、`connections/credential-write.ts`、`conversations/tool-permissions.ts`                                                                     | 按导入符号区分策略校验、编码和网络调用，保留现有请求注入与审批绑定                   |
+| 网络、错误与工具命名 | `search/search-service.ts`、`plugins/plugin-service.ts`、`skills/skill-service.ts`                                                                                                                                   | 分开处理客户端创建、错误构造与系统加密依赖，只将平台无关逻辑放入共享层               |
 
-本表路径相对 `src/application/`。每批先明确接口与合法依赖，再补相应规则；不以统一搬目录的方式替代职责划分。
+本表路径相对 `src/application/`。`tool-permissions.ts` 现只引用连接写入解析，故从文件系统类别移到连接类别；`command-authorization.ts`、`file-authorization.ts` 与 `knowledge-service.ts` 引用工作区路径判定。每批先明确接口与合法依赖，再补相应规则；不以统一搬目录的方式替代职责划分。
+
+#### 已实施：类型已注入
+
+命令服务与图片服务原本只以类型方式引用基础设施，运行时对象已由后台装配注入。本批在 `src/application/ports` 新增 `command-logs.ts`、`shell-catalog.ts` 与 `image-files.ts`，显式声明服务实际使用的方法；基础设施工厂 `createCommandLogs`、`createShellCatalog`、`createImageFiles` 改为声明实现这些端口，沿用 `command-process.ts` 由基础设施实现应用端口的方向。原有类型名从基础设施文件转出，测试引用不变。
+
+端口只描述服务消费的接口，不改变日志路径、游标、解释器解析、图片归一化或持久化行为。图片端口引用内核的 `FileReadScope` 与 `RequestImage`，因此 `tsconfig.database.json` 补列这两个内核端口文件，与已列出的其他内核端口一致。
+
+`eslint.config.mjs` 对 `src/application/ports`、`src/application/commands` 与 `image-service`、`image-budget` 追加限制，拒绝导入基础设施、供应商接入、插件、后台装配及界面与主进程层；`message-image-service.ts` 仍访问文件系统实现，留待文件系统批次。`tests/tooling.test.ts` 以真实文件探测验证静态、重导出、类型和动态导入均被拒绝，本层端口、内核端口、共享契约与 Node.js 模块继续可用。
 
 ## 验证与验收
 

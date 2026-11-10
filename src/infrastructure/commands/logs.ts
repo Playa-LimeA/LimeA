@@ -2,6 +2,7 @@ import { mkdir, open, realpath, unlink } from 'node:fs/promises';
 import { join, relative, isAbsolute } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { Readable } from 'node:stream';
+import type { CommandLogs } from '../../application/ports/command-logs.ts';
 import {
   CommandError,
   COMMAND_LOG_MAX_BYTES,
@@ -11,7 +12,7 @@ import {
 } from '../../shared/contracts/commands.ts';
 
 // 原始字节日志：两个消费循环共用同步预留额度，写入等待形成背压。
-export function createCommandLogs(root: string) {
+export function createCommandLogs(root: string): CommandLogs {
   const readers = new Map<string, number>();
   const cleaning = new Set<string>();
   const identity = (value: { dev: number; ino: number; birthtimeMs: number }) =>
@@ -212,4 +213,4 @@ export function createCommandLogs(root: string) {
     },
   };
 }
-export type CommandLogs = ReturnType<typeof createCommandLogs>;
+export type { CommandLogs };

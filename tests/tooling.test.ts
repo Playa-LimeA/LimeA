@@ -100,6 +100,39 @@ const pluginBackendBoundaryCases = [
 const pluginBackendBoundaryProbes = pluginBackendBoundaryCases.map((code) =>
   probe(code, 'src/plugins/backend/plugin-host.ts'),
 );
+const applicationBoundaryCases = [
+  [
+    'src/application/commands/command-service.ts',
+    'import type { CommandLogs } from "../../infrastructure/commands/logs.ts"; export type Logs = CommandLogs;',
+  ],
+  [
+    'src/application/commands/command-service.ts',
+    'export type Catalog = import("../../infrastructure/commands/shells.ts").ShellCatalog;',
+  ],
+  [
+    'src/application/images/image-service.ts',
+    'void import("@/infrastructure/filesystem/image-files.ts");',
+  ],
+  [
+    'src/application/images/image-service.ts',
+    'export { createDeepSeekImageFiles } from "../../integrations/models/deepseek-image-files.ts";',
+  ],
+  [
+    'src/application/ports/command-logs.ts',
+    'void import("../../backend/bootstrap/compose-services.ts");',
+  ],
+  [
+    'src/application/ports/image-files.ts',
+    'import { ipcMain } from "electron"; export { ipcMain };',
+  ],
+] as const;
+const applicationBoundaryProbes = applicationBoundaryCases.map(([filePath, code]) =>
+  probe(code, filePath),
+);
+const applicationBoundaryAllowedProbe = probe(
+  'import type { CommandLogs } from "../ports/command-logs.ts"; import type { CommandStore } from "../../harness/ports/command-store.ts"; import { CommandError } from "../../shared/contracts/commands.ts"; import { randomUUID } from "node:crypto"; export { CommandError, randomUUID }; export type Logs = CommandLogs; export type Store = CommandStore;',
+  'src/application/commands/command-service.ts',
+);
 const hostBoundaryAllowedProbes = [
   probe(
     'import type { ToolDefinition } from "../ports/tool.ts"; import { isPluginToolName } from "../../shared/contracts/tools/plugin.ts"; export { isPluginToolName }; export type Definition = ToolDefinition;',
@@ -190,6 +223,17 @@ test('内核拒绝适配实现，插件后台只通过内核端口访问工具�
   }
   for (const probePath of hostBoundaryAllowedProbes)
     assert.deepEqual(await ruleIds(probePath), [], probePath);
+});
+
+test('已治理的应用层目录拒绝适配实现，保留本层端口、内核端口与共享契约', async () => {
+  for (const [index, [filePath, code]] of applicationBoundaryCases.entries()) {
+    const rules = await ruleIds(applicationBoundaryProbes[index]);
+    assert.ok(
+      rules.includes('no-restricted-imports') || rules.includes('no-restricted-syntax'),
+      `${filePath}: ${code}`,
+    );
+  }
+  assert.deepEqual(await ruleIds(applicationBoundaryAllowedProbe), []);
 });
 
 test('检查与格式化排除第三方资源、生成产物和冻结迁移', async () => {

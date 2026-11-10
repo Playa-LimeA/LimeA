@@ -22,6 +22,8 @@
     "src/harness/ports/todo-store.ts",
     "src/harness/ports/model-attempt-store.ts",
     "src/harness/ports/file-change-recorder.ts",
+    "src/harness/ports/file-reader.ts",
+    "src/harness/ports/image-request.ts",
     "src/shared/contracts/tools/*.ts",
     "src/shared/contracts/*.ts",
     "src/shared/automations/*.ts",

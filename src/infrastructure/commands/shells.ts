@@ -1,6 +1,7 @@
 import { access, stat } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import type { CommandStore } from '../../harness/ports/command-store.ts';
+import type { ShellCatalog } from '../../application/ports/shell-catalog.ts';
 import {
   CommandError,
   shellCatalogSchema,
@@ -22,7 +23,7 @@ export function createShellCatalog(
     discover?: () => Promise<ShellCatalogCache>;
     inspect?: (entry: ShellCatalogCache['entries'][number]) => Promise<boolean>;
   } = {},
-) {
+): ShellCatalog {
   let cache: ShellCatalogCache | null = null;
   let load: Promise<void> | undefined;
   let checking: Promise<void> | undefined;
@@ -184,4 +185,4 @@ function shellSnapshotSchemaOnly(value: ShellSnapshot): ShellSnapshot {
     args: value.args,
   };
 }
-export type ShellCatalog = ReturnType<typeof createShellCatalog>;
+export type { ShellCatalog };
