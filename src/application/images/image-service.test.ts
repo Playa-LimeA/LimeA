@@ -993,7 +993,9 @@ test('外部路径及历史引用始终按本运行授权，拒绝后不会读�
 test('纯文本模型没有 ReadImage 声明，不能通过伪造工具调用读取图片', async () =>
   fixture(async ({ root, store, snapshots }) => {
     const images = createImageService(store, createImageFiles(snapshots));
-    const done = Promise.withResolvers<void>();
+    // 断言放在回调外：回调里抛错只会让 done 永不完成，表现为超时而非失败。
+    const done = Promise.withResolvers<Extract<RunEvent, { type: 'run-finished' }>>();
+    let offeredTools: string[] | undefined;
     const runs = createRunController({
       store,
       tools: {
@@ -1002,20 +1004,15 @@ test('纯文本模型没有 ReadImage 声明，不能通过伪造工具调用读
         prepareModelMessages: images.prepareModelMessages,
       },
       emit: (event) => {
-        if (event.type === 'run-finished') {
-          assert.equal(event.errorCode, 'tool-unavailable');
-          done.resolve();
-        }
+        if (event.type === 'run-finished') done.resolve(event);
       },
     });
     const model: ModelDriver = {
       toolsSupported: true,
       imageInputSupported: false,
       async *stream({ tools }): AsyncGenerator<ModelEvent> {
-        assert.equal(
-          tools?.some((tool) => tool.name === 'ReadImage'),
-          false,
-        );
+        // 过滤后没有可开放的工具时内核不传 tools，这里只记录，不在模型流里断言。
+        offeredTools = (tools ?? []).map((tool) => tool.name);
         yield {
           type: 'tool-call',
           id: 'forged',
@@ -1036,7 +1033,10 @@ test('纯文本模型没有 ReadImage 声明，不能通过伪造工具调用读
         loadHistory: async () => [],
         model,
       });
-      await done.promise;
+      const finished = await done.promise;
+      assert.deepEqual(offeredTools, []);
+      assert.equal(finished.status, 'failed');
+      assert.equal(finished.errorCode, 'tool-unavailable');
       assert.deepEqual(await readdir(snapshots).catch(() => []), []);
     } finally {
       await runs.dispose();
