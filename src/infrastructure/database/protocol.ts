@@ -144,6 +144,8 @@ export const STORE_METHODS: StoreMethod[] = [
   'getSavedMessageImage',
   'saveMessageImage',
   'findReadableImage',
+  'getImageAnnotation',
+  'saveImageAnnotation',
   'listSkillPreferences',
   'setSkillEnabled',
   'removeSkillPreference',

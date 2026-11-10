@@ -8,6 +8,7 @@ import type { CommandStore } from '../../harness/ports/command-store.ts';
 import type { ImageContextStore } from './image-context-store.ts';
 import type { ImageUploadStore } from './image-upload-store.ts';
 import type { MessageImageStore } from './message-image-store.ts';
+import type { ImageAnnotationStore } from './image-annotation-store.ts';
 import type { ModelRetryState } from '../../shared/contracts/model-attempts.ts';
 import type { ContextCompactionProgress } from '../../shared/contracts/context-compaction.ts';
 import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
@@ -90,7 +91,8 @@ export interface ConversationStore
     TodoStore,
     ImageContextStore,
     ImageUploadStore,
-    MessageImageStore {
+    MessageImageStore,
+    ImageAnnotationStore {
   getContextCompaction(sessionId: string): Promise<{
     throughSequence: number;
     summary: string;

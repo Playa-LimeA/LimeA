@@ -354,6 +354,8 @@ export function createDatabaseClient(options: {
     getSavedMessageImage: (input) => invoke('getSavedMessageImage', input),
     saveMessageImage: (input) => invoke('saveMessageImage', input),
     findReadableImage: (input) => invoke('findReadableImage', input),
+    getImageAnnotation: (input) => invoke('getImageAnnotation', input),
+    saveImageAnnotation: (input) => invoke('saveImageAnnotation', input),
     getModelRetryState: (input) => invoke('getModelRetryState', input),
     listModelAttempts: (input) => invoke('listModelAttempts', input),
     getModelAttempt: (input) => invoke('getModelAttempt', input),
