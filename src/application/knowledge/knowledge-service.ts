@@ -1,5 +1,6 @@
 import { realpath, stat } from 'node:fs/promises';
-import { isAbsolute, relative, resolve } from 'node:path';
+import { isAbsolute, resolve } from 'node:path';
+import { isWithinGrant } from '../../infrastructure/filesystem/workspace-path.ts';
 import type { ModelMessage } from 'ai';
 import type { KnowledgeStore } from '../ports/knowledge-store.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
@@ -133,24 +134,14 @@ export function createKnowledgeService(options: {
         throw new KnowledgeError('knowledge-path-changed', '清单路径已改变，请重新扫描');
       const info = await stat(path);
       if (!info.isFile() && !info.isDirectory()) throw new KnowledgeError('knowledge-path-invalid');
-      const inside = (root: string) => {
-        const child = relative(root, path);
-        return (
-          child === '' ||
-          (!isAbsolute(child) &&
-            child !== '..' &&
-            !child.startsWith('..\\') &&
-            !child.startsWith('../'))
-        );
-      };
       const grants = await store.listRunScopes(run.runId);
       const automatic =
         run.permissionMode === 'full' ||
         (run.permissionMode !== 'request' &&
-          Boolean(run.workspaceRoot && inside(run.workspaceRoot))) ||
+          Boolean(run.workspaceRoot && isWithinGrant(run.workspaceRoot, path))) ||
         grants.some(
           (grant) =>
-            (grant.kind === 'directory' && inside(grant.path)) ||
+            (grant.kind === 'directory' && isWithinGrant(grant.path, path)) ||
             (grant.kind === 'file' && grant.path === path),
         );
       await approve(path, automatic, info.isDirectory() ? 'directory' : 'file', 'read');

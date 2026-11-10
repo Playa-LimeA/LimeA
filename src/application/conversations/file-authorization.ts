@@ -5,13 +5,13 @@ import { FileReadError } from '../../harness/ports/file-reader.ts';
 import { FileSearchError } from '../../harness/ports/file-search.ts';
 import { resolveSearchTarget } from '../../infrastructure/filesystem/search-path.ts';
 import {
+  isWithinGrant,
   resolveWorkspaceFile,
   resolveWorkspaceTarget,
 } from '../../infrastructure/filesystem/workspace-path.ts';
 import type { BuiltinToolInput, ToolName } from '../../shared/contracts/tools/tool.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 import type { ApproveTarget } from './tool-approval.ts';
-import { isWithinGrant } from './tool-policy.ts';
 
 type FileRun = Pick<RunRecord, 'runId' | 'sessionId' | 'permissionMode'>;
 
@@ -45,7 +45,7 @@ export async function authorizeFileSearch(
       );
     }
   }
-  await approve(target.path, automatic, target.kind, 'read');
+  await approve({ path: target.path, automatic, kind: target.kind, accessMode: 'read' });
   return {
     ...base,
     approvedSearchPath: target.path,
@@ -127,7 +127,7 @@ export function createFileAuthorization(
           )
         : undefined;
       if (name === 'Edit' && !latestReadSnapshot) throw new FileReadError('file-read-required');
-      await approve(path, automatic, 'file', isMutation ? 'write' : 'read');
+      await approve({ path, automatic, kind: 'file', accessMode: isMutation ? 'write' : 'read' });
       const allowed = grants.get(run.runId) ?? new Set<string>();
       allowed.add(`${isMutation ? 'write' : 'read'}:${path}`);
       grants.set(run.runId, allowed);

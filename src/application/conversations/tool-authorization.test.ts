@@ -397,8 +397,10 @@ test('搜索目录只覆盖其子项；同名前缀兄弟仍需批准，读范�
   const f = await fixture(t);
   const folder = join(f.dir, 'docs'),
     sibling = join(f.dir, 'docs-old');
+  const parentLike = join(folder, '..\\notes');
   await mkdir(folder);
   await mkdir(sibling);
+  await mkdir(parentLike);
   await mkdir(join(folder, 'child'));
   const glob = (path: string) => f.queued('Glob', { path, pattern: '*' });
   const decide = async (approved: boolean) => {
@@ -412,6 +414,11 @@ test('搜索目录只覆盖其子项；同名前缀兄弟仍需批准，读范�
   );
   await assert.rejects(
     f.permissions.authorize(f.run, await glob(sibling), f.signal, () => decide(false)),
+    { code: 'search-approval-denied' },
+  );
+  // Windows 上指向父目录，POSIX 上反斜杠属于文件名；两者均不能续用该目录授权。
+  await assert.rejects(
+    f.permissions.authorize(f.run, await glob(parentLike), f.signal, () => decide(false)),
     { code: 'search-approval-denied' },
   );
   await assert.rejects(

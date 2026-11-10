@@ -81,15 +81,12 @@ export function createToolPermissions(
     );
     if (!policy)
       throw new FileReadError('connection-write-denied', '会话权限已变化，本次操作未执行。');
-    await approve(
-      execution,
-      signal,
-      onPending,
-      target,
-      policy.permissionMode !== 'request',
-      'connection-write',
-      'write',
-    );
+    await approve(execution, signal, onPending, {
+      path: target,
+      automatic: policy.permissionMode !== 'request',
+      kind: 'connection-write',
+      accessMode: 'write',
+    });
     return { workspaceRoot: run.workspaceRoot ?? '', sessionId: run.sessionId, signal };
   }
   return {
@@ -147,15 +144,8 @@ export function createToolPermissions(
       const { name } = execution;
       if (toolsUsingBaseScope.has(name)) return base;
       const policy = await captureBuiltinToolPolicy(store, run, execution, resolveCommandShell);
-      const approveTarget: ApproveTarget = (path, automatic, kind, access) =>
-        approve(execution, signal, onPending, path, automatic, kind, access);
-      if (name === 'shell') {
-        const commandPolicy = {
-          ...policy,
-          shellSnapshot: requireShellSnapshot(policy.shellSnapshot),
-        };
-        return commands.authorize(run, input, base, commandPolicy, approveTarget);
-      }
+      const approveTarget: ApproveTarget = (target) =>
+        approve(execution, signal, onPending, target);
       const admitted = {
         ...run,
         permissionMode: policy.permissionMode,
@@ -163,21 +153,34 @@ export function createToolPermissions(
       };
       if (isKnowledgeTool(name)) {
         if (!knowledge) throw new FileReadError('knowledge-unavailable');
-        return knowledge.authorize(admitted, execution, signal, approveTarget);
+        return knowledge.authorize(
+          admitted,
+          execution,
+          signal,
+          (path, automatic, kind, accessMode) =>
+            approveTarget({ path, automatic, kind, accessMode }),
+        );
+      }
+      if (name === 'shell') {
+        const commandPolicy = {
+          ...policy,
+          shellSnapshot: requireShellSnapshot(policy.shellSnapshot),
+        };
+        return commands.authorize(run, input, base, commandPolicy, approveTarget);
       }
       if (name === 'WebSearch') return authorizeWebSearch(store, admitted, base, approveTarget);
-      if (name === 'WebFetch')
-        return authorizeWebFetch(store, admitted, input, base, approveTarget);
       if (isBrowserTool(name))
-        return authorizeBrowser(
+        return authorizeBrowser({
           store,
           browserTarget,
-          admitted,
+          run: admitted,
           name,
-          input as BrowserInput,
+          input: input as BrowserInput,
           base,
-          approveTarget,
-        );
+          approve: approveTarget,
+        });
+      if (name === 'WebFetch')
+        return authorizeWebFetch(store, admitted, input, base, approveTarget);
       if (name === 'Glob' || name === 'Grep')
         return authorizeFileSearch(store, admitted, name, input, base, approveTarget);
       return files.authorize(admitted, name, input, base, approveTarget);

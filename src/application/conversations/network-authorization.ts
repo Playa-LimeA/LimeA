@@ -21,7 +21,7 @@ async function approveWebOrigin(
   const full = run.permissionMode === 'full';
   const scopes = await store.listRunScopes(run.runId);
   if (!full && !scopes.some((s) => s.kind === 'domain' && s.path === origin))
-    await approve(origin, false, 'domain');
+    await approve({ path: origin, automatic: false, kind: 'domain' });
   return {
     approvedWebOrigin: origin,
     permissionMode: run.permissionMode,
@@ -72,22 +72,30 @@ export async function authorizeWebFetch(
   return { ...base, ...(await approveWebOrigin(store, run, origin, approve)) };
 }
 
-export async function authorizeBrowser(
-  store: NetworkStore,
-  browserTarget: ((sessionId: string, input: BrowserInput) => Promise<string[]>) | undefined,
-  run: NetworkRun,
-  name: BrowserToolName,
-  input: BrowserInput,
-  base: ToolScope,
-  approve: ApproveTarget,
-): Promise<ToolScope> {
+export async function authorizeBrowser({
+  store,
+  browserTarget,
+  run,
+  name,
+  input,
+  base,
+  approve,
+}: {
+  store: NetworkStore;
+  browserTarget: ((sessionId: string, input: BrowserInput) => Promise<string[]>) | undefined;
+  run: NetworkRun;
+  name: BrowserToolName;
+  input: BrowserInput;
+  base: ToolScope;
+  approve: ApproveTarget;
+}): Promise<ToolScope> {
   if (!browserTarget) throw new Error('browser-unavailable');
   const origins = await browserTarget(run.sessionId, input);
   const full = run.permissionMode === 'full';
   const scopes = await store.listRunScopes(run.runId);
   for (const origin of origins) {
     if (!full && !scopes.some((s) => s.kind === 'browser' && s.path === origin))
-      await approve(origin, false, 'browser');
+      await approve({ path: origin, automatic: false, kind: 'browser' });
   }
   const mutation =
     name === 'BrowserAct' ||
@@ -98,7 +106,7 @@ export async function authorizeBrowser(
       const automatic =
         run.permissionMode === 'auto' &&
         scopes.some((s) => s.kind === 'browser' && s.path === origin && s.accessMode === 'write');
-      await approve(origin, automatic, 'browser', 'write');
+      await approve({ path: origin, automatic, kind: 'browser', accessMode: 'write' });
     }
   }
   const updated = await store.listRunScopes(run.runId);

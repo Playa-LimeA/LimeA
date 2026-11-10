@@ -1,4 +1,3 @@
-import { relative, isAbsolute } from 'node:path';
 import type { RunRecord } from '../../harness/ports/run-store.ts';
 import type { ToolExecution, ToolExecutionPolicy } from '../../harness/ports/tool-store.ts';
 import { confirmToolWrite } from '../../harness/tools/dispatcher.ts';
@@ -63,12 +62,4 @@ export async function captureBuiltinToolPolicy(
       '权限档位刚刚发生变化，本次工具尚未执行，请按最新环境重新生成后续操作',
     );
   return policy;
-}
-
-export function isWithinGrant(root: string, path: string) {
-  const child = relative(root, path);
-  return (
-    child === '' ||
-    (!isAbsolute(child) && child !== '..' && !child.startsWith('..\\') && !child.startsWith('../'))
-  );
 }

@@ -12,14 +12,10 @@ import {
   type ShellInput,
 } from '../../shared/contracts/commands.ts';
 import type { PermissionMode } from '../../shared/contracts/workspaces.ts';
+import { isWithinGrant } from '../../infrastructure/filesystem/workspace-path.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 import type { ApproveTarget } from './tool-approval.ts';
-import {
-  type CommandPolicy,
-  isWithinGrant,
-  permissionModeFor,
-  requireShellSnapshot,
-} from './tool-policy.ts';
+import { type CommandPolicy, permissionModeFor, requireShellSnapshot } from './tool-policy.ts';
 
 /** 设备时间提示：模型没有时钟，用它对齐“今天/明天”等相对时间表达。 */
 function deviceTimeNotice(): ModelMessage {
@@ -67,13 +63,13 @@ async function commandGrants(
           (s.accessMode === 'write' || entry.mode === 'read'),
       )
     ) {
-      await approve(path, false, 'directory', entry.mode);
+      await approve({ path, automatic: false, kind: 'directory', accessMode: entry.mode });
       scopes.push({ path, kind: 'directory', accessMode: entry.mode });
     }
   }
   for (const domain of access?.domains ?? []) {
     if (!full && !scopes.some((s) => s.kind === 'domain' && s.path === domain)) {
-      await approve(domain, false, 'domain');
+      await approve({ path: domain, automatic: false, kind: 'domain' });
       scopes.push({ path: domain, kind: 'domain', accessMode: 'read' });
     }
   }
@@ -157,7 +153,7 @@ export function createCommandAuthorization(
           'BACKGROUND_SCOPE_UNSUPPORTED',
           '本次运行存在临时目录或网络授权，请以前台方式执行；后台任务不能延长临时授权',
         );
-      await approve(cwd, policy.permissionMode !== 'request', 'command');
+      await approve({ path: cwd, automatic: policy.permissionMode !== 'request', kind: 'command' });
       return {
         ...base,
         permissionMode: policy.permissionMode,

@@ -6,12 +6,13 @@ import { confirmToolWrite } from '../../harness/tools/dispatcher.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 
-export type ApproveTarget = (
-  path: string,
-  automatic: boolean,
-  kind: NonNullable<ToolApproval['kind']>,
-  accessMode?: 'read' | 'write',
-) => Promise<void>;
+interface ApprovalTarget {
+  path: string;
+  automatic: boolean;
+  kind: NonNullable<ToolApproval['kind']>;
+  accessMode?: 'read' | 'write';
+}
+export type ApproveTarget = (target: ApprovalTarget) => Promise<void>;
 
 function checkApprovalCancellation(
   name: ToolExecution['name'],
@@ -39,10 +40,7 @@ export function createToolApprovals(
     execution: ToolExecution,
     signal: AbortSignal,
     onPending: () => Promise<void>,
-    path: string,
-    automatic: boolean,
-    kind: NonNullable<ToolApproval['kind']> = 'file',
-    accessMode: 'read' | 'write' = 'read',
+    { path, automatic, kind, accessMode = 'read' }: ApprovalTarget,
   ) {
     checkApprovalCancellation(execution.name, signal, accessMode);
     const approvalId = randomUUID();
