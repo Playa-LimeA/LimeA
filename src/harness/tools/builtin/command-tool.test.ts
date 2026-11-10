@@ -10,8 +10,8 @@ import { PassThrough } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
-import childProcess, { execFile, spawn } from 'node:child_process';
-import { syncBuiltinESMExports } from 'node:module';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { tracingChannel } from 'node:diagnostics_channel';
 import { once } from 'node:events';
 import { promisify } from 'node:util';
 import { createRunController } from '../../../../out/execution/harness/index.js';
@@ -297,20 +297,31 @@ test('未核实启动的遗留执行只在系统重启后恢复占用，结果�
   }));
 
 test('受限启动错误经父进程传递安全诊断，未取得句柄时保持未知', async (t) => {
-  const launches = t.mock.method(childProcess, 'spawn');
-  syncBuiltinESMExports();
-  t.after(() => {
-    launches.mock.restore();
-    syncBuiltinESMExports();
-  });
   const directory = await mkdtemp(join(tmpdir(), 'limea-mxc-start-failure-'));
   try {
     const host = join(directory, 'fake-host.mjs');
+    const executions = ['before', 'unknown'];
+    const ordinaryScripts = executions.map((id) => join(directory, id + '.ps1'));
+    const sandboxPlans: string[] = [];
+    const ordinaryLaunches: string[] = [];
+    const starts = tracingChannel('child_process.spawn').start;
+    const observe = (message: unknown) => {
+      const { process: child } = message as { process: ChildProcess };
+      const [, entry, plan] = child.spawnargs;
+      if (child.spawnfile === process.execPath && entry === host && plan) sandboxPlans.push(plan);
+      // 完全访问驱动用 -File 启动本次执行的脚本。和宿主启动分开核对，避免漏掉回退。
+      const script = child.spawnargs.find((arg) => ordinaryScripts.includes(arg));
+      if (script) ordinaryLaunches.push(script);
+    };
+    starts.subscribe(observe);
+    t.after(() => {
+      starts.unsubscribe(observe);
+    });
     await writeFile(
       host,
       `import{readFile,writeFile}from'node:fs/promises';import{join,dirname}from'node:path';const p=JSON.parse(await readFile(process.argv[2],'utf8'));await writeFile(join(dirname(process.argv[2]),p.executionId+'.json'),JSON.stringify({executionId:p.executionId,logVersion:p.logVersion,phase:'failed',pid:0,startedAt:1,verified:p.command==='before',...(p.command==='before'?{started:false}:{}),code:'SANDBOX_EXECUTION_FAILED',diagnostic:{stage:'spawn',category:'backend_error',operation:'CreateProcessW',nativeCode:'5'}}));`,
     );
-    for (const command of ['before', 'unknown']) {
+    for (const command of executions) {
       // startMxcProcess 只消费标识、shell 与时间窗口；类型上补齐 CommandRecord 契约形态。
       const record = {
         executionId: command,
@@ -346,12 +357,10 @@ test('受限启动错误经父进程传递安全诊断，未取得句柄时保�
       });
     }
     assert.deepEqual(
-      launches.mock.calls.map((call) => [call.arguments[0], call.arguments[1]?.[0]]),
-      [
-        [process.execPath, host],
-        [process.execPath, host],
-      ],
+      sandboxPlans,
+      executions.map((id) => join(directory, id + '.plan.json')),
     );
+    assert.deepEqual(ordinaryLaunches, []);
   } finally {
     assert.ok(directory.startsWith(join(tmpdir(), 'limea-mxc-start-failure-')));
     await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
