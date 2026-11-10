@@ -6,7 +6,6 @@ export const WORKSPACE_ENTRY_IDS = [
   'browser',
   'terminal',
   'review',
-  'canvas',
   'miniApp',
   'miniGame',
   'subagents',

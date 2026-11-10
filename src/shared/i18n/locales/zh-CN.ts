@@ -1747,7 +1747,6 @@ export const zhCN = {
         title: '审查',
         description: '查看当前会话最近一轮文件改动的快照差异。',
       },
-      canvas: { title: '画布', description: '画布尚未接入。' },
       miniApp: { title: 'Mini App', description: '小应用尚未接入。' },
       miniGame: {
         title: '小游戏',

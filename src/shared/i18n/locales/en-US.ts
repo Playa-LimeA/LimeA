@@ -1868,7 +1868,6 @@ export const enUS = {
         title: 'Review',
         description: 'View snapshot differences from the latest file changes in this conversation.',
       },
-      canvas: { title: 'Canvas', description: 'The canvas is not connected yet.' },
       miniApp: { title: 'Mini App', description: 'Mini apps are not connected yet.' },
       miniGame: {
         title: 'Mini games',

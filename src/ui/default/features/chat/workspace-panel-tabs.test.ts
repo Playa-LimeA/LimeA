@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { filePanelTab, tabAfterClose, workspacePanelTabs } from './workspace-panel-tabs.ts';
+import { MODE_CONFIG } from '../../../../shared/conversation-modes.ts';
+import {
+  WORKSPACE_ENTRY_IDS,
+  filePanelTab,
+  tabAfterClose,
+  workspacePanelTabs,
+} from './workspace-panel-tabs.ts';
 
 test('统一标签区分文件路径与功能身份，同一入口和路径只出现一次', () => {
   const tabs = workspacePanelTabs(
@@ -21,4 +27,16 @@ test('关闭标签保持后台选择，活动标签选择右邻或左邻，最�
   assert.equal(tabAfterClose(tabs, filePanelTab('a.ts').id, filePanelTab('a.ts').id)?.id, 'files');
   assert.equal(tabAfterClose(tabs, 'browser', 'browser')?.id, 'files');
   assert.equal(tabAfterClose(workspacePanelTabs(['review'], []), 'review', 'review'), null);
+});
+
+test('模式开放的面板必须是可渲染入口，画布入口已移除', () => {
+  const entries: readonly string[] = WORKSPACE_ENTRY_IDS;
+  for (const mode of ['work', 'chat', 'learn'] as const) {
+    for (const panel of MODE_CONFIG[mode].panels) {
+      assert.ok(entries.includes(panel), `${mode} 开放的 ${panel} 没有对应的入口渲染`);
+    }
+  }
+  // 画布曾是 Work 的占位入口，宿主不提供独立页面；插件画布能力与此无关。
+  assert.equal(entries.includes('canvas'), false);
+  assert.equal((MODE_CONFIG.work.panels as readonly string[]).includes('canvas'), false);
 });
