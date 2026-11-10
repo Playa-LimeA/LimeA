@@ -66,15 +66,6 @@ test('面板声明与宿主模式取交集，拒绝越界入口、重复标识�
   assert.equal(panelAvailableInMode(panel, 'chat'), true);
   assert.equal(panelAvailableInMode(panel, 'work'), false);
   assert.equal(panelAvailableInMode(panel, 'learn'), false);
-  // miniApp 面板仍可声明，但宿主未开放该入口，因此任何模式都不可用。
-  const appPanel = pluginPanels(
-    pluginManifestSchema.parse({
-      ...manifest,
-      panels: [{ ...manifest.panels[0], id: 'example.games.app', placement: 'miniApp' }],
-    }),
-  )[0]!;
-  for (const mode of ['work', 'chat', 'learn'] as const)
-    assert.equal(panelAvailableInMode(appPanel, mode), false, mode);
   assert.deepEqual(pluginPermissions(parsed), ['fs:plugin-data']);
   for (const patch of [{ entry: '../bad.mjs' }, { id: 'another.game' }])
     assert.throws(() =>
@@ -89,6 +80,16 @@ test('面板声明与宿主模式取交集，拒绝越界入口、重复标识�
       panels: [manifest.panels[0], manifest.panels[0]],
     }),
   );
+});
+test('miniApp 面板仍可声明，但宿主未开放入口时任何模式都不可用', () => {
+  const appPanel = pluginPanels(
+    pluginManifestSchema.parse({
+      ...manifest,
+      panels: [{ ...manifest.panels[0], id: 'example.games.app', placement: 'miniApp' }],
+    }),
+  )[0]!;
+  for (const mode of ['work', 'chat', 'learn'] as const)
+    assert.equal(panelAvailableInMode(appPanel, mode), false, mode);
 });
 test('游戏插件可独立装卸后台命令，面板资源缺失与后台入口复用会被拒绝', async () => {
   const root = await mkdtemp(join(tmpdir(), 'limea-panel-plugin-'));

@@ -240,6 +240,24 @@ test('绑定面板的工具跟随面板可用性，miniApp 面板无入口时任
   );
   for (const mode of ['work', 'chat', 'learn'] as const)
     assert.deepEqual(registry.definitions({ ...context, mode }), [], mode);
+  // 正向对照：miniGame 面板绑定的工具只在 Chat 可见，说明这里是被模式交集过滤，而非注册丢失。
+  const gameBound = pluginManifestSchema.parse({
+    ...manifest,
+    panels: [
+      {
+        id: 'fixture.game.play',
+        name: 'Play',
+        entry: 'panel.mjs',
+        placement: 'miniGame',
+        modes: ['chat'],
+      },
+    ],
+    tools: [{ ...manifest.tools[0], panelId: 'fixture.game.play' }],
+  });
+  const gameRegistry = createPluginToolRegistry();
+  gameRegistry.facade(gameBound, () => true).register('start', async () => ({ ok: true }));
+  assert.equal(gameRegistry.definitions({ ...context, mode: 'chat' }).length, 1);
+  assert.equal(gameRegistry.definitions({ ...context, mode: 'work' }).length, 0);
 });
 
 async function database() {
