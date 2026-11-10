@@ -106,6 +106,8 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
       .getByRole('navigation', { name: '工作区入口', exact: true })
       .waitFor({ state: 'visible' });
     assert.equal(await visible().getByRole('button', { name: 'Mini App', exact: true }).count(), 0);
+    // 画布入口已移除；画布能力仍通过插件面板上下文提供，不再有宿主独立页。
+    assert.equal(await visible().getByRole('button', { name: '画布', exact: true }).count(), 0);
     assert.equal(
       await visible().getByRole('radio', { name: 'Learn', exact: true }).isDisabled(),
       false,

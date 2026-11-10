@@ -20,7 +20,6 @@ import {
   Grid2X2,
   MessageCirclePlus,
   Plus,
-  SquareDashedMousePointer,
   SquareTerminal,
   X,
 } from 'lucide-react';
@@ -60,7 +59,6 @@ const ENTRY_ICONS = {
   browser: Globe2,
   terminal: SquareTerminal,
   review: FileDiff,
-  canvas: SquareDashedMousePointer,
   miniApp: Grid2X2,
   miniGame: Gamepad2,
   subagents: Bot,
