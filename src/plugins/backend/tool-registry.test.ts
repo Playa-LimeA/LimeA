@@ -215,6 +215,33 @@ test('插件工具声明、命名空间、输入校验、模式隔离和停用�
   await assert.rejects(tool.execute({}, scope), /plugin-tool-unavailable/);
 });
 
+test('绑定面板的工具跟随面板可用性，miniApp 面板无入口时任何模式都不暴露', () => {
+  assert.ok('tools' in manifest);
+  const bound = pluginManifestSchema.parse({
+    ...manifest,
+    panels: [
+      {
+        id: 'fixture.game.app',
+        name: 'App',
+        entry: 'panel.mjs',
+        placement: 'miniApp',
+        modes: ['work', 'chat', 'learn'],
+      },
+    ],
+    tools: [
+      { ...manifest.tools[0], modes: ['work', 'chat', 'learn'], panelId: 'fixture.game.app' },
+    ],
+  });
+  assert.ok('tools' in bound);
+  const registry = createPluginToolRegistry();
+  // 注册本身不报错：插件显示为已启用，只是工具不会进入任何模式的工具面。
+  assert.doesNotThrow(() =>
+    registry.facade(bound, () => true).register('start', async () => ({ ok: true })),
+  );
+  for (const mode of ['work', 'chat', 'learn'] as const)
+    assert.deepEqual(registry.definitions({ ...context, mode }), [], mode);
+});
+
 async function database() {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys=ON');
