@@ -1,0 +1,50 @@
+import { useEffect, useState } from 'react';
+import type { PluginManagementApi } from '../../../../shared/contracts/plugin-management';
+import type { PluginPanelView } from '../../../../shared/contracts/plugin-panels';
+import { panelAvailableInMode, type ConversationMode } from '../../../../shared/conversation-modes';
+import { subscribePluginsChanged } from '../../../../plugins/renderer/plugin-events';
+
+/**
+ * 当前模式可用的插件独立标签。插件启停、更新或移除时重新读取；
+ * 宿主只投影已启用且可加载的插件面板，读取失败时保留上一次结果。
+ */
+export function usePluginTabPanels(
+  services: Pick<PluginManagementApi, 'getPluginSettings'>,
+  mode: ConversationMode,
+): PluginPanelView[] {
+  const [panels, setPanels] = useState<PluginPanelView[]>([]);
+  useEffect(() => {
+    let disposed = false,
+      request = 0;
+    const refresh = () => {
+      const id = ++request;
+      void services
+        .getPluginSettings()
+        .then((value) => {
+          if (disposed || id !== request) return;
+          setPanels(
+            value.plugins
+              .flatMap((plugin) => plugin.panels ?? [])
+              .filter((panel) => panel.placement === 'tab' && panelAvailableInMode(panel, mode)),
+          );
+        })
+        .catch(() => {});
+    };
+    const unsubscribe = subscribePluginsChanged(refresh);
+    refresh();
+    return () => {
+      disposed = true;
+      unsubscribe();
+    };
+  }, [services, mode]);
+  return panels;
+}
+
+export function pluginPanelIconUrl(panel: PluginPanelView): string | null {
+  if (!panel.icon) return null;
+  try {
+    return new URL(panel.icon, panel.resourceBase).href;
+  } catch {
+    return null;
+  }
+}

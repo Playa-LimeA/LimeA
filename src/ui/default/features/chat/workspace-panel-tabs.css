@@ -156,3 +156,9 @@
 .workspace-entry-placeholder h2 {
   color: var(--foreground);
 }
+
+/* 插件图标来自插件包，按标签图标尺寸裁切，不随插件自带尺寸撑开标签。 */
+.workspace-plugin-icon {
+  flex: none;
+  object-fit: contain;
+}
