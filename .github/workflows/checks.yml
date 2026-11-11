@@ -113,6 +113,8 @@ jobs:
         run: pnpm build:models && pnpm exec electron-vite build
       - name: Test - database
         run: pnpm test:database
+      - name: Test - annotations
+        run: pnpm test:annotations
       - name: Test - harness core
         run: pnpm test:harness:core
       - name: Test - tools

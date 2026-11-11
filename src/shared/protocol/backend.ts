@@ -39,6 +39,18 @@ export type BackendOperation =
   | { type: 'browser-popup'; input: import('../contracts/browser').BrowserPopupRequest }
   | { type: 'subagents'; input: import('../contracts/subagents').AgentRequest }
   | { type: 'message-image'; input: import('../contracts/local-images').MessageImageInput }
+  | {
+      type: 'get-image-annotation';
+      input: import('../contracts/image-annotation').ImageAnnotationInput;
+    }
+  | {
+      type: 'save-image-annotation';
+      input: import('../contracts/image-annotation').ImageAnnotationSave;
+    }
+  | {
+      type: 'plan-image-annotation-insert';
+      input: import('../contracts/image-annotation').ImageAnnotationInput;
+    }
   | { type: 'get-model-preferences' }
   | {
       type: 'save-model-preferences';

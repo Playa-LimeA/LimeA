@@ -20,6 +20,7 @@ import type { GitApi } from './git';
 import type { PluginMarketApi } from './plugin-market';
 import type { AutomationsApi } from './automations';
 import type { LocalImagesApi } from './local-images';
+import type { ImageAnnotationsApi } from './image-annotation';
 import type { KnowledgeApi } from './knowledge-api';
 
 export type StartupPhase = 'starting' | 'shell-ready' | 'failed' | 'quitting';
@@ -64,6 +65,7 @@ export interface DesktopApi
     SkillsApi,
     FilesApi,
     LocalImagesApi,
+    ImageAnnotationsApi,
     KnowledgeApi,
     GitApi,
     AutomationsApi {

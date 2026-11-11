@@ -149,6 +149,16 @@ function WorkspaceContent({
   const modeConfig = MODE_CONFIG[conversationMode];
   const { t } = useTranslation('shell');
   const chat = useChatWorkspace(services, conversationMode, active);
+  // 插入标注要等保存与核对，期间用户可能继续打字或切会话：一律按“完成时”的状态写。
+  const chatRef = useRef(chat);
+  chatRef.current = chat;
+  const insertDraftText = useCallback((text: string, sessionId: string) => {
+    const current = chatRef.current;
+    if (current.activeSessionId !== sessionId) return false;
+    const existing = current.workspaceChoice.draft.content.trimEnd();
+    current.workspaceChoice.setContent(existing ? `${existing}\n\n${text}` : text);
+    return true;
+  }, []);
   const knowledgeChatHandling = useRef<string | null>(null);
   useEffect(() => {
     if (!knowledgeChat || knowledgeChatHandling.current === knowledgeChat.id) return;
@@ -1254,6 +1264,7 @@ function WorkspaceContent({
                           setSettingsPage('plugins');
                           openSettings();
                         }}
+                        onInsertDraftText={insertDraftText}
                         availableEntries={modeConfig.panels}
                         key={JSON.stringify([
                           chat.activeSessionId,

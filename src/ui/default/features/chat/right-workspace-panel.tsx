@@ -20,7 +20,6 @@ import {
   Grid2X2,
   MessageCirclePlus,
   Plus,
-  SquareDashedMousePointer,
   SquareTerminal,
   X,
 } from 'lucide-react';
@@ -60,7 +59,6 @@ const ENTRY_ICONS = {
   browser: Globe2,
   terminal: SquareTerminal,
   review: FileDiff,
-  canvas: SquareDashedMousePointer,
   miniApp: Grid2X2,
   miniGame: Gamepad2,
   subagents: Bot,
@@ -79,6 +77,7 @@ export function RightWorkspacePanel({
   active = true,
   conversationMode,
   onManagePlugins,
+  onInsertDraftText,
   busy = false,
   characterName = null,
   onStartPluginRun,
@@ -111,6 +110,7 @@ export function RightWorkspacePanel({
   onReveal?: () => void;
   conversationMode: ConversationMode;
   onManagePlugins: () => void;
+  onInsertDraftText?: (text: string, sessionId: string) => boolean;
   availableEntries?: readonly WorkspaceEntry[];
   services: DesktopApi;
   workspace: Workspace | null;
@@ -136,6 +136,16 @@ export function RightWorkspacePanel({
   const controller = useMemo(() => new FileViewController(services.files), [services.files]);
   const files = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [entries, setEntries] = useState<WorkspaceEntry[]>([]);
+  // 标注 API 逐层传进文件工作区；这里固定引用，避免每次渲染都触发面板重新载入。
+  const annotationApi = useMemo(
+    () => ({
+      getImageAnnotation: services.getImageAnnotation,
+      saveImageAnnotation: services.saveImageAnnotation,
+      planImageAnnotationInsert: services.planImageAnnotationInsert,
+    }),
+    [services],
+  );
+
   const [agentTaskId, setAgentTaskId] = useState<string | null>(null);
   const [agentChanges, setAgentChanges] = useState<FileChangeDetailsIdentity | null>(null);
   const [selected, setSelected] = useState<WorkspacePanelTab | null>(null);
@@ -491,6 +501,9 @@ export function RightWorkspacePanel({
                   onNavigationComplete={finishNavigation}
                   snapshot={selected?.kind === 'image' ? selected : undefined}
                   getMessageImage={services.getMessageImage}
+                  annotations={annotationApi}
+                  onInsertText={onInsertDraftText}
+                  draftSessionId={sessionId}
                 />
               ) : (
                 <div className="file-workspace-loading" role="status">

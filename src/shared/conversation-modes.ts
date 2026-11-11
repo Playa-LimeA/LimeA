@@ -14,7 +14,6 @@ export type WorkspaceCapability =
   | 'browser'
   | 'terminal'
   | 'review'
-  | 'canvas'
   | 'miniApp'
   | 'miniGame'
   | 'subagents';
@@ -39,7 +38,7 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
     automations: true,
     sessionStatus: true,
     detailsInitiallyOpen: true,
-    panels: ['files', 'conversation', 'browser', 'terminal', 'review', 'canvas', 'subagents'],
+    panels: ['files', 'conversation', 'browser', 'terminal', 'review', 'subagents'],
     tools: [
       'ContextArchive',
       ...knowledgeTools,

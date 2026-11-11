@@ -979,3 +979,76 @@ for (const [label, mutation] of [
     }
   });
 }
+
+test('图片标注表：复合外键、级联删除与 JSON 约束在真实迁移后生效', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-annotations-'));
+  const db = new DatabaseSync(join(directory, 'annotations.sqlite'));
+  try {
+    db.exec('PRAGMA foreign_keys=ON');
+    await migrateDatabase(
+      db,
+      migrations,
+      () => {},
+      async () => {},
+    );
+    // runs 与 messages 互相引用，两条外键都是 DEFERRABLE，必须放在同一事务里插入。
+    db.exec('BEGIN');
+    db.prepare(
+      'INSERT INTO sessions(session_id, title, created_at, updated_at) VALUES(?,?,?,?)',
+    ).run('session-1', '标注', 1, 1);
+    db.prepare(
+      'INSERT INTO runs(run_id, session_id, request_key, input_message_id, output_message_id, status, started_at, finished_at) VALUES(?,?,?,?,?,?,?,?)',
+    ).run('run-1', 'session-1', 'request-1', 'user-1', 'assistant-1', 'running', 1, null);
+    db.prepare(
+      'INSERT INTO messages(message_id, session_id, run_id, sequence, role, status, revision, content, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)',
+    ).run('user-1', 'session-1', 'run-1', 1, 'user', 'complete', 0, '看图', 1, 1);
+    db.prepare(
+      'INSERT INTO messages(message_id, session_id, run_id, sequence, role, status, revision, content, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)',
+    ).run('assistant-1', 'session-1', 'run-1', 2, 'assistant', 'complete', 0, '', 1, 1);
+    db.prepare(
+      'INSERT INTO message_images(message_id, source, metadata_json, sha256) VALUES(?,?,?,NULL)',
+    ).run('assistant-1', 'draft.png', '{}');
+    db.exec('COMMIT');
+    const insert = (document: string) =>
+      db
+        .prepare(
+          'INSERT INTO image_annotations(message_id, source, document_json, bytes, last_accessed, updated_at) VALUES(?,?,?,?,?,?)',
+        )
+        .run('assistant-1', 'draft.png', document, 0, 1, 1);
+    insert('{"version":1,"items":[]}');
+    assert.throws(
+      () => insert('{"version":1,"items":[]}'),
+      /UNIQUE|PRIMARY KEY|constraint/i,
+      '同一快照只能有一份标注',
+    );
+    assert.throws(
+      () =>
+        db
+          .prepare(
+            'INSERT INTO image_annotations(message_id, source, document_json, bytes, last_accessed, updated_at) VALUES(?,?,?,?,?,?)',
+          )
+          .run('assistant-9', 'draft.png', '{"version":1,"items":[]}', 0, 1, 1),
+      /FOREIGN KEY/i,
+      '父记录不存在时拒绝',
+    );
+    assert.throws(() => insert('not-json'), /CHECK/i, '非法 JSON 被拒');
+    assert.throws(
+      () => insert(`{"padding":"${'a'.repeat(262_145)}"}`),
+      /CHECK/i,
+      '超过 256 KiB 被拒',
+    );
+    db.prepare('DELETE FROM message_images WHERE message_id = ? AND source = ?').run(
+      'assistant-1',
+      'draft.png',
+    );
+    assert.equal(
+      (db.prepare('SELECT count(*) AS count FROM image_annotations').get() as { count: number })
+        .count,
+      0,
+      '删除快照记录时标注随之级联清理',
+    );
+  } finally {
+    db.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

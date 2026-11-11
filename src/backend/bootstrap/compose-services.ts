@@ -57,7 +57,7 @@ import { createKnowledgeTools } from '../../harness/tools/builtin/knowledge.ts';
 import { createContextArchiveService } from '../../application/conversations/context-archive-service.ts';
 import { createContextArchiveTool } from '../../harness/tools/builtin/context-archive.ts';
 import { createRunController } from '../../harness';
-import { createModelDriver } from './model-driver';
+import { createModelDriver, resolveCallCapabilities } from './model-driver';
 import { createConversationStream } from '../../application/conversations/conversation-stream';
 import type { DatabaseProgress } from '../../shared/contracts/database';
 import type { ChatEvent } from '../../shared/contracts/chat';
@@ -74,6 +74,7 @@ import { createModelDiagnosticLogger } from './model-diagnostics';
 import { createModelAttemptCleanup } from '../../application/conversations/model-attempt-cleanup';
 import { createImageService } from '../../application/images/image-service';
 import { createMessageImageService } from '../../application/images/message-image-service.ts';
+import { createImageAnnotationService } from '../../application/images/image-annotation-service.ts';
 import { createImageFiles } from '../../infrastructure/filesystem/image-files';
 import { createDeepSeekImageFiles } from '../../integrations/models/deepseek-image-files';
 import { createSkillService } from '../../application/skills/skill-service';
@@ -469,6 +470,31 @@ export function composeServices(options: {
     join(options.dataDirectory, 'model-preferences.json'),
   );
   const messageImages = createMessageImageService(database.store);
+  const imageAnnotations = createImageAnnotationService(database.store, {
+    getMessage: (messageId) => database.store.getMessage(messageId),
+    getSession: (sessionId) => database.store.getSession(sessionId),
+    getSavedMessageImage: (input) => database.store.getSavedMessageImage(input),
+    readCurrent: (input) => messageImages.get(input),
+    resolveModel: async () => {
+      // 未配置模型 / 主进程无应答时只影响「能不能写路径」，不能挡住插入清单；
+      // 宿主回调最长会等 10 秒，这里给插入单独设上限，避免点一次卡住整个面板。
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const context = await Promise.race([
+        options.resolveModelConnection?.().catch(() => null) ?? Promise.resolve(null),
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), 3000);
+        }),
+      ]);
+      clearTimeout(timer);
+      if (!context) return null;
+      try {
+        return await resolveCallCapabilities(context.connection);
+      } catch (error) {
+        console.warn('[LimeA] 插入核对无法解析模型能力，按不可读图处理', error);
+        return null;
+      }
+    },
+  });
   const agents = createAgentService({
     store: database.store,
     cancelRun: (id) => runs.cancel(id),
@@ -812,6 +838,7 @@ export function composeServices(options: {
     agents,
     modelPreferences,
     messageImages,
+    imageAnnotations,
     files,
     ready,
     characters,

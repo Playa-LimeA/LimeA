@@ -189,6 +189,10 @@ export function createDesktopApi(): DesktopApi {
     retrySandboxSetup: () => ipcRenderer.invoke(DESKTOP_IPC.retrySandboxSetup),
     getToolResult: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatGetToolResult, input),
     getMessageImage: (input) => ipcRenderer.invoke(DESKTOP_IPC.messageImage, input),
+    getImageAnnotation: (input) => ipcRenderer.invoke(DESKTOP_IPC.imageAnnotationGet, input),
+    saveImageAnnotation: (input) => ipcRenderer.invoke(DESKTOP_IPC.imageAnnotationSave, input),
+    planImageAnnotationInsert: (input) =>
+      ipcRenderer.invoke(DESKTOP_IPC.imageAnnotationPlan, input),
     listSessions: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatListSessions, input),
     updateSessionSidebar: (input) =>
       ipcRenderer.invoke(DESKTOP_IPC.chatUpdateSessionSidebar, input),

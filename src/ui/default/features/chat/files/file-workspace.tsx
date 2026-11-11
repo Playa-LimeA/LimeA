@@ -22,6 +22,7 @@ import { FilePreview } from './file-preview';
 import { ImageViewer } from '../../../components/image-viewer';
 import { SnapshotImage } from './snapshot-image';
 import type { LocalImagesApi } from '../../../../../shared/contracts/local-images';
+import type { ImageAnnotationsApi } from '../../../../../shared/contracts/image-annotation';
 import type { WorkspacePanelTab } from '../workspace-panel-tabs';
 import { FileTree } from './file-tree';
 import type { FileTreeNode as TreeNode } from './file-tree-data';
@@ -40,6 +41,9 @@ export function FileWorkspace({
   onNavigationComplete,
   snapshot,
   getMessageImage,
+  annotations,
+  onInsertText,
+  draftSessionId,
 }: {
   active: boolean;
   mode: 'browser' | 'preview';
@@ -50,6 +54,9 @@ export function FileWorkspace({
   onNavigationComplete: (navigationId: string) => void;
   snapshot?: Extract<WorkspacePanelTab, { kind: 'image' }> | undefined;
   getMessageImage?: LocalImagesApi['getMessageImage'];
+  annotations?: ImageAnnotationsApi | undefined;
+  onInsertText?: ((text: string, sessionId: string) => boolean) | undefined;
+  draftSessionId?: string | null | undefined;
 }) {
   const { t } = useTranslation('shell');
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
@@ -231,6 +238,9 @@ export function FileWorkspace({
                 snapshot={snapshot.snapshot}
                 input={snapshot.input}
                 getImage={getMessageImage}
+                annotations={annotations}
+                onInsertText={onInsertText}
+                draftSessionId={draftSessionId}
                 onCurrent={snapshotPath ? () => onOpenFile(snapshotPath, true) : undefined}
               />
             ) : !workspace ? (

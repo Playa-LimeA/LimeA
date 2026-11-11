@@ -235,6 +235,12 @@ export function startBackend(): void {
         return services.characterLibrary.exportFile(operation.characterId, operation.path);
       case 'message-image':
         return services.messageImages.get(operation.input);
+      case 'get-image-annotation':
+        return services.imageAnnotations.get(operation.input);
+      case 'save-image-annotation':
+        return services.imageAnnotations.save(operation.input);
+      case 'plan-image-annotation-insert':
+        return services.imageAnnotations.plan(operation.input);
       case 'file-browser':
         return fileResultSchemas[operation.input.type].parse(
           await services.files.request(operation.input, operation.epoch),

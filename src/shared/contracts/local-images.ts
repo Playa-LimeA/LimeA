@@ -25,6 +25,8 @@ export interface MessageImage {
   relativePath?: string;
   size?: number;
   image?: PreviewImage;
+  /** 原图尺寸；预览可能被归一化缩小，读图工具的限制按这套数值判断。 */
+  sourceSize?: { width: number; height: number };
   error?: string;
 }
 export interface LocalImagesApi {

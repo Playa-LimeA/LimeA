@@ -241,7 +241,12 @@ export const previewLocationSchema = z.discriminatedUnion('kind', [
 export type PreviewLocation = z.infer<typeof previewLocationSchema>;
 export type PreviewResult = PreviewBase &
   (
-    | { kind: 'image'; image: PreviewImage }
+    | {
+        kind: 'image';
+        image: PreviewImage;
+        /** 原图尺寸；预览可能已被归一化缩小，读图工具的源图限制要按这套数值判断。 */
+        source: { width: number; height: number };
+      }
     | {
         kind: 'text' | 'truncated';
         content: string;
@@ -348,7 +353,15 @@ const previewText = {
 const previewReason = z.enum(['lines', 'bytes', 'long-line', 'scan-limit']);
 export const previewResultSchema = z
   .discriminatedUnion('kind', [
-    z.strictObject({ ...previewBase, kind: z.literal('image'), image: previewImageSchema }),
+    z.strictObject({
+      ...previewBase,
+      kind: z.literal('image'),
+      image: previewImageSchema,
+      source: z.strictObject({
+        width: z.number().int().positive().max(32768),
+        height: z.number().int().positive().max(32768),
+      }),
+    }),
     z.strictObject({ ...previewText, kind: z.literal('text'), reason: previewReason.optional() }),
     z.strictObject({ ...previewText, kind: z.literal('truncated'), reason: previewReason }),
     z.strictObject({
