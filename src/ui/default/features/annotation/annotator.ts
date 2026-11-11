@@ -5,8 +5,11 @@ import type {
 } from '../../../../shared/contracts/image-annotation';
 import { boxFromPoints, hitTest, nextAnnotationIndex, pointToRatio } from './geometry';
 import { restoreDocument } from './annotation-history';
+import type { ImageViewportFrame } from '../../components/image-viewport';
 
 export interface AnnotatorHandle {
+  setFrame(frame: ImageViewportFrame): void;
+  setEnabled(enabled: boolean): void;
   setDocument(document: AnnotationDocument): void;
   getDocument(): AnnotationDocument;
   select(id: string | null): void;
@@ -19,16 +22,14 @@ export interface AnnotatorHandle {
 }
 
 interface Options {
-  image: { url: string; width: number; height: number };
+  frame: ImageViewportFrame;
   document: AnnotationDocument;
   onChange(document: AnnotationDocument): void;
   onSelectionChange(id: string | null): void;
 }
 
-const ACCENT = '#1D9E75';
-
 /**
- * 首版标注编辑器：背景图 + 矩形框 + 序号徽标，坐标一律以图片宽高为基准归一。
+ * 透明标注层：与图片共享视口坐标，只为可见区域分配画布。
  * 不改动插件画布（`canvas-editor.ts`），两边只共享 Konva 这个库。
  */
 export function mountAnnotator(container: HTMLDivElement, options: Options): AnnotatorHandle {
@@ -36,48 +37,36 @@ export function mountAnnotator(container: HTMLDivElement, options: Options): Ann
   const stage = new Konva.Stage({ container, width: 1, height: 1 });
   const layer = new Konva.Layer();
   stage.add(layer);
-  const background = new Konva.Image({ image: undefined, listening: false });
-  layer.add(background);
+  let accent = '',
+    badgeFill = '',
+    onAccent = '';
+  const readPalette = () => {
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--primary-ink)';
+    probe.style.backgroundColor = 'var(--primary)';
+    probe.style.borderColor = 'var(--primary-foreground)';
+    container.append(probe);
+    const style = getComputedStyle(probe);
+    accent = style.color;
+    badgeFill = style.backgroundColor;
+    onAccent = style.borderTopColor;
+    probe.remove();
+  };
+  readPalette();
   const draft = new Konva.Rect({
-    stroke: ACCENT,
+    stroke: accent,
     strokeWidth: 2,
     dash: [6, 4],
-    fill: 'rgba(29,158,117,0.12)',
     visible: false,
     listening: false,
   });
   layer.add(draft);
-  const image = new Image();
-  let loaded = false;
+  let enabled = false;
   let selected: string | null = null;
   let undoStack: AnnotationDocument[] = [];
   let redoStack: AnnotationDocument[] = [];
-  let frame = { x: 0, y: 0, width: 1, height: 1 };
+  let frame = options.frame;
   let origin: { x: number; y: number } | null = null;
-
-  const fit = () => {
-    const width = Math.max(1, container.clientWidth);
-    const ratio = options.image.height / Math.max(1, options.image.width);
-    // 竖图不能顶掉备注列表：高度按窗口可用空间封顶，图片在框内等比留白。
-    const ceiling = Math.max(200, Math.round((globalThis.innerHeight || 800) * 0.5));
-    const height = Math.min(Math.max(200, Math.round(width * ratio)), ceiling);
-    stage.size({ width, height });
-    const scale = Math.min(width / options.image.width, height / options.image.height);
-    frame = {
-      x: (width - options.image.width * scale) / 2,
-      y: (height - options.image.height * scale) / 2,
-      width: options.image.width * scale,
-      height: options.image.height * scale,
-    };
-    background.setAttrs({
-      x: frame.x,
-      y: frame.y,
-      width: frame.width,
-      height: frame.height,
-      image: loaded ? image : undefined,
-    });
-    render();
-  };
 
   const boxNode = (item: AnnotationItem) =>
     new Konva.Rect({
@@ -86,9 +75,9 @@ export function mountAnnotator(container: HTMLDivElement, options: Options): Ann
       y: frame.y + item.box.y * frame.height,
       width: item.box.width * frame.width,
       height: item.box.height * frame.height,
-      stroke: item.id === selected ? '#E24B4A' : ACCENT,
-      strokeWidth: item.id === selected ? 3 : 2,
-      fill: 'rgba(29,158,117,0.10)',
+      stroke: accent,
+      strokeWidth: item.id === selected ? 2 : 1,
+      opacity: item.id === selected ? 1 : 0.65,
       cornerRadius: 2,
       name: 'annotation-box',
     });
@@ -100,14 +89,14 @@ export function mountAnnotator(container: HTMLDivElement, options: Options): Ann
     return new Konva.Group({
       x: Math.min(frame.x + frame.width - radius, Math.max(frame.x + radius, left)),
       y: Math.min(frame.y + frame.height - radius, Math.max(frame.y + radius, top)),
-      listening: false,
+      annotationId: item.id,
     }).add(
-      new Konva.Circle({ radius: 11, fill: item.id === selected ? '#E24B4A' : ACCENT }),
+      new Konva.Circle({ radius: 11, fill: badgeFill, opacity: item.id === selected ? 1 : 0.8 }),
       new Konva.Text({
         text: String(item.index),
         fontSize: 12,
         fontFamily: 'sans-serif',
-        fill: '#FFFFFF',
+        fill: onAccent,
         width: 22,
         height: 22,
         offsetX: 11,
@@ -139,12 +128,6 @@ export function mountAnnotator(container: HTMLDivElement, options: Options): Ann
     options.onChange(structuredClone(next));
   }
 
-  image.onload = () => {
-    loaded = true;
-    fit();
-  };
-  image.src = options.image.url;
-
   const pointer = () => {
     const position = stage.getPointerPosition();
     if (!position || frame.width <= 0 || frame.height <= 0) return null;
@@ -161,10 +144,11 @@ export function mountAnnotator(container: HTMLDivElement, options: Options): Ann
   };
 
   stage.on('pointerdown', (event) => {
-    if (event.evt.button > 0) return;
+    if (!enabled || event.evt.button > 0) return;
     const point = pointer();
     if (!point) return;
-    const hit = hitTest(point, document_.current.items);
+    const badgeId = event.target.getParent()?.getAttr('annotationId') as string | undefined;
+    const hit = badgeId ?? hitTest(point, document_.current.items);
     if (hit) {
       selected = hit;
       options.onSelectionChange(hit);
@@ -199,7 +183,7 @@ export function mountAnnotator(container: HTMLDivElement, options: Options): Ann
   });
 
   const finish = () => {
-    if (!origin) return;
+    if (!origin || !enabled) return;
     const point = pointer();
     const start = origin;
     origin = null;
@@ -230,13 +214,50 @@ export function mountAnnotator(container: HTMLDivElement, options: Options): Ann
   };
 
   stage.on('pointerup', finish);
-  stage.on('pointerleave', finish);
-
-  const observer = new ResizeObserver(fit);
-  observer.observe(container);
-  fit();
+  const cancel = () => {
+    origin = null;
+    draft.visible(false);
+    layer.batchDraw();
+  };
+  stage.on('pointerleave pointercancel', cancel);
+  const observer = new MutationObserver(() => {
+    readPalette();
+    draft.stroke(accent);
+    render();
+  });
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['style', 'data-theme'],
+  });
+  stage.size({
+    width: Math.max(1, frame.viewportWidth),
+    height: Math.max(1, frame.viewportHeight),
+  });
+  render();
 
   return {
+    setFrame(value) {
+      if (
+        frame.x === value.x &&
+        frame.y === value.y &&
+        frame.width === value.width &&
+        frame.height === value.height &&
+        frame.viewportWidth === value.viewportWidth &&
+        frame.viewportHeight === value.viewportHeight
+      )
+        return;
+      cancel();
+      frame = value;
+      stage.size({
+        width: Math.max(1, frame.viewportWidth),
+        height: Math.max(1, frame.viewportHeight),
+      });
+      render();
+    },
+    setEnabled(value) {
+      enabled = value;
+      if (!value) cancel();
+    },
     setDocument(value) {
       document_.current = value;
       selected = null;
@@ -253,13 +274,14 @@ export function mountAnnotator(container: HTMLDivElement, options: Options): Ann
       render();
     },
     removeSelected() {
-      if (!selected) return;
+      if (!enabled || !selected) return;
       const items = document_.current.items.filter((item) => item.id !== selected);
       selected = null;
       options.onSelectionChange(null);
       commit({ ...document_.current, items });
     },
     undo() {
+      if (!enabled) return;
       const previous = undoStack.pop();
       if (!previous) return;
       redoStack.push(structuredClone(document_.current));
@@ -270,6 +292,7 @@ export function mountAnnotator(container: HTMLDivElement, options: Options): Ann
       options.onChange(structuredClone(document_.current));
     },
     redo() {
+      if (!enabled) return;
       const next = redoStack.pop();
       if (!next) return;
       undoStack.push(structuredClone(document_.current));
@@ -280,6 +303,7 @@ export function mountAnnotator(container: HTMLDivElement, options: Options): Ann
       options.onChange(structuredClone(document_.current));
     },
     setNote(id, note) {
+      if (!enabled) return;
       const items = document_.current.items.map((item) =>
         item.id === id ? { ...item, note } : item,
       );
@@ -287,6 +311,7 @@ export function mountAnnotator(container: HTMLDivElement, options: Options): Ann
       options.onChange(structuredClone(document_.current));
     },
     remove(id) {
+      if (!enabled) return;
       const items = document_.current.items.filter((item) => item.id !== id);
       if (items.length === document_.current.items.length) return;
       if (selected === id) {
@@ -297,7 +322,6 @@ export function mountAnnotator(container: HTMLDivElement, options: Options): Ann
     },
     destroy() {
       observer.disconnect();
-      image.onload = null;
       stage.destroy();
     },
   };
