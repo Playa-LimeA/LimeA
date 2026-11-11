@@ -65,6 +65,8 @@ export function AnnotationPanel({
   );
   // 插入要等保存与核对；期间继续编辑会让清单落后于存储，插入前用它判断。
   const revision = useRef(0);
+  // 面板关闭后旧实例的请求仍会返回；失效标记保证它不会再写草稿。
+  const alive = useRef(true);
 
   const key = `${target.sessionId}\u0000${target.messageId}\u0000${target.source}`;
   const identity = useMemo(
@@ -132,6 +134,13 @@ export function AnnotationPanel({
     };
   }, [loadedKey, image.dataUrl, image.width, image.height, key, saver]);
 
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
   useEffect(() => () => saver.dispose(), [saver]);
 
   const updateNote = (id: string, note: string) => {
@@ -160,11 +169,15 @@ export function AnnotationPanel({
     const at = revision.current;
     try {
       // 插入前必须落库：清单与存储不一致时，模型拿到的说明会和重新打开的标注不符。
-      if (!(await saver.flush())) {
+      const saved = await saver.flush();
+      // 关闭面板后旧请求直接作废：新实例里的编辑不会更新旧实例的版本号。
+      if (!alive.current) return;
+      if (!saved) {
         setStatus('error');
         return;
       }
       const plan = await api.planImageAnnotationInsert(identity);
+      if (!alive.current) return;
       // 等待期间改过标注：不能把旧内容写进草稿却显示成功。
       if (revision.current !== at) {
         setInsertError('changed');
@@ -180,9 +193,9 @@ export function AnnotationPanel({
       }
       setInserted({ plan, count: value.items.length });
     } catch {
-      setInsertError('failed');
+      if (alive.current) setInsertError('failed');
     } finally {
-      setInserting(false);
+      if (alive.current) setInserting(false);
     }
   }, [api, draftSessionId, identity, inserting, language, onInsertText, saver]);
 
