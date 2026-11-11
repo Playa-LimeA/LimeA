@@ -1377,6 +1377,36 @@ body[data-sidebar-resizing='true'] * {
   min-height: 0;
   overflow: hidden;
 }
+/* 分支会话的来源提示：只做溯源导航，不占用对话滚动区域。 */
+.conversation-branch-notice {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ui-space-1-5);
+  max-width: 100%;
+  padding: var(--ui-space-1-5) var(--ui-space-4);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+}
+.conversation-branch-notice > span,
+.conversation-branch-notice > button {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.conversation-branch-notice > button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.conversation-branch-notice > button:hover {
+  color: var(--foreground);
+}
 .chat-scroll {
   height: 100%;
   overflow: auto;

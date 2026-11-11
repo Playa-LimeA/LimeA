@@ -45,6 +45,15 @@ export interface ChatSession {
   archivedAt?: number | null;
   isUnread?: boolean;
 }
+/** 分支对话的来源，仅用于溯源导航；分支持有自己的历史，来源归档不影响分支。 */
+export interface ChatConversationBranch {
+  sourceSessionId: string;
+  sourceMessageId: string;
+  sourceSequence: number;
+  /** 来源会话当前标题；来源已不存在时为 null。 */
+  sourceTitle: string | null;
+  createdAt: number;
+}
 export interface ChatSessionCursor {
   updatedAt: number;
   sessionId: string;
@@ -395,6 +404,13 @@ export interface ChatApi {
     limit?: number;
     before?: ChatMessageCursor;
   }): Promise<ChatPage<ChatMessage, ChatMessageCursor>>;
+  /** 从已完成的助手消息分出新会话，复制截至该消息的历史。 */
+  branchConversation(input: {
+    sessionId: string;
+    messageId: string;
+    title: string;
+  }): Promise<ChatSession>;
+  getConversationBranch(sessionId: string): Promise<ChatConversationBranch | null>;
   listChatModels(): Promise<ChatModelOption[]>;
   listModelServices(): Promise<ModelServiceVendor[]>;
   getModelSettings(): Promise<ModelSettingsView>;

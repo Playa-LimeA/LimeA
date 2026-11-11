@@ -1594,6 +1594,14 @@ export const enUS = {
     reasoningDefault: 'Custom mapping default level: {{level}}',
     reasoningCatalog: 'Use the levels supported by this channel model; initial level: {{level}}',
     copyMessage: 'Copy message',
+    branch: {
+      action: 'Branch from here',
+      title: '{{title}} (branch)',
+      failed: 'Could not create the branch. Please try again.',
+      from: 'Branched from “{{title}}”',
+      sourceMissing: 'The source conversation is no longer available',
+      openSource: 'Open source conversation',
+    },
     copyCode: 'Copy code',
     outputView: {
       pending: 'Preparing…',

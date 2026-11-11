@@ -69,6 +69,7 @@ import type {
   ChatMessageCursor,
   ChatPage,
   ChatSession,
+  ChatConversationBranch,
   ChatSessionCursor,
   ChatModelOption,
   ModelServiceVendor,
@@ -882,6 +883,20 @@ export function registerDesktopIpc(
     },
   );
   ipcMain.handle(
+    DESKTOP_IPC.chatBranchConversation,
+    (event, input: { sessionId: string; messageId: string; title: string }) => {
+      assertMainFrame(event);
+      return backend.request<ChatSession>({ type: 'branch-conversation', input });
+    },
+  );
+  ipcMain.handle(DESKTOP_IPC.chatGetConversationBranch, (event, sessionId: string) => {
+    assertMainFrame(event);
+    return backend.request<ChatConversationBranch | null>({
+      type: 'get-conversation-branch',
+      sessionId,
+    });
+  });
+  ipcMain.handle(
     DESKTOP_IPC.chatUpdateSessionSidebar,
     (
       event,
@@ -1189,6 +1204,8 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.windowClose);
     ipcMain.removeHandler(DESKTOP_IPC.chatListSessions);
     ipcMain.removeHandler(DESKTOP_IPC.chatUpdateSessionSidebar);
+    ipcMain.removeHandler(DESKTOP_IPC.chatBranchConversation);
+    ipcMain.removeHandler(DESKTOP_IPC.chatGetConversationBranch);
     ipcMain.removeHandler(DESKTOP_IPC.chatListMessages);
     ipcMain.removeHandler(DESKTOP_IPC.chatOpenConversation);
     ipcMain.removeHandler(DESKTOP_IPC.chatCloseConversation);

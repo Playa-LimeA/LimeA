@@ -253,6 +253,11 @@ export type BackendOperation =
       };
     }
   | {
+      type: 'branch-conversation';
+      input: { sessionId: string; messageId: string; title: string };
+    }
+  | { type: 'get-conversation-branch'; sessionId: string }
+  | {
       type: 'update-session-sidebar';
       input: {
         sessionId: string;
