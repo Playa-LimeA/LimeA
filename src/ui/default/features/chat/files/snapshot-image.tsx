@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
   LocalImagesApi,
@@ -8,6 +8,8 @@ import type {
 import type { ImageAnnotationsApi } from '../../../../../shared/contracts/image-annotation';
 import { ImageViewer } from '../../../components/image-viewer';
 import { Button } from '../../../components/ui/button';
+import { Info } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTrigger } from '../../../components/ui/popover';
 import { AnnotationPanel } from '../../annotation/annotation-panel';
 
 export function SnapshotImage({
@@ -34,9 +36,6 @@ export function SnapshotImage({
     language ?? (i18n.resolvedLanguage?.toLowerCase().startsWith('en') ? 'en-US' : 'zh-CN');
   const [annotating, setAnnotating] = useState(false);
   const annotatingRef = useRef(false);
-  useEffect(() => {
-    annotatingRef.current = annotating;
-  }, [annotating]);
   const [current, setCurrent] = useState<MessageImage | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
@@ -61,63 +60,71 @@ export function SnapshotImage({
       setLoading(false);
     }
   }
+  const name = value.path?.split(/[\\/]/).at(-1) ?? input.source;
+  const info = (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="icon-sm" aria-label={t('files.image.info')}>
+          <Info size={15} />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="image-metadata-popover">
+        <strong>{t(current ? 'files.image.current' : 'files.image.snapshot')}</strong>
+        <p className="image-metadata-path">{value.path ?? input.source}</p>
+        <p>{t('files.image.capturedAt', { time: new Date(value.capturedAt).toLocaleString() })}</p>
+        {error && <p role="alert">{t('files.image.unavailable')}</p>}
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={loading || annotating}
+          onClick={() => {
+            if (current) setCurrent(null);
+            else void showCurrent();
+          }}
+        >
+          {t(
+            loading
+              ? 'files.image.loading'
+              : current
+                ? 'files.image.showSnapshot'
+                : 'files.image.showCurrent',
+          )}
+        </Button>
+      </PopoverContent>
+    </Popover>
+  );
   return (
     <>
-      <div className="image-snapshot-header">
-        <span>
-          {t(current ? 'files.image.current' : 'files.image.snapshot')} ·{' '}
-          {new Date(value.capturedAt).toLocaleString()}
-        </span>
-        {error && <span role="status">{t('files.image.unavailable')}</span>}
-      </div>
-      {annotating && !current && value.image && annotations ? (
+      {!current && value.image && annotations ? (
         <AnnotationPanel
           api={annotations}
           target={input}
           image={value.image}
           language={resolved}
-          onClose={() => setAnnotating(false)}
+          name={name}
+          actions={info}
+          onModeChange={(value) => {
+            annotatingRef.current = value;
+            setAnnotating(value);
+          }}
           onInsertText={onInsertText}
           draftSessionId={draftSessionId}
         />
-      ) : null}
-      {value.image && !annotating && (
+      ) : value.image ? (
         <ImageViewer
           key={current ? 'current' : 'snapshot'}
           image={value.image}
-          name={value.path?.split(/[\\/]/).at(-1) ?? input.source}
+          name={name}
           actions={
             <>
-              {annotations && !current ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={loading}
-                  onClick={() => setAnnotating(true)}
-                >
-                  {t('annotation.annotate')}
-                </Button>
-              ) : null}
-              {current ? (
-                <Button variant="ghost" size="sm" onClick={() => setCurrent(null)}>
-                  {t('files.image.showSnapshot')}
-                </Button>
-              ) : (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={loading || annotating}
-                  onClick={() => {
-                    void showCurrent();
-                  }}
-                >
-                  {t(loading ? 'files.image.loading' : 'files.image.showCurrent')}
-                </Button>
-              )}
+              <span className="image-source-label">
+                {t(current ? 'files.image.current' : 'files.image.snapshot')}
+              </span>
+              {info}
             </>
           }
         />
-      )}
+      ) : null}
     </>
   );
 }

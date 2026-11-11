@@ -7,11 +7,14 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import sharp from 'sharp';
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
+import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 declare const window: Window & { limea: DesktopApi };
+type AnnotationProbe = { release?: () => void; calls: number };
 
 async function ready(page: Page) {
   await page.evaluate(async () => {
@@ -120,12 +123,89 @@ test('本地图片流式展示、右栏缩放、文件树当前版本与历史�
           .evaluate((node) => (node as HTMLImageElement).naturalWidth),
         1000,
       );
-      await page!.getByRole('button', { name: '放大', exact: true }).click();
+      await page!.locator('.image-zoom-trigger').click();
+      const slider = page!.getByRole('slider', { name: '缩放比例' });
+      await slider.press('Home');
+      assert.match(await page!.locator('.image-zoom-trigger').innerText(), /10%/);
+      await slider.press('ArrowRight');
+      assert.match(await page!.locator('.image-zoom-trigger').innerText(), /25%/);
+      await slider.press('End');
+      assert.match(await page!.locator('.image-zoom-trigger').innerText(), /800%/);
       await page!.getByRole('button', { name: '适应窗口', exact: true }).click();
-      await page!.getByRole('button', { name: '100% 尺寸', exact: true }).click();
+      const fitLabel = await page!.locator('.image-zoom-trigger').innerText();
+      await page!.keyboard.press('Escape');
+      await page!.locator('.image-zoom-trigger').click();
+      assert.equal(await page!.locator('.image-zoom-trigger').innerText(), fitLabel);
+      const fitScale = await page!.locator('.image-viewer-stage img').evaluate((node) => {
+        const image = node as HTMLImageElement;
+        return image.getBoundingClientRect().width / image.naturalWidth;
+      });
+      const zoomStops = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 4, 8];
+      for (const [key, direction] of [
+        ['ArrowLeft', -1],
+        ['ArrowDown', -1],
+        ['ArrowRight', 1],
+        ['ArrowUp', 1],
+      ] as const) {
+        const expectedScale =
+          direction === 1
+            ? (zoomStops.find((stop) => stop > fitScale + 0.00001) ?? fitScale)
+            : (zoomStops.findLast((stop) => stop < fitScale - 0.00001) ?? fitScale);
+        await slider.press(key);
+        assert.equal(
+          await page!.locator('.image-zoom-trigger').innerText(),
+          `${Math.round(expectedScale * 100)}%`,
+          key,
+        );
+        assert.equal(
+          await page!
+            .getByRole('button', { name: '适应窗口', exact: true })
+            .getAttribute('aria-pressed'),
+          'false',
+        );
+        await page!.getByRole('button', { name: '适应窗口', exact: true }).click();
+      }
+      // 拟合值不是档位时，点击已经显示在最近档位的滑块也必须确认该档。
+      const nearestStop = [10, 25, 50, 75, 100, 150, 200, 400, 800][
+        Number(await slider.getAttribute('aria-valuenow'))
+      ];
+      await slider.click();
+      assert.equal(await page!.locator('.image-zoom-trigger').innerText(), `${nearestStop}%`);
+      assert.equal(
+        await page!
+          .getByRole('button', { name: '适应窗口', exact: true })
+          .getAttribute('aria-pressed'),
+        'false',
+      );
+      await page!.getByRole('button', { name: '适应窗口', exact: true }).click();
+      await page!.screenshot({ path: resolve('artifacts/local-image-zoom.png') });
+      await page!.getByRole('button', { name: '原始大小 · 100%', exact: true }).click();
+      await page!.keyboard.press('Escape');
+      await page!.waitForFunction(() =>
+        document.activeElement?.classList.contains('image-zoom-trigger'),
+      );
       await page!.locator('.image-viewer-viewport').focus();
+      const center = () =>
+        page!.evaluate(() => {
+          const viewport = document.querySelector('.image-viewer-viewport')!;
+          const picture = document
+            .querySelector('.image-viewer-stage img')!
+            .getBoundingClientRect();
+          const bounds = viewport.getBoundingClientRect();
+          return {
+            x: (bounds.left + viewport.clientWidth / 2 - picture.left) / picture.width,
+            y: (bounds.top + viewport.clientHeight / 2 - picture.top) / picture.height,
+          };
+        });
+      const previousCenter = await center();
       await page!.keyboard.press('+');
-      assert.match(await page!.locator('.image-viewer-controls').innerText(), /125%/);
+      assert.match(await page!.locator('.image-viewer-controls').innerText(), /150%/);
+      const nextCenter = await center();
+      assert.ok(
+        Math.abs(previousCenter.x - nextCenter.x) < 0.003,
+        JSON.stringify({ previousCenter, nextCenter }),
+      );
+      assert.ok(Math.abs(previousCenter.y - nextCenter.y) < 0.003);
       const box = (await page!.locator('.image-viewer-viewport').boundingBox())!;
       await page!.mouse.move(box.x + 180, box.y + 150);
       await page!.mouse.down();
@@ -142,6 +222,77 @@ test('本地图片流式展示、右栏缩放、文件树当前版本与历史�
         1,
       );
     });
+    await t.test('查看与标注共用视野，框选与备注保存，折叠和空格平移不误画', async () => {
+      const label = await page!.locator('.image-zoom-trigger').innerText();
+      await page!.getByRole('button', { name: '标注', exact: true }).click();
+      await page!.locator('.annotation-surface canvas').waitFor();
+      assert.equal(await page!.locator('.image-zoom-trigger').innerText(), label);
+      await page!.locator('.image-viewer-viewport').focus();
+      await page!.keyboard.press('1');
+      const viewport = (await page!.locator('.image-viewer-viewport').boundingBox())!;
+      const picture = (await page!.locator('.image-viewer-stage img').boundingBox())!;
+      const start = {
+        x: Math.max(viewport.x, picture.x) + 30,
+        y: Math.max(viewport.y, picture.y) + 30,
+      };
+      await page!.mouse.move(start.x, start.y);
+      await page!.mouse.down();
+      await page!.mouse.move(start.x + 65, start.y + 45, { steps: 5 });
+      await page!.mouse.up();
+      await page!.getByRole('textbox', { name: '第 1 处备注' }).fill('缩放后的区域');
+      await page!.getByRole('button', { name: '查看', exact: true }).click();
+      await page!
+        .locator('.image-mode-toggle button[aria-pressed="true"]')
+        .filter({ hasText: '查看' })
+        .waitFor();
+      assert.match(await page!.locator('.image-zoom-trigger').innerText(), /100%/);
+      await page!.locator('.image-mode-toggle button').filter({ hasText: '标注' }).click();
+      assert.equal(
+        await page!.getByRole('textbox', { name: '第 1 处备注' }).inputValue(),
+        '缩放后的区域',
+      );
+      const saved = await page!.evaluate(async () => {
+        const session = (await window.limea.listSessions()).items[0]!;
+        const message = (
+          await window.limea.listMessages({ sessionId: session.sessionId })
+        ).items.find((item) => item.role === 'assistant')!;
+        return window.limea.getImageAnnotation({
+          sessionId: session.sessionId,
+          messageId: message.messageId,
+          source: '预览 image.png',
+        });
+      });
+      assert.ok(saved);
+      assert.ok(
+        Math.abs(saved.document.items[0]!.box.x - (start.x - picture.x) / picture.width) < 0.003,
+      );
+      assert.ok(Math.abs(saved.document.items[0]!.box.width - 65 / picture.width) < 0.003);
+      const count = await page!.locator('.annotation-item').count();
+      await page!.locator('.image-viewer-viewport').focus();
+      await page!.keyboard.down('Space');
+      await page!.mouse.move(viewport.x + 160, viewport.y + 150);
+      await page!.mouse.down();
+      await page!.mouse.move(viewport.x + 80, viewport.y + 80, { steps: 5 });
+      await page!.mouse.up();
+      await page!.keyboard.up('Space');
+      assert.equal(await page!.locator('.annotation-item').count(), count);
+      await page!.locator('.annotation-collapse').click();
+      await page!.locator('.annotation-drawer-body').waitFor({ state: 'hidden' });
+      await page!.locator('.annotation-collapse').click();
+      await page!.getByRole('button', { name: '选择第 1 处标注' }).click();
+      const drawerBefore = (await page!.locator('.annotation-drawer').boundingBox())!.height;
+      await page!.getByRole('separator', { name: '调整标注列表高度' }).press('ArrowUp');
+      const drawerAfter = (await page!.locator('.annotation-drawer').boundingBox())!.height;
+      assert.notEqual(drawerBefore, drawerAfter);
+      assert.match(await page!.locator('.image-zoom-trigger').innerText(), /100%/);
+      await page!.locator('.image-viewer-viewport').focus();
+      await page!.keyboard.press('0');
+      await page!.screenshot({ path: resolve('artifacts/local-image-annotations.png') });
+      await page!.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+      await page!.screenshot({ path: resolve('artifacts/local-image-annotations-light.png') });
+      await page!.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+      await page!.getByRole('button', { name: '查看', exact: true }).click();
+    });
     await t.test('查看当前文件进入文件树，原消息仍展示保存的版本', async () => {
       const second = await sharp({
         create: { width: 400, height: 300, channels: 4, background: '#557bb5' },
@@ -149,7 +300,9 @@ test('本地图片流式展示、右栏缩放、文件树当前版本与历史�
         .png()
         .toBuffer();
       await writeFile(path, second);
+      await page!.getByRole('button', { name: '图片信息', exact: true }).click();
       await page!.getByRole('button', { name: '查看当前文件', exact: true }).click();
+      await page!.keyboard.press('Escape');
       await page!.waitForFunction(
         () =>
           document.querySelector<HTMLImageElement>('.image-viewer-stage img')?.naturalWidth === 400,
@@ -170,7 +323,8 @@ test('本地图片流式展示、右栏缩放、文件树当前版本与历史�
     });
     await t.test('窄栏仍能缩放，切到新会话不残留旧图片', async () => {
       await page!.setViewportSize({ width: 1120, height: 800 });
-      await page!.getByRole('button', { name: '适应窗口', exact: true }).click();
+      await page!.locator('.image-viewer-viewport').focus();
+      await page!.keyboard.press('0');
       assert.equal(
         await page!
           .locator('.image-viewer-toolbar')
@@ -180,7 +334,7 @@ test('本地图片流式展示、右栏缩放、文件树当前版本与历史�
       await page!.screenshot({ path: resolve('artifacts/local-image-narrow.png') });
       await page!.getByRole('button', { name: /新建会话/ }).click();
       await page!.locator('.chat-local-image').waitFor({ state: 'hidden' });
-      assert.equal(await page!.locator('.image-snapshot-header').count(), 0);
+      assert.equal(await page!.locator('.annotation-panel').count(), 0);
       await page!.locator('.sidebar-session').filter({ hasText: '验证本地图片' }).click();
       await page!.locator('.chat-local-image:not([disabled])').waitFor();
     });
@@ -196,6 +350,124 @@ test('本地图片流式展示、右栏缩放、文件树当前版本与历史�
           document.querySelector<HTMLImageElement>('.image-viewer-stage img')?.naturalWidth ===
           1000,
       );
+      await page.locator('.image-mode-toggle button').filter({ hasText: '标注' }).click();
+      await page.getByRole('button', { name: '选择第 1 处标注' }).click();
+      assert.equal(
+        await page.getByRole('textbox', { name: '第 1 处备注' }).inputValue(),
+        '缩放后的区域',
+      );
+    });
+    const waitProbe = async () => {
+      const deadline = Date.now() + 5000;
+      while (Date.now() < deadline) {
+        if (
+          await app!.evaluate(() =>
+            Boolean(
+              (globalThis as typeof globalThis & { annotationProbe?: AnnotationProbe })
+                .annotationProbe?.release,
+            ),
+          )
+        )
+          return;
+        await delay(25);
+      }
+      assert.fail('标注测试请求没有进入等待状态');
+    };
+    const releaseProbe = () =>
+      app!.evaluate(() => {
+        const probe = (globalThis as typeof globalThis & { annotationProbe: AnnotationProbe })
+          .annotationProbe;
+        probe.release?.();
+        delete probe.release;
+      });
+    await t.test('退出等待保存时锁定编辑，失败保留；丢弃后重开不编辑也可退出', async () => {
+      await app!.evaluate(({ ipcMain }, channel) => {
+        const state = globalThis as typeof globalThis & { annotationProbe: AnnotationProbe };
+        state.annotationProbe = { calls: 0 };
+        ipcMain.removeHandler(channel);
+        ipcMain.handle(
+          channel,
+          () =>
+            new Promise((_resolve, reject) => {
+              state.annotationProbe.calls += 1;
+              state.annotationProbe.release = () =>
+                reject(new Error('annotation-test-save-failed'));
+            }),
+        );
+      }, DESKTOP_IPC.imageAnnotationSave);
+      await page!.getByRole('textbox', { name: '第 1 处备注' }).fill('保存失败的修改');
+      await page!.getByRole('button', { name: '查看', exact: true }).click();
+      await waitProbe();
+      assert.equal(await page!.getByRole('textbox', { name: '第 1 处备注' }).isDisabled(), true);
+      assert.equal(
+        await page!.getByRole('button', { name: '撤销', exact: true }).isDisabled(),
+        true,
+      );
+      const count = await page!.locator('.annotation-item').count();
+      const area = (await page!.locator('.image-viewer-viewport').boundingBox())!;
+      await page!.mouse.move(area.x + 35, area.y + 35);
+      await page!.mouse.down();
+      await page!.mouse.move(area.x + 80, area.y + 80, { steps: 4 });
+      await page!.mouse.up();
+      assert.equal(await page!.locator('.annotation-item').count(), count);
+      await releaseProbe();
+      await page!.getByRole('button', { name: '放弃更改并关闭' }).waitFor();
+      assert.equal(
+        await page!.getByRole('textbox', { name: '第 1 处备注' }).inputValue(),
+        '保存失败的修改',
+      );
+      assert.equal(await page!.getByRole('textbox', { name: '第 1 处备注' }).isDisabled(), false);
+      await page!.getByRole('button', { name: '放弃更改并关闭' }).click();
+      await page!.waitForFunction(
+        () =>
+          document.querySelector('.image-mode-toggle button')?.getAttribute('aria-pressed') ===
+          'true',
+      );
+      await page!.locator('.image-mode-toggle button').filter({ hasText: '标注' }).click();
+      await page!.getByRole('button', { name: '选择第 1 处标注' }).click();
+      assert.equal(
+        await page!.getByRole('textbox', { name: '第 1 处备注' }).inputValue(),
+        '缩放后的区域',
+      );
+      await page!.getByRole('button', { name: '查看', exact: true }).click();
+      await page!.waitForFunction(
+        () =>
+          document.querySelector('.image-mode-toggle button')?.getAttribute('aria-pressed') ===
+          'true',
+      );
+    });
+    await t.test('退出标注使在途插入作废，重新进入可正常插入', async () => {
+      await app!.evaluate(({ ipcMain }, channel) => {
+        const state = globalThis as typeof globalThis & { annotationProbe: AnnotationProbe };
+        state.annotationProbe = { calls: 0 };
+        ipcMain.removeHandler(channel);
+        ipcMain.handle(
+          channel,
+          () =>
+            new Promise((resolve) => {
+              state.annotationProbe.calls += 1;
+              state.annotationProbe.release = () => resolve({ reason: 'version-changed' });
+            }),
+        );
+      }, DESKTOP_IPC.imageAnnotationPlan);
+      await page!.locator('.image-mode-toggle button').filter({ hasText: '标注' }).click();
+      const composer = page!.locator('.cy-composer textarea');
+      const previousDraft = await composer.inputValue();
+      await page!.getByRole('button', { name: '插入草稿', exact: true }).click();
+      await waitProbe();
+      await page!.getByRole('button', { name: '查看', exact: true }).click();
+      await releaseProbe();
+      await page!.locator('.image-mode-toggle button').filter({ hasText: '标注' }).click();
+      assert.equal(await composer.inputValue(), previousDraft);
+      await page!.getByRole('button', { name: '插入草稿', exact: true }).click();
+      await waitProbe();
+      await releaseProbe();
+      await page!.waitForFunction(() =>
+        document
+          .querySelector<HTMLTextAreaElement>('.cy-composer textarea')
+          ?.value.includes('缩放后的区域'),
+      );
+      assert.match(await page!.locator('.annotation-panel-insert').innerText(), /仅清单/);
     });
     assert.deepEqual(errors, []);
   } catch (error) {

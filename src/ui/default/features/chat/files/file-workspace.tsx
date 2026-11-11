@@ -10,13 +10,14 @@ import {
   Suspense,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, FolderTree, RefreshCw, Search, X } from 'lucide-react';
+import { ChevronRight, FolderTree, Info, RefreshCw, Search, X } from 'lucide-react';
 import type { Workspace } from '../../../../../shared/contracts/workspaces';
 import type { FileNavigationRequest } from '../../../../../shared/file-reference';
 import { FileIcon } from '../../../components/file-icon';
 import { MarkdownViewToggle } from '../../../components/markdown-view-toggle';
 import { Button } from '../../../components/ui/button';
 import { Input } from '../../../components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '../../../components/ui/popover';
 import type { FileViewController } from './file-view-controller';
 import { FilePreview } from './file-preview';
 import { ImageViewer } from '../../../components/image-viewer';
@@ -183,29 +184,51 @@ export function FileWorkspace({
       (watch) => watch.watchState !== 'watched' && watch.reason !== 'initializing',
     );
   const workspaceName = workspace?.root.split(/[\\/]/).filter(Boolean).at(-1) ?? '';
+  const imagePreview = mode === 'preview' && (Boolean(snapshot) || preview?.kind === 'image');
   return (
     <div className="file-workspace" ref={workspaceRef} data-mode={mode}>
       <div className="file-workspace-toolbar">
-        <nav aria-label={t('files.breadcrumb')} className="file-breadcrumb">
-          {(!snapshot || snapshotPath) && <span>{workspaceName}</span>}
-          {(mode === 'preview' ? parts : []).map((part, index) => (
-            <span className="file-breadcrumb-part" key={index}>
-              <ChevronRight size={11} />
-              <span>{part}</span>
-            </span>
-          ))}
-        </nav>
+        {imagePreview ? (
+          <div className="image-file-heading">
+            <FileIcon path={parts.at(-1) ?? 'image.png'} size={15} />
+            <span title={parts.at(-1)}>{parts.at(-1)}</span>
+          </div>
+        ) : (
+          <nav aria-label={t('files.breadcrumb')} className="file-breadcrumb">
+            {(!snapshot || snapshotPath) && <span>{workspaceName}</span>}
+            {(mode === 'preview' ? parts : []).map((part, index) => (
+              <span className="file-breadcrumb-part" key={index}>
+                <ChevronRight size={11} />
+                <span>{part}</span>
+              </span>
+            ))}
+          </nav>
+        )}
         <div className="file-workspace-actions">
-          <Button
-            aria-label={t('files.refresh')}
-            title={t('files.refresh')}
-            size="icon-sm"
-            variant="ghost"
-            onClick={controller.refresh}
-            disabled={state.status !== 'ready'}
-          >
-            <RefreshCw className="size-icon-sm" />
-          </Button>
+          {imagePreview && !snapshot && (
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button size="icon-sm" variant="ghost" aria-label={t('files.image.info')}>
+                  <Info size={15} />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="image-metadata-popover">
+                <p className="image-metadata-path">{currentPath}</p>
+              </PopoverContent>
+            </Popover>
+          )}
+          {!snapshot && (
+            <Button
+              aria-label={t('files.refresh')}
+              title={t('files.refresh')}
+              size="icon-sm"
+              variant="ghost"
+              onClick={controller.refresh}
+              disabled={state.status !== 'ready'}
+            >
+              <RefreshCw className="size-icon-sm" />
+            </Button>
+          )}
           {!snapshot && mode === 'preview' && isMarkdown && preview && 'content' in preview && (
             <MarkdownViewToggle onValueChange={controller.setMarkdownMode} value={markdownMode} />
           )}
@@ -539,7 +562,7 @@ export function FileWorkspace({
                 ? `${preview.size.toLocaleString()} B${'encoding' in preview ? ' · ' + preview.encoding : ''}`
                 : workspaceName}
         </span>
-        <span>{t('files.readOnly')}</span>
+        <span>{t(imagePreview ? 'files.image.originalUnchanged' : 'files.readOnly')}</span>
       </footer>
     </div>
   );

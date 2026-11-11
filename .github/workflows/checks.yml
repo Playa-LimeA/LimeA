@@ -115,6 +115,8 @@ jobs:
         run: pnpm test:database
       - name: Test - annotations
         run: pnpm test:annotations
+      - name: Test - local images
+        run: pnpm test:local-images
       - name: Test - harness core
         run: pnpm test:harness:core
       - name: Test - tools
