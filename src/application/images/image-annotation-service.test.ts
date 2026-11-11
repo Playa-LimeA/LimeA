@@ -87,7 +87,7 @@ function insertFixture() {
   return { service, state, input };
 }
 
-test('五条全部满足时给出相对路径', async () => {
+test('全部条件满足时给出相对路径', async () => {
   const { service, input } = insertFixture();
   assert.deepEqual(await service.plan(input), { relativePath: 'draft.png' });
 });
