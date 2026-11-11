@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from './ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import { Slider } from './ui/slider';
-import { IMAGE_ZOOM_STOPS, nearestZoomStop } from './image-viewport';
+import { IMAGE_ZOOM_STOPS, nearestZoomStop, stepImageZoom } from './image-viewport';
 
 export function ImageZoomControl({
   scale,
@@ -43,8 +43,27 @@ export function ImageZoomControl({
           aria-valuetext={isFit ? t('files.image.fitValue', { percent }) : percent}
           onPointerDown={() => onChange(IMAGE_ZOOM_STOPS[nearestZoomStop(scale)]!)}
           onKeyDown={(event) => {
-            if (event.key === 'Home') onChange(IMAGE_ZOOM_STOPS[0]);
-            else if (event.key === 'End') onChange(IMAGE_ZOOM_STOPS.at(-1)!);
+            let next: number;
+            switch (event.key) {
+              case 'ArrowLeft':
+              case 'ArrowDown':
+                next = stepImageZoom(scale, -1);
+                break;
+              case 'ArrowRight':
+              case 'ArrowUp':
+                next = stepImageZoom(scale, 1);
+                break;
+              case 'Home':
+                next = IMAGE_ZOOM_STOPS[0];
+                break;
+              case 'End':
+                next = IMAGE_ZOOM_STOPS.at(-1)!;
+                break;
+              default:
+                return;
+            }
+            event.preventDefault();
+            onChange(next);
           }}
           onValueChange={([index]) => {
             if (index !== undefined) onChange(IMAGE_ZOOM_STOPS[index]!);

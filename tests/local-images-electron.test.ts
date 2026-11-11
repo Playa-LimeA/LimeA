@@ -136,6 +136,35 @@ test('本地图片流式展示、右栏缩放、文件树当前版本与历史�
       await page!.keyboard.press('Escape');
       await page!.locator('.image-zoom-trigger').click();
       assert.equal(await page!.locator('.image-zoom-trigger').innerText(), fitLabel);
+      const fitScale = await page!.locator('.image-viewer-stage img').evaluate((node) => {
+        const image = node as HTMLImageElement;
+        return image.getBoundingClientRect().width / image.naturalWidth;
+      });
+      const zoomStops = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 4, 8];
+      for (const [key, direction] of [
+        ['ArrowLeft', -1],
+        ['ArrowDown', -1],
+        ['ArrowRight', 1],
+        ['ArrowUp', 1],
+      ] as const) {
+        const expectedScale =
+          direction === 1
+            ? (zoomStops.find((stop) => stop > fitScale + 0.00001) ?? fitScale)
+            : (zoomStops.findLast((stop) => stop < fitScale - 0.00001) ?? fitScale);
+        await slider.press(key);
+        assert.equal(
+          await page!.locator('.image-zoom-trigger').innerText(),
+          `${Math.round(expectedScale * 100)}%`,
+          key,
+        );
+        assert.equal(
+          await page!
+            .getByRole('button', { name: '适应窗口', exact: true })
+            .getAttribute('aria-pressed'),
+          'false',
+        );
+        await page!.getByRole('button', { name: '适应窗口', exact: true }).click();
+      }
       // 拟合值不是档位时，点击已经显示在最近档位的滑块也必须确认该档。
       const nearestStop = [10, 25, 50, 75, 100, 150, 200, 400, 800][
         Number(await slider.getAttribute('aria-valuenow'))
@@ -152,6 +181,9 @@ test('本地图片流式展示、右栏缩放、文件树当前版本与历史�
       await page!.screenshot({ path: resolve('artifacts/local-image-zoom.png') });
       await page!.getByRole('button', { name: '原始大小 · 100%', exact: true }).click();
       await page!.keyboard.press('Escape');
+      await page!.waitForFunction(() =>
+        document.activeElement?.classList.contains('image-zoom-trigger'),
+      );
       await page!.locator('.image-viewer-viewport').focus();
       const center = () =>
         page!.evaluate(() => {
