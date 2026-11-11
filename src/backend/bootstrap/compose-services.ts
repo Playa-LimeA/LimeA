@@ -680,13 +680,17 @@ export function composeServices(options: {
     conversations: database.store,
     isInternalSession: async (id) =>
       Boolean(await database.store.getAgentTask({ childSessionId: id })),
-    runtimeHistory: async (runId) => [
-      ...(await agents.history(runId)),
-      ...(await database.store.commandResultHistory(runId)).map((o) => ({
-        beforePartOrdinal: o.beforePartOrdinal,
-        message: { role: 'user' as const, content: o.text },
-      })),
-    ],
+    // 分支运行的观察仍记在最初来源运行上，按来源运行读取，分支历史与分叉时一致。
+    runtimeHistory: async (branchRunId) => {
+      const runId = (await database.store.getBranchSourceRun(branchRunId)) ?? branchRunId;
+      return [
+        ...(await agents.history(runId)),
+        ...(await database.store.commandResultHistory(runId)).map((o) => ({
+          beforePartOrdinal: o.beforePartOrdinal,
+          message: { role: 'user' as const, content: o.text },
+        })),
+      ];
+    },
     onRunAdmitted: async (run, connection, profile, internal) => {
       await connections.bindRun(run.runId, run.sessionId);
       if (internal?.agentTask) {

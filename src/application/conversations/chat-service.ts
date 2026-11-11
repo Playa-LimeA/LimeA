@@ -52,6 +52,7 @@ const startInputSchema = z
   .strict();
 
 import { ChatServiceError } from './errors.ts';
+import { runVisibleToSession } from './branch-access.ts';
 export { ChatServiceError } from './errors.ts';
 
 export type ChatModelConnection = ModelConnection & {
@@ -366,7 +367,7 @@ export function createChatService(
         .parse(value);
       const record = await options.conversations.getToolExecution(input.executionId);
       const run = record ? await options.conversations.getRun(record.runId) : null;
-      if (!record || run?.sessionId !== input.sessionId)
+      if (!record || !(await runVisibleToSession(options.conversations, run, input.sessionId)))
         throw new ChatServiceError('tool-missing', '工具记录不存在');
       return record.result;
     },
