@@ -471,6 +471,7 @@ export function composeServices(options: {
   );
   const messageImages = createMessageImageService(database.store);
   const imageAnnotations = createImageAnnotationService(database.store, {
+    getMessage: (messageId) => database.store.getMessage(messageId),
     getSession: (sessionId) => database.store.getSession(sessionId),
     getSavedMessageImage: (input) => database.store.getSavedMessageImage(input),
     readCurrent: (input) => messageImages.get(input),

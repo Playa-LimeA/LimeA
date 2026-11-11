@@ -508,6 +508,7 @@ export const enUS = {
       'Inserted: image path + annotation list ({{count}} items, verified at insert time)',
     insertedList: 'Inserted: list only ({{reason}})',
     insertSessionChanged: 'The conversation changed, so nothing was inserted',
+    insertChanged: 'The annotations changed, so nothing was inserted; insert again',
     reason: {
       workspaceMismatch: 'the image is no longer in the current workspace',
       noRelativePath: 'the image is outside the workspace, so there is no relative path',

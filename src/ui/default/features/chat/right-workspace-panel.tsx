@@ -503,6 +503,7 @@ export function RightWorkspacePanel({
                   getMessageImage={services.getMessageImage}
                   annotations={annotationApi}
                   onInsertText={onInsertDraftText}
+                  draftSessionId={sessionId}
                 />
               ) : (
                 <div className="file-workspace-loading" role="status">

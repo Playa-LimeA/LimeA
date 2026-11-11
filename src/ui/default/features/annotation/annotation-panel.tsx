@@ -33,6 +33,7 @@ export function AnnotationPanel({
   language,
   onClose,
   onInsertText,
+  draftSessionId,
 }: {
   api: ImageAnnotationsApi;
   target: Pick<MessageImageInput, 'sessionId' | 'messageId' | 'source'>;
@@ -41,6 +42,8 @@ export function AnnotationPanel({
   onClose: () => void;
   /** 返回 false 表示草稿已切走（会话已变），调用方应提示未插入。 */
   onInsertText?: ((text: string, sessionId: string) => boolean) | undefined;
+  /** 草稿所属会话；子代理消息的图片会话与主会话不同，不能拿图片会话去比较。 */
+  draftSessionId?: string | null | undefined;
 }) {
   const { t } = useTranslation('shell');
   const surface = useRef<HTMLDivElement>(null);
@@ -57,7 +60,11 @@ export function AnnotationPanel({
     plan: ImageAnnotationInsertPlan;
     count: number;
   } | null>(null);
-  const [insertError, setInsertError] = useState<'failed' | 'session-changed' | null>(null);
+  const [insertError, setInsertError] = useState<'failed' | 'session-changed' | 'changed' | null>(
+    null,
+  );
+  // 插入要等保存与核对；期间继续编辑会让清单落后于存储，插入前用它判断。
+  const revision = useRef(0);
 
   const key = `${target.sessionId}\u0000${target.messageId}\u0000${target.source}`;
   const identity = useMemo(
@@ -109,6 +116,7 @@ export function AnnotationPanel({
       document: latest.current,
       onChange(value) {
         latest.current = value;
+        revision.current += 1;
         setDocument(value);
         // 内容变了，上一次「已插入」的说明不再准确。
         setInserted(null);
@@ -134,6 +142,7 @@ export function AnnotationPanel({
       items: value.items.map((item) => (item.id === id ? { ...item, note } : item)),
     };
     latest.current = next;
+    revision.current += 1;
     setDocument(next);
     setInserted(null);
     setInsertError(null);
@@ -148,6 +157,7 @@ export function AnnotationPanel({
     setInserting(true);
     setInserted(null);
     setInsertError(null);
+    const at = revision.current;
     try {
       // 插入前必须落库：清单与存储不一致时，模型拿到的说明会和重新打开的标注不符。
       if (!(await saver.flush())) {
@@ -155,8 +165,16 @@ export function AnnotationPanel({
         return;
       }
       const plan = await api.planImageAnnotationInsert(identity);
+      // 等待期间改过标注：不能把旧内容写进草稿却显示成功。
+      if (revision.current !== at) {
+        setInsertError('changed');
+        return;
+      }
       // 等待期间用户可能切了会话：由宿主按当前草稿判断，避免把 A 会话的清单写进 B。
-      if (!onInsertText(annotationInsertText(value, language, plan), identity.sessionId)) {
+      if (
+        !draftSessionId ||
+        !onInsertText(annotationInsertText(value, language, plan), draftSessionId)
+      ) {
         setInsertError('session-changed');
         return;
       }
@@ -166,7 +184,7 @@ export function AnnotationPanel({
     } finally {
       setInserting(false);
     }
-  }, [api, identity, inserting, language, onInsertText, saver]);
+  }, [api, draftSessionId, identity, inserting, language, onInsertText, saver]);
 
   const close = useCallback(async () => {
     const ok = await saver.flush();
@@ -313,7 +331,9 @@ export function AnnotationPanel({
                   {t(
                     insertError === 'session-changed'
                       ? 'annotation.insertSessionChanged'
-                      : 'annotation.insertFailed',
+                      : insertError === 'changed'
+                        ? 'annotation.insertChanged'
+                        : 'annotation.insertFailed',
                   )}
                 </p>
               ) : null}

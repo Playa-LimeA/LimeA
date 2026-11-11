@@ -43,6 +43,7 @@ export function FileWorkspace({
   getMessageImage,
   annotations,
   onInsertText,
+  draftSessionId,
 }: {
   active: boolean;
   mode: 'browser' | 'preview';
@@ -55,6 +56,7 @@ export function FileWorkspace({
   getMessageImage?: LocalImagesApi['getMessageImage'];
   annotations?: ImageAnnotationsApi | undefined;
   onInsertText?: ((text: string, sessionId: string) => boolean) | undefined;
+  draftSessionId?: string | null | undefined;
 }) {
   const { t } = useTranslation('shell');
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
@@ -238,6 +240,7 @@ export function FileWorkspace({
                 getImage={getMessageImage}
                 annotations={annotations}
                 onInsertText={onInsertText}
+                draftSessionId={draftSessionId}
                 onCurrent={snapshotPath ? () => onOpenFile(snapshotPath, true) : undefined}
               />
             ) : !workspace ? (

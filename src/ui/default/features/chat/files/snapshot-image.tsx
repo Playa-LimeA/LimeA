@@ -18,6 +18,7 @@ export function SnapshotImage({
   annotations,
   language,
   onInsertText,
+  draftSessionId,
 }: {
   snapshot: MessageImage;
   input: MessageImageInput;
@@ -26,6 +27,7 @@ export function SnapshotImage({
   annotations?: ImageAnnotationsApi | undefined;
   language?: 'zh-CN' | 'en-US';
   onInsertText?: ((text: string, sessionId: string) => boolean) | undefined;
+  draftSessionId?: string | null | undefined;
 }) {
   const { t, i18n } = useTranslation('shell');
   const resolved =
@@ -76,6 +78,7 @@ export function SnapshotImage({
           language={resolved}
           onClose={() => setAnnotating(false)}
           onInsertText={onInsertText}
+          draftSessionId={draftSessionId}
         />
       ) : null}
       {value.image && !annotating && (

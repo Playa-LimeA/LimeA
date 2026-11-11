@@ -469,6 +469,7 @@ export const zhCN = {
     insertedPath: '已插入：路径 + {{count}} 条标注（插入时已核对）',
     insertedList: '已插入：仅清单（{{reason}}）',
     insertSessionChanged: '会话已切换，未插入草稿',
+    insertChanged: '标注已修改，未插入；请再点一次',
     reason: {
       workspaceMismatch: '图片已不在当前工作区',
       noRelativePath: '图片在工作区外，没有相对路径',

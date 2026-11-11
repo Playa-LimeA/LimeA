@@ -4,6 +4,7 @@ import { createImageAnnotationService } from './image-annotation-service.ts';
 import type { AnnotationDocument } from '../../shared/contracts/image-annotation.ts';
 import type { MessageImage } from '../../shared/contracts/local-images.ts';
 import type { SessionSummary } from '../ports/conversation-store.ts';
+import type { ChatMessage } from '../../shared/contracts/chat.ts';
 
 const document: AnnotationDocument = {
   version: 1,
@@ -75,6 +76,7 @@ function insertFixture() {
       saveImageAnnotation: async () => {},
     },
     {
+      getMessage: async () => null,
       getSession: async () => state.session,
       getSavedMessageImage: async () => state.saved,
       readCurrent: async () => state.current,
@@ -172,6 +174,7 @@ test('会话不存在或重读失败时分别拒绝与降级', async () => {
   const service = createImageAnnotationService(
     { getImageAnnotation: async () => null, saveImageAnnotation: async () => {} },
     {
+      getMessage: async () => null,
       getSession: async () => unreadable.state.session,
       getSavedMessageImage: async () => unreadable.state.saved,
       readCurrent: async () => {
@@ -193,4 +196,55 @@ test('未注入核对能力时拒绝规划，避免悄悄放出路径', async ()
     service.plan({ sessionId: 'session-1', messageId: 'assistant-1', source: 'draft.png' }),
     /image-annotation-insert-unavailable/,
   );
+});
+
+test('中文与空格路径按消息原文归一：读写与核对都命中同一个快照键', async () => {
+  const received: string[] = [];
+  let savedTarget = '';
+  const message = {
+    sessionId: 'session-1',
+    // 含空格的中文路径在 Markdown 里用尖括号写法，快照按尖括号里的原文保存。
+    parts: [{ kind: 'text', text: '![预览](<测试 image.png>)' }],
+  } as unknown as ChatMessage;
+  const service = createImageAnnotationService(
+    {
+      getImageAnnotation: async (input) => {
+        received.push(input.source);
+        return null;
+      },
+      saveImageAnnotation: async (input) => {
+        received.push(input.source);
+        savedTarget = input.document.target.source;
+      },
+    },
+    {
+      getMessage: async () => message,
+      getSession: async () =>
+        ({ sessionId: 'session-1', workspaceId: 'workspace-1', conversationMode: 'work' }) as never,
+      getSavedMessageImage: async (input) => {
+        received.push(input.source);
+        return snapshotImage();
+      },
+      readCurrent: async (input) => {
+        received.push(input.source);
+        return snapshotImage();
+      },
+      resolveModel: async () => ({ toolsSupported: true, imageInputSupported: true }),
+    },
+  );
+  const encoded = encodeURIComponent('测试 image.png');
+  const input = { sessionId: 'session-1', messageId: 'assistant-1', source: encoded };
+  await service.get(input);
+  await service.save({
+    ...input,
+    document: { ...document, target: { messageId: 'assistant-1', source: encoded } },
+  });
+  assert.deepEqual(await service.plan(input), { relativePath: 'draft.png' });
+  assert.deepEqual(received, [
+    '测试 image.png',
+    '测试 image.png',
+    '测试 image.png',
+    '测试 image.png',
+  ]);
+  assert.equal(savedTarget, '测试 image.png');
 });
