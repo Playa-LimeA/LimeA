@@ -67,6 +67,12 @@ test('面板声明与宿主模式取交集，拒绝越界入口、重复标识�
   assert.equal(panelAvailableInMode(panel, 'work'), false);
   assert.equal(panelAvailableInMode(panel, 'learn'), false);
   assert.deepEqual(pluginPermissions(parsed), ['fs:plugin-data']);
+  // 独立标签由模式的 pluginTabs 开关控制，仍须插件 modes 同时允许。
+  const tab = { placement: 'tab' as const, modes: ['work', 'chat'] as const };
+  assert.equal(panelAvailableInMode(tab, 'work'), true);
+  assert.equal(panelAvailableInMode(tab, 'chat'), true);
+  assert.equal(panelAvailableInMode(tab, 'learn'), false);
+  assert.equal(panelAvailableInMode({ ...tab, modes: ['group'] }, 'group'), false);
   for (const patch of [{ entry: '../bad.mjs' }, { id: 'another.game' }])
     assert.throws(() =>
       pluginManifestSchema.parse({

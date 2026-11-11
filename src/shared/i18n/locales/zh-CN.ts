@@ -1007,6 +1007,7 @@ export const zhCN = {
       background: '壁纸',
       miniGame: '小游戏',
       miniApp: '小应用',
+      tab: '工作区标签',
       tools: '模型工具',
       settings: '设置界面',
     },

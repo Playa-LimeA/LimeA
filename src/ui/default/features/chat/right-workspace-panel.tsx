@@ -260,6 +260,7 @@ export function RightWorkspacePanel({
           .find((panel) => panel.tools?.some((tool) => tool.name === activePluginTool));
         if (
           !panel ||
+          panel.placement === 'tab' ||
           !availableEntries.includes(panel.placement) ||
           !panel.modes.includes(conversationMode)
         )

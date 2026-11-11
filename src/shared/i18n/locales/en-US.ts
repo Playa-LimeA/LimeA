@@ -1071,6 +1071,7 @@ export const enUS = {
       background: 'Wallpaper',
       miniGame: 'Games',
       miniApp: 'Apps',
+      tab: 'Workspace tab',
       tools: 'Model tools',
       settings: 'Settings panel',
     },
