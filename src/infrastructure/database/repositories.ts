@@ -60,6 +60,7 @@ import { settleToolRecords } from './tool-record.ts';
 import { createWorkspaceRepositories } from './workspaces.ts';
 import { createQuestionRepositories } from './questions.ts';
 import { createTodoRepositories } from './todos.ts';
+import { createConversationBranchRepositories } from './conversation-branches.ts';
 import { createAutomationRepositories } from './automations.ts';
 import type { AutomationStore } from '../../application/ports/automation-store.ts';
 import { createApprovalRepositories } from './approvals.ts';
@@ -566,6 +567,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...createBrowserRepositories(db),
     ...createSubagentRepositories(db, (action) => transaction(db, action)),
     ...createTodoRepositories(db, (action) => transaction(db, action)),
+    ...createConversationBranchRepositories(db, (action) => transaction(db, action), getSession),
     ...createAutomationRepositories(db, (action) =>
       db.isTransaction ? action() : transaction(db, action),
     ),
