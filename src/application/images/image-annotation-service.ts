@@ -79,8 +79,8 @@ export function createImageAnnotationService(
       return store.saveImageAnnotation({ ...key, document, now: Date.now() });
     },
     /**
-     * 是否可以把原图路径写进草稿。五条全部满足才给路径，否则给一个可解释的原因：
-     * 工作区归属 → 相对路径 → 与快照一致 → 源图符合读图限制 → 当前配置可调用 ReadImage。
+     * 是否可以把原图路径写进草稿。逐条满足才给路径，否则给一个可解释的原因：
+     * 快照就绪 → 工作区归属 → 相对路径 → 预览可取 → 与快照一致 → 源图限制 → 模式与模型可读图。
      */
     async plan(input: ImageAnnotationInput): Promise<ImageAnnotationInsertPlan> {
       if (!deps) throw new Error('image-annotation-insert-unavailable');
