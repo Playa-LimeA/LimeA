@@ -1782,6 +1782,7 @@ export const zhCN = {
       label: '右侧工作区标签',
       add: '添加工作区标签',
       close: '关闭标签：{{name}}',
+      updated: '{{name}}（有更新）',
     },
     statusPanel: {
       title: '会话状态',

@@ -40,7 +40,7 @@ import type { SubagentNavigation } from './subagent-context';
 import type { FileChangeDetailsIdentity } from './file-change-details';
 import { LocalImageHostContext } from '../../components/ai-elements/local-image';
 import { SubagentsPanel } from './subagents-panel';
-import type { ConversationMode } from '../../../../shared/conversation-modes';
+import { panelAvailableInMode, type ConversationMode } from '../../../../shared/conversation-modes';
 import { PluginLauncher } from './plugin-launcher';
 import { PluginWorkspacePanel } from '../../../../plugins/renderer/workspace-panel';
 import type { PluginPanelView } from '../../../../shared/contracts/plugin-panels';
@@ -143,6 +143,8 @@ export function RightWorkspacePanel({
   const [entries, setEntries] = useState<WorkspaceEntry[]>([]);
   const pluginPanels = usePluginTabPanels(services, conversationMode);
   const [pluginTabIds, setPluginTabIds] = useState<string[]>([]);
+  // 主聊调用插件工具时，用户正在看其他标签则只标记更新，不抢焦点。
+  const [updatedTabs, setUpdatedTabs] = useState<ReadonlySet<string>>(() => new Set());
   // 停用、移除或换模式后不再可用的面板随插件列表一起移出标签栏，实例由面板组件撤销。
   const openPluginTabs = pluginTabIds.flatMap((id) => {
     const panel = pluginPanels.find((item) => item.id === id);
@@ -188,6 +190,16 @@ export function RightWorkspacePanel({
   const fileActive = active && (fileSelected || imageSelected || selected?.id === 'files');
   const selectedPath = fileSelected ? controller.resolvePath(selected.path) : null;
   const selectedId = selectedPath ? filePanelTab(selectedPath).id : (selected?.id ?? '');
+  const focusRef = useRef({ active, selectedId });
+  focusRef.current = { active, selectedId };
+  useEffect(() => {
+    if (!active || !updatedTabs.has(selectedId)) return;
+    setUpdatedTabs((current) => {
+      const next = new Set(current);
+      next.delete(selectedId);
+      return next;
+    });
+  }, [active, selectedId, updatedTabs]);
   const paths =
     selectedPath && !files.tabs.includes(selectedPath) ? [...files.tabs, selectedPath] : files.tabs;
   const tabs = [
@@ -300,9 +312,24 @@ export function RightWorkspacePanel({
         const panel = settings.plugins
           .flatMap((plugin) => plugin.panels ?? [])
           .find((panel) => panel.tools?.some((tool) => tool.name === activePluginTool));
+        if (panel?.placement === 'tab') {
+          if (!panelAvailableInMode(panel, conversationMode)) return;
+          openedPluginRun.current = latestRunId;
+          const tabId = pluginPanelTab(panel.id).id;
+          const focus = focusRef.current;
+          if (focus.active && focus.selectedId && focus.selectedId !== tabId) {
+            setPluginTabIds((current) =>
+              current.includes(panel.id) ? current : [...current, panel.id],
+            );
+            setUpdatedTabs((current) => new Set(current).add(tabId));
+            return;
+          }
+          openPluginTab(panel.id);
+          revealRef.current?.();
+          return;
+        }
         if (
           !panel ||
-          panel.placement === 'tab' ||
           !availableEntries.includes(panel.placement) ||
           !panel.modes.includes(conversationMode)
         )
@@ -316,7 +343,15 @@ export function RightWorkspacePanel({
     return () => {
       disposed = true;
     };
-  }, [activePluginTool, latestRunId, services, availableEntries, conversationMode, openEntry]);
+  }, [
+    activePluginTool,
+    latestRunId,
+    services,
+    availableEntries,
+    conversationMode,
+    openEntry,
+    openPluginTab,
+  ]);
   const previousChanges = useRef<typeof changes>(null);
   useEffect(() => {
     if (changes && changes !== previousChanges.current) {
@@ -473,7 +508,12 @@ export function RightWorkspacePanel({
                         className="workspace-tab-trigger"
                         value={tab.id}
                         title={tab.kind === 'file' || tab.kind === 'image' ? tab.path : title(tab)}
-                        aria-label={title(tab)}
+                        aria-label={
+                          updatedTabs.has(tab.id)
+                            ? t('chat.panelTabs.updated', { name: title(tab) })
+                            : title(tab)
+                        }
+                        data-updated={updatedTabs.has(tab.id) || undefined}
                         onKeyDown={(event) => {
                           if (event.key === 'Delete') {
                             event.preventDefault();
