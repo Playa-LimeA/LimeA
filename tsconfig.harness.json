@@ -12,7 +12,7 @@
   "include": [
     "src/harness/**/*.ts",
     "src/infrastructure/filesystem/**/*.ts",
-    "src/infrastructure/connections/**/*.ts",
+    "src/application/connections/providers/**/*.ts",
     "src/infrastructure/web/**/*.ts",
     "src/infrastructure/commands/**/*.ts",
     "src/infrastructure/sandbox/mxc-runtime.ts",

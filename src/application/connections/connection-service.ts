@@ -4,16 +4,12 @@ import type {
   ConnectionHttpRequest,
   ConnectionHttpResponse,
 } from '@limea/plugin-api';
-import {
-  canonicalGmailWrite,
-  checkGmailRead,
-  gmailOrigin,
-} from '../../infrastructure/connections/gmail-operations.ts';
+import { canonicalGmailWrite, checkGmailRead, gmailOrigin } from './providers/gmail-operations.ts';
 import {
   canonicalGithubWrite,
   checkGithubRead,
   githubOrigin,
-} from '../../infrastructure/connections/github-operations.ts';
+} from './providers/github-operations.ts';
 import type { GithubDeviceProvider, GithubDeviceCode } from './github-device.ts';
 import { checkCredentialRequest } from './credential-request.ts';
 import { canonicalNotionWrite } from './credential-write.ts';

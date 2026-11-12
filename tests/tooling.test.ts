@@ -69,10 +69,10 @@ const boundaryCases = [
 ] as const;
 const boundaryProbes = boundaryCases.map(([filePath, code]) => probe(code, filePath));
 const harnessBoundaryCases = [
-  'import { isConnectionWriteTool } from "../../infrastructure/connections/connection-operations.ts"; export { isConnectionWriteTool };',
+  'import { isConnectionWriteTool } from "../../application/connections/providers/connection-operations.ts"; export { isConnectionWriteTool };',
   'export { createModelTools } from "../../integrations/models/model-tools.ts";',
   'import type { PluginConnectionFactory } from "../../plugins/backend/tool-registry.ts"; export type Factory = PluginConnectionFactory;',
-  'void import("@/infrastructure/connections/connection-operations.ts");',
+  'void import("@/application/connections/providers/connection-operations.ts");',
   'void import("../../integrations/models/model-tools.ts");',
   'void import("../../plugins/backend/tool-registry.ts");',
   'export type Registry = import("../../plugins/backend/tool-registry.ts").PluginConnectionFactory;',
@@ -135,7 +135,7 @@ const applicationBoundaryCases = [
   ],
   [
     'src/application/skills/skill-service.ts',
-    'export type Name = typeof import("../../infrastructure/connections/connection-operations.ts").resolveConnectionToolWrite;',
+    'export type Name = typeof import("../../infrastructure/web/search-http.ts").createSearchHttp;',
   ],
   [
     'src/application/search/search-service.ts',
