@@ -322,3 +322,27 @@ test('接口版本 13 允许纯面板插件注册右侧标签，旧版本拒绝 
     false,
   );
 });
+
+test('接口版本 14 继承标签与工具能力，记忆声明不会改变版本 13', () => {
+  const panel = {
+    id: `${base.id}.notes`,
+    name: 'Notes',
+    entry: 'panel.mjs',
+    placement: 'tab',
+    modes: ['work'],
+  };
+  const memory = { sources: ['profile'], suppress: ['profile'] };
+  for (const extra of [{ panels: [panel] }, { memory }, { panels: [panel], memory }]) {
+    const manifest = parsePluginManifest({
+      ...base,
+      apiVersion: 14,
+      tools: [{ ...tool, access: 'local' }],
+      ...extra,
+    });
+    assert.ok(manifest.apiVersion === 14);
+    assert.equal(manifest.tools[0]?.access, 'local');
+    if ('panels' in extra) assert.equal(pluginPanels(manifest)[0]?.placement, 'tab');
+  }
+  assert.throws(() => parsePluginManifest({ ...base, apiVersion: 13, memory }), /memory/);
+  assert.throws(() => parsePluginManifest({ ...base, apiVersion: 14, tools: [tool] }), /access/);
+});

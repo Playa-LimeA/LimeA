@@ -1,5 +1,7 @@
 # LimeA 插件契约
 
+接口版本 14 提供可选 `AbilityPluginContext.memory`，类型见 `memory.d.ts`。声明 `memory: { sources: ['profile'], suppress: [] }` 后调用 `context.memory.register({ async contribute(request, signal) { return { contributions: [{ source: 'profile', text: '有限参考文本' }] }; } })`。宿主只提供步骤、模式和不透明范围键；不开放宿主历史、内置记忆或写回。空、失败、超时、卸载和超预算贡献不能抑制内置内容。完整约束见主仓库 `docs/memory.md`。
+
 接口版本 9 扩展背景 `BackgroundContext`：提供所属插件的 `command`、资源基址、可见性订阅和受控 `setAppearance`。媒体就绪后激活背景，传入 `null` 或停用会恢复默认外观。需要这些能力的插件声明版本 9；旧版清单继续兼容。详细生命周期及独立回环媒体框架见 `docs/workspace-plugins.md`。
 
 更新后的后台上下文还提供可选的 `images.thumbnail(Uint8Array)`，复用宿主图像解码库。只处理插件传入的字节，不开放路径读取。输入限制 32 MiB、64 MP，输出不超过 320×180 / 128 KiB 的静态 WebP data URL；损坏、不支持或超限返回 `null`。动图封面抽取后续帧避免开场黑屏。兼容旧宿主时先检查 `images`；停用后服务不可调用。

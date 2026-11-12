@@ -39,6 +39,7 @@ export type * from './storage.d.ts';
 
 export type * from './tools.d.ts';
 export type * from './private-model.d.ts';
+export type * from './memory.d.ts';
 
 export type {
   PluginConnections,
