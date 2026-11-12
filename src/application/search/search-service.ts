@@ -3,7 +3,7 @@ import type { ToolScope } from '../../harness/ports/tool.ts';
 import type { PluginHost } from '../../plugins/backend/plugin-host.ts';
 import { builtinSearchProviders } from '@limea/search-providers';
 import { createSearchHttp, searchError } from '../../infrastructure/web/search-http.ts';
-import { abortable } from '../../infrastructure/web/network.ts';
+import { abortable } from '../../shared/abortable.ts';
 import {
   DEFAULT_SEARCH_STATE,
   publicSearchConfigSchema,
