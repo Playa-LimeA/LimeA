@@ -4,12 +4,12 @@
 
 ## 从哪里开始
 
-| 你的目标       | 建议阅读顺序                                                                                                                                                                         |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 使用应用       | [会话模式](./conversation/conversation-modes.md) → [模型配置与调用](./models/models.md) → [工作区与权限](./workspace/workspaces.md)                                                  |
-| 制作和分享角色 | [角色管理与提示词](./characters/character-prompts.md) → [角色卡文件格式](./characters/character-card-format.md) → [角色商店](./characters/character-market.md)；需要朗读时查看[语音合成](./speech/speech.md) |
+| 你的目标       | 建议阅读顺序                                                                                                                                                                                                                          |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 使用应用       | [会话模式](./conversation/conversation-modes.md) → [模型配置与调用](./models/models.md) → [工作区与权限](./workspace/workspaces.md)                                                                                                   |
+| 制作和分享角色 | [角色管理与提示词](./characters/character-prompts.md) → [角色卡文件格式](./characters/character-card-format.md) → [角色商店](./characters/character-market.md)；需要朗读时查看[语音合成](./speech/speech.md)                          |
 | 开发插件或技能 | [插件管理与职责](./plugins/plugin-management.md) → [工作区插件](./plugins/workspace-plugins.md)或[搜索来源插件](./plugins/search-plugins.md)、[语音渠道插件](./speech/speech-plugins.md)；编写任务指令查看[技能](./plugins/skills.md) |
-| 参与项目开发   | [开发说明](./development/development.md) → [持久运行内核](./harness/harness.md) → [数据库](./development/database.md) → 对应功能文档                                                |
+| 参与项目开发   | [开发说明](./development/development.md) → [持久运行内核](./harness/harness.md) → [数据库](./development/database.md) → 对应功能文档                                                                                                  |
 
 ## 如何阅读这些文档
 
@@ -47,14 +47,14 @@
 
 有界长期偏好、工作区约定和角色互动记忆见[记忆](./conversation/memory.md)，包含开关、删除截止、费用预算、来源继承和插件接口版本 14。
 
-| 文档                                                                        | 性质       | 内容                                                       |
-| --------------------------------------------------------------------------- | ---------- | ---------------------------------------------------------- |
-| [会话模式](./conversation/conversation-modes.md)                            | 使用与实现 | 各模式的开放能力、共享逻辑和生命周期。                     |
-| [会话历史职责拆分](./conversation/chat-history-design.md)                   | 设计与实施 | 历史选取、消息还原与压缩落库的职责和验收用例。             |
-| [上下文占用与压缩](./conversation/context-compaction.md)                    | 使用与实现 | 用量圆环、分类估算、上下文压缩及其限制。                   |
-| [会话私有上下文归档](./conversation/context-archive-design.md)              | 设计与实施 | 会话内资料整理、原文引用、隔离与持久恢复。                 |
+| 文档                                                                                           | 性质       | 内容                                                       |
+| ---------------------------------------------------------------------------------------------- | ---------- | ---------------------------------------------------------- |
+| [会话模式](./conversation/conversation-modes.md)                                               | 使用与实现 | 各模式的开放能力、共享逻辑和生命周期。                     |
+| [会话历史职责拆分](./conversation/chat-history-design.md)                                      | 设计与实施 | 历史选取、消息还原与压缩落库的职责和验收用例。             |
+| [上下文占用与压缩](./conversation/context-compaction.md)                                       | 使用与实现 | 用量圆环、分类估算、上下文压缩及其限制。                   |
+| [会话私有上下文归档](./conversation/context-archive-design.md)                                 | 设计与实施 | 会话内资料整理、原文引用、隔离与持久恢复。                 |
 | [分支对话、侧边聊天与插件标签](./conversation/conversation-branches-and-plugin-tabs-design.md) | 设计与实施 | 插件的独立右栏标签、分支对话与侧边聊天的实现、差异和限制。 |
-| [学习抽查](./conversation/pop-quiz.md)                                      | 使用与实现 | 学习模式中的抽查、评分、答案保存和继续学习。               |
+| [学习抽查](./conversation/pop-quiz.md)                                                         | 使用与实现 | 学习模式中的抽查、评分、答案保存和继续学习。               |
 
 ## 模型（models/）
 
@@ -65,16 +65,16 @@
 
 ## 工作区与文件（workspace/）
 
-| 文档                                                   | 性质       | 内容                                                     |
-| ------------------------------------------------------ | ---------- | -------------------------------------------------------- |
-| [工作区与会话绑定](./workspace/workspaces.md)          | 设计与实施 | 目录选择、首条消息绑定、权限档位和授权范围。             |
-| [右侧多标签工作区](./workspace/workspace-tabs.md)      | 使用与实现 | 标签打开、切换、关闭以及状态和资源管理。                 |
-| [文件树与只读预览](./workspace/file-browser.md)        | 使用与实现 | 文件浏览、搜索、预览、刷新及大目录处理。                 |
-| [聊天中的文件引用](./workspace/file-references.md)     | 使用与实现 | 助手文件链接、右侧预览和行定位。                         |
-| [本轮文件改动与差异查看](./workspace/file-changes.md)  | 使用与实现 | 文件改动卡片、轮次快照与差异面板。                       |
-| [文件读写工具](./workspace/read-tool.md)               | 使用与实现 | 读取、精确编辑、写入、版本核对和中断恢复。               |
-| [本地文件搜索工具](./workspace/search-tools-design.md) | 设计与实施 | 按文件名和内容搜索的契约、权限及结果限制。               |
-| [右侧手动终端](./workspace/user-terminal.md)           | 使用与实现 | 用户交互式终端、进程管理和屏幕恢复。                     |
+| 文档                                                   | 性质       | 内容                                         |
+| ------------------------------------------------------ | ---------- | -------------------------------------------- |
+| [工作区与会话绑定](./workspace/workspaces.md)          | 设计与实施 | 目录选择、首条消息绑定、权限档位和授权范围。 |
+| [右侧多标签工作区](./workspace/workspace-tabs.md)      | 使用与实现 | 标签打开、切换、关闭以及状态和资源管理。     |
+| [文件树与只读预览](./workspace/file-browser.md)        | 使用与实现 | 文件浏览、搜索、预览、刷新及大目录处理。     |
+| [聊天中的文件引用](./workspace/file-references.md)     | 使用与实现 | 助手文件链接、右侧预览和行定位。             |
+| [本轮文件改动与差异查看](./workspace/file-changes.md)  | 使用与实现 | 文件改动卡片、轮次快照与差异面板。           |
+| [文件读写工具](./workspace/read-tool.md)               | 使用与实现 | 读取、精确编辑、写入、版本核对和中断恢复。   |
+| [本地文件搜索工具](./workspace/search-tools-design.md) | 设计与实施 | 按文件名和内容搜索的契约、权限及结果限制。   |
+| [右侧手动终端](./workspace/user-terminal.md)           | 使用与实现 | 用户交互式终端、进程管理和屏幕恢复。         |
 
 ## 命令与沙箱（commands/）
 
