@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { ConnectionError } from '../../shared/contracts/connections.ts';
+import { ConnectionError } from '../../../shared/contracts/connections.ts';
 
 // Approval and dispatch use this exact canonical request; no plugin-supplied headers or origin.
 const schema = z

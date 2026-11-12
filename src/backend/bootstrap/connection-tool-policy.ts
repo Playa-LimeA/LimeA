@@ -1,5 +1,5 @@
 import type { ToolDefinition } from '../../harness/ports/tool.ts';
-import { isConnectionWriteTool } from '../../infrastructure/connections/connection-operations.ts';
+import { isConnectionWriteTool } from '../../application/connections/providers/connection-operations.ts';
 
 /** Project trusted host policy without mutating plugin registry definitions. */
 export function applyConnectionToolPolicy(

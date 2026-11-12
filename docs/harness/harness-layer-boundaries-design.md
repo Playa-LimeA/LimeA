@@ -1,6 +1,6 @@
 # 运行内核与插件后台分层治理方案
 
-> 状态：第一、二批已实施（`d11dfe6`）；应用层后续批次中“类型已注入”“网络、错误与工具命名”与“知识导入与并发调度”已实施，其余分批进行。方案日期：2026-11-08，依据 `dev` 分支 `f893d7d`；应用层清单于 2026-11-10 按 `dev` 分支 `2fa9bc5` 复核。运行与插件职责见[持久运行内核](./harness.md)、[插件管理](../plugins/plugin-management.md)和[工作区插件](../plugins/workspace-plugins.md)。
+> 状态：第一、二批已实施（`d11dfe6`）；应用层后续批次中“类型已注入”“网络、错误与工具命名”“知识导入与并发调度”与“连接策略与协议编码”已实施，其余分批进行。方案日期：2026-11-08，依据 `dev` 分支 `f893d7d`；应用层清单于 2026-11-10 按 `dev` 分支 `2fa9bc5` 复核。运行与插件职责见[持久运行内核](./harness.md)、[插件管理](../plugins/plugin-management.md)和[工作区插件](../plugins/workspace-plugins.md)。
 
 本方案优先移除 Harness（智能体运行与编排内核）对具体连接实现的依赖，并补齐内核和插件后台的导入边界。通过可信后台装配为工具附加内部策略，保留现有写入审计和结果未知处理，不改变用户审批、工具名称或持久化格式。
 
@@ -168,7 +168,7 @@ flowchart TD
 | 类型已注入           | `commands/command-service.ts`、`images/image-service.ts`                                                                                                                                                             | 已实施，见下文                                                                       |
 | 文件系统与路径安全   | `files/file-browser-service.ts`、`files/file-change-rewind.ts`、`images/message-image-service.ts`、`conversations/command-authorization.ts`、`conversations/file-authorization.ts`、`knowledge/knowledge-service.ts` | 按实际系统操作提取必要端口，保留真实路径、链接和权限核验，不把文件系统调用迁入共享层 |
 | 知识导入与并发调度   | `knowledge/knowledge-import.ts`                                                                                                                                                                                      | 已实施，见下文                                                                       |
-| 连接策略与协议编码   | `connections/connection-service.ts`、`connections/credential-request.ts`、`connections/credential-write.ts`、`conversations/tool-permissions.ts`                                                                     | 按导入符号区分策略校验、编码和网络调用，保留现有请求注入与审批绑定                   |
+| 连接策略与协议编码   | `connections/connection-service.ts`、`connections/credential-request.ts`、`connections/credential-write.ts`、`conversations/tool-permissions.ts`                                                                     | 已实施，见下文                                                                       |
 | 网络、错误与工具命名 | `search/search-service.ts`、`plugins/plugin-service.ts`、`skills/skill-service.ts`                                                                                                                                   | 已实施，见下文                                                                       |
 
 本表路径相对 `src/application/`。`tool-permissions.ts` 现只引用连接写入解析，故从文件系统类别移到连接类别；`command-authorization.ts`、`file-authorization.ts` 与 `knowledge-service.ts` 引用工作区路径判定。每批先明确接口与合法依赖，再补相应规则；不以统一搬目录的方式替代职责划分。
@@ -209,6 +209,12 @@ flowchart TD
 文本切分本身是纯逻辑，但与 PDF 解析共用字节上限与错误类型，拆开会让同一套切分规则分散到两层，因此本批把它一并放在端口之后。
 
 `eslint.config.mjs` 对 `knowledge-import*.ts` 追加与命令、图片服务相同的限制；同目录的 `knowledge-service.ts` 仍引用工作区路径判定，留待文件系统批次。`tests/tooling.test.ts` 补充拒绝与放行探针。本批后，应用层直接引用基础设施的非测试文件为 10 个。
+
+#### 已实施：连接策略与协议编码
+
+2026-11-12 依据 `dev` 分支 `ce2c5cb` 实施。核实后，`infrastructure/connections/` 下的 `gmail-operations`、`github-operations`、`notion-operations`、`notion-write` 与 `connection-operations` 都不做网络或文件读写，只有入参校验、写入内容规范化、sha256 标识、读取请求检查与服务地址常量，属于各连接的业务策略而非适配实现。本批把它们连同 3 份测试整体移到 `src/application/connections/providers/`，所有引用方直接改到新路径，不保留转出：应用层四个文件、后台装配、`connection-tool-policy`、数据库的 `connections.ts`（基础设施引用应用层是允许的方向）与探针测试。逻辑未改，工具名、错误码与审批绑定保持不变；`tsconfig` 与 `test:connections` 的路径同步更新。
+
+`eslint.config.mjs` 对 `src/application/connections/**` 与 `conversations/tool-permissions*.ts` 追加与命令、图片服务相同的限制，同时禁止引用插件层。同目录的 `command-authorization.ts` 与 `file-authorization.ts` 仍引用工作区路径判定，留待文件系统批次。`tests/tooling.test.ts` 补充拒绝与放行探针；内核拒绝连接写入识别的原有探针改指新路径，仍被拒绝。本批后，应用层直接引用基础设施的非测试文件为 6 个，均属文件系统与路径安全类。
 
 ## 验证与验收
 

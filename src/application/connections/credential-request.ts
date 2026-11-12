@@ -1,5 +1,5 @@
-import { checkGithubRead } from '../../infrastructure/connections/github-operations.ts';
-import { checkGmailRead } from '../../infrastructure/connections/gmail-operations.ts';
+import { checkGithubRead } from './providers/github-operations.ts';
+import { checkGmailRead } from './providers/gmail-operations.ts';
 import { z } from 'zod';
 import type { ConnectionHttpRequest, ConnectionHttpResponse } from '@limea/plugin-api';
 import { ConnectionError, type NotionRead } from '../../shared/contracts/connections.ts';
