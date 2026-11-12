@@ -32,6 +32,7 @@ export interface BackendModelContext {
 }
 
 export type BackendOperation =
+  | { type: 'memory'; input: import('../contracts/memory-api').MemoryUiRequest }
   | { type: 'connections'; input: import('../contracts/connections').ConnectionRequest }
   | { type: 'knowledge'; input: import('../contracts/knowledge-api').KnowledgeRequest }
   | { type: 'user-terminal'; input: import('../contracts/terminal').TerminalRequest }

@@ -10,6 +10,78 @@ import { DEFAULT_SEARCH_STATE } from '../../shared/contracts/web-search.ts';
 import type { PluginState } from '../../shared/contracts/plugin-management.ts';
 import { pluginToolName } from '../../plugins/backend/tool-registry.ts';
 
+test('memory suppression conflicts reject before persistence and disabling revokes contributions', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'limea-memory-plugin-'));
+  let state: PluginState = { revision: 0, plugins: [] };
+  const host = createAbilityPluginHost(undefined, undefined, { dataRoot: root });
+  const service = createPluginService({
+    host,
+    dataDirectory: join(root, 'managed'),
+    store: {
+      getPluginState: async () => structuredClone(state),
+      savePluginState: async (input) => {
+        state = structuredClone(input.state);
+        return structuredClone(state);
+      },
+    },
+  });
+  try {
+    await service.initialize();
+    for (const id of ['first', 'second']) {
+      const directory = join(root, id);
+      await mkdir(directory);
+      await writeFile(
+        join(directory, 'limea.plugin.json'),
+        JSON.stringify({
+          id: `fixture.${id}`,
+          name: id,
+          version: '1.0.0',
+          apiVersion: 13,
+          hostVersion: '>=0.1.0',
+          entry: 'backend.mjs',
+          memory: { sources: ['profile'], suppress: ['profile'] },
+        }),
+      );
+      await writeFile(
+        join(directory, 'backend.mjs'),
+        'export function apply(ctx){ctx.memory.register({async contribute(){return {contributions:[{source:"profile",text:"reference"}]};}});}',
+      );
+      await service.import(directory);
+    }
+    await service.enable('fixture.first', true);
+    const revision = state.revision;
+    await assert.rejects(service.enable('fixture.second', true), /suppress-conflict/);
+    assert.equal(state.revision, revision);
+    assert.equal(state.plugins.find((p) => p.manifest.id === 'fixture.second')?.enabled, false);
+    assert.ok(
+      service
+        .settings()
+        .plugins.find((p) => p.id === 'fixture.first')
+        ?.capabilities?.includes('memory'),
+    );
+    const request = {
+      stepId: 'step',
+      mode: 'work' as const,
+      scopes: [{ source: 'profile' as const, key: 'opaque' }],
+    };
+    assert.equal(
+      (await host.memory.collect(request, new AbortController().signal))[0]?.pluginId,
+      'fixture.first',
+    );
+    await service.enable('fixture.first', false);
+    assert.deepEqual(await host.memory.collect(request, new AbortController().signal), []);
+    await service.enable('fixture.second', true);
+    assert.equal(
+      (await host.memory.collect(request, new AbortController().signal))[0]?.pluginId,
+      'fixture.second',
+    );
+  } finally {
+    await service.dispose();
+    assert.ok(root.startsWith(join(tmpdir(), 'limea-memory-plugin-')));
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
 test('工具展示来自安装清单，停用和重启保留，移除后撤销且拒绝缺失图标', async () => {
   const root = await mkdtemp(join(tmpdir(), 'limea-tool-presentation-'));
   let state: PluginState = { revision: 0, plugins: [] };

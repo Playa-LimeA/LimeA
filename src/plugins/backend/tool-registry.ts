@@ -42,7 +42,7 @@ export type PluginConnectionFactory = (
   scope: { runId: string; sessionId: string; executionId: string; signal: AbortSignal },
 ) => import('@limea/plugin-api').PluginConnections;
 /** 支持私有模型能力的接口版本；新增版本时同步补测试。 */
-const PRIVATE_MODEL_VERSIONS = new Set([8, 11, 12]);
+const PRIVATE_MODEL_VERSIONS = new Set([8, 11, 12, 13]);
 export function createPluginToolRegistry(connections?: PluginConnectionFactory) {
   const entries = new Map<
     string,

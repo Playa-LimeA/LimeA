@@ -53,6 +53,7 @@ export function createPluginService(options: {
       const page = pluginPage(p.manifest);
       const toolPresentation = pluginToolPresentation(p.manifest);
       const capabilities = new Set<PluginCapability>();
+      if ('memory' in p.manifest && p.manifest.memory) capabilities.add('memory');
       if (p.manifest.providers.length) capabilities.add('search');
       if ('speech' in p.manifest && p.manifest.speech.length) capabilities.add('speech');
       if (background) capabilities.add('background');
@@ -292,6 +293,8 @@ export function createPluginService(options: {
       return mutate(async () => {
         if (typeof enabled !== 'boolean' || !state.plugins.some((p) => p.manifest.id === pluginId))
           throw searchError('search-plugin-missing');
+        if (enabled)
+          host.memory.check(state.plugins.find((p) => p.manifest.id === pluginId)!.manifest);
         await persist({
           ...state,
           plugins: state.plugins.map((p) => (p.manifest.id === pluginId ? { ...p, enabled } : p)),

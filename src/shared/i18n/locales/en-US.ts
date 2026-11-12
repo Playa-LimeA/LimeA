@@ -1,8 +1,10 @@
 import { enPluginDetail } from './plugin-detail';
+import { memoryEn } from './memory';
 import { type TranslationShape, zhCN } from './zh-CN';
 import { disclaimerEnUS } from './disclaimer-en-US';
 
 export const enUS = {
+  memory: memoryEn,
   pluginDetail: enPluginDetail,
   disclaimer: disclaimerEnUS,
   contextArchive: {
@@ -1066,6 +1068,7 @@ export const enUS = {
       'pending-restart': 'Restart required',
     },
     capabilities: {
+      memory: 'Memory',
       search: 'Web search',
       speech: 'Speech',
       background: 'Wallpaper',

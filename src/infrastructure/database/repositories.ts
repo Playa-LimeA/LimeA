@@ -1,3 +1,6 @@
+import { createMemoryRepositories } from './memory.ts';
+import { captureMemoryRunScopes, registerCompletedMemorySources } from './memory-sources.ts';
+import type { MemoryStore } from '../../application/ports/memory-store.ts';
 import { createConnectionRepositories } from './connections.ts';
 import type { ConnectionStore } from '../../application/ports/connection-store.ts';
 import { createPluginRepositories } from './plugin-settings.ts';
@@ -211,7 +214,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       TerminalStore &
       KnowledgeStore &
       ContextArchiveStore &
-      ContextCompactionProgressStore)
+      ContextCompactionProgressStore &
+      MemoryStore)
   ]: (
     ...args: Parameters<
       (SearchStore &
@@ -229,7 +233,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         TerminalStore &
         KnowledgeStore &
         ContextArchiveStore &
-        ContextCompactionProgressStore)[K]
+        ContextCompactionProgressStore &
+        MemoryStore)[K]
     >
   ) => Awaited<
     ReturnType<
@@ -248,10 +253,12 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         TerminalStore &
         KnowledgeStore &
         ContextArchiveStore &
-        ContextCompactionProgressStore)[K]
+        ContextCompactionProgressStore &
+        MemoryStore)[K]
     >
   >;
 } & { interruptRuns(reason: string): number } {
+  const memory = createMemoryRepositories(db, (action) => transaction(db, action));
   const characterLibrary = createCharacterLibraryRepositories(db);
   const agentsAvailable = Boolean(
     db.prepare("SELECT 1 FROM sqlite_schema WHERE name='subagent_tasks'").get(),
@@ -582,6 +589,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...createFileChangeRepositories(db, (action) => transaction(db, action)),
     ...createImageContextRepositories(db, (action) => transaction(db, action)),
     ...createMessageImageRepositories(db, (action) => transaction(db, action)),
+    ...memory,
     ...createImageAnnotationRepositories(db, (action) => transaction(db, action)),
     ...createImageUploadRepositories(db),
     setSessionWorkspace(value) {
@@ -979,6 +987,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           'UPDATE sessions SET next_sequence = next_sequence + 2 WHERE session_id = ?',
         ).run(input.sessionId);
         touchSession(input.sessionId, input.content, now);
+        captureMemoryRunScopes(db, input.runId);
         return requireRun(input.runId);
       });
     },
@@ -1051,6 +1060,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         db.prepare(
           'UPDATE runs SET status = ?, finished_at = ?, error_code = ? WHERE run_id = ?',
         ).run(input.status, now, input.errorCode ?? null, input.runId);
+        registerCompletedMemorySources(db, input.runId);
         touchSession(run.sessionId, getMessage(run.outputMessageId)!.content, now);
         if (sidebarAvailable)
           db.prepare('UPDATE sessions SET is_unread=1 WHERE session_id=?').run(run.sessionId);

@@ -14,6 +14,19 @@ async function invokeCoded<T>(channel: string, input?: unknown): Promise<T> {
 
 export function createDesktopApi(): DesktopApi {
   return {
+    memory: {
+      getOverview: (input) =>
+        invokeCoded(DESKTOP_IPC.memoryRequest, { op: 'overview', ...(input ? { input } : {}) }),
+      saveSettings: (input) => invokeCoded(DESKTOP_IPC.memoryRequest, { op: 'settings', input }),
+      ensureBucket: (input) => invokeCoded(DESKTOP_IPC.memoryRequest, { op: 'ensure', input }),
+      mutate: (input) => invokeCoded(DESKTOP_IPC.memoryRequest, { op: 'mutate', input }),
+      retry: (input) => invokeCoded(DESKTOP_IPC.memoryRequest, { op: 'retry', input }),
+      dismiss: (input) => invokeCoded(DESKTOP_IPC.memoryRequest, { op: 'dismiss', input }),
+      provenance: (input) => invokeCoded(DESKTOP_IPC.memoryRequest, { op: 'provenance', input }),
+      exportPage: (input) => invokeCoded(DESKTOP_IPC.memoryRequest, { op: 'export', input }),
+      purge: (input) => invokeCoded(DESKTOP_IPC.memoryRequest, { op: 'purge', input }),
+    },
+    exportMemory: () => ipcRenderer.invoke(DESKTOP_IPC.memoryExport),
     connectionRequest: (input) => invokeCoded(DESKTOP_IPC.connectionRequest, input),
     knowledgeRequest: (input) => invokeCoded(DESKTOP_IPC.knowledgeRequest, input),
     terminalRequest: (input) => ipcRenderer.invoke(DESKTOP_IPC.terminalRequest, input),

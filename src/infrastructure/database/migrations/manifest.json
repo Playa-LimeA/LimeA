@@ -353,5 +353,10 @@
     "id": "0080_image_annotations",
     "file": "0080_image_annotations.sql",
     "sha256": "9047e03d89905a2da2fbb120709d4e3b5aef50f83d278d8f4434f67e15a5dc1d"
+  },
+  {
+    "id": "0081_memory",
+    "file": "0081_memory.sql",
+    "sha256": "4fa4b98c7682173747d8244fd00455c55baf094bb0cf48b5ef42690a7241ba3f"
   }
 ]

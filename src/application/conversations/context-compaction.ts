@@ -56,6 +56,8 @@ export async function summarizeContextPage(input: {
   prompt: string;
   maxOutputTokens: number;
   maxOutputBytes: number;
+  /** Optional streaming bound; existing archive callers retain their current behavior. */
+  maxStreamingBytes?: number;
   signal: AbortSignal;
   timeoutMs?: number;
   retryCount?: number;
@@ -116,6 +118,11 @@ export async function summarizeContextPage(input: {
       })) {
         if (event.type === 'text-delta') {
           text += event.delta;
+          if (
+            input.maxStreamingBytes !== undefined &&
+            Buffer.byteLength(text, 'utf8') > input.maxStreamingBytes
+          )
+            throw new ContextCompactionError(false, usage);
           if (text.length > 262144) throw new ContextCompactionError(false, usage);
         } else if (event.type === 'finish') {
           usage = event.usage;

@@ -69,6 +69,8 @@ export interface DesktopApi
     KnowledgeApi,
     GitApi,
     AutomationsApi {
+  memory: import('./memory').MemoryApi;
+  exportMemory(): Promise<{ status: 'cancelled' } | { status: 'saved'; path: string }>;
   getUserProfile(): Promise<UserProfile>;
   saveUserProfile(profile: UserProfile): Promise<UserProfile>;
   getUserAvatar(): Promise<string | null>;

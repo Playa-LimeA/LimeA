@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { memoryDeclarationSchema } from './plugin-memory.ts';
 import { jsonValue } from './json.ts';
 import { pluginId, localAsset, pluginPermissionId } from './plugin-common.ts';
 import { speechDescriptorSchema } from './speech-channels.ts';
@@ -185,6 +186,17 @@ const toolAccessPluginManifestSchema = canvasPluginManifestBase
       .default([]),
   })
   .refine(validToolContributions);
+const memoryPluginManifestSchema = canvasPluginManifestBase
+  .extend({
+    apiVersion: z.literal(13),
+    page: pluginPageSchema.optional(),
+    tools: z
+      .array(toolPluginManifestBase.shape.tools.element.extend({ access: toolAccessSchema }))
+      .max(32)
+      .default([]),
+    memory: memoryDeclarationSchema.optional(),
+  })
+  .refine(validToolContributions);
 export const pluginManifestSchema = z.union([
   legacySearchPluginManifestSchema,
   abilityPluginManifestSchema,
@@ -198,6 +210,7 @@ export const pluginManifestSchema = z.union([
   connectionPluginManifestSchema,
   pageToolPluginManifestSchema,
   toolAccessPluginManifestSchema,
+  memoryPluginManifestSchema,
 ]);
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
 
@@ -214,6 +227,7 @@ const manifestSchemasByVersion = new Map<number, typeof pluginManifestSchema>([
   [10, connectionPluginManifestSchema],
   [11, pageToolPluginManifestSchema],
   [12, toolAccessPluginManifestSchema],
+  [13, memoryPluginManifestSchema],
 ] as unknown as [number, typeof pluginManifestSchema][]);
 
 /**

@@ -1,4 +1,5 @@
 import { selectOutputViewPrompt } from '../models/output-view-prompt.ts';
+import { finalizeModelContext } from '../models/prepare-model-context.ts';
 import {
   MODE_CONFIG,
   modeAllowsTool,
@@ -336,6 +337,8 @@ export async function createModelDriver(
         summaryMaxOutputTokens,
         interactionInstructions,
         exclusiveTools,
+        prepareContext,
+        onContextPrepared,
         ...request
       } = input;
       const promptLanguage = selectToolPromptLanguage(userProfile.replyLanguage, input.messages);
@@ -359,7 +362,7 @@ export async function createModelDriver(
         tools?.some((tool) => tool.name === 'Skill') && skills
           ? buildSkillCatalog(skills, promptLanguage)
           : undefined;
-      const instructions = (
+      let instructions = (
         contextSummary
           ? []
           : privateTask
@@ -391,7 +394,7 @@ export async function createModelDriver(
       )
         .filter((value): value is string => Boolean(value))
         .join('\n\n');
-      const breakdown = await estimateRequestBreakdown({
+      let breakdown = await estimateRequestBreakdown({
         messages: input.messages,
         ...(tools ? { tools } : {}),
         language: promptLanguage,
@@ -411,6 +414,25 @@ export async function createModelDriver(
             connection.settings?.maxOutputTokens,
             offering?.limits.maxOutputTokens,
           );
+      if (prepareContext && !contextSummary && !privateTask) {
+        const prepared = await finalizeModelContext({
+          prepare: prepareContext,
+          messages: request.messages,
+          instructions,
+          profileInstruction: userProfileInstruction ?? '',
+          tools: tools ?? [],
+          language: promptLanguage,
+          skills: skillCatalog,
+          contextWindow: windowTokens,
+          outputReserve: outputReserve(limit, windowTokens),
+          signal: input.signal,
+        });
+        instructions = prepared.instructions;
+        request.messages = prepared.messages;
+        breakdown = prepared.breakdown ?? breakdown;
+        if (prepared.receipt)
+          onContextPrepared?.({ messages: prepared.messages, receipt: prepared.receipt });
+      }
       const maxOutputTokens = requestOutputBudget({
         limit,
         contextWindow: windowTokens,
@@ -429,9 +451,9 @@ export async function createModelDriver(
           for (const [key, child] of Object.entries(value))
             if (!['type', 'role', 'id', 'toolCallId', 'toolName'].includes(key)) collect(child);
       };
-      for (const message of input.messages) collect(message.content);
+      for (const message of request.messages) collect(message.content);
       yield* retryModelStream({
-        input,
+        input: { ...input, messages: request.messages },
         model: {
           providerId: offering!.providerId,
           providerName: provider?.name ?? offering!.providerId,

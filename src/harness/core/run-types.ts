@@ -53,6 +53,10 @@ export interface StartRun {
 }
 
 export interface RunControllerOptions {
+  prepareModelContext?: (
+    run: RunRecord,
+    stepId: string,
+  ) => import('../ports/model-driver.ts').PrepareModelContext;
   coordination?: RunCoordination;
   attempts?: ModelAttemptStore;
   retryPolicy?: { timeoutMs?: number; baseDelayMs?: number };
