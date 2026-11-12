@@ -10,6 +10,19 @@ import type { ConversationStore } from '../ports/conversation-store.ts';
 import type { SideChatTurnReference } from '../ports/side-chat-store.ts';
 import type { ChatModelConnection, InternalRunContext } from './chat-service.ts';
 import { ChatServiceError } from './errors.ts';
+import { FileReadError } from '../../harness/ports/file-reader.ts';
+
+/**
+ * 工具执行入口的兜底：侧聊的 Driver 不下发工具，这里再按会话拒绝任何经由侧聊运行的工具调用，
+ * 不依赖 Driver 变体或界面。
+ */
+export async function rejectSideChatTools(
+  store: Pick<ConversationStore, 'getSideChatParent'>,
+  sessionId: string,
+): Promise<void> {
+  if (await store.getSideChatParent(sessionId))
+    throw new FileReadError('side-chat-tools-unavailable');
+}
 
 /** 每轮至多读取的主聊消息条数；再往前的记录由主聊自己的压缩摘要概括。 */
 const SOURCE_LIMIT = 200;

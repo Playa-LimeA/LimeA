@@ -49,7 +49,10 @@ import { createCommandProcessDriver } from '../../infrastructure/commands/proces
 import { join } from 'node:path';
 import { createDatabaseClient } from '../../infrastructure/database/client';
 import { createChatService } from '../../application/conversations/chat-service';
-import { createSideChatService } from '../../application/conversations/side-chat.ts';
+import {
+  createSideChatService,
+  rejectSideChatTools,
+} from '../../application/conversations/side-chat.ts';
 import { createKnowledgeService } from '../../application/knowledge/knowledge-service.ts';
 import { createKnowledgeImporter } from '../../application/knowledge/knowledge-import.ts';
 import { createKnowledgeManagement } from '../../application/knowledge/knowledge-management.ts';
@@ -635,9 +638,7 @@ export function composeServices(options: {
         }
       },
       authorize: async (run, record, signal, pending) => {
-        // 侧聊的 Driver 不下发工具；这里在执行入口兜底，任何经由侧聊运行的工具调用都被拒绝。
-        if (await database.store.getSideChatParent(run.sessionId))
-          throw new FileReadError('side-chat-tools-unavailable');
+        await rejectSideChatTools(database.store, run.sessionId);
         await agents.checkPermission(run);
         if (isConnectionWriteTool(record.name))
           return permissions.authorizeConnectionWrite(run, record, signal, pending);
