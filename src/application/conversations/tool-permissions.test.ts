@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createWorkspacePaths } from '../../infrastructure/filesystem/workspace-paths.ts';
 import { test } from 'node:test';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 import type { RunRecord } from '../../harness/ports/run-store.ts';
@@ -87,7 +88,7 @@ const execution = {
 test('请求审批档位确认连接写入，拒绝会阻止执行', async () => {
   for (const approved of [true, false]) {
     const fake = makeStore({ mode: 'request' });
-    const permissions = createToolPermissions(fake.store);
+    const permissions = createToolPermissions(fake.store, createWorkspacePaths());
     const request = {
       method: 'PATCH',
       path: '/v1/pages/11111111-1111-4111-8111-111111111111',
@@ -118,7 +119,7 @@ test('请求审批档位确认连接写入，拒绝会阻止执行', async () =>
 test('自动审批与完全访问直接批准有效操作，错误请求在审批前拒绝', async () => {
   for (const mode of ['auto', 'full'] as const) {
     const fake = makeStore({ mode });
-    const permissions = createToolPermissions(fake.store);
+    const permissions = createToolPermissions(fake.store, createWorkspacePaths());
     await permissions.authorizeConnectionWrite(
       { ...run, permissionMode: mode },
       {
@@ -161,7 +162,7 @@ test('自动审批与完全访问直接批准有效操作，错误请求在审�
 
 test('策略读取与保存失败沿用内置工具、插件写入和尽力留痕各自的错误契约', async () => {
   const fake = makeStore();
-  const permissions = createToolPermissions(fake.store);
+  const permissions = createToolPermissions(fake.store, createWorkspacePaths());
   const plugin: ToolExecution = { ...execution, name: 'plugin_3540bc67aaf4a7ad_request_write' };
   const signal = new AbortController().signal;
   const unexpectedPrompt = async () => assert.fail('捕获失败不得进入审批');
@@ -220,7 +221,12 @@ test('命令必须取得已保存的解释器快照，缺失时在授权和启�
     return incomplete;
   };
   await assert.rejects(
-    createToolPermissions(fake.store).authorize(owner, call, scope.signal, unexpected),
+    createToolPermissions(fake.store, createWorkspacePaths()).authorize(
+      owner,
+      call,
+      scope.signal,
+      unexpected,
+    ),
     { code: 'SHELL_UNAVAILABLE' },
   );
   const commands = createCommandAuthorization(fake.store);
@@ -244,7 +250,12 @@ test('仅有浏览器授权不改变命令沙箱范围，也不禁止后台命�
     file: 'pwsh.exe',
     args: [],
   } as ShellSnapshot;
-  const permissions = createToolPermissions(fake.store, undefined, async () => shell);
+  const permissions = createToolPermissions(
+    fake.store,
+    createWorkspacePaths(),
+    undefined,
+    async () => shell,
+  );
   const result = await permissions.authorize(
     { ...run, workspaceRoot: process.cwd(), shellSnapshot: shell },
     {
@@ -263,7 +274,7 @@ test('仅有浏览器授权不改变命令沙箱范围，也不禁止后台命�
 
 test('新站点在自动审批档仍请求一次本运行域名授权', async () => {
   const fake = makeStore();
-  const permissions = createToolPermissions(fake.store);
+  const permissions = createToolPermissions(fake.store, createWorkspacePaths());
   const result = await permissions.authorize(
     run,
     execution,
@@ -283,7 +294,7 @@ test('已授权站点在本运行内不重复弹出审批', async () => {
   const fake = makeStore({
     scopes: [{ path: 'https://example.test', kind: 'domain', accessMode: 'read' }],
   });
-  const permissions = createToolPermissions(fake.store);
+  const permissions = createToolPermissions(fake.store, createWorkspacePaths());
   const result = await permissions.authorize(
     run,
     execution,
@@ -296,7 +307,7 @@ test('已授权站点在本运行内不重复弹出审批', async () => {
 
 test('完全访问档不弹站点审批并传递完整网络权限', async () => {
   const fake = makeStore({ mode: 'full' });
-  const permissions = createToolPermissions(fake.store);
+  const permissions = createToolPermissions(fake.store, createWorkspacePaths());
   const result = await permissions.authorize(
     run,
     execution,
@@ -312,6 +323,7 @@ test('模型上下文始终注入设备时间并携带当前命令环境', async
   const fake = makeStore();
   const permissions = createToolPermissions(
     fake.store,
+    createWorkspacePaths(),
     undefined,
     async () =>
       ({
@@ -330,9 +342,14 @@ test('模型上下文始终注入设备时间并携带当前命令环境', async
 
 test('命令环境不可用时仍注入设备时间', async () => {
   const fake = makeStore();
-  const permissions = createToolPermissions(fake.store, undefined, async () => {
-    throw new CommandError('shell-missing');
-  });
+  const permissions = createToolPermissions(
+    fake.store,
+    createWorkspacePaths(),
+    undefined,
+    async () => {
+      throw new CommandError('shell-missing');
+    },
+  );
   const messages = await permissions.modelContext(run);
   assert.equal(messages.length, 2);
   assert.match(String(messages[0]?.content), /Current device time is \d{4}-\d{2}-\d{2}/);
@@ -341,7 +358,7 @@ test('命令环境不可用时仍注入设备时间', async () => {
 
 test('Skill 不需要审批并直接返回基础 scope', async () => {
   const fake = makeStore({ mode: 'request' });
-  const permissions = createToolPermissions(fake.store);
+  const permissions = createToolPermissions(fake.store, createWorkspacePaths());
   const result = await permissions.authorize(
     run,
     { ...execution, name: 'Skill', input: { name: 'skill-creator' } } as ToolExecution,
@@ -354,7 +371,7 @@ test('Skill 不需要审批并直接返回基础 scope', async () => {
 
 test('Todo 只写会话状态：不写审批行，但作用域要带 sessionId', async () => {
   const fake = makeStore();
-  const permissions = createToolPermissions(fake.store);
+  const permissions = createToolPermissions(fake.store, createWorkspacePaths());
   const result = await permissions.authorize(
     run,
     {
@@ -374,7 +391,7 @@ test('Todo 只写会话状态：不写审批行，但作用域要带 sessionId',
 
 test('Automation 只写定时任务定义：不写审批行，作用域要带 sessionId', async () => {
   const fake = makeStore();
-  const permissions = createToolPermissions(fake.store);
+  const permissions = createToolPermissions(fake.store, createWorkspacePaths());
   const result = await permissions.authorize(
     run,
     {
@@ -395,10 +412,15 @@ test('Automation 只写定时任务定义：不写审批行，作用域要带 se
 test('Chat 保留时间上下文但不解析或注入命令环境', async () => {
   const fake = makeStore();
   let shellReads = 0;
-  const permissions = createToolPermissions(fake.store, undefined, async () => {
-    shellReads++;
-    throw new Error('Chat 不应读取命令环境');
-  });
+  const permissions = createToolPermissions(
+    fake.store,
+    createWorkspacePaths(),
+    undefined,
+    async () => {
+      shellReads++;
+      throw new Error('Chat 不应读取命令环境');
+    },
+  );
   const messages = await permissions.modelContext({ ...run, conversationMode: 'chat' });
   assert.equal(messages.length, 1);
   assert.equal(shellReads, 0);
@@ -412,6 +434,7 @@ for (const mode of ['request', 'auto', 'full'] as const) {
     });
     const permissions = createToolPermissions(
       fake.store,
+      createWorkspacePaths(),
       undefined,
       undefined,
       undefined,
@@ -466,6 +489,7 @@ for (const mode of ['request', 'auto'] as const) {
       const fake = makeStore({ mode });
       const permissions = createToolPermissions(
         fake.store,
+        createWorkspacePaths(),
         undefined,
         undefined,
         undefined,
@@ -503,6 +527,7 @@ test('cross-frame actions require write grants for every affected origin', async
   });
   const permissions = createToolPermissions(
     fake.store,
+    createWorkspacePaths(),
     undefined,
     undefined,
     undefined,
@@ -538,6 +563,7 @@ for (const action of ['deny', 'abort', 'already-aborted'] as const) {
     const fake = makeStore({ mode: 'request' });
     const permissions = createToolPermissions(
       fake.store,
+      createWorkspacePaths(),
       undefined,
       undefined,
       undefined,

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createWorkspacePaths } from '../../infrastructure/filesystem/workspace-paths.ts';
 import { createKnowledgeSources } from '../../infrastructure/knowledge/knowledge-sources.ts';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
@@ -43,6 +44,7 @@ for (const failure of ['正常', '输出前重试', '工具意图后失败'] as 
       const context = createKnowledgeContext(store);
       const permissions = createToolPermissions(
         store,
+        createWorkspacePaths(),
         undefined,
         undefined,
         undefined,

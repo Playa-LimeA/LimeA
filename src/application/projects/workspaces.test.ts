@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createWorkspacePaths } from '../../infrastructure/filesystem/workspace-paths.ts';
 import test from 'node:test';
 import { mkdtemp, mkdir, writeFile, rm, readFile, cp } from 'node:fs/promises';
 import { readUIMessageStream } from 'ai';
@@ -427,7 +428,7 @@ for (const mode of ['request', 'auto', 'full'] as const)
         kind: 'project',
         selected: true,
       });
-      const permissions = createToolPermissions(store);
+      const permissions = createToolPermissions(store, createWorkspacePaths());
       let reads = 0;
       const reader = createFileReader();
       const definition = createReadTool({
@@ -566,7 +567,7 @@ test('审批中停止不会访问文件，重启后过期请求不可批准或�
       input: { file_path: join(directory, 'outside.txt') },
     });
     await store.claimTool('e');
-    const permissions = createToolPermissions(store);
+    const permissions = createToolPermissions(store, createWorkspacePaths());
     const controller = new AbortController();
     const waiting = permissions.authorize(
       raw.getRun('r'),

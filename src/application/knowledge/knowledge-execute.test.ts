@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createWorkspacePaths } from '../../infrastructure/filesystem/workspace-paths.ts';
 import { createKnowledgeSources } from '../../infrastructure/knowledge/knowledge-sources.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -143,6 +144,7 @@ test('真实调度拒绝只读绑定查看草稿，操作回查按会话与原�
   const definitions = createKnowledgeTools(service);
   const permissions = createToolPermissions(
     store,
+    createWorkspacePaths(),
     undefined,
     undefined,
     undefined,

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createWorkspacePaths } from '../../../out/execution/infrastructure/filesystem/workspace-paths.js';
 import test from 'node:test';
 import type { ModelMessage } from 'ai';
 import {
@@ -243,7 +244,7 @@ async function exerciseRun(
           async (...args: unknown[]) => (value as (...a: unknown[]) => unknown)(...args),
         ]),
     ) as unknown as AsyncStore;
-    const permissions = createToolPermissions(store);
+    const permissions = createToolPermissions(store, createWorkspacePaths());
     const finished = Promise.withResolvers<TerminalRunEvent>();
     let requests = 0,
       prompts = 0;
@@ -652,7 +653,7 @@ async function withSearchWorkflow(
   try {
     await store.createSession({ sessionId: 'session', title: '搜索权限回归' });
     await store.setSessionWorkspace({ sessionId: 'session', workspaceRoot: root });
-    const permissions = createToolPermissions(store),
+    const permissions = createToolPermissions(store, createWorkspacePaths()),
       files = createFileMutationStore();
     const run: WorkflowRun = async (calls, { decision = () => true, mode = 'auto' } = {}) => {
       await store.setPermission({ sessionId: 'session', mode });

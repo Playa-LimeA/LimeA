@@ -1,4 +1,5 @@
 import { performCommandUserAction } from '../../../application/commands/command-user-action.ts';
+import { createWorkspacePaths } from '../../../../out/execution/infrastructure/filesystem/workspace-paths.js';
 import { DEFAULT_SUBAGENT_SETTINGS } from '../../../../out/execution/shared/contracts/subagents.js';
 import { coordinateCommands } from '../../../../out/execution/application/commands/command-coordination.js';
 import assert from 'node:assert/strict';
@@ -554,30 +555,35 @@ test('Read 复用同一运行的目录审批，下一运行不继承授权', asy
   const file = join(outside, 'read.txt');
   await writeFile(file, 'read');
   const approvals = new Map();
-  const permissions = createToolPermissions({
-    async getSession() {
-      return null;
-    },
-    async captureToolPolicy(policy) {
-      return policy;
-    },
-    async listRunScopes(runId) {
-      return runId === 'current' ? [{ kind: 'directory', path: outside, accessMode: 'read' }] : [];
-    },
-    async createApproval(input) {
-      const value = {
-        ...input,
-        status: input.automatic ? 'approved' : 'denied',
-        request: { approvalId: input.approvalId },
-      };
-      approvals.set(input.approvalId, value);
-      return value;
-    },
-    async getApproval(id) {
-      return approvals.get(id);
-    },
-    // 审批桩只实现授权判定读取的方法；类型上对齐 ConversationStore 全量契约。
-  } as unknown as ConversationStore);
+  const permissions = createToolPermissions(
+    {
+      async getSession() {
+        return null;
+      },
+      async captureToolPolicy(policy) {
+        return policy;
+      },
+      async listRunScopes(runId) {
+        return runId === 'current'
+          ? [{ kind: 'directory', path: outside, accessMode: 'read' }]
+          : [];
+      },
+      async createApproval(input) {
+        const value = {
+          ...input,
+          status: input.automatic ? 'approved' : 'denied',
+          request: { approvalId: input.approvalId },
+        };
+        approvals.set(input.approvalId, value);
+        return value;
+      },
+      async getApproval(id) {
+        return approvals.get(id);
+      },
+      // 审批桩只实现授权判定读取的方法；类型上对齐 ConversationStore 全量契约。
+    } as unknown as ConversationStore,
+    createWorkspacePaths(),
+  );
   try {
     const execution = {
       executionId: 'read',
@@ -859,7 +865,7 @@ async function fixture(
       : fake;
     commands = createCommandService({ store, logs, shells, driver, controlDirectory });
     await commands.initialize();
-    const permissions = createToolPermissions(store);
+    const permissions = createToolPermissions(store, createWorkspacePaths());
     const events: RunEvent[] = [];
     const completed = new Map<string, PromiseWithResolvers<TerminalEvent>>();
     let calls = 0;
@@ -1046,7 +1052,9 @@ test(
         controlDirectory: join(directory, 'dynamic-control'),
       });
       await service.initialize();
-      const permissions = createToolPermissions(store, undefined, (mode) => catalog.forMode(mode));
+      const permissions = createToolPermissions(store, createWorkspacePaths(), undefined, (mode) =>
+        catalog.forMode(mode),
+      );
       const controller = createRunController({
         store,
         emit() {},
