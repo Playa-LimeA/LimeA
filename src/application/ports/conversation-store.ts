@@ -10,6 +10,7 @@ import type { ImageUploadStore } from './image-upload-store.ts';
 import type { MessageImageStore } from './message-image-store.ts';
 import type { ImageAnnotationStore } from './image-annotation-store.ts';
 import type { ConversationBranchStore } from './conversation-branch-store.ts';
+import type { SideChatStore } from './side-chat-store.ts';
 import type { ModelRetryState } from '../../shared/contracts/model-attempts.ts';
 import type { ContextCompactionProgress } from '../../shared/contracts/context-compaction.ts';
 import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
@@ -94,7 +95,8 @@ export interface ConversationStore
     ImageUploadStore,
     MessageImageStore,
     ImageAnnotationStore,
-    ConversationBranchStore {
+    ConversationBranchStore,
+    SideChatStore {
   getContextCompaction(sessionId: string): Promise<{
     throughSequence: number;
     summary: string;
