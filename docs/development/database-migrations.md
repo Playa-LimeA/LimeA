@@ -1,0 +1,108 @@
+# 数据库迁移索引
+
+本文按编号列出全部数据库迁移，说明每个迁移的用途。迁移一经执行即冻结，只能追加；编号缺失表示该编号未使用，编号重复表示并行分支合入后共用同一编号的多个迁移。
+
+| 编号 | 数据库名                               | 用途                                                     |
+| ---: | -------------------------------------- | -------------------------------------------------------- |
+|    1 | `0001_initial`                         | 初始结构：会话、运行、消息、模型步骤与工具执行等基础表。 |
+|    2 | `0002_message_parts`                   | 消息正文与可见推理的有序分块。                           |
+|    3 | `0003_read_tools`                      | 新增 Read 工具与工作区根路径字段。                       |
+|    4 | `0004_workspaces`                      | 新增工作区表，会话与运行绑定工作区、权限档位。           |
+|    5 | `0005_tool_approvals`                  | 工具审批记录。                                           |
+|    6 | `0006_sidebar_navigation`              | 会话置顶、归档、未读标记与工作区排序。                   |
+|    7 | `0007_model_attempts`                  | 模型请求尝试与重试状态。                                 |
+|    8 | `0008_command_tools`                   | 新增命令工具契约与命令执行记录。                         |
+|    9 | `0009_command_approval_scopes`         | 命令审批范围与诊断字段。                                 |
+|   10 | `0010_tool_execution_policies`         | 逐次保存工具执行的实际权限与解释器策略快照。             |
+|   11 | `0011_file_mutation_tools`             | 新增 Edit / Write 文件修改工具。                         |
+|   12 | `0012_search_tools`                    | 新增 Glob / Grep 本地搜索工具。                          |
+|   13 | `0013_web_fetch_tools`                 | 新增 WebFetch 网页抓取工具。                             |
+|   14 | `0014_web_search`                      | 联网搜索来源配置、路由与结果观察。                       |
+|   15 | `0015_speech`                          | 语音合成配置、付费请求意图与音频索引。                   |
+|   16 | `0016_speech_voices`                   | 音色引用与凭据作用域。                                   |
+|   17 | `0017_speech_channels`                 | 语音渠道配置与账号绑定。                                 |
+|   18 | `0018_image_read`                      | 新增 ReadImage 工具与图片快照元数据。                    |
+|   19 | `0019_image_context`                   | 记录图片在上下文中的省略决定。                           |
+|   20 | `0020_image_uploads`                   | 图片上传意图与远端文件缓存。                             |
+|   21 | `0021_usage_stats`                     | 模型用量的标量列与历史数据回填。                         |
+|   22 | `0022_character_settings`              | 角色相关设置。                                           |
+|   23 | `0023_skills`                          | 技能启用状态与 Skill 工具。                              |
+|   24 | `0024_ask`                             | Ask 询问工具与持久问题记录。                             |
+|   25 |                                        |                                                          |
+|   26 | `0026_character_library`               | 角色库、角色修订与库状态。                               |
+|   27 | `0027_conversation_characters`         | 会话绑定角色与运行角色快照。                             |
+|   28 | `0028_file_change_checkpoints`         | Edit / Write 的文件改动快照与整轮撤销。                  |
+|   29 | `0029_session_todos`                   | Todo 工具与会话待办快照。                                |
+|   30 | `0030_automations`                     | 定时任务定义、调度状态与触发记录。                       |
+|   31 | `0031_tool_automation`                 | Automation 定时任务工具。                                |
+|   32 | `0032_model_retry_limit`               | 扩大单步骤模型尝试次数上限。                             |
+|   33 | `0033_session_reasoning_level`         | 会话级思考强度档位。                                     |
+|   34 | `0034_context_compaction`              | 会话摘要与上下文压缩。                                   |
+|   35 | `0035_conversation_modes`              | 会话与运行的会话模式字段。                               |
+|   36 | `0036_pop_quiz`                        | 学习抽查 PopQuiz 工具。                                  |
+|   37 | `0037_learn_mode`                      | 新增学习模式并扩展模式约束。                             |
+|   38 | `0038_pop_quiz_grading`                | 抽查批改与角色显示名持久化。                             |
+|   39 | `0039_pop_quiz_continue`               | 用户确认阅读后继续批改。                                 |
+|   40 | `0040_unbounded_model_steps`           | 取消每运行模型步骤的固定次数上限。                       |
+|   41 | `0041_plugin_tools`                    | 插件工具的稳定命名空间。                                 |
+|   42 | `0042_message_images`                  | 消息图片与图片二进制缓存。                               |
+|   43 | `0043_subagents`                       | 子代理工具与持久调度。                                   |
+|   44 | `0044_subagent_event_positions`        | 子代理观察事件在助手输出中的实际位置。                   |
+|   45 | `0045_browser`                         | 会话浏览器与网页读取、交互记录。                         |
+|   46 | `0046_browser_approvals`               | 浏览器登录态访问授权。                                   |
+|   47 | `0047_subagent_preset_names`           | 重命名内置子代理预设，保留自定义名称。                   |
+|   48 | `0048_subagent_descriptions`           | 为内置子代理补充发现描述。                               |
+|   49 | `0049_user_terminals`                  | 用户手动终端记录。                                       |
+|   50 | `0050_command_lifecycle`               | 命令生命周期、容量预留与单租约。                         |
+|   51 | `0051_command_legacy_notices`          | 旧命令未送达记录的一次性提示。                           |
+|   52 | `0052_command_lifecycle_reconcile`     | 对齐已执行的 0050 版本，不重写旧账本。                   |
+|   53 | `0053_knowledge`                       | 本地知识库资料、来源与检索。                             |
+|   54 | `0054_context_archive`                 | 会话私有归档的只读工具。                                 |
+|   55 | `0055_knowledge_reconcile`             | 补齐早期执行的 0053 版本。                               |
+|   56 | `0056_context_compaction_reconcile`    | 补齐早期执行的 0034 版本。                               |
+|   57 | `0057_plugin_settings`                 | 插件安装状态独立保存。                                   |
+|   57 | `0057_reasoning_recovery`              | 失败尝试与分块原文的恢复隔离。                           |
+|   58 | `0058_context_compaction_progress`     | 每次运行的上下文压缩进度。                               |
+|   59 | `0059_remove_builtin_persona`          | 移除内置角色，保留历史会话与角色卡。                     |
+|   60 | `0060_connections`                     | 第三方连接状态、运行绑定与读取记录。                     |
+|   61 | `0061_connection_writes`               | 第三方连接写入请求与审批。                               |
+|   62 | `0062_connection_write_reconciliation` | 连接写入核对与明确拒绝。                                 |
+|   63 | `0063_connection_write_workspace`      | 写入审计中的服务方工作区身份。                           |
+|   64 | `0064_approval_actor`                  | 审批人名称字段。                                         |
+|   65 | `0065_google_connections`              | Google 连接状态与运行绑定。                              |
+|   66 | `0066_github_connections`              | GitHub 连接状态与运行绑定。                              |
+|   67 | `0067_subagent_english_presets`        | 内置子代理预设文本英文化。                               |
+|   68 | `0068_workspace_modes`                 | 工作区按模式隔离列表、排序与归档。                       |
+|   69 | `0069_workspace_mode_cleanup`          | 清理无归属的工作区登记。                                 |
+|   70 | `0070_plugin_quarantine`               | 插件数据的隔离区与容错读取。                             |
+|   71 |                                        |                                                          |
+|   72 |                                        |                                                          |
+|   73 |                                        |                                                          |
+|   74 |                                        |                                                          |
+|   75 |                                        |                                                          |
+|   76 |                                        |                                                          |
+|   77 |                                        |                                                          |
+|   78 |                                        |                                                          |
+|   79 |                                        |                                                          |
+|   80 | `0080_image_annotations`               | 图片标注文档与快照关联。                                 |
+|   81 | `0081_conversation_branches`           | 会话分支及其来源会话、来源运行。                         |
+|   81 | `0081_memory`                          | 有界记忆的设置、来源、任务、条目与配额。                 |
+|   82 | `0082_side_chats`                      | 侧边聊天会话及主会话归属。                               |
+|   83 |                                        |                                                          |
+|   84 |                                        |                                                          |
+|   85 |                                        |                                                          |
+|   86 |                                        |                                                          |
+|   87 |                                        |                                                          |
+|   88 |                                        |                                                          |
+|   89 |                                        |                                                          |
+|   90 |                                        |                                                          |
+|   91 |                                        |                                                          |
+|   92 |                                        |                                                          |
+|   93 |                                        |                                                          |
+|   94 |                                        |                                                          |
+|   95 |                                        |                                                          |
+|   96 |                                        |                                                          |
+|   97 |                                        |                                                          |
+|   98 |                                        |                                                          |
+|   99 |                                        |                                                          |
+|  100 |                                        |                                                          |
