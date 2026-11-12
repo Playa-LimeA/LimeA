@@ -124,6 +124,29 @@ context.controls.mount(buttonContainer, {
 
 标签只决定入口和挂载位置，不扩大插件能力：模式须同时开放插件标签并包含在 `modes` 中；面板上下文不提供聊天历史。同一面板只保留一个标签，切走时通过 `onVisibilityChange(false)` 通知暂停；关闭标签、切换会话、停用、移除或更新插件时撤销实例。绑定该面板的工具被调用时，若用户正在查看其他标签，宿主只显示更新提示，不切换焦点。
 
+## 版本 14：有界记忆贡献
+
+在版本 13 的基础上，提供可选 `AbilityPluginContext.memory`，类型见 `memory.d.ts`。清单声明：
+
+```json
+{
+  "apiVersion": 14,
+  "memory": { "sources": ["profile"], "suppress": [] }
+}
+```
+
+`'profile'` 表示内置记忆中的全局偏好范围，原有个人资料由独立入口管理。`'workspace'` 表示工作区约定，`'character'` 表示角色相处记忆。后台通过以下接口注册贡献：
+
+```js
+context.memory.register({
+  async contribute(request, signal) {
+    return { contributions: [{ source: 'profile', text: '有限参考文本' }] };
+  },
+});
+```
+
+宿主只提供步骤、模式和不透明范围键；不开放宿主历史、内置记忆或写回。空、失败、超时、卸载和超预算贡献不能抑制内置内容。完整约束见主仓库 `docs/memory.md`。
+
 ## 版本 11：工具或外观插件独立页面
 
 没有账号连接的工具或外观插件使用同一 `page` 与 `mount` 契约，并继承版本 8 的工具、面板、可选 `settings`、`privateModel` 与背景能力；`tools` 可省略：

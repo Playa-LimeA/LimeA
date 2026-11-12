@@ -189,6 +189,11 @@ export function startBackend(): void {
     .catch(notifyFailure);
   const handleOperation = async (operation: BackendOperation): Promise<unknown> => {
     switch (operation.type) {
+      case 'memory':
+        return (await import('../../application/memory/memory-api.ts')).requestMemory(
+          services.memory,
+          operation.input,
+        );
       case 'user-terminal':
         return services.userTerminals.request(operation.input);
       case 'browser':

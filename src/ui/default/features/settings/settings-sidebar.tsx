@@ -38,6 +38,7 @@ type SettingsNavItem = {
 };
 
 export type SettingsPageId =
+  | 'memory'
   | 'browser'
   | 'subagents'
   | 'general'
@@ -111,7 +112,7 @@ export function SettingsSidebar({
     {
       label: t('settings.agentGroup'),
       items: [
-        { label: t('settings.memory'), icon: Brain },
+        { label: t('settings.memory'), icon: Brain, page: 'memory', active: page === 'memory' },
         {
           label: t('chat.subagentTab'),
           icon: Bot,

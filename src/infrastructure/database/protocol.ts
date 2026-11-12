@@ -1,3 +1,4 @@
+import type { MemoryStore } from '../../application/ports/memory-store.ts';
 import type { ConnectionStore } from '../../application/ports/connection-store.ts';
 import type { PluginStore } from '../../application/ports/plugin-store.ts';
 import type {
@@ -35,8 +36,33 @@ export type StoreMethod = keyof (ConversationStore &
   TerminalStore &
   KnowledgeStore &
   ContextArchiveStore &
-  ContextCompactionProgressStore);
+  ContextCompactionProgressStore &
+  MemoryStore);
 export const STORE_METHODS: StoreMethod[] = [
+  'trimMemoryJob',
+  'deferMemoryJob',
+  'failMemoryJob',
+  'getMemorySettings',
+  'findMemoryMutation',
+  'updateMemorySettings',
+  'ensureMemoryBucket',
+  'getMemoryOverview',
+  'getMemorySnapshot',
+  'mutateMemory',
+  'claimMemoryJob',
+  'getMemoryJob',
+  'resumeBlockedMemoryJob',
+  'startMemoryAttempt',
+  'settleMemoryAttempt',
+  'publishMemoryJob',
+  'skipMemoryJob',
+  'retryMemoryJob',
+  'dismissMemoryJob',
+  'getMemoryProvenance',
+  'exportMemoryPage',
+  'purgeMemory',
+  'recoverMemoryJobs',
+  'cleanMemory',
   'beginContextCompactionProgress',
   'updateContextCompactionProgress',
   'measureContextArchiveHistory',
@@ -351,7 +377,8 @@ export interface DatabaseMethods
     TerminalStore,
     KnowledgeStore,
     ContextArchiveStore,
-    ContextCompactionProgressStore {
+    ContextCompactionProgressStore,
+    MemoryStore {
   backup(path: string): Promise<void>;
 }
 export type DatabaseRequest =

@@ -258,6 +258,9 @@ export function createRunController(options: RunControllerOptions) {
             stepOrdinal,
             stepTools,
             options: {
+              ...(options.prepareModelContext
+                ? { prepareModelContext: options.prepareModelContext }
+                : {}),
               ...(options.attempts ? { attempts: options.attempts } : {}),
               ...(options.retryPolicy ? { retryPolicy: options.retryPolicy } : {}),
               tools: options.tools,

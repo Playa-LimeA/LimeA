@@ -49,6 +49,7 @@ import type {
 import { ServiceSettingsPage } from '../settings/service-settings-page';
 import { GeneralSettingsPage } from '../settings/general-settings-page';
 import { PreferencesSettingsPage } from '../settings/preferences-settings-page';
+import { MemorySettingsPage } from '../settings/memory-settings-page';
 import { AppearanceSettingsPage } from '../settings/appearance-settings-page';
 import { CharacterLibraryPage } from '../settings/character-library-page';
 import { PluginMarketPage } from '../settings/plugin-market-page';
@@ -1046,6 +1047,8 @@ function WorkspaceContent({
                         services={services}
                         onDefaultPermissionChange={chat.updateDefaultPermission}
                       />
+                    ) : settingsPage === 'memory' ? (
+                      <MemorySettingsPage services={services} onOpenSession={selectSession} />
                     ) : settingsPage === 'preferences' ? (
                       <PreferencesSettingsPage services={services} />
                     ) : settingsPage === 'appearance' ? (

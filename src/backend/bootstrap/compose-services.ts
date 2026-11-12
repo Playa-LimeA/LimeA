@@ -1,4 +1,6 @@
 import { createGithubDeviceProvider } from '../../application/connections/github-device.ts';
+import { createMemoryService } from '../../application/memory/memory-service.ts';
+import { createMemoryContext } from '../../application/memory/memory-context.ts';
 import { isConnectionWriteTool } from '../../infrastructure/connections/connection-operations.ts';
 import { applyConnectionToolPolicy } from './connection-tool-policy.ts';
 import { createConnectionService } from '../../application/connections/connection-service.ts';
@@ -450,7 +452,8 @@ export function composeServices(options: {
     .then(() => speech.initialize())
     .then(() => skills.initialize())
     .then(() => automations.initialize())
-    .then(() => database.store.recoverKnowledge({ now: Date.now() }));
+    .then(() => database.store.recoverKnowledge({ now: Date.now() }))
+    .then(() => memory.start());
   void ready.then(() => sandbox.prepare()).catch(() => {});
   // 定时任务服务要在 runs 之前创建：内置工具表需要立即拿到它的依赖面。
   // 派发用的 startRun 闭包引用后面才定义的 chat，调用发生在初始化之后。
@@ -477,6 +480,18 @@ export function composeServices(options: {
     join(options.dataDirectory, 'model-preferences.json'),
   );
   const messageImages = createMessageImageService(database.store);
+  const memory = createMemoryService({
+    store: database.store,
+    resolveConnection: async (selection) =>
+      (await options.resolveModelConnection?.(selection))?.connection ?? null,
+    createModel: (connection) => createModelDriver({ ...connection, nativeWebSearch: false }),
+    onError: (code) => console.warn('[LimeA] 记忆整理状态', code),
+  });
+  const prepareMemoryContext = createMemoryContext({
+    store: database.store,
+    plugins: pluginHost.memory,
+    onReceipt: (receipt) => memory.noteProjection(receipt.omitted),
+  });
   const imageAnnotations = createImageAnnotationService(database.store, {
     getMessage: (messageId) => database.store.getMessage(messageId),
     getSession: (sessionId) => database.store.getSession(sessionId),
@@ -509,6 +524,7 @@ export function composeServices(options: {
   });
   const writeGate = createAgentWriteGate();
   const runs = createRunController({
+    prepareModelContext: prepareMemoryContext,
     coordination: coordinateCommands(database.store, commands, agents.coordination),
     store: {
       ...database.store,
@@ -519,6 +535,7 @@ export function composeServices(options: {
       },
       async finishRun(input) {
         const run = await database.store.finishRun(input);
+        memory.wake();
         messageImages.schedule(run.outputMessageId);
         return run;
       },
@@ -861,6 +878,7 @@ export function composeServices(options: {
   });
   return {
     connections,
+    memory: memory.api,
     knowledge: knowledgeManagement,
     agents,
     modelPreferences,
@@ -903,6 +921,7 @@ export function composeServices(options: {
       },
     },
     async dispose() {
+      memory.stop();
       let failure: unknown;
       try {
         await files.dispose();
@@ -913,6 +932,11 @@ export function composeServices(options: {
         await characterMarketPreferences.dispose();
       } catch (error) {
         failure = error;
+      }
+      try {
+        await memory.dispose();
+      } catch (error) {
+        failure ??= error;
       }
       try {
         await questions.dispose();

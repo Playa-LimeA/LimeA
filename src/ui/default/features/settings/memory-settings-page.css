@@ -1,0 +1,142 @@
+.memory-settings-section + .memory-settings-section,
+.memory-settings-feedback + .memory-settings-section {
+  margin-top: var(--ui-space-7);
+}
+.memory-settings-section-heading {
+  margin-bottom: var(--ui-space-3);
+}
+.memory-settings-section-heading .settings-preference-heading {
+  margin-bottom: var(--ui-space-1-5);
+}
+.memory-settings-note,
+.memory-settings-feedback {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-leading-prose);
+  overflow-wrap: anywhere;
+}
+.memory-settings-feedback {
+  margin-top: var(--ui-space-3);
+}
+.memory-settings-feedback[data-error='true'] {
+  color: var(--destructive);
+}
+.memory-settings-page .memory-settings-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.memory-settings-row p {
+  max-width: 65ch;
+}
+.memory-model-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--ui-space-1);
+  width: min(20rem, 100%);
+}
+.memory-model-controls .ui-select-trigger {
+  width: 100%;
+}
+.memory-range-settings[data-inactive='true'] [data-slot='switch'][data-state='checked'],
+.memory-scope-state[data-inactive='true'] [data-slot='switch'][data-state='checked'] {
+  background: var(--muted-foreground);
+}
+.memory-range-settings[data-inactive='true'] [data-slot='switch-thumb'],
+.memory-scope-state[data-inactive='true'] [data-slot='switch-thumb'] {
+  background: var(--background);
+}
+.memory-settings-savebar,
+.memory-settings-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--ui-space-3);
+  margin-top: var(--ui-space-3);
+}
+.memory-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+  flex-shrink: 0;
+}
+.memory-settings-toolbar {
+  margin: 0;
+  padding: var(--ui-space-4) var(--ui-space-5);
+}
+.memory-settings-toolbar .ui-select-trigger {
+  width: min(100%, 26rem);
+}
+.memory-entry,
+.memory-settings-empty,
+.memory-history-content {
+  padding: var(--ui-space-4) var(--ui-space-5);
+}
+.memory-entry,
+.memory-scope-state,
+.memory-settings-empty,
+.memory-history-content {
+  border-top: 1px solid var(--border-subtle);
+}
+.memory-entry p {
+  margin: 0 0 var(--ui-space-2);
+  overflow-wrap: anywhere;
+}
+.memory-entry > p:first-child {
+  white-space: pre-wrap;
+}
+.memory-entry .memory-settings-actions {
+  margin-top: var(--ui-space-3);
+}
+.memory-settings-empty p + p {
+  margin-top: var(--ui-space-2);
+}
+.memory-settings-details > summary {
+  cursor: pointer;
+  font-size: var(--ui-text-sm);
+  color: var(--foreground);
+  padding: var(--ui-space-4) var(--ui-space-5);
+}
+.memory-settings-details > summary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -4px;
+}
+.memory-policy-details {
+  margin-top: var(--ui-space-3);
+}
+.memory-policy-details > summary {
+  padding: 0;
+  color: var(--muted-foreground);
+}
+.memory-policy-details > p {
+  margin-top: var(--ui-space-2);
+  max-width: 75ch;
+}
+.memory-history-content > * + * {
+  margin-top: var(--ui-space-3);
+}
+.memory-history-content .command-setting-row {
+  padding-inline: 0;
+}
+.memory-settings-load-error {
+  margin-bottom: var(--ui-space-5);
+}
+@container (max-width: 540px) {
+  .memory-settings-page .memory-model-row,
+  .memory-settings-page .memory-data-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .memory-model-controls {
+    align-items: flex-start;
+    width: 100%;
+  }
+  .memory-settings-savebar > div,
+  .memory-settings-toolbar .ui-select-trigger {
+    width: 100%;
+  }
+  .memory-data-row > button {
+    justify-self: start;
+  }
+}

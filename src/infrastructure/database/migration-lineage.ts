@@ -36,5 +36,29 @@ export function migrationHistoryCandidates<T extends { id: string; checksum: str
     )
   )
     candidates.push(migrations.filter((entry) => entry.id !== '0057_plugin_settings'));
+  // 记忆分支与分支对话／侧聊分支并行使用 0081。只接受两条精确历史，
+  // 保留已执行标识与摘要，在正常升级事务中补齐另一分支，不能放开任意缺号。
+  const parallelMemoryMigrations = [
+    [
+      '0081_conversation_branches',
+      '439c18263d2e3d7ede76d6b230e8b7c47e31b76da490d97ac1ec3586357a8d33',
+    ],
+    ['0081_memory', '4fa4b98c7682173747d8244fd00455c55baf094bb0cf48b5ef42690a7241ba3f'],
+    ['0082_side_chats', '2fd0ebbf4834e6ececbd817b75d6726ea39e2d2c812f8340c2327479f269e932'],
+  ] as const;
+  if (
+    parallelMemoryMigrations.every(([id, checksum]) =>
+      migrations.some((entry) => entry.id === id && entry.checksum === checksum),
+    )
+  ) {
+    if (lastApplied === '0081_memory')
+      candidates.push(
+        migrations.filter(
+          (entry) => !['0081_conversation_branches', '0082_side_chats'].includes(entry.id),
+        ),
+      );
+    if (lastApplied === '0082_side_chats')
+      candidates.push(migrations.filter((entry) => entry.id !== '0081_memory'));
+  }
   return candidates;
 }

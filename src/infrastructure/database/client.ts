@@ -1,3 +1,4 @@
+import type { MemoryStore } from '../../application/ports/memory-store.ts';
 import type { ConnectionStore } from '../../application/ports/connection-store.ts';
 import type { PluginStore } from '../../application/ports/plugin-store.ts';
 import type {
@@ -123,7 +124,58 @@ export function createDatabaseClient(options: {
     TerminalStore &
     KnowledgeStore &
     ContextArchiveStore &
-    ContextCompactionProgressStore = {
+    ContextCompactionProgressStore &
+    MemoryStore = {
+    trimMemoryJob: (input) =>
+      request('trimMemoryJob', [input]) as ReturnType<MemoryStore['trimMemoryJob']>,
+    deferMemoryJob: (input) =>
+      request('deferMemoryJob', [input]) as ReturnType<MemoryStore['deferMemoryJob']>,
+    failMemoryJob: (input) =>
+      request('failMemoryJob', [input]) as ReturnType<MemoryStore['failMemoryJob']>,
+    getMemorySettings: () =>
+      request('getMemorySettings', []) as ReturnType<MemoryStore['getMemorySettings']>,
+    findMemoryMutation: (input) =>
+      request('findMemoryMutation', [input]) as ReturnType<MemoryStore['findMemoryMutation']>,
+    updateMemorySettings: (input) =>
+      request('updateMemorySettings', [input]) as ReturnType<MemoryStore['updateMemorySettings']>,
+    ensureMemoryBucket: (input) =>
+      request('ensureMemoryBucket', [input]) as ReturnType<MemoryStore['ensureMemoryBucket']>,
+    getMemoryOverview: (input) =>
+      request('getMemoryOverview', [input]) as ReturnType<MemoryStore['getMemoryOverview']>,
+    getMemorySnapshot: (input) =>
+      request('getMemorySnapshot', [input]) as ReturnType<MemoryStore['getMemorySnapshot']>,
+    mutateMemory: (input) =>
+      request('mutateMemory', [input]) as ReturnType<MemoryStore['mutateMemory']>,
+    claimMemoryJob: (input) =>
+      request('claimMemoryJob', [input]) as ReturnType<MemoryStore['claimMemoryJob']>,
+    getMemoryJob: (input) =>
+      request('getMemoryJob', [input]) as ReturnType<MemoryStore['getMemoryJob']>,
+    resumeBlockedMemoryJob: (input) =>
+      request('resumeBlockedMemoryJob', [input]) as ReturnType<
+        MemoryStore['resumeBlockedMemoryJob']
+      >,
+    startMemoryAttempt: (input) =>
+      request('startMemoryAttempt', [input]) as ReturnType<MemoryStore['startMemoryAttempt']>,
+    settleMemoryAttempt: (input) =>
+      request('settleMemoryAttempt', [input]) as ReturnType<MemoryStore['settleMemoryAttempt']>,
+    publishMemoryJob: (input) =>
+      request('publishMemoryJob', [input]) as ReturnType<MemoryStore['publishMemoryJob']>,
+    skipMemoryJob: (input) =>
+      request('skipMemoryJob', [input]) as ReturnType<MemoryStore['skipMemoryJob']>,
+    retryMemoryJob: (input) =>
+      request('retryMemoryJob', [input]) as ReturnType<MemoryStore['retryMemoryJob']>,
+    dismissMemoryJob: (input) =>
+      request('dismissMemoryJob', [input]) as ReturnType<MemoryStore['dismissMemoryJob']>,
+    getMemoryProvenance: (input) =>
+      request('getMemoryProvenance', [input]) as ReturnType<MemoryStore['getMemoryProvenance']>,
+    exportMemoryPage: (input) =>
+      request('exportMemoryPage', [input]) as ReturnType<MemoryStore['exportMemoryPage']>,
+    purgeMemory: (input) =>
+      request('purgeMemory', [input]) as ReturnType<MemoryStore['purgeMemory']>,
+    recoverMemoryJobs: () =>
+      request('recoverMemoryJobs', []) as ReturnType<MemoryStore['recoverMemoryJobs']>,
+    cleanMemory: (input) =>
+      request('cleanMemory', [input]) as ReturnType<MemoryStore['cleanMemory']>,
     beginContextCompactionProgress: (...args) => invoke('beginContextCompactionProgress', ...args),
     updateContextCompactionProgress: (...args) =>
       invoke('updateContextCompactionProgress', ...args),

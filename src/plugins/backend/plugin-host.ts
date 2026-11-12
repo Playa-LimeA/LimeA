@@ -1,4 +1,5 @@
 import { createPluginToolRegistry } from './tool-registry.ts';
+import { createMemoryRegistry } from './memory-registry.ts';
 import { canvasDocumentSchema } from '../../shared/canvas.ts';
 import { Context, type Fiber } from '@deepseek-ai/cordis';
 import { readFile, readdir, lstat, mkdir, copyFile, realpath, rename, rm } from 'node:fs/promises';
@@ -83,6 +84,7 @@ export function createAbilityPluginHost(
 ) {
   const context = new Context();
   const tools = createPluginToolRegistry(bridge.connections);
+  const memory = createMemoryRegistry();
   const providers = new Map<string, RegisteredSearchProvider>();
   const speechProviders = new Map<string, RegisteredSpeechProvider>();
   const commands = new Map<
@@ -105,6 +107,7 @@ export function createAbilityPluginHost(
   };
   return {
     tools,
+    memory,
     providers,
     speechProviders,
     records,
@@ -137,6 +140,7 @@ export function createAbilityPluginHost(
       const deadline = Date.now() + Math.min(timeoutMs, lifecycleTimeoutMs);
       const guard = <T>(work: PromiseLike<T> | T) => within(work, deadline - Date.now());
       try {
+        const memoryFacade = memory.reserve(manifest, () => token.active);
         if (blocked.has(manifest.id)) throw searchError('search-plugin-restart-required');
         if (
           !semver.valid(manifest.version) ||
@@ -171,6 +175,7 @@ export function createAbilityPluginHost(
             });
             ctx.effect(() => () => storage.dispose());
             const facade: AbilityPluginContext = {
+              ...(memoryFacade ? { memory: memoryFacade } : {}),
               canvas: { validate: (value) => canvasDocumentSchema.parse(value) },
               images: {
                 async thumbnail(source) {
@@ -345,6 +350,7 @@ export function createAbilityPluginHost(
         active.set(manifest.id, fiber);
         await guard(fiber);
         tools.assertRegistered(manifest);
+        memory.assertRegistered(manifest);
         if ('speech' in manifest && manifest.speech.some((d) => !speechProviders.has(d.id)))
           throw searchError('speech-plugin-load-failed');
         // 权限模型当前是审计层而非沙箱层：声明即文档，留作未来强制化的锚点。
@@ -356,6 +362,7 @@ export function createAbilityPluginHost(
       } catch (error) {
         token.active = false;
         tools.remove(manifest.id);
+        memory.remove(manifest.id);
         if (
           error &&
           typeof error === 'object' &&
@@ -383,7 +390,8 @@ export function createAbilityPluginHost(
             ? 'search-plugin-restart-required'
             : error instanceof Error &&
                 'code' in error &&
-                String(error.code).startsWith('plugin-database-')
+                (String(error.code).startsWith('plugin-database-') ||
+                  String(error.code).startsWith('plugin-memory-'))
               ? String(error.code)
               : 'search-plugin-load-failed',
         );
@@ -391,6 +399,7 @@ export function createAbilityPluginHost(
     },
     async unload(pluginId: string) {
       tools.remove(pluginId);
+      memory.remove(pluginId);
       const token = tokens.get(pluginId);
       if (token) token.active = false;
       records.delete(pluginId);
@@ -414,6 +423,7 @@ export function createAbilityPluginHost(
       for (const [id, token] of tokens) {
         token.active = false;
         tools.remove(id);
+        memory.remove(id);
       }
       await within(context.fiber.dispose(), lifecycleTimeoutMs).catch(() => {});
       providers.clear();

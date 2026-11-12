@@ -360,6 +360,11 @@
     "sha256": "439c18263d2e3d7ede76d6b230e8b7c47e31b76da490d97ac1ec3586357a8d33"
   },
   {
+    "id": "0081_memory",
+    "file": "0081_memory.sql",
+    "sha256": "4fa4b98c7682173747d8244fd00455c55baf094bb0cf48b5ef42690a7241ba3f"
+  },
+  {
     "id": "0082_side_chats",
     "file": "0082_side_chats.sql",
     "sha256": "2fd0ebbf4834e6ececbd817b75d6726ea39e2d2c812f8340c2327479f269e932"
