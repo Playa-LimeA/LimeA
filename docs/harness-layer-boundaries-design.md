@@ -1,6 +1,6 @@
 # 运行内核与插件后台分层治理方案
 
-> 状态：第一、二批已实施（`d11dfe6`）；应用层后续批次的首批“类型已注入”已实施，其余分批进行。方案日期：2026-11-08，依据 `dev` 分支 `f893d7d`；应用层清单于 2026-11-10 按 `dev` 分支 `2fa9bc5` 复核。运行与插件职责见[持久运行内核](harness.md)、[插件管理](plugin-management.md)和[工作区插件](workspace-plugins.md)。
+> 状态：第一、二批已实施（`d11dfe6`）；应用层后续批次中“类型已注入”与“网络、错误与工具命名”已实施，其余分批进行。方案日期：2026-11-08，依据 `dev` 分支 `f893d7d`；应用层清单于 2026-11-10 按 `dev` 分支 `2fa9bc5` 复核。运行与插件职责见[持久运行内核](harness.md)、[插件管理](plugin-management.md)和[工作区插件](workspace-plugins.md)。
 
 本方案优先移除 Harness（智能体运行与编排内核）对具体连接实现的依赖，并补齐内核和插件后台的导入边界。通过可信后台装配为工具附加内部策略，保留现有写入审计和结果未知处理，不改变用户审批、工具名称或持久化格式。
 
@@ -169,7 +169,7 @@ flowchart TD
 | 文件系统与路径安全   | `files/file-browser-service.ts`、`files/file-change-rewind.ts`、`images/message-image-service.ts`、`conversations/command-authorization.ts`、`conversations/file-authorization.ts`、`knowledge/knowledge-service.ts` | 按实际系统操作提取必要端口，保留真实路径、链接和权限核验，不把文件系统调用迁入共享层 |
 | 知识导入与并发调度   | `knowledge/knowledge-import.ts`                                                                                                                                                                                      | 区分来源读取、解析和有状态限流，复用已有取消和资源预算约束                           |
 | 连接策略与协议编码   | `connections/connection-service.ts`、`connections/credential-request.ts`、`connections/credential-write.ts`、`conversations/tool-permissions.ts`                                                                     | 按导入符号区分策略校验、编码和网络调用，保留现有请求注入与审批绑定                   |
-| 网络、错误与工具命名 | `search/search-service.ts`、`plugins/plugin-service.ts`、`skills/skill-service.ts`                                                                                                                                   | 分开处理客户端创建、错误构造与系统加密依赖，只将平台无关逻辑放入共享层               |
+| 网络、错误与工具命名 | `search/search-service.ts`、`plugins/plugin-service.ts`、`skills/skill-service.ts`                                                                                                                                   | 已实施，见下文                                                                       |
 
 本表路径相对 `src/application/`。`tool-permissions.ts` 现只引用连接写入解析，故从文件系统类别移到连接类别；`command-authorization.ts`、`file-authorization.ts` 与 `knowledge-service.ts` 引用工作区路径判定。每批先明确接口与合法依赖，再补相应规则；不以统一搬目录的方式替代职责划分。
 
@@ -180,6 +180,23 @@ flowchart TD
 端口只描述服务消费的接口，不改变日志路径、游标、解释器解析、图片归一化或持久化行为。图片端口引用内核的 `FileReadScope` 与 `RequestImage`，因此 `tsconfig.database.json` 补列这两个内核端口文件，与已列出的其他内核端口一致。
 
 `eslint.config.mjs` 对 `src/application/ports`、`src/application/commands` 与 `image-service`、`image-budget` 追加限制，拒绝导入基础设施、供应商接入、插件、后台装配及界面与主进程层；`message-image-service.ts` 仍访问文件系统实现，留待文件系统批次。`tests/tooling.test.ts` 以真实文件探测验证静态、重导出、类型和动态导入均被拒绝，本层端口、内核端口、共享契约与 Node.js 模块继续可用。
+
+#### 已实施：网络、错误与工具命名
+
+2026-11-12 依据 `dev` 分支 `cd79951` 实施。三个服务原本引用的四个符号按性质分别处理，行为、错误码与工具名保持不变：
+
+| 原引用                                            | 性质                                     | 处理                                                                                                                                           |
+| ------------------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `infrastructure/web/search-http` 的 `searchError` | 只是构造 `FileReadError`                 | 应用层直接使用内核端口 `FileReadError`；基础设施内部仍用原函数                                                                                 |
+| `infrastructure/web/network` 的 `abortable`       | 只依赖 Promise 与 AbortSignal 的通用等待 | 移到 `src/shared/abortable.ts`；`network.ts` 原样转出，基础设施调用方不变                                                                      |
+| `createSearchHttp`                                | 外部搜索的网络客户端工厂                 | 新增应用端口 `ports/search-http.ts`（`SearchHttpFactory`，类型来自公开包 `@limea/plugin-api`）；搜索服务改为必须注入，后台装配传入基础设施实现 |
+| `infrastructure/connections` 的 `pluginToolName`  | 依赖 Node.js 哈希的插件工具命名规则      | 移到内核端口 `harness/ports/plugin-tool-name.ts`；插件注册表、连接适配与应用服务都从这里引用                                                   |
+
+`pluginToolName` 的位置是本批的主要取舍：共享层禁止 Node.js 能力，放入共享层需要自写一份纯 JavaScript 哈希；留在基础设施并改为注入，要为一个纯函数增加装配接线。内核端口对应用层、插件后台和基础设施都可引用，且允许使用 Node.js 模块。迁移后插件服务也不再经插件注册表间接取得这一函数。现有用例中写死的工具名 `plugin_3540bc67aaf4a7ad_request_write` 保持通过，说明哈希结果未变。
+
+`eslint.config.mjs` 对 `src/application/{search,plugins,skills}` 追加限制，拒绝导入基础设施、供应商接入、后台装配及界面与主进程层。插件宿主仍是这三个服务的直接协作方，插件层暂不禁止。`tests/tooling.test.ts` 补充静态、重导出、类型和动态导入的拒绝探针，以及本层端口、内核端口、插件宿主类型与共享模块的放行探针。
+
+首批实施后应用层仍有 14 个非测试文件直接引用基础设施，本批后为 11 个，即上表中尚未实施的三类。
 
 ## 验证与验收
 
