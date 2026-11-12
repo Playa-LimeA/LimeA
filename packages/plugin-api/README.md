@@ -1,7 +1,5 @@
 # LimeA 插件契约
 
-接口版本 14 提供可选 `AbilityPluginContext.memory`，类型见 `memory.d.ts`。声明 `memory: { sources: ['profile'], suppress: [] }` 后调用 `context.memory.register({ async contribute(request, signal) { return { contributions: [{ source: 'profile', text: '有限参考文本' }] }; } })`。宿主只提供步骤、模式和不透明范围键；不开放宿主历史、内置记忆或写回。空、失败、超时、卸载和超预算贡献不能抑制内置内容。完整约束见主仓库 `docs/memory.md`。
-
 接口版本 9 扩展背景 `BackgroundContext`：提供所属插件的 `command`、资源基址、可见性订阅和受控 `setAppearance`。媒体就绪后激活背景，传入 `null` 或停用会恢复默认外观。需要这些能力的插件声明版本 9；旧版清单继续兼容。详细生命周期及独立回环媒体框架见 `docs/workspace-plugins.md`。
 
 更新后的后台上下文还提供可选的 `images.thumbnail(Uint8Array)`，复用宿主图像解码库。只处理插件传入的字节，不开放路径读取。输入限制 32 MiB、64 MP，输出不超过 320×180 / 128 KiB 的静态 WebP data URL；损坏、不支持或超限返回 `null`。动图封面抽取后续帧避免开场黑屏。兼容旧宿主时先检查 `images`；停用后服务不可调用。
@@ -125,6 +123,29 @@ context.controls.mount(buttonContainer, {
 面板模块与上下文沿用 `WorkspacePanelModule` / `WorkspacePanelContext`，无需改写。`tools` 可省略，只注册面板的插件也可以工作；声明工具时仍须按版本 12 填写 `access`。版本 4–12 声明 `tab` 会被拒绝。
 
 标签只决定入口和挂载位置，不扩大插件能力：模式须同时开放插件标签并包含在 `modes` 中；面板上下文不提供聊天历史。同一面板只保留一个标签，切走时通过 `onVisibilityChange(false)` 通知暂停；关闭标签、切换会话、停用、移除或更新插件时撤销实例。绑定该面板的工具被调用时，若用户正在查看其他标签，宿主只显示更新提示，不切换焦点。
+
+## 版本 14：有界记忆贡献
+
+在版本 13 的基础上，提供可选 `AbilityPluginContext.memory`，类型见 `memory.d.ts`。清单声明：
+
+```json
+{
+  "apiVersion": 14,
+  "memory": { "sources": ["profile"], "suppress": [] }
+}
+```
+
+`'profile'` 表示内置记忆中的全局偏好范围，原有个人资料由独立入口管理。`'workspace'` 表示工作区约定，`'character'` 表示角色相处记忆。后台通过以下接口注册贡献：
+
+```js
+context.memory.register({
+  async contribute(request, signal) {
+    return { contributions: [{ source: 'profile', text: '有限参考文本' }] };
+  },
+});
+```
+
+宿主只提供步骤、模式和不透明范围键；不开放宿主历史、内置记忆或写回。空、失败、超时、卸载和超预算贡献不能抑制内置内容。完整约束见主仓库 `docs/memory.md`。
 
 ## 版本 11：工具或外观插件独立页面
 
