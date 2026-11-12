@@ -49,6 +49,7 @@ import { createCommandProcessDriver } from '../../infrastructure/commands/proces
 import { join } from 'node:path';
 import { createDatabaseClient } from '../../infrastructure/database/client';
 import { createChatService } from '../../application/conversations/chat-service';
+import { createSideChatService } from '../../application/conversations/side-chat.ts';
 import { createKnowledgeService } from '../../application/knowledge/knowledge-service.ts';
 import { createKnowledgeImporter } from '../../application/knowledge/knowledge-import.ts';
 import { createKnowledgeManagement } from '../../application/knowledge/knowledge-management.ts';
@@ -634,6 +635,9 @@ export function composeServices(options: {
         }
       },
       authorize: async (run, record, signal, pending) => {
+        // 侧聊的 Driver 不下发工具；这里在执行入口兜底，任何经由侧聊运行的工具调用都被拒绝。
+        if (await database.store.getSideChatParent(run.sessionId))
+          throw new FileReadError('side-chat-tools-unavailable');
         await agents.checkPermission(run);
         if (isConnectionWriteTool(record.name))
           return permissions.authorizeConnectionWrite(run, record, signal, pending);
@@ -649,17 +653,20 @@ export function composeServices(options: {
         if (isAgentTool(record.name)) return { workspaceRoot: run.workspaceRoot ?? '', signal };
         return permissions.authorize(run, record, signal, pending);
       },
-      modelContext: async (run) => [
-        ...(await permissions.modelContext(run)),
-        ...(modeAllowsTool(run.conversationMode ?? 'work', 'KnowledgeBase')
-          ? await knowledge.modelContext(run)
-          : []),
-        ...(run.workspaceRoot &&
-        modeAllowsTool(run.conversationMode ?? 'work', 'BrowserControl') &&
-        agents.coordination.permits(run, 'BrowserControl')
-          ? await browsers.modelContext({ sessionId: run.sessionId, runId: run.runId })
-          : []),
-      ],
+      modelContext: async (run) =>
+        (await database.store.getSideChatParent(run.sessionId))
+          ? []
+          : [
+              ...(await permissions.modelContext(run)),
+              ...(modeAllowsTool(run.conversationMode ?? 'work', 'KnowledgeBase')
+                ? await knowledge.modelContext(run)
+                : []),
+              ...(run.workspaceRoot &&
+              modeAllowsTool(run.conversationMode ?? 'work', 'BrowserControl') &&
+              agents.coordination.permits(run, 'BrowserControl')
+                ? await browsers.modelContext({ sessionId: run.sessionId, runId: run.runId })
+                : []),
+            ],
       prepareModelMessages: images.prepareModelMessages,
       projectMessages: (run, messages) => knowledgeContext.project(run.runId, messages),
       modelAttempt: (run, attemptId, messages) =>
@@ -670,6 +677,12 @@ export function composeServices(options: {
   let systemPromptsPromise: Promise<SystemPromptTexts> | undefined;
   const getSystemPrompts = (): Promise<SystemPromptTexts> =>
     (systemPromptsPromise ??= loadSystemPrompts(options.entryDirectory));
+  // 子代理会话由主代理调度，侧聊会话只经侧聊服务运行；两者都不接受直接运行或分支。
+  const isInternalSession = async (id: string) =>
+    Boolean(
+      (await database.store.getAgentTask({ childSessionId: id })) ??
+      (await database.store.getSideChatParent(id)),
+    );
   const chat = createChatService({
     contextArchive: {
       ...contextArchive,
@@ -678,8 +691,7 @@ export function composeServices(options: {
     },
     projectToolHistory: knowledgeContext.project,
     conversations: database.store,
-    isInternalSession: async (id) =>
-      Boolean(await database.store.getAgentTask({ childSessionId: id })),
+    isInternalSession,
     // 分支运行的观察仍记在最初来源运行上，按来源运行读取，分支历史与分叉时一致。
     runtimeHistory: async (branchRunId) => {
       const runId = (await database.store.getBranchSourceRun(branchRunId)) ?? branchRunId;
@@ -697,7 +709,7 @@ export function composeServices(options: {
         await agents.bind(internal.agentTask, run);
         return;
       }
-      if (internal?.origin || run.conversationMode !== 'work') return;
+      if (internal?.origin || internal?.sideChat || run.conversationMode !== 'work') return;
       const childConnections = new Map<string, typeof connection>();
       agents.registerParent(
         run,
@@ -802,6 +814,7 @@ export function composeServices(options: {
       runId,
       admittedSearchPlan,
       conversationMode,
+      variant,
     ) => {
       const [skillSnapshot, systemPrompts] = await Promise.all([
         skills.snapshot(runId),
@@ -831,10 +844,16 @@ export function composeServices(options: {
         runId ? await database.store.getRunCharacter(runId) : undefined,
         skillSnapshot,
         conversationMode,
+        variant,
       );
     },
     workspaces,
     stream,
+  });
+  const sideChat = createSideChatService({
+    conversations: database.store,
+    isInternalSession,
+    startRun: chat.startRun,
   });
   return {
     connections,
@@ -865,6 +884,7 @@ export function composeServices(options: {
     conversations: database.store,
     questions,
     chat,
+    sideChat,
     fileChanges: {
       preview: fileChangeRewinds.preview,
       async apply(input: Parameters<typeof fileChangeRewinds.apply>[0]) {
