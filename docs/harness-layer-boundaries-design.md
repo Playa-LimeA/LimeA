@@ -1,6 +1,6 @@
 # 运行内核与插件后台分层治理方案
 
-> 状态：第一、二批已实施（`d11dfe6`）；应用层后续批次中“类型已注入”与“网络、错误与工具命名”已实施，其余分批进行。方案日期：2026-11-08，依据 `dev` 分支 `f893d7d`；应用层清单于 2026-11-10 按 `dev` 分支 `2fa9bc5` 复核。运行与插件职责见[持久运行内核](harness.md)、[插件管理](plugin-management.md)和[工作区插件](workspace-plugins.md)。
+> 状态：第一、二批已实施（`d11dfe6`）；应用层后续批次中“类型已注入”“网络、错误与工具命名”与“知识导入与并发调度”已实施，其余分批进行。方案日期：2026-11-08，依据 `dev` 分支 `f893d7d`；应用层清单于 2026-11-10 按 `dev` 分支 `2fa9bc5` 复核。运行与插件职责见[持久运行内核](harness.md)、[插件管理](plugin-management.md)和[工作区插件](workspace-plugins.md)。
 
 本方案优先移除 Harness（智能体运行与编排内核）对具体连接实现的依赖，并补齐内核和插件后台的导入边界。通过可信后台装配为工具附加内部策略，保留现有写入审计和结果未知处理，不改变用户审批、工具名称或持久化格式。
 
@@ -167,7 +167,7 @@ flowchart TD
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | 类型已注入           | `commands/command-service.ts`、`images/image-service.ts`                                                                                                                                                             | 已实施，见下文                                                                       |
 | 文件系统与路径安全   | `files/file-browser-service.ts`、`files/file-change-rewind.ts`、`images/message-image-service.ts`、`conversations/command-authorization.ts`、`conversations/file-authorization.ts`、`knowledge/knowledge-service.ts` | 按实际系统操作提取必要端口，保留真实路径、链接和权限核验，不把文件系统调用迁入共享层 |
-| 知识导入与并发调度   | `knowledge/knowledge-import.ts`                                                                                                                                                                                      | 区分来源读取、解析和有状态限流，复用已有取消和资源预算约束                           |
+| 知识导入与并发调度   | `knowledge/knowledge-import.ts`                                                                                                                                                                                      | 已实施，见下文                                                                       |
 | 连接策略与协议编码   | `connections/connection-service.ts`、`connections/credential-request.ts`、`connections/credential-write.ts`、`conversations/tool-permissions.ts`                                                                     | 按导入符号区分策略校验、编码和网络调用，保留现有请求注入与审批绑定                   |
 | 网络、错误与工具命名 | `search/search-service.ts`、`plugins/plugin-service.ts`、`skills/skill-service.ts`                                                                                                                                   | 已实施，见下文                                                                       |
 
@@ -197,6 +197,18 @@ flowchart TD
 `eslint.config.mjs` 对 `src/application/{search,plugins,skills}` 追加限制，拒绝导入基础设施、供应商接入、后台装配及界面与主进程层。插件宿主仍是这三个服务的直接协作方，插件层暂不禁止。`tests/tooling.test.ts` 补充静态、重导出、类型和动态导入的拒绝探针，以及本层端口、内核端口、插件宿主类型与共享模块的放行探针。
 
 首批实施后应用层仍有 14 个非测试文件直接引用基础设施，本批后为 11 个，即上表中尚未实施的三类。
+
+#### 已实施：知识导入与并发调度
+
+2026-11-12 依据 `dev` 分支 `2129dc9` 实施。导入器原本直接调用来源读写、文本解析、PDF 解析与限流器四个基础设施模块，本批按职责分开，解析器版本、错误码、50 MiB 来源上限、取消路径与提取并发上限保持不变：
+
+- **来源读取与解析**：新增应用端口 `ports/knowledge-sources.ts`（`KnowledgeSources`），声明导入器实际使用的检查、分页扫描、复制、失败原因、文本解析与切分、PDF 解析，以及两个解析器版本号。基础设施工厂 `infrastructure/knowledge/knowledge-sources.ts` 包装现有函数；PDF 工作线程与资源路径原本经导入器的 `pdf` 参数传入，现在由后台装配在创建工厂时绑定。导入器参数改为必须注入 `sources`。
+- **错误类型**：`KnowledgeSourceError` 移到端口文件，`source-io.ts` 原样转出；导入器与基础设施抛出和识别的是同一个类。
+- **有状态限流**：`AsyncLimiter` 只依赖标准 Promise 与 AbortSignal，移到 `src/shared/async-limiter.ts` 并保留原许可证头；基础设施旧路径转出，图片压缩限流不变。提取限流器仍是导入器模块里的单例，保持整个进程最多同时提取两个来源。
+
+文本切分本身是纯逻辑，但与 PDF 解析共用字节上限与错误类型，拆开会让同一套切分规则分散到两层，因此本批把它一并放在端口之后。
+
+`eslint.config.mjs` 对 `knowledge-import*.ts` 追加与命令、图片服务相同的限制；同目录的 `knowledge-service.ts` 仍引用工作区路径判定，留待文件系统批次。`tests/tooling.test.ts` 补充拒绝与放行探针。本批后，应用层直接引用基础设施的非测试文件为 10 个。
 
 ## 验证与验收
 
