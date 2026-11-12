@@ -44,14 +44,16 @@ export const memoryZh = {
   dismiss: '放弃此批',
   unknownWarning: '上次请求可能已被模型服务处理。再次发送可能产生重复费用，是否仍要重试？',
   budget: '每日最多 20 次请求、100,000 个预估用量单位；已发送请求不退回预算。',
-  usage: '{{day}}：{{calls}} 次 · 预扣 {{units}} · 已知词元 {{known}} · {{unknown}} 次用量未知',
+  usage_one: '{{day}}：{{calls}} 次 · 预扣 {{units}} · 已知词元 {{known}} · {{unknown}} 次用量未知',
+  usage_other:
+    '{{day}}：{{calls}} 次 · 预扣 {{units}} · 已知词元 {{known}} · {{unknown}} 次用量未知',
   export: '导出记忆',
-  exported: '已导出',
   purge: '清除全部记忆',
   purgeWarning:
     '关闭记忆并清除所有内置条目、来源关系和任务记录。保留匿名用量账本；不修改聊天原文、个人资料、插件自己的存储和已导出的文件。',
   omitted: '最近请求因上下文预算或估算不可用而省略了部分记忆；已保存的内容仍在。',
-  skipped: '{{count}} 个来源已跳过（超出限制、过期或此前学习已终止）。',
+  skipped_one: '{{count}} 个来源已跳过（超出限制、过期或此前学习已终止）。',
+  skipped_other: '{{count}} 个来源已跳过（超出限制、过期或此前学习已终止）。',
   sourceDescription:
     '自动整理继承使用过的旧记忆和新对话来源。手动修改前的来源仅展示历史沿革，不证明当前正文；来源关系不代表逐句引用。',
   manualSource: '手动修改',
@@ -125,16 +127,18 @@ export const memoryEn = {
     'The model service may already have processed the last request. Sending again may incur duplicate charges. Retry anyway?',
   budget:
     'At most 20 requests and 100,000 estimated usage units per UTC day. Sent requests do not refund budget.',
-  usage:
+  usage_one:
+    '{{day}}: {{calls}} request · {{units}} reserved units · {{known}} known tokens · {{unknown}} with unknown usage',
+  usage_other:
     '{{day}}: {{calls}} requests · {{units}} reserved units · {{known}} known tokens · {{unknown}} with unknown usage',
   export: 'Export memory',
-  exported: 'Exported',
   purge: 'Clear all memory',
   purgeWarning:
     'Disable memory and delete all built-in entries, source links and jobs. Anonymous usage totals remain. Conversations, your profile, plugin storage and exported files are unchanged.',
   omitted:
     'Some memory was omitted from the latest request due to context limits or unavailable estimates. Saved entries remain intact.',
-  skipped: '{{count}} sources skipped (limits, expiry or an earlier learning cutoff).',
+  skipped_one: '{{count}} source skipped (limits, expiry or an earlier learning cutoff).',
+  skipped_other: '{{count}} sources skipped (limits, expiry or an earlier learning cutoff).',
   sourceDescription:
     'Automatic revisions inherit baseline and new conversation sources. Sources before manual changes show history, not evidence for the current text. Links are not sentence-level citations.',
   manualSource: 'Manual change',

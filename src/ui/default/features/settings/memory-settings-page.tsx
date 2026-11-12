@@ -387,6 +387,7 @@ export function MemorySettingsPage({
         {overview?.usage.slice(0, 7).map((day) => (
           <p key={day.day} className="text-ui-sm">
             {t('memory.usage', {
+              count: day.reservedCalls,
               day: day.day,
               calls: day.reservedCalls,
               units: day.chargedUnits,
