@@ -5,9 +5,8 @@
 LimeA 在具备主流 Coding Agent 能力的基础上，让角色更有陪伴感——不只是聊天，还能帮你工作、陪你学习、陪你玩，帮你成长。
 
 <p align="center">
-  <a href="https://github.com/Playa-LimeA/LimeA"><img src="./docs/assets/readme/icon/github.svg" width="24" height="24" alt=""><br><b>GitHub 主仓库</b><br><sub>最新代码、Issue 与 PR</sub></a>
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="https://gitcode.com/Playa-LimeA/LimeA"><img src="./docs/assets/readme/icon/gitcode.png" width="24" height="24" alt=""><br><b>GitCode 中国镜像</b><br><sub>国内访问地址</sub></a>
+  <a href="https://github.com/Playa-LimeA/LimeA"><img src="https://img.shields.io/badge/GitHub-LimeA-181717?style=flat-square&logo=github&logoColor=white" alt="GitHub 主仓库"></a>
+  <a href="https://gitcode.com/Playa-LimeA/LimeA"><img src="https://img.shields.io/badge/GitCode-%E4%B8%AD%E5%9B%BD%E9%95%9C%E5%83%8F-C71D23?style=flat-square&logo=git&logoColor=white" alt="GitCode 中国镜像"></a>
 </p>
 
 ## <img src="./docs/assets/readme/icon/layout-grid.svg" width="20" height="20" alt=""> 速览
