@@ -45,6 +45,40 @@ export interface ChatSession {
   archivedAt?: number | null;
   isUnread?: boolean;
 }
+/** 分支对话的来源，仅用于溯源导航；分支持有自己的历史，来源归档不影响分支。 */
+export interface ChatConversationBranch {
+  sourceSessionId: string;
+  sourceMessageId: string;
+  sourceSequence: number;
+  /** 来源会话当前标题；来源已不存在时为 null。 */
+  sourceTitle: string | null;
+  createdAt: number;
+}
+/** 侧聊一轮提问引用的主聊范围：可读主会话截至 throughSequence（含）的记录。 */
+export interface ChatSideChatTurn {
+  runId: string;
+  parentSessionId: string;
+  focusMessageId: string | null;
+  /** 选中消息的开头片段；直接提问时为 null。 */
+  focusExcerpt: string | null;
+  throughSequence: number;
+  createdAt: number;
+}
+/** 主会话的侧边对话；侧聊会话不进入会话列表，只经这里访问。 */
+export interface ChatSideChat {
+  parentSessionId: string;
+  sideSessionId: string;
+  createdAt: number;
+  turns: ChatSideChatTurn[];
+}
+export interface StartSideChatRunInput {
+  parentSessionId: string;
+  requestKey: string;
+  content: string;
+  /** 在某条主聊消息上发起时传入；直接输入时省略，引用发送时最新一条已完成回答。 */
+  focusMessageId?: string;
+  reasoningLevel?: string;
+}
 export interface ChatSessionCursor {
   updatedAt: number;
   sessionId: string;
@@ -395,6 +429,16 @@ export interface ChatApi {
     limit?: number;
     before?: ChatMessageCursor;
   }): Promise<ChatPage<ChatMessage, ChatMessageCursor>>;
+  /** 从已完成的助手消息分出新会话，复制截至该消息的历史。 */
+  branchConversation(input: {
+    sessionId: string;
+    messageId: string;
+    title: string;
+  }): Promise<ChatSession>;
+  getConversationBranch(sessionId: string): Promise<ChatConversationBranch | null>;
+  getSideChat(parentSessionId: string): Promise<ChatSideChat | null>;
+  /** 向主会话的侧聊提问；侧聊不开放工具，停止只取消侧聊自己的运行。 */
+  startSideChatRun(input: StartSideChatRunInput): Promise<StartChatRunResult>;
   listChatModels(): Promise<ChatModelOption[]>;
   listModelServices(): Promise<ModelServiceVendor[]>;
   getModelSettings(): Promise<ModelSettingsView>;

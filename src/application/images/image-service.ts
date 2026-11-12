@@ -7,6 +7,7 @@ import type { ImageFiles } from '../ports/image-files.ts';
 import type { ModelImageRoute, RequestImage } from '../../harness/ports/image-request.ts';
 import { DEFAULT_IMAGE_REQUEST_POLICY } from '../../shared/contracts/image-policy.ts';
 import { offloadedImagePrefixCount } from './image-budget.ts';
+import { runVisibleToSession } from '../conversations/branch-access.ts';
 import {
   imageReadResultSchema,
   imageReferenceIdSchema,
@@ -17,7 +18,8 @@ export function createImageService(
   store: Pick<
     ConversationStore,
     'getToolExecution' | 'getRun' | 'listImageOmissions' | 'omitImageOccurrences'
-  >,
+  > &
+    Partial<Pick<ConversationStore, 'canSessionReadRun'>>,
   files: ImageFiles,
 ) {
   async function reference(id: string, sessionId: string): Promise<ImageReadResult> {
@@ -33,7 +35,8 @@ export function createImageService(
     )
       throw new FileReadError('image-reference-missing');
     const run = await store.getRun(tool.runId);
-    if (!run || run.sessionId !== sessionId) throw new FileReadError('image-reference-missing');
+    if (!(await runVisibleToSession(store, run, sessionId)))
+      throw new FileReadError('image-reference-missing');
     return result.data;
   }
   const reader: ImageReader = {
@@ -111,7 +114,7 @@ export function createImageService(
             (record?.name !== 'ReadImage' && record?.name !== 'BrowserScreenshot') ||
             record.status !== 'succeeded' ||
             record.callId !== part.toolCallId ||
-            owner?.sessionId !== run.sessionId ||
+            !(await runVisibleToSession(store, owner, run.sessionId)) ||
             JSON.stringify(imageReadResultSchema.parse(record.result)) !== JSON.stringify(image)
           )
             throw new FileReadError('image-reference-missing');

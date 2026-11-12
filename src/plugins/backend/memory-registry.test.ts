@@ -10,7 +10,7 @@ const manifest = (id: string, suppress = false) =>
     version: '1.0.0',
     hostVersion: '>=0.1.0',
     entry: 'index.mjs',
-    apiVersion: 13,
+    apiVersion: 14,
     memory: { sources: ['profile'], suppress: suppress ? ['profile'] : [] },
   });
 const request = {
@@ -18,7 +18,7 @@ const request = {
   mode: 'work' as const,
   scopes: [{ source: 'profile' as const, key: 'opaque-scope' }],
 };
-test('v13 memory is explicit, bounded and exclusive per suppressed source; old manifests remain valid', () => {
+test('v14 memory is explicit, bounded and exclusive per suppressed source; old manifests remain valid', () => {
   const registry = createMemoryRegistry();
   const first = manifest('fixture.first', true);
   registry
@@ -30,7 +30,7 @@ test('v13 memory is explicit, bounded and exclusive per suppressed source; old m
   );
   registry.remove(first.id);
   assert.ok(registry.reserve(manifest('fixture.second', true), () => true));
-  for (const apiVersion of [11, 12]) {
+  for (const apiVersion of [11, 12, 13]) {
     const legacy = pluginManifestSchema.parse({
       id: 'fixture.old',
       name: 'Old',

@@ -70,6 +70,9 @@ import type {
   ChatMessageCursor,
   ChatPage,
   ChatSession,
+  ChatConversationBranch,
+  ChatSideChat,
+  StartSideChatRunInput,
   ChatSessionCursor,
   ChatModelOption,
   ModelServiceVendor,
@@ -884,6 +887,37 @@ export function registerDesktopIpc(
     },
   );
   ipcMain.handle(
+    DESKTOP_IPC.chatBranchConversation,
+    (event, input: { sessionId: string; messageId: string; title: string }) => {
+      assertMainFrame(event);
+      return backend.request<ChatSession>({ type: 'branch-conversation', input });
+    },
+  );
+  ipcMain.handle(DESKTOP_IPC.chatGetSideChat, (event, parentSessionId: string) => {
+    assertMainFrame(event);
+    return backend.request<ChatSideChat | null>({ type: 'get-side-chat', parentSessionId });
+  });
+  ipcMain.handle(DESKTOP_IPC.chatStartSideChatRun, async (event, input: StartSideChatRunInput) => {
+    assertMainFrame(event);
+    const [connection, profile] = await Promise.all([
+      modelSettings.getConnection(),
+      userProfile.get(),
+    ]);
+    return backend.request<StartChatRunResult>({
+      type: 'start-side-chat-run',
+      input,
+      connection,
+      userProfile: profile,
+    });
+  });
+  ipcMain.handle(DESKTOP_IPC.chatGetConversationBranch, (event, sessionId: string) => {
+    assertMainFrame(event);
+    return backend.request<ChatConversationBranch | null>({
+      type: 'get-conversation-branch',
+      sessionId,
+    });
+  });
+  ipcMain.handle(
     DESKTOP_IPC.chatUpdateSessionSidebar,
     (
       event,
@@ -1192,6 +1226,10 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.windowClose);
     ipcMain.removeHandler(DESKTOP_IPC.chatListSessions);
     ipcMain.removeHandler(DESKTOP_IPC.chatUpdateSessionSidebar);
+    ipcMain.removeHandler(DESKTOP_IPC.chatBranchConversation);
+    ipcMain.removeHandler(DESKTOP_IPC.chatGetConversationBranch);
+    ipcMain.removeHandler(DESKTOP_IPC.chatGetSideChat);
+    ipcMain.removeHandler(DESKTOP_IPC.chatStartSideChatRun);
     ipcMain.removeHandler(DESKTOP_IPC.chatListMessages);
     ipcMain.removeHandler(DESKTOP_IPC.chatOpenConversation);
     ipcMain.removeHandler(DESKTOP_IPC.chatCloseConversation);

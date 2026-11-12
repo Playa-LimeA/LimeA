@@ -63,6 +63,8 @@ import { settleToolRecords } from './tool-record.ts';
 import { createWorkspaceRepositories } from './workspaces.ts';
 import { createQuestionRepositories } from './questions.ts';
 import { createTodoRepositories } from './todos.ts';
+import { createConversationBranchRepositories } from './conversation-branches.ts';
+import { createSideChatRepositories } from './side-chats.ts';
 import { createAutomationRepositories } from './automations.ts';
 import type { AutomationStore } from '../../application/ports/automation-store.ts';
 import { createApprovalRepositories } from './approvals.ts';
@@ -262,6 +264,9 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   const characterLibrary = createCharacterLibraryRepositories(db);
   const agentsAvailable = Boolean(
     db.prepare("SELECT 1 FROM sqlite_schema WHERE name='subagent_tasks'").get(),
+  );
+  const sideChatsAvailable = Boolean(
+    db.prepare("SELECT 1 FROM sqlite_schema WHERE name='side_chats'").get(),
   );
   const columns = db.prepare('PRAGMA table_info(sessions)').all();
   const modesAvailable = columns.some((column) => column['name'] === 'conversation_mode');
@@ -573,6 +578,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...createBrowserRepositories(db),
     ...createSubagentRepositories(db, (action) => transaction(db, action)),
     ...createTodoRepositories(db, (action) => transaction(db, action)),
+    ...createConversationBranchRepositories(db, (action) => transaction(db, action), getSession),
+    ...createSideChatRepositories(db, (action) => transaction(db, action), getSession),
     ...createAutomationRepositories(db, (action) =>
       db.isTransaction ? action() : transaction(db, action),
     ),
@@ -682,6 +689,10 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           ? [
               'NOT EXISTS(SELECT 1 FROM subagent_sessions a WHERE a.child_session_id=sessions.session_id)',
             ]
+          : []),
+        // 侧聊会话只经主会话的侧边对话标签访问，不进入会话列表。
+        ...(sideChatsAvailable
+          ? ['NOT EXISTS(SELECT 1 FROM side_chats c WHERE c.side_session_id=sessions.session_id)']
           : []),
         modesAvailable ? 'conversation_mode = ?' : input.conversationMode === 'work' ? '1' : '0',
         ...(cursor ? ['(updated_at, session_id) < (?, ?)'] : []),

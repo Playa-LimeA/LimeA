@@ -26,6 +26,11 @@ export function memoryRunKinds(
     )
     .get(runId);
   if (!run || run['origin'] || run['source'] !== 'user') return [];
+  if (
+    db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='side_chats'").get() &&
+    db.prepare('SELECT 1 FROM side_chats WHERE side_session_id=?').get(run['session_id']!)
+  )
+    return [];
   const result: { kind: MemoryKind; key: string }[] = [{ kind: 'profile', key: 'global' }];
   if (run['conversation_mode'] === 'work' && run['workspace_id'])
     result.push({ kind: 'workspace', key: String(run['workspace_id']) });

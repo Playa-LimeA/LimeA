@@ -1,12 +1,12 @@
 # LimeA 插件契约
 
-接口版本 13 提供可选 `AbilityPluginContext.memory`，类型见 `memory.d.ts`。声明 `memory: { sources: ['profile'], suppress: [] }` 后调用 `context.memory.register({ async contribute(request, signal) { return { contributions: [{ source: 'profile', text: '有限参考文本' }] }; } })`。宿主只提供步骤、模式和不透明范围键；不开放宿主历史、内置记忆或写回。空、失败、超时、卸载和超预算贡献不能抑制内置内容。完整约束见主仓库 `docs/memory.md`。
+接口版本 14 提供可选 `AbilityPluginContext.memory`，类型见 `memory.d.ts`。声明 `memory: { sources: ['profile'], suppress: [] }` 后调用 `context.memory.register({ async contribute(request, signal) { return { contributions: [{ source: 'profile', text: '有限参考文本' }] }; } })`。宿主只提供步骤、模式和不透明范围键；不开放宿主历史、内置记忆或写回。空、失败、超时、卸载和超预算贡献不能抑制内置内容。完整约束见主仓库 `docs/memory.md`。
 
 接口版本 9 扩展背景 `BackgroundContext`：提供所属插件的 `command`、资源基址、可见性订阅和受控 `setAppearance`。媒体就绪后激活背景，传入 `null` 或停用会恢复默认外观。需要这些能力的插件声明版本 9；旧版清单继续兼容。详细生命周期及独立回环媒体框架见 `docs/workspace-plugins.md`。
 
 更新后的后台上下文还提供可选的 `images.thumbnail(Uint8Array)`，复用宿主图像解码库。只处理插件传入的字节，不开放路径读取。输入限制 32 MiB、64 MP，输出不超过 320×180 / 128 KiB 的静态 WebP data URL；损坏、不支持或超限返回 `null`。动图封面抽取后续帧避免开场黑屏。兼容旧宿主时先检查 `images`；停用后服务不可调用。
 
-接口版本 4 增加工作区面板贡献，浏览器契约为 `WorkspacePanelModule` 与 `WorkspacePanelContext`，可挂入小游戏或小应用入口；后台继续复用命令、数据目录和清理接口。面板与后台均按可信插件运行，权限声明用于审计，样式隔离不构成系统沙箱。说明见 `docs/workspace-plugins.md`。
+接口版本 4 增加工作区面板贡献，浏览器契约为 `WorkspacePanelModule` 与 `WorkspacePanelContext`，可挂入小游戏或小应用入口，版本 13 起也可注册为右侧工作区的独立标签；后台继续复用命令、数据目录和清理接口。面板与后台均按可信插件运行，权限声明用于审计，样式隔离不构成系统沙箱。说明见 `docs/workspace-plugins.md`。
 
 本包只提供类型：版本 1 搜索插件使用 `SearchPluginContext`、`WebSearchProvider`，版本 2 插件使用 `AbilityPluginContext`、`SpeechChannelProvider`；浏览器面板类型由 `@limea/plugin-api/browser` 导出。均通过 `import type` 引入。运行时由 LimeA 传入上下文，不需要携带 Cordis 或导入应用内部模块。
 
@@ -101,6 +101,30 @@ context.controls.mount(buttonContainer, {
 `modes` 仍为必填，决定该工具在哪些会话模式可用。接口版本 6–11 仍可省略 `access`，未声明时按 `read` 处理。
 
 宿主无法核实 `access` 的真实性，取值由插件自行声明并受市场审核；**已登记的**连接写工具即使声明为 `read` / `local`，仍按连接写入路径授权并核对，宿主策略优先于清单声明。
+
+## 版本 13：右侧工作区独立标签
+
+在版本 12 的基础上，`panels` 的 `placement` 可取 `tab`。这样的面板不再挂在“小游戏”“小应用”入口里，而是出现在右侧工作区的入口页和加号菜单中，打开后成为独立标签：
+
+```json
+{
+  "apiVersion": 13,
+  "panels": [
+    {
+      "id": "example.tools.notes",
+      "name": "笔记",
+      "entry": "panel.mjs",
+      "icon": "icon.png",
+      "placement": "tab",
+      "modes": ["work", "chat"]
+    }
+  ]
+}
+```
+
+面板模块与上下文沿用 `WorkspacePanelModule` / `WorkspacePanelContext`，无需改写。`tools` 可省略，只注册面板的插件也可以工作；声明工具时仍须按版本 12 填写 `access`。版本 4–12 声明 `tab` 会被拒绝。
+
+标签只决定入口和挂载位置，不扩大插件能力：模式须同时开放插件标签并包含在 `modes` 中；面板上下文不提供聊天历史。同一面板只保留一个标签，切走时通过 `onVisibilityChange(false)` 通知暂停；关闭标签、切换会话、停用、移除或更新插件时撤销实例。绑定该面板的工具被调用时，若用户正在查看其他标签，宿主只显示更新提示，不切换焦点。
 
 ## 版本 11：工具或外观插件独立页面
 

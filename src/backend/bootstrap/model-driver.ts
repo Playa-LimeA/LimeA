@@ -28,6 +28,7 @@ import {
 } from '../../shared/contracts/image-policy.ts';
 import { buildSkillCatalog } from '../../application/skills/skill-catalog.ts';
 import type { SkillEntry } from '../../application/skills/types.ts';
+import type { ModelDriverVariant } from '../../application/conversations/chat-service.ts';
 import type { CharacterPromptSections } from '../../shared/contracts/characters.ts';
 import type { SystemPromptTexts } from '../../infrastructure/filesystem/system-prompts.ts';
 import { estimateRequestBreakdown } from '../models/context-breakdown.ts';
@@ -147,13 +148,15 @@ export async function createModelDriver(
   characterPrompts?: ModelCharacterPrompts,
   skills?: readonly SkillEntry[],
   conversationMode: ActiveConversationMode = 'work',
+  variant?: ModelDriverVariant,
 ): Promise<ModelDriver> {
+  const sideChat = variant === 'side-chat';
   const connection = structuredClone(savedConnection);
   userProfile = structuredClone(userProfile);
   shellSnapshot = shellSnapshot ? structuredClone(shellSnapshot) : undefined;
   externalSearchPlan = externalSearchPlan ? structuredClone(externalSearchPlan) : undefined;
   // 托管搜索不经过本地工具调度，同样必须遵循模式配置。
-  if (!modeAllowsTool(conversationMode, 'WebSearch')) {
+  if (sideChat || !modeAllowsTool(conversationMode, 'WebSearch')) {
     connection.nativeWebSearch = false;
     externalSearchPlan = {
       mode: 'disabled',
@@ -309,7 +312,9 @@ export async function createModelDriver(
     contextOutputReserve: outputReserve(initialOutputLimit, windowTokens),
     supportsRequestRetry: true,
     searchPlan,
-    toolsSupported: binding.resolved.capabilities['tools.calling'].status === 'supported',
+    // 侧聊不开放任何工具：内核据此不下发工具定义（含插件动态工具）。
+    toolsSupported:
+      !sideChat && binding.resolved.capabilities['tools.calling'].status === 'supported',
     imageInputSupported:
       offering?.capabilities.input.includes('image') === true &&
       connection.imageInputEnabled !== false,
@@ -343,11 +348,15 @@ export async function createModelDriver(
       } = input;
       const promptLanguage = selectToolPromptLanguage(userProfile.replyLanguage, input.messages);
       const userProfileInstruction = createUserProfilePrompt(userProfile, promptLanguage);
-      const shellInstruction = modeAllowsTool(conversationMode, 'shell')
-        ? commandShellInstruction(shellSnapshot, promptLanguage)
-        : '';
-      const systemInstruction =
-        modeConfig.prompt === 'chat'
+      const shellInstruction =
+        !sideChat && modeAllowsTool(conversationMode, 'shell')
+          ? commandShellInstruction(shellSnapshot, promptLanguage)
+          : '';
+      const systemInstruction = sideChat
+        ? promptLanguage === 'zh-CN'
+          ? '你正在右栏的侧边对话中，帮助用户理解他们正在进行的主对话。主对话的相关记录会作为参考随问题提供，只依据其中实际出现的内容和侧边对话自己的问答回答；记录未覆盖的细节直接说明不知道。本对话不开放任何工具，不能读写文件、运行命令、联网搜索或创建任务，不要声称做过这些操作；需要执行时建议用户回到主对话。回答简洁直接。'
+          : 'You are in a side conversation that helps the user understand their ongoing main conversation. Relevant main-conversation records are provided as reference with each question; answer only from what actually appears there and from this side conversation. Say so when a detail is not covered. No tools are available here: you cannot read or write files, run commands, search the web or create tasks, and must not claim to have done so; suggest returning to the main conversation for such work. Be concise and direct.'
+        : modeConfig.prompt === 'chat'
           ? promptLanguage === 'zh-CN'
             ? '你正在进行日常对话。自然、直接地回应用户，按需要使用本轮开放的工具。用户需要整理或保存文档时，可以使用文件工具完成；仅在确实写入后说明保存位置。不要主动把普通对话变成项目任务，不要声称拥有未开放的工具。'
             : 'Have a natural, direct conversation. Use the tools available in this turn when helpful. You may create or edit documents when requested; only report a saved path after actually writing the file. Do not turn ordinary conversation into project management or claim access to unavailable tools.'
@@ -414,7 +423,7 @@ export async function createModelDriver(
             connection.settings?.maxOutputTokens,
             offering?.limits.maxOutputTokens,
           );
-      if (prepareContext && !contextSummary && !privateTask) {
+      if (prepareContext && !contextSummary && !privateTask && !sideChat) {
         const prepared = await finalizeModelContext({
           prepare: prepareContext,
           messages: request.messages,

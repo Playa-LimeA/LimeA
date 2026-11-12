@@ -284,3 +284,65 @@ test('接口版本 12 要求工具声明写入级别，允许写插件自身数�
     true,
   );
 });
+
+test('接口版本 13 允许纯面板插件注册右侧标签，旧版本拒绝 tab 取值', () => {
+  const panel = {
+    id: 'fixture.compatibility.notes',
+    name: 'Notes',
+    entry: 'panel.mjs',
+    icon: 'icon.png',
+    placement: 'tab',
+    modes: ['work', 'chat'],
+  };
+  const manifest = parsePluginManifest({ ...base, apiVersion: 13, panels: [panel] });
+  assert.equal(manifest.apiVersion, 13);
+  assert.deepEqual(
+    pluginPanels(manifest).map((item) => item.placement),
+    ['tab'],
+  );
+  for (const apiVersion of [4, 5, 12])
+    assert.throws(
+      () => parsePluginManifest({ ...base, apiVersion, panels: [panel] }),
+      (error) =>
+        error instanceof Error && /plugin-manifest-field: panels\.0\.placement/.test(error.message),
+      `apiVersion ${apiVersion}`,
+    );
+  // 版本 13 沿用版本 12 的工具规则：工具仍须声明写入级别，面板 ID 仍须以插件 ID 开头。
+  assert.throws(
+    () => parsePluginManifest({ ...base, apiVersion: 13, panels: [panel], tools: [tool] }),
+    (error) =>
+      error instanceof Error && /plugin-manifest-field: tools\.0\.access/.test(error.message),
+  );
+  assert.equal(
+    pluginManifestSchema.safeParse({
+      ...base,
+      apiVersion: 13,
+      panels: [{ ...panel, id: 'other.notes' }],
+    }).success,
+    false,
+  );
+});
+
+test('接口版本 14 继承标签与工具能力，记忆声明不会改变版本 13', () => {
+  const panel = {
+    id: `${base.id}.notes`,
+    name: 'Notes',
+    entry: 'panel.mjs',
+    placement: 'tab',
+    modes: ['work'],
+  };
+  const memory = { sources: ['profile'], suppress: ['profile'] };
+  for (const extra of [{ panels: [panel] }, { memory }, { panels: [panel], memory }]) {
+    const manifest = parsePluginManifest({
+      ...base,
+      apiVersion: 14,
+      tools: [{ ...tool, access: 'local' }],
+      ...extra,
+    });
+    assert.ok(manifest.apiVersion === 14);
+    assert.equal(manifest.tools[0]?.access, 'local');
+    if ('panels' in extra) assert.equal(pluginPanels(manifest)[0]?.placement, 'tab');
+  }
+  assert.throws(() => parsePluginManifest({ ...base, apiVersion: 13, memory }), /memory/);
+  assert.throws(() => parsePluginManifest({ ...base, apiVersion: 14, tools: [tool] }), /access/);
+});

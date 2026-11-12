@@ -118,7 +118,7 @@ export interface PluginFileFilter {
 }
 export type PluginDialogResult = { status: 'canceled' } | { status: 'selected'; path: string };
 export interface AbilityPluginContext {
-  /** Interface version 13, only when the manifest declares memory contributions. */
+  /** Interface version 14, only when the manifest declares memory contributions. */
   memory?: import('./memory.d.ts').PluginMemory;
   canvas?: { validate(value: unknown): import('./canvas.d.ts').CanvasDocument };
   /** 可选的宿主图像服务。只接收图片字节（最多 32 MiB / 64 MP），不读取路径。

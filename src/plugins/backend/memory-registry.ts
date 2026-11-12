@@ -14,7 +14,7 @@ export function createMemoryRegistry() {
   const entries = new Map<
     string,
     {
-      declaration: NonNullable<Extract<PluginManifest, { apiVersion: 13 }>['memory']>;
+      declaration: NonNullable<Extract<PluginManifest, { apiVersion: 14 }>['memory']>;
       alive: () => boolean;
       generation: string;
       provider: MemoryProvider | undefined;

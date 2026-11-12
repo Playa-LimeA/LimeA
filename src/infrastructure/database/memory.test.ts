@@ -140,6 +140,62 @@ async function fixture() {
   };
 }
 
+test('side chats never learn before turn-reference registration or after restart; branches learn only new runs', async () => {
+  const f = await fixture();
+  try {
+    f.enable();
+    const parent = f.begin('历史偏好');
+    f.finish(parent);
+    f.db.store.ensureSideChat({
+      parentSessionId: parent.sessionId,
+      sideSessionId: 'side',
+      title: 'side',
+    });
+    const runIn = (sessionId: string, id: string) =>
+      f.db.store.beginRun({
+        sessionId,
+        runId: id,
+        requestKey: id,
+        inputMessageId: `${id}-in`,
+        outputMessageId: `${id}-out`,
+        content: `只来自新运行 ${id}`,
+      });
+    for (const id of ['side-first', 'side-restarted']) {
+      if (id === 'side-restarted') await f.restart();
+      const run = runIn('side', id);
+      assert.deepEqual(f.db.store.getMemorySnapshot({ runId: run.runId }).buckets, []);
+      f.finish(run);
+    }
+    const branch = f.db.store.createConversationBranch({
+      sessionId: parent.sessionId,
+      messageId: parent.outputMessageId,
+      branchSessionId: 'branch',
+      title: 'branch',
+    });
+    const inherited = f.db.store
+      .listMessages({ sessionId: branch.sessionId, limit: 100 })
+      .items.at(-1)!;
+    f.db.store.createConversationBranch({
+      sessionId: branch.sessionId,
+      messageId: inherited.messageId,
+      branchSessionId: 'branch-again',
+      title: 'branch again',
+    });
+    const next = runIn('branch-again', 'new-branch-run');
+    f.finish(next);
+    const job = f.claim()!;
+    assert.deepEqual(
+      job.sources.map((s) => s.runId),
+      [parent.runId, next.runId],
+    );
+    assert.equal(f.db.store.getMemoryOverview().usage.length, 0);
+    assert.equal(JSON.stringify(job.sources).includes('side-first'), false);
+    assert.equal(job.sources.filter((s) => s.runId === next.runId).length, 1);
+  } finally {
+    await f.close();
+  }
+});
+
 test('memory defaults off; admission and completion capture scopes without replaying old runs', async () => {
   const f = await fixture();
   try {

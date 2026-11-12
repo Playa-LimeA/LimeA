@@ -36,7 +36,7 @@ test('memory suppression conflicts reject before persistence and disabling revok
           id: `fixture.${id}`,
           name: id,
           version: '1.0.0',
-          apiVersion: 13,
+          apiVersion: 14,
           hostVersion: '>=0.1.0',
           entry: 'backend.mjs',
           memory: { sources: ['profile'], suppress: ['profile'] },

@@ -12,6 +12,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import {
+  Blocks,
   Bot,
   FileDiff,
   FileStack,
@@ -39,13 +40,22 @@ import type { SubagentNavigation } from './subagent-context';
 import type { FileChangeDetailsIdentity } from './file-change-details';
 import { LocalImageHostContext } from '../../components/ai-elements/local-image';
 import { SubagentsPanel } from './subagents-panel';
-import type { ConversationMode } from '../../../../shared/conversation-modes';
+import { SideChatPanel, type SideChatFocus } from './side-chat-panel';
+import {
+  isActiveConversationMode,
+  panelAvailableInMode,
+  type ConversationMode,
+} from '../../../../shared/conversation-modes';
 import { PluginLauncher } from './plugin-launcher';
+import { PluginWorkspacePanel } from '../../../../plugins/renderer/workspace-panel';
+import type { PluginPanelView } from '../../../../shared/contracts/plugin-panels';
+import { pluginPanelIconUrl, usePluginTabPanels } from './use-plugin-tab-panels';
 import { FileViewController } from './files/file-view-controller';
 import {
   WORKSPACE_ENTRY_IDS,
   filePanelTab,
   imagePanelTab,
+  pluginPanelTab,
   tabAfterClose,
   workspacePanelTabs,
   type WorkspaceEntry,
@@ -102,6 +112,8 @@ export function RightWorkspacePanel({
   onBrowserNavigationComplete,
   agentNavigation,
   onAgentNavigationComplete,
+  sideChatNavigation,
+  onSideChatNavigationComplete,
 }: {
   active?: boolean;
   busy?: boolean;
@@ -131,11 +143,23 @@ export function RightWorkspacePanel({
   onBrowserNavigationComplete?: (requestId: string) => void;
   agentNavigation?: SubagentNavigation | null;
   onAgentNavigationComplete?: (requestId: string) => void;
+  /** 在主聊消息上点“在侧边问”：打开侧边对话标签并选中该消息。 */
+  sideChatNavigation?: { sessionId: string; focus: SideChatFocus; requestId: string } | null;
+  onSideChatNavigationComplete?: (requestId: string) => void;
 }) {
   const { t } = useTranslation('shell');
   const controller = useMemo(() => new FileViewController(services.files), [services.files]);
   const files = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [entries, setEntries] = useState<WorkspaceEntry[]>([]);
+  const pluginPanels = usePluginTabPanels(services, conversationMode);
+  const [pluginTabIds, setPluginTabIds] = useState<string[]>([]);
+  // 主聊调用插件工具时，用户正在看其他标签则只标记更新，不抢焦点。
+  const [updatedTabs, setUpdatedTabs] = useState<ReadonlySet<string>>(() => new Set());
+  // 停用、移除或换模式后不再可用的面板随插件列表一起移出标签栏，实例由面板组件撤销。
+  const openPluginTabs = pluginTabIds.flatMap((id) => {
+    const panel = pluginPanels.find((item) => item.id === id);
+    return panel ? [panel] : [];
+  });
   // 标注 API 逐层传进文件工作区；这里固定引用，避免每次渲染都触发面板重新载入。
   const annotationApi = useMemo(
     () => ({
@@ -147,6 +171,8 @@ export function RightWorkspacePanel({
   );
 
   const [agentTaskId, setAgentTaskId] = useState<string | null>(null);
+  const [sideChatFocus, setSideChatFocus] = useState<SideChatFocus | null>(null);
+  const clearSideChatFocus = useCallback(() => setSideChatFocus(null), []);
   const [agentChanges, setAgentChanges] = useState<FileChangeDetailsIdentity | null>(null);
   const [selected, setSelected] = useState<WorkspacePanelTab | null>(null);
   const [imageTabs, setImageTabs] = useState<Extract<WorkspacePanelTab, { kind: 'image' }>[]>([]);
@@ -176,9 +202,26 @@ export function RightWorkspacePanel({
   const fileActive = active && (fileSelected || imageSelected || selected?.id === 'files');
   const selectedPath = fileSelected ? controller.resolvePath(selected.path) : null;
   const selectedId = selectedPath ? filePanelTab(selectedPath).id : (selected?.id ?? '');
+  const focusRef = useRef({ active, selectedId });
+  focusRef.current = { active, selectedId };
+  useEffect(() => {
+    if (!active || !updatedTabs.has(selectedId)) return;
+    setUpdatedTabs((current) => {
+      const next = new Set(current);
+      next.delete(selectedId);
+      return next;
+    });
+  }, [active, selectedId, updatedTabs]);
   const paths =
     selectedPath && !files.tabs.includes(selectedPath) ? [...files.tabs, selectedPath] : files.tabs;
-  const tabs = [...workspacePanelTabs(entries, paths), ...imageTabs];
+  const tabs = [
+    ...workspacePanelTabs(
+      entries,
+      paths,
+      openPluginTabs.map((panel) => panel.id),
+    ),
+    ...imageTabs,
+  ];
   const hasFileResources = entries.includes('files') || paths.length > 0 || imageTabs.length > 0;
   const fileSurface = useRef({ id: 'files', mode: 'browser' as 'browser' | 'preview' });
   if (fileSelected || imageSelected || selected?.id === 'files')
@@ -211,6 +254,29 @@ export function RightWorkspacePanel({
     },
     [controller, finishNavigation, onCloseChanges],
   );
+  const openPluginTab = useCallback(
+    (panelId: string) => {
+      const pending = navigationRef.current;
+      if (pending) {
+        controller.cancelNavigation();
+        finishNavigation(pending.navigationId);
+      }
+      setPluginTabIds((current) => (current.includes(panelId) ? current : [...current, panelId]));
+      setSelected(pluginPanelTab(panelId));
+      setMenuOpen(false);
+    },
+    [controller, finishNavigation],
+  );
+  useEffect(() => {
+    const available = new Set(pluginPanels.map((panel) => panel.id));
+    setPluginTabIds((current) => {
+      const next = current.filter((id) => available.has(id));
+      return next.length === current.length ? current : next;
+    });
+    setSelected((current) =>
+      current?.kind === 'plugin' && !available.has(current.panelId) ? null : current,
+    );
+  }, [pluginPanels]);
   useEffect(() => {
     if (
       active &&
@@ -240,6 +306,25 @@ export function RightWorkspacePanel({
     openEntry('subagents');
     onAgentNavigationComplete?.(agentNavigation.requestId);
   }, [active, agentNavigation, sessionId, availableEntries, openEntry, onAgentNavigationComplete]);
+  useEffect(() => {
+    if (
+      !active ||
+      !sideChatNavigation ||
+      sideChatNavigation.sessionId !== sessionId ||
+      !availableEntries.includes('conversation')
+    )
+      return;
+    setSideChatFocus(sideChatNavigation.focus);
+    openEntry('conversation');
+    onSideChatNavigationComplete?.(sideChatNavigation.requestId);
+  }, [
+    active,
+    sideChatNavigation,
+    sessionId,
+    availableEntries,
+    openEntry,
+    onSideChatNavigationComplete,
+  ]);
   const openedPluginRun = useRef<string | null>(null);
   const latestMessage = messages.at(-1);
   const latestRunId = latestMessage?.runId;
@@ -258,6 +343,22 @@ export function RightWorkspacePanel({
         const panel = settings.plugins
           .flatMap((plugin) => plugin.panels ?? [])
           .find((panel) => panel.tools?.some((tool) => tool.name === activePluginTool));
+        if (panel?.placement === 'tab') {
+          if (!panelAvailableInMode(panel, conversationMode)) return;
+          openedPluginRun.current = latestRunId;
+          const tabId = pluginPanelTab(panel.id).id;
+          const focus = focusRef.current;
+          if (focus.active && focus.selectedId && focus.selectedId !== tabId) {
+            setPluginTabIds((current) =>
+              current.includes(panel.id) ? current : [...current, panel.id],
+            );
+            setUpdatedTabs((current) => new Set(current).add(tabId));
+            return;
+          }
+          openPluginTab(panel.id);
+          revealRef.current?.();
+          return;
+        }
         if (
           !panel ||
           !availableEntries.includes(panel.placement) ||
@@ -273,7 +374,15 @@ export function RightWorkspacePanel({
     return () => {
       disposed = true;
     };
-  }, [activePluginTool, latestRunId, services, availableEntries, conversationMode, openEntry]);
+  }, [
+    activePluginTool,
+    latestRunId,
+    services,
+    availableEntries,
+    conversationMode,
+    openEntry,
+    openPluginTab,
+  ]);
   const previousChanges = useRef<typeof changes>(null);
   useEffect(() => {
     if (changes && changes !== previousChanges.current) {
@@ -313,7 +422,7 @@ export function RightWorkspacePanel({
   );
   function activateTab(tab: WorkspacePanelTab) {
     if (tab.kind === 'file') openFile(tab.path);
-    else if (tab.kind === 'image') setSelected(tab);
+    else if (tab.kind === 'image' || tab.kind === 'plugin') setSelected(tab);
     else openEntry(tab.id, false);
   }
   const [terminalCloseError, setTerminalCloseError] = useState(false);
@@ -331,6 +440,8 @@ export function RightWorkspacePanel({
     if (tab.kind === 'file') controller.closeFile(tab.path, false);
     else if (tab.kind === 'image')
       setImageTabs((tabs) => tabs.filter((item) => item.id !== tab.id));
+    else if (tab.kind === 'plugin')
+      setPluginTabIds((ids) => ids.filter((id) => id !== tab.panelId));
     else {
       setEntries((current) => current.filter((id) => id !== tab.id));
       if (tab.id === 'review') onCloseChanges();
@@ -388,10 +499,12 @@ export function RightWorkspacePanel({
     return () => observer.disconnect();
   }, [active, selectedId, tabs.length]);
   const title = (tab: WorkspacePanelTab) =>
-    tab.kind !== 'entry'
-      ? (tab.path.split(/[\\/]/).at(-1) ?? tab.path) +
-        (tab.kind === 'image' ? ` · ${t('files.image.snapshot')}` : '')
-      : t(`chat.workspaceLauncher.${tab.id}.title`);
+    tab.kind === 'plugin'
+      ? (pluginPanels.find((panel) => panel.id === tab.panelId)?.name ?? tab.panelId)
+      : tab.kind !== 'entry'
+        ? (tab.path.split(/[\\/]/).at(-1) ?? tab.path) +
+          (tab.kind === 'image' ? ` · ${t('files.image.snapshot')}` : '')
+        : t(`chat.workspaceLauncher.${tab.id}.title`);
   return (
     <aside aria-label={t('chat.rightPanel')} className="workspace-details" ref={panel}>
       <Tabs
@@ -425,8 +538,13 @@ export function RightWorkspacePanel({
                       <TabsTrigger
                         className="workspace-tab-trigger"
                         value={tab.id}
-                        title={tab.kind !== 'entry' ? tab.path : title(tab)}
-                        aria-label={title(tab)}
+                        title={tab.kind === 'file' || tab.kind === 'image' ? tab.path : title(tab)}
+                        aria-label={
+                          updatedTabs.has(tab.id)
+                            ? t('chat.panelTabs.updated', { name: title(tab) })
+                            : title(tab)
+                        }
+                        data-updated={updatedTabs.has(tab.id) || undefined}
                         onKeyDown={(event) => {
                           if (event.key === 'Delete') {
                             event.preventDefault();
@@ -434,7 +552,11 @@ export function RightWorkspacePanel({
                           }
                         }}
                       >
-                        {tab.kind !== 'entry' ? (
+                        {tab.kind === 'plugin' ? (
+                          <PluginTabIcon
+                            panel={pluginPanels.find((panel) => panel.id === tab.panelId)}
+                          />
+                        ) : tab.kind !== 'entry' ? (
                           <FileIcon path={tab.path} size={14} />
                         ) : (
                           Icon && <Icon size={14} aria-hidden="true" />
@@ -467,7 +589,12 @@ export function RightWorkspacePanel({
                 </Button>
               </PopoverTrigger>
               <PopoverContent className="workspace-tab-menu" align="end">
-                <WorkspaceEntries entries={availableEntries} onOpen={openEntry} />
+                <WorkspaceEntries
+                  entries={availableEntries}
+                  plugins={pluginPanels}
+                  onOpen={openEntry}
+                  onOpenPlugin={openPluginTab}
+                />
               </PopoverContent>
             </Popover>
           </header>
@@ -477,7 +604,14 @@ export function RightWorkspacePanel({
             <div className="details-launcher">
               <div className="details-launcher-content">
                 <h2 className="details-launcher-heading">{t('chat.workspaceLauncher.start')}</h2>
-                {active && <WorkspaceEntries entries={availableEntries} onOpen={openEntry} />}
+                {active && (
+                  <WorkspaceEntries
+                    entries={availableEntries}
+                    plugins={pluginPanels}
+                    onOpen={openEntry}
+                    onOpenPlugin={openPluginTab}
+                  />
+                )}
               </div>
             </div>
           )}
@@ -642,6 +776,16 @@ export function RightWorkspacePanel({
                         hasWorkspace={Boolean(terminalWorkspaceRoot)}
                       />
                     </div>
+                  ) : id === 'conversation' && isActiveConversationMode(conversationMode) ? (
+                    <SideChatPanel
+                      services={services}
+                      parentSessionId={sessionId}
+                      conversationMode={conversationMode}
+                      active={active && selectedId === id}
+                      focus={sideChatFocus}
+                      onClearFocus={clearSideChatFocus}
+                      onInsertDraftText={onInsertDraftText}
+                    />
                   ) : id === 'miniGame' || id === 'miniApp' ? (
                     <PluginLauncher
                       busy={busy}
@@ -667,18 +811,63 @@ export function RightWorkspacePanel({
                 </TabsContent>
               );
             })}
+          {openPluginTabs.map((panel) => {
+            const id = pluginPanelTab(panel.id).id;
+            return (
+              <TabsContent
+                key={id}
+                value={id}
+                forceMount
+                className="workspace-tab-panel"
+                data-active={active && selectedId === id}
+                aria-hidden={!active || selectedId !== id}
+                inert={!active || selectedId !== id}
+              >
+                <PluginWorkspacePanel
+                  panel={panel}
+                  busy={busy}
+                  characterName={characterName}
+                  {...(onStartPluginRun ? { onStartRun: onStartPluginRun } : {})}
+                  services={services}
+                  mode={conversationMode}
+                  sessionId={sessionId}
+                  workspaceId={workspace?.workspaceId ?? null}
+                  active={active && selectedId === id}
+                />
+              </TabsContent>
+            );
+          })}
         </div>
       </Tabs>
     </aside>
   );
 }
 
+function PluginTabIcon({
+  panel,
+  size = 14,
+}: {
+  panel: PluginPanelView | undefined;
+  size?: number;
+}) {
+  const url = panel ? pluginPanelIconUrl(panel) : null;
+  return url ? (
+    <img className="workspace-plugin-icon" src={url} alt="" width={size} height={size} />
+  ) : (
+    <Blocks size={size} aria-hidden="true" />
+  );
+}
+
 function WorkspaceEntries({
   entries,
+  plugins = [],
   onOpen,
+  onOpenPlugin,
 }: {
   entries: readonly WorkspaceEntry[];
+  plugins?: readonly PluginPanelView[];
   onOpen: (entry: WorkspaceEntry) => void;
+  onOpenPlugin?: (panelId: string) => void;
 }) {
   const { t } = useTranslation('shell');
   return (
@@ -706,6 +895,20 @@ function WorkspaceEntries({
           </Button>
         );
       })}
+      {onOpenPlugin &&
+        plugins.map((panel) => (
+          <Button
+            className="details-launcher-entry"
+            key={panel.id}
+            data-plugin-panel={panel.id}
+            onClick={() => onOpenPlugin(panel.id)}
+            type="button"
+            variant="ghost"
+          >
+            <PluginTabIcon panel={panel} size={16} />
+            <span className="details-launcher-entry-label">{panel.name}</span>
+          </Button>
+        ))}
     </nav>
   );
 }

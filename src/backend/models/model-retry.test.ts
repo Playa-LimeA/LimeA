@@ -63,6 +63,46 @@ const connection = {
   baseURL: 'https://example.test',
 } satisfies ChatModelConnection;
 
+test('side-chat model never invokes memory or plugin preparation', async () => {
+  let prepared = 0,
+    requested = '';
+  const driver = await createModelDriver(
+    { ...connection, contextWindow: 32000 },
+    undefined,
+    {
+      fetch: async (_url, init) => {
+        requested = String(init?.body);
+        return new Response(protocolStream('chat-completions', { chunks: ['侧聊回答'] }), {
+          headers: { 'content-type': 'text/event-stream' },
+        });
+      },
+    },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    'work',
+    'side-chat',
+  );
+  for await (const event of driver.stream({
+    messages: [{ role: 'user', content: '只解释主聊' }],
+    signal: new AbortController().signal,
+    prepareContext: async () => {
+      prepared++;
+      return {
+        instructionSuffix: 'forbidden-memory',
+        appendedMessages: [],
+        receipt: { snapshotId: 'side', omitted: [], details: {} },
+      };
+    },
+  }))
+    assert.notEqual(event.type, 'error');
+  assert.equal(prepared, 0);
+  assert.ok(requested);
+  assert.doesNotMatch(requested, /forbidden-memory/);
+});
+
 async function fixture(
   action: (context: FixtureContext) => Promise<void>,
   policy: { baseDelayMs?: number; timeoutMs?: number } = { baseDelayMs: 1, timeoutMs: 2000 },
