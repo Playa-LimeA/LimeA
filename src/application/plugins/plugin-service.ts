@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import semver from 'semver';
 import { join } from 'node:path';
-import { pluginToolName } from '../../plugins/backend/tool-registry.ts';
+import { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
 import {
   inspectPlugin,
   importPlugin,
   PLUGIN_STARTUP_BUDGET_MS,
   type PluginHost,
 } from '../../plugins/backend/plugin-host.ts';
-import { searchError } from '../../infrastructure/web/search-http.ts';
+import { FileReadError } from '../../harness/ports/file-reader.ts';
 import {
   pluginId as pluginIdSchema,
   type PluginCategory,
@@ -197,7 +197,7 @@ export function createPluginService(options: {
       const parsed = pluginCommandInputSchema.parse(input);
       const record = state.plugins.find((p) => p.manifest.id === parsed.pluginId);
       if (!record || !record.enabled || record.pendingUpdate)
-        throw searchError('plugin-command-unknown');
+        throw new FileReadError('plugin-command-unknown');
       const result = await host.invokeCommand(parsed.pluginId, parsed.method, parsed.payload);
       return { result: (result ?? null) as import('../../shared/contracts/json.ts').JsonValue };
     },
@@ -235,11 +235,11 @@ export function createPluginService(options: {
         if (updatePluginId !== undefined) {
           pluginIdSchema.parse(updatePluginId);
           if (checked.manifest.id !== updatePluginId || !previous)
-            throw searchError('search-plugin-update-target');
+            throw new FileReadError('search-plugin-update-target');
           if (previous.digest === checked.digest) return settings();
           if (!semver.gt(checked.manifest.version, previous.manifest.version))
-            throw searchError('search-plugin-update-version');
-        } else if (previous) throw searchError('search-plugin-duplicate-id');
+            throw new FileReadError('search-plugin-update-version');
+        } else if (previous) throw new FileReadError('search-plugin-duplicate-id');
         const imported = await importPlugin(
           directory,
           join(options.dataDirectory, 'search-plugins'),
@@ -253,7 +253,7 @@ export function createPluginService(options: {
           ...(assignedTier ? { tier: assignedTier } : {}),
           ...(assignedCategory ? { category: assignedCategory } : {}),
         };
-        if (record.digest !== checked.digest) throw searchError('search-plugin-changed');
+        if (record.digest !== checked.digest) throw new FileReadError('search-plugin-changed');
         const old = previous;
         if (
           state.plugins.some(
@@ -264,7 +264,7 @@ export function createPluginService(options: {
               ),
           )
         )
-          throw searchError('search-duplicate-provider');
+          throw new FileReadError('search-duplicate-provider');
         if (old?.digest === record.digest) return settings();
         await persist({
           ...state,
@@ -291,7 +291,7 @@ export function createPluginService(options: {
     enable(pluginId: string, enabled: boolean) {
       return mutate(async () => {
         if (typeof enabled !== 'boolean' || !state.plugins.some((p) => p.manifest.id === pluginId))
-          throw searchError('search-plugin-missing');
+          throw new FileReadError('search-plugin-missing');
         await persist({
           ...state,
           plugins: state.plugins.map((p) => (p.manifest.id === pluginId ? { ...p, enabled } : p)),

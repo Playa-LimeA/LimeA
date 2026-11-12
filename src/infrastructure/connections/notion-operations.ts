@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { pluginToolName } from './plugin-tool-name.ts';
+import { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
 import { canonicalNotionWrite } from './notion-write.ts';
 
 export const notionWriteIds = [

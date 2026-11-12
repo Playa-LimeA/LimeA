@@ -270,6 +270,19 @@ export default defineConfig(
       packages: ['electron', 'react', 'react-dom'],
     }),
   },
+  // 搜索、插件与技能服务已改为依赖本层端口和内核端口；插件宿主仍是它们的直接协作方，
+  // 插件层暂不禁止。
+  {
+    files: [
+      'src/application/search/**/*.ts',
+      'src/application/plugins/**/*.ts',
+      'src/application/skills/**/*.ts',
+    ],
+    rules: layerRestrictions({
+      layers: ['renderer', 'ui', 'preload', 'main', 'backend', 'infrastructure', 'integrations'],
+      packages: ['electron', 'react', 'react-dom'],
+    }),
+  },
   {
     files: ['src/harness/**/*.ts'],
     rules: layerRestrictions({

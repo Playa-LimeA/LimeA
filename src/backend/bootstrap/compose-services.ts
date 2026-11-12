@@ -49,6 +49,7 @@ import { createCommandProcessDriver } from '../../infrastructure/commands/proces
 import { join } from 'node:path';
 import { createDatabaseClient } from '../../infrastructure/database/client';
 import { createChatService } from '../../application/conversations/chat-service';
+import { createSearchHttp } from '../../infrastructure/web/search-http.ts';
 import {
   createSideChatService,
   rejectSideChatTools,
@@ -392,6 +393,7 @@ export function composeServices(options: {
     host: pluginHost,
     store: database.store,
     resolveCredential: options.resolveSearchCredential ?? (async () => null),
+    http: createSearchHttp,
   });
   const pluginMarket = createPluginMarketService({
     plugins,
