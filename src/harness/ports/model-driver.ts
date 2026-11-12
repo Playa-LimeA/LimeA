@@ -93,6 +93,7 @@ export type ModelEvent =
 /** 已配置好的单次调用。实现必须响应取消；凭据及供应商对象不进入核心。 */
 export interface ContextAdditions {
   instructionSuffix: string;
+  /** 用户级外部参考；驱动将其文本并入本步最近一条用户消息的开头，不追加在请求末尾。 */
   appendedMessages: readonly ModelMessage[];
   receipt: {
     snapshotId: string;
