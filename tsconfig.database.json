@@ -25,6 +25,7 @@
     "src/harness/ports/file-reader.ts",
     "src/harness/ports/image-request.ts",
     "src/harness/ports/plugin-tool-name.ts",
+    "src/harness/ports/file-search.ts",
     "src/shared/contracts/tools/*.ts",
     "src/shared/contracts/*.ts",
     "src/shared/automations/*.ts",
