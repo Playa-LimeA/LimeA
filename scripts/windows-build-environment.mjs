@@ -27,7 +27,7 @@ export async function windowsBuildEnvironment() {
     env.WindowsSdkDir ??
     join(env['ProgramFiles(x86)'] ?? 'C:/Program Files (x86)', 'Windows Kits/10');
   if (!vc || !(await exists(join(vc, 'bin/Hostx64/x64/cl.exe'))))
-    throw new Error('MXC needs Visual Studio C++ Build Tools; see docs/sandbox.md');
+    throw new Error('MXC needs Visual Studio C++ Build Tools; see docs/commands/sandbox.md');
   const version =
     env.WindowsSDKVersion?.replace(/[\\/]$/, '') ??
     (await readdir(join(kit, 'Lib')))

@@ -50,7 +50,7 @@ Microsoft MXC
 引入范围:         源码并入本仓库 packages/model-catalog，作为离线模型目录和能力解析依赖随应用构建。
 上游源码:         https://github.com/Playa-0v0/limea-model-catalog（并入提交 7daad76）
 完整声明:         packages/model-catalog/LICENSE
-说明:             使用其公开接口，未修改其查询或能力解析逻辑；目录数据与更新流程见 docs/models.md。
+说明:             使用其公开接口，未修改其查询或能力解析逻辑；目录数据与更新流程见 docs/models/models.md。
 
 ================================================================================
 4. Umzug
