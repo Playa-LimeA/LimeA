@@ -1,15 +1,22 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import type { ModelMessage } from 'ai';
 import { createRunController } from '../../harness/core/run-controller.ts';
 import type { ModelDriver } from '../../harness/ports/model-driver.ts';
+import type { ToolStore } from '../../harness/ports/tool-store.ts';
+import { createReadTool } from '../../harness/tools/builtin/read.ts';
+import { createFileReader } from '../../infrastructure/filesystem/file-reader.ts';
 import { openDatabase } from '../../infrastructure/database/open-database.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 import { createChatService } from './chat-service.ts';
-import { createSideChatService, sideChatReferenceMessages } from './side-chat.ts';
+import {
+  createSideChatService,
+  rejectSideChatTools,
+  sideChatReferenceMessages,
+} from './side-chat.ts';
 
 type Request = Parameters<ModelDriver['stream']>[0];
 const connection = { offeringId: 'fixture', apiKey: 'local' };
@@ -214,4 +221,79 @@ test('主聊参考按预算从新到旧截取，压缩摘要不越过截止位�
     ),
     { messages: [], tokens: 0 },
   );
+});
+
+test('授权入口拒绝侧聊会话的工具调用，即使 Driver 声明支持工具', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-side-chat-authorize-'));
+  const db = await openDatabase({
+    databasePath: join(directory, 'test.sqlite'),
+    migrationsDirectory: resolve('src/infrastructure/database/migrations'),
+  });
+  t.after(async () => {
+    db.close();
+    await rm(directory, { recursive: true, force: true, maxRetries: 5 });
+  });
+  await writeFile(join(directory, 'secret.md'), '侧聊不应读到的内容');
+  const store = db.store as unknown as ConversationStore & ToolStore;
+  await store.createSession({ sessionId: 'main', title: '主对话', conversationMode: 'work' });
+  await store.ensureSideChat({ parentSessionId: 'main', sideSessionId: 'side', title: '侧边对话' });
+  const authorized: string[] = [];
+  const finished = Promise.withResolvers<void>();
+  let calls = 0;
+  const toolResults: string[] = [];
+  const runs = createRunController({
+    store,
+    tools: {
+      definitions: [createReadTool(createFileReader())],
+      store,
+      async authorize(run, _record, signal) {
+        await rejectSideChatTools(store, run.sessionId);
+        authorized.push(run.sessionId);
+        return { workspaceRoot: directory, signal };
+      },
+    },
+    emit(event) {
+      if (event.type === 'run-finished') finished.resolve();
+    },
+  });
+  t.after(() => runs.dispose());
+  // 模拟 Driver 层被绕过：声明支持工具并直接发起读取。
+  const model: ModelDriver = {
+    toolsSupported: true,
+    async *stream(input) {
+      if (++calls === 1) {
+        yield {
+          type: 'tool-call',
+          id: 'read-secret',
+          name: 'Read',
+          input: { file_path: join(directory, 'secret.md') },
+        };
+        yield { type: 'finish', toolCalls: true, finishReason: 'tool-calls' };
+        return;
+      }
+      toolResults.push(JSON.stringify(input.messages.at(-1)));
+      yield { type: 'text-delta', delta: '无法读取' };
+      yield { type: 'finish', finishReason: 'stop' };
+    },
+  };
+  const run = await runs.start({
+    sessionId: 'side',
+    requestKey: 'forged',
+    content: '读一下 secret.md',
+    modelRef: 'fixture',
+    loadHistory: async () => [],
+    model,
+    workspaceRoot: directory,
+    permissionMode: 'full',
+  });
+  await finished.promise;
+  assert.deepEqual(authorized, [], '授权未放行');
+  const message = await store.getMessage(run.outputMessageId);
+  const tool = message?.parts?.find((part) => part.kind === 'tool')?.tool;
+  assert.ok(tool, '工具调用被记录以便核对');
+  const execution = await store.getToolExecution(tool.executionId);
+  assert.equal(execution?.status, 'failed');
+  assert.equal(execution?.errorCode, 'side-chat-tools-unavailable');
+  assert.doesNotMatch(toolResults.join(''), /侧聊不应读到的内容/, '文件内容未进入模型');
+  assert.equal(await rejectSideChatTools(store, 'main'), undefined, '主会话不受影响');
 });
