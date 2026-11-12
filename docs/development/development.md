@@ -63,6 +63,26 @@ CI 的静态门禁与本地使用同一条 `pnpm install --frozen-lockfile --ign
 
 Electron 44.7.0 的 npm 包提供 `install-electron` 命令；项目 `postinstall` 调用它完成运行时安装，保留下载校验。跳过安装脚本时，启动前执行 `pnpm exec install-electron`。
 
+### 技术栈
+
+按职责分层，每层只列承担该职责的组件。
+
+| 层         | 组件                                                         | 用途                                     |
+| ---------- | ------------------------------------------------------------ | ---------------------------------------- |
+| 桌面宿主   | Electron 44.7 · Node.js 24                                   | 窗口生命周期、主进程服务与工具运行       |
+| 类型与构建 | TypeScript 6.0 · Vite 8.3 · electron-vite 6                  | 类型检查与主进程/预加载/渲染三端打包     |
+| 界面       | React 19.3 · Ant Design 6.6 · Ant Design X 2.9 · Mantine 9.7 | 渲染进程 UI 与组件库                     |
+| 样式       | Tailwind CSS 4.3 · Radix UI 1.7                              | 主题令牌、排版与无样式基元               |
+| 模型接入   | AI SDK 7 · OpenAI · Anthropic · OpenAI 兼容协议              | 模型请求与供应商协议适配                 |
+| 模型目录   | `@limea/model-catalog`                                       | 离线模型元数据与能力解析                 |
+| 运行内核   | LimeA Harness · Cordis 4.1                                   | 运行状态机、工具调度、恢复与插件生命周期 |
+| 数据       | SQLite（`node:sqlite`）· Umzug 3.8 · Zod 4                   | 会话与运行记录持久化、结构迁移与校验     |
+| 命令隔离   | MXC 沙箱 · `@anthropic-ai/sandbox-runtime` 0.0.79            | 按权限档位隔离命令执行                   |
+| 本地化     | i18next 26                                                   | 界面多语言                               |
+| 验证与打包 | `node:test` · Playwright 1.64 · electron-builder 26          | 自动化测试与安装包产出                   |
+
+类型检查使用 TypeScript 6.0，另备原生编译器 7.0；两者通过包别名区分。
+
 ## 代码检查与格式化
 
 开发检查使用 ESLint（静态代码检查工具）、typescript-eslint（TypeScript 解析与规则）、React Hooks（组件钩子）规则和 Prettier（代码格式化工具），均为固定版本的开发依赖。ESLint 负责代码质量，Prettier 负责排版；`eslint-config-prettier` 关闭冲突格式规则，不通过 ESLint 执行格式化。

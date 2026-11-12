@@ -1,29 +1,31 @@
-# LimeA
+<h1 align="center">LimeA</h1>
 
-> 开源、本地运行的桌面智能体应用。
+你是否想过，让喜欢的角色们住进你的电脑陪你工作，陪你学习、整理笔记，陪你聊天，也能一起玩游戏？
 
-LimeA 提供固定的运行内核（Harness）和一套完整的默认界面，用户可以在本机管理模型、会话、工作区与角色，也可以按需安装能力插件或整体替换界面外观。
+LimeA 在具备主流 Coding Agent 能力的基础上，让角色更有陪伴感——不只是聊天，还能帮你工作、陪你学习、陪你玩，帮你成长。
 
-应用不要求登录，也不绑定单一角色或模型厂商。会话、运行状态和工具记录保存在本机 SQLite 数据库中，命令执行按权限档位隔离。
+<p align="center">
+  <a href="https://github.com/Playa-LimeA/LimeA"><img src="./docs/assets/readme/icon/github.svg" width="24" height="24" alt=""><br><b>GitHub 主仓库</b><br><sub>最新代码、Issue 与 PR</sub></a>
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="https://gitcode.com/Playa-LimeA/LimeA"><img src="./docs/assets/readme/icon/gitcode.png" width="24" height="24" alt=""><br><b>GitCode 中国镜像</b><br><sub>国内访问地址</sub></a>
+</p>
 
-## 主要能力
+## <img src="./docs/assets/readme/icon/layout-grid.svg" width="20" height="20" alt=""> 速览
 
-- **会话与模型**：多会话模式、持久历史、上下文压缩与归档、模型目录与协议适配、请求重试和用量统计。
-- **工作区与文件**：工作区与会话绑定、文件树与只读预览、聊天文件引用、本轮文件改动与差异查看，以及读写和搜索工具。
-- **命令执行**：前后台命令、等待与停止、结果持久交付，以及按权限档位隔离的命令沙箱。
-- **联网与知识库**：会话浏览器、网页抓取、联网搜索来源和本地知识库。
-- **角色与语音**：角色卡、角色商店、音色档案与朗读。
-- **插件与技能**：能力插件、工作区面板、界面插件、插件市场与技能目录。
-- **本地优先**：无需登录，关键状态和记录保存在本机，不依赖远程服务。
+- <img src="./docs/assets/readme/icon/terminal.svg" width="16" height="16" alt=""> **辅助工作**：像主流 Coding Agent 一样读写文件、搜索代码、执行命令、浏览网页、拆分任务；区别是这些事由你的角色陪你一起完成。
+- <img src="./docs/assets/readme/icon/graduation-cap.svg" width="16" height="16" alt=""> **学习陪伴**：陪你把题目做对、把笔记理清、把知识点记牢——批改、整理、抽查，每一步都有人陪。
+- <img src="./docs/assets/readme/icon/messages-square.svg" width="16" height="16" alt=""> **聊天陪伴**：闲聊、吐槽、玩游戏都可以；插件生态还能把更多生活场景接进来，让陪伴不只发生在对话框里。
+- <img src="./docs/assets/readme/icon/brain.svg" width="16" height="16" alt=""> **个性化记忆**：越聊越熟悉你的偏好、约定和相处方式；如果还不够，可以通过插件补强记忆，让它更懂你。
+- <img src="./docs/assets/readme/icon/audio-lines.svg" width="16" height="16" alt=""> **语音交互**：给角色挑一个声音，让每一句回复都被念出来——支持多种语音渠道，聊天更像面对面。
+- <img src="./docs/assets/readme/icon/layers.svg" width="16" height="16" alt=""> **多模型适配**：支持 Chat Completions、Anthropic Messages 和 Responses 三类主流接口，模型可以自由切换。详见[多模型适配](./docs/models/model-adaptation.md)。
+- <img src="./docs/assets/readme/icon/puzzle.svg" width="16" height="16" alt=""> **插件系统**：安装面板插件后，角色可以陪你玩游戏、用小应用，界面也能整体替换；插件市场负责浏览与更新，社区仓库见 [LimeA-Plugins](https://github.com/Playa-LimeA/LimeA-Plugins)。
+- <img src="./docs/assets/readme/icon/store.svg" width="16" height="16" alt=""> **角色商店**：在应用内浏览和安装角色卡，喜欢谁就把谁带回家；社区角色仓库见 [LimeA-Characters](https://github.com/Playa-LimeA/LimeA-Characters)。
+- <img src="./docs/assets/readme/icon/plug.svg" width="16" height="16" alt=""> **MCP 扩展**：通过 MCP（Model Context Protocol）接入外部工具和数据源，把更多能力带进对话。
+- <img src="./docs/assets/readme/icon/compass.svg" width="16" height="16" alt=""> **更多功能**：欢迎到程序里自己探索和体验。
 
-## 快速开始
+## <img src="./docs/assets/readme/icon/rocket.svg" width="20" height="20" alt=""> 快速开始
 
-当前处于早期开发阶段，暂未发布安装包，需要从源码运行。
-
-环境要求：
-
-- Node.js 24
-- pnpm 12.10.1
+当前处于早期开发阶段，暂未发布安装包，需要从源码运行。环境要求 Node.js 24 和 pnpm 12.10.1。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -34,57 +36,28 @@ pnpm dev
 
 命令沙箱还会从固定提交构建 MXC 接口。Windows x64 的首次开发构建需要 Rust、Visual Studio C++ Build Tools 和 Windows SDK，详见[沙箱构建说明](./docs/commands/sandbox.md#固定源码构建与分发)。已验证资源可离线复用，最终用户安装应用无需编译。
 
-## 开发与验证
+## <img src="./docs/assets/readme/icon/mail.svg" width="20" height="20" alt=""> 反馈与联系
 
-```sh
-pnpm check
-pnpm test:tooling
-pnpm typecheck
-pnpm build
-pnpm test
-pnpm test:coverage
-pnpm start
-```
+- 问题与建议：[提交 Issue](https://github.com/Playa-LimeA/LimeA/issues)。
+- 邮件联系：[ky2569ly@gmail.com](mailto:ky2569ly@gmail.com)。
 
-`pnpm check` 统一运行代码检查、格式检查、冻结迁移校验和类型检查。自动修复用 `pnpm lint:fix`，统一格式用 `pnpm format`；工具版本、兼容方案和排除范围见[开发说明](./docs/development/development.md#代码检查与格式化)。
+## <img src="./docs/assets/readme/icon/info.svg" width="20" height="20" alt=""> 关于项目
 
-`pnpm test:coverage` 用 c8 采集源码覆盖率，报告写入已忽略的 `coverage/` 目录；统计范围和 Electron 进程的采集限制见[开发说明](./docs/development/development.md#开发构建与验证)。
-
-`pnpm start` 运行已有构建产物。模型、会话、工作区、文件工具和命令工具均按应用当前实现接入；各能力的限制和验证范围见[文档目录](./docs/README.md)。
-
-## 平台支持
-
-当前已验收 Windows x64 的命令执行：受限档位支持 PowerShell 7、CMD 和 PowerShell 5.1；Git Bash 仅在完全访问档位可用。macOS、Linux 和 Windows arm64 的命令入口目前拒绝执行，不能将其他平台的 Electron 打包能力视为命令沙箱已支持。平台边界与验收记录见[沙箱说明](./docs/commands/sandbox.md)。
-
-## 技术栈
-
-按职责分层，每层只列承担该职责的组件。
-
-| 层         | 组件                                                         | 用途                                     |
-| ---------- | ------------------------------------------------------------ | ---------------------------------------- |
-| 桌面宿主   | Electron 44.7 · Node.js 24                                   | 窗口生命周期、主进程服务与工具运行       |
-| 类型与构建 | TypeScript 6.0 · Vite 8.3 · electron-vite 6                  | 类型检查与主进程/预加载/渲染三端打包     |
-| 界面       | React 19.3 · Ant Design 6.6 · Ant Design X 2.9 · Mantine 9.7 | 渲染进程 UI 与组件库                     |
-| 样式       | Tailwind CSS 4.3 · Radix UI 1.7                              | 主题令牌、排版与无样式基元               |
-| 模型接入   | AI SDK 7 · OpenAI · Anthropic · OpenAI 兼容协议              | 模型请求与供应商协议适配                 |
-| 模型目录   | `@limea/model-catalog`                                       | 离线模型元数据与能力解析                 |
-| 运行内核   | LimeA Harness · Cordis 4.0                                   | 运行状态机、工具调度、恢复与插件生命周期 |
-| 数据       | SQLite（`node:sqlite`）· Umzug 3.8 · Zod 4                   | 会话与运行记录持久化、结构迁移与校验     |
-| 命令隔离   | MXC 沙箱 · `@anthropic-ai/sandbox-runtime` 0.0.79            | 按权限档位隔离命令执行                   |
-| 本地化     | i18next 26                                                   | 界面多语言                               |
-| 验证与打包 | `node:test` · Playwright 1.64 · electron-builder 26          | 自动化测试与安装包产出                   |
-
-类型检查使用 TypeScript 6.0，另备原生编译器 7.0；两者通过包别名区分，详见[开发说明](./docs/development/development.md)。
-
-## 文档
+LimeA 由 [Playa](https://github.com/Playa-0v0) 发起于 2026 年 9 月，早期开发由 Playa 与 [hotaru](https://github.com/Serendipity-wu02) 共同完成。
 
 完整文档见[文档目录](./docs/README.md)，按开发基础、运行内核、会话与上下文、模型、工作区、命令、联网、知识库、角色、语音、插件与技能、消息展示等模块分类。
 
-## 许可
+开发环境、提交前检查和分支规范见[贡献指南](./CONTRIBUTING.md)。
 
-LimeA 自有代码使用 Apache-2.0 许可，见 [LICENSE](./LICENSE)。第三方作品的来源、修改与许可归属见 [NOTICE](./NOTICE)；AI Elements 参数与结果组件的衍生文件同样按 Apache-2.0 分发，完整条款见 [LICENSES/AI-Elements-LICENSE.txt](./LICENSES/AI-Elements-LICENSE.txt)。
+感谢所有参与测试、反馈和贡献的人，详细记录见[贡献记录](./CONTRIBUTORS.md)。
 
-## 支持项目
+## <img src="./docs/assets/readme/icon/scale.svg" width="20" height="20" alt=""> 许可证
+
+- LimeA 自有代码使用 Apache-2.0 许可，见 [LICENSE](./LICENSE)。
+- 第三方作品的来源、修改与许可归属见 [NOTICE](./NOTICE)。
+- 各项完整许可文本见 [LICENSES](./LICENSES/) 目录。
+
+## <img src="./docs/assets/readme/icon/star.svg" width="20" height="20" alt=""> 支持项目
 
 如果喜欢这个项目，欢迎点个 Star 支持一下。
 
