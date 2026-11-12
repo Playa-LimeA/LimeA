@@ -13,7 +13,7 @@ import { Citrus } from 'lucide-react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { MessageImageNavigation } from '../../../../shared/contracts/local-images';
 import { LocalImageHostContext } from '../../components/ai-elements/local-image';
-import type { ModelSettingsView } from '../../../../shared/contracts/chat';
+import type { ChatMessage, ModelSettingsView } from '../../../../shared/contracts/chat';
 import type { FileNavigationRequest, FileReference } from '../../../../shared/file-reference';
 import { characterAvatarUrl } from '../../components/character-avatar';
 import { ConversationCharacterPicker } from './conversation-character-picker';
@@ -37,6 +37,7 @@ import { ChatComposer, type ComposerReasoningSelection } from './chat-composer';
 import { ContextUsage } from './context-usage';
 import { RightWorkspacePanel } from './right-workspace-panel';
 import { ConversationBranchNotice } from './conversation-branch-notice';
+import { sideChatExcerpt, type SideChatFocus } from './side-chat-panel';
 import { SessionStatusPanel, SessionStatusToggle } from './status-panel/session-status-panel';
 import { buildSessionStatus, useGitStatus } from './status-panel/use-git-status';
 import { useSessionTodos } from './status-panel/use-session-todos';
@@ -319,6 +320,29 @@ function WorkspaceContent({
   const finishAgentNavigation = useCallback((requestId: string) => {
     setAgentNavigation((current) => (current?.requestId === requestId ? null : current));
   }, []);
+  const [sideChatNavigation, setSideChatNavigation] = useState<{
+    sessionId: string;
+    focus: SideChatFocus;
+    requestId: string;
+  } | null>(null);
+  const askSide = useCallback(
+    (message: ChatMessage) => {
+      if (!chat.activeSessionId) return;
+      setSideChatNavigation({
+        sessionId: chat.activeSessionId,
+        focus: { messageId: message.messageId, excerpt: sideChatExcerpt(message.content) },
+        requestId: crypto.randomUUID(),
+      });
+      setStatusPanelOpen(false);
+      setFileNavigation(null);
+      if (detailsPanelRef.current?.isCollapsed())
+        detailsPanelRef.current.resize(`${lastDetailsSize.current}%`);
+    },
+    [chat.activeSessionId, detailsPanelRef],
+  );
+  const finishSideChatNavigation = useCallback((requestId: string) => {
+    setSideChatNavigation((current) => (current?.requestId === requestId ? null : current));
+  }, []);
   const [steerError, setSteerError] = useState(false);
   const [branchError, setBranchError] = useState(false);
   const { activeSessionId, activeSession, refreshSessions } = chat;
@@ -344,6 +368,7 @@ function WorkspaceContent({
   useEffect(() => setBranchError(false), [activeSessionId]);
   useEffect(() => {
     setAgentNavigation(null);
+    setSideChatNavigation(null);
     setSteerError(false);
   }, [chat.activeSessionId]);
   const commandRuntime = useCommandRuntime(services, chat.activeSessionId, active, chat.isRunning);
@@ -676,6 +701,7 @@ function WorkspaceContent({
         />
         <MessageList
           onBranch={(messageId) => void branchFrom(messageId)}
+          {...(modeConfig.sideChat ? { onAskSide: askSide } : {})}
           fileChangeServices={services}
           onOpenChanges={openChanges}
           onOpenFileReference={chat.activeSession?.workspaceId ? openFileReference : undefined}
@@ -1283,6 +1309,8 @@ function WorkspaceContent({
                         agents={agents}
                         agentNavigation={agentNavigation}
                         onAgentNavigationComplete={finishAgentNavigation}
+                        sideChatNavigation={sideChatNavigation}
+                        onSideChatNavigationComplete={finishSideChatNavigation}
                         busy={chat.isRunning || chat.isSending}
                         characterName={chat.activeCharacterName}
                         onStartPluginRun={(toolName, message) =>
