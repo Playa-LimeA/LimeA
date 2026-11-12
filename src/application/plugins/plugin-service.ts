@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import semver from 'semver';
 import { join } from 'node:path';
-import { pluginToolName } from '../../plugins/backend/tool-registry.ts';
+import { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
 import {
   inspectPlugin,
   importPlugin,

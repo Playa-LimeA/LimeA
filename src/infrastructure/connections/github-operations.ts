@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { ConnectionHttpRequest } from '@limea/plugin-api';
 import { ConnectionError, GITHUB_PLUGIN_ID } from '../../shared/contracts/connections.ts';
-import { pluginToolName } from './plugin-tool-name.ts';
+import { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
 
 export const githubOrigin = 'https://api.github.com';
 const writeTool = pluginToolName(GITHUB_PLUGIN_ID, 'write');

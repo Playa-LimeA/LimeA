@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { ConnectionError, GMAIL_PLUGIN_ID } from '../../shared/contracts/connections.ts';
 import type { ConnectionHttpRequest } from '@limea/plugin-api';
-import { pluginToolName } from './plugin-tool-name.ts';
+import { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
 
 export const gmailOrigin = 'https://gmail.googleapis.com';
 const prefix = '/gmail/v1/users/me/';

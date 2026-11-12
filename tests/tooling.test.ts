@@ -139,7 +139,7 @@ const hostBoundaryAllowedProbes = [
     'src/harness/tools/dispatcher.ts',
   ),
   probe(
-    'import type { ToolDefinition } from "../../harness/ports/tool.ts"; import { FileReadError } from "../../harness/ports/file-reader.ts"; import { pluginToolName } from "../../infrastructure/connections/plugin-tool-name.ts"; import { createHash } from "node:crypto"; export { FileReadError, pluginToolName, createHash }; export type Definition = ToolDefinition; export type Port = import("../../harness/ports/tool.ts").ToolDefinition;',
+    'import type { ToolDefinition } from "../../harness/ports/tool.ts"; import { FileReadError } from "../../harness/ports/file-reader.ts"; import { pluginToolName } from "../../harness/ports/plugin-tool-name.ts"; import { createHash } from "node:crypto"; export { FileReadError, pluginToolName, createHash }; export type Definition = ToolDefinition; export type Port = import("../../harness/ports/tool.ts").ToolDefinition;',
     'src/plugins/backend/plugin-host.ts',
   ),
 ];
