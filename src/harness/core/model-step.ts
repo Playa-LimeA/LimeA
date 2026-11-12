@@ -57,7 +57,7 @@ export async function executeModelStep(args: {
   stepId: string;
   stepOrdinal: number;
   stepTools: RunTools | undefined;
-  options: Pick<RunControllerOptions, 'attempts' | 'retryPolicy'> & {
+  options: Pick<RunControllerOptions, 'attempts' | 'retryPolicy' | 'prepareModelContext'> & {
     tools?: Pick<RunTools, 'prepareModelMessages' | 'modelAttempt'> | undefined;
   };
   messages: readonly ModelMessage[];
@@ -268,6 +268,14 @@ export async function executeModelStep(args: {
       : MODEL_STEP_TIMEOUT_MS);
   for await (const event of input.model.stream({
     messages: modelMessages,
+    ...(options.prepareModelContext
+      ? {
+          prepareContext: options.prepareModelContext(record, stepId),
+          onContextPrepared: (prepared: { messages: readonly ModelMessage[] }) => {
+            modelMessages = prepared.messages;
+          },
+        }
+      : {}),
     ...(interaction
       ? {
           exclusiveTools: true,

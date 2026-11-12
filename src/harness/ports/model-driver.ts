@@ -1,5 +1,6 @@
 import type { ModelMessage } from 'ai';
 import type { ToolDefinition } from './tool.ts';
+import type { JsonValue } from '../../shared/contracts/json.ts';
 import type { ModelImageRoute } from './image-request.ts';
 import type {
   ModelAttempt,
@@ -90,6 +91,26 @@ export type ModelEvent =
   | { type: 'error'; code: ModelFailureCode; retryable?: boolean };
 
 /** 已配置好的单次调用。实现必须响应取消；凭据及供应商对象不进入核心。 */
+export interface ContextAdditions {
+  instructionSuffix: string;
+  appendedMessages: readonly ModelMessage[];
+  receipt: {
+    snapshotId: string;
+    omitted: readonly string[];
+    details: Readonly<Record<string, JsonValue>>;
+  };
+}
+export type PrepareModelContext = (input: {
+  messages: readonly ModelMessage[];
+  instructions: string;
+  profileInstruction: string;
+  tools: readonly ToolDefinition[];
+  contextWindow: number | null;
+  outputReserve: number;
+  signal: AbortSignal;
+  estimate: (additions: ContextAdditions) => Promise<number | null>;
+}) => Promise<ContextAdditions>;
+
 export interface ModelDriver {
   modelId?: string;
   contextWindow?: number | undefined;
@@ -107,6 +128,11 @@ export interface ModelDriver {
     /** 内核按本次请求内容确定的总时限，包含连接、输出与重试等待。 */
     timeoutMs?: number;
     attemptLifecycle?: ModelAttemptLifecycle;
+    prepareContext?: PrepareModelContext;
+    onContextPrepared?: (input: {
+      messages: readonly ModelMessage[];
+      receipt: ContextAdditions['receipt'];
+    }) => void;
     tools?: readonly ToolDefinition[];
     allowToolCalls?: boolean;
     exclusiveTools?: boolean;

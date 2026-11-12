@@ -28,7 +28,10 @@ type AsyncStore = {
   ) => Promise<Awaited<ReturnType<OpenedDatabase['store'][K]>>>;
 };
 type ControllerOverrides = Partial<
-  Pick<Parameters<typeof createRunController>[0], 'tools' | 'onDiagnostic' | 'readModelPreferences'>
+  Pick<
+    Parameters<typeof createRunController>[0],
+    'tools' | 'onDiagnostic' | 'readModelPreferences' | 'prepareModelContext'
+  >
 >;
 // end 只在终态事件 resolve；run-unconfirmed 没有 status 字段，类型上补可选的
 // undefined 占位，让断言处无需逐个收窄。
@@ -59,6 +62,46 @@ const connection = {
   protocol: 'chat-completions',
   baseURL: 'https://example.test',
 } satisfies ChatModelConnection;
+
+test('side-chat model never invokes memory or plugin preparation', async () => {
+  let prepared = 0,
+    requested = '';
+  const driver = await createModelDriver(
+    { ...connection, contextWindow: 32000 },
+    undefined,
+    {
+      fetch: async (_url, init) => {
+        requested = String(init?.body);
+        return new Response(protocolStream('chat-completions', { chunks: ['侧聊回答'] }), {
+          headers: { 'content-type': 'text/event-stream' },
+        });
+      },
+    },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    'work',
+    'side-chat',
+  );
+  for await (const event of driver.stream({
+    messages: [{ role: 'user', content: '只解释主聊' }],
+    signal: new AbortController().signal,
+    prepareContext: async () => {
+      prepared++;
+      return {
+        instructionSuffix: 'forbidden-memory',
+        appendedMessages: [],
+        receipt: { snapshotId: 'side', omitted: [], details: {} },
+      };
+    },
+  }))
+    assert.notEqual(event.type, 'error');
+  assert.equal(prepared, 0);
+  assert.ok(requested);
+  assert.doesNotMatch(requested, /forbidden-memory/);
+});
 
 async function fixture(
   action: (context: FixtureContext) => Promise<void>,
@@ -212,6 +255,47 @@ function busy(status = 503, code = 'service_unavailable_error') {
     { status, headers: { 'content-type': 'application/json', 'x-request-id': 'request-safe' } },
   );
 }
+
+test('memory context is finalized once with full instructions and reused byte-for-byte on automatic retries', async () => {
+  let prepared = 0;
+  const bodies: string[] = [];
+  await fixture(
+    async ({ start, end }) => {
+      await start(
+        async (_url, init) => {
+          bodies.push(String(init?.body));
+          return bodies.length === 1
+            ? busy()
+            : new Response(protocolStream('chat-completions', { chunks: ['完成'] }), {
+                headers: { 'content-type': 'text/event-stream' },
+              });
+        },
+        { contextWindow: 32000 },
+      );
+      assert.equal((await end).status, 'completed');
+      assert.equal(prepared, 1);
+      assert.equal(bodies.length, 2);
+      assert.equal(bodies[0], bodies[1]);
+      assert.match(bodies[0]!, /frozen-memory/);
+      assert.match(bodies[0]!, /external-reference/);
+    },
+    undefined,
+    undefined,
+    () => ({
+      prepareModelContext: () => async (input) => {
+        prepared++;
+        assert.ok(input.instructions.length > 0);
+        assert.ok(input.messages.length > 0);
+        assert.ok(input.outputReserve > 0);
+        return {
+          instructionSuffix: '\nfrozen-memory',
+          appendedMessages: [{ role: 'user', content: 'external-reference' }],
+          receipt: { snapshotId: 'fixed', omitted: [], details: {} },
+        };
+      },
+    }),
+  );
+});
 
 test('自定义重试次数在运行开始时固定，并持久保存到每次请求', async () => {
   let preferences = { timeoutMs: 300_000, retryCount: 5 };
