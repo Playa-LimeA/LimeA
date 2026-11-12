@@ -1,5 +1,5 @@
 <div align="center">
-  <h1><img src="./docs/assets/readme/logo.png" width="56" height="56" align="middle" alt=""> LimeA</h1>
+  <h1><img src="./docs/assets/readme/logo.png" width="140" height="140" alt="LimeA"></h1>
 </div>
 
 <p align="center">
