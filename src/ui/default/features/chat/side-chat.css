@@ -1,0 +1,96 @@
+.side-chat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+}
+.side-chat--empty,
+.side-chat-intro {
+  margin: auto 0;
+  padding: var(--ui-space-6) var(--ui-space-5);
+  font-size: var(--ui-text-sm);
+  line-height: 1.6;
+  color: var(--muted-foreground);
+  text-align: center;
+}
+.side-chat-retry {
+  align-self: center;
+}
+.side-chat-composer {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-3);
+  border-top: 1px solid var(--border-subtle);
+}
+.side-chat-input {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-input);
+  background: var(--surface);
+}
+.side-chat-input:focus-within {
+  border-color: var(--ring);
+}
+.side-chat-input textarea {
+  min-width: 0;
+  min-height: 36px;
+  max-height: 128px;
+  border: 0;
+  padding: var(--ui-space-1-5);
+  box-shadow: none;
+  background: transparent;
+  resize: none;
+}
+.side-chat-focus,
+.side-chat-turn-focus {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-1-5);
+  min-width: 0;
+  margin: 0;
+  font-size: var(--ui-text-caption);
+  color: var(--muted-foreground);
+}
+.side-chat-focus span,
+.side-chat-turn-focus {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.side-chat-focus span {
+  flex: 1;
+  min-width: 0;
+}
+.side-chat-focus button {
+  display: inline-flex;
+  padding: var(--ui-space-1);
+  border-radius: var(--ui-radius-sm);
+  color: inherit;
+}
+.side-chat-focus button:hover {
+  background: var(--accent);
+}
+.side-chat-turn-focus {
+  justify-content: flex-end;
+  max-width: 100%;
+}
+.side-chat-feedback {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--ui-text-sm);
+  color: var(--warning);
+}
+.side-chat-feedback[role='status'] {
+  color: var(--muted-foreground);
+}

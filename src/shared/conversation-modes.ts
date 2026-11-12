@@ -27,6 +27,11 @@ export interface ConversationModeConfig {
   panels: readonly WorkspaceCapability[];
   /** 插件以 tab 声明的面板能否作为右侧独立标签打开；插件 modes 仍需同时允许。 */
   pluginTabs: boolean;
+  /**
+   * 右栏“侧边对话”：围绕主会话追问的独立会话，不开放任何工具。后台据此拒绝不允许的
+   * 模式，界面入口仍由 panels 中的 conversation 决定，两者须一致。
+   */
+  sideChat: boolean;
   /** 新工具须在目标模式中显式启用，不能因注册到共享工具库而自动泄漏。 */
   tools: readonly ToolName[];
   prompt: 'work' | 'chat' | 'learn';
@@ -42,6 +47,7 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
     detailsInitiallyOpen: true,
     panels: ['files', 'conversation', 'browser', 'terminal', 'review', 'subagents'],
     pluginTabs: true,
+    sideChat: true,
     tools: [
       'ContextArchive',
       ...knowledgeTools,
@@ -77,6 +83,7 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
     detailsInitiallyOpen: false,
     panels: ['files', 'review', 'miniGame'],
     pluginTabs: true,
+    sideChat: false,
     tools: [
       'ContextArchive',
       ...knowledgeTools,
@@ -102,6 +109,7 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
     detailsInitiallyOpen: false,
     panels: ['files', 'conversation', 'browser', 'terminal', 'review'],
     pluginTabs: true,
+    sideChat: true,
     // 除子代理与定时任务外与 Work 共用工具；子代理按 subagents-design 只在 Work 开放。
     tools: [
       'PopQuiz',
@@ -133,6 +141,7 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
     detailsInitiallyOpen: false,
     panels: [],
     pluginTabs: false,
+    sideChat: false,
     tools: [],
     prompt: 'work',
     outputViews: [],
