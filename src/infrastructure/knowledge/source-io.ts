@@ -6,14 +6,9 @@ import { extname, isAbsolute, join, parse, relative, resolve, sep } from 'node:p
 export const KNOWLEDGE_SOURCE_BYTES = 50 * 1024 * 1024;
 export const KNOWLEDGE_SOURCE_CHUNK_BYTES = 256 * 1024;
 export type KnowledgeSourceFormat = 'text' | 'markdown' | 'pdf';
-export class KnowledgeSourceError extends Error {
-  readonly code: string;
-  constructor(code: string) {
-    super(code);
-    this.code = code;
-    this.name = 'KnowledgeSourceError';
-  }
-}
+// 错误类型由应用端口定义，导入器与基础设施抛出和识别的是同一个类。
+import { KnowledgeSourceError } from '../../application/ports/knowledge-sources.ts';
+export { KnowledgeSourceError };
 type Identity = { dev: number; ino: number; size: number; mtimeMs: number; ctimeMs: number };
 export function knowledgeFileIdentity(info: Identity): string {
   return `${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`;
