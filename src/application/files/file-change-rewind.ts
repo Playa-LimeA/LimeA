@@ -12,7 +12,8 @@ import type {
   FileTarget,
 } from '../../harness/ports/file-reader.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
-import { canonicalWorkspace, pathsMatch } from '../../infrastructure/filesystem/workspace-path.ts';
+import { canonicalWorkspace } from '../../infrastructure/filesystem/workspace-path.ts';
+import { pathsMatch } from './workspace-rules.ts';
 import {
   fileChangePreviewRequestSchema,
   fileChangePreviewSchema,

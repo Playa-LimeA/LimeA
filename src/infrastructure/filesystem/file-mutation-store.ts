@@ -11,7 +11,8 @@ import type {
 import { FileReadError } from '../../harness/ports/file-reader.ts';
 import { FILE_MUTATION_MAX_BYTES } from '../../shared/contracts/tools/file-mutation.ts';
 import { READ_MAX_SCAN_BYTES, READ_TIMEOUT_MS } from '../../shared/contracts/tools/read.ts';
-import { pathsMatch, resolveWorkspaceTarget } from './workspace-path.ts';
+import { pathsMatch } from '../../application/files/workspace-rules.ts';
+import { resolveWorkspaceTarget } from './workspace-path.ts';
 
 function check(signal: AbortSignal, timeout: AbortSignal): void {
   if (signal.aborted || timeout.aborted)

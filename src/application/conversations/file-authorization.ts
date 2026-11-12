@@ -4,8 +4,8 @@ import { confirmToolWrite } from '../../harness/tools/dispatcher.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
 import { FileSearchError } from '../../harness/ports/file-search.ts';
 import { resolveSearchTarget } from '../../infrastructure/filesystem/search-path.ts';
+import { isWithinGrant } from '../files/workspace-rules.ts';
 import {
-  isWithinGrant,
   resolveWorkspaceFile,
   resolveWorkspaceTarget,
 } from '../../infrastructure/filesystem/workspace-path.ts';
