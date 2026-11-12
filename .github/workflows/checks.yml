@@ -147,3 +147,5 @@ jobs:
         run: pnpm test:automations
       - name: Test - file references
         run: pnpm test:file-references
+      - name: Test - side chats
+        run: pnpm test:side-chats
