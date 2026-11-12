@@ -1,5 +1,5 @@
-import { pluginToolName } from '../../infrastructure/connections/plugin-tool-name.ts';
-export { pluginToolName } from '../../infrastructure/connections/plugin-tool-name.ts';
+import { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
+export { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
 import { z } from 'zod';
 import type { PluginTools, PluginRunContext, PluginInteractionPolicy } from '@limea/plugin-api';
 import type { PluginManifest } from '../../shared/contracts/plugin-manifest.ts';

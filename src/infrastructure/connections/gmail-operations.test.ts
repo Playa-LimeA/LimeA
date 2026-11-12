@@ -6,7 +6,7 @@ import {
   gmailWireBody,
   resolveGmailToolWrite,
 } from './gmail-operations.ts';
-import { pluginToolName } from './plugin-tool-name.ts';
+import { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
 const mail = { to: ['reader@example.org'], subject: '测试', text: 'Hello' };
 test('Gmail scopes the approved recipient, subject and body and uses MIME for the wire request', async () => {
   const approved = resolveGmailToolWrite(pluginToolName('connectors.gmail', 'send_message'), mail);

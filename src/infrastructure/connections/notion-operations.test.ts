@@ -5,7 +5,7 @@ import {
   notionOperations,
   isNotionWriteTool,
 } from './notion-operations.ts';
-import { pluginToolName } from './plugin-tool-name.ts';
+import { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
 const id = '11111111-1111-4111-8111-111111111111';
 test('语义操作固定官方方法与目标，不能传额外路径或改变请求', () => {
   const input = { blockId: id, children: [{ paragraph: { rich_text: [] } }] };

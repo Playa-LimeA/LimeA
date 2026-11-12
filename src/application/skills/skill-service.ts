@@ -1,4 +1,4 @@
-import { pluginToolName } from '../../infrastructure/connections/plugin-tool-name.ts';
+import { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
 /** Runtime skill service: scan official/user roots, apply durable toggles, load bodies on demand. */
 
 import { randomUUID } from 'node:crypto';
