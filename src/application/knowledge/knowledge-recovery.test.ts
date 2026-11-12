@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createKnowledgeSources } from '../../infrastructure/knowledge/knowledge-sources.ts';
 import test from 'node:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -59,7 +60,7 @@ test(
     const store = database.store as unknown as KnowledgeStore &
       ConversationStore &
       ModelAttemptStore;
-    const importer = createKnowledgeImporter({ store });
+    const importer = createKnowledgeImporter({ store, sources: createKnowledgeSources() });
     const service = createKnowledgeService({ store, importer });
     const context = createKnowledgeContext(store);
     const permissions = createToolPermissions(

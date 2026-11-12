@@ -141,6 +141,14 @@ const applicationBoundaryCases = [
     'src/application/search/search-service.ts',
     'void import("../../backend/bootstrap/compose-services.ts");',
   ],
+  [
+    'src/application/knowledge/knowledge-import.ts',
+    'import { parseKnowledgePdf } from "../../infrastructure/knowledge/pdf-parser.ts"; export { parseKnowledgePdf };',
+  ],
+  [
+    'src/application/knowledge/knowledge-import.ts',
+    'export { AsyncLimiter } from "../../infrastructure/concurrency/async-limiter.ts";',
+  ],
 ] as const;
 const applicationBoundaryProbes = applicationBoundaryCases.map(([filePath, code]) =>
   probe(code, filePath),
@@ -159,6 +167,10 @@ const serviceBoundaryAllowedProbes = [
     'src/application/skills/skill-service.ts',
   ),
 ];
+const knowledgeImportAllowedProbe = probe(
+  'import { KnowledgeSourceError, type KnowledgeSources } from "../ports/knowledge-sources.ts"; import { AsyncLimiter } from "../../shared/async-limiter.ts"; import { createHash } from "node:crypto"; export { KnowledgeSourceError, AsyncLimiter, createHash }; export type Sources = KnowledgeSources;',
+  'src/application/knowledge/knowledge-import.ts',
+);
 const hostBoundaryAllowedProbes = [
   probe(
     'import type { ToolDefinition } from "../ports/tool.ts"; import { isPluginToolName } from "../../shared/contracts/tools/plugin.ts"; export { isPluginToolName }; export type Definition = ToolDefinition;',
@@ -261,6 +273,7 @@ test('已治理的应用层目录拒绝适配实现，保留本层端口、内�
   }
   assert.deepEqual(await ruleIds(applicationBoundaryAllowedProbe), []);
   for (const allowed of serviceBoundaryAllowedProbes) assert.deepEqual(await ruleIds(allowed), []);
+  assert.deepEqual(await ruleIds(knowledgeImportAllowedProbe), []);
 });
 
 test('检查与格式化排除第三方资源、生成产物和冻结迁移', async () => {

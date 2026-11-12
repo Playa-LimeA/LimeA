@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createKnowledgeSources } from '../../infrastructure/knowledge/knowledge-sources.ts';
 import test from 'node:test';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 import type { ToolApproval } from '../../shared/contracts/approvals.ts';
@@ -55,7 +56,10 @@ test('知识权限在每次调用前捕获当前档位，运行由full降至requ
       return approval;
     },
   } as unknown as ConversationStore & Parameters<typeof createKnowledgeService>[0]['store'];
-  const knowledge = createKnowledgeService({ store, importer: createKnowledgeImporter({ store }) });
+  const knowledge = createKnowledgeService({
+    store,
+    importer: createKnowledgeImporter({ store, sources: createKnowledgeSources() }),
+  });
   const permissions = createToolPermissions(
     store,
     undefined,

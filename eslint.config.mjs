@@ -255,6 +255,8 @@ export default defineConfig(
       'src/application/commands/**/*.ts',
       // message-image-service 仍直接访问文件系统实现，留待文件系统批次。
       'src/application/images/image-{budget,service}*.ts',
+      // 同目录的 knowledge-service 仍引用工作区路径判定，留待文件系统批次。
+      'src/application/knowledge/knowledge-import*.ts',
     ],
     rules: layerRestrictions({
       layers: [

@@ -56,6 +56,7 @@ import {
 } from '../../application/conversations/side-chat.ts';
 import { createKnowledgeService } from '../../application/knowledge/knowledge-service.ts';
 import { createKnowledgeImporter } from '../../application/knowledge/knowledge-import.ts';
+import { createKnowledgeSources } from '../../infrastructure/knowledge/knowledge-sources.ts';
 import { createKnowledgeManagement } from '../../application/knowledge/knowledge-management.ts';
 import { createKnowledgeContext } from '../../application/knowledge/knowledge-context.ts';
 import { createKnowledgeTools } from '../../harness/tools/builtin/knowledge.ts';
@@ -208,13 +209,13 @@ export function composeServices(options: {
     store: database.store,
     importer: createKnowledgeImporter({
       store: database.store,
-      pdf: {
+      sources: createKnowledgeSources({
         workerPath: join(
           options.entryDirectory.replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked'),
           'knowledge-pdf-worker.mjs',
         ),
         resourcesPath: join(options.entryDirectory, 'pdf-resources'),
-      },
+      }),
     }),
   });
   const knowledgeContext = createKnowledgeContext(database.store);
