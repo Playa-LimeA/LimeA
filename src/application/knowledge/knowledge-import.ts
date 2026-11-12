@@ -23,7 +23,7 @@ import {
   parseKnowledgePdf,
   type KnowledgePdfOptions,
 } from '../../infrastructure/knowledge/pdf-parser.ts';
-import { AsyncLimiter } from '../../infrastructure/concurrency/async-limiter.ts';
+import { AsyncLimiter } from '../../shared/async-limiter.ts';
 
 const extractionLimiter = new AsyncLimiter(2);
 
