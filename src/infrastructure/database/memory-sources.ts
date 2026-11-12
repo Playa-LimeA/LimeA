@@ -41,6 +41,10 @@ export function memoryRunKinds(
     result.push({ kind: 'character', key: character.characterId });
   return result;
 }
+/**
+ * 调用方必须在创建运行的同一数据库事务内调用，使运行与记忆准入快照一起提交或回滚。
+ * 本函数不自行开启事务；当前由 repositories.beginRun 管理事务边界。
+ */
 export function captureMemoryRunScopes(db: DatabaseSync, runId: string): void {
   if (!memoryAvailable(db)) return;
   const settings = readMemorySettings(db);
@@ -62,6 +66,10 @@ export function captureMemoryRunScopes(db: DatabaseSync, runId: string): void {
   }
   touchMemory(db);
 }
+/**
+ * 调用方必须在持久化运行成功终态及最终输出的同一数据库事务内调用，使来源登记原子提交。
+ * 本函数不自行开启事务；当前由 repositories.finishRun 管理事务边界。
+ */
 export function registerCompletedMemorySources(db: DatabaseSync, runId: string): void {
   if (!memoryAvailable(db)) return;
   const run = db
