@@ -1007,6 +1007,7 @@ export const zhCN = {
       background: '壁纸',
       miniGame: '小游戏',
       miniApp: '小应用',
+      tab: '工作区标签',
       tools: '模型工具',
       settings: '设置界面',
     },
@@ -1781,6 +1782,7 @@ export const zhCN = {
       label: '右侧工作区标签',
       add: '添加工作区标签',
       close: '关闭标签：{{name}}',
+      updated: '{{name}}（有更新）',
     },
     statusPanel: {
       title: '会话状态',

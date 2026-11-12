@@ -12,7 +12,7 @@ import { pluginManifestSchema } from './plugin-manifest.ts';
 import type { PluginPanelView } from './plugin-panels.ts';
 
 export type PluginCapability =
-  'search' | 'speech' | 'background' | 'miniGame' | 'miniApp' | 'tools' | 'settings';
+  'search' | 'speech' | 'background' | 'miniGame' | 'miniApp' | 'tab' | 'tools' | 'settings';
 /** 插件管理页视图偏好；auto 仍按插件数量自适应。 */
 export const pluginViewMode = z.enum(['auto', 'list', 'grid']);
 export type PluginViewMode = z.infer<typeof pluginViewMode>;

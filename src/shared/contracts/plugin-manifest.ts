@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { jsonValue } from './json.ts';
 import { pluginId, localAsset, pluginPermissionId } from './plugin-common.ts';
 import { speechDescriptorSchema } from './speech-channels.ts';
-import { pluginPanelDescriptorSchema } from './plugin-panels.ts';
+import { pluginPanelDescriptorSchema, workspaceTabPanelDescriptorSchema } from './plugin-panels.ts';
 
 const legacySearchPluginManifestSchema = z
   .object({
@@ -185,6 +185,18 @@ const toolAccessPluginManifestSchema = canvasPluginManifestBase
       .default([]),
   })
   .refine(validToolContributions);
+/** 接口版本 13 允许面板以 tab 注册独立的右侧工作区标签；其余字段与版本 12 相同。 */
+const workspaceTabPluginManifestSchema = canvasPluginManifestBase
+  .extend({
+    apiVersion: z.literal(13),
+    page: pluginPageSchema.optional(),
+    panels: z.array(workspaceTabPanelDescriptorSchema).max(32).default([]),
+    tools: z
+      .array(toolPluginManifestBase.shape.tools.element.extend({ access: toolAccessSchema }))
+      .max(32)
+      .default([]),
+  })
+  .refine(validToolContributions);
 export const pluginManifestSchema = z.union([
   legacySearchPluginManifestSchema,
   abilityPluginManifestSchema,
@@ -198,6 +210,7 @@ export const pluginManifestSchema = z.union([
   connectionPluginManifestSchema,
   pageToolPluginManifestSchema,
   toolAccessPluginManifestSchema,
+  workspaceTabPluginManifestSchema,
 ]);
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
 
@@ -214,6 +227,7 @@ const manifestSchemasByVersion = new Map<number, typeof pluginManifestSchema>([
   [10, connectionPluginManifestSchema],
   [11, pageToolPluginManifestSchema],
   [12, toolAccessPluginManifestSchema],
+  [13, workspaceTabPluginManifestSchema],
 ] as unknown as [number, typeof pluginManifestSchema][]);
 
 /**

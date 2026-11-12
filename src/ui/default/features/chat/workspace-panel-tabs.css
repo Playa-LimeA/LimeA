@@ -156,3 +156,19 @@
 .workspace-entry-placeholder h2 {
   color: var(--foreground);
 }
+
+/* 插件图标来自插件包，按标签图标尺寸裁切，不随插件自带尺寸撑开标签。 */
+.workspace-plugin-icon {
+  flex: none;
+  object-fit: contain;
+}
+
+/* 插件标签在后台收到工具更新时显示小圆点，激活后清除。 */
+.workspace-tab-trigger[data-updated]::after {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--primary);
+}

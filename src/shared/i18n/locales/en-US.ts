@@ -1071,6 +1071,7 @@ export const enUS = {
       background: 'Wallpaper',
       miniGame: 'Games',
       miniApp: 'Apps',
+      tab: 'Workspace tab',
       tools: 'Model tools',
       settings: 'Settings panel',
     },
@@ -1904,6 +1905,7 @@ export const enUS = {
       label: 'Right workspace tabs',
       add: 'Add workspace tab',
       close: 'Close tab: {{name}}',
+      updated: '{{name}} (updated)',
     },
     statusPanel: {
       title: 'Session status',

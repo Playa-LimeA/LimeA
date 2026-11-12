@@ -80,6 +80,7 @@ function marketCategoryOf(plugin: InstalledPlugin): MarketGroupCategory {
     plugin.capabilities?.includes('search') ||
     plugin.capabilities?.includes('speech') ||
     plugin.capabilities?.includes('miniApp') ||
+    plugin.capabilities?.includes('tab') ||
     plugin.capabilities?.includes('settings')
   )
     return 'efficiency';
