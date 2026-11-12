@@ -125,6 +125,22 @@ const applicationBoundaryCases = [
     'src/application/ports/image-files.ts',
     'import { ipcMain } from "electron"; export { ipcMain };',
   ],
+  [
+    'src/application/search/search-service.ts',
+    'import { createSearchHttp } from "../../infrastructure/web/search-http.ts"; export { createSearchHttp };',
+  ],
+  [
+    'src/application/plugins/plugin-service.ts',
+    'export { searchError } from "../../infrastructure/web/search-http.ts";',
+  ],
+  [
+    'src/application/skills/skill-service.ts',
+    'export type Name = typeof import("../../infrastructure/connections/connection-operations.ts").resolveConnectionToolWrite;',
+  ],
+  [
+    'src/application/search/search-service.ts',
+    'void import("../../backend/bootstrap/compose-services.ts");',
+  ],
 ] as const;
 const applicationBoundaryProbes = applicationBoundaryCases.map(([filePath, code]) =>
   probe(code, filePath),
@@ -133,6 +149,16 @@ const applicationBoundaryAllowedProbe = probe(
   'import type { CommandLogs } from "../ports/command-logs.ts"; import type { CommandStore } from "../../harness/ports/command-store.ts"; import { CommandError } from "../../shared/contracts/commands.ts"; import { randomUUID } from "node:crypto"; export { CommandError, randomUUID }; export type Logs = CommandLogs; export type Store = CommandStore;',
   'src/application/commands/command-service.ts',
 );
+const serviceBoundaryAllowedProbes = [
+  probe(
+    'import type { SearchHttpFactory } from "../ports/search-http.ts"; import type { PluginHost } from "../../plugins/backend/plugin-host.ts"; import { FileReadError } from "../../harness/ports/file-reader.ts"; import { abortable } from "../../shared/abortable.ts"; export { FileReadError, abortable }; export type Http = SearchHttpFactory; export type Host = PluginHost;',
+    'src/application/search/search-service.ts',
+  ),
+  probe(
+    'import { pluginToolName } from "../../harness/ports/plugin-tool-name.ts"; import { createHash } from "node:crypto"; export { pluginToolName, createHash };',
+    'src/application/skills/skill-service.ts',
+  ),
+];
 const hostBoundaryAllowedProbes = [
   probe(
     'import type { ToolDefinition } from "../ports/tool.ts"; import { isPluginToolName } from "../../shared/contracts/tools/plugin.ts"; export { isPluginToolName }; export type Definition = ToolDefinition;',
@@ -234,6 +260,7 @@ test('已治理的应用层目录拒绝适配实现，保留本层端口、内�
     );
   }
   assert.deepEqual(await ruleIds(applicationBoundaryAllowedProbe), []);
+  for (const allowed of serviceBoundaryAllowedProbes) assert.deepEqual(await ruleIds(allowed), []);
 });
 
 test('检查与格式化排除第三方资源、生成产物和冻结迁移', async () => {
