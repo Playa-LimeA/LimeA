@@ -149,6 +149,22 @@ const applicationBoundaryCases = [
     'src/application/knowledge/knowledge-import.ts',
     'export { AsyncLimiter } from "../../infrastructure/concurrency/async-limiter.ts";',
   ],
+  [
+    'src/application/conversations/file-authorization.ts',
+    'import { resolveWorkspaceFile } from "../../infrastructure/filesystem/workspace-path.ts"; export { resolveWorkspaceFile };',
+  ],
+  [
+    'src/application/conversations/command-authorization.ts',
+    'export { resolveSearchTarget } from "../../infrastructure/filesystem/search-path.ts";',
+  ],
+  [
+    'src/application/files/file-change-rewind.ts',
+    'void import("../../infrastructure/filesystem/workspace-paths.ts");',
+  ],
+  [
+    'src/application/knowledge/knowledge-service.ts',
+    'export type Paths = typeof import("../../infrastructure/filesystem/workspace-path.ts");',
+  ],
 ] as const;
 const applicationBoundaryProbes = applicationBoundaryCases.map(([filePath, code]) =>
   probe(code, filePath),
@@ -170,6 +186,10 @@ const serviceBoundaryAllowedProbes = [
 const knowledgeImportAllowedProbe = probe(
   'import { KnowledgeSourceError, type KnowledgeSources } from "../ports/knowledge-sources.ts"; import { AsyncLimiter } from "../../shared/async-limiter.ts"; import { createHash } from "node:crypto"; export { KnowledgeSourceError, AsyncLimiter, createHash }; export type Sources = KnowledgeSources;',
   'src/application/knowledge/knowledge-import.ts',
+);
+const workspacePathsAllowedProbe = probe(
+  'import type { WorkspacePaths } from "../ports/workspace-paths.ts"; import { isWithinGrant } from "../files/workspace-rules.ts"; import { FileReadError } from "../../harness/ports/file-reader.ts"; import { relative } from "node:path"; export { isWithinGrant, FileReadError, relative }; export type Paths = WorkspacePaths;',
+  'src/application/conversations/file-authorization.ts',
 );
 const hostBoundaryAllowedProbes = [
   probe(
@@ -274,6 +294,7 @@ test('已治理的应用层目录拒绝适配实现，保留本层端口、内�
   assert.deepEqual(await ruleIds(applicationBoundaryAllowedProbe), []);
   for (const allowed of serviceBoundaryAllowedProbes) assert.deepEqual(await ruleIds(allowed), []);
   assert.deepEqual(await ruleIds(knowledgeImportAllowedProbe), []);
+  assert.deepEqual(await ruleIds(workspacePathsAllowedProbe), []);
 });
 
 test('检查与格式化排除第三方资源、生成产物和冻结迁移', async () => {
