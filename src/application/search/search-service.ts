@@ -2,7 +2,8 @@ import type { SearchStore } from '../ports/search-store.ts';
 import type { ToolScope } from '../../harness/ports/tool.ts';
 import type { PluginHost } from '../../plugins/backend/plugin-host.ts';
 import { builtinSearchProviders } from '@limea/search-providers';
-import { createSearchHttp, searchError } from '../../infrastructure/web/search-http.ts';
+import { createSearchHttp } from '../../infrastructure/web/search-http.ts';
+import { FileReadError } from '../../harness/ports/file-reader.ts';
 import { abortable } from '../../shared/abortable.ts';
 import {
   DEFAULT_SEARCH_STATE,
@@ -54,7 +55,7 @@ export function createSearchService(options: {
   const active = new Map<AbortController, string>();
   const offDisable = host.onDisable((id) => {
     for (const [controller, owner] of active)
-      if (owner === id) controller.abort(searchError('search-source-disabled'));
+      if (owner === id) controller.abort(new FileReadError('search-source-disabled'));
   });
   const defaultEndpoint = (id: string): string =>
     builtinEndpoints.get(id) ?? 'https://example.com/';
@@ -144,14 +145,14 @@ export function createSearchService(options: {
   const execute = async (input: unknown, scope: ToolScope): Promise<WebSearchResult> => {
     const parsed = webSearchInputSchema.parse(input);
     const plan = scope.searchPlan;
-    if (plan?.mode !== 'external') throw searchError('search-source-unavailable');
+    if (plan?.mode !== 'external') throw new FileReadError('search-source-unavailable');
     const found = host.providers.get(plan.providerId);
     if (!found || found.version !== plan.providerVersion || found.digest !== plan.pluginDigest)
-      throw searchError('search-source-disabled');
+      throw new FileReadError('search-source-disabled');
     if (found.pluginId !== 'limea.builtin' && !host.installations.get(found.pluginId)?.enabled)
-      throw searchError('search-source-disabled');
+      throw new FileReadError('search-source-disabled');
     if (scope.approvedWebOrigin !== new URL(plan.publicConfig.endpoint).origin)
-      throw searchError('search-domain-not-approved');
+      throw new FileReadError('search-domain-not-approved');
     const stop = new AbortController();
     const timeout = AbortSignal.timeout(WEB_SEARCH_TIMEOUT_MS);
     const signal = AbortSignal.any([stop.signal, timeout, scope.signal]);
@@ -199,7 +200,7 @@ export function createSearchService(options: {
       );
       signal.throwIfAborted();
       if (!raw || !Array.isArray(raw.sources) || raw.sources.length > 100)
-        throw searchError('search-invalid-response');
+        throw new FileReadError('search-invalid-response');
       let truncated = Boolean(raw.truncated) || raw.sources.length > parsed.max_results;
       const sources: SearchSource[] = [];
       for (const item of raw.sources.slice(0, 100)) {
@@ -224,7 +225,7 @@ export function createSearchService(options: {
         }
         if (sources.length < parsed.max_results) sources.push(source.data);
       }
-      if (raw.sources.length && !sources.length) throw searchError('search-invalid-response');
+      if (raw.sources.length && !sources.length) throw new FileReadError('search-invalid-response');
       const result: WebSearchResult = {
         type: 'web-search',
         query: parsed.query,
@@ -249,10 +250,10 @@ export function createSearchService(options: {
       }
       return webSearchResultSchema.parse(result);
     } catch (error) {
-      if (scope.signal.aborted) throw searchError('search-cancelled');
-      if (stop.signal.aborted) throw searchError('search-source-disabled');
-      if (timeout.aborted) throw searchError('search-timeout');
-      throw searchError(
+      if (scope.signal.aborted) throw new FileReadError('search-cancelled');
+      if (stop.signal.aborted) throw new FileReadError('search-source-disabled');
+      if (timeout.aborted) throw new FileReadError('search-timeout');
+      throw new FileReadError(
         error &&
           typeof error === 'object' &&
           'code' in error &&
@@ -313,7 +314,7 @@ export function createSearchService(options: {
       // 测试不改变默认来源，也不创建虚假的聊天工具记录。
       const found = host.providers.get(providerId);
       if (!found || availability(providerId).status !== 'ready')
-        throw searchError('search-source-unavailable');
+        throw new FileReadError('search-source-unavailable');
       const plan: SearchPlan = {
         mode: 'external',
         providerId,
