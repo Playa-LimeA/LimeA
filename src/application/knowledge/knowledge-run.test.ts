@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createKnowledgeSources } from '../../infrastructure/knowledge/knowledge-sources.ts';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -37,7 +38,7 @@ for (const failure of ['正常', '输出前重试', '工具意图后失败'] as 
         ModelAttemptStore;
       const service = createKnowledgeService({
         store,
-        importer: createKnowledgeImporter({ store }),
+        importer: createKnowledgeImporter({ store, sources: createKnowledgeSources() }),
       });
       const context = createKnowledgeContext(store);
       const permissions = createToolPermissions(

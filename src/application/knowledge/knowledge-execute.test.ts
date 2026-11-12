@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createKnowledgeSources } from '../../infrastructure/knowledge/knowledge-sources.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -29,7 +30,10 @@ async function fixture(t: TestContext) {
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
   const store = db.store as unknown as KnowledgeStore & ConversationStore;
-  const service = createKnowledgeService({ store, importer: createKnowledgeImporter({ store }) });
+  const service = createKnowledgeService({
+    store,
+    importer: createKnowledgeImporter({ store, sources: createKnowledgeSources() }),
+  });
   const signal = new AbortController().signal;
   const begin = (runId: string, sessionId = 'session') =>
     store.beginRun({

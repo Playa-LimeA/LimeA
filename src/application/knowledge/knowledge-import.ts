@@ -6,23 +6,7 @@ import type {
   KnowledgeManifestEntry,
   KnowledgeTextBlock,
 } from '../../shared/contracts/knowledge.ts';
-import {
-  copyKnowledgeSource,
-  inspectApprovedSource,
-  KnowledgeSourceError,
-  scanKnowledgeDirectoryPage,
-  sourceFailureCode,
-} from '../../infrastructure/knowledge/source-io.ts';
-import {
-  KNOWLEDGE_TEXT_PARSER_VERSION,
-  parseKnowledgeText,
-  splitKnowledgeText,
-} from '../../infrastructure/knowledge/text-parser.ts';
-import {
-  KNOWLEDGE_PDF_EXTRACTOR,
-  parseKnowledgePdf,
-  type KnowledgePdfOptions,
-} from '../../infrastructure/knowledge/pdf-parser.ts';
+import { KnowledgeSourceError, type KnowledgeSources } from '../ports/knowledge-sources.ts';
 import { AsyncLimiter } from '../../shared/async-limiter.ts';
 
 const extractionLimiter = new AsyncLimiter(2);
@@ -50,10 +34,12 @@ export interface KnowledgeImportInput {
 /** Authorization is checked by the application/tool boundary before every invocation. */
 export function createKnowledgeImporter(options: {
   store: KnowledgeStore;
-  pdf?: KnowledgePdfOptions;
+  /** 来源读取与解析，由后台装配注入基础设施实现。 */
+  sources: KnowledgeSources;
   now?: () => number;
 }) {
   const store = options.store;
+  const sources = options.sources;
   const now = options.now ?? Date.now;
   async function manifestFor(baseId: string, manifestId: string) {
     const manifest = await store.getKnowledgeManifest(manifestId);
@@ -85,8 +71,7 @@ export function createKnowledgeImporter(options: {
     const version = await store.getKnowledgeSourceVersion(entry.versionId!);
     if (!version || version.status !== 'sealed')
       throw new KnowledgeSourceError('source-not-sealed');
-    const extractor =
-      version.format === 'pdf' ? KNOWLEDGE_PDF_EXTRACTOR : KNOWLEDGE_TEXT_PARSER_VERSION;
+    const extractor = version.format === 'pdf' ? sources.pdfExtractor : sources.textParserVersion;
     const previous = (await store.listKnowledgeExtractions(version.versionId)).find(
       (item) => item.extractor === extractor && item.current && item.status === 'complete',
     );
@@ -132,12 +117,12 @@ export function createKnowledgeImporter(options: {
     try {
       const bytes = await managedBytes(version.versionId, version.byteLength, signal);
       if (version.format === 'pdf') {
-        const result = await parseKnowledgePdf(
+        const result = await sources.parsePdf(
           bytes,
           async (page) => {
             if (page.status === 'text')
               await saveBlocks(
-                splitKnowledgeText(page.text, page.page).map(({ ordinal: _ordinal, ...block }) => ({
+                sources.splitText(page.text, page.page).map(({ ordinal: _ordinal, ...block }) => ({
                   ...block,
                   status: 'text' as const,
                 })),
@@ -153,7 +138,6 @@ export function createKnowledgeImporter(options: {
               ]);
           },
           signal,
-          options.pdf,
         );
         extraction = {
           ...extraction,
@@ -163,7 +147,7 @@ export function createKnowledgeImporter(options: {
           finishedAt: now(),
         };
       } else {
-        const parsed = parseKnowledgeText(bytes);
+        const parsed = sources.parseText(bytes);
         extraction = { ...extraction, encoding: parsed.encoding };
         await saveBlocks(
           parsed.blocks.map(({ ordinal: _ordinal, ...block }) => ({
@@ -189,7 +173,7 @@ export function createKnowledgeImporter(options: {
         ...extraction,
         current: ordinal > 0,
         status: ordinal ? 'partial' : 'failed',
-        limitations: [signal.aborted ? 'extraction-interrupted' : sourceFailureCode(error)],
+        limitations: [signal.aborted ? 'extraction-interrupted' : sources.failureCode(error)],
         finishedAt: now(),
       };
       await store.saveKnowledgeExtraction({ extraction, blocks: [] });
@@ -203,7 +187,7 @@ export function createKnowledgeImporter(options: {
       signal.throwIfAborted();
       if (!input.operationKey || input.operationKey.length > 256)
         throw new KnowledgeSourceError('invalid-operation-key');
-      const inspected = await inspectApprovedSource(input.approvedPath);
+      const inspected = await sources.inspectApproved(input.approvedPath);
       const manifestId = input.manifestId ?? stableId('kmf', input.baseId, input.operationKey);
       let manifest = await store.getKnowledgeManifest(manifestId);
       if (!manifest) {
@@ -264,7 +248,7 @@ export function createKnowledgeImporter(options: {
       const expectedRevision = manifest.revision;
       try {
         const cursor = manifest.directoryCursors[directory];
-        const page = await scanKnowledgeDirectoryPage({
+        const page = await sources.scanDirectoryPage({
           approvedPath: inspected.approvedPath,
           rootIdentity: manifest.rootIdentity,
           relativeDirectory: directory,
@@ -324,7 +308,7 @@ export function createKnowledgeImporter(options: {
           ...manifest,
           revision: expectedRevision + 1,
           status: signal.aborted ? 'interrupted' : 'failed',
-          error: signal.aborted ? 'scan-interrupted' : sourceFailureCode(error),
+          error: signal.aborted ? 'scan-interrupted' : sources.failureCode(error),
           updatedAt: now(),
         };
         await store.saveKnowledgeManifest({ manifest, entries: [], expectedRevision });
@@ -334,7 +318,7 @@ export function createKnowledgeImporter(options: {
     /** Bounded local work. Call again to import remaining pending entries. */
     async import(input: KnowledgeImportInput, signal: AbortSignal) {
       const manifest = await manifestFor(input.baseId, input.manifestId);
-      const inspected = await inspectApprovedSource(input.approvedPath);
+      const inspected = await sources.inspectApproved(input.approvedPath);
       if (
         inspected.approvedPath !== manifest.rootPath ||
         inspected.rootIdentity !== manifest.rootIdentity
@@ -452,7 +436,7 @@ export function createKnowledgeImporter(options: {
                 error: null,
               },
             });
-            const copied = await copyKnowledgeSource({
+            const copied = await sources.copy({
               approvedPath: inspected.approvedPath,
               rootIdentity: manifest.rootIdentity,
               relativePath: entry.relativePath,
@@ -481,7 +465,7 @@ export function createKnowledgeImporter(options: {
             reason: entry.reason,
           });
         } catch (error) {
-          const reason = signal.aborted ? 'import-interrupted' : sourceFailureCode(error);
+          const reason = signal.aborted ? 'import-interrupted' : sources.failureCode(error);
           if (!sealed) await store.failKnowledgeSource({ versionId, error: reason, now: now() });
           entry = await store.saveKnowledgeManifestEntry({
             ...entry,

@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { createKnowledgeSources } from '../../infrastructure/knowledge/knowledge-sources.ts';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
@@ -63,7 +64,10 @@ test('scan resumes from a durable cursor after database reopen and does not lose
     const databasePath = join(directory, 'test.sqlite');
     connection = openStore(databasePath, true);
     await base(connection.store);
-    let importer = createKnowledgeImporter({ store: connection.store });
+    let importer = createKnowledgeImporter({
+      store: connection.store,
+      sources: createKnowledgeSources(),
+    });
     const first = await importer.scan(
       { baseId: 'base', approvedPath: sourceRoot, operationKey: 'scan' },
       signal(),
@@ -72,7 +76,10 @@ test('scan resumes from a durable cursor after database reopen and does not lose
     assert.equal(first.entries.length, 100);
     connection.db.close();
     connection = openStore(databasePath);
-    importer = createKnowledgeImporter({ store: connection.store });
+    importer = createKnowledgeImporter({
+      store: connection.store,
+      sources: createKnowledgeSources(),
+    });
     let result = first;
     while (!result.scanComplete)
       result = await importer.scan(
@@ -111,7 +118,10 @@ test('sealed managed bytes remain readable and re-extractable after deleting ori
     const source = join(directory, '研究.md');
     const text = '# 知识库\r\n中文与🙂\n' + '连续资料'.repeat(90_000);
     await writeFile(source, text);
-    const importer = createKnowledgeImporter({ store: connection.store });
+    const importer = createKnowledgeImporter({
+      store: connection.store,
+      sources: createKnowledgeSources(),
+    });
     const scanned = await importer.scan(
       { baseId: 'base', approvedPath: source, operationKey: 'one' },
       signal(),
@@ -157,7 +167,10 @@ test('explicit source update preserves old version bytes and switches current on
     await base(connection.store);
     const path = join(directory, 'source.txt');
     await writeFile(path, 'old evidence');
-    const importer = createKnowledgeImporter({ store: connection.store });
+    const importer = createKnowledgeImporter({
+      store: connection.store,
+      sources: createKnowledgeSources(),
+    });
     const first = await importer.scan(
       { baseId: 'base', approvedPath: path, operationKey: 'old' },
       signal(),
@@ -224,7 +237,10 @@ test('same name and same bytes remain distinct sources unless an explicit source
     await base(connection.store);
     await mkdir(join(directory, 'a'));
     await mkdir(join(directory, 'b'));
-    const importer = createKnowledgeImporter({ store: connection.store });
+    const importer = createKnowledgeImporter({
+      store: connection.store,
+      sources: createKnowledgeSources(),
+    });
     const versions = [];
     for (const folder of ['a', 'b']) {
       const path = join(directory, folder, 'same.txt');
@@ -260,7 +276,10 @@ test('cancelled copy keeps staging bytes unavailable and can resume explicitly',
       await originalWrite(input);
       controller.abort(new Error('cancel-copy'));
     };
-    const importer = createKnowledgeImporter({ store: connection.store });
+    const importer = createKnowledgeImporter({
+      store: connection.store,
+      sources: createKnowledgeSources(),
+    });
     const scanned = await importer.scan(
       { baseId: 'base', approvedPath: path, operationKey: 'copy' },
       signal(),
@@ -304,7 +323,10 @@ test('retryFailed按持久游标越过正常素材，批量上限不使末尾提
         writeFile(join(sourceRoot, index + '.txt'), '素材 ' + index),
       ),
     );
-    const importer = createKnowledgeImporter({ store: connection.store });
+    const importer = createKnowledgeImporter({
+      store: connection.store,
+      sources: createKnowledgeSources(),
+    });
     let scanned = await importer.scan(
       { baseId: 'base', approvedPath: sourceRoot, operationKey: 'many' },
       signal(),

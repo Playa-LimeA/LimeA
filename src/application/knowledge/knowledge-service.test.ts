@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { createKnowledgeSources } from '../../infrastructure/knowledge/knowledge-sources.ts';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -48,7 +49,7 @@ async function fixture() {
   const store = Object.fromEntries(
     Object.entries(repositories).map(([key, value]) => [key, async (...args) => value(...args)]),
   ) as unknown as KnowledgeStore;
-  const importer = createKnowledgeImporter({ store });
+  const importer = createKnowledgeImporter({ store, sources: createKnowledgeSources() });
   const service = createKnowledgeService({
     store: store as Parameters<typeof createKnowledgeService>[0]['store'],
     importer,
