@@ -210,6 +210,16 @@ flowchart TD
 
 `eslint.config.mjs` 对 `knowledge-import*.ts` 追加与命令、图片服务相同的限制；同目录的 `knowledge-service.ts` 仍引用工作区路径判定，留待文件系统批次。`tests/tooling.test.ts` 补充拒绝与放行探针。本批后，应用层直接引用基础设施的非测试文件为 10 个。
 
+#### 已实施：文件系统与路径安全（路径规则部分）
+
+2026-11-13 依据 `dev` 分支 `4a52441` 实施。本类拆为两部分：路径规则（命令授权、文件授权、知识服务、改动撤销）与文件预览读取（文件浏览、消息图片）。本次只处理前者，判定逻辑原样搬迁，错误码及设备路径、ADS、目录外链接、链接目标的拒绝规则不变。
+
+- **纯判定**：`isWithinGrant` 与 `pathsMatch` 只依赖 `node:path` 与平台判断，原样移到 `src/application/files/workspace-rules.ts`；基础设施的 `file-mutation-store` 改从应用层引用。
+- **访问磁盘的解析**：新增应用端口 `ports/workspace-paths.ts`（`WorkspacePaths`：`canonicalWorkspace`、`resolveFile`、`resolveTarget`、`resolveSearchTarget`），基础设施工厂 `createWorkspacePaths()` 原样委托现有函数。`createToolPermissions` 第二个参数改为必须注入的 `paths`，并传给文件授权与搜索授权；改动撤销服务新增必须注入的 `paths`。基础设施内部的读取、搜索与图片文件仍直接使用原函数。
+- 不修改内核端口 `FileMutationStore`。
+
+测试中构造授权与撤销服务的约 40 处改为注入真实实现；直接加载编译产物的测试改从 `out/execution` 引用工厂，与其余模块共用同一错误类，否则 `instanceof` 判断会失效。`eslint.config.mjs` 对上述文件追加限制，`tests/tooling.test.ts` 补充探针。本次后，文件系统类只剩文件浏览服务与消息图片服务两个文件。
+
 ## 验证与验收
 
 第一批复用现有审计状态矩阵，保留“请求成功但处理函数失败”、回执丢失、明确拒绝和未知结果阻断后续工具的断言。补充三个提供方的实际工具分类、普通插件写工具不接入连接审计、缺少查询函数的保守处理，以及同一响应多个工具的停止行为。
