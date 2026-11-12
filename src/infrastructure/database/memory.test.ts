@@ -255,6 +255,96 @@ test('human cutoff invalidates unrelated old sources, admitted running runs, and
     await f.close();
   }
 });
+
+test('profile and workspace sources require ten quiet seconds after the latest completion', async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  for (const kind of ['profile', 'workspace'] as const) {
+    await t.test(kind, async () => {
+      const f = await fixture();
+      try {
+        f.db.store.registerWorkspace({
+          workspaceId: 'quiet-workspace',
+          root: resolve('quiet-workspace'),
+          kind: 'project',
+          selected: false,
+        });
+        f.enable();
+        let sequence = 0;
+        const complete = () => {
+          if (kind === 'profile') return f.finish(f.begin());
+          const id = `quiet-${++sequence}`;
+          f.db.store.createSession({ sessionId: id, title: id, conversationMode: 'work' });
+          return f.finish(
+            f.db.store.beginRun({
+              sessionId: id,
+              runId: id,
+              requestKey: id,
+              inputMessageId: `${id}-input`,
+              outputMessageId: `${id}-output`,
+              content: '请保持项目约定',
+              workspaceId: 'quiet-workspace',
+              workspaceRoot: resolve('quiet-workspace'),
+              conversationMode: 'work',
+            }),
+          );
+        };
+        const claim = () =>
+          f.db.store.claimMemoryJob({
+            now,
+            expectedSettingsRevision: f.db.store.getMemorySettings().revision,
+            selection,
+            resolution: { status: 'resolved', fingerprint },
+          });
+        for (let i = 0; i < (kind === 'profile' ? 5 : 1); i++) complete();
+        now += 9000;
+        assert.equal(claim(), null);
+        complete();
+        now += 9999;
+        assert.equal(claim(), null, 'a new completion restarts the quiet window');
+        now += 1;
+        const job = claim();
+        assert.ok(job, 'the batch becomes eligible at exactly ten quiet seconds');
+        assert.equal(job.kind, kind);
+      } finally {
+        await f.close();
+      }
+    });
+  }
+});
+
+test('source registration skips an admitted run when its learning epoch changed', async () => {
+  const f = await fixture();
+  try {
+    f.enable();
+    const run = f.begin();
+    const bucket = f.db.store.getMemoryOverview().buckets[0]!;
+    const settingsRevision = f.db.store.getMemorySettings().revision;
+    const receipt = f.db.store.mutateMemory({
+      op: 'add',
+      requestKey: 'cutoff-before-completion',
+      bucketId: bucket.bucketId,
+      expectedVersion: bucket.version,
+      text: '手动保留的偏好',
+    });
+    assert.equal(receipt.epoch, bucket.epoch + 1);
+    assert.equal(f.db.store.getMemorySettings().revision, settingsRevision);
+    assert.deepEqual(f.db.store.getMemoryOverview().skipped, []);
+    f.finish(run);
+    const skipped = f.db.store.getMemoryOverview().skipped;
+    assert.equal(skipped.length, 1);
+    assert.equal(skipped[0]!.reason, 'manual_cutoff');
+    assert.equal(skipped[0]!.count, 1);
+    assert.equal(f.claim(), null);
+    f.batch();
+    const job = f.claim()!;
+    assert.equal(job.epoch, receipt.epoch);
+    assert.ok(job.sources.every((source) => source.runId !== run.runId));
+  } finally {
+    await f.close();
+  }
+});
+
 test('rolling rewrites inherit baseline provenance; invalid model identifiers roll publication back', async () => {
   const f = await fixture();
   try {
