@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/Playa-LimeA/LimeA"><img src="https://img.shields.io/badge/GitHub-181717?style=flat-square&logo=github&logoColor=white" alt="GitHub"></a>
-  <a href="https://gitcode.com/Playa-LimeA/LimeA"><img src="https://img.shields.io/badge/GitCode-C71D23?style=flat-square&logo=git&logoColor=white" alt="GitCode"></a>
+  <a href="https://gitcode.com/Playa-LimeA/LimeA"><img src="./docs/assets/readme/icon/gitcode-badge.svg" alt="GitCode"></a>
 </p>
 
 你是否想过，让喜欢的角色们住进你的电脑陪你工作，陪你学习、整理笔记，陪你聊天，也能一起玩游戏？
