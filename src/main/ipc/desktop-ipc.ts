@@ -16,6 +16,7 @@ import { registerCharacterIpc } from './character-ipc';
 import { registerPluginMarketIpc } from './plugin-market-ipc';
 import { registerFilesIpc } from './files-ipc';
 import { registerKnowledgeIpc } from './knowledge-ipc';
+import { registerMemoryIpc } from './memory-ipc';
 import { messageImageInputSchema } from '../../shared/contracts/local-images';
 import {
   imageAnnotationInputSchema,
@@ -171,6 +172,7 @@ export function registerDesktopIpc(
   const disposeFiles = registerFilesIpc({ backend, assertMainFrame });
   const disposeConnections = registerConnectionIpc({ backend, assertMainFrame });
   const disposeKnowledge = registerKnowledgeIpc({ backend, assertMainFrame });
+  const disposeMemory = registerMemoryIpc({ backend, assertMainFrame });
   ipcMain.handle(DESKTOP_IPC.getPluginSettings, async (event) => {
     assertMainFrame(event);
     await backend.start();
@@ -1146,6 +1148,7 @@ export function registerDesktopIpc(
     await disposeFiles();
     disposeConnections();
     disposeKnowledge();
+    disposeMemory();
     disposeSpeech();
     disposeCharacters();
     disposePluginMarket();
