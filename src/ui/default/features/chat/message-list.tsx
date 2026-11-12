@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ArrowDown, Bot, Check, CircleAlert, Copy, UserRound } from 'lucide-react';
+import { ArrowDown, Bot, Check, CircleAlert, Copy, GitBranch, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui/button';
 import type { ChatMessage, ChatApi } from '../../../../shared/contracts/chat';
@@ -32,6 +32,8 @@ interface MessageListProps {
   hasOlder: boolean;
   isRunning: boolean;
   error: string | null;
+  /** 从已完成的助手消息分出新会话；未提供时不显示分支操作。 */
+  onBranch?: (messageId: string) => void;
   onLoadOlder: () => void;
   onClearError: () => void;
 }
@@ -111,6 +113,7 @@ export function MessageList({
   hasOlder,
   isRunning,
   error,
+  onBranch,
   onLoadOlder,
   onClearError,
 }: MessageListProps) {
@@ -429,6 +432,9 @@ export function MessageList({
                   )}
                   {actions && (
                     <MessageActions
+                      {...(onBranch && isAssistant && message.status === 'complete'
+                        ? { onBranch: () => onBranch(message.messageId) }
+                        : {})}
                       allowSpeech={variant !== 'subagent'}
                       sessionId={message.sessionId}
                       messageId={message.messageId}
@@ -493,7 +499,9 @@ function MessageActions({
   isUser,
   content,
   completedAt,
+  onBranch,
 }: {
+  onBranch?: () => void;
   allowSpeech: boolean;
   sessionId: string;
   messageId: string;
@@ -554,6 +562,17 @@ function MessageActions({
           <Copy aria-hidden="true" className="size-icon-sm" />
         )}
       </button>
+      {onBranch && (
+        <button
+          aria-label={t('chat.branch.action')}
+          className="chat-message-copy"
+          onClick={onBranch}
+          title={t('chat.branch.action')}
+          type="button"
+        >
+          <GitBranch aria-hidden="true" className="size-icon-sm" />
+        </button>
+      )}
       <time dateTime={date.toISOString()} title={fullDateTime}>
         {time}
       </time>

@@ -85,6 +85,19 @@ export const messagePartsSchema = z
       context.addIssue({ code: 'custom', message: '正文与可见推理合计超过 1 MiB' });
   });
 
+/** 分支复制的消息沿用最初消息的工具执行记录；映射表在旧库中不存在时视为无继承。 */
+function inheritedFrom(db: DatabaseSync, messageId: string, sourceMessageId: string): boolean {
+  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='conversation_branch_messages'").get())
+    return false;
+  return Boolean(
+    db
+      .prepare(
+        'SELECT 1 FROM conversation_branch_messages WHERE message_id=? AND source_message_id=?',
+      )
+      .get(messageId, sourceMessageId),
+  );
+}
+
 export function readMessageParts(db: DatabaseSync, messageId: string): ChatMessagePart[] {
   const hasAttemptColumn = db
     .prepare('PRAGMA table_info(message_parts)')
@@ -115,7 +128,10 @@ export function readMessageParts(db: DatabaseSync, messageId: string): ChatMessa
     };
     if (!executionId) return part;
     const record = readToolExecution(db, executionId);
-    if (!record || record.messageId !== messageId)
+    if (
+      !record ||
+      (record.messageId !== messageId && !inheritedFrom(db, messageId, record.messageId))
+    )
       fail('tool-identity-conflict', '工具分块关联无效');
     return { ...part, tool: toolView(record, part.text) };
   });

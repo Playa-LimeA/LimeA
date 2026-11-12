@@ -390,6 +390,10 @@ export function startBackend(): void {
         return services.chat.listSessions(operation.input);
       case 'update-session-sidebar':
         return services.chat.updateSessionSidebar(operation.input);
+      case 'branch-conversation':
+        return services.chat.branchConversation(operation.input);
+      case 'get-conversation-branch':
+        return services.chat.getConversationBranch(operation.sessionId);
       case 'list-messages':
         return services.chat.listMessages(operation.input);
       case 'list-chat-models':

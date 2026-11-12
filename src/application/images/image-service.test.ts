@@ -14,6 +14,7 @@ import { createToolPermissions } from '../conversations/tool-permissions.ts';
 import { createRunController } from '../../harness/core/run-controller.ts';
 import { createModelDriver } from '../../backend/bootstrap/model-driver.ts';
 import { getOfferingsOfProvider } from '@limea/model-catalog';
+import { FileReadError } from '../../harness/ports/file-reader.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 import type { ModelDriver, ModelEvent } from '../../harness/ports/model-driver.ts';
 import type { RunEvent } from '../../harness/ports/run-events.ts';
@@ -1074,3 +1075,67 @@ test('图片回显不会进入错误诊断，已有认证脱敏保持有效', ()
   assert.equal(lines.join('').includes(png.toString('base64')), false);
   assert.equal(lines.join('').includes('secret-auth'), false);
 });
+
+test('分支按继承授权使用来源图片，省略只记在分支，无关会话仍被拒绝', async () =>
+  fixture(async ({ root, snapshots, store }) => {
+    const images = createImageService(store, createImageFiles(snapshots));
+    const run = await imageRun(store, root);
+    const records: ToolExecution[] = [];
+    for (let index = 0; index < 2; index++)
+      records.push(
+        await saveImage(
+          store,
+          images,
+          run,
+          index,
+          { file_path: 'image.png' },
+          join(root, 'image.png'),
+        ),
+      );
+    await store.finishRun({ runId: run.runId, revision: 2, status: 'completed', parts: [] });
+    await store.createConversationBranch({
+      sessionId: 'session',
+      messageId: run.outputMessageId,
+      branchSessionId: 'branch',
+      title: '图片（分支）',
+    });
+    const beginIn = (sessionId: string) =>
+      store.beginRun({
+        sessionId,
+        runId: randomUUID(),
+        requestKey: randomUUID(),
+        inputMessageId: randomUUID(),
+        outputMessageId: randomUUID(),
+        content: '再看看那张图',
+        workspaceRoot: root,
+        permissionMode: 'auto',
+      });
+    const branchRun = await beginIn('branch');
+    const history = imageHistory(records);
+    const route = { policy: { ...DEFAULT_IMAGE_REQUEST_POLICY, maxImages: 1 } };
+    const prepared = await images.prepareModelMessages(branchRun, history, signal(), true, route);
+    assert.equal(imageCount(prepared), 1);
+    assert.deepEqual(await store.listImageOmissions('branch'), [records[0]!.executionId]);
+    assert.deepEqual(await store.listImageOmissions('session'), [], '分支省略不改来源');
+
+    const original = records[1]!.result as ImageReadResult;
+    const reread = await images.reader.read(
+      { image_ref_id: original.imageRefId },
+      {
+        workspaceRoot: root,
+        sessionId: 'branch',
+        executionId: randomUUID(),
+        signal: signal(),
+        approvedFile: original.filePath,
+      },
+    );
+    assert.equal(reread.type, 'image-reference', '分支可按引用重新读取继承的图片');
+
+    await store.createSession({ sessionId: 'other', title: '无关' });
+    await store.setSessionWorkspace({ sessionId: 'other', workspaceRoot: root });
+    const otherRun = await beginIn('other');
+    await assert.rejects(
+      images.prepareModelMessages(otherRun, history, signal(), true, route),
+      (error) => error instanceof FileReadError && error.code === 'image-reference-missing',
+    );
+  }));

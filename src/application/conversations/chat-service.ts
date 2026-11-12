@@ -52,6 +52,7 @@ const startInputSchema = z
   .strict();
 
 import { ChatServiceError } from './errors.ts';
+import { runVisibleToSession } from './branch-access.ts';
 export { ChatServiceError } from './errors.ts';
 
 export type ChatModelConnection = ModelConnection & {
@@ -366,7 +367,7 @@ export function createChatService(
         .parse(value);
       const record = await options.conversations.getToolExecution(input.executionId);
       const run = record ? await options.conversations.getRun(record.runId) : null;
-      if (!record || run?.sessionId !== input.sessionId)
+      if (!record || !(await runVisibleToSession(options.conversations, run, input.sessionId)))
         throw new ChatServiceError('tool-missing', '工具记录不存在');
       return record.result;
     },
@@ -407,6 +408,28 @@ export function createChatService(
       unread?: boolean;
     }) {
       return options.conversations.updateSessionSidebar(input);
+    },
+    async branchConversation(value: { sessionId: string; messageId: string; title: string }) {
+      const input = z
+        .object({
+          sessionId: z.string().min(1).max(128),
+          messageId: z.string().min(1).max(128),
+          title: z.string().trim().min(1).max(256),
+        })
+        .strict()
+        .parse(value);
+      // 子代理会话由主代理调度，不作为用户可续聊的会话分叉。
+      if (await options.isInternalSession?.(input.sessionId))
+        throw new ChatServiceError('branch-unavailable', '内部会话不能分支');
+      return options.conversations.createConversationBranch({
+        ...input,
+        branchSessionId: randomUUID(),
+      });
+    },
+    getConversationBranch(sessionId: string) {
+      return options.conversations.getConversationBranch(
+        z.string().min(1).max(128).parse(sessionId),
+      );
     },
     async listMessages(input: {
       sessionId: string;

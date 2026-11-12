@@ -36,6 +36,7 @@ import { MessageList } from './message-list';
 import { ChatComposer, type ComposerReasoningSelection } from './chat-composer';
 import { ContextUsage } from './context-usage';
 import { RightWorkspacePanel } from './right-workspace-panel';
+import { ConversationBranchNotice } from './conversation-branch-notice';
 import { SessionStatusPanel, SessionStatusToggle } from './status-panel/session-status-panel';
 import { buildSessionStatus, useGitStatus } from './status-panel/use-git-status';
 import { useSessionTodos } from './status-panel/use-session-todos';
@@ -319,6 +320,28 @@ function WorkspaceContent({
     setAgentNavigation((current) => (current?.requestId === requestId ? null : current));
   }, []);
   const [steerError, setSteerError] = useState(false);
+  const [branchError, setBranchError] = useState(false);
+  const { activeSessionId, activeSession, refreshSessions } = chat;
+  const branchFrom = useCallback(
+    async (messageId: string) => {
+      if (!activeSessionId) return;
+      setBranchError(false);
+      try {
+        const title = t('chat.branch.title', { title: activeSession?.title ?? '' }).slice(0, 256);
+        const session = await services.branchConversation({
+          sessionId: activeSessionId,
+          messageId,
+          title,
+        });
+        await refreshSessions();
+        await selectChatSession(session.sessionId);
+      } catch {
+        setBranchError(true);
+      }
+    },
+    [activeSessionId, activeSession?.title, refreshSessions, selectChatSession, services, t],
+  );
+  useEffect(() => setBranchError(false), [activeSessionId]);
   useEffect(() => {
     setAgentNavigation(null);
     setSteerError(false);
@@ -646,7 +669,13 @@ function WorkspaceContent({
   const messageList = (
     <LocalImageHostContext.Provider value={imageHost}>
       <SubagentUiContext.Provider value={{ snapshot: agents, open: openAgent }}>
+        <ConversationBranchNotice
+          services={services}
+          sessionId={chat.activeSessionId}
+          onOpenSource={(sessionId) => void chat.selectSession(sessionId)}
+        />
         <MessageList
+          onBranch={(messageId) => void branchFrom(messageId)}
           fileChangeServices={services}
           onOpenChanges={openChanges}
           onOpenFileReference={chat.activeSession?.workspaceId ? openFileReference : undefined}
@@ -695,6 +724,7 @@ function WorkspaceContent({
         running={chat.isRunning}
       />
       {steerError && <p role="alert">{t('subagents.failedAction')}</p>}
+      {branchError && <p role="alert">{t('chat.branch.failed')}</p>}
       <ChatComposer
         showWorkspaceSelector={modeConfig.projects}
         contextUsage={

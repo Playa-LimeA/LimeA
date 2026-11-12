@@ -1500,6 +1500,14 @@ export const zhCN = {
     reasoningDefault: '自定义映射的默认档位：{{level}}',
     reasoningCatalog: '使用当前渠道模型支持的档位；初始档位：{{level}}',
     copyMessage: '复制消息',
+    branch: {
+      action: '从这里分支',
+      title: '{{title}}（分支）',
+      failed: '创建分支失败，请稍后重试。',
+      from: '分支自「{{title}}」',
+      sourceMissing: '分支来源会话已不可用',
+      openSource: '打开来源会话',
+    },
     copyCode: '复制代码',
     outputView: {
       pending: '正在整理…',

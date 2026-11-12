@@ -353,5 +353,10 @@
     "id": "0080_image_annotations",
     "file": "0080_image_annotations.sql",
     "sha256": "9047e03d89905a2da2fbb120709d4e3b5aef50f83d278d8f4434f67e15a5dc1d"
+  },
+  {
+    "id": "0081_conversation_branches",
+    "file": "0081_conversation_branches.sql",
+    "sha256": "439c18263d2e3d7ede76d6b230e8b7c47e31b76da490d97ac1ec3586357a8d33"
   }
 ]

@@ -14,6 +14,7 @@ import {
 } from '../../shared/contracts/tools/knowledge.ts';
 import { boundedText, citationFor, requireKnowledge } from './knowledge-helpers.ts';
 import { reply } from './knowledge-result.ts';
+import { runVisibleToSession } from '../conversations/branch-access.ts';
 import type { KnowledgeAccess } from './knowledge-access.ts';
 
 type ReadStore = Pick<
@@ -29,7 +30,8 @@ type ReadStore = Pick<
   | 'resolveKnowledgeCitation'
   | 'getKnowledgeReceipt'
 > &
-  Pick<ConversationStore, 'getRun' | 'getToolExecution'>;
+  Pick<ConversationStore, 'getRun' | 'getToolExecution'> &
+  Partial<Pick<ConversationStore, 'canSessionReadRun'>>;
 type ReadScope = Pick<ToolScope, 'sessionId' | 'runId' | 'knowledgeBudgetBytes'>;
 
 async function receipt(
@@ -67,7 +69,7 @@ export async function readKnowledge(
     const owner = requireKnowledge(await store.getRun(execution.runId));
     const savedInput = execution.input as Record<string, unknown> | undefined;
     if (
-      owner.sessionId !== scope.sessionId ||
+      !(await runVisibleToSession(store, owner, scope.sessionId ?? '')) ||
       !execution.name.startsWith('Knowledge') ||
       savedInput?.baseId !== input.baseId
     )
