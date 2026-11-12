@@ -1,7 +1,9 @@
 import { zhPluginDetail } from './plugin-detail';
+import { memoryZh } from './memory';
 import { disclaimerZhCN } from './disclaimer-zh-CN';
 
 export const zhCN = {
+  memory: memoryZh,
   pluginDetail: zhPluginDetail,
   disclaimer: disclaimerZhCN,
   contextArchive: {
@@ -1002,6 +1004,7 @@ export const zhCN = {
       'pending-restart': '待重启',
     },
     capabilities: {
+      memory: '记忆',
       search: '联网搜索',
       speech: '语音',
       background: '壁纸',
