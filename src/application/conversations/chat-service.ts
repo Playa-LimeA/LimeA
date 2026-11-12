@@ -53,6 +53,9 @@ const startInputSchema = z
 
 import { ChatServiceError } from './errors.ts';
 import { runVisibleToSession } from './branch-access.ts';
+import { sideChatReferenceMessages } from './side-chat.ts';
+import type { SideChatTurnReference } from '../ports/side-chat-store.ts';
+import { estimateContextTokens } from '../../shared/context-usage.ts';
 export { ChatServiceError } from './errors.ts';
 
 export type ChatModelConnection = ModelConnection & {
@@ -89,7 +92,11 @@ function sameConnection(left: ChatModelConnection, right: ChatModelConnection): 
 export interface InternalRunContext {
   agentTask?: import('../../shared/contracts/subagents.ts').AgentTask;
   origin?: 'automation';
+  /** 侧聊运行：本轮引用的主聊范围。侧聊不开放任何工具，由 Driver 变体与装配层授权共同保证。 */
+  sideChat?: SideChatTurnReference;
 }
+/** side-chat：不下发任何工具与托管搜索，使用侧聊专用的系统提示。 */
+export type ModelDriverVariant = 'side-chat';
 export function createChatService(
   options: HistoryReaderOptions & {
     onRunAdmitted?: (
@@ -109,6 +116,7 @@ export function createChatService(
       runId?: string,
       searchPlan?: import('../../shared/contracts/web-search.ts').SearchPlan,
       conversationMode?: ActiveConversationMode,
+      variant?: ModelDriverVariant,
     ) => ModelDriver | Promise<ModelDriver>;
     characterSnapshots?: boolean;
     stream?: ConversationStream;
@@ -151,6 +159,7 @@ export function createChatService(
     if (
       input.sessionId &&
       !internal?.agentTask &&
+      !internal?.sideChat &&
       (await options.isInternalSession?.(input.sessionId))
     )
       throw new ChatServiceError('session-missing', '内部会话不接受直接运行');
@@ -170,9 +179,14 @@ export function createChatService(
         : (input.permissionMode ??
           (await options.conversations.getDefaultPermission?.()) ??
           'auto');
-    const shellSnapshot = modeAllowsTool(conversationMode, 'shell')
-      ? await options.commands?.snapshot(snapshotMode).catch(() => undefined)
-      : undefined;
+    const sideChat = internal?.sideChat;
+    if (sideChat && input.pluginTool)
+      throw new ChatServiceError('side-chat-tools-unavailable', '侧边对话不开放工具');
+    const variant: ModelDriverVariant | undefined = sideChat ? 'side-chat' : undefined;
+    const shellSnapshot =
+      !sideChat && modeAllowsTool(conversationMode, 'shell')
+        ? await options.commands?.snapshot(snapshotMode).catch(() => undefined)
+        : undefined;
     const model = await options.createModelDriver(
       connection,
       reasoningLevel,
@@ -181,6 +195,7 @@ export function createChatService(
       undefined,
       undefined,
       conversationMode,
+      variant,
     );
     if (disposed) throw new ChatServiceError('chat-service-closed', '聊天服务正在关闭');
     const sessionId =
@@ -220,13 +235,21 @@ export function createChatService(
     };
     const run = await options.runs.start({
       ...(input.pluginTool ? { requiredTool: input.pluginTool } : {}),
-      admitted: (run) =>
-        options.onRunAdmitted?.(
+      admitted: async (run) => {
+        // 先记下本轮引用范围再组装历史；记录失败时运行不进入模型调用。
+        if (sideChat)
+          await options.conversations.recordSideChatTurn({
+            ...sideChat,
+            runId: run.runId,
+            sideSessionId: run.sessionId,
+          });
+        await options.onRunAdmitted?.(
           run,
           connection,
           userProfile,
           notificationExecutions ? { origin: 'automation' } : internal,
-        ) ?? Promise.resolve(),
+        );
+      },
       ...(internal?.origin ? { origin: internal.origin } : {}),
       ...(internal?.agentTask ? { agentTaskId: internal.agentTask.taskId } : {}),
       sessionId,
@@ -235,13 +258,27 @@ export function createChatService(
       content: input.content,
       modelRef: connection.offeringId,
       title: titleFrom(input.content),
-      loadHistory: (inputMessageId, context) =>
-        readHistory(sessionId, inputMessageId, {
+      loadHistory: async (inputMessageId, context) => {
+        // 侧聊：主聊参考按本轮截止序号现读，放在侧聊自身历史之后、本轮问题之前；
+        // 其令牌计入侧聊自身历史的压缩判断。
+        const reference = sideChat
+          ? await sideChatReferenceMessages(options.conversations, sideChat, context.model)
+          : null;
+        const own = await readHistory(sessionId, inputMessageId, {
           ...context,
+          ...(reference?.tokens
+            ? {
+                additionalTokens:
+                  (context.additionalTokens ?? estimateContextTokens(input.content)) +
+                  reference.tokens,
+              }
+            : {}),
           inputContent: input.content,
           modelRef: connection.offeringId,
           compactionBudget,
-        }),
+        });
+        return reference?.messages.length ? [...own, ...reference.messages] : own;
+      },
       model,
       ...(reasoningLevel ? { reasoningLevel } : {}),
       ...(input.characterId ? { characterId: input.characterId } : {}),
@@ -262,6 +299,7 @@ export function createChatService(
                   runId,
                   searchPlan,
                   conversationMode,
+                  variant,
                 ));
               // 其后每个 step 开头现读连接与会话档位；解析失败或无变化时复用上一步 Driver。
               const resolved =
@@ -286,6 +324,7 @@ export function createChatService(
                 runId,
                 searchPlan?.mode === 'external' ? searchPlan : undefined,
                 conversationMode,
+                variant,
               ));
             },
           }

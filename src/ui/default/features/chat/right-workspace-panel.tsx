@@ -40,7 +40,12 @@ import type { SubagentNavigation } from './subagent-context';
 import type { FileChangeDetailsIdentity } from './file-change-details';
 import { LocalImageHostContext } from '../../components/ai-elements/local-image';
 import { SubagentsPanel } from './subagents-panel';
-import { panelAvailableInMode, type ConversationMode } from '../../../../shared/conversation-modes';
+import { SideChatPanel, type SideChatFocus } from './side-chat-panel';
+import {
+  isActiveConversationMode,
+  panelAvailableInMode,
+  type ConversationMode,
+} from '../../../../shared/conversation-modes';
 import { PluginLauncher } from './plugin-launcher';
 import { PluginWorkspacePanel } from '../../../../plugins/renderer/workspace-panel';
 import type { PluginPanelView } from '../../../../shared/contracts/plugin-panels';
@@ -107,6 +112,8 @@ export function RightWorkspacePanel({
   onBrowserNavigationComplete,
   agentNavigation,
   onAgentNavigationComplete,
+  sideChatNavigation,
+  onSideChatNavigationComplete,
 }: {
   active?: boolean;
   busy?: boolean;
@@ -136,6 +143,9 @@ export function RightWorkspacePanel({
   onBrowserNavigationComplete?: (requestId: string) => void;
   agentNavigation?: SubagentNavigation | null;
   onAgentNavigationComplete?: (requestId: string) => void;
+  /** 在主聊消息上点“在侧边问”：打开侧边对话标签并选中该消息。 */
+  sideChatNavigation?: { sessionId: string; focus: SideChatFocus; requestId: string } | null;
+  onSideChatNavigationComplete?: (requestId: string) => void;
 }) {
   const { t } = useTranslation('shell');
   const controller = useMemo(() => new FileViewController(services.files), [services.files]);
@@ -161,6 +171,8 @@ export function RightWorkspacePanel({
   );
 
   const [agentTaskId, setAgentTaskId] = useState<string | null>(null);
+  const [sideChatFocus, setSideChatFocus] = useState<SideChatFocus | null>(null);
+  const clearSideChatFocus = useCallback(() => setSideChatFocus(null), []);
   const [agentChanges, setAgentChanges] = useState<FileChangeDetailsIdentity | null>(null);
   const [selected, setSelected] = useState<WorkspacePanelTab | null>(null);
   const [imageTabs, setImageTabs] = useState<Extract<WorkspacePanelTab, { kind: 'image' }>[]>([]);
@@ -294,6 +306,25 @@ export function RightWorkspacePanel({
     openEntry('subagents');
     onAgentNavigationComplete?.(agentNavigation.requestId);
   }, [active, agentNavigation, sessionId, availableEntries, openEntry, onAgentNavigationComplete]);
+  useEffect(() => {
+    if (
+      !active ||
+      !sideChatNavigation ||
+      sideChatNavigation.sessionId !== sessionId ||
+      !availableEntries.includes('conversation')
+    )
+      return;
+    setSideChatFocus(sideChatNavigation.focus);
+    openEntry('conversation');
+    onSideChatNavigationComplete?.(sideChatNavigation.requestId);
+  }, [
+    active,
+    sideChatNavigation,
+    sessionId,
+    availableEntries,
+    openEntry,
+    onSideChatNavigationComplete,
+  ]);
   const openedPluginRun = useRef<string | null>(null);
   const latestMessage = messages.at(-1);
   const latestRunId = latestMessage?.runId;
@@ -745,6 +776,16 @@ export function RightWorkspacePanel({
                         hasWorkspace={Boolean(terminalWorkspaceRoot)}
                       />
                     </div>
+                  ) : id === 'conversation' && isActiveConversationMode(conversationMode) ? (
+                    <SideChatPanel
+                      services={services}
+                      parentSessionId={sessionId}
+                      conversationMode={conversationMode}
+                      active={active && selectedId === id}
+                      focus={sideChatFocus}
+                      onClearFocus={clearSideChatFocus}
+                      onInsertDraftText={onInsertDraftText}
+                    />
                   ) : id === 'miniGame' || id === 'miniApp' ? (
                     <PluginLauncher
                       busy={busy}

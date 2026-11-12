@@ -132,6 +132,8 @@ export const DESKTOP_IPC = {
   chatUpdateSessionSidebar: 'limea:chat:update-sidebar',
   chatBranchConversation: 'limea:chat:branch-conversation',
   chatGetConversationBranch: 'limea:chat:get-conversation-branch',
+  chatGetSideChat: 'limea:chat:get-side-chat',
+  chatStartSideChatRun: 'limea:chat:start-side-chat-run',
   chatOpenConversation: 'limea:chat:open-conversation',
   chatCloseConversation: 'limea:chat:close-conversation',
   chatListMessages: 'limea:chat:list-messages',

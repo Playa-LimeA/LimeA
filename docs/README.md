@@ -55,7 +55,7 @@
 | [工作区与会话绑定](workspaces.md)                                               | 设计与实施 | 目录选择、首条消息绑定、权限档位和授权范围。               |
 | [工具授权边界](tool-authorization-design.md)                                    | 设计与实施 | 工具权限判定、审批留痕、沙箱执行的边界及回归用例。         |
 | [右侧多标签工作区](workspace-tabs.md)                                           | 使用与实现 | 标签打开、切换、关闭以及状态和资源管理。                   |
-| [分支对话、侧边聊天与插件标签](conversation-branches-and-plugin-tabs-design.md) | 设计与实施 | 插件独立右栏标签与分支对话的实现；侧聊引用范围的修订设计。 |
+| [分支对话、侧边聊天与插件标签](conversation-branches-and-plugin-tabs-design.md) | 设计与实施 | 插件的独立右栏标签、分支对话与侧边聊天的实现、差异和限制。 |
 | [文件树与只读预览](file-browser.md)                                             | 使用与实现 | 文件浏览、搜索、预览、刷新及大目录处理。                   |
 | [聊天中的文件引用](file-references.md)                                          | 使用与实现 | 助手文件链接、右侧预览和行定位。                           |
 | [本轮文件改动与差异查看](file-changes.md)                                       | 使用与实现 | 文件改动卡片、轮次快照与差异面板。                         |

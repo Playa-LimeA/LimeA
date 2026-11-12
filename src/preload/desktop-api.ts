@@ -199,6 +199,9 @@ export function createDesktopApi(): DesktopApi {
     branchConversation: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatBranchConversation, input),
     getConversationBranch: (sessionId) =>
       ipcRenderer.invoke(DESKTOP_IPC.chatGetConversationBranch, sessionId),
+    getSideChat: (parentSessionId) =>
+      ipcRenderer.invoke(DESKTOP_IPC.chatGetSideChat, parentSessionId),
+    startSideChatRun: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatStartSideChatRun, input),
     openConversation: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatOpenConversation, input),
     closeConversation: (subscriptionId) =>
       ipcRenderer.invoke(DESKTOP_IPC.chatCloseConversation, subscriptionId),

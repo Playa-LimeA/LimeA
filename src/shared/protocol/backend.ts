@@ -257,6 +257,13 @@ export type BackendOperation =
       input: { sessionId: string; messageId: string; title: string };
     }
   | { type: 'get-conversation-branch'; sessionId: string }
+  | { type: 'get-side-chat'; parentSessionId: string }
+  | {
+      type: 'start-side-chat-run';
+      input: import('../contracts/chat').StartSideChatRunInput;
+      userProfile?: UserProfile;
+      connection: BackendModelConnection;
+    }
   | {
       type: 'update-session-sidebar';
       input: {

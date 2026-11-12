@@ -2,6 +2,8 @@
 
 > 插件安装状态与搜索配置已独立管理，契约、共享宿主与 0057 拆表迁移见[插件管理说明](plugin-management.md)。
 
+2026-11-12 新增 `0082_side_chats`：主会话与侧聊会话的一对一归属，以及侧聊每轮引用的主聊范围（选中消息与截止序号）；侧聊会话不进入会话列表，详见[分支对话、侧边聊天与插件标签](conversation-branches-and-plugin-tabs-design.md)。
+
 2026-11-12 新增 `0081_conversation_branches`：分支对话的来源、运行与消息映射，以及分支自己的图片省略表；分支在单个事务中复制截至锚点的历史，工具执行不复制且保留原始归属，详见[分支对话、侧边聊天与插件标签](conversation-branches-and-plugin-tabs-design.md)。
 
 2026-11-10 新增 `0080_image_annotations`：图片标注按 `(message_id, source)` 归属消息快照，随快照级联删除。`0071`–`0079` 由并行开发占用，不回收空号；后续迁移继续向后顺延，新增时同步 `manifest.json` 摘要。

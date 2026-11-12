@@ -1,6 +1,17 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ArrowDown, Bot, Check, CircleAlert, Copy, GitBranch, UserRound } from 'lucide-react';
+import {
+  ArrowDown,
+  Bot,
+  Check,
+  CircleAlert,
+  Copy,
+  GitBranch,
+  MessageSquareQuote,
+  TextQuote,
+  UserRound,
+  type LucideIcon,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui/button';
 import type { ChatMessage, ChatApi } from '../../../../shared/contracts/chat';
@@ -34,6 +45,12 @@ interface MessageListProps {
   error: string | null;
   /** 从已完成的助手消息分出新会话；未提供时不显示分支操作。 */
   onBranch?: (messageId: string) => void;
+  /** 就已完成的消息在侧边对话中追问；未提供时不显示。 */
+  onAskSide?: (message: ChatMessage) => void;
+  /** 把已完成的助手回答放入主输入框草稿；未提供时不显示。 */
+  onQuote?: (message: ChatMessage) => void;
+  /** 用户消息气泡上方的附注，例如侧聊一轮引用的主聊消息。 */
+  messageNote?: (message: ChatMessage) => ReactNode;
   onLoadOlder: () => void;
   onClearError: () => void;
 }
@@ -114,6 +131,9 @@ export function MessageList({
   isRunning,
   error,
   onBranch,
+  onAskSide,
+  onQuote,
+  messageNote,
   onLoadOlder,
   onClearError,
 }: MessageListProps) {
@@ -419,22 +439,54 @@ export function MessageList({
                       <div className="chat-message-bubble">{message.content}</div>
                     </details>
                   ) : (
-                    <div className="chat-message-user">
-                      <div className="chat-message-bubble">{message.content}</div>
-                      <span aria-hidden="true" className="chat-message-avatar">
-                        {userAvatarUrl ? (
-                          <img alt="" draggable={false} src={userAvatarUrl} />
-                        ) : (
-                          <UserRound className="size-icon-md" strokeWidth={1.7} />
-                        )}
-                      </span>
-                    </div>
+                    <>
+                      {messageNote?.(message)}
+                      <div className="chat-message-user">
+                        <div className="chat-message-bubble">{message.content}</div>
+                        <span aria-hidden="true" className="chat-message-avatar">
+                          {userAvatarUrl ? (
+                            <img alt="" draggable={false} src={userAvatarUrl} />
+                          ) : (
+                            <UserRound className="size-icon-md" strokeWidth={1.7} />
+                          )}
+                        </span>
+                      </div>
+                    </>
                   )}
                   {actions && (
                     <MessageActions
-                      {...(onBranch && isAssistant && message.status === 'complete'
-                        ? { onBranch: () => onBranch(message.messageId) }
-                        : {})}
+                      extraActions={[
+                        ...(onAskSide && message.status === 'complete'
+                          ? [
+                              {
+                                key: 'ask-side',
+                                label: t('chat.sideChat.ask'),
+                                Icon: MessageSquareQuote,
+                                onClick: () => onAskSide(message),
+                              },
+                            ]
+                          : []),
+                        ...(onQuote && isAssistant && message.status === 'complete'
+                          ? [
+                              {
+                                key: 'quote',
+                                label: t('chat.sideChat.quote'),
+                                Icon: TextQuote,
+                                onClick: () => onQuote(message),
+                              },
+                            ]
+                          : []),
+                        ...(onBranch && isAssistant && message.status === 'complete'
+                          ? [
+                              {
+                                key: 'branch',
+                                label: t('chat.branch.action'),
+                                Icon: GitBranch,
+                                onClick: () => onBranch(message.messageId),
+                              },
+                            ]
+                          : []),
+                      ]}
                       allowSpeech={variant !== 'subagent'}
                       sessionId={message.sessionId}
                       messageId={message.messageId}
@@ -499,9 +551,9 @@ function MessageActions({
   isUser,
   content,
   completedAt,
-  onBranch,
+  extraActions,
 }: {
-  onBranch?: () => void;
+  extraActions: { key: string; label: string; Icon: LucideIcon; onClick: () => void }[];
   allowSpeech: boolean;
   sessionId: string;
   messageId: string;
@@ -562,17 +614,18 @@ function MessageActions({
           <Copy aria-hidden="true" className="size-icon-sm" />
         )}
       </button>
-      {onBranch && (
+      {extraActions.map(({ key, label, Icon, onClick }) => (
         <button
-          aria-label={t('chat.branch.action')}
+          aria-label={label}
           className="chat-message-copy"
-          onClick={onBranch}
-          title={t('chat.branch.action')}
+          key={key}
+          onClick={onClick}
+          title={label}
           type="button"
         >
-          <GitBranch aria-hidden="true" className="size-icon-sm" />
+          <Icon aria-hidden="true" className="size-icon-sm" />
         </button>
-      )}
+      ))}
       <time dateTime={date.toISOString()} title={fullDateTime}>
         {time}
       </time>
