@@ -2,7 +2,7 @@ import type { SearchStore } from '../ports/search-store.ts';
 import type { ToolScope } from '../../harness/ports/tool.ts';
 import type { PluginHost } from '../../plugins/backend/plugin-host.ts';
 import { builtinSearchProviders } from '@limea/search-providers';
-import { createSearchHttp } from '../../infrastructure/web/search-http.ts';
+import type { SearchHttpFactory } from '../ports/search-http.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
 import { abortable } from '../../shared/abortable.ts';
 import {
@@ -43,7 +43,8 @@ export function createSearchService(options: {
   store: SearchStore;
   host: Pick<PluginHost, 'providers' | 'installations' | 'registerBuiltin' | 'onDisable'>;
   resolveCredential(request: SearchCredentialRequest): Promise<string | null>;
-  http?: typeof createSearchHttp;
+  /** 外部搜索的网络客户端，由后台装配注入基础设施实现。 */
+  http: SearchHttpFactory;
 }) {
   const host = options.host;
   const builtinEndpoints = new Map(
@@ -187,7 +188,7 @@ export function createSearchService(options: {
                   );
                 },
               },
-              http: (options.http ?? createSearchHttp)({
+              http: options.http({
                 endpoint: plan.publicConfig.endpoint,
                 approvedOrigin: scope.approvedWebOrigin!,
                 ...(scope.fullAccess ? { fullAccess: true } : {}),

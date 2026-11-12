@@ -7,6 +7,7 @@ import { createPluginService } from './plugin-service.ts';
 import { createSearchService } from '../search/search-service.ts';
 import { createAbilityPluginHost, importPlugin } from '../../plugins/backend/plugin-host.ts';
 import { DEFAULT_SEARCH_STATE } from '../../shared/contracts/web-search.ts';
+import { createSearchHttp } from '../../infrastructure/web/search-http.ts';
 import type { PluginState } from '../../shared/contracts/plugin-management.ts';
 import { pluginToolName } from '../../plugins/backend/tool-registry.ts';
 
@@ -180,6 +181,7 @@ test('启动恢复隔离失败插件，搜索停止不关闭共享宿主，保�
       saveSearchState: async () => assert.fail('插件操作不写搜索配置'),
     },
     resolveCredential: async () => null,
+    http: createSearchHttp,
   });
   try {
     for (const id of ['fixture.bad', 'fixture.good']) {

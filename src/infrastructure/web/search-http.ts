@@ -3,6 +3,7 @@ import { isIP } from 'node:net';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
 import { WEB_SEARCH_MAX_BODY_BYTES } from '../../shared/contracts/tools/web-search.ts';
 import type { ScopedSearchHttpClient } from '../../plugins/backend/search-api.ts';
+import type { SearchHttpFactory } from '../../application/ports/search-http.ts';
 import {
   abortable,
   createPinnedAgent,
@@ -14,12 +15,10 @@ import {
 export function searchError(code: string): FileReadError {
   return new FileReadError(code);
 }
-export function createSearchHttp(options: {
-  endpoint: string;
-  approvedOrigin: string;
-  fullAccess?: boolean;
-  signal: AbortSignal;
-}): ScopedSearchHttpClient {
+/** 实现应用层 `SearchHttpFactory` 端口。 */
+export function createSearchHttp(
+  options: Parameters<SearchHttpFactory>[0],
+): ScopedSearchHttpClient {
   const base = new URL(options.endpoint.endsWith('/') ? options.endpoint : `${options.endpoint}/`);
   if (base.origin !== options.approvedOrigin) throw searchError('search-domain-not-approved');
   let requests = 0;
