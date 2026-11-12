@@ -487,3 +487,432 @@ test('oversize sources skip without requests; database worker exposes only typed
     await f.close();
   }
 });
+
+test('explicit retry after an automatic publication rebases sources without refunding attempts', async () => {
+  const f = await fixture();
+  try {
+    f.enable();
+    f.batch();
+    const old = f.claim()!,
+      attempt = f.start(old);
+    f.db.store.settleMemoryAttempt({
+      attemptId: attempt.attemptId,
+      requestHash: attempt.hash,
+      status: 'failed',
+      usage,
+    });
+    f.batch();
+    const newer = f.claim()!;
+    f.publish(newer);
+    await f.restart();
+    f.db.store.retryMemoryJob({
+      requestKey: 'rebase',
+      jobId: old.jobId,
+      expectedState: 'failed',
+      acknowledgeUnknown: false,
+    });
+    const next = f.claim()!;
+    assert.notEqual(next.jobId, old.jobId);
+    assert.equal(next.base.length, 1);
+    assert.equal(f.db.store.getMemoryJob({ jobId: old.jobId }).state, 'stale');
+    assert.equal(f.db.store.getMemoryOverview().usage[0]?.reservedCalls, 2);
+    assert.ok(next.sources.some((s) => old.sources.some((p) => p.sourceId === s.sourceId)));
+    f.publish(next, {
+      keepIds: next.base.map((e) => e.entryId),
+      replace: [],
+      add: [],
+      dropIds: [],
+    });
+    assert.equal(f.db.store.getMemoryOverview().usage[0]?.reservedCalls, 3);
+  } finally {
+    await f.close();
+  }
+});
+
+test('manual lock, edit and unlock preserve historical provenance across subsequent rewrites', async () => {
+  const f = await fixture();
+  try {
+    f.enable();
+    f.batch();
+    const first = f.claim()!;
+    f.publish(first);
+    const original = first.sources.map((s) => s.sourceId);
+    for (const op of ['lock', 'edit', 'unlock'] as const) {
+      const bucket = f.db.store.getMemoryOverview().buckets[0]!,
+        entry = bucket.entries[0]!;
+      f.db.store.mutateMemory({
+        requestKey: op,
+        bucketId: bucket.bucketId,
+        expectedVersion: bucket.version,
+        op,
+        target: { entryId: entry.entryId, revision: entry.revision },
+        ...(op === 'edit' ? { text: '用户手动修正的偏好' } : {}),
+      });
+      const current = f.db.store.getMemoryOverview().buckets[0]!.entries[0]!;
+      const graph = f.db.store.getMemoryProvenance({
+        bucketId: bucket.bucketId,
+        entryId: current.entryId,
+        revision: current.revision,
+      });
+      assert.ok(
+        original.every((id) =>
+          graph.nodes.some((n) => n.type === 'source' && n.data['source_id'] === id),
+        ),
+      );
+      assert.ok(
+        graph.nodes.some(
+          (n) => n.type === 'manual' && n.data['prior_revision_relation'] === 'history',
+        ),
+      );
+      assert.equal(JSON.stringify(graph).includes('用户偏好简洁回答'), false);
+    }
+    f.batch();
+    const second = f.claim()!;
+    f.publish(second, {
+      keepIds: [],
+      replace: [
+        {
+          entryId: second.base[0]!.entryId,
+          text: '整理后的最新偏好',
+          classification: 'preference',
+        },
+      ],
+      add: [],
+      dropIds: [],
+    });
+    const bucket = f.db.store.getMemoryOverview().buckets[0]!,
+      entry = bucket.entries[0]!;
+    const graph = f.db.store.getMemoryProvenance({
+      bucketId: bucket.bucketId,
+      entryId: entry.entryId,
+      revision: entry.revision,
+    });
+    assert.ok(
+      original.every((id) =>
+        graph.nodes.some((n) => n.type === 'source' && n.data['source_id'] === id),
+      ),
+    );
+    f.db.store.cleanMemory({ now: Date.now() + 91 * 86400_000 });
+    assert.deepEqual(
+      f.db.store
+        .getMemoryProvenance({
+          bucketId: bucket.bucketId,
+          entryId: entry.entryId,
+          revision: entry.revision,
+        })
+        .nodes.map((n) => n.key),
+      graph.nodes.map((n) => n.key),
+    );
+  } finally {
+    await f.close();
+  }
+});
+test('daily prepaid quota never refunds failures; cleanup keeps the lineage graph', async () => {
+  const f = await fixture();
+  try {
+    f.enable();
+    for (let i = 0; i < 20; i++) {
+      f.batch();
+      const job = f.claim()!;
+      // Short no-change output keeps entry capacity separate from request quota.
+      f.publish(job, { keepIds: [], replace: [], add: [], dropIds: [] });
+    }
+    f.batch();
+    const next = f.claim()!;
+    assert.throws(() => f.start(next), code('memory-quota-exhausted'));
+    assert.equal(f.db.store.getMemoryOverview().usage[0]?.reservedCalls, 20);
+    f.db.store.cleanMemory({ now: Date.now() + 91 * 86400_000 });
+    assert.equal(f.db.store.getMemoryOverview().usage[0]?.reservedCalls, 20);
+  } finally {
+    await f.close();
+  }
+});
+
+test('partial known usage charges a lower bound and late completion supplements it only once', async () => {
+  const f = await fixture();
+  try {
+    f.enable();
+    f.batch();
+    const job = f.claim()!,
+      attempt = f.start(job);
+    f.db.store.settleMemoryAttempt({
+      attemptId: attempt.attemptId,
+      requestHash: attempt.hash,
+      status: 'unknown',
+      usage: { ...usage, inputTokens: 17000, outputTokens: null, totalTokens: null },
+    });
+    let day = f.db.store.getMemoryOverview().usage[0]!;
+    assert.equal(day.knownTokens, 17000);
+    assert.equal(day.chargedUnits, 17000);
+    assert.equal(day.unknownAttempts, 1);
+    const complete = {
+      attemptId: attempt.attemptId,
+      requestHash: attempt.hash,
+      status: 'succeeded' as const,
+      usage: { ...usage, inputTokens: 17000, outputTokens: 1000, totalTokens: 18000 },
+    };
+    f.db.store.settleMemoryAttempt(complete);
+    f.db.store.settleMemoryAttempt(complete);
+    day = f.db.store.getMemoryOverview().usage[0]!;
+    assert.equal(day.knownTokens, 18000);
+    assert.equal(day.chargedUnits, 18000);
+    assert.equal(day.unknownAttempts, 0);
+    assert.equal(f.db.store.getMemoryJob({ jobId: job.jobId }).state, 'unknown');
+  } finally {
+    await f.close();
+  }
+});
+
+test('sources expiring after claim retire the old job and release fresh sources without blocking the queue', async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  for (const boundary of ['claim', 'send'] as const) {
+    const f = await fixture();
+    try {
+      f.enable();
+      for (let i = 0; i < 2; i++) f.finish(f.begin());
+      now += MEMORY_LIMITS.expiryMs - 60000;
+      for (let i = 0; i < 2; i++) f.finish(f.begin());
+      const old = f.db.store.claimMemoryJob({
+        now,
+        expectedSettingsRevision: f.db.store.getMemorySettings().revision,
+        selection,
+        resolution: { status: 'resolved', fingerprint },
+      })!;
+      assert.equal(old.sources.length, 4);
+      const valid = old.sources.slice(2).map((s) => s.sourceId),
+        expired = old.sources.slice(0, 2).map((s) => s.sourceId);
+      now += 120000;
+      f.batch();
+      if (boundary === 'send') assert.throws(() => f.start(old), code('memory-source-stale'));
+      const next = f.claim()!;
+      assert.notEqual(next.jobId, old.jobId);
+      assert.equal(f.db.store.getMemoryJob({ jobId: old.jobId }).state, 'stale');
+      assert.ok(next.sources.every((s) => !expired.includes(s.sourceId)));
+      assert.ok(valid.every((id) => next.sources.some((s) => s.sourceId === id)));
+      assert.equal(f.db.store.getMemoryOverview().usage.length, 0);
+      f.publish(next);
+    } finally {
+      await f.close();
+    }
+  }
+});
+
+test('private archive use excludes the whole run even when the assistant repeats it in visible text', async () => {
+  const f = await fixture();
+  try {
+    f.enable();
+    f.db.store.registerWorkspace({
+      workspaceId: 'archive-work',
+      root: 'E:\\archive-work',
+      kind: 'project',
+      selected: false,
+    });
+    for (const id of ['private', 'ordinary']) {
+      f.db.store.createSession({ sessionId: id, title: id });
+      f.db.store.beginRun({
+        sessionId: id,
+        runId: id,
+        requestKey: id,
+        inputMessageId: `in-${id}`,
+        outputMessageId: `out-${id}`,
+        content: '整理工作约定',
+        workspaceId: 'archive-work',
+        workspaceRoot: 'E:\\archive-work',
+        permissionMode: 'request',
+      });
+      if (id === 'private') {
+        f.db.store.beginModelStep({ runId: id, stepId: 'step', ordinal: 0 });
+        f.db.store.beginTool({
+          name: 'ContextArchive',
+          executionId: 'archive-tool',
+          runId: id,
+          stepId: 'step',
+          callId: 'call',
+          messageId: `out-${id}`,
+          partId: 'part',
+          ordinal: 0,
+          revision: 1,
+          parts: [
+            {
+              partId: 'part',
+              kind: 'tool',
+              ordinal: 0,
+              text: '{}',
+              state: 'complete',
+              startedAt: Date.now(),
+              endedAt: Date.now(),
+              tool: {
+                executionId: 'archive-tool',
+                stepId: 'step',
+                callId: 'call',
+                name: 'ContextArchive',
+                status: 'input-streaming',
+                inputText: '{}',
+                startedAt: null,
+                finishedAt: null,
+              },
+            },
+          ],
+        });
+        f.db.store.finishModelStep('step');
+        f.db.store.queueTool({ executionId: 'archive-tool', input: { action: 'list' } });
+        f.db.store.claimTool('archive-tool');
+        f.db.store.finishTool({
+          executionId: 'archive-tool',
+          status: 'succeeded',
+          result: { type: 'context-archive', action: 'list', summary: '项目私有流程 X' },
+        });
+      }
+      const prior = f.db.store.getMessage(`out-${id}`)!;
+      const content = id === 'private' ? '私有归档逐字复述：项目私有流程 X' : '公开约定';
+      f.db.store.finishRun({
+        runId: id,
+        revision: prior.revision + 1,
+        status: 'completed',
+        parts: [
+          ...prior.parts,
+          {
+            partId: `text-${id}`,
+            kind: 'text',
+            ordinal: prior.parts.length,
+            text: content,
+            state: 'complete',
+            startedAt: Date.now(),
+            endedAt: Date.now(),
+          },
+        ],
+      });
+    }
+    for (let n = 0; n < 4; n++) {
+      const job = f.claim();
+      if (!job) break;
+      assert.ok(job.sources.every((s) => s.runId !== 'private'));
+      assert.equal(JSON.stringify(job.sources).includes('私有流程 X'), false);
+      if (job.sources.length)
+        f.publish(job, {
+          keepIds: [],
+          replace: [],
+          add: [{ text: '公开约定', classification: 'fact' }],
+          dropIds: [],
+        });
+    }
+    assert.ok(
+      f.db.store.getMemoryOverview().skipped.some((s) => s.reason === 'private_archive_used'),
+    );
+    const snapshot = f.db.store.getMemorySnapshot({ runId: 'ordinary' });
+    assert.equal(JSON.stringify(snapshot.buckets).includes('私有流程 X'), false);
+  } finally {
+    await f.close();
+  }
+});
+test('real bindings isolate workspace and character scopes, blank roles and automation never learn', async () => {
+  const f = await fixture();
+  try {
+    f.db.store.initializeCharacterLibrary(
+      ['builtin:blank', 'card:one', 'card:two'].map((characterId) => ({
+        summary: {
+          characterId,
+          revision: 1,
+          name: characterId,
+          description: '',
+          version: '1',
+          avatar: null,
+          cover: null,
+          builtin: characterId === 'builtin:blank',
+        },
+        runtime: { worldbook: [] },
+        archive: new Uint8Array(),
+      })),
+    );
+    f.db.store.registerWorkspace({
+      workspaceId: 'one',
+      root: 'E:\\memory-one',
+      kind: 'project',
+      selected: false,
+    });
+    f.db.store.registerWorkspace({
+      workspaceId: 'two',
+      root: 'E:\\memory-two',
+      kind: 'project',
+      selected: false,
+    });
+    f.enable();
+    for (const [i, mode, workspaceId, characterId] of [
+      ['1', 'work', 'one', 'card:one'],
+      ['2', 'work', 'two', 'card:two'],
+      ['3', 'chat', 'one', 'card:one'],
+      ['4', 'learn', 'two', 'builtin:blank'],
+    ] as const) {
+      f.db.store.createSession({ sessionId: i, title: i, conversationMode: mode });
+      f.db.store.beginRun({
+        sessionId: i,
+        runId: i,
+        requestKey: i,
+        inputMessageId: `user-${i}`,
+        outputMessageId: `assistant-${i}`,
+        content: '请叫我小明',
+        workspaceId,
+        workspaceRoot: `E:\\memory-${workspaceId}`,
+        characterId,
+        permissionMode: 'request',
+        conversationMode: mode,
+      });
+      const scopes = f.db.store.getMemorySnapshot({ runId: i }).buckets;
+      assert.deepEqual(
+        scopes.filter((b) => b.kind === 'workspace').map((b) => b.scopeKey),
+        mode === 'work' ? [workspaceId] : [],
+      );
+      assert.deepEqual(
+        scopes.filter((b) => b.kind === 'character').map((b) => b.scopeKey),
+        characterId === 'builtin:blank' ? [] : [characterId],
+      );
+      f.db.store.finishRun({
+        runId: i,
+        revision: 1,
+        status: 'completed',
+        content: '助手声称用户是一位医生',
+      });
+    }
+    f.db.store.createSession({ sessionId: 'automation', title: 'auto' });
+    f.db.store.beginRun({
+      sessionId: 'automation',
+      runId: 'automation',
+      requestKey: 'automation',
+      inputMessageId: 'auto-in',
+      outputMessageId: 'auto-out',
+      origin: 'automation',
+      content: 'do not learn',
+    });
+    f.db.store.finishRun({
+      runId: 'automation',
+      revision: 1,
+      status: 'completed',
+      content: 'done',
+    });
+    assert.equal(f.db.store.getMemorySnapshot({ runId: 'automation' }).buckets.length, 0);
+    assert.throws(() =>
+      f.db.store.ensureMemoryBucket({ kind: 'character', scopeKey: 'builtin:blank' }),
+    );
+    const failed = f.begin();
+    f.db.store.finishRun({
+      runId: failed.runId,
+      revision: 1,
+      status: 'failed',
+      content: 'do not learn',
+    });
+    for (let n = 0; n < 10; n++) {
+      const job = f.claim();
+      if (!job) break;
+      for (const source of job.sources) {
+        assert.notEqual(source.runId, 'automation');
+        assert.notEqual(source.runId, failed.runId);
+        if (job.kind !== 'workspace') assert.ok(source.records.every((r) => r.category === 'user'));
+        if (job.kind === 'character') assert.equal(source.runId, '3');
+      }
+      f.db.store.skipMemoryJob({ ...job, reason: 'test_done' });
+    }
+  } finally {
+    await f.close();
+  }
+});
