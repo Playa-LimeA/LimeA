@@ -42,7 +42,7 @@ pnpm dev
 
 ## <img src="./docs/assets/readme/icon/info.svg" width="20" height="20" alt=""> 关于项目
 
-LimeA 由 [Playa](https://github.com/Playa-0v0) 发起于 2026 年 9 月，早期开发由 Playa 与 [hotaru](https://github.com/Serendipity-wu02) 共同完成。
+LimeA 由 <a href="https://github.com/Playa-0v0"><img src="./docs/assets/readme/avatar/playa.png" width="20" height="20" alt=""> Playa</a> 发起于 2026 年 9 月，早期开发由 Playa 与 <a href="https://github.com/Serendipity-wu02"><img src="./docs/assets/readme/avatar/hotaru.png" width="20" height="20" alt=""> hotaru</a> 共同完成。
 
 完整文档见[文档目录](./docs/README.md)，按开发基础、运行内核、会话与上下文、模型、工作区、命令、联网、知识库、角色、语音、插件与技能、消息展示等模块分类。
 
