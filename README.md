@@ -1,4 +1,6 @@
-<h1 align="center"><img src="./docs/assets/readme/logo.png" width="56" height="56" align="middle" alt=""> LimeA</h1>
+<div align="center">
+  <h1><img src="./docs/assets/readme/logo.png" width="56" height="56" align="middle" alt=""> LimeA</h1>
+</div>
 
 <p align="center">
   <a href="https://github.com/Playa-LimeA/LimeA"><img src="https://img.shields.io/badge/GitHub-181717?style=flat-square&logo=github&logoColor=white" alt="GitHub"></a>
