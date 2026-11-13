@@ -69,6 +69,7 @@ export interface DesktopApi
     KnowledgeApi,
     GitApi,
     AutomationsApi {
+  mcp: import('./mcp').McpApi;
   memory: import('./memory').MemoryApi;
   exportMemory(): Promise<{ status: 'cancelled' } | { status: 'saved'; path: string }>;
   getUserProfile(): Promise<UserProfile>;

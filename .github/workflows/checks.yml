@@ -127,6 +127,8 @@ jobs:
         run: node --test --test-concurrency=1 src/application/files/file-browser.test.ts src/application/files/file-browser-load.test.ts src/ui/default/features/chat/files/file-view-controller.test.ts src/ui/default/features/chat/workspace-panel-tabs.test.ts src/application/files/file-reference-location.test.ts
       - name: Test - plugins
         run: pnpm test:plugins
+      - name: Test - MCP
+        run: pnpm test:mcp
       - name: Test - memory
         run: pnpm test:memory
       - name: Test - skills

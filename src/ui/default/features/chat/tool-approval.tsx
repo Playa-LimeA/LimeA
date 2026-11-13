@@ -59,7 +59,7 @@ export function ToolApprovalPrompt({
   return (
     <div className="tool-approval-prompt" role="region" aria-label={t('chat.approvalRequests')}>
       {visible.map((item) => {
-        if (item.kind === 'connection-write')
+        if (item.kind === 'connection-write' || item.kind === 'mcp-tool')
           return (
             <ConnectionApprovalCard key={item.request.approvalId} services={services} item={item} />
           );

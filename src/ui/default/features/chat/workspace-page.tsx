@@ -1,3 +1,4 @@
+import { McpSettingsPage } from '../settings/mcp-settings-page';
 import { useCommandRuntime } from './use-command-runtime';
 import { useTerminalStatus } from './status-panel/use-terminal-status';
 import { useBrowserStatus } from './browser/use-browser-status';
@@ -999,7 +1000,9 @@ function WorkspaceContent({
                         onChange={() => void chat.refreshCharacters()}
                       />
                     </div>
-                    {settingsPage === 'browser' ? (
+                    {settingsPage === 'mcp' ? (
+                      <McpSettingsPage services={services} />
+                    ) : settingsPage === 'browser' ? (
                       <BrowserSettingsPage services={services} />
                     ) : settingsPage === 'subagents' ? (
                       <SubagentSettingsPage

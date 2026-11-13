@@ -1,0 +1,86 @@
+.mcp-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 1000px;
+  padding: 24px;
+}
+.mcp-settings header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.mcp-settings header > div:first-child {
+  flex: 1;
+  min-width: 220px;
+}
+.mcp-settings h2,
+.mcp-settings h3,
+.mcp-settings h4 {
+  margin: 0 0 8px;
+}
+.mcp-settings p {
+  margin: 6px 0;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+.mcp-settings label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mcp-settings input:not([type='checkbox']),
+.mcp-settings select,
+.mcp-settings textarea {
+  width: 100%;
+  background: var(--background);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px;
+  font: inherit;
+}
+.mcp-settings textarea {
+  resize: vertical;
+}
+.mcp-settings input:focus-visible,
+.mcp-settings select:focus-visible,
+.mcp-settings textarea:focus-visible,
+.mcp-settings summary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.mcp-settings form,
+.mcp-editor,
+.mcp-server {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.mcp-settings .mcp-choice {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.mcp-tool {
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mcp-settings pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 320px;
+  overflow: auto;
+  font-size: 12px;
+}
+.mcp-actions {
+  display: flex;
+  gap: 8px;
+}

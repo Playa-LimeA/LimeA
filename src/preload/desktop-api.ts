@@ -14,6 +14,7 @@ async function invokeCoded<T>(channel: string, input?: unknown): Promise<T> {
 
 export function createDesktopApi(): DesktopApi {
   return {
+    mcp: { request: (input) => invokeCoded(DESKTOP_IPC.mcpRequest, input) },
     memory: {
       getOverview: (input) =>
         invokeCoded(DESKTOP_IPC.memoryRequest, { op: 'overview', ...(input ? { input } : {}) }),

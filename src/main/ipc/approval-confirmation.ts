@@ -5,9 +5,12 @@ export function assertSamePendingApproval(displayed: ToolApproval, current: Tool
   if (
     current.status !== 'pending' ||
     displayed.status !== 'pending' ||
-    current.kind !== 'connection-write' ||
+    !['connection-write', 'mcp-tool'].includes(current.kind ?? '') ||
     current.kind !== displayed.kind ||
     current.request.approvalId !== displayed.request.approvalId ||
+    current.request.toolCallId !== displayed.request.toolCallId ||
+    current.toolName !== displayed.toolName ||
+    current.accessMode !== displayed.accessMode ||
     current.executionId !== displayed.executionId ||
     current.sessionId !== displayed.sessionId ||
     current.runId !== displayed.runId ||

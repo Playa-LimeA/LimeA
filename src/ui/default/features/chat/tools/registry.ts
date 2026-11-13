@@ -3,6 +3,9 @@ import type { ToolRendererProps } from './types';
 import { FallbackRenderer } from './renderers/fallback';
 
 // 文件图标等资源仅在工具实际出现时加载，不随空工作区入口预加载。
+const McpRenderer = lazy(() =>
+  import('./renderers/mcp').then((module) => ({ default: module.McpRenderer })),
+);
 const ReadRenderer = lazy(() =>
   import('./renderers/read').then((module) => ({ default: module.ReadRenderer })),
 );
@@ -85,5 +88,6 @@ const renderers = new Map<string, ComponentType<ToolRendererProps>>([
 ]);
 
 export function resolveToolRenderer(name: string): ComponentType<ToolRendererProps> {
+  if (name.startsWith('mcp_')) return McpRenderer;
   return renderers.get(name) ?? FallbackRenderer;
 }

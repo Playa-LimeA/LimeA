@@ -117,12 +117,13 @@ export function createConnectionApprovalCards(options: {
             !current() ||
             record.request.approvalId !== input.approvalId ||
             record.sessionId !== input.sessionId ||
-            record.kind !== 'connection-write' ||
+            !['connection-write', 'mcp-tool'].includes(record.kind ?? '') ||
             record.status !== 'pending'
           )
             return;
           if (cards.has(input.approvalId)) return;
-          const metadata = await options.icon(record.toolName ?? '');
+          const metadata =
+            record.kind === 'mcp-tool' ? undefined : await options.icon(record.toolName ?? '');
           const icon = metadata?.iconUrl;
           if (!current() || cards.has(input.approvalId)) return;
           const view = new WebContentsView({
