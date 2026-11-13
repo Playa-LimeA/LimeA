@@ -1,3 +1,4 @@
+import type { McpStore } from '../../application/ports/mcp-store.ts';
 import type { MemoryStore } from '../../application/ports/memory-store.ts';
 import type { ConnectionStore } from '../../application/ports/connection-store.ts';
 import type { PluginStore } from '../../application/ports/plugin-store.ts';
@@ -125,7 +126,20 @@ export function createDatabaseClient(options: {
     KnowledgeStore &
     ContextArchiveStore &
     ContextCompactionProgressStore &
-    MemoryStore = {
+    MemoryStore &
+    McpStore = {
+    listMcpServers: (...args) => invoke('listMcpServers', ...args),
+    saveMcpServer: (...args) => invoke('saveMcpServer', ...args),
+    publishMcpCatalog: (...args) => invoke('publishMcpCatalog', ...args),
+    disconnectMcpServer: (...args) => invoke('disconnectMcpServer', ...args),
+    listMcpBindings: (...args) => invoke('listMcpBindings', ...args),
+    saveMcpBinding: (...args) => invoke('saveMcpBinding', ...args),
+    beginMcpCall: (...args) => invoke('beginMcpCall', ...args),
+    finishMcpCall: (...args) => invoke('finishMcpCall', ...args),
+    getMcpCallStatus: (...args) => invoke('getMcpCallStatus', ...args),
+    listMcpUnresolved: (...args) => invoke('listMcpUnresolved', ...args),
+    resolveMcpCall: (...args) => invoke('resolveMcpCall', ...args),
+    settleMcpCalls: (...args) => invoke('settleMcpCalls', ...args),
     trimMemoryJob: (input) =>
       request('trimMemoryJob', [input]) as ReturnType<MemoryStore['trimMemoryJob']>,
     deferMemoryJob: (input) =>

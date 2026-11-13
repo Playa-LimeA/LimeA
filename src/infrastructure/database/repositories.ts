@@ -1,3 +1,5 @@
+import { createMcpRepositories } from './mcp.ts';
+import type { McpStore } from '../../application/ports/mcp-store.ts';
 import { createMemoryRepositories } from './memory.ts';
 import { captureMemoryRunScopes, registerCompletedMemorySources } from './memory-sources.ts';
 import type { MemoryStore } from '../../application/ports/memory-store.ts';
@@ -217,7 +219,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       KnowledgeStore &
       ContextArchiveStore &
       ContextCompactionProgressStore &
-      MemoryStore)
+      MemoryStore &
+      McpStore)
   ]: (
     ...args: Parameters<
       (SearchStore &
@@ -236,7 +239,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         KnowledgeStore &
         ContextArchiveStore &
         ContextCompactionProgressStore &
-        MemoryStore)[K]
+        MemoryStore &
+        McpStore)[K]
     >
   ) => Awaited<
     ReturnType<
@@ -256,7 +260,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         KnowledgeStore &
         ContextArchiveStore &
         ContextCompactionProgressStore &
-        MemoryStore)[K]
+        MemoryStore &
+        McpStore)[K]
     >
   >;
 } & { interruptRuns(reason: string): number } {
@@ -597,6 +602,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...createImageContextRepositories(db, (action) => transaction(db, action)),
     ...createMessageImageRepositories(db, (action) => transaction(db, action)),
     ...memory,
+    ...createMcpRepositories(db, (action) => transaction(db, action)),
     ...createImageAnnotationRepositories(db, (action) => transaction(db, action)),
     ...createImageUploadRepositories(db),
     setSessionWorkspace(value) {

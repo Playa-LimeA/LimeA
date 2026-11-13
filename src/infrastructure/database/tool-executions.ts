@@ -1,3 +1,4 @@
+import { confirmMcpResult } from './mcp.ts';
 import { deliverCommandToolResult } from './command-lifecycle.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
@@ -178,6 +179,7 @@ export function createToolRepositories(
           !(record.status === 'queued' && input.status !== 'succeeded')
         )
           fail('tool-finished', '工具不能改写终态或伪造未执行成功');
+        if (result?.type === 'mcp') confirmMcpResult(db, input.executionId, result);
         db.prepare(
           'UPDATE tool_executions SET status = ?,result_json = ?,error_code = ?,finished_at = ? WHERE execution_id = ?',
         ).run(input.status, json, input.errorCode ?? null, Date.now(), input.executionId);

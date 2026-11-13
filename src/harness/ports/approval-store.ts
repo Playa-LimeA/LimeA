@@ -13,7 +13,8 @@ export interface ApprovalStore {
       | 'domain'
       | 'browser'
       | 'knowledge-base'
-      | 'connection-write';
+      | 'connection-write'
+      | 'mcp-tool';
     accessMode?: 'read' | 'write';
   }): Promise<ToolApproval>;
   getApproval(approvalId: string): Promise<ToolApproval | null>;

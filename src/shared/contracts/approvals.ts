@@ -13,7 +13,14 @@ export interface ToolApproval {
   path: string;
   toolName?: ToolName;
   kind?:
-    'file' | 'command' | 'directory' | 'domain' | 'browser' | 'knowledge-base' | 'connection-write';
+    | 'file'
+    | 'command'
+    | 'directory'
+    | 'domain'
+    | 'browser'
+    | 'knowledge-base'
+    | 'connection-write'
+    | 'mcp-tool';
   accessMode?: 'read' | 'write';
   inputJson: string;
   status: 'pending' | 'approved' | 'denied' | 'expired';

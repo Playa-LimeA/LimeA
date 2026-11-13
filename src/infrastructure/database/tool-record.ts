@@ -1,3 +1,4 @@
+import { settleMcpCalls } from './mcp.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ToolExecution } from '../../harness/ports/tool-store.ts';
 import { type ChatToolView } from '../../shared/contracts/tools/read.ts';
@@ -95,6 +96,7 @@ export function toolView(record: ToolExecution, inputText = ''): ChatToolView {
   return { ...view, inputText, ...(summary ? { result: summary } : {}) };
 }
 export function settleToolRecords(db: DatabaseSync, runId: string): void {
+  settleMcpCalls(db, runId);
   if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name='tool_questions'").get()) {
     db.prepare(
       "UPDATE tool_questions SET status='cancelled',answers_json='[]',decided_at=? WHERE run_id=? AND status='pending'",

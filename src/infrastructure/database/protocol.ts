@@ -1,3 +1,4 @@
+import type { McpStore } from '../../application/ports/mcp-store.ts';
 import type { MemoryStore } from '../../application/ports/memory-store.ts';
 import type { ConnectionStore } from '../../application/ports/connection-store.ts';
 import type { PluginStore } from '../../application/ports/plugin-store.ts';
@@ -37,8 +38,21 @@ export type StoreMethod = keyof (ConversationStore &
   KnowledgeStore &
   ContextArchiveStore &
   ContextCompactionProgressStore &
-  MemoryStore);
+  MemoryStore &
+  McpStore);
 export const STORE_METHODS: StoreMethod[] = [
+  'listMcpServers',
+  'saveMcpServer',
+  'publishMcpCatalog',
+  'disconnectMcpServer',
+  'listMcpBindings',
+  'saveMcpBinding',
+  'beginMcpCall',
+  'finishMcpCall',
+  'getMcpCallStatus',
+  'listMcpUnresolved',
+  'resolveMcpCall',
+  'settleMcpCalls',
   'trimMemoryJob',
   'deferMemoryJob',
   'failMemoryJob',
@@ -378,7 +392,8 @@ export interface DatabaseMethods
     KnowledgeStore,
     ContextArchiveStore,
     ContextCompactionProgressStore,
-    MemoryStore {
+    MemoryStore,
+    McpStore {
   backup(path: string): Promise<void>;
 }
 export type DatabaseRequest =
