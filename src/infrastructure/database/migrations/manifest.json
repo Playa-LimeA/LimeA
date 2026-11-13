@@ -373,5 +373,10 @@
     "id": "0083_mcp",
     "file": "0083_mcp.sql",
     "sha256": "b170665bbcb62f215348502d5a7118c840080c9ab3a5d0b02dd676891ef96476"
+  },
+  {
+    "id": "0084_message_input_contexts",
+    "file": "0084_message_input_contexts.sql",
+    "sha256": "a8040e7d697c66389c7ca932f41ea92b791c17b12798ffa8f9d443e294102217"
   }
 ]

@@ -1,3 +1,4 @@
+import { createMessageInputContexts } from './message-input-contexts.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import type { SessionSummary } from '../../application/ports/conversation-store.ts';
@@ -38,6 +39,7 @@ export function createSideChatRepositories(
   transact: <T>(action: () => T) => T,
   getSession: (sessionId: string) => SessionSummary | null,
 ): SyncSideChatStore {
+  const inputContexts = createMessageInputContexts(db);
   const columnsOf = (table: string) =>
     db
       .prepare(`PRAGMA table_info(${table})`)
@@ -205,6 +207,7 @@ export function createSideChatRepositories(
           sequence: Number(row['sequence']),
           role: row['role'] === 'user' ? ('user' as const) : ('assistant' as const),
           content: String(row['content']),
+          inputContext: inputContexts.read(String(row['message_id'])),
         }));
     },
   };

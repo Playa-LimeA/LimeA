@@ -92,6 +92,7 @@ export interface ChatPage<T, Cursor> {
   nextCursor: Cursor | null;
 }
 export interface ChatMessage {
+  inputContext?: import('./message-input-context.ts').MessageInputContext;
   contextCompaction?: ContextCompactionProgress;
   source?: 'user' | 'command-notification';
   modelRequest?: ModelRetryState;
@@ -253,6 +254,7 @@ export interface SaveModelSettingsInput {
 }
 
 export interface StartChatRunInput {
+  inputContext?: import('./message-input-context.ts').MessageInputContext;
   pluginTool?: string;
   conversationMode?: import('../conversation-modes').ActiveConversationMode;
   characterId?: string;

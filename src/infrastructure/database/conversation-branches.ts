@@ -193,6 +193,14 @@ export function createConversationBranchRepositories(
             db.prepare(
               'INSERT INTO conversation_branch_messages(message_id, source_message_id) VALUES (?,?)',
             ).run(messageId, sourceMessageOf(sourceMessageId) ?? sourceMessageId);
+            if (exists('message_input_contexts'))
+              copyRows(
+                'message_input_contexts',
+                ['message_id'],
+                'message_id=?',
+                [messageId],
+                [sourceMessageId],
+              );
             if (exists('message_images'))
               copyRows(
                 'message_images',

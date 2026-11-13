@@ -1,3 +1,4 @@
+import { modelInputContent } from './message-input-context.ts';
 import type { ModelMessage } from 'ai';
 import type { HistoricalRunObservation } from '../../harness/ports/run-coordination.ts';
 import type { ChatMessage } from '../../shared/contracts/chat.ts';
@@ -91,7 +92,13 @@ async function restoreMessage(
   if (message.role === 'user' || !message.parts.length) {
     group.push(...observations.filter((o) => o.beforePartOrdinal === 0).map((o) => o.message));
     if (message.content) {
-      group.push({ role: message.role, content: message.content });
+      group.push({
+        role: message.role,
+        content:
+          message.role === 'user'
+            ? modelInputContent(message.content, message.inputContext)
+            : message.content,
+      });
       if (message.role === 'assistant' && message.status !== 'complete')
         group.push(unfinishedTextObservation(message.status));
     }

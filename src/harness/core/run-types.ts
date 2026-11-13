@@ -11,6 +11,9 @@ import type { ToolDefinition, ToolScope } from '../ports/tool.ts';
 import type { ToolExecution, ToolStore } from '../ports/tool-store.ts';
 
 export interface StartRun {
+  inputContext?: import('../../shared/contracts/message-input-context.ts').MessageInputContext;
+  /** 应用层从可见正文和持久任务上下文生成的模型输入。 */
+  modelContent?: string;
   agentTaskId?: string;
   origin?: 'automation';
   admitted?: (run: RunRecord) => Promise<void>;

@@ -120,7 +120,10 @@ export function createRunController(options: RunControllerOptions) {
           return;
         }
         if (controller.signal.aborted) return;
-        const messages: ModelMessage[] = [...history, { role: 'user', content: input.content }];
+        const messages: ModelMessage[] = [
+          ...history,
+          { role: 'user', content: input.modelContent ?? input.content },
+        ];
         let historyLength = history.length;
         let observedTokens: number | undefined;
         // 特性过滤跟随当前 Driver：轮中换模型后，工具与图片输入能力在下一个 step 重判。
@@ -383,6 +386,7 @@ export function createRunController(options: RunControllerOptions) {
       ...(input.characterId ? { characterId: input.characterId } : {}),
       requestKey: input.requestKey,
       content: input.content,
+      ...(input.inputContext ? { inputContext: input.inputContext } : {}),
       modelRef: input.modelRef,
       ...(input.title ? { title: input.title } : {}),
       ...(input.workspaceRoot ? { workspaceRoot: input.workspaceRoot } : {}),

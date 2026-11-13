@@ -1118,16 +1118,28 @@ export function registerDesktopIpc(
   });
   ipcMain.handle(DESKTOP_IPC.chatStartRun, async (event, input: StartChatRunInput) => {
     assertMainFrame(event);
-    const [connection, profile] = await Promise.all([
-      modelSettings.getConnection(),
-      userProfile.get(),
-    ]);
-    return backend.request<StartChatRunResult>({
-      type: 'start-run',
-      input,
-      connection,
-      userProfile: profile,
-    });
+    // Electron 丢弃抛出错误上的自定义属性；沿用受限入口的编码回执，保留可翻译的失败原因。
+    try {
+      const [connection, profile] = await Promise.all([
+        modelSettings.getConnection(),
+        userProfile.get(),
+      ]);
+      return {
+        ok: true,
+        value: await backend.request<StartChatRunResult>({
+          type: 'start-run',
+          input,
+          connection,
+          userProfile: profile,
+        }),
+      };
+    } catch (error) {
+      const code =
+        error instanceof Error && 'code' in error && typeof error.code === 'string'
+          ? error.code
+          : 'chat-request-failed';
+      return { ok: false, code };
+    }
   });
   ipcMain.handle(DESKTOP_IPC.chatCancelRun, (event, runId: string) => {
     assertMainFrame(event);

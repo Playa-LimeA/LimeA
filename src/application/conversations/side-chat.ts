@@ -1,3 +1,4 @@
+import { modelInputContent } from './message-input-context.ts';
 import type { ModelMessage } from 'ai';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -74,7 +75,7 @@ export async function sideChatReferenceMessages(
     const focus = row.messageId === reference.focusMessageId;
     const block = `[主对话 #${row.sequence} ${row.role === 'user' ? '用户' : '助手'}]${
       focus ? '（用户选中的消息）' : ''
-    }\n${clip(row.content, focus ? FOCUS_CHARS : MESSAGE_CHARS)}`;
+    }\n${clip(modelInputContent(row.content, row.inputContext), focus ? FOCUS_CHARS : MESSAGE_CHARS)}`;
     const cost = estimateContextTokens(block);
     if (!focus && used + cost > budget) {
       omitted = true;

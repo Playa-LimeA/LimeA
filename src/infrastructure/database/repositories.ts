@@ -1,3 +1,5 @@
+import { createMessageInputContexts } from './message-input-contexts.ts';
+import { messageInputContextSchema } from '../../shared/contracts/message-input-context.ts';
 import { createMcpRepositories } from './mcp.ts';
 import type { McpStore } from '../../application/ports/mcp-store.ts';
 import { createMemoryRepositories } from './memory.ts';
@@ -122,6 +124,7 @@ const runInput = z
     inputMessageId: id,
     outputMessageId: id,
     content,
+    inputContext: messageInputContextSchema.optional(),
     modelRef: z.string().min(1).max(256).optional(),
     title: z.string().min(1).max(256).optional(),
     workspaceRoot: z.string().min(1).max(4096).optional(),
@@ -306,7 +309,14 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     .prepare('PRAGMA table_info(runs)')
     .all()
     .some((row) => row['name'] === 'search_plan');
-  const MESSAGE = BASE_MESSAGE_COLUMNS + (commandsAvailable ? ', source' : '');
+  const inputContexts = createMessageInputContexts(db);
+  const MESSAGE =
+    (inputContexts.available
+      ? BASE_MESSAGE_COLUMNS.replace(
+          'length(content) AS contentLength',
+          '(length(content) + COALESCE((SELECT length(payload) + 512 FROM message_input_contexts WHERE message_id=messages.message_id), 0)) AS contentLength',
+        )
+      : BASE_MESSAGE_COLUMNS) + (commandsAvailable ? ', source' : '');
   const RUN =
     (workspaceAvailable ? RUN_COLUMNS : RUN_COLUMNS.replace('workspace_root', 'NULL')) +
     (projectsAvailable
@@ -366,6 +376,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       `SELECT ${MESSAGE}, content FROM messages WHERE message_id = ?`,
       id.parse(messageId),
     );
+    const inputContext = message?.role === 'user' ? inputContexts.read(messageId) : undefined;
     const modelRequest =
       message?.role === 'assistant' ? attempts.getModelRetryState(message.runId) : null;
     const contextCompaction =
@@ -373,6 +384,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     return message
       ? {
           ...message,
+          ...(inputContext ? { inputContext } : {}),
           parts: readMessageParts(db, messageId),
           ...(modelRequest ? { modelRequest } : {}),
           ...(contextCompaction ? { contextCompaction } : {}),
@@ -803,6 +815,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           characterLibrary.checkCharacterRetry(previous.runId, input.characterId);
           if (
             getMessage(previous.inputMessageId)!.content !== input.content ||
+            JSON.stringify(inputContexts.read(previous.inputMessageId)) !==
+              JSON.stringify(input.inputContext) ||
             previous.modelRef !== (input.modelRef ?? null) ||
             previous.workspaceRoot !== (input.workspaceRoot ?? null) ||
             (projectsAvailable &&
@@ -965,6 +979,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           now,
           now,
         );
+        if (input.inputContext)
+          inputContexts.write(input.inputMessageId, input.inputContext, input.sessionId);
         if (commandsAvailable)
           db.prepare('UPDATE messages SET source=? WHERE message_id=?').run(
             input.source ?? 'user',

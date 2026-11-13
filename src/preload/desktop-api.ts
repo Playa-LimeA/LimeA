@@ -229,7 +229,7 @@ export function createDesktopApi(): DesktopApi {
     removeModelProfile: (profileId) =>
       ipcRenderer.invoke(DESKTOP_IPC.modelRemoveProfile, profileId),
     subagentRequest: (input) => ipcRenderer.invoke(DESKTOP_IPC.subagentRequest, input),
-    startRun: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatStartRun, input),
+    startRun: (input) => invokeCoded(DESKTOP_IPC.chatStartRun, input),
     cancelRun: (runId) => ipcRenderer.invoke(DESKTOP_IPC.chatCancelRun, runId),
     onChatEvent(listener) {
       const onEvent = (_event: IpcRendererEvent, value: ChatEvent): void => listener(value);

@@ -1,3 +1,5 @@
+import { messageInputContextSchema } from '../../shared/contracts/message-input-context.ts';
+import { modelInputContent } from './message-input-context.ts';
 import { pluginToolNameSchema } from '../../shared/contracts/tools/plugin.ts';
 import {
   ACTIVE_CONVERSATION_MODES,
@@ -31,6 +33,7 @@ import { DEFAULT_USER_PROFILE, type UserProfile } from '../../shared/contracts/u
 const startInputSchema = z
   .object({
     pluginTool: pluginToolNameSchema.optional(),
+    inputContext: messageInputContextSchema.optional(),
     sessionId: z.string().min(1).max(128).nullable(),
     conversationMode: z.enum(ACTIVE_CONVERSATION_MODES).optional(),
     requestKey: z.string().min(1).max(128),
@@ -152,6 +155,13 @@ export function createChatService(
       throw new ChatServiceError('invalid-chat-input', '消息不能为空或超过 1 MiB');
     // 宽松空值检查下 zod 推断会把可空输入字段标成可选，断言回契约类型，运行时不变。
     input = parsed.data as StartChatRunInput;
+    if (input.inputContext) {
+      if (internal || notificationExecutions || input.pluginTool)
+        throw new ChatServiceError('knowledge-context-unavailable', '此入口不支持知识库任务');
+    }
+    const modelContent = modelInputContent(input.content, input.inputContext);
+    if (new TextEncoder().encode(modelContent).byteLength > 1_048_576)
+      throw new ChatServiceError('invalid-chat-input', '消息与任务信息不能超过 1 MiB');
     // 工厂只校验和创建适配器；网络请求由内核在运行记录提交后发起。
     const existingSession = input.sessionId
       ? await options.conversations.getSession(input.sessionId)
@@ -256,6 +266,7 @@ export function createChatService(
       conversationMode,
       requestKey: input.requestKey,
       content: input.content,
+      ...(input.inputContext ? { inputContext: input.inputContext, modelContent } : {}),
       modelRef: connection.offeringId,
       title: titleFrom(input.content),
       loadHistory: async (inputMessageId, context) => {
@@ -269,11 +280,11 @@ export function createChatService(
           ...(reference?.tokens
             ? {
                 additionalTokens:
-                  (context.additionalTokens ?? estimateContextTokens(input.content)) +
+                  (context.additionalTokens ?? estimateContextTokens(modelContent)) +
                   reference.tokens,
               }
             : {}),
-          inputContent: input.content,
+          inputContent: modelContent,
           modelRef: connection.offeringId,
           compactionBudget,
         });

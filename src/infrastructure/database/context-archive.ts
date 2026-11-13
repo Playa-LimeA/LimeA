@@ -167,7 +167,9 @@ export function createContextArchiveRepositories(
     switch (String(record.source_kind)) {
       case 'header':
         return {
-          sql: "SELECT json_object('messageId',m.message_id,'sequence',m.sequence,'role',m.role,'status',m.status,'revision',m.revision,'runId',m.run_id,'runStatus',r.status,'runError',r.error_code) value FROM messages m JOIN runs r ON r.run_id=m.run_id AND r.session_id=m.session_id WHERE m.message_id=?",
+          sql: db.prepare("SELECT 1 FROM sqlite_schema WHERE name='message_input_contexts'").get()
+            ? "SELECT CASE WHEN c.payload IS NULL THEN json_object('messageId',m.message_id,'sequence',m.sequence,'role',m.role,'status',m.status,'revision',m.revision,'runId',m.run_id,'runStatus',r.status,'runError',r.error_code) ELSE json_set(json_object('messageId',m.message_id,'sequence',m.sequence,'role',m.role,'status',m.status,'revision',m.revision,'runId',m.run_id,'runStatus',r.status,'runError',r.error_code),'$.inputContext',json(c.payload)) END value FROM messages m JOIN runs r ON r.run_id=m.run_id AND r.session_id=m.session_id LEFT JOIN message_input_contexts c ON c.message_id=m.message_id WHERE m.message_id=?"
+            : "SELECT json_object('messageId',m.message_id,'sequence',m.sequence,'role',m.role,'status',m.status,'revision',m.revision,'runId',m.run_id,'runStatus',r.status,'runError',r.error_code) value FROM messages m JOIN runs r ON r.run_id=m.run_id AND r.session_id=m.session_id WHERE m.message_id=?",
           args,
         };
       case 'content':

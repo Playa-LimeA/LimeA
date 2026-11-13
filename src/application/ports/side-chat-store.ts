@@ -21,6 +21,8 @@ export interface SideChatTurn extends SideChatTurnReference {
 
 /** 主聊中可作为侧聊参考的一条消息正文。 */
 export interface SideChatSourceMessage {
+  inputContext?:
+    import('../../shared/contracts/message-input-context.ts').MessageInputContext | undefined;
   messageId: string;
   sequence: number;
   role: 'user' | 'assistant';

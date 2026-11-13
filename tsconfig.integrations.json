@@ -55,6 +55,7 @@
     "src/shared/contracts/file-change-diff.ts",
     "src/shared/contracts/tools/ask.ts",
     "src/shared/contracts/chat.ts",
+    "src/shared/contracts/message-input-context.ts",
     "src/shared/contracts/tools/pop-quiz.ts",
     "src/shared/contracts/automations.ts",
     "src/shared/contracts/tools/tool.ts",
