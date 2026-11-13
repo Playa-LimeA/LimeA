@@ -61,13 +61,12 @@ export async function executeToolRound(args: {
       (results.length > 0 || !currentInteraction.toolNames.includes(entry.record.name)),
     );
     trace('run.tool-dispatch', { executionId: entry.record.executionId, stepId });
+    const definition = stepTools.definitions.find((value) => value.name === entry.record.name)!;
     const updated = await dispatchTool({
       record: entry.record,
       input: entry.input,
       invalid: entry.invalid || outOfTurn || (entry.record.name === 'WaitAgents' && calls.size > 1),
-      definition: stepTools.definitions.find(
-        (definition) => definition.name === entry.record.name,
-      )!,
+      definition,
       context: {
         ...(isBudgetedContextTool(entry.record.name)
           ? {
@@ -88,6 +87,7 @@ export async function executeToolRound(args: {
         ...(record.shellSnapshot ? { shellSnapshot: record.shellSnapshot } : {}),
       },
       store: stepTools.store,
+      readToolEffectStatus: stepTools.readToolEffectStatus,
       readConnectionWriteStatus: stepTools.readConnectionWriteStatus,
       workspaceRoot: input.workspaceRoot ?? '',
       signal: controller.signal,
@@ -102,7 +102,7 @@ export async function executeToolRound(args: {
               execution: ToolExecution,
               signal: AbortSignal,
               onPending: () => Promise<void>,
-            ) => stepTools.authorize!(record, execution, signal, onPending),
+            ) => stepTools.authorize!(record, execution, signal, onPending, definition),
           }
         : {}),
       publish(value) {

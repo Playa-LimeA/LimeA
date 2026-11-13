@@ -63,6 +63,11 @@ export function startBackend(): void {
   };
   let askSettingsId = 0;
   const askSettingsRequests = new Map<number, (value: AskSettings | null) => void>();
+  let mcpId = 0;
+  const mcpRequests = new Map<
+    number,
+    (value: import('../../shared/contracts/mcp.ts').McpHostReply) => void
+  >();
   let connectionId = 0;
   const connectionRequests = new Map<number, (value: ConnectionHostReply) => void>();
   let keyId = 0;
@@ -74,6 +79,20 @@ export function startBackend(): void {
   const browserHost = createBrowserHostPort(send);
   const services = composeServices({
     browserHost,
+    mcpHost(request) {
+      return new Promise((resolve) => {
+        const id = ++mcpId;
+        const timer = setTimeout(() => {
+          mcpRequests.delete(id);
+          resolve({ ok: false, code: 'mcp-vault-unavailable' });
+        }, 5000);
+        mcpRequests.set(id, (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        });
+        send({ type: 'mcp-host-request', id, request });
+      });
+    },
     connectionHost(request) {
       return new Promise((resolve) => {
         const id = ++connectionId;
@@ -189,6 +208,8 @@ export function startBackend(): void {
     .catch(notifyFailure);
   const handleOperation = async (operation: BackendOperation): Promise<unknown> => {
     switch (operation.type) {
+      case 'mcp':
+        return services.mcp.request(operation.input);
       case 'memory':
         return (await import('../../application/memory/memory-api.ts')).requestMemory(
           services.memory,
@@ -466,6 +487,12 @@ export function startBackend(): void {
       const reply = modelConnectionRequests.get(data.id);
       modelConnectionRequests.delete(data.id);
       reply?.(data.value ?? null);
+      return;
+    }
+    if (data.type === 'mcp-host-response') {
+      const resolve = mcpRequests.get(data.id);
+      mcpRequests.delete(data.id);
+      resolve?.(data.value);
       return;
     }
     if (data.type === 'connection-host-response') {

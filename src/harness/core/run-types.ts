@@ -77,6 +77,12 @@ export interface RunControllerOptions {
     } | null>;
     finished?: (run: RunRecord) => Promise<void>;
     store: ToolStore;
+    readToolEffectStatus?: (
+      executionId: string,
+      source: string,
+    ) => Promise<
+      'not-sent' | 'pending' | 'responded' | 'completed' | 'failed' | 'unknown' | 'resolved' | null
+    >;
     readConnectionWriteStatus?: (
       executionId: string,
     ) => Promise<'pending' | 'completed' | 'failed' | 'unknown' | 'resolved' | null>;
@@ -102,6 +108,7 @@ export interface RunControllerOptions {
       record: ToolExecution,
       signal: AbortSignal,
       onPending: () => Promise<void>,
+      definition: ToolDefinition,
     ) => Promise<ToolScope>;
     acquireWrite?: (
       run: RunRecord,

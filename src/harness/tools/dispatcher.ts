@@ -1,3 +1,4 @@
+import { McpError } from '../../shared/contracts/mcp.ts';
 import { isAgentTool } from '../../shared/contracts/subagents.ts';
 import { isKnowledgeTool, KnowledgeError } from '../../shared/contracts/tools/knowledge.ts';
 import { ContextArchiveError } from '../../shared/contracts/tools/context-archive.ts';
@@ -29,6 +30,21 @@ export async function dispatchTool(options: {
   invalid?: boolean;
   definition: ToolDefinition;
   store: ToolStore;
+  readToolEffectStatus?:
+    | ((
+        executionId: string,
+        source: string,
+      ) => Promise<
+        | 'not-sent'
+        | 'pending'
+        | 'responded'
+        | 'completed'
+        | 'failed'
+        | 'unknown'
+        | 'resolved'
+        | null
+      >)
+    | undefined;
   readConnectionWriteStatus?:
     | ((
         executionId: string,
@@ -51,8 +67,9 @@ export async function dispatchTool(options: {
   } catch {
     parsed = { success: false };
   }
-  const prefix =
-    options.record.name === 'ContextArchive'
+  const prefix = options.record.name.startsWith('mcp_')
+    ? 'mcp'
+    : options.record.name === 'ContextArchive'
       ? 'context-archive'
       : isKnowledgeTool(options.record.name)
         ? 'knowledge'
@@ -159,6 +176,7 @@ export async function dispatchTool(options: {
   } catch (error) {
     if (error instanceof ToolStorageError) throw error;
     let code =
+      error instanceof McpError ||
       error instanceof ContextArchiveError ||
       error instanceof KnowledgeError ||
       error instanceof BrowserError ||
@@ -169,18 +187,28 @@ export async function dispatchTool(options: {
         ? error.code
         : prefix + '-io-failed';
     const requiresWriteConfirmation = options.definition.requiresWriteOutcomeConfirmation === true;
-    let uncertainWrite = code === 'connection-write-unknown' && requiresWriteConfirmation;
+    let uncertainWrite =
+      ['connection-write-unknown', 'mcp-result-unknown'].includes(code) &&
+      requiresWriteConfirmation;
     if (requiresWriteConfirmation && claimedForExecution) {
       try {
         // A completed request is still an unknown tool outcome when the handler did
         // not return successfully: a model retry could duplicate its side effect.
-        const status = await options.readConnectionWriteStatus?.(queued.executionId);
-        if (!options.readConnectionWriteStatus || (status !== null && status !== 'failed'))
+        const source = options.definition.effectSource;
+        const reader = source ? options.readToolEffectStatus : options.readConnectionWriteStatus;
+        const status = source
+          ? await options.readToolEffectStatus?.(queued.executionId, source)
+          : await options.readConnectionWriteStatus?.(queued.executionId);
+        if (!reader || (status !== null && status !== 'failed' && status !== 'not-sent'))
           uncertainWrite = true;
       } catch {
         uncertainWrite = true;
       }
-      if (uncertainWrite) code = 'connection-write-unknown';
+      if (uncertainWrite)
+        code =
+          options.definition.effectSource === 'mcp'
+            ? 'mcp-result-unknown'
+            : 'connection-write-unknown';
     }
     result = await confirmToolWrite(() =>
       options.store.finishTool({
