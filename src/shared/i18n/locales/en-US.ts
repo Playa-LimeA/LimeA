@@ -16,6 +16,15 @@ export const enUS = {
     failed: 'Could not read this archive result. Retry in its original conversation.',
   },
   knowledge: {
+    libraryList: 'Your knowledge bases',
+    openLibrary: 'Open {{name}}',
+    enabled: 'Enabled',
+    deleting: 'Deleting',
+    settings: 'Settings',
+    availability: 'Availability',
+    availabilityHint:
+      'Disabling keeps your sources and history. You can enable this base again at any time.',
+    deleteSettingsHint: 'Review what will be removed before confirming deletion.',
     imageOmitted: 'Image not loaded',
     editBase: 'Edit knowledge base',
     editBaseHint:

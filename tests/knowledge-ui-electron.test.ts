@@ -38,6 +38,7 @@ function pdfBytes() {
 }
 
 test('知识管理真实IPC、列表分页、离线PDF原页和原会话继续', { timeout: 120000 }, async () => {
+  await mkdir(resolve('artifacts'), { recursive: true });
   const profile = await mkdtemp(join(tmpdir(), 'limea-knowledge-ui-'));
   let app: ElectronApplication | undefined;
   const errors: string[] = [];
@@ -313,17 +314,21 @@ test('知识管理真实IPC、列表分页、离线PDF原页和原会话继续',
     await page.getByRole('button', { name: '知识库', exact: true }).click();
     const settings = page.locator('.knowledge-settings-page');
     await settings.getByRole('button', { name: '更多知识库', exact: true }).click();
-    await settings.getByRole('combobox', { name: '选择知识库', exact: true }).click();
-    await page.getByRole('option', { name: '页外知识库50', exact: true }).click();
+    const outside = settings.getByRole('button', { name: '打开 页外知识库50', exact: true });
+    await outside.click();
     await settings.getByText('尚无素材。请在聊天中提供路径导入。', { exact: true }).waitFor();
     await settings.getByRole('button', { name: '刷新', exact: true }).click();
-    await settings.getByRole('button', { name: '更多知识库', exact: true }).waitFor();
-    await settings
-      .getByRole('combobox', { name: '选择知识库', exact: true })
-      .filter({ hasText: '页外知识库50' })
-      .waitFor();
-    await settings.getByRole('combobox', { name: '选择知识库', exact: true }).click();
-    await page.getByRole('option', { name: '桌面知识库', exact: true }).click();
+    await settings.getByRole('heading', { name: '页外知识库50', exact: true }).waitFor();
+    await settings.getByRole('button', { name: '返回知识库', exact: true }).click();
+    await outside.waitFor();
+    assert.equal(await outside.evaluate((button) => button === document.activeElement), true);
+    assert.ok(await settings.evaluate((root) => root.scrollTop > 0), '返回恢复已加载列表的位置');
+    assert.equal(
+      await settings.locator('.knowledge-welcome-icon').count(),
+      1,
+      '有知识库时顶部介绍仍保留',
+    );
+    await settings.getByRole('button', { name: '打开 桌面知识库', exact: true }).click();
     await settings.getByText('受管PDF原文.pdf', { exact: true }).waitFor();
     assert.equal(await settings.locator('.knowledge-row').count(), 20);
     await settings.screenshot({ path: resolve('artifacts/knowledge-populated.png') });
@@ -418,7 +423,8 @@ test('知识管理真实IPC、列表分页、离线PDF原页和原会话继续',
   }
 });
 
-test('知识库页内配置、创建与修改持久化、键盘切换和窄窗导入草稿', { timeout: 90000 }, async () => {
+test('知识库总览、独立管理、草稿隔离、启停删除和窄窗导入', { timeout: 120000 }, async () => {
+  await mkdir(resolve('artifacts'), { recursive: true });
   const profile = await mkdtemp(join(tmpdir(), 'limea-knowledge-design-'));
   let app: ElectronApplication | undefined;
   const errors: string[] = [];
@@ -444,6 +450,7 @@ test('知识库页内配置、创建与修改持久化、键盘切换和窄窗�
       const window = BrowserWindow.getAllWindows()[0]!;
       window.setSize(1440, 960);
     });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.locator('.sidebar-settings').first().click();
     await page.getByRole('button', { name: '知识库', exact: true }).click();
     const settings = page.locator('.knowledge-settings-page');
@@ -476,30 +483,82 @@ test('知识库页内配置、创建与修改持久化、键盘切换和窄窗�
       .fill('整理同类产品的功能与用户反馈。');
     await configuration.screenshot({ path: resolve('artifacts/knowledge-configuration.png') });
     await configuration.getByRole('button', { name: '新建知识库', exact: true }).click();
-    await settings.getByRole('heading', { name: '产品研究', exact: true }).waitFor();
-    await settings.getByText('整理同类产品的功能与用户反馈。', { exact: true }).waitFor();
-    await settings.screenshot({ path: resolve('artifacts/knowledge-library-empty.png') });
-    await settings.getByRole('button', { name: '修改知识库', exact: true }).click();
-    await configuration.getByRole('heading', { name: '知识库配置', exact: true }).waitFor();
-    assert.equal(await page.getByRole('dialog').count(), 0, '修改知识库同样使用页内配置');
+    await settings.getByRole('button', { name: '打开 产品研究', exact: true }).waitFor();
+    assert.equal(await settings.locator('.knowledge-welcome-icon').count(), 1);
+    assert.equal(await settings.getByRole('tab').count(), 0, '总览不混入单库内容');
     assert.equal(
-      await configuration.getByRole('textbox', { name: '用途', exact: true }).inputValue(),
+      await settings
+        .getByRole('button', { name: '打开 产品研究', exact: true })
+        .evaluate((button) => button === document.activeElement),
+      true,
+    );
+    await page.keyboard.press('Enter');
+    await settings.getByRole('heading', { name: '产品研究', exact: true }).waitFor();
+    assert.equal(await settings.locator('.knowledge-welcome').count(), 0, '管理页留空间给内容');
+    assert.equal(
+      await settings.getByRole('textbox', { name: '资料路径' }).count(),
+      0,
+      '路径按需展开',
+    );
+    await settings.getByRole('tab', { name: '设置', exact: true }).click();
+    const form = settings.locator('.knowledge-config-form');
+    assert.equal(
+      await form.getByRole('textbox', { name: '用途', exact: true }).inputValue(),
       '整理同类产品的功能与用户反馈。',
     );
-    await configuration.getByRole('textbox', { name: '知识库名称' }).fill('不应保存的名称');
-    await configuration.getByRole('button', { name: '取消', exact: true }).click();
-    await settings.getByRole('heading', { name: '产品研究', exact: true }).waitFor();
-    await settings.getByRole('button', { name: '修改知识库', exact: true }).click();
-    await configuration.getByRole('textbox', { name: '知识库名称' }).fill('产品研究与规划');
-    await configuration
-      .getByRole('textbox', { name: '用途', exact: true })
-      .fill('持续整理产品规划资料。');
-    await configuration.getByRole('button', { name: '保存', exact: true }).click();
+    await form.getByRole('textbox', { name: '知识库名称' }).fill('不应保存的名称');
+    await form.getByRole('button', { name: '取消', exact: true }).click();
+    assert.equal(await form.getByRole('textbox', { name: '知识库名称' }).inputValue(), '产品研究');
+    await form.getByRole('textbox', { name: '知识库名称' }).fill('产品研究与规划');
+    await form.getByRole('textbox', { name: '用途', exact: true }).fill('持续整理产品规划资料。');
+    const failureDb = new DatabaseSync(join(profile, 'storage', 'limea.sqlite'));
+    try {
+      failureDb.exec(
+        "CREATE TRIGGER reject_knowledge_edit BEFORE UPDATE ON knowledge_bases BEGIN SELECT RAISE(FAIL, 'test-save-failure'); END",
+      );
+      await form.getByRole('button', { name: '保存', exact: true }).click();
+      await form.getByRole('alert').waitFor();
+      assert.equal(
+        await form.getByRole('textbox', { name: '知识库名称' }).inputValue(),
+        '产品研究与规划',
+        '保存失败保留输入',
+      );
+      assert.equal(
+        (await page.evaluate(() => window.limea.knowledgeRequest({ action: 'listBases' }))).bases!
+          .items[0]!.name,
+        '产品研究',
+        '保存失败不改变已持久化名称',
+      );
+    } finally {
+      failureDb.exec('DROP TRIGGER IF EXISTS reject_knowledge_edit');
+      failureDb.close();
+    }
+    await form.getByRole('button', { name: '保存', exact: true }).click();
     await settings.getByRole('heading', { name: '产品研究与规划', exact: true }).waitFor();
     const saved = await page.evaluate(() => window.limea.knowledgeRequest({ action: 'listBases' }));
     assert.equal(saved.bases!.items.length, 1, '编辑更新原知识库');
     assert.equal(saved.bases!.items[0]!.purpose, '持续整理产品规划资料。');
-    await settings.getByRole('button', { name: '添加资料', exact: true }).click();
+    await settings.getByRole('button', { name: '停用', exact: true }).click();
+    await settings.getByRole('button', { name: '启用', exact: true }).waitFor();
+    assert.equal(
+      await settings.getByRole('button', { name: '基于此库提问', exact: true }).isDisabled(),
+      true,
+    );
+    await settings.getByRole('button', { name: '返回知识库', exact: true }).click();
+    await settings
+      .getByRole('button', { name: '打开 产品研究与规划', exact: true })
+      .getByText('已停用', { exact: true })
+      .waitFor();
+    await settings.getByRole('button', { name: '打开 产品研究与规划', exact: true }).click();
+    await settings.getByRole('tab', { name: '设置', selected: true }).waitFor();
+    await settings.getByRole('button', { name: '启用', exact: true }).click();
+    await settings.getByRole('button', { name: '停用', exact: true }).waitFor();
+    await form.getByRole('textbox', { name: '用途', exact: true }).fill('尚未保存的用途');
+    await settings.getByRole('tab', { name: '素材', exact: true }).click();
+    await settings
+      .locator('.knowledge-library-heading')
+      .getByRole('button', { name: '添加资料', exact: true })
+      .click();
     assert.equal(
       await settings
         .getByRole('textbox', { name: '资料路径' })
@@ -512,16 +571,54 @@ test('知识库页内配置、创建与修改持久化、键盘切换和窄窗�
     await settings.getByRole('tab', { name: '知识页', selected: true }).waitFor();
     await page.keyboard.press('ArrowRight');
     await settings.getByRole('tab', { name: '整理任务', selected: true }).waitFor();
+    await settings.getByRole('button', { name: '返回知识库', exact: true }).click();
     const longName = '学习资料与产品研究'.repeat(8);
     await settings.getByRole('button', { name: '新建知识库', exact: true }).click();
     await configuration.getByRole('textbox', { name: '知识库名称' }).fill(longName);
     await configuration.getByRole('button', { name: '新建知识库', exact: true }).click();
-    await settings.getByRole('heading', { name: longName, exact: true }).waitFor();
+    await settings.getByRole('button', { name: `打开 ${longName}`, exact: true }).waitFor();
+    assert.equal(await settings.locator('.knowledge-library-card').count(), 2);
+    assert.equal(await settings.locator('.knowledge-welcome-icon').count(), 1);
+    const rows = await settings.locator('.knowledge-library-card').evaluateAll((elements) =>
+      elements.map((element) => {
+        const rect = element.getBoundingClientRect();
+        return { x: rect.x, y: rect.y, bottom: rect.bottom, width: rect.width };
+      }),
+    );
+    assert.equal(rows[0]!.x, rows[1]!.x);
+    assert.equal(rows[0]!.width, rows[1]!.width);
+    assert.ok(rows[1]!.y > rows[0]!.bottom, '知识库单列排列');
+    await settings.screenshot({ path: resolve('artifacts/knowledge-overview.png') });
+    await settings.getByRole('button', { name: `打开 ${longName}`, exact: true }).click();
     await settings.getByRole('tab', { name: '素材', selected: true }).waitFor();
-    assert.equal(await settings.getByRole('textbox', { name: '资料路径' }).inputValue(), '');
+    assert.equal(
+      await settings.getByRole('textbox', { name: '资料路径' }).count(),
+      0,
+      '新库不继承另一库的路径',
+    );
     await settings.getByRole('textbox', { name: '搜索此库' }).fill('unmatched-term');
     await settings.getByRole('button', { name: '搜索此库' }).click();
     await settings.getByRole('heading', { name: '没有匹配内容。' }).waitFor();
+    await settings.getByRole('button', { name: '返回知识库', exact: true }).click();
+    await settings.getByRole('button', { name: '打开 产品研究与规划', exact: true }).click();
+    await settings.getByRole('tab', { name: '整理任务', selected: true }).waitFor();
+    assert.equal(
+      await settings.getByRole('textbox', { name: '资料路径' }).inputValue(),
+      'E:\\previous-library',
+    );
+    assert.equal(await settings.getByRole('textbox', { name: '搜索此库' }).inputValue(), '');
+    await settings.getByRole('tab', { name: '设置', exact: true }).click();
+    assert.equal(
+      await form.getByRole('textbox', { name: '用途', exact: true }).inputValue(),
+      '尚未保存的用途',
+    );
+    await settings.getByRole('button', { name: '返回知识库', exact: true }).click();
+    await settings.getByRole('button', { name: `打开 ${longName}`, exact: true }).click();
+    await settings.getByRole('heading', { name: '没有匹配内容。' }).waitFor();
+    assert.equal(
+      await settings.getByRole('textbox', { name: '搜索此库' }).inputValue(),
+      'unmatched-term',
+    );
     await settings.getByRole('button', { name: '返回列表' }).click();
     await app.evaluate(({ BrowserWindow }) => {
       const window = BrowserWindow.getAllWindows()[0]!;
@@ -529,24 +626,23 @@ test('知识库页内配置、创建与修改持久化、键盘切换和窄窗�
       window.setSize(900, 820);
     });
     await page.waitForFunction(() => innerWidth <= 900);
-    await settings.getByRole('button', { name: '添加资料', exact: true }).waitFor();
     assert.equal(
       await settings.evaluate((root) => root.scrollWidth > root.clientWidth),
       false,
       '窄窗口长名称不造成横向溢出',
     );
     await settings.screenshot({ path: resolve('artifacts/knowledge-narrow.png') });
-    await settings.getByRole('button', { name: '修改知识库', exact: true }).click();
-    await configuration.getByRole('heading', { name: '知识库配置', exact: true }).waitFor();
+    await settings.getByRole('tab', { name: '设置', exact: true }).click();
     assert.equal(
-      await configuration.evaluate((root) => root.scrollWidth > root.clientWidth),
+      await settings.evaluate((root) => root.scrollWidth > root.clientWidth),
       false,
-      '配置页面在窄窗口内不横向溢出',
+      '设置表单在窄窗口内不横向溢出',
     );
-    await configuration.screenshot({
-      path: resolve('artifacts/knowledge-configuration-narrow.png'),
-    });
-    await configuration.getByRole('button', { name: '返回知识库', exact: true }).click();
+    await settings.screenshot({ path: resolve('artifacts/knowledge-configuration-narrow.png') });
+    await settings
+      .locator('.knowledge-library-heading')
+      .getByRole('button', { name: '添加资料', exact: true })
+      .click();
     await settings.getByRole('textbox', { name: '资料路径' }).fill('E:\\study-notes');
     await settings.getByRole('button', { name: '在聊天中整理', exact: true }).click();
     await page.waitForFunction(() => {
@@ -563,6 +659,79 @@ test('知识库页内配置、创建与修改持久化、键盘切换和窄窗�
       window.limea.listSessions({ conversationMode: 'work', limit: 20 }),
     );
     assert.equal(sessions.items.length, 0, '导入入口只准备草稿，不发送消息或启动模型');
+    await page.reload();
+    await page.waitForFunction(
+      async () => (await window.limea.getStartupState()).phase === 'shell-ready',
+    );
+    await page.locator('.sidebar-settings').first().click();
+    await page.getByRole('button', { name: '知识库', exact: true }).click();
+    await settings
+      .getByRole('button', { name: '打开 产品研究与规划', exact: true })
+      .getByText('持续整理产品规划资料。', { exact: true })
+      .waitFor();
+    await settings.getByRole('button', { name: `打开 ${longName}`, exact: true }).click();
+    await settings.getByRole('tab', { name: '设置', exact: true }).click();
+    await settings.getByRole('button', { name: '删除知识库', exact: true }).click();
+    const deletion = page.getByRole('dialog');
+    await deletion
+      .getByText('0 个素材 · 0 个知识页 · 0 个任务 · 0 字节原文', { exact: true })
+      .waitFor();
+    const deleteButton = deletion.getByRole('button', { name: '删除知识库', exact: true });
+    assert.equal(await deleteButton.isDisabled(), true, '未确认名称不能删除');
+    await deletion.getByRole('textbox').fill('错误的名称');
+    assert.equal(await deleteButton.isDisabled(), true);
+    await page.keyboard.press('Escape');
+    assert.equal(
+      (await page.evaluate(() => window.limea.knowledgeRequest({ action: 'listBases' }))).bases!
+        .items.length,
+      2,
+      '取消保留知识库',
+    );
+    await settings.getByRole('button', { name: '删除知识库', exact: true }).click();
+    await deletion.getByRole('textbox').fill(longName);
+    await deleteButton.click();
+    await settings.getByRole('button', { name: '打开 产品研究与规划', exact: true }).waitFor();
+    assert.equal(await settings.locator('.knowledge-library-card').count(), 1);
+    assert.equal(await settings.locator('.knowledge-welcome-icon').count(), 1);
+    assert.equal(
+      (await page.evaluate(() => window.limea.knowledgeRequest({ action: 'listBases' }))).bases!
+        .items.length,
+      1,
+    );
+
+    await page
+      .locator('.settings-navigation:visible')
+      .getByRole('button', { name: '外观', exact: true })
+      .click();
+    await page.getByRole('combobox', { name: '明暗主题' }).click();
+    await page.getByRole('option', { name: '浅色', exact: true }).click();
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+    await page.locator('.settings-back:visible').click();
+    await page.locator('button.sidebar-profile:visible').click();
+    const language = page.getByRole('menuitem', { name: /^界面语言/ });
+    await language.focus();
+    await language.press('ArrowRight');
+    const english = page.getByRole('menuitemradio', { name: 'English', exact: true });
+    await english.focus();
+    await english.press('Enter');
+    await page.waitForFunction(() => document.documentElement.lang === 'en-US');
+    await page.locator('.workspace-root:visible .sidebar-settings').click();
+    await page
+      .locator('.settings-navigation:visible')
+      .getByRole('button', { name: 'Knowledge base', exact: true })
+      .click();
+    await settings.getByRole('heading', { name: 'Your knowledge bases', exact: true }).waitFor();
+    await settings
+      .getByRole('button', { name: 'Open 产品研究与规划', exact: true })
+      .getByText('Enabled', { exact: true })
+      .waitFor();
+    assert.equal(await settings.evaluate((root) => root.scrollWidth > root.clientWidth), false);
+    await settings.screenshot({ path: resolve('artifacts/knowledge-overview-light-en.png') });
+    await settings.getByRole('button', { name: 'Open 产品研究与规划', exact: true }).click();
+    await settings.getByRole('tab', { name: 'Settings', exact: true }).click();
+    await form.getByRole('textbox', { name: 'Purpose', exact: true }).waitFor();
+    assert.equal(await settings.evaluate((root) => root.scrollWidth > root.clientWidth), false);
+    await settings.screenshot({ path: resolve('artifacts/knowledge-settings-light-en.png') });
     assert.deepEqual(errors, []);
   } finally {
     await app?.close();
