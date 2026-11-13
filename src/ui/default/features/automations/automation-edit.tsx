@@ -1,15 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, CalendarClock, Trash2 } from 'lucide-react';
+import { ArrowLeft, CalendarClock } from 'lucide-react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
-import type { Automation, AutomationRunPage } from '../../../../shared/contracts/automations.ts';
+import type { Automation } from '../../../../shared/contracts/automations.ts';
 import { AUTOMATION_INTERVAL_MAX } from '../../../../shared/contracts/automations.ts';
 import type { PermissionMode } from '../../../../shared/contracts/workspaces.ts';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Textarea } from '../../components/ui/textarea';
 import { Select } from '../../components/ui/select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { computeAutomationNextRunAt } from '../../../../shared/automations/automation-cron.ts';
 import {
   WEEKDAY_ORDER,
@@ -38,8 +37,6 @@ export interface AutomationDraft {
 }
 
 type EndKind = 'never' | 'runs' | 'date';
-
-const RUNS_PAGE_SIZE = 8;
 
 function draftBuilder(draft?: AutomationDraft, automation?: Automation | null): CronBuilderState {
   if (automation) {
@@ -95,8 +92,6 @@ export function AutomationEdit({
   active,
   onBack,
   onSaved,
-  onDeleted,
-  onOpenSession,
 }: {
   services: DesktopApi;
   automation: Automation | null;
@@ -105,9 +100,7 @@ export function AutomationEdit({
   now: number;
   active: boolean;
   onBack(): void;
-  onSaved(automationId: string): void;
-  onDeleted(): void;
-  onOpenSession(sessionId: string): void;
+  onSaved(automation: Automation): void;
 }) {
   const { t } = useTranslation('shell');
   const chatOrigin = automation?.origin === 'chat';
@@ -118,6 +111,8 @@ export function AutomationEdit({
   // 没有 rule 且 cron 无法无损反解析的（固定月日、#/L、未知表达式）才锁定调度。
   const scheduleLocked =
     chatOrigin ||
+    automation?.lifecycleStatus === 'completed' ||
+    automation?.lifecycleStatus === 'failed' ||
     (automation != null &&
       automation.scheduleRule == null &&
       !canVisualizeCronInAutomationEditor(automation.cronExpr));
@@ -143,7 +138,6 @@ export function AutomationEdit({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const dirty = useRef(false);
   const [workspaces, setWorkspaces] = useState<
     { workspaceId: string; root: string; kind: string }[] | null
@@ -210,26 +204,36 @@ export function AutomationEdit({
   const validate = (): string | null => {
     if (!title.trim()) return t('chat.automations.error.titleRequired');
     if (!prompt.trim()) return t('chat.automations.error.promptRequired');
-    if (builder.frequency === 'custom' && builder.customUnit) {
+    if (!scheduleLocked && builder.frequency === 'custom' && builder.customUnit) {
       const interval = Math.floor(builder.customInterval);
       if (!Number.isInteger(interval) || interval < 1 || interval > AUTOMATION_INTERVAL_MAX)
         return t('chat.automations.error.intervalRange', { max: String(AUTOMATION_INTERVAL_MAX) });
     }
-    if (endKind === 'runs' && (!Number.isInteger(maxRuns) || maxRuns < 1 || maxRuns > 1000))
+    const endsChanged =
+      creating || JSON.stringify({ endKind, maxRuns, endDate }) !== initialEnds.current;
+    if (
+      endsChanged &&
+      endKind === 'runs' &&
+      (!Number.isInteger(maxRuns) || maxRuns < 1 || maxRuns > 1000)
+    )
       return t('chat.automations.error.maxRunsRange');
-    if (endKind === 'date') {
+    if (endsChanged && endKind === 'date') {
       const endAt = localDateEnd(endDate);
       if (!endAt || endAt <= now) return t('chat.automations.error.endDate');
     }
     return null;
   };
 
+  const savingRef = useRef(false);
+  const initialEnds = useRef(JSON.stringify({ endKind, maxRuns, endDate }));
   const save = async () => {
+    if (savingRef.current) return;
     const problem = validate();
     if (problem) {
       setError(problem);
       return;
     }
+    savingRef.current = true;
     setSaving(true);
     setError(null);
     try {
@@ -250,109 +254,86 @@ export function AutomationEdit({
         builderScheduleFingerprint(builder) !== initialScheduleFingerprint.current;
       const endsInput =
         endKind === 'never'
-          ? { recurring: true }
+          ? { recurring: true, maxRuns: null, endAt: null }
           : endKind === 'runs'
-            ? { recurring: false, maxRuns }
-            : { recurring: true, endAt: localDateEnd(endDate) };
+            ? { recurring: false, maxRuns, endAt: null }
+            : { recurring: true, maxRuns: null, endAt: localDateEnd(endDate) };
       if (creating) {
         const created = await services.createAutomation({
           title: title.trim(),
           prompt: prompt.trim(),
           ...(scheduleLocked ? { cronExpr: '0 9 * * *' } : scheduleInput),
-          ...endsInput,
+          recurring: endsInput.recurring,
+          ...(endsInput.maxRuns != null ? { maxRuns: endsInput.maxRuns } : {}),
+          ...(endsInput.endAt != null ? { endAt: endsInput.endAt } : {}),
           ...(workspaceId ? { workspaceId } : { workspaceId: null }),
           permissionMode,
           origin: 'page',
         });
         dirty.current = false;
-        onSaved(created.automationId);
+        onSaved(created);
         return;
       }
       const target = automation!;
-      await services.updateAutomation(target.automationId, {
+      const updated = await services.updateAutomation(target.automationId, {
         ...(title.trim() !== target.title ? { title: title.trim() } : {}),
         ...(prompt.trim() !== target.prompt ? { prompt: prompt.trim() } : {}),
         ...(scheduleChanged ? scheduleInput : {}),
-        ...(endsInput.recurring !== target.recurring ||
-        endsInput.maxRuns !== target.maxRuns ||
-        endsInput.endAt !== target.endAt
-          ? endsInput
-          : {}),
+        ...(JSON.stringify({ endKind, maxRuns, endDate }) !== initialEnds.current ? endsInput : {}),
         ...(permissionMode !== target.permissionMode ? { permissionMode } : {}),
         ...(workspaceId !== (target.workspaceId ?? '') ? { workspaceId: workspaceId || null } : {}),
       });
       dirty.current = false;
-      onSaved(target.automationId);
+      onSaved(updated);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('chat.automations.actionFailed'));
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
 
   const requestBack = () => {
+    if (savingRef.current) return;
     if (dirty.current) setConfirmLeave(true);
     else onBack();
   };
 
   return (
-    <div className="automations-edit">
-      <header className="automations-header">
-        <div className="automations-header-title">
-          <Button
-            aria-label={t('chat.automations.back')}
-            onClick={requestBack}
-            size="icon-sm"
-            variant="ghost"
-          >
-            <ArrowLeft />
-          </Button>
-          <h1>{creating ? t('chat.automations.createTitle') : automation?.title}</h1>
-        </div>
-        {!creating && (
-          <div className="automations-header-actions">
-            <Button
-              disabled={saving}
-              onClick={() => {
-                if (!confirmDelete) {
-                  setConfirmDelete(true);
-                  return;
-                }
-                void (async () => {
-                  if (!automation) return;
-                  try {
-                    await services.deleteAutomation(automation.automationId);
-                    onDeleted();
-                  } catch {
-                    setConfirmDelete(false);
-                    setError(t('chat.automations.actionFailed'));
-                  }
-                })();
-              }}
-              size="sm"
-              variant={confirmDelete ? 'destructive' : 'ghost'}
-            >
-              <Trash2 aria-hidden="true" />
-              {t(confirmDelete ? 'chat.automations.deleteConfirm' : 'chat.automations.delete')}
+    <div className="automations-page">
+      <div className="automations-content automations-edit">
+        <Button
+          className="automations-back"
+          disabled={saving}
+          onClick={requestBack}
+          variant="ghost"
+          size="sm"
+        >
+          <ArrowLeft />
+          {t(creating ? 'chat.automations.back' : 'chat.automations.backToTask')}
+        </Button>
+        <header className="automations-header">
+          <div>
+            <h1>{t(creating ? 'chat.automations.createTitle' : 'chat.automations.editTask')}</h1>
+            <p className="automations-subtitle">
+              {creating ? t('chat.automations.editorHint') : automation?.title}
+            </p>
+          </div>
+        </header>
+        {confirmLeave && (
+          <div className="automations-leave-banner" role="alert">
+            <span>{t('chat.automations.unsaved')}</span>
+            <Button disabled={saving} onClick={onBack} size="sm" variant="ghost">
+              {t('chat.automations.discard')}
+            </Button>
+            <Button onClick={() => setConfirmLeave(false)} size="sm">
+              {t('chat.automations.keepEditing')}
             </Button>
           </div>
         )}
-      </header>
-      {confirmLeave && (
-        <div className="automations-leave-banner" role="alertdialog">
-          <span>{t('chat.automations.unsaved')}</span>
-          <Button onClick={onBack} size="sm" variant="ghost">
-            {t('chat.automations.discard')}
-          </Button>
-          <Button onClick={() => setConfirmLeave(false)} size="sm">
-            {t('chat.automations.keepEditing')}
-          </Button>
-        </div>
-      )}
-      {creating ? (
         <AutomationEditForm
           active={active}
-          automation={null}
+          automation={automation}
           builder={builder}
           builderTouch={builderTouch}
           endDate={endDate}
@@ -363,7 +344,7 @@ export function AutomationEdit({
           preview={preview}
           prompt={prompt}
           saving={saving}
-          scheduleLocked={false}
+          scheduleLocked={scheduleLocked}
           setEndDate={touch(setEndDate)}
           setEndKind={touch(setEndKind)}
           setMaxRuns={touch(setMaxRuns)}
@@ -378,51 +359,7 @@ export function AutomationEdit({
           onSave={() => void save()}
           t={t}
         />
-      ) : (
-        <Tabs className="automations-edit-tabs" defaultValue="settings">
-          <TabsList aria-label={t('chat.automations.tabs')}>
-            <TabsTrigger value="settings">{t('chat.automations.tab.settings')}</TabsTrigger>
-            <TabsTrigger value="history">{t('chat.automations.tab.history')}</TabsTrigger>
-          </TabsList>
-          <TabsContent value="settings">
-            <AutomationEditForm
-              active={active}
-              automation={automation}
-              builder={builder}
-              builderTouch={builderTouch}
-              endDate={endDate}
-              endKind={endKind}
-              error={error}
-              maxRuns={maxRuns}
-              permissionMode={permissionMode}
-              preview={preview}
-              prompt={prompt}
-              saving={saving}
-              scheduleLocked={scheduleLocked}
-              setEndDate={touch(setEndDate)}
-              setEndKind={touch(setEndKind)}
-              setMaxRuns={touch(setMaxRuns)}
-              setPermissionMode={touch(setPermissionMode)}
-              setPrompt={touch(setPrompt)}
-              setTitle={touch(setTitle)}
-              setWorkspaceId={touch(setWorkspaceId)}
-              title={title}
-              workspaceId={workspaceId}
-              workspaces={workspaces}
-              onCancel={requestBack}
-              onSave={() => void save()}
-              t={t}
-            />
-          </TabsContent>
-          <TabsContent value="history">
-            <AutomationRuns
-              automationId={automation?.automationId ?? ''}
-              onOpenSession={onOpenSession}
-              services={services}
-            />
-          </TabsContent>
-        </Tabs>
-      )}
+      </div>
     </div>
   );
 }
@@ -517,312 +454,330 @@ function AutomationEditForm(props: {
         onSave();
       }}
     >
-      <label className="automations-field">
-        <span>{t('chat.automations.form.title')}</span>
-        <Input
-          aria-label={t('chat.automations.form.title')}
-          onChange={(event) => setTitle(event.currentTarget.value)}
-          value={title}
-        />
-      </label>
-      <label className="automations-field">
-        <span>{t('chat.automations.form.prompt')}</span>
-        <Textarea
-          aria-label={t('chat.automations.form.prompt')}
-          onChange={(event) => setPrompt(event.currentTarget.value)}
-          placeholder={t('chat.automations.form.promptPlaceholder')}
-          rows={4}
-          value={prompt}
-        />
-      </label>
-
-      <fieldset className="automations-field automations-schedule">
-        <legend>{t('chat.automations.form.schedule')}</legend>
-        {scheduleLocked ? (
-          <p className="automations-schedule-locked">
-            <CalendarClock aria-hidden="true" />
-            {t('chat.automations.form.scheduleLocked', {
-              schedule: describeAutomationCardSchedule(automation!, t),
-            })}
-          </p>
-        ) : (
-          <>
-            <div className="automations-schedule-row">
-              <Select<CronFrequency>
-                aria-label={t('chat.automations.form.frequency')}
-                onValueChange={(value) => builderTouch({ frequency: value })}
-                options={[
-                  { value: 'hourly', label: t('chat.automations.frequency.hourly') },
-                  { value: 'daily', label: t('chat.automations.frequency.daily') },
-                  { value: 'weekdays', label: t('chat.automations.frequency.weekdays') },
-                  { value: 'weekly', label: t('chat.automations.frequency.weekly') },
-                  { value: 'monthly', label: t('chat.automations.frequency.monthly') },
-                  { value: 'custom', label: t('chat.automations.frequency.custom') },
-                ]}
-                value={builder.frequency}
-              />
-              {builder.frequency === 'hourly' ? (
-                <Select
-                  aria-label={t('chat.automations.form.minute')}
-                  onValueChange={(value) => builderTouch({ minute: Number(value) })}
-                  options={minuteOptions}
-                  value={String(builder.minute)}
+      <fieldset className="automations-form-section" disabled={saving}>
+        <legend>{t('chat.automations.contentSection')}</legend>
+        <label className="automations-field">
+          <span>{t('chat.automations.form.title')}</span>
+          <Input
+            aria-label={t('chat.automations.form.title')}
+            onChange={(event) => setTitle(event.currentTarget.value)}
+            value={title}
+          />
+        </label>
+        <label className="automations-field">
+          <span>{t('chat.automations.form.prompt')}</span>
+          <Textarea
+            aria-label={t('chat.automations.form.prompt')}
+            onChange={(event) => setPrompt(event.currentTarget.value)}
+            placeholder={t('chat.automations.form.promptPlaceholder')}
+            rows={4}
+            value={prompt}
+          />
+        </label>
+      </fieldset>
+      <fieldset className="automations-form-section" disabled={saving}>
+        <legend>{t('chat.automations.scheduleSection')}</legend>
+        <fieldset className="automations-field automations-schedule">
+          <legend>{t('chat.automations.form.schedule')}</legend>
+          {scheduleLocked ? (
+            <p className="automations-schedule-locked">
+              <CalendarClock aria-hidden="true" />
+              {t('chat.automations.form.scheduleLocked', {
+                schedule: describeAutomationCardSchedule(automation!, t),
+              })}
+            </p>
+          ) : (
+            <>
+              <div className="automations-schedule-row">
+                <Select<CronFrequency>
+                  aria-label={t('chat.automations.form.frequency')}
+                  onValueChange={(value) => builderTouch({ frequency: value })}
+                  options={[
+                    { value: 'hourly', label: t('chat.automations.frequency.hourly') },
+                    { value: 'daily', label: t('chat.automations.frequency.daily') },
+                    { value: 'weekdays', label: t('chat.automations.frequency.weekdays') },
+                    { value: 'weekly', label: t('chat.automations.frequency.weekly') },
+                    { value: 'monthly', label: t('chat.automations.frequency.monthly') },
+                    { value: 'custom', label: t('chat.automations.frequency.custom') },
+                  ]}
+                  value={builder.frequency}
                 />
-              ) : showsTimeOfDay ? (
-                <>
-                  <Select
-                    aria-label={t('chat.automations.form.hour')}
-                    onValueChange={(value) => builderTouch({ hour: Number(value) })}
-                    options={hourOptions}
-                    value={String(builder.hour)}
-                  />
-                  <span className="automations-time-sep">:</span>
+                {builder.frequency === 'hourly' ? (
                   <Select
                     aria-label={t('chat.automations.form.minute')}
                     onValueChange={(value) => builderTouch({ minute: Number(value) })}
                     options={minuteOptions}
                     value={String(builder.minute)}
                   />
-                </>
-              ) : null}
-            </div>
-
-            {builder.frequency === 'weekly' && (
-              <div
-                aria-label={t('chat.automations.form.weekdays')}
-                className="automations-weekdays"
-                role="group"
-              >
-                {WEEKDAY_ORDER.map((day) => {
-                  const checked = builder.weekdays.includes(day);
-                  return (
-                    <button
-                      aria-pressed={checked}
-                      className={`automations-weekday${checked ? ' is-active' : ''}`}
-                      key={day}
-                      onClick={() =>
-                        builderTouch({
-                          weekdays: checked
-                            ? builder.weekdays.filter((item) => item !== day)
-                            : [...builder.weekdays, day],
-                        })
-                      }
-                      type="button"
-                    >
-                      {t(`chat.automations.weekday.${day}` as never)}
-                    </button>
-                  );
-                })}
+                ) : showsTimeOfDay ? (
+                  <>
+                    <Select
+                      aria-label={t('chat.automations.form.hour')}
+                      onValueChange={(value) => builderTouch({ hour: Number(value) })}
+                      options={hourOptions}
+                      value={String(builder.hour)}
+                    />
+                    <span className="automations-time-sep">:</span>
+                    <Select
+                      aria-label={t('chat.automations.form.minute')}
+                      onValueChange={(value) => builderTouch({ minute: Number(value) })}
+                      options={minuteOptions}
+                      value={String(builder.minute)}
+                    />
+                  </>
+                ) : null}
               </div>
-            )}
-            {builder.frequency === 'monthly' && (
-              <label className="automations-field automations-field-inline">
-                <span>{t('chat.automations.form.dayOfMonth')}</span>
-                <Input
-                  max={31}
-                  min={1}
-                  onChange={(event) =>
-                    builderTouch({ dayOfMonth: Number(event.currentTarget.value) })
-                  }
-                  type="number"
-                  value={builder.dayOfMonth}
-                />
-              </label>
-            )}
 
-            {builder.frequency === 'custom' && (
-              <div className="automations-custom">
-                <div className="automations-schedule-row">
-                  <Select<CustomRepeatUnit>
-                    aria-label={t('chat.automations.form.customUnit')}
-                    onValueChange={(value) => builderTouch({ customUnit: value })}
-                    options={[
-                      { value: 'minute', label: t('chat.automations.customRepeat.unit.minute') },
-                      { value: 'hourly', label: t('chat.automations.customRepeat.unit.hour') },
-                      { value: 'daily', label: t('chat.automations.customRepeat.unit.day') },
-                      { value: 'weekly', label: t('chat.automations.customRepeat.unit.week') },
-                      { value: 'monthly', label: t('chat.automations.customRepeat.unit.month') },
-                      { value: 'yearly', label: t('chat.automations.customRepeat.unit.year') },
-                    ]}
-                    value={builder.customUnit}
-                  />
+              {builder.frequency === 'weekly' && (
+                <div
+                  aria-label={t('chat.automations.form.weekdays')}
+                  className="automations-weekdays"
+                  role="group"
+                >
+                  {WEEKDAY_ORDER.map((day) => {
+                    const checked = builder.weekdays.includes(day);
+                    return (
+                      <button
+                        aria-pressed={checked}
+                        className={`automations-weekday${checked ? ' is-active' : ''}`}
+                        key={day}
+                        onClick={() =>
+                          builderTouch({
+                            weekdays: checked
+                              ? builder.weekdays.filter((item) => item !== day)
+                              : [...builder.weekdays, day],
+                          })
+                        }
+                        type="button"
+                      >
+                        {t(`chat.automations.weekday.${day}` as never)}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {builder.frequency === 'monthly' && (
+                <label className="automations-field automations-field-inline">
+                  <span>{t('chat.automations.form.dayOfMonth')}</span>
                   <Input
-                    aria-label={t('chat.automations.form.customInterval')}
-                    max={AUTOMATION_INTERVAL_MAX}
+                    max={31}
                     min={1}
                     onChange={(event) =>
-                      builderTouch({ customInterval: Number(event.currentTarget.value) })
+                      builderTouch({ dayOfMonth: Number(event.currentTarget.value) })
                     }
                     type="number"
-                    value={builder.customInterval}
+                    value={builder.dayOfMonth}
                   />
-                </div>
-                {builder.customUnit === 'weekly' && (
-                  <div
-                    aria-label={t('chat.automations.form.weekdays')}
-                    className="automations-weekdays"
-                    role="group"
-                  >
-                    {WEEKDAY_ORDER.map((day) => {
-                      const checked = builder.customWeekdays.includes(day);
-                      return (
-                        <button
-                          aria-pressed={checked}
-                          className={`automations-weekday${checked ? ' is-active' : ''}`}
-                          key={day}
-                          onClick={() =>
+                </label>
+              )}
+
+              {builder.frequency === 'custom' && (
+                <div className="automations-custom">
+                  <div className="automations-schedule-row">
+                    <Select<CustomRepeatUnit>
+                      aria-label={t('chat.automations.form.customUnit')}
+                      onValueChange={(value) => builderTouch({ customUnit: value })}
+                      options={[
+                        { value: 'minute', label: t('chat.automations.customRepeat.unit.minute') },
+                        { value: 'hourly', label: t('chat.automations.customRepeat.unit.hour') },
+                        { value: 'daily', label: t('chat.automations.customRepeat.unit.day') },
+                        { value: 'weekly', label: t('chat.automations.customRepeat.unit.week') },
+                        { value: 'monthly', label: t('chat.automations.customRepeat.unit.month') },
+                        { value: 'yearly', label: t('chat.automations.customRepeat.unit.year') },
+                      ]}
+                      value={builder.customUnit}
+                    />
+                    <Input
+                      aria-label={t('chat.automations.form.customInterval')}
+                      max={AUTOMATION_INTERVAL_MAX}
+                      min={1}
+                      onChange={(event) =>
+                        builderTouch({ customInterval: Number(event.currentTarget.value) })
+                      }
+                      type="number"
+                      value={builder.customInterval}
+                    />
+                  </div>
+                  {builder.customUnit === 'weekly' && (
+                    <div
+                      aria-label={t('chat.automations.form.weekdays')}
+                      className="automations-weekdays"
+                      role="group"
+                    >
+                      {WEEKDAY_ORDER.map((day) => {
+                        const checked = builder.customWeekdays.includes(day);
+                        return (
+                          <button
+                            aria-pressed={checked}
+                            className={`automations-weekday${checked ? ' is-active' : ''}`}
+                            key={day}
+                            onClick={() =>
+                              builderTouch({
+                                customWeekdays: checked
+                                  ? builder.customWeekdays.filter((item) => item !== day)
+                                  : [...builder.customWeekdays, day],
+                              })
+                            }
+                            type="button"
+                          >
+                            {t(`chat.automations.weekday.${day}` as never)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {builder.customUnit === 'monthly' && (
+                    <div className="automations-schedule-row">
+                      <Select<'date' | 'weekday'>
+                        aria-label={t('chat.automations.form.monthlyMode')}
+                        onValueChange={(value) => builderTouch({ customMonthlyMode: value })}
+                        options={[
+                          { value: 'date', label: t('chat.automations.customRepeat.byDate') },
+                          { value: 'weekday', label: t('chat.automations.customRepeat.byWeekday') },
+                        ]}
+                        value={builder.customMonthlyMode}
+                      />
+                      {builder.customMonthlyMode === 'date' && (
+                        <Input
+                          aria-label={t('chat.automations.form.monthDays')}
+                          max={31}
+                          min={1}
+                          onChange={(event) =>
                             builderTouch({
-                              customWeekdays: checked
-                                ? builder.customWeekdays.filter((item) => item !== day)
-                                : [...builder.customWeekdays, day],
+                              customMonthDays: event.currentTarget.value
+                                .split(',')
+                                .map((piece) => Number(piece.trim()))
+                                .filter(
+                                  (value) => Number.isInteger(value) && value >= 1 && value <= 31,
+                                ),
                             })
                           }
-                          type="button"
-                        >
-                          {t(`chat.automations.weekday.${day}` as never)}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-                {builder.customUnit === 'monthly' && (
-                  <div className="automations-schedule-row">
-                    <Select<'date' | 'weekday'>
-                      aria-label={t('chat.automations.form.monthlyMode')}
-                      onValueChange={(value) => builderTouch({ customMonthlyMode: value })}
-                      options={[
-                        { value: 'date', label: t('chat.automations.customRepeat.byDate') },
-                        { value: 'weekday', label: t('chat.automations.customRepeat.byWeekday') },
-                      ]}
-                      value={builder.customMonthlyMode}
-                    />
-                    {builder.customMonthlyMode === 'date' && (
+                          placeholder="1, 15"
+                          value={builder.customMonthDays.join(',')}
+                        />
+                      )}
+                    </div>
+                  )}
+                  {builder.customUnit === 'yearly' && (
+                    <div className="automations-schedule-row">
+                      <Select
+                        aria-label={t('chat.automations.form.month')}
+                        onValueChange={(value) => builderTouch({ customMonth: Number(value) })}
+                        options={Array.from({ length: 12 }, (_, index) => ({
+                          value: String(index + 1),
+                          label: t(`chat.automations.month.${index + 1}` as never),
+                        }))}
+                        value={String(builder.customMonth)}
+                      />
                       <Input
-                        aria-label={t('chat.automations.form.monthDays')}
+                        aria-label={t('chat.automations.form.dayOfMonth')}
                         max={31}
                         min={1}
                         onChange={(event) =>
-                          builderTouch({
-                            customMonthDays: event.currentTarget.value
-                              .split(',')
-                              .map((piece) => Number(piece.trim()))
-                              .filter(
-                                (value) => Number.isInteger(value) && value >= 1 && value <= 31,
-                              ),
-                          })
+                          builderTouch({ customMonthDays: [Number(event.currentTarget.value)] })
                         }
-                        placeholder="1, 15"
-                        value={builder.customMonthDays.join(',')}
+                        type="number"
+                        value={builder.customMonthDays[0] ?? 1}
                       />
-                    )}
-                  </div>
-                )}
-                {builder.customUnit === 'yearly' && (
-                  <div className="automations-schedule-row">
-                    <Select
-                      aria-label={t('chat.automations.form.month')}
-                      onValueChange={(value) => builderTouch({ customMonth: Number(value) })}
-                      options={Array.from({ length: 12 }, (_, index) => ({
-                        value: String(index + 1),
-                        label: t(`chat.automations.month.${index + 1}` as never),
-                      }))}
-                      value={String(builder.customMonth)}
-                    />
-                    <Input
-                      aria-label={t('chat.automations.form.dayOfMonth')}
-                      max={31}
-                      min={1}
-                      onChange={(event) =>
-                        builderTouch({ customMonthDays: [Number(event.currentTarget.value)] })
-                      }
-                      type="number"
-                      value={builder.customMonthDays[0] ?? 1}
-                    />
-                  </div>
-                )}
-              </div>
-            )}
-          </>
-        )}
-        <p className="automations-preview">
-          <CalendarClock aria-hidden="true" />
-          {preview.text}
-          {preview.nextRunAt != null &&
-            ` · ${t('chat.automations.nextRun', { when: formatDateTime(preview.nextRunAt) })}`}
-        </p>
-      </fieldset>
-
-      <fieldset className="automations-field">
-        <legend>{t('chat.automations.form.ends')}</legend>
-        <div className="automations-schedule-row">
-          <Select<EndKind>
-            aria-label={t('chat.automations.form.ends')}
-            onValueChange={setEndKind}
-            options={[
-              { value: 'never', label: t('chat.automations.customRepeat.neverEnds') },
-              { value: 'runs', label: t('chat.automations.customRepeat.endsOption') },
-              { value: 'date', label: t('chat.automations.form.endsOnDate') },
-            ]}
-            value={endKind}
-          />
-          {endKind === 'runs' && (
-            <Input
-              aria-label={t('chat.automations.form.maxRuns')}
-              max={1000}
-              min={1}
-              onChange={(event) => setMaxRuns(Number(event.currentTarget.value))}
-              type="number"
-              value={maxRuns}
-            />
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
           )}
-          {endKind === 'date' && (
-            <Input
-              aria-label={t('chat.automations.form.endDate')}
-              onChange={(event) => setEndDate(event.currentTarget.value)}
-              type="date"
-              value={endDate}
+          <p className="automations-preview">
+            <CalendarClock aria-hidden="true" />
+            {scheduleLocked && automation
+              ? describeAutomationCardSchedule(automation, t)
+              : preview.text}
+            {!scheduleLocked &&
+              preview.nextRunAt != null &&
+              ` · ${t('chat.automations.nextRun', { when: formatDateTime(preview.nextRunAt) })}`}
+          </p>
+        </fieldset>
+
+        <fieldset
+          className="automations-field"
+          disabled={
+            automation?.lifecycleStatus === 'completed' || automation?.lifecycleStatus === 'failed'
+          }
+        >
+          <legend>{t('chat.automations.form.ends')}</legend>
+          <div className="automations-schedule-row">
+            <Select<EndKind>
+              aria-label={t('chat.automations.form.ends')}
+              onValueChange={setEndKind}
+              options={[
+                { value: 'never', label: t('chat.automations.customRepeat.neverEnds') },
+                { value: 'runs', label: t('chat.automations.customRepeat.endsOption') },
+                { value: 'date', label: t('chat.automations.form.endsOnDate') },
+              ]}
+              value={endKind}
             />
+            {endKind === 'runs' && (
+              <Input
+                aria-label={t('chat.automations.form.maxRuns')}
+                max={1000}
+                min={1}
+                onChange={(event) => setMaxRuns(Number(event.currentTarget.value))}
+                type="number"
+                value={maxRuns}
+              />
+            )}
+            {endKind === 'date' && (
+              <Input
+                aria-label={t('chat.automations.form.endDate')}
+                onChange={(event) => setEndDate(event.currentTarget.value)}
+                type="date"
+                value={endDate}
+              />
+            )}
+          </div>
+        </fieldset>
+      </fieldset>
+      <fieldset className="automations-form-section" disabled={saving}>
+        <legend>{t('chat.automations.environmentSection')}</legend>
+        <div className="automations-form-row">
+          <label className="automations-field">
+            <span>{t('chat.automations.form.permission')}</span>
+            <Select<PermissionMode>
+              aria-label={t('chat.automations.form.permission')}
+              onValueChange={setPermissionMode}
+              options={[
+                { value: 'request', label: t('chat.permission_request') },
+                { value: 'auto', label: t('chat.permission_auto') },
+                { value: 'full', label: t('chat.permission_full') },
+              ]}
+              value={permissionMode}
+            />
+          </label>
+          {props.active && workspaces != null && (
+            <label className="automations-field">
+              <span>{t('chat.automations.form.workspace')}</span>
+              <Select
+                aria-label={t('chat.automations.form.workspace')}
+                onValueChange={setWorkspaceId}
+                options={[
+                  { value: '', label: t('chat.automations.workspace.default') },
+                  ...workspaces.map((workspace) => ({
+                    value: workspace.workspaceId,
+                    label:
+                      workspace.kind === 'project'
+                        ? workspaceWorkspaceLabel(workspace.root)
+                        : t('chat.automations.workspace.default'),
+                  })),
+                ]}
+                value={workspaceId}
+              />
+            </label>
           )}
         </div>
       </fieldset>
-
-      <div className="automations-form-row">
-        <label className="automations-field">
-          <span>{t('chat.automations.form.permission')}</span>
-          <Select<PermissionMode>
-            aria-label={t('chat.automations.form.permission')}
-            onValueChange={setPermissionMode}
-            options={[
-              { value: 'request', label: t('chat.permission_request') },
-              { value: 'auto', label: t('chat.permission_auto') },
-              { value: 'full', label: t('chat.permission_full') },
-            ]}
-            value={permissionMode}
-          />
-        </label>
-        {props.active && workspaces != null && (
-          <label className="automations-field">
-            <span>{t('chat.automations.form.workspace')}</span>
-            <Select
-              aria-label={t('chat.automations.form.workspace')}
-              onValueChange={setWorkspaceId}
-              options={[
-                { value: '', label: t('chat.automations.workspace.default') },
-                ...workspaces.map((workspace) => ({
-                  value: workspace.workspaceId,
-                  label:
-                    workspace.kind === 'project'
-                      ? workspaceWorkspaceLabel(workspace.root)
-                      : t('chat.automations.workspace.default'),
-                })),
-              ]}
-              value={workspaceId}
-            />
-          </label>
-        )}
-      </div>
-
-      {error != null && <p className="automations-action-error">{error}</p>}
+      {error != null && (
+        <p className="automations-action-error" role="alert">
+          {error}
+        </p>
+      )}
       <div className="automations-form-actions">
         <Button disabled={saving} onClick={onCancel} type="button" variant="ghost">
           {t('chat.automations.cancel')}
@@ -832,120 +787,5 @@ function AutomationEditForm(props: {
         </Button>
       </div>
     </form>
-  );
-}
-
-function AutomationRuns({
-  services,
-  automationId,
-  onOpenSession,
-}: {
-  services: DesktopApi;
-  automationId: string;
-  onOpenSession(sessionId: string): void;
-}) {
-  const { t } = useTranslation('shell');
-  const [page, setPage] = useState<AutomationRunPage | null>(null);
-  const [cursorStack, setCursorStack] = useState<{ createdAt: number; runId: string }[] | null>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [reloadToken, setReloadToken] = useState(0);
-  const cursor = cursorStack?.at(-1) ?? null;
-
-  useEffect(() => {
-    if (!automationId) return;
-    let current = true;
-    void services
-      .listAutomationRuns({
-        automationId,
-        limit: RUNS_PAGE_SIZE,
-        ...(cursor ? { before: cursor } : {}),
-      })
-      .then((value) => {
-        if (current) {
-          setPage(value);
-          setError(null);
-        }
-      })
-      .catch(() => {
-        if (current) setError(t('chat.automations.runs.errorUnavailable'));
-      });
-    return () => {
-      current = false;
-    };
-  }, [services, automationId, cursor, reloadToken, t]);
-
-  if (error) return <p className="automations-action-error">{error}</p>;
-  if (!page) return <p className="automations-empty">{t('chat.automations.loading')}</p>;
-  if (page.items.length === 0)
-    return <p className="automations-empty">{t('chat.automations.runs.empty')}</p>;
-
-  return (
-    <div className="automations-runs">
-      <table className="automations-runs-table">
-        <thead>
-          <tr>
-            <th>{t('chat.automations.runs.col.trigger')}</th>
-            <th>{t('chat.automations.runs.col.triggered')}</th>
-            <th>{t('chat.automations.runs.col.status')}</th>
-            <th>{t('chat.automations.runs.col.actions')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {page.items.map((run) => (
-            <tr key={run.runId}>
-              <td>{t(`chat.automations.runs.trigger.${run.trigger}`)}</td>
-              <td>{formatDateTime(run.scheduledAt ?? run.createdAt)}</td>
-              <td>
-                {run.outcome != null
-                  ? t(`chat.automations.runs.outcome.${run.outcome}`)
-                  : t(`chat.automations.runs.dispatch.${run.dispatchStatus}`)}
-                {run.error != null && <span className="automations-run-error">{run.error}</span>}
-              </td>
-              <td>
-                {run.sessionId != null && (
-                  <Button onClick={() => onOpenSession(run.sessionId!)} size="sm" variant="ghost">
-                    {t('chat.automations.runs.openSession')}
-                  </Button>
-                )}
-                <Button
-                  onClick={() => {
-                    void services
-                      .deleteAutomationRun(run.runId)
-                      .then(() => setReloadToken((token) => token + 1))
-                      .catch(() => setError(t('chat.automations.actionFailed')));
-                  }}
-                  size="sm"
-                  variant="ghost"
-                >
-                  {t('chat.automations.runs.delete')}
-                </Button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="automations-runs-pager">
-        <Button
-          disabled={!cursorStack || cursorStack.length === 0}
-          onClick={() => setCursorStack((stack) => stack?.slice(0, -1) ?? null)}
-          size="sm"
-          variant="ghost"
-        >
-          {t('chat.automations.runs.prevPage')}
-        </Button>
-        <Button
-          disabled={page.nextCursor == null}
-          onClick={() =>
-            setCursorStack((stack) =>
-              page.nextCursor ? [...(stack ?? []), page.nextCursor] : stack,
-            )
-          }
-          size="sm"
-          variant="ghost"
-        >
-          {t('chat.automations.runs.nextPage')}
-        </Button>
-      </div>
-    </div>
   );
 }

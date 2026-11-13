@@ -105,6 +105,25 @@ html[data-background-active='wallpaper'] .workspace-single-surface .settings-pag
   background: transparent;
 }
 
+/* 定时任务的总览、管理与编辑共用宿主材质，避免页面实色底遮住壁纸。
+   卡片与悬停保留轻量衬底，输入框和浮层沿用原有控件背景。 */
+html[data-background-active='wallpaper'] .workspace-single-surface .automations-page {
+  --muted-foreground: color-mix(in oklab, var(--foreground) 88%, var(--background));
+  background: transparent;
+}
+
+html[data-background-active='wallpaper'] .automations-template-card {
+  background: color-mix(in oklab, var(--surface) 48%, transparent);
+}
+
+html[data-background-active='wallpaper'] .automations-template-card:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--surface-hover) 62%, transparent);
+}
+
+html[data-background-active='wallpaper'] .automations-task:hover {
+  background: color-mix(in oklab, var(--surface-hover) 36%, transparent);
+}
+
 html[data-background-active='wallpaper']
   .settings-page
   :is(.plugin-market-card, .plugin-market-detail) {

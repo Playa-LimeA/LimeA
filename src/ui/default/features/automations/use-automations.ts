@@ -41,5 +41,21 @@ export function useAutomations(services: DesktopApi, active: boolean) {
     };
   }, [active, refresh]);
 
-  return { items, error, refresh };
+  const accept = (automation: Automation) => {
+    requestId.current += 1;
+    setError(null);
+    setItems((current) => {
+      const previous = current ?? [];
+      return previous.some((item) => item.automationId === automation.automationId)
+        ? previous.map((item) =>
+            item.automationId === automation.automationId ? automation : item,
+          )
+        : [automation, ...previous];
+    });
+  };
+  const remove = (automationId: string) => {
+    requestId.current += 1;
+    setItems((current) => current?.filter((item) => item.automationId !== automationId) ?? null);
+  };
+  return { items, error, refresh, accept, remove };
 }
