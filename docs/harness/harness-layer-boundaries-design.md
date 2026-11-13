@@ -1,6 +1,6 @@
 # 运行内核与插件后台分层治理方案
 
-> 状态：第一、二批已实施（`d11dfe6`）；应用层后续批次中“类型已注入”“网络、错误与工具命名”“知识导入与并发调度”“连接策略与协议编码”与“文件系统与路径安全”的路径规则部分已实施，其余分批进行。方案日期：2026-11-08，依据 `dev` 分支 `f893d7d`；应用层清单于 2026-11-10 按 `dev` 分支 `2fa9bc5` 复核。运行与插件职责见[持久运行内核](./harness.md)、[插件管理](../plugins/plugin-management.md)和[工作区插件](../plugins/workspace-plugins.md)。
+> 状态：第一、二批已实施（`d11dfe6`）；应用层后续批次中“类型已注入”“网络、错误与工具命名”“知识导入与并发调度”“连接策略与协议编码”与“文件系统与路径安全”均已实施，应用层不再直接引用基础设施。方案日期：2026-11-08，依据 `dev` 分支 `f893d7d`；应用层清单于 2026-11-10 按 `dev` 分支 `2fa9bc5` 复核。运行与插件职责见[持久运行内核](./harness.md)、[插件管理](../plugins/plugin-management.md)和[工作区插件](../plugins/workspace-plugins.md)。
 
 本方案优先移除 Harness（智能体运行与编排内核）对具体连接实现的依赖，并补齐内核和插件后台的导入边界。通过可信后台装配为工具附加内部策略，保留现有写入审计和结果未知处理，不改变用户审批、工具名称或持久化格式。
 
@@ -163,13 +163,13 @@ flowchart TD
 
 方案起草时核实有 13 个应用层非测试文件直接引用基础设施；2026-11-10 复核为 16 个，新增来自工具授权拆分和知识服务拆分。它们不等价于运行时缺陷。
 
-| 类别                 | 文件                                                                                                                                                                                                                 | 状态与治理方向                                                                       |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| 类型已注入           | `commands/command-service.ts`、`images/image-service.ts`                                                                                                                                                             | 已实施，见下文                                                                       |
-| 文件系统与路径安全   | `files/file-browser-service.ts`、`files/file-change-rewind.ts`、`images/message-image-service.ts`、`conversations/command-authorization.ts`、`conversations/file-authorization.ts`、`knowledge/knowledge-service.ts` | 按实际系统操作提取必要端口，保留真实路径、链接和权限核验，不把文件系统调用迁入共享层 |
-| 知识导入与并发调度   | `knowledge/knowledge-import.ts`                                                                                                                                                                                      | 已实施，见下文                                                                       |
-| 连接策略与协议编码   | `connections/connection-service.ts`、`connections/credential-request.ts`、`connections/credential-write.ts`、`conversations/tool-permissions.ts`                                                                     | 已实施，见下文                                                                       |
-| 网络、错误与工具命名 | `search/search-service.ts`、`plugins/plugin-service.ts`、`skills/skill-service.ts`                                                                                                                                   | 已实施，见下文                                                                       |
+| 类别                 | 文件                                                                                                                                                                                                                 | 状态与治理方向 |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| 类型已注入           | `commands/command-service.ts`、`images/image-service.ts`                                                                                                                                                             | 已实施，见下文 |
+| 文件系统与路径安全   | `files/file-browser-service.ts`、`files/file-change-rewind.ts`、`images/message-image-service.ts`、`conversations/command-authorization.ts`、`conversations/file-authorization.ts`、`knowledge/knowledge-service.ts` | 已实施，见下文 |
+| 知识导入与并发调度   | `knowledge/knowledge-import.ts`                                                                                                                                                                                      | 已实施，见下文 |
+| 连接策略与协议编码   | `connections/connection-service.ts`、`connections/credential-request.ts`、`connections/credential-write.ts`、`conversations/tool-permissions.ts`                                                                     | 已实施，见下文 |
+| 网络、错误与工具命名 | `search/search-service.ts`、`plugins/plugin-service.ts`、`skills/skill-service.ts`                                                                                                                                   | 已实施，见下文 |
 
 本表路径相对 `src/application/`。`tool-permissions.ts` 现只引用连接写入解析，故从文件系统类别移到连接类别；`command-authorization.ts`、`file-authorization.ts` 与 `knowledge-service.ts` 引用工作区路径判定。每批先明确接口与合法依赖，再补相应规则；不以统一搬目录的方式替代职责划分。
 
@@ -225,6 +225,16 @@ flowchart TD
 - 不修改内核端口 `FileMutationStore`。
 
 测试中构造授权与撤销服务的约 40 处改为注入真实实现；直接加载编译产物的测试改从 `out/execution` 引用工厂，与其余模块共用同一错误类，否则 `instanceof` 判断会失效。`eslint.config.mjs` 对上述文件追加限制，`tests/tooling.test.ts` 补充探针。本次后，文件系统类只剩文件浏览服务与消息图片服务两个文件。
+
+#### 已实施：文件系统与路径安全（文件预览读取部分）
+
+2026-11-13 依据 `dev` 分支 `e5b2cf8` 实施，处理文件浏览服务与消息图片服务。文件浏览服务的视图生命周期、订阅、事件预算、游标与预览失效属于应用编排，留在应用层；它使用的系统能力放到新端口之后，读取、链接与越界拒绝、监听事件预算、高亮工作线程上限、搜索索引新旧判定与按行定位排队都原样委托现有实现。
+
+- 新增应用端口 `ports/file-browser-system.ts`：`FilePreviews`（`resolvePath`、`readPreview`）供消息图片使用；`FileBrowserSystem` 在其上增加根目录与文件身份、目录读取、监听租约、高亮、文件名搜索与失效、诊断计数和释放。按行定位的排队折入 `readPreview` 的可选 `owner`，行索引作为实现细节留在基础设施。结果类型复用 `shared/contracts/files.ts`。
+- 基础设施新增 `createFileBrowserSystem({ highlightWorkerPath, searchResourcesDirectory })`，组合原有五个模块；工作线程与搜索资源路径从服务参数移到工厂，由后台装配创建一次，同时注入文件浏览服务与消息图片服务。消息图片服务的工作区真实路径改用上一部分的 `WorkspacePaths`。
+- 曾考虑把文件浏览服务整体移到基础设施，改动更小；未采用，因为视图与订阅管理是业务编排，移入适配层会混淆职责。
+
+至此应用层非测试文件不再直接引用基础设施。`eslint.config.mjs` 新增对整个 `src/application/**` 的限制，禁止引用基础设施与后台装配；此前逐项追加的规则保留，继续对已治理文件额外禁止供应商接入与插件层。仍有 `conversations/chat-service.ts`、`models/model-service-catalog.ts` 与 `speech/speech-service.ts` 引用供应商接入（`integrations`），以及搜索、插件、技能服务以插件宿主为直接协作方，不在本轮清单内。
 
 ## 验证与验收
 
