@@ -27,6 +27,9 @@ export interface ToolScope
 
 export interface ToolDefinition {
   name: ToolName;
+  /** Immutable host-owned context; never exposed to models or plugins. */
+  authorizationContext?: unknown;
+  effectSource?: string;
   description: string;
   /** Trusted host policy: confirm persisted write facts when execution fails. */
   requiresWriteOutcomeConfirmation?: boolean;

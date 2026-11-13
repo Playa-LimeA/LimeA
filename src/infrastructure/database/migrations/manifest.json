@@ -368,5 +368,10 @@
     "id": "0082_side_chats",
     "file": "0082_side_chats.sql",
     "sha256": "2fd0ebbf4834e6ececbd817b75d6726ea39e2d2c812f8340c2327479f269e932"
+  },
+  {
+    "id": "0083_mcp",
+    "file": "0083_mcp.sql",
+    "sha256": "b170665bbcb62f215348502d5a7118c840080c9ab3a5d0b02dd676891ef96476"
   }
 ]

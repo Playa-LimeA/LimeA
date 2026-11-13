@@ -1,8 +1,10 @@
+import { mcpZh } from './mcp';
 import { zhPluginDetail } from './plugin-detail';
 import { memoryZh } from './memory';
 import { disclaimerZhCN } from './disclaimer-zh-CN';
 
 export const zhCN = {
+  mcp: mcpZh,
   memory: memoryZh,
   pluginDetail: zhPluginDetail,
   disclaimer: disclaimerZhCN,

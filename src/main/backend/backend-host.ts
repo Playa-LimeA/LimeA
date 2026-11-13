@@ -1,3 +1,4 @@
+import { createMcpVault } from '../mcp/credential-vault';
 import { createConnectionVault } from '../connections/credential-vault';
 import {
   BrowserError,
@@ -35,6 +36,13 @@ export function createBackendHost(options: {
   }) => Promise<BackendModelContext | null>;
   onFailure: (error: Error) => void;
 }) {
+  const mcpVault = createMcpVault({
+    available: () =>
+      safeStorage.isEncryptionAvailable() &&
+      (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text'),
+    encrypt: (value) => safeStorage.encryptString(value),
+    decrypt: (value) => safeStorage.decryptString(value),
+  });
   const connectionVault = createConnectionVault({
     available: () =>
       safeStorage.isEncryptionAvailable() &&
@@ -238,6 +246,11 @@ export function createBackendHost(options: {
             id: message.id,
             value,
           });
+          return;
+        }
+        if (message.type === 'mcp-host-request') {
+          const value = mcpVault(message.request);
+          if (!closing && !exited) send({ type: 'mcp-host-response', id: message.id, value });
           return;
         }
         if (message.type === 'connection-host-request') {

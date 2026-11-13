@@ -32,6 +32,7 @@ export interface BackendModelContext {
 }
 
 export type BackendOperation =
+  | { type: 'mcp'; input: import('../contracts/mcp').McpRequest }
   | { type: 'memory'; input: import('../contracts/memory-api').MemoryUiRequest }
   | { type: 'connections'; input: import('../contracts/connections').ConnectionRequest }
   | { type: 'knowledge'; input: import('../contracts/knowledge-api').KnowledgeRequest }
@@ -335,6 +336,7 @@ export type BackendOperation =
   | { type: 'rescan-skills' };
 
 export type BackendCommand =
+  | { type: 'mcp-host-response'; id: number; value: import('../contracts/mcp').McpHostReply }
   | {
       type: 'connection-host-response';
       id: number;
@@ -368,6 +370,7 @@ export type BackendCommand =
   | { type: 'finish' }
   | { type: 'request'; id: number; operation: BackendOperation };
 export type BackendEvent =
+  | { type: 'mcp-host-request'; id: number; request: import('../contracts/mcp').McpHostRequest }
   | {
       type: 'connection-host-request';
       id: number;

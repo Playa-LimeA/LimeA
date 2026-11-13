@@ -1,4 +1,11 @@
 import {
+  mcpToolNameSchema,
+  mcpInputSchema,
+  mcpResultSchema,
+  isMcpToolName,
+  type McpResult,
+} from '../mcp.ts';
+import {
   contextArchiveInputSchema,
   parseContextArchiveResult,
   type ContextArchiveInput,
@@ -151,7 +158,11 @@ const builtinToolNameSchema = z.enum([
   'Todo',
   'Automation',
 ]);
-export const toolNameSchema = z.union([builtinToolNameSchema, pluginToolNameSchema]);
+export const toolNameSchema = z.union([
+  builtinToolNameSchema,
+  pluginToolNameSchema,
+  mcpToolNameSchema,
+]);
 export type ToolName = z.infer<typeof toolNameSchema>;
 export type BuiltinToolInput =
   | ContextArchiveInput
@@ -192,7 +203,8 @@ export type ToolResult =
   | JobResult
   | TodoResult
   | AutomationToolResult
-  | PluginToolResult;
+  | PluginToolResult
+  | McpResult;
 export type ToolResultSummary =
   | ContextArchiveResultSummary
   | KnowledgeToolResult
@@ -211,8 +223,10 @@ export type ToolResultSummary =
   | Omit<JobResult, 'stdout' | 'stderr'>
   | TodoResultSummary
   | AutomationToolResultSummary
-  | PluginToolResult;
+  | PluginToolResult
+  | McpResult;
 export function parseToolInput(name: ToolName, value: unknown): ToolInput {
+  if (isMcpToolName(name)) return mcpInputSchema.parse(value);
   if (name === 'ContextArchive') return contextArchiveInputSchema.parse(value);
   if (isKnowledgeTool(name)) return knowledgeToolSchemas[name].parse(value);
   if (isBrowserTool(name)) return browserToolSchemas[name].parse(value);
@@ -246,6 +260,7 @@ export function parseToolInput(name: ToolName, value: unknown): ToolInput {
           : jobInputSchema.parse(value);
 }
 export function parseToolResult(name: ToolName, value: unknown): ToolResult {
+  if (isMcpToolName(name)) return mcpResultSchema.parse(value);
   if (name === 'ContextArchive') return parseContextArchiveResult(value);
   if (isKnowledgeTool(name)) {
     const result = knowledgeToolResultSchema.parse(value);
@@ -295,6 +310,7 @@ export function summarizeToolResult(result: ToolResult): ToolResultSummary {
   }
   if (result.type === 'browser') return { ...result, content: result.content.slice(0, 2000) };
   if (result.type === 'subagents') return result;
+  if (result.type === 'mcp') return result;
   if (result.type === 'plugin') return result;
   if (
     result.type === 'ask-answer' ||

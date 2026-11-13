@@ -95,6 +95,15 @@ export async function openDatabase(options: DatabaseOptions) {
       repositories.recoverAgentTasks();
     if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name='memory_settings'").get())
       repositories.recoverMemoryJobs();
+    if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name='mcp_calls'").get()) {
+      repositories.settleMcpCalls();
+      for (const server of repositories.listMcpServers())
+        if (server.generation)
+          repositories.disconnectMcpServer({
+            serverId: server.serverId,
+            generation: server.generation,
+          });
+    }
     report({ ...progress, phase: 'ready', recoveredRuns });
     const connection = db;
     let closed = false;

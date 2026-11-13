@@ -1,3 +1,4 @@
+import { registerMcpIpc } from './mcp-ipc';
 import { registerConnectionIpc } from './connection-ipc';
 import { createConnectionApprovalCards } from './connection-approval-card';
 import { z } from 'zod';
@@ -172,6 +173,7 @@ export function registerDesktopIpc(
   const disposeFiles = registerFilesIpc({ backend, assertMainFrame });
   const disposeConnections = registerConnectionIpc({ backend, assertMainFrame });
   const disposeKnowledge = registerKnowledgeIpc({ backend, assertMainFrame });
+  const disposeMcp = registerMcpIpc({ backend, assertMainFrame });
   const disposeMemory = registerMemoryIpc({ backend, assertMainFrame });
   ipcMain.handle(DESKTOP_IPC.getPluginSettings, async (event) => {
     assertMainFrame(event);
@@ -682,7 +684,7 @@ export function registerDesktopIpc(
         { type: 'get-pending-approval', approvalId: input.approvalId },
       );
       // Connection writes can only be approved by the isolated inline host surface.
-      if (record.kind === 'connection-write' && input.approved)
+      if (['connection-write', 'mcp-tool'].includes(record.kind ?? '') && input.approved)
         throw new Error('approval-trusted-card-required');
       return backend.request({ type: 'decide-approval', input });
     },
@@ -1148,6 +1150,7 @@ export function registerDesktopIpc(
     await disposeFiles();
     disposeConnections();
     disposeKnowledge();
+    disposeMcp();
     disposeMemory();
     disposeSpeech();
     disposeCharacters();

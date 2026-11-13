@@ -13,7 +13,8 @@ const histories = {
   fresh: [],
   memory: migrations.filter((m) => m.id < '0081' || m.id === memoryId),
   branches: migrations.filter((m) => m.id <= branchId),
-  side: migrations.filter((m) => m.id !== memoryId),
+  // This historical branch ended at 0082, before later migrations could exist.
+  side: migrations.filter((m) => m.id <= sideId && m.id !== memoryId),
 };
 const rows = (db: DatabaseSync, table: string) =>
   db.prepare(`SELECT * FROM ${table} ORDER BY 1`).all();

@@ -38,6 +38,7 @@ type SettingsNavItem = {
 };
 
 export type SettingsPageId =
+  | 'mcp'
   | 'memory'
   | 'browser'
   | 'subagents'
@@ -126,7 +127,12 @@ export function SettingsSidebar({
           active: page === 'plugin-market',
         },
         { label: t('settings.plugins'), icon: Blocks, page: 'plugins', active: page === 'plugins' },
-        { label: t('settings.mcp'), iconSrc: modelContextProtocol },
+        {
+          label: t('settings.mcp'),
+          iconSrc: modelContextProtocol,
+          page: 'mcp',
+          active: page === 'mcp',
+        },
         {
           label: t('settings.skills'),
           icon: Sparkles,

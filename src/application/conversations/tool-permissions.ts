@@ -1,3 +1,4 @@
+import { McpError, mcpApprovalTarget, type McpSnapshot } from '../../shared/contracts/mcp.ts';
 import { createCommandAuthorization } from './command-authorization.ts';
 import type { WorkspacePaths } from '../ports/workspace-paths.ts';
 import { type ApproveTarget, createToolApprovals } from './tool-approval.ts';
@@ -93,6 +94,25 @@ export function createToolPermissions(
     return { workspaceRoot: run.workspaceRoot ?? '', sessionId: run.sessionId, signal };
   }
   return {
+    async authorizeMcp(
+      run: RunRecord,
+      execution: ToolExecution,
+      signal: AbortSignal,
+      pending: () => Promise<void>,
+      snapshot: McpSnapshot,
+    ): Promise<ToolScope> {
+      const policy = await confirmToolWrite(() =>
+        captureExecutionPolicy(store, run, execution.executionId),
+      );
+      if (!policy) throw new McpError('mcp-approval-denied');
+      await approve(execution, signal, pending, {
+        path: mcpApprovalTarget(snapshot),
+        automatic: policy.permissionMode === 'full' || snapshot.readOnly,
+        kind: 'mcp-tool',
+        accessMode: snapshot.readOnly ? 'read' : 'write',
+      });
+      return { workspaceRoot: run.workspaceRoot ?? '', sessionId: run.sessionId, signal };
+    },
     async authorizePluginWrite(
       run: RunRecord,
       execution: ToolExecution,

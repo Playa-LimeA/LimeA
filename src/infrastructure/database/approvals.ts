@@ -27,17 +27,19 @@ export function createApprovalRepositories(db: DatabaseSync, transact: <T>(actio
       toolCallId: String(row['toolCallId']),
       reason: automatic
         ? 'Allowed by the saved run policy'
-        : row['kind'] === 'connection-write'
-          ? 'Permit this plugin operation for the current request'
-          : row['kind'] === 'knowledge-base'
-            ? 'Access the selected knowledge base for this session'
-            : row['kind'] === 'browser'
-              ? 'Use the signed-in browser for this run, including website third-party resources and requests'
-              : row['accessMode'] === 'write'
-                ? `${String(row['toolName'])} may write this file for this run`
-                : row['kind'] === 'directory'
-                  ? 'Recursively read this directory for this run'
-                  : 'Read a file outside the workspace for this run',
+        : row['kind'] === 'mcp-tool'
+          ? 'Permit this remote MCP tool for the current request'
+          : row['kind'] === 'connection-write'
+            ? 'Permit this plugin operation for the current request'
+            : row['kind'] === 'knowledge-base'
+              ? 'Access the selected knowledge base for this session'
+              : row['kind'] === 'browser'
+                ? 'Use the signed-in browser for this run, including website third-party resources and requests'
+                : row['accessMode'] === 'write'
+                  ? `${String(row['toolName'])} may write this file for this run`
+                  : row['kind'] === 'directory'
+                    ? 'Recursively read this directory for this run'
+                    : 'Read a file outside the workspace for this run',
       isAutomatic: automatic,
     };
     return {
@@ -93,6 +95,7 @@ export function createApprovalRepositories(db: DatabaseSync, transact: <T>(actio
               'browser',
               'knowledge-base',
               'connection-write',
+              'mcp-tool',
             ])
             .default('file'),
           accessMode: z.enum(['read', 'write']).default('read'),

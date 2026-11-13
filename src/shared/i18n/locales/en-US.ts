@@ -1,9 +1,11 @@
+import { mcpEn } from './mcp';
 import { enPluginDetail } from './plugin-detail';
 import { memoryEn } from './memory';
 import { type TranslationShape, zhCN } from './zh-CN';
 import { disclaimerEnUS } from './disclaimer-en-US';
 
 export const enUS = {
+  mcp: mcpEn,
   memory: memoryEn,
   pluginDetail: enPluginDetail,
   disclaimer: disclaimerEnUS,

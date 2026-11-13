@@ -1,3 +1,6 @@
+import { createMcpService } from '../../application/mcp/mcp-service.ts';
+import { createMcpClient } from '../../integrations/mcp/client.ts';
+import { isMcpToolName } from '../../shared/contracts/mcp.ts';
 import { createGithubDeviceProvider } from '../../application/connections/github-device.ts';
 import { createWorkspacePaths } from '../../infrastructure/filesystem/workspace-paths.ts';
 import { createMemoryService } from '../../application/memory/memory-service.ts';
@@ -79,6 +82,7 @@ import { createSandboxSetup } from '../../application/projects/sandbox-setup';
 import { createSandboxSetupDriver } from '../../infrastructure/sandbox/setup-driver';
 import { createToolPermissions } from '../../application/conversations/tool-permissions';
 import { randomUUID } from 'node:crypto';
+import { finishToolServices } from './finish-tool-services.ts';
 import { createModelDiagnosticLogger } from './model-diagnostics';
 import { createModelAttemptCleanup } from '../../application/conversations/model-attempt-cleanup';
 import { createImageService } from '../../application/images/image-service';
@@ -107,6 +111,9 @@ import { createModelPreferencesStore } from '../models/model-preferences-store';
 import { createCharacterMarketPreferencesStore } from './character-market-preferences-store';
 
 export function composeServices(options: {
+  mcpHost?: (
+    request: import('../../shared/contracts/mcp.ts').McpHostRequest,
+  ) => Promise<import('../../shared/contracts/mcp.ts').McpHostReply>;
   connectionHost?: (
     request: import('../../shared/contracts/connections.ts').ConnectionHostRequest,
   ) => Promise<import('../../shared/contracts/connections.ts').ConnectionHostReply>;
@@ -520,6 +527,12 @@ export function composeServices(options: {
       }
     },
   });
+  const mcp = createMcpService({
+    store: database.store,
+    client: createMcpClient,
+    host: options.mcpHost ?? (async () => ({ ok: false, code: 'mcp-vault-unavailable' })),
+    approve: permissions.authorizeMcp,
+  });
   const agents = createAgentService({
     store: database.store,
     cancelRun: (id) => runs.cancel(id),
@@ -596,38 +609,38 @@ export function composeServices(options: {
       store: database.store,
       readConnectionWriteStatus: (executionId) =>
         database.store.getConnectionWriteStatus(executionId),
-      dynamicDefinitions: (run) =>
-        applyConnectionToolPolicy(
+      readToolEffectStatus: (executionId) => database.store.getMcpCallStatus(executionId),
+      dynamicDefinitions: (run) => [
+        ...mcp.definitions(run),
+        ...applyConnectionToolPolicy(
           plugins.tools.definitions({
             runId: run.runId,
             sessionId: run.sessionId,
             mode: run.conversationMode ?? 'work',
           }),
         ),
+      ],
       interactionPolicy: (run) =>
         plugins.tools.policy({
           runId: run.runId,
           sessionId: run.sessionId,
           mode: run.conversationMode ?? 'work',
         }),
-      finished: async (run) => {
-        skills.release(run.runId);
-        await knowledge.finished(run);
-        try {
-          await connections.finishRun(run.runId);
-          await plugins.tools.finished({
-            runId: run.runId,
-            sessionId: run.sessionId,
-            mode: run.conversationMode ?? 'work',
-          });
-        } finally {
-          try {
-            await browsers.finished(run);
-          } finally {
-            await agents.finished(run);
-          }
-        }
-      },
+      finished: (run) =>
+        finishToolServices([
+          () => skills.release(run.runId),
+          () => knowledge.finished(run),
+          () => mcp.finished(run.runId),
+          () => connections.finishRun(run.runId),
+          () =>
+            plugins.tools.finished({
+              runId: run.runId,
+              sessionId: run.sessionId,
+              mode: run.conversationMode ?? 'work',
+            }),
+          () => browsers.finished(run),
+          () => agents.finished(run),
+        ]),
       acquireWrite: async (run, tool, signal) => {
         if (!['Write', 'Edit', 'shell'].includes(tool.name)) {
           await agents.checkPermission(run);
@@ -660,9 +673,11 @@ export function composeServices(options: {
           throw error;
         }
       },
-      authorize: async (run, record, signal, pending) => {
+      authorize: async (run, record, signal, pending, definition) => {
         await rejectSideChatTools(database.store, run.sessionId);
         await agents.checkPermission(run);
+        if (isMcpToolName(record.name))
+          return mcp.authorize(run, record, signal, pending, definition);
         if (isConnectionWriteTool(record.name))
           return permissions.authorizeConnectionWrite(run, record, signal, pending);
         if (plugins.tools.requiresWriteApproval(record.name)) {
@@ -734,6 +749,7 @@ export function composeServices(options: {
         return;
       }
       if (internal?.origin || internal?.sideChat || run.conversationMode !== 'work') return;
+      await mcp.prepare(run);
       const childConnections = new Map<string, typeof connection>();
       agents.registerParent(
         run,
@@ -882,6 +898,7 @@ export function composeServices(options: {
   return {
     connections,
     memory: memory.api,
+    mcp: mcp.api,
     knowledge: knowledgeManagement,
     agents,
     modelPreferences,
@@ -945,6 +962,7 @@ export function composeServices(options: {
         await questions.dispose();
         await speech.dispose();
         await search.dispose();
+        await mcp.dispose();
         await connections.dispose();
         await plugins.dispose();
         await commands.dispose();

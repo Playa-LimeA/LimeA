@@ -1,3 +1,4 @@
+import { mcpSnapshotSchema } from './contracts/mcp.ts';
 import type { ToolApproval } from './contracts/approvals.ts';
 
 /** User-facing summary derived from the saved operation, never from plugin-rendered HTML. */
@@ -7,6 +8,23 @@ export function connectionApprovalPresentation(
   app = 'Notion',
   toolTitle?: string,
 ) {
+  if (record.kind === 'mcp-tool') {
+    const snapshot = mcpSnapshotSchema.parse(JSON.parse(record.path));
+    return {
+      title:
+        (english ? 'Allow remote tool: ' : '允许远程工具：') +
+        snapshot.serverName +
+        ' / ' +
+        snapshot.toolName,
+      summary:
+        snapshot.url +
+        '\n' +
+        (english
+          ? 'May change external data. This approval applies to this request only.'
+          : '可能修改外部数据，仅批准本次请求。'),
+      content: record.inputJson,
+    };
+  }
   let input: Record<string, unknown> = {};
   try {
     const parsed: unknown = JSON.parse(record.inputJson);

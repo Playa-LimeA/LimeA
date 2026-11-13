@@ -31,3 +31,7 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Cyrene-Agent
+
+`src/shared/mcp-import.ts` adapts the configuration parsing helpers from [Cyrene-Agent](https://github.com/Playa-Cyrene/Cyrene-Agent) (`src/renderer/react/features/settings/McpSettingsPanel.tsx`, source revision `c99db07776267acbfa0064399543ac8106034597`). Copyright (c) 2026 Playa, MIT License. Full notice: [third-party/Cyrene-Agent-LICENSE.txt](third-party/Cyrene-Agent-LICENSE.txt).
