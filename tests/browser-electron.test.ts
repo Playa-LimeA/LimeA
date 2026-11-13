@@ -69,7 +69,11 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
               message.content.startsWith('[LimeA runtime browser state;'),
           );
           assert.equal(browserNotices.length, 1);
-          assert.equal(input.messages.at(-1), browserNotices[0]);
+          // Other independently owned runtime contexts may follow the browser state.
+          const browserIndex = input.messages.indexOf(browserNotices[0]!);
+          assert.ok(
+            browserIndex > input.messages.findLastIndex((message) => message.role === 'tool'),
+          );
           const browserNotice = browserNotices[0]!.content as string;
           if (tag === 'Assist' ? [1, 4, 7].includes(count) : step <= 1)
             assert.match(browserNotice, /This run has no browser control/);

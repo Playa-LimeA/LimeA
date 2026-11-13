@@ -376,8 +376,18 @@ test('持久文件引用打开右栏、深行定位、阅读恢复与工作区�
     await application!.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0]!.setBounds({ width: 940, height: 760 }),
     );
-    const hideTree = page.getByRole('button', { name: '隐藏文件树', exact: true });
-    if (await hideTree.count()) await hideTree.click();
+    // 缩窄后文件树会自动收起；等待该状态，避免点击已改名的旧按钮。
+    const narrowPreview = page.locator('.file-workspace[data-mode="preview"]:visible');
+    await page.waitForFunction(
+      (element) =>
+        element &&
+        element.clientWidth > 0 &&
+        element.clientWidth <= 450 &&
+        element.querySelector('.file-workspace-body')?.getAttribute('data-tree-visible') ===
+          'false',
+      await narrowPreview.elementHandle(),
+    );
+    await narrowPreview.getByRole('button', { name: '显示文件树', exact: true }).waitFor();
     await assertSourceLine(page, 2, true);
     await page.screenshot({ path: resolve('artifacts/file-reference-narrow.png') });
 

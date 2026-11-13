@@ -6,14 +6,17 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
+import { DatabaseSync } from 'node:sqlite';
 import electronPath from 'electron';
 import { _electron as electron } from 'playwright';
+import { openDatabase } from '../src/infrastructure/database/open-database.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 
-test('桌面展示真实用量并在阈值触发后保存摘要', { timeout: 90000 }, async () => {
+test('桌面用量、归档重试与预算耗尽的持久化和重启', { timeout: 180000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-compact-ui-'));
   const requests: string[] = [];
+  const archiveRequests: string[] = [];
   let normalRequests = 0;
   let summaryFailures = 0;
   const releaseFirstResponse = Promise.withResolvers<void>();
@@ -23,7 +26,8 @@ test('桌面展示真实用量并在阈值触发后保存摘要', { timeout: 900
     let body = '';
     for await (const chunk of request) body += chunk;
     requests.push(body);
-    const summary = body.includes('请将以下历史压缩成供后续对话继续使用的准确摘要');
+    const summary = body.includes('请将以下历史整理为本会话的私有归档');
+    if (summary) archiveRequests.push(body);
     if (summary && summaryFailures++ === 0) {
       response.writeHead(429, { 'content-type': 'application/json' });
       response.end(JSON.stringify({ error: { message: 'temporary rate limit' } }));
@@ -189,35 +193,39 @@ test('桌面展示真实用量并在阈值触发后保存摘要', { timeout: 900
         await page.keyboard.press('Escape');
       }
     }
-    assert.equal(requests.length, 5);
-    assert.ok(requests[2]!.includes('请将以下历史压缩成供后续对话继续使用的准确摘要'));
-    assert.ok(requests[3]!.includes('请将以下历史压缩成供后续对话继续使用的准确摘要'));
-    const summaryRequest = JSON.parse(requests[2]!) as {
-      max_tokens: number;
-      tools?: unknown;
-      temperature?: number;
-      messages: Array<{ role: string }>;
-    };
-    assert.ok(summaryRequest.max_tokens > 128);
-    assert.ok(summaryRequest.max_tokens <= 1500);
-    assert.equal(summaryRequest.tools, undefined);
-    assert.equal(summaryRequest.temperature, 0.25);
-    assert.ok(summaryRequest.messages.every((message) => message.role !== 'system'));
-    assert.ok(requests[4]!.includes('保留的旧对话摘要'));
-    assert.ok(!requests[4]!.includes('桌面问题1'));
-    assert.ok(requests[4]!.includes('桌面问题2'));
+    assert.equal(normalRequests, 3);
+    assert.ok(archiveRequests.length >= 3, '归档包含失败重试、材料页与入口');
+    assert.ok(archiveRequests.some((body) => body.includes('原始记录材料页')));
+    assert.ok(archiveRequests.some((body) => body.includes('会话入口：')));
+    for (const body of archiveRequests) {
+      const summaryRequest = JSON.parse(body) as {
+        max_tokens: number;
+        tools?: unknown;
+        temperature?: number;
+        messages: Array<{ role: string }>;
+      };
+      assert.ok(summaryRequest.max_tokens > 128);
+      assert.ok(summaryRequest.max_tokens <= 1500);
+      assert.equal(summaryRequest.tools, undefined);
+      assert.equal(summaryRequest.temperature, 0.25);
+      assert.ok(summaryRequest.messages.every((message) => message.role !== 'system'));
+    }
+    assert.ok(requests.at(-1)!.includes('保留的旧对话摘要'));
+    assert.ok(!requests.at(-1)!.includes('桌面问题1'));
+    assert.ok(requests.at(-1)!.includes('桌面问题2'));
+    const successfulRequests = requests.length - 1;
     let usage;
     for (let attempt = 0; attempt < 100; attempt++) {
       usage = await page.evaluate(() =>
         (window.limea as unknown as DesktopApi).getUsageStats({ range: 'all' }),
       );
-      if (usage.summary.totalRequests === 5) break;
+      if (usage.summary.totalRequests === requests.length) break;
       await page.waitForTimeout(50);
     }
-    assert.equal(usage?.summary.totalRequests, 5);
-    assert.equal(usage?.summary.successRequests, 4);
-    assert.equal(usage?.summary.inputTokens, 32500);
-    assert.equal(usage?.summary.outputTokens, 700);
+    assert.equal(usage?.summary.totalRequests, requests.length);
+    assert.equal(usage?.summary.successRequests, successfulRequests);
+    assert.equal(usage?.summary.inputTokens, successfulRequests * 8000 + 500);
+    assert.equal(usage?.summary.outputTokens, successfulRequests * 200 - 100);
     await page.screenshot({ path: resolve('artifacts/context-usage.png') });
     await app.close();
     app = await electron.launch({
@@ -240,36 +248,102 @@ test('桌面展示真实用量并在阈值触发后保存摘要', { timeout: 900
       const settings = await api.getModelPreferences();
       await api.saveModelPreferences({ ...settings, contextCompactThresholdPercent: 100 });
     });
+    const beforeResume = requests.length;
     await reopened.locator('.cy-composer textarea').fill('桌面问题4');
     await reopened.locator('.cy-composer textarea').press('Enter');
     await reopened.getByTestId('chat').getByText('桌面回答4', { exact: true }).waitFor();
-    assert.equal(requests.length, 6);
-    assert.ok(requests[5]!.includes('保留的旧对话摘要'));
-    assert.ok(!requests[5]!.includes('桌面问题1'));
-    assert.ok(requests[5]!.includes('桌面问题2'));
-
-    // 先形成较长的已完成历史，再降低阈值，验证桌面直接提示且不发摘要请求。
-    const resumedInput = reopened.locator('.cy-composer textarea');
-    await resumedInput.fill('a'.repeat(300000));
-    await resumedInput.press('Enter');
-    await reopened.getByTestId('chat').getByText('桌面回答5', { exact: true }).waitFor();
-    await resumedInput.fill('形成完整的近期一轮');
-    await resumedInput.press('Enter');
-    await reopened.getByTestId('chat').getByText('桌面回答6', { exact: true }).waitFor();
+    assert.equal(requests.length, beforeResume + 1);
+    assert.ok(requests.at(-1)!.includes('保留的旧对话摘要'));
+    assert.ok(!requests.at(-1)!.includes('桌面问题1'));
+    assert.ok(requests.at(-1)!.includes('桌面问题2'));
     await reopened.evaluate(async () => {
       const api = window.limea as unknown as DesktopApi;
       const settings = await api.getModelPreferences();
       await api.saveModelPreferences({ ...settings, contextCompactThresholdPercent: 10 });
     });
+    await app.close();
+    app = undefined;
+    const databasePath = join(directory, 'storage/limea.sqlite');
+    const budgetSessionId = 'compaction_budget';
+    const database = await openDatabase({
+      databasePath,
+      migrationsDirectory: resolve('src/infrastructure/database/migrations'),
+    });
+    try {
+      database.store.createSession({
+        sessionId: budgetSessionId,
+        title: '归档预算验证',
+        conversationMode: 'work',
+      });
+      // 已完成的长历史才能压缩；当前活跃输入不属于可归档边界。
+      for (let ordinal = 0; ordinal < 2; ordinal++) {
+        const runId = `${budgetSessionId}_${ordinal}`;
+        database.store.beginRun({
+          sessionId: budgetSessionId,
+          runId,
+          requestKey: runId,
+          inputMessageId: `${runId}_input`,
+          outputMessageId: `${runId}_output`,
+          content: ordinal === 0 ? '长'.repeat(300000) : '保留最近一轮',
+          conversationMode: 'work',
+        });
+        database.store.finishRun({
+          runId,
+          revision: 1,
+          content: '已保存的回答',
+          status: 'completed',
+        });
+      }
+    } finally {
+      database.close();
+    }
+    app = await electron.launch({
+      executablePath: electronPath as unknown as string,
+      args: [resolve('.')],
+      env,
+    });
+    let limited = await app.firstWindow();
+    limited.setDefaultTimeout(30000);
+    await limited.locator('.sidebar-session').filter({ hasText: '归档预算验证' }).click();
     const beforeLimit = requests.length;
+    const beforeArchive = archiveRequests.length;
+    const beforeNormal = normalRequests;
+    const resumedInput = limited.locator('.cy-composer textarea');
     await resumedInput.fill('请继续');
     await resumedInput.press('Enter');
-    await reopened.getByText(/历史需要过多摘要请求/).waitFor();
-    assert.equal(requests.length, beforeLimit, '预检超限不得发送模型请求');
-    await reopened.reload();
-    await reopened.locator('.sidebar-session').filter({ hasText: '桌面问题1' }).click();
-    await reopened.getByText(/历史需要过多摘要请求/).waitFor();
-    assert.equal(requests.length, beforeLimit, '重新打开会话不得重放模型请求');
+    await limited.getByText(/压缩请求达到本轮上限/).waitFor();
+    assert.equal(archiveRequests.length - beforeArchive, 64, '整理不得突破单轮请求预算');
+    assert.equal(normalRequests, beforeNormal, '未发布归档时不得继续普通模型请求');
+    assert.equal(requests.length, beforeLimit + 64);
+    await app.close();
+    app = await electron.launch({
+      executablePath: electronPath as unknown as string,
+      args: [resolve('.')],
+      env,
+    });
+    limited = await app.firstWindow();
+    await limited.locator('.sidebar-session').filter({ hasText: '归档预算验证' }).click();
+    await limited.getByText(/压缩请求达到本轮上限/).waitFor();
+    assert.equal(requests.length, beforeLimit + 64, '重启并打开会话不得重放模型请求');
+    await app.close();
+    app = undefined;
+    const saved = new DatabaseSync(databasePath, { readOnly: true });
+    try {
+      assert.equal(
+        saved
+          .prepare('SELECT count(*) n FROM context_archive_pages WHERE session_id=?')
+          .get(budgetSessionId)!.n,
+        64,
+      );
+      assert.equal(
+        saved
+          .prepare('SELECT count(*) n FROM context_archive_heads WHERE session_id=?')
+          .get(budgetSessionId)!.n,
+        0,
+      );
+    } finally {
+      saved.close();
+    }
   } finally {
     releaseFirstResponse.resolve();
     releaseFirstChunk.resolve();

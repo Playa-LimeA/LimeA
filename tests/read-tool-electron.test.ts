@@ -359,7 +359,7 @@ test(
             },
           });
         });
-        await actions.locator('.chat-message-copy').click();
+        await actions.getByRole('button', { name: '复制消息', exact: true }).click();
         assert.equal(await page.evaluate(() => window.copiedMessage), '读取桌面文件完成😀');
         if (index === 2)
           await page.screenshot({ path: resolve('artifacts/read-process-collapsed.png') });

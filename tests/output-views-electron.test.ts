@@ -232,7 +232,10 @@ test('正文展示组件流式、降级、复制、窄栏和重启回放', { tim
         await page!.getByRole('link', { name: '独立引用来源', exact: true }).getAttribute('href'),
         'https://github.com/Playa-LimeA/LimeA-Plugins',
       );
-      await page!.locator('[data-role="assistant"] .chat-message-copy').click();
+      await page!
+        .locator('[data-role="assistant"]')
+        .getByRole('button', { name: '复制消息', exact: true })
+        .click();
       await page!
         .locator('[data-role="assistant"]')
         .getByRole('button', { name: '已复制', exact: true })

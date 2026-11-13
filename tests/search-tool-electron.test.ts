@@ -208,7 +208,23 @@ test('桌面三协议搜索、惰性展开、审批拒绝和重启恢复', { tim
         'SendAgent',
         'WaitAgents',
         'StopAgent',
+        'KnowledgeBase',
+        'KnowledgeImport',
+        'KnowledgeRead',
+        'KnowledgeSearch',
+        'KnowledgeWritePage',
+        'KnowledgeTask',
+        'ContextArchive',
+        'BrowserControl',
+        'BrowserTabs',
+        'BrowserNavigate',
+        'BrowserRead',
+        'BrowserInspect',
+        'BrowserAct',
+        'BrowserScreenshot',
+        'BrowserWait',
       ]);
+      assert.equal(names.includes('WebSearch'), false, '未配置搜索来源时不开放 WebSearch');
     }
     await page.screenshot({ path: resolve('internal-docs/search-tools-ui.png'), fullPage: true });
     await application.close();

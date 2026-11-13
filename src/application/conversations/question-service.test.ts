@@ -568,7 +568,7 @@ for (const toolName of ['Ask', 'PopQuiz'] as const) {
           async *stream({ messages, tools }): AsyncGenerator<ModelEvent> {
             assert.deepEqual(
               tools?.map((tool) => tool.name),
-              [toolName],
+              toolName === 'PopQuiz' ? ['Ask', 'PopQuiz'] : ['Ask'],
             );
             if (step++ === 0) {
               yield { type: 'tool-call', id: 'ask-1', name: toolName, input };
@@ -1147,52 +1147,133 @@ for (const baseline of ['0023', '0035'])
                 async (...args: unknown[]) => Reflect.apply(value, opened.store, args),
               ]),
           ) as unknown as ConversationStore;
-        const oldStore = wrap(legacy);
+        legacy.close();
         const conversationMode = baseline === '0035' ? 'chat' : 'work';
-        await oldStore.createSession({ sessionId: 'session', title: '旧会话', conversationMode });
-        await oldStore.setSessionWorkspace({ sessionId: 'session', workspaceRoot: root });
         await writeFile(join(root, 'migration.txt'), '旧结果必须保留');
         const input = { file_path: 'migration.txt' };
-        const oldTool = await prepare(
-          oldStore,
-          root,
-          input,
-          'Read',
-          'session',
-          (await oldStore.getSession('session'))!.workspaceId!,
-        );
         const result = await createReadTool(createFileReader()).execute(input, {
           workspaceRoot: root,
           signal: new AbortController().signal,
         });
-        await oldStore.finishTool({
-          executionId: oldTool.executionId,
-          status: 'succeeded',
-          result,
-        });
+        // Construct the historical schema directly: current repositories require later tables.
+        const historical = new DatabaseSync(legacyPath);
+        const seed = (
+          sessionId: string,
+          name: 'Read' | 'Ask',
+          toolInput: unknown,
+          toolResult: unknown,
+        ) => {
+          const runId = randomUUID(),
+            inputId = randomUUID(),
+            outputId = randomUUID();
+          const stepId = randomUUID(),
+            executionId = randomUUID(),
+            partId = randomUUID();
+          const now = Date.now();
+          historical
+            .prepare(
+              'INSERT INTO sessions(session_id,title,created_at,updated_at,next_sequence,workspace_id,workspace_root,workspace_bound_at,permission_mode) VALUES(?,?,?,?,3,?,?,?,?)',
+            )
+            .run(sessionId, '旧会话', now, now, 'legacy-workspace', root, now, 'auto');
+          historical
+            .prepare(
+              "INSERT INTO runs(run_id,session_id,request_key,input_message_id,output_message_id,status,started_at,finished_at,workspace_id,workspace_root,permission_mode,policy_version) VALUES(?,?,?,?,?,'completed',?,?,?,?,?,1)",
+            )
+            .run(
+              runId,
+              sessionId,
+              randomUUID(),
+              inputId,
+              outputId,
+              now,
+              now,
+              'legacy-workspace',
+              root,
+              'auto',
+            );
+          if (baseline === '0035') {
+            historical
+              .prepare('UPDATE sessions SET conversation_mode=? WHERE session_id=?')
+              .run(conversationMode, sessionId);
+            historical
+              .prepare('UPDATE runs SET conversation_mode=? WHERE run_id=?')
+              .run(conversationMode, runId);
+          }
+          for (const [id, role, sequence] of [
+            [inputId, 'user', 1],
+            [outputId, 'assistant', 2],
+          ] as const)
+            historical
+              .prepare(
+                "INSERT INTO messages(message_id,session_id,run_id,sequence,role,status,content,created_at,updated_at) VALUES(?,?,?,?,?,'complete','',?,?)",
+              )
+              .run(id, sessionId, runId, sequence, role, now, now);
+          historical
+            .prepare(
+              "INSERT INTO model_steps(step_id,run_id,ordinal,status,started_at,finished_at) VALUES(?,?,0,'complete',?,?)",
+            )
+            .run(stepId, runId, now, now);
+          historical
+            .prepare(
+              "INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,input_json,result_json,created_at,started_at,finished_at) VALUES(?,?,?,?,?,?,0,?,'succeeded',?,?,?,?,?)",
+            )
+            .run(
+              executionId,
+              runId,
+              stepId,
+              randomUUID(),
+              outputId,
+              partId,
+              name,
+              JSON.stringify(toolInput),
+              JSON.stringify(toolResult),
+              now,
+              now,
+              now,
+            );
+          historical
+            .prepare(
+              "INSERT INTO message_parts(message_id,part_id,ordinal,kind,content,state,started_at,ended_at,tool_execution_id) VALUES(?,?,0,'tool','','complete',?,?,?)",
+            )
+            .run(outputId, partId, now, now, executionId);
+          if (name === 'Ask')
+            historical
+              .prepare(
+                "INSERT INTO tool_questions(question_id,execution_id,run_id,session_id,questions_json,status,answers_json,created_at,decided_at) VALUES(?,?,?,?,?,'answered',?,?,?)",
+              )
+              .run(
+                executionId,
+                executionId,
+                runId,
+                sessionId,
+                JSON.stringify(questions),
+                JSON.stringify(valid),
+                now,
+                now,
+              );
+          return { executionId, run: { runId } };
+        };
+        let oldTool: ReturnType<typeof seed>;
         let oldQuestion: { executionId: string } | undefined;
-        if (baseline === '0035') {
-          await oldStore.createSession({
-            sessionId: 'legacy-ask',
-            title: '旧提问',
-            conversationMode: 'chat',
-          });
-          await oldStore.setSessionWorkspace({ sessionId: 'legacy-ask', workspaceRoot: root });
-          oldQuestion = await prepare(oldStore, root, questions, 'Ask', 'legacy-ask');
-          await oldStore.createQuestion({
-            questionId: oldQuestion.executionId,
-            executionId: oldQuestion.executionId,
-            questions,
-            timeoutMs: null,
-          });
-          await oldStore.answerQuestion({ questionId: oldQuestion.executionId, answers: valid });
-          await oldStore.finishTool({
-            executionId: oldQuestion.executionId,
-            status: 'succeeded',
-            result: { type: 'ask-answer', source: 'user', answers: valid },
-          });
+        try {
+          historical.exec('PRAGMA foreign_keys=ON; BEGIN');
+          historical
+            .prepare(
+              "INSERT INTO workspaces(workspace_id,root,kind,last_selected_at) VALUES(?,?,'project',?)",
+            )
+            .run('legacy-workspace', root, Date.now());
+          oldTool = seed('session', 'Read', input, result);
+          if (baseline === '0035')
+            oldQuestion = seed('legacy-ask', 'Ask', questions, {
+              type: 'ask-answer',
+              source: 'user',
+              answers: valid,
+            });
+          historical.exec('COMMIT');
+        } finally {
+          if (historical.isTransaction) historical.exec('ROLLBACK');
+          historical.close();
         }
-        legacy.close();
         const upgraded = await openDatabase({ databasePath: legacyPath, migrationsDirectory });
         try {
           assert.deepEqual(upgraded.store.getToolExecution(oldTool.executionId)?.result, result);

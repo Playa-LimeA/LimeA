@@ -615,10 +615,7 @@ test(
       );
       assert.equal(await page.locator('.file-change-diff-view').getAttribute('data-wrap'), 'true');
       await addPanel('浏览器');
-      await page
-        .locator('.workspace-entry-placeholder')
-        .getByText('未接入', { exact: true })
-        .waitFor();
+      await page.locator('.browser-panel .browser-empty').waitFor();
       await page.getByRole('tab', { name: 'second.txt', exact: true }).click({ button: 'middle' });
       assert.equal(await page.getByRole('tab', { name: 'second.txt', exact: true }).count(), 0);
       assert.equal(

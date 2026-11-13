@@ -263,9 +263,16 @@ Windows 与 Linux 的窗口关闭会先进入上述流程，窗口保留到资�
 | `pnpm test:window-state:electron`             | 构建并验证真实窗口重启恢复、最大化与最小化退出                            |
 | `pnpm check:database-migrations [发行版引用]` | 检查实际 SQL 摘要和历史冻结内容，发布时指定上一发行版                     |
 | `pnpm test:coverage`                          | 编译可测模块并用 c8 采集核心离线用例的源码覆盖率                          |
-| `pnpm test:coverage:full`                     | 在完整 `pnpm test` 上采集覆盖率，含真实 Electron 用例                     |
+| `pnpm test:coverage:full`                     | 在应用全量 `pnpm test:smoke` 上采集覆盖率，含真实 Electron 用例           |
 | `pnpm start`                                  | 运行现有构建产物                                                          |
-| `pnpm test`                                   | 构建后运行真实窗口、界面插件、模型接入及数据库运行环境验证                |
+| `pnpm test:smoke`                             | 构建后发现并串行运行应用、内置包的全部 Node 测试，包含真实桌面用例        |
+| `pnpm test:relay`                             | 在授权中转服务自己的运行环境中执行类型、静态、格式与测试检查              |
+| `pnpm test:packaged`                          | 验证已有 `release/win-unpacked` 产物的真实命令隔离行为                    |
+| `pnpm test`                                   | 依次运行应用全量测试与授权中转服务检查                                    |
+
+`pnpm test:smoke` 使用 Node.js 内置文件匹配与测试运行器，自动发现 `src/`、`tests/`、`packages/` 下的 `*.test.ts`，新增用例无需更新手工清单。入口向测试进程提供 `LIMEA_KNOWLEDGE_BUILD_DIRECTORY=out` 的绝对路径，实际验证文档解析工作线程与构建资源。`node scripts/run-tests.mjs --list` 可检查实际清单。授权中转服务使用独立锁文件与测试运行时，首次运行 `pnpm test` 或 `pnpm test:relay` 前需执行 `pnpm --dir services/oauth-relay install --frozen-lockfile`。
+
+打包沙箱用例需要未压缩的 Windows x64 发行产物，单独执行并记录结果：先 `pnpm build`，再 `pnpm exec electron-builder --dir --win --x64 --publish never`，最后 `pnpm test:packaged`。打包必须等待构建结束；验证与其他真实沙箱测试串行运行，避免共享代理端口竞争。普通全量入口不重复打包，此用例由独立脚本承担。
 
 构建复用 electron-vite；主进程和预加载输出为 CommonJS（Node 模块格式），预加载的应用代码打进单个文件，以适配 Electron 沙箱。渲染产物使用相对资源路径，直接从本地文件装载。开发模式按需要允许热更新脚本与本地连接，构建产物使用独立的 CSP（内容安全策略）。CSP 由 `electron.vite.config.ts` 的 `limea-content-security-policy` 插件在构建期注入渲染层 HTML，策略本身不写在 `src/` 下。`font-src` 必须保留 `data:`：KaTeX 的伸缩定界符字体（`KaTeX_Size3`）在构建时被内联为 `data:` URL，缺失该来源会让浏览器拦截字体并回退到系统字体，大号括号不再伸展。资源被 CSP 拦截时不会产生 `requestfailed`，只能从控制台错误发现，因此 `tests/markdown-math-electron.test.ts` 与 `tests/markdown-xss-electron.test.ts` 直接断言控制台没有策略拦截，并核对 `document.fonts` 的真实加载状态。
 

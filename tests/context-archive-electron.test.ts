@@ -328,7 +328,7 @@ test('会话归档真实桌面工具、公共库隔离与异步详情不串台',
     await page.locator('.sidebar-settings').first().click();
     await page.getByRole('button', { name: '知识库', exact: true }).click();
     const settings = page.locator('.knowledge-settings-page');
-    await settings.getByRole('combobox', { name: '选择知识库', exact: true }).waitFor();
+    await settings.getByText('普通资料库', { exact: true }).waitFor();
     assert.equal(/PRIVATE_|私有归档入口|私有材料/.test(await settings.innerText()), false);
     await page.screenshot({ path: resolve('artifacts/context-archive-public-library.png') });
 
