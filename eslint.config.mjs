@@ -261,6 +261,8 @@ export default defineConfig(
       'src/application/files/workspace-rules*.ts',
       'src/application/files/file-change-rewind*.ts',
       'src/application/conversations/{command,file}-authorization*.ts',
+      'src/application/connections/**/*.ts',
+      'src/application/conversations/tool-permissions*.ts',
     ],
     rules: layerRestrictions({
       layers: [

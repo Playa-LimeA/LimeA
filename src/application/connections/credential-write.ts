@@ -1,15 +1,8 @@
-import {
-  githubOrigin,
-  canonicalGithubWrite,
-} from '../../infrastructure/connections/github-operations.ts';
-import {
-  canonicalGmailWrite,
-  gmailWireBody,
-  gmailOrigin,
-} from '../../infrastructure/connections/gmail-operations.ts';
+import { githubOrigin, canonicalGithubWrite } from './providers/github-operations.ts';
+import { canonicalGmailWrite, gmailWireBody, gmailOrigin } from './providers/gmail-operations.ts';
 import { ConnectionError, type Registration } from '../../shared/contracts/connections.ts';
-import { canonicalNotionWrite } from '../../infrastructure/connections/notion-write.ts';
-export { canonicalNotionWrite } from '../../infrastructure/connections/notion-write.ts';
+import { canonicalNotionWrite } from './providers/notion-write.ts';
+export { canonicalNotionWrite } from './providers/notion-write.ts';
 
 export function createCredentialWriter(
   fetcher: typeof fetch = fetch,

@@ -11,8 +11,8 @@ import { createDatabaseClient } from './client.ts';
 import { loadMigrations, migrateDatabase } from './migrations.ts';
 import { createRepositories } from './repositories.ts';
 import { DEFAULT_CONNECTION_STATE } from '../../application/ports/connection-store.ts';
-import { resolveGithubToolWrite } from '../connections/github-operations.ts';
-import { resolveGmailToolWrite } from '../connections/gmail-operations.ts';
+import { resolveGithubToolWrite } from '../../application/connections/providers/github-operations.ts';
+import { resolveGmailToolWrite } from '../../application/connections/providers/gmail-operations.ts';
 import { canonicalNotionWrite } from '../../application/connections/credential-write.ts';
 import { pluginToolName } from '../../plugins/backend/tool-registry.ts';
 

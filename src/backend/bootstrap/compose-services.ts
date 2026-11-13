@@ -2,7 +2,7 @@ import { createGithubDeviceProvider } from '../../application/connections/github
 import { createWorkspacePaths } from '../../infrastructure/filesystem/workspace-paths.ts';
 import { createMemoryService } from '../../application/memory/memory-service.ts';
 import { createMemoryContext } from '../../application/memory/memory-context.ts';
-import { isConnectionWriteTool } from '../../infrastructure/connections/connection-operations.ts';
+import { isConnectionWriteTool } from '../../application/connections/providers/connection-operations.ts';
 import { applyConnectionToolPolicy } from './connection-tool-policy.ts';
 import { createConnectionService } from '../../application/connections/connection-service.ts';
 import { createGatewayClient } from '../../application/connections/gateway-client.ts';

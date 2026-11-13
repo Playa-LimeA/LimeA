@@ -10,7 +10,7 @@ import {
   isConnectionWriteTool,
   connectionWriteRegistration,
   resolveConnectionToolWrite,
-} from '../connections/connection-operations.ts';
+} from '../../application/connections/providers/connection-operations.ts';
 
 import type { Registration } from '../../shared/contracts/connections.ts';
 const stateTable = (registration?: Registration) =>

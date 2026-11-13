@@ -69,10 +69,10 @@ const boundaryCases = [
 ] as const;
 const boundaryProbes = boundaryCases.map(([filePath, code]) => probe(code, filePath));
 const harnessBoundaryCases = [
-  'import { isConnectionWriteTool } from "../../infrastructure/connections/connection-operations.ts"; export { isConnectionWriteTool };',
+  'import { isConnectionWriteTool } from "../../application/connections/providers/connection-operations.ts"; export { isConnectionWriteTool };',
   'export { createModelTools } from "../../integrations/models/model-tools.ts";',
   'import type { PluginConnectionFactory } from "../../plugins/backend/tool-registry.ts"; export type Factory = PluginConnectionFactory;',
-  'void import("@/infrastructure/connections/connection-operations.ts");',
+  'void import("@/application/connections/providers/connection-operations.ts");',
   'void import("../../integrations/models/model-tools.ts");',
   'void import("../../plugins/backend/tool-registry.ts");',
   'export type Registry = import("../../plugins/backend/tool-registry.ts").PluginConnectionFactory;',
@@ -135,7 +135,7 @@ const applicationBoundaryCases = [
   ],
   [
     'src/application/skills/skill-service.ts',
-    'export type Name = typeof import("../../infrastructure/connections/connection-operations.ts").resolveConnectionToolWrite;',
+    'export type Name = typeof import("../../infrastructure/web/search-http.ts").createSearchHttp;',
   ],
   [
     'src/application/search/search-service.ts',
@@ -165,6 +165,18 @@ const applicationBoundaryCases = [
     'src/application/knowledge/knowledge-service.ts',
     'export type Paths = typeof import("../../infrastructure/filesystem/workspace-path.ts");',
   ],
+  [
+    'src/application/connections/connection-service.ts',
+    'import { createDatabaseClient } from "../../infrastructure/database/client.ts"; export { createDatabaseClient };',
+  ],
+  [
+    'src/application/connections/providers/github-operations.ts',
+    'void import("../../../plugins/backend/plugin-host.ts");',
+  ],
+  [
+    'src/application/conversations/tool-permissions.ts',
+    'export type Fetcher = typeof import("../../infrastructure/web/web-fetcher.ts");',
+  ],
 ] as const;
 const applicationBoundaryProbes = applicationBoundaryCases.map(([filePath, code]) =>
   probe(code, filePath),
@@ -190,6 +202,10 @@ const knowledgeImportAllowedProbe = probe(
 const workspacePathsAllowedProbe = probe(
   'import type { WorkspacePaths } from "../ports/workspace-paths.ts"; import { isWithinGrant } from "../files/workspace-rules.ts"; import { FileReadError } from "../../harness/ports/file-reader.ts"; import { relative } from "node:path"; export { isWithinGrant, FileReadError, relative }; export type Paths = WorkspacePaths;',
   'src/application/conversations/file-authorization.ts',
+);
+const connectionAllowedProbe = probe(
+  'import { pluginToolName } from "../../../harness/ports/plugin-tool-name.ts"; import { ConnectionError } from "../../../shared/contracts/connections.ts"; import { createHash } from "node:crypto"; import { z } from "zod"; export { pluginToolName, ConnectionError, createHash, z };',
+  'src/application/connections/providers/github-operations.ts',
 );
 const hostBoundaryAllowedProbes = [
   probe(
@@ -295,6 +311,7 @@ test('已治理的应用层目录拒绝适配实现，保留本层端口、内�
   for (const allowed of serviceBoundaryAllowedProbes) assert.deepEqual(await ruleIds(allowed), []);
   assert.deepEqual(await ruleIds(knowledgeImportAllowedProbe), []);
   assert.deepEqual(await ruleIds(workspacePathsAllowedProbe), []);
+  assert.deepEqual(await ruleIds(connectionAllowedProbe), []);
 });
 
 test('检查与格式化排除第三方资源、生成产物和冻结迁移', async () => {

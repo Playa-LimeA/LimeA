@@ -278,6 +278,20 @@ test('memory context is finalized once with full instructions and reused byte-fo
       assert.equal(bodies[0], bodies[1]);
       assert.match(bodies[0]!, /frozen-memory/);
       assert.match(bodies[0]!, /external-reference/);
+      // 外部参考并入当前问题的开头，不单独追加为末尾的用户消息。
+      const sent = (JSON.parse(bodies[0]!) as { messages: { role: string; content: unknown }[] })
+        .messages;
+      const last = sent.at(-1)!;
+      assert.equal(last.role, 'user');
+      assert.match(
+        JSON.stringify(last.content),
+        /^\[\{"type":"text","text":"external-reference"\},/,
+      );
+      assert.equal(
+        sent.filter((message) => JSON.stringify(message.content).includes('external-reference'))
+          .length,
+        1,
+      );
     },
     undefined,
     undefined,

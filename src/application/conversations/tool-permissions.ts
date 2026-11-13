@@ -24,7 +24,7 @@ import {
   authorizeBrowser,
 } from './network-authorization.ts';
 import { confirmToolWrite } from '../../harness/tools/dispatcher.ts';
-import { resolveConnectionToolWrite } from '../../infrastructure/connections/connection-operations.ts';
+import { resolveConnectionToolWrite } from '../connections/providers/connection-operations.ts';
 
 const toolsUsingBaseScope: ReadonlySet<ToolName> = new Set([
   'Ask',
