@@ -7,13 +7,14 @@ import {
   type MessageImageInput,
 } from '../../shared/contracts/local-images.ts';
 import { localImageSources } from '../../shared/local-image-reference.ts';
-import {
-  readBrowserPreview,
-  resolveBrowserPath,
-} from '../../infrastructure/filesystem/file-browser-io.ts';
-import { canonicalWorkspace } from '../../infrastructure/filesystem/workspace-path.ts';
+import type { FilePreviews } from '../ports/file-browser-system.ts';
+import type { WorkspacePaths } from '../ports/workspace-paths.ts';
 
-export function createMessageImageService(store: ConversationStore) {
+export function createMessageImageService(
+  store: ConversationStore,
+  /** 预览读取与工作区真实路径核对，由后台装配注入基础设施实现。 */
+  files: { previews: FilePreviews; paths: Pick<WorkspacePaths, 'canonicalWorkspace'> },
+) {
   const pending = new Map<string, Promise<MessageImage>>();
   const shutdown = new AbortController();
   const jobs = new Set<Promise<void>>();
@@ -52,7 +53,7 @@ export function createMessageImageService(store: ConversationStore) {
     try {
       const run = await store.getRun(message.runId);
       if (!run?.workspaceRoot) throw new Error('workspace-unavailable');
-      const root = await canonicalWorkspace(run.workspaceRoot);
+      const root = await files.paths.canonicalWorkspace(run.workspaceRoot);
       if (root !== run.workspaceRoot) throw new Error('workspace-changed');
       let requested = input.source;
       if (/^file:/i.test(requested)) {
@@ -72,12 +73,12 @@ export function createMessageImageService(store: ConversationStore) {
       if (!inside) {
         if (!(await store.findReadableImage({ sessionId: input.sessionId, path: absolute })))
           throw new Error('path-denied');
-        previewRoot = await canonicalWorkspace(dirname(absolute));
+        previewRoot = await files.paths.canonicalWorkspace(dirname(absolute));
         if (previewRoot !== dirname(absolute)) throw new Error('path-denied');
         path = basename(absolute);
       }
-      const resolved = await resolveBrowserPath(previewRoot, path);
-      const { result } = await readBrowserPreview(
+      const resolved = await files.previews.resolvePath(previewRoot, path);
+      const { result } = await files.previews.readPreview(
         previewRoot,
         path,
         { byteOffset: 0, startLine: 1 },

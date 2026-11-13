@@ -250,14 +250,15 @@ export function composeServices(options: {
     options.dataDirectory,
     canonicalWorkspace,
   );
+  const fileSystem = createFileBrowserSystem({
+    highlightWorkerPath: join(
+      options.entryDirectory.replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked'),
+      'highlight-worker.cjs',
+    ),
+    searchResourcesDirectory: join(options.entryDirectory, 'search-resources'),
+  });
   const files = createFileBrowserService({
-    system: createFileBrowserSystem({
-      highlightWorkerPath: join(
-        options.entryDirectory.replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked'),
-        'highlight-worker.cjs',
-      ),
-      searchResourcesDirectory: join(options.entryDirectory, 'search-resources'),
-    }),
+    system: fileSystem,
     epoch: options.backendEpoch,
     resolveWorkspace: (id) => workspaces.resolve(id),
     emit: options.onFileEvent,
@@ -492,7 +493,10 @@ export function composeServices(options: {
   const modelPreferences = createModelPreferencesStore(
     join(options.dataDirectory, 'model-preferences.json'),
   );
-  const messageImages = createMessageImageService(database.store);
+  const messageImages = createMessageImageService(database.store, {
+    previews: fileSystem,
+    paths: createWorkspacePaths(),
+  });
   const memory = createMemoryService({
     store: database.store,
     resolveConnection: async (selection) =>
