@@ -102,6 +102,18 @@ const pluginBackendBoundaryProbes = pluginBackendBoundaryCases.map((code) =>
 );
 const applicationBoundaryCases = [
   [
+    'src/application/automations/automation-service.ts',
+    'import { createDatabaseClient } from "../../infrastructure/database/client.ts"; export { createDatabaseClient };',
+  ],
+  [
+    'src/application/files/file-browser-service.ts',
+    'void import("../../infrastructure/filesystem/file-browser-io.ts");',
+  ],
+  [
+    'src/application/images/message-image-service.ts',
+    'export { readBrowserPreview } from "../../infrastructure/filesystem/file-browser-io.ts";',
+  ],
+  [
     'src/application/commands/command-service.ts',
     'import type { CommandLogs } from "../../infrastructure/commands/logs.ts"; export type Logs = CommandLogs;',
   ],

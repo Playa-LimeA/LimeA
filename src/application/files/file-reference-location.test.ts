@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createFileBrowserSystem } from '../../infrastructure/filesystem/file-browser-system.ts';
 import test from 'node:test';
 import { mkdtemp, open, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -367,10 +368,12 @@ test('缓存按文件数与内存淘汰，只登记最终核验通过的索引',
 test('服务真正重读撤销旧预览身份，取消定位与视图退出归零', async () => {
   const f = await fixture();
   const service = createFileBrowserService({
+    system: createFileBrowserSystem({
+      highlightWorkerPath: resolve('out/main/highlight-worker.cjs'),
+    }),
     epoch: 'epoch',
     resolveWorkspace: async () => ({ root: f.root }),
     emit() {},
-    highlightWorkerPath: resolve('out/main/highlight-worker.cjs'),
   });
   try {
     await writeFile(join(f.root, 'file.txt'), 'line\n'.repeat(10_000));

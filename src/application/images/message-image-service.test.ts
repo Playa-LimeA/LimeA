@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { createFileBrowserSystem } from '../../infrastructure/filesystem/file-browser-system.ts';
+import { createWorkspacePaths } from '../../infrastructure/filesystem/workspace-paths.ts';
 import { mkdtemp, mkdir, readFile, rm, writeFile, symlink, truncate } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join, resolve } from 'node:path';
@@ -12,6 +14,11 @@ import type { ConversationStore } from '../ports/conversation-store.ts';
 import { createMessageImageService } from './message-image-service.ts';
 import { localImageSources } from '../../shared/local-image-reference.ts';
 import { previewResultSchema } from '../../shared/contracts/files.ts';
+
+const files = {
+  previews: createFileBrowserSystem({ highlightWorkerPath: '' }),
+  paths: createWorkspacePaths(),
+};
 
 test('本地图片只识别明确图片语法，代码与网络图片不读盘', () => {
   assert.deepEqual(
@@ -65,7 +72,7 @@ test('图片快照保持历史版本、隔离会话与路径，文件树可读�
           async (...args: unknown[]) =>
             Reflect.apply(db.store[name] as (...args: unknown[]) => unknown, db.store, args),
       });
-    let service = createMessageImageService(asyncStore());
+    let service = createMessageImageService(asyncStore(), files);
     await service.capture('assistant');
     const input = { sessionId: 'session', messageId: 'assistant', source };
     const saved = await service.get(input);
@@ -92,7 +99,7 @@ test('图片快照保持历史版本、隔离会话与路径，文件树可读�
     assert.deepEqual(await service.get(input), saved);
     db.close();
     db = await openDatabase({ databasePath: dbPath, migrationsDirectory });
-    service = createMessageImageService(asyncStore());
+    service = createMessageImageService(asyncStore(), files);
     await rm(path);
     assert.deepEqual(await service.get(input), saved);
     assert.equal(
@@ -187,7 +194,7 @@ test('只复用同会话成功的读图授权，未完成快照不在重启后�
         async (...args: unknown[]) =>
           Reflect.apply(db.store[name] as (...args: unknown[]) => unknown, db.store, args),
     });
-    const service = createMessageImageService(store);
+    const service = createMessageImageService(store, files);
     assert.equal(
       (await service.get({ sessionId: 'allowed', messageId: 'allowed-assistant', source })).state,
       'ready',

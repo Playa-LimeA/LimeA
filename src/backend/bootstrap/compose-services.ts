@@ -1,4 +1,5 @@
 import { createMcpService } from '../../application/mcp/mcp-service.ts';
+import { createFileBrowserSystem } from '../../infrastructure/filesystem/file-browser-system.ts';
 import { createMcpClient } from '../../integrations/mcp/client.ts';
 import { isMcpToolName } from '../../shared/contracts/mcp.ts';
 import { createGithubDeviceProvider } from '../../application/connections/github-device.ts';
@@ -249,15 +250,18 @@ export function composeServices(options: {
     options.dataDirectory,
     canonicalWorkspace,
   );
-  const files = createFileBrowserService({
-    epoch: options.backendEpoch,
-    resolveWorkspace: (id) => workspaces.resolve(id),
-    emit: options.onFileEvent,
+  const fileSystem = createFileBrowserSystem({
     highlightWorkerPath: join(
       options.entryDirectory.replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked'),
       'highlight-worker.cjs',
     ),
     searchResourcesDirectory: join(options.entryDirectory, 'search-resources'),
+  });
+  const files = createFileBrowserService({
+    system: fileSystem,
+    epoch: options.backendEpoch,
+    resolveWorkspace: (id) => workspaces.resolve(id),
+    emit: options.onFileEvent,
   });
   const sandbox = createSandboxSetup(
     database.store,
@@ -489,7 +493,10 @@ export function composeServices(options: {
   const modelPreferences = createModelPreferencesStore(
     join(options.dataDirectory, 'model-preferences.json'),
   );
-  const messageImages = createMessageImageService(database.store);
+  const messageImages = createMessageImageService(database.store, {
+    previews: fileSystem,
+    paths: createWorkspacePaths(),
+  });
   const memory = createMemoryService({
     store: database.store,
     resolveConnection: async (selection) =>

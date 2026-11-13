@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createFileBrowserSystem } from '../../infrastructure/filesystem/file-browser-system.ts';
 import test from 'node:test';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -15,10 +16,12 @@ test(
   async () => {
     const root = await mkdtemp(join(tmpdir(), 'limea-files-load-'));
     const service = createFileBrowserService({
+      system: createFileBrowserSystem({
+        highlightWorkerPath: resolve('out/main/highlight-worker.cjs'),
+      }),
       epoch: 'load',
       resolveWorkspace: async () => ({ root }),
       emit: () => {},
-      highlightWorkerPath: resolve('out/main/highlight-worker.cjs'),
     });
     try {
       for (let start = 0; start < 20_000; start += 64)
@@ -58,10 +61,10 @@ test(
       const small = join(root, 'small');
       await mkdir(small);
       const lifecycle = createFileBrowserService({
+        system: createFileBrowserSystem({ highlightWorkerPath: '' }),
         epoch: 'cycles',
         resolveWorkspace: async () => ({ root: small }),
         emit: () => {},
-        highlightWorkerPath: '',
       });
       try {
         for (let cycle = 0; cycle < 20; cycle++) {
@@ -107,10 +110,10 @@ test('257 个期望目录明确降级，启动期间折叠和退出不留下迟�
   const directories = ['.', ...Array.from({ length: 256 }, (_, i) => `dir-${i}`)];
   await Promise.all(directories.slice(1).map((name) => mkdir(join(root, name))));
   const service = createFileBrowserService({
+    system: createFileBrowserSystem({ highlightWorkerPath: '' }),
     epoch: 'limit',
     resolveWorkspace: async () => ({ root }),
     emit: () => {},
-    highlightWorkerPath: '',
   });
   try {
     const opened = (await service.request(
@@ -150,10 +153,10 @@ test(
     const root = await mkdtemp(join(tmpdir(), 'limea-files-batch-'));
     const events: FileEvent[] = [];
     const service = createFileBrowserService({
+      system: createFileBrowserSystem({ highlightWorkerPath: '' }),
       epoch: 'batch',
       resolveWorkspace: async () => ({ root }),
       emit: (event) => events.push(event),
-      highlightWorkerPath: '',
     });
     try {
       const opened = (await service.request(
