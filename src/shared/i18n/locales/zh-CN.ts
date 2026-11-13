@@ -2077,6 +2077,7 @@ export const zhCN = {
     accentColorDescription: '选择界面重点色，按钮、选中状态和输入框等会跟随变化。',
     accentColorSaveFailed: '主题色保存失败，已恢复原颜色。',
     appearanceReadFailed: '外观设置读取失败。',
+    appearanceRetry: '重新读取外观设置',
     accentColor_lime: '青柠绿',
     accentColor_indigo: '冷紫蓝',
     accentColor_azure: '天青蓝',

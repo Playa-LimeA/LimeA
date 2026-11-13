@@ -2225,6 +2225,7 @@ export const enUS = {
       'Pick the accent color used across the interface; buttons, selection states and the input box follow it.',
     accentColorSaveFailed: 'Failed to save the accent color; reverted to the previous one.',
     appearanceReadFailed: 'Failed to load appearance settings.',
+    appearanceRetry: 'Reload appearance settings',
     accentColor_lime: 'Lime green',
     accentColor_indigo: 'Indigo blue',
     accentColor_azure: 'Azure blue',

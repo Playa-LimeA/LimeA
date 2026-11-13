@@ -843,6 +843,9 @@ body[data-sidebar-resizing='true'] * {
   font-size: var(--ui-text-sm);
   box-shadow: var(--ui-shadow-popover);
 }
+.sidebar-action-toast[data-appearance-error='true'] {
+  bottom: var(--ui-space-16);
+}
 .sidebar-rename-dialog {
   gap: var(--ui-space-4);
 }

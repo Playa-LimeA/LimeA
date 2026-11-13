@@ -76,6 +76,7 @@ import {
 } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
 import { useColorScheme } from '../../theme/use-theme';
+import { useAppearanceSettings } from '../../theme/appearance-settings-context';
 import {
   ALL_SESSION_CHARACTERS,
   SessionCharacterFilter,
@@ -274,7 +275,6 @@ interface WorkspaceSidebarProps {
   onSelectSession: (sessionId: string) => void;
   onUpdateSession: (input: SessionPatch & { sessionId: string }) => Promise<ChatSession>;
   onOpenSettings: () => void;
-  onOpenAppearance: () => void;
   onOpenAutomations: () => void;
   onOpenProfile: () => void;
   nickname: string;
@@ -499,7 +499,6 @@ export function WorkspaceSidebar({
   onSelectSession,
   onUpdateSession,
   onOpenSettings,
-  onOpenAppearance,
   onOpenAutomations,
   onOpenProfile,
   nickname,
@@ -514,6 +513,7 @@ export function WorkspaceSidebar({
 }: WorkspaceSidebarProps) {
   const { t, i18n } = useTranslation('shell');
   const colorScheme = useColorScheme();
+  const appearance = useAppearanceSettings();
   const profileMenuLanguage = i18n.resolvedLanguage?.startsWith('en')
     ? t('settings.profileMenu.english')
     : t('settings.profileMenu.simplifiedChinese');
@@ -1209,20 +1209,62 @@ export function WorkspaceSidebar({
                   <UserRound aria-hidden="true" className="size-icon-md" />
                   <span>{t('settings.profileMenu.profile')}</span>
                 </DropdownMenuPrimitive.Item>
-                <DropdownMenuPrimitive.Item
-                  className="sidebar-profile-menu-item"
-                  onSelect={onOpenAppearance}
-                >
-                  <Palette aria-hidden="true" className="size-icon-md" />
-                  <span>{t('settings.profileMenu.theme')}</span>
-                  <span className="sidebar-profile-menu-value">
-                    {t(
-                      colorScheme === 'light'
-                        ? 'settings.colorSchemeLight'
-                        : 'settings.colorSchemeDark',
-                    )}
-                  </span>
-                </DropdownMenuPrimitive.Item>
+                <DropdownMenuPrimitive.Sub>
+                  <DropdownMenuPrimitive.SubTrigger className="sidebar-profile-menu-item">
+                    <Palette aria-hidden="true" className="size-icon-md" />
+                    <span>{t('settings.profileMenu.theme')}</span>
+                    <span className="sidebar-profile-menu-value">
+                      {t(
+                        colorScheme === 'light'
+                          ? 'settings.colorSchemeLight'
+                          : 'settings.colorSchemeDark',
+                      )}
+                    </span>
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="sidebar-profile-menu-chevron size-icon-sm"
+                    />
+                  </DropdownMenuPrimitive.SubTrigger>
+                  <DropdownMenuPrimitive.Portal>
+                    <DropdownMenuPrimitive.SubContent
+                      className="sidebar-profile-menu sidebar-profile-menu-subcontent"
+                      collisionPadding={8}
+                      sideOffset={6}
+                    >
+                      <DropdownMenuPrimitive.RadioGroup
+                        value={colorScheme}
+                        onValueChange={(value) => {
+                          if (value !== 'dark' && value !== 'light') return;
+                          appearance.update((current) =>
+                            current.colorScheme === value
+                              ? current
+                              : { ...current, colorScheme: value },
+                          );
+                        }}
+                      >
+                        {(['dark', 'light'] as const).map((scheme) => (
+                          <DropdownMenuPrimitive.RadioItem
+                            className="sidebar-profile-menu-item sidebar-profile-menu-subitem"
+                            disabled={!appearance.settings}
+                            key={scheme}
+                            value={scheme}
+                          >
+                            <DropdownMenuPrimitive.ItemIndicator className="sidebar-profile-menu-check">
+                              <Check aria-hidden="true" className="size-icon-sm" />
+                            </DropdownMenuPrimitive.ItemIndicator>
+                            <span>
+                              {t(
+                                scheme === 'light'
+                                  ? 'settings.colorSchemeLight'
+                                  : 'settings.colorSchemeDark',
+                              )}
+                            </span>
+                          </DropdownMenuPrimitive.RadioItem>
+                        ))}
+                      </DropdownMenuPrimitive.RadioGroup>
+                    </DropdownMenuPrimitive.SubContent>
+                  </DropdownMenuPrimitive.Portal>
+                </DropdownMenuPrimitive.Sub>
                 <DropdownMenuPrimitive.Sub>
                   <DropdownMenuPrimitive.SubTrigger className="sidebar-profile-menu-item">
                     <Languages aria-hidden="true" className="size-icon-md" />
@@ -1345,9 +1387,22 @@ export function WorkspaceSidebar({
         </DialogContent>
       </Dialog>
 
-      {actionError && editingSession === null && (
-        <div className="sidebar-action-toast" role="alert">
-          {t('chat.sidebarSaveFailed')}
+      {((actionError && editingSession === null) || appearance.error) && (
+        <div
+          className="sidebar-action-toast"
+          data-appearance-error={Boolean(appearance.error)}
+          role="alert"
+        >
+          {appearance.error === 'read'
+            ? t('settings.appearanceReadFailed')
+            : appearance.error === 'save'
+              ? t('settings.appearanceSaveFailed')
+              : t('chat.sidebarSaveFailed')}
+          {appearance.error === 'read' && (
+            <Button onClick={appearance.reload} size="sm" type="button" variant="ghost">
+              {t('settings.appearanceRetry')}
+            </Button>
+          )}
         </div>
       )}
     </>
