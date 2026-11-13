@@ -12,7 +12,7 @@ import {
   type ShellInput,
 } from '../../shared/contracts/commands.ts';
 import type { PermissionMode } from '../../shared/contracts/workspaces.ts';
-import { isWithinGrant } from '../../infrastructure/filesystem/workspace-path.ts';
+import { isWithinGrant } from '../files/workspace-rules.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 import type { ApproveTarget } from './tool-approval.ts';
 import { type CommandPolicy, permissionModeFor, requireShellSnapshot } from './tool-policy.ts';

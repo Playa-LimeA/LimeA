@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createWorkspacePaths } from '../../infrastructure/filesystem/workspace-paths.ts';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, mkdir, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -634,7 +635,13 @@ for (const protocol of ['chat-completions', 'anthropic', 'responses'] as const) 
       fixture(async ({ root, snapshots, store, db, databasePath }) => {
         const images = createImageService(store, createImageFiles(snapshots));
         await images.initialize();
-        const permissions = createToolPermissions(store, undefined, undefined, images.resolvePath);
+        const permissions = createToolPermissions(
+          store,
+          createWorkspacePaths(),
+          undefined,
+          undefined,
+          images.resolvePath,
+        );
         const offering = getOfferingsOfProvider('minimax-cn').find(
           (record) => record.apiModelId === 'MiniMax-M3',
         );
@@ -921,7 +928,13 @@ test('外部路径及历史引用始终按本运行授权，拒绝后不会读�
     const outside = join(directory, 'outside.png');
     await writeFile(outside, png);
     const images = createImageService(store, createImageFiles(snapshots));
-    const permissions = createToolPermissions(store, undefined, undefined, images.resolvePath);
+    const permissions = createToolPermissions(
+      store,
+      createWorkspacePaths(),
+      undefined,
+      undefined,
+      images.resolvePath,
+    );
     const run = db.store.beginRun({
       sessionId: 'session',
       runId: randomUUID(),
@@ -970,6 +983,7 @@ test('外部路径及历史引用始终按本运行授权，拒绝后不会读�
     assert.deepEqual(await readdir(snapshots).catch(() => []), []);
     const anotherPermissions = createToolPermissions(
       store,
+      createWorkspacePaths(),
       undefined,
       undefined,
       images.resolvePath,

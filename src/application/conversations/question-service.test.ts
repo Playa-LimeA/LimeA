@@ -1,4 +1,5 @@
 import { fork } from 'node:child_process';
+import { createWorkspacePaths } from '../../infrastructure/filesystem/workspace-paths.ts';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -611,7 +612,7 @@ for (const toolName of ['Ask', 'PopQuiz'] as const) {
             yield { type: 'finish' };
           },
         };
-        const permissions = createToolPermissions(store);
+        const permissions = createToolPermissions(store, createWorkspacePaths());
         const runs = createRunController({
           store,
           tools: {

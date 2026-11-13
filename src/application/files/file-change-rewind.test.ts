@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createWorkspacePaths } from '../../infrastructure/filesystem/workspace-paths.ts';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
@@ -268,6 +269,7 @@ test('文件撤销：恢复与删除、幂等重试、外部修改阻断与各�
       blobs,
     });
     const service = createFileChangeRewindService({
+      paths: createWorkspacePaths(),
       store,
       files: createFileMutationStore(),
       recorder,
@@ -345,6 +347,7 @@ test('文件撤销：恢复与删除、幂等重试、外部修改阻断与各�
       blobs: new Map([[sha('one\n'), 'one\n']]),
     });
     const service = createFileChangeRewindService({
+      paths: createWorkspacePaths(),
       store,
       files: createFileMutationStore(),
       recorder,
@@ -410,6 +413,7 @@ test('文件撤销：非最后轮次、状态未知、链断裂与启动未完�
     for (const item of cases) {
       const { store } = fakeStore({ ...item.state, blobs: new Map([[sha('one\n'), 'one\n']]) });
       const service = createFileChangeRewindService({
+        paths: createWorkspacePaths(),
         store,
         files: createFileMutationStore(),
         recorder,
@@ -456,6 +460,7 @@ test('文件撤销：非最后轮次、状态未知、链断裂与启动未完�
       blobs: new Map([[sha('one\n'), 'one\n']]),
     });
     const brokenService = createFileChangeRewindService({
+      paths: createWorkspacePaths(),
       store: brokenStore.store,
       files: createFileMutationStore(),
       recorder,
@@ -469,6 +474,7 @@ test('文件撤销：非最后轮次、状态未知、链断裂与启动未完�
 
     // 启动核对没跑完之前，一律不给撤。
     const pendingService = createFileChangeRewindService({
+      paths: createWorkspacePaths(),
       store: fakeStore({
         runStatus: 'completed',
         latestRunId: 'run-1',
@@ -532,7 +538,12 @@ test('文件撤销：中途失败按 journal 逆序补偿，已恢复的文件�
         return real.write(input, scope);
       },
     };
-    const service = createFileChangeRewindService({ store, files: patched, recorder });
+    const service = createFileChangeRewindService({
+      paths: createWorkspacePaths(),
+      store,
+      files: patched,
+      recorder,
+    });
     const result = await service.apply({
       sessionId: 'session-1',
       runId: 'run-1',
@@ -586,6 +597,7 @@ test('文件撤销：同一文件多轮写入只撤一次，回到本轮开始�
       blobs: new Map([[sha('one\n'), 'one\n']]),
     });
     const service = createFileChangeRewindService({
+      paths: createWorkspacePaths(),
       store,
       files: createFileMutationStore(),
       recorder,
@@ -669,7 +681,12 @@ test('文件撤销：补偿失败整轮收敛为未知，保留 journal 且未�
         return real.write(input, scope);
       },
     };
-    const service = createFileChangeRewindService({ store, files: patched, recorder });
+    const service = createFileChangeRewindService({
+      paths: createWorkspacePaths(),
+      store,
+      files: patched,
+      recorder,
+    });
     const result = await service.apply({
       sessionId: 'session-1',
       runId: 'run-1',
@@ -731,6 +748,7 @@ test('文件撤销：条目落定失败时整轮记未知，磁盘回到撤销�
       },
     };
     const service = createFileChangeRewindService({
+      paths: createWorkspacePaths(),
       store: patched,
       files: createFileMutationStore(),
       recorder,
@@ -785,6 +803,7 @@ test('文件撤销：删除写盘成功但条目落定失败时用 journal 重�
       },
     };
     const service = createFileChangeRewindService({
+      paths: createWorkspacePaths(),
       store: patched,
       files: createFileMutationStore(),
       recorder,
@@ -835,7 +854,12 @@ test('文件撤销：删除放回撞 EEXIST 时整轮记未知并保留临时文
         throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
       },
     });
-    const service = createFileChangeRewindService({ store, files: patched, recorder });
+    const service = createFileChangeRewindService({
+      paths: createWorkspacePaths(),
+      store,
+      files: patched,
+      recorder,
+    });
     const result = await service.apply({
       sessionId: 'session-1',
       runId: 'run-1',
@@ -890,6 +914,7 @@ test('文件撤销：整轮落定失败由 finally 兜底为未知，不留在 p
       },
     };
     const service = createFileChangeRewindService({
+      paths: createWorkspacePaths(),
       store: patched,
       files: createFileMutationStore(),
       recorder,
@@ -929,6 +954,7 @@ test('文件撤销：改动后内容超过 journal 上限时预览判为不可�
       changes: [{ ...change, afterBlob: null }],
     });
     const service = createFileChangeRewindService({
+      paths: createWorkspacePaths(),
       store,
       files: createFileMutationStore(),
       recorder,
@@ -982,7 +1008,12 @@ test('文件撤销：删除项中途失败时用 journal 重新创建文件', as
         return real.delete(input, scope);
       },
     };
-    const service = createFileChangeRewindService({ store, files: patched, recorder });
+    const service = createFileChangeRewindService({
+      paths: createWorkspacePaths(),
+      store,
+      files: patched,
+      recorder,
+    });
     const result = await service.apply({
       sessionId: 'session-1',
       runId: 'run-1',

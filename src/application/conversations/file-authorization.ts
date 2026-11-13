@@ -3,12 +3,8 @@ import type { RunRecord } from '../../harness/ports/run-store.ts';
 import { confirmToolWrite } from '../../harness/tools/dispatcher.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
 import { FileSearchError } from '../../harness/ports/file-search.ts';
-import { resolveSearchTarget } from '../../infrastructure/filesystem/search-path.ts';
-import {
-  isWithinGrant,
-  resolveWorkspaceFile,
-  resolveWorkspaceTarget,
-} from '../../infrastructure/filesystem/workspace-path.ts';
+import { isWithinGrant } from '../files/workspace-rules.ts';
+import type { WorkspacePaths } from '../ports/workspace-paths.ts';
 import type { BuiltinToolInput, ToolName } from '../../shared/contracts/tools/tool.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 import type { ApproveTarget } from './tool-approval.ts';
@@ -17,6 +13,7 @@ type FileRun = Pick<RunRecord, 'runId' | 'sessionId' | 'permissionMode'>;
 
 export async function authorizeFileSearch(
   store: Pick<ConversationStore, 'listRunScopes'>,
+  paths: Pick<WorkspacePaths, 'resolveSearchTarget'>,
   run: FileRun,
   name: 'Glob' | 'Grep',
   input: BuiltinToolInput,
@@ -25,7 +22,7 @@ export async function authorizeFileSearch(
 ): Promise<ToolScope> {
   if (!('pattern' in input)) throw new FileSearchError('search-invalid-pattern');
   const inputPath = input.path ?? '.';
-  const target = await resolveSearchTarget(
+  const target = await paths.resolveSearchTarget(
     inputPath,
     { ...base, fullAccess: true },
     name === 'Glob',
@@ -33,7 +30,7 @@ export async function authorizeFileSearch(
   let automatic = run.permissionMode === 'full';
   if (!automatic) {
     try {
-      await resolveSearchTarget(inputPath, base, name === 'Glob');
+      await paths.resolveSearchTarget(inputPath, base, name === 'Glob');
       automatic = true;
     } catch (error) {
       if (!(error instanceof FileSearchError) || error.code !== 'search-path-denied') throw error;
@@ -55,22 +52,23 @@ export async function authorizeFileSearch(
 
 export function createFileAuthorization(
   store: Pick<ConversationStore, 'listRunScopes' | 'getLatestReadSnapshot'>,
+  paths: Pick<WorkspacePaths, 'resolveFile' | 'resolveTarget'>,
   resolveImagePath?: (referenceId: string, sessionId: string) => Promise<string>,
 ) {
   const grants = new Map<string, Set<string>>();
   async function writeTarget(run: FileRun, root: string, input: string) {
     if (run.permissionMode === 'full')
       return {
-        path: (await resolveWorkspaceTarget(root, input, { fullAccess: true })).path,
+        path: (await paths.resolveTarget(root, input, { fullAccess: true })).path,
         automatic: true,
       };
     try {
-      const { path } = await resolveWorkspaceTarget(root, input);
+      const { path } = await paths.resolveTarget(root, input);
       return { path, automatic: run.permissionMode !== 'request' };
     } catch (error) {
       if (!(error instanceof FileReadError) || error.code !== 'file-write-path-denied') throw error;
     }
-    const { path } = await resolveWorkspaceTarget(root, input, { fullAccess: true });
+    const { path } = await paths.resolveTarget(root, input, { fullAccess: true });
     const scopes = await store.listRunScopes(run.runId);
     const automatic =
       grants.get(run.runId)?.has('write:' + path) ||
@@ -85,15 +83,15 @@ export function createFileAuthorization(
   async function readTarget(run: FileRun, root: string, input: string) {
     if (run.permissionMode === 'full')
       return {
-        path: await resolveWorkspaceFile(root, input, { fullAccess: true }),
+        path: await paths.resolveFile(root, input, { fullAccess: true }),
         automatic: true,
       };
     try {
-      return { path: await resolveWorkspaceFile(root, input), automatic: true };
+      return { path: await paths.resolveFile(root, input), automatic: true };
     } catch (error) {
       if (!(error instanceof FileReadError) || error.code !== 'read-path-denied') throw error;
     }
-    const path = await resolveWorkspaceFile(root, input, { fullAccess: true });
+    const path = await paths.resolveFile(root, input, { fullAccess: true });
     const scopes = await store.listRunScopes(run.runId);
     const automatic =
       grants.get(run.runId)?.has('read:' + path) ||

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createWorkspacePaths } from '../../infrastructure/filesystem/workspace-paths.ts';
 import test from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -79,7 +80,7 @@ test(
       options: {},
       credential: 'encrypted-reference',
     });
-    const permissions = createToolPermissions(f.store);
+    const permissions = createToolPermissions(f.store, createWorkspacePaths());
     const ended = Promise.withResolvers<RunEvent>();
     let steps = 0;
     let approvalCount = 0;

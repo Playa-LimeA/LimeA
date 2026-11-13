@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createWorkspacePaths } from '../filesystem/workspace-paths.ts';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -2666,6 +2667,7 @@ test('文件改动：同一批快照的卡片与撤销预览逐文件一致', as
       );
 
       const service = createFileChangeRewindService({
+        paths: createWorkspacePaths(),
         store: asFileChangeStore(store),
         files: createFileMutationStore(),
         recorder: {

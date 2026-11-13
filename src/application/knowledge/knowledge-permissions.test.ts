@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createWorkspacePaths } from '../../infrastructure/filesystem/workspace-paths.ts';
 import { createKnowledgeSources } from '../../infrastructure/knowledge/knowledge-sources.ts';
 import test from 'node:test';
 import type { ConversationStore } from '../ports/conversation-store.ts';
@@ -62,6 +63,7 @@ test('知识权限在每次调用前捕获当前档位，运行由full降至requ
   });
   const permissions = createToolPermissions(
     store,
+    createWorkspacePaths(),
     undefined,
     undefined,
     undefined,

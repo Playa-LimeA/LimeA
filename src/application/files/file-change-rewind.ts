@@ -12,7 +12,8 @@ import type {
   FileTarget,
 } from '../../harness/ports/file-reader.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
-import { canonicalWorkspace, pathsMatch } from '../../infrastructure/filesystem/workspace-path.ts';
+import type { WorkspacePaths } from '../ports/workspace-paths.ts';
+import { pathsMatch } from './workspace-rules.ts';
 import {
   fileChangePreviewRequestSchema,
   fileChangePreviewSchema,
@@ -68,6 +69,8 @@ export interface FileChangeRewindService {
 export function createFileChangeRewindService(options: {
   store: FileChangeStore;
   files: FileMutationStore;
+  /** 核对工作区真实路径，由后台装配注入基础设施实现。 */
+  paths: Pick<WorkspacePaths, 'canonicalWorkspace'>;
   recorder: Pick<FileChangeRecorder, 'reconcileRun'> & { isReconciled(): boolean };
 }): FileChangeRewindService {
   const { store, files: filesStore, recorder } = options;
@@ -114,7 +117,7 @@ export function createFileChangeRewindService(options: {
     const groups = groupChanges(changes);
     const files: PreparedFile[] = [];
     for (const group of groups) {
-      const prepared = await prepareGroup(group, filesStore, signal);
+      const prepared = await prepareGroup(group, filesStore, options.paths, signal);
       // 一轮内改完又改回原内容的不需要撤销，也不在卡片里出现。
       const first = group[0]!;
       const last = group[group.length - 1]!;
@@ -403,6 +406,7 @@ function groupChanges(rows: FileChangeRecord[]): FileChangeRecord[][] {
 async function prepareGroup(
   group: FileChangeRecord[],
   files: FileMutationStore,
+  paths: Pick<WorkspacePaths, 'canonicalWorkspace'>,
   signal: AbortSignal,
 ): Promise<PreparedFile> {
   const first = group[0]!;
@@ -431,7 +435,7 @@ async function prepareGroup(
     return unsafe('rollback_unavailable');
 
   try {
-    const canonical = await canonicalWorkspace(first.workspaceRoot);
+    const canonical = await paths.canonicalWorkspace(first.workspaceRoot);
     if (!pathsMatch(canonical, first.workspaceRoot)) return unsafe('path_unresolved');
   } catch {
     return unsafe('path_unresolved');

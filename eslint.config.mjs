@@ -257,8 +257,11 @@ export default defineConfig(
       'src/application/images/image-{budget,service}*.ts',
       // 同目录的 knowledge-service 仍引用工作区路径判定，留待文件系统批次。
       'src/application/knowledge/knowledge-import*.ts',
+      'src/application/knowledge/knowledge-service*.ts',
+      'src/application/files/workspace-rules*.ts',
+      'src/application/files/file-change-rewind*.ts',
+      'src/application/conversations/{command,file}-authorization*.ts',
       'src/application/connections/**/*.ts',
-      // 同目录的命令与文件授权仍引用工作区路径判定，留待文件系统批次。
       'src/application/conversations/tool-permissions*.ts',
     ],
     rules: layerRestrictions({

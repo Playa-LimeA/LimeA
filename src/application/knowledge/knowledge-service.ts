@@ -1,6 +1,6 @@
 import { realpath, stat } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
-import { isWithinGrant } from '../../infrastructure/filesystem/workspace-path.ts';
+import { isWithinGrant } from '../files/workspace-rules.ts';
 import type { ModelMessage } from 'ai';
 import type { KnowledgeStore } from '../ports/knowledge-store.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';

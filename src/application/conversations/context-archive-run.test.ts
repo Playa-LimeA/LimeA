@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createWorkspacePaths } from '../../infrastructure/filesystem/workspace-paths.ts';
 import test from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -53,7 +54,7 @@ test(
     const calls = new Map<string, Parameters<ModelDriver['stream']>[0][]>();
     const completed = new Map<string, PromiseWithResolvers<void>>();
     const diagnostics: string[] = [];
-    const permissions = createToolPermissions(store);
+    const permissions = createToolPermissions(store, createWorkspacePaths());
     const runs = createRunController({
       store,
       onDiagnostic(event, detail) {

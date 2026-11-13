@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createWorkspacePaths } from '../../../infrastructure/filesystem/workspace-paths.ts';
 import test from 'node:test';
 import { mkdtemp, mkdir, writeFile, rm, symlink, readFile, cp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -635,7 +636,7 @@ test('Edit 使用 SQLite 中已保存的 Read 快照，并按自动审批档位�
     const path = join(root, 'notes.txt');
     await writeFile(path, 'alpha\r\nbeta\r\n');
     await store.setPermission({ sessionId: 'session', mode: 'auto' });
-    const permissions = createToolPermissions(store);
+    const permissions = createToolPermissions(store, createWorkspacePaths());
     const files = createFileMutationStore();
     let requests = 0;
     const model = {

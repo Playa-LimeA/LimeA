@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createWorkspacePaths } from '../../infrastructure/filesystem/workspace-paths.ts';
 import { z } from 'zod';
 import { createToolPermissions } from '../conversations/tool-permissions.ts';
 import test from 'node:test';
@@ -978,7 +979,7 @@ for (const approval of [false, true])
         store: f.store,
         cancelRun: (id) => runs.cancel(id),
       });
-      const permissions = createToolPermissions(f.store);
+      const permissions = createToolPermissions(f.store, createWorkspacePaths());
       let executed = false;
       const model: ModelDriver = {
         toolsSupported: true,

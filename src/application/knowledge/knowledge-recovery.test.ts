@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createWorkspacePaths } from '../../infrastructure/filesystem/workspace-paths.ts';
 import { createKnowledgeSources } from '../../infrastructure/knowledge/knowledge-sources.ts';
 import test from 'node:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -65,6 +66,7 @@ test(
     const context = createKnowledgeContext(store);
     const permissions = createToolPermissions(
       store,
+      createWorkspacePaths(),
       undefined,
       undefined,
       undefined,

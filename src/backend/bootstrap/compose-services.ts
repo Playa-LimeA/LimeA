@@ -1,4 +1,5 @@
 import { createGithubDeviceProvider } from '../../application/connections/github-device.ts';
+import { createWorkspacePaths } from '../../infrastructure/filesystem/workspace-paths.ts';
 import { createMemoryService } from '../../application/memory/memory-service.ts';
 import { createMemoryContext } from '../../application/memory/memory-context.ts';
 import { isConnectionWriteTool } from '../../application/connections/providers/connection-operations.ts';
@@ -229,6 +230,7 @@ export function composeServices(options: {
   });
   const permissions = createToolPermissions(
     database.store,
+    createWorkspacePaths(),
     (mode) => commands.assertAvailable(mode),
     (mode) => commands.snapshot(mode),
     images.resolvePath,
@@ -431,6 +433,7 @@ export function composeServices(options: {
   const fileChanges = createFileChangeRecorder(database.store);
   const fileMutations = createFileMutationStore();
   const fileChangeRewinds = createFileChangeRewindService({
+    paths: createWorkspacePaths(),
     store: database.store,
     files: fileMutations,
     recorder: fileChanges,

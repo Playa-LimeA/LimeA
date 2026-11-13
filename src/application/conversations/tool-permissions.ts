@@ -1,4 +1,5 @@
 import { createCommandAuthorization } from './command-authorization.ts';
+import type { WorkspacePaths } from '../ports/workspace-paths.ts';
 import { type ApproveTarget, createToolApprovals } from './tool-approval.ts';
 import {
   captureBuiltinToolPolicy,
@@ -56,6 +57,8 @@ function builtinAuthorizationInput(
 
 export function createToolPermissions(
   store: ConversationStore,
+  /** 授权时的磁盘路径解析，由后台装配注入基础设施实现。 */
+  paths: WorkspacePaths,
   assertCommandMode?: (mode: 'request' | 'auto' | 'full') => void,
   resolveCommandShell?: (mode: 'request' | 'auto' | 'full') => Promise<ShellSnapshot>,
   resolveImagePath?: (referenceId: string, sessionId: string) => Promise<string>,
@@ -67,7 +70,7 @@ export function createToolPermissions(
 ) {
   const approvals = createToolApprovals(store);
   const { approve } = approvals;
-  const files = createFileAuthorization(store, resolveImagePath);
+  const files = createFileAuthorization(store, paths, resolveImagePath);
   const commands = createCommandAuthorization(store, assertCommandMode, resolveCommandShell);
   async function authorizeWrite(
     run: RunRecord,
@@ -182,7 +185,7 @@ export function createToolPermissions(
       if (name === 'WebFetch')
         return authorizeWebFetch(store, admitted, input, base, approveTarget);
       if (name === 'Glob' || name === 'Grep')
-        return authorizeFileSearch(store, admitted, name, input, base, approveTarget);
+        return authorizeFileSearch(store, paths, admitted, name, input, base, approveTarget);
       return files.authorize(admitted, name, input, base, approveTarget);
     },
     getPendingApproval: approvals.getPendingApproval,

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createWorkspacePaths } from '../../infrastructure/filesystem/workspace-paths.ts';
 import { mkdtemp, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -63,6 +64,7 @@ async function fixture(t: TestContext, mode: PermissionMode = 'request') {
   const run = await begin('run', mode);
   const permissions = createToolPermissions(
     store,
+    createWorkspacePaths(),
     undefined,
     async () => shell,
     undefined,
