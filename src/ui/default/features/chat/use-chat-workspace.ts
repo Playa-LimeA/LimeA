@@ -610,6 +610,9 @@ export function useChatWorkspace(
           ...(!targetSession ? { characterId } : {}),
           requestKey: requestKey ?? crypto.randomUUID(),
           content: text,
+          ...(!pluginTool && !requestKey && !options?.preserveDraft && selectedDraft.inputContext
+            ? { inputContext: trimInputContext(content, selectedDraft.inputContext) }
+            : {}),
           ...(boundSession?.workspaceBoundAt != null
             ? { permissionMode: boundSession.permissionMode ?? 'request' }
             : {
@@ -751,3 +754,4 @@ export function useChatWorkspace(
     updateModelSettings,
   };
 }
+import { trimInputContext } from '../../../../shared/contracts/message-input-context';

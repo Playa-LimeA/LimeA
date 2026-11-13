@@ -1,3 +1,4 @@
+import type { KnowledgeChatRequest } from '../knowledge/knowledge-chat';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   BookOpenText,
@@ -30,11 +31,7 @@ export function KnowledgeSettingsPage({
 }: {
   services: KnowledgeApi & Pick<import('../../../../shared/contracts/chat').ChatApi, 'onChatEvent'>;
   active: boolean;
-  onChat(
-    content: string,
-    sessionId?: string,
-    mode?: import('../../../../shared/conversation-modes').ActiveConversationMode,
-  ): void;
+  onChat(request: KnowledgeChatRequest): void;
 }) {
   const { t } = useTranslation('shell');
   const [bases, setBases] = useState<KnowledgeBase[]>([]);

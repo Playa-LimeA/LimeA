@@ -1,4 +1,6 @@
-import { Sender } from '@ant-design/x';
+import { KnowledgeMessageSender } from '../knowledge/knowledge-message-sender';
+import type { MessageInputContext } from '../../../../shared/contracts/message-input-context';
+import type { KnowledgeApi } from '../../../../shared/contracts/knowledge-api';
 import { useMemo, type ReactNode } from 'react';
 import { ConfigProvider, theme as antdTheme } from 'antd';
 import { Plus, ScanLine, ShieldCheck } from 'lucide-react';
@@ -30,6 +32,10 @@ export interface ComposerReasoningSelection {
 }
 
 interface ChatComposerProps {
+  inputContext?: MessageInputContext | undefined;
+  knowledgeServices?: KnowledgeApi;
+  onInputContextChange?: (context: MessageInputContext) => void;
+  onRemoveInputContext?: () => void;
   showWorkspaceSelector?: boolean;
   characterControl?: ReactNode;
   contextUsage?: ReactNode;
@@ -118,6 +124,10 @@ function buildComposerTheme() {
  * Cyrene 版权及许可见 LICENSES/Cyrene-LICENSE.txt 和 NOTICE。
  */
 export function ChatComposer({
+  inputContext,
+  knowledgeServices,
+  onInputContextChange,
+  onRemoveInputContext,
   characterControl,
   contextUsage,
   modelSettings,
@@ -208,7 +218,7 @@ export function ChatComposer({
       !content.trim() ||
       !modelSettings.configured ||
       isSending ||
-      (isRunning && !acceptingSteer) ||
+      (isRunning && (!acceptingSteer || Boolean(inputContext))) ||
       isSelectingModel ||
       isChoosingWorkspace ||
       isSavingPermission
@@ -223,12 +233,25 @@ export function ChatComposer({
         <div className={`cy-composer-stack${centered ? ' is-centered' : ' is-docked'}`}>
           {characterControl}
           <div className="cy-composer-shell">
-            <Sender
+            <KnowledgeMessageSender
+              task={
+                inputContext && knowledgeServices && onInputContextChange && onRemoveInputContext
+                  ? {
+                      context: inputContext,
+                      controls: {
+                        services: knowledgeServices,
+                        disabled: isSending,
+                        onChange: onInputContextChange,
+                        onRemove: onRemoveInputContext,
+                      },
+                    }
+                  : undefined
+              }
               autoSize={composerAutoSize}
               disabled={
                 !modelSettings.configured || isSending || isSelectingModel || isChoosingWorkspace
               }
-              loading={isRunning && !acceptingSteer}
+              loading={isRunning && (!acceptingSteer || Boolean(inputContext))}
               onCancel={() => {
                 void onStop();
               }}
@@ -265,11 +288,11 @@ export function ChatComposer({
                   </button>
                 </div>
               }
-              readOnly={isRunning && !acceptingSteer}
+              readOnly={isRunning && (!acceptingSteer || Boolean(inputContext))}
               rootClassName="cy-composer"
               suffix={(_actionNode, { components }) => (
                 <div className="cy-composer__actions">
-                  {(!isRunning || (acceptingSteer && value.trim())) && (
+                  {(!isRunning || (acceptingSteer && !inputContext && value.trim())) && (
                     <components.SendButton
                       className={isRunning ? 'cy-composer__steer-button' : ''}
                       aria-label={t(acceptingSteer ? 'subagents.send' : 'chat.send')}

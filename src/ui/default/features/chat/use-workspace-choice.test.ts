@@ -54,6 +54,29 @@ test('command receipts clear only the submitted draft revision across edits, swi
     await act(async () => choice.setContent('original'));
     await act(async () => choice.clearSubmittedDraft(old));
     assert.equal(choice.draft.content, 'original', 'editing back must not revive an old receipt');
+    const task = {
+      type: 'knowledge',
+      version: 1,
+      action: 'ask',
+      baseId: 'base-one',
+      baseName: '同名知识库',
+    } as const;
+    await act(async () => choice.setInputContext(task));
+    const withTask = choice.current.current;
+    await act(async () => choice.setInputContext({ ...task, baseId: 'base-two' }));
+    await act(async () => choice.clearSubmittedDraft(withTask));
+    assert.equal(choice.draft.inputContext?.baseId, 'base-two', '迟到回执不能清除已更换的目标');
+    await act(async () => choice.open('b'));
+    assert.equal(choice.draft.inputContext, undefined, '任务上下文不能泄漏到其他会话');
+    await act(async () => choice.open('a'));
+    assert.equal(choice.draft.inputContext?.baseId, 'base-two');
+    await act(async () => choice.setInputContext(undefined));
+    assert.equal(choice.draft.content, 'original', '移除任务保留用户正文');
+    await act(async () => choice.setInputContext(task));
+    const accepted = choice.current.current;
+    await act(async () => choice.clearSubmittedDraft(accepted));
+    assert.equal(choice.draft.content, '');
+    assert.equal(choice.draft.inputContext, undefined, '成功回执同时清除原任务上下文');
     const evicted = choice.current.current;
     await act(async () => {
       for (let i = 0; i < 40; i++) choice.open('other-' + i);

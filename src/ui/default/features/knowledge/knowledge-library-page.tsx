@@ -1,3 +1,4 @@
+import type { KnowledgeChatRequest } from './knowledge-chat';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -94,11 +95,7 @@ export function KnowledgeLibraryPage({
   onBack(scrollTop: number): void;
   onChange(reply: KnowledgeReply): void;
   onDeleted(): void;
-  onChat(
-    content: string,
-    sessionId?: string,
-    mode?: import('../../../../shared/conversation-modes').ActiveConversationMode,
-  ): void;
+  onChat(request: KnowledgeChatRequest): void;
 }) {
   const { t } = useTranslation('shell');
   const baseId = base.baseId;
@@ -259,7 +256,17 @@ export function KnowledgeLibraryPage({
   }
   function importInChat() {
     if (!base || !path.trim()) return;
-    onChat(t('knowledge.importPrompt', { path: path.trim(), name: base.name, baseId }));
+    onChat({
+      context: {
+        type: 'knowledge',
+        version: 1,
+        action: 'import',
+        baseId,
+        baseName: base.name,
+        path: path.trim(),
+      },
+      content: t('knowledge.taskContext.prompt.import'),
+    });
   }
   function openSource(source: KnowledgeSource) {
     if (source.currentVersionId)
@@ -414,11 +421,20 @@ export function KnowledgeLibraryPage({
         setError(t('knowledge.sessionMissing'));
         return;
       }
-      onChat(
-        t('knowledge.continuePrompt', { taskId: task.taskId, goal: task.goal }),
-        reply.taskSession.sessionId,
-        reply.taskSession.conversationMode,
-      );
+      onChat({
+        context: {
+          type: 'knowledge',
+          version: 1,
+          action: 'continue',
+          baseId: task.baseId,
+          baseName: base.name,
+          taskId: task.taskId,
+          goal: task.goal,
+        },
+        content: t('knowledge.taskContext.prompt.continue'),
+        sessionId: reply.taskSession.sessionId,
+        mode: reply.taskSession.conversationMode,
+      });
     } catch {
       setError(t('knowledge.failed'));
     } finally {
@@ -469,7 +485,18 @@ export function KnowledgeLibraryPage({
             <Button
               variant="outline"
               disabled={pending || base.status !== 'active'}
-              onClick={() => onChat(t('knowledge.askPrompt', { name: base.name, baseId }))}
+              onClick={() =>
+                onChat({
+                  context: {
+                    type: 'knowledge',
+                    version: 1,
+                    action: 'ask',
+                    baseId,
+                    baseName: base.name,
+                  },
+                  content: t('knowledge.taskContext.prompt.ask'),
+                })
+              }
             >
               <MessageCircle aria-hidden="true" className="size-icon-sm" />
               {t('knowledge.ask')}

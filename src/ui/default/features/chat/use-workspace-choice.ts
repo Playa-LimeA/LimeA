@@ -9,6 +9,8 @@ import type {
 } from '../../../../shared/contracts/workspaces';
 
 export interface Draft {
+  inputContext?:
+    import('../../../../shared/contracts/message-input-context.ts').MessageInputContext | undefined;
   id: string;
   workspace: Workspace | null;
   mode: PermissionMode;
@@ -120,8 +122,10 @@ export function useWorkspaceChoice(services: DesktopApi, mode: ActiveConversatio
         drafts.current.get(submitted.id) ??
         (current.current.id === submitted.id ? current.current : null);
       // Object identity is the local revision: editing and even editing back creates a new draft.
-      if (stored === submitted) update(submitted.id, { content: '' });
+      if (stored === submitted) update(submitted.id, { content: '', inputContext: undefined });
     },
+    setInputContext: (inputContext: Draft['inputContext']) =>
+      update(current.current.id, { inputContext }),
     setContent: (content: string) => update(current.current.id, { content }),
     setMode: (mode: PermissionMode) => update(current.current.id, { mode, modeChosen: true }),
     async choose() {

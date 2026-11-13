@@ -1,3 +1,5 @@
+import { KnowledgeInputContext } from '../knowledge/knowledge-input-context';
+import { inputContextOffset } from '../../../../shared/contracts/message-input-context';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
@@ -56,6 +58,9 @@ interface MessageListProps {
 }
 
 const chatErrorKeys = {
+  'knowledge-target-unavailable': 'knowledge.taskContext.unavailable',
+  'knowledge-task-unavailable': 'knowledge.taskContext.taskUnavailable',
+  'knowledge-context-unavailable': 'knowledge.taskContext.taskUnavailable',
   'image-model-unsupported': 'chat.tools.errors.image-model-unsupported',
   'image-reference-missing': 'chat.tools.errors.image-reference-missing',
   'image-file-changed': 'chat.tools.errors.image-file-changed',
@@ -442,7 +447,22 @@ export function MessageList({
                     <>
                       {messageNote?.(message)}
                       <div className="chat-message-user">
-                        <div className="chat-message-bubble">{message.content}</div>
+                        <div className="chat-message-bubble">
+                          {message.inputContext ? (
+                            <>
+                              {message.content.slice(
+                                0,
+                                inputContextOffset(message.content, message.inputContext),
+                              )}
+                              <KnowledgeInputContext context={message.inputContext} />
+                              {message.content.slice(
+                                inputContextOffset(message.content, message.inputContext),
+                              )}
+                            </>
+                          ) : (
+                            message.content
+                          )}
+                        </div>
                         <span aria-hidden="true" className="chat-message-avatar">
                           {userAvatarUrl ? (
                             <img alt="" draggable={false} src={userAvatarUrl} />

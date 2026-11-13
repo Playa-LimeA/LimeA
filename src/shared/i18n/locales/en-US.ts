@@ -16,6 +16,28 @@ export const enUS = {
     failed: 'Could not read this archive result. Retry in its original conversation.',
   },
   knowledge: {
+    taskContext: {
+      title: {
+        import: 'Organize knowledge',
+        ask: 'Ask a knowledge base',
+        continue: 'Continue organizing',
+      },
+      prompt: {
+        import: 'Organize these sources, summarize the key points, and preserve citations.',
+        ask: 'Use this knowledge base to answer:',
+        continue:
+          'Continue the previous task, complete the remaining work, and preserve citations.',
+      },
+      details: '{{task}}: {{name}}',
+      change: 'Change knowledge base',
+      back: 'Back to task details',
+      remove: 'Remove knowledge task',
+      noTargets: 'No available knowledge bases.',
+      unavailable:
+        'This knowledge base is disabled or no longer exists. Choose another base. Your input is still here.',
+      taskUnavailable:
+        'This task cannot continue in this conversation. Return to the knowledge base to check it. Your input is still here.',
+    },
     libraryList: 'Your knowledge bases',
     openLibrary: 'Open {{name}}',
     enabled: 'Enabled',

@@ -287,7 +287,7 @@ test('知识管理真实IPC、列表分页、离线PDF原页和原会话继续',
     delete env.ELECTRON_RENDERER_URL;
     app = await electron.launch({
       executablePath: createRequire(import.meta.url)('electron') as string,
-      args: [resolve('.')],
+      args: [resolve(process.env['LIMEA_TEST_APP_DIR'] ?? '.')],
       env,
     });
     const page = await app.firstWindow();
@@ -393,7 +393,12 @@ test('知识管理真实IPC、列表分页、离线PDF原页和原会话继续',
       return (
         root &&
         !root.hasAttribute('hidden') &&
-        root.querySelector<HTMLTextAreaElement>('.cy-composer textarea')?.value.includes('task_ui')
+        root
+          .querySelector('.cy-composer .knowledge-input-context')
+          ?.textContent?.includes('继续整理') &&
+        root
+          .querySelector('.cy-composer .ant-sender-input-slot')
+          ?.textContent?.includes('继续上次的整理')
       );
     });
     const sessions = await page.evaluate(() =>
@@ -405,6 +410,15 @@ test('知识管理真实IPC、列表分页、离线PDF原页和原会话继续',
     );
     assert.equal(messages.items.length, 2, '继续草稿不产生新的用户消息或模型运行');
     const chat = page.locator('.workspace-root[data-conversation-mode="chat"]');
+    await chat.locator('.knowledge-input-label').click();
+    const taskInfo = page.locator('.knowledge-input-popover');
+    assert.match((await taskInfo.textContent())!, /继续核对桌面素材/);
+    assert.equal(
+      await taskInfo.getByRole('button', { name: '切换知识库', exact: true }).count(),
+      0,
+      '继续任务固定原目标',
+    );
+    await page.keyboard.press('Escape');
     await chat.getByRole('link', { name: '已保存来源', exact: true }).click();
     await page
       .getByRole('dialog')
@@ -438,7 +452,7 @@ test('知识库总览、独立管理、草稿隔离、启停删除和窄窗导�
     delete env.ELECTRON_RENDERER_URL;
     app = await electron.launch({
       executablePath: createRequire(import.meta.url)('electron') as string,
-      args: [resolve('.')],
+      args: [resolve(process.env['LIMEA_TEST_APP_DIR'] ?? '.')],
       env,
     });
     const page = await app.firstWindow();
@@ -651,8 +665,11 @@ test('知识库总览、独立管理、草稿隔离、启停删除和窄窗导�
         root &&
         !root.hasAttribute('hidden') &&
         root
-          .querySelector<HTMLTextAreaElement>('.cy-composer textarea')
-          ?.value.includes('E:\\study-notes')
+          .querySelector('.cy-composer .knowledge-input-context')
+          ?.textContent?.includes('知识库整理') &&
+        root
+          .querySelector('.cy-composer .ant-sender-input-slot')
+          ?.textContent?.includes('整理这些资料')
       );
     });
     const sessions = await page.evaluate(() =>

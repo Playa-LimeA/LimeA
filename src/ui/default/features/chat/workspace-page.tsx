@@ -1,3 +1,4 @@
+import type { KnowledgeChatRequest } from '../knowledge/knowledge-chat';
 import { McpSettingsPage } from '../settings/mcp-settings-page';
 import { useCommandRuntime } from './use-command-runtime';
 import { useTerminalStatus } from './status-panel/use-terminal-status';
@@ -80,10 +81,8 @@ import {
 } from './model-request-feedback';
 
 type ActiveView = 'workspace' | 'settings' | 'automations';
-type KnowledgeChatDraft = {
+type KnowledgeChatDraft = KnowledgeChatRequest & {
   id: string;
-  content: string;
-  sessionId?: string;
   mode: ActiveConversationMode;
 };
 
@@ -97,13 +96,12 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
     setMode(next);
   }, []);
   const openKnowledgeChat = useCallback(
-    (content: string, sessionId?: string, targetMode?: ActiveConversationMode) => {
-      const selectedMode = targetMode ?? mode;
+    (request: KnowledgeChatRequest) => {
+      const selectedMode = request.mode ?? mode;
       changeMode(selectedMode);
       setKnowledgeChat({
         id: crypto.randomUUID(),
-        content,
-        ...(sessionId ? { sessionId } : {}),
+        ...request,
         mode: selectedMode,
       });
     },
@@ -147,7 +145,7 @@ function WorkspaceContent({
   active: boolean;
   onModeChange: (mode: ConversationMode) => void;
   knowledgeChat: KnowledgeChatDraft | null;
-  onKnowledgeChat(content: string, sessionId?: string, mode?: ActiveConversationMode): void;
+  onKnowledgeChat(request: KnowledgeChatRequest): void;
   onKnowledgeChatHandled(id: string): void;
 }) {
   const modeConfig = MODE_CONFIG[conversationMode];
@@ -175,9 +173,10 @@ function WorkspaceContent({
         onKnowledgeChatHandled(knowledgeChat.id);
         return;
       }
-      chat.workspaceChoice.setContent(
-        draft.content ? `${draft.content}\n\n${knowledgeChat.content}` : knowledgeChat.content,
-      );
+      chat.workspaceChoice.update(draft.id, {
+        content: draft.content.trim() ? draft.content : knowledgeChat.content,
+        inputContext: knowledgeChat.context,
+      });
       onKnowledgeChatHandled(knowledgeChat.id);
     })();
   }, [knowledgeChat, chat, onKnowledgeChatHandled]);
@@ -819,6 +818,10 @@ function WorkspaceContent({
         isSavingPermission={chat.isSavingPermission}
         onPermissionChange={chat.setPermission}
         value={chat.workspaceChoice.draft.content}
+        inputContext={chat.workspaceChoice.draft.inputContext}
+        knowledgeServices={services}
+        onInputContextChange={chat.workspaceChoice.setInputContext}
+        onRemoveInputContext={() => chat.workspaceChoice.setInputContext(undefined)}
         onValueChange={chat.workspaceChoice.setContent}
         isChoosingWorkspace={chat.isChoosingWorkspace}
         onChooseWorkspace={chat.chooseWorkspace}
@@ -830,6 +833,7 @@ function WorkspaceContent({
         selectedModel={selectedModel}
         onOpenSettings={openSettings}
         onSend={async (content, reasoning) => {
+          if (chat.workspaceChoice.current.current.inputContext && chat.isRunning) return false;
           if (commandRuntime.waiting && chat.isRunning && chat.activeSessionId) {
             const submittedDraft = chat.workspaceChoice.current.current;
             let request = commandSteerRequest.current;

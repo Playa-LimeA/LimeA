@@ -15,6 +15,21 @@ export const zhCN = {
     failed: '无法读取这条归档结果，请在原会话中重试。',
   },
   knowledge: {
+    taskContext: {
+      title: { import: '知识库整理', ask: '知识库问答', continue: '继续整理' },
+      prompt: {
+        import: '整理这些资料，归纳重点并保留来源。',
+        ask: '请基于这个知识库回答：',
+        continue: '继续上次的整理，完成剩余内容并保留来源。',
+      },
+      details: '{{task}}：{{name}}',
+      change: '切换知识库',
+      back: '返回任务信息',
+      remove: '移除知识库任务',
+      noTargets: '暂无可用知识库。',
+      unavailable: '知识库已停用或不存在。请选择其他知识库，输入内容已保留。',
+      taskUnavailable: '此任务无法在当前会话继续。请返回知识库核对，输入内容已保留。',
+    },
     libraryList: '知识库列表',
     openLibrary: '打开 {{name}}',
     enabled: '已启用',

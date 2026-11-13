@@ -104,6 +104,37 @@ function deferred() {
   return Promise.withResolvers<ChatConversationSnapshot>();
 }
 
+test('任务上下文在持久快照及后续实时输出中保留，显示正文独立', async () => {
+  const initial = snapshot();
+  const context = {
+    type: 'knowledge',
+    version: 1,
+    action: 'ask',
+    baseId: 'base_target',
+    baseName: '项目资料',
+  } as const;
+  initial.messages.items.unshift({
+    ...initial.messages.items[0],
+    messageId: 'input',
+    role: 'user',
+    status: 'complete',
+    content: '总结重点',
+    sequence: 1,
+    parts: [],
+    inputContext: context,
+  });
+  const view = new ConversationView(initial);
+  try {
+    await view.initialize();
+    assert.deepEqual(view.getMessages()[0].inputContext, context);
+    await view.apply(frame([{ type: 'text-delta', id: 'stable:text:19', delta: '接续' }]));
+    assert.equal(view.getMessages()[0].content, '总结重点');
+    assert.deepEqual(view.getMessages()[0].inputContext, context);
+  } finally {
+    view.close();
+  }
+});
+
 function compaction(patch: Partial<ContextCompactionProgress> = {}): ContextCompactionProgress {
   return {
     runId: 'run',

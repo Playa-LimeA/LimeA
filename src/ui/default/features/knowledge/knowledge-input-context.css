@@ -1,0 +1,114 @@
+.knowledge-message-sender {
+  display: contents;
+}
+.knowledge-input-context {
+  display: inline;
+  min-width: 0;
+}
+.cy-composer .ant-sender-input-slot {
+  min-height: max(var(--ui-composer-input-height), 3lh);
+  max-height: 7lh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.cy-composer .ant-sender-slot[data-slot-key='knowledge-task'] {
+  height: auto;
+  margin: 0;
+  vertical-align: baseline;
+}
+.knowledge-input-label {
+  display: inline-flex;
+  height: 1lh;
+  vertical-align: baseline;
+  max-width: 100%;
+  gap: var(--ui-space-1);
+  padding: 0 var(--ui-space-1);
+  color: var(--primary-ink);
+  font-size: inherit;
+  line-height: inherit;
+  font-weight: var(--ui-weight-medium);
+  background: transparent;
+}
+.knowledge-input-label:hover,
+.knowledge-input-label[data-state='open'] {
+  color: var(--primary-ink);
+  background: color-mix(in oklab, var(--primary) 8%, transparent);
+}
+.knowledge-input-label > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.knowledge-input-icon {
+  flex-shrink: 0;
+}
+.knowledge-input-popover {
+  width: min(360px, calc(100vw - 32px));
+  padding: var(--ui-space-2);
+}
+.knowledge-input-info {
+  padding: var(--ui-space-2);
+}
+.knowledge-input-name {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: var(--ui-text-sm);
+  font-weight: var(--ui-weight-medium);
+}
+.knowledge-input-detail {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ui-space-2);
+  margin-top: var(--ui-space-2);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-leading-prose);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.knowledge-input-detail > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.knowledge-input-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-1);
+  margin-top: var(--ui-space-2);
+}
+.knowledge-input-picker-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin-bottom: var(--ui-space-2);
+  font-size: var(--ui-text-sm);
+}
+.knowledge-input-picker p {
+  padding: var(--ui-space-2);
+  font-size: var(--ui-text-sm);
+}
+.knowledge-input-options {
+  display: grid;
+  gap: var(--ui-space-1);
+  max-height: 280px;
+  overflow-y: auto;
+}
+.knowledge-input-options > button {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  height: auto;
+  min-height: 36px;
+  padding: var(--ui-space-2);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.knowledge-input-options > button[aria-pressed='true'] {
+  background: color-mix(in oklab, var(--primary) 12%, var(--background));
+}
+.knowledge-input-options small {
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-xs);
+}
