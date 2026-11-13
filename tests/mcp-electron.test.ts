@@ -42,6 +42,57 @@ test(
         .getByRole('button', { name: 'MCP', exact: true })
         .click();
       const panel = page.locator('.mcp-settings');
+      await panel.getByRole('button', { name: '导入 JSON', exact: true }).click();
+      const imported = panel.getByLabel('粘贴 mcpServers 配置');
+      await imported.fill('{"token":"fixture-secret"');
+      await panel.getByRole('button', { name: '导入', exact: true }).click();
+      await panel.getByRole('alert').filter({ hasText: 'JSON 格式无效' }).waitFor();
+      assert.ok(!(await panel.getByRole('alert').innerText()).includes('fixture-secret'));
+      // Change the actual application language while this error is still displayed.
+      await page.locator('.settings-back:visible').click();
+      await page.locator('button.sidebar-profile:visible').click();
+      const language = page.getByRole('menuitem', { name: /^界面语言/ });
+      await language.focus();
+      await language.press('ArrowRight');
+      const english = page.getByRole('menuitemradio', { name: 'English', exact: true });
+      await english.focus();
+      await english.press('Enter');
+      await page.locator('.workspace-root:visible .sidebar-settings').click();
+      await panel.getByRole('heading', { name: 'MCP services', exact: true }).waitFor();
+      await panel.getByRole('alert').filter({ hasText: 'Invalid JSON' }).waitFor();
+      const importEn = panel.getByLabel('Paste mcpServers configuration');
+      await importEn.fill('{"test":{"url":12}}');
+      await panel.getByRole('button', { name: 'Import', exact: true }).click();
+      await panel.getByRole('alert').filter({ hasText: 'Enter an HTTPS URL' }).waitFor();
+      // Exercise the host IPC validator as well as the renderer-side import validator.
+      const code = await page.evaluate(async () => {
+        try {
+          await window.limea.mcp.request({
+            action: 'save',
+            serverId: crypto.randomUUID(),
+            expectedRevision: 0,
+            name: 'Invalid endpoint',
+            url: 'https://user:fixture-secret@example.com',
+            credentials: 'clear',
+            timeoutMs: 1000,
+          });
+          return 'unexpected-success';
+        } catch (error) {
+          return error instanceof Error ? error.message : 'unexpected-error';
+        }
+      });
+      assert.equal(code, 'mcp-invalid-url');
+      await page.locator('.settings-back:visible').click();
+      await page.locator('button.sidebar-profile:visible').click();
+      const languageEn = page.getByRole('menuitem', { name: /^Interface language/ });
+      await languageEn.focus();
+      await languageEn.press('ArrowRight');
+      const chinese = page.getByRole('menuitemradio', { name: /^(简体中文|Simplified Chinese)$/ });
+      await chinese.focus();
+      await chinese.press('Enter');
+      await page.locator('.workspace-root:visible .sidebar-settings').click();
+      await panel.getByRole('heading', { name: 'MCP 服务', exact: true }).waitFor();
+      await panel.getByRole('button', { name: '导入 JSON', exact: true }).click();
       await panel.getByRole('button', { name: '添加服务', exact: true }).click();
       await panel.getByLabel('名称', { exact: true }).fill('Local rejection fixture');
       await panel.getByLabel('服务地址', { exact: true }).fill('https://127.0.0.1/mcp');

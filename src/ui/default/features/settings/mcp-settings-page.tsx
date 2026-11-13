@@ -1,4 +1,4 @@
-import { mcpErrorText } from '../../../../shared/mcp-errors';
+import { mcpErrorCode, mcpErrorKey } from '../../../../shared/mcp-errors';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
@@ -33,9 +33,7 @@ const blank = (): Draft => ({
 });
 
 export function McpSettingsPage({ services }: { services: DesktopApi }) {
-  const { i18n } = useTranslation();
-  const en = i18n.resolvedLanguage?.startsWith('en');
-  const label = (zh: string, english: string) => (en ? english : zh);
+  const { t, i18n } = useTranslation('shell');
   const [view, setView] = useState<McpView>();
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [workspaceId, setWorkspaceId] = useState('');
@@ -79,7 +77,7 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
       await action();
       setView(await services.mcp.request({ action: 'list' }));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'mcp-operation-failed');
+      setMessage(mcpErrorCode(error));
       try {
         setView(await services.mcp.request({ action: 'list' }));
       } catch {
@@ -107,31 +105,23 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
     <section className="mcp-settings settings-page" aria-busy={pending}>
       <header>
         <div>
-          <h2>{label('MCP 服务', 'MCP services')}</h2>
-          <p>
-            {label(
-              '连接远程工具，按工作区启用。仅支持加密的公共网络服务。',
-              'Connect remote tools per workspace. Public HTTPS services only.',
-            )}
-          </p>
+          <h2>{t('mcp.title')}</h2>
+          <p>{t('mcp.description')}</p>
         </div>
         <Button disabled={pending} onClick={() => setDraft(blank())}>
-          {label('添加服务', 'Add service')}
+          {t('mcp.addService')}
         </Button>
         <Button variant="outline" disabled={pending} onClick={() => setImporting(!importing)}>
-          {label('导入 JSON', 'Import JSON')}
+          {t('mcp.importJson')}
         </Button>
         <Button variant="ghost" disabled={pending} onClick={() => void request({ action: 'list' })}>
-          {label('刷新', 'Refresh')}
+          {t('mcp.refresh')}
         </Button>
       </header>
       {message && (
-        <p role="alert">
-          {label('操作未完成：', 'Operation failed: ')}
-          {mcpErrorText(message, en)}
-        </p>
+        <p role="alert">{t('mcp.operationFailed', { message: t(mcpErrorKey(message)) })}</p>
       )}
-      {!view && !message && <p role="status">{label('加载中…', 'Loading…')}</p>}
+      {!view && !message && <p role="status">{t('mcp.loading')}</p>}
       {draft && (
         <form
           onSubmit={(e) => {
@@ -153,13 +143,9 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
             });
           }}
         >
-          <h3>
-            {draft.expectedRevision
-              ? label('编辑服务', 'Edit service')
-              : label('新服务', 'New service')}
-          </h3>
+          <h3>{draft.expectedRevision ? t('mcp.editService') : t('mcp.newService')}</h3>
           <label>
-            {label('名称', 'Name')}
+            {t('mcp.name')}
             <input
               required
               maxLength={128}
@@ -168,7 +154,7 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
             />
           </label>
           <label>
-            {label('服务地址', 'Endpoint')}
+            {t('mcp.endpoint')}
             <input
               required
               type="url"
@@ -178,7 +164,7 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
             />
           </label>
           <label>
-            {label('调用超时（秒）', 'Call timeout (seconds)')}
+            {t('mcp.callTimeout')}
             <input
               type="number"
               min={1}
@@ -189,7 +175,7 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
             />
           </label>
           <label>
-            {label('认证请求头', 'Authentication headers')}
+            {t('mcp.authenticationHeaders')}
             <select
               value={draft.credentials}
               onChange={(e) =>
@@ -200,14 +186,14 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
                 })
               }
             >
-              <option value="keep">{label('保留已保存凭据', 'Keep saved credentials')}</option>
-              <option value="replace">{label('替换凭据', 'Replace credentials')}</option>
-              <option value="clear">{label('清除凭据', 'Clear credentials')}</option>
+              <option value="keep">{t('mcp.keepCredentials')}</option>
+              <option value="replace">{t('mcp.replaceCredentials')}</option>
+              <option value="clear">{t('mcp.clearCredentials')}</option>
             </select>
           </label>
           {draft.credentials === 'replace' && (
             <label>
-              {label('请求头 JSON（加密保存）', 'Headers JSON (encrypted storage)')}
+              {t('mcp.headersJson')}
               <textarea
                 autoComplete="off"
                 spellCheck={false}
@@ -218,15 +204,10 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
               />
             </label>
           )}
-          <p>
-            {label(
-              '修改地址会清除旧凭据；保存配置会撤销原只读信任。',
-              'Changing the endpoint clears old credentials. Saving revokes previous read-only trust.',
-            )}
-          </p>
+          <p>{t('mcp.editWarning')}</p>
           <div className="mcp-actions">
             <Button type="submit" disabled={pending}>
-              {label('保存', 'Save')}
+              {t('mcp.save')}
             </Button>
             <Button
               type="button"
@@ -234,7 +215,7 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
               disabled={pending}
               onClick={() => setDraft(undefined)}
             >
-              {label('取消', 'Cancel')}
+              {t('mcp.cancel')}
             </Button>
           </div>
         </form>
@@ -242,7 +223,7 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
       {importing && (
         <div className="mcp-editor">
           <label>
-            {label('粘贴 mcpServers 配置', 'Paste mcpServers configuration')}
+            {t('mcp.importConfiguration')}
             <textarea
               rows={6}
               autoComplete="off"
@@ -251,12 +232,7 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
               onChange={(e) => setImportText(e.target.value)}
             />
           </label>
-          <p>
-            {label(
-              '每个条目新建一个服务；保存后仍需测试连接并选择工具。标准输入输出及旧 SSE 配置会明确拒绝。',
-              'Each entry creates a service. Test the connection and select tools after saving. stdio and legacy SSE are rejected.',
-            )}
-          </p>
+          <p>{t('mcp.importHint')}</p>
           <Button
             disabled={pending || !importText.trim()}
             onClick={() =>
@@ -276,12 +252,12 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
               })
             }
           >
-            {label('导入', 'Import')}
+            {t('mcp.import')}
           </Button>
         </div>
       )}
       <label>
-        {label('启用范围：工作区', 'Enable for workspace')}
+        {t('mcp.workspace')}
         <select
           disabled={pending}
           value={workspaceId}
@@ -294,14 +270,7 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
           ))}
         </select>
       </label>
-      {view?.servers.length === 0 && (
-        <p>
-          {label(
-            '还没有服务。添加服务后测试连接，再选择要开放的工具。',
-            'No services yet. Add a service, test it, then select the tools to expose.',
-          )}
-        </p>
-      )}
+      {view?.servers.length === 0 && <p>{t('mcp.emptyServices')}</p>}
       {view?.servers.map((server) => {
         const binding = bind(server.serverId);
         return (
@@ -311,14 +280,9 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
                 <h3>{server.name}</h3>
                 <p>{server.url}</p>
                 <p>
-                  {server.state === 'connected'
-                    ? label('已连接', 'Connected')
-                    : label('未连接', 'Disconnected')}{' '}
-                  ·{' '}
-                  {server.hasCredentials
-                    ? label('已保存凭据', 'Credentials saved')
-                    : label('无凭据', 'No credentials')}
-                  {server.error && ` · ${mcpErrorText(server.error, en)}`}
+                  {server.state === 'connected' ? t('mcp.connected') : t('mcp.disconnected')} ·{' '}
+                  {server.hasCredentials ? t('mcp.credentialsSaved') : t('mcp.noCredentials')}
+                  {server.error && ` · ${t(mcpErrorKey(server.error))}`}
                 </p>
               </div>
               <Button
@@ -326,7 +290,7 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
                 disabled={pending}
                 onClick={() => void request({ action: 'test', serverId: server.serverId })}
               >
-                {label('测试连接 / 刷新工具', 'Test / Refresh tools')}
+                {t('mcp.testConnection')}
               </Button>
               <Button
                 variant="ghost"
@@ -343,7 +307,7 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
                   })
                 }
               >
-                {label('编辑', 'Edit')}
+                {t('mcp.edit')}
               </Button>
               <Button
                 variant="ghost"
@@ -356,7 +320,7 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
                   })
                 }
               >
-                {label('移除', 'Remove')}
+                {t('mcp.remove')}
               </Button>
             </header>
             <label className="mcp-choice">
@@ -368,14 +332,9 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
                   void request({ action: 'bind', input: { ...binding, enabled: e.target.checked } })
                 }
               />
-              {label('在所选工作区启用', 'Enable in selected workspace')}
+              {t('mcp.enableWorkspace')}
             </label>
-            <p>
-              {label(
-                '只读信任由你明确确认。未信任的工具可能写入外部数据；新增或变化的工具需重新选择。',
-                'Read-only trust requires your confirmation. Other tools may change external data. New or changed tools need explicit selection.',
-              )}
-            </p>
+            <p>{t('mcp.trustHint')}</p>
             {server.tools.map((tool) => {
               const selected = binding.tools.find(
                 (t) => t.name === tool.name && t.hash === tool.hash,
@@ -421,10 +380,10 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
                         })
                       }
                     />
-                    {label('我信任其只读', 'I trust this as read-only')}
+                    {t('mcp.trustReadOnly')}
                   </label>
                   <details>
-                    <summary>{label('说明与参数', 'Description and parameters')}</summary>
+                    <summary>{t('mcp.toolDetails')}</summary>
                     <p>{tool.description}</p>
                     <pre>{JSON.stringify(tool.inputSchema, null, 2)}</pre>
                   </details>
@@ -435,26 +394,24 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
         );
       })}
       <section>
-        <h3>{label('待核对调用', 'Calls awaiting review')}</h3>
-        <p>
-          {label(
-            '可能已生效的调用会暂停所有 MCP 写操作。核对后记录结论，不会自动重发。',
-            'Uncertain calls pause all MCP writes. Recording a verified outcome never resends the request.',
-          )}
-        </p>
-        {view?.calls.length === 0 && (
-          <p>{label('没有待核对的调用。', 'No calls awaiting review.')}</p>
-        )}
+        <h3>{t('mcp.reviewCalls')}</h3>
+        <p>{t('mcp.reviewHint')}</p>
+        {view?.calls.length === 0 && <p>{t('mcp.emptyCalls')}</p>}
         {view?.calls.map((call) => (
           <article className="mcp-server" key={call.executionId}>
             <h4>
               {call.snapshot.serverName} / {call.snapshot.toolName}
             </h4>
             <p>
-              {call.status} · {new Date(call.createdAt).toLocaleString()} · {call.snapshot.url}
+              {t(`mcp.callStatus.${call.status}`)} ·{' '}
+              {new Intl.DateTimeFormat(i18n.resolvedLanguage, {
+                dateStyle: 'short',
+                timeStyle: 'medium',
+              }).format(call.createdAt)}{' '}
+              · {call.snapshot.url}
             </p>
             <details>
-              <summary>{label('查看原请求', 'View original request')}</summary>
+              <summary>{t('mcp.originalRequest')}</summary>
               <pre>{JSON.stringify(call.input, null, 2)}</pre>
             </details>
             <Button
@@ -469,7 +426,7 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
                 })
               }
             >
-              {label('核对结果', 'Review outcome')}
+              {t('mcp.reviewOutcome')}
             </Button>
           </article>
         ))}
@@ -484,7 +441,7 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
             }}
           >
             <label>
-              {label('核对结论', 'Verified outcome')}
+              {t('mcp.verifiedOutcome')}
               <select
                 value={resolution.conclusion}
                 onChange={(e) =>
@@ -494,12 +451,12 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
                   })
                 }
               >
-                <option value="applied">{label('已生效', 'Applied')}</option>
-                <option value="not-applied">{label('未生效', 'Not applied')}</option>
+                <option value="applied">{t('mcp.applied')}</option>
+                <option value="not-applied">{t('mcp.notApplied')}</option>
               </select>
             </label>
             <label>
-              {label('核对说明', 'Review notes')}
+              {t('mcp.reviewNotes')}
               <textarea
                 required
                 maxLength={2000}
@@ -508,10 +465,10 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
               />
             </label>
             <Button disabled={pending} type="submit">
-              {label('继续核对', 'Continue review')}
+              {t('mcp.continueReview')}
             </Button>
             <Button variant="ghost" type="button" onClick={() => setResolution(undefined)}>
-              {label('取消', 'Cancel')}
+              {t('mcp.cancel')}
             </Button>
           </form>
         )}

@@ -1,5 +1,6 @@
 import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { mcpRequestSchema, type McpView } from '../../shared/contracts/mcp';
+import { mcpErrorCode } from '../../shared/mcp-errors';
 import { DESKTOP_IPC } from '../../shared/protocol/desktop-ipc';
 import { reviewConnectionRequest } from './connection-request-review';
 import type { createBackendHost } from '../backend/backend-host';
@@ -61,13 +62,7 @@ export function registerMcpIpc(options: {
       }
       return { ok: true, value: await options.backend.request({ type: 'mcp', input }) };
     } catch (error) {
-      const code =
-        error instanceof Error && 'code' in error && typeof error.code === 'string'
-          ? error.code
-          : error instanceof Error && /^mcp-[a-z-]+$/.test(error.message)
-            ? error.message
-            : 'mcp-operation-failed';
-      return { ok: false, code };
+      return { ok: false, code: mcpErrorCode(error) };
     }
   });
   return () => ipcMain.removeHandler(DESKTOP_IPC.mcpRequest);

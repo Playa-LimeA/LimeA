@@ -1,60 +1,62 @@
-/** Stable, credential-free messages for the desktop surface. */
-export function mcpErrorText(code: string, english = false): string {
-  const messages: Record<string, [string, string]> = {
-    'mcp-config-changed': [
-      '配置已变化，请刷新后重新选择工具。',
-      'Configuration changed. Refresh and select the tools again.',
-    ],
-    'mcp-connect-failed': [
-      '连接失败，请检查公共 HTTPS 地址、凭据和服务状态。',
-      'Connection failed. Check the public HTTPS endpoint, credentials and server status.',
-    ],
-    'mcp-disconnected': [
-      '连接已断开，请测试连接后重试。',
-      'Disconnected. Test the connection before trying again.',
-    ],
-    'mcp-public-network-required': [
-      '当前只支持公共网络服务，不能连接本机或内网地址。',
-      'Only public services are supported. Local and private addresses are unavailable.',
-    ],
-    'mcp-invalid-url': [
-      '请输入不含用户名、密码、查询参数或片段的 HTTPS 地址。',
-      'Enter an HTTPS URL without credentials, query parameters or fragments.',
-    ],
-    'mcp-transport-unsupported': [
-      '导入配置包含尚不支持的传输方式。',
-      'The imported configuration contains an unsupported transport.',
-    ],
-    'mcp-vault-unavailable': [
-      '系统凭据加密不可用，凭据未保存。',
-      'System credential encryption is unavailable. Credentials were not saved.',
-    ],
-    'mcp-write-blocked': [
-      '有未确认的调用，请先在待核对调用中处理。',
-      'A call is unresolved. Review it before making further changes.',
-    ],
-    'mcp-result-unknown': [
-      '远程结果未知，请核实服务端实际结果后再继续写入。',
-      'The remote result is unknown. Verify the outcome before further writes.',
-    ],
-    'mcp-review-cancelled': ['已取消核对。', 'Review cancelled.'],
-    'mcp-resolution-stale': [
-      '调用状态已变化，请刷新后核对。',
-      'The call state changed. Refresh before reviewing it.',
-    ],
-    'mcp-too-many-tools': [
-      '工具数量超过限制，请减少选择或缩小服务目录。',
-      'Too many tools. Reduce the selection or server catalog.',
-    ],
-    'mcp-invalid-input': [
-      '参数格式不符合工具要求。',
-      'The input does not match the tool requirements.',
-    ],
-  };
-  return (
-    messages[code]?.[english ? 1 : 0] ??
-    (english
-      ? 'The operation could not be completed. Check the configuration and try again.'
-      : '操作未完成，请检查配置后重试。')
-  );
+import { ZodError } from 'zod';
+
+/** Only these stable codes may reach the desktop; raw errors can contain credentials. */
+const errorKeys = {
+  'mcp-config-changed': 'mcp.errors.configChanged',
+  'mcp-connect-failed': 'mcp.errors.connectFailed',
+  'mcp-disconnected': 'mcp.errors.disconnected',
+  'mcp-public-network-required': 'mcp.errors.publicNetworkRequired',
+  'mcp-invalid-url': 'mcp.errors.invalidUrl',
+  'mcp-transport-unsupported': 'mcp.errors.transportUnsupported',
+  'mcp-vault-unavailable': 'mcp.errors.vaultUnavailable',
+  'mcp-write-blocked': 'mcp.errors.writeBlocked',
+  'mcp-result-unknown': 'mcp.errors.resultUnknown',
+  'mcp-review-cancelled': 'mcp.errors.reviewCancelled',
+  'mcp-resolution-stale': 'mcp.errors.resolutionStale',
+  'mcp-too-many-tools': 'mcp.errors.tooManyTools',
+  'mcp-invalid-input': 'mcp.errors.invalidInput',
+  'mcp-operation-failed': 'mcp.errors.operationFailed',
+  'mcp-load-failed': 'mcp.errors.loadFailed',
+  'mcp-invalid-json': 'mcp.errors.invalidJson',
+  'mcp-import-too-large': 'mcp.errors.importTooLarge',
+  'mcp-redirect-denied': 'mcp.errors.redirectDenied',
+  'mcp-invalid-header': 'mcp.errors.invalidHeader',
+  'mcp-headers-too-large': 'mcp.errors.headersTooLarge',
+  'mcp-definition-too-large': 'mcp.errors.definitionTooLarge',
+  'mcp-message-too-large': 'mcp.errors.messageTooLarge',
+  'mcp-call-failed': 'mcp.errors.callFailed',
+  'mcp-credential-mismatch': 'mcp.errors.credentialMismatch',
+  'mcp-duplicate-dispatch': 'mcp.errors.duplicateDispatch',
+  'mcp-endpoint-changed': 'mcp.errors.endpointChanged',
+  'mcp-notifications-unavailable': 'mcp.errors.notificationsUnavailable',
+  'mcp-remote-schema-denied': 'mcp.errors.remoteSchemaDenied',
+  'mcp-server-error': 'mcp.errors.serverError',
+  'mcp-server-missing': 'mcp.errors.serverMissing',
+  'mcp-unavailable': 'mcp.errors.unavailable',
+  'mcp-approval-denied': 'mcp.errors.approvalDenied',
+} as const;
+
+type McpErrorCode = keyof typeof errorKeys;
+function isMcpErrorCode(value: unknown): value is McpErrorCode {
+  return typeof value === 'string' && Object.hasOwn(errorKeys, value);
+}
+
+export function mcpErrorKey(code: string) {
+  return isMcpErrorCode(code) ? errorKeys[code] : errorKeys['mcp-operation-failed'];
+}
+
+export function mcpErrorCode(error: unknown): McpErrorCode {
+  if (error instanceof ZodError) {
+    const issue = error.issues[0];
+    if (isMcpErrorCode(issue?.message)) return issue.message;
+    if (issue?.path[0] === 'url') return 'mcp-invalid-url';
+    if (issue?.path[0] === 'headers') return 'mcp-invalid-header';
+    return 'mcp-invalid-input';
+  }
+  if (error instanceof SyntaxError) return 'mcp-invalid-json';
+  if (error instanceof Error) {
+    if ('code' in error && isMcpErrorCode(error.code)) return error.code;
+    if (isMcpErrorCode(error.message)) return error.message;
+  }
+  return 'mcp-operation-failed';
 }

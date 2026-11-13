@@ -1,4 +1,4 @@
-import { mcpErrorText } from '../../../../../../shared/mcp-errors';
+import { mcpErrorKey } from '../../../../../../shared/mcp-errors';
 import { Cable } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { ToolInput, ToolOutput } from '../../../../components/ai-elements/tool';
@@ -6,8 +6,7 @@ import { ToolLayout } from '../tool-layout';
 import type { ToolRendererProps } from '../types';
 
 export function McpRenderer(props: ToolRendererProps) {
-  const { t, i18n } = useTranslation('shell');
-  const en = i18n.resolvedLanguage?.startsWith('en');
+  const { t } = useTranslation('shell');
   const result = props.view.result?.type === 'mcp' ? props.view.result : undefined;
   return (
     <ToolLayout
@@ -35,21 +34,16 @@ export function McpRenderer(props: ToolRendererProps) {
                     <pre>{JSON.stringify(result.structuredContent, null, 2)}</pre>
                   )}
                   {(result.truncated || result.omitted.length > 0) && (
-                    <p>
-                      {en ? 'Some content was omitted or truncated: ' : '部分内容已省略或截断：'}
-                      {result.omitted.join(', ')}
-                    </p>
+                    <p>{t('mcp.omittedContent', { types: result.omitted.join(', ') })}</p>
                   )}
                 </>
               ) : undefined
             }
             errorText={
               props.view.status === 'unknown'
-                ? en
-                  ? 'The remote result is unknown. Review it in MCP settings before further writes.'
-                  : '远程结果未知，请在 MCP 设置中核对后再进行写操作。'
+                ? t('mcp.reviewUnknownResult')
                 : props.view.errorCode
-                  ? mcpErrorText(props.view.errorCode, en)
+                  ? t(mcpErrorKey(props.view.errorCode))
                   : undefined
             }
           />

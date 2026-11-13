@@ -1,6 +1,9 @@
 // Adapted from Cyrene-Agent McpSettingsPanel.tsx, Copyright (c) 2026 Playa (MIT).
 // See third-party/Cyrene-Agent-LICENSE.txt. Unsupported entries fail explicitly.
 import { mcpHeadersSchema, mcpUrlSchema, McpError } from './contracts/mcp.ts';
+import { z } from 'zod';
+
+const importFieldsSchema = z.object({ url: mcpUrlSchema, headers: mcpHeadersSchema });
 
 export function parseMcpImport(text: string) {
   if (new TextEncoder().encode(text).length > 65536) throw new McpError('mcp-import-too-large');
@@ -38,8 +41,7 @@ export function parseMcpImport(text: string) {
       throw new McpError('mcp-transport-unsupported');
     return {
       name: name.trim(),
-      url: mcpUrlSchema.parse(entry['url']),
-      headers: mcpHeadersSchema.parse(entry['headers'] ?? {}),
+      ...importFieldsSchema.parse({ url: entry['url'], headers: entry['headers'] ?? {} }),
     };
   });
 }
