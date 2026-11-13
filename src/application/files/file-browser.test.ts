@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createFileBrowserSystem } from '../../infrastructure/filesystem/file-browser-system.ts';
 import test from 'node:test';
 import { mkdtemp, mkdir, writeFile, rm, symlink, rename } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -37,11 +38,13 @@ async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'limea-file-browser-'));
   const events: FileEvent[] = [];
   const service = createFileBrowserService({
+    system: createFileBrowserSystem({
+      highlightWorkerPath: resolve('out/main/highlight-worker.cjs'),
+      searchResourcesDirectory: resolve('out/main/search-resources'),
+    }),
     epoch: 'test-epoch',
     resolveWorkspace: async () => ({ root }),
     emit: (event) => events.push(event),
-    highlightWorkerPath: resolve('out/main/highlight-worker.cjs'),
-    searchResourcesDirectory: resolve('out/main/search-resources'),
   });
   const open = async () => {
     const view = (await service.request(

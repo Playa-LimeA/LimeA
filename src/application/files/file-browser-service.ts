@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { stat } from 'node:fs/promises';
 import {
   FileBrowserError,
   FILE_LIMITS,
@@ -12,23 +11,7 @@ import {
   type PreviewResult,
   type OpenFileView,
 } from '../../shared/contracts/files.ts';
-import {
-  browserFailure,
-  browserRootIdentity,
-  fileIdentity,
-  readBrowserDirectory,
-  readBrowserPreview,
-  relativeBrowserPath,
-  resolveBrowserPath,
-  type PreviewPosition,
-} from '../../infrastructure/filesystem/file-browser-io.ts';
-import { createBrowserWatchRegistry } from '../../infrastructure/filesystem/file-browser-watch.ts';
-import { createFileHighlighter } from '../../infrastructure/filesystem/file-highlight.ts';
-import { createFileNameSearch } from '../../infrastructure/filesystem/file-name-search.ts';
-import {
-  createFileLineIndex,
-  createFileSeekQueue,
-} from '../../infrastructure/filesystem/file-line-seek.ts';
+import type { FileBrowserSystem, PreviewPosition } from '../ports/file-browser-system.ts';
 
 interface Subscription {
   ready: Promise<void>;
@@ -81,15 +64,11 @@ export function createFileBrowserService(options: {
   epoch: string;
   resolveWorkspace: (workspaceId: string) => Promise<{ root: string }>;
   emit: (event: FileEvent) => void;
-  highlightWorkerPath: string;
-  searchResourcesDirectory?: string;
+  /** 读取、监听、高亮、搜索与按行定位等系统能力，由后台装配注入基础设施实现。 */
+  system: FileBrowserSystem;
 }) {
   const views = new Map<string, View>();
-  const watches = createBrowserWatchRegistry();
-  const highlighter = createFileHighlighter(options.highlightWorkerPath);
-  const search = createFileNameSearch(options.searchResourcesDirectory);
-  const lineIndex = createFileLineIndex();
-  const seekQueue = createFileSeekQueue();
+  const system = options.system;
   let closing = false;
 
   function assertView(view: View) {
@@ -98,7 +77,7 @@ export function createFileBrowserService(options: {
   }
   async function verifyRoot(view: View) {
     assertView(view);
-    if ((await browserRootIdentity(view.root)) !== view.rootIdentity)
+    if ((await system.rootIdentity(view.root)) !== view.rootIdentity)
       throw new FileBrowserError('workspace-changed');
     assertView(view);
   }
@@ -196,7 +175,7 @@ export function createFileBrowserService(options: {
   }
   function onChange(view: View, directory: string, event: string, absolute: string) {
     if (view.closed || !view.desired.has(directory)) return;
-    const path = relativeBrowserPath(view.root, absolute);
+    const path = system.relativePath(view.root, absolute);
     if (path === '..' || path.startsWith('../')) return;
     invalidatePreview(view, path, event);
     if (event !== 'change') {
@@ -213,12 +192,12 @@ export function createFileBrowserService(options: {
       for (const other of views.values())
         if (other.searchKey === view.searchKey)
           queue(other, 'search', { type: 'search-stale', scopeKey: '.', reason: event });
-      search.invalidate(
+      system.invalidateSearch(
         view.searchKey,
         event === 'unlink' || event === 'unlinkDir' ? path : undefined,
       );
     } else if (['.gitignore', '.ignore', '.rgignore'].includes(path.split('/').at(-1)!)) {
-      search.invalidate(view.searchKey);
+      system.invalidateSearch(view.searchKey);
       for (const other of views.values())
         if (other.searchKey === view.searchKey)
           queue(other, 'search', { type: 'search-stale', scopeKey: '.', reason: 'ignore-policy' });
@@ -237,9 +216,9 @@ export function createFileBrowserService(options: {
     setStatus(view, path, 'snapshot-only', 'initializing');
     subscription.ready = (async () => {
       try {
-        const absolute = await resolveBrowserPath(view.root, path);
+        const absolute = await system.resolvePath(view.root, path);
         if (view.closed || view.subscriptions.get(path) !== subscription) return;
-        const lease = watches.acquire(absolute, {
+        const lease = system.acquireWatch(absolute, {
           change: (event, changed) => onChange(view, path, event, changed),
           error: (error) => {
             if (view.closed || view.subscriptions.get(path) !== subscription) return;
@@ -247,7 +226,7 @@ export function createFileBrowserService(options: {
               view,
               path,
               'error',
-              browserFailure(error).code === 'permission-denied' ? 'permission' : 'io',
+              system.failure(error).code === 'permission-denied' ? 'permission' : 'io',
             );
             invalidateDirectory(view, path, 'watch-error');
             void lease.release();
@@ -274,7 +253,7 @@ export function createFileBrowserService(options: {
             view,
             path,
             'error',
-            browserFailure(error).code === 'permission-denied' ? 'permission' : 'io',
+            system.failure(error).code === 'permission-denied' ? 'permission' : 'io',
           );
       }
     })();
@@ -357,7 +336,7 @@ export function createFileBrowserService(options: {
       signal.throwIfAborted();
       assertView(view);
       const sourceRevision = view.source.get(path) ?? 0;
-      const data = await readBrowserDirectory(view.root, path, signal);
+      const data = await system.readDirectory(view.root, path, signal);
       assertView(view);
       return {
         ...data,
@@ -394,7 +373,7 @@ export function createFileBrowserService(options: {
     const workspace = await options.resolveWorkspace(input.workspaceId).catch(() => {
       throw new FileBrowserError('workspace-unavailable');
     });
-    const rootIdentity = await browserRootIdentity(workspace.root);
+    const rootIdentity = await system.rootIdentity(workspace.root);
     if (closing) throw new FileBrowserError('view-closed');
     const view: View = {
       id: randomUUID(),
@@ -462,8 +441,8 @@ export function createFileBrowserService(options: {
     assertView(view);
     if (preview.invalid || view.previews.get(preview.result.previewId) !== preview)
       throw new FileBrowserError('version-changed');
-    const path = await resolveBrowserPath(view.root, preview.result.relativePath);
-    if (fileIdentity(await stat(path)) !== preview.identity)
+    const path = await system.resolvePath(view.root, preview.result.relativePath);
+    if ((await system.pathIdentity(path)) !== preview.identity)
       throw new FileBrowserError('version-changed');
     assertView(view);
   }
@@ -477,31 +456,24 @@ export function createFileBrowserService(options: {
       case 'syncSubscriptions':
         return sync(view, input.subscriptionRevision, input.directories);
       case 'listDirectory':
-        if (input.refresh) search.invalidate(view.searchKey);
+        if (input.refresh) system.invalidateSearch(view.searchKey);
         return snapshot(view, input.relativePath, signal);
       case 'readPreview': {
         await verifyRoot(view);
         const cursor = input.cursor ? view.cursors.get(input.cursor) : undefined;
         if (input.cursor && (!cursor || cursor.relativePath !== input.relativePath))
           throw new FileBrowserError('invalid-cursor');
-        const lease = input.location ? await seekQueue.acquire(view.id, signal) : undefined;
-        let read: Awaited<ReturnType<typeof readBrowserPreview>>;
-        try {
-          read = await readBrowserPreview(
-            view.root,
-            input.relativePath,
-            cursor?.position ?? { byteOffset: 0, startLine: 1 },
-            signal,
-            {
-              location: input.location,
-              lineIndex,
-              expectedRootIdentity: view.rootIdentity,
-              ...(lease === 'queue-timeout' ? { seekLimited: 'queue-timeout' as const } : {}),
-            },
-          );
-        } finally {
-          if (typeof lease === 'function') lease();
-        }
+        const read = await system.readPreview(
+          view.root,
+          input.relativePath,
+          cursor?.position ?? { byteOffset: 0, startLine: 1 },
+          signal,
+          {
+            location: input.location,
+            expectedRootIdentity: view.rootIdentity,
+            owner: view.id,
+          },
+        );
         assertView(view);
         signal.throwIfAborted();
         if (cursor) read.result.fileVersion = cursor.fileVersion;
@@ -543,16 +515,23 @@ export function createFileBrowserService(options: {
         const preview = view.previews.get(input.previewId);
         if (!preview) throw new FileBrowserError('version-changed');
         await verifyPreview(view, preview);
-        const result = await highlighter.highlight(preview.result, signal);
+        const result = await system.highlight(preview.result, signal);
         await verifyPreview(view, preview);
         signal.throwIfAborted();
         return result;
       }
       case 'searchFiles':
         await verifyRoot(view);
-        if (input.refresh) search.invalidate(view.searchKey);
-        if (input.scope) await resolveBrowserPath(view.root, input.scope);
-        return search.search(view.searchKey, view.root, input.query, input.scope, signal, attached);
+        if (input.refresh) system.invalidateSearch(view.searchKey);
+        if (input.scope) await system.resolvePath(view.root, input.scope);
+        return system.searchNames(
+          view.searchKey,
+          view.root,
+          input.query,
+          input.scope,
+          signal,
+          attached,
+        );
       default:
         throw new FileBrowserError('invalid-input');
     }
@@ -633,7 +612,7 @@ export function createFileBrowserService(options: {
             throw controller.signal.aborted
               ? controller.signal.reason
               : new FileBrowserError('timeout');
-          const failure = browserFailure(error);
+          const failure = system.failure(error);
           if (failure.code === 'workspace-changed' || failure.code === 'workspace-unavailable')
             queue(view, 'workspace', { type: 'view-invalidated', reason: failure.code });
           throw failure;
@@ -659,24 +638,19 @@ export function createFileBrowserService(options: {
           (n, view) => n + view.subscriptions.size,
           0,
         ),
-        physicalWatchers: watches.count(),
         pendingRequests: [...views.values()].reduce((n, view) => n + view.pending.size, 0),
         pendingReady: [...views.values()].reduce(
           (n, view) => n + view.watchTasks.size + view.watchQueue.size,
           0,
         ),
         previews: [...views.values()].reduce((n, view) => n + view.previews.size, 0),
-        highlightWorkers: highlighter.count(),
-        ...lineIndex.diagnostics(),
-        ...seekQueue.diagnostics(),
-        ...search.diagnostics(),
+        ...system.diagnostics(),
       };
     },
     async dispose() {
       closing = true;
       await Promise.allSettled([...views.values()].map(disposeView));
-      await Promise.all([watches.dispose(), highlighter.dispose(), search.dispose()]);
-      lineIndex.clear();
+      await system.dispose();
     },
   };
 }

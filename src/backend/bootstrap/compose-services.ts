@@ -1,4 +1,5 @@
 import { createMcpService } from '../../application/mcp/mcp-service.ts';
+import { createFileBrowserSystem } from '../../infrastructure/filesystem/file-browser-system.ts';
 import { createMcpClient } from '../../integrations/mcp/client.ts';
 import { isMcpToolName } from '../../shared/contracts/mcp.ts';
 import { createGithubDeviceProvider } from '../../application/connections/github-device.ts';
@@ -250,14 +251,16 @@ export function composeServices(options: {
     canonicalWorkspace,
   );
   const files = createFileBrowserService({
+    system: createFileBrowserSystem({
+      highlightWorkerPath: join(
+        options.entryDirectory.replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked'),
+        'highlight-worker.cjs',
+      ),
+      searchResourcesDirectory: join(options.entryDirectory, 'search-resources'),
+    }),
     epoch: options.backendEpoch,
     resolveWorkspace: (id) => workspaces.resolve(id),
     emit: options.onFileEvent,
-    highlightWorkerPath: join(
-      options.entryDirectory.replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked'),
-      'highlight-worker.cjs',
-    ),
-    searchResourcesDirectory: join(options.entryDirectory, 'search-resources'),
   });
   const sandbox = createSandboxSetup(
     database.store,

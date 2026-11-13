@@ -79,6 +79,18 @@ export interface FileBrowserSystem extends FilePreviews {
     attached?: () => void,
   ): Promise<FileSearchResult>;
   invalidateSearch(key: string, removed?: string): void;
-  diagnostics(): Record<string, number>;
+  /** 系统资源计数，供诊断与泄漏检查；键随实现提供的计数扩展。 */
+  diagnostics(): {
+    physicalWatchers: number;
+    highlightWorkers: number;
+    seekIndexFiles: number;
+    seekIndexBytes: number;
+    activeSeeks: number;
+    queuedSeeks: number;
+    rgChildren: number;
+    scans: number;
+    consumers: number;
+    candidateBytes: number;
+  };
   dispose(): Promise<void>;
 }
