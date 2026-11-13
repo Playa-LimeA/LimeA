@@ -22,7 +22,8 @@
     "src/integrations/speech/**/*.ts",
     "src/infrastructure/images/**/*.ts",
     "src/infrastructure/knowledge/**/*.ts",
-    "src/infrastructure/concurrency/**/*.ts"
+    "src/infrastructure/concurrency/**/*.ts",
+    "src/integrations/mcp/**/*.ts"
   ],
   "exclude": ["**/*.test.ts"]
 }
