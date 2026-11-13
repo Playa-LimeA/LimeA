@@ -247,6 +247,15 @@ export default defineConfig(
       packages: ['electron', 'react', 'react-dom'],
     }),
   },
+  // 应用层整体不再直接引用基础设施适配实现与后台装配，只经本层端口由装配注入。
+  // 供应商接入（integrations）与插件宿主仍有直接协作方，由下面逐项的规则继续收紧。
+  {
+    files: ['src/application/**/*.ts'],
+    rules: layerRestrictions({
+      layers: ['renderer', 'ui', 'preload', 'main', 'backend', 'infrastructure'],
+      packages: ['electron', 'react', 'react-dom'],
+    }),
+  },
   // 应用层按职责分批治理：已改为依赖本层端口的目录不再直接引用适配实现。
   // 同时保留上一块的界面与主进程禁项，因为同一规则在后一块中会整体覆盖。
   {
