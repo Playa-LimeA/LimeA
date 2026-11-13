@@ -55,7 +55,7 @@ function request(command, workspace, timeoutMs = 30000) {
 }
 /** 根进程：派生一个带标记的睡眠子进程，然后按 rootTail 决定自己是继续睡还是立即退出。 */
 const tree = (tag, rootTail) =>
-  `Start-Process -NoNewWindow '${powershell}' '-NoProfile -Command \"$t=''${tag}''; Start-Sleep 90\"'; Write-Output spawned; ${rootTail}`;
+  `Start-Process -NoNewWindow '${powershell}' '-NoProfile -Command "$t=''${tag}''; Start-Sleep 90"'; Write-Output spawned; ${rootTail}`;
 
 const workspace = await mkdtemp(join(tmpdir(), 'limea-mxc-cleanup-'));
 const results = [];
