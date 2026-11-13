@@ -75,6 +75,7 @@ import {
   DialogTitle,
 } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
+import { useColorScheme } from '../../theme/use-theme';
 import {
   ALL_SESSION_CHARACTERS,
   SessionCharacterFilter,
@@ -273,6 +274,7 @@ interface WorkspaceSidebarProps {
   onSelectSession: (sessionId: string) => void;
   onUpdateSession: (input: SessionPatch & { sessionId: string }) => Promise<ChatSession>;
   onOpenSettings: () => void;
+  onOpenAppearance: () => void;
   onOpenAutomations: () => void;
   onOpenProfile: () => void;
   nickname: string;
@@ -497,6 +499,7 @@ export function WorkspaceSidebar({
   onSelectSession,
   onUpdateSession,
   onOpenSettings,
+  onOpenAppearance,
   onOpenAutomations,
   onOpenProfile,
   nickname,
@@ -510,6 +513,7 @@ export function WorkspaceSidebar({
   onSetWorkspaceOrder,
 }: WorkspaceSidebarProps) {
   const { t, i18n } = useTranslation('shell');
+  const colorScheme = useColorScheme();
   const profileMenuLanguage = i18n.resolvedLanguage?.startsWith('en')
     ? t('settings.profileMenu.english')
     : t('settings.profileMenu.simplifiedChinese');
@@ -1205,11 +1209,18 @@ export function WorkspaceSidebar({
                   <UserRound aria-hidden="true" className="size-icon-md" />
                   <span>{t('settings.profileMenu.profile')}</span>
                 </DropdownMenuPrimitive.Item>
-                <DropdownMenuPrimitive.Item className="sidebar-profile-menu-item" disabled>
+                <DropdownMenuPrimitive.Item
+                  className="sidebar-profile-menu-item"
+                  onSelect={onOpenAppearance}
+                >
                   <Palette aria-hidden="true" className="size-icon-md" />
                   <span>{t('settings.profileMenu.theme')}</span>
                   <span className="sidebar-profile-menu-value">
-                    {t('settings.profileMenu.unavailable')}
+                    {t(
+                      colorScheme === 'light'
+                        ? 'settings.colorSchemeLight'
+                        : 'settings.colorSchemeDark',
+                    )}
                   </span>
                 </DropdownMenuPrimitive.Item>
                 <DropdownMenuPrimitive.Sub>

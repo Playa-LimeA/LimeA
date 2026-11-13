@@ -60,6 +60,16 @@ async function openAppearance(page: Page) {
   await page.getByRole('button', { name: '恢复全部外观默认值', exact: true }).waitFor();
 }
 
+async function openProfileAppearance(page: Page, colorScheme: '深色' | '浅色') {
+  await page.getByRole('button', { name: '用户菜单', exact: true }).click();
+  const theme = page.getByRole('menuitem', { name: `界面主题 ${colorScheme}`, exact: true });
+  await theme.waitFor();
+  assert.equal(await theme.isEnabled(), true);
+  await theme.click();
+  await page.getByRole('heading', { name: '外观', exact: true }).waitFor();
+  await page.getByRole('combobox', { name: '明暗主题', exact: true }).waitFor();
+}
+
 async function waitForSettings(page: Page, expected: AppearanceSettings) {
   await page.waitForFunction(async (expected) => {
     const actual = await window.limea.getAppearanceSettings();
@@ -231,7 +241,11 @@ test('浅色主题切换、独立底色、对比度和重启恢复', { timeout: 
     let page = current.page;
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    await openAppearance(page);
+    // 上次设置停在其他页时，主题菜单仍应直接定位到外观。
+    await page.getByRole('button', { name: '打开设置', exact: true }).first().click();
+    await page.getByRole('button', { name: '常规', exact: true }).click();
+    await page.getByRole('button', { name: '返回工作区', exact: true }).click();
+    await openProfileAppearance(page, '深色');
     await page.getByRole('combobox', { name: '明暗主题' }).click();
     await page.getByRole('option', { name: '浅色', exact: true }).click();
     await page.waitForFunction(
@@ -339,6 +353,7 @@ test('浅色主题切换、独立底色、对比度和重启恢复', { timeout: 
     await page.reload();
     await waitForReady(page);
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+    await openProfileAppearance(page, '浅色');
     await application.close();
     application = undefined;
     current = await launch(userData);
@@ -353,7 +368,7 @@ test('浅色主题切换、独立底色、对比度和重启恢复', { timeout: 
       ),
       '#e8e9ec',
     );
-    await openAppearance(page);
+    await openProfileAppearance(page, '浅色');
     await page.getByRole('button', { name: '面板底色', exact: true }).click();
     await page.getByRole('button', { name: '恢复默认', exact: true }).click();
     await waitForSettings(page, light);

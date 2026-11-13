@@ -529,6 +529,11 @@ function WorkspaceContent({
     setProfileOpen(true);
   }, []);
 
+  const openAppearance = useCallback(() => {
+    setSettingsPage('appearance');
+    openSettings();
+  }, [openSettings]);
+
   const openAutomations = useCallback(() => {
     setFileNavigation(null);
     setRequestDetails(null);
@@ -945,6 +950,7 @@ function WorkspaceContent({
                   runningBySession={chat.runningBySession}
                   onNewSession={startNewSession}
                   onOpenSettings={openSettings}
+                  onOpenAppearance={openAppearance}
                   onOpenAutomations={openAutomations}
                   onOpenProfile={openProfile}
                   onSelectSession={selectSession}
