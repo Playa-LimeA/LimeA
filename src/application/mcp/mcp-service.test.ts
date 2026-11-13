@@ -306,11 +306,11 @@ test('tool list notifications immediately revoke snapshots and rediscover a new 
   t.after(() => f.db.close());
   let callbacks: Parameters<McpClientFactory>[0] | undefined;
   let connects = 0;
+  let calls = 0;
+  const permissions = createToolPermissions(f.asyncStore, createWorkspacePaths());
   const service = createMcpService({
     store: f.asyncStore,
-    approve: async () => {
-      throw Error('unused');
-    },
+    approve: permissions.authorizeMcp,
     host: async () => ({ ok: false, code: 'unused' }),
     client: async (options) => {
       callbacks = options;
@@ -318,13 +318,16 @@ test('tool list notifications immediately revoke snapshots and rediscover a new 
       return {
         discover: async () => [f.tool],
         validate: () => {},
-        call: async () => f.result,
+        call: async () => {
+          calls++;
+          return f.result;
+        },
         close: async () => {},
       };
     },
   });
   t.after(() => service.dispose());
-  const run = f.run();
+  const run = f.run('r', 'work', 'full');
   await service.prepare(run);
   const old = service.definitions(run)[0]!;
   callbacks!.onToolsChanged();
@@ -332,15 +335,37 @@ test('tool list notifications immediately revoke snapshots and rediscover a new 
   await service.api.request({ action: 'list' });
   const fresh = service.definitions(run)[0]!;
   assert.equal(connects, 2);
-  assert.notEqual(
-    (old.authorizationContext as McpSnapshot).generation,
-    (fresh.authorizationContext as McpSnapshot).generation,
-  );
+  const { generation: oldGeneration, ...oldSnapshot } = old.authorizationContext as McpSnapshot;
+  const { generation: freshGeneration, ...freshSnapshot } =
+    fresh.authorizationContext as McpSnapshot;
+  assert.notEqual(oldGeneration, freshGeneration);
+  assert.deepEqual(oldSnapshot, freshSnapshot, 'only the connection generation changed');
   const execution = f.execution('r', 'input-streaming', old.authorizationContext as McpSnapshot);
   await assert.rejects(
     service.authorize(run, execution, new AbortController().signal, async () => {}, old),
     /mcp-config-changed/,
   );
+  assert.equal(calls, 0);
+  assert.equal(f.store.listApprovals(run.sessionId).length, 0);
+  const freshExecution = f.execution(
+    'r',
+    'input-streaming',
+    fresh.authorizationContext as McpSnapshot,
+  );
+  const result = await dispatchTool({
+    record: freshExecution,
+    input: { text: 'hello' },
+    definition: fresh,
+    store: f.asyncStore,
+    workspaceRoot: 'E:\\fixture',
+    signal: new AbortController().signal,
+    publish: () => {},
+    readToolEffectStatus: (id) => f.asyncStore.getMcpCallStatus(id),
+    authorize: (record, signal, pending) => service.authorize(run, record, signal, pending, fresh),
+  });
+  assert.equal(result.status, 'succeeded');
+  assert.equal(calls, 1);
+  assert.equal(f.store.getMcpCallStatus(freshExecution.executionId), 'completed');
   callbacks!.onClose();
   assert.deepEqual(service.definitions(run), []);
   await service.api.request({ action: 'list' });

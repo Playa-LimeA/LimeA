@@ -5,14 +5,14 @@ import { loadMigrations, migrateDatabase } from '../../src/infrastructure/databa
 import { createRepositories } from '../../src/infrastructure/database/repositories.ts';
 import {
   mcpApprovalTarget,
+  mcpDefinitionSchema,
   type McpSnapshot,
   type McpResult,
-  type McpDefinition,
 } from '../../src/shared/contracts/mcp.ts';
 import type { DatabaseMethods } from '../../src/infrastructure/database/protocol.ts';
 
-export async function mcpFixture() {
-  const db = new DatabaseSync(':memory:');
+export async function mcpFixture(path = ':memory:') {
+  const db = new DatabaseSync(path);
   await migrateDatabase(
     db,
     loadMigrations(resolve('src/infrastructure/database/migrations')),
@@ -26,7 +26,7 @@ export async function mcpFixture() {
       return typeof value === 'function' ? async (...args: unknown[]) => value(...args) : value;
     },
   }) as unknown as DatabaseMethods;
-  const tool: McpDefinition = {
+  const tool = mcpDefinitionSchema.parse({
     name: 'write',
     modelName: `mcp_${'a'.repeat(48)}`,
     hash: 'a'.repeat(64),
@@ -37,7 +37,7 @@ export async function mcpFixture() {
       required: ['text'],
       additionalProperties: false,
     },
-  };
+  });
   const serverId = randomUUID();
   const server = {
     serverId,
