@@ -132,6 +132,12 @@ test(
       const prompt = page.locator('.tool-approval-prompt');
       await prompt.filter({ hasText: outside }).waitFor();
       assert.equal(await prompt.getByRole('group', { name: '请求读取目录' }).count(), 1);
+      assert.match(await prompt.locator('.tool-approval-origin').innerText(), /命令被沙箱拦截/);
+      await prompt.locator('.tool-approval-details summary').click();
+      assert.match(
+        await prompt.getByLabel('被拦截的命令').innerText(),
+        new RegExp(secret.replaceAll('\\', '\\\\')),
+      );
       assert.equal(requests, 1, '批准前不能发起下个模型步骤');
       const sessionId = (await page.evaluate(() => window.limea.listSessions())).items[0].sessionId;
       const blocked = await page.evaluate((id) => window.limea.listCommands(id), sessionId);

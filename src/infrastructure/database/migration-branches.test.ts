@@ -749,7 +749,8 @@ test('浏览器审批迁移保留旧授权原类型，并单独持久化登录�
         .prepare('SELECT * FROM tool_approvals ORDER BY approval_id')
         .all()
         .map((row) => ({ ...row })),
-      before.map((row) => ({ ...row, actor_name: null })),
+      // 旧审批没有来源，升级后保持为空，不被追认为沙箱拦截触发。
+      before.map((row) => ({ ...row, actor_name: null, origin: null })),
     );
     const store = createRepositories(db);
     store.createApproval({
