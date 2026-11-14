@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HexColorPicker } from 'react-colorful';
 import { Palette, Type } from 'lucide-react';
-import type { DesktopApi } from '../../../../shared/contracts/app';
 import {
   ACCENT_COLORS,
   DEFAULT_APPEARANCE_SETTINGS,
@@ -11,13 +10,10 @@ import {
   resolveThemeColors,
   MARKDOWN_TYPOGRAPHY_LIMITS,
   type AccentColorId,
-  type AppearanceSettings,
   type ColorScheme,
   type MarkdownTypography,
 } from '../../../../shared/contracts/appearance';
-import { applyAccentColor } from '../../theme/accent-color';
-import { applyMarkdownTypography } from '../../theme/markdown-typography';
-import { applyThemeColors } from '../../theme/theme-colors';
+import { useAppearanceSettings } from '../../theme/appearance-settings-context';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
@@ -203,172 +199,77 @@ function ColorSettingRow({
   );
 }
 
-export function AppearanceSettingsPage({
-  services,
-}: {
-  services: Pick<DesktopApi, 'getAppearanceSettings' | 'saveAppearanceSettings'>;
-}) {
+export function AppearanceSettingsPage() {
   const { t } = useTranslation('shell');
-  const [settings, setSettings] = useState<AppearanceSettings | null>(null);
-  const [message, setMessage] = useState('');
-  const savedRef = useRef<AppearanceSettings | null>(null);
-  const savedRequestRef = useRef(0);
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const requestRef = useRef(0);
-  const pendingSave = useRef<{ settings: AppearanceSettings; requestId: number } | null>(null);
+  const { settings, error, update, flushSave, reload } = useAppearanceSettings();
+  const message =
+    error === 'read'
+      ? t('settings.appearanceReadFailed')
+      : error === 'save'
+        ? t('settings.appearanceSaveFailed')
+        : '';
 
-  useEffect(() => {
-    let current = true;
-    void services
-      .getAppearanceSettings()
-      .then((loaded) => {
-        if (!current) return;
-        savedRef.current = loaded;
-        setSettings(loaded);
-      })
-      .catch(() => {
-        if (current) setMessage(t('settings.appearanceReadFailed'));
-      });
-    return () => {
-      current = false;
-      if (saveTimer.current) clearTimeout(saveTimer.current);
-    };
-  }, [services, t]);
-
-  function apply(settingsToApply: AppearanceSettings) {
-    applyAccentColor(settingsToApply);
-    applyThemeColors(settingsToApply);
-    applyMarkdownTypography(settingsToApply.markdownTypography);
-  }
-
-  async function persist(next: AppearanceSettings, requestId: number) {
-    try {
-      const saved = await services.saveAppearanceSettings(next);
-      if (requestId >= savedRequestRef.current) {
-        savedRef.current = saved;
-        savedRequestRef.current = requestId;
-      }
-      if (requestId !== requestRef.current) return;
-      setSettings(saved);
-    } catch {
-      if (requestId !== requestRef.current) return;
-      const fallback = savedRef.current ?? DEFAULT_APPEARANCE_SETTINGS;
-      setSettings(fallback);
-      apply(fallback);
-      setMessage(t('settings.appearanceSaveFailed'));
-    }
-  }
-
-  function scheduleSave(next: AppearanceSettings) {
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    const requestId = ++requestRef.current;
-    pendingSave.current = { settings: next, requestId };
-    setMessage('');
-    saveTimer.current = setTimeout(() => {
-      saveTimer.current = null;
-      pendingSave.current = null;
-      void persist(next, requestId);
-    }, 400);
-  }
-
-  function flushSave() {
-    if (!pendingSave.current) return;
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = null;
-    const pending = pendingSave.current;
-    pendingSave.current = null;
-    void persist(pending.settings, pending.requestId);
-  }
-
-  function saveImmediately(next: AppearanceSettings) {
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = null;
-    pendingSave.current = null;
-    setMessage('');
-    void persist(next, ++requestRef.current);
-  }
+  useEffect(() => () => flushSave(), [flushSave]);
 
   function selectAccentColor(id: AccentColorId) {
-    if (!settings) return;
-    const next = { ...settings, accentColorId: id };
-    setSettings(next);
-    applyAccentColor(next);
-    saveImmediately(next);
+    update((current) => ({ ...current, accentColorId: id }));
   }
 
   function changeCustomAccentColor(value: string) {
-    if (!settings) return;
-    const next = { ...settings, accentColorId: 'custom' as const, customAccentColor: value };
-    setSettings(next);
-    applyAccentColor(next);
-    scheduleSave(next);
+    update((current) => ({ ...current, accentColorId: 'custom', customAccentColor: value }), false);
   }
 
   function resetCustomAccentColor() {
-    if (!settings) return;
-    const next = {
-      ...settings,
+    update((current) => ({
+      ...current,
       accentColorId: DEFAULT_APPEARANCE_SETTINGS.accentColorId,
       customAccentColor: DEFAULT_APPEARANCE_SETTINGS.customAccentColor,
-    };
-    setSettings(next);
-    applyAccentColor(next);
-    saveImmediately(next);
+    }));
   }
 
   function changeThemeColor(key: ThemeColorKey, value: string) {
-    if (!settings) return;
-    const next =
-      settings.colorScheme === 'light'
-        ? { ...settings, lightThemeColors: { ...settings.lightThemeColors, [key]: value } }
-        : { ...settings, [key]: value };
-    setSettings(next);
-    applyThemeColors(next);
-    scheduleSave(next);
+    update(
+      (current) =>
+        current.colorScheme === 'light'
+          ? { ...current, lightThemeColors: { ...current.lightThemeColors, [key]: value } }
+          : { ...current, [key]: value },
+      false,
+    );
   }
 
   function resetThemeColor(key: ThemeColorKey) {
-    if (!settings) return;
-    const next =
-      settings.colorScheme === 'light'
+    update((current) =>
+      current.colorScheme === 'light'
         ? {
-            ...settings,
+            ...current,
             lightThemeColors: {
-              ...settings.lightThemeColors,
+              ...current.lightThemeColors,
               [key]: DEFAULT_LIGHT_THEME_COLORS[key],
             },
           }
-        : { ...settings, [key]: DEFAULT_APPEARANCE_SETTINGS[key] };
-    setSettings(next);
-    applyThemeColors(next);
-    saveImmediately(next);
+        : { ...current, [key]: DEFAULT_APPEARANCE_SETTINGS[key] },
+    );
   }
 
   function selectColorScheme(colorScheme: ColorScheme) {
-    if (!settings) return;
-    const next = { ...settings, colorScheme };
-    setSettings(next);
-    applyThemeColors(next);
-    saveImmediately(next);
+    update((current) => ({ ...current, colorScheme }));
   }
 
   function changeTypography(patch: Partial<MarkdownTypography>) {
-    if (!settings) return;
-    const next = { ...settings, markdownTypography: { ...settings.markdownTypography, ...patch } };
-    setSettings(next);
-    applyMarkdownTypography(next.markdownTypography);
-    scheduleSave(next);
+    update(
+      (current) => ({
+        ...current,
+        markdownTypography: { ...current.markdownTypography, ...patch },
+      }),
+      false,
+    );
   }
 
   function resetAppearance() {
-    if (!settings) return;
-    const next = {
+    update(() => ({
       ...DEFAULT_APPEARANCE_SETTINGS,
       markdownTypography: { ...DEFAULT_APPEARANCE_SETTINGS.markdownTypography },
-    };
-    setSettings(next);
-    apply(next);
-    saveImmediately(next);
+    }));
   }
 
   const themeColors = resolveThemeColors(settings ?? DEFAULT_APPEARANCE_SETTINGS);
@@ -533,6 +434,11 @@ export function AppearanceSettingsPage({
         <p role="status" className="command-setting-note">
           {message}
         </p>
+        {error === 'read' && (
+          <Button onClick={reload} size="sm" type="button" variant="outline">
+            {t('settings.appearanceRetry')}
+          </Button>
+        )}
       </div>
     </section>
   );

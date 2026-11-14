@@ -60,6 +60,35 @@ async function openAppearance(page: Page) {
   await page.getByRole('button', { name: '恢复全部外观默认值', exact: true }).waitFor();
 }
 
+async function openProfileTheme(page: Page, colorScheme: '深色' | '浅色') {
+  await page.getByRole('button', { name: '用户菜单', exact: true }).click();
+  const theme = page.getByRole('menuitem', { name: `界面主题 ${colorScheme}`, exact: true });
+  await theme.waitFor();
+  assert.equal(await theme.isEnabled(), true);
+  await theme.press('ArrowRight');
+  const selected = page.getByRole('menuitemradio', { name: colorScheme, exact: true });
+  await selected.waitFor();
+  assert.equal(await selected.getAttribute('aria-checked'), 'true');
+}
+
+async function selectProfileTheme(
+  page: Page,
+  current: '深色' | '浅色',
+  next: '深色' | '浅色',
+  keyboard = false,
+) {
+  await openProfileTheme(page, current);
+  const option = page.getByRole('menuitemradio', { name: next, exact: true });
+  if (keyboard) await option.press('Enter');
+  else await option.click();
+  await page.waitForFunction(
+    (scheme) => document.documentElement.dataset.theme === scheme,
+    next === '浅色' ? 'light' : 'dark',
+  );
+  assert.equal(await page.getByRole('heading', { name: '外观', exact: true }).isVisible(), false);
+  await page.locator('.ant-sender-input:visible').waitFor();
+}
+
 async function waitForSettings(page: Page, expected: AppearanceSettings) {
   await page.waitForFunction(async (expected) => {
     const actual = await window.limea.getAppearanceSettings();
@@ -231,9 +260,7 @@ test('浅色主题切换、独立底色、对比度和重启恢复', { timeout: 
     let page = current.page;
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    await openAppearance(page);
-    await page.getByRole('combobox', { name: '明暗主题' }).click();
-    await page.getByRole('option', { name: '浅色', exact: true }).click();
+    await selectProfileTheme(page, '深色', '浅色');
     await page.waitForFunction(
       () =>
         document.documentElement.dataset.theme === 'light' &&
@@ -241,6 +268,7 @@ test('浅色主题切换、独立底色、对比度和重启恢复', { timeout: 
     );
     const light = { ...original, colorScheme: 'light' as const };
     await waitForSettings(page, light);
+    await openAppearance(page);
     const contrast = await page.evaluate(() => {
       const canvas = document.createElement('canvas');
       const context = canvas.getContext('2d')!;
@@ -282,7 +310,7 @@ test('浅色主题切换、独立底色、对比度和重启恢复', { timeout: 
     await mkdir(join(project, 'artifacts'), { recursive: true });
     await page.screenshot({ path: join(project, 'artifacts', 'theme-light-settings.png') });
     await page.getByRole('button', { name: '返回工作区', exact: true }).click();
-    await page.locator('.ant-sender-input').waitFor();
+    await page.locator('.ant-sender-input:visible').waitFor();
     await page.screenshot({
       path: join(project, 'artifacts', 'theme-light-workspace-default.png'),
     });
@@ -311,9 +339,18 @@ test('浅色主题切换、独立底色、对比度和重启恢复', { timeout: 
       lightThemeColors: { ...light.lightThemeColors, panelColor: '#f0f4ff' },
     };
     await waitForSettings(page, customized);
-    await page.getByRole('combobox', { name: '明暗主题' }).click();
-    await page.getByRole('option', { name: '深色', exact: true }).click();
+    await page.getByRole('button', { name: '返回工作区', exact: true }).click();
+    await selectProfileTheme(page, '浅色', '深色', true);
     await waitForSettings(page, { ...customized, colorScheme: 'dark' });
+    // 已访问模式保留的隐藏外观页也必须读取同一份最新状态。
+    await page.locator('.cy-mode-switch__label:visible').getByText('Chat', { exact: true }).click();
+    await selectProfileTheme(page, '深色', '浅色');
+    await waitForSettings(page, customized);
+    await page.locator('.cy-mode-switch__label:visible').getByText('Work', { exact: true }).click();
+    await selectProfileTheme(page, '浅色', '深色');
+    await waitForSettings(page, { ...customized, colorScheme: 'dark' });
+    await openAppearance(page);
+    assert.equal(await page.getByRole('combobox', { name: '明暗主题' }).innerText(), '深色');
     assert.equal(
       await page.evaluate(() =>
         document.documentElement.style.getPropertyValue('--ui-theme-panel'),
@@ -324,8 +361,8 @@ test('浅色主题切换、独立底色、对比度和重启恢复', { timeout: 
     await page.getByRole('option', { name: '浅色', exact: true }).click();
     await waitForSettings(page, customized);
     await page.getByRole('button', { name: '返回工作区', exact: true }).click();
-    await page.locator('.ant-sender-input').waitFor();
-    const inputColor = await page.locator('.ant-sender-input').evaluate((node) => {
+    await page.locator('.ant-sender-input:visible').waitFor();
+    const inputColor = await page.locator('.ant-sender-input:visible').evaluate((node) => {
       const context = document.createElement('canvas').getContext('2d')!;
       context.fillStyle = getComputedStyle(node).color;
       context.fillRect(0, 0, 1, 1);
@@ -339,6 +376,9 @@ test('浅色主题切换、独立底色、对比度和重启恢复', { timeout: 
     await page.reload();
     await waitForReady(page);
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+    await openProfileTheme(page, '浅色');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
     await application.close();
     application = undefined;
     current = await launch(userData);
@@ -353,6 +393,10 @@ test('浅色主题切换、独立底色、对比度和重启恢复', { timeout: 
       ),
       '#e8e9ec',
     );
+    await openProfileTheme(page, '浅色');
+    await page.screenshot({ path: join(project, 'artifacts', 'theme-profile-menu.png') });
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
     await openAppearance(page);
     await page.getByRole('button', { name: '面板底色', exact: true }).click();
     await page.getByRole('button', { name: '恢复默认', exact: true }).click();
@@ -668,6 +712,37 @@ test('旧保存回包不覆盖新编辑或恢复默认，保存失败回退最�
     await page.getByRole('status').filter({ hasText: '外观设置保存失败' }).waitFor();
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
     assert.equal(await page.getByRole('combobox', { name: '明暗主题' }).innerText(), '深色');
+
+    await page.getByRole('button', { name: '返回工作区', exact: true }).click();
+    await application.evaluate(() => {
+      const probe = (globalThis as typeof globalThis & { appearanceSaveProbe: SaveProbe })
+        .appearanceSaveProbe;
+      probe.fail = false;
+      probe.calls = [];
+    });
+    await selectProfileTheme(page, '深色', '浅色');
+    await waitForCalls(1);
+    await selectProfileTheme(page, '浅色', '深色', true);
+    await waitForCalls(2);
+    await release();
+    await page.waitForTimeout(100);
+    await openProfileTheme(page, '深色');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+
+    await application.evaluate(() => {
+      (
+        globalThis as typeof globalThis & { appearanceSaveProbe: SaveProbe }
+      ).appearanceSaveProbe.fail = true;
+    });
+    await openProfileTheme(page, '深色');
+    await page.getByRole('menuitemradio', { name: '浅色', exact: true }).click();
+    await waitForCalls(3);
+    await page.getByRole('alert').filter({ hasText: '外观设置保存失败' }).waitFor();
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+    await openProfileTheme(page, '深色');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
   } finally {
     if (application) await application.close();
     assert.ok(
@@ -677,3 +752,50 @@ test('旧保存回包不覆盖新编辑或恢复默认，保存失败回退最�
     await rm(userData, { recursive: true, force: true });
   }
 });
+
+test(
+  '主题读取失败时禁止选择，重试读取后可直接切换并保留其他外观',
+  { timeout: 60_000 },
+  async () => {
+    const userData = await mkdtemp(join(tmpdir(), 'limea-theme-menu-read-'));
+    let application: ElectronApplication | undefined;
+    try {
+      const filePath = join(userData, 'settings', 'appearance.json');
+      await mkdir(dirname(filePath), { recursive: true });
+      await writeFile(filePath, '{"colorScheme":"invalid"}');
+      const current = await launch(userData);
+      application = current.application;
+      const page = current.page;
+      await page.getByRole('alert').filter({ hasText: '外观设置读取失败' }).waitFor();
+      await openProfileTheme(page, '深色');
+      for (const name of ['深色', '浅色'])
+        assert.equal(
+          await page.getByRole('menuitemradio', { name, exact: true }).isEnabled(),
+          false,
+        );
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      assert.equal(await readFile(filePath, 'utf8'), '{"colorScheme":"invalid"}');
+
+      const restored: AppearanceSettings = {
+        ...DEFAULT_APPEARANCE_SETTINGS,
+        colorScheme: 'light',
+        accentColorId: 'custom',
+        customAccentColor: '#546b40',
+        panelColor: '#20304a',
+      };
+      await writeFile(filePath, JSON.stringify(restored));
+      await page.getByRole('button', { name: '重新读取外观设置', exact: true }).click();
+      await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+      await selectProfileTheme(page, '浅色', '深色');
+      const expected: AppearanceSettings = { ...restored, colorScheme: 'dark' };
+      await waitForSettings(page, expected);
+      assert.deepEqual(JSON.parse(await readFile(filePath, 'utf8')), expected);
+    } finally {
+      await application?.close();
+      assert.equal(resolve(dirname(userData)), resolve(tmpdir()));
+      assert.ok(basename(userData).startsWith('limea-theme-menu-read-'));
+      await rm(userData, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
+    }
+  },
+);

@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
+import type { Automation } from '../../../../shared/contracts/automations.ts';
+import { Button } from '../../components/ui/button';
 import { useAutomations } from './use-automations';
 import { AutomationList } from './automation-list';
+import { AutomationDetail } from './automation-detail';
 import { AutomationEdit, type AutomationDraft } from './automation-edit';
 
 export type AutomationsView =
   | { mode: 'list' }
-  | { mode: 'edit'; automationId: string | null; draft?: AutomationDraft | undefined };
+  | { mode: 'detail'; automationId: string }
+  | { mode: 'edit'; automation: Automation | null; draft?: AutomationDraft | undefined };
 
-/**
- * 定时任务管理页：列表与编辑两个内部视图。
- * 入口在主导航侧边栏（原占位按钮），点开即创建导向：空列表直接展示模板与新建。
- */
+/** 三个视图共享后台快照；编辑期间保留进入时的配置基线。 */
 export function AutomationsPage({
   services,
   active,
@@ -19,55 +21,86 @@ export function AutomationsPage({
 }: {
   services: DesktopApi;
   active: boolean;
-  onOpenSession: (sessionId: string) => void;
+  onOpenSession(sessionId: string): void;
 }) {
-  const { items, error, refresh } = useAutomations(services, active);
+  const { t } = useTranslation('shell');
+  const { items, error, refresh, accept, remove } = useAutomations(services, active);
   const [view, setView] = useState<AutomationsView>({ mode: 'list' });
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!active) return;
-    // 相对时间（“2 小时后”）随时间推进，与数据轮询同频即可。
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
   }, [active]);
-
-  if (view.mode === 'edit') {
-    const editing =
-      view.automationId == null
-        ? null
-        : (items?.find((item) => item.automationId === view.automationId) ?? null);
+  const targetId =
+    view.mode === 'detail'
+      ? view.automationId
+      : view.mode === 'edit'
+        ? view.automation?.automationId
+        : null;
+  const target = targetId ? items?.find((item) => item.automationId === targetId) : null;
+  if (targetId && !target)
+    return (
+      <div className="automations-page">
+        <div className="automations-content automations-unavailable" role="status">
+          <h1>{t('chat.automations.unavailable')}</h1>
+          <Button onClick={() => setView({ mode: 'list' })}>{t('chat.automations.back')}</Button>
+          <Button variant="ghost" onClick={() => void refresh()}>
+            {t('chat.automations.retry')}
+          </Button>
+        </div>
+      </div>
+    );
+  if (view.mode === 'edit')
     return (
       <AutomationEdit
+        key={view.automation?.automationId ?? 'new'}
         active={active}
-        automation={editing}
-        creating={view.automationId == null}
+        automation={view.automation}
+        creating={view.automation == null}
         draft={view.draft}
         now={now}
         services={services}
-        onBack={() => setView({ mode: 'list' })}
-        onSaved={(automationId) => {
-          void refresh();
-          setView({ mode: 'edit', automationId });
+        onBack={() =>
+          setView(
+            view.automation
+              ? { mode: 'detail', automationId: view.automation.automationId }
+              : { mode: 'list' },
+          )
+        }
+        onSaved={(automation) => {
+          accept(automation);
+          setView({ mode: 'detail', automationId: automation.automationId });
         }}
+      />
+    );
+  if (view.mode === 'detail' && target)
+    return (
+      <AutomationDetail
+        key={target.automationId}
+        automation={target}
+        services={services}
+        active={active}
+        error={error}
+        onRefresh={() => void refresh()}
+        onChanged={accept}
+        onBack={() => setView({ mode: 'list' })}
+        onEdit={() => setView({ mode: 'edit', automation: target })}
         onDeleted={() => {
-          void refresh();
+          remove(target.automationId);
           setView({ mode: 'list' });
         }}
         onOpenSession={onOpenSession}
       />
     );
-  }
-
   return (
     <AutomationList
-      active={active}
-      error={error}
       items={items}
+      error={error}
       now={now}
-      services={services}
       onRefresh={() => void refresh()}
-      onEdit={(automationId) => setView({ mode: 'edit', automationId, draft: undefined })}
-      onCreate={(draft) => setView({ mode: 'edit', automationId: null, draft: draft ?? undefined })}
+      onOpen={(automationId) => setView({ mode: 'detail', automationId })}
+      onCreate={(draft) => setView({ mode: 'edit', automation: null, draft })}
     />
   );
 }

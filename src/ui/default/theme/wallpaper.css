@@ -105,6 +105,25 @@ html[data-background-active='wallpaper'] .workspace-single-surface .settings-pag
   background: transparent;
 }
 
+/* 定时任务的总览、管理与编辑共用宿主材质，避免页面实色底遮住壁纸。
+   卡片与悬停保留轻量衬底，输入框和浮层沿用原有控件背景。 */
+html[data-background-active='wallpaper'] .workspace-single-surface .automations-page {
+  --muted-foreground: color-mix(in oklab, var(--foreground) 88%, var(--background));
+  background: transparent;
+}
+
+html[data-background-active='wallpaper'] .automations-template-card {
+  background: color-mix(in oklab, var(--surface) 48%, transparent);
+}
+
+html[data-background-active='wallpaper'] .automations-template-card:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--surface-hover) 62%, transparent);
+}
+
+html[data-background-active='wallpaper'] .automations-task:hover {
+  background: color-mix(in oklab, var(--surface-hover) 36%, transparent);
+}
+
 html[data-background-active='wallpaper']
   .settings-page
   :is(.plugin-market-card, .plugin-market-detail) {
@@ -156,4 +175,42 @@ html[data-background-active='wallpaper']
 html[data-background-active='wallpaper'] .workspace-tab-close:is(:hover, :focus-visible) {
   background: color-mix(in oklab, var(--foreground) 12%, transparent);
   color: var(--foreground);
+}
+
+/* 浅色壁纸采用亮外框、灰工作区。外框加深仍只作用于外框，
+   工作区使用独立的固定灰色材质，避免滑动外框设置时改变阅读区。
+   只交换表面层次，不增加模糊层或改写全局语义色。 */
+html[data-background-active='wallpaper'][data-theme='light'] {
+  --ui-wallpaper-light-frame: color-mix(
+    in srgb,
+    var(--panel) 68%,
+    rgb(var(--ui-wallpaper-dim-color) / var(--ui-wallpaper-shell-dim, 0))
+  );
+}
+
+html[data-background-active='wallpaper'][data-theme='light']
+  :is(.app-titlebar, .workspace-sidebar-panel) {
+  background: var(--ui-wallpaper-light-frame);
+}
+
+html[data-background-active='wallpaper'][data-theme='light'] .workspace-main-panel::before {
+  box-shadow: 0 0 0 100vmax var(--ui-wallpaper-light-frame);
+}
+
+html[data-background-active='wallpaper'][data-theme='light']
+  :is(.workspace-chat, .workspace-details, .workspace-single-surface) {
+  background: rgb(var(--ui-wallpaper-dim-color) / 0.35);
+}
+
+/* 灰色阅读面上的辅助文字加深，保留输入框与浮层原有的明亮材质。 */
+html[data-background-active='wallpaper'][data-theme='light']
+  :is(
+    .workspace-chat,
+    .workspace-details,
+    .workspace-single-surface,
+    .settings-page,
+    .automations-page
+  ) {
+  --muted-foreground: color-mix(in oklab, var(--foreground) 96%, var(--background));
+  --subtle-foreground: color-mix(in oklab, var(--foreground) 94%, var(--background));
 }

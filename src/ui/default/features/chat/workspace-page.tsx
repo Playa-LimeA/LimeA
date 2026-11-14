@@ -1059,7 +1059,7 @@ function WorkspaceContent({
                     ) : settingsPage === 'preferences' ? (
                       <PreferencesSettingsPage services={services} />
                     ) : settingsPage === 'appearance' ? (
-                      <AppearanceSettingsPage services={services} />
+                      <AppearanceSettingsPage />
                     ) : (
                       <ModelSettingsPage
                         isLoading={chat.isLoading}
