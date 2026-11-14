@@ -221,6 +221,9 @@ test('商店版受限解释器在执行意图前拒绝，完全访问仍可明�
       file: 'C:\\Program Files\\WindowsApps\\Microsoft.PowerShell_7.6.6.0_x64__test\\pwsh.exe',
     };
     assert.match(restrictedShellReason(storeShell)!, /商店版.*MSI/);
+    const portableShell = { ...storeShell, file: 'D:\\tools\\PowerShell-7.7.0-win-x64\\pwsh.exe' };
+    assert.equal(restrictedShellReason(portableShell), null);
+    assert.match(restrictedShellReason(storeShell)!, /商店版.*MSI.*zip/);
     driver.availability = (mode, shell) =>
       mode !== 'full' && shell ? restrictedShellReason(shell) : null;
     const rejected = await start({ command: 'python --version' }, 'auto', storeShell);
