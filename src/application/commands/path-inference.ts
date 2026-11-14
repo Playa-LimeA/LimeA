@@ -1,5 +1,6 @@
 import { win32 } from 'node:path';
 import type { InferredCommandPath, ShellDialect } from '../../shared/contracts/commands.ts';
+import { inferPosixPaths } from './path-inference-posix.ts';
 
 // 只在命令被沙箱拦截后运行，用来填写批准卡；漏判由沙箱兜底，误判只多一项批准。
 // 不追踪变量赋值与字符串拼接，不解析脚本文件内部。
@@ -179,6 +180,7 @@ export interface InferInput {
 }
 
 export function inferPaths(input: InferInput): InferredCommandPath[] {
+  if (input.dialect === 'bash' || input.dialect === 'zsh') return inferPosixPaths(input);
   if (input.dialect !== 'pwsh' && input.dialect !== 'cmd') return [];
   const dialect = input.dialect;
   const results = new Map<string, InferredCommandPath>();
