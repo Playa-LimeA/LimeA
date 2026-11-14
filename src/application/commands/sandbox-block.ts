@@ -4,8 +4,10 @@ import type {
   ShellDialect,
 } from '../../shared/contracts/commands.ts';
 
-// PowerShell 的错误类别与异常名不随系统语言变化；CMD 只有本地化文本，首批覆盖中文与英文。
-const POWERSHELL_BLOCK = /\b(?:PermissionDenied|UnauthorizedAccess)/;
+// PowerShell 完整错误视图带不随语言变化的错误类别与异常名；PowerShell 7 默认简洁视图只有
+// .NET 异常文本，与 CMD 一样首批覆盖中文与英文。
+const POWERSHELL_BLOCK =
+  /\b(?:PermissionDenied|UnauthorizedAccess)|Access to the path .+ is denied|对路径.+的访问被拒绝/;
 const CMD_BLOCK = /拒绝访问|Access is denied/i;
 
 /** 受限命令的结果是否呈现沙箱拦截特征；只决定是否进入出卡流程，不是安全判断。 */

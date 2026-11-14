@@ -88,6 +88,7 @@
 | [命令工具设计](./commands/command-tool-design.md)                     | 设计与实施     | 工具接口、日志预算与分阶段设计；生命周期调整见上方说明。 |
 | [命令沙箱](./commands/sandbox.md)                                     | 设计与实施     | 安装构建、权限隔离、平台支持和实际验收范围。             |
 | [受限命令被拦后出批准卡](./commands/command-path-inference-design.md) | 设计与实施     | 沙箱拦截后从命令文本推断路径并出批准卡。                 |
+| [跨平台沙箱选型对比](./commands/sandbox-cross-platform-options.md)    | 讨论稿         | 不枚举敏感清单的三端沙箱方案对比与建议。                 |
 | [Linux 命令沙箱接入](./commands/sandbox-linux-design.md)              | 设计（待评审） | Linux 受限命令使用 bubblewrap 白名单挂载的接入设计。     |
 
 ## 联网与浏览器（web/）

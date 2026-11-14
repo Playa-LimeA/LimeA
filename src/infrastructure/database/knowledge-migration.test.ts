@@ -162,7 +162,7 @@ function snapshot(db: DatabaseSync) {
     approvals: db
       .prepare('SELECT * FROM tool_approvals ORDER BY approval_id')
       .all()
-      .map((row) => ({ actor_name: null, ...row })),
+      .map((row) => ({ actor_name: null, origin: null, ...row })),
     blocks: db
       .prepare(
         'SELECT block_id,extraction_id,version_id,base_id,ordinal,payload FROM knowledge_text_blocks ORDER BY block_id',

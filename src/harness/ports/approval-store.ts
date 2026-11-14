@@ -16,6 +16,7 @@ export interface ApprovalStore {
       | 'connection-write'
       | 'mcp-tool';
     accessMode?: 'read' | 'write';
+    origin?: 'sandbox-block';
   }): Promise<ToolApproval>;
   getApproval(approvalId: string): Promise<ToolApproval | null>;
   listApprovals(sessionId: string): Promise<ToolApproval[]>;

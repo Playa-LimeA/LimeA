@@ -59,14 +59,14 @@
 
 ## 3. 职责与接口
 
-| 模块                                                 | 职责                                                                                        | 变化                                                                           |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `src/application/commands/sandbox-block.ts`（新增）  | 纯函数：方言 + 退出码 + 标准错误 → 是否为沙箱拦截                                           | 新增，无 I/O                                                                   |
-| `src/application/commands/path-inference.ts`（新增） | 纯函数：命令文本 + 方言 + 工作目录 + 环境变量 → 候选路径列表                                | 新增，按方言分表，无 I/O                                                       |
-| 命令完成处理（`command-service.ts` 前台结果返回处）  | 受限档位前台命令结束后调用判定；拦截时调用推断，再交给授权方请求批准，把结果写入 `notice`   | 在结果返回模型之前插入一步                                                     |
-| `command-authorization.ts`                           | 准入时额外提供 `requestBlockedAccess`：规整推断路径，剔除已覆盖范围，逐项调用现有 `approve` | 新增回调，随命令作用域传给命令服务；批准记录与准入时的目录批准完全相同         |
-| `tool-approval.ts` 与批准卡                          | 创建目录批准                                                                                | 不变：沿用现有目录批准卡。`input_json` 必须等于工具输入，不能另存触发原因      |
-| 数据库                                               | —                                                                                           | 不变：批准写入现有 `tool_approvals`，本轮后续准入通过现有 `listRunScopes` 读到 |
+| 模块                                                 | 职责                                                                                        | 变化                                                                                                                  |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `src/application/commands/sandbox-block.ts`（新增）  | 纯函数：方言 + 退出码 + 标准错误 → 是否为沙箱拦截                                           | 新增，无 I/O                                                                                                          |
+| `src/application/commands/path-inference.ts`（新增） | 纯函数：命令文本 + 方言 + 工作目录 + 环境变量 → 候选路径列表                                | 新增，按方言分表，无 I/O                                                                                              |
+| 命令完成处理（`command-service.ts` 前台结果返回处）  | 受限档位前台命令结束后调用判定；拦截时调用推断，再交给授权方请求批准，把结果写入 `notice`   | 在结果返回模型之前插入一步                                                                                            |
+| `command-authorization.ts`                           | 准入时额外提供 `requestBlockedAccess`：规整推断路径，剔除已覆盖范围，逐项调用现有 `approve` | 新增回调，随命令作用域传给命令服务；批准记录与准入时的目录批准完全相同                                                |
+| `tool-approval.ts` 与批准卡                          | 创建目录批准                                                                                | 不变：沿用现有目录批准卡。`input_json` 必须等于工具输入，不能另存触发原因                                             |
+| 数据库                                               | 记录审批来源                                                                                | 追加迁移 `0085_approval_origin`：`tool_approvals.origin`；批准仍写入现有表，本轮后续准入通过现有 `listRunScopes` 读到 |
 
 ```ts
 function isSandboxBlock(input: {
@@ -93,10 +93,11 @@ function inferPaths(input: InferInput): InferredPath[];
 
 须同时满足：受限档位、命令已启动、退出码非零，并且标准错误命中方言特征：
 
-| 方言       | 特征                                     | 说明                               |
-| ---------- | ---------------------------------------- | ---------------------------------- |
-| PowerShell | `PermissionDenied`、`UnauthorizedAccess` | 错误类别与异常名，不随系统语言变化 |
-| CMD        | “拒绝访问”、“Access is denied”           | 只有本地化文本，首批支持中文与英文 |
+| 方言       | 特征                                                    | 说明                                                                |
+| ---------- | ------------------------------------------------------- | ------------------------------------------------------------------- |
+| PowerShell | `PermissionDenied`、`UnauthorizedAccess`                | 完整错误视图中的错误类别与异常名，不随系统语言变化                  |
+| PowerShell | “Access to the path … is denied”、“对路径…的访问被拒绝” | PowerShell 7 默认简洁错误视图只有 .NET 异常文本，首批支持中文与英文 |
+| CMD        | “拒绝访问”、“Access is denied”                          | 只有本地化文本，首批支持中文与英文                                  |
 
 正常失败不应命中：文件不存在（PowerShell `ObjectNotFound`，CMD“系统找不到指定的文件”）、语法错误、工具自身报错。判定只决定是否进入出卡流程；漏判时结果照常返回，模型仍能看到原始报错。
 
@@ -141,7 +142,7 @@ function inferPaths(input: InferInput): InferredPath[];
 
 ### 6.1 批准卡内容
 
-首版沿用现有目录批准卡，显示要授权的目录与读写模式。卡片上标注“由沙箱拦截触发”需要界面改动，列为后续。
+沿用现有目录批准卡，显示要授权的目录与读写模式。由拦截触发的批准在 `tool_approvals.origin` 记为 `sandbox-block`（迁移 `0085_approval_origin`），卡片据此多显示一行“命令被沙箱拦截，此目录由命令推断；批准后由模型重新执行”，详情中列出被拦截的命令。审批的 `input_json` 必须等于工具输入，因此来源单独成列，不写入其中。
 
 ### 6.2 批准、拒绝与取消
 
@@ -182,7 +183,7 @@ function inferPaths(input: InferInput): InferredPath[];
 2. **推断单元测试**（`node --test`，纯函数）：每种方言一张用例表，覆盖 §5.1 每种形式、引号与转义、语句分隔、重定向、别名、未知变量放弃、通配符截断、工作区内路径不推断。
 3. **授权规整测试**：推断路径取已存在目录、剔除工作区与已批准范围、读写合并、超过 8 项不出卡、拒绝时返回拒绝结果。
 4. **流程集成测试**：以伪造的命令驱动让前台命令带拦截特征结束，确认调用了 `requestBlockedAccess`、`notice` 文本正确；正常失败、完全访问档位、无回调时不触发。
-5. **实机验证**（Windows）：工作区在一个盘，命令读写另一个盘或用户目录的文件，确认“被拦 → 识别 → 推断 → 批准 → 重跑成功”整条链路。原型脚本见 PR #37 的 `scripts/probes/sandbox-mxc/approval-flow.mjs`。
+5. **实机验证**（Windows）：工作区在一个盘，命令读写另一个盘或用户目录的文件，确认“被拦 → 识别 → 推断 → 批准 → 重跑成功”整条链路。原型脚本见 PR #37 的 `scripts/probes/sandbox-mxc/approval-flow.mjs`。应用内用例 `tests/command-blocked-approval-electron.test.ts` 已在 Windows 26300 上分别以 CMD 与 PowerShell 7.7（解压版，位于 PATH）跑通；PowerShell 7 实测只输出简洁视图文本，因此判定补充了 §4 第二行特征。
 6. **保持不变**：现有 `test:commands`、`test:commands:sandbox` 与 `test:commands:electron` 用例全部通过；模型主动声明 `access.directories` 的行为不变。
 
 ## 9. 决定与待评审
@@ -193,5 +194,4 @@ function inferPaths(input: InferInput): InferredPath[];
 
 后续：
 
-- 批准卡上标注“由沙箱拦截触发”的界面改动。
 - PowerShell 方言的应用内实测：需要本机有受支持的非商店版 PowerShell 7，受限档位才会选用它。

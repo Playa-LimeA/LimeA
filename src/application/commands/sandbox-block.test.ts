@@ -56,3 +56,11 @@ test('受限档位未支持的方言不触发', () => {
     false,
   );
 });
+
+test('PowerShell 7 简洁错误视图只有异常文本，也识别为拦截', () => {
+  // 实测 PowerShell 7.7 在 MXC 沙箱中读取工作区外文件时的标准错误。
+  const concise = "Get-Content: Access to the path 'C:\\Users\\a\\secret.txt' is denied.\r\n";
+  assert.equal(isSandboxBlock({ dialect: 'pwsh', exitCode: 1, stderr: concise }), true);
+  const chinese = 'Get-Content: 对路径“C:\\Users\\a\\secret.txt”的访问被拒绝。\r\n';
+  assert.equal(isSandboxBlock({ dialect: 'pwsh', exitCode: 1, stderr: chinese }), true);
+});

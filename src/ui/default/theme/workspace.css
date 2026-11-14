@@ -3610,6 +3610,12 @@ body[data-sidebar-resizing='true'] * {
   margin: 0;
   color: var(--muted-foreground);
 }
+/* 沙箱拦截后补充授权：说明来源，与范围同级的次要文字。 */
+.tool-approval-origin {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+}
 .tool-approval-actions {
   flex-shrink: 0;
   gap: var(--ui-space-2);

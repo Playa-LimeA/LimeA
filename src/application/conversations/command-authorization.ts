@@ -233,6 +233,7 @@ export function createCommandAuthorization(
               automatic: false,
               kind: 'directory',
               accessMode: target.mode,
+              origin: 'sandbox-block',
             });
             approved.push(target);
           } catch (error) {
