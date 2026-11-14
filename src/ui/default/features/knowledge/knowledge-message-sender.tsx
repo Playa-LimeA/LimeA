@@ -29,6 +29,8 @@ import {
   serializeComposerRange,
   type ComposerSelection,
 } from '../chat/composer-selection';
+import { useComposerHistory } from '../chat/use-composer-history';
+import type { ComposerHistoryValue } from '../chat/composer-history';
 
 type Slots = NonNullable<SenderProps['slotConfig']>;
 type Task = ComponentProps<typeof KnowledgeInputContext>;
@@ -88,14 +90,25 @@ function slotsFor(value: string, context?: MessageInputContext): Slots {
 
 type Props = SenderProps & {
   task?: Task | undefined;
+  onRestoreDraft(value: ComposerHistoryValue): void;
 };
 
 /** 知识库与标注草稿复用 Sender 原生插槽，其他草稿保留普通文本输入。 */
-export function KnowledgeMessageSender({ task, ...props }: Props) {
+export function KnowledgeMessageSender({ task, onRestoreDraft, ...props }: Props) {
   const sender = useRef<ComponentRef<typeof Sender>>(null);
   const restoreCursor = useRef<ComposerSelection | null>(null);
   const value = props.value ?? '';
   const inline = Boolean(task) || annotationDraftBlocks(value).length > 0;
+  const history = useComposerHistory({
+    value,
+    inputContext: task?.context,
+    sender,
+    restoreCursor,
+    readOnly: props.readOnly,
+    disabled: props.disabled,
+    onChange: props.onChange,
+    onRestoreDraft,
+  });
   useLayoutEffect(() => {
     if (restoreCursor.current === null) return;
     const selection = restoreCursor.current;
@@ -107,40 +120,47 @@ export function KnowledgeMessageSender({ task, ...props }: Props) {
       return;
     }
     const frame = requestAnimationFrame(() => {
-      if (input && sender.current?.inputElement === input) {
+      if (restoreCursor.current === selection && input && sender.current?.inputElement === input) {
         restoreComposerSelection(input, sender.current.getValue().slotConfig, selection);
         restoreCursor.current = null;
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [inline, task, value]);
-  return inline ? (
-    <InlineSender
-      {...props}
-      task={task}
-      sender={sender}
-      restoreCursor={restoreCursor}
-      onRemove={(offset) => {
-        restoreCursor.current = { start: offset, end: offset };
-        task?.controls?.onRemove();
-      }}
-    />
-  ) : (
-    <Sender
-      {...props}
-      ref={sender}
-      onChange={(next, event, slots, skill) => {
-        const input = sender.current?.inputElement;
-        if (
-          annotationDraftBlocks(next).length > 0 &&
-          input instanceof HTMLTextAreaElement &&
-          input === document.activeElement
-        ) {
-          restoreCursor.current = { start: input.selectionStart, end: input.selectionEnd };
-        }
-        props.onChange?.(next, event, slots, skill);
-      }}
-    />
+  }, [inline, task, value, history.revision]);
+  return (
+    <div ref={history.scope} className="composer-history-scope">
+      {inline ? (
+        <InlineSender
+          {...props}
+          onChange={history.change}
+          task={task}
+          sender={sender}
+          restoreCursor={restoreCursor}
+          replayRevision={history.revision}
+          onBeforeEdit={history.prepare}
+          onRemove={(offset) => {
+            restoreCursor.current = { start: offset, end: offset };
+            task?.controls?.onRemove();
+          }}
+        />
+      ) : (
+        <Sender
+          {...props}
+          ref={sender}
+          onChange={(next, event, slots, skill) => {
+            const input = sender.current?.inputElement;
+            if (
+              annotationDraftBlocks(next).length > 0 &&
+              input instanceof HTMLTextAreaElement &&
+              input === document.activeElement
+            ) {
+              restoreCursor.current = { start: input.selectionStart, end: input.selectionEnd };
+            }
+            history.change(next, event, slots, skill);
+          }}
+        />
+      )}
+    </div>
   );
 }
 
@@ -148,20 +168,27 @@ function InlineSender({
   task,
   sender,
   restoreCursor,
+  replayRevision,
+  onBeforeEdit,
   onRemove,
   ...props
 }: SenderProps & {
   task: Task | undefined;
   sender: RefObject<ComponentRef<typeof Sender> | null>;
   restoreCursor: RefObject<ComposerSelection | null>;
+  replayRevision: number;
+  onBeforeEdit(): void;
   onRemove(offset: number): void;
 }) {
   const value = props.value ?? '';
   const context = task?.context;
   const [slots, setSlots] = useState(() => slotsFor(value, context));
+  const [sameValueEdits, recheckSlots] = useState(0);
+  const previousReplay = useRef(replayRevision);
   function insertText(text: string) {
     const editor = sender.current?.inputElement;
     if (!editor || props.readOnly || props.disabled) return;
+    onBeforeEdit();
     const range = composerSelectionRange(editor) ?? document.createRange();
     if (!editor.contains(range.startContainer)) {
       range.selectNodeContents(editor);
@@ -182,6 +209,8 @@ function InlineSender({
   }
   // slotConfig 是初始化配置。只同步外部替换，不用每次按键重建编辑器和选区。
   useEffect(() => {
+    const replay = previousReplay.current !== replayRevision;
+    previousReplay.current = replayRevision;
     const current = sender.current?.getValue();
     if (!current) return;
     const annotationValues = current.slotConfig
@@ -189,6 +218,7 @@ function InlineSender({
       .map(composerSlotText);
     const blocks = annotationDraftBlocks(value, context);
     if (
+      !replay &&
       current.value === value &&
       composerTaskOffset(current.slotConfig, taskKey) ===
         (context ? inputContextOffset(value, context) : undefined) &&
@@ -197,15 +227,16 @@ function InlineSender({
     )
       return;
     const editor = sender.current?.inputElement;
-    if (editor && document.activeElement === editor) {
+    if (!restoreCursor.current && editor && document.activeElement === editor) {
       restoreCursor.current = readComposerSelection(editor, current.slotConfig);
     }
     setSlots(slotsFor(value, context));
-  }, [value, context, sender, restoreCursor]);
+  }, [value, context, sender, restoreCursor, replayRevision, sameValueEdits]);
   useLayoutEffect(() => {
     const selection = restoreCursor.current;
     if (!selection) return;
     const frame = requestAnimationFrame(() => {
+      if (restoreCursor.current !== selection) return;
       const editor = sender.current?.inputElement;
       if (editor && !(editor instanceof HTMLTextAreaElement)) {
         restoreComposerSelection(editor, sender.current!.getValue().slotConfig, selection);
@@ -296,6 +327,7 @@ function InlineSender({
             if (next.endsWith('\n') && editor && editor.lastChild?.nodeName !== 'BR')
               editor.appendChild(document.createElement('br'));
             if (next !== value) props.onChange?.(next, event, nextSlots, skill);
+            else recheckSlots((revision) => revision + 1);
             const nextConfig = nextSlots ?? [];
             const selection = editor ? readComposerSelection(editor, nextConfig) : null;
             if (!task && !annotationDraftBlocks(next).length) restoreCursor.current = selection;
