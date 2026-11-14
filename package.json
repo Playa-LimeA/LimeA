@@ -121,7 +121,7 @@
     "test:output-views": "pnpm build:model-catalog && node --test --test-concurrency=1 src/shared/output-view-markdown.test.ts src/backend/models/output-view-prompt.test.ts src/backend/models/characters.test.ts src/infrastructure/filesystem/system-prompts.test.ts",
     "test:output-views:electron": "pnpm build && node --test --test-concurrency=1 tests/output-views-electron.test.ts tests/markdown-math-electron.test.ts",
     "test:local-images": "node --test src/application/images/message-image-service.test.ts src/ui/default/components/image-viewport.test.ts",
-    "test:local-images:electron": "pnpm build && node --test tests/local-images-electron.test.ts",
+    "test:local-images:electron": "pnpm build && node --test --test-concurrency=1 tests/local-images-electron.test.ts tests/annotation-label-electron.test.ts",
     "test:subagents": "node --test src/application/agents/subagents.test.ts src/ui/default/features/chat/subagent-history.test.ts",
     "test:subagents:electron": "pnpm build && node --test tests/subagents-electron.test.ts",
     "test:user-terminal": "node --test src/application/commands/user-terminal-service.test.ts",
