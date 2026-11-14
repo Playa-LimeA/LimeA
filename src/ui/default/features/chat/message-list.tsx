@@ -1,5 +1,3 @@
-import { KnowledgeInputContext } from '../knowledge/knowledge-input-context';
-import { inputContextOffset } from '../../../../shared/contracts/message-input-context';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
@@ -19,6 +17,7 @@ import { Button } from '../../components/ui/button';
 import type { ChatMessage, ChatApi } from '../../../../shared/contracts/chat';
 import type { FileReference } from '../../../../shared/file-reference';
 import { AssistantMessage } from './assistant-message';
+import { UserMessageContent } from './user-message-content';
 import { preloadAssistantMarkdown } from './assistant-markdown';
 import { completedMessageActions } from './message-events';
 import { SpeechButton } from '../speech/speech-button';
@@ -448,20 +447,12 @@ export function MessageList({
                       {messageNote?.(message)}
                       <div className="chat-message-user">
                         <div className="chat-message-bubble">
-                          {message.inputContext ? (
-                            <>
-                              {message.content.slice(
-                                0,
-                                inputContextOffset(message.content, message.inputContext),
-                              )}
-                              <KnowledgeInputContext context={message.inputContext} />
-                              {message.content.slice(
-                                inputContextOffset(message.content, message.inputContext),
-                              )}
-                            </>
-                          ) : (
-                            message.content
-                          )}
+                          <UserMessageContent
+                            content={message.content}
+                            {...(message.inputContext
+                              ? { inputContext: message.inputContext }
+                              : {})}
+                          />
                         </div>
                         <span aria-hidden="true" className="chat-message-avatar">
                           {userAvatarUrl ? (

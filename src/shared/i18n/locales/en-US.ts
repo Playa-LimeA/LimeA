@@ -527,6 +527,10 @@ export const enUS = {
     resize: 'Resize annotation list',
     panHint: 'Drag to mark · Hold Space and drag to pan',
     title: 'Image annotations',
+    messageRegion: 'Image annotation: Region {{index}}',
+    messageCoordinates:
+      'Coordinates are percentages of the image width and height. Numbering may skip.',
+    messageListOnly: 'Only the annotation list was inserted, without a source image path.',
     annotate: 'Annotate',
     undo: 'Undo',
     redo: 'Redo',
