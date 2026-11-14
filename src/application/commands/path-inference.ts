@@ -97,6 +97,17 @@ function tokenize(command: string, dialect: 'pwsh' | 'cmd'): Token[][] {
       continue;
     }
     if (char === '>' || char === '<') {
+      // PowerShell 中紧贴在裸词尾的 > 属于参数文本（实测 `echo x> f`、`echo $a>f` 不写文件）；
+      // 紧跟引号或括号之后仍是重定向（`echo "x">f`、`echo (1)>f` 会写文件）；流编号 2>、*> 除外。
+      if (
+        dialect === 'pwsh' &&
+        started &&
+        !/^[0-9*]$/.test(text) &&
+        !/["')]/.test(command[i - 1] ?? '')
+      ) {
+        text += char;
+        continue;
+      }
       // 2>、*> 中的流编号属于重定向符本身。
       if (/^[0-9*]$/.test(text) && started) {
         text = '';
