@@ -6,6 +6,8 @@ import type { CommandStore } from '../../harness/ports/command-store.ts';
 import type { CommandProcess, CommandProcessDriver } from '../ports/command-process.ts';
 import type { CommandLogCapture, CommandLogs } from '../ports/command-logs.ts';
 import type { ShellCatalog } from '../ports/shell-catalog.ts';
+import { inferPaths } from './path-inference.ts';
+import { blockedAccessNotice, isSandboxBlock } from './sandbox-block.ts';
 import {
   CommandError,
   COMMAND_GLOBAL_CAPACITY,
@@ -49,6 +51,8 @@ export function createCommandService(options: {
   logs: CommandLogs;
   shells: ShellCatalog;
   controlDirectory: string;
+  /** 命令实际拿到的环境；拦截后推断路径时用于展开环境变量。 */
+  environment?: () => Readonly<Record<string, string | undefined>>;
   changed?: (sessionId: string) => void;
   completed?: (sessionId: string) => void;
 }) {
@@ -213,6 +217,38 @@ export function createCommandService(options: {
       result.viewTruncated = true;
     }
     return result;
+  }
+  /** 前台命令被沙箱拦截时，从命令文本推断路径并请授权方出批准卡；说明写入 notice。 */
+  async function reviewBlocked(
+    result: CommandResult,
+    record: CommandRecord,
+    scope: CommandScope,
+  ): Promise<CommandResult> {
+    if (
+      !scope.requestBlockedAccess ||
+      record.permissionMode === 'full' ||
+      result.status !== 'exited' ||
+      !isSandboxBlock({
+        dialect: record.shell.dialect,
+        exitCode: result.exitCode,
+        stderr: result.stderr,
+      })
+    )
+      return result;
+    const outcome = await scope.requestBlockedAccess(
+      inferPaths({
+        command: record.command,
+        dialect: record.shell.dialect,
+        cwd: record.cwd,
+        environment: options.environment?.() ?? {},
+      }),
+    );
+    const notice = blockedAccessNotice(outcome);
+    if (!notice) return result;
+    return {
+      ...result,
+      notice: (result.notice ? `${notice}\n${result.notice}` : notice).slice(0, 2048),
+    };
   }
   async function promote(entry: Active) {
     return enqueue(entry, async () => {
@@ -583,7 +619,7 @@ export function createCommandService(options: {
       }
       if (current.record.status === 'unknown') return commandResult(current.record, false);
       await current.done;
-      return commandResult(current.record, false);
+      return reviewBlocked(await commandResult(current.record, false), current.record, scope);
     } finally {
       starting = false;
     }

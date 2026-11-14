@@ -52,7 +52,10 @@ import {
 import { createCommandService } from '../../application/commands/command-service';
 import { createCommandLogs } from '../../infrastructure/commands/logs';
 import { createShellCatalog } from '../../infrastructure/commands/shells';
-import { createCommandProcessDriver } from '../../infrastructure/commands/process-driver';
+import {
+  commandEnvironment,
+  createCommandProcessDriver,
+} from '../../infrastructure/commands/process-driver';
 import { join } from 'node:path';
 import { createDatabaseClient } from '../../infrastructure/database/client';
 import { createChatService } from '../../application/conversations/chat-service';
@@ -287,6 +290,7 @@ export function composeServices(options: {
   const commands = createCommandService({
     store: database.store,
     controlDirectory,
+    environment: commandEnvironment,
     logs: createCommandLogs(join(options.dataDirectory, 'command-logs')),
     shells: createShellCatalog(database.store),
     driver: createCommandProcessDriver({
