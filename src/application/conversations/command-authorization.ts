@@ -80,6 +80,22 @@ async function commandGrants(
   return scopes;
 }
 
+/** Linux 受限档位首版断网且没有域名代理：在请求授权前报错，不让用户批准后才得知不支持。 */
+export function assertDomainScopeSupported(
+  access: ShellInput['access'],
+  full: boolean,
+  platform: NodeJS.Platform = process.platform,
+) {
+  if (!full && platform === 'linux' && access?.domains?.length)
+    throw new CommandError(
+      'DOMAIN_SCOPE_UNSUPPORTED',
+      '当前平台的受限命令暂不支持域名授权，命令尚未执行。需要联网时请让用户切换到完全访问，不要换用其他方式绕开。',
+    );
+}
+
+/** Linux 沙箱只读挂载的系统目录，与 bwrap 挂载表的系统部分一致。 */
+const LINUX_READ_ROOTS = ['/usr', '/etc', '/bin', '/sbin', '/lib', '/lib32', '/lib64'];
+
 /** 与 `access.directories` 上限一致；超出时不出卡，提示模型拆分或显式声明。 */
 const BLOCKED_ACCESS_LIMIT = 8;
 
@@ -105,15 +121,23 @@ export async function blockedAccessTargets(
     root: string;
     scopes: readonly { path: string; kind: string; accessMode: 'read' | 'write' }[];
     systemRoot?: string | undefined;
+    /** 沙箱已只读授予的运行依赖目录（如 Linux 的 /usr、/etc）。 */
+    readRoots?: readonly string[] | undefined;
   },
 ): Promise<BlockedAccessTarget[]> {
   const targets = new Map<string, BlockedAccessTarget>();
+  const readRoots = [
+    ...(options.systemRoot ? [options.systemRoot] : []),
+    ...(options.readRoots ?? []),
+  ];
   for (const item of inferred) {
+    // 读取在宿主上也不存在的目标是普通的“文件不存在”，不是被沙箱挡住，不出卡；
+    // 写入或创建按最近的已存在父目录判断。
+    if (item.mode === 'read' && !(await stat(item.path).catch(() => null))) continue;
     const path = await existingDirectory(item.path);
     if (!path || isWithinGrant(options.root, path)) continue;
     // 沙箱已只读授予系统目录；这里出现的读多半只是命令里顺带提到的路径。
-    if (item.mode === 'read' && options.systemRoot && isWithinGrant(options.systemRoot, path))
-      continue;
+    if (item.mode === 'read' && readRoots.some((root) => isWithinGrant(root, path))) continue;
     if (
       options.scopes.some(
         (s) =>
@@ -205,6 +229,7 @@ export function createCommandAuthorization(
       if (!(await stat(cwd)).isDirectory())
         throw new CommandError('INVALID_CWD', '命令工作目录必须存在且为目录');
       const full = policy.permissionMode === 'full';
+      assertDomainScopeSupported(input.access, full);
       const scopes = await commandGrants(store, run.runId, root, cwd, input.access, full, approve);
       const hasTemporaryGrants = !full && scopes.some((scope) => scope.kind !== 'browser');
       if (input.run_in_background && hasTemporaryGrants)
@@ -221,6 +246,7 @@ export function createCommandAuthorization(
           root,
           scopes: await store.listRunScopes(run.runId),
           systemRoot: process.env['SystemRoot'],
+          readRoots: process.platform === 'linux' ? LINUX_READ_ROOTS : undefined,
         });
         if (targets.length === 0) return { status: 'none', approved: [], denied: [] };
         if (targets.length > BLOCKED_ACCESS_LIMIT)

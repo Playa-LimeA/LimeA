@@ -7,7 +7,7 @@ import type { CommandProcess, CommandProcessDriver } from '../ports/command-proc
 import type { CommandLogCapture, CommandLogs } from '../ports/command-logs.ts';
 import type { ShellCatalog } from '../ports/shell-catalog.ts';
 import { inferPaths } from './path-inference.ts';
-import { blockedAccessNotice, isSandboxBlock } from './sandbox-block.ts';
+import { blockedAccessNotice, hintsWhenUnresolved, isSandboxBlock } from './sandbox-block.ts';
 import {
   CommandError,
   COMMAND_GLOBAL_CAPACITY,
@@ -243,7 +243,9 @@ export function createCommandService(options: {
         environment: options.environment?.() ?? {},
       }),
     );
-    const notice = blockedAccessNotice(outcome);
+    const notice = blockedAccessNotice(outcome, {
+      hintWhenUnresolved: hintsWhenUnresolved(record.shell.dialect, result.stderr),
+    });
     if (!notice) return result;
     return {
       ...result,
