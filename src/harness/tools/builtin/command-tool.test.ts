@@ -4,7 +4,7 @@ import { DEFAULT_SUBAGENT_SETTINGS } from '../../../../out/execution/shared/cont
 import { coordinateCommands } from '../../../../out/execution/application/commands/command-coordination.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { cp, mkdtemp, mkdir, rm, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, mkdir, rm, readFile, realpath, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { PassThrough } from 'node:stream';
@@ -1768,6 +1768,92 @@ test('请求审批拒绝不启动命令，额外授权使后台移交保持前�
     await denied.done;
     assert.equal((await denied.tool()).errorCode, 'BACKGROUND_SCOPE_UNSUPPORTED');
     assert.equal(handles.length, 1);
+  }));
+
+test('受限命令被沙箱拦截后按推断路径出目录批准卡，批准对本轮后续命令生效', () =>
+  fixture(async ({ start, until, store, permissions, handles, directory }) => {
+    const outside = join(directory, 'blocked-outside');
+    await mkdir(outside);
+    const target = join(outside, 'secret.txt');
+    await writeFile(target, 'secret');
+    const denied =
+      'Get-Content : Access to the path is denied.\r\n    + CategoryInfo          : PermissionDenied: (:String) [Get-Content], UnauthorizedAccessException\r\n';
+    // 批准：工具结果保留原始输出，notice 说明已批准并由模型按需重跑。
+    const first = await start(
+      { command: `Get-Content '${target}'`, foreground_wait_ms: 0 },
+      'auto',
+    );
+    await until(() => handles[0]);
+    handles[0].stderr.write(denied);
+    handles[0].finish(1);
+    const card = await until(async () => (await store.listApprovals('session'))[0]);
+    assert.equal(card.kind, 'directory');
+    assert.equal(card.accessMode, 'read');
+    assert.equal(card.path, await realpath(outside));
+    await permissions.decide({ approvalId: card.request.approvalId, approved: true });
+    await first.done;
+    const approved = (await first.tool()).result as CommandResult;
+    assert.equal(approved.exitCode, 1);
+    assert.match(approved.stderr, /PermissionDenied/);
+    assert.match(approved.notice ?? '', /用户已批准访问/);
+    assert.ok(approved.notice?.includes(card.path));
+    // 同一运行内的后续准入读到授权，不再出卡。
+    const scopes = await store.listRunScopes(first.run.runId);
+    assert.ok(scopes.some((s) => s.kind === 'directory' && s.path === card.path));
+
+    // 拒绝：notice 说明拒绝，不得绕开。
+    const second = await start(
+      { command: `Set-Content '${join(outside, 'new.txt')}' x`, foreground_wait_ms: 0 },
+      'auto',
+    );
+    await until(() => handles[1]);
+    handles[1].stderr.write(denied);
+    handles[1].finish(1);
+    const writeCard = await until(async () => (await store.listApprovals('session'))[0]);
+    assert.equal(writeCard.accessMode, 'write');
+    await permissions.decide({ approvalId: writeCard.request.approvalId, approved: false });
+    await second.done;
+    assert.match(((await second.tool()).result as CommandResult).notice ?? '', /用户拒绝访问/);
+
+    // 正常失败与推断不到路径：不出卡。
+    const missing = await start(
+      { command: `Get-Content '.\\missing.txt'`, foreground_wait_ms: 0 },
+      'auto',
+    );
+    await until(() => handles[2]);
+    handles[2].stderr.write(
+      'Get-Content : Cannot find path.\r\n    + CategoryInfo          : ObjectNotFound: (:String) [Get-Content], ItemNotFoundException\r\n',
+    );
+    handles[2].finish(1);
+    await missing.done;
+    assert.equal(((await missing.tool()).result as CommandResult).notice, undefined);
+    const indirect = await start({ command: 'Get-Content $p', foreground_wait_ms: 0 }, 'auto');
+    await until(() => handles[3]);
+    handles[3].stderr.write(denied);
+    handles[3].finish(1);
+    await indirect.done;
+    assert.match(
+      ((await indirect.tool()).result as CommandResult).notice ?? '',
+      /access\.directories/,
+    );
+    assert.equal((await store.listApprovals('session')).length, 0);
+  }));
+
+test('完全访问档位的命令失败不触发拦截出卡', () =>
+  fixture(async ({ start, until, store, handles, directory }) => {
+    const target = join(directory, 'full-outside', 'secret.txt');
+    const request = await start(
+      { command: `Get-Content '${target}'`, foreground_wait_ms: 0 },
+      'full',
+    );
+    await until(() => handles[0]);
+    handles[0].stderr.write(
+      '    + CategoryInfo          : PermissionDenied: (:String) [Get-Content]\r\n',
+    );
+    handles[0].finish(1);
+    await request.done;
+    assert.equal(((await request.tool()).result as CommandResult).notice, undefined);
+    assert.equal((await store.listApprovals('session')).length, 0);
   }));
 
 test('沙箱维护与命令启动互斥，正在执行的命令阻止维护', () =>

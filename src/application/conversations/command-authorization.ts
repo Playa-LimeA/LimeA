@@ -1,6 +1,7 @@
 import { realpath, stat } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import type { ModelMessage } from 'ai';
+import { FileReadError } from '../../harness/ports/file-reader.ts';
 import type { RunRecord } from '../../harness/ports/run-store.ts';
 import type { ToolScope } from '../../harness/ports/tool.ts';
 import { confirmToolWrite } from '../../harness/tools/dispatcher.ts';
@@ -8,6 +9,9 @@ import { modeAllowsTool } from '../../shared/conversation-modes.ts';
 import {
   CommandError,
   shellInputSchema,
+  type BlockedAccessOutcome,
+  type BlockedAccessTarget,
+  type InferredCommandPath,
   type ShellSnapshot,
   type ShellInput,
 } from '../../shared/contracts/commands.ts';
@@ -75,6 +79,61 @@ async function commandGrants(
   }
   return scopes;
 }
+
+/** 与 `access.directories` 上限一致；超出时不出卡，提示模型拆分或显式声明。 */
+const BLOCKED_ACCESS_LIMIT = 8;
+
+/** 最近的已存在目录：文件取所在目录，不存在的路径向上找。 */
+async function existingDirectory(path: string): Promise<string | null> {
+  let current = path;
+  for (;;) {
+    const info = await stat(current).catch(() => null);
+    if (info?.isDirectory()) return realpath(current);
+    if (info) current = dirname(current);
+    else {
+      const parent = dirname(current);
+      if (parent === current) return null;
+      current = parent;
+    }
+  }
+}
+
+/** 推断路径规整为目录批准目标：剔除工作区、运行依赖与本轮已批准范围，同目录读写合并为写。 */
+export async function blockedAccessTargets(
+  inferred: readonly InferredCommandPath[],
+  options: {
+    root: string;
+    scopes: readonly { path: string; kind: string; accessMode: 'read' | 'write' }[];
+    systemRoot?: string | undefined;
+  },
+): Promise<BlockedAccessTarget[]> {
+  const targets = new Map<string, BlockedAccessTarget>();
+  for (const item of inferred) {
+    const path = await existingDirectory(item.path);
+    if (!path || isWithinGrant(options.root, path)) continue;
+    // 沙箱已只读授予系统目录；这里出现的读多半只是命令里顺带提到的路径。
+    if (item.mode === 'read' && options.systemRoot && isWithinGrant(options.systemRoot, path))
+      continue;
+    if (
+      options.scopes.some(
+        (s) =>
+          (s.kind === 'directory' || s.kind === 'file') &&
+          isWithinGrant(s.path, path) &&
+          (s.accessMode === 'write' || item.mode === 'read'),
+      )
+    )
+      continue;
+    const key = process.platform === 'win32' ? path.toLowerCase() : path;
+    const mode = targets.get(key)?.mode === 'write' ? 'write' : item.mode;
+    targets.set(key, { path, mode });
+  }
+  return [...targets.values()];
+}
+
+const isApprovalDenied = (error: unknown) =>
+  error instanceof FileReadError && error.code.endsWith('-approval-denied');
+const isApprovalCancelled = (error: unknown) =>
+  error instanceof FileReadError && error.code.endsWith('-cancelled');
 
 export function createCommandAuthorization(
   store: Pick<ConversationStore, 'getSession' | 'listRunScopes'>,
@@ -154,7 +213,39 @@ export function createCommandAuthorization(
           '本次运行存在临时目录或网络授权，请以前台方式执行；后台任务不能延长临时授权',
         );
       await approve({ path: cwd, automatic: policy.permissionMode !== 'request', kind: 'command' });
+      // 命令被沙箱拦截后补充授权：与准入时的目录批准走同一通道，工作区外始终需要人工确认。
+      const requestBlockedAccess = async (
+        inferred: readonly InferredCommandPath[],
+      ): Promise<BlockedAccessOutcome> => {
+        const targets = await blockedAccessTargets(inferred, {
+          root,
+          scopes: await store.listRunScopes(run.runId),
+          systemRoot: process.env['SystemRoot'],
+        });
+        if (targets.length === 0) return { status: 'none', approved: [], denied: [] };
+        if (targets.length > BLOCKED_ACCESS_LIMIT)
+          return { status: 'too-many', approved: [], denied: [] };
+        const approved: BlockedAccessTarget[] = [];
+        for (const [index, target] of targets.entries()) {
+          try {
+            await approve({
+              path: target.path,
+              automatic: false,
+              kind: 'directory',
+              accessMode: target.mode,
+            });
+            approved.push(target);
+          } catch (error) {
+            if (isApprovalDenied(error))
+              return { status: 'denied', approved, denied: targets.slice(index) };
+            if (isApprovalCancelled(error)) return { status: 'cancelled', approved, denied: [] };
+            throw error;
+          }
+        }
+        return { status: 'approved', approved, denied: [] };
+      };
       return {
+        ...(full ? {} : { requestBlockedAccess }),
         ...base,
         permissionMode: policy.permissionMode,
         shellSnapshot: actual,
