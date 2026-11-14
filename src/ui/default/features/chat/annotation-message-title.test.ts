@@ -3,6 +3,12 @@ import test from 'node:test';
 import { annotationInsertText, annotationListText } from '../../../../shared/annotation-list.ts';
 import type { AnnotationDocument } from '../../../../shared/contracts/image-annotation.ts';
 import { annotationMessageTitles } from './annotation-message-title.ts';
+import {
+  annotationDraftBlocks,
+  composerSlotText,
+  composerTaskOffset,
+  type ComposerSlots,
+} from './composer-annotation.ts';
 
 const document: AnnotationDocument = {
   version: 1,
@@ -96,4 +102,38 @@ test('普通标题、修改格式、截断行与数量不符均保留原文', ()
     text.slice(0, text.lastIndexOf('\n')),
   ])
     assert.deepEqual(annotationMessageTitles(content), [], content);
+});
+
+test('输入框折叠范围保留完整清单原文，知识库标签在块内部时不折叠', () => {
+  const raw = annotationInsertText(document, 'zh-CN', { reason: 'version-changed' });
+  const content = `前文\n${raw}\n后文`;
+  const blocks = annotationDraftBlocks(content);
+  assert.deepEqual(blocks, [{ start: 3, end: 3 + raw.length, value: raw }]);
+  const context = {
+    type: 'knowledge' as const,
+    version: 1 as const,
+    action: 'ask' as const,
+    baseId: 'base',
+    baseName: '资料',
+  };
+  assert.deepEqual(annotationDraftBlocks(content, { ...context, textOffset: 4 }), []);
+  assert.deepEqual(annotationDraftBlocks(content, { ...context, textOffset: 3 }), blocks);
+  assert.deepEqual(
+    annotationDraftBlocks(content, { ...context, textOffset: 3 + raw.length }),
+    blocks,
+  );
+});
+
+test('输入框序列化与知识库位置累计完整标注原文，不累计显示标签的长度', () => {
+  const raw = annotationInsertText(document, 'en-US', { relativePath: 'image.png' });
+  const slots: ComposerSlots = [
+    { type: 'text', value: '前文' },
+    { type: 'custom', key: 'image-annotation-1', formatResult: () => raw },
+    { type: 'text', value: '\n之后' },
+    { type: 'custom', key: 'knowledge-task', formatResult: () => '' },
+    { type: 'text', value: '问题' },
+  ];
+  assert.equal(slots.map(composerSlotText).join(''), `前文${raw}\n之后问题`);
+  assert.equal(composerTaskOffset(slots, 'knowledge-task'), 2 + raw.length + 3);
+  assert.equal(composerTaskOffset(slots.slice(0, 3), 'knowledge-task'), undefined);
 });

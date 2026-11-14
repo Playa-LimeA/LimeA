@@ -15,6 +15,20 @@ import {
   type MessageInputContext,
 } from '../../../../shared/contracts/message-input-context';
 import { KnowledgeInputContext } from './knowledge-input-context';
+import { UserMessageContent } from '../chat/user-message-content';
+import {
+  annotationDraftBlocks,
+  annotationSlotPrefix,
+  composerSlotText,
+  composerTaskOffset,
+} from '../chat/composer-annotation';
+import {
+  composerSelectionRange,
+  readComposerSelection,
+  restoreComposerSelection,
+  serializeComposerRange,
+  type ComposerSelection,
+} from '../chat/composer-selection';
 
 type Slots = NonNullable<SenderProps['slotConfig']>;
 type Task = ComponentProps<typeof KnowledgeInputContext>;
@@ -33,98 +47,221 @@ function InlineTask() {
   );
 }
 
-function slotsFor(value: string, context: MessageInputContext): Slots {
-  const offset = inputContextOffset(value, context);
-  return [
-    { type: 'text', value: value.slice(0, offset) },
-    { type: 'custom', key: taskKey, formatResult: () => '', customRender: () => <InlineTask /> },
-    { type: 'text', value: value.slice(offset) },
-  ];
-}
-
-function taskOffset(slots: Slots): number | undefined {
-  let offset = 0;
-  for (const slot of slots) {
-    if (slot.key === taskKey) return offset;
-    if (slot.type === 'text') offset += slot.value?.length ?? 0;
+function slotsFor(value: string, context?: MessageInputContext): Slots {
+  const offset = context ? inputContextOffset(value, context) : undefined;
+  const slots: Slots[number][] = [];
+  let cursor = 0;
+  let taskInserted = false;
+  function appendText(end: number) {
+    if (offset !== undefined && !taskInserted && offset >= cursor && offset <= end) {
+      slots.push(
+        { type: 'text', value: value.slice(cursor, offset) },
+        {
+          type: 'custom',
+          key: taskKey,
+          formatResult: () => '',
+          customRender: () => <InlineTask />,
+        },
+        { type: 'text', value: value.slice(offset, end) },
+      );
+      taskInserted = true;
+    } else slots.push({ type: 'text', value: value.slice(cursor, end) });
+    cursor = end;
   }
-  return undefined;
+  for (const block of annotationDraftBlocks(value, context)) {
+    appendText(block.start);
+    slots.push({
+      type: 'custom',
+      key: `${annotationSlotPrefix}${crypto.randomUUID()}`,
+      formatResult: () => block.value,
+      customRender: () => (
+        <span className="annotation-composer-block" onKeyDown={(event) => event.stopPropagation()}>
+          <UserMessageContent content={block.value} />
+        </span>
+      ),
+    });
+    cursor = block.end;
+  }
+  appendText(value.length);
+  return slots;
 }
 
 type Props = SenderProps & {
   task?: Task | undefined;
 };
 
-/** 保留普通 Sender 文本输入；知识库草稿才启用组件库原生的行内插槽。 */
+/** 知识库与标注草稿复用 Sender 原生插槽，其他草稿保留普通文本输入。 */
 export function KnowledgeMessageSender({ task, ...props }: Props) {
   const sender = useRef<ComponentRef<typeof Sender>>(null);
-  const restoreCursor = useRef<number | null>(null);
+  const restoreCursor = useRef<ComposerSelection | null>(null);
+  const value = props.value ?? '';
+  const inline = Boolean(task) || annotationDraftBlocks(value).length > 0;
   useLayoutEffect(() => {
-    if (task || restoreCursor.current === null) return;
+    if (restoreCursor.current === null) return;
+    const selection = restoreCursor.current;
     const input = sender.current?.inputElement;
     if (input instanceof HTMLTextAreaElement) {
       input.focus();
-      input.setSelectionRange(restoreCursor.current, restoreCursor.current);
+      input.setSelectionRange(selection.start, selection.end);
+      restoreCursor.current = null;
+      return;
     }
-    restoreCursor.current = null;
-  }, [task]);
-  return task ? (
+    const frame = requestAnimationFrame(() => {
+      if (input && sender.current?.inputElement === input) {
+        restoreComposerSelection(input, sender.current.getValue().slotConfig, selection);
+        restoreCursor.current = null;
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [inline, task, value]);
+  return inline ? (
     <InlineSender
       {...props}
       task={task}
       sender={sender}
+      restoreCursor={restoreCursor}
       onRemove={(offset) => {
-        restoreCursor.current = offset;
-        task.controls?.onRemove();
+        restoreCursor.current = { start: offset, end: offset };
+        task?.controls?.onRemove();
       }}
     />
   ) : (
-    <Sender {...props} ref={sender} />
+    <Sender
+      {...props}
+      ref={sender}
+      onChange={(next, event, slots, skill) => {
+        const input = sender.current?.inputElement;
+        if (
+          annotationDraftBlocks(next).length > 0 &&
+          input instanceof HTMLTextAreaElement &&
+          input === document.activeElement
+        ) {
+          restoreCursor.current = { start: input.selectionStart, end: input.selectionEnd };
+        }
+        props.onChange?.(next, event, slots, skill);
+      }}
+    />
   );
 }
 
 function InlineSender({
   task,
   sender,
+  restoreCursor,
   onRemove,
   ...props
 }: SenderProps & {
-  task: Task;
+  task: Task | undefined;
   sender: RefObject<ComponentRef<typeof Sender> | null>;
+  restoreCursor: RefObject<ComposerSelection | null>;
   onRemove(offset: number): void;
 }) {
   const value = props.value ?? '';
-  const [slots, setSlots] = useState(() => slotsFor(value, task.context));
+  const context = task?.context;
+  const [slots, setSlots] = useState(() => slotsFor(value, context));
   function insertText(text: string) {
-    sender.current?.insert([{ type: 'text', value: text }]);
+    const editor = sender.current?.inputElement;
+    if (!editor || props.readOnly || props.disabled) return;
+    const range = composerSelectionRange(editor) ?? document.createRange();
+    if (!editor.contains(range.startContainer)) {
+      range.selectNodeContents(editor);
+      range.collapse(false);
+    }
+    // Sender.insert 会短暂优先使用失焦前的旧选区。只对这条已知路径用标准
+    // Range 插入单个文本节点，再交回 Sender 的 input/序列化流程。
+    range.deleteContents();
+    const node = document.createTextNode(text);
+    range.insertNode(node);
+    range.setStart(node, text.length);
+    range.collapse(true);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+    editor.dispatchEvent(
+      new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }),
+    );
   }
   // slotConfig 是初始化配置。只同步外部替换，不用每次按键重建编辑器和选区。
   useEffect(() => {
     const current = sender.current?.getValue();
+    if (!current) return;
+    const annotationValues = current.slotConfig
+      .filter((slot) => slot.key?.startsWith(annotationSlotPrefix))
+      .map(composerSlotText);
+    const blocks = annotationDraftBlocks(value, context);
     if (
-      !current ||
-      (current.value === value &&
-        taskOffset(current.slotConfig) === inputContextOffset(value, task.context))
+      current.value === value &&
+      composerTaskOffset(current.slotConfig, taskKey) ===
+        (context ? inputContextOffset(value, context) : undefined) &&
+      blocks.length === annotationValues.length &&
+      blocks.every((block, index) => block.value === annotationValues[index])
     )
       return;
-    setSlots(slotsFor(value, task.context));
-  }, [value, task.context, sender]);
+    const editor = sender.current?.inputElement;
+    if (editor && document.activeElement === editor) {
+      restoreCursor.current = readComposerSelection(editor, current.slotConfig);
+    }
+    setSlots(slotsFor(value, context));
+  }, [value, context, sender, restoreCursor]);
+  useLayoutEffect(() => {
+    const selection = restoreCursor.current;
+    if (!selection) return;
+    const frame = requestAnimationFrame(() => {
+      const editor = sender.current?.inputElement;
+      if (editor && !(editor instanceof HTMLTextAreaElement)) {
+        restoreComposerSelection(editor, sender.current!.getValue().slotConfig, selection);
+        restoreCursor.current = null;
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [slots, sender, restoreCursor]);
   return (
     <InlineTaskContext.Provider
-      value={{
-        ...task,
-        ...(task.controls
+      value={
+        task
           ? {
-              controls: {
-                ...task.controls,
-                onRemove: () => onRemove(inputContextOffset(value, task.context)),
-              },
+              ...task,
+              ...(task.controls
+                ? {
+                    controls: {
+                      ...task.controls,
+                      onRemove: () => onRemove(inputContextOffset(value, task.context)),
+                    },
+                  }
+                : {}),
             }
-          : {}),
-      }}
+          : null
+      }
     >
       <div
         className="knowledge-message-sender"
+        onCopyCapture={(event) => {
+          const editor = sender.current?.inputElement;
+          if (!editor) return;
+          const range = composerSelectionRange(editor);
+          if (!range || range.collapsed) return;
+          event.preventDefault();
+          event.stopPropagation();
+          event.clipboardData.setData(
+            'text/plain',
+            serializeComposerRange(range, sender.current!.getValue().slotConfig),
+          );
+        }}
+        onCutCapture={(event) => {
+          const editor = sender.current?.inputElement;
+          if (!editor) return;
+          const range = composerSelectionRange(editor);
+          if (!range || range.collapsed) return;
+          event.preventDefault();
+          event.stopPropagation();
+          event.clipboardData.setData(
+            'text/plain',
+            serializeComposerRange(range, sender.current!.getValue().slotConfig),
+          );
+          if (props.readOnly || props.disabled) return;
+          window.getSelection()?.removeAllRanges();
+          window.getSelection()?.addRange(range);
+          insertText('');
+        }}
         onPasteCapture={(event) => {
           const text = event.clipboardData.getData('text/plain');
           if (!text || !sender.current?.inputElement?.contains(event.target as Node)) return;
@@ -132,7 +269,7 @@ function InlineSender({
           event.stopPropagation();
           if (props.readOnly || props.disabled) return;
           // 组件库默认粘贴会把换行转成块节点，破坏插槽位置信息。
-          // 仍用其原生 insert，确保正文与换行都是文本节点。
+          // 只插入文本节点，正文与换行均不转成块元素。
           insertText(text.replace(/\r\n?/g, '\n'));
         }}
       >
@@ -159,16 +296,14 @@ function InlineSender({
             if (next.endsWith('\n') && editor && editor.lastChild?.nodeName !== 'BR')
               editor.appendChild(document.createElement('br'));
             if (next !== value) props.onChange?.(next, event, nextSlots, skill);
-            const offset = taskOffset(nextSlots ?? []);
+            const nextConfig = nextSlots ?? [];
+            const selection = editor ? readComposerSelection(editor, nextConfig) : null;
+            if (!task && !annotationDraftBlocks(next).length) restoreCursor.current = selection;
+            if (!task) return;
+            const offset = composerTaskOffset(nextConfig, taskKey);
             if (offset === undefined) {
               let cursor = Math.min(inputContextOffset(value, task.context), next.length);
-              const selection = window.getSelection();
-              if (selection?.focusNode && editor?.contains(selection.focusNode)) {
-                const range = document.createRange();
-                range.selectNodeContents(editor);
-                range.setEnd(selection.focusNode, selection.focusOffset);
-                cursor = range.toString().length;
-              }
+              cursor = selection?.start ?? cursor;
               onRemove(cursor);
             } else if (offset !== inputContextOffset(next, task.context))
               task.controls?.onChange({ ...task.context, textOffset: offset });

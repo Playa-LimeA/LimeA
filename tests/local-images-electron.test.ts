@@ -464,9 +464,10 @@ test('本地图片流式展示、右栏缩放、文件树当前版本与历史�
       await releaseProbe();
       await page!.waitForFunction(() =>
         document
-          .querySelector<HTMLTextAreaElement>('.cy-composer textarea')
-          ?.value.includes('缩放后的区域'),
+          .querySelector('.cy-composer .ant-sender-input-slot')
+          ?.textContent?.includes('缩放后的区域'),
       );
+      assert.equal(await page!.locator('.cy-composer .annotation-message-label').count(), 1);
       assert.match(await page!.locator('.annotation-panel-insert').innerText(), /仅清单/);
     });
     assert.deepEqual(errors, []);

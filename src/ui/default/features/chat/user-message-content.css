@@ -34,3 +34,26 @@
   margin-top: var(--ui-space-2);
   color: var(--muted-foreground);
 }
+.cy-composer .ant-sender-slot[data-slot-key^='image-annotation-'] {
+  display: inline;
+  height: auto;
+  margin: 0;
+  vertical-align: baseline;
+  white-space: pre-wrap;
+}
+.annotation-composer-block {
+  color: var(--foreground);
+  font-size: inherit;
+  line-height: inherit;
+}
+.annotation-composer-block .annotation-message-label {
+  height: auto;
+  align-items: baseline;
+  text-align: start;
+}
+.annotation-composer-block .annotation-message-label > span {
+  overflow: visible;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
