@@ -1,0 +1,59 @@
+.annotation-message-label {
+  height: 1lh;
+  max-width: 100%;
+  gap: var(--ui-space-1);
+  padding: 0 var(--ui-space-1);
+  vertical-align: baseline;
+  color: var(--primary-ink);
+  background: transparent;
+  font-size: inherit;
+  font-weight: var(--ui-weight-medium);
+  line-height: inherit;
+}
+.annotation-message-label:hover,
+.annotation-message-label[data-state='open'] {
+  color: var(--primary-ink);
+  background: color-mix(in oklab, var(--primary) 8%, transparent);
+}
+.annotation-message-label > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.annotation-message-popover {
+  width: min(360px, calc(100vw - 32px));
+  padding: var(--ui-space-3);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-leading-prose);
+  overflow-wrap: anywhere;
+}
+.annotation-message-popover strong {
+  font-weight: var(--ui-weight-medium);
+}
+.annotation-message-popover p {
+  margin-top: var(--ui-space-2);
+  color: var(--muted-foreground);
+}
+.cy-composer .ant-sender-slot[data-slot-key^='image-annotation-'] {
+  display: inline;
+  height: auto;
+  margin: 0;
+  vertical-align: baseline;
+  white-space: pre-wrap;
+}
+.annotation-composer-block {
+  color: var(--foreground);
+  font-size: inherit;
+  line-height: inherit;
+}
+.annotation-composer-block .annotation-message-label {
+  height: auto;
+  align-items: baseline;
+  text-align: start;
+}
+.annotation-composer-block .annotation-message-label > span {
+  overflow: visible;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}

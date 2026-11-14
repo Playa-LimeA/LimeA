@@ -1,0 +1,33 @@
+import type { SenderProps } from '@ant-design/x';
+import {
+  inputContextOffset,
+  type MessageInputContext,
+} from '../../../../shared/contracts/message-input-context.ts';
+import { annotationMessageTitles } from './annotation-message-title.ts';
+
+export type ComposerSlots = NonNullable<SenderProps['slotConfig']>;
+export const annotationSlotPrefix = 'image-annotation-';
+
+/** 只折叠完整清单；知识库标签在清单内部时保留可编辑原文。 */
+export function annotationDraftBlocks(value: string, context?: MessageInputContext) {
+  const offset = context ? inputContextOffset(value, context) : undefined;
+  return annotationMessageTitles(value)
+    .map((title) => ({ start: title.start, end: title.entries.at(-1)!.end }))
+    .filter(({ start, end }) => offset === undefined || offset <= start || offset >= end)
+    .map((range) => ({ ...range, value: value.slice(range.start, range.end) }));
+}
+
+/** Sender 原生槽的展示文本与序列化文本不同，偏移必须按序列化结果累计。 */
+export function composerSlotText(slot: ComposerSlots[number]): string {
+  if (slot.formatResult) return slot.formatResult('value' in slot ? slot.value : undefined);
+  return slot.type === 'text' ? (slot.value ?? '') : '';
+}
+
+export function composerTaskOffset(slots: ComposerSlots, taskKey: string): number | undefined {
+  let offset = 0;
+  for (const slot of slots) {
+    if (slot.key === taskKey) return offset;
+    offset += composerSlotText(slot).length;
+  }
+  return undefined;
+}

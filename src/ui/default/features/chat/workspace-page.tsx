@@ -753,6 +753,13 @@ function WorkspaceContent({
       {steerError && <p role="alert">{t('subagents.failedAction')}</p>}
       {branchError && <p role="alert">{t('chat.branch.failed')}</p>}
       <ChatComposer
+        draftId={chat.workspaceChoice.draft.id}
+        onRestoreDraft={({ value, inputContext }) =>
+          chat.workspaceChoice.update(chat.workspaceChoice.current.current.id, {
+            content: value,
+            inputContext,
+          })
+        }
         showWorkspaceSelector={modeConfig.projects}
         contextUsage={
           <ContextUsage

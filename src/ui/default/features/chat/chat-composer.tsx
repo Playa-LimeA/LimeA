@@ -1,6 +1,7 @@
 import { KnowledgeMessageSender } from '../knowledge/knowledge-message-sender';
 import type { MessageInputContext } from '../../../../shared/contracts/message-input-context';
 import type { KnowledgeApi } from '../../../../shared/contracts/knowledge-api';
+import type { ComposerHistoryValue } from './composer-history';
 import { useMemo, type ReactNode } from 'react';
 import { ConfigProvider, theme as antdTheme } from 'antd';
 import { Plus, ScanLine, ShieldCheck } from 'lucide-react';
@@ -32,6 +33,8 @@ export interface ComposerReasoningSelection {
 }
 
 interface ChatComposerProps {
+  draftId: string;
+  onRestoreDraft(value: ComposerHistoryValue): void;
   inputContext?: MessageInputContext | undefined;
   knowledgeServices?: KnowledgeApi;
   onInputContextChange?: (context: MessageInputContext) => void;
@@ -124,6 +127,8 @@ function buildComposerTheme() {
  * Cyrene 版权及许可见 LICENSES/Cyrene-LICENSE.txt 和 NOTICE。
  */
 export function ChatComposer({
+  draftId,
+  onRestoreDraft,
   inputContext,
   knowledgeServices,
   onInputContextChange,
@@ -234,6 +239,8 @@ export function ChatComposer({
           {characterControl}
           <div className="cy-composer-shell">
             <KnowledgeMessageSender
+              key={draftId}
+              onRestoreDraft={onRestoreDraft}
               task={
                 inputContext && knowledgeServices && onInputContextChange && onRemoveInputContext
                   ? {

@@ -1,4 +1,5 @@
-.knowledge-message-sender {
+.knowledge-message-sender,
+.composer-history-scope {
   display: contents;
 }
 .knowledge-input-context {
