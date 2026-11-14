@@ -89,6 +89,7 @@
 | [命令沙箱](./commands/sandbox.md)                                     | 设计与实施 | 安装构建、权限隔离、平台支持和实际验收范围。                                 |
 | [受限命令被拦后出批准卡](./commands/command-path-inference-design.md) | 设计与实施 | 沙箱拦截后从命令文本推断路径并出批准卡。                                     |
 | [Windows 文件沙箱能力原型](./commands/sandbox-windows-prototype.md)   | 原型证据   | 候选 MXC 1.0.1 在 Windows 上的读取、写入、敏感拒绝、网络与收尾实测；未实施。 |
+| [跨平台沙箱选型对比](./commands/sandbox-cross-platform-options.md)    | 讨论稿     | 不枚举敏感清单的三端沙箱方案对比与建议。                                     |
 
 ## 联网与浏览器（web/）
 
