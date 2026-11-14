@@ -930,6 +930,8 @@ export const zhCN = {
     approvalDomain: '访问此主机 · 仅本次运行',
     approvalExecute: '允许执行',
     approvalWorkingDirectory: '工作目录',
+    approvalBlockedOrigin: '命令被沙箱拦截，此目录由命令推断；批准后由模型重新执行',
+    approvalBlockedCommand: '被拦截的命令',
     settings: {
       section: '终端与权限',
       title: '集成终端Shell',

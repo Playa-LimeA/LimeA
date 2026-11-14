@@ -132,7 +132,8 @@ export function ToolApprovalPrompt({
             /* Saved input remains authoritative. */
           }
         }
-        if (isCommand) {
+        const isBlocked = item.origin === 'sandbox-block';
+        if (isCommand || isBlocked) {
           try {
             const input: unknown = JSON.parse(item.inputJson);
             if (input && typeof input === 'object' && 'command' in input)
@@ -188,6 +189,9 @@ export function ToolApprovalPrompt({
                 </code>
               )}
               <p className="tool-approval-scope">{scope}</p>
+              {isBlocked && (
+                <p className="tool-approval-origin">{t('command.approvalBlockedOrigin')}</p>
+              )}
             </ItemContent>
             <ItemActions className="tool-approval-actions">
               <Button
@@ -231,6 +235,18 @@ export function ToolApprovalPrompt({
                   <pre className="command-output" tabIndex={0} aria-label={t('command.title')}>
                     {command}
                   </pre>
+                )}
+                {isBlocked && (
+                  <>
+                    <span>{t('command.approvalBlockedCommand')}</span>
+                    <pre
+                      className="command-output"
+                      tabIndex={0}
+                      aria-label={t('command.approvalBlockedCommand')}
+                    >
+                      {command}
+                    </pre>
+                  </>
                 )}
                 {isFileWrite && (
                   <pre className="command-output" tabIndex={0} aria-label={title}>

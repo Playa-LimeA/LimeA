@@ -52,6 +52,12 @@ test('PowerShell：写命令、别名、重定向与复制目标', () => {
   assert.deepEqual(infer('pwsh', 'ni C:\\out\\dir -ItemType Directory'), ['write:C:\\out\\dir']);
   assert.deepEqual(infer('pwsh', 'Get-Process > C:\\out\\p.txt'), ['write:C:\\out\\p.txt']);
   assert.deepEqual(infer('pwsh', 'Get-Process 2>C:\\out\\err.txt'), ['write:C:\\out\\err.txt']);
+  assert.deepEqual(infer('pwsh', 'echo x> "C:\\t\\new.txt"'), ['read:C:\\t\\new.txt']);
+  assert.deepEqual(infer('pwsh', 'echo x > "C:\\t\\new.txt"'), ['write:C:\\t\\new.txt']);
+  assert.deepEqual(infer('pwsh', 'echo x 2> "C:\\t\\err.txt"'), ['write:C:\\t\\err.txt']);
+  // 引号或括号之后紧贴的 > 仍是重定向（实测会写文件）。
+  assert.deepEqual(infer('pwsh', 'echo "x">"C:\\t\\q.txt"'), ['write:C:\\t\\q.txt']);
+  assert.deepEqual(infer('pwsh', 'echo (1)>C:\\t\\p.txt'), ['write:C:\\t\\p.txt']);
   assert.deepEqual(infer('pwsh', 'Copy-Item C:\\src\\a.txt D:\\dst\\'), [
     'read:C:\\src\\a.txt',
     'write:D:\\dst',
@@ -90,6 +96,7 @@ test('CMD：%VAR%、重定向、写命令与复制目标', () => {
     'write:C:\\out\\a.txt',
     'read:C:\\out\\a.txt',
   ]);
+  assert.deepEqual(infer('cmd', 'echo x> "C:\\t\\new.txt"'), ['write:C:\\t\\new.txt']);
   assert.deepEqual(infer('cmd', 'del /q C:\\tmp\\x.txt'), ['write:C:\\tmp\\x.txt']);
   assert.deepEqual(infer('cmd', 'copy C:\\a.txt D:\\b.txt'), ['read:C:\\a.txt', 'write:D:\\b.txt']);
   assert.deepEqual(infer('cmd', 'dir 2>nul C:\\x'), ['read:C:\\x']);

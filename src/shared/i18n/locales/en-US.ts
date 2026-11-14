@@ -999,6 +999,9 @@ export const enUS = {
     approvalDomain: 'Access this host · This run only',
     approvalExecute: 'Allow execution',
     approvalWorkingDirectory: 'Working directory',
+    approvalBlockedOrigin:
+      'Blocked by the sandbox; directory inferred from the command. The model reruns it after approval',
+    approvalBlockedCommand: 'Blocked command',
     settings: {
       section: 'Terminal and permissions',
       title: 'Integrated terminal shell',
