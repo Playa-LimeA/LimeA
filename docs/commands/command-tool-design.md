@@ -91,7 +91,7 @@ macOS/Linux 自动探测：已支持的 $SHELL → PATH 及常见安装目录中
 
 上述顺序是目标选择规则，独立于系统默认终端及探测完成顺序。完全访问下四种均可用时选 Bash；受限档位即使检测到 Bash 也跳过它。没有可用 Bash 时依次选择 PowerShell 7、CMD、PowerShell 5.1；只有 CMD 和 PowerShell 5.1 时选 CMD；只有 PowerShell 5.1 时选它。候选须同时满足已检测到及当前执行通道已支持，不以降低权限边界满足排序。已提交的 Windows x64 受限基线仍为常规版 PowerShell 7，CMD 和 PowerShell 5.1 须完成 §13 验收后正式开放；Git Bash 不再列入受限适配目标。显式选择其他未验证或不可用安装时明确拒绝，不把 Bash 的特例扩展为任意故障回退。
 
-商店版 PowerShell 通过系统 Windows PowerShell 的 `Get-AppxPackage -Name Microsoft.PowerShell` 查询实际安装位置，再执行版本验证；它只用于完全访问，MXC 受限命令不支持该包身份。受限自动选择排除该安装，继续按优先级核实常规版 PowerShell 7、CMD 和 PowerShell 5.1；候选只有通过对应受限通道验收后才能采用。显式选择商店版或其他不兼容安装时在执行意图前说明原因，不静默切换解释器或权限。不把应用执行别名当成普通程序路径，也不扫描受保护安装目录或依赖开发工具自带的解释器；系统常规安装优先于 PATH 候选。接口不可用时继续核实其他候选，不自动安装软件或扩大权限。
+商店版 PowerShell 通过系统 Windows PowerShell 的 `Get-AppxPackage -Name Microsoft.PowerShell` 查询实际安装位置，再执行版本验证；它只用于完全访问，MXC 受限命令不支持该包身份。受限自动选择排除该安装，继续按优先级核实常规版 PowerShell 7、CMD 和 PowerShell 5.1；候选只有通过对应受限通道验收后才能采用。显式选择商店版或其他不兼容安装时在执行意图前说明原因，不静默切换解释器或权限。不把应用执行别名当成普通程序路径：`Microsoft\WindowsApps` 下的别名（含 `Microsoft.PowerShellPreview_8wekyb3d8bbwe` 这类带包名的子目录）一律不作为候选；单个候选解析或访问时报 `EACCES`、`EPERM` 视为不可用并跳过，不让整个检测失败。也不扫描受保护安装目录或依赖开发工具自带的解释器；系统常规安装优先于 PATH 候选。接口不可用时继续核实其他候选，不自动安装软件或扩大权限。
 
 **每方言一个 provider（解释器适配对象）**：`{ dialect, file, buildArgs, envOverlay, displayName }`。进程创建只消费该对象，路径、引号、参数、解码提示及环境文案统一读取方言标签。PowerShell 7 与 5.1 虽共用方言标签，候选排序、安装选择、模型说明和兼容验收仍须区分大版本。探测结果按 §1.6.1 持久缓存，运行保存初始快照，每条命令另存实际策略；执行文件失效时明确报错，不在一次执行中换用另一方言。四种解释器各自适配启动参数、引用、环境记录及输出解码，不能把当前 PowerShell 包装直接用于 Bash 或 CMD，也不把失败脚本换解释器自动重跑。
 
