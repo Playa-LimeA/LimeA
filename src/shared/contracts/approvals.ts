@@ -5,6 +5,8 @@ export type ApprovalRequestChunk = Extract<UIMessageChunk, { type: 'tool-approva
 export type ApprovalResponseChunk = Extract<UIMessageChunk, { type: 'tool-approval-response' }>;
 export interface ToolApproval {
   actorName?: string;
+  /** sandbox-block：命令被沙箱拦截后，按命令文本推断的目录补充授权。 */
+  origin?: 'sandbox-block';
   request: ApprovalRequestChunk;
   response: ApprovalResponseChunk | null;
   sessionId: string;
