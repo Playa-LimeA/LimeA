@@ -27,10 +27,10 @@ test(
     const outside = await mkdtemp(join(tmpdir(), 'limea-blocked-outside-'));
     const secret = join(outside, 'secret.txt');
     await writeFile(secret, 'OUTSIDE_SECRET');
-    // 受限档位按 PowerShell 7 → CMD → PowerShell 5.1 回退；未安装 PowerShell 7 时为 CMD，
-    // 也正好覆盖 CMD 输出经控制台启动器转码后的拦截识别。
+    // 受限档位按 PowerShell 7 → CMD → PowerShell 5.1 回退；`type` 与 `echo x > 路径` 两种方言都可用，
+    // 未安装 PowerShell 7 时为 CMD，也覆盖 CMD 输出经控制台启动器转码后的拦截识别。
     const readCommand = `type "${secret}"`;
-    const writeCommand = `echo x> "${join(outside, 'new.txt')}"`;
+    const writeCommand = `echo x > "${join(outside, 'new.txt')}"`;
     const toolResults: string[] = [];
     let requests = 0;
     let fixtureFailure: unknown;
@@ -56,7 +56,8 @@ test(
         if (requests === 1) shell(readCommand, 'blocked-read');
         else if (requests === 2) {
           // 首次被拦：结果保留原始报错，并说明用户已批准。模型据此重新执行。
-          assert.match(lastTool, /拒绝访问|Access is denied/);
+          // 原始报错随方言不同：CMD 为“拒绝访问”，PowerShell 7 为 .NET 异常文本。
+          assert.match(lastTool, /Access to the path .+ is denied|拒绝访问|Access is denied/);
           assert.match(lastTool, /用户已批准访问/);
           shell(readCommand, 'rerun-read');
         } else if (requests === 3) {

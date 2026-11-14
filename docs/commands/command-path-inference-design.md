@@ -93,10 +93,11 @@ function inferPaths(input: InferInput): InferredPath[];
 
 须同时满足：受限档位、命令已启动、退出码非零，并且标准错误命中方言特征：
 
-| 方言       | 特征                                     | 说明                               |
-| ---------- | ---------------------------------------- | ---------------------------------- |
-| PowerShell | `PermissionDenied`、`UnauthorizedAccess` | 错误类别与异常名，不随系统语言变化 |
-| CMD        | “拒绝访问”、“Access is denied”           | 只有本地化文本，首批支持中文与英文 |
+| 方言       | 特征                                                    | 说明                                                                |
+| ---------- | ------------------------------------------------------- | ------------------------------------------------------------------- |
+| PowerShell | `PermissionDenied`、`UnauthorizedAccess`                | 完整错误视图中的错误类别与异常名，不随系统语言变化                  |
+| PowerShell | “Access to the path … is denied”、“对路径…的访问被拒绝” | PowerShell 7 默认简洁错误视图只有 .NET 异常文本，首批支持中文与英文 |
+| CMD        | “拒绝访问”、“Access is denied”                          | 只有本地化文本，首批支持中文与英文                                  |
 
 正常失败不应命中：文件不存在（PowerShell `ObjectNotFound`，CMD“系统找不到指定的文件”）、语法错误、工具自身报错。判定只决定是否进入出卡流程；漏判时结果照常返回，模型仍能看到原始报错。
 
@@ -182,7 +183,7 @@ function inferPaths(input: InferInput): InferredPath[];
 2. **推断单元测试**（`node --test`，纯函数）：每种方言一张用例表，覆盖 §5.1 每种形式、引号与转义、语句分隔、重定向、别名、未知变量放弃、通配符截断、工作区内路径不推断。
 3. **授权规整测试**：推断路径取已存在目录、剔除工作区与已批准范围、读写合并、超过 8 项不出卡、拒绝时返回拒绝结果。
 4. **流程集成测试**：以伪造的命令驱动让前台命令带拦截特征结束，确认调用了 `requestBlockedAccess`、`notice` 文本正确；正常失败、完全访问档位、无回调时不触发。
-5. **实机验证**（Windows）：工作区在一个盘，命令读写另一个盘或用户目录的文件，确认“被拦 → 识别 → 推断 → 批准 → 重跑成功”整条链路。原型脚本见 PR #37 的 `scripts/probes/sandbox-mxc/approval-flow.mjs`。
+5. **实机验证**（Windows）：工作区在一个盘，命令读写另一个盘或用户目录的文件，确认“被拦 → 识别 → 推断 → 批准 → 重跑成功”整条链路。原型脚本见 PR #37 的 `scripts/probes/sandbox-mxc/approval-flow.mjs`。应用内用例 `tests/command-blocked-approval-electron.test.ts` 已在 Windows 26300 上分别以 CMD 与 PowerShell 7.7（解压版，位于 PATH）跑通；PowerShell 7 实测只输出简洁视图文本，因此判定补充了 §4 第二行特征。
 6. **保持不变**：现有 `test:commands`、`test:commands:sandbox` 与 `test:commands:electron` 用例全部通过；模型主动声明 `access.directories` 的行为不变。
 
 ## 9. 决定与待评审
