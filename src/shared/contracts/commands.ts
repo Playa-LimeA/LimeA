@@ -273,6 +273,22 @@ export interface CommandRecord {
       }
     | undefined;
 }
+/** 从命令文本推断出的工作区外路径候选；只用于填写批准卡，不是安全边界。 */
+export interface InferredCommandPath {
+  path: string;
+  mode: 'read' | 'write';
+  evidence: string;
+}
+export interface BlockedAccessTarget {
+  path: string;
+  mode: 'read' | 'write';
+}
+/** 沙箱拦截后请求补充授权的结果；批准后的目录对本轮后续命令生效。 */
+export interface BlockedAccessOutcome {
+  status: 'approved' | 'denied' | 'cancelled' | 'none' | 'too-many';
+  approved: readonly BlockedAccessTarget[];
+  denied: readonly BlockedAccessTarget[];
+}
 export interface CommandScope {
   sessionId: string;
   runId: string;
@@ -286,6 +302,8 @@ export interface CommandScope {
   readPaths?: readonly string[];
   writePaths?: readonly string[];
   domains?: readonly string[];
+  /** 受限档位由授权方提供：命令被沙箱拦截后，为推断出的路径出批准卡。 */
+  requestBlockedAccess?: (paths: readonly InferredCommandPath[]) => Promise<BlockedAccessOutcome>;
 }
 export class CommandError extends Error {
   readonly code: string;

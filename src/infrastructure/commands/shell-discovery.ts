@@ -17,6 +17,11 @@ const argsFor = (dialect: ShellDialect) =>
     : dialect === 'cmd'
       ? ['/d', '/s', '/c']
       : ['-l', '-c'];
+/** 应用执行别名（含带包名子目录的别名）不是普通程序，解析和执行都会被系统拒绝。 */
+export const isAppExecutionAlias = (file: string) =>
+  /[\\/]Microsoft[\\/]WindowsApps[\\/]/i.test(file);
+// 不存在或当前用户无权解析的候选无法用于执行，跳过它继续核实其他安装。
+const unusableCandidate = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM']);
 export async function discoverShells(): Promise<ShellCatalogCache> {
   const candidates: { file: string; dialect: ShellDialect; name: string }[] = [];
   const add = (file: string | undefined, dialect: ShellDialect, name: string) => {
@@ -41,8 +46,7 @@ export async function discoverShells(): Promise<ShellCatalogCache> {
       join(process.env['ProgramFiles'] ?? 'C:\\Program Files', 'PowerShell', '7', 'pwsh.exe'),
       ...find('pwsh.exe'),
     ])
-      if (!/[\\/]Microsoft[\\/]WindowsApps[\\/]pwsh\.exe$/i.test(file))
-        add(file, 'pwsh', 'PowerShell 7');
+      if (!isAppExecutionAlias(file)) add(file, 'pwsh', 'PowerShell 7');
     // Microsoft Store 的应用执行别名不是普通 exe；通过系统包接口取得真实安装位置。
     try {
       const windowsPowerShell = join(
@@ -138,7 +142,7 @@ export async function discoverShells(): Promise<ShellCatalogCache> {
       const info = await stat(file);
       entries.push({ shell: installation, size: info.size, modifiedAt: info.mtimeMs });
     } catch (error) {
-      if (!['ENOENT', 'ENOTDIR'].includes(String((error as NodeJS.ErrnoException).code)))
+      if (!unusableCandidate.has(String((error as NodeJS.ErrnoException).code)))
         throw new CommandError(
           'SHELL_DISCOVERY_FAILED',
           `无法完成终端检测（${basename(candidate.file)}，${String((error as NodeJS.ErrnoException).code ?? 'probe')}），请重试`,

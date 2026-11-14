@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { delimiter, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createShellCatalog } from './shells.ts';
+import { discoverShells, isAppExecutionAlias } from './shell-discovery.ts';
 import { openDatabase } from '../database/open-database.ts';
 import { shellLabel } from '../../shared/commands/shell-choice.ts';
 import type {
@@ -235,3 +236,49 @@ test('安装缓存与选择分别持久化，重开数据库无需重新探测',
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('应用执行别名（含商店版 PowerShell Preview 的包名子目录）不作为候选', () => {
+  const apps = String.raw`C:\Users\u\AppData\Local\Microsoft\WindowsApps`;
+  assert.equal(isAppExecutionAlias(String.raw`${apps}\pwsh.exe`), true);
+  assert.equal(
+    isAppExecutionAlias(String.raw`${apps}\Microsoft.PowerShellPreview_8wekyb3d8bbwe\pwsh.exe`),
+    true,
+  );
+  assert.equal(isAppExecutionAlias(apps.toLowerCase() + '/microsoft.powershell_x/pwsh.exe'), true);
+  assert.equal(isAppExecutionAlias(String.raw`C:\Program Files\PowerShell\7\pwsh.exe`), false);
+  assert.equal(
+    isAppExecutionAlias(
+      String.raw`C:\Program Files\WindowsApps\Microsoft.PowerShell_7.6.6.0_x64__8wekyb3d8bbwe\pwsh.exe`,
+    ),
+    false,
+    '商店包真实安装位置由 Get-AppxPackage 提供，不按别名排除',
+  );
+});
+
+test(
+  'PATH 含带包名子目录的执行别名时，终端检测仍返回系统解释器',
+  { skip: process.platform !== 'win32' },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'limea-shell-alias-'));
+    const alias = join(
+      directory,
+      'Microsoft',
+      'WindowsApps',
+      'Microsoft.PowerShellPreview_8wekyb3d8bbwe',
+    );
+    const path = process.env['PATH'];
+    try {
+      await mkdir(alias, { recursive: true });
+      // 不可执行的占位文件：一旦被当作候选探测，检测会整体失败。
+      await writeFile(join(alias, 'pwsh.exe'), 'not an executable');
+      process.env['PATH'] = alias + delimiter + (path ?? '');
+      const result = await discoverShells();
+      const files = result.entries.map((entry) => entry.shell.file.toLowerCase());
+      assert.ok(!files.some((file) => file.startsWith(alias.toLowerCase())));
+      assert.ok(result.entries.some((entry) => entry.shell.dialect === 'cmd'));
+    } finally {
+      process.env['PATH'] = path;
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
