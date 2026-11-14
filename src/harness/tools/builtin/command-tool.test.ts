@@ -1746,6 +1746,7 @@ test('请求审批拒绝不启动命令，额外授权使后台移交保持前�
     );
     const grant = await until(async () => (await store.listApprovals('session'))[0]);
     assert.equal(grant.kind, 'directory');
+    assert.equal(grant.origin, undefined, '模型声明的授权不标注为拦截来源');
     await permissions.decide({ approvalId: grant.request.approvalId, approved: true });
     await until(() => handles[0]);
     assert.deepEqual(handles[0].scope.readPaths, [grant.path]);
@@ -1789,6 +1790,7 @@ test('受限命令被沙箱拦截后按推断路径出目录批准卡，批准�
     const card = await until(async () => (await store.listApprovals('session'))[0]);
     assert.equal(card.kind, 'directory');
     assert.equal(card.accessMode, 'read');
+    assert.equal(card.origin, 'sandbox-block');
     assert.equal(card.path, await realpath(outside));
     await permissions.decide({ approvalId: card.request.approvalId, approved: true });
     await first.done;

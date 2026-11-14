@@ -11,6 +11,7 @@ interface ApprovalTarget {
   automatic: boolean;
   kind: NonNullable<ToolApproval['kind']>;
   accessMode?: 'read' | 'write';
+  origin?: ToolApproval['origin'];
 }
 export type ApproveTarget = (target: ApprovalTarget) => Promise<void>;
 
@@ -40,7 +41,7 @@ export function createToolApprovals(
     execution: ToolExecution,
     signal: AbortSignal,
     onPending: () => Promise<void>,
-    { path, automatic, kind, accessMode = 'read' }: ApprovalTarget,
+    { path, automatic, kind, accessMode = 'read', origin }: ApprovalTarget,
   ) {
     checkApprovalCancellation(execution.name, signal, accessMode);
     const approvalId = randomUUID();
@@ -58,6 +59,7 @@ export function createToolApprovals(
           automatic,
           kind,
           accessMode,
+          ...(origin ? { origin } : {}),
         }),
       );
       if (approval.status === 'pending' && !signal.aborted) {
