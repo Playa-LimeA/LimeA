@@ -17,7 +17,7 @@ declare const window: Window & { limea: DesktopApi };
 test(
   '标注标题双语展示与键盘浮层，复制、请求、历史和知识库位置保持原文',
   { timeout: 120_000 },
-  async () => {
+  async (t) => {
     const profile = await mkdtemp(join(tmpdir(), 'limea-annotation-label-'));
     await mkdir(resolve('artifacts'), { recursive: true });
     const requests: { messages: { role: string; content: unknown }[] }[] = [];
@@ -110,10 +110,127 @@ test(
         BrowserWindow.getAllWindows()[0]!.setSize(1280, 900),
       );
       const composer = page.locator('.workspace-root:visible .cy-composer');
-      await composer.locator('textarea').fill(content);
+      await composer.locator('textarea').fill('普通草稿');
+      await app.evaluate(({ clipboard }, raw) => clipboard.writeText(raw), content);
+      await composer.locator('textarea').press('Control+A');
+      await composer.locator('textarea').press('Control+V');
       const editor = composer.locator('.ant-sender-input-slot');
       const draftLabels = editor.locator('.annotation-message-label');
       await draftLabels.nth(3).waitFor();
+      await editor.press('Control+Z');
+      await composer.locator('textarea').waitFor();
+      assert.equal(
+        await composer.locator('textarea').inputValue(),
+        '普通草稿',
+        '首次粘贴标注可撤回原普通草稿',
+      );
+      await composer.locator('textarea').press('Control+Y');
+      await draftLabels.nth(3).waitFor();
+      const rawDraft = async () => {
+        const input = composer.getByRole('textbox');
+        await input.focus();
+        await input.press('Control+A');
+        await input.press('Control+C');
+        return (await app!.evaluate(({ clipboard }) => clipboard.readText())).replaceAll(
+          '\r\n',
+          '\n',
+        );
+      };
+      const resetDraft = async () => {
+        if (await composer.locator('textarea').count()) {
+          await composer.locator('textarea').fill(content);
+        } else {
+          await app!.evaluate(({ clipboard }, raw) => clipboard.writeText(raw), content);
+          await editor.focus();
+          await editor.press('Control+A');
+          await editor.press('Control+V');
+        }
+        await draftLabels.nth(3).waitFor();
+      };
+      const selectTextAndFirstBlock = async () => {
+        await editor.focus();
+        await editor.evaluate((node) => {
+          const block = node.querySelector('[data-slot-key^="image-annotation-"]')!;
+          const range = document.createRange();
+          range.setStart(node, 0);
+          range.setEndAfter(block);
+          getSelection()!.removeAllRanges();
+          getSelection()!.addRange(range);
+        });
+      };
+      const expectLabels = (count: number) =>
+        page!.waitForFunction(
+          (expected) =>
+            document
+              .querySelector('.workspace-root[data-conversation-mode="work"] .cy-composer')
+              ?.querySelectorAll('.annotation-message-label').length === expected,
+          count,
+        );
+      const remainder = content.slice(content.indexOf(text('zh-CN')) + text('zh-CN').length);
+      await t.test('普通文字与标注块剪切后撤销，同时恢复隐藏原文', async () => {
+        await selectTextAndFirstBlock();
+        await editor.press('Control+X');
+        assert.equal(await draftLabels.count(), 2);
+        await composer.getByRole('textbox').press('Control+Z');
+        await draftLabels.nth(3).waitFor();
+        assert.equal(await draftLabels.count(), 4, '撤销恢复两个区域标签');
+        assert.equal(await rawDraft(), content, '撤销恢复原图路径、坐标、备注与普通文字');
+        await editor.press('Control+Shift+Z');
+        await expectLabels(2);
+        assert.equal(await rawDraft(), remainder, '重做剪切保留其余原文');
+        await editor.evaluate((node) =>
+          node.dispatchEvent(
+            new InputEvent('beforeinput', {
+              bubbles: true,
+              cancelable: true,
+              inputType: 'historyUndo',
+            }),
+          ),
+        );
+        await expectLabels(4);
+        assert.equal(await rawDraft(), content, '原生撤销事件使用同一份草稿历史');
+      });
+      await resetDraft();
+      await t.test('普通文字与标注块粘贴替换后撤销，同时恢复隐藏原文', async () => {
+        await selectTextAndFirstBlock();
+        await app!.evaluate(({ clipboard }) => clipboard.writeText('替换文字'));
+        await editor.press('Control+V');
+        assert.equal(await draftLabels.count(), 2);
+        await editor.press('Control+End');
+        await page!.keyboard.type('abc');
+        await editor.press('Control+Z');
+        await expectLabels(2);
+        assert.equal(await rawDraft(), `替换文字${remainder}`, '先撤销替换后的普通输入');
+        await composer.getByRole('textbox').press('Control+Z');
+        await draftLabels.nth(3).waitFor();
+        assert.equal(await draftLabels.count(), 4, '撤销恢复被替换的区域标签');
+        assert.equal(await rawDraft(), content, '替换撤销保留完整模型输入');
+        await editor.press('Control+Y');
+        await expectLabels(2);
+        assert.equal(await rawDraft(), `替换文字${remainder}`);
+        await editor.press('Control+Y');
+        assert.equal(await rawDraft(), `替换文字${remainder}abc`);
+        await editor.press('Control+Z');
+        await editor.press('Control+Z');
+        await expectLabels(4);
+      });
+      await resetDraft();
+      await t.test('整份草稿剪切删空后跨输入模式撤销与重做', async () => {
+        await editor.focus();
+        await editor.press('Control+A');
+        await editor.press('Control+X');
+        await composer.locator('textarea').waitFor();
+        assert.equal(await composer.locator('textarea').inputValue(), '');
+        await composer.locator('textarea').press('Control+Z');
+        await expectLabels(4);
+        assert.equal(await rawDraft(), content);
+        await editor.press('Control+Y');
+        await composer.locator('textarea').waitFor();
+        assert.equal(await composer.locator('textarea').inputValue(), '');
+        await composer.locator('textarea').press('Control+Z');
+        await expectLabels(4);
+      });
+      await resetDraft();
       assert.doesNotMatch(
         (await editor.textContent())!,
         /\[x |备注：|note:|Image:|原图：|ReadImage/,
@@ -181,6 +298,13 @@ test(
       await editor.press('Control+End');
       await editor.press('Control+V');
       await draftLabels.nth(5).waitFor();
+      await editor.press('Control+Z');
+      await expectLabels(4);
+      assert.equal(await rawDraft(), content, '新清单重建插槽后仍可撤销粘贴');
+      await editor.press('Control+Shift+Z');
+      await expectLabels(6);
+      assert.equal(await rawDraft(), `${content}\n${text('zh-CN')}`);
+      await editor.press('Control+End');
       await editor.press('Backspace');
       assert.equal(await draftLabels.count(), 4, '退格删除刚粘贴的完整标注块');
       await editor.press('Control+A');
@@ -411,6 +535,12 @@ test(
         '\n',
       );
       assert.equal(mixedContent, `${chinese}\nUse this knowledge base to answer:`);
+      await editor.press('Control+X');
+      await composer.locator('textarea').waitFor();
+      await composer.locator('textarea').press('Control+Z');
+      await expectLabels(2);
+      await editor.locator('.knowledge-input-label').waitFor();
+      assert.equal(await rawDraft(), mixedContent, '撤销同时恢复知识库标签及原文位置');
       await page.locator('button.sidebar-profile:visible').click();
       const languageEntry = page.getByRole('menuitem', { name: /^Interface language/ });
       await languageEntry.focus();
@@ -455,6 +585,20 @@ test(
       }, base.baseId);
       assert.equal(mixed?.content, mixedContent);
       assert.equal(mixed?.inputContext?.textOffset, chinese.length + 1);
+      await composer.locator('textarea').press('Control+Z');
+      assert.equal(
+        await composer.locator('textarea').inputValue(),
+        '',
+        '成功发送后不撤回上一轮输入',
+      );
+      await page
+        .getByRole('button', { name: /新建会话/ })
+        .first()
+        .click();
+      await composer.locator('textarea').waitFor();
+      await composer.locator('textarea').press('Control+Z');
+      assert.equal(await composer.locator('textarea').inputValue(), '', '新草稿不继承上一会话历史');
+      assert.equal(await draftLabels.count(), 0);
       assert.deepEqual(errors, []);
     } catch (error) {
       await page
