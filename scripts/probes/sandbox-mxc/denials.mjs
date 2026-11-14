@@ -78,9 +78,23 @@ for (const shell of ['powershell', 'cmd']) {
   for (const item of cases) {
     const started = Date.now();
     // 流式 spawn 与拒绝捕获同用会令宿主进程崩溃（见 D9），这里使用一次性 run。
-    const result = await sdk.run(request(shell, item.op(shell, item.target)), {
-      telemetry: { enabled: false },
-    });
+    let result;
+    try {
+      result = await sdk.run(request(shell, item.op(shell, item.target)), {
+        telemetry: { enabled: false },
+      });
+    } catch (error) {
+      // 部分系统版本上捕获接口存在但未实现，整条命令启动失败。
+      const outcome = {
+        id: item.id,
+        shell,
+        title: item.title,
+        captureError: String(error?.message ?? error),
+      };
+      results.push(outcome);
+      console.log(`${item.id} ${shell} ${item.title}: capture failed — ${outcome.captureError}`);
+      continue;
+    }
     const capture = result.outputMetadata?.captureDenials;
     const denials = capture ? JSON.parse(await readFile(capture.outputPath, 'utf8')).denials : [];
     const target = lower(item.target);
