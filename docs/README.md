@@ -91,7 +91,7 @@
 | [Windows 文件沙箱能力原型](./commands/sandbox-windows-prototype.md)   | 原型证据       | 候选 MXC 1.0.1 在 Windows 上的读取、写入、敏感拒绝、网络与收尾实测；未实施。 |
 | [跨平台沙箱选型对比](./commands/sandbox-cross-platform-options.md)    | 讨论稿         | 不枚举敏感清单的三端沙箱方案对比与建议。                                     |
 | [Linux 命令沙箱接入](./commands/sandbox-linux-design.md)              | 设计（待评审） | Linux 受限命令使用 bubblewrap 白名单挂载的接入设计。                         |
-| [Linux 域名代理](./commands/sandbox-linux-network-design.md)          | 设计（待评审） | Linux 受限命令经上游代理与 Unix 套接字只放行已批准域名的设计。               |
+| [Linux 域名代理](./commands/sandbox-linux-network-design.md)          | 设计与实施     | Linux 受限命令经上游代理与 Unix 套接字只放行已批准域名的设计。               |
 
 ## 联网与浏览器（web/）
 

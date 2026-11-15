@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bwrapArgs, bwrapMounts, mergeMounts, type BwrapPlanInput } from './bwrap-plan.ts';
+import {
+  PROXY_LAUNCHER,
+  PROXY_SOCKET_TARGET,
+  bwrapArgs,
+  bwrapMounts,
+  mergeMounts,
+  type BwrapPlanInput,
+} from './bwrap-plan.ts';
+import { linuxSocatPath } from './linux-proxy.ts';
 
 const base: BwrapPlanInput = {
   mode: 'restricted',
@@ -118,4 +126,70 @@ test('完全访问参数：只开 PID 命名空间，文件、设备与网络不
   ]);
   assert.ok(!args.includes('--unshare-all') && !args.includes('--unshare-net'));
   assert.ok(!args.includes('/tmp/limea-home-1'));
+});
+
+test('域名代理：只读挂载套接字、设置代理变量，启动器以位置参数接收用户命令', () => {
+  const proxy = {
+    socket: '/tmp/limea-proxy-abc123/s.sock',
+    token: 'a'.repeat(32),
+    socat: '/usr/bin/socat',
+  };
+  const command = `curl "https://example.test/$(id)" ; echo '$1'`;
+  const args = bwrapArgs({ ...base, command, proxy });
+  const at = (flag: string, value: string) =>
+    args.some((item, index) => item === flag && args[index + 1] === value);
+  assert.ok(at('--ro-bind', proxy.socket) && args.includes(PROXY_SOCKET_TARGET));
+  assert.ok(args.includes('--unshare-all') && !args.includes('--share-net'));
+  // socat 位于已挂载的 /usr 下，不重复挂载。
+  assert.ok(!at('--ro-bind', '/usr/bin/socat'));
+  const env = Object.fromEntries(
+    args.flatMap((item, index) =>
+      item === '--setenv' ? [[args[index + 1], args[index + 2]]] : [],
+    ),
+  );
+  assert.equal(env['HTTPS_PROXY'], `http://srt:${proxy.token}@127.0.0.1:3128`);
+  assert.equal(env['NO_PROXY'], 'localhost,127.0.0.1,::1');
+  const tail = args.slice(args.indexOf('--') + 1);
+  assert.deepEqual(tail, [
+    '/bin/sh',
+    '-c',
+    PROXY_LAUNCHER,
+    'limea-net',
+    '/usr/bin/socat',
+    '/usr/bin/bash',
+    '-c',
+    command,
+  ]);
+  // 启动器是固定文本，不含用户命令与令牌。
+  assert.ok(!PROXY_LAUNCHER.includes('example.test') && !PROXY_LAUNCHER.includes(proxy.token));
+  assert.match(PROXY_LAUNCHER, /0100007F:0C38 00000000:0000 0A/);
+  assert.match(PROXY_LAUNCHER, /exec "\$@"$/);
+});
+
+test('域名代理：socat 不在系统目录时单独只读挂载；无代理时参数与阶段一相同', () => {
+  const proxy = {
+    socket: '/tmp/limea-proxy-abc123/s.sock',
+    token: 'b'.repeat(32),
+    socat: '/opt/socat/bin/socat',
+  };
+  const args = bwrapArgs({ ...base, proxy });
+  assert.ok(args.some((item, index) => item === '--ro-bind' && args[index + 1] === proxy.socat));
+  const plain = bwrapArgs(base);
+  assert.deepEqual(bwrapArgs({ ...base, proxy: null }), plain);
+  assert.ok(!plain.includes('--setenv') && !plain.includes(PROXY_SOCKET_TARGET));
+});
+
+test('socat 位置：优先系统路径，其次 PATH，未安装为 null', () => {
+  assert.equal(
+    linuxSocatPath('/opt/bin', (file) => file === '/usr/bin/socat'),
+    '/usr/bin/socat',
+  );
+  assert.equal(
+    linuxSocatPath('rel:/opt/bin', (file) => file === '/opt/bin/socat'),
+    '/opt/bin/socat',
+  );
+  assert.equal(
+    linuxSocatPath('/opt/bin', () => false),
+    null,
+  );
 });

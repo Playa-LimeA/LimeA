@@ -268,13 +268,19 @@ export function createCommandService(options: {
   async function refreshDirect(entry: Active) {
     await saveDirect(entry, { ...entry.capture?.counts });
   }
-  function assertAvailable(mode: CommandRecord['permissionMode']) {
+  function assertAvailable(
+    mode: CommandRecord['permissionMode'],
+    needs: { domains?: boolean } = {},
+  ) {
     const reason = options.driver.availability?.(mode);
     if (reason)
       throw new CommandError(
         mode === 'full' ? 'PLATFORM_UNVERIFIED' : 'SANDBOX_SCOPE_UNVERIFIED',
         reason,
       );
+    const domainReason =
+      needs.domains && mode !== 'full' ? options.driver.domainAvailability?.(mode) : null;
+    if (domainReason) throw new CommandError('DOMAIN_SCOPE_UNSUPPORTED', domainReason);
   }
   async function reconcileUnknown() {
     if (!options.driver.reconcile) return;

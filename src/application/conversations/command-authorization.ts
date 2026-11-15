@@ -80,19 +80,6 @@ async function commandGrants(
   return scopes;
 }
 
-/** Linux 受限档位首版断网且没有域名代理：在请求授权前报错，不让用户批准后才得知不支持。 */
-export function assertDomainScopeSupported(
-  access: ShellInput['access'],
-  full: boolean,
-  platform: NodeJS.Platform = process.platform,
-) {
-  if (!full && platform === 'linux' && access?.domains?.length)
-    throw new CommandError(
-      'DOMAIN_SCOPE_UNSUPPORTED',
-      '当前平台的受限命令暂不支持域名授权，命令尚未执行。需要联网时请让用户切换到完全访问，不要换用其他方式绕开。',
-    );
-}
-
 /** Linux 沙箱只读挂载的系统目录，与 bwrap 挂载表的系统部分一致。 */
 const LINUX_READ_ROOTS = ['/usr', '/etc', '/bin', '/sbin', '/lib', '/lib32', '/lib64'];
 
@@ -161,7 +148,7 @@ const isApprovalCancelled = (error: unknown) =>
 
 export function createCommandAuthorization(
   store: Pick<ConversationStore, 'getSession' | 'listRunScopes'>,
-  assertCommandMode?: (mode: PermissionMode) => void,
+  assertCommandMode?: (mode: PermissionMode, needs?: { domains?: boolean }) => void,
   resolveCommandShell?: (mode: PermissionMode) => Promise<ShellSnapshot>,
 ) {
   const commandShells = new Map<string, ShellSnapshot>();
@@ -229,7 +216,9 @@ export function createCommandAuthorization(
       if (!(await stat(cwd)).isDirectory())
         throw new CommandError('INVALID_CWD', '命令工作目录必须存在且为目录');
       const full = policy.permissionMode === 'full';
-      assertDomainScopeSupported(input.access, full);
+      // 域名授权依赖平台的网络代理（Linux 需要 socat）：不可用时在请求授权前报错，不让用户批准后才得知。
+      if (!full && input.access?.domains?.length)
+        assertCommandMode?.(policy.permissionMode ?? 'request', { domains: true });
       const scopes = await commandGrants(store, run.runId, root, cwd, input.access, full, approve);
       const hasTemporaryGrants = !full && scopes.some((scope) => scope.kind !== 'browser');
       if (input.run_in_background && hasTemporaryGrants)

@@ -12,7 +12,7 @@
 
 **验证范围：** `pnpm check`、`pnpm build` 通过；命令、缓存、工作区、内核和 Read 的相关测试通过。真实桌面验证默认权限保存与重启、新会话继承、命令结果与文件读取，以及切档后旧审批保持原策略。逐命令切档测试覆盖同轮 full → auto → full、生成中切到 request、旧方言拦截与新命令审批，使用真实数据库和受控模型/进程替身；原生测试分别验证 Git Bash 完全访问的中文、子进程与退出码，以及 PowerShell 7、CMD、PowerShell 5.1 的受限文件/网络授权、撤回和停止。历史 0008/0009/0010 内容保持冻结；后续工具策略与文件修改迁移使用追加版本；以上不代表其他平台或正式安装器已验收。
 
-验证入口：`pnpm test:commands` 覆盖命令应用服务、持久记录、日志与 Windows 原生完全访问；`pnpm test:commands:electron` 覆盖常规页选择、重启保留、真实命令卡片及双流读取。两者均使用自建目录，不需要模型密钥；不支持的原生平台明确跳过，不计为该平台通过。`pnpm test:commands:linux` 在 Linux x64 上以真实 bubblewrap 覆盖沙箱边界、启动握手与进程树核实，其他平台或 bubblewrap 不可用时整体跳过。
+验证入口：`pnpm test:commands` 覆盖命令应用服务、持久记录、日志与 Windows 原生完全访问；`pnpm test:commands:electron` 覆盖常规页选择、重启保留、真实命令卡片及双流读取。两者均使用自建目录，不需要模型密钥；不支持的原生平台明确跳过，不计为该平台通过。`pnpm test:commands:linux` 在 Linux x64 上以真实 bubblewrap 覆盖沙箱边界、启动握手与进程树核实，并以真实 socat 与上游代理覆盖域名代理（需要外网），其他平台或 bubblewrap 不可用时整体跳过，未安装 socat 时跳过代理部分。
 
 ---
 

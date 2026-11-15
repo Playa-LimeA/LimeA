@@ -20,6 +20,8 @@ export interface CommandProcessDriver {
     mode: CommandRecord['permissionMode'],
     shell?: CommandRecord['shell'],
   ): string | null;
+  /** 受限档位能否使用域名授权；不能时返回原因，在请求授权前报错。 */
+  domainAvailability?(mode: CommandRecord['permissionMode']): string | null;
   reconcile?(record: CommandRecord): Promise<{
     exitCode: number | null;
     treeExited: boolean;

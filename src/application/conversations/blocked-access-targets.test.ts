@@ -3,7 +3,7 @@ import test from 'node:test';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { assertDomainScopeSupported, blockedAccessTargets } from './command-authorization.ts';
+import { blockedAccessTargets } from './command-authorization.ts';
 
 test('出卡目标：读取不存在的文件不出卡，创建按最近父目录，只读授权可升级为写', async () => {
   const area = await realpath(await mkdtemp(join(tmpdir(), 'limea-targets-')));
@@ -50,14 +50,4 @@ test('出卡目标：读取不存在的文件不出卡，创建按最近父目�
   } finally {
     await rm(area, { recursive: true, force: true });
   }
-});
-
-test('Linux 受限档位声明域名时在授权前报错，其他平台与完全访问不受影响', () => {
-  const access = { domains: ['example.test'] };
-  assert.throws(() => assertDomainScopeSupported(access, false, 'linux'), {
-    code: 'DOMAIN_SCOPE_UNSUPPORTED',
-  });
-  assert.doesNotThrow(() => assertDomainScopeSupported(access, true, 'linux'));
-  assert.doesNotThrow(() => assertDomainScopeSupported(access, false, 'win32'));
-  assert.doesNotThrow(() => assertDomainScopeSupported({ directories: [] }, false, 'linux'));
 });
