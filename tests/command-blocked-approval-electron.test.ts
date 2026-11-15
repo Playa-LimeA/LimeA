@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { createServer } from 'node:http';
@@ -13,23 +13,26 @@ import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
 
 const electronExecutable: string = electronPath as unknown as string;
 
-// 场景：工作区在仓库所在盘，模型未声明授权就去读写系统临时目录（通常在 C 盘用户目录下）的文件。
+// 场景：模型未声明授权就去读写工作区外的文件。Windows 上外部目录在系统临时目录（通常在 C 盘，
+// 工作区在仓库所在盘）；Linux 上在家目录下，同时覆盖“家目录内容被临时目录覆盖、按授权逐项开放”。
 // 命令先在真实沙箱里运行并被拦截，程序据命令文本推断目录出批准卡；批准后由模型重新执行。
+const windows = process.platform === 'win32' && process.arch === 'x64';
+const linux = process.platform === 'linux' && process.arch === 'x64';
 test(
   '受限命令被真实沙箱拦截后出目录批准卡，批准后模型重跑成功，拒绝后不得绕开',
-  { timeout: 90000, skip: process.platform !== 'win32' || process.arch !== 'x64' },
+  { timeout: 90000, skip: !windows && !linux },
   async () => {
     const cache = resolve('node_modules/.cache');
     await mkdir(cache, { recursive: true });
     const area = await mkdtemp(join(cache, 'limea-blocked-ui-'));
     const root = join(area, 'workspace');
     await mkdir(root);
-    const outside = await mkdtemp(join(tmpdir(), 'limea-blocked-outside-'));
+    const outside = await mkdtemp(join(linux ? homedir() : tmpdir(), '.limea-blocked-outside-'));
     const secret = join(outside, 'secret.txt');
     await writeFile(secret, 'OUTSIDE_SECRET');
-    // 受限档位按 PowerShell 7 → CMD → PowerShell 5.1 回退；`type` 与 `echo x > 路径` 两种方言都可用，
-    // 未安装 PowerShell 7 时为 CMD，也覆盖 CMD 输出经控制台启动器转码后的拦截识别。
-    const readCommand = `type "${secret}"`;
+    // Windows 受限档位按 PowerShell 7 → CMD → PowerShell 5.1 回退；`type` 与 `echo x > 路径` 两种方言都可用，
+    // 未安装 PowerShell 7 时为 CMD，也覆盖 CMD 输出经控制台启动器转码后的拦截识别。Linux 为 bash。
+    const readCommand = linux ? `cat "${secret}"` : `type "${secret}"`;
     const writeCommand = `echo x > "${join(outside, 'new.txt')}"`;
     const toolResults: string[] = [];
     let requests = 0;
@@ -56,8 +59,12 @@ test(
         if (requests === 1) shell(readCommand, 'blocked-read');
         else if (requests === 2) {
           // 首次被拦：结果保留原始报错，并说明用户已批准。模型据此重新执行。
-          // 原始报错随方言不同：CMD 为“拒绝访问”，PowerShell 7 为 .NET 异常文本。
-          assert.match(lastTool, /Access to the path .+ is denied|拒绝访问|Access is denied/);
+          // 原始报错随方言不同：CMD 为“拒绝访问”，PowerShell 7 为 .NET 异常文本，
+          // Linux 白名单挂载下外部路径在沙箱里不存在。
+          assert.match(
+            lastTool,
+            /Access to the path .+ is denied|拒绝访问|Access is denied|No such file or directory/,
+          );
           assert.match(lastTool, /用户已批准访问/);
           shell(readCommand, 'rerun-read');
         } else if (requests === 3) {
@@ -144,7 +151,7 @@ test(
       const blocked = await page.evaluate((id) => window.limea.listCommands(id), sessionId);
       assert.equal(blocked.length, 1, '命令已先在沙箱中运行过一次');
       assert.equal(blocked[0].exitCode, 1);
-      assert.match(blocked[0].policyVersion, /^mxc:/);
+      assert.match(blocked[0].policyVersion, linux ? /^bwrap:/ : /^mxc:/);
       await mkdir(resolve('artifacts'), { recursive: true });
       await prompt.screenshot({ path: resolve('artifacts/command-blocked-approval-read.png') });
       await prompt.getByRole('button', { name: '允许本次运行', exact: true }).click();
