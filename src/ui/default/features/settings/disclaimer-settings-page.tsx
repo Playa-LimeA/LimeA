@@ -7,6 +7,8 @@ const updatedAt = new Date('2026-11-06T00:00:00Z');
 
 export function DisclaimerSettingsPage() {
   const { t, i18n } = useTranslation('shell');
+  // 仅按受控译文的二级标题分组，正文格式与链接继续复用现有渲染器。
+  const sections = t('disclaimer.body').split(/(?=^## )/m);
   const date = new Intl.DateTimeFormat(i18n.resolvedLanguage ?? i18n.language, {
     dateStyle: 'long',
     timeZone: 'UTC',
@@ -31,11 +33,11 @@ export function DisclaimerSettingsPage() {
           className="chat-assistant-content disclaimer-content"
         >
           <Suspense fallback={<p role="status">{t('disclaimer.loading')}</p>}>
-            <AssistantMarkdown
-              content={t('disclaimer.body')}
-              externalMedia={false}
-              streaming={false}
-            />
+            {sections.map((content, index) => (
+              <div className="settings-preference-group disclaimer-section" key={index}>
+                <AssistantMarkdown content={content} externalMedia={false} streaming={false} />
+              </div>
+            ))}
           </Suspense>
         </article>
       </div>
