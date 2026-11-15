@@ -1,3 +1,4 @@
+import { serializePluginPrompt } from '../../shared/plugin-prompt.ts';
 import assert from 'node:assert/strict';
 import { createWorkspacePaths } from '../filesystem/workspace-paths.ts';
 import { createHash } from 'node:crypto';
@@ -2727,3 +2728,38 @@ test('文件改动：同一批快照的卡片与撤销预览逐文件一致', as
       database.close();
     }
   }));
+
+test('会话摘要在提示截断前折叠，复用会话和重启均保留消息原文', async () => {
+  await temporary(async (_directory, databasePath) => {
+    let database = await openDatabase({ databasePath, migrationsDirectory: resources });
+    const raw = serializePluginPrompt({ label: '试卷', content: '完整出卷要求'.repeat(80) })!;
+    try {
+      database.store.createSession({ sessionId: 'session', title: '试卷' });
+      for (const index of [1, 2]) {
+        const content = `${raw}\n第${index}次要求`;
+        database.store.beginRun({ ...runInput(index), content });
+        assert.equal(database.store.getSession('session')?.preview, `试卷\n第${index}次要求`);
+        assert.equal(database.store.getMessage(`user-${index}`)?.content, content);
+        assert.equal(
+          database.store
+            .listMessages({ sessionId: 'session' })
+            .items.find((m) => m.messageId === `user-${index}`)?.preview,
+          content.slice(0, 160),
+        );
+        if (index === 1)
+          database.store.finishRun({
+            runId: 'run-1',
+            revision: 1,
+            content: '完成',
+            status: 'completed',
+          });
+      }
+      database.close();
+      database = await openDatabase({ databasePath, migrationsDirectory: resources });
+      assert.equal(database.store.getSession('session')?.preview, '试卷\n第2次要求');
+      assert.equal(database.store.getMessage('user-2')?.content, `${raw}\n第2次要求`);
+    } finally {
+      database.close();
+    }
+  });
+});

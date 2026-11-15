@@ -17,8 +17,10 @@ import {
 import { KnowledgeInputContext } from './knowledge-input-context';
 import { UserMessageContent } from '../chat/user-message-content';
 import {
-  annotationDraftBlocks,
+  composerDraftBlocks,
   annotationSlotPrefix,
+  promptSlotPrefix,
+  isComposerBlockKey,
   composerSlotText,
   composerTaskOffset,
 } from '../chat/composer-annotation';
@@ -70,11 +72,11 @@ function slotsFor(value: string, context?: MessageInputContext): Slots {
     } else slots.push({ type: 'text', value: value.slice(cursor, end) });
     cursor = end;
   }
-  for (const block of annotationDraftBlocks(value, context)) {
+  for (const block of composerDraftBlocks(value, context)) {
     appendText(block.start);
     slots.push({
       type: 'custom',
-      key: `${annotationSlotPrefix}${crypto.randomUUID()}`,
+      key: `${block.kind === 'prompt' ? promptSlotPrefix : annotationSlotPrefix}${crypto.randomUUID()}`,
       formatResult: () => block.value,
       customRender: () => (
         <span className="annotation-composer-block" onKeyDown={(event) => event.stopPropagation()}>
@@ -90,15 +92,35 @@ function slotsFor(value: string, context?: MessageInputContext): Slots {
 
 type Props = SenderProps & {
   task?: Task | undefined;
+  focusRequest?: string | undefined;
   onRestoreDraft(value: ComposerHistoryValue): void;
 };
 
 /** 知识库与标注草稿复用 Sender 原生插槽，其他草稿保留普通文本输入。 */
-export function KnowledgeMessageSender({ task, onRestoreDraft, ...props }: Props) {
+export function KnowledgeMessageSender({ task, onRestoreDraft, focusRequest, ...props }: Props) {
   const sender = useRef<ComponentRef<typeof Sender>>(null);
   const restoreCursor = useRef<ComposerSelection | null>(null);
   const value = props.value ?? '';
-  const inline = Boolean(task) || annotationDraftBlocks(value).length > 0;
+  const handledFocus = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!focusRequest || handledFocus.current === focusRequest) return;
+    const frame = requestAnimationFrame(() => {
+      const editor = sender.current?.inputElement;
+      if (!editor || props.disabled || props.readOnly) return;
+      handledFocus.current = focusRequest;
+      restoreCursor.current = null;
+      editor.focus();
+      const end = sender.current!.getValue().value.length;
+      if (editor instanceof HTMLTextAreaElement) editor.setSelectionRange(end, end);
+      else
+        restoreComposerSelection(editor, sender.current!.getValue().slotConfig, {
+          start: end,
+          end,
+        });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusRequest, props.disabled, props.readOnly, value]);
+  const inline = Boolean(task) || composerDraftBlocks(value).length > 0;
   const history = useComposerHistory({
     value,
     inputContext: task?.context,
@@ -150,7 +172,7 @@ export function KnowledgeMessageSender({ task, onRestoreDraft, ...props }: Props
           onChange={(next, event, slots, skill) => {
             const input = sender.current?.inputElement;
             if (
-              annotationDraftBlocks(next).length > 0 &&
+              composerDraftBlocks(next).length > 0 &&
               input instanceof HTMLTextAreaElement &&
               input === document.activeElement
             ) {
@@ -214,9 +236,9 @@ function InlineSender({
     const current = sender.current?.getValue();
     if (!current) return;
     const annotationValues = current.slotConfig
-      .filter((slot) => slot.key?.startsWith(annotationSlotPrefix))
+      .filter((slot) => isComposerBlockKey(slot.key))
       .map(composerSlotText);
-    const blocks = annotationDraftBlocks(value, context);
+    const blocks = composerDraftBlocks(value, context);
     if (
       !replay &&
       current.value === value &&
@@ -330,7 +352,7 @@ function InlineSender({
             else recheckSlots((revision) => revision + 1);
             const nextConfig = nextSlots ?? [];
             const selection = editor ? readComposerSelection(editor, nextConfig) : null;
-            if (!task && !annotationDraftBlocks(next).length) restoreCursor.current = selection;
+            if (!task && !composerDraftBlocks(next).length) restoreCursor.current = selection;
             if (!task) return;
             const offset = composerTaskOffset(nextConfig, taskKey);
             if (offset === undefined) {

@@ -1,5 +1,6 @@
 import {
   annotationSlotPrefix,
+  promptSlotPrefix,
   composerSlotText,
   type ComposerSlots,
 } from './composer-annotation.ts';
@@ -16,7 +17,9 @@ export function composerSelectionRange(editor: HTMLElement): Range | null {
   const range = selection.getRangeAt(0).cloneRange();
   if (!editor.contains(range.startContainer) || !editor.contains(range.endContainer)) return null;
   if (!range.collapsed) {
-    for (const slot of editor.querySelectorAll(`[data-slot-key^="${annotationSlotPrefix}"]`)) {
+    for (const slot of editor.querySelectorAll(
+      `[data-slot-key^="${annotationSlotPrefix}"], [data-slot-key^="${promptSlotPrefix}"]`,
+    )) {
       if (!range.intersectsNode(slot)) continue;
       if (slot.contains(range.startContainer)) range.setStartBefore(slot);
       if (slot.contains(range.endContainer)) range.setEndAfter(slot);

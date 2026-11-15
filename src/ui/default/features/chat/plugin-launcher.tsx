@@ -1,3 +1,4 @@
+import type { PluginPromptDraft } from '@limea/plugin-api/browser';
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Gamepad2, Grid2X2, Settings2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -21,7 +22,11 @@ export function PluginLauncher({
   characterName = null,
   autoOpenTool,
   onStartRun,
+  draftId,
+  onInsertPrompt,
 }: {
+  draftId?: string | undefined;
+  onInsertPrompt?: ((prompt: PluginPromptDraft, draftId: string) => boolean) | undefined;
   busy?: boolean;
   characterName?: string | null;
   autoOpenTool?: string;
@@ -164,6 +169,8 @@ export function PluginLauncher({
               busy={busy}
               characterName={characterName}
               {...(onStartRun ? { onStartRun } : {})}
+              draftId={draftId}
+              onInsertPrompt={onInsertPrompt}
               services={services}
               mode={mode}
               sessionId={sessionId}

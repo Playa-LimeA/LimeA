@@ -1,3 +1,4 @@
+import type { PluginPromptDraft } from '@limea/plugin-api/browser';
 import { TerminalPanel } from './terminal/terminal-panel';
 import type { BrowserNavigation } from './browser/browser-status';
 import { BrowserPanel } from './browser/browser-panel';
@@ -91,6 +92,8 @@ export function RightWorkspacePanel({
   busy = false,
   characterName = null,
   onStartPluginRun,
+  draftId,
+  onInsertPrompt,
   onReveal,
   availableEntries = WORKSPACE_ENTRY_IDS,
   services,
@@ -116,6 +119,8 @@ export function RightWorkspacePanel({
   onSideChatNavigationComplete,
 }: {
   active?: boolean;
+  draftId?: string | undefined;
+  onInsertPrompt?: ((prompt: PluginPromptDraft, draftId: string) => boolean) | undefined;
   busy?: boolean;
   characterName?: string | null;
   onStartPluginRun?: (toolName: string, message: string) => Promise<boolean>;
@@ -792,6 +797,8 @@ export function RightWorkspacePanel({
                       characterName={characterName}
                       {...(autoOpenTool ? { autoOpenTool } : {})}
                       {...(onStartPluginRun ? { onStartRun: onStartPluginRun } : {})}
+                      draftId={draftId}
+                      onInsertPrompt={onInsertPrompt}
                       placement={id}
                       mode={conversationMode}
                       services={services}
@@ -828,6 +835,8 @@ export function RightWorkspacePanel({
                   busy={busy}
                   characterName={characterName}
                   {...(onStartPluginRun ? { onStartRun: onStartPluginRun } : {})}
+                  draftId={draftId}
+                  onInsertPrompt={onInsertPrompt}
                   services={services}
                   mode={conversationMode}
                   sessionId={sessionId}

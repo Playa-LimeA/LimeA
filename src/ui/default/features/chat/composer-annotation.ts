@@ -4,9 +4,47 @@ import {
   type MessageInputContext,
 } from '../../../../shared/contracts/message-input-context.ts';
 import { annotationMessageTitles } from './annotation-message-title.ts';
+import { pluginPromptBlocks } from '../../../../shared/plugin-prompt.ts';
 
 export type ComposerSlots = NonNullable<SenderProps['slotConfig']>;
 export const annotationSlotPrefix = 'image-annotation-';
+export const promptSlotPrefix = 'plugin-prompt-';
+export const isComposerBlockKey = (key?: string) =>
+  Boolean(key?.startsWith(annotationSlotPrefix) || key?.startsWith(promptSlotPrefix));
+
+export function composerDisplayBlocks(value: string, context?: MessageInputContext) {
+  const offset = context ? inputContextOffset(value, context) : undefined;
+  const candidates = [
+    ...pluginPromptBlocks(value).map((block) => ({ ...block, kind: 'prompt' as const })),
+    ...annotationMessageTitles(value).map((title) => ({
+      kind: 'annotation' as const,
+      title,
+      start: title.start,
+      end: title.entries.at(-1)!.end,
+    })),
+  ].sort((a, b) => a.start - b.start || b.end - a.end);
+  let end = -1;
+  return candidates.filter((block) => {
+    if (block.start < end) return false;
+    end = block.end;
+    if (offset === undefined) return true;
+    const ranges =
+      block.kind === 'annotation'
+        ? [{ start: block.start, end: block.title.entries[0]!.start }, ...block.title.entries]
+        : [block];
+    return !ranges.some(({ start, end }) => offset > start && offset < end);
+  });
+}
+
+export function composerDraftBlocks(value: string, context?: MessageInputContext) {
+  const offset = context ? inputContextOffset(value, context) : undefined;
+  return composerDisplayBlocks(value, context)
+    .filter(({ start, end }) => offset === undefined || offset <= start || offset >= end)
+    .map((block) => ({
+      ...block,
+      value: value.slice(block.start, block.end),
+    }));
+}
 
 /** 只折叠完整清单；知识库标签在清单内部时保留可编辑原文。 */
 export function annotationDraftBlocks(value: string, context?: MessageInputContext) {

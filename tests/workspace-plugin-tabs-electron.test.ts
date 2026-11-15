@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { _electron as electron, type ElectronApplication } from 'playwright';
+import type { WorkspacePanelContext } from '@limea/plugin-api/browser';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 
-declare const window: Window & { limea: DesktopApi };
+declare const window: Window & { limea: DesktopApi; __tabContexts: WorkspacePanelContext[] };
 
 test(
   '纯面板插件注册右侧标签：入口打开、重复打开去重、切走隐藏、停用后清理',
@@ -47,6 +48,7 @@ test(
       join(plugin, 'panel.mjs'),
       `
     export function mount(container, ctx) {
+      (window.__tabContexts ??= []).push(ctx);
       const marker = document.createElement('span'); marker.className = 'fixture-tab-mount';
       marker.textContent = crypto.randomUUID();
       const visible = document.createElement('span'); visible.className = 'fixture-tab-visible';
@@ -124,16 +126,58 @@ test(
       };
       await openFromMenu('文件');
       await visible.filter({ hasText: /^false$/ }).waitFor({ state: 'attached' });
+      assert.equal(
+        await page.evaluate(() =>
+          window.__tabContexts.at(-1)!.insertPrompt!({ label: '试卷', content: '隐藏时禁止' }),
+        ),
+        false,
+      );
       await openFromMenu('笔记标签');
       await visible.filter({ hasText: /^true$/ }).waitFor();
       assert.equal(await tabs.count(), 1);
       assert.equal(await mount.textContent(), mountId, '重复打开不重建插件实例');
 
+      assert.equal(
+        await page.evaluate(() =>
+          window.__tabContexts.at(-1)!.insertPrompt!({ label: '试卷', content: '可见面板提示' }),
+        ),
+        true,
+      );
+      await workspace().locator('.plugin-prompt-label').waitFor();
+      assert.equal(
+        await page.evaluate(() =>
+          window.__tabContexts.at(-1)!.insertPrompt!({ label: '试卷', content: 'x'.repeat(6001) }),
+        ),
+        false,
+      );
+      const oldContext = await page.evaluate(() => window.__tabContexts.length - 1);
+      await workspace()
+        .getByRole('button', { name: /新建会话/ })
+        .click();
+      await page.waitForFunction((index) => window.__tabContexts.length > index + 1, oldContext);
+      assert.equal(
+        await page.evaluate(
+          (index) =>
+            window.__tabContexts[index]!.insertPrompt!({
+              label: '试卷',
+              content: '旧草稿不能插入新草稿',
+            }),
+          oldContext,
+        ),
+        false,
+      );
+      assert.equal(await workspace().locator('.plugin-prompt-label').count(), 0);
       // Learn 模式不在插件 modes 中，入口不出现。
       await workspace().locator('.cy-mode-switch').getByText('Learn', { exact: true }).click();
       assert.equal(
         await workspace().getByRole('button', { name: '笔记标签', exact: true }).count(),
         0,
+      );
+      assert.equal(
+        await page.evaluate(() =>
+          window.__tabContexts.at(-1)!.insertPrompt!({ label: '试卷', content: '切换模式后禁止' }),
+        ),
+        false,
       );
       await workspace().locator('.cy-mode-switch').getByText('Work', { exact: true }).click();
 
@@ -157,6 +201,12 @@ test(
           ),
       );
       assert.equal(await page.getByRole('tab', { name: '笔记标签', exact: true }).count(), 0);
+      assert.equal(
+        await page.evaluate(() =>
+          window.__tabContexts.at(-1)!.insertPrompt!({ label: '试卷', content: '卸载后禁止' }),
+        ),
+        false,
+      );
       assert.deepEqual(errors, []);
     } finally {
       await app?.close();
