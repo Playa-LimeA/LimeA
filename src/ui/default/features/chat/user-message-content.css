@@ -34,7 +34,8 @@
   margin-top: var(--ui-space-2);
   color: var(--muted-foreground);
 }
-.cy-composer .ant-sender-slot[data-slot-key^='image-annotation-'] {
+.cy-composer .ant-sender-slot[data-slot-key^='image-annotation-'],
+.cy-composer .ant-sender-slot[data-slot-key^='plugin-prompt-'] {
   display: inline;
   height: auto;
   margin: 0;
@@ -56,4 +57,10 @@
   white-space: normal;
   word-break: normal;
   overflow-wrap: anywhere;
+}
+
+.plugin-prompt-popover {
+  white-space: pre-wrap;
+  max-height: min(400px, 60vh);
+  overflow-y: auto;
 }

@@ -101,6 +101,9 @@
 }
 .plugin-workspace-view {
   position: relative;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
   height: 100%;
   min-height: 0;
 }

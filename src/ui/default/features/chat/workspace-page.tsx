@@ -1,3 +1,4 @@
+import { appendPluginPrompt, type PluginPromptDraft } from '../../../../shared/plugin-prompt';
 import type { KnowledgeChatRequest } from '../knowledge/knowledge-chat';
 import { McpSettingsPage } from '../settings/mcp-settings-page';
 import { useCommandRuntime } from './use-command-runtime';
@@ -159,6 +160,28 @@ function WorkspaceContent({
     if (current.activeSessionId !== sessionId) return false;
     const existing = current.workspaceChoice.draft.content.trimEnd();
     current.workspaceChoice.setContent(existing ? `${existing}\n\n${text}` : text);
+    return true;
+  }, []);
+  const [promptFocus, setPromptFocus] = useState<{ draftId: string; id: string }>();
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  useEffect(() => {
+    setPromptFocus(undefined);
+  }, [active, chat.workspaceChoice.draft.id]);
+  const insertPrompt = useCallback((prompt: PluginPromptDraft, expectedDraftId: string) => {
+    const current = chatRef.current;
+    const draft = current.workspaceChoice.current.current;
+    if (
+      !activeRef.current ||
+      draft.id !== expectedDraftId ||
+      current.isRunning ||
+      current.isSending
+    )
+      return false;
+    const content = appendPluginPrompt(draft.content, prompt);
+    if (content === null) return false;
+    current.workspaceChoice.update(draft.id, { content });
+    setPromptFocus({ draftId: draft.id, id: crypto.randomUUID() });
     return true;
   }, []);
   const knowledgeChatHandling = useRef<string | null>(null);
@@ -754,6 +777,11 @@ function WorkspaceContent({
       {branchError && <p role="alert">{t('chat.branch.failed')}</p>}
       <ChatComposer
         draftId={chat.workspaceChoice.draft.id}
+        focusRequest={
+          active && promptFocus?.draftId === chat.workspaceChoice.draft.id
+            ? promptFocus.id
+            : undefined
+        }
         onRestoreDraft={({ value, inputContext }) =>
           chat.workspaceChoice.update(chat.workspaceChoice.current.current.id, {
             content: value,
@@ -1338,6 +1366,8 @@ function WorkspaceContent({
                           openSettings();
                         }}
                         onInsertDraftText={insertDraftText}
+                        draftId={chat.workspaceChoice.draft.id}
+                        onInsertPrompt={insertPrompt}
                         availableEntries={modeConfig.panels}
                         key={JSON.stringify([
                           chat.activeSessionId,

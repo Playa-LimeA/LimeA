@@ -1,3 +1,4 @@
+import { pluginPromptDisplayText } from '../../shared/plugin-prompt.ts';
 import { messageInputContextSchema } from '../../shared/contracts/message-input-context.ts';
 import { modelInputContent } from './message-input-context.ts';
 import { pluginToolNameSchema } from '../../shared/contracts/tools/plugin.ts';
@@ -67,7 +68,7 @@ export type ChatModelConnection = ModelConnection & {
 };
 
 function titleFrom(content: string): string {
-  const firstLine = content.split(/\r?\n/, 1)[0]?.trim() ?? '';
+  const firstLine = pluginPromptDisplayText(content).split(/\r?\n/, 1)[0]?.trim() ?? '';
   return [...firstLine].slice(0, 72).join('') || '新会话';
 }
 
