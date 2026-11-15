@@ -13,14 +13,12 @@ import {
   Globe,
   Monitor,
   Palette,
-  Settings,
   Settings2,
   SlidersHorizontal,
   Smartphone,
   Sparkles,
   Store,
   Speech,
-  UserRound,
   UserRoundGroup,
   Webhook,
 } from 'lucide-react';
@@ -60,8 +58,6 @@ export type SettingsPageId =
 export function SettingsSidebar({
   onBack,
   isSaving,
-  nickname,
-  avatarUrl,
   page = 'models',
   onPageChange,
 }: {
@@ -69,8 +65,6 @@ export function SettingsSidebar({
   page?: SettingsPageId;
   onPageChange?: (page: SettingsPageId) => void;
   isSaving: boolean;
-  nickname: string;
-  avatarUrl: string | null;
 }) {
   const { t } = useTranslation('shell');
   const groups: { label: string; items: SettingsNavItem[] }[] = [
@@ -249,19 +243,6 @@ export function SettingsSidebar({
           active: page === 'disclaimer',
         })}
       </nav>
-      <div className="sidebar-footer settings-sidebar-footer">
-        <div className="sidebar-profile">
-          <span aria-hidden="true" className="sidebar-avatar">
-            {avatarUrl ? (
-              <img alt="" className="user-avatar-image" src={avatarUrl} />
-            ) : (
-              <UserRound className="size-icon-md" strokeWidth={1.7} />
-            )}
-          </span>
-          <span className="sidebar-profile-name">{nickname || t('settings.profileName')}</span>
-        </div>
-        <Settings aria-hidden="true" className="settings-footer-icon size-icon-md" />
-      </div>
     </aside>
   );
 }

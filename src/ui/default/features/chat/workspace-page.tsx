@@ -930,9 +930,7 @@ function WorkspaceContent({
                 <SettingsSidebar
                   page={settingsPage}
                   onPageChange={setSettingsPage}
-                  avatarUrl={avatarUrl}
                   isSaving={isSavingModelSettings || isSavingCharacterSettings}
-                  nickname={nickname}
                   onBack={() => setActiveView('workspace')}
                 />
               ) : (
