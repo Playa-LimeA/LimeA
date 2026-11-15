@@ -272,6 +272,44 @@ test('仅有浏览器授权不改变命令沙箱范围，也不禁止后台命�
   assert.deepEqual(result.domains, []);
 });
 
+test('受限档位声明域名而平台代理不可用时，在请求授权前报错', async () => {
+  const fake = makeStore();
+  const shell = {
+    id: 'bash',
+    name: 'Bash',
+    dialect: 'bash',
+    version: '5.2',
+    file: '/bin/bash',
+    args: ['-c'],
+  } as ShellSnapshot;
+  const needs: unknown[] = [];
+  const permissions = createToolPermissions(
+    fake.store,
+    createWorkspacePaths(),
+    (_mode, request) => {
+      needs.push(request);
+      if (request?.domains)
+        throw Object.assign(new Error('需要 socat'), { code: 'DOMAIN_SCOPE_UNSUPPORTED' });
+    },
+    async () => shell,
+  );
+  await assert.rejects(
+    permissions.authorize(
+      { ...run, workspaceRoot: process.cwd(), shellSnapshot: shell },
+      {
+        ...execution,
+        name: 'shell',
+        input: { command: 'curl https://example.test', access: { domains: ['example.test'] } },
+      } as ToolExecution,
+      new AbortController().signal,
+      async () => assert.fail('不应出卡'),
+    ),
+    { code: 'DOMAIN_SCOPE_UNSUPPORTED' },
+  );
+  assert.equal(fake.createApprovalCount, 0);
+  assert.deepEqual(needs.at(-1), { domains: true });
+});
+
 test('新站点在自动审批档仍请求一次本运行域名授权', async () => {
   const fake = makeStore();
   const permissions = createToolPermissions(fake.store, createWorkspacePaths());

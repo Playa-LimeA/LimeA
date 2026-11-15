@@ -60,7 +60,7 @@ export function createToolPermissions(
   store: ConversationStore,
   /** 授权时的磁盘路径解析，由后台装配注入基础设施实现。 */
   paths: WorkspacePaths,
-  assertCommandMode?: (mode: 'request' | 'auto' | 'full') => void,
+  assertCommandMode?: (mode: 'request' | 'auto' | 'full', needs?: { domains?: boolean }) => void,
   resolveCommandShell?: (mode: 'request' | 'auto' | 'full') => Promise<ShellSnapshot>,
   resolveImagePath?: (referenceId: string, sessionId: string) => Promise<string>,
   browserTarget?: (sessionId: string, input: BrowserInput) => Promise<string[]>,

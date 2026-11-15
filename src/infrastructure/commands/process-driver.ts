@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
-import { readFile, unlink, writeFile } from 'node:fs/promises';
+import { readFile, realpath, unlink, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { CommandProcessDriver } from '../../application/ports/command-process.ts';
 import {
@@ -15,7 +15,7 @@ import { MXC_VERSION } from '../../shared/sandbox/mxc-version.ts';
 import { startMxcProcess, readMxcReceipt } from './mxc-process.ts';
 import { restrictedShellReason } from './shell-support.ts';
 import { createWindowsBootReader } from './windows-boot.ts';
-import { reconcileBwrap, startBwrapProcess } from './bwrap-process.ts';
+import { reconcileBwrap, startBwrapProcess, type BwrapProxyResources } from './bwrap-process.ts';
 import { startProcessGroup } from './process-group.ts';
 
 const LINUX = process.platform === 'linux' && process.arch === 'x64';
@@ -76,9 +76,31 @@ export function createCommandProcessDriver(options: {
   nativeResources?: string;
   readBootTime?: () => Promise<number | null>;
   /** Linux：系统 bwrap 路径与可用性探测结果；不可用时受限档位拒绝，完全访问退回进程组。 */
-  linux?: { bwrap: string; ready: () => boolean };
+  linux?: {
+    bwrap: string;
+    ready: () => boolean;
+    /** 域名代理：系统 socat、项目内置 ripgrep 与代理辅助脚本；缺失时受限档位不能使用域名授权。 */
+    network?: { socat: () => string | null; ripgrep: () => Promise<string>; hostScript: string };
+  };
 }): CommandProcessDriver {
   const readBootTime = options.readBootTime ?? createWindowsBootReader();
+  /** 解析域名代理所需的程序；任一缺失时命令未运行。 */
+  const proxyResources = async (): Promise<BwrapProxyResources> => {
+    const network = options.linux?.network;
+    const socat = network?.socat();
+    if (!network || !socat)
+      throw new CommandError('DOMAIN_SCOPE_UNSUPPORTED', '网络代理不可用，命令未运行');
+    try {
+      return {
+        socat: await realpath(socat),
+        ripgrep: await network.ripgrep(),
+        node: process.execPath,
+        hostScript: network.hostScript,
+      };
+    } catch {
+      throw new CommandError('SPAWN_FAILED', '网络代理所需的内置组件不可用，命令未运行');
+    }
+  };
   return {
     describe(mode) {
       if (LINUX) {
@@ -112,6 +134,14 @@ export function createCommandProcessDriver(options: {
           profileObserved: 'unknown',
         },
       };
+    },
+    domainAvailability(mode) {
+      if (!LINUX || mode === 'full') return null;
+      if (!options.linux?.network)
+        return '当前环境的受限命令暂不支持域名授权，命令尚未执行。需要联网时请让用户切换到完全访问，不要换用其他方式绕开。';
+      if (!options.linux.network.socat())
+        return '受限命令的域名授权需要系统安装 socat（如 apt install socat），命令尚未执行。请告知用户安装，或让用户切换到完全访问，不要换用其他方式绕开。';
+      return null;
     },
     availability(mode, shell) {
       if (LINUX) {
@@ -217,11 +247,13 @@ export function createCommandProcessDriver(options: {
           // 受限档位不降级为普通执行。
           throw new CommandError('SANDBOX_SCOPE_UNVERIFIED', '命令沙箱尚未就绪');
         if (!sandboxed) return startProcessGroup(record, scope, env);
+        const mode = record.permissionMode === 'full' ? 'full' : 'restricted';
         return startBwrapProcess(record, scope, {
           controlDirectory: options.controlDirectory,
           bwrap: options.linux!.bwrap,
           environment: env,
-          mode: record.permissionMode === 'full' ? 'full' : 'restricted',
+          mode,
+          proxy: mode === 'restricted' && scope.domains?.length ? await proxyResources() : null,
         });
       }
       // 未实测的原生隔离/进程组组合不开放，不以普通执行替代。

@@ -57,6 +57,9 @@ import {
   createCommandProcessDriver,
 } from '../../infrastructure/commands/process-driver';
 import { linuxBwrapPath } from '../../infrastructure/commands/bwrap-process';
+import { linuxSocatPath } from '../../infrastructure/commands/linux-proxy';
+import { createRipgrepResolver } from '../../infrastructure/filesystem/ripgrep-runtime';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createDatabaseClient } from '../../infrastructure/database/client';
 import { createChatService } from '../../application/conversations/chat-service';
@@ -243,7 +246,7 @@ export function composeServices(options: {
   const permissions = createToolPermissions(
     database.store,
     createWorkspacePaths(),
-    (mode) => commands.assertAvailable(mode),
+    (mode, needs) => commands.assertAvailable(mode, needs),
     (mode) => commands.snapshot(mode),
     images.resolvePath,
     browsers.permissionTarget,
@@ -312,6 +315,11 @@ export function composeServices(options: {
       linux: {
         bwrap: linuxBwrapPath(),
         ready: () => sandbox.getState().status === 'ready',
+        network: {
+          socat: () => linuxSocatPath(undefined, existsSync),
+          ripgrep: createRipgrepResolver(join(options.entryDirectory, 'search-resources')),
+          hostScript: join(options.entryDirectory, 'linux-proxy-host.cjs'),
+        },
       },
     }),
   });
