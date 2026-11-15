@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { posix } from 'node:path';
-import { toolchainMounts, type ToolchainFs } from './bwrap-toolchain.ts';
+import { toolchainMounts, windowsDriveMounts, type ToolchainFs } from './bwrap-toolchain.ts';
 
 /** 内存文件系统：目录以 / 结尾，符号链接写作 '-> 目标'，其余为文件内容。 */
 function memory(tree: Record<string, string>): ToolchainFs {
@@ -196,4 +196,39 @@ test('未识别目录中的符号链接：指向已知布局挂其前缀，否�
     ),
     ['/home/u/.local/bin', '/home/u/.nvm/versions/node/v24', '/srv/apps/tool'],
   );
+});
+
+test('WSL 的 Windows 盘不作为工具链挂载也不扫描', async () => {
+  const fs = memory({
+    ...dirs('/mnt', '/mnt/c', '/mnt/c/Windows', '/mnt/c/Windows/System32', '/srv', '/srv/bin'),
+  });
+  assert.deepEqual(
+    await toolchainMounts(
+      { ...base, path: ['/mnt/c/Windows/System32', '/srv/bin'], excluded: ['/mnt/c'] },
+      fs,
+    ),
+    ['/srv/bin'],
+  );
+});
+
+test('从 /proc/mounts 识别 drvfs 与 9p 挂载点，处理转义空格', async () => {
+  const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = await mkdtemp(join(tmpdir(), 'limea-mounts-'));
+  const file = join(dir, 'mounts');
+  await writeFile(
+    file,
+    [
+      '/dev/sdd / ext4 rw 0 0',
+      String.raw`C:\134 /mnt/c 9p rw,dirsync,aname=drvfs 0 0`,
+      String.raw`D:\134 /mnt/my\040drive drvfs rw 0 0`,
+      'proc /proc proc rw 0 0',
+    ].join('\n'),
+  );
+  try {
+    assert.deepEqual(await windowsDriveMounts(file), ['/mnt/c', '/mnt/my drive']);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

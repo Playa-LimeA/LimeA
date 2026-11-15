@@ -19,7 +19,7 @@ import {
   bwrapArgs,
   type BwrapPlanInput,
 } from './bwrap-plan.ts';
-import { systemEntries, toolchainMounts } from './bwrap-toolchain.ts';
+import { systemEntries, toolchainMounts, windowsDriveMounts } from './bwrap-toolchain.ts';
 
 // bubblewrap 执行：启动握手、停止与进程树核实，规则见 docs/commands/sandbox-linux-design.md §7.1。
 // 外层 bwrap 只是监控进程；整棵树结束的证据是沙箱初始进程（PID 命名空间 1 号进程）在宿主上已退出。
@@ -207,6 +207,7 @@ export async function startBwrapProcess(
             workspace: scope.workspaceRoot,
             environment: options.environment,
             systemDirectories: LINUX_SYSTEM_DIRECTORIES,
+            excluded: await windowsDriveMounts(),
           })
         : [],
       readPaths: scope.readPaths ?? [],

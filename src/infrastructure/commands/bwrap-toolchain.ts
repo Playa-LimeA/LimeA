@@ -33,6 +33,8 @@ export interface ToolchainInput {
   workspace: string;
   environment: Readonly<Record<string, string | undefined>>;
   systemDirectories: readonly string[];
+  /** 不作为工具链挂载、也不扫描的位置，如 WSL 中的 Windows 盘（见 windowsDriveMounts）。 */
+  excluded?: readonly string[];
 }
 
 export async function toolchainMounts(input: ToolchainInput, fs: ToolchainFs = nodeToolchainFs) {
@@ -46,8 +48,11 @@ export async function toolchainMounts(input: ToolchainInput, fs: ToolchainFs = n
     rustup: env('RUSTUP_HOME', posix.join(input.home, '.rustup')),
   };
   const mounts = new Set<string>();
+  const excluded = (path: string) => (input.excluded ?? []).some((dir) => within(dir, path));
   const covered = (path: string) =>
-    input.systemDirectories.some((dir) => within(dir, path)) || within(input.workspace, path);
+    input.systemDirectories.some((dir) => within(dir, path)) ||
+    within(input.workspace, path) ||
+    excluded(path);
   const add = (path: string) => {
     // 不挂家目录本身或其上层；系统目录与工作区本来已在挂载表中。
     if (within(path, input.home) || covered(path)) return false;
@@ -83,7 +88,7 @@ export async function toolchainMounts(input: ToolchainInput, fs: ToolchainFs = n
     return null;
   };
   for (const entry of input.path) {
-    if (!posix.isAbsolute(entry)) continue;
+    if (!posix.isAbsolute(entry) || excluded(entry)) continue;
     const dir = await fs.realpath(entry);
     if (!dir || covered(dir) || !(await isDir(dir))) continue;
     const known = await layout(dir);
@@ -120,4 +125,21 @@ export async function systemEntries(paths: readonly string[], linkable: readonly
     else entries.push({ path });
   }
   return entries;
+}
+
+/**
+ * WSL 挂载的 Windows 盘（drvfs/9p）。WSL 默认把 Windows 的 PATH 追加进来，这些目录不是 Linux 工具链，
+ * 挂进受限沙箱会免审批开放 Windows 侧目录；扫描它们也很慢。需要时照常走目录审批。
+ */
+export async function windowsDriveMounts(mounts = '/proc/mounts'): Promise<string[]> {
+  const text = await readFile(mounts, 'utf8').catch(() => '');
+  return (
+    text
+      .split('\n')
+      .map((line) => line.split(' '))
+      .filter((fields) => fields[2] === '9p' || fields[2] === 'drvfs')
+      // /proc/mounts 把挂载点中的空格转义为 \040。
+      .map((fields) => fields[1]!.replaceAll('\\040', ' '))
+      .filter((path) => path.startsWith('/') && path !== '/')
+  );
 }
