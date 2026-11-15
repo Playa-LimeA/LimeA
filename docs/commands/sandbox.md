@@ -132,7 +132,7 @@ Windows 的首次启动初始化流程不能当作三端通用安装器。macOS/
 
 目前没有可用的 macOS 测试环境，因此不开放 macOS 命令。缺少平台环境时不把依赖检查、静态分析或 Windows 测试记作通过；获得对应系统测试环境后再执行上表验收。
 
-Linux 的接入设计见 [Linux 命令沙箱接入设计](./sandbox-linux-design.md)。2026-11-15 在 WSL2 Ubuntu 26.04（内核 6.18，bubblewrap 0.11.1）上以 `pnpm test:commands:linux` 实测通过：工作区读写、工作区外不可见、只读授权目录不可写、默认断网、后台子进程清理、停止、外层被强杀、启动握手失败、重启后核对与完全访问。尚未验收的部分：Linux 上运行完整的 Electron 应用（审批卡、界面与数据库生命周期）、原生 Linux 发行版、打包产物。
+Linux 的接入设计见 [Linux 命令沙箱接入设计](./sandbox-linux-design.md)。2026-11-15 在 WSL2 Ubuntu 26.04（内核 6.18，bubblewrap 0.11.1）上以 `pnpm test:commands:linux` 实测通过：工作区读写、工作区外不可见、只读授权目录不可写、默认断网、后台子进程清理、停止、外层被强杀、启动握手失败、重启后核对与完全访问。同日在同一环境中运行完整的 Electron 应用，`tests/command-blocked-approval-electron.test.ts` 通过：受限命令被拦截后出目录批准卡，批准后模型重跑读到内容，拒绝后不再执行新命令。该用例在 Linux 上需要可用的系统密钥环（应用拒绝 Electron 的明文 `basic_text` 后端保存模型密钥）与中文界面，可在独立 D-Bus 会话中以临时口令解锁 `gnome-keyring` 并设置 `LANG=zh_CN.UTF-8` 运行。尚未验收的部分：原生 Linux 发行版、打包产物。
 
 Linux 的已知限制：
 
