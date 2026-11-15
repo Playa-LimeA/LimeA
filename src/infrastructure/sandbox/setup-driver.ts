@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { SandboxSetupDriver } from '../../application/projects/sandbox-setup';
 import { loadMxcRuntime } from './mxc-runtime';
+import { linuxBwrapPath, probeBwrap } from '../commands/bwrap-process';
 
 export const SANDBOX_INSTALL_TIMEOUT_MS = 120_000;
 export const SANDBOX_RECOVERY_TIMEOUT_MS = 30_000;
@@ -41,6 +42,11 @@ export function createSandboxSetupDriver(
         )
           return 'missing';
         await sdk.verifyWindowsWfpEgress({ srtWin });
+      } else if (process.platform === 'linux') {
+        // Linux 使用系统 bubblewrap 隔离，不依赖上游运行库的 socat、ripgrep 检查。
+        const result = await probeBwrap(linuxBwrapPath());
+        if (result === 'missing') throw new Error('sandbox-dependencies-missing');
+        if (result === 'denied') throw new Error('sandbox-platform-unsupported');
       } else {
         if (!sdk.SandboxManager.isSupportedPlatform())
           throw new Error('sandbox-platform-unsupported');

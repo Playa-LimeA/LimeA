@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isSandboxBlock } from './sandbox-block.ts';
+import { blockedAccessNotice, hintsWhenUnresolved, isSandboxBlock } from './sandbox-block.ts';
 
 // 标准错误样本取自 Windows 能力原型（PR #37）在真实沙箱中的输出。
 const powershellDenied = [
@@ -50,11 +50,10 @@ test('正常失败与成功不判为拦截', () => {
   );
 });
 
-test('受限档位未支持的方言不触发', () => {
-  assert.equal(
-    isSandboxBlock({ dialect: 'bash', exitCode: 1, stderr: 'Permission denied' }),
-    false,
-  );
+test('受限档位按方言识别：CMD 文本不用于 PowerShell，PowerShell 文本不用于 POSIX', () => {
+  // Windows 的 Git Bash 只在完全访问档位可用，命令服务对完全访问不做拦截识别。
+  assert.equal(isSandboxBlock({ dialect: 'pwsh', exitCode: 1, stderr: '拒绝访问。' }), false);
+  assert.equal(isSandboxBlock({ dialect: 'bash', exitCode: 1, stderr: 'PermissionDenied' }), false);
 });
 
 test('PowerShell 7 简洁错误视图只有异常文本，也识别为拦截', () => {
@@ -63,4 +62,31 @@ test('PowerShell 7 简洁错误视图只有异常文本，也识别为拦截', (
   assert.equal(isSandboxBlock({ dialect: 'pwsh', exitCode: 1, stderr: concise }), true);
   const chinese = 'Get-Content: 对路径“C:\\Users\\a\\secret.txt”的访问被拒绝。\r\n';
   assert.equal(isSandboxBlock({ dialect: 'pwsh', exitCode: 1, stderr: chinese }), true);
+});
+
+test('POSIX 方言：不存在、只读文件系统与权限报错进入出卡流程，正常失败不进入', () => {
+  for (const stderr of [
+    'cat: /home/u/secret: No such file or directory\n',
+    "touch: cannot touch '/srv/a': Read-only file system\n",
+    'bash: /srv/a: Permission denied\n',
+    "rm: cannot remove '/x': Operation not permitted\n",
+  ])
+    assert.equal(isSandboxBlock({ dialect: 'bash', exitCode: 1, stderr }), true);
+  assert.equal(isSandboxBlock({ dialect: 'zsh', exitCode: 2, stderr: 'syntax error' }), false);
+  assert.equal(
+    isSandboxBlock({ dialect: 'bash', exitCode: 0, stderr: 'No such file or directory' }),
+    false,
+  );
+});
+
+test('POSIX 方言推断不出目录时，只有权限类报错才提示可能被拦截', () => {
+  const none = { status: 'none', approved: [], denied: [] } as const;
+  assert.equal(hintsWhenUnresolved('bash', 'cat: /x: No such file or directory'), false);
+  assert.equal(
+    blockedAccessNotice(none, { hintWhenUnresolved: hintsWhenUnresolved('bash', 'No such file') }),
+    null,
+  );
+  assert.equal(hintsWhenUnresolved('bash', 'touch: /x: Read-only file system'), true);
+  assert.equal(hintsWhenUnresolved('pwsh', 'anything'), true);
+  assert.match(blockedAccessNotice(none)!, /access\.directories/);
 });

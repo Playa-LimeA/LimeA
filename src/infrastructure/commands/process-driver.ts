@@ -3,7 +3,11 @@ import { join } from 'node:path';
 import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { CommandProcessDriver } from '../../application/ports/command-process.ts';
-import { CommandError, type CommandRecord } from '../../shared/contracts/commands.ts';
+import {
+  CommandError,
+  PROCESS_GROUP_POLICY_VERSION,
+  type CommandRecord,
+} from '../../shared/contracts/commands.ts';
 import { windowsJobScript, windowsCommandLine } from './windows-job.ts';
 import { consoleLauncher } from './console-launcher.ts';
 import { existsSync } from 'node:fs';
@@ -11,6 +15,11 @@ import { MXC_VERSION } from '../../shared/sandbox/mxc-version.ts';
 import { startMxcProcess, readMxcReceipt } from './mxc-process.ts';
 import { restrictedShellReason } from './shell-support.ts';
 import { createWindowsBootReader } from './windows-boot.ts';
+import { reconcileBwrap, startBwrapProcess } from './bwrap-process.ts';
+import { startProcessGroup } from './process-group.ts';
+
+const LINUX = process.platform === 'linux' && process.arch === 'x64';
+const WINDOWS = process.platform === 'win32' && process.arch === 'x64';
 
 function commandText(record: CommandRecord): string {
   if (record.shell.dialect === 'pwsh')
@@ -43,6 +52,19 @@ export function commandEnvironment(): NodeJS.ProcessEnv {
     'LANG',
     'LC_ALL',
     'TERM',
+    // Linux 用户与工具链布局：bwrap 按这些变量识别 nvm、pyenv、Rust 等安装位置。
+    'USER',
+    'LOGNAME',
+    'SHELL',
+    'NVM_DIR',
+    'FNM_DIR',
+    'VOLTA_HOME',
+    'PYENV_ROOT',
+    'VIRTUAL_ENV',
+    'CARGO_HOME',
+    'RUSTUP_HOME',
+    'GOROOT',
+    'GOPATH',
   ])
     if (process.env[name] !== undefined) result[name] = process.env[name];
   result['NO_COLOR'] = '1';
@@ -53,10 +75,34 @@ export function createCommandProcessDriver(options: {
   mxc?: { resources: string; hostPath: string; srtHelper: string; ready?: () => boolean };
   nativeResources?: string;
   readBootTime?: () => Promise<number | null>;
+  /** Linux：系统 bwrap 路径与可用性探测结果；不可用时受限档位拒绝，完全访问退回进程组。 */
+  linux?: { bwrap: string; ready: () => boolean };
 }): CommandProcessDriver {
   const readBootTime = options.readBootTime ?? createWindowsBootReader();
   return {
     describe(mode) {
+      if (LINUX) {
+        const sandboxed = options.linux?.ready() === true;
+        return {
+          policyVersion:
+            mode === 'full'
+              ? sandboxed
+                ? 'bwrap-full:v1'
+                : PROCESS_GROUP_POLICY_VERSION
+              : 'bwrap:v1',
+          environment: {
+            path: null,
+            account:
+              mode === 'full'
+                ? sandboxed
+                  ? 'current-user'
+                  : 'current-user:process-group-cleanup-unverified'
+                : 'bwrap:current-user',
+            profile: 'enabled',
+            profileObserved: 'unknown',
+          },
+        };
+      }
       return {
         policyVersion: mode === 'full' ? 'windows-job-v2' : `mxc:${MXC_VERSION.commit}:v1`,
         environment: {
@@ -68,8 +114,13 @@ export function createCommandProcessDriver(options: {
       };
     },
     availability(mode, shell) {
-      if (process.platform !== 'win32' || process.arch !== 'x64')
-        return '当前平台的命令隔离与进程树停止尚未验收';
+      if (LINUX) {
+        if (mode !== 'full' && options.linux?.ready() !== true)
+          return '命令沙箱尚未就绪：请安装 bubblewrap 并确认系统允许非特权用户命名空间';
+        if (mode !== 'full' && shell) return restrictedShellReason(shell);
+        return null;
+      }
+      if (!WINDOWS) return '当前平台的命令隔离与进程树停止尚未验收';
       if (
         mode !== 'full' &&
         (!options.mxc ||
@@ -83,6 +134,7 @@ export function createCommandProcessDriver(options: {
       return null;
     },
     async reconcile(record) {
+      if (LINUX) return reconcileBwrap(options.controlDirectory, record);
       if (record.permissionMode !== 'full') {
         const receipt = await readMxcReceipt(options.controlDirectory, record);
         if (receipt?.phase === 'failed' && receipt.started === false && receipt.verified === true)
@@ -158,8 +210,22 @@ export function createCommandProcessDriver(options: {
       }
     },
     async start(record, scope) {
+      if (LINUX) {
+        const env = commandEnvironment();
+        const sandboxed = options.linux?.ready() === true;
+        if (record.permissionMode !== 'full' && !sandboxed)
+          // 受限档位不降级为普通执行。
+          throw new CommandError('SANDBOX_SCOPE_UNVERIFIED', '命令沙箱尚未就绪');
+        if (!sandboxed) return startProcessGroup(record, scope, env);
+        return startBwrapProcess(record, scope, {
+          controlDirectory: options.controlDirectory,
+          bwrap: options.linux!.bwrap,
+          environment: env,
+          mode: record.permissionMode === 'full' ? 'full' : 'restricted',
+        });
+      }
       // 未实测的原生隔离/进程组组合不开放，不以普通执行替代。
-      if (process.platform !== 'win32' || process.arch !== 'x64')
+      if (!WINDOWS)
         throw new CommandError('PLATFORM_UNVERIFIED', '当前平台的命令隔离与进程树停止尚未验收');
       let executable = record.shell.file,
         args = [...record.shell.args, commandText(record)];

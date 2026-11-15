@@ -56,6 +56,7 @@ import {
   commandEnvironment,
   createCommandProcessDriver,
 } from '../../infrastructure/commands/process-driver';
+import { linuxBwrapPath } from '../../infrastructure/commands/bwrap-process';
 import { join } from 'node:path';
 import { createDatabaseClient } from '../../infrastructure/database/client';
 import { createChatService } from '../../application/conversations/chat-service';
@@ -306,6 +307,10 @@ export function composeServices(options: {
           process.arch,
           'srt-win.exe',
         ),
+        ready: () => sandbox.getState().status === 'ready',
+      },
+      linux: {
+        bwrap: linuxBwrapPath(),
         ready: () => sandbox.getState().status === 'ready',
       },
     }),

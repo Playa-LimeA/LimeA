@@ -980,6 +980,8 @@ export const enUS = {
     bytes: '{{count}} bytes',
     exitCode: 'Exit code {{code}}',
     cleanupUnknown: 'Cleanup unconfirmed',
+    processGroupCleanup:
+      'Bubblewrap is unavailable, so this command ran as a process group: stop and cleanup cover only that group, and background processes that left it may remain.',
     stdout: 'Standard output',
     stderr: 'Standard error',
     tail: 'Refresh tail',

@@ -1,6 +1,11 @@
 import type { ShellSnapshot } from '../../shared/contracts/commands.ts';
 
 export function restrictedShellReason(shell: ShellSnapshot): string | null {
+  // Linux 受限档位以 bubblewrap 隔离系统 bash/zsh，不受 Windows 解释器验收清单约束。
+  if (shell.platform === 'linux')
+    return shell.dialect === 'bash' || shell.dialect === 'zsh'
+      ? null
+      : 'Linux 受限命令仅支持 bash 或 zsh';
   if (shell.dialect === 'bash')
     return 'Git Bash 仅在完全访问模式下可用；受限模式自动回退到 PowerShell 7、CMD 或 PowerShell 5.1';
   if (shell.dialect === 'cmd') return null;

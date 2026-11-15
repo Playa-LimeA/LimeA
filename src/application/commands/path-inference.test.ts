@@ -105,9 +105,12 @@ test('CMD：%VAR%、重定向、写命令与复制目标', () => {
   assert.deepEqual(infer('cmd', 'type C:\\a^&b.txt'), ['read:C:\\a&b.txt']);
 });
 
-test('受限档位未支持的方言不推断', () => {
+test('bash/zsh 交给 POSIX 推断，不按 Windows 路径规则解析', () => {
+  // 详细用例见 path-inference-posix.test.ts。
   assert.deepEqual(
-    inferPaths({ command: 'cat /etc/passwd', dialect: 'bash', cwd, environment }),
-    [],
+    inferPaths({ command: 'cat /etc/passwd', dialect: 'bash', cwd: '/w', environment }).map(
+      (p) => p.path,
+    ),
+    ['/etc/passwd'],
   );
 });
