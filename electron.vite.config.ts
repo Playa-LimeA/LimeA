@@ -208,6 +208,7 @@ export default defineConfig({
           'database-worker': resolve('src/infrastructure/database/worker.ts'),
           'plugin-database-worker': resolve('src/plugins/backend/database-worker.ts'),
           'mxc-command-host': resolve('src/infrastructure/commands/mxc-command-host.ts'),
+          'linux-proxy-host': resolve('src/infrastructure/commands/linux-proxy-host.ts'),
         },
         output: {
           format: 'cjs',

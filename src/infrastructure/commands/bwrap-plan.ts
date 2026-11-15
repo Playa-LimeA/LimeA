@@ -105,6 +105,87 @@ export interface BwrapPlanInput {
   home: { path: string; overlay: string } | null;
   statusFd: number;
   blockFd: number;
+  /** 本次执行的域名代理（只在受限档位且有批准域名时）；见 docs/commands/sandbox-linux-network-design.md §4。 */
+  proxy?: BwrapProxy | null;
+}
+
+export interface BwrapProxy {
+  /** 宿主上代理的 Unix 套接字。 */
+  socket: string;
+  /** 代理认证令牌，只进入沙箱环境变量。 */
+  token: string;
+  /** socat 在宿主上的真实路径。 */
+  socat: string;
+}
+
+/** 沙箱内代理套接字的固定位置与回环监听端口。 */
+export const PROXY_SOCKET_TARGET = '/run/limea/proxy.sock';
+export const PROXY_PORT = 3128;
+
+/**
+ * 沙箱内转发启动器：固定文本，不拼接用户内容。第一个位置参数是 socat，其余是用户 shell 与命令。
+ * 等 socat 在回环上监听后 exec 用户 shell，使 PID、退出码与信号语义与无代理时相同。
+ */
+export const PROXY_LAUNCHER = [
+  's=$1; shift',
+  `"$s" TCP-LISTEN:${PROXY_PORT},bind=127.0.0.1,fork,reuseaddr UNIX-CONNECT:${PROXY_SOCKET_TARGET} </dev/null >/dev/null 2>&1 &`,
+  'i=0',
+  // /proc/net/tcp 中 0100007F:0C38 为 127.0.0.1:3128，状态 0A 为监听。
+  `until grep -q ': 0100007F:${PROXY_PORT.toString(16).toUpperCase().padStart(4, '0')} 00000000:0000 0A ' /proc/net/tcp 2>/dev/null; do`,
+  '  i=$((i + 1))',
+  '  [ "$i" -le 250 ] || { echo \'[LimeA sandbox] 网络代理转发未能就绪\' >&2; exit 125; }',
+  '  sleep 0.02',
+  'done',
+  'unset s i',
+  'exec "$@"',
+].join('\n');
+
+/** 代理环境变量：所有流量经沙箱内转发进入代理；沙箱自己的回环直连。 */
+export function proxyEnvironment(token: string): Record<string, string> {
+  const url = `http://srt:${token}@127.0.0.1:${PROXY_PORT}`;
+  const noProxy = 'localhost,127.0.0.1,::1';
+  return {
+    HTTP_PROXY: url,
+    HTTPS_PROXY: url,
+    ALL_PROXY: url,
+    http_proxy: url,
+    https_proxy: url,
+    all_proxy: url,
+    NO_PROXY: noProxy,
+    no_proxy: noProxy,
+    // 预先发送基本认证，避免 git 遇到 407 后调用凭据助手。
+    GIT_CONFIG_PARAMETERS: "'http.proxyAuthMethod=basic'",
+  };
+}
+
+/** 只用 PID 命名空间管理生命周期：文件、设备与网络与当前用户一致。 */
+export function lifecycleArgs(
+  statusFd: number,
+  blockFd: number,
+  cwd: string,
+  argv: readonly string[],
+) {
+  return [
+    '--bind',
+    '/',
+    '/',
+    '--dev-bind',
+    '/dev',
+    '/dev',
+    '--proc',
+    '/proc',
+    '--unshare-pid',
+    '--die-with-parent',
+    '--new-session',
+    '--json-status-fd',
+    String(statusFd),
+    '--block-fd',
+    String(blockFd),
+    '--chdir',
+    cwd,
+    '--',
+    ...argv,
+  ];
 }
 
 export function bwrapMounts(input: BwrapPlanInput): BwrapMount[] {
@@ -126,7 +207,12 @@ export function bwrapMounts(input: BwrapPlanInput): BwrapMount[] {
 }
 
 export function bwrapArgs(input: BwrapPlanInput): string[] {
-  const handshake = [
+  const argv = [input.shell.file, ...input.shell.args, input.command];
+  if (input.mode === 'full')
+    // 完全访问只用 PID 命名空间管理生命周期，文件、设备与网络与当前用户一致。
+    return lifecycleArgs(input.statusFd, input.blockFd, input.cwd, argv);
+  const args = [
+    '--unshare-all',
     '--die-with-parent',
     '--new-session',
     '--json-status-fd',
@@ -134,27 +220,29 @@ export function bwrapArgs(input: BwrapPlanInput): string[] {
     '--block-fd',
     String(input.blockFd),
   ];
-  const tail = ['--chdir', input.cwd, '--', input.shell.file, ...input.shell.args, input.command];
-  if (input.mode === 'full')
-    // 完全访问只用 PID 命名空间管理生命周期，文件、设备与网络与当前用户一致。
-    return [
-      '--bind',
-      '/',
-      '/',
-      '--dev-bind',
-      '/dev',
-      '/dev',
-      '--proc',
-      '/proc',
-      '--unshare-pid',
-      ...handshake,
-      ...tail,
-    ];
-  const args = ['--unshare-all', ...handshake];
   for (const item of input.system)
     if (item.symlink) args.push('--symlink', item.symlink, item.path);
   args.push('--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp');
   for (const mount of bwrapMounts(input))
     args.push(mount.mode === 'rw' ? '--bind' : '--ro-bind', mount.source, mount.target);
-  return [...args, ...tail];
+  const proxy = input.proxy;
+  if (!proxy) return [...args, '--chdir', input.cwd, '--', ...argv];
+  // 套接字只读挂载：连接不受影响，沙箱内不能删除或替换它。socat 不在已挂载的系统目录时单独挂载。
+  args.push('--ro-bind', proxy.socket, PROXY_SOCKET_TARGET);
+  if (!input.system.some((item) => !item.symlink && within(item.path, proxy.socat)))
+    args.push('--ro-bind', proxy.socat, proxy.socat);
+  for (const [name, value] of Object.entries(proxyEnvironment(proxy.token)))
+    args.push('--setenv', name, value);
+  return [
+    ...args,
+    '--chdir',
+    input.cwd,
+    '--',
+    '/bin/sh',
+    '-c',
+    PROXY_LAUNCHER,
+    'limea-net',
+    proxy.socat,
+    ...argv,
+  ];
 }
