@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { CommandRecord, CommandScope } from '../../shared/contracts/commands.ts';
@@ -72,14 +72,21 @@ test(
   { skip },
   async (t) => {
     const f = await fixture(t);
-    const ok = await f.run(`echo hi > out.txt && cat out.txt && ls "${homedir()}" | wc -l`);
+    const ok = await f.run(
+      `echo hi > out.txt && cat out.txt && ls -A "${f.area}" && ls -A "${homedir()}"`,
+    );
     const ended = await ok.child.ended;
     const [stdout] = await ok.output;
     assert.equal(ended.exitCode, 0);
     assert.equal(ended.treeExited, true);
     assert.equal(await ok.child.cleanup(), true);
-    // 家目录下只看得到为工作区创建的挂载点。
-    assert.match(stdout, /^hi\n1\n$/);
+    // 测试目录下只看得到工作区，同级的外部目录与控制目录不可见；家目录下只有挂载点
+    // （测试目录与 PATH 推导出的工具链，均为隐藏目录），没有宿主家目录中的其他内容。
+    const [hi, areaEntry, ...homeEntries] = stdout.trim().split('\n');
+    assert.equal(hi, 'hi');
+    assert.equal(areaEntry, 'workspace');
+    assert.ok(homeEntries.includes(basename(f.area)));
+    for (const entry of homeEntries) assert.ok(entry.startsWith('.'), entry);
     assert.equal(await readFile(join(f.workspace, 'out.txt'), 'utf8'), 'hi\n');
 
     const read = await f.run(`cat "${join(f.outside, 'secret.txt')}"`);
@@ -150,30 +157,49 @@ test('握手期间命令不会先于身份记录执行；放行前失败可证�
   // 返回时身份已经落盘；命令在此之后才被放行。
   assert.ok(receipt && receipt.phase === 'running' && receipt.childPid > 0);
   await quick.child.ended;
-  await assert.rejects(
+  const bad = (overrides: { workspaceRoot?: string; bwrap?: string }, executionId: string) =>
     startBwrapProcess(
       {
-        executionId: 'bad',
-        logVersion: 'bad',
+        executionId,
+        logVersion: executionId,
         cwd: f.workspace,
-        command: `touch "${join(f.workspace, 'never')}"`,
+        command: `touch "${join(f.workspace, executionId)}"`,
         permissionMode: 'auto',
         shell: { file: '/bin/bash', args: ['-c'], dialect: 'bash' },
       } as unknown as CommandRecord,
       {
-        workspaceRoot: '/nonexistent-workspace',
+        workspaceRoot: overrides.workspaceRoot ?? f.workspace,
         signal: new AbortController().signal,
       } as unknown as CommandScope,
       {
         controlDirectory: f.control,
-        bwrap,
+        bwrap: overrides.bwrap ?? bwrap,
         environment: { PATH: process.env['PATH'] },
         mode: 'restricted',
       },
-    ),
-    { code: 'SPAWN_FAILED' },
-  );
-  await assert.rejects(readFile(join(f.workspace, 'never')));
+    );
+  // 外层在输出初始进程身份前就失败：可证明命令未运行。
+  await assert.rejects(bad({ bwrap: '/nonexistent/bwrap' }, 'no-bwrap'), { code: 'SPAWN_FAILED' });
+  await assert.rejects(readFile(join(f.workspace, 'no-bwrap')));
+  // 挂载失败与身份读取存在真实竞争：沙箱可能在输出身份前就退出（可证明未运行），
+  // 也可能在放行后才退出（如实返回非零退出码，不声称未运行）。两种结果命令都不会执行。
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const id = `mount-failed-${attempt}`;
+    const outcome = await bad({ workspaceRoot: '/nonexistent-workspace' }, id).then(
+      async (started) => {
+        started.stdout.resume();
+        started.stderr.resume();
+        return started.ended;
+      },
+      (error: { code?: string }) => ({ rejected: error.code }),
+    );
+    if ('rejected' in outcome) assert.equal(outcome.rejected, 'SPAWN_FAILED');
+    else {
+      assert.notEqual(outcome.exitCode, 0);
+      assert.equal(outcome.treeExited, true);
+    }
+    await assert.rejects(readFile(join(f.workspace, id)));
+  }
 });
 
 test('应用重启后核对：初始进程已退出时清理可证明，结果仍记为未知', { skip }, async (t) => {
