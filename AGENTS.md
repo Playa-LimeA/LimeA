@@ -86,7 +86,7 @@
 - 模型目录在仓库内 `packages/model-catalog`（包名 `@limea/model-catalog`），规则、生成脚本和测试随包维护；改规则前读该包 `AGENT.md`。`packages/model-catalog/src/generated/catalog.ts` 是生成物，不可手改；改动后运行 `pnpm build:model-catalog`。模型调用复用 AI SDK 供应商包，应用只保留配置注入、能力收紧和必要参数适配。
 - Harness（智能体运行与编排内核）拥有运行状态机、工具调度和恢复策略，不绑定单一模型供应商。SQLite（嵌入式关系数据库）是会话、任务、工具执行和恢复状态的事实来源，关键状态不得只留在进程内存。
 - SQLite 使用 `node:sqlite`，由后台 `utilityProcess` 管理的数据库线程独占连接。迁移一经执行即冻结，只能追加；不得改写历史 SQL、清单摘要或账本编号。
-- 命令执行按权限档位分流：Windows x64 的请求审批和自动审批走 MXC（微软进程隔离库）沙箱；完全访问使用当前用户进程树。Git Bash 仅在完全访问档位可用，受限档位按 PowerShell 7 → CMD → PowerShell 5.1 回退；沙箱失败不得自动降级为普通执行。macOS、Linux 和 Windows arm64 的命令入口当前拒绝执行。
+- 命令执行按权限档位分流：Windows x64 的请求审批和自动审批走 MXC（微软进程隔离库）沙箱；完全访问使用当前用户进程树。Git Bash 仅在完全访问档位可用，受限档位按 PowerShell 7 → CMD → PowerShell 5.1 回退；沙箱失败不得自动降级为普通执行。Linux x64 使用系统 bubblewrap，受限档位默认断网，批准的域名经每次执行的代理放行（需要系统 socat）；macOS、Linux arm64 和 Windows arm64 的命令入口当前拒绝执行。
 - 插件只能在已开放的扩展点追加能力；界面外观和布局允许插件整体替换，Harness 核心状态机和主进程能力入口不可替换或绕过。
 - 文件写入、命令等副作用先持久记录执行意图，再执行并记录结果。中断后无法证明是否完成的操作标为未知并提供核对路径，不自动重放。
 - 依赖版本以 `package.json`、锁文件和 `docs/development/development.md` 为准。Electron 固定在 44 系列；类型检查使用 TypeScript 7 原生编译器，工具链使用 TypeScript 6 兼容包；升级前核对构建链与原生模块约束。
