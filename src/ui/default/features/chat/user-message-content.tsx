@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from 'react';
-import { ScanLine } from 'lucide-react';
+import { FileText, ScanLine } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   inputContextOffset,
@@ -8,7 +8,8 @@ import {
 import { KnowledgeInputContext } from '../knowledge/knowledge-input-context';
 import { Button } from '../../components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
-import { annotationMessageTitles, type AnnotationMessageTitle } from './annotation-message-title';
+import { type AnnotationMessageTitle } from './annotation-message-title';
+import { composerDisplayBlocks } from './composer-annotation';
 import './user-message-content.css';
 
 function AnnotationTitle({
@@ -44,13 +45,7 @@ export function UserMessageContent({
   inputContext?: MessageInputContext;
 }) {
   const contextOffset = inputContext ? inputContextOffset(content, inputContext) : undefined;
-  const titles = annotationMessageTitles(content).filter(
-    ({ start, entries }) =>
-      contextOffset === undefined ||
-      ![{ start, end: entries[0]!.start }, ...entries].some(
-        ({ start, end }) => contextOffset > start && contextOffset < end,
-      ),
-  );
+  const blocks = composerDisplayBlocks(content, inputContext);
   const nodes: ReactNode[] = [];
   let cursor = 0;
   let contextInserted = false;
@@ -73,7 +68,34 @@ export function UserMessageContent({
     } else nodes.push(content.slice(cursor, end));
     cursor = end;
   }
-  for (const title of titles) {
+  for (const block of blocks) {
+    if (block.kind === 'prompt') {
+      appendText(block.start);
+      nodes.push(
+        <Popover key={`prompt-${block.start}`}>
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="annotation-message-label plugin-prompt-label"
+            >
+              <FileText aria-hidden="true" className="size-icon-sm" />
+              <span>{block.label}</span>
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent
+            className="annotation-message-popover plugin-prompt-popover"
+            aria-label={block.label}
+          >
+            {block.content}
+          </PopoverContent>
+        </Popover>,
+      );
+      cursor = block.end;
+      continue;
+    }
+    const title = block.title;
     appendText(title.start);
     cursor = title.entries[0]!.start;
     for (const entry of title.entries) {

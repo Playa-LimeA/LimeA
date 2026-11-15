@@ -34,6 +34,7 @@ export interface ComposerReasoningSelection {
 
 interface ChatComposerProps {
   draftId: string;
+  focusRequest?: string | undefined;
   onRestoreDraft(value: ComposerHistoryValue): void;
   inputContext?: MessageInputContext | undefined;
   knowledgeServices?: KnowledgeApi;
@@ -128,6 +129,7 @@ function buildComposerTheme() {
  */
 export function ChatComposer({
   draftId,
+  focusRequest,
   onRestoreDraft,
   inputContext,
   knowledgeServices,
@@ -240,6 +242,7 @@ export function ChatComposer({
           <div className="cy-composer-shell">
             <KnowledgeMessageSender
               key={draftId}
+              focusRequest={focusRequest}
               onRestoreDraft={onRestoreDraft}
               task={
                 inputContext && knowledgeServices && onInputContextChange && onRemoveInputContext

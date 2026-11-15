@@ -1,3 +1,4 @@
+import { pluginPromptDisplayText } from '../../shared/plugin-prompt.ts';
 import { createMessageInputContexts } from './message-input-contexts.ts';
 import { messageInputContextSchema } from '../../shared/contracts/message-input-context.ts';
 import { createMcpRepositories } from './mcp.ts';
@@ -396,7 +397,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   const touchSession = (sessionId: string, preview: string, now: number): void => {
     db.prepare(
       'UPDATE sessions SET preview = ?, updated_at = max(updated_at, ?) WHERE session_id = ?',
-    ).run(preview.slice(0, 160), now, sessionId);
+    ).run(pluginPromptDisplayText(preview).slice(0, 160), now, sessionId);
   };
 
   const resolveParts = (

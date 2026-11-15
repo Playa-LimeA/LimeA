@@ -1,3 +1,4 @@
+import type { PluginPromptDraft } from '@limea/plugin-api/browser';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { WorkspacePanelModule } from '@limea/plugin-api/browser';
@@ -11,12 +12,16 @@ export function PluginWorkspacePanel({
   busy = false,
   characterName = null,
   onStartRun,
+  draftId,
+  onInsertPrompt,
   services,
   mode,
   sessionId,
   workspaceId,
   active,
 }: {
+  draftId?: string | undefined;
+  onInsertPrompt?: ((prompt: PluginPromptDraft, draftId: string) => boolean) | undefined;
   busy?: boolean;
   characterName?: string | null;
   onStartRun?: (toolName: string, message: string) => Promise<boolean>;
@@ -28,8 +33,16 @@ export function PluginWorkspacePanel({
   active: boolean;
 }) {
   const runListeners = useRef(new Set<(running: boolean) => void>());
-  const hostRef = useRef({ busy, characterName, onStartRun, panel });
-  hostRef.current = { busy, characterName, onStartRun, panel };
+  const hostRef = useRef({
+    busy,
+    characterName,
+    onStartRun,
+    panel,
+    active,
+    draftId,
+    onInsertPrompt,
+  });
+  hostRef.current = { busy, characterName, onStartRun, panel, active, draftId, onInsertPrompt };
   useEffect(() => {
     for (const listener of runListeners.current) {
       try {
@@ -101,6 +114,19 @@ export function PluginWorkspacePanel({
         },
         get characterName() {
           return hostRef.current.characterName;
+        },
+        insertPrompt(prompt) {
+          const host = hostRef.current;
+          if (
+            controller.signal.aborted ||
+            !host.active ||
+            host.busy ||
+            !draftId ||
+            host.draftId !== draftId ||
+            document.visibilityState === 'hidden'
+          )
+            return false;
+          return host.onInsertPrompt?.(prompt, draftId) ?? false;
         },
         async startRun(toolId, message) {
           controller.signal.throwIfAborted();
@@ -186,7 +212,18 @@ export function PluginWorkspacePanel({
       }
       shadow.replaceChildren();
     };
-  }, [resourceBase, entry, pluginId, services, mode, sessionId, workspaceId, language, revision]);
+  }, [
+    resourceBase,
+    entry,
+    pluginId,
+    services,
+    mode,
+    sessionId,
+    workspaceId,
+    language,
+    revision,
+    draftId,
+  ]);
 
   return (
     <div className="plugin-workspace-view">

@@ -2,7 +2,7 @@ import {
   inputContextOffset,
   type MessageInputContext,
 } from '../../../../shared/contracts/message-input-context.ts';
-import { annotationDraftBlocks } from './composer-annotation.ts';
+import { composerDraftBlocks } from './composer-annotation.ts';
 import type { ComposerSelection } from './composer-selection.ts';
 
 export interface ComposerHistoryValue {
@@ -42,7 +42,7 @@ export class ComposerHistory {
 
   constructor(initial: ComposerCheckpoint) {
     this.checkpoints = [initial];
-    this.active = annotationDraftBlocks(initial.value).length > 0;
+    this.active = composerDraftBlocks(initial.value).length > 0;
   }
 
   get current() {
@@ -55,7 +55,7 @@ export class ComposerHistory {
   reset(next: ComposerCheckpoint) {
     this.checkpoints = [next];
     this.index = 0;
-    this.active = annotationDraftBlocks(next.value).length > 0;
+    this.active = composerDraftBlocks(next.value).length > 0;
     this.group = this.preparedGroup = undefined;
     this.merge = false;
   }
@@ -73,7 +73,7 @@ export class ComposerHistory {
 
   record(next: ComposerCheckpoint) {
     if (sameComposerValue(next, this.current)) return;
-    if (!this.active && !annotationDraftBlocks(next.value).length) {
+    if (!this.active && !composerDraftBlocks(next.value).length) {
       this.reset(next);
       return;
     }
