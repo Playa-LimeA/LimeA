@@ -1,5 +1,9 @@
 import { mergeCommandTaskPages } from './command-task-pages.ts';
-import type { CommandRecord } from '../../../../shared/contracts/commands.ts';
+import {
+  PROCESS_GROUP_POLICY_VERSION,
+  type CommandRecord,
+} from '../../../../shared/contracts/commands.ts';
+import { usesProcessGroupCleanup } from './tools/command-context.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -136,4 +140,18 @@ test('command history preserves page metadata and records displaced from the liv
     'old result version flags must not survive a fresh record',
   );
   assert.equal(changed.failedRunExecutionIds.includes('old'), false);
+});
+
+test('process-group policy renders cleanup scope notice while other policies do not', () => {
+  assert.equal(usesProcessGroupCleanup({ policyVersion: PROCESS_GROUP_POLICY_VERSION }), true);
+  for (const policyVersion of [
+    'bwrap-full:v1',
+    'bwrap:v1',
+    'mxc:28fbad40e17415c3c08eed8a4bbba0aac48725f5:v1',
+    'windows-job-v2',
+  ]) {
+    assert.equal(usesProcessGroupCleanup({ policyVersion }), false, policyVersion);
+  }
+  assert.equal(usesProcessGroupCleanup(null), false);
+  assert.equal(usesProcessGroupCleanup(undefined), false);
 });

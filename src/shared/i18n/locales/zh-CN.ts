@@ -911,6 +911,8 @@ export const zhCN = {
     bytes: '{{count}} 字节',
     exitCode: '退出码 {{code}}',
     cleanupUnknown: '清理结果待核对',
+    processGroupCleanup:
+      '未检测到可用的 bubblewrap，本命令以进程组执行：停止与清理只覆盖进程组，脱离进程组的后台进程可能残留。',
     stdout: '标准输出',
     stderr: '错误输出',
     tail: '刷新尾部',

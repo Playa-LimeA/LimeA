@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useContext, useEffect, useState } from 'react';
 import { SquareTerminal, Activity } from 'lucide-react';
 import type { CommandRecord, JobResult } from '../../../../../../shared/contracts/commands';
-import { CommandUiContext } from '../command-context';
+import { CommandUiContext, usesProcessGroupCleanup } from '../command-context';
 import { commandTitle } from '../command-title';
 import { ToolInput } from '../../../../components/ai-elements/tool';
 import { Button } from '../../../../components/ui/button';
@@ -98,6 +98,9 @@ function CommandDetails({ view, sessionId, getToolResult }: ToolRendererProps) {
           {record.terminationReason ? ` · ${record.terminationReason}` : ''}
           {record.cleanupState === 'unknown' ? ` · ${t('command.cleanupUnknown')}` : ''}
         </p>
+      )}
+      {usesProcessGroupCleanup(record) && (
+        <p className="chat-tool-note">{t('command.processGroupCleanup')}</p>
       )}
       <div className="command-output-actions">
         <Button

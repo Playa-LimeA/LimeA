@@ -11,9 +11,6 @@ import {
 // Linux 完全访问在 bwrap 不可用时的退回：独立进程组。程序可以用 setsid 或二次 fork 脱离进程组，
 // 因此进程组退出不能证明所有后代已结束，清理状态一律保持未知（docs/commands/sandbox-linux-design.md §7.2）。
 
-export const PROCESS_GROUP_NOTICE =
-  '当前系统未安装可用的 bubblewrap，完全访问以进程组执行，停止与清理只覆盖进程组，脱离进程组的后台进程可能残留。';
-
 export async function startProcessGroup(
   record: CommandRecord,
   scope: CommandScope,

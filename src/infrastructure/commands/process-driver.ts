@@ -3,7 +3,11 @@ import { join } from 'node:path';
 import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { CommandProcessDriver } from '../../application/ports/command-process.ts';
-import { CommandError, type CommandRecord } from '../../shared/contracts/commands.ts';
+import {
+  CommandError,
+  PROCESS_GROUP_POLICY_VERSION,
+  type CommandRecord,
+} from '../../shared/contracts/commands.ts';
 import { windowsJobScript, windowsCommandLine } from './windows-job.ts';
 import { consoleLauncher } from './console-launcher.ts';
 import { existsSync } from 'node:fs';
@@ -81,7 +85,11 @@ export function createCommandProcessDriver(options: {
         const sandboxed = options.linux?.ready() === true;
         return {
           policyVersion:
-            mode === 'full' ? (sandboxed ? 'bwrap-full:v1' : 'process-group:v1') : 'bwrap:v1',
+            mode === 'full'
+              ? sandboxed
+                ? 'bwrap-full:v1'
+                : PROCESS_GROUP_POLICY_VERSION
+              : 'bwrap:v1',
           environment: {
             path: null,
             account:

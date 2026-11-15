@@ -313,3 +313,6 @@ export class CommandError extends Error {
     this.name = 'CommandError';
   }
 }
+
+/** Linux 完全访问在 bubblewrap 不可用时退回进程组；清理只覆盖进程组，见 sandbox-linux-design.md §7.2。 */
+export const PROCESS_GROUP_POLICY_VERSION = 'process-group:v1';
