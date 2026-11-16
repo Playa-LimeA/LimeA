@@ -66,7 +66,7 @@
 | [模型目录与单次调用](./models/models.md)          | 使用与实现     | 模型配置、协议适配、能力声明与真实接口验证。                   |
 | [模型请求重试与响应详情](./models/model-retry.md) | 使用与实现     | 自动重试、可恢复中断、错误详情与诊断保留。                     |
 | [多模型适配](./models/model-adaptation.md)        | 开发约定       | 供应商、协议与模型差异由哪一层处理，以及新增渠道时的改动位置。 |
-| [提示缓存](./models/prompt-caching-design.md)     | 设计（待评审） | Anthropic 官方渠道启用请求级提示缓存的方案、范围与验证。       |
+| [提示缓存](./models/prompt-caching-design.md)     | 设计（待评审） | Anthropic 官方渠道的缓存断点位置、对话命中率显示与验证。       |
 
 ## 工作区与文件（workspace/）
 
