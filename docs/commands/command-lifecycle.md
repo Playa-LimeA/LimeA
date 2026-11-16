@@ -46,4 +46,4 @@ SQLite（嵌入式关系数据库）保存事实。`command_result_deliveries`�
 
 `pnpm test:commands`、`pnpm test:commands:electron`、`pnpm test:subagents`、`pnpm test:subagents:electron`、`pnpm test:harness`、`pnpm test:database`、`pnpm check:database-migrations`、`pnpm check`。
 
-生命周期测试包含原运行等待、失败清理、独立后台、容量释放、事务失败回滚与重试、命令和子智能体共同等待。桌面测试覆盖真实进程、追加要求、解除依赖结束本轮、下一轮执行、失败提醒和已读恢复。无截止真实并行探针分别覆盖 Windows x64 完全访问和受限模式，验证停止一个进程不误杀另一个。macOS/Linux 保持未接入、未验收而拒绝执行。
+生命周期测试包含原运行等待、失败清理、独立后台、容量释放、事务失败回滚与重试、命令和子智能体共同等待。桌面测试覆盖真实进程、追加要求、解除依赖结束本轮、下一轮执行、失败提醒和已读恢复。无截止真实并行探针分别覆盖 Windows x64 完全访问和受限模式，验证停止一个进程不误杀另一个。Linux x64 的执行与收尾验收见[沙箱 §6](./sandbox.md#6-三端支持与当前验收范围)；macOS 未接入，拒绝执行。
