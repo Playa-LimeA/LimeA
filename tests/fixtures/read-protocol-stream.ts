@@ -5,13 +5,19 @@ export interface ReadProtocolStreamOptions {
   callId?: string;
   reasoning?: boolean;
   name?: string;
+  finish?: boolean;
 }
 
 /** 与真实 SDK 适配器对接的三协议工具参数流，不调用在线厂商。 */
 export function readProtocolStream(
   protocol: string,
   input: unknown,
-  { callId = 'read-call', reasoning = false, name = 'Read' }: ReadProtocolStreamOptions = {},
+  {
+    callId = 'read-call',
+    reasoning = false,
+    name = 'Read',
+    finish = true,
+  }: ReadProtocolStreamOptions = {},
 ): string {
   const args = JSON.stringify(input),
     split = Math.floor(args.length / 2);
@@ -37,8 +43,7 @@ export function readProtocolStream(
         ],
       }) +
       frame({ tool_calls: [{ index: 0, function: { arguments: args.slice(split) } }] }) +
-      frame({}, 'tool_calls') +
-      'data: [DONE]\n\n'
+      (finish ? frame({}, 'tool_calls') + 'data: [DONE]\n\n' : '')
     );
   }
   if (protocol === 'anthropic') {
@@ -91,12 +96,13 @@ export function readProtocolStream(
         delta: { type: 'input_json_delta', partial_json: args.slice(split) },
       }) +
       event('content_block_stop', { type: 'content_block_stop', index }) +
-      event('message_delta', {
-        type: 'message_delta',
-        delta: { stop_reason: 'tool_use', stop_sequence: null },
-        usage: { output_tokens: 20 },
-      }) +
-      event('message_stop', { type: 'message_stop' })
+      (finish
+        ? event('message_delta', {
+            type: 'message_delta',
+            delta: { stop_reason: 'tool_use', stop_sequence: null },
+            usage: { output_tokens: 20 },
+          }) + event('message_stop', { type: 'message_stop' })
+        : '')
     );
   }
   const item = {
@@ -145,17 +151,19 @@ export function readProtocolStream(
       output_index: 0,
       item,
     }) +
-    event('response.completed', {
-      type: 'response.completed',
-      response: {
-        id: 'read-response',
-        object: 'response',
-        created_at: 1,
-        model: 'test',
-        status: 'completed',
-        output: [item],
-        usage: { input_tokens: 10, output_tokens: 20, total_tokens: 30 },
-      },
-    })
+    (finish
+      ? event('response.completed', {
+          type: 'response.completed',
+          response: {
+            id: 'read-response',
+            object: 'response',
+            created_at: 1,
+            model: 'test',
+            status: 'completed',
+            output: [item],
+            usage: { input_tokens: 10, output_tokens: 20, total_tokens: 30 },
+          },
+        })
+      : '')
   );
 }

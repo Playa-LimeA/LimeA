@@ -17,6 +17,7 @@ test('真实桌面重试、工作区内错误详情、复制脱敏与重启记�
   let requests = 0;
   let reasoningRequests = 0;
   let reasoningMode = false;
+  let interruptedMode = false;
   const releaseReasoning = Promise.withResolvers<void>();
   const releaseAnswer = Promise.withResolvers<void>();
   const server = createServer(async (request, response) => {
@@ -25,6 +26,11 @@ test('真实桌面重试、工作区内错误详情、复制脱敏与重启记�
       /* 消费测试请求；不记录认证头或用户请求副本。 */
     }
     requests++;
+    if (interruptedMode) {
+      response.writeHead(200, { 'content-type': 'text/event-stream' });
+      response.end(protocolStream('responses', { chunks: ['中断前的部分回答'], finish: false }));
+      return;
+    }
     if (reasoningMode) {
       response.writeHead(200, { 'content-type': 'text/event-stream' });
       if (++reasoningRequests === 1) {
@@ -228,6 +234,53 @@ test('真实桌面重试、工作区内错误详情、复制脱敏与重启记�
       'false',
     );
     assert.equal(requests, 5);
+    interruptedMode = true;
+    await page.evaluate(async (baseURL) => {
+      const channel = (await window.limea.listModelServices())
+        .flatMap((vendor) => vendor.channels)
+        .find((item) => item.providerId === 'deepseek');
+      await window.limea.saveModelSettings({
+        providerId: channel.providerId,
+        name: 'Interrupted test',
+        protocol: 'responses',
+        baseURL,
+        apiKey: 'retry-ui-private-key',
+        makeActive: true,
+        defaultOfferingId: channel.models[0].offeringId,
+        models: [{ offeringId: channel.models[0].offeringId, settings: { maxOutputTokens: 128 } }],
+      });
+    }, `http://127.0.0.1:${port}/v1`);
+    await page.reload();
+    await page.locator('.cy-composer textarea').fill('断流恢复验证');
+    await page.locator('.cy-composer textarea').press('Enter');
+    await page.locator('.model-request-notice[data-state="failed"]').waitFor();
+    await page.getByTestId('chat').getByText('中断前的部分回答', { exact: true }).waitFor();
+    const interruptedIdentity = await page.evaluate(async () => {
+      const session = (await window.limea.listSessions()).items[0];
+      const message = (await window.limea.listMessages({ sessionId: session.sessionId })).items.at(
+        -1,
+      );
+      return { sessionId: session.sessionId, runId: message.runId };
+    });
+    const interruptedAttempts = await page.evaluate(
+      (input) => window.limea.listModelAttempts(input),
+      interruptedIdentity,
+    );
+    assert.equal(interruptedAttempts.length, 1);
+    assert.equal(interruptedAttempts[0].status, 'failed');
+    assert.equal(interruptedAttempts[0].finishReason, 'interrupted');
+    assert.equal(interruptedAttempts[0].failure.retryable, false);
+    assert.equal(requests, 6);
+    await application.close();
+    application = undefined;
+    page = await launch();
+    await page.locator('.sidebar-session-list .sidebar-session').first().click();
+    await page.getByTestId('chat').getByText('中断前的部分回答', { exact: true }).waitFor();
+    assert.deepEqual(
+      await page.evaluate((input) => window.limea.listModelAttempts(input), interruptedIdentity),
+      interruptedAttempts,
+    );
+    assert.equal(requests, 6, '重启保留 interrupted 失败事实，不自动重发');
   } catch (error) {
     throw new Error('桌面重试验收失败\n' + diagnostics.join('').slice(-6000), { cause: error });
   } finally {

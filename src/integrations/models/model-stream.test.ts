@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { protocolStream, textMessages } from '../../../tests/fixtures/model-protocol-stream.ts';
@@ -328,8 +330,89 @@ for (const protocol of ['chat-completions', 'anthropic', 'responses'] as const) 
       events.some((event) => event.type === 'finish'),
       false,
     );
+    if (protocol !== 'chat-completions') {
+      const ending = events.at(-1);
+      assert.equal(ending.type, 'error');
+      if (ending.type !== 'error') return;
+      assert.equal(ending.finishReason, 'interrupted');
+      assert.equal(ending.usage?.totalTokens, null);
+      assert.equal(ending.rawFinishReason, undefined);
+      assert.equal('responseMessages' in ending, false);
+    }
   });
 }
+
+for (const protocol of ['anthropic', 'responses'] as const)
+  for (const reason of ['cancelled', 'timeout'] as const)
+    test(`${protocol} 断流终态消费前${reason}优先，不转为协议失败`, async () => {
+      const controller = new AbortController();
+      const binding = createModelBinding(
+        { ...connection, protocol },
+        {
+          fetch: async () =>
+            response(protocolStream(protocol, { chunks: ['保留内容'], finish: false })),
+        },
+      );
+      const events: ModelTextEvent[] = [];
+      for await (const event of streamModelText({
+        binding,
+        messages,
+        signal: controller.signal,
+        timeoutMs: 100,
+      })) {
+        events.push(event);
+        if (event.type === 'text-delta') {
+          if (reason === 'cancelled') controller.abort();
+          else await new Promise((resolve) => setTimeout(resolve, 150));
+        }
+      }
+      assertTerminal(events, { type: 'aborted', reason });
+    });
+
+test('真实验证命令遇到无协议终态的本地响应返回失败退出码', { timeout: 10000 }, async () => {
+  let requests = 0;
+  const server = createServer(async (request, response) => {
+    for await (const chunk of request) void chunk;
+    requests++;
+    response.writeHead(200, { 'content-type': 'text/event-stream' });
+    response.end(protocolStream('chat-completions', { chunks: ['部分回答'], finish: false }));
+  });
+  try {
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+    const child = spawn(
+      process.execPath,
+      [fileURLToPath(new URL('../../../scripts/smoke-model-stream.mjs', import.meta.url))],
+      {
+        windowsHide: true,
+        timeout: 8000,
+        env: {
+          ...process.env,
+          DEEPSEEK_API_KEY: 'test-only',
+          DEEPSEEK_MODEL: offering.apiModelId,
+          DEEPSEEK_BASE_URL: `http://127.0.0.1:${address.port}`,
+        },
+      },
+    );
+    let output = '';
+    child.stdout.on('data', (chunk) => {
+      output += String(chunk);
+    });
+    child.stderr.on('data', (chunk) => {
+      output += String(chunk);
+    });
+    const [code] = await once(child, 'close');
+    assert.equal(code, 1, output);
+    assert.equal(requests, 1);
+    assert.match(output, /部分回答/);
+    assert.match(output, /invalid-response/);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
 
 for (const offeringId of ['minimax-cn-coding-plan/MiniMax-M3.1-Flash', 'deepseek/deepseek-flash']) {
   test(`${offeringId}：Responses 原始思考正文按顺序完整解码，不改变无状态请求`, async () => {

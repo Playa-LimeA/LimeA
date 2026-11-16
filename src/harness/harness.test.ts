@@ -617,6 +617,7 @@ for (const [name, tail, expected] of [
   ['供应商错误', { type: 'error', code: 'api-error' }, 'api-error'],
   ['超时', { type: 'aborted', reason: 'timeout' }, 'model-timeout'],
   ['缺少终态的断流', null, 'invalid-response'],
+  ['上游中断结束原因', { type: 'finish', finishReason: 'interrupted' }, 'invalid-response'],
 ] as [string, ModelEvent | null, string][]) {
   test(`${name}保存失败状态及部分输出`, { timeout: 5000 }, async () => {
     await fixture(async ({ create, terminal, database }) => {
