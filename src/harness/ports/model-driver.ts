@@ -133,6 +133,11 @@ export interface ModelDriver {
   imageRoute?: ModelImageRoute;
   stream(input: {
     messages: readonly ModelMessage[];
+    /**
+     * 本步追加的运行时提示（设备时间、命令环境等）在 messages 中的起点。
+     * 只说明之前的消息不含每步重新生成的内容，不承诺与上次请求一致。
+     */
+    runtimeSuffixStart?: number;
     signal: AbortSignal;
     /** 内核按本次请求内容确定的总时限，包含连接、输出与重试等待。 */
     timeoutMs?: number;

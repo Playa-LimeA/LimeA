@@ -2847,9 +2847,6 @@ body[data-sidebar-resizing='true'] * {
   flex-direction: column;
   gap: 6px;
 }
-.cy-composer__context-breakdown-label {
-  color: var(--muted-foreground);
-}
 .cy-composer__context-breakdown-row {
   display: flex;
   align-items: center;
@@ -2865,6 +2862,20 @@ body[data-sidebar-resizing='true'] * {
 .cy-composer__context-breakdown-percent {
   margin-left: auto;
   color: var(--popover-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.cy-composer__context-cache {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: var(--ui-space-2);
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+}
+.cy-composer__context-cache-value {
+  margin-left: auto;
+  color: var(--popover-foreground);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .cy-composer__context-tooltip-status {

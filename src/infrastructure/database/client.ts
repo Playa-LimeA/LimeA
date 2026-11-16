@@ -425,6 +425,7 @@ export function createDatabaseClient(options: {
     getModelRetryState: (input) => invoke('getModelRetryState', input),
     listModelAttempts: (input) => invoke('listModelAttempts', input),
     getModelAttempt: (input) => invoke('getModelAttempt', input),
+    getSessionCacheUsage: (input) => invoke('getSessionCacheUsage', input),
     pruneModelAttemptBodies: (input) => invoke('pruneModelAttemptBodies', input),
     queryUsageBuckets: (offsetMs) => invoke('queryUsageBuckets', offsetMs),
     createQuestion: (input) => invoke('createQuestion', input),

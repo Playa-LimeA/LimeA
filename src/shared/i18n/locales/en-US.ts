@@ -1645,8 +1645,7 @@ export const enUS = {
     contextUsageAmountNoWindow: '{{used}} / --',
     contextUsageAmountUnknown: '--',
     contextUsageEstimatedStatus: 'Estimated',
-    contextBreakdownEstimate: 'Breakdown is estimated',
-    contextBreakdownLimit: 'Images and provider-hosted tools cannot be measured separately.',
+    contextCacheHitRate: 'Avg. cache hit rate',
     contextBreakdown: {
       messages: 'Messages',
       tools: 'System tools',

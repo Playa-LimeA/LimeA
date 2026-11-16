@@ -372,6 +372,8 @@ export function startBackend(): void {
         return services.conversations.listModelAttempts(operation.input);
       case 'get-model-attempt':
         return services.conversations.getModelAttempt(operation.input);
+      case 'get-session-cache-usage':
+        return services.conversations.getSessionCacheUsage(operation.input);
       case 'list-questions':
         return services.questions.listQuestions(operation.sessionId);
       case 'answer-question':

@@ -279,6 +279,7 @@ export const STORE_METHODS: StoreMethod[] = [
   'getModelRetryState',
   'listModelAttempts',
   'getModelAttempt',
+  'getSessionCacheUsage',
   'pruneModelAttemptBodies',
   'createQuestion',
   'getQuestion',

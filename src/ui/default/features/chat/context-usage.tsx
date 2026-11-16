@@ -2,6 +2,7 @@ import { Progress } from 'antd';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ChatApi, ChatMessage } from '../../../../shared/contracts/chat';
+import type { SessionCacheUsage } from '../../../../shared/contracts/model-attempts';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip';
 import {
   currentContextUsage,
@@ -20,7 +21,7 @@ export function ContextUsage({
   messages,
   running,
 }: {
-  services: Pick<ChatApi, 'listModelAttempts'>;
+  services: Pick<ChatApi, 'listModelAttempts' | 'getSessionCacheUsage'>;
   sessionId: string | null;
   runId: string | null;
   revision: number;
@@ -41,6 +42,24 @@ export function ContextUsage({
     current: ContextUsagePoint | null;
     previous: ContextUsagePoint | null;
   } | null>(null);
+  const [cache, setCache] = useState<{
+    sessionId: string;
+    usage: SessionCacheUsage | null;
+  } | null>(null);
+  useEffect(() => {
+    let active = true;
+    // 只读本会话主请求；读取失败时保留上一次的值，不显示错误。
+    if (sessionId)
+      void services
+        .getSessionCacheUsage({ sessionId })
+        .then((usage) => {
+          if (active) setCache({ sessionId, usage });
+        })
+        .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [services, sessionId, revision]);
   useEffect(() => {
     let active = true;
     const load = async (targetRunId: string | null): Promise<ContextUsagePoint | null> => {
@@ -97,6 +116,11 @@ export function ContextUsage({
           );
   const percent = used !== null && contextWindow ? Math.min(100, (used / contextWindow) * 100) : 0;
   const breakdown = base && used !== null ? contextUsageBreakdown(base, used) : [];
+  const cacheUsage = cache?.sessionId === sessionId ? cache.usage : null;
+  const cacheHitRate =
+    cacheUsage && cacheUsage.inputTokens > 0
+      ? Math.min(1, cacheUsage.cacheReadTokens / cacheUsage.inputTokens)
+      : null;
   const amount =
     used === null
       ? t('chat.contextUsageAmountUnknown')
@@ -169,9 +193,6 @@ export function ContextUsage({
           )}
           {breakdown.length > 0 && (
             <div className="cy-composer__context-breakdown">
-              <span className="cy-composer__context-breakdown-label">
-                {t('chat.contextBreakdownEstimate')}
-              </span>
               {breakdown.map((item, index) => (
                 <div className="cy-composer__context-breakdown-row" key={item.key}>
                   <span
@@ -183,9 +204,6 @@ export function ContextUsage({
                   </span>
                 </div>
               ))}
-              <span className="cy-composer__context-tooltip-hint">
-                {t('chat.contextBreakdownLimit')}
-              </span>
             </div>
           )}
           {calculation?.estimated && (
@@ -207,6 +225,14 @@ export function ContextUsage({
             <span className="cy-composer__context-tooltip-hint">
               {t('chat.contextUsageNoWindowHint')}
             </span>
+          )}
+          {cacheHitRate !== null && (
+            <div className="cy-composer__context-cache">
+              <span>{t('chat.contextCacheHitRate')}</span>
+              <span className="cy-composer__context-cache-value">
+                {(cacheHitRate * 100).toFixed(1)}%
+              </span>
+            </div>
           )}
         </div>
       </TooltipContent>

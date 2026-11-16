@@ -181,11 +181,13 @@ test('桌面用量、归档重试与预算耗尽的持久化和重启', { timeou
         await measured.focus();
         await page
           .getByRole('tooltip')
-          .getByText('各项占比为估算值', { exact: true })
+          .locator('.cy-composer__context-breakdown-row')
           .first()
           .waitFor();
         assert.equal(await page.getByText('上次实际值', { exact: true }).count(), 0);
-        assert.ok((await page.locator('.cy-composer__context-breakdown-row').count()) > 0);
+        // 两行说明已移除；该渠道不上报缓存用量，命中率行不显示。
+        assert.equal(await page.getByText('各项占比为估算值', { exact: true }).count(), 0);
+        assert.equal(await page.locator('.cy-composer__context-cache').count(), 0);
         assert.equal(
           await page.getByText('上次模型请求的输入与输出用量', { exact: false }).count(),
           0,
@@ -240,7 +242,7 @@ test('桌面用量、归档重试与预算耗尽的持久化和重启', { timeou
     await reopened.getByRole('button', { name: /上下文.*82\.0%/ }).hover();
     await reopened
       .getByRole('tooltip')
-      .getByText('各项占比为估算值', { exact: true })
+      .locator('.cy-composer__context-breakdown-row')
       .first()
       .waitFor();
     await reopened.evaluate(async () => {

@@ -268,6 +268,7 @@ export async function executeModelStep(args: {
       : MODEL_STEP_TIMEOUT_MS);
   for await (const event of input.model.stream({
     messages: modelMessages,
+    runtimeSuffixStart: preparedMessages.length,
     ...(options.prepareModelContext
       ? {
           prepareContext: options.prepareModelContext(record, stepId),

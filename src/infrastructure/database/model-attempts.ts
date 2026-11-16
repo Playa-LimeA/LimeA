@@ -292,6 +292,29 @@ export function createModelAttemptRepositories(
           return { ...attempt, response };
         });
     },
+    getSessionCacheUsage(value) {
+      const input = z.object({ sessionId: id }).strict().parse(value);
+      if (!available || !usageColumnsAvailable) return null;
+      // 按模型分组：从未报告过正数缓存读写的模型（未开缓存或不上报的渠道）不进分母。
+      const rows = db
+        .prepare(
+          `SELECT sum(coalesce(a.input_tokens,0)) input_tokens,
+            sum(coalesce(a.cache_read_tokens,0)) cache_read_tokens,
+            sum(coalesce(a.cache_write_tokens,0)) cache_write_tokens
+          FROM model_attempts a JOIN runs r ON r.run_id=a.run_id
+          WHERE r.session_id=? AND a.status='succeeded'
+          GROUP BY a.model_id`,
+        )
+        .all(input.sessionId)
+        .filter((row) => Number(row['cache_read_tokens']) + Number(row['cache_write_tokens']) > 0);
+      if (!rows.length) return null;
+      const sum = (column: string) => rows.reduce((total, row) => total + Number(row[column]), 0);
+      return {
+        inputTokens: sum('input_tokens'),
+        cacheReadTokens: sum('cache_read_tokens'),
+        cacheWriteTokens: sum('cache_write_tokens'),
+      };
+    },
     getModelAttempt(value) {
       const input = lookupSchema.parse(value);
       const attempt = readAttempt(input.attemptId);

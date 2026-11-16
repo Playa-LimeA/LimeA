@@ -3,6 +3,7 @@ import type {
   ModelAttemptSummary,
   ModelRetryState,
   SaveModelRetryState,
+  SessionCacheUsage,
 } from '../../shared/contracts/model-attempts.ts';
 import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
 
@@ -22,5 +23,6 @@ export interface ModelAttemptStore {
   getModelRetryState(runId: string): Promise<ModelRetryState | null>;
   listModelAttempts(input: { sessionId: string; runId: string }): Promise<ModelAttemptSummary[]>;
   getModelAttempt(input: { sessionId: string; attemptId: string }): Promise<ModelAttempt | null>;
+  getSessionCacheUsage(input: { sessionId: string }): Promise<SessionCacheUsage | null>;
   pruneModelAttemptBodies(input: { now: number; limit?: number }): Promise<number>;
 }
