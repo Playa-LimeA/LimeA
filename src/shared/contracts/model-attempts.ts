@@ -108,6 +108,15 @@ export const modelAttemptSchema = z
   })
   .strict();
 export type ModelAttempt = z.infer<typeof modelAttemptSchema>;
+/**
+ * 一个会话自己的主请求缓存用量，只含成功请求，且只含在该会话中报告过正数缓存读写的模型。
+ * 没有这样的模型时为 null；侧聊、子代理、压缩和插件私有任务不在其中。
+ */
+export interface SessionCacheUsage {
+  inputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+}
 export type ModelAttemptSummary = Omit<ModelAttempt, 'response'> & {
   response: Omit<ModelResponse, 'body'>;
 };

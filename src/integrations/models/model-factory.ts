@@ -38,6 +38,11 @@ export interface ModelConnection {
 
 export interface ModelFactoryDependencies {
   fetch?: OpenAICompatibleProviderSettings['fetch'];
+  /**
+   * 提示缓存总开关。默认关闭：官方接口实测净输入成本下降前不改变请求。
+   * 开启后仍只对官方 Anthropic 渠道的目录地址生效，见 docs/models/prompt-caching-design.md。
+   */
+  promptCache?: boolean;
 }
 
 export interface ModelBinding {
@@ -49,6 +54,8 @@ export interface ModelBinding {
   providerOptions?: NonNullable<Parameters<typeof streamText>[0]['providerOptions']>;
   /** 由供应商托管执行；仅在用户明确开启且当前协议有对应工具格式时提供。 */
   hostedTools?: ToolSet;
+  /** 接入层判定可放置的提示缓存断点；驱动只按此声明加标记。 */
+  promptCache?: 'anthropic-breakpoints';
 }
 
 export type ModelConfigurationErrorCode =
@@ -262,5 +269,13 @@ export function createModelBinding(
     protocol,
     ...(config.protocol === 'responses' ? { providerOptions: { openai: { store: false } } } : {}),
     ...(hostedTools ? { hostedTools } : {}),
+    // 只对官方渠道的目录地址加缓存标记；代理等自定义地址可能拒绝新增字段。
+    ...(dependencies.promptCache === true &&
+    config.protocol === 'anthropic' &&
+    channel.vendor === 'anthropic' &&
+    channel.protocolBaseURLs?.anthropic !== undefined &&
+    baseURL === normalizeBaseURL(channel.protocolBaseURLs.anthropic)
+      ? { promptCache: 'anthropic-breakpoints' as const }
+      : {}),
   };
 }

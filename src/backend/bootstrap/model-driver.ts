@@ -16,6 +16,7 @@ import {
 import { getModelReasoningControls } from '../../shared/models/model-reasoning.ts';
 import { previewReasoningPatch } from '../../shared/models/model-metadata.ts';
 import { getCatalogReasoning } from '../../integrations/models/reasoning-toggles.ts';
+import { withPromptCacheBreakpoint } from '../../integrations/models/prompt-cache.ts';
 import { withModelHttpDiagnostics, type ModelDiagnosticLogger } from './model-diagnostics.ts';
 import type { ModelFailureCapture } from '../../integrations/models/model-failure.ts';
 import { DEFAULT_USER_PROFILE, type UserProfile } from '../../shared/contracts/user-profile.ts';
@@ -344,6 +345,7 @@ export async function createModelDriver(
         exclusiveTools,
         prepareContext,
         onContextPrepared,
+        runtimeSuffixStart,
         ...request
       } = input;
       const promptLanguage = selectToolPromptLanguage(userProfile.replyLanguage, input.messages);
@@ -423,6 +425,7 @@ export async function createModelDriver(
             connection.settings?.maxOutputTokens,
             offering?.limits.maxOutputTokens,
           );
+      const unprepared = request.messages;
       if (prepareContext && !contextSummary && !privateTask && !sideChat) {
         const prepared = await finalizeModelContext({
           prepare: prepareContext,
@@ -441,6 +444,17 @@ export async function createModelDriver(
         breakdown = prepared.breakdown ?? breakdown;
         if (prepared.receipt)
           onContextPrepared?.({ messages: prepared.messages, receipt: prepared.receipt });
+      }
+      // 侧聊、摘要和私有任务也经运行内核，但不放缓存断点；断点不越过运行时提示或本次改写的消息。
+      if (runtimeSuffixStart !== undefined && !sideChat && !contextSummary && !privateTask) {
+        const rewritten = request.messages.findIndex(
+          (message, index) => message !== unprepared[index],
+        );
+        request.messages = withPromptCacheBreakpoint(
+          request.messages,
+          binding,
+          rewritten < 0 ? runtimeSuffixStart : Math.min(runtimeSuffixStart, rewritten),
+        );
       }
       const maxOutputTokens = requestOutputBudget({
         limit,

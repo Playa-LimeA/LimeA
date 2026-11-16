@@ -344,6 +344,10 @@ export interface ChatApi {
   }): Promise<import('./commands').JobResult>;
   listModelAttempts(input: { sessionId: string; runId: string }): Promise<ModelAttemptSummary[]>;
   getModelAttempt(input: { sessionId: string; attemptId: string }): Promise<ModelAttempt | null>;
+  /** 本会话主请求的缓存用量；没有报告过正数缓存读写时为 null。 */
+  getSessionCacheUsage(input: {
+    sessionId: string;
+  }): Promise<import('./model-attempts').SessionCacheUsage | null>;
   getUsageStats(
     input: import('./usage-stats').UsageStatsRequest,
   ): Promise<import('./usage-stats').UsageStatsSnapshot>;

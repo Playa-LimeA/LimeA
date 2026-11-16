@@ -28,14 +28,15 @@ LimeA 用同一套会话、工具与运行内核对接多家供应商的模型�
 
 以下都在 [src/integrations/models/](../../src/integrations/models/)，由 [model-driver.ts](../../src/backend/bootstrap/model-driver.ts) 在每次运行前组合。
 
-| 位置                                                                                                                               | 处理的差异                                                                                                                                                              |
-| ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [model-factory.ts](../../src/integrations/models/model-factory.ts)                                                                 | 按档案协议创建对应适配器；校验接口地址与输出上限，目录明确不支持温度时省略该参数；Responses 固定 `store: false`；托管联网搜索只在用户显式开启且协议有对应工具格式时注册 |
-| [reasoning-toggles.ts](../../src/integrations/models/reasoning-toggles.ts)                                                         | 思考开关在各厂商、各协议上的字段和默认值，例如 `thinking.type`、`reasoning.effort`、百炼 Chat 的 `enable_thinking`、Gemma 自托管服务的 `chat_template_kwargs`           |
-| [reasoning-request.ts](../../src/integrations/models/reasoning-request.ts)                                                         | 把已校验的推理档位或开关补入 SDK 编码后的请求；只合并推理字段，不改地址、认证、消息与响应解析                                                                           |
-| [responses-reasoning.ts](../../src/integrations/models/responses-reasoning.ts)                                                     | DeepSeek、MiniMax 的 Responses 接口返回原始思考正文，SDK 只读取摘要事件；这里把原始思考事件改写为摘要事件，其余事件原样交给 SDK                                         |
-| [deepseek-image-files.ts](../../src/integrations/models/deepseek-image-files.ts)                                                   | DeepSeek 的 Anthropic Messages 入口按文件上传图片；本地只负责凭据作用域、持久缓存、过期与有限修复，上传与编码复用 SDK                                                   |
-| [model-failure.ts](../../src/integrations/models/model-failure.ts)、[text-stream.ts](../../src/integrations/models/text-stream.ts) | 从不同厂商的错误结构中提取状态码、错误码、请求编号与重试等待时间并归类；脱敏后只保留有界摘要，不把原始错误正文、请求体或凭据传给界面                                    |
+| 位置                                                                                                                               | 处理的差异                                                                                                                                                                                                               |
+| ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [model-factory.ts](../../src/integrations/models/model-factory.ts)                                                                 | 按档案协议创建对应适配器；校验接口地址与输出上限，目录明确不支持温度时省略该参数；Responses 固定 `store: false`；托管联网搜索只在用户显式开启且协议有对应工具格式时注册                                                  |
+| [prompt-cache.ts](../../src/integrations/models/prompt-cache.ts)                                                                   | Anthropic 官方渠道只缓存显式标记的前缀；模型工厂只在提示缓存开关开启、官方渠道且使用目录地址时声明支持，驱动把断点放在每步运行时提示之前的最后一条消息上。开关默认关闭，见[提示缓存接入设计](./prompt-caching-design.md) |
+| [reasoning-toggles.ts](../../src/integrations/models/reasoning-toggles.ts)                                                         | 思考开关在各厂商、各协议上的字段和默认值，例如 `thinking.type`、`reasoning.effort`、百炼 Chat 的 `enable_thinking`、Gemma 自托管服务的 `chat_template_kwargs`                                                            |
+| [reasoning-request.ts](../../src/integrations/models/reasoning-request.ts)                                                         | 把已校验的推理档位或开关补入 SDK 编码后的请求；只合并推理字段，不改地址、认证、消息与响应解析                                                                                                                            |
+| [responses-reasoning.ts](../../src/integrations/models/responses-reasoning.ts)                                                     | DeepSeek、MiniMax 的 Responses 接口返回原始思考正文，SDK 只读取摘要事件；这里把原始思考事件改写为摘要事件，其余事件原样交给 SDK                                                                                          |
+| [deepseek-image-files.ts](../../src/integrations/models/deepseek-image-files.ts)                                                   | DeepSeek 的 Anthropic Messages 入口按文件上传图片；本地只负责凭据作用域、持久缓存、过期与有限修复，上传与编码复用 SDK                                                                                                    |
+| [model-failure.ts](../../src/integrations/models/model-failure.ts)、[text-stream.ts](../../src/integrations/models/text-stream.ts) | 从不同厂商的错误结构中提取状态码、错误码、请求编号与重试等待时间并归类；脱敏后只保留有界摘要，不把原始错误正文、请求体或凭据传给界面                                                                                     |
 
 [model-driver.ts](../../src/backend/bootstrap/model-driver.ts) 另处理一处协议差异：Anthropic SDK 会把思考预算加到 `max_tokens` 上，驱动把最终请求压回用户的输出预算。
 
@@ -51,6 +52,7 @@ LimeA 用同一套会话、工具与运行内核对接多家供应商的模型�
 | 小米、智谱、Kimi | Responses 用 `reasoning.effort`，其他协议用 `thinking.type`                                                                            |
 | Google           | Gemma 4 在自托管的 Chat Completions 服务上通过模板参数控制思考，需要自定义接口地址                                                     |
 | DeepSeek         | Responses 返回原始思考正文；Anthropic 协议的图片按文件上传；工具选择 `none` 的结论保持未知                                             |
+| Anthropic        | 官方渠道的提示缓存需要显式断点；兼容该协议的其他厂商与自定义地址不加标记，逐个实测后再开放                                             |
 
 ## 新增渠道或差异时
 

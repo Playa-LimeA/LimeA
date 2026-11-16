@@ -596,6 +596,10 @@ export function registerDesktopIpc(
       return backend.request({ type: 'get-model-attempt', input });
     },
   );
+  ipcMain.handle(DESKTOP_IPC.getSessionCacheUsage, (event, input: { sessionId: string }) => {
+    assertMainFrame(event);
+    return backend.request({ type: 'get-session-cache-usage', input });
+  });
   ipcMain.handle(
     DESKTOP_IPC.getUsageStats,
     (event, input: { range: string; timeZone?: string }) => {
@@ -1216,6 +1220,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.listApprovals);
     ipcMain.removeHandler(DESKTOP_IPC.listModelAttempts);
     ipcMain.removeHandler(DESKTOP_IPC.getModelAttempt);
+    ipcMain.removeHandler(DESKTOP_IPC.getSessionCacheUsage);
     approvalCards.dispose();
     ipcMain.removeHandler(DESKTOP_IPC.mountApprovalCard);
     ipcMain.removeHandler(DESKTOP_IPC.decideApproval);
