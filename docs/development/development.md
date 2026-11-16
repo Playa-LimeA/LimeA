@@ -15,7 +15,7 @@
 - 开工前同步 `dev`，再从 `dev` 切出任务分支；不在 `main` 上直接开发或提交功能改动。
 - 提交改动时把 PR 的目标分支选为 `dev`。功能分支之间不做互相合并，统一合回 `dev`。
 - 发布时由 `dev` 合入 `main`。紧急修复也先在 `dev` 修复，再沿这条路径进入 `main`，避免两条分支分叉。
-- 持续集成同时监听 `main` 和 `dev`，两边推送与 PR 都会执行 `pnpm check` 对应的静态门禁，见 `.github/workflows/checks.yml`。
+- 持续集成同时监听 `main` 和 `dev`，两边推送与 PR 都会执行 `pnpm check` 对应的静态门禁，见 `.github/workflows/checks.yml`。离线任务还包含 `pnpm test:models`、`pnpm test:ui-message-stream` 与 `pnpm test:model-retry`，依赖升级必须通过协议终态、界面读取器和持久重试契约检查；模型专项先安装 Electron 二进制以验证其 Node 模式入口，不启动桌面窗口。
 
 ## 环境与依赖
 
