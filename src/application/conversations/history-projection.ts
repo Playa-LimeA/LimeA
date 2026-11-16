@@ -23,23 +23,30 @@ export interface HistoryGroup extends Pick<ChatMessage, 'sequence' | 'role' | 's
 }
 type ProjectionStore = Pick<ConversationStore, 'getToolExecution' | 'getQuestion'>;
 
-async function appendTool(
-  group: ModelMessage[],
+type ToolRecord = NonNullable<Awaited<ReturnType<ProjectionStore['getToolExecution']>>>;
+interface LoadedTool {
+  record: ToolRecord;
+  observation: ModelMessage | null;
+  fragment: string;
+}
+
+async function loadTool(
   store: ProjectionStore,
   executionId: string,
   fragment: string,
-  text: string,
-) {
+): Promise<LoadedTool> {
   const record = await store.getToolExecution(executionId);
   if (!record) throw new ChatServiceError('tool-record-missing', '历史工具执行记录不存在');
-  const observation = await historicalToolObservation(store, record, fragment);
-  if (!['succeeded', 'failed'].includes(record.status)) {
-    if (text) {
-      group.push({ role: 'assistant', content: text });
-    }
-    if (observation) group.push(observation);
-    return;
-  }
+  return {
+    record,
+    observation: await historicalToolObservation(store, record, fragment),
+    fragment,
+  };
+}
+
+const terminal = (tool: LoadedTool) => ['succeeded', 'failed'].includes(tool.record.status);
+
+function toolCall({ record, fragment }: LoadedTool) {
   let input: unknown = record.input;
   if (!input) {
     try {
@@ -48,14 +55,11 @@ async function appendTool(
       input = {};
     }
   }
-  group.push({
-    role: 'assistant',
-    content: [
-      ...(text ? [{ type: 'text' as const, text }] : []),
-      { type: 'tool-call', toolCallId: record.callId, toolName: record.name, input },
-    ],
-  });
-  group.push({
+  return { type: 'tool-call' as const, toolCallId: record.callId, toolName: record.name, input };
+}
+
+function toolResult({ record }: LoadedTool): ModelMessage {
+  return {
     role: 'tool',
     content: [
       {
@@ -79,8 +83,41 @@ async function appendTool(
             },
       },
     ],
+  };
+}
+
+function appendTool(group: ModelMessage[], tool: LoadedTool, text: string) {
+  if (!terminal(tool)) {
+    if (text) group.push({ role: 'assistant', content: text });
+    if (tool.observation) group.push(tool.observation);
+    return;
+  }
+  group.push({
+    role: 'assistant',
+    content: [...(text ? [{ type: 'text' as const, text }] : []), toolCall(tool)],
   });
-  if (observation) group.push(observation);
+  group.push(toolResult(tool));
+  if (tool.observation) group.push(tool.observation);
+}
+
+/**
+ * 同一模型步骤连续的工具分块（其间只有已完成文本）。轮内续传把这些调用放在同一条助手消息里，
+ * 历史按同样形态还原，跨轮前缀才一致。最后一个调用之后的文本不并入，见 docs/conversation/history-shape-design.md。
+ */
+function stepToolSpan(parts: ChatMessage['parts'], from: number): number[] {
+  const stepId = parts[from]!.tool!.stepId;
+  const tools = [from];
+  for (let index = from + 1; index < parts.length; index++) {
+    const part = parts[index]!;
+    if (part.recoveryExcluded || part.kind === 'reasoning' || part.kind === 'search') continue;
+    if (part.kind === 'text' && part.state === 'complete') continue;
+    if (part.kind === 'tool' && part.tool?.stepId === stepId) {
+      tools.push(index);
+      continue;
+    }
+    break;
+  }
+  return tools;
 }
 
 async function restoreMessage(
@@ -105,9 +142,13 @@ async function restoreMessage(
     group.push(...observations.filter((o) => o.beforePartOrdinal !== 0).map((o) => o.message));
     return group;
   }
+  const parts = message.parts;
   let text = '';
   let observationIndex = 0;
-  for (const part of message.parts) {
+  // 已判定逐个还原的分组跳过重判，避免从组内第二个调用起又被当作新组。
+  let singleUntil = -1;
+  for (let index = 0; index < parts.length; index++) {
+    const part = parts[index]!;
     if (part.recoveryExcluded) continue;
     while (
       observationIndex < observations.length &&
@@ -128,7 +169,38 @@ async function restoreMessage(
       } else text += part.text;
     }
     if (part.kind !== 'tool' || !part.tool) continue;
-    await appendTool(group, store, part.tool.executionId, part.text, text);
+    const span = index > singleUntil ? stepToolSpan(parts, index) : [index];
+    if (span.length > 1) {
+      const last = parts[span.at(-1)!]!.ordinal;
+      const interrupted = observations
+        .slice(observationIndex)
+        .some((o) => (o.beforePartOrdinal ?? Infinity) <= last);
+      const tools = interrupted
+        ? []
+        : await Promise.all(
+            span.map((at) => loadTool(store, parts[at]!.tool!.executionId, parts[at]!.text)),
+          );
+      // 有未正常结束的工具、工具自身的历史观察或插入组内的运行时观察时，整组保持逐个还原。
+      if (tools.length && tools.every((tool) => terminal(tool) && !tool.observation)) {
+        const content: Exclude<Extract<ModelMessage, { role: 'assistant' }>['content'], string> =
+          [];
+        for (let at = index, next = 0; at <= span.at(-1)!; at++) {
+          const current = parts[at]!;
+          if (current.recoveryExcluded) continue;
+          if (current.kind === 'text') text += current.text;
+          if (current.kind !== 'tool') continue;
+          if (text) content.push({ type: 'text', text });
+          text = '';
+          content.push(toolCall(tools[next++]!));
+        }
+        group.push({ role: 'assistant', content });
+        group.push(...tools.map(toolResult));
+        index = span.at(-1)!;
+        continue;
+      }
+      singleUntil = span.at(-1)!;
+    }
+    appendTool(group, await loadTool(store, part.tool.executionId, part.text), text);
     text = '';
   }
   if (text) group.push({ role: 'assistant', content: text });
