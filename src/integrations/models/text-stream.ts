@@ -60,7 +60,26 @@ export type ModelTextEvent =
       responseMessages?: ModelMessage[];
     }
   | { type: 'aborted'; reason: 'cancelled' | 'timeout' }
-  | { type: 'error'; code: ModelStreamErrorCode; statusCode?: number };
+  | {
+      type: 'error';
+      code: ModelStreamErrorCode;
+      statusCode?: number;
+      /** 失败响应的安全结束事实，不包含供应商元数据或请求内容。 */
+      finishReason?: FinishReason;
+      rawFinishReason?: string;
+      usage?: ModelTokenUsage;
+    };
+
+// SDK 补丁也可能新增结束原因：类型检查要求逐项评估，运行期未知值保持失败。
+const incompleteFinishReasons = {
+  stop: false,
+  length: false,
+  'content-filter': false,
+  'tool-calls': false,
+  error: true,
+  other: true,
+  interrupted: true,
+} satisfies Record<FinishReason, boolean>;
 
 function normalizeUsage(usage: LanguageModelUsage): ModelTokenUsage {
   return {
@@ -352,8 +371,16 @@ async function* streamModelTextAttempt(request: ModelTextRequest): AsyncGenerato
           return;
         case 'finish':
           reasoningTokens = normalizeUsage(part.totalUsage).reasoningTokens;
-          if (part.finishReason === 'error' || part.finishReason === 'other') {
-            yield { type: 'error', code: 'invalid-response' };
+          if (incompleteFinishReasons[part.finishReason] !== false) {
+            yield {
+              type: 'error',
+              code: 'invalid-response',
+              finishReason: part.finishReason,
+              ...(part.rawFinishReason
+                ? { rawFinishReason: part.rawFinishReason.slice(0, 256) }
+                : {}),
+              usage: normalizeUsage(part.totalUsage),
+            };
           } else if (part.finishReason === 'tool-calls' && !sdkTools) {
             yield { type: 'error', code: 'unexpected-output' };
           } else {

@@ -141,11 +141,11 @@ export async function* retryModelStream(options: {
             terminal = signal.aborted
               ? { type: 'aborted', reason: 'cancelled' }
               : { type: 'error', code: 'invalid-response' };
-          const completion = terminal.type === 'finish' ? terminal : undefined;
+          const completion = terminal.type === 'aborted' ? undefined : terminal;
           const completionFailure =
-            completion &&
+            terminal.type === 'finish' &&
             modelCompletionFailure({
-              finishReason: completion.finishReason,
+              finishReason: terminal.finishReason,
               hasText,
               hasToolCalls,
               // 交互工具的缺失调用由运行内核按当前回合策略纠正。

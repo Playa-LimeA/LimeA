@@ -88,7 +88,15 @@ export type ModelEvent =
       usage?: import('../../shared/contracts/model-attempts.ts').ModelTokenUsage;
     }
   | { type: 'aborted'; reason: 'cancelled' | 'timeout' }
-  | { type: 'error'; code: ModelFailureCode; retryable?: boolean };
+  | {
+      type: 'error';
+      code: ModelFailureCode;
+      retryable?: boolean;
+      /** 失败也可带结束事实，供请求记录保存，不代表本步骤完成。 */
+      finishReason?: string;
+      rawFinishReason?: string;
+      usage?: import('../../shared/contracts/model-attempts.ts').ModelTokenUsage;
+    };
 
 /** 已配置好的单次调用。实现必须响应取消；凭据及供应商对象不进入核心。 */
 export interface ContextAdditions {

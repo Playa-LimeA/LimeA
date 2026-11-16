@@ -528,12 +528,26 @@ export async function createModelDriver(
             )
               yield event;
             else if (event.type === 'aborted') yield event;
-            else if (event.type === 'error')
+            else if (event.type === 'error') {
+              if (event.finishReason !== undefined)
+                capture.failure = {
+                  phase: 'stream',
+                  category: 'protocol',
+                  retryable: false,
+                  providerCode: event.rawFinishReason ?? null,
+                  message: null,
+                };
               yield {
                 type: 'error',
                 code: event.code,
                 retryable: capture.failure?.retryable ?? false,
+                ...(event.finishReason === undefined ? {} : { finishReason: event.finishReason }),
+                ...(event.rawFinishReason === undefined
+                  ? {}
+                  : { rawFinishReason: event.rawFinishReason }),
+                ...(event.usage === undefined ? {} : { usage: event.usage }),
               };
+            }
           }
         },
       });
