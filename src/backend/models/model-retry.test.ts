@@ -19,6 +19,7 @@ import { createReadTool } from '../../../out/execution/harness/tools/builtin/rea
 import { emptyModelResponse } from '../../../out/execution/shared/contracts/model-attempts.js';
 import type { ModelAttempt } from '../../../out/execution/shared/contracts/model-attempts.js';
 import { createModelFailureCapture } from '../../../out/execution/integrations/models/model-failure.js';
+import { createPrivateModel } from '../../../out/execution/harness/core/private-model.js';
 
 type OpenedDatabase = Awaited<ReturnType<typeof openDatabase>>;
 // fixture 仓储把数据库的同步方法包成异步转发，键与签名同数据库仓储一一对应。
@@ -255,6 +256,230 @@ function busy(status = 503, code = 'service_unavailable_error') {
     { status, headers: { 'content-type': 'application/json', 'x-request-id': 'request-safe' } },
   );
 }
+
+for (const protocol of ['anthropic', 'responses'] as const) {
+  for (const reasoningOnly of [false, true])
+    test(`${protocol} 无协议终态的${reasoningOnly ? '纯思考' : '正文'}保存失败且重启不重放`, async () =>
+      fixture(async ({ start, end, store, directory, events }) => {
+        let requests = 0;
+        let wire = protocolStream(protocol, {
+          chunks: reasoningOnly ? [] : ['保留部分回答'],
+          reasoning: reasoningOnly ? '未完成思考' : undefined,
+          finish: false,
+        });
+        if (reasoningOnly) {
+          // 截在思考之后、正文开始之前，确保没有正文事件关闭重试入口。
+          const boundary =
+            protocol === 'anthropic'
+              ? wire.indexOf(
+                  'event: content_block_start',
+                  wire.indexOf('event: content_block_start') + 1,
+                )
+              : wire.lastIndexOf('event: response.output_item.added');
+          assert.ok(boundary > 0);
+          wire = wire.slice(0, boundary);
+        }
+        const run = await start(
+          async () => {
+            requests++;
+            return new Response(wire, { headers: { 'content-type': 'text/event-stream' } });
+          },
+          { protocol },
+        );
+        assert.equal((await end).status, 'failed');
+        assert.equal(requests, 1);
+        const [attempt] = await store.listModelAttempts({ sessionId: 'session', runId: run.runId });
+        assert.equal(attempt.status, 'failed');
+        assert.equal(attempt.finishReason, 'interrupted');
+        assert.equal(attempt.rawFinishReason, null);
+        assert.equal(attempt.failure?.phase, 'stream');
+        assert.equal(attempt.failure?.category, 'protocol');
+        assert.equal(attempt.failure?.retryable, false);
+        assert.equal(attempt.failure?.providerCode, null);
+        assert.equal(attempt.usage?.totalTokens, null);
+        assert.equal(attempt.outputKind, reasoningOnly ? 'reasoning' : 'other');
+        assert.equal(
+          events.some((e) => e.type === 'attempt-output-recovered'),
+          false,
+        );
+        const message = await store.getMessage(run.outputMessageId);
+        assert.ok(
+          message.parts.some((p) => p.text === (reasoningOnly ? '未完成思考' : '保留部分回答')),
+        );
+        const reopened = await openDatabase({
+          databasePath: join(directory, 'test.sqlite'),
+          migrationsDirectory: resolve('src/infrastructure/database/migrations'),
+        });
+        try {
+          assert.deepEqual(
+            reopened.store.listModelAttempts({ sessionId: 'session', runId: run.runId }),
+            [attempt],
+          );
+          assert.equal(reopened.store.getRun(run.runId).status, 'failed');
+          assert.equal(requests, 1);
+        } finally {
+          reopened.close();
+        }
+      }));
+
+  for (const completedPreviousStep of [false, true])
+    test(`${protocol} 工具参数完整后断流不执行本步工具，前步完成=${completedPreviousStep}`, async () => {
+      let reads = 0;
+      await fixture(
+        async ({ start, end, store, directory }) => {
+          await writeFile(join(directory, 'notes.txt'), '已保存内容');
+          await store.setSessionWorkspace({ sessionId: 'session', workspaceRoot: directory });
+          let requests = 0;
+          const run = await start(
+            async () => {
+              requests++;
+              return new Response(
+                readProtocolStream(
+                  protocol,
+                  { file_path: 'notes.txt' },
+                  {
+                    callId: `read-${requests}`,
+                    finish: completedPreviousStep && requests === 1,
+                  },
+                ),
+                { headers: { 'content-type': 'text/event-stream' } },
+              );
+            },
+            { protocol },
+            { workspaceRoot: directory },
+          );
+          assert.equal((await end).status, 'failed');
+          assert.equal(requests, completedPreviousStep ? 2 : 1);
+          assert.equal(reads, completedPreviousStep ? 1 : 0);
+          const message = await store.getMessage(run.outputMessageId);
+          const tools = message.parts.flatMap((p) => (p.tool ? [p.tool] : []));
+          assert.equal(tools.length, requests);
+          assert.equal(tools.at(-1).status, 'cancelled');
+          const attempts = await store.listModelAttempts({
+            sessionId: 'session',
+            runId: run.runId,
+          });
+          assert.equal(attempts.at(-1).finishReason, 'interrupted');
+          assert.equal(attempts.at(-1).status, 'failed');
+        },
+        undefined,
+        undefined,
+        (store) => ({
+          tools: {
+            store,
+            definitions: [
+              createReadTool({
+                read: async (...args) => {
+                  reads++;
+                  return createFileReader().read(...args);
+                },
+              }),
+            ],
+          },
+        }),
+      );
+    });
+
+  for (const toolResult of [false, true])
+    test(`${protocol} 无请求生命周期的私有调用拒绝中断的${toolResult ? '工具结果' : '结构化正文'}`, async () => {
+      let requests = 0;
+      const driver = await createModelDriver({ ...connection, protocol }, undefined, {
+        fetch: async () => {
+          requests++;
+          const wire = toolResult
+            ? readProtocolStream(
+                protocol,
+                { word: '苹果' },
+                { name: 'plugin_0000000000000000_respond', finish: false },
+              )
+            : protocolStream(protocol, { chunks: ['{"word":"苹果"}'], finish: false });
+          return new Response(wire, { headers: { 'content-type': 'text/event-stream' } });
+        },
+      });
+      await assert.rejects(
+        createPrivateModel(driver, new AbortController().signal).request({
+          inheritCharacter: false,
+          prompt: '返回词语',
+          outputSchema: {
+            type: 'object',
+            properties: { word: { type: 'string' } },
+            required: ['word'],
+          },
+        }),
+        /private-model-request-failed/,
+      );
+      assert.equal(requests, 1, '协议中断不能触发结构化结果纠正请求');
+    });
+}
+
+test('未知供应商结束原因保留已知用量与原始原因，不按成功保存', async () =>
+  fixture(async ({ start, end, store, directory }) => {
+    const run = await start(
+      async () =>
+        new Response(
+          protocolStream('chat-completions', { chunks: ['部分内容'] }).replace(
+            '"finish_reason":"stop"',
+            '"finish_reason":"future-reason"',
+          ),
+          { headers: { 'content-type': 'text/event-stream' } },
+        ),
+    );
+    assert.equal((await end).status, 'failed');
+    const [attempt] = await store.listModelAttempts({ sessionId: 'session', runId: run.runId });
+    assert.equal(attempt.finishReason, 'other');
+    assert.equal(attempt.rawFinishReason, 'future-reason');
+    assert.equal(attempt.usage?.outputTokens, 3);
+    assert.equal(attempt.failure?.retryable, false);
+    const reopened = await openDatabase({
+      databasePath: join(directory, 'test.sqlite'),
+      migrationsDirectory: resolve('src/infrastructure/database/migrations'),
+    });
+    try {
+      assert.deepEqual(
+        reopened.store.listModelAttempts({ sessionId: 'session', runId: run.runId }),
+        [attempt],
+      );
+    } finally {
+      reopened.close();
+    }
+  }));
+
+for (const lostAck of [false, true])
+  test(`中断失败记录${lostAck ? '确认丢失' : '保存失败'}后不发新请求或宣称成功`, async () =>
+    fixture(
+      async ({ start, end, events }) => {
+        let requests = 0;
+        await start(
+          async () => {
+            requests++;
+            return new Response(
+              protocolStream('responses', { chunks: ['保留内容'], finish: false }),
+              { headers: { 'content-type': 'text/event-stream' } },
+            );
+          },
+          { protocol: 'responses' },
+        );
+        const terminal = await end;
+        assert.equal(terminal.status, 'failed');
+        assert.equal(terminal.errorCode, 'conversation-storage-failed');
+        assert.equal(requests, 1);
+        assert.equal(
+          events.some((e) => e.type === 'run-finished' && e.status === 'completed'),
+          false,
+        );
+      },
+      undefined,
+      (store) => ({
+        ...store,
+        saveModelAttempt: async (value) => {
+          if (value.status === 'failed' && value.finishReason === 'interrupted') {
+            if (lostAck) await store.saveModelAttempt(value);
+            throw new Error('attempt acknowledgement unavailable');
+          }
+          return store.saveModelAttempt(value);
+        },
+      }),
+    ));
 
 test('memory context is finalized once with full instructions and reused byte-for-byte on automatic retries', async () => {
   let prepared = 0;

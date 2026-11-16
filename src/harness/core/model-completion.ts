@@ -9,7 +9,12 @@ export function modelCompletionFailure(input: {
 }): ModelFailureCode | undefined {
   if (input.finishReason === 'length') return 'model-output-limit';
   if (input.finishReason === 'content-filter') return 'model-output-blocked';
-  if (input.finishReason === 'error' || input.finishReason === 'other') return 'invalid-response';
+  if (
+    input.finishReason === 'error' ||
+    input.finishReason === 'other' ||
+    input.finishReason === 'interrupted'
+  )
+    return 'invalid-response';
   if (!input.allowEmpty && !input.hasText && !input.hasToolCalls) return 'model-empty-response';
   return undefined;
 }

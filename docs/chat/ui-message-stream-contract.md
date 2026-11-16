@@ -1,6 +1,6 @@
 # 界面消息流依赖契约
 
-核对日期：2026-10-13。本文记录 LimeA 拟复用的 AI SDK UI（界面消息与流处理模块）公共 API（应用编程接口）及实际行为，作为接入前决策门和依赖升级检查清单。已安装版本是 `ai@7.0.137`；正文、可见推理及首个文本 Read 工具已按此契约接入产品。SDK 能力门与产品交接测试分别验证。
+核对日期：2026-11-16。本文记录 LimeA 已复用的 AI SDK UI（界面消息与流处理模块）公共 API（应用编程接口）及实际行为，作为接入前决策门和依赖升级检查清单。已安装版本是 `ai@7.0.171`；正文、可见推理及首个文本 Read 工具已按此契约接入产品。SDK 能力门与产品交接测试分别验证。
 
 ## 依赖范围
 
@@ -10,7 +10,7 @@
 
 ## 必须锁住的行为
 
-| API 面       | `ai@7.0.137` 的实际约束                                                                 | LimeA 的责任                                                                         |
+| API 面       | `ai@7.0.171` 的实际约束                                                                 | LimeA 的责任                                                                         |
 | ------------ | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | 内容增量标识 | 正文和推理的开始、增量、结束均允许显式 `id`（分块标识），按活跃标识关联                 | 后台分配标识，开始事件先于对应增量；结束后不向已结束分块继续追加                     |
 | 正文身份     | 读取器输出的正文分块不保留开始事件的 `id`；推理分块保留                                 | 后台持久身份与有序描述由投影层关联，不用 SDK 数组下标生成持久标识                    |
@@ -47,9 +47,9 @@
 pnpm test:ui-message-stream
 ```
 
-对应 [ui-message-stream.test.mjs](../tests/ui-message-stream.test.mjs)，只使用真实 SDK 与内存标准流，不访问网络或读取凭据。验证结果须同时记录精确依赖版本和测试结果；这些测试不证明产品桥接或数据库恢复已经完成。
+对应 [ui-message-stream.test.ts](../../src/ui/default/features/chat/ui-message-stream.test.ts)，只使用真实 SDK 与内存标准流，不访问网络或读取凭据。验证结果须同时记录精确依赖版本和测试结果；这些测试不证明产品桥接或数据库恢复已经完成。
 
-`ai@7.0.137` 的行为测试已通过：显式标识路由及空解析器有界重建接续两项 SDK 能力门通过；使用该方案的条件是独立后台身份、前置顺序校验、错误终止和权威快照隔离。产品层对应 [conversation-view.test.mjs](../tests/conversation-view.test.mjs) 和 [conversation-stream-backend.test.mjs](../tests/conversation-stream-backend.test.mjs)，分别验证真实读取器的身份关联、快照交接、去重与异常恢复，以及异步仓储期间的真实尾部水位、切批与订阅代次。它们包含在 `pnpm test:harness`；真实桌面路径由 `pnpm test:harness:electron` 验证。
+`ai@7.0.171` 的行为测试已通过：显式标识路由及空解析器有界重建接续两项 SDK 能力门通过；使用该方案的条件是独立后台身份、前置顺序校验、错误终止和权威快照隔离。产品层对应 [conversation-view.test.ts](../../src/ui/default/features/chat/conversation-view.test.ts) 和 [conversation-stream-backend.test.ts](../../src/application/conversations/conversation-stream-backend.test.ts)，分别验证真实读取器的身份关联、快照交接、去重与异常恢复，以及异步仓储期间的真实尾部水位、切批与订阅代次。它们包含在 `pnpm test:harness`；真实桌面路径由 `pnpm test:harness:electron` 验证。
 
 ## 升级检查
 
