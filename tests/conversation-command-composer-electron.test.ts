@@ -421,6 +421,14 @@ test(
       );
       await page.keyboard.press('ArrowDown');
       await waitUntil(() =>
+        page
+          .locator('.conversation-command-option')
+          .nth(3)
+          .evaluate((element) => element.getAttribute('aria-selected') === 'true'),
+      );
+      await page.keyboard.press('ArrowUp');
+      await page.keyboard.press('ArrowUp');
+      await waitUntil(() =>
         command('分支对话').evaluate((element) => element.getAttribute('aria-selected') === 'true'),
       );
       await page.keyboard.press('Enter');

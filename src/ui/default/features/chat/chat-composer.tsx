@@ -5,6 +5,8 @@ import { KnowledgeMessageSender } from '../knowledge/knowledge-message-sender';
 import type { MessageInputContext } from '../../../../shared/contracts/message-input-context';
 import type { KnowledgeApi } from '../../../../shared/contracts/knowledge-api';
 import type { ComposerHistoryValue } from './composer-history';
+import type { SkillsApi } from '../../../../shared/contracts/skills';
+import { composerDraftBlocks } from './composer-annotation';
 import { useMemo, type ReactNode } from 'react';
 import { ConfigProvider, theme as antdTheme } from 'antd';
 import { Plus, ShieldCheck, ArrowUp } from 'lucide-react';
@@ -36,6 +38,8 @@ export interface ComposerReasoningSelection {
 }
 
 interface ChatComposerProps {
+  skillsServices: SkillsApi;
+  skillsAllowed: boolean;
   command?: ConversationCommandId | undefined;
   commandSessionId?: string | null;
   commandUnconfirmed?: boolean;
@@ -136,6 +140,8 @@ function buildComposerTheme() {
  * Cyrene 版权及许可见 LICENSES/Cyrene-LICENSE.txt 和 NOTICE。
  */
 export function ChatComposer({
+  skillsServices,
+  skillsAllowed,
   draftId,
   command,
   commandSessionId,
@@ -241,13 +247,15 @@ export function ChatComposer({
       ? t('chat.conversationCommands.noSession')
       : inputContext
         ? t('chat.conversationCommands.knowledgeConflict')
-        : id === 'side-chat' && !sideChatAllowed
-          ? t('chat.conversationCommands.modeUnavailable')
-          : id === 'compact' && isRunning
-            ? t('chat.conversationCommands.busy')
-            : id === 'compact' && !modelSettings.configured
-              ? t('chat.setupPlaceholder')
-              : undefined,
+        : id === 'side-chat' && composerDraftBlocks(value).some((block) => block.kind === 'skill')
+          ? t('chat.skillMentions.sideChatUnavailable')
+          : id === 'side-chat' && !sideChatAllowed
+            ? t('chat.conversationCommands.modeUnavailable')
+            : id === 'compact' && isRunning
+              ? t('chat.conversationCommands.busy')
+              : id === 'compact' && !modelSettings.configured
+                ? t('chat.setupPlaceholder')
+                : undefined,
   }));
   const crossTarget = command === 'branch' || command === 'side-chat';
   const commandBlocked = Boolean(
@@ -295,6 +303,8 @@ export function ChatComposer({
               onRestoreDraft={onRestoreDraft}
               command={command}
               commandOptions={commandOptions}
+              skillsServices={skillsServices}
+              skillsAllowed={skillsAllowed}
               task={
                 inputContext && knowledgeServices && onInputContextChange && onRemoveInputContext
                   ? {

@@ -204,9 +204,12 @@ export function useComposerHistory({
     if (checkpoint.command !== command) onRestoreDraft(checkpoint);
     else onChange?.(next, event, slots, skill);
   };
-  function replace(next: ComposerHistoryValue) {
+  function replace(
+    next: ComposerHistoryValue,
+    selection: ComposerSelection = { start: next.value.length, end: next.value.length },
+  ) {
     prepare();
-    const checkpoint = { ...next, selection: { start: next.value.length, end: next.value.length } };
+    const checkpoint = { ...next, selection };
     history.current!.record(checkpoint);
     pending.current = checkpoint;
     restoreCursor.current = checkpoint.selection;

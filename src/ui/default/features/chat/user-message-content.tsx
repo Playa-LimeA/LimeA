@@ -10,6 +10,7 @@ import { Button } from '../../components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
 import { type AnnotationMessageTitle } from './annotation-message-title';
 import { composerDisplayBlocks } from './composer-annotation';
+import { SkillMentionChip } from './skill-mention-chip';
 import './user-message-content.css';
 
 function AnnotationTitle({
@@ -69,6 +70,14 @@ export function UserMessageContent({
     cursor = end;
   }
   for (const block of blocks) {
+    if (block.kind === 'skill') {
+      appendText(block.start);
+      nodes.push(
+        <SkillMentionChip key={`skill-${block.start}`} name={block.name} label={block.label} />,
+      );
+      cursor = block.end;
+      continue;
+    }
     if (block.kind === 'prompt') {
       appendText(block.start);
       nodes.push(

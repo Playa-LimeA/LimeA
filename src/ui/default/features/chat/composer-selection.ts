@@ -2,6 +2,7 @@ import { COMMAND_SLOT_KEY } from './composer-command.ts';
 import {
   annotationSlotPrefix,
   promptSlotPrefix,
+  skillSlotPrefix,
   composerSlotText,
   type ComposerSlots,
 } from './composer-annotation.ts';
@@ -19,7 +20,7 @@ export function composerSelectionRange(editor: HTMLElement): Range | null {
   if (!editor.contains(range.startContainer) || !editor.contains(range.endContainer)) return null;
   if (!range.collapsed) {
     for (const slot of editor.querySelectorAll(
-      `[data-slot-key^="${annotationSlotPrefix}"], [data-slot-key^="${promptSlotPrefix}"], [data-slot-key="${COMMAND_SLOT_KEY}"]`,
+      `[data-slot-key^="${annotationSlotPrefix}"], [data-slot-key^="${promptSlotPrefix}"], [data-slot-key^="${skillSlotPrefix}"], [data-slot-key="${COMMAND_SLOT_KEY}"]`,
     )) {
       if (!range.intersectsNode(slot)) continue;
       if (slot.contains(range.startContainer)) range.setStartBefore(slot);

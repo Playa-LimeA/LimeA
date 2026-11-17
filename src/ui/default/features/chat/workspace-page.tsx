@@ -837,6 +837,8 @@ function WorkspaceContent({
         onCheck={() => void conversationCommands.check()}
       />
       <ChatComposer
+        skillsServices={services}
+        skillsAllowed={modeConfig.tools.includes('Skill')}
         command={chat.workspaceChoice.draft.command}
         commandSessionId={chat.activeSessionId}
         commandUnconfirmed={Boolean(conversationCommands.unknown)}

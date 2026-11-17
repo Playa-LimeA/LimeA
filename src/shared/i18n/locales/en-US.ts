@@ -1661,6 +1661,16 @@ export const enUS = {
     contextUsageNoWindowHint:
       'The model context window is unknown, so the percentage is unavailable.',
     contextUsageInputOnly: 'Last input only; the model did not report output usage.',
+    skillMentions: {
+      menu: 'Commands and skills',
+      remove: 'Remove skill {{name}}',
+      disabled: 'This skill is disabled',
+      hidden: 'This skill cannot be invoked by the model',
+      modeUnavailable: 'Skills are unavailable in this mode',
+      sideChatUnavailable: 'Skills are unavailable in side chat',
+      loadFailed: 'Could not load skills',
+      retry: 'Could not load skills. Click to retry.',
+    },
     conversationCommands: {
       anchorMissing: 'No completed model reply is available for this command',
       modelRequired: 'Configure a model before sending a message or compacting context',
@@ -1687,7 +1697,7 @@ export const enUS = {
       modeUnavailable: 'Side chat is unavailable in this mode',
       busy: 'Wait for the current conversation to finish before compacting',
       stopMain: 'Stop current main conversation',
-      noMatch: 'No matching commands',
+      noMatch: 'No matching commands or skills',
       check: 'Check status',
       unknown: 'Status unconfirmed. Check before sending again.',
       loadFailed: 'Could not read command status',

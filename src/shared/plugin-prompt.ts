@@ -1,3 +1,5 @@
+import { skillMentionDisplayText } from './skill-mention.ts';
+
 export interface PluginPromptDraft {
   label: string;
   content: string;
@@ -101,5 +103,5 @@ export function pluginPromptDisplayText(content: string): string {
     result += content.slice(cursor, block.start) + block.label;
     cursor = block.end;
   }
-  return result + content.slice(cursor);
+  return skillMentionDisplayText(result + content.slice(cursor));
 }

@@ -60,7 +60,9 @@ export function composerSlashQuery(text: string, caret: number): SlashQuery | nu
   return { start, end: caret, query: match[1]! };
 }
 
-export function filterComposerCommands(options: readonly ComposerCommandOption[], query: string) {
+export function filterComposerCommands<
+  T extends { id: string; label: string; description: string },
+>(options: readonly T[], query: string) {
   const needle = query.trim().toLocaleLowerCase();
   return options.filter((option) =>
     `${option.id} ${option.label} ${option.description}`.toLocaleLowerCase().includes(needle),
