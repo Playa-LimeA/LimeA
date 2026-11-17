@@ -92,6 +92,7 @@ export interface ChatPage<T, Cursor> {
   nextCursor: Cursor | null;
 }
 export interface ChatMessage {
+  command?: import('./conversation-commands.ts').ConversationCommandMessage;
   inputContext?: import('./message-input-context.ts').MessageInputContext;
   contextCompaction?: ContextCompactionProgress;
   source?: 'user' | 'command-notification';

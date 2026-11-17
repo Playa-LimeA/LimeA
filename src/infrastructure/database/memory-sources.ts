@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { modelMessagePredicate } from './conversation-command-messages.ts';
 import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import {
@@ -19,6 +20,7 @@ import {
 export function memoryRunKinds(
   db: DatabaseSync,
   runId: string,
+  capturePendingBody = false,
 ): { kind: MemoryKind; key: string }[] {
   const run = db
     .prepare(
@@ -26,6 +28,23 @@ export function memoryRunKinds(
     )
     .get(runId);
   if (!run || run['origin'] || run['source'] !== 'user') return [];
+  if (
+    !db
+      .prepare(`SELECT 1 FROM messages WHERE message_id=? AND ${modelMessagePredicate(db)}`)
+      .get(run['input_message_id']!)
+  ) {
+    // Freeze the admitted body's learning epoch before compaction; never enroll
+    // an older submission into a new epoch created by a later manual edit.
+    if (
+      !capturePendingBody ||
+      !db
+        .prepare(
+          "SELECT 1 FROM conversation_command_messages c JOIN messages m ON m.message_id=c.message_id WHERE c.message_id=? AND c.command='compact' AND m.content<>''",
+        )
+        .get(run['input_message_id']!)
+    )
+      return [];
+  }
   if (
     db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='side_chats'").get() &&
     db.prepare('SELECT 1 FROM side_chats WHERE side_session_id=?').get(run['session_id']!)
@@ -49,7 +68,7 @@ export function captureMemoryRunScopes(db: DatabaseSync, runId: string): void {
   if (!memoryAvailable(db)) return;
   const settings = readMemorySettings(db);
   if (!settings.enabled) return;
-  for (const scope of memoryRunKinds(db, runId)) {
+  for (const scope of memoryRunKinds(db, runId, true)) {
     if (!settings[`${scope.kind}Enabled`]) continue;
     const bucket = ensureBucket(db, scope.kind, scope.key);
     if (!bucket.enabled) continue;
@@ -74,7 +93,7 @@ export function registerCompletedMemorySources(db: DatabaseSync, runId: string):
   if (!memoryAvailable(db)) return;
   const run = db
     .prepare(
-      "SELECT r.*,m.revision FROM runs r JOIN messages m ON m.message_id=r.output_message_id WHERE r.run_id=? AND r.status='completed'",
+      `SELECT r.*,m.revision FROM runs r JOIN messages m ON m.message_id=r.output_message_id WHERE r.run_id=? AND r.status='completed' AND ${modelMessagePredicate(db, 'm')}`,
     )
     .get(runId);
   if (!run) return;
@@ -121,6 +140,20 @@ export function materializeMemorySource(
   sourceId: string,
 ): MemorySourceRecord | null {
   const source = db.prepare('SELECT * FROM memory_sources WHERE source_id=?').get(sourceId)!;
+  if (
+    Number(
+      db
+        .prepare(
+          `SELECT count(*) n FROM messages WHERE message_id IN (?,?) AND ${modelMessagePredicate(db)}`,
+        )
+        .get(source['input_message_id']!, source['output_message_id']!)!.n,
+    ) !== 2
+  ) {
+    db.prepare(
+      "UPDATE memory_sources SET state='skipped',reason='command-not-dispatched' WHERE source_id=?",
+    ).run(sourceId);
+    return null;
+  }
   if (source['payload_json'])
     return JSON.parse(String(source['payload_json'])) as MemorySourceRecord;
   const omit = (reason: string): null => {

@@ -70,6 +70,16 @@ import { createQuestionRepositories } from './questions.ts';
 import { createTodoRepositories } from './todos.ts';
 import { createConversationBranchRepositories } from './conversation-branches.ts';
 import { createSideChatRepositories } from './side-chats.ts';
+import {
+  createConversationCommandRepositories,
+  assertConversationCommandAdmission,
+  bindConversationCommandRun,
+  settleConversationCommandRun,
+} from './conversation-commands.ts';
+import {
+  modelMessagePredicate,
+  readConversationCommandMessage,
+} from './conversation-command-messages.ts';
 import { createAutomationRepositories } from './automations.ts';
 import type { AutomationStore } from '../../application/ports/automation-store.ts';
 import { createApprovalRepositories } from './approvals.ts';
@@ -115,6 +125,10 @@ const sessionSidebarInput = z
   );
 const runInput = z
   .object({
+    conversationCommand: z
+      .object({ requestKey: id, attempt: z.number().int().positive() })
+      .strict()
+      .optional(),
     origin: z.literal('automation').optional(),
     agentTaskId: id.optional(),
     sessionId: id,
@@ -172,6 +186,7 @@ const sessionPage = z
 const messagePage = z
   .object({
     sessionId: id,
+    modelHistory: z.boolean().optional(),
     limit: pageSize,
     before: z
       .object({ sequence: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), messageId: id })
@@ -311,6 +326,10 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     .all()
     .some((row) => row['name'] === 'search_plan');
   const inputContexts = createMessageInputContexts(db);
+  const summaryProjectionVersion = db
+    .prepare('PRAGMA table_info(context_compactions)')
+    .all()
+    .some((row) => row['name'] === 'model_history_version');
   const MESSAGE =
     (inputContexts.available
       ? BASE_MESSAGE_COLUMNS.replace(
@@ -382,9 +401,11 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       message?.role === 'assistant' ? attempts.getModelRetryState(message.runId) : null;
     const contextCompaction =
       message?.role === 'assistant' ? compactionProgress.get(message.runId) : null;
+    const command = readConversationCommandMessage(db, messageId);
     return message
       ? {
           ...message,
+          ...(command ? { command } : {}),
           ...(inputContext ? { inputContext } : {}),
           parts: readMessageParts(db, messageId),
           ...(modelRequest ? { modelRequest } : {}),
@@ -425,11 +446,12 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
 
   return {
     beginContextCompactionProgress: compactionProgress.beginContextCompactionProgress,
+    ...createConversationCommandRepositories(db, (action) => transaction(db, action), getSession),
     updateContextCompactionProgress: compactionProgress.updateContextCompactionProgress,
     getContextCompaction(sessionId) {
       const row = db
         .prepare(
-          'SELECT through_sequence, summary, created_at FROM context_compactions WHERE session_id=?',
+          `SELECT through_sequence, summary, created_at FROM context_compactions WHERE session_id=? AND (${summaryProjectionVersion ? 'model_history_version=1 OR ' : ''}NOT EXISTS (SELECT 1 FROM messages WHERE messages.session_id=context_compactions.session_id AND messages.sequence<=context_compactions.through_sequence AND NOT (${modelMessagePredicate(db)})))`,
         )
         .get(id.parse(sessionId));
       return row
@@ -558,6 +580,10 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
            through_sequence=excluded.through_sequence,summary=excluded.summary,
            run_id=excluded.run_id,created_at=excluded.created_at`,
         ).run(input.sessionId, input.throughSequence, input.summary, input.runId, now);
+        if (summaryProjectionVersion)
+          db.prepare(
+            'UPDATE context_compactions SET model_history_version=1 WHERE session_id=?',
+          ).run(input.sessionId);
         db.prepare(
           "UPDATE context_compaction_attempts SET status='succeeded',finished_at=?,input_tokens=?,output_tokens=?,reasoning_tokens=?,cache_read_tokens=?,cache_write_tokens=?,total_tokens=? WHERE attempt_id=?",
         ).run(
@@ -829,6 +855,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         }
         if (input.onlyExisting)
           fail('conversation-storage-failed', '运行终态尚未确认，请重启后核对');
+        assertConversationCommandAdmission(db, input);
         if (input.createSession && !getSession(input.sessionId)) {
           const now = Date.now();
           db.prepare(
@@ -864,7 +891,16 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         if (input.conversationMode && input.conversationMode !== conversationMode)
           fail('conversation-mode-conflict', '会话模式不能更改');
         const sequence = Number(session['next_sequence']);
-        if (sequence === 1 && input.title && getSession(input.sessionId)?.title === '新会话')
+        if (
+          !input.conversationCommand &&
+          !db
+            .prepare(
+              `SELECT 1 FROM messages WHERE session_id=? AND role='user' AND ${modelMessagePredicate(db)} LIMIT 1`,
+            )
+            .get(input.sessionId) &&
+          input.title &&
+          getSession(input.sessionId)?.title === '新会话'
+        )
           db.prepare('UPDATE sessions SET title = ? WHERE session_id = ?').run(
             input.title,
             input.sessionId,
@@ -1020,7 +1056,9 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         db.prepare(
           'UPDATE sessions SET next_sequence = next_sequence + 2 WHERE session_id = ?',
         ).run(input.sessionId);
-        touchSession(input.sessionId, input.content, now);
+        bindConversationCommandRun(db, input);
+        if (readConversationCommandMessage(db, input.inputMessageId)?.modelVisible !== false)
+          touchSession(input.sessionId, input.content, now);
         captureMemoryRunScopes(db, input.runId);
         return requireRun(input.runId);
       });
@@ -1036,7 +1074,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           legacyTextReplacement: 'content' in input,
         });
         const message = getMessage(run.outputMessageId)!;
-        touchSession(run.sessionId, message.content, message.updatedAt);
+        if (message.command?.modelVisible !== false)
+          touchSession(run.sessionId, message.content, message.updatedAt);
         const { content: _body, parts: _parts, ...summary } = message;
         return summary;
       });
@@ -1094,8 +1133,10 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         db.prepare(
           'UPDATE runs SET status = ?, finished_at = ?, error_code = ? WHERE run_id = ?',
         ).run(input.status, now, input.errorCode ?? null, input.runId);
+        settleConversationCommandRun(db, input.runId, input.status, input.errorCode ?? null, now);
         registerCompletedMemorySources(db, input.runId);
-        touchSession(run.sessionId, getMessage(run.outputMessageId)!.content, now);
+        if (readConversationCommandMessage(db, run.outputMessageId)?.modelVisible !== false)
+          touchSession(run.sessionId, getMessage(run.outputMessageId)!.content, now);
         if (sidebarAvailable)
           db.prepare('UPDATE sessions SET is_unread=1 WHERE session_id=?').run(run.sessionId);
         return requireRun(input.runId);
@@ -1114,7 +1155,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         .parse(value);
       return db
         .prepare(
-          `SELECT ${MESSAGE} FROM messages WHERE session_id=? AND sequence>? AND sequence<? AND ${input.includeInterrupted ? "status IN ('complete','interrupted')" : "status='complete'"} ORDER BY sequence ASC, message_id ASC LIMIT ?`,
+          `SELECT ${MESSAGE} FROM messages WHERE session_id=? AND sequence>? AND sequence<? AND ${modelMessagePredicate(db)} AND ${input.includeInterrupted ? "status IN ('complete','interrupted')" : "status='complete'"} ORDER BY sequence ASC, message_id ASC LIMIT ?`,
         )
         .all(
           input.sessionId,
@@ -1128,7 +1169,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       const cursor = input.before;
       const rows = db
         .prepare(
-          `SELECT ${MESSAGE} FROM messages WHERE session_id = ? ${cursor ? 'AND (sequence, message_id) < (?, ?)' : ''} ORDER BY sequence DESC, message_id DESC LIMIT ?`,
+          `SELECT ${MESSAGE} FROM messages WHERE session_id = ? ${input.modelHistory ? `AND ${modelMessagePredicate(db)}` : ''} ${cursor ? 'AND (sequence, message_id) < (?, ?)' : ''} ORDER BY sequence DESC, message_id DESC LIMIT ?`,
         )
         .all(
           input.sessionId,
@@ -1136,7 +1177,10 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           input.limit + 1,
         ) as unknown as MessageSummary[];
       const more = rows.length > input.limit;
-      const items = rows.slice(0, input.limit);
+      const items = rows.slice(0, input.limit).map((row) => {
+        const command = readConversationCommandMessage(db, row.messageId);
+        return command ? { ...row, command } : row;
+      });
       const last = items.at(-1);
       return {
         items: items.reverse(),
@@ -1168,6 +1212,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           .prepare(`SELECT ${RUN} FROM runs WHERE status = 'running'`)
           .all() as unknown as RunRecord[];
         for (const run of running) {
+          settleConversationCommandRun(db, run.runId, 'interrupted', reason, now);
           attempts.interruptModelAttempts(run.runId, now);
           if (toolsAvailable) settleToolRecords(db, run.runId);
           if (!partsAvailable) continue;
