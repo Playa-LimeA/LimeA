@@ -28,11 +28,15 @@ export interface HistoryReaderOptions extends HistoryProjectionOptions {
   conversations: ConversationStore;
   contextArchive?: HistoryArchive;
 }
-type HistoryContext = Pick<
+export type HistoryContext = Pick<
   Parameters<StartRun['loadHistory']>[1],
   'observedTokens' | 'additionalTokens'
 > &
-  CompactionContext & { inputContent: string };
+  CompactionContext & {
+    inputContent: string;
+    /** 仅手动前置阶段使用；达到首次冻结的边界即返回，不触发下一轮自动整理。 */
+    manualThroughSequence?: number;
+  };
 
 async function historyUsage(
   store: ConversationStore,
@@ -78,9 +82,11 @@ function boundaryIndexFor(
   usage: number,
   oldestOnly: boolean,
   archiveEnabled: boolean,
+  force = false,
 ): number | null {
   const threshold = context.preferences?.contextCompactThresholdPercent ?? 80;
   if (
+    force ||
     oldestOnly ||
     (context.model.contextWindow &&
       usage >=
@@ -171,6 +177,11 @@ export function createHistoryReader(
       )
         throw new ContextOutputLimitError();
       const stored = await conversations.getContextCompaction?.(sessionId);
+      if (
+        context.manualThroughSequence !== undefined &&
+        (stored?.throughSequence ?? 0) >= context.manualThroughSequence
+      )
+        return [];
       const archiveHead = await archive?.getHead({ runId: context.runId });
       if (archiveHead && archiveHead.sessionId !== sessionId)
         throw new ChatServiceError('context-archive-unavailable', '会话归档归属不匹配');
@@ -190,7 +201,12 @@ export function createHistoryReader(
         continue;
       }
       if (selection.kind === 'archive') {
-        await compactArchivedHistory(archive!, context, selection.throughSequence, stored);
+        await compactArchivedHistory(
+          archive!,
+          context,
+          Math.min(selection.throughSequence, context.manualThroughSequence ?? Infinity),
+          stored,
+        );
       } else {
         const groups = selection.groups;
         const usage = await historyUsage(
@@ -201,7 +217,17 @@ export function createHistoryReader(
           groups,
           usePreviousUsage,
         );
-        const index = boundaryIndexFor(groups, context, usage, oldestOnly, Boolean(archive));
+        const index =
+          context.manualThroughSequence !== undefined
+            ? groups.findLastIndex(
+                (group) =>
+                  group.sequence <= context.manualThroughSequence! &&
+                  group.role === 'assistant' &&
+                  (archive ? group.status !== 'partial' : group.status === 'complete'),
+              )
+            : boundaryIndexFor(groups, context, usage, oldestOnly, Boolean(archive));
+        if (index === -1 && context.manualThroughSequence !== undefined)
+          throw new ContextNoBoundaryError();
         if (index === null) {
           const messages = groups.flatMap((group) => group.messages);
           return stored
@@ -224,5 +250,96 @@ export function createHistoryReader(
       oldestOnly = false;
       usePreviousUsage = false;
     }
+  };
+}
+
+/** 手动压缩复用历史选择及归档循环，只新增一次性的目标边界选择。 */
+export function createManualHistoryCompactor(
+  options: HistoryReaderOptions,
+  loadMessage: (id: string) => Promise<ChatMessage>,
+) {
+  const readHistory = createHistoryReader(options, loadMessage);
+  return {
+    async boundary(sessionId: string, inputMessageId: string, context: HistoryContext) {
+      const stored = await options.conversations.getContextCompaction(sessionId);
+      const afterSequence = stored?.throughSequence ?? 0;
+      const selection = await selectHistory({
+        store: options.conversations,
+        archive: options.contextArchive,
+        loadMessage,
+        project: createHistoryProjector(options, context.runId),
+        sessionId,
+        inputMessageId,
+        runId: context.runId,
+        afterSequence,
+        oldestOnly: false,
+      });
+      if (selection.kind === 'groups') {
+        const usage = await historyUsage(
+          options.conversations,
+          sessionId,
+          context,
+          stored,
+          selection.groups,
+          true,
+        );
+        const index = boundaryIndexFor(
+          selection.groups,
+          context,
+          usage,
+          false,
+          Boolean(options.contextArchive),
+          true,
+        );
+        return index === null ? afterSequence : selection.groups[index]!.sequence;
+      }
+      // 超长历史无需一次载入正文：从末尾查找最近用户轮次之前的已结束回复。
+      let before: import('../ports/conversation-store.ts').MessageCursor | undefined;
+      let latestUser = false;
+      let latestAssistant: number | undefined;
+      let contentLength = 0;
+      for (;;) {
+        const page = await options.conversations.listMessages({
+          sessionId,
+          limit: 100,
+          modelHistory: true,
+          ...(before ? { before } : {}),
+        });
+        for (const message of [...page.items].reverse()) {
+          if (message.sequence <= afterSequence) break;
+          if (message.messageId === inputMessageId || message.status === 'partial') continue;
+          contentLength += message.contentLength;
+          const endedAssistant =
+            message.role === 'assistant' &&
+            (options.contextArchive || message.status === 'complete');
+          if (endedAssistant && latestUser) return message.sequence;
+          if (endedAssistant) latestAssistant ??= message.sequence;
+          if (message.role === 'user') latestUser = true;
+        }
+        if (!page.nextCursor || (page.items[0]?.sequence ?? afterSequence) <= afterSequence) break;
+        before = page.nextCursor;
+      }
+      const window = context.model.contextWindow;
+      if (
+        options.contextArchive &&
+        latestAssistant !== undefined &&
+        window &&
+        Math.ceil(contentLength / 3) >=
+          window * 0.9 - (context.model.contextOutputReserve ?? context.model.maxOutputTokens ?? 0)
+      )
+        return latestAssistant;
+      return afterSequence;
+    },
+    async compact(
+      sessionId: string,
+      inputMessageId: string,
+      context: HistoryContext,
+      throughSequence: number,
+    ) {
+      await readHistory(sessionId, inputMessageId, {
+        ...context,
+        manualThroughSequence: throughSequence,
+      });
+    },
   };
 }

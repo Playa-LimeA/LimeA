@@ -11,12 +11,18 @@ import type { ToolDefinition, ToolScope } from '../ports/tool.ts';
 import type { ToolExecution, ToolStore } from '../ports/tool-store.ts';
 
 export interface StartRun {
+  conversationCommand?: { requestKey: string; attempt: number };
   inputContext?: import('../../shared/contracts/message-input-context.ts').MessageInputContext;
   /** 应用层从可见正文和持久任务上下文生成的模型输入。 */
   modelContent?: string;
   agentTaskId?: string;
   origin?: 'automation';
   admitted?: (run: RunRecord) => Promise<void>;
+  /** 已取得运行权后的应用前置步骤；本地完成无需进入普通模型循环。 */
+  beforeReply?: (
+    run: RunRecord,
+    context: Parameters<StartRun['loadHistory']>[1],
+  ) => Promise<{ kind: 'reply' } | { kind: 'complete'; content: string } | { kind: 'cancelled' }>;
   requiredTool?: string;
   conversationMode?: import('../../shared/conversation-modes.ts').ActiveConversationMode;
   characterId?: string;

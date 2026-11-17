@@ -28,6 +28,7 @@ async function recentRecords(
   while (true) {
     const page = await store.listMessages({
       sessionId,
+      modelHistory: true,
       limit: 100,
       ...(before ? { before } : {}),
     });

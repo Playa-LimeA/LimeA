@@ -99,6 +99,28 @@ export function createRunController(options: RunControllerOptions) {
             model: await input.prepareModel(record.runId, record.searchPlan ?? undefined, 0),
           };
         if (controller.signal.aborted) return;
+        if (input.beforeReply) {
+          const prepared = await input.beforeReply(record, {
+            runId: record.runId,
+            model: input.model,
+            signal: controller.signal,
+            reportContextCompaction: (state) =>
+              notify({ ...identity, type: 'context-compaction-updated', state }),
+            ...(preferences ? { preferences } : {}),
+          });
+          if (prepared.kind === 'cancelled') controller.abort();
+          if (controller.signal.aborted) {
+            outcome = { status: 'cancelled' };
+            return;
+          }
+          if (prepared.kind === 'complete') {
+            const part = output.startPart('text', 'local-completion');
+            output.appendText(part, prepared.content);
+            output.endPart(part, 'complete');
+            outcome = { status: 'completed' };
+            return;
+          }
+        }
         // 先取得同会话运行权，再读历史，避免读完历史后才抢占运行导致上下文陈旧。
         let history: readonly ModelMessage[];
         try {
@@ -379,6 +401,7 @@ export function createRunController(options: RunControllerOptions) {
     const preferences = await options.readModelPreferences?.();
     const requestedRunId = randomUUID();
     const record = await options.store.beginRun({
+      ...(input.conversationCommand ? { conversationCommand: input.conversationCommand } : {}),
       ...(input.agentTaskId ? { agentTaskId: input.agentTaskId } : {}),
       ...(input.origin ? { origin: input.origin } : {}),
       ...(input.conversationMode ? { conversationMode: input.conversationMode } : {}),
