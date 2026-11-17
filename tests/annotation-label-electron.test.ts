@@ -375,8 +375,17 @@ test(
       assert.match((await popover.textContent())!, /共 2 处.*百分比.*只插入标注清单/s);
       await page.screenshot({ path: resolve('artifacts/annotation-label-dark-zh.png') });
       await page.keyboard.press('Escape');
-      assert.equal(await labels.first().evaluate((node) => node === document.activeElement), true);
+      // Radix 在关闭后的异步清理中恢复焦点；等待真实恢复，不把键盘回包当作完成。
+      await page.waitForFunction(
+        (node) => node === document.activeElement,
+        await labels.first().elementHandle(),
+        { timeout: 5_000 },
+      );
       await message.getByRole('button', { name: '复制消息', exact: true }).click();
+      // 已复制只在异步 writeText 完成后出现；再严格核对系统剪贴板的完整原文。
+      await message
+        .getByRole('button', { name: '已复制', exact: true })
+        .waitFor({ timeout: 5_000 });
       assert.equal(
         (await app.evaluate(({ clipboard }) => clipboard.readText())).replaceAll('\r\n', '\n'),
         content,

@@ -345,9 +345,21 @@ test(
       await panel.getByRole('button', { name: '管理 Fixture', exact: true }).click();
       const workspace = panel.getByRole('combobox', { name: '启用范围：工作区' });
       assert.match(await workspace.innerText(), /默认工作区/);
-      await panel.getByRole('checkbox', { name: 'write', exact: true }).check();
+      const writeTool = panel.getByRole('checkbox', { name: 'write', exact: true });
+      await writeTool.click();
+      await page.waitForFunction(
+        (element) => element instanceof HTMLInputElement && element.checked && !element.disabled,
+        await writeTool.elementHandle(),
+      );
       const enabled = panel.getByRole('switch', { name: '在所选工作区启用' });
-      await enabled.check();
+      await enabled.click();
+      await page.waitForFunction(
+        (element) =>
+          element instanceof HTMLButtonElement &&
+          element.getAttribute('aria-checked') === 'true' &&
+          !element.disabled,
+        await enabled.elementHandle(),
+      );
       const readOnly = panel.getByRole('checkbox', { name: '我信任其只读' });
       await hostReview(app, () => readOnly.click(), false);
       await panel.getByRole('alert').filter({ hasText: '已取消核对' }).waitFor();
