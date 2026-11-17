@@ -1,4 +1,13 @@
-import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  memo,
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { Collapsible } from 'radix-ui';
 import { ChevronRight, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -16,6 +25,7 @@ import { ToolPart } from './tool-part';
 import { findFinalAnswerIndex } from './message-events';
 import { AssistantMarkdown } from './assistant-markdown';
 import { LocalImageMessageContext } from '../../components/ai-elements/local-image';
+import { CommandNavigationContext } from './tools/command-view-context';
 
 const PROCESS_PREFERENCE_LIMIT = 256;
 
@@ -42,11 +52,25 @@ export const AssistantMessage = memo(function AssistantMessage({
   processPreferences,
 }: AssistantMessageProps) {
   const { t } = useTranslation('shell');
+  const navigation = useContext(CommandNavigationContext);
   const openReference = useCallback(
     (reference: FileReference) => onOpenFileReference?.(reference, message.sessionId),
     [onOpenFileReference, message.sessionId],
   );
   const [manualOpen, setManualOpen] = useState(() => processPreferences.get(message.messageId));
+  useEffect(() => {
+    if (
+      !navigation ||
+      navigation.sessionId !== message.sessionId ||
+      navigation.messageId !== message.messageId
+    )
+      return;
+    processPreferences.delete(message.messageId);
+    processPreferences.set(message.messageId, true);
+    while (processPreferences.size > PROCESS_PREFERENCE_LIMIT)
+      processPreferences.delete(processPreferences.keys().next().value!);
+    setManualOpen(true);
+  }, [navigation, message, processPreferences]);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const focusWithinProcess = useRef(false);
   const sources = collectNativeSearchSources(message.parts);

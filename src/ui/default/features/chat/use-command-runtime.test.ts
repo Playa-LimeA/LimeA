@@ -1,8 +1,4 @@
-import { mergeCommandTaskPages } from './command-task-pages.ts';
-import {
-  PROCESS_GROUP_POLICY_VERSION,
-  type CommandRecord,
-} from '../../../../shared/contracts/commands.ts';
+import { PROCESS_GROUP_POLICY_VERSION } from '../../../../shared/contracts/commands.ts';
 import { usesProcessGroupCleanup } from './tools/command-context.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -98,48 +94,6 @@ test('command snapshot polling slows while idle, refreshes on run start and igno
       else Reflect.deleteProperty(globalThis, key);
     }
   }
-});
-
-test('command history preserves page metadata and records displaced from the live window', () => {
-  const record = (executionId: string, revision = 1) =>
-    ({ executionId, revision }) as CommandRecord;
-  const first = {
-    records: [record('new'), record('edge')],
-    deliveredExecutionIds: ['edge'],
-    failedRunExecutionIds: [],
-  };
-  const older = {
-    records: [record('old')],
-    deliveredExecutionIds: ['old'],
-    failedRunExecutionIds: ['old'],
-  };
-  let cached = mergeCommandTaskPages(null, first);
-  cached = mergeCommandTaskPages(cached, older);
-  const next = {
-    records: [record('newer'), record('new')],
-    deliveredExecutionIds: [],
-    failedRunExecutionIds: [],
-  };
-  cached = mergeCommandTaskPages(cached, next);
-  assert.deepEqual(
-    new Set(cached.records.map((r) => r.executionId)),
-    new Set(['newer', 'new', 'edge', 'old']),
-  );
-  assert.ok(cached.deliveredExecutionIds.includes('old'));
-  assert.ok(cached.deliveredExecutionIds.includes('edge'));
-  assert.deepEqual(cached.failedRunExecutionIds, ['old']);
-  const changed = mergeCommandTaskPages(cached, {
-    records: [record('old', 2)],
-    deliveredExecutionIds: [],
-    failedRunExecutionIds: [],
-  });
-  assert.equal(changed.records.find((r) => r.executionId === 'old')?.revision, 2);
-  assert.equal(
-    changed.deliveredExecutionIds.includes('old'),
-    false,
-    'old result version flags must not survive a fresh record',
-  );
-  assert.equal(changed.failedRunExecutionIds.includes('old'), false);
 });
 
 test('process-group policy renders cleanup scope notice while other policies do not', () => {

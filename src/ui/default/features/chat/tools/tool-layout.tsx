@@ -1,8 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Collapsible } from 'radix-ui';
 import { ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ToolRendererProps } from './types';
+import { CommandNavigationContext } from './command-view-context';
 
 export const TOOL_PREFERENCE_LIMIT = 256;
 
@@ -18,6 +19,8 @@ interface ToolLayoutProps {
   title?: string | undefined;
   accessibleName?: string | undefined;
   renderer: string;
+  navigationExecutionId?: string | undefined;
+  navigationSessionId?: string | undefined;
   renderContent: () => ReactNode;
 }
 
@@ -34,10 +37,36 @@ export function ToolLayout({
   title,
   accessibleName,
   renderer,
+  navigationExecutionId,
+  navigationSessionId,
   renderContent,
 }: ToolLayoutProps) {
   const { t } = useTranslation('shell');
+  const navigation = useContext(CommandNavigationContext);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const selected = Boolean(
+    navigation &&
+    navigation.partId === partId &&
+    navigation.executionId === navigationExecutionId &&
+    navigation.sessionId === navigationSessionId,
+  );
   const [open, setOpen] = useState(() => preferences.get(view.executionId) ?? false);
+  useEffect(() => {
+    if (!selected) return;
+    preferences.set(view.executionId, true);
+    while (preferences.size > TOOL_PREFERENCE_LIMIT)
+      preferences.delete(preferences.keys().next().value!);
+    setOpen(true);
+  }, [selected, navigation?.requestId, preferences, view.executionId]);
+  useEffect(() => {
+    if (!selected || !open || !navigation) return;
+    const frame = requestAnimationFrame(() => {
+      trigger.current?.scrollIntoView({ block: 'nearest' });
+      trigger.current?.focus({ preventScroll: true });
+      navigation.complete();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [selected, open, navigation]);
   const [now, setNow] = useState(() => Date.now());
   const active =
     !view.approvalPending &&
@@ -75,6 +104,8 @@ export function ToolLayout({
       }}
     >
       <Collapsible.Trigger
+        ref={trigger}
+        data-execution-id={navigationExecutionId}
         className="chat-tool-trigger"
         aria-label={t(open ? 'chat.tools.collapse' : 'chat.tools.expand', {
           name: accessibleName ?? (title ? `${view.name} ${title}` : view.name),

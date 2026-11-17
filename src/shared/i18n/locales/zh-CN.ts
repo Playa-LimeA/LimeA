@@ -865,6 +865,8 @@ export const zhCN = {
     },
   },
   command: {
+    checkState: '已移交后台，展开查看状态',
+    navigationFailed: '未找到这条命令的原始工具记录',
     lifecycle: {
       notices: '{{count}} 个任务结果待确认',
       legacyNotice: '升级前的遗留结果，请核对',

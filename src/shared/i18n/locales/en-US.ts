@@ -933,6 +933,8 @@ export const enUS = {
     },
   },
   command: {
+    checkState: 'Sent to background; expand to check status',
+    navigationFailed: 'Could not find the original command tool record',
     lifecycle: {
       notices: '{{count}} task results need attention',
       legacyNotice: 'Legacy result from before the upgrade; please review',
