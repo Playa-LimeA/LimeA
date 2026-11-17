@@ -24,6 +24,10 @@
   --border-subtle: oklch(0.29 0.002 270);
   --muted-foreground: oklch(0.75 0.006 270);
   --subtle-foreground: oklch(0.67 0.006 270);
+  /* 命令候选用明度区分名称与说明，活动项只切换底色。 */
+  --ui-command-menu-foreground: #e5e5e5;
+  --ui-command-menu-heading: #737373;
+  --ui-command-menu-description: #525252;
   --ui-scrollbar-track: transparent;
   --ui-scrollbar-thumb: #414141;
 
@@ -280,6 +284,9 @@
   --border-subtle: #dce0e6;
   --muted-foreground: #555b65;
   --subtle-foreground: #606671;
+  --ui-command-menu-foreground: var(--foreground);
+  --ui-command-menu-heading: var(--subtle-foreground);
+  --ui-command-menu-description: var(--subtle-foreground);
   --ui-scrollbar-thumb: #858c98;
   /* 青柠按钮保留品牌原色；文字与焦点单独收紧亮度，兼顾所有自定义重点色。 */
   --primary-ink: oklch(from var(--primary) min(l, 0.44) min(c, 0.14) h);

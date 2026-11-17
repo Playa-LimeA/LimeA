@@ -89,10 +89,7 @@ html[data-background-active='wallpaper'][data-background-glass='true']
 }
 
 html[data-background-active='wallpaper']
-  :is(
-    .sidebar-profile-menu-item:not([data-disabled]):is([data-highlighted], [data-state='open']),
-    .conversation-command-option[aria-selected='true']
-  ) {
+  .sidebar-profile-menu-item:not([data-disabled]):is([data-highlighted], [data-state='open']) {
   background: color-mix(in oklab, var(--foreground) 12%, transparent);
 }
 
