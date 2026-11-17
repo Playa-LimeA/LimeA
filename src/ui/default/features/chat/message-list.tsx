@@ -209,6 +209,8 @@ export function MessageList({
     ) {
       // 覆盖滚动条拖动和文本选择滚动；测高导致的位置补偿不视为主动上翻。
       shouldStickToBottom.current = false;
+      returningToLatest.current = false;
+      virtualizer.scrollToOffset(element.scrollTop);
     }
     setAwayFromBottom(!atBottom && !returningToLatest.current);
     lastScroll.current = {
@@ -220,7 +222,7 @@ export function MessageList({
       loadOlderLocked.current = true;
       onLoadOlder();
     }
-  }, [hasOlder, isLoadingOlder, onLoadOlder]);
+  }, [hasOlder, isLoadingOlder, onLoadOlder, virtualizer]);
 
   useEffect(() => {
     if (!isLoadingOlder) loadOlderLocked.current = false;
@@ -261,13 +263,16 @@ export function MessageList({
   }, [virtualizer]);
 
   const returnToLatest = () => {
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     shouldStickToBottom.current = true;
     returningToLatest.current = true;
     setAwayFromBottom(false);
     setHasNewContent(false);
     virtualizer.scrollToEnd({
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      behavior: reducedMotion ? 'auto' : 'smooth',
     });
+    // 瞬时回底后马上上翻可能合并为一个滚动事件，先记录实际底部作为方向基线。
+    if (reducedMotion) onScroll();
     scrollElementRef.current?.focus({ preventScroll: true });
   };
 
