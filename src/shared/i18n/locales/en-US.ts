@@ -1664,7 +1664,6 @@ export const enUS = {
     comingSoon: 'Available when this feature is connected',
     notConnected: 'Not connected',
     attachmentsPlaceholder: 'Add attachments',
-    screenshotPlaceholder: 'Screenshot',
     workspacePlaceholder: 'Workspace',
     permissionPlaceholder: 'Permissions',
     thinkingAuto: 'Auto',

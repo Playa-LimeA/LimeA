@@ -1560,7 +1560,6 @@ export const zhCN = {
     comingSoon: '功能接入后可用',
     notConnected: '未接入',
     attachmentsPlaceholder: '添加附件',
-    screenshotPlaceholder: '截图',
     workspacePlaceholder: '工作区',
     permissionPlaceholder: '权限',
     thinkingAuto: '自动',

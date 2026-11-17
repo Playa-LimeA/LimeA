@@ -4,7 +4,7 @@ import type { KnowledgeApi } from '../../../../shared/contracts/knowledge-api';
 import type { ComposerHistoryValue } from './composer-history';
 import { useMemo, type ReactNode } from 'react';
 import { ConfigProvider, theme as antdTheme } from 'antd';
-import { Plus, ScanLine, ShieldCheck } from 'lucide-react';
+import { Plus, ShieldCheck } from 'lucide-react';
 import type {
   PermissionMode,
   Workspace,
@@ -286,15 +286,6 @@ export function ChatComposer({
                     type="button"
                   >
                     <Plus aria-hidden="true" className="size-icon-lg" />
-                  </button>
-                  <button
-                    aria-label={t('chat.screenshotPlaceholder')}
-                    className="cy-composer__icon-button"
-                    disabled
-                    title={placeholderTitle}
-                    type="button"
-                  >
-                    <ScanLine aria-hidden="true" className="size-icon-lg" />
                   </button>
                 </div>
               }
