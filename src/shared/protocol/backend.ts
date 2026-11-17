@@ -260,6 +260,21 @@ export type BackendOperation =
       input: { sessionId: string; messageId: string; title: string };
     }
   | { type: 'get-conversation-branch'; sessionId: string }
+  | {
+      type: 'submit-conversation-command';
+      input: import('../contracts/conversation-commands.ts').SubmitConversationCommandInput;
+      connection?: BackendModelConnection;
+      userProfile?: UserProfile;
+    }
+  | { type: 'get-conversation-command'; input: { requestKey: string } }
+  | { type: 'list-conversation-commands'; input: { sourceSessionId: string } }
+  | { type: 'cancel-conversation-command'; input: { requestKey: string } }
+  | {
+      type: 'retry-conversation-command';
+      input: { requestKey: string };
+      connection?: BackendModelConnection;
+      userProfile?: UserProfile;
+    }
   | { type: 'get-side-chat'; parentSessionId: string }
   | {
       type: 'start-side-chat-run';

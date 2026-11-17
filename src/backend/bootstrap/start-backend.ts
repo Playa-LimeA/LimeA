@@ -422,6 +422,24 @@ export function startBackend(): void {
         return services.chat.branchConversation(operation.input);
       case 'get-conversation-branch':
         return services.chat.getConversationBranch(operation.sessionId);
+      case 'submit-conversation-command':
+        return services.conversationCommands.submit(
+          operation.input,
+          operation.connection,
+          operation.userProfile,
+        );
+      case 'get-conversation-command':
+        return services.conversationCommands.get(operation.input);
+      case 'list-conversation-commands':
+        return services.conversationCommands.list(operation.input);
+      case 'cancel-conversation-command':
+        return services.conversationCommands.cancel(operation.input);
+      case 'retry-conversation-command':
+        return services.conversationCommands.retry(
+          operation.input,
+          operation.connection,
+          operation.userProfile,
+        );
       case 'get-side-chat':
         return services.sideChat.getSideChat(operation.parentSessionId);
       case 'start-side-chat-run':

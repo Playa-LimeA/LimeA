@@ -39,6 +39,7 @@ import { FileReadError } from '../../harness/ports/file-reader.ts';
 import { isAgentTool } from '../../shared/contracts/subagents.ts';
 import { isPluginToolName } from '../../shared/contracts/tools/plugin.ts';
 import { createQuestionService } from '../../application/conversations/question-service';
+import { createConversationCommandService } from '../../application/conversations/conversation-command-service.ts';
 import type { AskSettings } from '../../shared/contracts/tools/ask';
 import { createSearchService } from '../../application/search/search-service';
 import { createSpeechService } from '../../application/speech/speech-service';
@@ -919,6 +920,10 @@ export function composeServices(options: {
     isInternalSession,
     startRun: chat.startRun,
   });
+  const conversationCommands = createConversationCommandService({
+    conversations: database.store,
+    chat,
+  });
   return {
     connections,
     memory: memory.api,
@@ -951,6 +956,7 @@ export function composeServices(options: {
     questions,
     chat,
     sideChat,
+    conversationCommands,
     fileChanges: {
       preview: fileChangeRewinds.preview,
       async apply(input: Parameters<typeof fileChangeRewinds.apply>[0]) {

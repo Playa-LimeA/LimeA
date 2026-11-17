@@ -18,6 +18,7 @@ import { registerPluginMarketIpc } from './plugin-market-ipc';
 import { registerFilesIpc } from './files-ipc';
 import { registerKnowledgeIpc } from './knowledge-ipc';
 import { registerMemoryIpc } from './memory-ipc';
+import { registerConversationCommandIpc } from './conversation-command-ipc';
 import { messageImageInputSchema } from '../../shared/contracts/local-images';
 import {
   imageAnnotationInputSchema,
@@ -175,6 +176,12 @@ export function registerDesktopIpc(
   const disposeKnowledge = registerKnowledgeIpc({ backend, assertMainFrame });
   const disposeMcp = registerMcpIpc({ backend, assertMainFrame });
   const disposeMemory = registerMemoryIpc({ backend, assertMainFrame });
+  const disposeConversationCommands = registerConversationCommandIpc({
+    backend,
+    assertMainFrame,
+    modelSettings,
+    userProfile,
+  });
   ipcMain.handle(DESKTOP_IPC.getPluginSettings, async (event) => {
     assertMainFrame(event);
     await backend.start();
@@ -1168,6 +1175,7 @@ export function registerDesktopIpc(
     disposeKnowledge();
     disposeMcp();
     disposeMemory();
+    disposeConversationCommands();
     disposeSpeech();
     disposeCharacters();
     disposePluginMarket();
