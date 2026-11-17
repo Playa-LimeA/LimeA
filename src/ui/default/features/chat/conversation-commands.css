@@ -1,0 +1,131 @@
+.composer-history-scope[data-slot='popover-anchor'] {
+  display: block;
+  width: 100%;
+  position: relative;
+}
+.ui-popover-content.conversation-command-menu {
+  width: var(--radix-popover-trigger-width);
+  padding: var(--ui-space-1-5);
+  max-height: min(340px, 50vh);
+  overflow-y: auto;
+  font-family: var(--font-ui);
+}
+.conversation-command-menu-heading {
+  padding: var(--ui-space-1) var(--ui-space-2) var(--ui-space-1-5);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-leading-control);
+}
+.conversation-command-option {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  width: 100%;
+  min-height: var(--ui-control-sm);
+  padding: var(--ui-space-1-5) var(--ui-space-2);
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  text-align: start;
+  color: inherit;
+  font: var(--ui-weight-normal) var(--ui-text-caption) / var(--ui-leading-control) var(--font-ui);
+  white-space: nowrap;
+}
+.conversation-command-option > svg {
+  flex: 0 0 var(--ui-icon-sm);
+  width: var(--ui-icon-sm);
+  height: var(--ui-icon-sm);
+  color: var(--primary-ink);
+}
+.conversation-command-option:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.conversation-command-option[aria-selected='true'] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.conversation-command-option[aria-disabled='true'] {
+  opacity: 0.55;
+}
+.conversation-command-option > span {
+  flex: 0 0 auto;
+  color: oklch(from var(--popover-foreground) clamp(0, calc(l * 1.1 - 0.05), 1) c h);
+  font-weight: var(--ui-weight-semibold);
+}
+.conversation-command-option small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: var(--ui-text-sm);
+}
+.conversation-command-empty,
+.conversation-command-feedback {
+  margin: 4px 8px;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+}
+.conversation-command-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--primary);
+  vertical-align: baseline;
+  white-space: nowrap;
+  font-size: var(--ui-text-base);
+}
+.conversation-command-chip-remove {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 var(--ui-icon-lg);
+  width: var(--ui-icon-lg);
+  height: var(--ui-icon-lg);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-xs);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.conversation-command-chip-remove > svg {
+  grid-area: 1 / 1;
+  pointer-events: none;
+}
+.conversation-command-chip-close {
+  opacity: 0;
+}
+.conversation-command-chip:hover .conversation-command-chip-icon,
+.conversation-command-chip-remove:focus-visible .conversation-command-chip-icon {
+  opacity: 0;
+}
+.conversation-command-chip:hover .conversation-command-chip-close,
+.conversation-command-chip-remove:focus-visible .conversation-command-chip-close {
+  opacity: 1;
+}
+.conversation-command-chip-remove:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.conversation-command-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ui-control-md);
+  height: var(--ui-control-md);
+  border-radius: 50%;
+  border: 0;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.conversation-command-send:disabled {
+  opacity: 0.4;
+}
+.conversation-command-result {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  color: var(--muted-foreground);
+}

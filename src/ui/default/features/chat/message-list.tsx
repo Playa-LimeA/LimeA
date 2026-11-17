@@ -1,3 +1,4 @@
+import { ConversationCommandChip } from './conversation-command-chip';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
@@ -356,7 +357,9 @@ export function MessageList({
             const isAssistant = message.role === 'assistant';
             const isStreaming = isAssistant && isRunning && message.status === 'partial';
             const actions =
-              message.source === 'command-notification' ? null : completedMessageActions(message);
+              message.source === 'command-notification' || message.command?.modelVisible === false
+                ? null
+                : completedMessageActions(message);
             return (
               <article
                 aria-label={t(
@@ -382,6 +385,17 @@ export function MessageList({
                   {message.source === 'command-notification' ? (
                     <div className="chat-tool-note" role="status">
                       后台任务已结束，模型正在处理结果
+                    </div>
+                  ) : isAssistant && message.command?.modelVisible === false ? (
+                    <div className="conversation-command-result" role="status">
+                      <ConversationCommandChip command={message.command.command} />
+                      {message.contextCompaction && (
+                        <ContextCompactionNotice
+                          state={message.contextCompaction}
+                          messageStatus={message.status}
+                        />
+                      )}
+                      <span>{message.content}</span>
                     </div>
                   ) : isAssistant ? (
                     <>
@@ -450,6 +464,9 @@ export function MessageList({
                   ) : (
                     <>
                       {messageNote?.(message)}
+                      {message.command && (
+                        <ConversationCommandChip command={message.command.command} />
+                      )}
                       <div className="chat-message-user">
                         <div className="chat-message-bubble">
                           <UserMessageContent

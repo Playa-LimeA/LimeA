@@ -1,3 +1,6 @@
+import type { ConversationCommandReceipt } from '../../../../shared/contracts/conversation-commands';
+import { useConversationCommands } from './use-conversation-commands';
+import { ConversationCommandFeedback } from './conversation-command-feedback';
 import { appendPluginPrompt, type PluginPromptDraft } from '../../../../shared/plugin-prompt';
 import type { KnowledgeChatRequest } from '../knowledge/knowledge-chat';
 import { McpSettingsPage } from '../settings/mcp-settings-page';
@@ -152,6 +155,10 @@ function WorkspaceContent({
   const modeConfig = MODE_CONFIG[conversationMode];
   const { t } = useTranslation('shell');
   const chat = useChatWorkspace(services, conversationMode, active);
+  const commandNavigationEpoch = useRef(0);
+  useEffect(() => {
+    commandNavigationEpoch.current++;
+  }, [active, chat.activeSessionId, chat.workspaceChoice.draft.id]);
   // 插入标注要等保存与核对，期间用户可能继续打字或切会话：一律按“完成时”的状态写。
   const chatRef = useRef(chat);
   chatRef.current = chat;
@@ -346,12 +353,13 @@ function WorkspaceContent({
   }, []);
   const [sideChatNavigation, setSideChatNavigation] = useState<{
     sessionId: string;
-    focus: SideChatFocus;
+    focus: SideChatFocus | null;
     requestId: string;
   } | null>(null);
   const askSide = useCallback(
     (message: ChatMessage) => {
       if (!chat.activeSessionId) return;
+      commandNavigationEpoch.current++;
       setSideChatNavigation({
         sessionId: chat.activeSessionId,
         focus: { messageId: message.messageId, excerpt: sideChatExcerpt(message.content) },
@@ -367,6 +375,54 @@ function WorkspaceContent({
   const finishSideChatNavigation = useCallback((requestId: string) => {
     setSideChatNavigation((current) => (current?.requestId === requestId ? null : current));
   }, []);
+  const openCommandTarget = useCallback(
+    async (receipt: ConversationCommandReceipt) => {
+      if (!receipt.targetCreated) return;
+      if (!activeRef.current || chatRef.current.activeSessionId !== receipt.sourceSessionId) return;
+      const epoch = commandNavigationEpoch.current;
+      if (receipt.command === 'side-chat' && receipt.anchorMessageId) {
+        const source = chatRef.current.messages.find(
+          (message) => message.messageId === receipt.anchorMessageId,
+        );
+        setSideChatNavigation({
+          sessionId: receipt.sourceSessionId,
+          requestId: crypto.randomUUID(),
+          focus: receipt.bodyDispatched
+            ? null
+            : {
+                messageId: receipt.anchorMessageId,
+                excerpt: source
+                  ? sideChatExcerpt(source.content)
+                  : sideChatExcerpt(receipt.anchorExcerpt ?? ''),
+                commandRequestKey: receipt.requestKey,
+              },
+        });
+        setStatusPanelOpen(false);
+        setFileNavigation(null);
+        if (detailsPanelRef.current?.isCollapsed())
+          detailsPanelRef.current.resize(`${lastDetailsSize.current}%`);
+      } else if (receipt.command === 'branch') {
+        await chatRef.current.refreshSessions();
+        if (
+          activeRef.current &&
+          chatRef.current.activeSessionId === receipt.sourceSessionId &&
+          commandNavigationEpoch.current === epoch
+        )
+          await chatRef.current.selectSession(receipt.targetSessionId);
+      }
+    },
+    [detailsPanelRef],
+  );
+  const conversationCommands = useConversationCommands({
+    services,
+    sessionId: chat.activeSessionId,
+    active,
+    currentDraft: chat.workspaceChoice.current,
+    clearDraft: chat.workspaceChoice.clearSubmittedDraft,
+    navigate: openCommandTarget,
+    refresh: chat.refreshConversation,
+    navigationEpoch: commandNavigationEpoch,
+  });
   const [steerError, setSteerError] = useState(false);
   const [branchError, setBranchError] = useState(false);
   const { activeSessionId, activeSession, refreshSessions } = chat;
@@ -775,17 +831,28 @@ function WorkspaceContent({
       />
       {steerError && <p role="alert">{t('subagents.failedAction')}</p>}
       {branchError && <p role="alert">{t('chat.branch.failed')}</p>}
+      <ConversationCommandFeedback
+        error={conversationCommands.error}
+        unknown={conversationCommands.unknown}
+        onCheck={() => void conversationCommands.check()}
+      />
       <ChatComposer
+        command={chat.workspaceChoice.draft.command}
+        commandSessionId={chat.activeSessionId}
+        commandUnconfirmed={Boolean(conversationCommands.unknown)}
+        sideChatAllowed={modeConfig.sideChat}
+        onSendCommand={conversationCommands.submit}
         draftId={chat.workspaceChoice.draft.id}
         focusRequest={
           active && promptFocus?.draftId === chat.workspaceChoice.draft.id
             ? promptFocus.id
             : undefined
         }
-        onRestoreDraft={({ value, inputContext }) =>
+        onRestoreDraft={({ value, inputContext, command }) =>
           chat.workspaceChoice.update(chat.workspaceChoice.current.current.id, {
             content: value,
             inputContext,
+            command,
           })
         }
         showWorkspaceSelector={modeConfig.projects}
@@ -829,7 +896,7 @@ function WorkspaceContent({
         centered={isWelcome}
         isRunning={chat.isRunning}
         acceptingSteer={(agents.waiting || commandRuntime.waiting) && chat.isRunning}
-        isSending={chat.isSending}
+        isSending={chat.isSending || conversationCommands.sending}
         reasoningSelection={reasoningSelection}
         onReasoningSelectionChange={onReasoningSelectionChange}
         sessionReasoningLevel={chat.activeSession?.reasoningLevel ?? null}
@@ -1354,6 +1421,9 @@ function WorkspaceContent({
                         onAgentNavigationComplete={finishAgentNavigation}
                         sideChatNavigation={sideChatNavigation}
                         onSideChatNavigationComplete={finishSideChatNavigation}
+                        onNavigationIntent={() => {
+                          commandNavigationEpoch.current++;
+                        }}
                         busy={chat.isRunning || chat.isSending}
                         characterName={chat.activeCharacterName}
                         onStartPluginRun={(toolName, message) =>

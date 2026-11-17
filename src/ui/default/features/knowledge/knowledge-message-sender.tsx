@@ -1,3 +1,17 @@
+import {
+  ConversationCommandChip,
+  conversationCommandIcons,
+} from '../chat/conversation-command-chip';
+import {
+  COMMAND_SLOT_KEY,
+  composerSlashQuery,
+  filterComposerCommands,
+  type ComposerCommandOption,
+  type SlashQuery,
+} from '../chat/composer-command';
+import type { ConversationCommandId } from '../../../../shared/contracts/conversation-commands';
+import { useTranslation } from 'react-i18next';
+import { Popover, PopoverAnchor, PopoverContent } from '../../components/ui/popover';
 import { Sender, type SenderProps } from '@ant-design/x';
 import {
   createContext,
@@ -51,9 +65,25 @@ function InlineTask() {
   );
 }
 
-function slotsFor(value: string, context?: MessageInputContext): Slots {
+function slotsFor(
+  value: string,
+  context?: MessageInputContext,
+  command?: ConversationCommandId,
+  removeCommand?: () => void,
+): Slots {
   const offset = context ? inputContextOffset(value, context) : undefined;
-  const slots: Slots[number][] = [];
+  const slots: Slots[number][] = command
+    ? [
+        {
+          type: 'custom',
+          key: COMMAND_SLOT_KEY,
+          formatResult: () => '',
+          customRender: () => (
+            <ConversationCommandChip command={command} onRemove={removeCommand} />
+          ),
+        },
+      ]
+    : [];
   let cursor = 0;
   let taskInserted = false;
   function appendText(end: number) {
@@ -92,12 +122,26 @@ function slotsFor(value: string, context?: MessageInputContext): Slots {
 
 type Props = SenderProps & {
   task?: Task | undefined;
+  command?: ConversationCommandId | undefined;
+  commandOptions?: readonly ComposerCommandOption[] | undefined;
   focusRequest?: string | undefined;
   onRestoreDraft(value: ComposerHistoryValue): void;
 };
 
 /** 知识库与标注草稿复用 Sender 原生插槽，其他草稿保留普通文本输入。 */
-export function KnowledgeMessageSender({ task, onRestoreDraft, focusRequest, ...props }: Props) {
+export function KnowledgeMessageSender({
+  task,
+  command,
+  commandOptions = [],
+  onRestoreDraft,
+  focusRequest,
+  ...props
+}: Props) {
+  const { t } = useTranslation('shell');
+  const [menu, setMenu] = useState<{ query: SlashQuery } | null>(null);
+  const [activeOption, setActiveOption] = useState(0);
+  const composing = useRef(false);
+  const menuElement = useRef<HTMLDivElement>(null);
   const sender = useRef<ComponentRef<typeof Sender>>(null);
   const restoreCursor = useRef<ComposerSelection | null>(null);
   const value = props.value ?? '';
@@ -120,9 +164,10 @@ export function KnowledgeMessageSender({ task, onRestoreDraft, focusRequest, ...
     });
     return () => cancelAnimationFrame(frame);
   }, [focusRequest, props.disabled, props.readOnly, value]);
-  const inline = Boolean(task) || composerDraftBlocks(value).length > 0;
+  const inline = Boolean(command) || Boolean(task) || composerDraftBlocks(value).length > 0;
   const history = useComposerHistory({
     value,
+    command,
     inputContext: task?.context,
     sender,
     restoreCursor,
@@ -149,45 +194,225 @@ export function KnowledgeMessageSender({ task, onRestoreDraft, focusRequest, ...
     });
     return () => cancelAnimationFrame(frame);
   }, [inline, task, value, history.revision]);
+  const choices = filterComposerCommands(commandOptions, menu?.query?.query ?? '');
+  const choose = (id: ConversationCommandId) => {
+    if (commandOptions.find((option) => option.id === id)?.disabled) return;
+    const query = menu?.query;
+    const next = query ? value.slice(0, query.start) + value.slice(query.end) : value;
+    history.replace({ value: next, inputContext: task?.context, command: id });
+    setMenu(null);
+    requestAnimationFrame(() => sender.current?.inputElement?.focus());
+  };
+  const removeCommand = () =>
+    history.replace({ value, inputContext: task?.context, command: undefined });
   return (
-    <div ref={history.scope} className="composer-history-scope">
-      {inline ? (
-        <InlineSender
-          {...props}
-          onChange={history.change}
-          task={task}
-          sender={sender}
-          restoreCursor={restoreCursor}
-          replayRevision={history.revision}
-          onBeforeEdit={history.prepare}
-          onRemove={(offset) => {
-            restoreCursor.current = { start: offset, end: offset };
-            task?.controls?.onRemove();
+    <Popover
+      open={Boolean(menu)}
+      onOpenChange={(open) => {
+        if (!open) setMenu(null);
+      }}
+    >
+      <PopoverAnchor asChild>
+        <div
+          ref={history.scope}
+          className="composer-history-scope"
+          onCompositionStartCapture={() => {
+            composing.current = true;
           }}
-        />
-      ) : (
-        <Sender
-          {...props}
-          ref={sender}
-          onChange={(next, event, slots, skill) => {
-            const input = sender.current?.inputElement;
+          onCompositionEndCapture={() => {
+            composing.current = false;
+          }}
+          onKeyUpCapture={(event) => {
             if (
-              composerDraftBlocks(next).length > 0 &&
-              input instanceof HTMLTextAreaElement &&
-              input === document.activeElement
-            ) {
-              restoreCursor.current = { start: input.selectionStart, end: input.selectionEnd };
-            }
-            history.change(next, event, slots, skill);
+              composing.current ||
+              event.nativeEvent.isComposing ||
+              event.ctrlKey ||
+              event.metaKey ||
+              event.altKey ||
+              (event.key.length !== 1 && event.key !== 'Backspace')
+            )
+              return;
+            const editor = sender.current?.inputElement;
+            if (
+              !editor ||
+              props.readOnly ||
+              props.disabled ||
+              !editor.contains(event.target as Node)
+            )
+              return;
+            const current = sender.current!.getValue();
+            const cursor =
+              editor instanceof HTMLTextAreaElement
+                ? editor.selectionStart
+                : readComposerSelection(editor, current.slotConfig)?.start;
+            const query = cursor == null ? null : composerSlashQuery(current.value, cursor);
+            setMenu(query ? { query } : null);
+            setActiveOption(
+              Math.max(
+                0,
+                filterComposerCommands(commandOptions, query?.query ?? '').findIndex(
+                  (option) => !option.disabled,
+                ),
+              ),
+            );
           }}
-        />
-      )}
-    </div>
+          onKeyDownCapture={(event) => {
+            if (
+              event.target instanceof Element &&
+              event.target.closest('.conversation-command-chip-remove')
+            )
+              return;
+            if (
+              composing.current ||
+              event.nativeEvent.isComposing ||
+              event.nativeEvent.keyCode === 229
+            ) {
+              if (event.key === 'Enter') event.stopPropagation();
+              return;
+            }
+            if (!menu) {
+              const editor = sender.current?.inputElement;
+              if (
+                !editor ||
+                !editor.contains(event.target as Node) ||
+                props.disabled ||
+                props.readOnly
+              )
+                return;
+              if (command && event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                event.stopPropagation();
+                props.onSubmit?.(value);
+                return;
+              }
+              if (command && event.key === 'Backspace') {
+                const selection = readComposerSelection(
+                  editor,
+                  sender.current!.getValue().slotConfig,
+                );
+                if (selection?.start === 0 && selection.end === 0) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  removeCommand();
+                }
+              }
+              return;
+            }
+            if (['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(event.key)) {
+              event.preventDefault();
+              event.stopPropagation();
+              if (event.key === 'Escape') setMenu(null);
+              else if (event.key === 'Enter') {
+                const option = choices[activeOption];
+                if (option) choose(option.id);
+              } else
+                setActiveOption((index) => {
+                  const direction = event.key === 'ArrowDown' ? 1 : -1;
+                  for (let offset = 1; offset <= choices.length; offset++) {
+                    const candidate =
+                      (index + offset * direction + choices.length) % choices.length;
+                    if (!choices[candidate]?.disabled) return candidate;
+                  }
+                  return index;
+                });
+            }
+          }}
+          onBlurCapture={(event) => {
+            if (
+              !event.currentTarget.contains(event.relatedTarget as Node | null) &&
+              !menuElement.current?.contains(event.relatedTarget as Node | null)
+            )
+              setMenu(null);
+          }}
+        >
+          {menu && (
+            <PopoverContent
+              ref={menuElement}
+              className="conversation-command-menu"
+              side="top"
+              sideOffset={8}
+              onOpenAutoFocus={(event) => event.preventDefault()}
+              onCloseAutoFocus={(event) => event.preventDefault()}
+              onInteractOutside={(event) => {
+                if (history.scope.current?.contains(event.target as Node)) event.preventDefault();
+              }}
+              role="listbox"
+              aria-label={t('chat.conversationCommands.menu')}
+            >
+              <div className="conversation-command-menu-heading">
+                {t('chat.conversationCommands.menu')}
+              </div>
+              {choices.map((option, index) => {
+                const Icon = conversationCommandIcons[option.id];
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="option"
+                    aria-selected={index === activeOption}
+                    aria-disabled={Boolean(option.disabled)}
+                    title={`${option.label}：${option.disabled ?? option.description}`}
+                    className="conversation-command-option"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onMouseEnter={() => setActiveOption(index)}
+                    onClick={() => choose(option.id)}
+                  >
+                    <Icon aria-hidden="true" className="size-icon-md" />
+                    <span>{option.label}</span>
+                    <small>{option.disabled ?? option.description}</small>
+                  </button>
+                );
+              })}
+              {!choices.length && (
+                <p className="conversation-command-empty">
+                  {t('chat.conversationCommands.noMatch')}
+                </p>
+              )}
+            </PopoverContent>
+          )}
+          {inline ? (
+            <InlineSender
+              {...props}
+              onChange={history.change}
+              task={task}
+              command={command}
+              removeCommand={removeCommand}
+              sender={sender}
+              restoreCursor={restoreCursor}
+              replayRevision={history.revision}
+              onBeforeEdit={history.prepare}
+              onRemove={(offset) => {
+                restoreCursor.current = { start: offset, end: offset };
+                task?.controls?.onRemove();
+              }}
+            />
+          ) : (
+            <Sender
+              {...props}
+              ref={sender}
+              onChange={(next, event, slots, skill) => {
+                const input = sender.current?.inputElement;
+                if (
+                  composerDraftBlocks(next).length > 0 &&
+                  input instanceof HTMLTextAreaElement &&
+                  input === document.activeElement
+                ) {
+                  restoreCursor.current = { start: input.selectionStart, end: input.selectionEnd };
+                }
+                history.change(next, event, slots, skill);
+              }}
+            />
+          )}
+        </div>
+      </PopoverAnchor>
+    </Popover>
   );
 }
 
 function InlineSender({
   task,
+  command,
+  removeCommand,
   sender,
   restoreCursor,
   replayRevision,
@@ -196,6 +421,8 @@ function InlineSender({
   ...props
 }: SenderProps & {
   task: Task | undefined;
+  command: ConversationCommandId | undefined;
+  removeCommand: () => void;
   sender: RefObject<ComponentRef<typeof Sender> | null>;
   restoreCursor: RefObject<ComposerSelection | null>;
   replayRevision: number;
@@ -204,9 +431,14 @@ function InlineSender({
 }) {
   const value = props.value ?? '';
   const context = task?.context;
-  const [slots, setSlots] = useState(() => slotsFor(value, context));
+  const removeCommandRef = useRef(removeCommand);
+  removeCommandRef.current = removeCommand;
+  const [slots, setSlots] = useState(() =>
+    slotsFor(value, context, command, () => removeCommandRef.current()),
+  );
   const [sameValueEdits, recheckSlots] = useState(0);
   const previousReplay = useRef(replayRevision);
+  const previousCommand = useRef(command);
   function insertText(text: string) {
     const editor = sender.current?.inputElement;
     if (!editor || props.readOnly || props.disabled) return;
@@ -242,6 +474,11 @@ function InlineSender({
     if (
       !replay &&
       current.value === value &&
+      current.slotConfig.some((slot) => slot.key === COMMAND_SLOT_KEY) === Boolean(command) &&
+      (!command ||
+        current.slotConfig.find((slot) => slot.type !== 'text' || slot.value)?.key ===
+          COMMAND_SLOT_KEY) &&
+      previousCommand.current === command &&
       composerTaskOffset(current.slotConfig, taskKey) ===
         (context ? inputContextOffset(value, context) : undefined) &&
       blocks.length === annotationValues.length &&
@@ -252,8 +489,9 @@ function InlineSender({
     if (!restoreCursor.current && editor && document.activeElement === editor) {
       restoreCursor.current = readComposerSelection(editor, current.slotConfig);
     }
-    setSlots(slotsFor(value, context));
-  }, [value, context, sender, restoreCursor, replayRevision, sameValueEdits]);
+    previousCommand.current = command;
+    setSlots(slotsFor(value, context, command, () => removeCommandRef.current()));
+  }, [value, context, command, sender, restoreCursor, replayRevision, sameValueEdits]);
   useLayoutEffect(() => {
     const selection = restoreCursor.current;
     if (!selection) return;
@@ -296,7 +534,7 @@ function InlineSender({
           event.stopPropagation();
           event.clipboardData.setData(
             'text/plain',
-            serializeComposerRange(range, sender.current!.getValue().slotConfig),
+            serializeComposerRange(range, sender.current!.getValue().slotConfig, true),
           );
         }}
         onCutCapture={(event) => {
@@ -308,7 +546,7 @@ function InlineSender({
           event.stopPropagation();
           event.clipboardData.setData(
             'text/plain',
-            serializeComposerRange(range, sender.current!.getValue().slotConfig),
+            serializeComposerRange(range, sender.current!.getValue().slotConfig, true),
           );
           if (props.readOnly || props.disabled) return;
           window.getSelection()?.removeAllRanges();
@@ -348,11 +586,16 @@ function InlineSender({
             const editor = sender.current?.inputElement;
             if (next.endsWith('\n') && editor && editor.lastChild?.nodeName !== 'BR')
               editor.appendChild(document.createElement('br'));
-            if (next !== value) props.onChange?.(next, event, nextSlots, skill);
+            if (
+              next !== value ||
+              Boolean(command) !== Boolean(nextSlots?.some((slot) => slot.key === COMMAND_SLOT_KEY))
+            )
+              props.onChange?.(next, event, nextSlots, skill);
             else recheckSlots((revision) => revision + 1);
             const nextConfig = nextSlots ?? [];
             const selection = editor ? readComposerSelection(editor, nextConfig) : null;
-            if (!task && !composerDraftBlocks(next).length) restoreCursor.current = selection;
+            if (!task && !command && !composerDraftBlocks(next).length)
+              restoreCursor.current = selection;
             if (!task) return;
             const offset = composerTaskOffset(nextConfig, taskKey);
             if (offset === undefined) {

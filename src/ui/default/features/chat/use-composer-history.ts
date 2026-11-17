@@ -1,6 +1,7 @@
 import { useLayoutEffect, useReducer, useRef, type ComponentRef, type RefObject } from 'react';
 import type { Sender, SenderProps } from '@ant-design/x';
 import type { MessageInputContext } from '../../../../shared/contracts/message-input-context';
+import { COMMAND_SLOT_KEY } from './composer-command';
 import { composerTaskOffset, type ComposerSlots } from './composer-annotation';
 import { readComposerSelection, type ComposerSelection } from './composer-selection';
 import {
@@ -12,6 +13,7 @@ import {
 
 type Props = {
   value: string;
+  command?: ComposerHistoryValue['command'];
   inputContext?: MessageInputContext | undefined;
   sender: RefObject<ComponentRef<typeof Sender> | null>;
   restoreCursor: RefObject<ComposerSelection | null>;
@@ -24,6 +26,7 @@ type Props = {
 /** 历史归属外层草稿组件，textarea 与行内槽之间切换不会卸载它。 */
 export function useComposerHistory({
   value,
+  command,
   inputContext,
   sender,
   restoreCursor,
@@ -41,6 +44,7 @@ export function useComposerHistory({
   if (!history.current) {
     history.current = new ComposerHistory({
       value,
+      command,
       inputContext,
       selection: { start: value.length, end: value.length },
     });
@@ -63,6 +67,11 @@ export function useComposerHistory({
           : null;
     return {
       value: next,
+      command: slots
+        ? slots.some((slot) => slot.key === COMMAND_SLOT_KEY)
+          ? command
+          : undefined
+        : command,
       inputContext: context,
       selection: selection ?? { start: next.length, end: next.length },
     };
@@ -78,7 +87,11 @@ export function useComposerHistory({
     const checkpoint = history.current!.move(direction) ?? history.current!.current;
     pending.current = checkpoint;
     restoreCursor.current = checkpoint.selection;
-    onRestoreDraft({ value: checkpoint.value, inputContext: checkpoint.inputContext });
+    onRestoreDraft({
+      value: checkpoint.value,
+      inputContext: checkpoint.inputContext,
+      command: checkpoint.command,
+    });
     replayed();
     return true;
   }
@@ -87,6 +100,7 @@ export function useComposerHistory({
   useLayoutEffect(() => {
     const checkpoint: ComposerCheckpoint = {
       value,
+      command,
       inputContext,
       selection: { start: value.length, end: value.length },
     };
@@ -96,9 +110,10 @@ export function useComposerHistory({
     }
     if (sameComposerValue(history.current!.current, checkpoint)) return;
     pending.current = null;
-    if (!value && history.current!.current.value) history.current!.reset(checkpoint);
+    if (!value && !command && (history.current!.current.value || history.current!.current.command))
+      history.current!.reset(checkpoint);
     else history.current!.record(checkpoint);
-  }, [value, inputContext]);
+  }, [value, inputContext, command]);
 
   // React 的合成 beforeinput 不覆盖所有 historyUndo/historyRedo，监听真实编辑事件。
   useLayoutEffect(() => {
@@ -186,7 +201,17 @@ export function useComposerHistory({
     const checkpoint = snapshot(next, slots);
     history.current!.record(checkpoint);
     pending.current = checkpoint;
-    onChange?.(next, event, slots, skill);
+    if (checkpoint.command !== command) onRestoreDraft(checkpoint);
+    else onChange?.(next, event, slots, skill);
   };
-  return { scope, revision, prepare: () => prepare(), change };
+  function replace(next: ComposerHistoryValue) {
+    prepare();
+    const checkpoint = { ...next, selection: { start: next.value.length, end: next.value.length } };
+    history.current!.record(checkpoint);
+    pending.current = checkpoint;
+    restoreCursor.current = checkpoint.selection;
+    onRestoreDraft(next);
+    replayed();
+  }
+  return { scope, revision, prepare: () => prepare(), change, replace };
 }

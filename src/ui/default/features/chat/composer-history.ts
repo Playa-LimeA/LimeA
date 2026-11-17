@@ -6,6 +6,9 @@ import { composerDraftBlocks } from './composer-annotation.ts';
 import type { ComposerSelection } from './composer-selection.ts';
 
 export interface ComposerHistoryValue {
+  command?:
+    | import('../../../../shared/contracts/conversation-commands.ts').ConversationCommandId
+    | undefined;
   value: string;
   inputContext?: MessageInputContext | undefined;
 }
@@ -24,7 +27,9 @@ const context = (value: ComposerHistoryValue) =>
 
 export function sameComposerValue(left: ComposerHistoryValue, right: ComposerHistoryValue) {
   return (
-    left.value === right.value && JSON.stringify(context(left)) === JSON.stringify(context(right))
+    left.value === right.value &&
+    left.command === right.command &&
+    JSON.stringify(context(left)) === JSON.stringify(context(right))
   );
 }
 
@@ -42,7 +47,7 @@ export class ComposerHistory {
 
   constructor(initial: ComposerCheckpoint) {
     this.checkpoints = [initial];
-    this.active = composerDraftBlocks(initial.value).length > 0;
+    this.active = Boolean(initial.command) || composerDraftBlocks(initial.value).length > 0;
   }
 
   get current() {
@@ -55,7 +60,7 @@ export class ComposerHistory {
   reset(next: ComposerCheckpoint) {
     this.checkpoints = [next];
     this.index = 0;
-    this.active = composerDraftBlocks(next.value).length > 0;
+    this.active = Boolean(next.command) || composerDraftBlocks(next.value).length > 0;
     this.group = this.preparedGroup = undefined;
     this.merge = false;
   }
@@ -73,7 +78,7 @@ export class ComposerHistory {
 
   record(next: ComposerCheckpoint) {
     if (sameComposerValue(next, this.current)) return;
-    if (!this.active && !composerDraftBlocks(next.value).length) {
+    if (!this.active && !next.command && !composerDraftBlocks(next.value).length) {
       this.reset(next);
       return;
     }

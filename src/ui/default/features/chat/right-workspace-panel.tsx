@@ -117,6 +117,7 @@ export function RightWorkspacePanel({
   onAgentNavigationComplete,
   sideChatNavigation,
   onSideChatNavigationComplete,
+  onNavigationIntent,
 }: {
   active?: boolean;
   draftId?: string | undefined;
@@ -149,8 +150,9 @@ export function RightWorkspacePanel({
   agentNavigation?: SubagentNavigation | null;
   onAgentNavigationComplete?: (requestId: string) => void;
   /** 在主聊消息上点“在侧边问”：打开侧边对话标签并选中该消息。 */
-  sideChatNavigation?: { sessionId: string; focus: SideChatFocus; requestId: string } | null;
+  sideChatNavigation?: { sessionId: string; focus: SideChatFocus | null; requestId: string } | null;
   onSideChatNavigationComplete?: (requestId: string) => void;
+  onNavigationIntent?: () => void;
 }) {
   const { t } = useTranslation('shell');
   const controller = useMemo(() => new FileViewController(services.files), [services.files]);
@@ -177,7 +179,11 @@ export function RightWorkspacePanel({
 
   const [agentTaskId, setAgentTaskId] = useState<string | null>(null);
   const [sideChatFocus, setSideChatFocus] = useState<SideChatFocus | null>(null);
-  const clearSideChatFocus = useCallback(() => setSideChatFocus(null), []);
+  const [sideChatRefresh, setSideChatRefresh] = useState<string>();
+  const clearSideChatFocus = useCallback(() => {
+    onNavigationIntent?.();
+    setSideChatFocus(null);
+  }, [onNavigationIntent]);
   const [agentChanges, setAgentChanges] = useState<FileChangeDetailsIdentity | null>(null);
   const [selected, setSelected] = useState<WorkspacePanelTab | null>(null);
   const [imageTabs, setImageTabs] = useState<Extract<WorkspacePanelTab, { kind: 'image' }>[]>([]);
@@ -320,6 +326,7 @@ export function RightWorkspacePanel({
     )
       return;
     setSideChatFocus(sideChatNavigation.focus);
+    setSideChatRefresh(sideChatNavigation.requestId);
     openEntry('conversation');
     onSideChatNavigationComplete?.(sideChatNavigation.requestId);
   }, [
@@ -516,6 +523,7 @@ export function RightWorkspacePanel({
         className="workspace-tabs"
         value={selectedId}
         onValueChange={(id) => {
+          onNavigationIntent?.();
           const target = tabs.find((tab) => tab.id === id);
           if (target) activateTab(target);
         }}
@@ -788,6 +796,7 @@ export function RightWorkspacePanel({
                       conversationMode={conversationMode}
                       active={active && selectedId === id}
                       focus={sideChatFocus}
+                      refreshRequest={sideChatRefresh}
                       onClearFocus={clearSideChatFocus}
                       onInsertDraftText={onInsertDraftText}
                     />

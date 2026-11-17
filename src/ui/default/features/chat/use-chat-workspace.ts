@@ -747,6 +747,9 @@ export function useChatWorkspace(
     updateSessionSidebar,
     refreshSessions,
     refreshArchivedSessions,
+    refreshConversation: useCallback(async () => {
+      if (activeSessionRef.current) await openSession(activeSessionRef.current, false);
+    }, [openSession]),
     startNewSession,
     loadOlderMessages,
     sendMessage,
