@@ -308,6 +308,8 @@ test('会话级停止先暂停队列再取消运行，显式继续后才派发�
   assert.equal(stopped.queue.pauseReason, 'stopped');
   release.resolve();
   assert.equal(await ctx.waitRun(run.runId), 'cancelled');
+  const afterCancel = await ctx.inputs.action({ action: 'snapshot', sessionId: ctx.sessionId });
+  assert.equal(afterCancel.queue.pauseReason, 'stopped', '随停止取消的运行不改写暂停原因');
   await ctx.inputs.wake(ctx.sessionId);
   assert.equal((await ctx.runsOf()).length, 1, '暂停期间不派发');
   // 空闲时也不能越过排队消息直接发送。

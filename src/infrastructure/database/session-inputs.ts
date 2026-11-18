@@ -137,11 +137,11 @@ export function pauseSessionInputs(
   db.prepare(
     'UPDATE session_input_queues SET generation=generation+1,revision=revision+1 WHERE session_id=?',
   ).run(sessionId);
+  // 已暂停时保留最初原因：用户停止后随之取消的运行不把原因改写成“已取消”。
   if (pendingCount(db, sessionId))
-    db.prepare('UPDATE session_input_queues SET paused=1,pause_reason=? WHERE session_id=?').run(
-      reason,
-      sessionId,
-    );
+    db.prepare(
+      'UPDATE session_input_queues SET paused=1,pause_reason=COALESCE(CASE WHEN paused=1 THEN pause_reason END,?) WHERE session_id=?',
+    ).run(reason, sessionId);
 }
 
 /**
