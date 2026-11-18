@@ -1,0 +1,173 @@
+.composer-history-scope[data-slot='popover-anchor'] {
+  display: block;
+  width: 100%;
+  position: relative;
+}
+.ui-popover-content.conversation-command-menu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-0-5);
+  width: var(--radix-popover-trigger-width);
+  padding: var(--ui-space-1-5);
+  border-radius: var(--ui-radius-lg);
+  background: var(--background);
+  max-height: min(340px, 50vh);
+  overflow-y: auto;
+  font: var(--ui-weight-normal) var(--ui-text-base) /
+    calc(var(--ui-text-base) + var(--ui-space-1-5)) var(--font-ui);
+}
+.conversation-command-menu-heading {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  min-height: var(--ui-space-7);
+  padding: 0 var(--ui-space-1-5);
+  color: var(--ui-command-menu-heading);
+  font-size: var(--ui-text-caption);
+}
+.conversation-command-option {
+  display: grid;
+  grid-template-columns: var(--ui-icon-md) minmax(0, max-content) minmax(0, 1fr);
+  align-items: center;
+  flex-shrink: 0;
+  gap: var(--ui-space-2);
+  width: 100%;
+  min-width: 0;
+  min-height: var(--ui-space-8);
+  padding: var(--ui-space-1-5);
+  border: 0;
+  border-radius: var(--ui-radius-md);
+  background: transparent;
+  text-align: start;
+  color: var(--ui-command-menu-foreground);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.conversation-command-option > svg {
+  width: var(--ui-icon-md);
+  height: var(--ui-icon-md);
+  color: var(--primary-ink);
+}
+.conversation-command-option:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.conversation-command-option:not([aria-disabled='true'])[aria-selected='true'] {
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+}
+.conversation-command-option[aria-disabled='true'] {
+  color: var(--ui-command-menu-heading);
+  cursor: not-allowed;
+}
+.conversation-command-option[aria-disabled='true'] > svg {
+  opacity: 0.55;
+}
+.conversation-command-option > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: var(--ui-weight-normal);
+}
+.conversation-command-option small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ui-command-menu-description);
+  font: inherit;
+  font-size: var(--ui-text-caption);
+  text-align: start;
+}
+.conversation-command-empty,
+.conversation-command-feedback {
+  margin: 4px 8px;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+}
+.conversation-command-feedback button {
+  color: var(--foreground);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.conversation-command-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--primary);
+  vertical-align: baseline;
+  white-space: nowrap;
+  font-size: var(--ui-text-base);
+}
+.skill-mention-chip,
+.plugin-mention-chip {
+  max-width: 100%;
+  color: var(--primary-ink);
+}
+.skill-mention-chip > span,
+.plugin-mention-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cy-composer .ant-sender-slot[data-slot-key^='composer-mention-'] {
+  display: inline;
+  height: auto;
+  margin: 0;
+  vertical-align: baseline;
+}
+.conversation-command-chip-remove {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 var(--ui-icon-lg);
+  width: var(--ui-icon-lg);
+  height: var(--ui-icon-lg);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-xs);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.conversation-command-option > img,
+.plugin-mention-chip img {
+  object-fit: contain;
+}
+.conversation-command-chip-remove > :is(svg, img) {
+  grid-area: 1 / 1;
+  pointer-events: none;
+}
+.conversation-command-chip-close {
+  opacity: 0;
+}
+.conversation-command-chip:hover .conversation-command-chip-icon,
+.conversation-command-chip-remove:focus-visible .conversation-command-chip-icon {
+  opacity: 0;
+}
+.conversation-command-chip:hover .conversation-command-chip-close,
+.conversation-command-chip-remove:focus-visible .conversation-command-chip-close {
+  opacity: 1;
+}
+.conversation-command-chip-remove:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.conversation-command-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ui-control-md);
+  height: var(--ui-control-md);
+  border-radius: 50%;
+  border: 0;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.conversation-command-send:disabled {
+  opacity: 0.4;
+}
+.conversation-command-result {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  color: var(--muted-foreground);
+}

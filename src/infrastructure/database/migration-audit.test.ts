@@ -85,8 +85,19 @@ function verify(db: DatabaseSync, before: ReturnType<typeof snapshot>) {
   assert.deepEqual(after.ledger.slice(0, before.ledger.length), before.ledger);
   // 0057 只新增可空归属，不根据历史内容猜测尝试。
   assert.deepEqual(
-    { ...after, ledger: [], parts: after.parts.map((p) => ({ ...p })) },
-    { ...before, ledger: [], parts: before.parts.map((p) => ({ ...p, attempt_id: null })) },
+    {
+      ...after,
+      ledger: [],
+      parts: after.parts.map((p) => ({ ...p })),
+      compactions: after.compactions.map((c) => ({ ...c })),
+    },
+    {
+      ...before,
+      ledger: [],
+      parts: before.parts.map((p) => ({ ...p, attempt_id: null })),
+      // 0087 retains every old summary and marks its projection provenance unknown.
+      compactions: before.compactions.map((c) => ({ ...c, model_history_version: 0 })),
+    },
   );
   assert.equal(checkLedger(db, migrations).length, migrations.length);
   assert.ok(

@@ -15,6 +15,7 @@ import type {
 import type { ModelTokenUsage } from '../../shared/contracts/model-attempts.ts';
 import { sliceBoundedText } from '../../shared/bounded-text.ts';
 import { fail } from './errors.ts';
+import { modelMessagePredicate } from './conversation-command-messages.ts';
 import { completeContextCompactionProgress } from './context-compaction-progress.ts';
 
 type SyncStore = {
@@ -90,6 +91,10 @@ export function createContextArchiveRepositories(
   db: DatabaseSync,
   transact: <T>(fn: () => T) => T,
 ): SyncStore {
+  const summaryProjectionVersion = db
+    .prepare('PRAGMA table_info(context_compactions)')
+    .all()
+    .some((row) => row['name'] === 'model_history_version');
   const run = (runId: string, active = true) => {
     const r = db
       .prepare(
@@ -156,6 +161,11 @@ export function createContextArchiveRepositories(
       Number(rows.at(-1)!.sequence) !== j.throughSequence ||
       rows.length !== j.throughSequence - j.fromSequence ||
       rows.at(-1)!.role !== 'assistant' ||
+      !db
+        .prepare(
+          `SELECT 1 FROM messages WHERE session_id=? AND sequence=? AND ${modelMessagePredicate(db)}`,
+        )
+        .get(j.sessionId, j.throughSequence) ||
       rows.some((v) => v.status === 'partial' || v.run_status === 'running')
     )
       fail('context-archive-boundary', '归档范围不是完整的已结束历史前缀');
@@ -413,12 +423,12 @@ export function createContextArchiveRepositories(
         coalesce((SELECT sum(length(CAST(p.content AS BLOB))+256) FROM message_parts p WHERE p.message_id=m.message_id),0)+
         coalesce((SELECT sum(length(CAST(coalesce(t.input_json,'') AS BLOB))+length(CAST(coalesce(t.result_json,'') AS BLOB))+1024) FROM tool_executions t WHERE t.message_id=m.message_id),0)+
         CASE WHEN m.role='assistant' THEN coalesce((SELECT sum(length(CAST(e.text AS BLOB))+256) FROM subagent_events e WHERE e.delivery_run_id=m.run_id AND e.delivered_step IS NOT NULL),0)+coalesce((SELECT sum(length(CAST(d.payload AS BLOB))+256) FROM command_result_deliveries d WHERE d.run_id=m.run_id AND d.source='observation'),0) ELSE 0 END),0) bytes
-        FROM messages m WHERE m.session_id=? AND m.sequence>? AND m.sequence<?`,
+        FROM messages m WHERE m.session_id=? AND m.sequence>? AND m.sequence<? AND ${modelMessagePredicate(db, 'm')}`,
         )
         .get(String(r.session_id), after, before)!;
       const oldest = db
         .prepare(
-          "SELECT max(sequence) sequence FROM (SELECT m.sequence,m.role,m.status,r.status run_status FROM messages m JOIN runs r ON r.run_id=m.run_id AND r.session_id=m.session_id WHERE m.session_id=? AND m.sequence>? AND m.sequence<? ORDER BY m.sequence LIMIT 100) WHERE role='assistant' AND status<>'partial' AND run_status<>'running'",
+          `SELECT max(sequence) sequence FROM (SELECT m.sequence,m.role,m.status,r.status run_status FROM messages m JOIN runs r ON r.run_id=m.run_id AND r.session_id=m.session_id WHERE m.session_id=? AND m.sequence>? AND m.sequence<? AND ${modelMessagePredicate(db, 'm')} ORDER BY m.sequence LIMIT 100) WHERE role='assistant' AND status<>'partial' AND run_status<>'running'`,
         )
         .get(String(r.session_id), after, before);
       return {
@@ -512,7 +522,7 @@ export function createContextArchiveRepositories(
           if (!record) {
             const message = db
               .prepare(
-                "SELECT m.message_id,m.session_id,m.run_id,m.sequence,m.role,m.status,m.revision FROM messages m JOIN runs r ON r.run_id=m.run_id AND r.session_id=m.session_id WHERE m.session_id=? AND m.sequence>? AND m.sequence<=? AND m.status<>'partial' AND r.status<>'running' ORDER BY m.sequence LIMIT 1",
+                `SELECT m.message_id,m.session_id,m.run_id,m.sequence,m.role,m.status,m.revision FROM messages m JOIN runs r ON r.run_id=m.run_id AND r.session_id=m.session_id WHERE m.session_id=? AND m.sequence>? AND m.sequence<=? AND m.status<>'partial' AND r.status<>'running' AND ${modelMessagePredicate(db, 'm')} ORDER BY m.sequence LIMIT 1`,
               )
               .get(j.sessionId, j.lastMessageSequence, j.throughSequence);
             if (!message) {
@@ -522,7 +532,17 @@ export function createContextArchiveRepositories(
               j.sourceHash = j.rollingHash;
               break;
             }
-            if (Number(message.sequence) !== j.lastMessageSequence + 1)
+            if (
+              Number(message.sequence) !== j.lastMessageSequence + 1 &&
+              Number(
+                db
+                  .prepare(
+                    `SELECT count(*) n FROM messages WHERE session_id=? AND sequence>? AND sequence<? AND NOT (${modelMessagePredicate(db)})`,
+                  )
+                  .get(j.sessionId, j.lastMessageSequence, Number(message.sequence))!.n,
+              ) !==
+                Number(message.sequence) - j.lastMessageSequence - 1
+            )
               fail('context-archive-source', '冻结来源出现缺口');
             addMessageRecords(j, message);
             record = db
@@ -833,6 +853,10 @@ export function createContextArchiveRepositories(
         db.prepare(
           'INSERT INTO context_compactions(session_id,through_sequence,summary,run_id,created_at) VALUES(?,?,?,?,?) ON CONFLICT(session_id) DO UPDATE SET through_sequence=excluded.through_sequence,summary=excluded.summary,run_id=excluded.run_id,created_at=excluded.created_at',
         ).run(j.sessionId, j.throughSequence, String(root.content), input.runId, Date.now());
+        if (summaryProjectionVersion)
+          db.prepare(
+            'UPDATE context_compactions SET model_history_version=1 WHERE session_id=?',
+          ).run(j.sessionId);
         j.status = 'published';
         saveJob(j);
         completeContextCompactionProgress(db, input.runId, j.jobId);

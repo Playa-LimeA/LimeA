@@ -11,6 +11,7 @@ import type { MessageImageStore } from './message-image-store.ts';
 import type { ImageAnnotationStore } from './image-annotation-store.ts';
 import type { ConversationBranchStore } from './conversation-branch-store.ts';
 import type { SideChatStore } from './side-chat-store.ts';
+import type { ConversationCommandStore } from './conversation-command-store.ts';
 import type { ModelRetryState } from '../../shared/contracts/model-attempts.ts';
 import type { ContextCompactionProgress } from '../../shared/contracts/context-compaction.ts';
 import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
@@ -45,6 +46,7 @@ export interface SessionSummary {
 }
 
 export interface MessageSummary {
+  command?: import('../../shared/contracts/conversation-commands.ts').ConversationCommandMessage;
   messageId: string;
   sessionId: string;
   runId: string;
@@ -97,7 +99,8 @@ export interface ConversationStore
     MessageImageStore,
     ImageAnnotationStore,
     ConversationBranchStore,
-    SideChatStore {
+    SideChatStore,
+    ConversationCommandStore {
   getContextCompaction(sessionId: string): Promise<{
     throughSequence: number;
     summary: string;
@@ -180,6 +183,7 @@ export interface ConversationStore
   saveOutput(input: SaveOutput): Promise<MessageSummary>;
   listMessages(input: {
     sessionId: string;
+    modelHistory?: boolean;
     limit?: number;
     before?: MessageCursor;
   }): Promise<Page<MessageSummary, MessageCursor>>;

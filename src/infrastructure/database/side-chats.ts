@@ -9,6 +9,7 @@ import type {
   SideChatTurn,
 } from '../../application/ports/side-chat-store.ts';
 import { fail } from './errors.ts';
+import { modelMessagePredicate } from './conversation-command-messages.ts';
 
 const id = z.string().min(1).max(128);
 const sequence = z.number().int().min(0);
@@ -117,7 +118,7 @@ export function createSideChatRepositories(
       if (input.focusMessageId) {
         const row = db
           .prepare(
-            "SELECT sequence FROM messages WHERE message_id=? AND session_id=? AND status='complete' AND role IN ('user','assistant')",
+            `SELECT sequence FROM messages WHERE message_id=? AND session_id=? AND status='complete' AND role IN ('user','assistant') AND ${modelMessagePredicate(db)}`,
           )
           .get(input.focusMessageId, input.parentSessionId);
         if (!row) fail('side-chat-focus-invalid', '只能引用主对话中已完成的消息');
@@ -129,7 +130,7 @@ export function createSideChatRepositories(
       }
       const row = db
         .prepare(
-          "SELECT MAX(sequence) AS through FROM messages WHERE session_id=? AND role='assistant' AND status='complete'",
+          `SELECT MAX(sequence) AS through FROM messages WHERE session_id=? AND role='assistant' AND status='complete' AND ${modelMessagePredicate(db)}`,
         )
         .get(input.parentSessionId);
       return {
@@ -199,6 +200,7 @@ export function createSideChatRepositories(
           `SELECT message_id, sequence, role, content FROM messages
            WHERE session_id=? AND sequence>? AND sequence<=? AND status='complete'
              AND role IN ('user','assistant') AND content <> ''
+             AND ${modelMessagePredicate(db)}
            ORDER BY sequence DESC LIMIT ?`,
         )
         .all(input.parentSessionId, input.afterSequence, input.throughSequence, input.limit)

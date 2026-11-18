@@ -14,6 +14,7 @@ import './side-chat.css';
 export interface SideChatFocus {
   messageId: string;
   excerpt: string;
+  commandRequestKey?: string;
 }
 
 const excerptOf = (text: string) => {
@@ -31,6 +32,7 @@ export function SideChatPanel({
   conversationMode,
   active,
   focus,
+  refreshRequest,
   onClearFocus,
   onInsertDraftText,
 }: {
@@ -39,6 +41,7 @@ export function SideChatPanel({
   conversationMode: ActiveConversationMode;
   active: boolean;
   focus: SideChatFocus | null;
+  refreshRequest?: string | undefined;
   onClearFocus: () => void;
   onInsertDraftText?: ((text: string, sessionId: string) => boolean) | undefined;
 }) {
@@ -54,6 +57,8 @@ export function SideChatPanel({
   const pendingSend = useRef<{ key: string; text: string; focus: string | null } | null>(null);
   const reasoningPreferences = useRef(new Map<string, boolean>());
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const currentFocus = useRef(focus);
+  currentFocus.current = focus;
 
   useEffect(() => {
     if (!parentSessionId || !active) return;
@@ -71,7 +76,7 @@ export function SideChatPanel({
     return () => {
       disposed = true;
     };
-  }, [services, parentSessionId, active, revision]);
+  }, [services, parentSessionId, active, revision, focus, refreshRequest]);
 
   const sideSessionId = sideChat?.sideSessionId ?? null;
   const conversation = useSessionConversation(services, sideSessionId, active, {
@@ -124,7 +129,7 @@ export function SideChatPanel({
       });
       pendingSend.current = null;
       setText('');
-      onClearFocus();
+      if (currentFocus.current === focus) onClearFocus();
       if (!sideChat)
         setSideChat({
           parentSessionId,

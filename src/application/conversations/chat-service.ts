@@ -25,7 +25,12 @@ import {
   MAX_CONTEXT_COMPACTION_REQUESTS,
   type ContextCompactionBudget,
 } from './context-compaction.ts';
-import { createHistoryReader, type HistoryReaderOptions } from './chat-history.ts';
+import {
+  createHistoryReader,
+  createManualHistoryCompactor,
+  type HistoryReaderOptions,
+} from './chat-history.ts';
+import { createConversationCommandRunStage } from './conversation-command-run.ts';
 
 import type { WorkspaceService } from '../projects/workspaces.ts';
 import { permissionModeSchema } from '../../shared/contracts/workspaces.ts';
@@ -94,6 +99,7 @@ function sameConnection(left: ChatModelConnection, right: ChatModelConnection): 
 }
 
 export interface InternalRunContext {
+  conversationCommand?: import('../ports/conversation-command-store.ts').ConversationCommandAttempt;
   agentTask?: import('../../shared/contracts/subagents.ts').AgentTask;
   origin?: 'automation';
   /** 侧聊运行：本轮引用的主聊范围。侧聊不开放任何工具，由 Driver 变体与装配层授权共同保证。 */
@@ -143,6 +149,7 @@ export function createChatService(
   };
 
   const readHistory = createHistoryReader(options, loadMessage);
+  const manualCompactor = createManualHistoryCompactor(options, loadMessage);
 
   const start = async (
     input: StartChatRunInput,
@@ -151,7 +158,14 @@ export function createChatService(
     notificationExecutions?: string[],
     internal?: InternalRunContext,
   ): Promise<StartChatRunResult> => {
-    const parsed = startInputSchema.safeParse(input);
+    const command = internal?.conversationCommand;
+    const parsed = (
+      command
+        ? startInputSchema.extend({
+            content: z.string().refine((value) => bytes(value) <= 1_048_576),
+          })
+        : startInputSchema
+    ).safeParse(input);
     if (!parsed.success)
       throw new ChatServiceError('invalid-chat-input', '消息不能为空或超过 1 MiB');
     // 宽松空值检查下 zod 推断会把可空输入字段标成可选，断言回契约类型，运行时不变。
@@ -245,10 +259,30 @@ export function createChatService(
       remaining: MAX_CONTEXT_COMPACTION_REQUESTS,
     };
     const run = await options.runs.start({
+      ...(command
+        ? {
+            conversationCommand: command,
+            beforeReply: createConversationCommandRunStage({
+              command,
+              conversations: options.conversations,
+              compactor: manualCompactor,
+              compactionBudget,
+              modelRef: connection.offeringId,
+              inputContent: modelContent,
+            }),
+          }
+        : {}),
       ...(input.pluginTool ? { requiredTool: input.pluginTool } : {}),
       admitted: async (run) => {
+        if (command) {
+          const receipt = await options.conversations.getConversationCommand(command.requestKey);
+          if (receipt?.cancelRequestedAt !== null && receipt?.cancelRequestedAt !== undefined) {
+            options.runs.cancel(run.runId);
+            return;
+          }
+        }
         // 先记下本轮引用范围再组装历史；记录失败时运行不进入模型调用。
-        if (sideChat)
+        if (sideChat && !command)
           await options.conversations.recordSideChatTurn({
             ...sideChat,
             runId: run.runId,

@@ -1,6 +1,6 @@
 import { builtinToolInput } from '../types';
 import { useTranslation } from 'react-i18next';
-import { useContext, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
 import { SquareTerminal, Activity } from 'lucide-react';
 import type { CommandRecord, JobResult } from '../../../../../../shared/contracts/commands';
 import { CommandUiContext, usesProcessGroupCleanup } from '../command-context';
@@ -9,11 +9,24 @@ import { ToolInput } from '../../../../components/ai-elements/tool';
 import { Button } from '../../../../components/ui/button';
 import { ToolLayout } from '../tool-layout';
 import type { ToolRendererProps } from '../types';
+import { CommandRuntimeUiContext, commandExecutionId } from '../command-view-context';
 
-function CommandDetails({ view, sessionId, getToolResult }: ToolRendererProps) {
+function CommandDetails({
+  view,
+  sessionId,
+  getToolResult,
+  onRecord,
+}: ToolRendererProps & { onRecord(record: CommandRecord): void }) {
   const { t } = useTranslation('shell');
   const services = useContext(CommandUiContext);
-  const [record, setRecord] = useState<CommandRecord | null>(null);
+  const runtime = useContext(CommandRuntimeUiContext);
+  const liveRecord =
+    runtime?.sessionId === sessionId
+      ? runtime.snapshot.records.find((row) => row.executionId === commandExecutionId(view))
+      : undefined;
+  const hasLiveRecord = Boolean(liveRecord);
+  const [savedRecord, setRecord] = useState<CommandRecord | null>(null);
+  const record = liveRecord ?? savedRecord;
   const [page, setPage] = useState<JobResult | null>(null);
   const [stream, setStream] = useState<'stdout' | 'stderr'>('stdout');
   const [pending, setPending] = useState(false);
@@ -22,13 +35,18 @@ function CommandDetails({ view, sessionId, getToolResult }: ToolRendererProps) {
     view.result?.type === 'command' || view.result?.type === 'job' ? view.result : null;
   const executionId = result?.executionId ?? view.executionId;
   useEffect(() => {
-    if (!services) return;
+    if (!services || hasLiveRecord) return;
     let live = true;
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       try {
         const rows = await services.listCommands(sessionId);
-        if (live) setRecord(rows.find((row) => row.executionId === executionId) ?? null);
+        if (live) {
+          const found = rows.find((row) => row.executionId === executionId) ?? null;
+          setRecord(found);
+          if (found) onRecord(found);
+          if (found && !['prepared', 'running', 'stopping'].includes(found.status)) return;
+        }
       } catch {
         if (live) setError(t('command.stateFailed'));
       }
@@ -39,7 +57,35 @@ function CommandDetails({ view, sessionId, getToolResult }: ToolRendererProps) {
       live = false;
       clearTimeout(timer);
     };
-  }, [services, sessionId, executionId, t]);
+  }, [services, sessionId, executionId, t, hasLiveRecord, onRecord]);
+  async function lifecycle(action: 'detach' | 'read') {
+    if (!services || !record) return;
+    setPending(true);
+    setError('');
+    try {
+      if (action === 'read') {
+        const snapshot = await services.commandRuntime({ action: 'read', sessionId, executionId });
+        const updated = snapshot.records.find((row) => row.executionId === executionId);
+        if (updated) {
+          setRecord(updated);
+          onRecord(updated);
+        }
+      } else if (record.jobId) {
+        await services.controlCommand({
+          sessionId,
+          input: {
+            action: 'detach',
+            job_id: record.jobId,
+            reason: 'User explicitly released the completion dependency',
+          },
+        });
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('command.stopFailed'));
+    } finally {
+      setPending(false);
+    }
+  }
   async function output(cursor?: 0 | string) {
     if (!services) return;
     setPending(true);
@@ -156,6 +202,37 @@ function CommandDetails({ view, sessionId, getToolResult }: ToolRendererProps) {
             {t('command.stopTask')}
           </Button>
         )}
+        {record?.jobId &&
+          record.completionPolicy === 'required' &&
+          record.originRunId === runtime?.snapshot.runId &&
+          ['prepared', 'running'].includes(record.status) &&
+          !record.terminationReason && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={pending}
+              onClick={() => void lifecycle('detach')}
+            >
+              {t('command.lifecycle.detach')}
+            </Button>
+          )}
+        {record &&
+          !record.noticeReadAt &&
+          (record.legacyNotice ||
+            record.status === 'unknown' ||
+            record.status === 'failed' ||
+            record.status === 'timed_out' ||
+            (record.status === 'exited' && record.exitCode !== 0) ||
+            runtime?.snapshot.failedRunExecutionIds.includes(record.executionId)) && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={pending}
+              onClick={() => void lifecycle('read')}
+            >
+              {t('command.lifecycle.read')}
+            </Button>
+          )}
       </div>
       {(page || saved) && (
         <pre className="command-output" tabIndex={0} aria-label={t('command.output')}>
@@ -179,6 +256,24 @@ function CommandDetails({ view, sessionId, getToolResult }: ToolRendererProps) {
 }
 export function CommandRenderer(props: ToolRendererProps) {
   const { t } = useTranslation('shell');
+  const runtime = useContext(CommandRuntimeUiContext);
+  const executionId = commandExecutionId(props.view);
+  const liveRecord =
+    runtime?.sessionId === props.sessionId
+      ? runtime.snapshot.records.find((row) => row.executionId === executionId)
+      : undefined;
+  const [confirmedRecord, setConfirmedRecord] = useState<CommandRecord | null>(null);
+  const onRecord = useCallback((record: CommandRecord) => setConfirmedRecord(record), []);
+  useEffect(() => {
+    if (liveRecord && !['prepared', 'running', 'stopping'].includes(liveRecord.status))
+      setConfirmedRecord(liveRecord);
+  }, [liveRecord]);
+  const record =
+    liveRecord ??
+    (confirmedRecord?.executionId === executionId &&
+    !['prepared', 'running', 'stopping'].includes(confirmedRecord.status)
+      ? confirmedRecord
+      : null);
   const input = builtinToolInput(props.view);
   const command =
     input && 'command' in input
@@ -195,12 +290,23 @@ export function CommandRenderer(props: ToolRendererProps) {
     <ToolLayout
       {...props}
       renderer="command"
+      navigationExecutionId={executionId}
+      navigationSessionId={props.sessionId}
       icon={props.view.name === 'shell' ? <SquareTerminal /> : <Activity />}
       kindLabel={props.view.name === 'shell' ? t('command.title') : t('command.task')}
       primaryText={<span>{title || t('command.preparing')}</span>}
-      secondaryText={summary ? t(`command.status.${summary.status}`) : undefined}
+      secondaryText={
+        record
+          ? t(`command.status.${record.status}`)
+          : summary
+            ? summary.jobId &&
+              ['backgrounded', 'prepared', 'running', 'stopping'].includes(summary.status)
+              ? t('command.checkState')
+              : t(`command.status.${summary.status}`)
+            : undefined
+      }
       title={title}
-      renderContent={() => <CommandDetails {...props} />}
+      renderContent={() => <CommandDetails {...props} onRecord={onRecord} />}
     />
   );
 }

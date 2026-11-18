@@ -41,6 +41,17 @@ export type StoreMethod = keyof (ConversationStore &
   MemoryStore &
   McpStore);
 export const STORE_METHODS: StoreMethod[] = [
+  'acceptConversationCommand',
+  'prepareConversationCommandTarget',
+  'getConversationCommand',
+  'listConversationCommands',
+  'retryConversationCommand',
+  'cancelConversationCommand',
+  'failConversationCommand',
+  'completeConversationCommand',
+  'setConversationCommandCompaction',
+  'dispatchConversationCommandBody',
+  'recoverConversationCommands',
   'listMcpServers',
   'saveMcpServer',
   'publishMcpCatalog',

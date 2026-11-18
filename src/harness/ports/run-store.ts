@@ -5,6 +5,7 @@ export type RunRecord = ChatRun;
 export type RunStatus = RunRecord['status'];
 
 export interface BeginRun {
+  conversationCommand?: { requestKey: string; attempt: number };
   inputContext?: import('../../shared/contracts/message-input-context.ts').MessageInputContext;
   agentTaskId?: string;
   origin?: 'automation';

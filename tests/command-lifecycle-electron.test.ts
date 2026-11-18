@@ -12,6 +12,12 @@ import { _electron as electron, type ElectronApplication } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
+import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
+import type { IpcMainInvokeEvent } from 'electron';
+import type {
+  CommandRuntimeRequest,
+  CommandRuntimeSnapshot,
+} from '../src/shared/contracts/command-runtime.ts';
 declare const window: Window & { limea: DesktopApi };
 
 test(
@@ -22,14 +28,43 @@ test(
     const root = join(directory, 'workspace');
     await mkdir(root);
     let calls = 0,
-      failureStarted = false;
+      failureStarted = false,
+      successStarted = false;
     const received: string[] = [];
+    let observedJobId: string | null = null;
+    let inspected = false;
     const server = createServer(async (request, response) => {
       let body = '';
       for await (const chunk of request) body += chunk;
       received.push(body);
       calls++;
       response.writeHead(200, { 'content-type': 'text/event-stream' });
+      if (body.includes('追加要求') && observedJobId && !inspected) {
+        inspected = true;
+        response.end(
+          readProtocolStream(
+            'chat-completions',
+            { action: 'status', job_id: observedJobId },
+            { name: 'job', callId: 'inspect-long-build' },
+          ),
+        );
+        return;
+      }
+      if (body.includes('历史成功任务') && !successStarted) {
+        successStarted = true;
+        response.end(
+          readProtocolStream(
+            'chat-completions',
+            {
+              command: 'Start-Sleep -Seconds 1; Write-Output historical-success; exit 0',
+              completion_policy: 'detached',
+              wait_for_output_ms: 0,
+            },
+            { name: 'shell', callId: 'historical-success' },
+          ),
+        );
+        return;
+      }
       if (body.includes('后续工作') && !failureStarted) {
         failureStarted = true;
         response.end(
@@ -144,6 +179,7 @@ test(
           sessionId,
         );
       const initial = await snapshot();
+      observedJobId = initial.records[0]!.jobId;
       assert.equal(initial.records[0]!.completionPolicy, 'required');
       assert.ok(initial.runId);
       await page.getByRole('button', { name: '打开会话状态', exact: true }).click();
@@ -157,10 +193,14 @@ test(
         initial.records[0]!.executionId,
       );
       assert.equal(await page.locator('#session-status-panel').count(), 0);
+      assert.equal(await page.locator('.command-tasks').count(), 0);
       assert.equal(
-        await page.locator('.command-tasks .chat-tool-trigger').getAttribute('aria-expanded'),
+        await page
+          .locator(`[data-execution-id="${initial.records[0]!.executionId}"]`)
+          .getAttribute('aria-expanded'),
         'true',
       );
+      assert.ok(await page.getByRole('button', { name: '停止任务', exact: true }).isVisible());
       await page.locator('.cy-composer textarea').fill('追加要求：只汇报实际结果');
       const lock = new DatabaseSync(join(directory, 'profile/storage/limea.sqlite'));
       lock.exec('BEGIN IMMEDIATE');
@@ -281,8 +321,30 @@ test(
         (executionId) => document.activeElement?.getAttribute('data-execution-id') === executionId,
         restored.executionId,
       );
+      assert.equal(
+        await page.evaluate(
+          () => document.activeElement?.querySelector('.chat-tool-kind')?.textContent,
+        ),
+        '命令',
+      );
+      const duplicateTriggers = page.locator(`[data-execution-id="${restored.executionId}"]`);
+      assert.equal(
+        await duplicateTriggers.count(),
+        2,
+        '原始命令和后续状态查询都可显示，但只定位原命令',
+      );
+      for (const trigger of await duplicateTriggers.all()) {
+        const kind = await trigger.locator('.chat-tool-kind').textContent();
+        assert.equal(
+          await trigger.getAttribute('aria-expanded'),
+          kind === '命令' ? 'true' : 'false',
+        );
+      }
       assert.equal(calls, before + 2, 'command failure must not start notification run');
       assert.deepEqual((await snapshot()).queued, []);
+      const failed = (await snapshot()).records.find((record) => record.exitCode === 7)!;
+      await page.getByRole('button', { name: '打开会话状态', exact: true }).click();
+      await page.locator(`[data-job-id="${failed.jobId}"]`).click();
       await page.getByRole('button', { name: '标为已读', exact: true }).click();
       await page.reload();
       await page.locator('.cy-composer textarea').waitFor();
@@ -307,7 +369,105 @@ test(
       assert.ok((await snapshot()).records.find((r) => r.exitCode === 7)?.noticeReadAt);
       assert.equal(calls, callsBeforeRestart, 'restart must not wake the model');
       await page.locator(`[data-session-id="${sessionId}"]`).first().click();
-      await page.locator('.command-tasks .chat-tool-trigger').click();
+      assert.equal(await page.locator('.command-tasks').count(), 0);
+      // A terminal job leaving the recent-history snapshot must never regain its old
+      // "running" result. Reopened history reads current facts from the existing API.
+      await page.locator('.cy-composer textarea').fill('历史成功任务');
+      await page.locator('.cy-composer textarea').press('Enter');
+      await waitFor(
+        async (sessionId) =>
+          (await window.limea.commandRuntime({ action: 'snapshot', sessionId })).records.some(
+            (record) => record.command.includes('historical-success') && record.status === 'exited',
+          ),
+        sessionId,
+      );
+      const successful = (await snapshot()).records.find((record) =>
+        record.command.includes('historical-success'),
+      )!;
+      await page.getByRole('button', { name: '打开会话状态', exact: true }).click();
+      await page.locator(`[data-job-id="${successful.jobId}"]`).click();
+      const successfulTool = page.locator(`[data-execution-id="${successful.executionId}"]`);
+      await successfulTool.waitFor();
+      await waitFor(
+        (executionId) =>
+          document
+            .querySelector(`[data-execution-id="${executionId}"]`)
+            ?.textContent?.includes('已退出'),
+        successful.executionId,
+      );
+      await app.evaluate(
+        ({ ipcMain }, { channel, executionId }) => {
+          const handlers = (
+            ipcMain as unknown as {
+              _invokeHandlers: Map<
+                string,
+                (
+                  event: IpcMainInvokeEvent,
+                  input: CommandRuntimeRequest,
+                ) => Promise<CommandRuntimeSnapshot>
+              >;
+            }
+          )._invokeHandlers;
+          const original = handlers.get(channel)!;
+          Reflect.set(ipcMain, 'historyEvictionProbe', 0);
+          ipcMain.removeHandler(channel);
+          ipcMain.handle(channel, async (event, input: CommandRuntimeRequest) => {
+            const result = await original(event, input);
+            Reflect.set(
+              ipcMain,
+              'historyEvictionProbe',
+              Number(Reflect.get(ipcMain, 'historyEvictionProbe')) + 1,
+            );
+            return {
+              ...result,
+              records: result.records.filter(
+                (record: { executionId: string }) => record.executionId !== executionId,
+              ),
+            };
+          });
+        },
+        { channel: DESKTOP_IPC.commandRuntime, executionId: successful.executionId },
+      );
+      let filtered = false;
+      for (let attempt = 0; attempt < 100; attempt++) {
+        if (
+          await app.evaluate(
+            ({ ipcMain }) => Number(Reflect.get(ipcMain, 'historyEvictionProbe')) > 0,
+          )
+        ) {
+          filtered = true;
+          break;
+        }
+        await new Promise((done) => setTimeout(done, 100));
+      }
+      assert.equal(filtered, true, '确认共享轮询已收到不再包含旧任务的快照');
+      await waitFor(
+        (executionId) =>
+          document
+            .querySelector(`[data-execution-id="${executionId}"]`)
+            ?.textContent?.includes('已退出'),
+        successful.executionId,
+      );
+      await page.reload();
+      await page.locator(`[data-session-id="${sessionId}"]`).first().click();
+      const process = page.locator('.chat-process').last();
+      if (
+        (await process.locator('.chat-process-trigger').getAttribute('aria-expanded')) === 'false'
+      )
+        await process.locator('.chat-process-trigger').click();
+      const reopened = page.locator(`[data-execution-id="${successful.executionId}"]`);
+      await reopened.waitFor();
+      assert.match(await reopened.innerText(), /已移交后台，展开查看状态/);
+      await reopened.click();
+      await waitFor(
+        (executionId) =>
+          document
+            .querySelector(`[data-execution-id="${executionId}"]`)
+            ?.textContent?.includes('已退出'),
+        successful.executionId,
+      );
+      await page.getByRole('button', { name: '刷新尾部', exact: true }).last().click();
+      await page.locator('.command-output').filter({ hasText: 'historical-success' }).waitFor();
       await mkdir(resolve('artifacts'), { recursive: true });
       await page.screenshot({ path: resolve('artifacts/command-lifecycle.png') });
     } catch (error) {

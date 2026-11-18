@@ -1,10 +1,18 @@
+import type { ConversationCommandId } from '../../../../shared/contracts/conversation-commands';
+import { COMPOSER_COMMANDS } from './composer-command';
+import './conversation-commands.css';
 import { KnowledgeMessageSender } from '../knowledge/knowledge-message-sender';
 import type { MessageInputContext } from '../../../../shared/contracts/message-input-context';
 import type { KnowledgeApi } from '../../../../shared/contracts/knowledge-api';
 import type { ComposerHistoryValue } from './composer-history';
-import { useMemo, type ReactNode } from 'react';
+import type { SkillsApi } from '../../../../shared/contracts/skills';
+import { composerDraftBlocks } from './composer-annotation';
+import { useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { PluginCatalogContext } from '../../../../plugins/renderer/tool-presentation';
+import type { ConversationMode } from '../../../../shared/contracts/conversation-mode';
+import { composerPluginOptions } from './composer-plugins';
 import { ConfigProvider, theme as antdTheme } from 'antd';
-import { Plus, ScanLine, ShieldCheck } from 'lucide-react';
+import { Plus, ShieldCheck, ArrowUp } from 'lucide-react';
 import type {
   PermissionMode,
   Workspace,
@@ -33,6 +41,14 @@ export interface ComposerReasoningSelection {
 }
 
 interface ChatComposerProps {
+  skillsServices: SkillsApi;
+  skillsAllowed: boolean;
+  pluginMode?: ConversationMode | undefined;
+  command?: ConversationCommandId | undefined;
+  commandSessionId?: string | null;
+  commandUnconfirmed?: boolean;
+  sideChatAllowed?: boolean;
+  onSendCommand?: ((content: string, reasoningLevel?: string) => Promise<boolean>) | undefined;
   draftId: string;
   focusRequest?: string | undefined;
   onRestoreDraft(value: ComposerHistoryValue): void;
@@ -128,7 +144,15 @@ function buildComposerTheme() {
  * Cyrene 版权及许可见 LICENSES/Cyrene-LICENSE.txt 和 NOTICE。
  */
 export function ChatComposer({
+  skillsServices,
+  skillsAllowed,
+  pluginMode,
   draftId,
+  command,
+  commandSessionId,
+  commandUnconfirmed = false,
+  sideChatAllowed = false,
+  onSendCommand,
   focusRequest,
   onRestoreDraft,
   inputContext,
@@ -220,18 +244,103 @@ export function ChatComposer({
       : t(`chat.reasoning_${reasoning.status}`);
   const placeholderTitle = t('chat.comingSoon');
 
+  const catalog = useContext(PluginCatalogContext);
+  const availableMode =
+    modelSettings.configured && selectedModel?.supportsToolCalling ? pluginMode : undefined;
+  const draftBlocks = useMemo(
+    () => composerDraftBlocks(value, inputContext),
+    [value, inputContext],
+  );
+  const pluginMentions = draftBlocks.filter((block) => block.kind === 'plugin');
+  const pluginOptions = composerPluginOptions(catalog.plugins, availableMode);
+  const missingPlugin = pluginMentions.find(
+    (item) => !pluginOptions.some((option) => option.name === item.name),
+  );
+  const commandOptions = COMPOSER_COMMANDS.map((id) => ({
+    id,
+    label: t(`chat.conversationCommands.${id}`),
+    description: t(`chat.conversationCommands.${id}Description`),
+    disabled: !commandSessionId
+      ? t('chat.conversationCommands.noSession')
+      : inputContext
+        ? t('chat.conversationCommands.knowledgeConflict')
+        : id === 'side-chat' && pluginMentions.length
+          ? t('chat.pluginMentions.sideChatUnavailable')
+          : id === 'side-chat' && draftBlocks.some((block) => block.kind === 'skill')
+            ? t('chat.skillMentions.sideChatUnavailable')
+            : id === 'side-chat' && !sideChatAllowed
+              ? t('chat.conversationCommands.modeUnavailable')
+              : id === 'compact' && isRunning
+                ? t('chat.conversationCommands.busy')
+                : id === 'compact' && !modelSettings.configured
+                  ? t('chat.setupPlaceholder')
+                  : undefined,
+  }));
+  const crossTarget = command === 'branch' || command === 'side-chat';
+  const commandBlocked = Boolean(
+    command &&
+    (commandOptions.find((option) => option.id === command)?.disabled ||
+      (value.trim() && !modelSettings.configured)),
+  );
+  const senderLoading = isRunning && !crossTarget && (!acceptingSteer || Boolean(inputContext));
+  const sendBlocked =
+    commandUnconfirmed ||
+    isSending ||
+    isSelectingModel ||
+    isChoosingWorkspace ||
+    isSavingPermission ||
+    (command ? commandBlocked : !modelSettings.configured || senderLoading);
+  // Invalidate pending directory reads when the draft or its destination changes, including unmount.
+  const draftRevision = useRef(0);
+  useLayoutEffect(
+    () => () => {
+      draftRevision.current++;
+    },
+    [
+      draftId,
+      value,
+      command,
+      commandSessionId,
+      availableMode,
+      modelSettings,
+      selectedWorkspace,
+      workspaceSelection,
+      inputContext,
+      reasoningLevel,
+      permissionMode,
+      isRunning,
+      acceptingSteer,
+      sendBlocked,
+    ],
+  );
+  const checkingRevision = useRef<number | null>(null);
   const submit = async (content: string) => {
     if (
-      !content.trim() ||
-      !modelSettings.configured ||
-      isSending ||
-      (isRunning && (!acceptingSteer || Boolean(inputContext))) ||
-      isSelectingModel ||
-      isChoosingWorkspace ||
-      isSavingPermission
+      sendBlocked ||
+      checkingRevision.current === draftRevision.current ||
+      (!command && !content.trim())
     )
       return;
-    await onSend(content, showReasoning && reasoningLevel ? reasoningLevel : undefined);
+    if (content.includes('](plugin://')) {
+      const mentions = composerDraftBlocks(content, inputContext).filter(
+        (block) => block.kind === 'plugin',
+      );
+      if (mentions.length) {
+        if (command === 'side-chat' || !availableMode) return;
+        const revision = draftRevision.current;
+        checkingRevision.current = revision;
+        try {
+          const fresh = await catalog.refresh();
+          if (!fresh || revision !== draftRevision.current) return;
+          const options = composerPluginOptions(fresh, availableMode);
+          if (mentions.some((item) => !options.some((option) => option.name === item.name))) return;
+        } finally {
+          if (checkingRevision.current === revision) checkingRevision.current = null;
+        }
+      }
+    }
+    const send = command ? onSendCommand : onSend;
+    await send?.(content, showReasoning && reasoningLevel ? reasoningLevel : undefined);
   };
 
   return (
@@ -244,6 +353,11 @@ export function ChatComposer({
               key={draftId}
               focusRequest={focusRequest}
               onRestoreDraft={onRestoreDraft}
+              command={command}
+              commandOptions={commandOptions}
+              skillsServices={skillsServices}
+              skillsAllowed={skillsAllowed}
+              pluginMode={availableMode}
               task={
                 inputContext && knowledgeServices && onInputContextChange && onRemoveInputContext
                   ? {
@@ -258,10 +372,8 @@ export function ChatComposer({
                   : undefined
               }
               autoSize={composerAutoSize}
-              disabled={
-                !modelSettings.configured || isSending || isSelectingModel || isChoosingWorkspace
-              }
-              loading={isRunning && (!acceptingSteer || Boolean(inputContext))}
+              disabled={isSending || isSelectingModel || isChoosingWorkspace}
+              loading={senderLoading}
               onCancel={() => {
                 void onStop();
               }}
@@ -270,11 +382,13 @@ export function ChatComposer({
                 void submit(content);
               }}
               placeholder={
-                acceptingSteer
-                  ? t('subagents.steer')
-                  : modelSettings.configured
-                    ? t('chat.messagePlaceholder')
-                    : t('chat.setupPlaceholder')
+                command
+                  ? t(`chat.conversationCommands.${command}Placeholder`)
+                  : acceptingSteer
+                    ? t('subagents.steer')
+                    : modelSettings.configured
+                      ? t('chat.messagePlaceholder')
+                      : t('chat.setupPlaceholder')
               }
               prefix={
                 <div className="cy-composer__prefix-actions">
@@ -287,34 +401,62 @@ export function ChatComposer({
                   >
                     <Plus aria-hidden="true" className="size-icon-lg" />
                   </button>
-                  <button
-                    aria-label={t('chat.screenshotPlaceholder')}
-                    className="cy-composer__icon-button"
-                    disabled
-                    title={placeholderTitle}
-                    type="button"
-                  >
-                    <ScanLine aria-hidden="true" className="size-icon-lg" />
-                  </button>
                 </div>
               }
-              readOnly={isRunning && (!acceptingSteer || Boolean(inputContext))}
               rootClassName="cy-composer"
               suffix={(_actionNode, { components }) => (
                 <div className="cy-composer__actions">
-                  {(!isRunning || (acceptingSteer && !inputContext && value.trim())) && (
-                    <components.SendButton
-                      className={isRunning ? 'cy-composer__steer-button' : ''}
-                      aria-label={t(acceptingSteer ? 'subagents.send' : 'chat.send')}
-                      title={t(acceptingSteer ? 'subagents.send' : 'chat.send')}
-                    />
+                  {command ? (
+                    <button
+                      type="button"
+                      className="conversation-command-send"
+                      disabled={
+                        commandBlocked ||
+                        Boolean(missingPlugin) ||
+                        commandUnconfirmed ||
+                        isSending ||
+                        isSelectingModel ||
+                        isChoosingWorkspace
+                      }
+                      aria-label={t(`chat.conversationCommands.${command}Send`)}
+                      title={t(`chat.conversationCommands.${command}Send`)}
+                      onClick={() => void submit(value)}
+                    >
+                      <ArrowUp aria-hidden="true" className="size-icon-md" />
+                    </button>
+                  ) : (
+                    (!isRunning || (acceptingSteer && !inputContext && value.trim())) && (
+                      <components.SendButton
+                        disabled={
+                          !modelSettings.configured ||
+                          commandUnconfirmed ||
+                          isSending ||
+                          Boolean(missingPlugin)
+                        }
+                        className={isRunning ? 'cy-composer__steer-button' : ''}
+                        aria-label={t(acceptingSteer ? 'subagents.send' : 'chat.send')}
+                        title={t(acceptingSteer ? 'subagents.send' : 'chat.send')}
+                      />
+                    )
                   )}
                   {isRunning && (
                     <components.LoadingButton
                       // 等待子任务时 Sender 允许发送追加要求，但整轮仍可停止。
                       disabled={false}
-                      aria-label={t(acceptingSteer ? 'subagents.stopAll' : 'chat.stop')}
-                      title={t(acceptingSteer ? 'subagents.stopAll' : 'chat.stop')}
+                      aria-label={t(
+                        command
+                          ? 'chat.conversationCommands.stopMain'
+                          : acceptingSteer
+                            ? 'subagents.stopAll'
+                            : 'chat.stop',
+                      )}
+                      title={t(
+                        command
+                          ? 'chat.conversationCommands.stopMain'
+                          : acceptingSteer
+                            ? 'subagents.stopAll'
+                            : 'chat.stop',
+                      )}
                     />
                   )}
                 </div>
@@ -381,6 +523,20 @@ export function ChatComposer({
                 />
               )}
             </div>
+            {missingPlugin && (
+              <p className="conversation-command-feedback" role="status">
+                {t('chat.pluginMentions.unavailable', { name: missingPlugin.label })}{' '}
+                <button type="button" onClick={() => void catalog.refresh()}>
+                  {t('chat.pluginMentions.refresh')}
+                </button>
+              </p>
+            )}
+            {commandBlocked && (
+              <p className="conversation-command-feedback" role="status">
+                {commandOptions.find((option) => option.id === command)?.disabled ??
+                  t('chat.setupPlaceholder')}
+              </p>
+            )}
           </div>
         </div>
       </ConfigProvider>

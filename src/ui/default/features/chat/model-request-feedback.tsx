@@ -138,7 +138,7 @@ export function ModelRequestNotice({
     <Item
       variant="outline"
       size="sm"
-      className="model-request-notice"
+      className="chat-request-notice model-request-notice"
       role={active ? 'status' : 'alert'}
       data-state={state.state}
     >
@@ -153,7 +153,7 @@ export function ModelRequestNotice({
         <ItemTitle>
           {modelRequestLabel(state, t)}
           {state.stopReason === 'exhausted' && (
-            <span className="model-request-retries">
+            <span className="chat-request-notice-detail">
               {t('chat.modelRequest.retried', { count: state.attempt - 1 })}
             </span>
           )}

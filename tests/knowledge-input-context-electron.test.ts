@@ -133,9 +133,11 @@ test(
       assert.match((await taskInfo.textContent())!, /产品资料/);
       assert.ok((await taskInfo.textContent())!.includes(sourcePath));
       await page.keyboard.press('Escape');
-      assert.equal(
-        await task.getByRole('button').evaluate((node) => node === document.activeElement),
-        true,
+      // Radix 在关闭后的异步清理中恢复焦点；等待真实恢复，不把键盘回包当作完成。
+      await page.waitForFunction(
+        (node) => node === document.activeElement,
+        await task.getByRole('button').elementHandle(),
+        { timeout: 5_000 },
       );
       assert.equal(
         await editor.locator('.knowledge-input-context').count(),

@@ -7,6 +7,7 @@ import type {
 } from '../../application/ports/conversation-branch-store.ts';
 import type { SessionSummary } from '../../application/ports/conversation-store.ts';
 import { fail } from './errors.ts';
+import { modelMessagePredicate } from './conversation-command-messages.ts';
 
 const id = z.string().min(1).max(128);
 const branchInput = z
@@ -97,7 +98,7 @@ export function createConversationBranchRepositories(
           .prepare(
             `SELECT m.sequence, m.role, m.status, r.status AS run_status, r.output_message_id
              FROM messages m JOIN runs r ON r.run_id=m.run_id
-             WHERE m.message_id=? AND m.session_id=?`,
+             WHERE m.message_id=? AND m.session_id=? AND ${modelMessagePredicate(db, 'm')}`,
           )
           .get(input.messageId, input.sessionId);
         if (
@@ -183,6 +184,14 @@ export function createConversationBranchRepositories(
               [messageId, input.branchSessionId, runId],
               [sourceMessageId],
             );
+            if (exists('conversation_command_messages'))
+              copyRows(
+                'conversation_command_messages',
+                ['message_id'],
+                'message_id=?',
+                [messageId],
+                [sourceMessageId],
+              );
             copyRows(
               'message_parts',
               ['message_id'],

@@ -92,6 +92,7 @@ export interface ChatPage<T, Cursor> {
   nextCursor: Cursor | null;
 }
 export interface ChatMessage {
+  command?: import('./conversation-commands.ts').ConversationCommandMessage;
   inputContext?: import('./message-input-context.ts').MessageInputContext;
   contextCompaction?: ContextCompactionProgress;
   source?: 'user' | 'command-notification';
@@ -183,6 +184,7 @@ export interface ChatModelOption {
   maxOutputTokens: number | null;
   contextWindow: number | null;
   supportsVision: boolean;
+  supportsToolCalling?: boolean;
   inputModalities: ModelInputModality[];
   nativeWebSearch: ModelCapabilitySupport;
   structuredOutput: ModelCapabilitySupport;
@@ -443,6 +445,22 @@ export interface ChatApi {
   }): Promise<ChatSession>;
   getConversationBranch(sessionId: string): Promise<ChatConversationBranch | null>;
   getSideChat(parentSessionId: string): Promise<ChatSideChat | null>;
+  /** 先受理命令，再按持久回执执行；正文由目标会话接收。 */
+  submitConversationCommand(
+    input: import('./conversation-commands.ts').SubmitConversationCommandInput,
+  ): Promise<import('./conversation-commands.ts').ConversationCommandReceipt>;
+  getConversationCommand(input: {
+    requestKey: string;
+  }): Promise<import('./conversation-commands.ts').ConversationCommandReceipt | null>;
+  listConversationCommands(input: {
+    sourceSessionId: string;
+  }): Promise<import('./conversation-commands.ts').ConversationCommandReceipt[]>;
+  cancelConversationCommand(input: {
+    requestKey: string;
+  }): Promise<import('./conversation-commands.ts').ConversationCommandReceipt>;
+  retryConversationCommand(input: {
+    requestKey: string;
+  }): Promise<import('./conversation-commands.ts').ConversationCommandReceipt>;
   /** 向主会话的侧聊提问；侧聊不开放工具，停止只取消侧聊自己的运行。 */
   startSideChatRun(input: StartSideChatRunInput): Promise<StartChatRunResult>;
   listChatModels(): Promise<ChatModelOption[]>;

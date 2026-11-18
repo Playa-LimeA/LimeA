@@ -5,16 +5,23 @@ import {
 } from '../../../../shared/contracts/message-input-context.ts';
 import { annotationMessageTitles } from './annotation-message-title.ts';
 import { pluginPromptBlocks } from '../../../../shared/plugin-prompt.ts';
+import { composerMentions } from '../../../../shared/composer-mention.ts';
 
 export type ComposerSlots = NonNullable<SenderProps['slotConfig']>;
 export const annotationSlotPrefix = 'image-annotation-';
 export const promptSlotPrefix = 'plugin-prompt-';
+export const mentionSlotPrefix = 'composer-mention-';
 export const isComposerBlockKey = (key?: string) =>
-  Boolean(key?.startsWith(annotationSlotPrefix) || key?.startsWith(promptSlotPrefix));
+  Boolean(
+    key?.startsWith(annotationSlotPrefix) ||
+    key?.startsWith(promptSlotPrefix) ||
+    key?.startsWith(mentionSlotPrefix),
+  );
 
 export function composerDisplayBlocks(value: string, context?: MessageInputContext) {
   const offset = context ? inputContextOffset(value, context) : undefined;
   const candidates = [
+    ...composerMentions(value),
     ...pluginPromptBlocks(value).map((block) => ({ ...block, kind: 'prompt' as const })),
     ...annotationMessageTitles(value).map((title) => ({
       kind: 'annotation' as const,

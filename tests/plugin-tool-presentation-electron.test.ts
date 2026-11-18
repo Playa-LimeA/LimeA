@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { _electron as electron } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
+import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 import { pluginToolName } from '../src/plugins/backend/tool-registry.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
@@ -64,10 +65,28 @@ test(
       pluginToolName('fixture.notion-brand', 'info'),
       pluginToolName('fixture.broken-brand', 'read'),
     ];
+    const pageOnly = join(root, 'fixture.page-only');
+    await mkdir(pageOnly);
+    await writeFile(
+      join(pageOnly, 'limea.plugin.json'),
+      JSON.stringify({
+        id: 'fixture.page-only',
+        name: '仅页面插件',
+        version: '1.0.0',
+        apiVersion: 11,
+        hostVersion: '>=0.1.0',
+        entry: 'backend.mjs',
+        page: { entry: 'page.mjs', description: '仅提供页面' },
+      }),
+    );
+    await writeFile(join(pageOnly, 'backend.mjs'), 'export function apply() {}');
+    await writeFile(join(pageOnly, 'page.mjs'), 'export function mount() {}');
+    const requests: string[] = [];
     const server = createServer(async (request, response) => {
       let raw = '';
       for await (const chunk of request) raw += chunk;
       const body = JSON.parse(raw);
+      requests.push(raw);
       const count = body.messages.filter((item: { role: string }) => item.role === 'tool').length;
       response.writeHead(200, { 'content-type': 'text/event-stream' });
       response.end(
@@ -113,7 +132,7 @@ test(
       await app.evaluate(({ BrowserWindow }) =>
         BrowserWindow.getAllWindows()[0]!.setBounds({ width: 1250, height: 900 }),
       );
-      for (const id of ['fixture.notion-brand', 'fixture.broken-brand']) {
+      for (const id of ['fixture.notion-brand', 'fixture.broken-brand', 'fixture.page-only']) {
         await app.evaluate(
           ({ dialog }, path) => {
             dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
@@ -145,11 +164,98 @@ test(
         `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`,
       );
       await page.reload();
-      const composer = page.locator('.cy-composer textarea:visible');
-      await composer.fill('查找 Notion 项目笔记');
-      await composer.press('Enter');
+      const composer = page.locator('.cy-composer:visible');
+      const input = composer.locator('textarea, [contenteditable="true"]').first();
+      const menu = page.locator('.conversation-command-menu');
+      const notion = menu.getByRole('option', { name: /Notion 只读/ });
+      const installed = await page.evaluate(() => window.limea.getPluginSettings());
+      assert.equal(installed.plugins.find((p) => p.id === 'fixture.page-only')?.status, 'active');
+      await page.locator('.cy-mode-switch:visible').getByText('Chat', { exact: true }).click();
+      await input.pressSequentially('/Notion');
+      await menu.getByText('没有匹配项', { exact: true }).waitFor();
+      assert.equal(await notion.count(), 0);
+      await input.press('Escape');
+      await page.locator('.cy-mode-switch:visible').getByText('Work', { exact: true }).click();
+      await input.pressSequentially('/');
+      await notion.waitFor();
+      assert.equal(await notion.count(), 1);
+      assert.equal(await menu.getByText('仅页面插件').count(), 0);
+      await menu.getByText('插件', { exact: true }).waitFor();
+      await menu
+        .getByRole('option', { name: /Broken plugin/ })
+        .locator('svg.lucide-puzzle')
+        .waitFor();
+      await mkdir(resolve('artifacts'), { recursive: true });
+      await menu.getByText('Broken plugin', { exact: true }).scrollIntoViewIfNeeded();
+      await menu.screenshot({ path: resolve('artifacts/plugin-mention-menu.png') });
+      await notion.click();
+      const chip = composer.locator('.plugin-mention-chip');
+      assert.equal(await chip.innerText(), 'Notion 只读');
+      await page.waitForFunction(
+        () =>
+          (document.querySelector<HTMLImageElement>('.cy-composer .plugin-mention-chip img')
+            ?.naturalWidth ?? 0) > 0,
+      );
+      await chip.hover();
+      assert.equal(
+        await chip
+          .locator('.conversation-command-chip-icon')
+          .evaluate((icon) => getComputedStyle(icon).opacity),
+        '0',
+      );
+      await chip.getByRole('button').click();
+      await chip.waitFor({ state: 'detached' });
+      await input.press('Control+z');
+      await chip.waitFor();
+      await input.press('End');
+      await input.pressSequentially('/Notion');
+      await notion.click();
+      assert.equal(await chip.count(), 1);
+      await input.press('End');
+      await input.pressSequentially('/Broken');
+      await menu.getByRole('option', { name: /Broken plugin/ }).click();
+      assert.deepEqual(await chip.allInnerTexts(), ['Notion 只读', 'Broken plugin']);
+      await chip.nth(1).getByRole('button').click();
+      await input.press('End');
+      await page.keyboard.insertText('查找项目笔记');
+      assert.equal(requests.length, 0);
+      const enableNotion = (enabled: boolean) =>
+        page.evaluate(
+          (enabled) => window.limea.setPluginEnabled({ pluginId: 'fixture.notion-brand', enabled }),
+          enabled,
+        );
+      // Simulate another window changing state without a renderer notification.
+      await enableNotion(false);
+      await input.press('Enter');
+      await page.getByText(/当前无法使用「Notion 只读」/).waitFor();
+      assert.equal(await chip.count(), 1);
+      assert.equal(requests.length, 0);
+      await enableNotion(true);
+      await page.getByRole('button', { name: '重新检查' }).click();
+      await page.getByText(/当前无法使用「Notion 只读」/).waitFor({ state: 'detached' });
+      await mkdir(resolve('artifacts'), { recursive: true });
+      await composer.screenshot({ path: resolve('artifacts/plugin-mention-composer.png') });
+      await input.press('Enter');
       const running = page.locator('.chat-tool[data-status="running"]');
       await running.waitFor();
+      const first = JSON.parse(requests[0]!);
+      assert.ok(
+        first.messages.some(
+          (m: { role: string; content: unknown }) =>
+            m.role === 'user' &&
+            JSON.stringify(m.content).includes('[@Notion 只读](plugin://fixture.notion-brand)'),
+        ),
+      );
+      const functions = first.tools.map(
+        (tool: { function: { name: string; description: string } }) => tool.function,
+      );
+      for (const name of names.slice(0, 2))
+        assert.match(
+          functions.find((fn: { name: string }) => fn.name === name)?.description ?? '',
+          /plugin:\/\/fixture\.notion-brand/,
+        );
+      assert.ok(functions.some((fn: { name: string }) => fn.name === names[2]));
+      assert.ok(!first.tool_choice || first.tool_choice === 'auto');
       assert.equal(await running.locator('.chat-tool-kind').innerText(), 'Notion');
       assert.equal(await running.locator('.chat-tool-name').innerText(), '搜索页面');
       assert.equal(await running.locator('.chat-tool-icon img').count(), 1);
@@ -184,6 +290,7 @@ test(
       );
       await page.reload();
       await page.locator('.sidebar-session').first().click();
+      await page.locator('.chat-message-user .plugin-mention-chip').first().waitFor();
       await expandProcess();
       await cards.first().waitFor();
       assert.equal(await cards.first().locator('.chat-tool-kind').innerText(), 'Notion');
@@ -202,6 +309,44 @@ test(
       );
       assert.equal(await cards.first().locator('.chat-tool-name').innerText(), '搜索页面');
       assert.equal(await cards.first().locator('.chat-tool-icon img').count(), 0);
+      // A delayed check belongs to the old draft. Editing and sending the new draft need not wait.
+      await input.pressSequentially('/Broken');
+      await menu.getByRole('option', { name: /Broken plugin/ }).click();
+      const view = await page.evaluate(() => window.limea.getPluginSettings());
+      const delayed = await app.evaluateHandle(
+        ({ ipcMain }, { channel, view }) => {
+          const started = Promise.withResolvers<void>();
+          const release = Promise.withResolvers<void>();
+          ipcMain.removeHandler(channel);
+          ipcMain.handle(channel, async () => {
+            started.resolve();
+            await release.promise;
+            return view;
+          });
+          return { started: started.promise, finish: release.resolve };
+        },
+        { channel: DESKTOP_IPC.getPluginSettings, view },
+      );
+      try {
+        await input.press('Enter');
+        await delayed.evaluate((gate) => gate.started);
+        await chip.getByRole('button').click();
+        await input.fill('只发送修改后的问题');
+        await input.press('Enter');
+        await page
+          .locator('.chat-message-user')
+          .getByText('只发送修改后的问题', { exact: true })
+          .waitFor();
+      } finally {
+        await delayed.evaluate((gate) => gate.finish());
+        await delayed.dispose();
+      }
+      await page
+        .locator('.chat-assistant-content')
+        .getByText('工具展示验证完成', { exact: true })
+        .nth(1)
+        .waitFor();
+      assert.equal(await page.locator('.chat-message-user .plugin-mention-chip').count(), 1);
       assert.deepEqual(errors, []);
     } finally {
       await app.close();

@@ -383,5 +383,15 @@
     "id": "0085_approval_origin",
     "file": "0085_approval_origin.sql",
     "sha256": "bf455d15aa005e4e82911d11403518b9961e7fc75c1fc5c60149bf0d4731af1d"
+  },
+  {
+    "id": "0086_conversation_commands",
+    "file": "0086_conversation_commands.sql",
+    "sha256": "1639e06668c2a6fb7fd5d44ca6566e082c703b0ddf06c8ffaba762ec20aa604e"
+  },
+  {
+    "id": "0087_context_history_projection",
+    "file": "0087_context_history_projection.sql",
+    "sha256": "f48571bf24cce66e2786ac5cf8092c4aa61b9d3b1ce9b7502d719e826e8f2bbe"
   }
 ]

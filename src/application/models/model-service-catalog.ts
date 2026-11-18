@@ -61,6 +61,7 @@ export function listModelServices(): ModelServiceVendor[] {
                 maxOutputTokens: offering.limits.maxOutputTokens,
                 contextWindow: offering.limits.contextWindow,
                 supportsVision: offering.capabilities.input.includes('image'),
+                supportsToolCalling: offering.capabilities.tools.calling === 'supported',
                 inputModalities: [...offering.capabilities.input],
                 nativeWebSearch: offering.capabilities.hostedTools.webSearch,
                 structuredOutput: offering.capabilities.structuredOutput.jsonSchema,

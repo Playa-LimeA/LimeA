@@ -1506,7 +1506,7 @@
   flex-wrap: wrap;
   gap: var(--ui-space-1);
 }
-.command-tasks {
+.command-run-actions {
   padding: var(--ui-space-2);
   font-size: var(--ui-text-sm);
   color: var(--muted-foreground);
@@ -1764,23 +1764,6 @@
 .speech-preview > button {
   justify-self: start;
 }
-.command-task-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ui-space-2);
-  min-width: 0;
-  padding: var(--ui-space-1) 0;
-}
-.command-task-row > span:first-child {
-  flex-basis: 100%;
-}
-.command-task-row span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .speech-engine-card {
   flex: 0 1 224px;
   overflow-wrap: anywhere;

@@ -1,6 +1,30 @@
+import {
+  ConversationCommandChip,
+  conversationCommandIcons,
+} from '../chat/conversation-command-chip';
+import { Sparkle } from 'lucide-react';
+import type { SkillsApi } from '../../../../shared/contracts/skills';
+import { serializeComposerMention } from '../../../../shared/composer-mention';
+import { PluginCatalogContext } from '../../../../plugins/renderer/tool-presentation';
+import type { ConversationMode } from '../../../../shared/contracts/conversation-mode';
+import { composerPluginOptions } from '../chat/composer-plugins';
+import { ComposerMentionChip, ComposerPluginIcon } from '../chat/composer-mention-chip';
+import { useComposerSkills } from '../chat/use-composer-skills';
+import {
+  COMMAND_SLOT_KEY,
+  composerSlashQuery,
+  filterComposerCommands,
+  type ComposerCommandOption,
+  type SlashQuery,
+} from '../chat/composer-command';
+import type { ConversationCommandId } from '../../../../shared/contracts/conversation-commands';
+import { useTranslation } from 'react-i18next';
+import { Popover, PopoverAnchor, PopoverContent } from '../../components/ui/popover';
 import { Sender, type SenderProps } from '@ant-design/x';
 import {
+  Fragment,
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -20,6 +44,7 @@ import {
   composerDraftBlocks,
   annotationSlotPrefix,
   promptSlotPrefix,
+  mentionSlotPrefix,
   isComposerBlockKey,
   composerSlotText,
   composerTaskOffset,
@@ -51,9 +76,26 @@ function InlineTask() {
   );
 }
 
-function slotsFor(value: string, context?: MessageInputContext): Slots {
+function slotsFor(
+  value: string,
+  context?: MessageInputContext,
+  command?: ConversationCommandId,
+  removeCommand?: () => void,
+  removeMention?: (key: string) => void,
+): Slots {
   const offset = context ? inputContextOffset(value, context) : undefined;
-  const slots: Slots[number][] = [];
+  const slots: Slots[number][] = command
+    ? [
+        {
+          type: 'custom',
+          key: COMMAND_SLOT_KEY,
+          formatResult: () => '',
+          customRender: () => (
+            <ConversationCommandChip command={command} onRemove={removeCommand} />
+          ),
+        },
+      ]
+    : [];
   let cursor = 0;
   let taskInserted = false;
   function appendText(end: number) {
@@ -74,15 +116,28 @@ function slotsFor(value: string, context?: MessageInputContext): Slots {
   }
   for (const block of composerDraftBlocks(value, context)) {
     appendText(block.start);
+    const isMention = block.kind === 'skill' || block.kind === 'plugin';
+    const key = `${isMention ? mentionSlotPrefix : block.kind === 'prompt' ? promptSlotPrefix : annotationSlotPrefix}${crypto.randomUUID()}`;
     slots.push({
       type: 'custom',
-      key: `${block.kind === 'prompt' ? promptSlotPrefix : annotationSlotPrefix}${crypto.randomUUID()}`,
+      key,
       formatResult: () => block.value,
-      customRender: () => (
-        <span className="annotation-composer-block" onKeyDown={(event) => event.stopPropagation()}>
-          <UserMessageContent content={block.value} />
-        </span>
-      ),
+      customRender: () =>
+        isMention ? (
+          <ComposerMentionChip
+            kind={block.kind}
+            name={block.name}
+            label={block.label}
+            onRemove={() => removeMention?.(key)}
+          />
+        ) : (
+          <span
+            className="annotation-composer-block"
+            onKeyDown={(event) => event.stopPropagation()}
+          >
+            <UserMessageContent content={block.value} />
+          </span>
+        ),
     });
     cursor = block.end;
   }
@@ -91,16 +146,46 @@ function slotsFor(value: string, context?: MessageInputContext): Slots {
 }
 
 type Props = SenderProps & {
+  skillsServices?: SkillsApi | undefined;
+  skillsAllowed?: boolean;
+  pluginMode?: ConversationMode | undefined;
   task?: Task | undefined;
+  command?: ConversationCommandId | undefined;
+  commandOptions?: readonly ComposerCommandOption[] | undefined;
   focusRequest?: string | undefined;
   onRestoreDraft(value: ComposerHistoryValue): void;
 };
 
 /** 知识库与标注草稿复用 Sender 原生插槽，其他草稿保留普通文本输入。 */
-export function KnowledgeMessageSender({ task, onRestoreDraft, focusRequest, ...props }: Props) {
+export function KnowledgeMessageSender({
+  task,
+  command,
+  commandOptions = [],
+  skillsServices,
+  skillsAllowed = false,
+  pluginMode,
+  onRestoreDraft,
+  focusRequest,
+  ...props
+}: Props) {
+  const { t } = useTranslation('shell');
+  const [menu, setMenu] = useState<{ query: SlashQuery } | null>(null);
+  const [activeOption, setActiveOption] = useState(0);
+  const composing = useRef(false);
+  const menuElement = useRef<HTMLDivElement>(null);
   const sender = useRef<ComponentRef<typeof Sender>>(null);
   const restoreCursor = useRef<ComposerSelection | null>(null);
   const value = props.value ?? '';
+  const skills = useComposerSkills(skillsServices, Boolean(menu));
+  const {
+    plugins,
+    failed: pluginReadFailed,
+    refresh: refreshPlugins,
+  } = useContext(PluginCatalogContext);
+  const pluginMenuOpen = Boolean(menu && pluginMode && command !== 'side-chat');
+  useEffect(() => {
+    if (pluginMenuOpen) void refreshPlugins();
+  }, [pluginMenuOpen, refreshPlugins]);
   const handledFocus = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!focusRequest || handledFocus.current === focusRequest) return;
@@ -120,9 +205,10 @@ export function KnowledgeMessageSender({ task, onRestoreDraft, focusRequest, ...
     });
     return () => cancelAnimationFrame(frame);
   }, [focusRequest, props.disabled, props.readOnly, value]);
-  const inline = Boolean(task) || composerDraftBlocks(value).length > 0;
+  const inline = Boolean(command) || Boolean(task) || composerDraftBlocks(value).length > 0;
   const history = useComposerHistory({
     value,
+    command,
     inputContext: task?.context,
     sender,
     restoreCursor,
@@ -149,45 +235,356 @@ export function KnowledgeMessageSender({ task, onRestoreDraft, focusRequest, ...
     });
     return () => cancelAnimationFrame(frame);
   }, [inline, task, value, history.revision]);
+  const selectedMentions = composerDraftBlocks(value, task?.context).filter(
+    (block) => block.kind === 'skill' || block.kind === 'plugin',
+  );
+  const allOptions = [
+    ...commandOptions.map((option) => ({ ...option, kind: 'command' as const })),
+    ...skills.skills.map((skill) => ({
+      id: `skill:${skill.name}`,
+      kind: 'skill' as const,
+      name: skill.name,
+      label: skill.displayName ?? skill.name,
+      description: skill.description,
+      disabled: skills.failed
+        ? t('chat.skillMentions.loadFailed')
+        : !skillsAllowed
+          ? t('chat.skillMentions.modeUnavailable')
+          : command === 'side-chat'
+            ? t('chat.skillMentions.sideChatUnavailable')
+            : !skill.enabled
+              ? t('chat.skillMentions.disabled')
+              : !skill.modelInvocable
+                ? t('chat.skillMentions.hidden')
+                : undefined,
+    })),
+    ...composerPluginOptions(plugins, pluginMenuOpen ? pluginMode : undefined),
+  ];
+  const choices = filterComposerCommands(allOptions, menu?.query?.query ?? '');
+  const activeIndex =
+    choices[activeOption] && !choices[activeOption]?.disabled
+      ? activeOption
+      : Math.max(
+          0,
+          choices.findIndex((option) => !option.disabled),
+        );
+  useEffect(() => {
+    menuElement.current
+      ?.querySelector('[aria-selected="true"]')
+      ?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex, choices.length]);
+  function replaceRange(start: number, end: number, replacement: string) {
+    const next = value.slice(0, start) + replacement + value.slice(end);
+    const context = task?.context;
+    const offset = context ? inputContextOffset(value, context) : undefined;
+    history.replace(
+      {
+        value: next,
+        command,
+        inputContext:
+          context && offset !== undefined
+            ? {
+                ...context,
+                textOffset:
+                  offset >= end
+                    ? offset + replacement.length - (end - start)
+                    : Math.min(offset, start),
+              }
+            : undefined,
+      },
+      { start: start + replacement.length, end: start + replacement.length },
+    );
+  }
+  const choose = (id: string) => {
+    const option = choices.find((option) => option.id === id);
+    if (!option || option.disabled) return;
+    const query = readSlashQuery();
+    if (!query) return;
+    if (option.kind !== 'command') {
+      const mention = selectedMentions.some(
+        (item) => item.kind === option.kind && item.name === option.name,
+      )
+        ? ''
+        : `${serializeComposerMention(option.kind, option.name, option.label)} `;
+      replaceRange(query.start, query.end, mention);
+    } else {
+      const next = value.slice(0, query.start) + value.slice(query.end);
+      history.replace({ value: next, inputContext: task?.context, command: option.id });
+    }
+    setMenu(null);
+    requestAnimationFrame(() => sender.current?.inputElement?.focus());
+  };
+  const removeCommand = () =>
+    history.replace({ value, inputContext: task?.context, command: undefined });
+  const removeMention = (start: number, end: number) => {
+    const block = selectedMentions.find((item) => item.start === start && item.end === end);
+    if (block) replaceRange(block.start, block.end, '');
+  };
+  function readSlashQuery() {
+    const editor = sender.current?.inputElement;
+    if (!editor) return null;
+    const current = sender.current!.getValue();
+    const cursor =
+      editor instanceof HTMLTextAreaElement
+        ? editor.selectionStart
+        : readComposerSelection(editor, current.slotConfig)?.start;
+    return cursor == null ? null : composerSlashQuery(current.value, cursor);
+  }
+  function refreshMenu() {
+    if (props.readOnly || props.disabled || sender.current?.inputElement !== document.activeElement)
+      return;
+    const query = readSlashQuery();
+    setMenu(query ? { query } : null);
+    setActiveOption(
+      Math.max(
+        0,
+        filterComposerCommands(allOptions, query?.query ?? '').findIndex(
+          (option) => !option.disabled,
+        ),
+      ),
+    );
+  }
   return (
-    <div ref={history.scope} className="composer-history-scope">
-      {inline ? (
-        <InlineSender
-          {...props}
-          onChange={history.change}
-          task={task}
-          sender={sender}
-          restoreCursor={restoreCursor}
-          replayRevision={history.revision}
-          onBeforeEdit={history.prepare}
-          onRemove={(offset) => {
-            restoreCursor.current = { start: offset, end: offset };
-            task?.controls?.onRemove();
+    <Popover
+      open={Boolean(menu)}
+      onOpenChange={(open) => {
+        if (!open) setMenu(null);
+      }}
+    >
+      <PopoverAnchor asChild>
+        <div
+          ref={history.scope}
+          className="composer-history-scope"
+          onCompositionStartCapture={() => {
+            composing.current = true;
           }}
-        />
-      ) : (
-        <Sender
-          {...props}
-          ref={sender}
-          onChange={(next, event, slots, skill) => {
-            const input = sender.current?.inputElement;
+          onCompositionEndCapture={() => {
+            composing.current = false;
+            requestAnimationFrame(() => refreshMenu());
+          }}
+          onKeyUpCapture={(event) => {
             if (
-              composerDraftBlocks(next).length > 0 &&
-              input instanceof HTMLTextAreaElement &&
-              input === document.activeElement
-            ) {
-              restoreCursor.current = { start: input.selectionStart, end: input.selectionEnd };
-            }
-            history.change(next, event, slots, skill);
+              composing.current ||
+              event.nativeEvent.isComposing ||
+              event.ctrlKey ||
+              event.metaKey ||
+              event.altKey ||
+              (event.key.length !== 1 && event.key !== 'Backspace')
+            )
+              return;
+            const editor = sender.current?.inputElement;
+            if (
+              !editor ||
+              props.readOnly ||
+              props.disabled ||
+              !editor.contains(event.target as Node)
+            )
+              return;
+            refreshMenu();
           }}
-        />
-      )}
-    </div>
+          onKeyDownCapture={(event) => {
+            if (
+              event.target instanceof Element &&
+              event.target.closest('.conversation-command-chip-remove')
+            )
+              return;
+            if (
+              composing.current ||
+              event.nativeEvent.isComposing ||
+              event.nativeEvent.keyCode === 229
+            ) {
+              if (event.key === 'Enter') event.stopPropagation();
+              return;
+            }
+            if (!menu) {
+              const editor = sender.current?.inputElement;
+              if (
+                !editor ||
+                !editor.contains(event.target as Node) ||
+                props.disabled ||
+                props.readOnly
+              )
+                return;
+              if (command && event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                event.stopPropagation();
+                props.onSubmit?.(value);
+                return;
+              }
+              if (command && event.key === 'Backspace') {
+                const selection = readComposerSelection(
+                  editor,
+                  sender.current!.getValue().slotConfig,
+                );
+                if (selection?.start === 0 && selection.end === 0) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  removeCommand();
+                }
+              }
+              return;
+            }
+            if (['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(event.key)) {
+              event.preventDefault();
+              event.stopPropagation();
+              if (event.key === 'Escape') setMenu(null);
+              else if (event.key === 'Enter') {
+                const option = choices[activeIndex];
+                if (option) choose(option.id);
+              } else
+                setActiveOption(() => {
+                  const direction = event.key === 'ArrowDown' ? 1 : -1;
+                  for (let offset = 1; offset <= choices.length; offset++) {
+                    const candidate =
+                      (activeIndex + offset * direction + choices.length) % choices.length;
+                    if (!choices[candidate]?.disabled) return candidate;
+                  }
+                  return activeIndex;
+                });
+            }
+          }}
+          onBlurCapture={(event) => {
+            if (
+              !event.currentTarget.contains(event.relatedTarget as Node | null) &&
+              !menuElement.current?.contains(event.relatedTarget as Node | null)
+            )
+              setMenu(null);
+          }}
+        >
+          {menu && (
+            <PopoverContent
+              ref={menuElement}
+              className="conversation-command-menu"
+              side="top"
+              sideOffset={8}
+              onOpenAutoFocus={(event) => event.preventDefault()}
+              onCloseAutoFocus={(event) => event.preventDefault()}
+              onInteractOutside={(event) => {
+                if (history.scope.current?.contains(event.target as Node)) event.preventDefault();
+              }}
+              role="listbox"
+              aria-label={t('chat.skillMentions.menu')}
+            >
+              {choices.map((option, index) => {
+                const Icon =
+                  option.kind === 'command' ? conversationCommandIcons[option.id] : Sparkle;
+                return (
+                  <Fragment key={option.id}>
+                    {(index === 0 || choices[index - 1]?.kind !== option.kind) && (
+                      <div className="conversation-command-menu-heading">
+                        {t(
+                          option.kind === 'command'
+                            ? 'chat.conversationCommands.menu'
+                            : option.kind === 'skill'
+                              ? 'settings.skills'
+                              : 'settings.plugins',
+                        )}
+                      </div>
+                    )}
+                    <button
+                      key={option.id}
+                      type="button"
+                      role="option"
+                      aria-selected={index === activeIndex}
+                      aria-disabled={Boolean(option.disabled)}
+                      title={`${option.kind === 'command' ? option.label : option.name}：${option.disabled ?? option.description}`}
+                      className="conversation-command-option"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onMouseEnter={() => setActiveOption(index)}
+                      onClick={() => choose(option.id)}
+                    >
+                      {option.kind === 'plugin' ? (
+                        <ComposerPluginIcon name={option.name} className="size-icon-md" />
+                      ) : (
+                        <Icon aria-hidden="true" className="size-icon-md" />
+                      )}
+                      <span>{option.label}</span>
+                      <small>{option.disabled ?? option.description}</small>
+                    </button>
+                  </Fragment>
+                );
+              })}
+              {skillsServices && (skills.loading || skills.failed) && (
+                <div className="conversation-command-empty" role="status">
+                  {skills.loading ? (
+                    t('skills.loading')
+                  ) : (
+                    <button
+                      type="button"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={skills.retry}
+                    >
+                      {t('chat.skillMentions.retry')}
+                    </button>
+                  )}
+                </div>
+              )}
+              {pluginMenuOpen && pluginReadFailed && (
+                <div className="conversation-command-empty" role="status">
+                  <button
+                    type="button"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => void refreshPlugins()}
+                  >
+                    {t('chat.pluginMentions.retry')}
+                  </button>
+                </div>
+              )}
+              {!choices.length &&
+                !skills.loading &&
+                !skills.failed &&
+                !(pluginMenuOpen && pluginReadFailed) && (
+                  <p className="conversation-command-empty">
+                    {t('chat.conversationCommands.noMatch')}
+                  </p>
+                )}
+            </PopoverContent>
+          )}
+          {inline ? (
+            <InlineSender
+              {...props}
+              onChange={history.change}
+              task={task}
+              command={command}
+              removeCommand={removeCommand}
+              removeMention={removeMention}
+              sender={sender}
+              restoreCursor={restoreCursor}
+              replayRevision={history.revision}
+              onBeforeEdit={history.prepare}
+              onRemove={(offset) => {
+                restoreCursor.current = { start: offset, end: offset };
+                task?.controls?.onRemove();
+              }}
+            />
+          ) : (
+            <Sender
+              {...props}
+              ref={sender}
+              onChange={(next, event, slots, skill) => {
+                const input = sender.current?.inputElement;
+                if (
+                  composerDraftBlocks(next).length > 0 &&
+                  input instanceof HTMLTextAreaElement &&
+                  input === document.activeElement
+                ) {
+                  restoreCursor.current = { start: input.selectionStart, end: input.selectionEnd };
+                }
+                history.change(next, event, slots, skill);
+              }}
+            />
+          )}
+        </div>
+      </PopoverAnchor>
+    </Popover>
   );
 }
 
 function InlineSender({
   task,
+  command,
+  removeCommand,
+  removeMention,
   sender,
   restoreCursor,
   replayRevision,
@@ -196,6 +593,9 @@ function InlineSender({
   ...props
 }: SenderProps & {
   task: Task | undefined;
+  command: ConversationCommandId | undefined;
+  removeCommand: () => void;
+  removeMention: (start: number, end: number) => void;
   sender: RefObject<ComponentRef<typeof Sender> | null>;
   restoreCursor: RefObject<ComposerSelection | null>;
   replayRevision: number;
@@ -204,9 +604,32 @@ function InlineSender({
 }) {
   const value = props.value ?? '';
   const context = task?.context;
-  const [slots, setSlots] = useState(() => slotsFor(value, context));
+  const removeCommandRef = useRef(removeCommand);
+  removeCommandRef.current = removeCommand;
+  const removeMentionRef = useRef(removeMention);
+  removeMentionRef.current = removeMention;
+  const removeMentionSlot = useCallback(
+    (key: string) => {
+      const current = sender.current?.getValue();
+      if (!current || props.readOnly || props.disabled) return;
+      let start = 0;
+      for (const slot of current.slotConfig) {
+        const length = composerSlotText(slot).length;
+        if (slot.key === key) {
+          removeMentionRef.current(start, start + length);
+          return;
+        }
+        start += length;
+      }
+    },
+    [props.disabled, props.readOnly, sender],
+  );
+  const [slots, setSlots] = useState(() =>
+    slotsFor(value, context, command, () => removeCommandRef.current(), removeMentionSlot),
+  );
   const [sameValueEdits, recheckSlots] = useState(0);
   const previousReplay = useRef(replayRevision);
+  const previousCommand = useRef(command);
   function insertText(text: string) {
     const editor = sender.current?.inputElement;
     if (!editor || props.readOnly || props.disabled) return;
@@ -242,6 +665,11 @@ function InlineSender({
     if (
       !replay &&
       current.value === value &&
+      current.slotConfig.some((slot) => slot.key === COMMAND_SLOT_KEY) === Boolean(command) &&
+      (!command ||
+        current.slotConfig.find((slot) => slot.type !== 'text' || slot.value)?.key ===
+          COMMAND_SLOT_KEY) &&
+      previousCommand.current === command &&
       composerTaskOffset(current.slotConfig, taskKey) ===
         (context ? inputContextOffset(value, context) : undefined) &&
       blocks.length === annotationValues.length &&
@@ -252,8 +680,20 @@ function InlineSender({
     if (!restoreCursor.current && editor && document.activeElement === editor) {
       restoreCursor.current = readComposerSelection(editor, current.slotConfig);
     }
-    setSlots(slotsFor(value, context));
-  }, [value, context, sender, restoreCursor, replayRevision, sameValueEdits]);
+    previousCommand.current = command;
+    setSlots(
+      slotsFor(value, context, command, () => removeCommandRef.current(), removeMentionSlot),
+    );
+  }, [
+    value,
+    context,
+    command,
+    sender,
+    restoreCursor,
+    replayRevision,
+    sameValueEdits,
+    removeMentionSlot,
+  ]);
   useLayoutEffect(() => {
     const selection = restoreCursor.current;
     if (!selection) return;
@@ -296,7 +736,7 @@ function InlineSender({
           event.stopPropagation();
           event.clipboardData.setData(
             'text/plain',
-            serializeComposerRange(range, sender.current!.getValue().slotConfig),
+            serializeComposerRange(range, sender.current!.getValue().slotConfig, true),
           );
         }}
         onCutCapture={(event) => {
@@ -308,7 +748,7 @@ function InlineSender({
           event.stopPropagation();
           event.clipboardData.setData(
             'text/plain',
-            serializeComposerRange(range, sender.current!.getValue().slotConfig),
+            serializeComposerRange(range, sender.current!.getValue().slotConfig, true),
           );
           if (props.readOnly || props.disabled) return;
           window.getSelection()?.removeAllRanges();
@@ -348,11 +788,16 @@ function InlineSender({
             const editor = sender.current?.inputElement;
             if (next.endsWith('\n') && editor && editor.lastChild?.nodeName !== 'BR')
               editor.appendChild(document.createElement('br'));
-            if (next !== value) props.onChange?.(next, event, nextSlots, skill);
+            if (
+              next !== value ||
+              Boolean(command) !== Boolean(nextSlots?.some((slot) => slot.key === COMMAND_SLOT_KEY))
+            )
+              props.onChange?.(next, event, nextSlots, skill);
             else recheckSlots((revision) => revision + 1);
             const nextConfig = nextSlots ?? [];
             const selection = editor ? readComposerSelection(editor, nextConfig) : null;
-            if (!task && !composerDraftBlocks(next).length) restoreCursor.current = selection;
+            if (!task && !command && !composerDraftBlocks(next).length)
+              restoreCursor.current = selection;
             if (!task) return;
             const offset = composerTaskOffset(nextConfig, taskKey);
             if (offset === undefined) {

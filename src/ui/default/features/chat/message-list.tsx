@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { ConversationCommandChip } from './conversation-command-chip';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   ArrowDown,
@@ -27,6 +36,7 @@ import { ContextCompactionNotice } from './context-compaction-feedback';
 import { FileChangeTurn } from './file-change-turn';
 import type { FileChangeCardApi, FileChangeCardCache } from './use-file-change-card';
 import type { FileChangeDetailsIdentity } from './file-change-details';
+import { CommandNavigationContext, commandExecutionId } from './tools/command-view-context';
 
 interface MessageListProps {
   variant?: 'conversation' | 'subagent';
@@ -142,6 +152,8 @@ export function MessageList({
   onClearError,
 }: MessageListProps) {
   const { t } = useTranslation('shell');
+  const commandNavigation = useContext(CommandNavigationContext);
+  const navigatedCommand = useRef<string | null>(null);
   useEffect(() => {
     // 欢迎页阶段预取代码；历史仍按会话分页读取，不提前载入消息。
     void preloadAssistantMarkdown().catch(() => {});
@@ -209,6 +221,8 @@ export function MessageList({
     ) {
       // 覆盖滚动条拖动和文本选择滚动；测高导致的位置补偿不视为主动上翻。
       shouldStickToBottom.current = false;
+      returningToLatest.current = false;
+      virtualizer.scrollToOffset(element.scrollTop);
     }
     setAwayFromBottom(!atBottom && !returningToLatest.current);
     lastScroll.current = {
@@ -220,7 +234,7 @@ export function MessageList({
       loadOlderLocked.current = true;
       onLoadOlder();
     }
-  }, [hasOlder, isLoadingOlder, onLoadOlder]);
+  }, [hasOlder, isLoadingOlder, onLoadOlder, virtualizer]);
 
   useEffect(() => {
     if (!isLoadingOlder) loadOlderLocked.current = false;
@@ -261,13 +275,16 @@ export function MessageList({
   }, [virtualizer]);
 
   const returnToLatest = () => {
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     shouldStickToBottom.current = true;
     returningToLatest.current = true;
     setAwayFromBottom(false);
     setHasNewContent(false);
     virtualizer.scrollToEnd({
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      behavior: reducedMotion ? 'auto' : 'smooth',
     });
+    // 瞬时回底后马上上翻可能合并为一个滚动事件，先记录实际底部作为方向基线。
+    if (reducedMotion) onScroll();
     scrollElementRef.current?.focus({ preventScroll: true });
   };
 
@@ -284,6 +301,48 @@ export function MessageList({
     },
     [messages, virtualizer],
   );
+  const commandMatches = commandNavigation
+    ? messages.flatMap((message) =>
+        message.parts
+          .filter(
+            (part) => part.tool && commandExecutionId(part.tool) === commandNavigation.executionId,
+          )
+          .map((part) => ({ message, part })),
+      )
+    : [];
+  const commandTarget =
+    commandMatches.find(({ part }) => part.tool?.name === 'shell') ??
+    (!hasOlder ? commandMatches[0] : undefined);
+  useEffect(() => {
+    if (
+      !commandNavigation ||
+      variant !== 'conversation' ||
+      isLoading ||
+      (messages.length && messages[0]?.sessionId !== commandNavigation.sessionId)
+    )
+      return;
+    if (commandTarget) {
+      if (navigatedCommand.current !== commandNavigation.requestId) {
+        navigatedCommand.current = commandNavigation.requestId;
+        jumpToMessage(commandTarget.message.messageId);
+      }
+    } else if (error || (!hasOlder && !isLoadingOlder)) commandNavigation.fail();
+    else if (!isLoadingOlder && !loadOlderLocked.current) {
+      loadOlderLocked.current = true;
+      onLoadOlder();
+    }
+  }, [
+    commandNavigation,
+    commandTarget,
+    variant,
+    isLoading,
+    messages,
+    hasOlder,
+    isLoadingOlder,
+    error,
+    onLoadOlder,
+    jumpToMessage,
+  ]);
 
   return (
     <section
@@ -351,7 +410,9 @@ export function MessageList({
             const isAssistant = message.role === 'assistant';
             const isStreaming = isAssistant && isRunning && message.status === 'partial';
             const actions =
-              message.source === 'command-notification' ? null : completedMessageActions(message);
+              message.source === 'command-notification' || message.command?.modelVisible === false
+                ? null
+                : completedMessageActions(message);
             return (
               <article
                 aria-label={t(
@@ -378,6 +439,17 @@ export function MessageList({
                     <div className="chat-tool-note" role="status">
                       后台任务已结束，模型正在处理结果
                     </div>
+                  ) : isAssistant && message.command?.modelVisible === false ? (
+                    <div className="conversation-command-result" role="status">
+                      <ConversationCommandChip command={message.command.command} />
+                      {message.contextCompaction && (
+                        <ContextCompactionNotice
+                          state={message.contextCompaction}
+                          messageStatus={message.status}
+                        />
+                      )}
+                      <span>{message.content}</span>
+                    </div>
                   ) : isAssistant ? (
                     <>
                       {message.contextCompaction && (
@@ -386,17 +458,30 @@ export function MessageList({
                           messageStatus={message.status}
                         />
                       )}
-                      <AssistantMessage
-                        onOpenFileReference={onOpenFileReference}
-                        avatarUrl={assistantAvatarUrl}
-                        key={message.messageId}
-                        message={message}
-                        isStreaming={isStreaming}
-                        getToolResult={getToolResult}
-                        reasoningPreferences={reasoningPreferences}
-                        toolPreferences={toolPreferences.current}
-                        processPreferences={processPreferences.current}
-                      />
+                      <CommandNavigationContext.Provider
+                        value={
+                          commandTarget?.message.messageId === message.messageId &&
+                          commandNavigation
+                            ? {
+                                ...commandNavigation,
+                                messageId: message.messageId,
+                                partId: commandTarget.part.partId,
+                              }
+                            : null
+                        }
+                      >
+                        <AssistantMessage
+                          onOpenFileReference={onOpenFileReference}
+                          avatarUrl={assistantAvatarUrl}
+                          key={message.messageId}
+                          message={message}
+                          isStreaming={isStreaming}
+                          getToolResult={getToolResult}
+                          reasoningPreferences={reasoningPreferences}
+                          toolPreferences={toolPreferences.current}
+                          processPreferences={processPreferences.current}
+                        />
+                      </CommandNavigationContext.Provider>
                       {isStreaming &&
                         message.contextCompaction?.status !== 'running' &&
                         !message.parts.some((part) => part.kind === 'tool' || part.text.trim()) && (
@@ -445,6 +530,9 @@ export function MessageList({
                   ) : (
                     <>
                       {messageNote?.(message)}
+                      {message.command && (
+                        <ConversationCommandChip command={message.command.command} />
+                      )}
                       <div className="chat-message-user">
                         <div className="chat-message-bubble">
                           <UserMessageContent
