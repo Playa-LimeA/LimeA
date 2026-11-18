@@ -26,6 +26,8 @@ import { findFinalAnswerIndex } from './message-events';
 import { AssistantMarkdown } from './assistant-markdown';
 import { LocalImageMessageContext } from '../../components/ai-elements/local-image';
 import { CommandNavigationContext } from './tools/command-view-context';
+import type { DeliveredSteer } from '../../../../shared/contracts/session-inputs';
+import './input-queue.css';
 
 const PROCESS_PREFERENCE_LIMIT = 256;
 
@@ -75,10 +77,13 @@ export const AssistantMessage = memo(function AssistantMessage({
   const focusWithinProcess = useRef(false);
   const sources = collectNativeSearchSources(message.parts);
   // 工具、搜索与思考都属于过程内容，一起收进折叠区；纯文本答复留在折叠区外。
-  const hasProcessParts = message.parts.some(
-    (part) => part.kind === 'tool' || part.kind === 'search' || part.kind === 'reasoning',
-  );
-  const answerIndex = findFinalAnswerIndex(message.parts);
+  const steers = message.steers ?? [];
+  const hasProcessParts =
+    steers.length > 0 ||
+    message.parts.some(
+      (part) => part.kind === 'tool' || part.kind === 'search' || part.kind === 'reasoning',
+    );
+  const answerIndex = findFinalAnswerIndex(message.parts, steers);
   const processParts = !hasProcessParts
     ? []
     : answerIndex < 0
@@ -181,20 +186,42 @@ export const AssistantMessage = memo(function AssistantMessage({
     ) : null;
   };
 
+  // 引导按实际投递位置插在过程分块之间；位置在全部分块之后的排在过程区末尾。
+  const renderSteer = (steer: DeliveredSteer) => (
+    <div className="chat-steer" key={`steer-${steer.inputId}`} data-steer-state={steer.state}>
+      <div className="chat-steer__bubble">
+        <span className="chat-steer__label">{t('chat.queue.steerLabel')}</span>
+        {steer.content}
+      </div>
+    </div>
+  );
+  const processNodes = () => {
+    const nodes: ReturnType<typeof renderPart>[] = [];
+    let next = 0;
+    for (const part of processParts) {
+      while (next < steers.length && (steers[next]!.beforePartOrdinal ?? Infinity) <= part.ordinal)
+        nodes.push(renderSteer(steers[next++]!));
+      nodes.push(renderPart(part));
+    }
+    while (next < steers.length) nodes.push(renderSteer(steers[next++]!));
+    return nodes;
+  };
+
   // 头像挂在「已工作 x 秒」行左侧。
   const avatarSlot = <CharacterAvatar src={avatarUrl} className="chat-message-avatar" />;
-  const processLabel = t(
-    working
-      ? 'chat.process.working'
-      : message.status === 'complete'
-        ? 'chat.process.worked'
-        : 'chat.process.interrupted',
-    { seconds: elapsedSeconds },
-  );
+  const processLabel =
+    t(
+      working
+        ? 'chat.process.working'
+        : message.status === 'complete'
+          ? 'chat.process.worked'
+          : 'chat.process.interrupted',
+      { seconds: elapsedSeconds },
+    ) + (steers.length ? t('chat.queue.adjustments', { count: steers.length }) : '');
 
   return (
     <>
-      {processParts.length > 0 ? (
+      {processParts.length > 0 || steers.length > 0 ? (
         <Collapsible.Root
           className="chat-process"
           data-message-id={message.messageId}
@@ -221,7 +248,7 @@ export const AssistantMessage = memo(function AssistantMessage({
               focusWithinProcess.current = event.currentTarget.contains(event.relatedTarget);
             }}
           >
-            <div className="chat-process-content">{processParts.map(renderPart)}</div>
+            <div className="chat-process-content">{processNodes()}</div>
           </Collapsible.Content>
         </Collapsible.Root>
       ) : (

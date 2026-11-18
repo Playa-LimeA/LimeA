@@ -283,10 +283,13 @@ test(
         animations: 'disabled',
         timeout: 30000,
       });
-      await page
-        .locator('.workspace-root:visible .cy-composer textarea[placeholder*="追加要求"]')
-        .fill('同时检查取消行为');
+      // 运行中发送进入会话队列，点“引导”在下一次模型请求中纳入，不打断等待子代理。
+      await page.locator('.workspace-root:visible .cy-composer textarea').fill('同时检查取消行为');
       await page.locator('.workspace-root:visible .cy-composer textarea').press('Enter');
+      await page
+        .locator('.workspace-root:visible .cy-input-queue__item', { hasText: '同时检查取消行为' })
+        .getByRole('button', { name: '引导' })
+        .click();
       await waitFor(
         page,
         async (id) => {

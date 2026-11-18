@@ -62,14 +62,23 @@ export function reasoningSummary(text: string): string {
 }
 
 /** 尾部仍是工具、推理或截断内容时，较早的说明不作为最终答复。 */
-export function findFinalAnswerIndex(parts: readonly ChatMessagePart[]): number {
+export function findFinalAnswerIndex(
+  parts: readonly ChatMessagePart[],
+  steers: readonly { beforePartOrdinal: number | null }[] = [],
+): number {
   const index = parts.findLastIndex(
     (part) =>
       part.kind !== 'search' &&
       (part.kind === 'tool' || part.text.trim() || part.state === 'truncated'),
   );
   const part = parts[index];
-  return part?.kind === 'text' && part.text.trim() ? index : -1;
+  if (part?.kind !== 'text' || !part.text.trim()) return -1;
+  // 用户调整之后的正文才是最终回复；此前的回复保留为过程内容。
+  const lastSteer = steers.reduce(
+    (max, steer) => Math.max(max, steer.beforePartOrdinal ?? Infinity),
+    -Infinity,
+  );
+  return part.ordinal >= lastSteer ? index : -1;
 }
 
 /** 整轮确认完成后才展示操作；助手时间取持久正文结束时刻，刷新不重新计时。 */
@@ -81,7 +90,7 @@ export function completedMessageActions(
     return message.content.trim()
       ? { content: message.content, completedAt: message.createdAt }
       : null;
-  const answer = message.parts[findFinalAnswerIndex(message.parts)];
+  const answer = message.parts[findFinalAnswerIndex(message.parts, message.steers)];
   if (!answer || answer.state !== 'complete' || answer.endedAt === null) return null;
   return { content: outputViewsToMarkdown(answer.text), completedAt: answer.endedAt };
 }

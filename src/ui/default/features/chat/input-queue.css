@@ -1,0 +1,137 @@
+/* 输入框上方的待发队列：限制可见高度，条目多时滚动，不把输入框无限撑高。 */
+.cy-input-queue {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  margin-bottom: var(--ui-space-1-5);
+  padding: var(--ui-space-1-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--ui-radius-lg);
+  background: var(--surface);
+}
+.cy-input-queue__list {
+  display: flex;
+  max-height: 168px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  flex-direction: column;
+  gap: var(--ui-space-0-5);
+  list-style: none;
+}
+.cy-input-queue__item {
+  display: flex;
+  min-height: 32px;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-1) var(--ui-space-2);
+  border-radius: var(--ui-radius-md);
+  font-size: var(--ui-text-caption);
+}
+.cy-input-queue__item:hover {
+  background: var(--surface-hover);
+}
+.cy-input-queue__item.is-editing {
+  align-items: stretch;
+  flex-direction: column;
+  background: var(--surface-hover);
+}
+.cy-input-queue__state {
+  flex: none;
+  color: var(--muted-foreground);
+}
+.cy-input-queue__item[data-state='steering'] .cy-input-queue__state,
+.cy-input-queue__item[data-state='frozen'] .cy-input-queue__state {
+  color: var(--primary-ink);
+}
+.cy-input-queue__summary {
+  min-width: 0;
+  overflow: hidden;
+  flex: 1;
+  color: var(--foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cy-input-queue__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ui-space-0-5);
+}
+.cy-input-queue__actions button,
+.cy-input-queue__resume {
+  display: inline-flex;
+  height: 24px;
+  align-items: center;
+  gap: var(--ui-space-1);
+  padding: 0 var(--ui-space-1-5);
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+  cursor: pointer;
+}
+.cy-input-queue__actions button:not(:disabled):is(:hover, :focus-visible),
+.cy-input-queue__resume:is(:hover, :focus-visible) {
+  background: var(--surface-raised);
+  color: var(--foreground);
+}
+.cy-input-queue__actions button.is-primary {
+  color: var(--primary-ink);
+}
+.cy-input-queue__actions button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.cy-input-queue__hint {
+  color: var(--muted-foreground);
+}
+.cy-input-queue__editor {
+  width: 100%;
+  resize: vertical;
+  padding: var(--ui-space-1-5) var(--ui-space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-md);
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--ui-text-base);
+}
+.cy-input-queue__paused {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+  padding: 0 var(--ui-space-2);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+}
+.cy-input-queue__notice {
+  margin: 0 var(--ui-space-2);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+}
+
+/* 运行中插入过程区的用户调整：右对齐的轻量气泡，与工具和中间说明同流展示。 */
+.chat-steer {
+  display: flex;
+  justify-content: flex-end;
+}
+.chat-steer__bubble {
+  max-width: min(80%, 560px);
+  padding: var(--ui-space-1-5) var(--ui-space-2-5);
+  border-radius: var(--ui-radius-lg);
+  background: var(--surface-raised);
+  color: var(--foreground);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--ui-text-base);
+}
+.chat-steer__label {
+  display: block;
+  margin-bottom: var(--ui-space-0-5);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+}

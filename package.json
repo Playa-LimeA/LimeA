@@ -85,6 +85,7 @@
     "test:file-rewinds:electron": "pnpm build && node --test tests/file-change-electron.test.ts",
     "test:read-tools:electron": "pnpm build && node --test tests/read-tool-electron.test.ts",
     "test:turn-navigation:electron": "pnpm build && node --test tests/turn-navigation-electron.test.ts",
+    "test:message-queue:electron": "pnpm build && node --test --test-concurrency=1 tests/message-queue-electron.test.ts",
     "test:chat-scroll:electron": "pnpm build && node --test --test-concurrency=1 tests/chat-scroll-electron.test.ts tests/turn-navigation-electron.test.ts",
     "test:workspaces": "pnpm build:harness && pnpm build:database && node --test src/application/projects/workspaces.test.ts",
     "test:skills": "node --test src/shared/skill-mention.test.ts src/application/skills/plugin-skills.test.ts src/application/skills/skill-scanner.test.ts src/application/skills/skill-service.test.ts src/application/skills/skill-import-safety.test.ts src/application/skills/official-skills.test.ts src/harness/tools/builtin/skill-tool.test.ts src/infrastructure/database/skills.test.ts src/infrastructure/database/skills-migration.test.ts",
