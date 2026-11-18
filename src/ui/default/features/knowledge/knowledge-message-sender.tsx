@@ -409,10 +409,12 @@ export function KnowledgeMessageSender({
         <div
           ref={history.scope}
           className="composer-history-scope"
-          onCompositionStartCapture={() => {
-            composing.current = true;
+          onCompositionStartCapture={(event) => {
+            if (sender.current?.inputElement?.contains(event.target as Node))
+              composing.current = true;
           }}
-          onCompositionEndCapture={() => {
+          onCompositionEndCapture={(event) => {
+            if (!sender.current?.inputElement?.contains(event.target as Node)) return;
             composing.current = false;
             requestAnimationFrame(() => refreshMenu());
           }}

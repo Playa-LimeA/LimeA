@@ -176,16 +176,72 @@ test('技能菜单保留目录、紧凑引用、撤销草稿、能力限制及�
     await page.keyboard.press('Escape');
     const original = '现有草稿\n```ts\nconst value = 1';
     await input().fill(original);
-    await composer().getByRole('button', { name: '添加到输入框' }).click();
-    await page
-      .getByRole('menu', { name: '添加到输入框' })
-      .getByRole('menuitem', { name: '技能', exact: true })
-      .hover();
-    const skillMenu = page.getByRole('menu', { name: '技能', exact: true });
+    const add = composer().getByRole('button', { name: '添加到输入框' });
+    const addMenu = page.getByRole('menu', { name: '添加到输入框' });
+    const skillGroup = addMenu.getByRole('menuitem', { name: '技能', exact: true });
+    await add.press('ArrowDown');
+    await skillGroup.press('ArrowRight');
+    const skillMenu = page.getByRole('dialog', { name: '技能', exact: true });
+    const search = skillMenu.getByRole('textbox', { name: '搜索技能…' });
+    await page.waitForFunction(() =>
+      document.activeElement?.matches('.composer-skill-search input'),
+    );
+    const list = skillMenu.getByRole('menu', { name: '技能', exact: true });
     const disabledSkill = skillMenu.getByRole('menuitem', { name: 'hidden-skill' });
     assert.equal(await disabledSkill.getAttribute('aria-disabled'), 'true');
-    await skillMenu.getByRole('menuitem', { name: 'test-skill', exact: true }).click();
+    assert.ok(await list.evaluate((element) => element.scrollHeight > element.clientHeight));
+    const searchBounds = await search.boundingBox();
+    await list.evaluate((element) => {
+      element.scrollTop = 100;
+    });
+    assert.ok(await list.evaluate((element) => element.scrollTop > 0));
+    assert.deepEqual(await search.boundingBox(), searchBounds);
+    await search.fill('技能候选说明 test-skill');
+    const result = skillMenu.getByRole('menuitem', { name: 'test-skill', exact: true });
+    await result.waitFor();
+    assert.equal(await list.getByRole('menuitem').count(), 1);
+    await search.fill('没有这个技能');
+    await skillMenu.getByText('没有匹配项', { exact: true }).waitFor();
+    await search.press('Enter');
+    assert.ok(await skillMenu.isVisible());
+    await search.fill('');
+    await search.pressSequentially('TEST-SKILL');
+    await result.waitFor();
+    assert.equal(await list.getByRole('menuitem').count(), 1);
+    await search.dispatchEvent('compositionstart');
+    await search.press('Enter');
+    assert.equal(await composer().locator('.skill-mention-chip').count(), 0);
+    await search.dispatchEvent('compositionend');
+    await search.press('ArrowDown');
+    assert.ok(await result.evaluate((element) => element === document.activeElement));
+    await page.keyboard.press('ArrowUp');
+    assert.ok(await search.evaluate((element) => element === document.activeElement));
+    await search.fill('');
+    await list.getByRole('menuitem', { name: 'test-skill' }).waitFor();
+    const rootBounds = await addMenu.boundingBox();
+    const skillBounds = await skillMenu.boundingBox();
+    assert.ok(rootBounds && skillBounds);
+    const x = Math.floor(Math.min(rootBounds.x, skillBounds.x));
+    const y = Math.floor(Math.min(rootBounds.y, skillBounds.y));
+    await mkdir(resolve('artifacts/composer-add-menu'), { recursive: true });
+    await page.screenshot({
+      path: resolve('artifacts/composer-add-menu/skill-search.png'),
+      clip: {
+        x,
+        y,
+        width:
+          Math.ceil(Math.max(rootBounds.x + rootBounds.width, skillBounds.x + skillBounds.width)) -
+          x,
+        height:
+          Math.ceil(
+            Math.max(rootBounds.y + rootBounds.height, skillBounds.y + skillBounds.height),
+          ) - y,
+      },
+    });
+    await search.fill('test-skill');
+    await search.press('Enter');
     await composer().locator('.skill-mention-chip').waitFor();
+    assert.equal(requests.length, 0);
     await page.waitForFunction(() =>
       document.activeElement?.matches('.workspace-root .cy-composer [contenteditable="true"]'),
     );

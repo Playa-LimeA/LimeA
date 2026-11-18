@@ -141,6 +141,54 @@
   margin: var(--ui-space-1) var(--ui-space-1);
   background: var(--border-subtle);
 }
+.ui-popover-content.composer-skill-menu {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.composer-skill-search {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin-bottom: var(--ui-space-1);
+  padding: 0 var(--ui-space-2) var(--ui-space-1);
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--muted-foreground);
+}
+.composer-skill-search:focus-within {
+  border-color: var(--ring);
+}
+.composer-skill-search > svg {
+  flex: 0 0 auto;
+}
+.composer-skill-search > input {
+  height: var(--ui-space-8);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font-size: var(--ui-text-base);
+  box-shadow: none;
+}
+.composer-skill-results {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--ui-scrollbar-thumb) transparent;
+}
+.composer-skill-item-copy {
+  display: grid;
+  gap: var(--ui-space-0-5);
+}
+.composer-skill-item-copy > :is(span, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.composer-skill-item-copy small {
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+}
 .conversation-command-empty,
 .conversation-command-feedback {
   margin: 4px 8px;
