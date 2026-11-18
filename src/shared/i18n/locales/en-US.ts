@@ -1664,7 +1664,7 @@ export const enUS = {
       'The model context window is unknown, so the percentage is unavailable.',
     contextUsageInputOnly: 'Last input only; the model did not report output usage.',
     skillMentions: {
-      menu: 'Commands and skills',
+      menu: 'Commands, skills and plugins',
       remove: 'Remove skill {{name}}',
       disabled: 'This skill is disabled',
       hidden: 'This skill cannot be invoked by the model',
@@ -1672,6 +1672,13 @@ export const enUS = {
       sideChatUnavailable: 'Skills are unavailable in side chat',
       loadFailed: 'Could not load skills',
       retry: 'Could not load skills. Click to retry.',
+    },
+    pluginMentions: {
+      remove: 'Remove plugin {{name}}',
+      sideChatUnavailable: 'Plugin tools are unavailable in side chat',
+      retry: 'Could not load plugins. Click to retry.',
+      unavailable: '“{{name}}” is unavailable. Remove it or check the plugin and model settings.',
+      refresh: 'Check again',
     },
     conversationCommands: {
       anchorMissing: 'No completed model reply is available for this command',
@@ -1699,7 +1706,7 @@ export const enUS = {
       modeUnavailable: 'Side chat is unavailable in this mode',
       busy: 'Wait for the current conversation to finish before compacting',
       stopMain: 'Stop current main conversation',
-      noMatch: 'No matching commands or skills',
+      noMatch: 'No matches',
       check: 'Check status',
       unknown: 'Status unconfirmed. Check before sending again.',
       loadFailed: 'Could not read command status',

@@ -84,6 +84,11 @@
   color: var(--muted-foreground);
   font-size: var(--ui-text-caption);
 }
+.conversation-command-feedback button {
+  color: var(--foreground);
+  text-decoration: underline;
+  cursor: pointer;
+}
 .conversation-command-chip {
   display: inline-flex;
   align-items: center;
@@ -93,15 +98,17 @@
   white-space: nowrap;
   font-size: var(--ui-text-base);
 }
-.skill-mention-chip {
+.skill-mention-chip,
+.plugin-mention-chip {
   max-width: 100%;
   color: var(--primary-ink);
 }
-.skill-mention-chip > span {
+.skill-mention-chip > span,
+.plugin-mention-chip > span {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.cy-composer .ant-sender-slot[data-slot-key^='skill-mention-'] {
+.cy-composer .ant-sender-slot[data-slot-key^='composer-mention-'] {
   display: inline;
   height: auto;
   margin: 0;
@@ -120,7 +127,11 @@
   color: inherit;
   cursor: pointer;
 }
-.conversation-command-chip-remove > svg {
+.conversation-command-option > img,
+.plugin-mention-chip img {
+  object-fit: contain;
+}
+.conversation-command-chip-remove > :is(svg, img) {
   grid-area: 1 / 1;
   pointer-events: none;
 }

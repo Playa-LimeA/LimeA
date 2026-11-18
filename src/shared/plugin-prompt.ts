@@ -1,4 +1,4 @@
-import { skillMentionDisplayText } from './skill-mention.ts';
+import { composerMentionDisplayText } from './composer-mention.ts';
 
 export interface PluginPromptDraft {
   label: string;
@@ -103,5 +103,5 @@ export function pluginPromptDisplayText(content: string): string {
     result += content.slice(cursor, block.start) + block.label;
     cursor = block.end;
   }
-  return skillMentionDisplayText(result + content.slice(cursor));
+  return composerMentionDisplayText(result + content.slice(cursor));
 }

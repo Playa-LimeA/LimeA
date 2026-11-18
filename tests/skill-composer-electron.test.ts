@@ -11,7 +11,7 @@ import { _electron as electron } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 import { openDatabase } from '../src/infrastructure/database/open-database.ts';
-import { serializeSkillMention } from '../src/shared/skill-mention.ts';
+import { serializeComposerMention } from '../src/shared/composer-mention.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 
 declare const window: Window & { limea: DesktopApi };
@@ -212,7 +212,7 @@ test('技能菜单保留目录、紧凑引用、撤销草稿、能力限制及�
     await page.keyboard.press('End');
     await page.keyboard.press('Backspace');
     // Whole-chip clipboard roundtrip and deleting the second of identical mentions.
-    const raw = serializeSkillMention('test-skill');
+    const raw = serializeComposerMention('skill', 'test-skill');
     await input().fill(`${raw} 第一段 ${raw} 第二段`);
     await page.waitForFunction(
       () => document.querySelectorAll('.cy-composer .skill-mention-chip').length === 2,

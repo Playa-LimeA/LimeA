@@ -32,7 +32,7 @@
     "src/shared/conversation-modes.ts",
     "src/shared/bounded-text.ts",
     "src/shared/plugin-prompt.ts",
-    "src/shared/skill-mention.ts"
+    "src/shared/composer-mention.ts"
   ],
   "exclude": ["**/*.test.ts"]
 }

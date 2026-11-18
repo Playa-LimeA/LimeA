@@ -918,6 +918,9 @@ function WorkspaceContent({
       <ChatComposer
         skillsServices={services}
         skillsAllowed={modeConfig.tools.includes('Skill')}
+        pluginMode={
+          active && activeView === 'workspace' && statusWorkspaceRoot ? conversationMode : undefined
+        }
         command={chat.workspaceChoice.draft.command}
         commandSessionId={chat.activeSessionId}
         commandUnconfirmed={Boolean(conversationCommands.unknown)}

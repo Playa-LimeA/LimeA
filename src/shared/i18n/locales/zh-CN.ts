@@ -1560,7 +1560,7 @@ export const zhCN = {
     contextUsageNoWindowHint: '模型未提供上下文窗口大小，无法计算占比。',
     contextUsageInputOnly: '仅显示上次请求的输入用量，模型未返回输出用量。',
     skillMentions: {
-      menu: '命令与技能',
+      menu: '命令、技能与插件',
       remove: '移除技能 {{name}}',
       disabled: '此技能已禁用',
       hidden: '此技能不允许模型调用',
@@ -1568,6 +1568,13 @@ export const zhCN = {
       sideChatUnavailable: '侧边对话不支持技能调用',
       loadFailed: '技能目录读取失败',
       retry: '技能目录读取失败，点击重试',
+    },
+    pluginMentions: {
+      remove: '移除插件 {{name}}',
+      sideChatUnavailable: '侧边对话不支持插件工具',
+      retry: '插件目录读取失败，点击重试',
+      unavailable: '当前无法使用「{{name}}」，请移除标签或检查插件和模型设置。',
+      refresh: '重新检查',
     },
     conversationCommands: {
       anchorMissing: '当前对话还没有可用于此命令的已完成模型回复',
@@ -1595,7 +1602,7 @@ export const zhCN = {
       modeUnavailable: '当前模式不支持侧边对话',
       busy: '请等待当前主聊结束后再压缩',
       stopMain: '停止当前主聊',
-      noMatch: '没有匹配的命令或技能',
+      noMatch: '没有匹配项',
       check: '核对状态',
       unknown: '状态待核对，请核对后再发送',
       loadFailed: '命令状态读取失败',

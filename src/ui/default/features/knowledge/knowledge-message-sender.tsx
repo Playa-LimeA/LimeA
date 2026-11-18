@@ -4,8 +4,11 @@ import {
 } from '../chat/conversation-command-chip';
 import { Sparkle } from 'lucide-react';
 import type { SkillsApi } from '../../../../shared/contracts/skills';
-import { serializeSkillMention } from '../../../../shared/skill-mention';
-import { SkillMentionChip } from '../chat/skill-mention-chip';
+import { serializeComposerMention } from '../../../../shared/composer-mention';
+import { PluginCatalogContext } from '../../../../plugins/renderer/tool-presentation';
+import type { ConversationMode } from '../../../../shared/contracts/conversation-mode';
+import { composerPluginOptions } from '../chat/composer-plugins';
+import { ComposerMentionChip, ComposerPluginIcon } from '../chat/composer-mention-chip';
 import { useComposerSkills } from '../chat/use-composer-skills';
 import {
   COMMAND_SLOT_KEY,
@@ -41,7 +44,7 @@ import {
   composerDraftBlocks,
   annotationSlotPrefix,
   promptSlotPrefix,
-  skillSlotPrefix,
+  mentionSlotPrefix,
   isComposerBlockKey,
   composerSlotText,
   composerTaskOffset,
@@ -78,7 +81,7 @@ function slotsFor(
   context?: MessageInputContext,
   command?: ConversationCommandId,
   removeCommand?: () => void,
-  removeSkill?: (key: string) => void,
+  removeMention?: (key: string) => void,
 ): Slots {
   const offset = context ? inputContextOffset(value, context) : undefined;
   const slots: Slots[number][] = command
@@ -113,17 +116,19 @@ function slotsFor(
   }
   for (const block of composerDraftBlocks(value, context)) {
     appendText(block.start);
-    const key = `${block.kind === 'skill' ? skillSlotPrefix : block.kind === 'prompt' ? promptSlotPrefix : annotationSlotPrefix}${crypto.randomUUID()}`;
+    const isMention = block.kind === 'skill' || block.kind === 'plugin';
+    const key = `${isMention ? mentionSlotPrefix : block.kind === 'prompt' ? promptSlotPrefix : annotationSlotPrefix}${crypto.randomUUID()}`;
     slots.push({
       type: 'custom',
       key,
       formatResult: () => block.value,
       customRender: () =>
-        block.kind === 'skill' ? (
-          <SkillMentionChip
+        isMention ? (
+          <ComposerMentionChip
+            kind={block.kind}
             name={block.name}
             label={block.label}
-            onRemove={() => removeSkill?.(key)}
+            onRemove={() => removeMention?.(key)}
           />
         ) : (
           <span
@@ -143,6 +148,7 @@ function slotsFor(
 type Props = SenderProps & {
   skillsServices?: SkillsApi | undefined;
   skillsAllowed?: boolean;
+  pluginMode?: ConversationMode | undefined;
   task?: Task | undefined;
   command?: ConversationCommandId | undefined;
   commandOptions?: readonly ComposerCommandOption[] | undefined;
@@ -157,6 +163,7 @@ export function KnowledgeMessageSender({
   commandOptions = [],
   skillsServices,
   skillsAllowed = false,
+  pluginMode,
   onRestoreDraft,
   focusRequest,
   ...props
@@ -170,6 +177,15 @@ export function KnowledgeMessageSender({
   const restoreCursor = useRef<ComposerSelection | null>(null);
   const value = props.value ?? '';
   const skills = useComposerSkills(skillsServices, Boolean(menu));
+  const {
+    plugins,
+    failed: pluginReadFailed,
+    refresh: refreshPlugins,
+  } = useContext(PluginCatalogContext);
+  const pluginMenuOpen = Boolean(menu && pluginMode && command !== 'side-chat');
+  useEffect(() => {
+    if (pluginMenuOpen) void refreshPlugins();
+  }, [pluginMenuOpen, refreshPlugins]);
   const handledFocus = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!focusRequest || handledFocus.current === focusRequest) return;
@@ -219,7 +235,9 @@ export function KnowledgeMessageSender({
     });
     return () => cancelAnimationFrame(frame);
   }, [inline, task, value, history.revision]);
-  const selectedSkills = composerDraftBlocks(value).filter((block) => block.kind === 'skill');
+  const selectedMentions = composerDraftBlocks(value, task?.context).filter(
+    (block) => block.kind === 'skill' || block.kind === 'plugin',
+  );
   const allOptions = [
     ...commandOptions.map((option) => ({ ...option, kind: 'command' as const })),
     ...skills.skills.map((skill) => ({
@@ -240,6 +258,7 @@ export function KnowledgeMessageSender({
                 ? t('chat.skillMentions.hidden')
                 : undefined,
     })),
+    ...composerPluginOptions(plugins, pluginMenuOpen ? pluginMode : undefined),
   ];
   const choices = filterComposerCommands(allOptions, menu?.query?.query ?? '');
   const activeIndex =
@@ -281,10 +300,12 @@ export function KnowledgeMessageSender({
     if (!option || option.disabled) return;
     const query = readSlashQuery();
     if (!query) return;
-    if (option.kind === 'skill') {
-      const mention = selectedSkills.some((skill) => skill.name === option.name)
+    if (option.kind !== 'command') {
+      const mention = selectedMentions.some(
+        (item) => item.kind === option.kind && item.name === option.name,
+      )
         ? ''
-        : `${serializeSkillMention(option.name, option.label)} `;
+        : `${serializeComposerMention(option.kind, option.name, option.label)} `;
       replaceRange(query.start, query.end, mention);
     } else {
       const next = value.slice(0, query.start) + value.slice(query.end);
@@ -295,8 +316,8 @@ export function KnowledgeMessageSender({
   };
   const removeCommand = () =>
     history.replace({ value, inputContext: task?.context, command: undefined });
-  const removeSkill = (start: number, end: number) => {
-    const block = selectedSkills.find((skill) => skill.start === start && skill.end === end);
+  const removeMention = (start: number, end: number) => {
+    const block = selectedMentions.find((item) => item.start === start && item.end === end);
     if (block) replaceRange(block.start, block.end, '');
   };
   function readSlashQuery() {
@@ -446,15 +467,17 @@ export function KnowledgeMessageSender({
             >
               {choices.map((option, index) => {
                 const Icon =
-                  option.kind === 'skill' ? Sparkle : conversationCommandIcons[option.id];
+                  option.kind === 'command' ? conversationCommandIcons[option.id] : Sparkle;
                 return (
                   <Fragment key={option.id}>
                     {(index === 0 || choices[index - 1]?.kind !== option.kind) && (
                       <div className="conversation-command-menu-heading">
                         {t(
-                          option.kind === 'skill'
-                            ? 'settings.skills'
-                            : 'chat.conversationCommands.menu',
+                          option.kind === 'command'
+                            ? 'chat.conversationCommands.menu'
+                            : option.kind === 'skill'
+                              ? 'settings.skills'
+                              : 'settings.plugins',
                         )}
                       </div>
                     )}
@@ -464,13 +487,17 @@ export function KnowledgeMessageSender({
                       role="option"
                       aria-selected={index === activeIndex}
                       aria-disabled={Boolean(option.disabled)}
-                      title={`${option.kind === 'skill' ? option.name : option.label}：${option.disabled ?? option.description}`}
+                      title={`${option.kind === 'command' ? option.label : option.name}：${option.disabled ?? option.description}`}
                       className="conversation-command-option"
                       onMouseDown={(event) => event.preventDefault()}
                       onMouseEnter={() => setActiveOption(index)}
                       onClick={() => choose(option.id)}
                     >
-                      <Icon aria-hidden="true" className="size-icon-md" />
+                      {option.kind === 'plugin' ? (
+                        <ComposerPluginIcon name={option.name} className="size-icon-md" />
+                      ) : (
+                        <Icon aria-hidden="true" className="size-icon-md" />
+                      )}
                       <span>{option.label}</span>
                       <small>{option.disabled ?? option.description}</small>
                     </button>
@@ -492,11 +519,25 @@ export function KnowledgeMessageSender({
                   )}
                 </div>
               )}
-              {!choices.length && !skills.loading && !skills.failed && (
-                <p className="conversation-command-empty">
-                  {t('chat.conversationCommands.noMatch')}
-                </p>
+              {pluginMenuOpen && pluginReadFailed && (
+                <div className="conversation-command-empty" role="status">
+                  <button
+                    type="button"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => void refreshPlugins()}
+                  >
+                    {t('chat.pluginMentions.retry')}
+                  </button>
+                </div>
               )}
+              {!choices.length &&
+                !skills.loading &&
+                !skills.failed &&
+                !(pluginMenuOpen && pluginReadFailed) && (
+                  <p className="conversation-command-empty">
+                    {t('chat.conversationCommands.noMatch')}
+                  </p>
+                )}
             </PopoverContent>
           )}
           {inline ? (
@@ -506,7 +547,7 @@ export function KnowledgeMessageSender({
               task={task}
               command={command}
               removeCommand={removeCommand}
-              removeSkill={removeSkill}
+              removeMention={removeMention}
               sender={sender}
               restoreCursor={restoreCursor}
               replayRevision={history.revision}
@@ -543,7 +584,7 @@ function InlineSender({
   task,
   command,
   removeCommand,
-  removeSkill,
+  removeMention,
   sender,
   restoreCursor,
   replayRevision,
@@ -554,7 +595,7 @@ function InlineSender({
   task: Task | undefined;
   command: ConversationCommandId | undefined;
   removeCommand: () => void;
-  removeSkill: (start: number, end: number) => void;
+  removeMention: (start: number, end: number) => void;
   sender: RefObject<ComponentRef<typeof Sender> | null>;
   restoreCursor: RefObject<ComposerSelection | null>;
   replayRevision: number;
@@ -565,9 +606,9 @@ function InlineSender({
   const context = task?.context;
   const removeCommandRef = useRef(removeCommand);
   removeCommandRef.current = removeCommand;
-  const removeSkillRef = useRef(removeSkill);
-  removeSkillRef.current = removeSkill;
-  const removeSkillSlot = useCallback(
+  const removeMentionRef = useRef(removeMention);
+  removeMentionRef.current = removeMention;
+  const removeMentionSlot = useCallback(
     (key: string) => {
       const current = sender.current?.getValue();
       if (!current || props.readOnly || props.disabled) return;
@@ -575,7 +616,7 @@ function InlineSender({
       for (const slot of current.slotConfig) {
         const length = composerSlotText(slot).length;
         if (slot.key === key) {
-          removeSkillRef.current(start, start + length);
+          removeMentionRef.current(start, start + length);
           return;
         }
         start += length;
@@ -584,7 +625,7 @@ function InlineSender({
     [props.disabled, props.readOnly, sender],
   );
   const [slots, setSlots] = useState(() =>
-    slotsFor(value, context, command, () => removeCommandRef.current(), removeSkillSlot),
+    slotsFor(value, context, command, () => removeCommandRef.current(), removeMentionSlot),
   );
   const [sameValueEdits, recheckSlots] = useState(0);
   const previousReplay = useRef(replayRevision);
@@ -640,7 +681,9 @@ function InlineSender({
       restoreCursor.current = readComposerSelection(editor, current.slotConfig);
     }
     previousCommand.current = command;
-    setSlots(slotsFor(value, context, command, () => removeCommandRef.current(), removeSkillSlot));
+    setSlots(
+      slotsFor(value, context, command, () => removeCommandRef.current(), removeMentionSlot),
+    );
   }, [
     value,
     context,
@@ -649,7 +692,7 @@ function InlineSender({
     restoreCursor,
     replayRevision,
     sameValueEdits,
-    removeSkillSlot,
+    removeMentionSlot,
   ]);
   useLayoutEffect(() => {
     const selection = restoreCursor.current;
