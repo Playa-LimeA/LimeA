@@ -255,7 +255,9 @@ test('绑定面板的工具跟随面板可用性，miniApp 面板无入口时任
     tools: [{ ...manifest.tools[0], panelId: 'fixture.game.play' }],
   });
   const gameRegistry = createPluginToolRegistry();
+  assert.deepEqual(registry.registeredModes(name), []);
   gameRegistry.facade(gameBound, () => true).register('start', async () => ({ ok: true }));
+  assert.deepEqual(gameRegistry.registeredModes(name), ['chat']);
   assert.equal(gameRegistry.definitions({ ...context, mode: 'chat' }).length, 1);
   assert.equal(gameRegistry.definitions({ ...context, mode: 'work' }).length, 0);
 });

@@ -10,6 +10,7 @@ import {
 } from './plugin-common.ts';
 import { pluginManifestSchema } from './plugin-manifest.ts';
 import type { PluginPanelView } from './plugin-panels.ts';
+import type { ConversationMode } from './conversation-mode.ts';
 
 export type PluginCapability =
   | 'memory'
@@ -68,6 +69,8 @@ export const pluginRecordSchema = z
   .strict();
 export type PluginRecord = z.infer<typeof pluginRecordSchema>;
 export interface PluginToolPresentation {
+  /** 注册表当前接受的模式，省略时只用于展示历史。 */
+  registeredModes?: ConversationMode[];
   pluginId: string;
   pluginName: string;
   name: string;

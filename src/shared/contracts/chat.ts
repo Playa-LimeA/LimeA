@@ -184,6 +184,7 @@ export interface ChatModelOption {
   maxOutputTokens: number | null;
   contextWindow: number | null;
   supportsVision: boolean;
+  supportsToolCalling?: boolean;
   inputModalities: ModelInputModality[];
   nativeWebSearch: ModelCapabilitySupport;
   structuredOutput: ModelCapabilitySupport;

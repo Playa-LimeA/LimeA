@@ -6,7 +6,11 @@ import type { PluginManifest } from '../../shared/contracts/plugin-manifest.ts';
 import type { ToolDefinition } from '../../harness/ports/tool.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
 import { ConnectionError } from '../../shared/contracts/connections.ts';
-import { MODE_CONFIG, panelAvailableInMode } from '../../shared/conversation-modes.ts';
+import {
+  MODE_CONFIG,
+  panelAvailableInMode,
+  type ConversationMode,
+} from '../../shared/conversation-modes.ts';
 import {
   pluginToolInputSchema,
   pluginToolResultSchema,
@@ -48,7 +52,7 @@ export function createPluginToolRegistry(connections?: PluginConnectionFactory) 
     string,
     {
       pluginId: string;
-      modes: string[];
+      modes: ConversationMode[];
       /** 未声明的旧清单按只读处理，仍走策略快照但不弹审批。 */
       access: 'read' | 'write' | 'local';
       schema: z.ZodType;
@@ -77,7 +81,9 @@ export function createPluginToolRegistry(connections?: PluginConnectionFactory) 
               ? manifest.panels.find((item) => item.id === descriptor.panelId)
               : undefined;
           const modes = descriptor.modes.filter(
-            (mode) => !descriptor.panelId || (panel && panelAvailableInMode(panel, mode)),
+            (mode) =>
+              MODE_CONFIG[mode].available &&
+              (!descriptor.panelId || (panel && panelAvailableInMode(panel, mode))),
           );
           const name = pluginToolName(manifest.id, id);
           if (entries.has(name)) throw new Error('plugin-tool-duplicate');
@@ -91,7 +97,7 @@ export function createPluginToolRegistry(connections?: PluginConnectionFactory) 
             modes,
             definition: {
               name,
-              description: descriptor.description,
+              description: `Plugin: plugin://${manifest.id}. An @ mention requests this plugin for that message.\n${descriptor.description}`,
               inputSchema: schema,
               async execute(input, scope) {
                 const mode = scope.conversationMode ?? 'work';
@@ -189,6 +195,9 @@ export function createPluginToolRegistry(connections?: PluginConnectionFactory) 
           };
         },
       };
+    },
+    registeredModes(name: string) {
+      return entries.get(name)?.modes;
     },
     assertRegistered(manifest: PluginManifest) {
       if (

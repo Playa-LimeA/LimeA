@@ -79,16 +79,21 @@ export function createPluginService(options: {
         ...(icon ? { iconUrl: `limea-plugin://${p.digest}/${icon}` } : {}),
         ...('tools' in p.manifest
           ? {
-              tools: p.manifest.tools.map((tool) => ({
-                pluginId: p.manifest.id,
-                pluginName: toolPresentation.name,
-                name: pluginToolName(p.manifest.id, tool.id),
-                title: tool.name,
-                ...(tool.access ? { access: tool.access } : {}),
-                ...(toolPresentation.icon
-                  ? { iconUrl: `limea-plugin://${p.digest}/${toolPresentation.icon}` }
-                  : {}),
-              })),
+              tools: p.manifest.tools.map((tool) => {
+                const name = pluginToolName(p.manifest.id, tool.id);
+                const modes = loadable ? host.tools.registeredModes(name) : undefined;
+                return {
+                  pluginId: p.manifest.id,
+                  pluginName: toolPresentation.name,
+                  name,
+                  ...(modes ? { registeredModes: [...modes] } : {}),
+                  title: tool.name,
+                  ...(tool.access ? { access: tool.access } : {}),
+                  ...(toolPresentation.icon
+                    ? { iconUrl: `limea-plugin://${p.digest}/${toolPresentation.icon}` }
+                    : {}),
+                };
+              }),
             }
           : {}),
         capabilities: [...capabilities],

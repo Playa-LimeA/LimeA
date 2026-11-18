@@ -140,6 +140,9 @@ test('工具展示来自安装清单，停用和重启保留，移除后撤销�
     };
     assert.deepEqual(service.settings().plugins[0]!.tools, [expected]);
     await service.enable('fixture.brand', true);
+    assert.deepEqual(service.settings().plugins[0]!.tools, [
+      { ...expected, registeredModes: ['work'] },
+    ]);
     await service.enable('fixture.brand', false);
     assert.deepEqual(service.settings().plugins[0]!.tools, [expected]);
     await service.dispose();
