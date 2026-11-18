@@ -5,10 +5,12 @@ import { once } from 'node:events';
 import { mkdtemp, rm, mkdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
+import type { IpcMainInvokeEvent } from 'electron';
 import { tmpdir } from 'node:os';
 import { join, resolve, relative, isAbsolute } from 'node:path';
 import { _electron as electron, type ElectronApplication } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
+import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 import { openDatabase } from '../src/infrastructure/database/open-database.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 
@@ -31,31 +33,61 @@ test(
       databasePath: join(directory, 'storage/limea.sqlite'),
       migrationsDirectory: resolve('src/infrastructure/database/migrations'),
     });
-    for (const sessionId of ['composer-source', 'composer-other']) {
+    for (const sessionId of [
+      'composer-source',
+      'composer-other',
+      'composer-branch-retry',
+      'composer-compact-retry',
+    ]) {
       database.store.createSession({ sessionId, title: sessionId, conversationMode: 'work' });
-      database.store.beginRun({
-        sessionId,
-        runId: `${sessionId}-run`,
-        requestKey: sessionId,
-        inputMessageId: `${sessionId}-input`,
-        outputMessageId: `${sessionId}-output`,
-        content: '已有问题',
-      });
-      database.store.finishRun({
-        runId: `${sessionId}-run`,
-        revision: 1,
-        status: 'completed',
-        content: '冻结的已有回复',
-      });
+      const priorTurns = sessionId === 'composer-compact-retry' ? 3 : 1;
+      for (let turn = 1; turn <= priorTurns; turn++) {
+        const runId = `${sessionId}-run-${turn}`;
+        database.store.beginRun({
+          sessionId,
+          runId,
+          requestKey: runId,
+          inputMessageId: `${runId}-input`,
+          outputMessageId: `${runId}-output`,
+          content: '已有问题',
+        });
+        database.store.finishRun({
+          runId,
+          revision: 1,
+          status: 'completed',
+          content: '冻结的已有回复',
+        });
+      }
     }
+    const branchInput = database.store.acceptConversationCommand({
+      requestKey: 'branch-retry-request',
+      sourceSessionId: 'composer-branch-retry',
+      command: 'branch',
+      content: '保存的分支正文',
+    });
+    const branchAttempt = { requestKey: branchInput.requestKey, attempt: branchInput.attempt };
+    const preparedBranch = database.store.prepareConversationCommandTarget(branchAttempt);
+    database.store.failConversationCommand({
+      ...branchAttempt,
+      status: 'failed',
+      errorCode: 'session-busy',
+    });
     database.close();
     let app: ElectronApplication | undefined;
     const requests: string[] = [];
     const held = new Set<ServerResponse>();
+    let failArchive = false;
     const server = createServer(async (request, response) => {
       let body = '';
       for await (const chunk of request) body += chunk;
       requests.push(body);
+      if (failArchive && body.includes('请将以下历史整理为本会话的私有归档')) {
+        response.writeHead(400, { 'content-type': 'application/json' });
+        response.end(
+          JSON.stringify({ error: { message: '归档请求失败', type: 'invalid_request_error' } }),
+        );
+        return;
+      }
       response.writeHead(200, { 'content-type': 'text/event-stream' });
       response.flushHeaders();
       if (body.includes('_HOLD_MAIN_')) {
@@ -75,7 +107,7 @@ test(
       await once(server, 'listening');
       app = await electron.launch({
         executablePath: createRequire(import.meta.url)('electron') as string,
-        args: [resolve('.')],
+        args: [resolve(process.env.LIMEA_TEST_APP_DIR ?? '.')],
         env: environment,
       });
       const page = await app.firstWindow();
@@ -435,6 +467,131 @@ test(
       await page.locator('.conversation-command-menu').waitFor({ state: 'detached' });
       assert.equal(await composer().locator('.conversation-command-chip').innerText(), '分支对话');
       await page.evaluate((id) => window.limea.cancelRun(id), runId);
+
+      const readCommand = (requestKey: string) =>
+        page.evaluate(
+          (key) => window.limea.getConversationCommand({ requestKey: key }),
+          requestKey,
+        );
+      const retry = root()
+        .locator('.conversation-command-feedback')
+        .getByRole('button', { name: '重试', exact: true });
+      await selectSource('composer-branch-retry');
+      await root().getByText('分支已创建，消息未发送', { exact: false }).waitFor();
+      const lostReply = await app.evaluateHandle(
+        ({ ipcMain }, channels) => {
+          const handlers = (
+            ipcMain as unknown as {
+              _invokeHandlers: Map<string, (event: IpcMainInvokeEvent, input: unknown) => unknown>;
+            }
+          )._invokeHandlers;
+          const get = handlers.get(channels.get)!;
+          const retry = handlers.get(channels.retry)!;
+          const submit = handlers.get(channels.submit)!;
+          let replyLost = false;
+          ipcMain.removeHandler(channels.submit);
+          ipcMain.handle(channels.submit, () => ({ ok: false, code: 'model-not-configured' }));
+          ipcMain.removeHandler(channels.retry);
+          ipcMain.handle(channels.retry, async (event, input: unknown) => {
+            await retry(event, input);
+            replyLost = true;
+            throw new Error('fixture-retry-reply-lost');
+          });
+          ipcMain.removeHandler(channels.get);
+          ipcMain.handle(channels.get, (event, input: unknown) => {
+            if (replyLost) throw new Error('fixture-receipt-unavailable');
+            return get(event, input);
+          });
+          return {
+            restore() {
+              ipcMain.removeHandler(channels.retry);
+              ipcMain.handle(channels.retry, retry);
+              ipcMain.removeHandler(channels.get);
+              ipcMain.handle(channels.get, get);
+              ipcMain.removeHandler(channels.submit);
+              ipcMain.handle(channels.submit, submit);
+            },
+          };
+        },
+        {
+          get: DESKTOP_IPC.chatGetConversationCommand,
+          retry: DESKTOP_IPC.chatRetryConversationCommand,
+          submit: DESKTOP_IPC.chatSubmitConversationCommand,
+        },
+      );
+      try {
+        await choose('分支对话');
+        await input().focus();
+        await page.keyboard.press('End');
+        await page.keyboard.insertText('模型设置失败时的新正文');
+        await root().getByRole('button', { name: '发送到分支', exact: true }).click();
+        await root()
+          .locator('.conversation-command-feedback')
+          .getByText(/命令未完成|请先配置模型后再发送正文/)
+          .waitFor();
+        assert.equal(await retry.count(), 0);
+        await selectSource('composer-other');
+        await selectSource('composer-branch-retry');
+        await composer().getByRole('button', { name: '移除命令' }).click();
+        await input().fill('稍后发送的新草稿');
+        await retry.click();
+        await root().getByText('状态待核对，请核对后再发送', { exact: false }).waitFor();
+        assert.equal(await retry.count(), 0);
+      } finally {
+        await lostReply.evaluate((fault) => fault.restore());
+        await lostReply.dispose();
+      }
+      const checkStatus = root()
+        .locator('.conversation-command-feedback')
+        .getByRole('button', { name: '核对状态', exact: true });
+      await checkStatus.click();
+      await checkStatus.waitFor({ state: 'detached' });
+      await waitUntil(
+        async () => (await readCommand(branchInput.requestKey))?.bodyDispatched === true,
+      );
+      const retriedBranch = await readCommand(branchInput.requestKey);
+      assert.equal(retriedBranch?.targetSessionId, preparedBranch.targetSessionId);
+      assert.equal(retriedBranch?.attempt, 2);
+      await retry.waitFor({ state: 'detached' });
+      assert.equal(await input().inputValue(), '稍后发送的新草稿');
+      assert.equal(
+        await root()
+          .locator('[data-session-id="composer-branch-retry"][data-selected="true"]')
+          .count(),
+        1,
+      );
+      await waitUntil(async () => requests.some((body) => body.includes('保存的分支正文')));
+
+      await selectSource('composer-compact-retry');
+      failArchive = true;
+      await choose('压缩上下文');
+      await input().focus();
+      await page.keyboard.press('End');
+      await page.keyboard.insertText('保存的压缩正文');
+      await root().getByRole('button', { name: '执行压缩并发送', exact: true }).click();
+      await retry.waitFor();
+      const failedCompact = await page.evaluate(
+        async () =>
+          (
+            await window.limea.listConversationCommands({
+              sourceSessionId: 'composer-compact-retry',
+            })
+          )[0],
+      );
+      assert.equal(failedCompact?.stage, 'failed');
+      assert.equal(failedCompact.bodyDispatched, false);
+      assert.equal(await input().inputValue(), '');
+      assert.equal(requests.filter((body) => body.includes('保存的压缩正文')).length, 0);
+      failArchive = false;
+      await retry.click();
+      await waitUntil(
+        async () => (await readCommand(failedCompact.requestKey))?.bodyDispatched === true,
+      );
+      const retriedCompact = await readCommand(failedCompact.requestKey);
+      assert.equal(retriedCompact?.attempt, 2);
+      await waitUntil(async () => requests.some((body) => body.includes('保存的压缩正文')));
+      assert.equal(requests.filter((body) => body.includes('保存的压缩正文')).length, 1);
+      await retry.waitFor({ state: 'detached' });
       assert.deepEqual(errors, []);
     } finally {
       for (const response of held) response.end();

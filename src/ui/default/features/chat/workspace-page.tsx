@@ -403,11 +403,13 @@ function WorkspaceContent({
         if (detailsPanelRef.current?.isCollapsed())
           detailsPanelRef.current.resize(`${lastDetailsSize.current}%`);
       } else if (receipt.command === 'branch') {
+        const draft = chatRef.current.workspaceChoice.current.current;
         await chatRef.current.refreshSessions();
         if (
           activeRef.current &&
           chatRef.current.activeSessionId === receipt.sourceSessionId &&
-          commandNavigationEpoch.current === epoch
+          commandNavigationEpoch.current === epoch &&
+          chatRef.current.workspaceChoice.current.current === draft
         )
           await chatRef.current.selectSession(receipt.targetSessionId);
       }
@@ -904,7 +906,10 @@ function WorkspaceContent({
       <ConversationCommandFeedback
         error={conversationCommands.error}
         unknown={conversationCommands.unknown}
+        retryable={conversationCommands.retryable}
+        busy={conversationCommands.sending}
         onCheck={() => void conversationCommands.check()}
+        onRetry={() => void conversationCommands.retry()}
       />
       {commandNavigationError && <p role="alert">{t('command.navigationFailed')}</p>}
       <CommandRunActions

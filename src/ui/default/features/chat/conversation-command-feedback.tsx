@@ -1,13 +1,20 @@
 import { useTranslation } from 'react-i18next';
+import type { ConversationCommandReceipt } from '../../../../shared/contracts/conversation-commands';
 
 export function ConversationCommandFeedback({
   error,
   unknown,
+  retryable,
+  busy,
   onCheck,
+  onRetry,
 }: {
   error: string | null;
   unknown: string | null;
+  retryable: ConversationCommandReceipt | undefined;
+  busy: boolean;
   onCheck(): void;
+  onRetry(): void;
 }) {
   const { t } = useTranslation('shell');
   const errorLabels = {
@@ -28,12 +35,20 @@ export function ConversationCommandFeedback({
     );
 
   if (!error) return null;
+  const branchPrepared =
+    retryable?.command === 'branch' && retryable.targetCreated && retryable.content;
   return (
     <p className="conversation-command-feedback" role="alert">
-      {errorLabel(error)}{' '}
+      {branchPrepared && <>{t('chat.conversationCommands.branchUnsent')} </>}
+      {(!branchPrepared || Object.hasOwn(errorLabels, error)) && <>{errorLabel(error)} </>}
       {(unknown || error === 'loadFailed') && (
-        <button type="button" onClick={onCheck}>
+        <button type="button" disabled={busy} onClick={onCheck}>
           {t('chat.conversationCommands.check')}
+        </button>
+      )}
+      {retryable && (
+        <button type="button" disabled={busy} onClick={onRetry}>
+          {t('chat.conversationCommands.retry')}
         </button>
       )}
     </p>
