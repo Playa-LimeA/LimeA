@@ -1,5 +1,8 @@
 import { useTranslation } from 'react-i18next';
+import { CircleAlert } from 'lucide-react';
 import type { ConversationCommandReceipt } from '../../../../shared/contracts/conversation-commands';
+import { Button } from '../../components/ui/button';
+import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from '../../components/ui/item';
 
 export function ConversationCommandFeedback({
   error,
@@ -37,20 +40,40 @@ export function ConversationCommandFeedback({
   if (!error) return null;
   const branchPrepared =
     retryable?.command === 'branch' && retryable.targetCreated && retryable.content;
+  const checkable = unknown || error === 'loadFailed';
   return (
-    <p className="conversation-command-feedback" role="alert">
-      {branchPrepared && <>{t('chat.conversationCommands.branchUnsent')} </>}
-      {(!branchPrepared || Object.hasOwn(errorLabels, error)) && <>{errorLabel(error)} </>}
-      {(unknown || error === 'loadFailed') && (
-        <button type="button" disabled={busy} onClick={onCheck}>
-          {t('chat.conversationCommands.check')}
-        </button>
+    <Item
+      variant="outline"
+      size="sm"
+      className="chat-request-notice conversation-command-notice"
+      role="alert"
+    >
+      <ItemMedia>
+        <CircleAlert className="size-icon-sm" aria-hidden="true" />
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle>
+          <span>
+            {branchPrepared ? t('chat.conversationCommands.branchUnsent') : errorLabel(error)}
+          </span>
+          {branchPrepared && Object.hasOwn(errorLabels, error) && (
+            <span className="chat-request-notice-detail">{errorLabel(error)}</span>
+          )}
+        </ItemTitle>
+      </ItemContent>
+      {(checkable || retryable) && (
+        <ItemActions>
+          {checkable ? (
+            <Button type="button" size="xs" variant="ghost" disabled={busy} onClick={onCheck}>
+              {t('chat.conversationCommands.check')}
+            </Button>
+          ) : (
+            <Button type="button" size="xs" variant="ghost" disabled={busy} onClick={onRetry}>
+              {t('chat.conversationCommands.retry')}
+            </Button>
+          )}
+        </ItemActions>
       )}
-      {retryable && (
-        <button type="button" disabled={busy} onClick={onRetry}>
-          {t('chat.conversationCommands.retry')}
-        </button>
-      )}
-    </p>
+    </Item>
   );
 }

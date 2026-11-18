@@ -474,7 +474,7 @@ test(
           requestKey,
         );
       const retry = root()
-        .locator('.conversation-command-feedback')
+        .locator('.conversation-command-notice')
         .getByRole('button', { name: '重试', exact: true });
       await selectSource('composer-branch-retry');
       await root().getByText('分支已创建，消息未发送', { exact: false }).waitFor();
@@ -526,7 +526,7 @@ test(
         await page.keyboard.insertText('模型设置失败时的新正文');
         await root().getByRole('button', { name: '发送到分支', exact: true }).click();
         await root()
-          .locator('.conversation-command-feedback')
+          .locator('.conversation-command-notice')
           .getByText(/命令未完成|请先配置模型后再发送正文/)
           .waitFor();
         assert.equal(await retry.count(), 0);
@@ -542,7 +542,7 @@ test(
         await lostReply.dispose();
       }
       const checkStatus = root()
-        .locator('.conversation-command-feedback')
+        .locator('.conversation-command-notice')
         .getByRole('button', { name: '核对状态', exact: true });
       await checkStatus.click();
       await checkStatus.waitFor({ state: 'detached' });
