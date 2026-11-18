@@ -9,6 +9,8 @@ export interface RunCoordination {
   permits(run: RunRecord, toolName: string): boolean;
   context?(run: RunRecord): Promise<ModelMessage[]>;
   beforeStep(run: RunRecord, stepId: string, beforePartOrdinal?: number): Promise<ModelMessage[]>;
+  /** 本步请求即将发出；在此之前固定的用户输入从此不可退回。 */
+  requestStarting?(run: RunRecord, stepId: string): Promise<void>;
   afterStep(run: RunRecord, stepId: string): Promise<void>;
   beforeComplete(run: RunRecord, signal: AbortSignal): Promise<boolean>;
   finishing(run: RunRecord): Promise<void>;

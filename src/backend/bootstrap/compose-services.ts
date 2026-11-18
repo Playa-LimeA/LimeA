@@ -118,6 +118,11 @@ import { createAutomationService } from '../../application/automations/automatio
 import { createAutomationTool } from '../../harness/tools/builtin/automation-tool';
 import { createModelPreferencesStore } from '../models/model-preferences-store';
 import { createCharacterMarketPreferencesStore } from './character-market-preferences-store';
+import { coordinateSessionInputs } from '../../application/conversations/session-input-coordination';
+import {
+  createSessionInputService,
+  type SessionInputService,
+} from '../../application/conversations/session-input-service';
 
 export function composeServices(options: {
   mcpHost?: (
@@ -564,9 +569,18 @@ export function composeServices(options: {
     onFailure: options.onFailure,
   });
   const writeGate = createAgentWriteGate();
+  // 运行终态与引导投递都会改变队列；界面收到通知后重读快照，不依赖定时器。
+  const inputsChanged = (sessionId: string) =>
+    options.onChatEvent({ type: 'session-inputs-changed', sessionId });
+  // 运行内核先于队列服务创建；完成事件经引用转交，避免循环依赖。
+  const sessionInputsRef: { current?: SessionInputService } = {};
   const runs = createRunController({
     prepareModelContext: prepareMemoryContext,
-    coordination: coordinateCommands(database.store, commands, agents.coordination),
+    coordination: coordinateSessionInputs(
+      database.store,
+      coordinateCommands(database.store, commands, agents.coordination),
+      inputsChanged,
+    ),
     store: {
       ...database.store,
       async saveOutput(input) {
@@ -588,6 +602,7 @@ export function composeServices(options: {
       stream.apply(event);
       if (event.type === 'run-finished') {
         automations.onRunFinished(event);
+        sessionInputsRef.current?.onRunFinished(event);
       }
       if (
         event.type === 'run-finished' ||
@@ -765,6 +780,11 @@ export function composeServices(options: {
           beforePartOrdinal: o.beforePartOrdinal,
           message: { role: 'user' as const, content: o.text },
         })),
+        // 同一位置与轮内投递顺序一致：子代理、命令观察在前，用户引导在后。
+        ...(await database.store.sessionSteerHistory(runId)).map((o) => ({
+          beforePartOrdinal: o.beforePartOrdinal,
+          message: { role: 'user' as const, content: o.content },
+        })),
       ];
     },
     onRunAdmitted: async (run, connection, profile, internal) => {
@@ -920,6 +940,15 @@ export function composeServices(options: {
     isInternalSession,
     startRun: chat.startRun,
   });
+  const sessionInputs = (sessionInputsRef.current = createSessionInputService({
+    store: database.store,
+    isInternalSession,
+    startQueuedRun: chat.startQueuedRun,
+    cancelRun: chat.cancelRun,
+    resolveModelConnection: async (selection) =>
+      (await options.resolveModelConnection?.(selection)) ?? null,
+    changed: inputsChanged,
+  }));
   const conversationCommands = createConversationCommandService({
     conversations: database.store,
     chat,
@@ -956,6 +985,7 @@ export function composeServices(options: {
     questions,
     chat,
     sideChat,
+    sessionInputs,
     conversationCommands,
     fileChanges: {
       preview: fileChangeRewinds.preview,
@@ -976,6 +1006,7 @@ export function composeServices(options: {
       try {
         await files.dispose();
         await automations.dispose();
+        await sessionInputs.dispose();
         await chat.dispose();
         await agents.dispose();
         await modelPreferences.dispose();

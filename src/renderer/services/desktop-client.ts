@@ -104,6 +104,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     listModelAttempts: (input) => bridge.listModelAttempts(input),
     getModelAttempt: (input) => bridge.getModelAttempt(input),
     getSessionCacheUsage: (input) => bridge.getSessionCacheUsage(input),
+    sessionInput: (input) => bridge.sessionInput(input),
     getUsageStats: (input) => bridge.getUsageStats(input),
     getFileChanges: (input) => bridge.getFileChanges(input),
     getLatestFileChanges: (input) => bridge.getLatestFileChanges(input),

@@ -71,6 +71,14 @@ import { createTodoRepositories } from './todos.ts';
 import { createConversationBranchRepositories } from './conversation-branches.ts';
 import { createSideChatRepositories } from './side-chats.ts';
 import {
+  admitQueuedInput,
+  assertQueueGate,
+  createSessionInputRepositories,
+  listRunSteers,
+  pauseAllSessionInputs,
+  settleRunInputs,
+} from './session-inputs.ts';
+import {
   createConversationCommandRepositories,
   assertConversationCommandAdmission,
   bindConversationCommandRun,
@@ -157,6 +165,15 @@ const runInput = z
     searchPlan: searchPlanSchema.optional(),
     source: z.enum(['user', 'command-notification']).optional(),
     notificationExecutions: z.array(z.string().min(1).max(192)).min(1).max(32).optional(),
+    queuedInput: z
+      .object({
+        inputId: id,
+        version: z.number().int().positive(),
+        generation: z.number().int().nonnegative(),
+      })
+      .strict()
+      .optional(),
+    queueGate: z.literal(true).optional(),
   })
   .strict();
 const outputFields = {
@@ -289,6 +306,20 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   const agentsAvailable = Boolean(
     db.prepare("SELECT 1 FROM sqlite_schema WHERE name='subagent_tasks'").get(),
   );
+  const inputsAvailable = Boolean(
+    db.prepare("SELECT 1 FROM sqlite_schema WHERE name='session_inputs'").get(),
+  );
+  const branchRunsAvailable = Boolean(
+    db.prepare("SELECT 1 FROM sqlite_schema WHERE name='conversation_branch_runs'").get(),
+  );
+  // 分支运行的引导仍记在最初来源运行上，读取时一并映射。
+  const branchSourceRun = (runId: string): string[] => {
+    if (!branchRunsAvailable) return [];
+    const row = db
+      .prepare('SELECT source_run_id FROM conversation_branch_runs WHERE run_id=?')
+      .get(runId);
+    return row ? [String(row['source_run_id'])] : [];
+  };
   const sideChatsAvailable = Boolean(
     db.prepare("SELECT 1 FROM sqlite_schema WHERE name='side_chats'").get(),
   );
@@ -402,9 +433,14 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     const contextCompaction =
       message?.role === 'assistant' ? compactionProgress.get(message.runId) : null;
     const command = readConversationCommandMessage(db, messageId);
+    const steers =
+      message?.role === 'assistant' && inputsAvailable
+        ? listRunSteers(db, [message.runId, ...branchSourceRun(message.runId)])
+        : [];
     return message
       ? {
           ...message,
+          ...(steers.length ? { steers } : {}),
           ...(command ? { command } : {}),
           ...(inputContext ? { inputContext } : {}),
           parts: readMessageParts(db, messageId),
@@ -624,6 +660,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...createTodoRepositories(db, (action) => transaction(db, action)),
     ...createConversationBranchRepositories(db, (action) => transaction(db, action), getSession),
     ...createSideChatRepositories(db, (action) => transaction(db, action), getSession),
+    ...createSessionInputRepositories(db, (action) => transaction(db, action)),
     ...createAutomationRepositories(db, (action) =>
       db.isTransaction ? action() : transaction(db, action),
     ),
@@ -855,6 +892,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         }
         if (input.onlyExisting)
           fail('conversation-storage-failed', '运行终态尚未确认，请重启后核对');
+        if (inputsAvailable && input.queueGate && !input.queuedInput)
+          assertQueueGate(db, input.sessionId);
         assertConversationCommandAdmission(db, input);
         if (input.createSession && !getSession(input.sessionId)) {
           const now = Date.now();
@@ -1057,6 +1096,10 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           'UPDATE sessions SET next_sequence = next_sequence + 2 WHERE session_id = ?',
         ).run(input.sessionId);
         bindConversationCommandRun(db, input);
+        if (input.queuedInput) {
+          if (!inputsAvailable) fail('session-input-unavailable', '消息队列未准备');
+          admitQueuedInput(db, input, input.queuedInput, now);
+        }
         if (readConversationCommandMessage(db, input.inputMessageId)?.modelVisible !== false)
           touchSession(input.sessionId, input.content, now);
         captureMemoryRunScopes(db, input.runId);
@@ -1134,6 +1177,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           'UPDATE runs SET status = ?, finished_at = ?, error_code = ? WHERE run_id = ?',
         ).run(input.status, now, input.errorCode ?? null, input.runId);
         settleConversationCommandRun(db, input.runId, input.status, input.errorCode ?? null, now);
+        if (inputsAvailable) settleRunInputs(db, run, input.status, now);
         registerCompletedMemorySources(db, input.runId);
         if (readConversationCommandMessage(db, run.outputMessageId)?.modelVisible !== false)
           touchSession(run.sessionId, getMessage(run.outputMessageId)!.content, now);
@@ -1211,6 +1255,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         const running = db
           .prepare(`SELECT ${RUN} FROM runs WHERE status = 'running'`)
           .all() as unknown as RunRecord[];
+        if (inputsAvailable) pauseAllSessionInputs(db, now);
         for (const run of running) {
           settleConversationCommandRun(db, run.runId, 'interrupted', reason, now);
           attempts.interruptModelAttempts(run.runId, now);

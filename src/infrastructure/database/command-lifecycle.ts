@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createSubagentRepositories } from './subagents.ts';
+import { hasPendingSteers } from './session-inputs.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import type { CommandRecord } from '../../shared/contracts/commands.ts';
@@ -73,10 +74,18 @@ export function deliverCommandToolResult(
   );
   consume(db, r);
 }
+// 用户引导与命令、子代理事件共用同一关闭检查，不能分开关闭几个收件箱。
+const steersPendingFor = (db: DatabaseSync) => {
+  const available = Boolean(
+    db.prepare("SELECT 1 FROM sqlite_schema WHERE name='session_inputs'").get(),
+  );
+  return (runId: string) => available && hasPendingSteers(db, runId);
+};
 export function createCommandLifecycleRepositories(
   db: DatabaseSync,
   transact: <T>(action: () => T) => T,
 ) {
+  const steersPending = steersPendingFor(db);
   return {
     commandUserAction(raw: CommandRuntimeRequest): CommandRuntimeSnapshot {
       const input = commandRuntimeRequestSchema.parse(raw);
@@ -296,7 +305,7 @@ export function createCommandLifecycleRepositories(
         const pending = Boolean(
           db
             .prepare('SELECT 1 FROM command_run_inputs WHERE run_id=? AND step_id IS NULL')
-            .get(input.runId),
+            .get(input.runId) || steersPending(input.runId),
         );
         return { waiting: row?.['waiting'] === 1, pending, closed: row?.['inbox_closed'] === 1 };
       }
@@ -305,7 +314,7 @@ export function createCommandLifecycleRepositories(
         const pending = Boolean(
           db
             .prepare('SELECT 1 FROM command_run_inputs WHERE run_id=? AND step_id IS NULL')
-            .get(input.runId),
+            .get(input.runId) || steersPending(input.runId),
         );
         if (input.waiting !== undefined)
           db.prepare('UPDATE command_run_state SET waiting=? WHERE run_id=?').run(

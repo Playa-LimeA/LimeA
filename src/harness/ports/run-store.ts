@@ -29,6 +29,10 @@ export interface BeginRun {
   outputMessageId: string;
   content: string;
   modelRef?: string;
+  /** 普通排队派发：领取队首与创建运行同事务，版本或调度代次不符时整笔失败。 */
+  queuedInput?: { inputId: string; version: number; generation: number };
+  /** 普通用户发送：会话已有排队消息时拒绝越过队列。 */
+  queueGate?: true;
   /** 存储终态未确认时只核对已存在的请求，不再创建新的运行意图。 */
   onlyExisting?: boolean;
 }

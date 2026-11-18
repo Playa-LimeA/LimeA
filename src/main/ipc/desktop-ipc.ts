@@ -2,6 +2,7 @@ import { registerMcpIpc } from './mcp-ipc';
 import { registerConnectionIpc } from './connection-ipc';
 import { createConnectionApprovalCards } from './connection-approval-card';
 import { z } from 'zod';
+import type { SessionInputRequest } from '../../shared/contracts/session-inputs';
 import { pluginId as pluginIdSchema } from '../../shared/contracts/plugin-common';
 import { registerTerminalIpc } from './terminal-ipc';
 import { registerBrowserIpc } from './browser-ipc';
@@ -603,6 +604,21 @@ export function registerDesktopIpc(
       return backend.request({ type: 'get-model-attempt', input });
     },
   );
+  ipcMain.handle(DESKTOP_IPC.sessionInput, async (event, input: SessionInputRequest) => {
+    assertMainFrame(event);
+    // 入队时记下当前模型档案引用（不含密钥），派发时由主进程按引用现解析。
+    let modelSelection: { profileId: string; offeringId: string } | undefined;
+    if (input && typeof input === 'object' && input.action === 'enqueue') {
+      const view = await modelSettings.getView();
+      if (view.activeProfileId && view.offeringId)
+        modelSelection = { profileId: view.activeProfileId, offeringId: view.offeringId };
+    }
+    return backend.request({
+      type: 'session-input',
+      input,
+      ...(modelSelection ? { modelSelection } : {}),
+    });
+  });
   ipcMain.handle(DESKTOP_IPC.getSessionCacheUsage, (event, input: { sessionId: string }) => {
     assertMainFrame(event);
     return backend.request({ type: 'get-session-cache-usage', input });
@@ -1229,6 +1245,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.listModelAttempts);
     ipcMain.removeHandler(DESKTOP_IPC.getModelAttempt);
     ipcMain.removeHandler(DESKTOP_IPC.getSessionCacheUsage);
+    ipcMain.removeHandler(DESKTOP_IPC.sessionInput);
     approvalCards.dispose();
     ipcMain.removeHandler(DESKTOP_IPC.mountApprovalCard);
     ipcMain.removeHandler(DESKTOP_IPC.decideApproval);
