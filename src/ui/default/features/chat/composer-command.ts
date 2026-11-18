@@ -12,6 +12,16 @@ export interface ComposerCommandOption {
   description: string;
   disabled?: string | undefined;
 }
+export type ComposerMenuOption =
+  | (ComposerCommandOption & { kind: 'command' })
+  | {
+      id: string;
+      kind: 'skill' | 'plugin';
+      name: string;
+      label: string;
+      description: string;
+      disabled?: string | undefined;
+    };
 export interface SlashQuery {
   start: number;
   end: number;

@@ -140,8 +140,42 @@ test(
       };
       await selectSource();
       assert.equal(await root().getByRole('button', { name: '命令', exact: true }).count(), 0);
+      const add = composer().getByRole('button', { name: '添加到输入框' });
+      const addMenu = page.getByRole('menu', { name: '添加到输入框' });
+      await openCommands();
+      await add.click();
+      await addMenu.waitFor();
+      assert.equal(await page.locator('.conversation-command-menu').count(), 0);
+      assert.deepEqual(await addMenu.getByRole('menuitem').allTextContents(), [
+        '上传附件',
+        '命令',
+        '技能',
+        '插件',
+      ]);
+      assert.equal(
+        await addMenu.getByRole('menuitem', { name: '上传附件' }).getAttribute('aria-disabled'),
+        'true',
+      );
+      assert.equal(await addMenu.getByRole('separator').count(), 1);
+      await mkdir(resolve('artifacts/composer-add-menu'), { recursive: true });
+      await addMenu.screenshot({ path: resolve('artifacts/composer-add-menu/main.png') });
+      await page.keyboard.press('Escape');
+      await addMenu.waitFor({ state: 'hidden' });
+      assert.equal(await input().inputValue(), '/');
+      await input().fill('');
       // No configured model: a pure branch can still be selected, undone and submitted.
-      await choose('分支对话');
+      await add.press('ArrowDown');
+      const commandGroup = addMenu.getByRole('menuitem', { name: '命令', exact: true });
+      await commandGroup.waitFor();
+      await waitUntil(() => commandGroup.evaluate((element) => element === document.activeElement));
+      await page.keyboard.press('ArrowRight');
+      const commandSubmenu = page.getByRole('menu', { name: '命令', exact: true });
+      const branchChoice = commandSubmenu.getByRole('menuitem', { name: '分支对话' });
+      await branchChoice.waitFor();
+      await waitUntil(() => branchChoice.evaluate((element) => element === document.activeElement));
+      await page.keyboard.press('Enter');
+      await addMenu.waitFor({ state: 'hidden' });
+      await waitUntil(() => input().evaluate((element) => element === document.activeElement));
       assert.equal(await composer().locator('.conversation-command-chip').count(), 1);
       assert.deepEqual(
         await page.evaluate(() =>

@@ -188,7 +188,34 @@ test(
       await mkdir(resolve('artifacts'), { recursive: true });
       await menu.getByText('Broken plugin', { exact: true }).scrollIntoViewIfNeeded();
       await menu.screenshot({ path: resolve('artifacts/plugin-mention-menu.png') });
-      await notion.click();
+      await page.keyboard.press('Escape');
+      await input.fill('');
+      await composer.getByRole('button', { name: '添加到输入框' }).click();
+      const addMenu = page.getByRole('menu', { name: '添加到输入框' });
+      await addMenu.getByRole('menuitem', { name: '插件', exact: true }).hover();
+      const pluginMenu = page.getByRole('menu', { name: '插件', exact: true });
+      const plugin = pluginMenu.getByRole('menuitem', { name: 'Notion 只读', exact: true });
+      await plugin.waitFor();
+      assert.equal(await pluginMenu.getByText('仅页面插件').count(), 0);
+      const rootBounds = await addMenu.boundingBox();
+      const subBounds = await pluginMenu.boundingBox();
+      assert.ok(rootBounds && subBounds);
+      const x = Math.floor(Math.min(rootBounds.x, subBounds.x));
+      const y = Math.floor(Math.min(rootBounds.y, subBounds.y));
+      await mkdir(resolve('artifacts/composer-add-menu'), { recursive: true });
+      await page.screenshot({
+        path: resolve('artifacts/composer-add-menu/plugins.png'),
+        clip: {
+          x,
+          y,
+          width:
+            Math.ceil(Math.max(rootBounds.x + rootBounds.width, subBounds.x + subBounds.width)) - x,
+          height:
+            Math.ceil(Math.max(rootBounds.y + rootBounds.height, subBounds.y + subBounds.height)) -
+            y,
+        },
+      });
+      await plugin.click();
       const chip = composer.locator('.plugin-mention-chip');
       assert.equal(await chip.innerText(), 'Notion 只读');
       await page.waitForFunction(

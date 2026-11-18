@@ -71,7 +71,8 @@ html[data-background-active='wallpaper'] .cy-composer .ant-sender-input::placeho
 
 /* 个人菜单、语言子菜单与输入命令菜单通过独立挂载节点显示，直接匹配菜单类。
    浮层的底色稍厚，保证它与后方页面内容可区分。 */
-html[data-background-active='wallpaper'] :is(.sidebar-profile-menu, .conversation-command-menu) {
+html[data-background-active='wallpaper']
+  :is(.sidebar-profile-menu, .conversation-command-menu, .composer-add-menu) {
   background: color-mix(in oklab, var(--popover) 82%, transparent);
   border-color: color-mix(in oklab, var(--foreground) 16%, transparent);
   box-shadow: var(--ui-shadow-popover);
@@ -84,7 +85,7 @@ html[data-background-active='wallpaper'] .sidebar-profile-menu {
 
 /* 菜单覆盖其他控件，局部模糊用于消除其后方文字重影；跟随玻璃开关。 */
 html[data-background-active='wallpaper'][data-background-glass='true']
-  :is(.sidebar-profile-menu, .conversation-command-menu) {
+  :is(.sidebar-profile-menu, .conversation-command-menu, .composer-add-menu) {
   backdrop-filter: blur(var(--ui-wallpaper-blur, 12px));
 }
 

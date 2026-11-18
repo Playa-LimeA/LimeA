@@ -73,7 +73,7 @@ test('技能菜单保留目录、紧凑引用、撤销草稿、能力限制及�
     await once(server, 'listening');
     app = await electron.launch({
       executablePath: createRequire(import.meta.url)('electron') as string,
-      args: [resolve('.')],
+      args: [resolve(process.env.LIMEA_TEST_APP_DIR ?? '.')],
       env: environment,
     });
     const page = await app.firstWindow();
@@ -174,6 +174,24 @@ test('技能菜单保留目录、紧凑引用、撤销草稿、能力限制及�
     await mkdir(resolve('artifacts/skill-composer'), { recursive: true });
     await page.screenshot({ path: resolve('artifacts/skill-composer/menu.png') });
     await page.keyboard.press('Escape');
+    const original = '现有草稿\n```ts\nconst value = 1';
+    await input().fill(original);
+    await composer().getByRole('button', { name: '添加到输入框' }).click();
+    await page
+      .getByRole('menu', { name: '添加到输入框' })
+      .getByRole('menuitem', { name: '技能', exact: true })
+      .hover();
+    const skillMenu = page.getByRole('menu', { name: '技能', exact: true });
+    const disabledSkill = skillMenu.getByRole('menuitem', { name: 'hidden-skill' });
+    assert.equal(await disabledSkill.getAttribute('aria-disabled'), 'true');
+    await skillMenu.getByRole('menuitem', { name: 'test-skill', exact: true }).click();
+    await composer().locator('.skill-mention-chip').waitFor();
+    await page.waitForFunction(() =>
+      document.activeElement?.matches('.workspace-root .cy-composer [contenteditable="true"]'),
+    );
+    await page.keyboard.press('Control+z');
+    await composer().locator('textarea').waitFor();
+    assert.equal(await input().inputValue(), original);
     await input().fill('');
     await choose('test-skill');
     const chip = () => composer().locator('.skill-mention-chip');

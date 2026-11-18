@@ -12,7 +12,7 @@ import { PluginCatalogContext } from '../../../../plugins/renderer/tool-presenta
 import type { ConversationMode } from '../../../../shared/contracts/conversation-mode';
 import { composerPluginOptions } from './composer-plugins';
 import { ConfigProvider, theme as antdTheme } from 'antd';
-import { Plus, ShieldCheck, ArrowUp } from 'lucide-react';
+import { ShieldCheck, ArrowUp } from 'lucide-react';
 import type {
   PermissionMode,
   Workspace,
@@ -242,7 +242,6 @@ export function ChatComposer({
           ? t('chat.reasoningDefault', { level: reasoning.defaultLevel })
           : t('chat.reasoningCatalog', { level: getDefaultReasoningLevel(reasoning) ?? '—' })
       : t(`chat.reasoning_${reasoning.status}`);
-  const placeholderTitle = t('chat.comingSoon');
 
   const catalog = useContext(PluginCatalogContext);
   const availableMode =
@@ -389,19 +388,6 @@ export function ChatComposer({
                     : modelSettings.configured
                       ? t('chat.messagePlaceholder')
                       : t('chat.setupPlaceholder')
-              }
-              prefix={
-                <div className="cy-composer__prefix-actions">
-                  <button
-                    aria-label={t('chat.attachmentsPlaceholder')}
-                    className="cy-composer__icon-button"
-                    disabled
-                    title={placeholderTitle}
-                    type="button"
-                  >
-                    <Plus aria-hidden="true" className="size-icon-lg" />
-                  </button>
-                </div>
               }
               rootClassName="cy-composer"
               suffix={(_actionNode, { components }) => (

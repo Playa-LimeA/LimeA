@@ -8,6 +8,7 @@ import { serializeComposerMention } from '../../../../shared/composer-mention';
 import { PluginCatalogContext } from '../../../../plugins/renderer/tool-presentation';
 import type { ConversationMode } from '../../../../shared/contracts/conversation-mode';
 import { composerPluginOptions } from '../chat/composer-plugins';
+import { ComposerAddMenu } from '../chat/composer-add-menu';
 import { ComposerMentionChip, ComposerPluginIcon } from '../chat/composer-mention-chip';
 import { useComposerSkills } from '../chat/use-composer-skills';
 import {
@@ -15,6 +16,7 @@ import {
   composerSlashQuery,
   filterComposerCommands,
   type ComposerCommandOption,
+  type ComposerMenuOption,
   type SlashQuery,
 } from '../chat/composer-command';
 import type { ConversationCommandId } from '../../../../shared/contracts/conversation-commands';
@@ -170,22 +172,31 @@ export function KnowledgeMessageSender({
 }: Props) {
   const { t } = useTranslation('shell');
   const [menu, setMenu] = useState<{ query: SlashQuery } | null>(null);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [activeOption, setActiveOption] = useState(0);
   const composing = useRef(false);
   const menuElement = useRef<HTMLDivElement>(null);
   const sender = useRef<ComponentRef<typeof Sender>>(null);
   const restoreCursor = useRef<ComposerSelection | null>(null);
   const value = props.value ?? '';
-  const skills = useComposerSkills(skillsServices, Boolean(menu));
+  const disabled = Boolean(props.disabled || props.readOnly);
+  const menuOpen = !disabled && (Boolean(menu) || addMenuOpen);
+  const skills = useComposerSkills(skillsServices, menuOpen);
   const {
     plugins,
     failed: pluginReadFailed,
     refresh: refreshPlugins,
   } = useContext(PluginCatalogContext);
-  const pluginMenuOpen = Boolean(menu && pluginMode && command !== 'side-chat');
+  const pluginMenuOpen = Boolean(menuOpen && pluginMode && command !== 'side-chat');
   useEffect(() => {
     if (pluginMenuOpen) void refreshPlugins();
   }, [pluginMenuOpen, refreshPlugins]);
+  useEffect(() => {
+    if (disabled) {
+      setMenu(null);
+      setAddMenuOpen(false);
+    }
+  }, [disabled]);
   const handledFocus = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!focusRequest || handledFocus.current === focusRequest) return;
@@ -238,7 +249,7 @@ export function KnowledgeMessageSender({
   const selectedMentions = composerDraftBlocks(value, task?.context).filter(
     (block) => block.kind === 'skill' || block.kind === 'plugin',
   );
-  const allOptions = [
+  const allOptions: ComposerMenuOption[] = [
     ...commandOptions.map((option) => ({ ...option, kind: 'command' as const })),
     ...skills.skills.map((skill) => ({
       id: `skill:${skill.name}`,
@@ -295,24 +306,42 @@ export function KnowledgeMessageSender({
       { start: start + replacement.length, end: start + replacement.length },
     );
   }
+  function chooseOption(option: ComposerMenuOption, query?: SlashQuery) {
+    if (option.disabled || disabled || composing.current) return false;
+    // 添加首个标签时 Sender 会重挂载工具栏；新触发器应从关闭状态开始。
+    if (!query) setAddMenuOpen(false);
+    if (option.kind === 'command') {
+      const next = query ? value.slice(0, query.start) + value.slice(query.end) : value;
+      history.replace({ value: next, inputContext: task?.context, command: option.id });
+    } else {
+      const alreadySelected = selectedMentions.some(
+        (item) => item.kind === option.kind && item.name === option.name,
+      );
+      const mention = alreadySelected
+        ? ''
+        : serializeComposerMention(option.kind, option.name, option.label);
+      if (query) replaceRange(query.start, query.end, mention ? `${mention} ` : '');
+      else if (mention) {
+        const separator = value && !/\s$/.test(value) ? ' ' : '';
+        const appended = `${separator}${mention} `;
+        // 未闭合的代码块会吞掉草稿末尾的引用，将标签放在正文前保留原文。
+        const visible = composerDraftBlocks(value + appended).some(
+          (block) => block.start === value.length + separator.length && block.value === mention,
+        );
+        if (visible) replaceRange(value.length, value.length, appended);
+        else replaceRange(0, 0, `${mention}\n\n`);
+      }
+    }
+    requestAnimationFrame(focusEditor);
+    return true;
+  }
+  function focusEditor() {
+    sender.current?.inputElement?.focus({ preventScroll: true });
+  }
   const choose = (id: string) => {
     const option = choices.find((option) => option.id === id);
-    if (!option || option.disabled) return;
     const query = readSlashQuery();
-    if (!query) return;
-    if (option.kind !== 'command') {
-      const mention = selectedMentions.some(
-        (item) => item.kind === option.kind && item.name === option.name,
-      )
-        ? ''
-        : `${serializeComposerMention(option.kind, option.name, option.label)} `;
-      replaceRange(query.start, query.end, mention);
-    } else {
-      const next = value.slice(0, query.start) + value.slice(query.end);
-      history.replace({ value: next, inputContext: task?.context, command: option.id });
-    }
-    setMenu(null);
-    requestAnimationFrame(() => sender.current?.inputElement?.focus());
+    if (option && query && chooseOption(option, query)) setMenu(null);
   };
   const removeCommand = () =>
     history.replace({ value, inputContext: task?.context, command: undefined });
@@ -331,8 +360,7 @@ export function KnowledgeMessageSender({
     return cursor == null ? null : composerSlashQuery(current.value, cursor);
   }
   function refreshMenu() {
-    if (props.readOnly || props.disabled || sender.current?.inputElement !== document.activeElement)
-      return;
+    if (addMenuOpen || disabled || sender.current?.inputElement !== document.activeElement) return;
     const query = readSlashQuery();
     setMenu(query ? { query } : null);
     setActiveOption(
@@ -344,6 +372,32 @@ export function KnowledgeMessageSender({
       ),
     );
   }
+  const prefix = (
+    <ComposerAddMenu
+      open={addMenuOpen}
+      disabled={disabled}
+      options={allOptions}
+      status={{
+        ...(skills.loading
+          ? { skill: { label: t('skills.loading') } }
+          : skills.failed
+            ? { skill: { label: t('chat.skillMentions.retry'), retry: skills.retry } }
+            : {}),
+        ...(pluginMenuOpen && pluginReadFailed
+          ? {
+              plugin: { label: t('chat.pluginMentions.retry'), retry: () => void refreshPlugins() },
+            }
+          : {}),
+      }}
+      onChoose={chooseOption}
+      onRestoreFocus={focusEditor}
+      onOpenChange={(open) => {
+        if (open && (disabled || composing.current)) return;
+        if (open) setMenu(null);
+        setAddMenuOpen(open);
+      }}
+    />
+  );
   return (
     <Popover
       open={Boolean(menu)}
@@ -383,6 +437,7 @@ export function KnowledgeMessageSender({
             refreshMenu();
           }}
           onKeyDownCapture={(event) => {
+            if (addMenuOpen) return;
             if (
               event.target instanceof Element &&
               event.target.closest('.conversation-command-chip-remove')
@@ -543,6 +598,7 @@ export function KnowledgeMessageSender({
           {inline ? (
             <InlineSender
               {...props}
+              prefix={prefix}
               onChange={history.change}
               task={task}
               command={command}
@@ -560,6 +616,7 @@ export function KnowledgeMessageSender({
           ) : (
             <Sender
               {...props}
+              prefix={prefix}
               ref={sender}
               onChange={(next, event, slots, skill) => {
                 const input = sender.current?.inputElement;
