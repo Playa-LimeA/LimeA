@@ -144,6 +144,7 @@ export function createDesktopApi(): DesktopApi {
     listModelAttempts: (input) => ipcRenderer.invoke(DESKTOP_IPC.listModelAttempts, input),
     getModelAttempt: (input) => ipcRenderer.invoke(DESKTOP_IPC.getModelAttempt, input),
     getSessionCacheUsage: (input) => ipcRenderer.invoke(DESKTOP_IPC.getSessionCacheUsage, input),
+    sessionInput: (input) => ipcRenderer.invoke(DESKTOP_IPC.sessionInput, input),
     getUsageStats: (input) => ipcRenderer.invoke(DESKTOP_IPC.getUsageStats, input),
     getFileChanges: (input) => ipcRenderer.invoke(DESKTOP_IPC.getFileChanges, input),
     getLatestFileChanges: (input) => ipcRenderer.invoke(DESKTOP_IPC.getLatestFileChanges, input),

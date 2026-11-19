@@ -55,6 +55,7 @@
 | [会话模式](./conversation/conversation-modes.md)                                               | 使用与实现 | 各模式的开放能力、共享逻辑和生命周期。                                 |
 | [输入框斜杠命令](./conversation/slash-commands-design.md)                                      | 设计与实施 | 压缩、分支与侧边对话的输入、路由、持久回执和恢复规则。                 |
 | [会话历史职责拆分](./conversation/chat-history-design.md)                                      | 设计与实施 | 历史选取、消息还原与压缩落库的职责和验收用例。                         |
+| [消息队列与运行中引导](./conversation/message-queue-design.md)                                 | 设计与实施 | 运行后排队发送、不中断引导、持久投递与整轮过程折叠。                   |
 | [跨轮历史形态一致](./conversation/history-shape-design.md)                                     | 设计与实施 | 历史重建按模型步骤还原工具调用，与轮内续传形态一致，保证跨轮缓存命中。 |
 | [上下文占用与压缩](./conversation/context-compaction.md)                                       | 使用与实现 | 用量圆环、分类估算、上下文压缩及其限制。                               |
 | [会话私有上下文归档](./conversation/context-archive-design.md)                                 | 设计与实施 | 会话内资料整理、原文引用、隔离与持久恢复。                             |

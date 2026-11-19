@@ -157,6 +157,7 @@ export function createChatService(
     userProfile: UserProfile = DEFAULT_USER_PROFILE,
     notificationExecutions?: string[],
     internal?: InternalRunContext,
+    queuedInput?: { inputId: string; version: number; generation: number },
   ): Promise<StartChatRunResult> => {
     const command = internal?.conversationCommand;
     const parsed = (
@@ -297,6 +298,12 @@ export function createChatService(
       },
       ...(internal?.origin ? { origin: internal.origin } : {}),
       ...(internal?.agentTask ? { agentTaskId: internal.agentTask.taskId } : {}),
+      // 普通用户发送不越过已有排队消息；排队派发自身携带领取条件。
+      ...(queuedInput
+        ? { queuedInput }
+        : !internal && !notificationExecutions && !command && input.sessionId
+          ? { queueGate: true as const }
+          : {}),
       sessionId,
       conversationMode,
       requestKey: input.requestKey,
@@ -541,6 +548,23 @@ export function createChatService(
       if (disposed)
         return Promise.reject(new ChatServiceError('chat-service-closed', '聊天服务正在关闭'));
       const request = start(input, connection, userProfile, undefined, internal);
+      pendingStarts.add(request);
+      void request.then(
+        () => pendingStarts.delete(request),
+        () => pendingStarts.delete(request),
+      );
+      return request;
+    },
+    /** 后台队列派发：与普通发送同一准入，领取队首与创建运行同事务。 */
+    startQueuedRun(
+      input: StartChatRunInput,
+      connection: ChatModelConnection,
+      userProfile: UserProfile | undefined,
+      queuedInput: { inputId: string; version: number; generation: number },
+    ): Promise<StartChatRunResult> {
+      if (disposed)
+        return Promise.reject(new ChatServiceError('chat-service-closed', '聊天服务正在关闭'));
+      const request = start(input, connection, userProfile, undefined, undefined, queuedInput);
       pendingStarts.add(request);
       void request.then(
         () => pendingStarts.delete(request),

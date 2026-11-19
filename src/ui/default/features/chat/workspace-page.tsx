@@ -76,6 +76,9 @@ import '../automations/automations.css';
 import { SpeechProvider } from '../speech/speech-context';
 import { SpeechAutoReader } from '../speech/speech-auto-reader';
 import { SandboxStatus } from './sandbox-status';
+import { InputQueue } from './input-queue';
+import { useSessionInputs, withSteers } from './use-session-inputs';
+import { trimInputContext } from '../../../../shared/contracts/message-input-context';
 import { ToolQuestionPrompt } from './tool-question';
 import { ToolApprovalPrompt } from './tool-approval';
 import { UserProfileDialog } from './user-profile-dialog';
@@ -426,7 +429,6 @@ function WorkspaceContent({
     refresh: chat.refreshConversation,
     navigationEpoch: commandNavigationEpoch,
   });
-  const [steerError, setSteerError] = useState(false);
   const [branchError, setBranchError] = useState(false);
   const { activeSessionId, activeSession, refreshSessions } = chat;
   const branchFrom = useCallback(
@@ -452,14 +454,20 @@ function WorkspaceContent({
   useEffect(() => {
     setAgentNavigation(null);
     setSideChatNavigation(null);
-    setSteerError(false);
   }, [chat.activeSessionId]);
   const commandRuntime = useCommandRuntime(services, chat.activeSessionId, active, chat.isRunning);
-  const commandSteerRequest = useRef<{
-    sessionId: string;
-    content: string;
-    requestId: string;
-  } | null>(null);
+  // 后台派发开启的新一轮不由本窗口发起；看到新的运行时重开展示订阅取得运行与消息。
+  const sessionInputs = useSessionInputs(services, chat.activeSessionId, active, (queue) => {
+    if (queue.activeRunId && queue.activeRunId !== chat.activeRunId)
+      void chat.refreshConversation();
+  });
+  const queueRequest = useRef<{ draftId: string; content: string; requestKey: string } | null>(
+    null,
+  );
+  const displayMessages = useMemo(
+    () => withSteers(chat.messages, sessionInputs.queue?.steers),
+    [chat.messages, sessionInputs.queue?.steers],
+  );
   const commandReleaseRequest = useRef<{
     sessionId: string;
     runId: string;
@@ -827,7 +835,7 @@ function WorkspaceContent({
             isLoading={chat.isLoadingMessages}
             isLoadingOlder={chat.isLoadingOlder}
             isRunning={chat.isRunning}
-            messages={chat.messages}
+            messages={displayMessages}
             getToolResult={services.getToolResult}
             reasoningPreferences={chat.reasoningPreferences}
             userAvatarUrl={avatarUrl}
@@ -901,7 +909,6 @@ function WorkspaceContent({
         sessionId={chat.activeSessionId}
         running={chat.isRunning}
       />
-      {steerError && <p role="alert">{t('subagents.failedAction')}</p>}
       {branchError && <p role="alert">{t('chat.branch.failed')}</p>}
       <ConversationCommandFeedback
         error={conversationCommands.error}
@@ -984,7 +991,15 @@ function WorkspaceContent({
         }
         centered={isWelcome}
         isRunning={chat.isRunning}
-        acceptingSteer={(agents.waiting || commandRuntime.waiting) && chat.isRunning}
+        queueing={Boolean(chat.activeSessionId)}
+        queuePanel={
+          <InputQueue
+            queue={sessionInputs.queue}
+            runId={chat.activeRunId}
+            act={sessionInputs.act}
+            failed={sessionInputs.failed}
+          />
+        }
         isSending={chat.isSending || conversationCommands.sending}
         reasoningSelection={reasoningSelection}
         onReasoningSelectionChange={onReasoningSelectionChange}
@@ -1024,56 +1039,43 @@ function WorkspaceContent({
         selectedModel={selectedModel}
         onOpenSettings={openSettings}
         onSend={async (content, reasoning) => {
-          if (chat.workspaceChoice.current.current.inputContext && chat.isRunning) return false;
-          if (commandRuntime.waiting && chat.isRunning && chat.activeSessionId) {
-            const submittedDraft = chat.workspaceChoice.current.current;
-            let request = commandSteerRequest.current;
-            try {
-              if (
-                commandSteerRequest.current?.sessionId !== chat.activeSessionId ||
-                commandSteerRequest.current.content !== content
-              )
-                commandSteerRequest.current = {
-                  sessionId: chat.activeSessionId,
-                  content,
-                  requestId: crypto.randomUUID(),
-                };
-              request = commandSteerRequest.current;
-              await services.commandRuntime({ action: 'steer', ...request });
-              if (commandSteerRequest.current === request) {
-                commandSteerRequest.current = null;
-                if (chat.workspaceChoice.current.current.id === submittedDraft.id)
-                  setSteerError(false);
-              }
-              chat.workspaceChoice.clearSubmittedDraft(submittedDraft);
-              return true;
-            } catch {
-              if (
-                commandSteerRequest.current === request &&
-                chat.workspaceChoice.current.current.id === submittedDraft.id
-              )
-                setSteerError(true);
-              return false;
-            }
-          }
-          if (!agents.waiting || !chat.isRunning || !chat.activeSessionId)
-            return chat.sendMessage(content, reasoning);
-          setSteerError(false);
-          try {
-            await services.subagentRequest({
-              action: 'steer',
-              sessionId: chat.activeSessionId,
-              message: content,
-              requestKey: crypto.randomUUID(),
+          // 运行中或已有排队消息时进入会话队列；空闲且队列为空时照常开始。
+          if (
+            chat.activeSessionId &&
+            (chat.isRunning || Boolean(sessionInputs.queue?.items.length))
+          ) {
+            const draft = chat.workspaceChoice.current.current;
+            if (
+              queueRequest.current?.draftId !== draft.id ||
+              queueRequest.current.content !== content
+            )
+              queueRequest.current = {
+                draftId: draft.id,
+                content,
+                requestKey: crypto.randomUUID(),
+              };
+            const result = await sessionInputs.act({
+              action: 'enqueue',
+              requestKey: queueRequest.current.requestKey,
+              content,
+              ...(draft.inputContext
+                ? { inputContext: trimInputContext(content, draft.inputContext) }
+                : {}),
+              ...(reasoning ? { reasoningLevel: reasoning } : {}),
             });
-            chat.workspaceChoice.setContent('');
+            if (result?.outcome !== 'ok') return false;
+            // 持久入队成功才清空对应草稿，不覆盖用户之后输入的新草稿。
+            queueRequest.current = null;
+            chat.workspaceChoice.clearSubmittedDraft(draft);
             return true;
-          } catch {
-            setSteerError(true);
-            return false;
           }
+          return chat.sendMessage(content, reasoning);
         }}
-        onStop={chat.stopRun}
+        onStop={async () => {
+          // 会话级停止：先暂停队列再取消运行，避免下一条刚好开始。
+          if (!chat.activeSessionId || !(await sessionInputs.act({ action: 'stop' })))
+            await chat.stopRun();
+        }}
       />
     </>
   );

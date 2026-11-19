@@ -17,6 +17,10 @@ export interface StartRun {
   modelContent?: string;
   agentTaskId?: string;
   origin?: 'automation';
+  /** 普通排队派发的领取条件，随运行创建同事务核对。 */
+  queuedInput?: { inputId: string; version: number; generation: number };
+  /** 普通用户发送：会话已有排队消息时拒绝越过队列。 */
+  queueGate?: true;
   admitted?: (run: RunRecord) => Promise<void>;
   /** 已取得运行权后的应用前置步骤；本地完成无需进入普通模型循环。 */
   beforeReply?: (

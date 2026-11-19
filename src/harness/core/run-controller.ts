@@ -295,6 +295,9 @@ export function createRunController(options: RunControllerOptions) {
               ...((await stepTools?.modelContext?.(record)) ?? []),
               ...((await options.coordination?.context?.(record)) ?? []),
             ],
+            ...(options.coordination?.requestStarting
+              ? { beforeRequest: () => options.coordination!.requestStarting!(record, stepId) }
+              : {}),
             interaction,
             consecutiveMissingToolCalls,
             observedTokens,
@@ -404,6 +407,8 @@ export function createRunController(options: RunControllerOptions) {
       ...(input.conversationCommand ? { conversationCommand: input.conversationCommand } : {}),
       ...(input.agentTaskId ? { agentTaskId: input.agentTaskId } : {}),
       ...(input.origin ? { origin: input.origin } : {}),
+      ...(input.queuedInput ? { queuedInput: input.queuedInput } : {}),
+      ...(input.queueGate ? { queueGate: true as const } : {}),
       ...(input.conversationMode ? { conversationMode: input.conversationMode } : {}),
       sessionId: input.sessionId,
       ...(input.characterId ? { characterId: input.characterId } : {}),

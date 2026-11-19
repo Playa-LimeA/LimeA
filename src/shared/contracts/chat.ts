@@ -110,6 +110,8 @@ export interface ChatMessage {
   updatedAt: number;
   content: string;
   parts: ChatMessagePart[];
+  /** 本轮运行中实际投递的用户引导，按分块位置插入过程区。 */
+  steers?: import('./session-inputs.ts').DeliveredSteer[];
 }
 export interface ChatRun {
   conversationMode?: import('../conversation-modes').ActiveConversationMode;
@@ -325,6 +327,11 @@ export type ChatEvent =
       errorCode: 'conversation-storage-failed';
     }
   | {
+      /** 会话输入队列或引导投递已变化；界面据此重读快照。 */
+      type: 'session-inputs-changed';
+      sessionId: string;
+    }
+  | {
       type: 'run-finished';
       sessionId: string;
       runId: string;
@@ -346,6 +353,10 @@ export interface ChatApi {
   }): Promise<import('./commands').JobResult>;
   listModelAttempts(input: { sessionId: string; runId: string }): Promise<ModelAttemptSummary[]>;
   getModelAttempt(input: { sessionId: string; attemptId: string }): Promise<ModelAttempt | null>;
+  /** 会话输入队列：入队、编辑、引导、停止与继续；返回动作结果与最新队列。 */
+  sessionInput(
+    input: import('./session-inputs').SessionInputRequest,
+  ): Promise<import('./session-inputs').SessionInputResult>;
   /** 本会话主请求的缓存用量；没有报告过正数缓存读写时为 null。 */
   getSessionCacheUsage(input: {
     sessionId: string;

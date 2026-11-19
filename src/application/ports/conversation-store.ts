@@ -12,6 +12,7 @@ import type { ImageAnnotationStore } from './image-annotation-store.ts';
 import type { ConversationBranchStore } from './conversation-branch-store.ts';
 import type { SideChatStore } from './side-chat-store.ts';
 import type { ConversationCommandStore } from './conversation-command-store.ts';
+import type { SessionInputStore } from './session-input-store.ts';
 import type { ModelRetryState } from '../../shared/contracts/model-attempts.ts';
 import type { ContextCompactionProgress } from '../../shared/contracts/context-compaction.ts';
 import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
@@ -64,6 +65,7 @@ export interface MessageRecord extends MessageSummary {
   inputContext?: import('../../shared/contracts/message-input-context.ts').MessageInputContext;
   modelRequest?: ModelRetryState;
   contextCompaction?: ContextCompactionProgress;
+  steers?: import('../../shared/contracts/session-inputs.ts').DeliveredSteer[];
   content: string;
   parts: ChatMessagePart[];
 }
@@ -100,7 +102,8 @@ export interface ConversationStore
     ImageAnnotationStore,
     ConversationBranchStore,
     SideChatStore,
-    ConversationCommandStore {
+    ConversationCommandStore,
+    SessionInputStore {
   getContextCompaction(sessionId: string): Promise<{
     throughSequence: number;
     summary: string;

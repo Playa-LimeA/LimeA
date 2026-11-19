@@ -93,6 +93,7 @@ export const DESKTOP_IPC = {
   listModelAttempts: 'limea:models:attempts:list',
   getModelAttempt: 'limea:models:attempts:get',
   getSessionCacheUsage: 'limea:models:cache-usage:get',
+  sessionInput: 'limea:chat:session-input',
   getUsageStats: 'limea:usage:stats:get',
   getFileChanges: 'limea:files:changes:get',
   getLatestFileChanges: 'limea:files:changes:latest',

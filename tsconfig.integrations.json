@@ -57,6 +57,7 @@
     "src/shared/contracts/chat.ts",
     "src/shared/contracts/conversation-commands.ts",
     "src/shared/contracts/message-input-context.ts",
+    "src/shared/contracts/session-inputs.ts",
     "src/shared/contracts/tools/pop-quiz.ts",
     "src/shared/contracts/automations.ts",
     "src/shared/contracts/tools/tool.ts",

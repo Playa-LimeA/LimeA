@@ -78,6 +78,9 @@ interface ChatComposerProps {
   isSending: boolean;
   isRunning: boolean;
   acceptingSteer?: boolean;
+  /** 运行中发送进入会话队列；队列面板紧贴输入框上方。 */
+  queueing?: boolean;
+  queuePanel?: ReactNode;
   reasoningSelection: ComposerReasoningSelection;
   onReasoningSelectionChange: (selection: ComposerReasoningSelection) => void;
   /** 会话固化的思考档位活值；轮中切换模型后档位失效时由 levels 判定自然回退默认档位。 */
@@ -181,6 +184,8 @@ export function ChatComposer({
   isSending,
   isRunning,
   acceptingSteer = false,
+  queueing = false,
+  queuePanel,
   reasoningSelection,
   onReasoningSelectionChange,
   sessionReasoningLevel = null,
@@ -281,7 +286,9 @@ export function ChatComposer({
     (commandOptions.find((option) => option.id === command)?.disabled ||
       (value.trim() && !modelSettings.configured)),
   );
-  const senderLoading = isRunning && !crossTarget && (!acceptingSteer || Boolean(inputContext));
+  const senderLoading =
+    isRunning && !crossTarget && !queueing && (!acceptingSteer || Boolean(inputContext));
+  const enqueueing = isRunning && queueing && !command;
   const sendBlocked =
     commandUnconfirmed ||
     isSending ||
@@ -309,6 +316,7 @@ export function ChatComposer({
       permissionMode,
       isRunning,
       acceptingSteer,
+      queueing,
       sendBlocked,
     ],
   );
@@ -348,6 +356,7 @@ export function ChatComposer({
         <div className={`cy-composer-stack${centered ? ' is-centered' : ' is-docked'}`}>
           {characterControl}
           <div className="cy-composer-shell">
+            {queuePanel}
             <KnowledgeMessageSender
               key={draftId}
               focusRequest={focusRequest}
@@ -383,11 +392,13 @@ export function ChatComposer({
               placeholder={
                 command
                   ? t(`chat.conversationCommands.${command}Placeholder`)
-                  : acceptingSteer
-                    ? t('subagents.steer')
-                    : modelSettings.configured
-                      ? t('chat.messagePlaceholder')
-                      : t('chat.setupPlaceholder')
+                  : enqueueing
+                    ? t('chat.queue.placeholder')
+                    : acceptingSteer
+                      ? t('subagents.steer')
+                      : modelSettings.configured
+                        ? t('chat.messagePlaceholder')
+                        : t('chat.setupPlaceholder')
               }
               rootClassName="cy-composer"
               suffix={(_actionNode, { components }) => (
@@ -411,7 +422,9 @@ export function ChatComposer({
                       <ArrowUp aria-hidden="true" className="size-icon-md" />
                     </button>
                   ) : (
-                    (!isRunning || (acceptingSteer && !inputContext && value.trim())) && (
+                    (!isRunning ||
+                      (enqueueing && value.trim()) ||
+                      (acceptingSteer && !inputContext && value.trim())) && (
                       <components.SendButton
                         disabled={
                           !modelSettings.configured ||
@@ -420,8 +433,20 @@ export function ChatComposer({
                           Boolean(missingPlugin)
                         }
                         className={isRunning ? 'cy-composer__steer-button' : ''}
-                        aria-label={t(acceptingSteer ? 'subagents.send' : 'chat.send')}
-                        title={t(acceptingSteer ? 'subagents.send' : 'chat.send')}
+                        aria-label={t(
+                          enqueueing
+                            ? 'chat.queue.enqueue'
+                            : acceptingSteer
+                              ? 'subagents.send'
+                              : 'chat.send',
+                        )}
+                        title={t(
+                          enqueueing
+                            ? 'chat.queue.enqueue'
+                            : acceptingSteer
+                              ? 'subagents.send'
+                              : 'chat.send',
+                        )}
                       />
                     )
                   )}

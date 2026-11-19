@@ -201,29 +201,32 @@ test(
         'true',
       );
       assert.ok(await page.getByRole('button', { name: '停止任务', exact: true }).isVisible());
+      // 运行中发送进入会话队列；回执迟到期间输入的新草稿不被清除。
+      const queueItem = (text: string) =>
+        page.locator('.cy-input-queue__item', { hasText: text }).first();
+      const queued = (text: string) =>
+        waitFor(
+          async (arg) => {
+            const [sessionId, text] = JSON.parse(arg) as [string, string];
+            return (
+              await window.limea.sessionInput({ action: 'snapshot', sessionId })
+            ).queue.items.some((item) => item.content === text);
+          },
+          JSON.stringify([sessionId, text]),
+        );
       await page.locator('.cy-composer textarea').fill('追加要求：只汇报实际结果');
       const lock = new DatabaseSync(join(directory, 'profile/storage/limea.sqlite'));
       lock.exec('BEGIN IMMEDIATE');
       try {
-        await page.locator('.cy-composer__steer-button').click();
+        await page.locator('.cy-composer textarea').press('Enter');
         await page.locator('.cy-composer textarea').fill('回执期间输入的新内容');
       } finally {
         lock.exec('COMMIT');
         lock.close();
       }
-      await waitFor(
-        async (sessionId) =>
-          (await window.limea.commandRuntime({ action: 'snapshot', sessionId })).instructions.some(
-            (t) => t.includes('追加要求'),
-          ),
-        sessionId,
-      );
-      await waitFor(
-        async (sessionId) =>
-          (await window.limea.commandRuntime({ action: 'snapshot', sessionId })).waiting,
-        sessionId,
-      );
-      assert.equal((await snapshot()).runId, initial.runId);
+      await queued('追加要求：只汇报实际结果');
+      // 等待命令期间点“引导”，下一次模型请求纳入，不结束当前运行。
+      await queueItem('追加要求：只汇报实际结果').getByRole('button', { name: '引导' }).click();
       for (let i = 0; i < 200 && !received.some((t) => t.includes('追加要求')); i++)
         await new Promise((r) => setTimeout(r, 100));
       assert.ok(received.some((t) => t.includes('追加要求')));
@@ -232,6 +235,7 @@ test(
           (await window.limea.commandRuntime({ action: 'snapshot', sessionId })).waiting,
         sessionId,
       );
+      assert.equal((await snapshot()).runId, initial.runId);
       assert.equal(
         await page.locator('.cy-composer textarea').inputValue(),
         '回执期间输入的新内容',
@@ -240,23 +244,15 @@ test(
       const crossLock = new DatabaseSync(join(directory, 'profile/storage/limea.sqlite'));
       crossLock.exec('BEGIN IMMEDIATE');
       try {
-        await page.locator('.cy-composer__steer-button').click();
+        await page.locator('.cy-composer textarea').press('Enter');
         await page.getByRole('button', { name: /^新建会话/ }).click();
         await page.locator('.cy-composer textarea').fill('另一个会话未发送的草稿');
       } finally {
         crossLock.exec('COMMIT');
         crossLock.close();
       }
-      await waitFor(
-        async (sessionId) =>
-          (
-            await window.limea.commandRuntime({ action: 'snapshot', sessionId })
-          ).instructions.includes('跨会话追加要求'),
-        sessionId,
-      );
-      for (let i = 0; i < 200 && !received.some((t) => t.includes('跨会话追加要求')); i++)
-        await new Promise((r) => setTimeout(r, 100));
-      assert.ok(received.some((t) => t.includes('跨会话追加要求')));
+      // 迟到回执只更新原会话的队列，不清除另一个会话的草稿。
+      await queued('跨会话追加要求');
       assert.equal(
         await page.locator('.cy-composer textarea').inputValue(),
         '另一个会话未发送的草稿',
@@ -268,6 +264,10 @@ test(
         sessionId,
       );
       assert.equal(await page.locator('.cy-composer textarea').inputValue(), '');
+      await queueItem('跨会话追加要求').getByRole('button', { name: '引导' }).click();
+      for (let i = 0; i < 200 && !received.some((t) => t.includes('跨会话追加要求')); i++)
+        await new Promise((r) => setTimeout(r, 100));
+      assert.ok(received.some((t) => t.includes('跨会话追加要求')));
       const before = calls;
       await page.locator('.cy-composer textarea').fill('后续工作');
       const releaseLock = new DatabaseSync(join(directory, 'profile/storage/limea.sqlite'));

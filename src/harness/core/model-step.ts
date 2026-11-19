@@ -62,6 +62,8 @@ export async function executeModelStep(args: {
   };
   messages: readonly ModelMessage[];
   modelContext: () => Promise<readonly ModelMessage[]>;
+  /** 本步输入固定后、发起请求前提交请求意图；失败时不发出请求。 */
+  beforeRequest?: (() => Promise<void>) | undefined;
   interaction: Awaited<ReturnType<NonNullable<RunTools['interactionPolicy']>>>;
   consecutiveMissingToolCalls: number;
   observedTokens: number | undefined;
@@ -266,6 +268,8 @@ export async function executeModelStep(args: {
     )
       ? MODEL_IMAGE_STEP_TIMEOUT_MS
       : MODEL_STEP_TIMEOUT_MS);
+  await args.beforeRequest?.();
+  if (controller.signal.aborted) return result();
   for await (const event of input.model.stream({
     messages: modelMessages,
     runtimeSuffixStart: preparedMessages.length,
