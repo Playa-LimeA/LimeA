@@ -653,6 +653,38 @@ test('只冻结实际投递观察，并保留未成功工具之外已确认的�
   }
 });
 
+test('运行中引导按投递位置归档为用户输入，未请求的引导不进入原文', async () => {
+  const f = await fixture();
+  try {
+    const prior = f.begin('A', '整理目录');
+    const steer = (requestKey: string, content: string) =>
+      f.store.sessionInputAction({
+        action: 'enqueue',
+        sessionId: 'A',
+        requestKey,
+        content,
+        steerRunId: prior.runId,
+      });
+    assert.equal(steer('sent', '顺便检查测试').outcome, 'ok');
+    f.store.freezeSessionSteers({ runId: prior.runId, stepId: 'step-1', beforePartOrdinal: 0 });
+    f.store.markSessionSteers({ runId: prior.runId, stepId: 'step-1', state: 'requested' });
+    f.store.markSessionSteers({ runId: prior.runId, stepId: 'step-1', state: 'delivered' });
+    assert.equal(steer('late', '尚未请求的调整').outcome, 'ok');
+    f.finish(prior);
+    const current = f.begin('A');
+    const job = f.freeze(current);
+    const chunks = f.chunks(current, job);
+    const steered = chunks.filter((c) => c.origin.kind === 'user-steer');
+    assert.deepEqual(
+      steered.map((c) => [c.text, c.origin.runId, c.origin.ordinal]),
+      [['顺便检查测试', prior.runId, 0]],
+    );
+    assert.ok(chunks.every((c) => !c.text.includes('尚未请求的调整')));
+  } finally {
+    await f.close();
+  }
+});
+
 test('跨会话页面来源及未完整的原文覆盖被事务拒绝', async () => {
   const f = await fixture();
   try {

@@ -28,7 +28,13 @@ export interface ContextArchiveOrigin {
   revision: number;
   recordId: string;
   kind:
-    'message' | 'part' | 'tool' | 'interaction' | 'subagent-observation' | 'command-observation';
+    | 'message'
+    | 'part'
+    | 'tool'
+    | 'interaction'
+    | 'subagent-observation'
+    | 'command-observation'
+    | 'user-steer';
   partId?: string;
   ordinal?: number;
   state?: string;
