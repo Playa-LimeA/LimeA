@@ -3,6 +3,7 @@ import { Collapsible } from 'radix-ui';
 import { Brain, ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ChatMessagePart } from '../../../../shared/contracts/chat';
+import { TextShimmer } from '../../components/ui/text-shimmer';
 import { reasoningSummary, setReasoningPreference } from './message-events';
 
 /** 现成 Radix 折叠能力 + LimeA 状态、耗时和阅读偏好；不复制通用折叠逻辑。 */
@@ -70,7 +71,9 @@ export function ReasoningPart({
     >
       <Collapsible.Trigger className="chat-reasoning-trigger" type="button">
         <Brain aria-hidden="true" className="chat-reasoning-icon" />
-        <span className="chat-reasoning-label">{t(stateKey)}</span>
+        <TextShimmer className="chat-reasoning-label" active={streaming}>
+          {t(stateKey)}
+        </TextShimmer>
         <span className="chat-reasoning-duration" title={t('chat.reasoningDurationHint')}>
           {t('chat.reasoningDuration', { seconds })}
         </span>

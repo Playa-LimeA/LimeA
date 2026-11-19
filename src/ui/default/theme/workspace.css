@@ -2353,32 +2353,6 @@ body[data-sidebar-resizing='true'] * {
 .chat-reasoning[data-active='true'] .chat-reasoning-label {
   color: var(--foreground);
 }
-@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  @supports (background-clip: text) {
-    .chat-tool[data-active='true'] .chat-tool-kind,
-    .chat-reasoning[data-active='true'] .chat-reasoning-label {
-      background-image: linear-gradient(
-        90deg,
-        var(--foreground) 28%,
-        var(--subtle-foreground) 50%,
-        var(--foreground) 72%
-      );
-      background-size: 300% 100%;
-      background-clip: text;
-      color: transparent;
-      animation: tool-label-sweep 4s linear infinite;
-    }
-  }
-}
-@keyframes tool-label-sweep {
-  from {
-    background-position: 100% 0;
-  }
-  50%,
-  to {
-    background-position: 0 0;
-  }
-}
 .chat-tool-name {
   display: inline-flex;
   align-items: center;

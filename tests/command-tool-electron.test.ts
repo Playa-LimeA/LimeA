@@ -200,16 +200,18 @@ test(
       await page.locator('.chat-tool[data-status="input-streaming"]').waitFor();
       const animation = () =>
         liveTool.locator('.chat-tool-kind').evaluate((element) => {
-          const style = getComputedStyle(element);
+          const highlight = element.querySelector('.text-shimmer-highlight');
+          const style = highlight ? getComputedStyle(highlight, '::after') : null;
+          const label = element.querySelector('.text-shimmer-label') ?? element;
           return {
-            name: style.animationName,
-            duration: style.animationDuration,
-            color: style.color,
+            name: style?.animationName ?? 'none',
+            duration: style?.animationDuration,
+            color: getComputedStyle(label).color,
           };
         });
       assert.equal(await liveTool.getAttribute('data-active'), 'true');
-      assert.equal((await animation()).name, 'tool-label-sweep');
-      assert.equal((await animation()).duration, '4s');
+      assert.equal((await animation()).name, 'text-shimmer-sweep');
+      assert.equal((await animation()).duration, '2.5s');
       assert.equal(
         await liveTool
           .locator('.chat-tool-icon')
@@ -218,12 +220,14 @@ test(
         '工具图标保持静态',
       );
       const positions = await liveTool.locator('.chat-tool-kind').evaluate((element) => {
-        const sweep = element.getAnimations()[0];
+        const highlight = element.querySelector('.text-shimmer-highlight');
+        const sweep = highlight?.getAnimations({ subtree: true })[0];
+        if (!highlight || !sweep) throw new Error('没有找到文字扫光动画');
         sweep.pause();
         sweep.currentTime = 0;
-        const start = getComputedStyle(element).backgroundPosition;
-        sweep.currentTime = 1600;
-        const middle = getComputedStyle(element).backgroundPosition;
+        const start = getComputedStyle(highlight, '::after').transform;
+        sweep.currentTime = 1250;
+        const middle = getComputedStyle(highlight, '::after').transform;
         sweep.play();
         return { start, middle };
       });
@@ -272,7 +276,7 @@ test(
       await card.getByRole('button', { name: '允许执行', exact: true }).click();
       await page.locator('.chat-tool[data-status="running"]').waitFor();
       assert.equal(await liveTool.getAttribute('data-active'), 'true');
-      assert.equal((await animation()).name, 'tool-label-sweep');
+      assert.equal((await animation()).name, 'text-shimmer-sweep');
       await liveTool.screenshot({ path: resolve('artifacts/tool-label-running.png') });
       await page.waitForFunction(() =>
         [...document.querySelectorAll('.chat-assistant-content')].some((item) =>

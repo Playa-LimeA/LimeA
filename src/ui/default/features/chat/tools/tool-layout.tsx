@@ -2,6 +2,7 @@ import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Collapsible } from 'radix-ui';
 import { ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { TextShimmer } from '../../../components/ui/text-shimmer';
 import type { ToolRendererProps } from './types';
 import { CommandNavigationContext } from './command-view-context';
 
@@ -120,7 +121,9 @@ export function ToolLayout({
         <span className="chat-tool-icon" aria-hidden="true">
           {icon}
         </span>
-        <span className="chat-tool-kind">{kindLabel}</span>
+        <TextShimmer className="chat-tool-kind" active={active}>
+          {kindLabel}
+        </TextShimmer>
         <span className="chat-tool-name">
           {typeof primaryText === 'string' ? <span>{primaryText}</span> : primaryText}
         </span>

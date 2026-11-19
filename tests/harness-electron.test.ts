@@ -1051,10 +1051,14 @@ for (const protocol of ['anthropic', 'chat-completions', 'responses'] as const) 
         assert.equal(await reasoning.getAttribute('data-active'), 'true');
         const labelAnimation = () =>
           reasoning.locator('.chat-reasoning-label').evaluate((element) => {
-            const style = getComputedStyle(element);
-            return { name: style.animationName, color: style.color };
+            const highlight = element.querySelector('.text-shimmer-highlight');
+            const label = element.querySelector('.text-shimmer-label') ?? element;
+            return {
+              name: highlight ? getComputedStyle(highlight, '::after').animationName : 'none',
+              color: getComputedStyle(label).color,
+            };
           });
-        assert.equal((await labelAnimation()).name, 'tool-label-sweep');
+        assert.equal((await labelAnimation()).name, 'text-shimmer-sweep');
         assert.equal(
           await reasoning
             .locator('.chat-reasoning-icon')
@@ -1108,7 +1112,7 @@ for (const protocol of ['anthropic', 'chat-completions', 'responses'] as const) 
         await trigger.click();
         assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
         assert.equal(await reasoning.locator('.chat-reasoning-summary').count(), 0);
-        assert.equal((await labelAnimation()).name, 'tool-label-sweep');
+        assert.equal((await labelAnimation()).name, 'text-shimmer-sweep');
         const readingPosition = await reasoning
           .locator('.chat-reasoning-content')
           .evaluate((element) => {

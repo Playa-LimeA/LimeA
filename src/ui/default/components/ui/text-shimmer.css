@@ -1,0 +1,57 @@
+.text-shimmer-highlight {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  @supports (-webkit-mask-clip: text) {
+    .text-shimmer {
+      position: relative;
+    }
+
+    .text-shimmer-label {
+      color: var(--subtle-foreground);
+    }
+
+    .text-shimmer-label,
+    .text-shimmer-highlight::before {
+      display: block;
+      overflow: hidden;
+      text-overflow: inherit;
+    }
+
+    .text-shimmer-highlight {
+      position: absolute;
+      inset: 0;
+      display: block;
+      overflow: clip;
+      text-overflow: inherit;
+      pointer-events: none;
+      user-select: none;
+      -webkit-text-fill-color: transparent;
+      mask-image: linear-gradient(#fff, #fff);
+      -webkit-mask-clip: text;
+    }
+
+    .text-shimmer-highlight::before {
+      content: attr(data-label);
+    }
+
+    .text-shimmer-highlight::after {
+      position: absolute;
+      inset: 0;
+      content: '';
+      background: linear-gradient(90deg, transparent 12%, currentColor 38% 62%, transparent 88%);
+      animation: text-shimmer-sweep 2.5s linear infinite;
+      will-change: transform;
+    }
+  }
+}
+
+@keyframes text-shimmer-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
