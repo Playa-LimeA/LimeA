@@ -79,6 +79,7 @@ function QuestionCard({
   const question = item.questions[index]!;
   const isQuiz = item.purpose === 'pop-quiz';
   const draft = drafts.get(question.id) ?? empty();
+  const showNote = isQuiz || (!draft.other && draft.selected.length > 0);
   const allComplete = item.questions.every((q) => complete(drafts.get(q.id) ?? empty(), q.type));
   useEffect(() => {
     // 选中「其他」后直接聚焦自填答案，少一次点击。
@@ -88,6 +89,17 @@ function QuestionCard({
   const change = (value: Draft) => {
     setFailed(false);
     setDrafts((previous) => new Map(previous).set(question.id, value));
+  };
+  const changeOther = (other: boolean, custom: string) => {
+    change({
+      ...draft,
+      ...(question.type === 'single' && other
+        ? { selected: [], note: isQuiz ? draft.note : '' }
+        : {}),
+      other,
+      custom,
+      skipped: false,
+    });
   };
   const submit = async () => {
     if (pending) return;
@@ -102,7 +114,8 @@ function QuestionCard({
         selected: q.type === 'text' ? [] : value.selected,
       };
       if (value.custom.trim() && (q.type === 'text' || value.other)) answer.custom = value.custom;
-      if (value.note.trim()) answer.note = value.note;
+      if (value.note.trim() && (isQuiz || (!value.other && value.selected.length > 0)))
+        answer.note = value.note;
       return answer;
     });
     setPending(true);
@@ -285,6 +298,10 @@ function QuestionCard({
                     change({
                       ...draft,
                       selected,
+                      note:
+                        !isQuiz && (question.type === 'single' || selected.length === 0)
+                          ? ''
+                          : draft.note,
                       // 单选里「其他」与普通选项同级互斥，切回选项时丢弃自填答案。
                       ...(question.type === 'single' ? { other: false, custom: '' } : {}),
                       skipped: false,
@@ -307,32 +324,33 @@ function QuestionCard({
                 </span>
               </label>
             ))}
-            {/* 界面补的「其他」与模型选项同级；选中后展开自填答案。 */}
-            <label className="ask-option" data-selected={draft.other}>
-              <input
-                type={question.type === 'multi' ? 'checkbox' : 'radio'}
-                name={`${item.questionId}-${question.id}`}
-                checked={draft.other}
-                onChange={() => {
-                  if (question.type === 'single')
-                    change({ ...draft, selected: [], other: true, skipped: false });
-                  else
-                    change({
-                      ...draft,
-                      other: !draft.other,
-                      // 取消勾选时清掉自填内容，避免提交界面上已隐藏的答案。
-                      custom: draft.other ? '' : draft.custom,
-                      skipped: false,
-                    });
-                }}
-              />
-              <span className="ask-option-number" aria-hidden="true">
-                {question.options.length + 1}
-              </span>
-              <span className="ask-option-copy">
-                <span className="ask-option-title">{t('ask.other')}</span>
-              </span>
-            </label>
+            <div className="ask-option ask-other-option" data-selected={draft.other}>
+              <label className="ask-other-choice">
+                <input
+                  type={question.type === 'multi' ? 'checkbox' : 'radio'}
+                  name={`${item.questionId}-${question.id}`}
+                  checked={draft.other}
+                  onChange={(event) => changeOther(event.currentTarget.checked, '')}
+                />
+                <span className="ask-option-number" aria-hidden="true">
+                  {question.options.length + 1}
+                </span>
+                <span className={isQuiz ? 'ask-option-title' : 'sr-only'}>{t('ask.other')}</span>
+              </label>
+              {!isQuiz && (
+                <Textarea
+                  className="ask-other-answer"
+                  id={`ask-other-${item.questionId}`}
+                  aria-label={t('ask.other')}
+                  placeholder={t('ask.textAnswer')}
+                  value={draft.custom}
+                  maxLength={2000}
+                  rows={1}
+                  onChange={(event) => changeOther(true, event.target.value)}
+                  onKeyDown={onTextKeyDown}
+                />
+              )}
+            </div>
           </fieldset>
         )}
         {question.type === 'text' && (
@@ -351,7 +369,7 @@ function QuestionCard({
             />
           </>
         )}
-        {question.type !== 'text' && draft.other && (
+        {isQuiz && question.type !== 'text' && draft.other && (
           <>
             <label className="ask-custom-label" htmlFor={`ask-other-${item.questionId}`}>
               {t('ask.textAnswer')}
@@ -367,7 +385,7 @@ function QuestionCard({
             />
           </>
         )}
-        {question.type !== 'text' && (
+        {question.type !== 'text' && showNote && (
           <>
             <label className="ask-custom-label" htmlFor={`ask-custom-${item.questionId}`}>
               {t('ask.custom')}
@@ -383,15 +401,16 @@ function QuestionCard({
             />
           </>
         )}
-        {(draft.selected.length > 0 ||
-          draft.custom.length > 0 ||
-          draft.note.length > 0 ||
-          draft.other ||
-          draft.skipped) && (
-          <Button size="sm" variant="ghost" disabled={pending} onClick={() => change(empty())}>
-            {t('ask.clear')}
-          </Button>
-        )}
+        {isQuiz &&
+          (draft.selected.length > 0 ||
+            draft.custom.length > 0 ||
+            draft.note.length > 0 ||
+            draft.other ||
+            draft.skipped) && (
+            <Button size="sm" variant="ghost" disabled={pending} onClick={() => change(empty())}>
+              {t('ask.clear')}
+            </Button>
+          )}
         {failed && (
           <p role="alert" className="ask-error">
             {t('ask.submitFailed')}
@@ -413,9 +432,11 @@ function QuestionCard({
             </button>
           ))}
         </div>
-        <Button size="sm" variant="ghost" disabled={pending} onClick={onStop}>
-          {t('ask.stop')}
-        </Button>
+        {isQuiz && (
+          <Button size="sm" variant="ghost" disabled={pending} onClick={onStop}>
+            {t('ask.stop')}
+          </Button>
+        )}
         <Button
           size="sm"
           variant="outline"
