@@ -30,7 +30,6 @@ async function fixture(model: ModelDriver) {
     store,
     resolveConnection: async () => connection,
     createModel: async () => model,
-    now: () => Date.now() + 700000,
   });
   await service.api.saveSettings({
     requestKey: 'enable',
@@ -42,7 +41,7 @@ async function fixture(model: ModelDriver) {
     pluginsEnabled: false,
     modelSelection: { profileId: 'test', offeringId: 'test-model' },
   });
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 4; i++) {
     db.store.createSession({ sessionId: `s${i}`, title: 'memory' });
     db.store.beginRun({
       sessionId: `s${i}`,

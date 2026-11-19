@@ -3,7 +3,6 @@ import type { ChatModelConnection } from '../conversations/chat-service.ts';
 import type { ModelDriver } from '../../harness/ports/model-driver.ts';
 import type { ModelTokenUsage } from '../../shared/contracts/model-attempts.ts';
 import {
-  MEMORY_LIMITS,
   memoryDraftSchema,
   memorySettingsInputSchema,
   type MemoryApi,
@@ -182,7 +181,7 @@ export function createMemoryService(options: {
       if (active === controller) active = undefined;
     }
   }
-  function wake(delay: number = MEMORY_LIMITS.quietMs): void {
+  function wake(delay = 0): void {
     if (stopped) return;
     // Continuous run completions must not postpone the periodic scan indefinitely.
     const deadline = Date.now() + delay;
@@ -240,12 +239,12 @@ export function createMemoryService(options: {
     },
     async retry(input) {
       const result = await store.retryMemoryJob(input);
-      wake(0);
+      wake();
       return result;
     },
     async dismiss(input) {
       const result = await store.dismissMemoryJob(input);
-      wake(0);
+      wake();
       return result;
     },
     provenance: (input) => store.getMemoryProvenance(input),
@@ -265,7 +264,7 @@ export function createMemoryService(options: {
     },
     start() {
       stopped = false;
-      wake(0);
+      wake();
     },
     stop() {
       stopped = true;

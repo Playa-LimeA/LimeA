@@ -5,6 +5,8 @@ import {
   MEMORY_LIMITS,
   memoryDraftSchema,
   memoryRequestSchema,
+  type MemoryBucket,
+  type MemorySettings,
   type MemoryJob,
   type MemoryJobState,
   type MemoryLease,
@@ -166,6 +168,46 @@ function prepareSources(db: DatabaseSync, row: MemoryJobRow): void {
       "UPDATE memory_jobs SET state='stale',error_code='no_valid_sources',updated_at=? WHERE job_id=?",
     ).run(Date.now(), row.job_id);
 }
+function createBatchJob(
+  db: DatabaseSync,
+  bucket: MemoryBucket,
+  settings: MemorySettings,
+  sourceIds: string[],
+  now: number,
+  connected: boolean,
+): MemoryJob {
+  const jobId = randomUUID(),
+    generation = bucket.leaseGeneration + 1;
+  db.prepare('UPDATE memory_buckets SET lease_generation=? WHERE bucket_id=?').run(
+    generation,
+    bucket.bucketId,
+  );
+  db.prepare(
+    `INSERT INTO memory_jobs(job_id,bucket_id,learning_epoch,settings_revision,base_version,lease_generation,rules_version,state,source_ids_json,base_revisions_json,model_selection_json,model_fingerprint,created_at,updated_at,error_code) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  ).run(
+    jobId,
+    bucket.bucketId,
+    bucket.epoch,
+    settings.revision,
+    bucket.version,
+    generation,
+    settings.rulesVersion,
+    connected ? 'queued' : 'blocked_connection',
+    JSON.stringify(sourceIds),
+    JSON.stringify(bucket.entries.map((e) => ({ entryId: e.entryId, revision: e.revision }))),
+    JSON.stringify(settings.modelSelection),
+    settings.modelFingerprint!,
+    now,
+    now,
+    connected ? null : 'memory-connection-changed',
+  );
+  for (const sourceId of sourceIds)
+    db.prepare(
+      "UPDATE memory_sources SET state='claimed',reason='batch_counted',job_id=? WHERE source_id=?",
+    ).run(jobId, sourceId);
+  if (connected) prepareSources(db, memoryJobRow(db, jobId));
+  return readMemoryJob(db, jobId, connected);
+}
 function invalidateJob(db: DatabaseSync, row: MemoryJobRow, reason: string): void {
   db.prepare(
     "UPDATE memory_jobs SET state='stale',error_code=?,request_json=NULL,result_json=NULL,updated_at=? WHERE job_id=?",
@@ -322,85 +364,74 @@ export function createMemoryJobs(
           } else if (!retireExpiredSources(db, row, input.now))
             return readMemoryJob(db, row.job_id);
         }
-        db.prepare(
-          "UPDATE memory_sources SET state='skipped',reason='expired' WHERE source_id IN (SELECT source_id FROM memory_sources WHERE state='pending' AND completed_at<? LIMIT 100)",
-        ).run(input.now - MEMORY_LIMITS.expiryMs);
-        const candidates = memoryRows<{
-          bucket_id: string;
-          kind: MemoryJob['kind'];
-          oldest: number;
-          newest: number;
-          count: number;
-        }>(
+        const cutoff = input.now - MEMORY_LIMITS.expiryMs;
+        const expired = db
+          .prepare(
+            "UPDATE memory_sources SET state='skipped',reason='expired',payload_json=NULL WHERE source_id IN (SELECT source_id FROM memory_sources WHERE state='pending' AND completed_at<? LIMIT 100)",
+          )
+          .run(cutoff);
+        const candidates = memoryRows<{ bucket_id: string; kind: MemoryJob['kind'] }>(
           db,
-          `SELECT b.bucket_id,b.kind,min(s.completed_at) AS oldest,max(s.completed_at) AS newest,count(*) AS count FROM memory_sources s JOIN memory_buckets b ON b.bucket_id=s.bucket_id WHERE s.state='pending' AND b.enabled=1 AND s.learning_epoch=b.learning_epoch AND s.settings_revision=? AND NOT EXISTS(SELECT 1 FROM memory_jobs j WHERE j.bucket_id=b.bucket_id AND (j.state IN ('queued','requesting','result_ready','blocked_connection') OR (j.state='unknown' AND j.learning_epoch=b.learning_epoch))) GROUP BY b.bucket_id ORDER BY oldest,b.bucket_id LIMIT 100`,
+          `SELECT b.bucket_id,b.kind FROM memory_sources s JOIN memory_buckets b ON b.bucket_id=s.bucket_id
+           WHERE s.state='pending' AND s.reason IS NOT 'batch_counted' AND s.completed_at>=? AND b.enabled=1
+             AND s.learning_epoch=b.learning_epoch AND s.settings_revision=?
+             AND NOT EXISTS(SELECT 1 FROM memory_jobs j WHERE j.bucket_id=b.bucket_id AND
+               (j.state IN ('queued','requesting','result_ready','blocked_connection') OR (j.state='unknown' AND j.learning_epoch=b.learning_epoch)))
+           GROUP BY b.bucket_id HAVING count(*)>=? ORDER BY min(s.completed_at),b.bucket_id`,
+          cutoff,
           settings.revision,
+          MEMORY_LIMITS.batchSources,
         );
-        const selected = candidates.find(
-          (c) =>
-            settings[`${c.kind}Enabled`] &&
-            (c.kind === 'profile'
-              ? (c.count >= MEMORY_LIMITS.profileSources &&
-                  input.now - c.newest >= MEMORY_LIMITS.quietMs) ||
-                input.now - c.oldest >= MEMORY_LIMITS.profileWaitMs + MEMORY_LIMITS.quietMs
-              : input.now - c.newest >= MEMORY_LIMITS.quietMs ||
-                input.now - c.oldest >= MEMORY_LIMITS.maxWaitMs),
-        );
-        touchMemory(db);
-        if (!selected) return null;
-        const bucket = readMemoryBucket(db, selected.bucket_id);
-        if (
-          bucket.entries.filter((e) => e.locked).reduce((n, e) => n + [...e.text].length, 0) >=
-            MEMORY_LIMITS.characters[bucket.kind] ||
-          bucket.entries.filter((e) => e.locked).length >= MEMORY_LIMITS.entries
-        ) {
-          db.prepare(
-            "UPDATE memory_sources SET state='skipped',reason='locked_capacity_full' WHERE bucket_id=? AND state='pending'",
-          ).run(bucket.bucketId);
-          return null;
-        }
-        const sources = memoryRows<{ source_id: string }>(
-          db,
-          "SELECT source_id FROM memory_sources WHERE bucket_id=? AND state='pending' AND learning_epoch=? AND settings_revision=? ORDER BY completed_at,source_id LIMIT 4",
-          bucket.bucketId,
-          bucket.epoch,
-          settings.revision,
-        );
-        const jobId = randomUUID(),
-          generation = bucket.leaseGeneration + 1;
-        const connected =
-          input.resolution.status === 'resolved' &&
-          input.resolution.fingerprint === settings.modelFingerprint;
-        db.prepare('UPDATE memory_buckets SET lease_generation=? WHERE bucket_id=?').run(
-          generation,
-          bucket.bucketId,
-        );
-        db.prepare(
-          `INSERT INTO memory_jobs(job_id,bucket_id,learning_epoch,settings_revision,base_version,lease_generation,rules_version,state,source_ids_json,base_revisions_json,model_selection_json,model_fingerprint,created_at,updated_at,error_code) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-        ).run(
-          jobId,
-          bucket.bucketId,
-          bucket.epoch,
-          settings.revision,
-          bucket.version,
-          generation,
-          settings.rulesVersion,
-          connected ? 'queued' : 'blocked_connection',
-          JSON.stringify(sources.map((s) => s.source_id)),
-          JSON.stringify(bucket.entries.map((e) => ({ entryId: e.entryId, revision: e.revision }))),
-          JSON.stringify(settings.modelSelection),
-          settings.modelFingerprint!,
-          input.now,
-          input.now,
-          connected ? null : 'memory-connection-changed',
-        );
-        for (const s of sources)
-          db.prepare("UPDATE memory_sources SET state='claimed',job_id=? WHERE source_id=?").run(
-            jobId,
-            s.source_id,
+        if (expired.changes || candidates.length) touchMemory(db);
+        for (const candidate of candidates) {
+          if (!settings[`${candidate.kind}Enabled`]) continue;
+          const bucket = readMemoryBucket(db, candidate.bucket_id);
+          if (
+            bucket.entries.filter((e) => e.locked).reduce((n, e) => n + [...e.text].length, 0) >=
+              MEMORY_LIMITS.characters[bucket.kind] ||
+            bucket.entries.filter((e) => e.locked).length >= MEMORY_LIMITS.entries
+          ) {
+            db.prepare(
+              "UPDATE memory_sources SET state='skipped',reason='locked_capacity_full' WHERE bucket_id=? AND state='pending'",
+            ).run(bucket.bucketId);
+            continue;
+          }
+          // Count each eligible turn once, including turns deferred by a later size check.
+          const pending = memoryRows<{ source_id: string }>(
+            db,
+            `SELECT source_id FROM memory_sources WHERE bucket_id=? AND state='pending' AND reason IS NOT 'batch_counted'
+             AND learning_epoch=? AND settings_revision=? AND completed_at>=? ORDER BY completed_at,source_id`,
+            bucket.bucketId,
+            bucket.epoch,
+            settings.revision,
+            cutoff,
           );
-        if (connected) prepareSources(db, memoryJobRow(db, jobId));
-        return readMemoryJob(db, jobId);
+          const fresh: string[] = [];
+          for (const { source_id } of pending) {
+            if (materializeMemorySource(db, source_id)) fresh.push(source_id);
+            if (fresh.length === MEMORY_LIMITS.batchSources) break;
+          }
+          if (fresh.length < MEMORY_LIMITS.batchSources) continue;
+          const countTurn = db.prepare(
+            "UPDATE memory_sources SET reason='batch_counted' WHERE source_id=?",
+          );
+          for (const id of fresh) countTurn.run(id);
+          const sources = memoryRows<{ source_id: string }>(
+            db,
+            `SELECT source_id FROM memory_sources WHERE bucket_id=? AND state='pending' AND reason='batch_counted'
+             AND learning_epoch=? AND settings_revision=? AND completed_at>=? ORDER BY completed_at,source_id LIMIT ?`,
+            bucket.bucketId,
+            bucket.epoch,
+            settings.revision,
+            cutoff,
+            MEMORY_LIMITS.batchSources,
+          ).map((s) => s.source_id);
+          const connected =
+            input.resolution.status === 'resolved' &&
+            input.resolution.fingerprint === settings.modelFingerprint;
+          return createBatchJob(db, bucket, settings, sources, input.now, connected);
+        }
+        return null;
       });
     },
     resumeBlockedMemoryJob(input) {
@@ -494,25 +525,15 @@ export function createMemoryJobs(
           ) + 1;
         if (ordinal > 3) fail('memory-source-stale', '整理尝试次数已用尽');
         const now = Date.now(),
-          day = new Date(now).toISOString().slice(0, 10),
-          units = request.estimatedInputTokens + 1024;
-        db.prepare('INSERT OR IGNORE INTO memory_quota_days(day,updated_at) VALUES(?,?)').run(
-          day,
-          now,
-        );
-        const quota = db.prepare('SELECT * FROM memory_quota_days WHERE day=?').get(day)!;
-        if (
-          Number(quota['reserved_calls']) >= 20 ||
-          Number(quota['charged_units']) + units > 100000
-        )
-          fail('memory-quota-exhausted', '今日记忆整理预算已用尽');
+          day = new Date(now).toISOString().slice(0, 10);
         const attemptId = randomUUID();
         db.prepare(
-          "INSERT INTO memory_attempts(attempt_id,job_id,ordinal,state,request_hash,quota_day,reserved_units,started_at) VALUES(?,?,?,'requesting',?,?,?,?)",
-        ).run(attemptId, row.job_id, ordinal, hash, day, units, now);
+          "INSERT INTO memory_attempts(attempt_id,job_id,ordinal,state,request_hash,quota_day,reserved_units,started_at) VALUES(?,?,?,'requesting',?,?,0,?)",
+        ).run(attemptId, row.job_id, ordinal, hash, day, now);
         db.prepare(
-          'UPDATE memory_quota_days SET reserved_calls=reserved_calls+1,charged_units=charged_units+?,unknown_attempts=unknown_attempts+1,updated_at=? WHERE day=?',
-        ).run(units, now, day);
+          `INSERT INTO memory_quota_days(day,reserved_calls,unknown_attempts,updated_at) VALUES(?,1,1,?)
+           ON CONFLICT(day) DO UPDATE SET reserved_calls=reserved_calls+1,unknown_attempts=unknown_attempts+1,updated_at=excluded.updated_at`,
+        ).run(day, now);
         db.prepare(
           "UPDATE memory_jobs SET request_json=?,request_hash=?,state='requesting',error_code=NULL,updated_at=? WHERE job_id=?",
         ).run(JSON.stringify(request), hash, now, row.job_id);
@@ -648,9 +669,10 @@ export function createMemoryJobs(
         if (
           db
             .prepare(
-              "SELECT 1 FROM memory_jobs WHERE bucket_id=? AND job_id<>? AND state IN ('queued','requesting','result_ready','blocked_connection')",
+              `SELECT 1 FROM memory_jobs WHERE bucket_id=? AND job_id<>? AND
+               (state IN ('queued','requesting','result_ready','blocked_connection') OR (state='unknown' AND learning_epoch=?))`,
             )
-            .get(row.bucket_id, row.job_id)
+            .get(row.bucket_id, row.job_id, row.learning_epoch)
         )
           fail('memory-version-conflict', '该范围正在处理其他来源');
         const sourceIds = JSON.parse(row.source_ids_json) as string[];
@@ -667,14 +689,11 @@ export function createMemoryJobs(
         )
           fail('memory-source-stale', '来源已过期或尝试次数已用尽');
         if (!memoryJobValid(db, row)) {
-          // A newer automatic publication may replace the baseline without crossing the
-          // learning cutoff. Only explicit retry can requeue these sources; costs survive.
-          db.prepare(
-            "UPDATE memory_sources SET state='pending',job_id=NULL WHERE job_id=? AND state IN ('failed','unknown')",
-          ).run(row.job_id);
+          // The user explicitly requested another attempt against the newer baseline.
           db.prepare(
             "UPDATE memory_jobs SET state='stale',request_json=NULL,result_json=NULL,error_code='baseline_requeued',updated_at=? WHERE job_id=?",
           ).run(Date.now(), row.job_id);
+          createBatchJob(db, bucket, readMemorySettings(db), sourceIds, Date.now(), true);
           const receipt = { version: bucket.version, jobId: row.job_id };
           saveMutation(db, input.requestKey, request, 'retry', receipt);
           return receipt;
@@ -743,6 +762,19 @@ export function createMemoryJobs(
             )
               invalidateJob(db, r, 'source_stale');
           }
+        // Older versions could queue a job after a single turn. Rebatch unsent work
+        // without replaying frozen retries or counting new, size-limited batches twice.
+        for (const row of memoryRows<MemoryJobRow>(
+          db,
+          `SELECT * FROM memory_jobs j WHERE state IN ('queued','blocked_connection') AND request_json IS NULL
+           AND NOT EXISTS (SELECT 1 FROM memory_attempts a WHERE a.job_id=j.job_id)
+           AND NOT EXISTS (SELECT 1 FROM memory_sources s WHERE s.job_id=j.job_id AND s.reason='batch_counted')`,
+        )) {
+          db.prepare(
+            "UPDATE memory_sources SET state='pending',job_id=NULL WHERE job_id=? AND state='claimed'",
+          ).run(row.job_id);
+          invalidateJob(db, row, 'batch_requeued');
+        }
         db.prepare('DELETE FROM memory_attempts WHERE purged=1').run();
         touchMemory(db);
       });

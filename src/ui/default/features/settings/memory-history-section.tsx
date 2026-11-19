@@ -1,6 +1,10 @@
 import { History } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { MemoryJob, MemoryOverview } from '../../../../shared/contracts/memory';
+import {
+  MEMORY_LIMITS,
+  type MemoryJob,
+  type MemoryOverview,
+} from '../../../../shared/contracts/memory';
 import { Button } from '../../components/ui/button';
 import { MemorySettingsSection } from './memory-settings-section';
 
@@ -43,14 +47,15 @@ export function MemoryHistorySection({
         <details className="memory-settings-details">
           <summary>{t('memory.historyDetails')}</summary>
           <div className="memory-history-content">
-            <p className="memory-settings-note">{t('memory.budget')}</p>
+            <p className="memory-settings-note">
+              {t('memory.batchRule', { turns: MEMORY_LIMITS.batchSources })}
+            </p>
             {overview?.usage.slice(0, 7).map((day) => (
               <p key={day.day} className="memory-settings-note">
                 {t('memory.usage', {
                   count: day.reservedCalls,
                   day: day.day,
                   calls: day.reservedCalls,
-                  units: day.chargedUnits,
                   known: day.knownTokens,
                   unknown: day.unknownAttempts,
                 })}
@@ -71,7 +76,6 @@ export function MemoryHistorySection({
                   <p>
                     {t(`memory.status.${job.state}`)} · {new Date(job.updatedAt).toLocaleString()}
                   </p>
-                  {job.errorCode === 'memory-quota-exhausted' && <p>{t('memory.quotaReached')}</p>}
                   {job.errorCode === 'memory-window-unknown' && <p>{t('memory.windowUnknown')}</p>}
                 </div>
                 <div className="memory-settings-actions">

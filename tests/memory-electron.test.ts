@@ -62,6 +62,11 @@ test(
           .getAttribute('aria-checked'),
         'false',
       );
+      const history = page.getByRole('region', { name: '整理记录', exact: true });
+      await history.getByText('查看整理详情', { exact: true }).click();
+      await history
+        .getByText('每个范围累计 4 轮新的有效对话后自动整理一次。', { exact: true })
+        .waitFor();
       await page.getByRole('button', { name: '添加记忆', exact: true }).click();
       assert.equal(await page.getByText('已保存', { exact: true }).count(), 0);
       await page.getByRole('textbox', { name: '内容', exact: true }).fill('请用简体中文回答');

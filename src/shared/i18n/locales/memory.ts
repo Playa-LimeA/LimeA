@@ -39,7 +39,6 @@ export const memoryZh = {
   loadFailed: '部分记忆设置未能加载，请重试。未应用的更改会保留。',
   loading: '正在加载记忆…',
   reload: '重新加载',
-  quotaReached: '今日整理预算已用尽，将等待下一个计费日。',
   windowUnknown: '所选模型的上下文窗口未知或过小，请选择容量明确的模型。',
   title: '记忆',
   description: '保存少量长期偏好和工作约定。仅从开启后的普通对话学习，不补读历史。',
@@ -82,10 +81,9 @@ export const memoryZh = {
   retry: '重试',
   dismiss: '放弃此批',
   unknownWarning: '上次请求可能已被模型服务处理。再次发送可能产生重复费用，是否仍要重试？',
-  budget: '每日最多 20 次请求、100,000 个预估用量单位；已发送请求不退回预算。',
-  usage_one: '{{day}}：{{calls}} 次 · 预扣 {{units}} · 已知词元 {{known}} · {{unknown}} 次用量未知',
-  usage_other:
-    '{{day}}：{{calls}} 次 · 预扣 {{units}} · 已知词元 {{known}} · {{unknown}} 次用量未知',
+  batchRule: '每个范围累计 {{turns}} 轮新的有效对话后自动整理一次。',
+  usage_one: '{{day}}：{{calls}} 次 · 已知词元 {{known}} · {{unknown}} 次用量未知',
+  usage_other: '{{day}}：{{calls}} 次 · 已知词元 {{known}} · {{unknown}} 次用量未知',
   export: '导出记忆',
   purge: '清除全部记忆',
   purgeWarning:
@@ -167,7 +165,6 @@ export const memoryEn = {
   loadFailed: 'Some memory settings could not be loaded. Try again; unapplied changes are kept.',
   loading: 'Loading memory…',
   reload: 'Reload',
-  quotaReached: 'Today’s organization budget is exhausted. Waiting for the next UTC day.',
   windowUnknown:
     'The selected model has an unknown or insufficient context window. Choose a model with known capacity.',
   title: 'Memory',
@@ -215,12 +212,10 @@ export const memoryEn = {
   dismiss: 'Dismiss batch',
   unknownWarning:
     'The model service may already have processed the last request. Sending again may incur duplicate charges. Retry anyway?',
-  budget:
-    'At most 20 requests and 100,000 estimated usage units per UTC day. Sent requests do not refund budget.',
-  usage_one:
-    '{{day}}: {{calls}} request · {{units}} reserved units · {{known}} known tokens · {{unknown}} with unknown usage',
+  batchRule: 'Each scope is organized after {{turns}} new eligible turns.',
+  usage_one: '{{day}}: {{calls}} request · {{known}} known tokens · {{unknown}} with unknown usage',
   usage_other:
-    '{{day}}: {{calls}} requests · {{units}} reserved units · {{known}} known tokens · {{unknown}} with unknown usage',
+    '{{day}}: {{calls}} requests · {{known}} known tokens · {{unknown}} with unknown usage',
   export: 'Export memory',
   purge: 'Clear all memory',
   purgeWarning:
