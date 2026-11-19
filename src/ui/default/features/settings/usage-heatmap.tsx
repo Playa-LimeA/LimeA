@@ -1,93 +1,56 @@
-// Token 活动热力图：52 周纯 DOM 自绘（GitHub 贡献图风格），支持每日/每周/累计三种模式。
-// 网格与色阶算法在 usage-stats-view-model.ts，移植自 Cyrene 的 UsageStatsPanel。
-import { useMemo, useState } from 'react';
+import { cloneElement, useId, useMemo, useState } from 'react';
+import { ActivityCalendar, type Activity, type ThemeInput } from 'react-activity-calendar';
 import { useTranslation } from 'react-i18next';
+import { useColorScheme } from '../../theme/use-theme';
 import {
-  buildHeatmap,
-  filledRowsForValue,
-  formatFullDate,
+  buildHeatmapActivities,
   formatTokenCompact,
-  levelForValue,
+  HEATMAP_MODES,
+  type HeatmapMode,
   type UsageDayPoint,
-} from './usage-stats-view-model.ts';
+} from './usage-stats-view-model';
 
-const HEATMAP_MODES = ['daily', 'weekly', 'cumulative'] as const;
-type HeatmapMode = (typeof HEATMAP_MODES)[number];
-
-interface DisplayCell {
-  key: string;
-  iso: string;
-  level: 0 | 1 | 2 | 3 | 4;
-  hasUsage: boolean;
-  /** 每日模式下单格 tooltip；周/累计模式整列共享一列 tooltip。 */
-  title: string;
-}
-
-interface DisplayColumn {
-  key: string;
-  cells: DisplayCell[];
-  tooltip: string | null;
-}
+const USAGE_LEVEL_COLORS = [
+  'color-mix(in oklch, var(--primary) 25%, var(--ui-usage-heat-base))',
+  'color-mix(in oklch, var(--primary) 45%, var(--ui-usage-heat-base))',
+  'color-mix(in oklch, var(--primary) 70%, var(--ui-usage-heat-base))',
+  'var(--primary)',
+];
+const HEATMAP_COLORS = ['var(--muted)', ...USAGE_LEVEL_COLORS];
+const HEATMAP_THEME: ThemeInput = { light: HEATMAP_COLORS, dark: HEATMAP_COLORS };
 
 export function UsageHeatmap({ days }: { days: readonly UsageDayPoint[] }) {
   const { t, i18n } = useTranslation('shell');
+  const titleId = useId();
+  const colorScheme = useColorScheme();
   const locale = i18n.language;
   const [mode, setMode] = useState<HeatmapMode>('daily');
-  const heat = useMemo(() => buildHeatmap(days, locale), [days, locale]);
-
-  // 周/累计模式重算列色阶：一列自底向上填充 filledRows 行。
-  const displayColumns = useMemo<DisplayColumn[]>(() => {
-    if (mode === 'daily')
-      return heat.columns.map((column) => ({
-        key: column.key,
-        tooltip: null,
-        cells: column.cells.map((cell) => ({
-          key: cell.key,
-          iso: cell.iso,
-          level: cell.level,
-          hasUsage: cell.hasUsage,
-          title: cell.hasUsage
-            ? `${formatFullDate(locale, cell.iso)}：${formatTokenCompact(cell.tokens)} token`
-            : formatFullDate(locale, cell.iso),
-        })),
-      }));
-    const values =
-      mode === 'weekly'
-        ? heat.columns.map((column) => column.weeklyTokens)
-        : heat.columns.reduce<number[]>((acc, column) => {
-            acc.push((acc.at(-1) ?? 0) + column.weeklyTokens);
-            return acc;
-          }, []);
-    const max = Math.max(0, ...values);
-    return heat.columns.map((column, index) => {
-      const value = values[index] ?? 0;
-      const filled = filledRowsForValue(value, max);
-      const level = levelForValue(value, max);
-      const rangeStart = column.cells[0]?.iso ?? '';
-      const rangeEnd = column.cells.at(-1)?.iso ?? '';
-      return {
-        key: column.key,
-        tooltip: `${formatFullDate(locale, rangeStart)} ~ ${formatFullDate(locale, rangeEnd)}：${formatTokenCompact(value)} token`,
-        cells: column.cells.map((cell, offset) => ({
-          key: cell.key,
-          iso: cell.iso,
-          level: offset >= 7 - filled ? level : 0,
-          hasUsage: offset >= 7 - filled && value > 0,
-          title: `${formatFullDate(locale, cell.iso)}：0 token`,
-        })),
-      };
-    });
-  }, [heat, mode, locale]);
+  const data = useMemo(() => buildHeatmapActivities(days, mode), [days, mode]);
+  const monthLabels = useMemo(() => {
+    const format = new Intl.DateTimeFormat(locale, { month: 'short' });
+    return Array.from({ length: 12 }, (_, month) => format.format(new Date(2020, month, 1)));
+  }, [locale]);
+  const descriptions = useMemo(() => {
+    const format = new Intl.DateTimeFormat(locale, { dateStyle: 'long' });
+    const asDate = (iso: string) => new Date(`${iso}T00:00:00`);
+    return new Map(
+      data.map(({ date, count, week }) => {
+        const label = week
+          ? format.formatRange(asDate(week.start), asDate(week.end))
+          : format.format(asDate(date));
+        return [date, `${label} · ${formatTokenCompact(count)} token`];
+      }),
+    );
+  }, [data, locale]);
+  const describe = ({ date }: Activity) => descriptions.get(date) ?? date;
 
   return (
-    <section className="usage-heatmap-section">
+    <section className="usage-heatmap-section" aria-labelledby={titleId}>
       <div className="usage-heatmap-toolbar">
-        <h3 className="usage-section-title">{t('settings.usage_heatmapTitle')}</h3>
-        <div
-          className="usage-range-tabs"
-          role="tablist"
-          aria-label={t('settings.usage_heatmapTitle')}
-        >
+        <h3 className="usage-section-title" id={titleId}>
+          {t('settings.usage_heatmapTitle')}
+        </h3>
+        <div className="usage-range-tabs" role="tablist" aria-labelledby={titleId}>
           {HEATMAP_MODES.map((option) => (
             <button
               key={option}
@@ -103,42 +66,36 @@ export function UsageHeatmap({ days }: { days: readonly UsageDayPoint[] }) {
           ))}
         </div>
       </div>
-      <div className="usage-heatmap-scroll">
-        <div className="usage-heatmap-grid" data-testid="usage-heatmap">
-          {displayColumns.map((column) => (
-            <div
-              key={column.key}
-              className={`usage-heatmap-column ${mode !== 'daily' ? 'is-column-hover' : ''}`}
-              title={column.tooltip ?? undefined}
-            >
-              {column.cells.map((cell) => (
-                <span
-                  key={cell.key}
-                  className={`usage-heat-cell usage-heat-cell--level-${cell.level} ${cell.hasUsage ? 'usage-heat-cell--used' : ''}`}
-                  title={mode === 'daily' ? cell.title : undefined}
-                />
-              ))}
-            </div>
+      <div data-testid="usage-heatmap" className="usage-heatmap-calendar">
+        <ActivityCalendar
+          data={data}
+          blockSize={11}
+          blockMargin={4}
+          blockRadius={2}
+          fontSize={12}
+          weekStart={0}
+          showTotalCount={false}
+          showColorLegend={false}
+          colorScheme={colorScheme}
+          style={{ minWidth: '100%' }}
+          theme={HEATMAP_THEME}
+          labels={{ months: monthLabels }}
+          renderBlock={(block, activity) => {
+            const description = describe(activity);
+            return cloneElement(
+              block,
+              { role: 'img', 'aria-label': description },
+              <title>{description}</title>,
+            );
+          }}
+        />
+        <div className="usage-heatmap-legend">
+          {t('settings.usage_heatmapLess')}
+          {USAGE_LEVEL_COLORS.map((color) => (
+            <span key={color} className="usage-heatmap-swatch" style={{ backgroundColor: color }} />
           ))}
+          {t('settings.usage_heatmapMore')}
         </div>
-        <div className="usage-heatmap-months">
-          {heat.monthLabels.map((label) => (
-            <span
-              key={label.key}
-              className="usage-heatmap-month"
-              style={{ gridColumn: `span ${label.span}` }}
-            >
-              {label.hidden ? '' : label.label}
-            </span>
-          ))}
-        </div>
-      </div>
-      <div className="usage-heatmap-legend" aria-hidden="true">
-        <span className="usage-heatmap-legend-text">{t('settings.usage_heatmapLess')}</span>
-        {[0, 1, 2, 3, 4].map((level) => (
-          <span key={level} className={`usage-heat-cell usage-heat-cell--level-${level}`} />
-        ))}
-        <span className="usage-heatmap-legend-text">{t('settings.usage_heatmapMore')}</span>
       </div>
     </section>
   );

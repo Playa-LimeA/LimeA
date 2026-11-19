@@ -1832,14 +1832,11 @@
   font-weight: 500;
 }
 .usage-heatmap-section {
-  /* 色阶公共底色：主色压暗的同色相暗影（不掺灰），空格与低档从暗到亮一条色带。
-     定义在 section 上，网格与图例都能取到。 */
-  --usage-heat-base: var(--ui-usage-heat-base);
   display: flex;
   flex-direction: column;
   gap: var(--ui-space-3);
   margin-top: var(--ui-space-4);
-  padding: var(--ui-space-4);
+  padding: var(--ui-space-3) var(--ui-space-4);
 }
 .usage-heatmap-toolbar {
   display: flex;
@@ -1848,66 +1845,31 @@
   gap: var(--ui-space-3);
   flex-wrap: wrap;
 }
-/* 32 列等分不滚动（8 个月 × 每月 4 周）：列宽随容器伸缩，格子按 aspect-ratio 保持方形。 */
-.usage-heatmap-grid {
-  display: grid;
-  grid-template-columns: repeat(32, minmax(0, 1fr));
-  gap: 4px;
-}
-.usage-heatmap-column {
-  display: grid;
-  grid-auto-rows: 1fr;
-  gap: 3px;
-  border-radius: 4px;
-}
-.usage-heat-cell {
-  aspect-ratio: 1;
-  width: 100%;
-  border-radius: 3px;
-  background: var(--usage-heat-base);
-  transition: transform 0.12s ease;
-}
-.usage-heat-cell:hover {
-  transform: scale(1.15);
-}
-/* 五档色阶：在主色暗影上逐级加浓主色，全程同色相不掺灰。 */
-.usage-heat-cell--level-1 {
-  background: color-mix(in oklch, var(--primary) 25%, var(--usage-heat-base));
-}
-.usage-heat-cell--level-2 {
-  background: color-mix(in oklch, var(--primary) 45%, var(--usage-heat-base));
-}
-.usage-heat-cell--level-3 {
-  background: color-mix(in oklch, var(--primary) 70%, var(--usage-heat-base));
-}
-.usage-heat-cell--level-4 {
-  background: var(--primary);
-}
-.usage-heatmap-months {
-  display: grid;
-  grid-template-columns: repeat(32, minmax(0, 1fr));
-  gap: 4px;
-  margin-top: 2px;
-}
-.usage-heatmap-month {
-  overflow: hidden;
-  white-space: nowrap;
+.usage-heatmap-calendar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  min-width: 0;
   color: var(--muted-foreground);
-  font-size: var(--ui-text-sm);
+}
+.usage-heatmap-calendar .react-activity-calendar__calendar {
+  /* 充分利用面板宽度，窄窗口沿用活动日历内置的横向滚动。 */
+  inline-size: 100%;
+  min-inline-size: attr(width px);
+  block-size: auto;
 }
 .usage-heatmap-legend {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
-}
-.usage-heatmap-legend .usage-heat-cell {
-  width: 10px;
-  flex: none;
-}
-.usage-heatmap-legend-text {
-  color: var(--muted-foreground);
   font-size: var(--ui-text-sm);
+}
+.usage-heatmap-swatch {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  border-radius: 2px;
 }
 .usage-range-row {
   display: flex;
