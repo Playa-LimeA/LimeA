@@ -2221,9 +2221,9 @@ export const enUS = {
       contextCompactionLimit:
         'This run reached its compaction request limit. Original history and saved pages are preserved. Send another message in the same conversation to continue, or select a model with a larger window.',
       contextHistoryTooLarge:
-        'This archive or history reached the processing limit. Original messages and the previous archive entry are preserved. Adjust the model window and retry in the same conversation.',
+        'Conversation history reached the processing limit. Your original messages are preserved. For standard compaction, try keeping fewer recent turns.',
       contextNoCompressibleHistory:
-        'The context is near the model window limit, with no ended history available to compact, or too much content in this run. Shorten the input, lower the output limit, or continue in the same conversation after this run ends.',
+        'The context is near the model window limit, with no ended history available to compact, or too much content in this run. Shorten the input, lower the output limit, or use a model with a larger window. For standard compaction, you can also keep fewer recent turns.',
       contextArchiveBudget:
         'Archive retrieval is near this run’s context limit. Saved originals and pages are preserved. Continue from the same identifiers in the next run of this conversation.',
       contextArchiveUnavailable:
@@ -2459,6 +2459,18 @@ export const enUS = {
     preferences: 'Preferences',
     preferencesDescription: 'Adjust model requests and assistant interactions.',
     modelRequestSection: 'Model requests',
+    contextCompactionMode: 'Context compaction mode',
+    standardCompaction: 'Standard compaction',
+    indexCompaction: 'Indexed compaction',
+    standardCompactionDescription:
+      'Summarize earlier conversation in about 1,000 characters for future replies.',
+    indexCompactionDescription:
+      'Index earlier conversation so the model can look up original messages when needed.',
+    contextKeepTurns: 'Recent turns to keep',
+    contextKeepTurnsDescription:
+      'Keep these recent exchanges and their tool results in addition to the current turn.',
+    contextTurnCount_one: '{{count}} turn',
+    contextTurnCount_other: '{{count}} turns',
     contextCompactThreshold: 'Automatic compaction threshold (%)',
     contextCompactDescription:
       'Summarize older context at this usage level (10%–100%); may start earlier.',

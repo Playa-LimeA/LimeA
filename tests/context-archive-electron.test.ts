@@ -249,6 +249,10 @@ test('会话归档真实桌面工具、公共库隔离与异步详情不串台',
           .find((channel) => channel.providerId === 'deepseek');
         const model = channel?.models[0];
         if (!channel || !model) throw new Error('test model missing');
+        await window.limea.saveModelPreferences({
+          ...(await window.limea.getModelPreferences()),
+          contextCompactionMode: 'index',
+        });
         await window.limea.saveModelSettings({
           providerId: channel.providerId,
           protocol: 'chat-completions',

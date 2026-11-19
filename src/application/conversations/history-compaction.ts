@@ -13,7 +13,6 @@ import {
 } from './context-compaction.ts';
 
 export type HistoryArchive = Pick<ReturnType<typeof createContextArchiveService>, 'compact'> & {
-  measureHistory: ContextArchiveStore['measureContextArchiveHistory'];
   getHead: ContextArchiveStore['getContextArchiveHead'];
 };
 export type CompactionContext = Pick<

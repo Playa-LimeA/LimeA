@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { createRunController } from '../../harness/core/run-controller.ts';
+import type { ModelPreferences } from '../../shared/contracts/model-preferences.ts';
 import type { ModelDriver } from '../../harness/ports/model-driver.ts';
 import { openDatabase } from '../../infrastructure/database/open-database.ts';
 import type { ConversationCommandReceipt } from '../../shared/contracts/conversation-commands.ts';
@@ -23,7 +24,11 @@ const sourceSessionId = 'command-source';
 async function fixture(
   t: TestContext,
   stream?: ModelDriver['stream'],
-  options: { smallBatches?: boolean; pauseAdmission?: Promise<void> } = {},
+  options: {
+    smallBatches?: boolean;
+    pauseAdmission?: Promise<void>;
+    preferences?: () => ModelPreferences;
+  } = {},
 ) {
   const directory = await mkdtemp(join(tmpdir(), 'limea-conversation-commands-'));
   const db = await openDatabase({
@@ -48,6 +53,12 @@ async function fixture(
   const requests: Request[] = [];
   const variants: (string | undefined)[] = [];
   const runs = createRunController({
+    readModelPreferences: async () =>
+      options.preferences?.() ?? {
+        timeoutMs: 60_000,
+        retryCount: 0,
+        contextCompactionMode: 'index',
+      },
     store: options.pauseAdmission
       ? {
           ...store,
@@ -71,14 +82,14 @@ async function fixture(
         }
       : store,
     runs,
+    measureHistory: options.smallBatches
+      ? async (input) => {
+          const size = await store.measureContextArchiveHistory(input);
+          return { ...size, messageCount: size.messageCount > 2 ? 2049 : size.messageCount };
+        }
+      : store.measureContextArchiveHistory,
     contextArchive: {
       ...archive,
-      measureHistory: options.smallBatches
-        ? async (input) => {
-            const size = await store.measureContextArchiveHistory(input);
-            return { ...size, messageCount: size.messageCount > 2 ? 2049 : size.messageCount };
-          }
-        : store.measureContextArchiveHistory,
       getHead: store.getContextArchiveHead,
     },
     createModelDriver(_connection, _level, _profile, _shell, _runId, _search, _mode, variant) {
@@ -109,7 +120,11 @@ async function fixture(
     conversationMode: 'work',
   });
   let ordinal = 0;
-  const seed = async (content = '历史问题', answer = '历史回答') => {
+  const seed = async (
+    content = '历史问题',
+    answer = '历史回答',
+    status: 'completed' | 'cancelled' = 'completed',
+  ) => {
     const id = `seed-${++ordinal}`;
     const run = await store.beginRun({
       sessionId: sourceSessionId,
@@ -119,7 +134,7 @@ async function fixture(
       outputMessageId: `${id}-output`,
       content,
     });
-    await store.finishRun({ runId: id, revision: 1, status: 'completed', content: answer });
+    await store.finishRun({ runId: id, revision: 1, status, content: answer });
     return run;
   };
   const settle = async (receipt: ConversationCommandReceipt) => {
@@ -391,4 +406,102 @@ test('准入已提交但内存取消句柄尚未建立时，持久取消阻止�
   assert.equal(done.stage, 'cancelled');
   assert.equal(done.bodyDispatched, false);
   assert.equal(f.requests.length, 0);
+});
+
+test('两种压缩方式切换时保留最近轮次，索引从上个入口补齐常规摘要覆盖的原文', async (t) => {
+  const prefs: ModelPreferences = { timeoutMs: 60_000, retryCount: 0 };
+  const f = await fixture(t, undefined, { preferences: () => prefs });
+  async function compact(requestKey: string, content = '') {
+    const offset = f.requests.length;
+    const done = await f.settle(
+      await f.commands.submit(
+        { sourceSessionId, requestKey, command: 'compact', content },
+        connection,
+      ),
+    );
+    assert.equal(done.stage, 'completed');
+    return f.requests.slice(offset);
+  }
+  for (const name of ['甲', '乙', '丙', '丁'])
+    await f.seed(name + '的原始问题', name + '的原始回答');
+  const first = await compact('standard-default', '继续对话');
+  assert.equal(first.length, 2);
+  const prompt = String(first[0]!.messages[0]!.content);
+  assert.match(prompt, /约 1000 字/);
+  assert.match(prompt, /甲的原始问题/);
+  assert.doesNotMatch(prompt, /[乙丙丁]的原始|继续对话/);
+  assert.equal(first[0]!.allowToolCalls, false);
+  const recent = JSON.stringify(first[1]!.messages);
+  for (const name of ['乙', '丙', '丁']) {
+    assert.ok(recent.includes(name + '的原始问题'));
+    assert.ok(recent.includes(name + '的原始回答'));
+  }
+  assert.doesNotMatch(recent, /甲的原始|已发布历史归档入口/);
+  assert.equal((await f.store.getContextCompaction(sourceSessionId))!.throughSequence, 2);
+
+  prefs.contextCompactionMode = 'index';
+  const indexed = await compact('first-index');
+  assert.match(JSON.stringify(indexed.map((r) => r.messages)), /甲的原始问题/);
+  assert.equal((await f.store.getContextCompaction(sourceSessionId))!.throughSequence, 8);
+
+  prefs.contextCompactionMode = 'standard';
+  prefs.contextCompactionKeepTurns = 1;
+  await f.seed('中间的原文证据');
+  await f.seed('保留的末轮');
+  const standard = await compact('after-index');
+  assert.equal(standard.length, 1);
+  assert.match(String(standard[0]!.messages[0]!.content), /此前的历史摘要：已整理历史摘要/);
+  assert.match(String(standard[0]!.messages[0]!.content), /中间的原文证据/);
+  assert.doesNotMatch(String(standard[0]!.messages[0]!.content), /保留的末轮|私有归档/);
+
+  prefs.contextCompactionMode = 'index';
+  const stale = await compact('stale-head', '先回答');
+  assert.equal(stale.length, 1);
+  assert.match(JSON.stringify(stale[0]!.messages), /之前对话的摘要/);
+  assert.doesNotMatch(JSON.stringify(stale[0]!.messages), /已发布历史归档入口/);
+  const rebuilt = await compact('rebuilt-index', '再回答');
+  assert.match(
+    JSON.stringify(rebuilt.filter((r) => r.contextSummary).map((r) => r.messages)),
+    /中间的原文证据/,
+  );
+  assert.match(JSON.stringify(rebuilt.at(-1)!.messages), /已发布历史归档入口/);
+  assert.equal((await f.store.getMessage('seed-1-input'))!.content, '甲的原始问题');
+});
+
+test('跨模式重试沿用冻结的中断回复边界，超长批次也保护其后的原文', async (t) => {
+  const prefs: ModelPreferences = {
+    timeoutMs: 60_000,
+    retryCount: 0,
+    contextCompactionMode: 'index',
+  };
+  const f = await fixture(
+    t,
+    async function* (request) {
+      if (prefs.contextCompactionMode === 'index') throw new Error('索引请求失败');
+      yield { type: 'text-delta', delta: request.contextSummary ? '常规摘要' : '回答' };
+      yield { type: 'finish', finishReason: 'stop' };
+    },
+    { preferences: () => prefs, smallBatches: true },
+  );
+  await f.seed('旧轮一');
+  await f.seed('中断的旧轮', '局部答案', 'cancelled');
+  await f.seed('受保护的最后一轮');
+  const input = {
+    sourceSessionId,
+    requestKey: 'cross-retry',
+    command: 'compact' as const,
+    content: '',
+  };
+  const failed = await f.settle(await f.commands.submit(input, connection));
+  assert.equal(failed.stage, 'failed');
+  assert.equal(failed.compactionThroughSequence, 4);
+  const offset = f.requests.length;
+  prefs.contextCompactionMode = 'standard';
+  const done = await f.settle(await f.commands.retry({ requestKey: input.requestKey }, connection));
+  assert.equal(done.stage, 'completed');
+  assert.equal((await f.store.getContextCompaction(sourceSessionId))!.throughSequence, 4);
+  const prompt = JSON.stringify(f.requests.slice(offset).map((r) => r.messages));
+  assert.match(prompt, /局部答案/);
+  assert.match(prompt, /this run was interrupted/);
+  assert.doesNotMatch(prompt, /受保护的最后一轮/);
 });

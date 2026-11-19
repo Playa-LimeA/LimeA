@@ -3,6 +3,9 @@ import { Network } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import {
+  DEFAULT_COMPACTION_KEEP_TURNS,
+  DEFAULT_COMPACTION_MODE,
+  MAX_COMPACTION_KEEP_TURNS,
   MODEL_RETRY_LIMIT,
   MODEL_TIMEOUT_OPTIONS,
   DEFAULT_MODEL_PREFERENCES,
@@ -71,6 +74,7 @@ export function PreferencesSettingsPage({
       setPending(false);
     }
   }
+  const compactionMode = settings?.contextCompactionMode ?? DEFAULT_COMPACTION_MODE;
   return (
     <section className="settings-page">
       <div className="settings-page-content">
@@ -177,6 +181,59 @@ export function PreferencesSettingsPage({
               )}
             </div>
           </div>
+          <div className="command-setting-row">
+            <div>
+              <h3 id="context-mode-title">{t('settings.contextCompactionMode')}</h3>
+              <p id="context-mode-description">
+                {t(
+                  compactionMode === 'index'
+                    ? 'settings.indexCompactionDescription'
+                    : 'settings.standardCompactionDescription',
+                )}
+              </p>
+            </div>
+            <div className="command-setting-control">
+              <Select
+                value={compactionMode}
+                disabled={!settings || pending}
+                aria-labelledby="context-mode-title"
+                aria-describedby="context-mode-description"
+                options={[
+                  { value: 'standard', label: t('settings.standardCompaction') },
+                  { value: 'index', label: t('settings.indexCompaction') },
+                ]}
+                onValueChange={(value) => {
+                  if (value === 'standard' || value === 'index')
+                    void save({ contextCompactionMode: value });
+                }}
+              />
+            </div>
+          </div>
+          {compactionMode === 'standard' && (
+            <div className="command-setting-row">
+              <div>
+                <h3 id="context-keep-title">{t('settings.contextKeepTurns')}</h3>
+                <p id="context-keep-description">{t('settings.contextKeepTurnsDescription')}</p>
+              </div>
+              <div className="command-setting-control">
+                <Select
+                  value={String(
+                    settings?.contextCompactionKeepTurns ?? DEFAULT_COMPACTION_KEEP_TURNS,
+                  )}
+                  disabled={!settings || pending}
+                  aria-labelledby="context-keep-title"
+                  aria-describedby="context-keep-description"
+                  options={Array.from({ length: MAX_COMPACTION_KEEP_TURNS }, (_, i) => ({
+                    value: String(i + 1),
+                    label: t('settings.contextTurnCount', { count: i + 1 }),
+                  }))}
+                  onValueChange={(value) =>
+                    void save({ contextCompactionKeepTurns: Number(value) })
+                  }
+                />
+              </div>
+            </div>
+          )}
           <div className="command-setting-row">
             <div>
               <h3 id="context-compact-title">{t('settings.contextCompactThreshold')}</h3>

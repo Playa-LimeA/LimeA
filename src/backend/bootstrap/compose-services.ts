@@ -763,9 +763,9 @@ export function composeServices(options: {
       (await database.store.getSideChatParent(id)),
     );
   const chat = createChatService({
+    measureHistory: database.store.measureContextArchiveHistory,
     contextArchive: {
       ...contextArchive,
-      measureHistory: database.store.measureContextArchiveHistory,
       getHead: database.store.getContextArchiveHead,
     },
     projectToolHistory: knowledgeContext.project,

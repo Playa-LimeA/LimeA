@@ -214,6 +214,10 @@ test(
           const channel = (await window.limea.listModelServices())
             .flatMap((vendor) => vendor.channels)
             .find((value) => value.providerId === 'deepseek')!;
+          await window.limea.saveModelPreferences({
+            ...(await window.limea.getModelPreferences()),
+            contextCompactionMode: 'index',
+          });
           await window.limea.saveModelSettings({
             name: '命令输入测试',
             providerId: 'deepseek',

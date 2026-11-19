@@ -100,6 +100,11 @@ test('桌面用量、归档重试与预算耗尽的持久化和重启', { timeou
         .find((item) => item.providerId === 'deepseek');
       if (!channel?.models[0]) throw new Error('test model unavailable');
       const model = channel.models[0];
+      const api = window.limea as unknown as DesktopApi;
+      await api.saveModelPreferences({
+        ...(await api.getModelPreferences()),
+        contextCompactionMode: 'index',
+      });
       await window.limea.saveModelSettings({
         providerId: channel.providerId,
         name: 'Context test',

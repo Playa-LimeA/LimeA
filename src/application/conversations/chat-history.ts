@@ -1,8 +1,13 @@
 import type { ModelMessage } from 'ai';
+import {
+  DEFAULT_COMPACTION_KEEP_TURNS,
+  type ModelPreferences,
+} from '../../shared/contracts/model-preferences.ts';
 import { compactionThreshold, estimateContextTokens } from '../../harness/core/context-usage.ts';
 import type { StartRun } from '../../harness/core/run-types.ts';
 import type { ChatMessage } from '../../shared/contracts/chat.ts';
 import type { ContextArchiveHead } from '../../shared/contracts/context-archive.ts';
+import type { ContextArchiveStore } from '../ports/context-archive-store.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 import {
   ContextHistoryTooLargeError,
@@ -22,10 +27,11 @@ import {
   type HistoryGroup,
   type HistoryProjectionOptions,
 } from './history-projection.ts';
-import { selectHistory } from './history-selection.ts';
+import { olderThanRecentTurns, readTailBoundary, selectHistory } from './history-selection.ts';
 
 export interface HistoryReaderOptions extends HistoryProjectionOptions {
   conversations: ConversationStore;
+  measureHistory?: ContextArchiveStore['measureContextArchiveHistory'];
   contextArchive?: HistoryArchive;
 }
 export type HistoryContext = Pick<
@@ -37,6 +43,17 @@ export type HistoryContext = Pick<
     /** 仅手动前置阶段使用；达到首次冻结的边界即返回，不触发下一轮自动整理。 */
     manualThroughSequence?: number;
   };
+
+function compactionPolicy(options: HistoryReaderOptions, preferences?: ModelPreferences) {
+  if (preferences?.contextCompactionMode !== 'index')
+    return {
+      archive: undefined,
+      keepTurns: preferences?.contextCompactionKeepTurns ?? DEFAULT_COMPACTION_KEEP_TURNS,
+    };
+  if (!options.contextArchive)
+    throw new ChatServiceError('context-archive-unavailable', '索引压缩服务不可用');
+  return { archive: options.contextArchive, keepTurns: 1 };
+}
 
 async function historyUsage(
   store: ConversationStore,
@@ -80,14 +97,12 @@ function boundaryIndexFor(
   groups: HistoryGroup[],
   context: HistoryContext,
   usage: number,
-  oldestOnly: boolean,
-  archiveEnabled: boolean,
-  force = false,
+  policy: ReturnType<typeof compactionPolicy>,
+  trigger: 'auto' | 'oldest' | 'manual',
 ): number | null {
   const threshold = context.preferences?.contextCompactThresholdPercent ?? 80;
   if (
-    force ||
-    oldestOnly ||
+    trigger !== 'auto' ||
     (context.model.contextWindow &&
       usage >=
         compactionThreshold(
@@ -96,20 +111,13 @@ function boundaryIndexFor(
           context.model.contextOutputReserve ?? context.model.maxOutputTokens,
         ))
   ) {
-    const lastUser = groups.findLastIndex((message) => message.role === 'user');
-    let boundaryIndex = oldestOnly ? groups.length - 1 : lastUser - 1;
-    while (
-      boundaryIndex >= 0 &&
-      (groups[boundaryIndex]?.role !== 'assistant' ||
-        (archiveEnabled
-          ? groups[boundaryIndex]?.status === 'partial'
-          : groups[boundaryIndex]?.status !== 'complete'))
-    )
-      boundaryIndex--;
+    let boundaryIndex = groups.findLastIndex(
+      olderThanRecentTurns(trigger === 'oldest' ? 0 : policy.keepTurns),
+    );
     // A single ended turn may itself exceed a newly selected model's window.
     // Keeping it verbatim must not make otherwise safe compaction impossible.
     if (
-      archiveEnabled &&
+      policy.archive &&
       boundaryIndex < 0 &&
       context.model.contextWindow &&
       usage >=
@@ -119,7 +127,7 @@ function boundaryIndexFor(
       boundaryIndex = groups.findLastIndex(
         (message) => message.role === 'assistant' && message.status !== 'partial',
       );
-    if (oldestOnly && boundaryIndex < 0) throw new ContextHistoryTooLargeError();
+    if (trigger === 'oldest' && boundaryIndex < 0) throw new ContextHistoryTooLargeError();
     if (boundaryIndex >= 0) return boundaryIndex;
     if (
       context.model.contextWindow &&
@@ -161,13 +169,16 @@ export function createHistoryReader(
   options: HistoryReaderOptions,
   loadMessage: (id: string) => Promise<ChatMessage>,
 ) {
-  const { conversations, contextArchive: archive } = options;
+  const { conversations } = options;
   return async function readHistory(
     sessionId: string,
     inputMessageId: string,
     context: HistoryContext,
   ): Promise<ModelMessage[]> {
+    const policy = compactionPolicy(options, context.preferences);
+    const { archive, keepTurns } = policy;
     let oldestOnly = false;
+    let throughSequence = context.manualThroughSequence;
     let usePreviousUsage = true;
     for (;;) {
       if (
@@ -187,7 +198,9 @@ export function createHistoryReader(
         throw new ChatServiceError('context-archive-unavailable', '会话归档归属不匹配');
       const selection = await selectHistory({
         store: conversations,
-        archive,
+        measureHistory: options.measureHistory,
+        indexed: Boolean(archive),
+        throughSequence,
         loadMessage,
         project: createHistoryProjector(options, context.runId),
         sessionId,
@@ -197,16 +210,22 @@ export function createHistoryReader(
         oldestOnly,
       });
       if (selection.kind === 'oldest') {
+        if (!archive && throughSequence === undefined) {
+          throughSequence = await readTailBoundary(
+            conversations,
+            sessionId,
+            inputMessageId,
+            stored?.throughSequence ?? 0,
+            keepTurns,
+          );
+        }
+        if (throughSequence !== undefined && throughSequence <= (stored?.throughSequence ?? 0))
+          throw new ContextHistoryTooLargeError();
         oldestOnly = true;
         continue;
       }
       if (selection.kind === 'archive') {
-        await compactArchivedHistory(
-          archive!,
-          context,
-          Math.min(selection.throughSequence, context.manualThroughSequence ?? Infinity),
-          stored,
-        );
+        await compactArchivedHistory(archive!, context, selection.throughSequence, stored);
       } else {
         const groups = selection.groups;
         const usage = await historyUsage(
@@ -223,15 +242,20 @@ export function createHistoryReader(
                 (group) =>
                   group.sequence <= context.manualThroughSequence! &&
                   group.role === 'assistant' &&
-                  (archive ? group.status !== 'partial' : group.status === 'complete'),
+                  group.status !== 'partial',
               )
-            : boundaryIndexFor(groups, context, usage, oldestOnly, Boolean(archive));
+            : boundaryIndexFor(groups, context, usage, policy, oldestOnly ? 'oldest' : 'auto');
         if (index === -1 && context.manualThroughSequence !== undefined)
           throw new ContextNoBoundaryError();
         if (index === null) {
           const messages = groups.flatMap((group) => group.messages);
           return stored
-            ? withSummary(stored.summary, messages, archiveHead, context.model.toolsSupported)
+            ? withSummary(
+                stored.summary,
+                messages,
+                archiveHead?.throughSequence === stored.throughSequence ? archiveHead : null,
+                context.model.toolsSupported,
+              )
             : messages;
         }
         const through = groups[index]!.sequence;
@@ -248,6 +272,7 @@ export function createHistoryReader(
       }
       // 从已提交边界重新计算；压缩前的实测用量不能再次触发整理。
       oldestOnly = false;
+      throughSequence = context.manualThroughSequence;
       usePreviousUsage = false;
     }
   };
@@ -263,9 +288,20 @@ export function createManualHistoryCompactor(
     async boundary(sessionId: string, inputMessageId: string, context: HistoryContext) {
       const stored = await options.conversations.getContextCompaction(sessionId);
       const afterSequence = stored?.throughSequence ?? 0;
+      const policy = compactionPolicy(options, context.preferences);
+      const { archive, keepTurns } = policy;
+      if (!archive)
+        return readTailBoundary(
+          options.conversations,
+          sessionId,
+          inputMessageId,
+          afterSequence,
+          keepTurns,
+        );
       const selection = await selectHistory({
         store: options.conversations,
-        archive: options.contextArchive,
+        measureHistory: options.measureHistory,
+        indexed: true,
         loadMessage,
         project: createHistoryProjector(options, context.runId),
         sessionId,
@@ -283,52 +319,21 @@ export function createManualHistoryCompactor(
           selection.groups,
           true,
         );
-        const index = boundaryIndexFor(
-          selection.groups,
-          context,
-          usage,
-          false,
-          Boolean(options.contextArchive),
-          true,
-        );
+        const index = boundaryIndexFor(selection.groups, context, usage, policy, 'manual');
         return index === null ? afterSequence : selection.groups[index]!.sequence;
       }
-      // 超长历史无需一次载入正文：从末尾查找最近用户轮次之前的已结束回复。
-      let before: import('../ports/conversation-store.ts').MessageCursor | undefined;
-      let latestUser = false;
-      let latestAssistant: number | undefined;
-      let contentLength = 0;
-      for (;;) {
-        const page = await options.conversations.listMessages({
-          sessionId,
-          limit: 100,
-          modelHistory: true,
-          ...(before ? { before } : {}),
-        });
-        for (const message of [...page.items].reverse()) {
-          if (message.sequence <= afterSequence) break;
-          if (message.messageId === inputMessageId || message.status === 'partial') continue;
-          contentLength += message.contentLength;
-          const endedAssistant =
-            message.role === 'assistant' &&
-            (options.contextArchive || message.status === 'complete');
-          if (endedAssistant && latestUser) return message.sequence;
-          if (endedAssistant) latestAssistant ??= message.sequence;
-          if (message.role === 'user') latestUser = true;
-        }
-        if (!page.nextCursor || (page.items[0]?.sequence ?? afterSequence) <= afterSequence) break;
-        before = page.nextCursor;
-      }
       const window = context.model.contextWindow;
-      if (
-        options.contextArchive &&
-        latestAssistant !== undefined &&
-        window &&
-        Math.ceil(contentLength / 3) >=
-          window * 0.9 - (context.model.contextOutputReserve ?? context.model.maxOutputTokens ?? 0)
-      )
-        return latestAssistant;
-      return afterSequence;
+      return readTailBoundary(
+        options.conversations,
+        sessionId,
+        inputMessageId,
+        afterSequence,
+        keepTurns,
+        window
+          ? window * 0.9 -
+              (context.model.contextOutputReserve ?? context.model.maxOutputTokens ?? 0)
+          : undefined,
+      );
     },
     async compact(
       sessionId: string,

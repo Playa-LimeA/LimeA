@@ -17,7 +17,12 @@ import { createContextArchiveService } from './context-archive-service.ts';
 import { createChatService } from './chat-service.ts';
 import { createToolPermissions } from './tool-permissions.ts';
 
-const preferences = { timeoutMs: 300000, retryCount: 0, contextCompactThresholdPercent: 10 };
+const preferences = {
+  contextCompactionMode: 'index' as const,
+  timeoutMs: 300000,
+  retryCount: 0,
+  contextCompactThresholdPercent: 10,
+};
 
 async function seed(
   store: ConversationStore,
@@ -78,9 +83,9 @@ test(
     const chat = createChatService({
       conversations: store,
       runs,
+      measureHistory: store.measureContextArchiveHistory,
       contextArchive: {
         ...archive,
-        measureHistory: store.measureContextArchiveHistory,
         getHead: store.getContextArchiveHead,
       },
       // This deliberately hides original data from normal history projection. Archive input
@@ -222,6 +227,7 @@ test('历史超过加载上限时先走数据库计量和归档，不载入原�
   const terminal = Promise.withResolvers<void>();
   const runs = createRunController({
     store,
+    readModelPreferences: async () => preferences,
     emit(event) {
       if (event.type === 'run-finished') terminal.resolve();
     },
@@ -238,9 +244,9 @@ test('历史超过加载上限时先走数据库计量和归档，不载入原�
       },
     },
     runs,
+    measureHistory: store.measureContextArchiveHistory,
     contextArchive: {
       getHead: async () => null,
-      measureHistory: store.measureContextArchiveHistory,
       async compact(input) {
         compactions++;
         assert.equal(input.expectedThroughSequence, 0);
@@ -321,9 +327,9 @@ test('小窗口可归档唯一已结束长组，当前输入保持完整且不�
   const chat = createChatService({
     conversations: store,
     runs,
+    measureHistory: store.measureContextArchiveHistory,
     contextArchive: {
       ...archive,
-      measureHistory: store.measureContextArchiveHistory,
       getHead: store.getContextArchiveHead,
     },
     createModelDriver: () => ({

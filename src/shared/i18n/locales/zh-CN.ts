@@ -2078,9 +2078,9 @@ export const zhCN = {
       contextCompactionLimit:
         '压缩请求达到本轮上限，原对话和已保存的整理页仍然保留。可在同会话再次发送以继续，也可切换到窗口更大的模型。',
       contextHistoryTooLarge:
-        '本次归档或历史达到处理上限，原对话和旧归档入口仍然保留。可调整模型窗口后在同会话重试。',
+        '历史达到单次处理上限，原始对话已保留。常规压缩可调低保留轮数后重试。',
       contextNoCompressibleHistory:
-        '上下文接近模型窗口上限，当前没有可压缩的已结束历史，或本轮内容已经过大。请缩短输入、调低最大输出，或结束本轮后在同会话继续。',
+        '上下文接近模型窗口上限，当前没有可压缩的已结束历史，或本轮内容已经过大。可缩短输入、调低最大输出或换用更大窗口；使用常规压缩时也可减少保留轮数。',
       contextArchiveBudget:
         '本轮归档回查接近上下文上限，已保存原文和知识页仍然保留。请在同会话下一轮按原标识继续。',
       contextArchiveUnavailable: '该归档不可在当前会话读取，请从当前会话归档目录重新查询。',
@@ -2300,6 +2300,15 @@ export const zhCN = {
     preferences: '偏好设置',
     preferencesDescription: '调整模型请求与助手交互偏好。',
     modelRequestSection: '模型请求',
+    contextCompactionMode: '上下文压缩方式',
+    standardCompaction: '常规压缩',
+    indexCompaction: '索引压缩',
+    standardCompactionDescription: '将较早的对话整理成约 1000 字的摘要，供后续对话使用。',
+    indexCompactionDescription: '为较早的对话建立分层索引，模型可按需回查原文。',
+    contextKeepTurns: '保留最近轮数',
+    contextKeepTurnsDescription: '保留最近几轮问答及其工具结果，当前轮另外保留。',
+    contextTurnCount_one: '{{count}} 轮',
+    contextTurnCount_other: '{{count}} 轮',
     contextCompactThreshold: '自动压缩阈值（%）',
     contextCompactDescription: '上下文达到此比例时压缩旧对话，可能提前触发（10%–100%）。',
     contextCompactSave: '保存',

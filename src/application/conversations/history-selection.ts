@@ -14,7 +14,55 @@ const MAX_HISTORY_BYTES = 8 * 1024 * 1024;
 type OldestBatch = { kind: 'oldest' };
 type ArchiveBoundary = { kind: 'archive'; throughSequence: number };
 type Selected = { kind: 'selected'; records: MessageSummary[] };
+// Consume model-visible records newest first, so tool messages inside a turn never count as turns.
+export function olderThanRecentTurns(keepTurns: number) {
+  let remaining = keepTurns;
+  return (message: Pick<MessageSummary, 'role' | 'status'>) => {
+    if (message.status === 'partial') return false;
+    if (message.role === 'user') {
+      remaining--;
+      return false;
+    }
+    return remaining <= 0;
+  };
+}
+
 type PageStore = Pick<ConversationStore, 'listMessages' | 'listOldestMessages'>;
+
+/** Find the protected tail using only message metadata, including when the body exceeds the read budget. */
+export async function readTailBoundary(
+  store: PageStore,
+  sessionId: string,
+  inputMessageId: string,
+  afterSequence: number,
+  keepTurns: number,
+  indexOverflowLimit?: number,
+) {
+  const eligible = olderThanRecentTurns(keepTurns);
+  let before: MessageCursor | undefined;
+  let lastAssistant: number | undefined;
+  let contentLength = 0;
+  for (;;) {
+    const page = await store.listMessages({
+      sessionId,
+      limit: 100,
+      modelHistory: true,
+      ...(before ? { before } : {}),
+    });
+    for (const message of [...page.items].reverse()) {
+      if (message.sequence <= afterSequence) break;
+      if (message.messageId === inputMessageId || message.status === 'partial') continue;
+      if (eligible(message)) return message.sequence;
+      if (message.role === 'assistant') lastAssistant ??= message.sequence;
+      contentLength += message.contentLength;
+    }
+    if (!page.nextCursor || (page.items[0]?.sequence ?? afterSequence) <= afterSequence) break;
+    before = page.nextCursor;
+  }
+  if (indexOverflowLimit !== undefined && Math.ceil(contentLength / 3) >= indexOverflowLimit)
+    return lastAssistant ?? afterSequence;
+  return afterSequence;
+}
 
 async function recentRecords(
   store: PageStore,
@@ -34,7 +82,7 @@ async function recentRecords(
     });
     for (const message of [...page.items].reverse()) {
       if (message.sequence <= afterSequence) {
-        return { kind: 'selected', records: selected };
+        return { kind: 'selected', records: selected.reverse() };
       }
       if (message.messageId === inputMessageId || message.status === 'partial') continue;
       if (
@@ -48,7 +96,7 @@ async function recentRecords(
     if (!page.nextCursor) break;
     before = page.nextCursor;
   }
-  return { kind: 'selected', records: selected };
+  return { kind: 'selected', records: selected.reverse() };
 }
 
 async function oldestRecords(
@@ -81,24 +129,27 @@ async function oldestRecords(
     bounded.push(message);
   }
   const boundary = bounded.findLastIndex(
-    (message) => message.role === 'assistant' && message.status === 'complete',
+    (message) => message.role === 'assistant' && message.status !== 'partial',
   );
   if (boundary < 0) throw new ContextHistoryTooLargeError();
-  return { kind: 'selected', records: bounded.slice(0, boundary + 1).reverse() };
+  return { kind: 'selected', records: bounded.slice(0, boundary + 1) };
 }
 
 export async function selectHistory(input: {
   store: PageStore;
   loadMessage: (id: string) => Promise<ChatMessage>;
   project: (message: ChatMessage) => Promise<HistoryGroup>;
-  archive?: { measureHistory: ContextArchiveStore['measureContextArchiveHistory'] } | undefined;
+  measureHistory?: ContextArchiveStore['measureContextArchiveHistory'] | undefined;
+  indexed: boolean;
+  /** Inclusive cap when reading an oldest batch. */
+  throughSequence?: number | undefined;
   sessionId: string;
   inputMessageId: string;
   runId: string;
   afterSequence: number;
   oldestOnly: boolean;
 }): Promise<OldestBatch | ArchiveBoundary | { kind: 'groups'; groups: HistoryGroup[] }> {
-  const { store, sessionId, inputMessageId, afterSequence, oldestOnly, archive } = input;
+  const { store, sessionId, inputMessageId, afterSequence, oldestOnly } = input;
   let selected: Selected | OldestBatch | ArchiveBoundary;
   if (oldestOnly) {
     if (!store.listOldestMessages) throw new ContextHistoryTooLargeError();
@@ -106,34 +157,34 @@ export async function selectHistory(input: {
     selected = await oldestRecords(
       store,
       sessionId,
-      current.sequence,
+      Math.min(current.sequence, (input.throughSequence ?? Infinity) + 1),
       afterSequence,
-      Boolean(archive),
+      input.indexed,
     );
   } else {
-    if (archive) {
-      const size = await archive.measureHistory({ runId: input.runId, afterSequence });
+    if (input.measureHistory) {
+      const size = await input.measureHistory({ runId: input.runId, afterSequence });
       if (size.bytes > MAX_HISTORY_BYTES || size.messageCount > MAX_HISTORY_MESSAGES)
         return { kind: 'oldest' };
     }
     selected = await recentRecords(store, sessionId, inputMessageId, afterSequence);
   }
   if (selected.kind !== 'selected') return selected;
-  const loaded = await Promise.all(
-    selected.records.map(({ messageId }) => input.loadMessage(messageId)),
-  );
+  // The normal path has passed preflight. Read oldest batches incrementally until the projected byte limit.
+  const loaded = oldestOnly
+    ? []
+    : await Promise.all(selected.records.map(({ messageId }) => input.loadMessage(messageId)));
   const groups: HistoryGroup[] = [];
   let totalBytes = 0;
-  for (const message of loaded) {
+  for (const [index, record] of selected.records.entries()) {
+    const message = loaded[index] ?? (await input.loadMessage(record.messageId));
     const group = await input.project(message);
     if (totalBytes + group.bytes > MAX_HISTORY_BYTES) {
       if (!oldestOnly) return { kind: 'oldest' };
-      if (group.bytes > MAX_HISTORY_BYTES) throw new ContextHistoryTooLargeError();
-      // 从新到旧收取整组，先给最早的一批做摘要；提交后重新读取较新组。
-      while (totalBytes + group.bytes > MAX_HISTORY_BYTES) totalBytes -= groups.shift()!.bytes;
+      break;
     }
     groups.push(group);
     totalBytes += group.bytes;
   }
-  return { kind: 'groups', groups: groups.reverse() };
+  return { kind: 'groups', groups };
 }

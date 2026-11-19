@@ -77,6 +77,16 @@ test(
       await page.getByRole('option', { name: '10 分钟', exact: true }).click();
       await retry.click();
       await page.getByRole('option', { name: '不重试', exact: true }).click();
+      const mode = page.getByRole('combobox', { name: '上下文压缩方式' });
+      const keepTurns = page.getByRole('combobox', { name: '保留最近轮数' });
+      await mode.getByText('常规压缩').waitFor();
+      await keepTurns.getByText('3 轮').waitFor();
+      await keepTurns.click();
+      await page.getByRole('option', { name: '5 轮', exact: true }).click();
+      await keepTurns.getByText('5 轮').waitFor();
+      await mode.click();
+      await page.getByRole('option', { name: '索引压缩', exact: true }).click();
+      await keepTurns.waitFor({ state: 'hidden' });
       const threshold = page.getByRole('slider', { name: '自动压缩阈值（%）' });
       const waitForThreshold = (value: number) =>
         page.waitForFunction((value) => {
@@ -158,6 +168,8 @@ test(
         {
           timeoutMs: 600_000,
           retryCount: 0,
+          contextCompactionMode: 'index',
+          contextCompactionKeepTurns: 5,
           contextCompactThresholdPercent: savedThreshold,
           maxOutputTokens: 16384,
         },
@@ -172,12 +184,19 @@ test(
         {
           timeoutMs: 600_000,
           retryCount: 0,
+          contextCompactionMode: 'index',
+          contextCompactionKeepTurns: 5,
           contextCompactThresholdPercent: savedThreshold,
           maxOutputTokens: 16384,
         },
       );
       await page.getByRole('button', { name: '打开设置', exact: true }).first().click();
       await page.getByRole('button', { name: '偏好设置', exact: true }).click();
+      const restoredMode = page.getByRole('combobox', { name: '上下文压缩方式' });
+      await restoredMode.getByText('索引压缩').waitFor();
+      await restoredMode.click();
+      await page.getByRole('option', { name: '常规压缩', exact: true }).click();
+      await page.getByRole('combobox', { name: '保留最近轮数' }).getByText('5 轮').waitFor();
       await page.getByRole('combobox', { name: '请求总时限' }).getByText('10 分钟').waitFor();
       await page.getByRole('combobox', { name: '自动重试次数' }).getByText('不重试').waitFor();
       assert.equal(

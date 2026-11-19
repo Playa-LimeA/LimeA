@@ -2085,14 +2085,22 @@ for (const ending of ['cancelled', 'failed', 'process-interrupted'] as const) {
               return oldest
                 ? {
                     ...page,
-                    items: page.items.map((m) => ({ ...m, contentLength: 9 * 1024 * 1024 })),
+                    items: page.items.map((m) =>
+                      m.runId === run.runId ? { ...m, contentLength: 9 * 1024 * 1024 } : m,
+                    ),
                   }
                 : page;
             },
           } as ConversationStore;
           const service = createChatService({
             conversations,
-            runs: create(),
+            runs: create({
+              readModelPreferences: async () => ({
+                timeoutMs: 60_000,
+                retryCount: 0,
+                contextCompactionKeepTurns: 1,
+              }),
+            }),
             // 不提供 runtimeHistory：普通工具历史不应依赖子代理事件。
             createModelDriver: () => ({
               contextWindow: 32000,
@@ -2242,6 +2250,7 @@ test('自动压缩保存摘要和边界，重开数据库后保留近期历史�
         timeoutMs: 300000,
         retryCount: 0,
         contextCompactThresholdPercent: 10,
+        contextCompactionKeepTurns: 1,
       }),
     });
     const service = createChatService({
@@ -2317,6 +2326,7 @@ test('摘要请求失败不保存压缩边界或发送正常模型请求', { tim
         timeoutMs: 300000,
         retryCount: 0,
         contextCompactThresholdPercent: 10,
+        contextCompactionKeepTurns: 1,
       }),
     });
     const service = createChatService({
@@ -2369,6 +2379,7 @@ test('取消正在生成的摘要不写入压缩边界', { timeout: 10000 }, asy
         timeoutMs: 300000,
         retryCount: 0,
         contextCompactThresholdPercent: 10,
+        contextCompactionKeepTurns: 1,
       }),
     });
     const service = createChatService({
@@ -2503,6 +2514,7 @@ test('分段摘要后续请求失败时保留原边界并记录已完成请求',
           timeoutMs: 300000,
           retryCount: 0,
           contextCompactThresholdPercent: 10,
+          contextCompactionKeepTurns: 1,
         }),
       }),
       createModelDriver: () => ({
@@ -2562,6 +2574,7 @@ test('摘要输出截断失败仍记录模型报告的用量', { timeout: 10000 
           timeoutMs: 300000,
           retryCount: 0,
           contextCompactThresholdPercent: 10,
+          contextCompactionKeepTurns: 1,
         }),
       }),
       createModelDriver: () => ({
@@ -2623,6 +2636,7 @@ for (const scenario of ['保存冲突', '保存前取消'] as const) {
           timeoutMs: 300000,
           retryCount: 0,
           contextCompactThresholdPercent: 10,
+          contextCompactionKeepTurns: 1,
         }),
       });
       const conversations = {
@@ -2692,7 +2706,13 @@ test('历史必然超过摘要请求上限时提示并保留原始对话', { tim
     let calls = 0;
     const service = createChatService({
       conversations: store as ConversationStore,
-      runs: create(),
+      runs: create({
+        readModelPreferences: async () => ({
+          timeoutMs: 60_000,
+          retryCount: 0,
+          contextCompactionKeepTurns: 1,
+        }),
+      }),
       createModelDriver: () => ({
         contextWindow: 2048,
         async *stream() {
@@ -2755,7 +2775,13 @@ for (const priorBoundary of [false, true]) {
         let ordinaryRequests = 0;
         const chat = createChatService({
           conversations,
-          runs: create(),
+          runs: create({
+            readModelPreferences: async () => ({
+              timeoutMs: 60_000,
+              retryCount: 0,
+              contextCompactionKeepTurns: 1,
+            }),
+          }),
           createModelDriver: () => ({
             contextWindow: 2048,
             async *stream(input) {
@@ -2852,7 +2878,11 @@ test('工具结果膨胀超出读取预算时分批压缩最早的完整历史',
       )
         await tick();
       assert.equal((await store.getRun(started.run.runId)).status, 'completed');
-      assert.ok(await store.getContextCompaction(sessionId));
+      assert.equal(
+        (await store.getContextCompaction(sessionId))?.throughSequence,
+        14,
+        '超限批次仍保留最近三轮',
+      );
       assert.equal(summaries, 1, '压缩后不能继续使用压缩前的模型用量');
       assert.equal((await store.getMessage(`${sessionId}-0-input`)).content, '问题0');
     } finally {
@@ -2890,7 +2920,13 @@ test('超长历史裁去较新组后没有助手边界时拒绝发送部分历�
     let calls = 0;
     const service = createChatService({
       conversations: conversations as unknown as ConversationStore,
-      runs: create(),
+      runs: create({
+        readModelPreferences: async () => ({
+          timeoutMs: 60_000,
+          retryCount: 0,
+          contextCompactionKeepTurns: 1,
+        }),
+      }),
       createModelDriver: () => ({
         async *stream() {
           calls++;

@@ -63,24 +63,24 @@ test(
   { timeout: 180_000 },
   async () => {
     const directory = await mkdtemp(join(tmpdir(), 'limea-conversation-commands-'));
-    const requests: { text: string; body: { tools?: unknown[] }; archive: boolean }[] = [];
-    let pauseArchive = false;
+    const requests: { text: string; body: { tools?: unknown[] }; summary: boolean }[] = [];
+    let pauseSummary = false;
     const pending = new Set<ServerResponse>();
     const server = createServer(async (request, response) => {
       let text = '';
       for await (const chunk of request) text += chunk;
-      const archive = text.includes('请将以下历史整理为本会话的私有归档');
-      requests.push({ text, body: JSON.parse(text), archive });
+      const summary = text.includes('请将以下历史压缩成供后续对话继续使用的准确摘要');
+      requests.push({ text, body: JSON.parse(text), summary });
       response.writeHead(200, { 'content-type': 'text/event-stream' });
       response.flushHeaders();
-      if ((archive && pauseArchive) || (!archive && text.includes('_HOLD_MAIN_'))) {
+      if ((summary && pauseSummary) || (!summary && text.includes('_HOLD_MAIN_'))) {
         pending.add(response);
         response.on('close', () => pending.delete(response));
         return;
       }
       response.end(
         protocolStream('chat-completions', {
-          chunks: [archive ? '保存原始问题和回答的私有归档' : `模型回答-${requests.length}`],
+          chunks: [summary ? '较早问答的常规摘要' : `模型回答-${requests.length}`],
         }),
       );
     });
@@ -183,6 +183,10 @@ test(
           const channel = (await window.limea.listModelServices())
             .flatMap((vendor) => vendor.channels)
             .find((entry) => entry.providerId === 'deepseek')!;
+          await window.limea.saveModelPreferences({
+            ...(await window.limea.getModelPreferences()),
+            contextCompactionKeepTurns: 1,
+          });
           await window.limea.saveModelSettings({
             name: '命令本地夹具',
             providerId: 'deepseek',
@@ -208,16 +212,16 @@ test(
       assert.equal(compacted.stage, 'completed');
       assert.equal(compacted.bodyDispatched, true);
       assert.equal(compacted.compactionCompleted, true);
-      assert.ok(
-        requests.some((value) => value.archive),
-        '短上下文也主动压缩',
-      );
-      assert.ok(
-        requests
-          .filter((value) => value.archive)
-          .every((value) => !value.text.includes('_SEND_AFTER_COMPACT_')),
-      );
-      assert.equal(requests.at(-1)!.archive, false);
+      assert.equal(requests.length, 2, '短历史只需一次常规摘要请求和一次回答请求');
+      assert.equal(requests[0]!.summary, true);
+      assert.equal(requests[0]!.body.tools, undefined);
+      assert.match(requests[0]!.text, /约 1000 字/);
+      assert.match(requests[0]!.text, /原始问题-1/);
+      assert.doesNotMatch(requests[0]!.text, /原始问题-3|_SEND_AFTER_COMPACT_/);
+      assert.equal(requests[1]!.summary, false);
+      assert.match(requests[1]!.text, /较早问答的常规摘要/);
+      assert.match(requests[1]!.text, /原始回答-3/);
+      assert.doesNotMatch(requests[1]!.text, /原始问题-1|已发布历史归档入口/);
       assert.ok(requests.at(-1)!.text.includes('_SEND_AFTER_COMPACT_'));
       const totalAfterCompact = requests.length;
       const retried = await page.evaluate(() =>
@@ -301,11 +305,11 @@ test(
       assert.equal((await settled(page, 'pure-compact')).stage, 'completed');
       assert.ok(requests.length > pureCompactStart);
       assert.ok(
-        requests.slice(pureCompactStart).every((value) => value.archive),
-        '纯压缩只发归档请求',
+        requests.slice(pureCompactStart).every((value) => value.summary),
+        '纯压缩只发摘要请求',
       );
 
-      pauseArchive = true;
+      pauseSummary = true;
       await submit(page, {
         requestKey: 'cancel-compact',
         sourceSessionId: 'cancel-source',
@@ -322,7 +326,7 @@ test(
       const cancelled = await settled(page, 'cancel-compact');
       assert.equal(cancelled.bodyDispatched, false);
       assert.equal(cancelled.stage, 'cancelled');
-      pauseArchive = false;
+      pauseSummary = false;
       for (const response of pending) response.destroy();
       pending.clear();
       const countBeforeContinue = requests.length;
@@ -346,7 +350,7 @@ test(
         requests
           .slice(countBeforeContinue)
           .every((value) => !value.text.includes('_NEVER_DISPATCH_')),
-        '未派发正文不进入下一轮历史或归档',
+        '未派发正文不进入下一轮历史或摘要',
       );
 
       const countBeforeRestart = requests.length;

@@ -598,7 +598,9 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           fail('attempt-conflict', '上下文摘要已变化');
         const boundary = db
           .prepare(
-            "SELECT sequence FROM messages WHERE session_id=? AND sequence=? AND role='assistant' AND status='complete'",
+            `SELECT m.sequence FROM messages m JOIN runs r ON r.run_id=m.run_id AND r.session_id=m.session_id
+             WHERE m.session_id=? AND m.sequence=? AND m.role='assistant' AND m.status IN ('complete','interrupted')
+             AND r.status<>'running' AND ${modelMessagePredicate(db, 'm')}`,
           )
           .get(input.sessionId, input.throughSequence);
         const current = getMessage(run.inputMessageId);

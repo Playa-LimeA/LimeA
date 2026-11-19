@@ -51,7 +51,11 @@ async function historyFixture(t: TestContext) {
     options: Partial<
       Pick<
         ChatOptions,
-        'conversations' | 'runtimeHistory' | 'projectToolHistory' | 'contextArchive'
+        | 'conversations'
+        | 'runtimeHistory'
+        | 'projectToolHistory'
+        | 'contextArchive'
+        | 'measureHistory'
       >
     > = {},
     driver: ModelDriver = {
@@ -61,6 +65,7 @@ async function historyFixture(t: TestContext) {
       },
     },
     tools?: RunControllerOptions['tools'],
+    mode: 'standard' | 'index' = 'standard',
   ) {
     const done = Promise.withResolvers<void>();
     const requests: Request[] = [];
@@ -68,6 +73,12 @@ async function historyFixture(t: TestContext) {
     const runs = createRunController({
       store,
       ...(tools ? { tools } : {}),
+      readModelPreferences: async () => ({
+        timeoutMs: 60_000,
+        retryCount: 0,
+        contextCompactionMode: mode,
+        contextCompactionKeepTurns: 1,
+      }),
       onDiagnostic(event, detail) {
         if (event === 'run.load-history-error' || event === 'run.catch')
           errors.push((detail as { error: Error }).error);
@@ -367,46 +378,52 @@ for (const [scenario, serviceError, terminalError] of [
   test('聊天历史交接：' + scenario, { timeout: 10000 }, async (t) => {
     const { store, start, past } = await historyFixture(t);
     await past('old');
-    const { run, errors, requests } = await start({
-      conversations: {
-        ...store,
-        listOldestMessages: scenario === '归档资源上限' ? store.listOldestMessages : async () => [],
-        async listMessages(input) {
-          const page = await store.listMessages(input);
-          return {
-            ...page,
-            items: page.items.map((m) => ({ ...m, contentLength: 9 * 1024 * 1024 })),
-          };
+    const { run, errors, requests } = await start(
+      {
+        conversations: {
+          ...store,
+          listOldestMessages:
+            scenario === '归档资源上限' ? store.listOldestMessages : async () => [],
+          async listMessages(input) {
+            const page = await store.listMessages(input);
+            return {
+              ...page,
+              items: page.items.map((m) => ({ ...m, contentLength: 9 * 1024 * 1024 })),
+            };
+          },
         },
-      },
-      ...(scenario === '兼容摘要无边界'
-        ? {}
-        : {
-            contextArchive: {
-              getHead: async () =>
-                scenario === '入口归属'
-                  ? {
-                      sessionId: 'other',
-                      jobId: 'job',
-                      rootPageId: 'root',
-                      throughSequence: 2,
-                      summary: '其他会话',
-                      revision: 1,
-                    }
-                  : null,
+        ...(scenario === '兼容摘要无边界'
+          ? {}
+          : {
               measureHistory: async () => ({
                 bytes: 9 * 1024 * 1024,
                 messageCount: 2,
                 oldestThroughSequence: null,
               }),
-              compact: async () => {
-                throw Object.assign(new Error('resource'), {
-                  detail: { code: 'context-archive-limit' },
-                });
+              contextArchive: {
+                getHead: async () =>
+                  scenario === '入口归属'
+                    ? {
+                        sessionId: 'other',
+                        jobId: 'job',
+                        rootPageId: 'root',
+                        throughSequence: 2,
+                        summary: '其他会话',
+                        revision: 1,
+                      }
+                    : null,
+                compact: async () => {
+                  throw Object.assign(new Error('resource'), {
+                    detail: { code: 'context-archive-limit' },
+                  });
+                },
               },
-            },
-          }),
-    });
+            }),
+      },
+      undefined,
+      undefined,
+      scenario === '兼容摘要无边界' ? 'standard' : 'index',
+    );
     assert.equal(errors[0]?.code ?? errors[0]?.message, serviceError);
     assert.equal(run.status, 'failed');
     assert.equal(run.errorCode, terminalError);

@@ -154,6 +154,7 @@ test('真实桌面展示归档阶段与批次、终态回放，并隔离切换�
           ...settings,
           retryCount: 0,
           contextCompactThresholdPercent: 10,
+          contextCompactionMode: 'index',
         });
       },
       `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`,
