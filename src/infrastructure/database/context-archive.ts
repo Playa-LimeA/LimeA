@@ -204,6 +204,11 @@ export function createContextArchiveRepositories(
           sql: 'SELECT payload value FROM command_result_deliveries WHERE rowid=? AND run_id=?',
           args: [Number(sourceId), origin.runId],
         };
+      case 'steer':
+        return {
+          sql: "SELECT content value FROM session_inputs WHERE input_id=? AND run_id=? AND step_id IS NOT NULL AND state IN ('requested','delivered')",
+          args: [sourceId, origin.runId],
+        };
       case 'image':
         return {
           sql: "SELECT json_object('source',source,'metadata',json(metadata_json)) value FROM message_images WHERE rowid=? AND message_id=?",
@@ -270,6 +275,9 @@ export function createContextArchiveRepositories(
       )
       .all(basic.messageId);
     if (!parts.length) insert(`${prefix}.0000000001.content`, 'content', basic.messageId, {});
+    const steersAvailable = Boolean(
+      db.prepare("SELECT 1 FROM sqlite_schema WHERE name='session_inputs'").get(),
+    );
     const recoveriesAvailable = Boolean(
       db.prepare("SELECT 1 FROM sqlite_schema WHERE name='model_attempt_recoveries'").get(),
     );
@@ -352,6 +360,22 @@ export function createContextArchiveRepositories(
           { kind: 'command-observation', ordinal },
         );
       }
+      // 运行中引导按模型实际看到的位置（同一分块位置的观察之后）归档为用户输入。
+      if (steersAvailable)
+        for (const steer of db
+          .prepare(
+            "SELECT input_id,sequence,before_part_ordinal FROM session_inputs WHERE run_id=? AND step_id IS NOT NULL AND state IN ('requested','delivered') ORDER BY before_part_ordinal,sequence",
+          )
+          .all(basic.runId)) {
+          const ordinal =
+            steer.before_part_ordinal === null ? 2147483646 : Number(steer.before_part_ordinal);
+          insert(
+            `${prefix}.${String(ordinal * 2).padStart(10, '0')}.usr${String(steer.sequence).padStart(16, '0')}`,
+            'steer',
+            String(steer.input_id),
+            { kind: 'user-steer', ordinal },
+          );
+        }
     }
     const total = db
       .prepare(
@@ -411,6 +435,9 @@ export function createContextArchiveRepositories(
   const methods: SyncStore = {
     measureContextArchiveHistory(input) {
       const r = run(input.runId);
+      const steerBytes = db.prepare("SELECT 1 FROM sqlite_schema WHERE name='session_inputs'").get()
+        ? "+coalesce((SELECT sum(length(CAST(s.content AS BLOB))+256) FROM session_inputs s WHERE s.run_id=m.run_id AND s.step_id IS NOT NULL AND s.state IN ('requested','delivered')),0)"
+        : '';
       const after = integer(input.afterSequence);
       const before = integer(
         input.beforeSequence ?? Number(r.input_sequence),
@@ -422,7 +449,7 @@ export function createContextArchiveRepositories(
           `SELECT count(*) n,coalesce(sum(length(CAST(m.content AS BLOB)) + 512 +
         coalesce((SELECT sum(length(CAST(p.content AS BLOB))+256) FROM message_parts p WHERE p.message_id=m.message_id),0)+
         coalesce((SELECT sum(length(CAST(coalesce(t.input_json,'') AS BLOB))+length(CAST(coalesce(t.result_json,'') AS BLOB))+1024) FROM tool_executions t WHERE t.message_id=m.message_id),0)+
-        CASE WHEN m.role='assistant' THEN coalesce((SELECT sum(length(CAST(e.text AS BLOB))+256) FROM subagent_events e WHERE e.delivery_run_id=m.run_id AND e.delivered_step IS NOT NULL),0)+coalesce((SELECT sum(length(CAST(d.payload AS BLOB))+256) FROM command_result_deliveries d WHERE d.run_id=m.run_id AND d.source='observation'),0) ELSE 0 END),0) bytes
+        CASE WHEN m.role='assistant' THEN coalesce((SELECT sum(length(CAST(e.text AS BLOB))+256) FROM subagent_events e WHERE e.delivery_run_id=m.run_id AND e.delivered_step IS NOT NULL),0)+coalesce((SELECT sum(length(CAST(d.payload AS BLOB))+256) FROM command_result_deliveries d WHERE d.run_id=m.run_id AND d.source='observation'),0)${steerBytes} ELSE 0 END),0) bytes
         FROM messages m WHERE m.session_id=? AND m.sequence>? AND m.sequence<? AND ${modelMessagePredicate(db, 'm')}`,
         )
         .get(String(r.session_id), after, before)!;
