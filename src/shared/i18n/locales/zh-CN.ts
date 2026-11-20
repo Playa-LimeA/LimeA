@@ -2107,6 +2107,9 @@ export const zhCN = {
     profileName: '本地用户',
     profilePage: {
       favoriteModel: '偏爱模型',
+      favoriteCharacters: '偏爱角色',
+      characterTokens: '累计词元',
+      deletedCharacter: '已删除角色',
       title: '个人资料',
       navigation: '个人资料与免责声明',
       edit: '编辑资料',

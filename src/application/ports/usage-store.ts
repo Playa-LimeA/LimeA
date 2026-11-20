@@ -1,4 +1,6 @@
-/** 用量统计的原始聚合行；token 只统计成功请求。 */
+import type { FavoriteCharacterUsage } from '../../shared/contracts/usage-stats.ts';
+
+/** 用量统计的原始聚合行；普通请求只统计成功用量。 */
 export interface UsageBucket {
   /** 按调用端时区归日后的天数序号（epoch 天数）。 */
   dayIndex: number;
@@ -18,4 +20,8 @@ export interface UsageBucket {
 export interface UsageStore {
   /** 传入调用端时区相对 UTC 的偏移毫秒数，返回全量按天、按模型的聚合行。 */
   queryUsageBuckets(offsetMs: number): Promise<UsageBucket[]>;
+  queryProfileUsage(offsetMs: number): Promise<{
+    buckets: UsageBucket[];
+    favoriteCharacters: FavoriteCharacterUsage[];
+  }>;
 }

@@ -2268,6 +2268,9 @@ export const enUS = {
     },
     profilePage: {
       favoriteModel: 'Favorite model',
+      favoriteCharacters: 'Favorite characters',
+      characterTokens: 'Lifetime tokens',
+      deletedCharacter: 'Deleted character',
       title: 'Personal profile',
       navigation: 'Profile and disclaimer',
       edit: 'Edit profile',

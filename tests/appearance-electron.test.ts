@@ -76,6 +76,7 @@ test('个人资料独占活动热力图，封面与昵称跨模式和重启保�
     await page.locator('.cy-mode-switch__label:visible').getByText('Work', { exact: true }).click();
     await openProfile(page);
     const profile = page.getByRole('region', { name: '个人资料', exact: true });
+    assert.equal(await profile.getByRole('region', { name: '偏爱角色' }).count(), 0);
     assert.deepEqual(await profile.locator('.profile-metrics > div').nth(1).allTextContents(), [
       '偏爱模型—',
     ]);

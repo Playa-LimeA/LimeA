@@ -20,6 +20,7 @@ const DAILY_LIMIT_DAYS = 730;
 const requestSchema = z
   .object({
     range: z.enum(USAGE_STATS_RANGES),
+    includeFavoriteCharacters: z.boolean().optional(),
     timeZone: z.string().max(64).optional(),
   })
   .strict();
@@ -259,7 +260,10 @@ export function createUsageStatsService(options: { store: UsageStore }) {
       const now = Date.now();
       const timeZone = input.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
       const offsetMs = timeZoneOffsetMs(timeZone, now);
-      const buckets = await store.queryUsageBuckets(offsetMs);
+      const profile = input.includeFavoriteCharacters
+        ? await store.queryProfileUsage(offsetMs)
+        : undefined;
+      const buckets = profile?.buckets ?? (await store.queryUsageBuckets(offsetMs));
       const todayIndex = Math.floor((now + offsetMs) / DAY_MS);
       const dayTotals = new Map<number, number>();
       for (const bucket of buckets)
@@ -274,6 +278,7 @@ export function createUsageStatsService(options: { store: UsageStore }) {
         heatmap: buildHeatmap(dayTotals, todayIndex, offsetMs),
         dailyModelUsage: buildDailyModelUsage(buckets, rangeStartIndex, todayIndex, offsetMs),
         models: buildModelUsage(buckets, rangeStartIndex),
+        ...(profile && { favoriteCharacters: profile.favoriteCharacters }),
       };
     },
   };

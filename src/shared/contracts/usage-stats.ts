@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { characterAvatarSchema } from './characters.ts';
+import { characterWorkSchema } from './character-work.ts';
 
 /** 用量统计的时间范围；all 表示全部历史。 */
 export const USAGE_STATS_RANGES = ['7d', '30d', 'all'] as const;
@@ -6,6 +8,7 @@ export type UsageStatsRange = (typeof USAGE_STATS_RANGES)[number];
 export const usageStatsRangeSchema = z.enum(USAGE_STATS_RANGES);
 
 export const usageStatsFavoriteModelSchema = z.object({
+  /** 跨渠道合并后的接口模型标识。 */
   modelId: z.string().nullable(),
   totalTokens: z.number(),
   share: z.number(),
@@ -84,6 +87,15 @@ export const usageStatsModelUsageSchema = z.object({
 });
 export type UsageStatsModelUsage = z.infer<typeof usageStatsModelUsageSchema>;
 
+export const favoriteCharacterUsageSchema = z.object({
+  characterId: z.string(),
+  totalTokens: z.number().int().positive(),
+  name: z.string().nullable(),
+  avatar: characterAvatarSchema.nullable(),
+  work: characterWorkSchema.nullable(),
+});
+export type FavoriteCharacterUsage = z.infer<typeof favoriteCharacterUsageSchema>;
+
 export const usageStatsSnapshotSchema = z
   .object({
     range: z.enum(USAGE_STATS_RANGES),
@@ -94,12 +106,15 @@ export const usageStatsSnapshotSchema = z
     heatmap: usageStatsHeatmapSchema,
     dailyModelUsage: z.array(usageStatsDailyModelUsageSchema),
     models: z.array(usageStatsModelUsageSchema),
+    favoriteCharacters: z.array(favoriteCharacterUsageSchema).max(4).optional(),
   })
   .strict();
 export type UsageStatsSnapshot = z.infer<typeof usageStatsSnapshotSchema>;
 
 export interface UsageStatsRequest {
   range: UsageStatsRange;
+  /** 个人资料页附带按全部历史用量排序的角色。 */
+  includeFavoriteCharacters?: boolean;
   /** 统计按调用端时区归日；缺省时按宿主系统时区处理。 */
   timeZone?: string;
 }

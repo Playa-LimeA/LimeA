@@ -10,7 +10,11 @@ interface UsageStatsState {
   failed: boolean;
 }
 
-export function useUsageStats(services: UsageServices, range: UsageStatsRange) {
+export function useUsageStats(
+  services: UsageServices,
+  range: UsageStatsRange,
+  { includeFavoriteCharacters = false } = {},
+) {
   const [state, setState] = useState<UsageStatsState>({
     snapshot: null,
     loading: true,
@@ -24,17 +28,19 @@ export function useUsageStats(services: UsageServices, range: UsageStatsRange) {
       loading: true,
       failed: false,
     }));
-    void services.getUsageStats({ range }).then(
-      (snapshot) => {
-        if (current) setState({ snapshot, loading: false, failed: false });
-      },
-      () => {
-        if (current) setState((previous) => ({ ...previous, failed: true, loading: false }));
-      },
-    );
+    void services
+      .getUsageStats({ range, ...(includeFavoriteCharacters && { includeFavoriteCharacters }) })
+      .then(
+        (snapshot) => {
+          if (current) setState({ snapshot, loading: false, failed: false });
+        },
+        () => {
+          if (current) setState((previous) => ({ ...previous, failed: true, loading: false }));
+        },
+      );
     return () => {
       current = false;
     };
-  }, [services, range, revision]);
+  }, [services, range, revision, includeFavoriteCharacters]);
   return { ...state, refresh };
 }

@@ -185,6 +185,7 @@ function statsWithBuckets(buckets: UsageBucket[]) {
   return createUsageStatsService({
     store: {
       queryUsageBuckets: async () => buckets,
+      queryProfileUsage: async () => assert.fail('普通用量查询不读取角色排行'),
     },
   });
 }
@@ -317,4 +318,82 @@ test('空库快照提供零值与全空热力图', async () => {
   assert.equal(snapshot.summary.favoriteModel, null);
   assert.equal(snapshot.dailyModelUsage.length, 730);
   assert.equal(snapshot.heatmap.weeks.length, 26);
+});
+
+test('资料页按运行快照统计前四角色，保留已删除角色并读取最新资料', async (t) => {
+  const db = await createSchema(':memory:');
+  t.after(() => db.close());
+  const repo = createUsageStatsRepositories(db);
+  assert.deepEqual(repo.queryProfileUsage(0), { buckets: [], favoriteCharacters: [] });
+  db.exec('CREATE TABLE sessions(session_id TEXT PRIMARY KEY)');
+  for (const file of [
+    '0026_character_library.sql',
+    '0027_conversation_characters.sql',
+    '0034_context_compaction.sql',
+  ]) {
+    db.exec(await readFile(join(migrationsDirectory, file), 'utf8'));
+  }
+  const work = { id: 'work', name: '作品' };
+  const avatar = { kind: 'builtin', id: 'limia' };
+  db.prepare('INSERT INTO character_library VALUES(?,?)').run('role-a', 2);
+  const revision = db.prepare("INSERT INTO character_revisions VALUES(?,?,?,'{}',X'00')");
+  revision.run('role-a', 1, JSON.stringify({ name: '旧名字' }));
+  revision.run('role-a', 2, JSON.stringify({ name: '新名字', work, avatar }));
+  const entries = [
+    ['role-a', 1, 50],
+    ['role-a', 2, 20],
+    ['deleted', 1, 80],
+    ['role-b', 1, 40],
+    ['role-c', 1, 30],
+    ['role-d', 1, 30],
+    ['builtin:blank', 1, 800],
+    [null, 1, 900],
+  ] as const;
+  const now = Date.now();
+  for (const [index, [characterId, revision, totalTokens]] of entries.entries()) {
+    const attemptId = String(index);
+    if (characterId)
+      db.prepare('INSERT INTO run_characters VALUES(?,?)').run(
+        `run-${attemptId}`,
+        JSON.stringify({ characterId, revision }),
+      );
+    insertAttempt(db, {
+      attemptId,
+      modelId: `model-${index}`,
+      status: 'succeeded',
+      finishedAt: now,
+      totalTokens,
+    });
+  }
+  const summary = db.prepare(`INSERT INTO context_compaction_attempts
+    (attempt_id,session_id,run_id,model_id,status,started_at,finished_at,total_tokens)
+    VALUES(?,'session','run-0','summary-model',?,?,?,?)`);
+  summary.run('charged', 'cancelled', now - 1, now, 20);
+  summary.run('unused', 'interrupted', now - 1, now, 1000);
+
+  const profile = repo.queryProfileUsage(0);
+  assert.deepEqual(profile.buckets, repo.queryUsageBuckets(0));
+  assert.deepEqual(
+    profile.favoriteCharacters.map(({ characterId, totalTokens }) => [characterId, totalTokens]),
+    [
+      ['role-a', 90],
+      ['deleted', 80],
+      ['role-b', 40],
+      ['role-c', 30],
+    ],
+  );
+  assert.deepEqual(profile.favoriteCharacters[0], {
+    characterId: 'role-a',
+    name: '新名字',
+    work,
+    avatar,
+    totalTokens: 90,
+  });
+  assert.deepEqual(profile.favoriteCharacters[1], {
+    characterId: 'deleted',
+    name: null,
+    work: null,
+    avatar: null,
+    totalTokens: 80,
+  });
 });

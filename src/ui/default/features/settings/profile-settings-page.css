@@ -1,7 +1,10 @@
-.profile-card {
+.profile-card,
+.profile-favorites {
   border: 1px solid var(--border-subtle);
   border-radius: var(--ui-radius-lg);
   background: var(--settings-card-background);
+}
+.profile-card {
   overflow: hidden;
 }
 
@@ -132,7 +135,98 @@
   gap: var(--ui-space-3);
   color: var(--muted-foreground);
 }
+
+.profile-favorites {
+  margin-top: var(--ui-space-5);
+  padding: var(--ui-space-5) clamp(16px, 3cqi, 30px) var(--ui-space-2);
+}
+.profile-favorites header,
+.profile-favorites li,
+.profile-favorite-work {
+  display: flex;
+  align-items: center;
+}
+.profile-favorites header {
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  margin-bottom: var(--ui-space-1);
+}
+.profile-favorites h2 {
+  margin: 0;
+  font-size: var(--ui-text-base);
+  font-weight: var(--ui-weight-semibold);
+}
+.profile-favorites header > span,
+.profile-favorite-rank,
+.profile-favorite-work {
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+}
+.profile-favorites ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.profile-favorites li {
+  gap: var(--ui-space-4);
+  padding-block: var(--ui-space-3);
+}
+.profile-favorites li + li {
+  border-top: 1px solid var(--border-subtle);
+}
+.profile-favorite-rank {
+  min-width: 1ch;
+  font-variant-numeric: tabular-nums;
+}
+.profile-favorite-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 58px;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--ui-radius-lg);
+  background: var(--surface-raised);
+  color: var(--muted-foreground);
+}
+.profile-favorite-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.profile-favorite-identity {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: var(--ui-space-1);
+  overflow-wrap: anywhere;
+}
+.profile-favorite-identity strong,
+.profile-favorite-usage {
+  color: var(--foreground);
+  font-size: var(--ui-text-lg);
+  font-weight: var(--ui-weight-semibold);
+}
+.profile-favorite-work {
+  gap: var(--ui-space-1-5);
+}
+.profile-favorite-work :is(svg, img) {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border-radius: var(--ui-radius-sm);
+}
+.profile-favorite-usage {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
 @container (max-width: 560px) {
+  .profile-favorites li {
+    gap: var(--ui-space-2);
+  }
+  .profile-favorite-avatar {
+    width: 46px;
+  }
   .profile-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

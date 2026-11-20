@@ -347,6 +347,7 @@ export const STORE_METHODS: StoreMethod[] = [
   'listOldestMessages',
   'getMessage',
   'queryUsageBuckets',
+  'queryProfileUsage',
   'beginFileChange',
   'abandonFileChange',
   'settleFileChange',

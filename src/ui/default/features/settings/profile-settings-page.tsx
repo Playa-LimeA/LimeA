@@ -1,8 +1,10 @@
 import { useMemo } from 'react';
 import { Pencil, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import type { CharacterLibraryApi } from '../../../../shared/contracts/character-library';
 import { Button } from '../../components/ui/button';
 import { ProfileCover } from './profile-cover';
+import { FavoriteCharacters } from './favorite-characters';
 import { UsageHeatmap } from './usage-heatmap';
 import { formatTokenCompact } from './usage-stats-view-model';
 import { useUsageStats, type UsageServices } from './use-usage-stats';
@@ -14,13 +16,15 @@ export function ProfileSettingsPage({
   avatarUrl,
   onEdit,
 }: {
-  services: UsageServices;
+  services: UsageServices & Pick<CharacterLibraryApi, 'getCharacterWorkIcon'>;
   nickname: string;
   avatarUrl: string | null;
   onEdit: () => void;
 }) {
   const { t } = useTranslation('shell');
-  const { snapshot, loading, failed, refresh } = useUsageStats(services, 'all');
+  const { snapshot, loading, failed, refresh } = useUsageStats(services, 'all', {
+    includeFavoriteCharacters: true,
+  });
   const days = useMemo(
     () =>
       (snapshot?.dailyModelUsage ?? []).map((day) => ({
@@ -100,6 +104,9 @@ export function ProfileSettingsPage({
             )}
           </div>
         </div>
+        {snapshot?.favoriteCharacters && snapshot.favoriteCharacters.length > 0 && (
+          <FavoriteCharacters characters={snapshot.favoriteCharacters} services={services} />
+        )}
       </div>
     </section>
   );
