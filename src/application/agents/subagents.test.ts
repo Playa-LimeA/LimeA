@@ -771,7 +771,16 @@ for (const status of ['completed', 'cancelled', 'failed'] as const) {
 test('已消费的中断要求进入摘要，未消费要求留在收件箱，压缩仍使用完整回复边界', async () => {
   const f = await fixture();
   const agents = createAgentService({ store: f.store, cancelRun: () => false });
-  const runs = createRunController({ store: f.store, emit: () => {} });
+  const runs = createRunController({
+    store: f.store,
+    emit: () => {},
+    readModelPreferences: async () => ({
+      timeoutMs: 60_000,
+      retryCount: 0,
+      contextCompactionMode: 'standard',
+      contextCompactionKeepTurns: 1,
+    }),
+  });
   const summaries: string[] = [];
   const chat = createChatService({
     conversations: f.store,
@@ -841,7 +850,9 @@ test('已消费的中断要求进入摘要，未消费要求留在收件箱，�
       { sessionId: 'root', requestKey: 'next', content: 'continue' },
       { offeringId: 'test/model', apiKey: 'local-test' },
     );
-    await eventually(() => f.db.store.getRun(next.run.runId)?.status === 'completed');
+    await eventually(() => f.db.store.getRun(next.run.runId)?.finishedAt != null);
+    const finished = f.db.store.getRun(next.run.runId);
+    assert.equal(finished?.status, 'completed', finished?.errorCode ?? '后续运行应成功完成');
     assert.ok(summaries.join('').includes('preserve config.json'));
     assert.ok(!summaries.join('').includes('unconsumed instruction'));
     assert.equal(f.db.store.getContextCompaction('root')?.throughSequence, 4);
