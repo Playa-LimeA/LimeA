@@ -82,7 +82,7 @@ function buildSummary(
   let successRequests = 0;
   let failedRequests = 0;
   let totalRequests = 0;
-  const modelTokens = new Map<string | null, number>();
+  const modelTokens = new Map<string, number>();
   for (const bucket of buckets) {
     totalTokens += bucket.totalTokens;
     inputTokens += bucket.inputTokens;
@@ -93,11 +93,15 @@ function buildSummary(
     successRequests += bucket.succeededRequests;
     failedRequests += bucket.failedRequests;
     totalRequests += bucket.totalRequests;
-    if (bucket.totalTokens > 0)
-      modelTokens.set(bucket.modelId, (modelTokens.get(bucket.modelId) ?? 0) + bucket.totalTokens);
+    if (bucket.modelId && bucket.totalTokens > 0) {
+      // 历史调用标识为「渠道/接口模型标识」或裸标识，模型本身也可能包含斜杠。
+      const modelId = bucket.modelId.slice(bucket.modelId.indexOf('/') + 1).trim();
+      if (modelId) modelTokens.set(modelId, (modelTokens.get(modelId) ?? 0) + bucket.totalTokens);
+    }
   }
-  const favorite =
-    [...modelTokens.entries()].sort(([, left], [, right]) => right - left)[0] ?? null;
+  const favorite = [...modelTokens].sort(
+    ([leftId, left], [rightId, right]) => right - left || leftId.localeCompare(rightId, 'en'),
+  )[0];
   const activeDays = [...dayTotals.values()].filter((value) => value > 0).length;
   const streaks = countStreaks(
     [...dayTotals.entries()].filter(([, value]) => value > 0).map(([day]) => day),

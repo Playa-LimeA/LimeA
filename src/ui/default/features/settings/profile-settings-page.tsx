@@ -33,8 +33,8 @@ export function ProfileSettingsPage({
   const metrics = summary && [
     { label: t('settings.usage_lifetimeTotal'), value: formatTokenCompact(summary.totalTokens) },
     {
-      label: t('settings.usage_lifetimePeakDay'),
-      value: formatTokenCompact(summary.peakDayTokens),
+      label: t('settings.profilePage.favoriteModel'),
+      value: summary.favoriteModel?.modelId ?? '—',
     },
     {
       label: t('settings.usage_activeDays'),

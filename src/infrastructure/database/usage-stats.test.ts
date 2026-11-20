@@ -165,10 +165,8 @@ test('用量聚合按天与模型分桶，token 只计入成功请求', async ()
   }
 });
 
-test('用量快照组装总览、热力图、趋势与占比', async () => {
-  const now = Date.now();
-  const todayIndex = Math.floor(now / DAY_MS);
-  const bucket = (dayIndex: number, modelId: string | null, totalTokens: number): UsageBucket => ({
+function bucket(dayIndex: number, modelId: string | null, totalTokens: number): UsageBucket {
+  return {
     dayIndex,
     modelId,
     succeededRequests: 1,
@@ -180,7 +178,60 @@ test('用量快照组装总览、热力图、趋势与占比', async () => {
     cacheReadTokens: 0,
     cacheWriteTokens: 0,
     totalTokens,
+  };
+}
+
+function statsWithBuckets(buckets: UsageBucket[]) {
+  return createUsageStatsService({
+    store: {
+      queryUsageBuckets: async () => buckets,
+    },
   });
+}
+
+test('偏爱模型按全量词元合并跨渠道与旧裸标识，保留模型命名空间和版本', async () => {
+  const today = Math.floor(Date.now() / DAY_MS);
+  const buckets = [
+    bucket(today - 800, 'channel-a/gpt-6.2', 40),
+    bucket(today, 'channel-b/gpt-6.2', 35),
+    bucket(today, 'gpt-6.2', 25),
+    { ...bucket(today, 'channel-a/gpt-6.2-mini', 90), succeededRequests: 20, totalRequests: 20 },
+    bucket(today, 'channel-b/vendor/gpt-6.2', 60),
+    bucket(today, null, 150),
+  ];
+  const service = statsWithBuckets(buckets);
+  const { summary } = await service.appUsage({ range: 'all', timeZone: 'UTC' });
+  assert.deepEqual(summary.favoriteModel, {
+    modelId: 'gpt-6.2',
+    totalTokens: 100,
+    share: 100 / 400,
+  });
+
+  buckets.push(bucket(today, 'channel-a/vendor/gpt-6.2', 50));
+  const { summary: updated } = await service.appUsage({ range: 'all', timeZone: 'UTC' });
+  assert.deepEqual(updated.favoriteModel, {
+    modelId: 'vendor/gpt-6.2',
+    totalTokens: 110,
+    share: 110 / 450,
+  });
+});
+
+test('没有具名用量时不选偏爱模型，同分时按模型标识排序', async () => {
+  const today = Math.floor(Date.now() / DAY_MS);
+  const buckets = [
+    bucket(today, null, 500),
+    bucket(today, 'channel/', 10),
+    bucket(today, 'empty', 0),
+  ];
+  const service = statsWithBuckets(buckets);
+  assert.equal((await service.appUsage({ range: 'all' })).summary.favoriteModel, null);
+  buckets.push(bucket(today, 'channel/z', 20), bucket(today, 'channel/a', 20));
+  assert.equal((await service.appUsage({ range: 'all' })).summary.favoriteModel?.modelId, 'a');
+});
+
+test('用量快照组装总览、热力图、趋势与占比', async () => {
+  const now = Date.now();
+  const todayIndex = Math.floor(now / DAY_MS);
   const buckets: UsageBucket[] = [
     bucket(todayIndex, 'model-a', 300),
     bucket(todayIndex, 'model-b', 100),
@@ -188,9 +239,7 @@ test('用量快照组装总览、热力图、趋势与占比', async () => {
     // 更早的历史：计入总览，但超出 7d 趋势窗口。
     bucket(todayIndex - 40, 'model-c', 900),
   ];
-  const service = createUsageStatsService({
-    store: { queryUsageBuckets: async () => buckets },
-  });
+  const service = statsWithBuckets(buckets);
   const snapshot = await service.appUsage({ range: '7d', timeZone: 'UTC' });
   // 总览按全量历史统计。
   assert.equal(snapshot.summary.totalTokens, 300 + 100 + 200 + 900);
@@ -261,7 +310,7 @@ test('摘要失败或取消请求的已报告用量按模型和日期合并', as
 });
 
 test('空库快照提供零值与全空热力图', async () => {
-  const service = createUsageStatsService({ store: { queryUsageBuckets: async () => [] } });
+  const service = statsWithBuckets([]);
   const snapshot = await service.appUsage({ range: 'all' });
   assert.equal(snapshot.summary.totalTokens, 0);
   assert.equal(snapshot.summary.totalRequests, 0);

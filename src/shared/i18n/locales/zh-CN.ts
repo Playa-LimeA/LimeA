@@ -2106,6 +2106,7 @@ export const zhCN = {
     open: '打开设置',
     profileName: '本地用户',
     profilePage: {
+      favoriteModel: '偏爱模型',
       title: '个人资料',
       navigation: '个人资料与免责声明',
       edit: '编辑资料',

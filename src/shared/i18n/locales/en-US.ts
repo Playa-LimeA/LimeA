@@ -2267,6 +2267,7 @@ export const enUS = {
       english: 'English',
     },
     profilePage: {
+      favoriteModel: 'Favorite model',
       title: 'Personal profile',
       navigation: 'Profile and disclaimer',
       edit: 'Edit profile',
