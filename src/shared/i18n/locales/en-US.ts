@@ -2266,6 +2266,17 @@ export const enUS = {
       simplifiedChinese: 'Simplified Chinese',
       english: 'English',
     },
+    profilePage: {
+      title: 'Personal profile',
+      navigation: 'Profile and disclaimer',
+      edit: 'Edit profile',
+      changeCover: 'Change cover',
+      resetCover: 'Restore default cover',
+      coverInvalid: 'Choose a PNG, JPEG or WebP image up to 8 MB.',
+      coverFailed: 'Couldn’t update the cover. Try again or choose another image.',
+      days_one: '{{count}} day',
+      days_other: '{{count}} days',
+    },
     userProfile: {
       title: 'My profile',
       description:
@@ -2503,7 +2514,7 @@ export const enUS = {
     speechSynthesis: 'Speech synthesis',
     speechRecognition: 'Speech recognition',
     usage: 'Usage statistics',
-    usageDescription: 'View model usage, trends and activity.',
+    usageDescription: 'View lifetime usage, daily trends and usage by model.',
     usage_lifetimeSection: 'Lifetime usage',
     usage_lifetimeTotal: 'Total tokens',
     usage_lifetimePeakDay: 'Peak day',

@@ -71,6 +71,7 @@ import { SkillsSettingsPage } from '../settings/skills-settings-page';
 import { KnowledgeSettingsPage } from '../settings/knowledge-settings-page';
 import { KnowledgeReferenceProvider } from '../knowledge/knowledge-preview';
 import { UsageSettingsPage } from '../settings/usage-settings-page';
+import { ProfileSettingsPage } from '../settings/profile-settings-page';
 import { AutomationsPage } from '../automations/automations-page';
 import '../automations/automations.css';
 import { SpeechProvider } from '../speech/speech-context';
@@ -95,6 +96,26 @@ type KnowledgeChatDraft = KnowledgeChatRequest & {
 };
 
 export function WorkspacePage({ services }: { services: DesktopApi }) {
+  const [nickname, setNickname] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    void services
+      .getUserProfile()
+      .then((profile) => {
+        if (current) setNickname(profile.nickname);
+      })
+      .catch(() => undefined);
+    void services
+      .getUserAvatar()
+      .then((avatar) => {
+        if (current) setAvatarUrl(avatar);
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [services]);
   const [mode, setMode] = useState<ActiveConversationMode>('work');
   const [visited, setVisited] = useState<readonly ActiveConversationMode[]>(['work']);
   const [knowledgeChat, setKnowledgeChat] = useState<KnowledgeChatDraft | null>(null);
@@ -126,6 +147,10 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
           <WorkspaceContent
             key={item}
             services={services}
+            nickname={nickname}
+            avatarUrl={avatarUrl}
+            onNicknameChange={setNickname}
+            onAvatarChange={setAvatarUrl}
             conversationMode={item}
             active={mode === item}
             onModeChange={changeMode}
@@ -141,6 +166,10 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
 
 function WorkspaceContent({
   services,
+  nickname,
+  avatarUrl,
+  onNicknameChange,
+  onAvatarChange,
   conversationMode,
   active,
   onModeChange,
@@ -149,6 +178,10 @@ function WorkspaceContent({
   onKnowledgeChatHandled,
 }: {
   services: DesktopApi;
+  nickname: string;
+  avatarUrl: string | null;
+  onNicknameChange: (nickname: string) => void;
+  onAvatarChange: (avatar: string | null) => void;
   conversationMode: ActiveConversationMode;
   active: boolean;
   onModeChange: (mode: ConversationMode) => void;
@@ -224,9 +257,8 @@ function WorkspaceContent({
   const [requestDetails, setRequestDetails] = useState<RequestDetailsIdentity | null>(null);
   const [fileNavigation, setFileNavigation] = useState<FileNavigationRequest | null>(null);
   const [requestContainer, setRequestContainer] = useState<HTMLElement | null>(null);
+  const [settingsContainer, setSettingsContainer] = useState<HTMLDivElement | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [nickname, setNickname] = useState('');
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const requestTrigger = useRef<HTMLElement | null>(null);
   const latestRequest =
     chat.messages.findLast((message) => message.role === 'assistant')?.modelRequest ?? null;
@@ -660,21 +692,6 @@ function WorkspaceContent({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [startNewSession, active]);
-
-  useEffect(() => {
-    // 挂载时并行读取昵称与头像，失败时静默保留默认值。
-    let current = true;
-    void Promise.all([services.getUserProfile(), services.getUserAvatar()])
-      .then(([profile, avatar]) => {
-        if (!current) return;
-        setNickname(profile.nickname);
-        setAvatarUrl(avatar);
-      })
-      .catch(() => undefined);
-    return () => {
-      current = false;
-    };
-  }, [services]);
 
   const toggleDetails = useCallback(() => {
     const panel = detailsPanelRef.current;
@@ -1181,6 +1198,7 @@ function WorkspaceContent({
                 {hasOpenedSettings && (
                   <div
                     className="workspace-single-surface"
+                    ref={setSettingsContainer}
                     data-inactive={activeView !== 'settings'}
                     inert={activeView !== 'settings'}
                   >
@@ -1238,6 +1256,16 @@ function WorkspaceContent({
                       />
                     ) : settingsPage === 'usage' ? (
                       <UsageSettingsPage services={services} />
+                    ) : settingsPage === 'profile' ? (
+                      active &&
+                      activeView === 'settings' && (
+                        <ProfileSettingsPage
+                          services={services}
+                          nickname={nickname}
+                          avatarUrl={avatarUrl}
+                          onEdit={() => setProfileOpen(true)}
+                        />
+                      )
                     ) : settingsPage === 'disclaimer' ? (
                       <DisclaimerSettingsPage />
                     ) : settingsPage === 'general' ? (
@@ -1523,13 +1551,13 @@ function WorkspaceContent({
             </div>
           </div>
           <UserProfileDialog
-            container={requestContainer}
+            container={activeView === 'settings' ? settingsContainer : requestContainer}
             open={active && profileOpen}
             services={services}
             avatarUrl={avatarUrl}
-            onAvatarChange={setAvatarUrl}
+            onAvatarChange={onAvatarChange}
             onOpenChange={setProfileOpen}
-            onSaved={(profile) => setNickname(profile.nickname)}
+            onSaved={(profile) => onNicknameChange(profile.nickname)}
           />
         </main>
       </TooltipProvider>

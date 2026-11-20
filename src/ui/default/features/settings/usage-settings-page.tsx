@@ -1,15 +1,14 @@
-import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BarChart3, RefreshCcw } from 'lucide-react';
-import type { DesktopApi } from '../../../../shared/contracts/app';
 import {
   usageStatsRangeSchema,
   type UsageStatsRange,
   type UsageStatsSnapshot,
 } from '../../../../shared/contracts/usage-stats';
-import { UsageHeatmap } from './usage-heatmap.tsx';
+import { useUsageStats, type UsageServices } from './use-usage-stats';
 import { Select } from '../../components/ui/select';
-import { formatTokenCompact, type UsageDayPoint } from './usage-stats-view-model.ts';
+import { formatTokenCompact } from './usage-stats-view-model.ts';
 
 // 图表库初始化开销较大，且设置页打开时并不一定看图，这里按需加载两个图表模块。
 const UsageTrendChart = lazy(() =>
@@ -18,40 +17,6 @@ const UsageTrendChart = lazy(() =>
 const UsageModelPieChart = lazy(() =>
   import('./usage-charts.tsx').then((module) => ({ default: module.UsageModelPieChart })),
 );
-
-type UsageServices = Pick<DesktopApi, 'getUsageStats'>;
-
-interface UsageStatsState {
-  snapshot: UsageStatsSnapshot | null;
-  loading: boolean;
-  failed: boolean;
-}
-
-/** 拉取指定范围的用量快照；范围切换和刷新共用同一个加载状态。 */
-function useUsageStats(services: UsageServices, range: UsageStatsRange) {
-  const [state, setState] = useState<UsageStatsState>({
-    snapshot: null,
-    loading: true,
-    failed: false,
-  });
-  const load = useCallback(() => {
-    let current = true;
-    setState((previous) => ({ snapshot: previous.snapshot, loading: true, failed: false }));
-    services
-      .getUsageStats({ range })
-      .then((snapshot) => {
-        if (current) setState({ snapshot, loading: false, failed: false });
-      })
-      .catch(() => {
-        if (current) setState((previous) => ({ ...previous, loading: false, failed: true }));
-      });
-    return () => {
-      current = false;
-    };
-  }, [services, range]);
-  useEffect(() => load(), [load]);
-  return { ...state, refresh: load };
-}
 
 function formatPercent(value: number): string {
   return `${(value * 100).toFixed(1)}%`;
@@ -110,7 +75,7 @@ function ChartSuspense({ children }: { children: React.ReactNode }) {
 
 export function UsageSettingsPage({ services }: { services: UsageServices }) {
   const { t } = useTranslation('shell');
-  // 全量快照驱动总览条与热力图；范围快照驱动趋势图与占比图。
+  // 全量快照驱动总览条；范围快照驱动趋势图与占比图。
   const lifetime = useUsageStats(services, 'all');
   const [range, setRange] = useState<UsageStatsRange>('7d');
   const [trendMode, setTrendMode] = useState<'bar' | 'line'>('bar');
@@ -118,15 +83,6 @@ export function UsageSettingsPage({ services }: { services: UsageServices }) {
   const empty = !scoped.loading && scoped.snapshot && scoped.snapshot.summary.totalRequests === 0;
   const snapshot = scoped.snapshot;
   const showCharts = snapshot && !empty && snapshot.summary.totalTokens > 0;
-  // 热力图按天取数：全量快照的每日模型序列折算成当月累计 token。
-  const heatDays = useMemo<UsageDayPoint[]>(
-    () =>
-      (lifetime.snapshot?.dailyModelUsage ?? []).map((day) => ({
-        iso: day.date,
-        tokens: day.models.reduce((sum, model) => sum + model.totalTokens, 0),
-      })),
-    [lifetime.snapshot],
-  );
   return (
     <section className="settings-page">
       <div className="settings-page-content">
@@ -142,7 +98,6 @@ export function UsageSettingsPage({ services }: { services: UsageServices }) {
         {lifetime.failed && (
           <p className="command-setting-note">{t('settings.usage_loadFailed')}</p>
         )}
-        {!lifetime.loading && <UsageHeatmap days={heatDays} />}
         <div className="usage-range-row">
           <h3 className="usage-section-title">{t('settings.usage_rangeSection')}</h3>
           <div
