@@ -436,6 +436,8 @@ export function createDatabaseClient(options: {
     listSessionSteers: (input) => invoke('listSessionSteers', input),
     pruneModelAttemptBodies: (input) => invoke('pruneModelAttemptBodies', input),
     queryUsageBuckets: (offsetMs) => invoke('queryUsageBuckets', offsetMs),
+    queryProfileUsage: (offsetMs, includePluginCalls) =>
+      invoke('queryProfileUsage', offsetMs, includePluginCalls),
     createQuestion: (input) => invoke('createQuestion', input),
     getQuestion: (input) => invoke('getQuestion', input),
     gradePopQuiz: (input) => invoke('gradePopQuiz', input),

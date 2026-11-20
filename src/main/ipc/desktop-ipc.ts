@@ -29,7 +29,7 @@ import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { saveSearchSourceSchema, searchProviderId } from '../../shared/contracts/web-search';
 import { pluginCommandInputSchema, pluginViewMode } from '../../shared/contracts/plugin-management';
 import { removeSkillInputSchema, setSkillEnabledInputSchema } from '../../shared/contracts/skills';
-import { usageStatsRangeSchema } from '../../shared/contracts/usage-stats';
+import { usageStatsRangeSchema, type UsageStatsRequest } from '../../shared/contracts/usage-stats';
 import { fileChangeDiffRequestSchema } from '../../shared/contracts/file-change-diff';
 import {
   fileChangeCardRequestSchema,
@@ -623,19 +623,18 @@ export function registerDesktopIpc(
     assertMainFrame(event);
     return backend.request({ type: 'get-session-cache-usage', input });
   });
-  ipcMain.handle(
-    DESKTOP_IPC.getUsageStats,
-    (event, input: { range: string; timeZone?: string }) => {
-      assertMainFrame(event);
-      return backend.request({
-        type: 'get-usage-stats',
-        input: {
-          range: usageStatsRangeSchema.parse(input?.range),
-          ...(typeof input?.timeZone === 'string' ? { timeZone: input.timeZone } : {}),
-        },
-      });
-    },
-  );
+  ipcMain.handle(DESKTOP_IPC.getUsageStats, (event, input: UsageStatsRequest) => {
+    assertMainFrame(event);
+    return backend.request({
+      type: 'get-usage-stats',
+      input: {
+        range: usageStatsRangeSchema.parse(input?.range),
+        ...(input.includeFavoriteCharacters === true && { includeFavoriteCharacters: true }),
+        ...(input.includeProfileRankings === true && { includeProfileRankings: true }),
+        ...(typeof input?.timeZone === 'string' ? { timeZone: input.timeZone } : {}),
+      },
+    });
+  });
   ipcMain.handle(DESKTOP_IPC.getFileChanges, (event, raw: unknown) => {
     assertMainFrame(event);
     return backend.request({

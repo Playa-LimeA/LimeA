@@ -304,6 +304,15 @@ test(
       const sessionId = sessions.items[0]!.sessionId;
       assert.equal(sessions.items[0]?.characterId, role.characterId);
       assert.equal(sessions.items[0]?.characterRevision, 1);
+      const favorites = await page.evaluate(async () => {
+        const api = (window as unknown as { limea: DesktopApi }).limea;
+        return (await api.getUsageStats({ range: 'all', includeFavoriteCharacters: true }))
+          .favoriteCharacters;
+      });
+      assert.equal(favorites?.length, 1);
+      assert.equal(favorites[0]?.characterId, role.characterId);
+      assert.equal(favorites[0]?.name, '昔涟');
+      assert.equal(favorites[0]?.totalTokens, 13);
       await expectAvatar(page, sessionId, roleAvatar, 2);
       await page.screenshot({ path: resolve('artifacts/session-role-avatars.png') });
       assert.equal(requests.length, 1);

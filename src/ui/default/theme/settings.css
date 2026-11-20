@@ -252,7 +252,9 @@
 .settings-nav-item:disabled {
   opacity: 0.86;
 }
-.settings-legal-navigation {
+.settings-footer-navigation {
+  display: grid;
+  gap: var(--ui-gap-nav);
   flex: 0 0 auto;
   margin: var(--ui-space-3) var(--ui-space-2) var(--ui-space-2);
   padding-top: var(--ui-space-2);

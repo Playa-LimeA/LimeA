@@ -8,6 +8,7 @@ import test from 'node:test';
 import { createUsageStatsRepositories } from './usage-stats.ts';
 import { createUsageStatsService } from '../../application/usage-stats/usage-stats-service.ts';
 import type { UsageBucket } from '../../application/ports/usage-store.ts';
+import { pluginToolName, pluginToolNamespace } from '../../harness/ports/plugin-tool-name.ts';
 
 const migrationsDirectory = join(import.meta.dirname, 'migrations');
 const DAY_MS = 86_400_000;
@@ -165,10 +166,8 @@ test('用量聚合按天与模型分桶，token 只计入成功请求', async ()
   }
 });
 
-test('用量快照组装总览、热力图、趋势与占比', async () => {
-  const now = Date.now();
-  const todayIndex = Math.floor(now / DAY_MS);
-  const bucket = (dayIndex: number, modelId: string | null, totalTokens: number): UsageBucket => ({
+function bucket(dayIndex: number, modelId: string | null, totalTokens: number): UsageBucket {
+  return {
     dayIndex,
     modelId,
     succeededRequests: 1,
@@ -180,7 +179,62 @@ test('用量快照组装总览、热力图、趋势与占比', async () => {
     cacheReadTokens: 0,
     cacheWriteTokens: 0,
     totalTokens,
+  };
+}
+
+function statsWithBuckets(buckets: UsageBucket[]) {
+  return createUsageStatsService({
+    installedPlugins: () => assert.fail('普通用量查询无需插件目录'),
+    store: {
+      queryUsageBuckets: async () => buckets,
+      queryProfileUsage: async () => assert.fail('普通用量查询不读取角色排行'),
+    },
   });
+}
+
+test('偏爱模型按全量词元合并跨渠道与旧裸标识，保留模型命名空间和版本', async () => {
+  const today = Math.floor(Date.now() / DAY_MS);
+  const buckets = [
+    bucket(today - 800, 'channel-a/gpt-6.2', 40),
+    bucket(today, 'channel-b/gpt-6.2', 35),
+    bucket(today, 'gpt-6.2', 25),
+    { ...bucket(today, 'channel-a/gpt-6.2-mini', 90), succeededRequests: 20, totalRequests: 20 },
+    bucket(today, 'channel-b/vendor/gpt-6.2', 60),
+    bucket(today, null, 150),
+  ];
+  const service = statsWithBuckets(buckets);
+  const { summary } = await service.appUsage({ range: 'all', timeZone: 'UTC' });
+  assert.deepEqual(summary.favoriteModel, {
+    modelId: 'gpt-6.2',
+    totalTokens: 100,
+    share: 100 / 400,
+  });
+
+  buckets.push(bucket(today, 'channel-a/vendor/gpt-6.2', 50));
+  const { summary: updated } = await service.appUsage({ range: 'all', timeZone: 'UTC' });
+  assert.deepEqual(updated.favoriteModel, {
+    modelId: 'vendor/gpt-6.2',
+    totalTokens: 110,
+    share: 110 / 450,
+  });
+});
+
+test('没有具名用量时不选偏爱模型，同分时按模型标识排序', async () => {
+  const today = Math.floor(Date.now() / DAY_MS);
+  const buckets = [
+    bucket(today, null, 500),
+    bucket(today, 'channel/', 10),
+    bucket(today, 'empty', 0),
+  ];
+  const service = statsWithBuckets(buckets);
+  assert.equal((await service.appUsage({ range: 'all' })).summary.favoriteModel, null);
+  buckets.push(bucket(today, 'channel/z', 20), bucket(today, 'channel/a', 20));
+  assert.equal((await service.appUsage({ range: 'all' })).summary.favoriteModel?.modelId, 'a');
+});
+
+test('用量快照组装总览、热力图、趋势与占比', async () => {
+  const now = Date.now();
+  const todayIndex = Math.floor(now / DAY_MS);
   const buckets: UsageBucket[] = [
     bucket(todayIndex, 'model-a', 300),
     bucket(todayIndex, 'model-b', 100),
@@ -188,9 +242,7 @@ test('用量快照组装总览、热力图、趋势与占比', async () => {
     // 更早的历史：计入总览，但超出 7d 趋势窗口。
     bucket(todayIndex - 40, 'model-c', 900),
   ];
-  const service = createUsageStatsService({
-    store: { queryUsageBuckets: async () => buckets },
-  });
+  const service = statsWithBuckets(buckets);
   const snapshot = await service.appUsage({ range: '7d', timeZone: 'UTC' });
   // 总览按全量历史统计。
   assert.equal(snapshot.summary.totalTokens, 300 + 100 + 200 + 900);
@@ -261,11 +313,149 @@ test('摘要失败或取消请求的已报告用量按模型和日期合并', as
 });
 
 test('空库快照提供零值与全空热力图', async () => {
-  const service = createUsageStatsService({ store: { queryUsageBuckets: async () => [] } });
+  const service = statsWithBuckets([]);
   const snapshot = await service.appUsage({ range: 'all' });
   assert.equal(snapshot.summary.totalTokens, 0);
   assert.equal(snapshot.summary.totalRequests, 0);
   assert.equal(snapshot.summary.favoriteModel, null);
   assert.equal(snapshot.dailyModelUsage.length, 730);
   assert.equal(snapshot.heatmap.weeks.length, 26);
+});
+
+test('资料页按运行快照统计前四角色，保留已删除角色并读取最新资料', async (t) => {
+  const db = await createSchema(':memory:');
+  t.after(() => db.close());
+  const repo = createUsageStatsRepositories(db);
+  assert.deepEqual(repo.queryProfileUsage(0), { buckets: [], favoriteCharacters: [] });
+  db.exec('CREATE TABLE sessions(session_id TEXT PRIMARY KEY)');
+  for (const file of [
+    '0026_character_library.sql',
+    '0027_conversation_characters.sql',
+    '0034_context_compaction.sql',
+  ]) {
+    db.exec(await readFile(join(migrationsDirectory, file), 'utf8'));
+  }
+  const work = { id: 'work', name: '作品' };
+  const avatar = { kind: 'builtin', id: 'limia' };
+  db.prepare('INSERT INTO character_library VALUES(?,?)').run('role-a', 2);
+  const revision = db.prepare("INSERT INTO character_revisions VALUES(?,?,?,'{}',X'00')");
+  revision.run('role-a', 1, JSON.stringify({ name: '旧名字' }));
+  revision.run('role-a', 2, JSON.stringify({ name: '新名字', work, avatar }));
+  const entries = [
+    ['role-a', 1, 50],
+    ['role-a', 2, 20],
+    ['deleted', 1, 80],
+    ['role-b', 1, 40],
+    ['role-c', 1, 30],
+    ['role-d', 1, 30],
+    ['builtin:blank', 1, 800],
+    [null, 1, 900],
+  ] as const;
+  const now = Date.now();
+  for (const [index, [characterId, revision, totalTokens]] of entries.entries()) {
+    const attemptId = String(index);
+    if (characterId)
+      db.prepare('INSERT INTO run_characters VALUES(?,?)').run(
+        `run-${attemptId}`,
+        JSON.stringify({ characterId, revision }),
+      );
+    insertAttempt(db, {
+      attemptId,
+      modelId: `model-${index}`,
+      status: 'succeeded',
+      finishedAt: now,
+      totalTokens,
+    });
+  }
+  const summary = db.prepare(`INSERT INTO context_compaction_attempts
+    (attempt_id,session_id,run_id,model_id,status,started_at,finished_at,total_tokens)
+    VALUES(?,'session','run-0','summary-model',?,?,?,?)`);
+  summary.run('charged', 'cancelled', now - 1, now, 20);
+  summary.run('unused', 'interrupted', now - 1, now, 1000);
+
+  const profile = repo.queryProfileUsage(0);
+  assert.deepEqual(profile.buckets, repo.queryUsageBuckets(0));
+  assert.deepEqual(
+    profile.favoriteCharacters.map(({ characterId, totalTokens }) => [characterId, totalTokens]),
+    [
+      ['role-a', 90],
+      ['deleted', 80],
+      ['role-b', 40],
+      ['role-c', 30],
+    ],
+  );
+  assert.deepEqual(profile.favoriteCharacters[0], {
+    characterId: 'role-a',
+    name: '新名字',
+    work,
+    avatar,
+    totalTokens: 90,
+  });
+  assert.deepEqual(profile.favoriteCharacters[1], {
+    characterId: 'deleted',
+    name: null,
+    work: null,
+    avatar: null,
+    totalTokens: 80,
+  });
+});
+
+test('插件榜按开始执行的次数合并各工具，首用、停用与卸载都保留', async (t) => {
+  const db = await createSchema(':memory:');
+  t.after(() => db.close());
+  const repo = createUsageStatsRepositories(db);
+  const service = createUsageStatsService({
+    store: {
+      queryUsageBuckets: async (offset) => repo.queryUsageBuckets(offset),
+      queryProfileUsage: async (offset, include) => repo.queryProfileUsage(offset, include),
+    },
+    installedPlugins: () => [
+      { id: 'one', name: '插件一', iconUrl: 'limea-plugin://fixture/icon.png' },
+    ],
+  });
+  const profile = () => service.appUsage({ range: 'all', includeProfileRankings: true });
+  assert.deepEqual((await profile()).pluginUsage, []);
+  db.exec(
+    'CREATE TABLE tool_executions (execution_id TEXT PRIMARY KEY, name TEXT, started_at INTEGER, status TEXT, result_json TEXT)',
+  );
+  const add = db.prepare('INSERT INTO tool_executions VALUES(?,?,?,?,?)');
+  const first = pluginToolName('one', 'search');
+  add.run('denied', first, null, 'failed', null);
+  add.run('cancelled-in-queue', first, null, 'cancelled', null);
+  add.run('builtin', 'Read', 1, 'succeeded', '{}');
+  assert.deepEqual((await profile()).pluginUsage, []);
+  add.run('running', first, 5, 'running', null);
+  const [only] = (await profile()).pluginUsage!;
+  assert.equal(only?.calls, 1);
+  assert.equal(only?.name, '插件一');
+  assert.equal(only?.iconUrl, 'limea-plugin://fixture/icon.png');
+  db.prepare(
+    "UPDATE tool_executions SET status='succeeded', result_json=? WHERE execution_id='running'",
+  ).run(JSON.stringify({ pluginId: 'one' }));
+  add.run('failed', pluginToolName('one', 'write'), 6, 'failed', null);
+  add.run('cancelled-late', first, 7, 'cancelled', null);
+  for (const id of ['two', 'three', 'four', 'five', 'six']) {
+    add.run(id, pluginToolName(id, 'read'), 8, 'succeeded', JSON.stringify({ pluginId: id }));
+  }
+  add.run('uninstalled', pluginToolName('removed', 'read'), 8, 'failed', null);
+  const ranking = (await profile()).pluginUsage!;
+  assert.equal(ranking.length, 7);
+  assert.deepEqual(ranking[0], { ...only, calls: 3 });
+  assert.deepEqual(
+    ranking.slice(1).map((plugin) => plugin.namespace),
+    ['two', 'three', 'four', 'five', 'six', 'removed'].map(pluginToolNamespace).sort(),
+  );
+  assert.equal(
+    ranking.find((plugin) => plugin.namespace === pluginToolNamespace('two'))?.name,
+    'two',
+  );
+  assert.equal(
+    ranking.find((plugin) => plugin.namespace === pluginToolNamespace('removed'))?.name,
+    null,
+  );
+  assert.equal(
+    (await service.appUsage({ range: 'all', includeFavoriteCharacters: true })).pluginUsage,
+    undefined,
+  );
+  assert.equal((await service.appUsage({ range: 'all' })).pluginUsage, undefined);
 });

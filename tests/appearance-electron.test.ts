@@ -60,6 +60,131 @@ async function openAppearance(page: Page) {
   await page.getByRole('button', { name: '恢复全部外观默认值', exact: true }).waitFor();
 }
 
+test('个人资料独占活动热力图，封面与昵称跨模式和重启保留', { timeout: 90_000 }, async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'limea-profile-page-'));
+  const openProfile = async (page: Page) => {
+    await page.getByRole('button', { name: '打开设置', exact: true }).first().click();
+    await page.getByRole('button', { name: '个人资料', exact: true }).click();
+    await page.getByTestId('usage-heatmap').waitFor();
+  };
+  let application: ElectronApplication | undefined;
+  try {
+    const first = await launch(userData);
+    application = first.application;
+    const page = first.page;
+    await page.locator('.cy-mode-switch__label:visible').getByText('Chat', { exact: true }).click();
+    await page.locator('.cy-mode-switch__label:visible').getByText('Work', { exact: true }).click();
+    await openProfile(page);
+    const profile = page.getByRole('region', { name: '个人资料', exact: true });
+    assert.equal(await profile.getByRole('region', { name: '偏爱角色' }).count(), 0);
+    assert.equal(await profile.getByRole('region', { name: '热门插件' }).count(), 0);
+    assert.deepEqual(await profile.locator('.profile-metrics > div').nth(1).allTextContents(), [
+      '偏爱模型—',
+    ]);
+    const cover = profile.locator('.profile-cover-image');
+    const original = await cover.getAttribute('src');
+    assert.ok(original);
+    const actions = profile.locator('.profile-cover-actions');
+    const fadeSeconds = () =>
+      actions.evaluate((element) => parseFloat(getComputedStyle(element).transitionDuration));
+    const actionsOpacity = () =>
+      actions.evaluate(async (element) => {
+        await Promise.all(element.getAnimations().map((animation) => animation.finished));
+        return getComputedStyle(element).opacity;
+      });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    assert.equal(
+      await actions.evaluate((element) => getComputedStyle(element).transitionProperty),
+      'opacity',
+    );
+    assert.ok((await fadeSeconds()) > 0.01);
+    const editProfile = profile.getByRole('button', { name: '编辑资料' });
+    await editProfile.hover();
+    assert.equal(await actionsOpacity(), '0');
+    await cover.hover();
+    assert.equal(await actionsOpacity(), '1');
+    await editProfile.hover();
+    assert.equal(await actionsOpacity(), '0');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.ok((await fadeSeconds()) < 0.001);
+    await editProfile.focus();
+    await page.keyboard.press('Shift+Tab');
+    const changeCover = profile.getByRole('button', { name: '更换封面' });
+    assert.ok(await changeCover.evaluate((button) => button === document.activeElement));
+    assert.equal(await actionsOpacity(), '1');
+    await page.keyboard.press('Tab');
+    assert.equal(await actionsOpacity(), '0');
+    assert.deepEqual(
+      await page.locator('.settings-footer-navigation:visible button').allTextContents(),
+      ['个人资料', '免责声明'],
+    );
+    await profile.getByRole('tab', { name: '每周', exact: true }).click();
+    assert.equal(
+      await profile.getByRole('tab', { name: '每周', exact: true }).getAttribute('aria-selected'),
+      'true',
+    );
+    await page.getByRole('button', { name: '使用统计', exact: true }).click();
+    await page.getByRole('heading', { name: '累计用量', exact: true }).waitFor();
+    assert.equal(await page.getByTestId('usage-heatmap').count(), 0);
+    await page.getByRole('button', { name: '个人资料', exact: true }).click();
+    await profile.getByRole('button', { name: '编辑资料' }).click();
+    const dialog = page.getByRole('dialog', { name: '我的信息' });
+    await dialog.getByLabel('昵称', { exact: true }).fill('云游客');
+    await dialog.getByRole('button', { name: '保存', exact: true }).click();
+    await profile.getByRole('heading', { name: '云游客' }).waitFor();
+    await mkdir(join(project, 'artifacts'), { recursive: true });
+    await profile
+      .locator('.profile-card')
+      .screenshot({ path: join(project, 'artifacts', 'profile-settings.png') });
+    await cover.hover();
+    const picker = page.waitForEvent('filechooser');
+    await changeCover.click();
+    await (await picker).setFiles(join(project, 'tests', 'fixtures', 'test-image.png'));
+    await profile.getByRole('button', { name: '恢复默认封面' }).waitFor();
+    await editProfile.hover();
+    assert.equal(await actionsOpacity(), '0');
+    const custom = await cover.getAttribute('src');
+    assert.ok(custom?.startsWith('data:image/webp;base64,'));
+    const file = profile.locator('input[type=file]');
+    await file.setInputFiles([]);
+    assert.equal(await cover.getAttribute('src'), custom);
+    await file.setInputFiles({
+      name: 'broken.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from('broken'),
+    });
+    await profile.getByRole('alert').waitFor();
+    assert.equal(await cover.getAttribute('src'), custom);
+    await page.getByRole('button', { name: '返回工作区', exact: true }).click();
+    await page.locator('.cy-mode-switch__label:visible').getByText('Chat', { exact: true }).click();
+    await openProfile(page);
+    await profile.getByRole('heading', { name: '云游客' }).waitFor();
+    assert.equal(await cover.getAttribute('src'), custom);
+    await application.close();
+    application = undefined;
+    const restarted = await launch(userData);
+    application = restarted.application;
+    await openProfile(restarted.page);
+    const restored = restarted.page.locator('.profile-cover-image:visible');
+    assert.equal(await restored.getAttribute('src'), custom);
+    await restored.hover();
+    await restarted.page.getByRole('button', { name: '恢复默认封面' }).click();
+    assert.equal(await restored.getAttribute('src'), original);
+    await application.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setSize(840, 620),
+    );
+    const card = restarted.page.locator('.profile-card:visible');
+    assert.ok(await card.evaluate((element) => element.scrollWidth <= element.clientWidth));
+    await restarted.page.getByRole('button', { name: '使用统计', exact: true }).click();
+    await restarted.page.getByRole('button', { name: '个人资料', exact: true }).click();
+    assert.equal(await restored.getAttribute('src'), original);
+  } finally {
+    await application?.close();
+    assert.equal(dirname(userData), tmpdir());
+    await rm(userData, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
+  }
+});
+
 async function openProfileTheme(page: Page, colorScheme: '深色' | '浅色') {
   await page.getByRole('button', { name: '用户菜单', exact: true }).click();
   const theme = page.getByRole('menuitem', { name: `界面主题 ${colorScheme}`, exact: true });

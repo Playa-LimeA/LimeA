@@ -19,6 +19,7 @@ import {
   Sparkles,
   Store,
   Speech,
+  UserRound,
   UserRoundGroup,
   Webhook,
 } from 'lucide-react';
@@ -50,6 +51,7 @@ export type SettingsPageId =
   | 'knowledge'
   | 'speech'
   | 'usage'
+  | 'profile'
   | 'disclaimer'
   | 'characters'
   | 'character-market'
@@ -235,7 +237,13 @@ export function SettingsSidebar({
           </div>
         ))}
       </nav>
-      <nav aria-label={t('disclaimer.navLabel')} className="settings-legal-navigation">
+      <nav aria-label={t('settings.profilePage.navigation')} className="settings-footer-navigation">
+        {navigationItem({
+          label: t('settings.profilePage.title'),
+          icon: UserRound,
+          page: 'profile',
+          active: page === 'profile',
+        })}
         {navigationItem({
           label: t('disclaimer.navLabel'),
           icon: FileText,

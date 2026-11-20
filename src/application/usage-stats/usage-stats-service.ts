@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import type { UsageStore, UsageBucket } from '../ports/usage-store.ts';
+import type { PluginCallBucket, UsageStore, UsageBucket } from '../ports/usage-store.ts';
+import { pluginToolNamespace } from '../../harness/ports/plugin-tool-name.ts';
 import {
   USAGE_STATS_RANGES,
   type UsageStatsRequest,
@@ -9,6 +10,7 @@ import {
   type UsageStatsHeatmapCell,
   type UsageStatsDailyModelUsage,
   type UsageStatsModelUsage,
+  type PluginUsage,
 } from '../../shared/contracts/usage-stats.ts';
 
 const DAY_MS = 86_400_000;
@@ -20,6 +22,8 @@ const DAILY_LIMIT_DAYS = 730;
 const requestSchema = z
   .object({
     range: z.enum(USAGE_STATS_RANGES),
+    includeFavoriteCharacters: z.boolean().optional(),
+    includeProfileRankings: z.boolean().optional(),
     timeZone: z.string().max(64).optional(),
   })
   .strict();
@@ -82,7 +86,7 @@ function buildSummary(
   let successRequests = 0;
   let failedRequests = 0;
   let totalRequests = 0;
-  const modelTokens = new Map<string | null, number>();
+  const modelTokens = new Map<string, number>();
   for (const bucket of buckets) {
     totalTokens += bucket.totalTokens;
     inputTokens += bucket.inputTokens;
@@ -93,11 +97,15 @@ function buildSummary(
     successRequests += bucket.succeededRequests;
     failedRequests += bucket.failedRequests;
     totalRequests += bucket.totalRequests;
-    if (bucket.totalTokens > 0)
-      modelTokens.set(bucket.modelId, (modelTokens.get(bucket.modelId) ?? 0) + bucket.totalTokens);
+    if (bucket.modelId && bucket.totalTokens > 0) {
+      // 历史调用标识为「渠道/接口模型标识」或裸标识，模型本身也可能包含斜杠。
+      const modelId = bucket.modelId.slice(bucket.modelId.indexOf('/') + 1).trim();
+      if (modelId) modelTokens.set(modelId, (modelTokens.get(modelId) ?? 0) + bucket.totalTokens);
+    }
   }
-  const favorite =
-    [...modelTokens.entries()].sort(([, left], [, right]) => right - left)[0] ?? null;
+  const favorite = [...modelTokens].sort(
+    ([leftId, left], [rightId, right]) => right - left || leftId.localeCompare(rightId, 'en'),
+  )[0];
   const activeDays = [...dayTotals.values()].filter((value) => value > 0).length;
   const streaks = countStreaks(
     [...dayTotals.entries()].filter(([, value]) => value > 0).map(([day]) => day),
@@ -246,8 +254,32 @@ function buildModelUsage(buckets: UsageBucket[], rangeStartIndex: number): Usage
     .sort((left, right) => right.totalTokens - left.totalTokens);
 }
 
+type InstalledPluginInfo = { id: string; name: string; iconUrl?: string | undefined };
+
+function describePluginCalls(
+  rows: PluginCallBucket[],
+  installedPlugins: () => InstalledPluginInfo[],
+): PluginUsage[] {
+  if (!rows.length) return [];
+  const plugins = new Map(
+    installedPlugins().map((plugin) => [pluginToolNamespace(plugin.id), plugin]),
+  );
+  return rows.map(({ namespace, historicalPluginId, calls }) => {
+    const plugin = plugins.get(namespace);
+    return {
+      namespace,
+      calls,
+      name: plugin?.name ?? historicalPluginId,
+      iconUrl: plugin?.iconUrl ?? null,
+    };
+  });
+}
+
 /** 组装设置页用量统计快照；聚合在数据库线程完成，这里只做派生计算。 */
-export function createUsageStatsService(options: { store: UsageStore }) {
+export function createUsageStatsService(options: {
+  store: UsageStore;
+  installedPlugins: () => InstalledPluginInfo[];
+}) {
   const store = options.store;
   return {
     async appUsage(request: UsageStatsRequest): Promise<UsageStatsSnapshot> {
@@ -255,7 +287,11 @@ export function createUsageStatsService(options: { store: UsageStore }) {
       const now = Date.now();
       const timeZone = input.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
       const offsetMs = timeZoneOffsetMs(timeZone, now);
-      const buckets = await store.queryUsageBuckets(offsetMs);
+      const profile =
+        input.includeProfileRankings || input.includeFavoriteCharacters
+          ? await store.queryProfileUsage(offsetMs, input.includeProfileRankings)
+          : undefined;
+      const buckets = profile?.buckets ?? (await store.queryUsageBuckets(offsetMs));
       const todayIndex = Math.floor((now + offsetMs) / DAY_MS);
       const dayTotals = new Map<number, number>();
       for (const bucket of buckets)
@@ -270,6 +306,10 @@ export function createUsageStatsService(options: { store: UsageStore }) {
         heatmap: buildHeatmap(dayTotals, todayIndex, offsetMs),
         dailyModelUsage: buildDailyModelUsage(buckets, rangeStartIndex, todayIndex, offsetMs),
         models: buildModelUsage(buckets, rangeStartIndex),
+        ...(profile && { favoriteCharacters: profile.favoriteCharacters }),
+        ...(profile?.pluginCalls && {
+          pluginUsage: describePluginCalls(profile.pluginCalls, options.installedPlugins),
+        }),
       };
     },
   };

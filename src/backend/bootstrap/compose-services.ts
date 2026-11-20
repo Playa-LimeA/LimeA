@@ -463,7 +463,15 @@ export function composeServices(options: {
         ...binding,
       }) ?? Promise.resolve(null),
   });
-  const usage = createUsageStatsService({ store: database.store });
+  const usage = createUsageStatsService({
+    store: database.store,
+    installedPlugins: () =>
+      plugins.settings().plugins.map(({ id, name, iconUrl, tools }) => ({
+        id,
+        name,
+        iconUrl: iconUrl ?? tools?.[0]?.iconUrl,
+      })),
+  });
   const fileChanges = createFileChangeRecorder(database.store);
   const fileMutations = createFileMutationStore();
   const fileChangeRewinds = createFileChangeRewindService({
