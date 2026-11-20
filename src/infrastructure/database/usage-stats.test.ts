@@ -8,6 +8,7 @@ import test from 'node:test';
 import { createUsageStatsRepositories } from './usage-stats.ts';
 import { createUsageStatsService } from '../../application/usage-stats/usage-stats-service.ts';
 import type { UsageBucket } from '../../application/ports/usage-store.ts';
+import { pluginToolName, pluginToolNamespace } from '../../harness/ports/plugin-tool-name.ts';
 
 const migrationsDirectory = join(import.meta.dirname, 'migrations');
 const DAY_MS = 86_400_000;
@@ -183,6 +184,7 @@ function bucket(dayIndex: number, modelId: string | null, totalTokens: number): 
 
 function statsWithBuckets(buckets: UsageBucket[]) {
   return createUsageStatsService({
+    installedPlugins: () => assert.fail('普通用量查询无需插件目录'),
     store: {
       queryUsageBuckets: async () => buckets,
       queryProfileUsage: async () => assert.fail('普通用量查询不读取角色排行'),
@@ -396,4 +398,64 @@ test('资料页按运行快照统计前四角色，保留已删除角色并读�
     avatar: null,
     totalTokens: 80,
   });
+});
+
+test('插件榜按开始执行的次数合并各工具，首用、停用与卸载都保留', async (t) => {
+  const db = await createSchema(':memory:');
+  t.after(() => db.close());
+  const repo = createUsageStatsRepositories(db);
+  const service = createUsageStatsService({
+    store: {
+      queryUsageBuckets: async (offset) => repo.queryUsageBuckets(offset),
+      queryProfileUsage: async (offset, include) => repo.queryProfileUsage(offset, include),
+    },
+    installedPlugins: () => [
+      { id: 'one', name: '插件一', iconUrl: 'limea-plugin://fixture/icon.png' },
+    ],
+  });
+  const profile = () => service.appUsage({ range: 'all', includeProfileRankings: true });
+  assert.deepEqual((await profile()).pluginUsage, []);
+  db.exec(
+    'CREATE TABLE tool_executions (execution_id TEXT PRIMARY KEY, name TEXT, started_at INTEGER, status TEXT, result_json TEXT)',
+  );
+  const add = db.prepare('INSERT INTO tool_executions VALUES(?,?,?,?,?)');
+  const first = pluginToolName('one', 'search');
+  add.run('denied', first, null, 'failed', null);
+  add.run('cancelled-in-queue', first, null, 'cancelled', null);
+  add.run('builtin', 'Read', 1, 'succeeded', '{}');
+  assert.deepEqual((await profile()).pluginUsage, []);
+  add.run('running', first, 5, 'running', null);
+  const [only] = (await profile()).pluginUsage!;
+  assert.equal(only?.calls, 1);
+  assert.equal(only?.name, '插件一');
+  assert.equal(only?.iconUrl, 'limea-plugin://fixture/icon.png');
+  db.prepare(
+    "UPDATE tool_executions SET status='succeeded', result_json=? WHERE execution_id='running'",
+  ).run(JSON.stringify({ pluginId: 'one' }));
+  add.run('failed', pluginToolName('one', 'write'), 6, 'failed', null);
+  add.run('cancelled-late', first, 7, 'cancelled', null);
+  for (const id of ['two', 'three', 'four', 'five', 'six']) {
+    add.run(id, pluginToolName(id, 'read'), 8, 'succeeded', JSON.stringify({ pluginId: id }));
+  }
+  add.run('uninstalled', pluginToolName('removed', 'read'), 8, 'failed', null);
+  const ranking = (await profile()).pluginUsage!;
+  assert.equal(ranking.length, 7);
+  assert.deepEqual(ranking[0], { ...only, calls: 3 });
+  assert.deepEqual(
+    ranking.slice(1).map((plugin) => plugin.namespace),
+    ['two', 'three', 'four', 'five', 'six', 'removed'].map(pluginToolNamespace).sort(),
+  );
+  assert.equal(
+    ranking.find((plugin) => plugin.namespace === pluginToolNamespace('two'))?.name,
+    'two',
+  );
+  assert.equal(
+    ranking.find((plugin) => plugin.namespace === pluginToolNamespace('removed'))?.name,
+    null,
+  );
+  assert.equal(
+    (await service.appUsage({ range: 'all', includeFavoriteCharacters: true })).pluginUsage,
+    undefined,
+  );
+  assert.equal((await service.appUsage({ range: 'all' })).pluginUsage, undefined);
 });

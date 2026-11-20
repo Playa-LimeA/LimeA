@@ -151,7 +151,8 @@
   gap: var(--ui-space-3);
   margin-bottom: var(--ui-space-1);
 }
-.profile-favorites h2 {
+.profile-favorites h2,
+.profile-plugins h2 {
   margin: 0;
   font-size: var(--ui-text-base);
   font-weight: var(--ui-weight-semibold);
@@ -219,6 +220,36 @@
 .profile-favorite-usage {
   flex: none;
   font-variant-numeric: tabular-nums;
+}
+.profile-plugins {
+  margin-top: var(--ui-space-5);
+  padding: var(--ui-space-5) clamp(16px, 3cqi, 30px);
+}
+.profile-plugins ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-4);
+  margin: var(--ui-space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.profile-plugin-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--ui-radius-lg);
+  color: var(--muted-foreground);
+}
+.profile-plugin-icon img {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+.profile-plugin-icon svg {
+  width: 28px;
+  height: 28px;
 }
 @container (max-width: 560px) {
   .profile-favorites li {

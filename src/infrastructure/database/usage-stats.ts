@@ -1,6 +1,10 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { z } from 'zod';
-import type { UsageBucket, UsageStore } from '../../application/ports/usage-store.ts';
+import type {
+  PluginCallBucket,
+  UsageBucket,
+  UsageStore,
+} from '../../application/ports/usage-store.ts';
 import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
 import {
   favoriteCharacterUsageSchema,
@@ -115,13 +119,36 @@ export function createUsageStatsRepositories(db: DatabaseSync): {
     );
   }
 
+  function readPluginCalls(): PluginCallBucket[] {
+    if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='tool_executions'").get()) return [];
+    // 认领才写入 started_at。同一插件的所有工具共享 plugin_<16 位命名空间>_ 前缀。
+    const rows = db
+      .prepare(
+        `
+      SELECT substr(name, 8, 16) AS namespace, COUNT(*) AS calls,
+             MAX(json_extract(result_json, '$.pluginId')) AS historical_plugin_id
+      FROM tool_executions
+      WHERE started_at IS NOT NULL AND name GLOB 'plugin_*'
+      GROUP BY namespace ORDER BY calls DESC, namespace
+    `,
+      )
+      .all();
+    return rows.map((row) => ({
+      namespace: String(row['namespace']),
+      calls: Number(row['calls']),
+      historicalPluginId:
+        row['historical_plugin_id'] == null ? null : String(row['historical_plugin_id']),
+    }));
+  }
+
   return {
     queryUsageBuckets: (offsetMs) => readBuckets(offsetMs, usageAttempts()),
-    queryProfileUsage(offsetMs) {
+    queryProfileUsage(offsetMs, includePluginCalls) {
       const attempts = usageAttempts();
       return {
         buckets: readBuckets(offsetMs, attempts),
         favoriteCharacters: readFavoriteCharacters(attempts),
+        ...(includePluginCalls && { pluginCalls: readPluginCalls() }),
       };
     },
   };

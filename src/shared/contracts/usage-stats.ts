@@ -96,6 +96,14 @@ export const favoriteCharacterUsageSchema = z.object({
 });
 export type FavoriteCharacterUsage = z.infer<typeof favoriteCharacterUsageSchema>;
 
+const pluginUsageSchema = z.object({
+  namespace: z.string(),
+  name: z.string().nullable(),
+  iconUrl: z.string().nullable(),
+  calls: z.number().int().positive(),
+});
+export type PluginUsage = z.infer<typeof pluginUsageSchema>;
+
 export const usageStatsSnapshotSchema = z
   .object({
     range: z.enum(USAGE_STATS_RANGES),
@@ -107,6 +115,7 @@ export const usageStatsSnapshotSchema = z
     dailyModelUsage: z.array(usageStatsDailyModelUsageSchema),
     models: z.array(usageStatsModelUsageSchema),
     favoriteCharacters: z.array(favoriteCharacterUsageSchema).max(4).optional(),
+    pluginUsage: z.array(pluginUsageSchema).optional(),
   })
   .strict();
 export type UsageStatsSnapshot = z.infer<typeof usageStatsSnapshotSchema>;
@@ -115,6 +124,8 @@ export interface UsageStatsRequest {
   range: UsageStatsRange;
   /** 个人资料页附带按全部历史用量排序的角色。 */
   includeFavoriteCharacters?: boolean;
+  /** 附带个人资料页的角色和工具插件榜单。 */
+  includeProfileRankings?: boolean;
   /** 统计按调用端时区归日；缺省时按宿主系统时区处理。 */
   timeZone?: string;
 }

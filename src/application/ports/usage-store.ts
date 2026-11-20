@@ -17,11 +17,21 @@ export interface UsageBucket {
   totalTokens: number;
 }
 
+export interface PluginCallBucket {
+  namespace: string;
+  historicalPluginId: string | null;
+  calls: number;
+}
+
 export interface UsageStore {
   /** 传入调用端时区相对 UTC 的偏移毫秒数，返回全量按天、按模型的聚合行。 */
   queryUsageBuckets(offsetMs: number): Promise<UsageBucket[]>;
-  queryProfileUsage(offsetMs: number): Promise<{
+  queryProfileUsage(
+    offsetMs: number,
+    includePluginCalls?: boolean,
+  ): Promise<{
     buckets: UsageBucket[];
     favoriteCharacters: FavoriteCharacterUsage[];
+    pluginCalls?: PluginCallBucket[];
   }>;
 }

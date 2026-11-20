@@ -5,6 +5,7 @@ import type { CharacterLibraryApi } from '../../../../shared/contracts/character
 import { Button } from '../../components/ui/button';
 import { ProfileCover } from './profile-cover';
 import { FavoriteCharacters } from './favorite-characters';
+import { FavoritePlugins } from './favorite-plugins';
 import { UsageHeatmap } from './usage-heatmap';
 import { formatTokenCompact } from './usage-stats-view-model';
 import { useUsageStats, type UsageServices } from './use-usage-stats';
@@ -23,7 +24,7 @@ export function ProfileSettingsPage({
 }) {
   const { t } = useTranslation('shell');
   const { snapshot, loading, failed, refresh } = useUsageStats(services, 'all', {
-    includeFavoriteCharacters: true,
+    includeProfileRankings: true,
   });
   const days = useMemo(
     () =>
@@ -106,6 +107,9 @@ export function ProfileSettingsPage({
         </div>
         {snapshot?.favoriteCharacters && snapshot.favoriteCharacters.length > 0 && (
           <FavoriteCharacters characters={snapshot.favoriteCharacters} services={services} />
+        )}
+        {snapshot?.pluginUsage && snapshot.pluginUsage.length > 0 && (
+          <FavoritePlugins plugins={snapshot.pluginUsage} />
         )}
       </div>
     </section>

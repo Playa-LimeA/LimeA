@@ -2108,6 +2108,8 @@ export const zhCN = {
     profilePage: {
       favoriteModel: '偏爱模型',
       favoriteCharacters: '偏爱角色',
+      favoritePlugins: '热门插件',
+      unknownPlugin: '未知插件',
       characterTokens: '累计词元',
       deletedCharacter: '已删除角色',
       title: '个人资料',

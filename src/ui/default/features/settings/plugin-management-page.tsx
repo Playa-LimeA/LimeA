@@ -34,6 +34,7 @@ import { PluginSettingsDialog } from '../../../../plugins/renderer/settings-dial
 import type { ConnectionApi } from '../../../../shared/contracts/connections';
 import { PluginDetailPage } from './plugin-detail-page';
 import { PluginTierBadge } from './plugin-tier-badge';
+import { InstalledPluginIcon } from './installed-plugin-icon';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
@@ -103,25 +104,6 @@ function openFromContainer(
     '.plugin-manager-open-title',
   );
   if (trigger) onOpenPage(plugin.id, trigger);
-}
-
-function InstalledPluginIcon({ plugin }: { plugin: InstalledPlugin }) {
-  const [failedUrl, setFailedUrl] = useState<string>();
-  return (
-    <span className="plugin-market-icon">
-      {plugin.iconUrl && plugin.iconUrl !== failedUrl ? (
-        <img
-          src={plugin.iconUrl}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          onError={() => setFailedUrl(plugin.iconUrl)}
-        />
-      ) : (
-        <Blocks aria-hidden="true" />
-      )}
-    </span>
-  );
 }
 
 function OpenPluginButton({
@@ -237,7 +219,7 @@ function PluginCard({
       onClick={(event) => openFromContainer(event, plugin, onOpenPage)}
     >
       <div className="plugin-manager-card-heading">
-        <InstalledPluginIcon plugin={plugin} />
+        <InstalledPluginIcon url={plugin.iconUrl} />
         <div className="plugin-manager-identity">
           <h2>
             {plugin.page ? (
@@ -357,7 +339,7 @@ function PluginRow({
       data-status={plugin.status}
       onClick={(event) => openFromContainer(event, plugin, onOpenPage)}
     >
-      <InstalledPluginIcon plugin={plugin} />
+      <InstalledPluginIcon url={plugin.iconUrl} />
       <div className="plugin-manager-row-main">
         <div className="plugin-manager-row-title">
           <h3>

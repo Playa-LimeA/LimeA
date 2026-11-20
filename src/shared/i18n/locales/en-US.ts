@@ -2269,6 +2269,8 @@ export const enUS = {
     profilePage: {
       favoriteModel: 'Favorite model',
       favoriteCharacters: 'Favorite characters',
+      favoritePlugins: 'Top plugins',
+      unknownPlugin: 'Unknown plugin',
       characterTokens: 'Lifetime tokens',
       deletedCharacter: 'Deleted character',
       title: 'Personal profile',

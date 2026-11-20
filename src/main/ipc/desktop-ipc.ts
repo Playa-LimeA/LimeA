@@ -630,6 +630,7 @@ export function registerDesktopIpc(
       input: {
         range: usageStatsRangeSchema.parse(input?.range),
         ...(input.includeFavoriteCharacters === true && { includeFavoriteCharacters: true }),
+        ...(input.includeProfileRankings === true && { includeProfileRankings: true }),
         ...(typeof input?.timeZone === 'string' ? { timeZone: input.timeZone } : {}),
       },
     });

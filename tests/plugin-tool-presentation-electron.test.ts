@@ -192,7 +192,7 @@ test(
       await input.fill('');
       await composer.getByRole('button', { name: '添加到输入框' }).click();
       const addMenu = page.getByRole('menu', { name: '添加到输入框' });
-      await addMenu.getByRole('menuitem', { name: '插件', exact: true }).hover();
+      await addMenu.getByRole('menuitem', { name: '插件', exact: true }).press('ArrowRight');
       const pluginMenu = page.getByRole('menu', { name: '插件', exact: true });
       const plugin = pluginMenu.getByRole('menuitem', { name: 'Notion 只读', exact: true });
       await plugin.waitFor();
@@ -311,6 +311,31 @@ test(
       await mkdir(resolve('artifacts'), { recursive: true });
       await page.screenshot({ path: resolve('artifacts/notion-tool-branding.png') });
       await cards.first().screenshot({ path: resolve('artifacts/notion-tool-row.png') });
+      await page.getByRole('button', { name: '打开设置', exact: true }).first().click();
+      await page.getByRole('button', { name: '个人资料', exact: true }).click();
+      const ranking = page.getByRole('region', { name: '热门插件', exact: true });
+      await ranking.waitFor();
+      const icons = ranking.getByRole('img');
+      assert.deepEqual(
+        await icons.evaluateAll((items) => items.map((item) => item.getAttribute('aria-label'))),
+        ['Notion 只读', 'Broken plugin'],
+      );
+      assert.equal(await ranking.innerText(), '热门插件');
+      assert.equal(await icons.first().getAttribute('title'), 'Notion 只读');
+      const firstIcon = await icons.first().boundingBox();
+      const secondIcon = await icons.nth(1).boundingBox();
+      assert.ok(firstIcon && secondIcon);
+      assert.equal(firstIcon.y, secondIcon.y);
+      assert.ok(firstIcon.x + firstIcon.width < secondIcon.x);
+      await ranking.locator('li').first().locator('img').scrollIntoViewIfNeeded();
+      await page.waitForFunction(
+        () =>
+          (document.querySelector<HTMLImageElement>('.profile-plugin-icon img')?.naturalWidth ??
+            0) > 0,
+      );
+      await ranking.locator('li').nth(1).locator('svg').waitFor();
+      await ranking.screenshot({ path: resolve('artifacts/profile-plugin-ranking.png') });
+      await page.getByRole('button', { name: '返回工作区', exact: true }).click();
       // Reload reads persisted tool calls; disabled plugins retain passive images and metadata.
       await page.evaluate(() =>
         window.limea.setPluginEnabled({ pluginId: 'fixture.notion-brand', enabled: false }),

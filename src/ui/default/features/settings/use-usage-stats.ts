@@ -13,7 +13,7 @@ interface UsageStatsState {
 export function useUsageStats(
   services: UsageServices,
   range: UsageStatsRange,
-  { includeFavoriteCharacters = false } = {},
+  { includeProfileRankings = false } = {},
 ) {
   const [state, setState] = useState<UsageStatsState>({
     snapshot: null,
@@ -29,7 +29,7 @@ export function useUsageStats(
       failed: false,
     }));
     void services
-      .getUsageStats({ range, ...(includeFavoriteCharacters && { includeFavoriteCharacters }) })
+      .getUsageStats({ range, ...(includeProfileRankings && { includeProfileRankings }) })
       .then(
         (snapshot) => {
           if (current) setState({ snapshot, loading: false, failed: false });
@@ -41,6 +41,6 @@ export function useUsageStats(
     return () => {
       current = false;
     };
-  }, [services, range, revision, includeFavoriteCharacters]);
+  }, [services, range, revision, includeProfileRankings]);
   return { ...state, refresh };
 }

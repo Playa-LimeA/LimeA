@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import type { UsageStore, UsageBucket } from '../ports/usage-store.ts';
+import type { PluginCallBucket, UsageStore, UsageBucket } from '../ports/usage-store.ts';
+import { pluginToolNamespace } from '../../harness/ports/plugin-tool-name.ts';
 import {
   USAGE_STATS_RANGES,
   type UsageStatsRequest,
@@ -9,6 +10,7 @@ import {
   type UsageStatsHeatmapCell,
   type UsageStatsDailyModelUsage,
   type UsageStatsModelUsage,
+  type PluginUsage,
 } from '../../shared/contracts/usage-stats.ts';
 
 const DAY_MS = 86_400_000;
@@ -21,6 +23,7 @@ const requestSchema = z
   .object({
     range: z.enum(USAGE_STATS_RANGES),
     includeFavoriteCharacters: z.boolean().optional(),
+    includeProfileRankings: z.boolean().optional(),
     timeZone: z.string().max(64).optional(),
   })
   .strict();
@@ -251,8 +254,32 @@ function buildModelUsage(buckets: UsageBucket[], rangeStartIndex: number): Usage
     .sort((left, right) => right.totalTokens - left.totalTokens);
 }
 
+type InstalledPluginInfo = { id: string; name: string; iconUrl?: string | undefined };
+
+function describePluginCalls(
+  rows: PluginCallBucket[],
+  installedPlugins: () => InstalledPluginInfo[],
+): PluginUsage[] {
+  if (!rows.length) return [];
+  const plugins = new Map(
+    installedPlugins().map((plugin) => [pluginToolNamespace(plugin.id), plugin]),
+  );
+  return rows.map(({ namespace, historicalPluginId, calls }) => {
+    const plugin = plugins.get(namespace);
+    return {
+      namespace,
+      calls,
+      name: plugin?.name ?? historicalPluginId,
+      iconUrl: plugin?.iconUrl ?? null,
+    };
+  });
+}
+
 /** 组装设置页用量统计快照；聚合在数据库线程完成，这里只做派生计算。 */
-export function createUsageStatsService(options: { store: UsageStore }) {
+export function createUsageStatsService(options: {
+  store: UsageStore;
+  installedPlugins: () => InstalledPluginInfo[];
+}) {
   const store = options.store;
   return {
     async appUsage(request: UsageStatsRequest): Promise<UsageStatsSnapshot> {
@@ -260,9 +287,10 @@ export function createUsageStatsService(options: { store: UsageStore }) {
       const now = Date.now();
       const timeZone = input.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
       const offsetMs = timeZoneOffsetMs(timeZone, now);
-      const profile = input.includeFavoriteCharacters
-        ? await store.queryProfileUsage(offsetMs)
-        : undefined;
+      const profile =
+        input.includeProfileRankings || input.includeFavoriteCharacters
+          ? await store.queryProfileUsage(offsetMs, input.includeProfileRankings)
+          : undefined;
       const buckets = profile?.buckets ?? (await store.queryUsageBuckets(offsetMs));
       const todayIndex = Math.floor((now + offsetMs) / DAY_MS);
       const dayTotals = new Map<number, number>();
@@ -279,6 +307,9 @@ export function createUsageStatsService(options: { store: UsageStore }) {
         dailyModelUsage: buildDailyModelUsage(buckets, rangeStartIndex, todayIndex, offsetMs),
         models: buildModelUsage(buckets, rangeStartIndex),
         ...(profile && { favoriteCharacters: profile.favoriteCharacters }),
+        ...(profile?.pluginCalls && {
+          pluginUsage: describePluginCalls(profile.pluginCalls, options.installedPlugins),
+        }),
       };
     },
   };
