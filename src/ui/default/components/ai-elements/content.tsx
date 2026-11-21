@@ -23,6 +23,7 @@ import {
   defaultComponents,
   parseMarkdownIntoBlocks,
   useIsCodeFenceIncomplete,
+  type AnimateOptions,
   type CodeHighlighterPlugin,
   type Components,
   type ControlsConfig,
@@ -89,7 +90,7 @@ function MarkdownInlineCode({
   node: _node,
   ...props
 }: ComponentProps<'code'> & { node?: unknown }) {
-  const path = typeof children === 'string' ? children.trim() : '';
+  const path = extractCodeText(children).trim();
   const looksLikeFile =
     path.length > 0 &&
     path.length < 180 &&
@@ -316,6 +317,13 @@ const markdownControls: ControlsConfig = {
 let loadedHighlighter: CodeHighlighterPlugin | null = null;
 let loadingHighlighter: Promise<CodeHighlighterPlugin> | undefined;
 const plainMarkdownPlugins = { cjk, math };
+const streamingTextFade: AnimateOptions = {
+  animation: 'fadeIn',
+  sep: 'char',
+  duration: 160,
+  stagger: 32,
+  easing: 'linear',
+};
 const OutputStreamingContext = createContext(false);
 
 /** 库按块解析时缺少整篇的引用定义；前置定义保持引用式链接可用，也不会补写未闭合代码。 */
@@ -431,6 +439,7 @@ export function AssistantMarkdown({
             mode={streaming || useOutputBlocks ? 'streaming' : 'static'}
             parseIncompleteMarkdown={streaming}
             isAnimating={streaming}
+            animated={streaming && streamingTextFade}
             {...(useOutputBlocks
               ? {
                   BlockComponent: AssistantContentBlock,
