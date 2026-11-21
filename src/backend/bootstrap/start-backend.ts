@@ -375,7 +375,11 @@ export function startBackend(): void {
       case 'get-session-cache-usage':
         return services.conversations.getSessionCacheUsage(operation.input);
       case 'session-input':
-        return services.sessionInputs.action(operation.input, operation.modelSelection);
+        return services.sessionInputs.action(
+          operation.input,
+          operation.modelSelection,
+          operation.attachmentOwnerKey,
+        );
       case 'attachment': {
         const caller = { ownerKey: operation.ownerKey };
         const service = services.attachments;

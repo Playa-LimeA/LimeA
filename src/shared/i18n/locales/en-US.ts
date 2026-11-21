@@ -1842,7 +1842,9 @@ export const enUS = {
         'version-conflict': 'The message changed; showing the latest state.',
         frozen: 'Already sent with a request and can no longer change; send a new steer instead.',
         'run-closed': 'This run has ended; the message stays queued.',
-        'not-steerable': 'Knowledge tasks and plugin starts can only be queued',
+        'not-steerable':
+          'Knowledge tasks, plugin starts and messages with attachments can only be queued',
+        empty: 'Keep some text or at least one attachment',
         'limit-exceeded': 'Queue limit reached; your draft was kept.',
         missing: 'The message no longer exists.',
       },

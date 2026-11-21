@@ -88,7 +88,9 @@ export function createImageService(
      * 并返回快照摘要供事务内复核。附件已不是暂存状态（同键重试）时不做核对，交给运行准入判等。
      */
     async checkAttachmentImages(input: {
-      draftId: string;
+      draftId?: string;
+      /** 队列派发时按待发项核对。 */
+      inputId?: string;
       attachmentIds: readonly string[];
       imageInputSupported: boolean;
       route?: ModelImageRoute | undefined;
@@ -98,7 +100,11 @@ export function createImageService(
       const records = await store.getMessageAttachments([...input.attachmentIds]);
       if (
         records.length !== input.attachmentIds.length ||
-        records.some((record) => record.state !== 'staged' || record.draftId !== input.draftId)
+        records.some((record) =>
+          input.inputId
+            ? record.state !== 'queued' || record.inputId !== input.inputId
+            : record.state !== 'staged' || record.draftId !== input.draftId,
+        )
       )
         return undefined;
       const images = records.filter((record) => record.kind === 'image' && record.image);

@@ -75,6 +75,7 @@ import {
   attachmentView,
   attachmentsAvailable,
   bindDraftAttachments,
+  bindQueuedAttachments,
   boundAttachmentIds,
   createAttachmentRepositories,
   listAttachments,
@@ -158,13 +159,23 @@ const runInput = z
     content,
     inputContext: messageInputContextSchema.optional(),
     attachments: z
-      .object({
-        draftId: z.string().uuid(),
-        ownerKey: z.string().min(1).max(128),
-        attachmentIds: attachmentIdsSchema.refine((ids) => ids.length > 0),
-        sha256: z.record(z.string(), z.string().regex(/^[a-f0-9]{64}$/)).optional(),
-      })
-      .strict()
+      .union([
+        z
+          .object({
+            draftId: z.string().uuid(),
+            ownerKey: z.string().min(1).max(128),
+            attachmentIds: attachmentIdsSchema.refine((ids) => ids.length > 0),
+            sha256: z.record(z.string(), z.string().regex(/^[a-f0-9]{64}$/)).optional(),
+          })
+          .strict(),
+        z
+          .object({
+            queued: z.literal(true),
+            attachmentIds: attachmentIdsSchema.refine((ids) => ids.length > 0),
+            sha256: z.record(z.string(), z.string().regex(/^[a-f0-9]{64}$/)).optional(),
+          })
+          .strict(),
+      ])
       .optional(),
     modelRef: z.string().min(1).max(256).optional(),
     title: z.string().min(1).max(256).optional(),
@@ -1088,7 +1099,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         );
         if (input.inputContext)
           inputContexts.write(input.inputMessageId, input.inputContext, input.sessionId);
-        if (input.attachments)
+        if (input.attachments && 'draftId' in input.attachments)
           bindDraftAttachments(db, {
             ...input.attachments,
             sessionId: input.sessionId,
@@ -1139,7 +1150,16 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         if (input.queuedInput) {
           if (!inputsAvailable) fail('session-input-unavailable', '消息队列未准备');
           admitQueuedInput(db, input, input.queuedInput, now);
-        }
+          // 派发：待发项的附件与领取队首、写入用户消息同一事务转为绑定；空列表时核对仍无附件。
+          bindQueuedAttachments(db, {
+            inputId: input.queuedInput.inputId,
+            sessionId: input.sessionId,
+            messageId: input.inputMessageId,
+            attachmentIds: input.attachments?.attachmentIds ?? [],
+            sha256: input.attachments?.sha256,
+          });
+        } else if (input.attachments && !('draftId' in input.attachments))
+          fail('attachment-unavailable', '待发项附件只能随队列派发');
         if (readConversationCommandMessage(db, input.inputMessageId)?.modelVisible !== false)
           touchSession(input.sessionId, input.content, now);
         captureMemoryRunScopes(db, input.runId);

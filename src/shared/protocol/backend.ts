@@ -224,6 +224,8 @@ export type BackendOperation =
       type: 'session-input';
       input: import('../contracts/session-inputs').SessionInputRequest;
       modelSelection?: import('../contracts/session-inputs').SessionInputModelSelection;
+      /** 主进程按调用页面生成；只有带附件入队时才有。 */
+      attachmentOwnerKey?: string;
     }
   | {
       type: 'attachment';

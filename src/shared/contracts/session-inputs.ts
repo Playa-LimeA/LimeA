@@ -37,8 +37,9 @@ export interface SessionInput {
   /** 普通派发开启的运行，或引导实际进入的运行。 */
   runId: string | null;
   beforePartOrdinal: number | null;
-  /** 只有普通文本可以引导；知识任务和插件启动只能排队。 */
+  /** 只有普通文本可以引导；知识任务、插件启动和带附件的消息只能排队。 */
   steerable: boolean;
+  attachments?: import('./attachments.ts').MessageAttachment[];
   createdAt: number;
   updatedAt: number;
 }
@@ -70,12 +71,11 @@ export interface DeliveredSteer {
 
 const id = z.string().min(1).max(192);
 const version = z.number().int().positive();
+// 正文可以为空，但此时待发项必须带附件；是否为空由仓储结合附件行判断。
 const content = z
   .string()
   .refine(
-    (value) =>
-      value.trim().length > 0 &&
-      new TextEncoder().encode(value).byteLength <= SESSION_INPUT_LIMITS.contentBytes,
+    (value) => new TextEncoder().encode(value).byteLength <= SESSION_INPUT_LIMITS.contentBytes,
   );
 
 export const sessionInputRequestSchema = z.discriminatedUnion('action', [
@@ -96,6 +96,9 @@ export const sessionInputRequestSchema = z.discriminatedUnion('action', [
         .optional(),
       /** 入队后立即引导当前运行；当前运行不接受时保留为普通排队。 */
       steerRunId: id.optional(),
+      /** 附件草稿与有序附件 ID；带附件的待发项不能引导。所有者由主进程核对。 */
+      attachmentDraftId: z.string().uuid().optional(),
+      attachmentIds: z.array(z.string().uuid()).min(1).max(10).optional(),
     })
     .strict(),
   z.object({ action: z.literal('edit'), sessionId: id, inputId: id, version }).strict(),
@@ -104,6 +107,15 @@ export const sessionInputRequestSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('delete'), sessionId: id, inputId: id, version }).strict(),
   z.object({ action: z.literal('steer'), sessionId: id, inputId: id, version, runId: id }).strict(),
   z.object({ action: z.literal('unsteer'), sessionId: id, inputId: id, version }).strict(),
+  z
+    .object({
+      action: z.literal('remove-attachment'),
+      sessionId: id,
+      inputId: id,
+      version,
+      attachmentId: z.string().uuid(),
+    })
+    .strict(),
   z.object({ action: z.literal('resume'), sessionId: id }).strict(),
   z.object({ action: z.literal('stop'), sessionId: id }).strict(),
 ]);
@@ -124,6 +136,8 @@ export interface SessionInputResult {
     | 'frozen'
     | 'run-closed'
     | 'not-steerable'
+    /** 正文为空且没有附件，不能保存。 */
+    | 'empty'
     | 'limit-exceeded'
     | 'missing';
   inputId?: string;

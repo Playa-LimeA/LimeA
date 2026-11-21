@@ -65,7 +65,7 @@ const startInputSchema = z
   .refine(
     (value) =>
       (value.content.trim().length > 0 || (value.attachmentIds?.length ?? 0) > 0) &&
-      Boolean(value.attachmentDraftId) === Boolean(value.attachmentIds?.length),
+      (!value.attachmentDraftId || Boolean(value.attachmentIds?.length)),
   );
 
 import { ChatServiceError } from './errors.ts';
@@ -133,7 +133,8 @@ export function createChatService(
     isInternalSession?: (sessionId: string) => Promise<boolean>;
     /** 发送前核对本条消息的附件图片并返回快照摘要；由图片服务实现。 */
     checkAttachmentImages?: (input: {
-      draftId: string;
+      draftId?: string;
+      inputId?: string;
       attachmentIds: readonly string[];
       imageInputSupported: boolean;
       route?: import('../../harness/ports/image-request.ts').ModelImageRoute | undefined;
@@ -200,8 +201,14 @@ export function createChatService(
         throw new ChatServiceError('knowledge-context-unavailable', '此入口不支持知识库任务');
     }
     const attachmentIds = input.attachmentIds ?? [];
+    // 普通发送的附件来自草稿并需要主进程给出的所有者键；队列派发的附件来自待发项。
+    const queuedAttachments = Boolean(queuedInput) && !input.attachmentDraftId;
     if (attachmentIds.length) {
-      if (internal || notificationExecutions || !attachmentOwnerKey)
+      if (
+        internal ||
+        notificationExecutions ||
+        (!queuedAttachments && (!attachmentOwnerKey || !input.attachmentDraftId))
+      )
         throw new ChatServiceError('attachment-unavailable', '此入口不支持附件');
     }
     const modelContent = modelInputContent(input.content, input.inputContext);
@@ -292,7 +299,9 @@ export function createChatService(
     const attachmentDigests =
       attachmentIds.length && options.checkAttachmentImages
         ? await options.checkAttachmentImages({
-            draftId: input.attachmentDraftId!,
+            ...(queuedAttachments
+              ? { inputId: queuedInput!.inputId }
+              : { draftId: input.attachmentDraftId! }),
             attachmentIds,
             imageInputSupported: model.imageInputSupported === true,
             route: model.imageRoute,
@@ -351,12 +360,18 @@ export function createChatService(
       ...(input.inputContext ? { inputContext: input.inputContext, modelContent } : {}),
       ...(attachmentIds.length
         ? {
-            attachments: {
-              draftId: input.attachmentDraftId!,
-              ownerKey: attachmentOwnerKey!,
-              attachmentIds,
-              ...(attachmentDigests ? { sha256: attachmentDigests } : {}),
-            },
+            attachments: queuedAttachments
+              ? {
+                  queued: true as const,
+                  attachmentIds,
+                  ...(attachmentDigests ? { sha256: attachmentDigests } : {}),
+                }
+              : {
+                  draftId: input.attachmentDraftId!,
+                  ownerKey: attachmentOwnerKey!,
+                  attachmentIds,
+                  ...(attachmentDigests ? { sha256: attachmentDigests } : {}),
+                },
             // 附件只有在提交后才能按消息读取；首个请求与历史投影使用同一函数。
             loadInputMessage: async (inputMessageId: string) =>
               userModelContent(

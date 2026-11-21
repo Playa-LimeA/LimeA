@@ -150,6 +150,66 @@ export function bindDraftAttachments(
     fail('attachment-text-exceeded', '文本附件合计超过上限');
 }
 
+/** 入队事务：把草稿里的暂存附件转给待发项，核对所有者与目标会话。 */
+export function queueDraftAttachments(
+  db: DatabaseSync,
+  input: {
+    draftId: string;
+    ownerKey: string;
+    attachmentIds: readonly string[];
+    sessionId: string;
+    inputId: string;
+  },
+): void {
+  if (!attachmentsAvailable(db)) fail('attachment-unavailable', '附件存储未准备');
+  const { targetSessionId } = assertDraftOwner(db, input.draftId, input.ownerKey);
+  if (targetSessionId !== input.sessionId)
+    fail('attachment-draft-unavailable', '附件属于其他会话，请重新添加');
+  let text = 0;
+  input.attachmentIds.forEach((attachmentId, ordinal) => {
+    const row = db
+      .prepare(`SELECT ${COLUMNS} FROM message_attachments WHERE attachment_id=?`)
+      .get(attachmentId);
+    const record = row ? readAttachmentRow(row) : undefined;
+    if (!record || record.state !== 'staged' || record.draftId !== input.draftId)
+      fail('attachment-not-found', '附件已移除或不属于本草稿');
+    if (record.kind === 'text') text += record.bytes;
+    db.prepare(
+      "UPDATE message_attachments SET state='queued', draft_id=NULL, input_id=?, session_id=?, ordinal=? WHERE attachment_id=?",
+    ).run(input.inputId, input.sessionId, ordinal, attachmentId);
+  });
+  if (text > ATTACHMENT_TEXT_TOTAL_MAX_BYTES)
+    fail('attachment-text-exceeded', '文本附件合计超过上限');
+}
+
+/** 派发事务：待发项的附件按当前顺序转为绑定到新用户消息，必须与派发时读取的列表一致。 */
+export function bindQueuedAttachments(
+  db: DatabaseSync,
+  input: {
+    inputId: string;
+    sessionId: string;
+    messageId: string;
+    attachmentIds: readonly string[];
+    sha256?: Readonly<Record<string, string>> | undefined;
+  },
+): void {
+  if (!attachmentsAvailable(db)) {
+    if (input.attachmentIds.length) fail('attachment-unavailable', '附件存储未准备');
+    return;
+  }
+  const current = listAttachments(db, 'input_id', input.inputId);
+  if (JSON.stringify(current.map((a) => a.attachmentId)) !== JSON.stringify(input.attachmentIds))
+    fail('session-input-conflict', '排队消息的附件已变化');
+  for (const record of current) {
+    const expected = input.sha256?.[record.attachmentId];
+    if (expected && record.image?.sha256 !== expected)
+      fail('session-input-conflict', '排队消息的附件已变化');
+  }
+  db.prepare(
+    "UPDATE message_attachments SET state='bound', input_id=NULL, message_id=? WHERE input_id=? AND session_id=?",
+  ).run(input.messageId, input.inputId, input.sessionId);
+}
+
 export function createAttachmentRepositories(
   db: DatabaseSync,
   transact: <T>(action: () => T) => T,

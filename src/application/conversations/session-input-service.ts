@@ -65,6 +65,19 @@ export function createSessionInputService(options: {
     }
   };
 
+  const stillHead = async (candidate: {
+    sessionId: string;
+    inputId: string;
+    version: number;
+    generation: number;
+  }) => {
+    const current = await options.store.nextSessionInput({ sessionId: candidate.sessionId });
+    return (
+      current?.inputId === candidate.inputId &&
+      current.version === candidate.version &&
+      current.generation === candidate.generation
+    );
+  };
   const dispatchOnce = async (sessionId: string): Promise<boolean> => {
     const candidate = await options.store.nextSessionInput({ sessionId });
     if (!candidate || closed) return false;
@@ -76,7 +89,8 @@ export function createSessionInputService(options: {
       (candidate.modelSelection &&
         context.connection.offeringId !== candidate.modelSelection.offeringId)
     ) {
-      // 排队时选择的模型已不可用：暂停并提示，不静默换模型。
+      // 排队时选择的模型已不可用：暂停并提示，不静默换模型；候选已变化则重新取队首。
+      if (!(await stillHead(candidate))) return true;
       await options.store.pauseSessionInputQueue({ sessionId, reason: 'model-unavailable' });
       changed(sessionId);
       return false;
@@ -91,6 +105,7 @@ export function createSessionInputService(options: {
           ...(candidate.inputContext ? { inputContext: candidate.inputContext } : {}),
           ...(candidate.pluginTool ? { pluginTool: candidate.pluginTool as never } : {}),
           ...(candidate.reasoningLevel ? { reasoningLevel: candidate.reasoningLevel } : {}),
+          ...(candidate.attachmentIds?.length ? { attachmentIds: candidate.attachmentIds } : {}),
         },
         context.connection,
         context.userProfile,
@@ -110,6 +125,9 @@ export function createSessionInputService(options: {
       )
         return false;
       report(error);
+      // 准备期间队首可能已变化（移除了附件、删除了旧队首或继续了队列）：只有失败的候选
+      // 仍是当前可派发队首时才暂停；否则重新取队首。
+      if (!(await stillHead(candidate))) return true;
       await options.store
         .pauseSessionInputQueue({ sessionId, reason: 'dispatch-failed' })
         .catch(report);
@@ -135,7 +153,7 @@ export function createSessionInputService(options: {
       try {
         do {
           entry.again = false;
-          await dispatchOnce(sessionId);
+          if (await dispatchOnce(sessionId)) entry.again = true;
         } while (entry.again && !closed);
       } catch (error) {
         report(error);
@@ -151,6 +169,7 @@ export function createSessionInputService(options: {
     async action(
       raw: SessionInputRequest,
       modelSelection?: SessionInputModelSelection,
+      attachmentOwnerKey?: string,
     ): Promise<SessionInputResult> {
       if (closed) throw new ChatServiceError('chat-service-closed', '聊天服务正在关闭');
       const request = sessionInputRequestSchema.parse(raw);
@@ -160,6 +179,7 @@ export function createSessionInputService(options: {
       const result = await options.store.sessionInputAction({
         ...request,
         ...(request.action === 'enqueue' && modelSelection ? { modelSelection } : {}),
+        ...(request.action === 'enqueue' && attachmentOwnerKey ? { attachmentOwnerKey } : {}),
       });
       if (request.action !== 'snapshot') changed(request.sessionId);
       if (request.action === 'stop') {

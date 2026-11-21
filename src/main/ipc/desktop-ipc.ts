@@ -608,6 +608,14 @@ export function registerDesktopIpc(
   );
   ipcMain.handle(DESKTOP_IPC.sessionInput, async (event, input: SessionInputRequest) => {
     assertMainFrame(event);
+    // 带附件入队时在任何异步等待之前取得调用页面的所有者键。
+    const attachmentOwnerKey =
+      input &&
+      typeof input === 'object' &&
+      input.action === 'enqueue' &&
+      input.attachmentIds?.length
+        ? attachmentIpc.ownerKey(event)
+        : undefined;
     // 入队时记下当前模型档案引用（不含密钥），派发时由主进程按引用现解析。
     let modelSelection: { profileId: string; offeringId: string } | undefined;
     if (input && typeof input === 'object' && input.action === 'enqueue') {
@@ -619,6 +627,7 @@ export function registerDesktopIpc(
       type: 'session-input',
       input,
       ...(modelSelection ? { modelSelection } : {}),
+      ...(attachmentOwnerKey ? { attachmentOwnerKey } : {}),
     });
   });
   ipcMain.handle(DESKTOP_IPC.getSessionCacheUsage, (event, input: { sessionId: string }) => {

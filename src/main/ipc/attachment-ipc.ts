@@ -104,7 +104,21 @@ export function registerAttachmentIpc(options: {
         return { attachments, errors };
       },
     };
-  for (const [channel, handler] of Object.entries(handlers)) ipcMain.handle(channel, handler);
+  // Electron 丢弃抛出错误上的自定义属性；沿用受限入口的编码回执，保留可翻译的失败原因。
+  for (const [channel, handler] of Object.entries(handlers))
+    ipcMain.handle(channel, async (event, input) => {
+      try {
+        return { ok: true, value: await handler(event, input) };
+      } catch (error) {
+        const code =
+          error instanceof Error && 'code' in error && typeof error.code === 'string'
+            ? error.code
+            : error instanceof Error && /^attachment-[a-z-]+$/.test(error.message)
+              ? error.message
+              : 'attachment-failed';
+        return { ok: false, code };
+      }
+    });
   return {
     /** 发送、入队等入口在任何异步等待之前取得调用页面的所有者键。 */
     ownerKey: caller,
