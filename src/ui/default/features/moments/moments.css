@@ -60,7 +60,7 @@
   height: 16px;
 }
 .mom-feed button:focus-visible,
-.moments-settings :is(button, select):focus-visible,
+.moments-settings button:focus-visible,
 .mom-reply-box textarea:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
@@ -495,6 +495,7 @@
 }
 .mom-member-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
 }
@@ -505,17 +506,16 @@
   font-size: 12px;
   color: var(--muted-foreground);
 }
-.mom-member-controls select {
-  border-radius: 5px;
-  border: 1px solid var(--border);
-  background: var(--background);
-  color: var(--foreground);
-  padding: 3px 4px;
-  cursor: pointer;
+.mom-member-controls .ui-select-trigger {
+  width: auto;
+  min-width: 3.5em;
+  height: var(--ui-control-sm);
+  padding-inline: var(--ui-space-2);
+  font-size: var(--ui-text-sm);
 }
-.mom-member-controls select:disabled {
-  opacity: 0.42;
-  cursor: default;
+.ui-select-content.mom-level-options {
+  width: max-content;
+  min-width: var(--radix-select-trigger-width);
 }
 .sidebar-action[aria-current='page'] {
   background: var(--surface-hover);

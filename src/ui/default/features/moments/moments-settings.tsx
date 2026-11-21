@@ -6,14 +6,9 @@ import {
 } from '../../../../shared/contracts/character-library';
 import { CharacterAvatar, characterAvatarUrl } from '../../components/character-avatar';
 import { Button } from '../../components/ui/button';
+import { Select } from '../../components/ui/select';
 import { Switch } from '../../components/ui/switch';
-import {
-  actions,
-  defaultMember,
-  levels,
-  paces,
-  type Level,
-} from '../../../../shared/contracts/moments';
+import { actions, defaultMember, levels, paces } from '../../../../shared/contracts/moments';
 import { useMoments, type MomentsClient } from './use-moments';
 import './moments.css';
 
@@ -32,6 +27,7 @@ export function MomentsSettings({
   const { state, error, busy, write, refresh } = useMoments(services);
   const eligible = cards.filter((card) => card.characterId !== BLANK_CHARACTER_ID);
   const joined = eligible.filter((card) => state?.members[card.characterId]?.joined);
+  const levelOptions = levels.map((value) => ({ value, label: t(`moments.${value}`) }));
   return (
     <section className="settings-page moments-settings">
       <header className="mom-settings-header">
@@ -134,27 +130,23 @@ export function MomentsSettings({
                     {actions.map((action) => (
                       <label key={action}>
                         <span>{t(`moments.${action}`)}</span>
-                        <select
+                        <Select
+                          contentClassName="mom-level-options"
                           disabled={!pref.joined || busy}
                           aria-label={t('moments.memberAction', {
                             name: card.name,
                             action: t(`moments.${action}`),
                           })}
                           value={pref[action]}
-                          onChange={(event) =>
+                          options={levelOptions}
+                          onValueChange={(level) =>
                             void write({
                               op: 'member',
                               characterId: card.characterId,
-                              change: { [action]: event.currentTarget.value as Level },
+                              change: { [action]: level },
                             })
                           }
-                        >
-                          {levels.map((level) => (
-                            <option key={level} value={level}>
-                              {t(`moments.${level}`)}
-                            </option>
-                          ))}
-                        </select>
+                        />
                       </label>
                     ))}
                   </div>

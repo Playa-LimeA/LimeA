@@ -54,10 +54,19 @@ test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久�
     assert.equal(await enabled.isChecked(), false);
     await enabled.click();
     await settings.getByRole('switch', { checked: true }).waitFor();
+    const springLikes = settings.getByRole('combobox', { name: '春芽的点赞活跃度' });
+    assert.equal(await springLikes.isDisabled(), true);
     await settings.getByRole('button', { name: '将春芽加入朋友圈' }).click();
     await settings.getByRole('button', { name: '将海盐加入朋友圈' }).click();
-    await settings.getByLabel('春芽的点赞活跃度').selectOption('off');
-    await settings.getByLabel('海盐的发圈活跃度').selectOption('off');
+    const options = page.getByRole('listbox');
+    await springLikes.click();
+    await options.waitFor();
+    assert.deepEqual(await options.getByRole('option').allTextContents(), ['关', '低', '中', '高']);
+    await options.getByRole('option', { name: '关', exact: true }).click();
+    await settings.getByRole('combobox', { name: '海盐的发圈活跃度' }).click();
+    await options.getByRole('option', { name: '关', exact: true }).click();
+    await settings.getByRole('combobox', { name: '海盐的评论活跃度' }).click();
+    await options.getByRole('option', { name: '高', exact: true }).click();
     await settings.getByRole('button', { name: '查看朋友圈' }).click();
     await feed.getByRole('heading', { name: '这里还没有动态' }).waitFor();
     assert.equal(await feed.locator('article').count(), 0);
@@ -160,7 +169,21 @@ test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久�
     await oldPost.getByRole('button', { name: '赞', exact: true }).waitFor();
     await restoredFeed.getByRole('button', { name: '朋友圈设置' }).click();
     const restoredSettings = restoredRoot.locator('.moments-settings:visible');
-    assert.equal(await restoredSettings.getByLabel('海盐的发圈活跃度').inputValue(), 'off');
+    const saltPosts = restoredSettings.getByRole('combobox', { name: '海盐的发圈活跃度' });
+    assert.equal(await saltPosts.innerText(), '关');
+    assert.equal(
+      await restoredSettings.getByRole('combobox', { name: '海盐的评论活跃度' }).innerText(),
+      '高',
+    );
+    assert.equal(
+      await restoredSettings.getByRole('combobox', { name: '春芽的点赞活跃度' }).innerText(),
+      '关',
+    );
+    await restoredSettings.getByRole('button', { name: '将海盐加入朋友圈' }).click();
+    await restoredSettings
+      .getByRole('button', { name: '将海盐加入朋友圈', pressed: false })
+      .waitFor();
+    assert.equal(await saltPosts.isDisabled(), true);
     await restoredSettings.getByRole('switch', { checked: true }).click();
     await restoredSettings.getByRole('switch', { checked: false }).waitFor();
     await restoredRoot.locator('.settings-sidebar button').first().click();
