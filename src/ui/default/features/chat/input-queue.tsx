@@ -8,6 +8,7 @@ import type {
 } from '../../../../shared/contracts/session-inputs';
 import type { useSessionInputs } from './use-session-inputs';
 import { pluginPromptDisplayText } from '../../../../shared/plugin-prompt';
+import { AttachmentList } from './composer-attachments';
 import './input-queue.css';
 
 type Act = ReturnType<typeof useSessionInputs>['act'];
@@ -127,6 +128,27 @@ function QueueItem({
       </span>
       <span className="cy-input-queue__summary" title={pluginPromptDisplayText(item.content)}>
         {pluginPromptDisplayText(item.content).replace(/\s+/g, ' ')}
+        {item.attachments?.length ? (
+          <AttachmentList
+            attachments={item.attachments}
+            scopeFor={(attachment) => ({
+              scope: 'queue',
+              sessionId: item.sessionId,
+              inputId: item.inputId,
+              attachmentId: attachment.attachmentId,
+            })}
+            {...(frozen
+              ? {}
+              : {
+                  onRemove: (attachment: { attachmentId: string }) =>
+                    void run({
+                      action: 'remove-attachment',
+                      ...base,
+                      attachmentId: attachment.attachmentId,
+                    }),
+                })}
+          />
+        ) : null}
       </span>
       <div className="cy-input-queue__actions">
         {canSteer && (

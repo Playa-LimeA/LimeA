@@ -156,6 +156,7 @@ type Props = SenderProps & {
   commandOptions?: readonly ComposerCommandOption[] | undefined;
   focusRequest?: string | undefined;
   onRestoreDraft(value: ComposerHistoryValue): void;
+  onPickAttachment?: (() => void) | undefined;
 };
 
 /** 知识库与标注草稿复用 Sender 原生插槽，其他草稿保留普通文本输入。 */
@@ -168,6 +169,7 @@ export function KnowledgeMessageSender({
   pluginMode,
   onRestoreDraft,
   focusRequest,
+  onPickAttachment,
   ...props
 }: Props) {
   const { t } = useTranslation('shell');
@@ -391,6 +393,7 @@ export function KnowledgeMessageSender({
       }}
       onChoose={chooseOption}
       onRestoreFocus={focusEditor}
+      onPickAttachment={onPickAttachment}
       onOpenChange={(open) => {
         if (open && (disabled || composing.current)) return;
         if (open) setMenu(null);

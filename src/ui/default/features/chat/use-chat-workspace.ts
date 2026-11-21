@@ -581,14 +581,19 @@ export function useChatWorkspace(
       reasoningLevel?: string,
       pluginTool?: string,
       requestKey?: string,
-      options?: { preserveDraft?: boolean },
+      options?: {
+        preserveDraft?: boolean;
+        /** 已就绪的附件草稿；正文为空时也可以发送。 */
+        attachments?: { attachmentDraftId: string; attachmentIds: string[] } | undefined;
+      },
     ) => {
       const text = content.trim();
+      const attachments = options?.attachments;
       const targetSession = activeSessionRef.current;
       const selectedDraft = choiceRef.current.current.current;
       const boundSession = sessions.find((session) => session.sessionId === targetSession);
       if (
-        !text ||
+        (!text && !attachments?.attachmentIds.length) ||
         isLoadingMessages ||
         choosingWorkspace.current ||
         sending.current ||
@@ -610,6 +615,7 @@ export function useChatWorkspace(
           ...(!targetSession ? { characterId } : {}),
           requestKey: requestKey ?? crypto.randomUUID(),
           content: text,
+          ...(attachments ?? {}),
           ...(!pluginTool && !requestKey && !options?.preserveDraft && selectedDraft.inputContext
             ? { inputContext: trimInputContext(content, selectedDraft.inputContext) }
             : {}),
