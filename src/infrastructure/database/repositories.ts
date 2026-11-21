@@ -70,6 +70,7 @@ import { createQuestionRepositories } from './questions.ts';
 import { createTodoRepositories } from './todos.ts';
 import { createConversationBranchRepositories } from './conversation-branches.ts';
 import { createSideChatRepositories } from './side-chats.ts';
+import { createAttachmentRepositories } from './message-attachments.ts';
 import {
   admitQueuedInput,
   assertQueueGate,
@@ -663,6 +664,9 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...createConversationBranchRepositories(db, (action) => transaction(db, action), getSession),
     ...createSideChatRepositories(db, (action) => transaction(db, action), getSession),
     ...createSessionInputRepositories(db, (action) => transaction(db, action)),
+    ...createAttachmentRepositories(db, (action) =>
+      db.isTransaction ? action() : transaction(db, action),
+    ),
     ...createAutomationRepositories(db, (action) =>
       db.isTransaction ? action() : transaction(db, action),
     ),

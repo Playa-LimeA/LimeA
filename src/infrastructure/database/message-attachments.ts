@@ -1,0 +1,282 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { fail } from './errors.ts';
+import {
+  ATTACHMENT_MAX_COUNT,
+  ATTACHMENT_TEXT_TOTAL_MAX_BYTES,
+  type MessageAttachment,
+} from '../../shared/contracts/attachments.ts';
+import { imageReadResultSchema } from '../../shared/contracts/tools/image-read.ts';
+import type {
+  AttachmentRecord,
+  StagedAttachmentRecord,
+} from '../../application/ports/attachment-store.ts';
+
+const COLUMNS =
+  'attachment_id,state,draft_id,input_id,session_id,message_id,ordinal,kind,name,media_type,bytes,image_json,text_content,omitted_at';
+
+export function attachmentsAvailable(db: DatabaseSync): boolean {
+  return Boolean(db.prepare("SELECT 1 FROM sqlite_schema WHERE name='message_attachments'").get());
+}
+
+export function readAttachmentRow(row: Record<string, unknown>): AttachmentRecord {
+  const kind = String(row['kind']) as 'image' | 'text';
+  return {
+    attachmentId: String(row['attachment_id']),
+    state: String(row['state']) as AttachmentRecord['state'],
+    draftId: row['draft_id'] === null ? null : String(row['draft_id']),
+    inputId: row['input_id'] === null ? null : String(row['input_id']),
+    sessionId: row['session_id'] === null ? null : String(row['session_id']),
+    messageId: row['message_id'] === null ? null : String(row['message_id']),
+    ordinal: row['ordinal'] === null ? null : Number(row['ordinal']),
+    kind,
+    name: String(row['name']),
+    mediaType: String(row['media_type']),
+    bytes: Number(row['bytes']),
+    omittedAt: row['omitted_at'] === null ? null : Number(row['omitted_at']),
+    ...(kind === 'image'
+      ? { image: imageReadResultSchema.parse(JSON.parse(String(row['image_json']))) }
+      : { text: String(row['text_content']) }),
+  };
+}
+
+/** 渲染进程只拿到展示元数据，不含正文、像素或任何路径。 */
+export function attachmentView(record: AttachmentRecord): MessageAttachment {
+  return {
+    attachmentId: record.attachmentId,
+    kind: record.kind,
+    name: record.name,
+    bytes: record.bytes,
+    mediaType: record.mediaType,
+    ...(record.image
+      ? {
+          image: {
+            width: record.image.width!,
+            height: record.image.height!,
+            sha256: record.image.sha256,
+          },
+        }
+      : {}),
+    ...(record.text !== undefined ? { text: { chars: [...record.text].length } } : {}),
+    ...(record.omittedAt !== null ? { omitted: true as const } : {}),
+  };
+}
+
+function textBytes(db: DatabaseSync, column: 'draft_id' | 'message_id' | 'input_id', id: string) {
+  const row = db
+    .prepare(
+      `SELECT count(*) count, coalesce(sum(CASE WHEN kind='text' THEN bytes ELSE 0 END),0) text FROM message_attachments WHERE ${column}=?`,
+    )
+    .get(id)!;
+  return { count: Number(row['count']), text: Number(row['text']) };
+}
+
+/** 草稿必须存在、未撤销，且所有者键与调用页面一致。 */
+export function assertDraftOwner(db: DatabaseSync, draftId: string, ownerKey: string) {
+  const row = db
+    .prepare(
+      `SELECT d.draft_id, d.owner_key, d.target_session_id, r.owner_key revoked
+         FROM attachment_drafts d LEFT JOIN attachment_revoked_owners r ON r.owner_key=d.owner_key
+        WHERE d.draft_id=?`,
+    )
+    .get(draftId);
+  if (!row || row['revoked'] !== null || row['owner_key'] !== ownerKey)
+    fail('attachment-draft-unavailable', '附件草稿已失效，请重新添加附件');
+  return {
+    targetSessionId: row['target_session_id'] === null ? null : String(row['target_session_id']),
+  };
+}
+
+export function listAttachments(
+  db: DatabaseSync,
+  column: 'message_id' | 'input_id',
+  id: string,
+): AttachmentRecord[] {
+  if (!attachmentsAvailable(db)) return [];
+  return db
+    .prepare(`SELECT ${COLUMNS} FROM message_attachments WHERE ${column}=? ORDER BY ordinal`)
+    .all(id)
+    .map((row) => readAttachmentRow(row));
+}
+
+export function createAttachmentRepositories(
+  db: DatabaseSync,
+  transact: <T>(action: () => T) => T,
+) {
+  const available = () => attachmentsAvailable(db);
+  const requireAvailable = () => {
+    if (!available()) fail('attachment-unavailable', '附件存储未准备');
+  };
+  const getRow = (attachmentId: string) => {
+    const row = db
+      .prepare(`SELECT ${COLUMNS} FROM message_attachments WHERE attachment_id=?`)
+      .get(attachmentId);
+    return row ? readAttachmentRow(row) : undefined;
+  };
+  return {
+    createAttachmentDraft(input: {
+      draftId: string;
+      ownerKey: string;
+      targetSessionId: string | null;
+    }): void {
+      requireAvailable();
+      transact(() => {
+        if (
+          db
+            .prepare('SELECT 1 FROM attachment_revoked_owners WHERE owner_key=?')
+            .get(input.ownerKey)
+        )
+          fail('attachment-draft-unavailable', '页面已重新加载，请重新添加附件');
+        if (
+          input.targetSessionId !== null &&
+          !db.prepare('SELECT 1 FROM sessions WHERE session_id=?').get(input.targetSessionId)
+        )
+          fail('session-not-found', '会话不存在');
+        db.prepare(
+          'INSERT INTO attachment_drafts(draft_id,owner_key,target_session_id,created_at) VALUES (?,?,?,?)',
+        ).run(input.draftId, input.ownerKey, input.targetSessionId, Date.now());
+      });
+    },
+    /** 原文档实际失效时调用：同一事务内记录撤销并删除该页面的草稿与暂存附件。 */
+    revokeAttachmentOwner(input: { ownerKey: string }): void {
+      if (!available()) return;
+      transact(() => {
+        db.prepare(
+          'INSERT OR IGNORE INTO attachment_revoked_owners(owner_key,revoked_at) VALUES (?,?)',
+        ).run(input.ownerKey, Date.now());
+        db.prepare('DELETE FROM attachment_drafts WHERE owner_key=?').run(input.ownerKey);
+      });
+    },
+    /** 暂存前的额度预检；真正的上限仍在写入事务里再次核对。 */
+    checkAttachmentDraft(input: { draftId: string; ownerKey: string }): {
+      count: number;
+      textBytes: number;
+    } {
+      requireAvailable();
+      assertDraftOwner(db, input.draftId, input.ownerKey);
+      const usage = textBytes(db, 'draft_id', input.draftId);
+      return { count: usage.count, textBytes: usage.text };
+    },
+    getStagedAttachment(input: {
+      draftId: string;
+      ownerKey: string;
+      attachmentId: string;
+    }): MessageAttachment | null {
+      requireAvailable();
+      assertDraftOwner(db, input.draftId, input.ownerKey);
+      const row = getRow(input.attachmentId);
+      if (!row) return null;
+      if (row.state !== 'staged' || row.draftId !== input.draftId)
+        fail('attachment-conflict', '附件标识已被占用');
+      return attachmentView(row);
+    },
+    insertStagedAttachment(input: {
+      draftId: string;
+      ownerKey: string;
+      record: StagedAttachmentRecord;
+    }): MessageAttachment {
+      requireAvailable();
+      return transact(() => {
+        assertDraftOwner(db, input.draftId, input.ownerKey);
+        const existing = getRow(input.record.attachmentId);
+        if (existing) {
+          if (existing.state !== 'staged' || existing.draftId !== input.draftId)
+            fail('attachment-conflict', '附件标识已被占用');
+          return attachmentView(existing);
+        }
+        const usage = textBytes(db, 'draft_id', input.draftId);
+        if (usage.count >= ATTACHMENT_MAX_COUNT)
+          fail('attachment-count-exceeded', `每条消息最多 ${ATTACHMENT_MAX_COUNT} 个附件`);
+        if (
+          input.record.kind === 'text' &&
+          usage.text + input.record.bytes > ATTACHMENT_TEXT_TOTAL_MAX_BYTES
+        )
+          fail('attachment-text-exceeded', '文本附件合计超过上限');
+        db.prepare(
+          `INSERT INTO message_attachments(attachment_id,state,draft_id,kind,name,media_type,bytes,image_json,text_content,created_at)
+           VALUES (?,'staged',?,?,?,?,?,?,?,?)`,
+        ).run(
+          input.record.attachmentId,
+          input.draftId,
+          input.record.kind,
+          input.record.name,
+          input.record.mediaType,
+          input.record.bytes,
+          input.record.image
+            ? JSON.stringify(imageReadResultSchema.parse(input.record.image))
+            : null,
+          input.record.kind === 'text' ? (input.record.text ?? '') : null,
+          Date.now(),
+        );
+        return attachmentView(getRow(input.record.attachmentId)!);
+      });
+    },
+    removeStagedAttachment(input: { draftId: string; ownerKey: string; attachmentId: string }) {
+      if (!available()) return;
+      transact(() => {
+        assertDraftOwner(db, input.draftId, input.ownerKey);
+        db.prepare(
+          "DELETE FROM message_attachments WHERE attachment_id=? AND draft_id=? AND state='staged'",
+        ).run(input.attachmentId, input.draftId);
+      });
+    },
+    discardAttachmentDraft(input: { draftId: string; ownerKey: string }) {
+      if (!available()) return;
+      db.prepare('DELETE FROM attachment_drafts WHERE draft_id=? AND owner_key=?').run(
+        input.draftId,
+        input.ownerKey,
+      );
+    },
+    listDraftAttachments(input: { draftId: string; ownerKey: string }): MessageAttachment[] {
+      requireAvailable();
+      assertDraftOwner(db, input.draftId, input.ownerKey);
+      return db
+        .prepare(`SELECT ${COLUMNS} FROM message_attachments WHERE draft_id=? ORDER BY created_at`)
+        .all(input.draftId)
+        .map((row) => attachmentView(readAttachmentRow(row)));
+    },
+    /** 预览先独立核对作用域，再核对附件行与之相符；返回内部记录供后台读取快照。 */
+    readAttachmentForPreview(
+      input:
+        | { scope: 'draft'; draftId: string; ownerKey: string; attachmentId: string }
+        | { scope: 'queue'; sessionId: string; inputId: string; attachmentId: string }
+        | { scope: 'message'; sessionId: string; messageId: string; attachmentId: string },
+    ): AttachmentRecord {
+      requireAvailable();
+      const missing = (): never => fail('attachment-not-found', '附件不存在或无权查看');
+      if (input.scope === 'draft') assertDraftOwner(db, input.draftId, input.ownerKey);
+      else if (input.scope === 'queue') {
+        const owner = db
+          .prepare("SELECT session_id FROM session_inputs WHERE input_id=? AND state<>'deleted'")
+          .get(input.inputId);
+        if (owner?.['session_id'] !== input.sessionId) missing();
+      } else {
+        const owner = db
+          .prepare('SELECT session_id FROM messages WHERE message_id=?')
+          .get(input.messageId);
+        if (owner?.['session_id'] !== input.sessionId) missing();
+      }
+      const row = getRow(input.attachmentId);
+      if (
+        !row ||
+        (input.scope === 'draft' && (row.state !== 'staged' || row.draftId !== input.draftId)) ||
+        (input.scope === 'queue' && (row.state !== 'queued' || row.inputId !== input.inputId)) ||
+        (input.scope === 'message' &&
+          (row.state !== 'bound' ||
+            row.messageId !== input.messageId ||
+            row.sessionId !== input.sessionId))
+      )
+        missing();
+      return row!;
+    },
+    /** 后台启动时草稿均已无主：清空草稿、暂存附件与撤销记录。 */
+    resetAttachmentDrafts(): void {
+      if (!available()) return;
+      transact(() => {
+        db.prepare('DELETE FROM attachment_drafts').run();
+        db.prepare('DELETE FROM attachment_revoked_owners').run();
+      });
+    },
+  };
+}
+
+export type AttachmentRepositories = ReturnType<typeof createAttachmentRepositories>;

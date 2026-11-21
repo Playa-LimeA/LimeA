@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { SessionInputRequest } from '../../shared/contracts/session-inputs';
 import { pluginId as pluginIdSchema } from '../../shared/contracts/plugin-common';
 import { registerTerminalIpc } from './terminal-ipc';
+import { registerAttachmentIpc } from './attachment-ipc';
 import { registerBrowserIpc } from './browser-ipc';
 import type { createBrowserHost } from '../browser/browser-host';
 import { agentRequestSchema } from '../../shared/contracts/subagents';
@@ -144,6 +145,7 @@ export function registerDesktopIpc(
     }
   };
   const disposeTerminalIpc = registerTerminalIpc(backend, assertMainFrame);
+  const disposeAttachmentIpc = registerAttachmentIpc({ backend, assertMainFrame });
   const disposeBrowserIpc = registerBrowserIpc({ browser, backend, assertMainFrame });
   /**
    * git 通道只允许作用于已登记的工作区。
@@ -1289,6 +1291,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.chooseUserAvatar);
     ipcMain.removeHandler(DESKTOP_IPC.clearUserAvatar);
     disposeTerminalIpc();
+    disposeAttachmentIpc();
     disposeBrowserIpc();
     ipcMain.removeHandler(DESKTOP_IPC.getAppearanceSettings);
     ipcMain.removeHandler(DESKTOP_IPC.saveAppearanceSettings);

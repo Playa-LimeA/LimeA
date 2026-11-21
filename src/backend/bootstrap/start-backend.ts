@@ -376,6 +376,27 @@ export function startBackend(): void {
         return services.conversations.getSessionCacheUsage(operation.input);
       case 'session-input':
         return services.sessionInputs.action(operation.input, operation.modelSelection);
+      case 'attachment': {
+        const caller = { ownerKey: operation.ownerKey };
+        const service = services.attachments;
+        switch (operation.action) {
+          case 'create-draft':
+            return service.createDraft(caller, operation.input);
+          case 'stage-bytes':
+            return service.stageBytes(caller, operation.input);
+          case 'cancel':
+            return service.cancel(caller, operation.input);
+          case 'discard-draft':
+            return service.discardDraft(caller, operation.input);
+          case 'list-draft':
+            return service.listDraft(caller, operation.input);
+          case 'preview':
+            return service.preview(caller, operation.input);
+          case 'revoke-owner':
+            return service.revokeOwner(operation.ownerKey);
+        }
+        return undefined;
+      }
       case 'list-questions':
         return services.questions.listQuestions(operation.sessionId);
       case 'answer-question':

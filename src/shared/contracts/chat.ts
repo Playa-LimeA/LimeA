@@ -357,6 +357,25 @@ export interface ChatApi {
   sessionInput(
     input: import('./session-inputs').SessionInputRequest,
   ): Promise<import('./session-inputs').SessionInputResult>;
+  /** 输入框附件：草稿归属调用页面，路径只在主进程的系统选择框内使用。 */
+  attachmentCreateDraft(
+    input: import('./attachments').CreateAttachmentDraftInput,
+  ): Promise<{ draftId: string }>;
+  attachmentPick(input: import('./attachments').AttachmentDraftInput): Promise<{
+    attachments: import('./attachments').MessageAttachment[];
+    errors: { name: string; code: string; message: string }[];
+  }>;
+  attachmentStageBytes(
+    input: import('./attachments').StageAttachmentBytesInput,
+  ): Promise<import('./attachments').MessageAttachment>;
+  attachmentCancel(input: import('./attachments').AttachmentRefInput): Promise<void>;
+  attachmentDiscardDraft(input: import('./attachments').AttachmentDraftInput): Promise<void>;
+  attachmentListDraft(
+    input: import('./attachments').AttachmentDraftInput,
+  ): Promise<import('./attachments').MessageAttachment[]>;
+  attachmentPreview(
+    input: import('./attachments').AttachmentPreviewInput,
+  ): Promise<import('./attachments').AttachmentPreview>;
   /** 本会话主请求的缓存用量；没有报告过正数缓存读写时为 null。 */
   getSessionCacheUsage(input: {
     sessionId: string;

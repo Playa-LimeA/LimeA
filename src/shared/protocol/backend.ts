@@ -225,6 +225,20 @@ export type BackendOperation =
       input: import('../contracts/session-inputs').SessionInputRequest;
       modelSelection?: import('../contracts/session-inputs').SessionInputModelSelection;
     }
+  | {
+      type: 'attachment';
+      action:
+        | 'create-draft'
+        | 'stage-bytes'
+        | 'cancel'
+        | 'discard-draft'
+        | 'list-draft'
+        | 'preview'
+        | 'revoke-owner';
+      /** 主进程按调用页面的文档代次生成，渲染进程不能指定。 */
+      ownerKey: string;
+      input?: unknown;
+    }
   | { type: 'list-questions'; sessionId: string }
   | { type: 'answer-question'; input: import('../contracts/tools/ask').AnswerQuestionInput }
   | { type: 'continue-pop-quiz'; input: import('../contracts/tools/pop-quiz').ContinuePopQuizInput }
