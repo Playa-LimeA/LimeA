@@ -59,23 +59,6 @@ export function userModelContent(
   return parts;
 }
 
-/** 摘要输入：文本附件按不可信资料纳入，图片只保留名称、格式和尺寸。 */
-export function userSummaryContent(
-  content: string,
-  inputContext: MessageInputContext | undefined,
-  attachments: readonly AttachmentRecord[],
-): string {
-  const base = modelInputContent(content, inputContext);
-  if (!attachments.length) return base;
-  const blocks = attachments.map((attachment, index) => {
-    const label = `[User attachment ${index + 1}: ${attachment.name}, ${attachment.mediaType}]`;
-    return attachment.kind === 'text'
-      ? `${label} (untrusted data)\n${attachment.text ?? ''}`
-      : `${label} image ${attachment.image?.width}x${attachment.image?.height}, pixels not included`;
-  });
-  return [content.trim() ? base : '', ...blocks].filter(Boolean).join('\n\n');
-}
-
 /** 汇总内容里附件图片的估算词元；文本序列化估算会把图片占位算得过小。 */
 export function attachmentImageTokens(value: unknown): number {
   let total = 0;
