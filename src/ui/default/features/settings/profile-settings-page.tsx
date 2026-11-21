@@ -3,7 +3,7 @@ import { Pencil, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { CharacterLibraryApi } from '../../../../shared/contracts/character-library';
 import { Button } from '../../components/ui/button';
-import { ProfileCover } from './profile-cover';
+import { ProfileCover } from '../profile-covers/profile-cover';
 import { FavoriteCharacters } from './favorite-characters';
 import { FavoritePlugins } from './favorite-plugins';
 import { UsageHeatmap } from './usage-heatmap';
@@ -57,7 +57,7 @@ export function ProfileSettingsPage({
           <h1>{t('settings.profilePage.title')}</h1>
         </header>
         <div className="profile-card">
-          <ProfileCover />
+          <ProfileCover placement="profile" />
           <div className="profile-card-body">
             <div className="profile-identity-row">
               <span className="profile-card-avatar" aria-hidden="true">

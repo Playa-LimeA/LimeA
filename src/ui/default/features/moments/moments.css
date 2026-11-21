@@ -84,12 +84,8 @@
   margin-bottom: 22px;
 }
 .mom-cover {
-  width: 100%;
   height: clamp(142px, 16vw, 204px);
-  object-fit: cover;
-  object-position: center;
   border-radius: 15px;
-  display: block;
 }
 .mom-profile-identity {
   display: flex;
