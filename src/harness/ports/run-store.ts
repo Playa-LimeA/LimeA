@@ -5,6 +5,13 @@ export type RunRecord = ChatRun;
 export type RunStatus = RunRecord['status'];
 
 export interface BeginRun {
+  /** 与用户消息同事务绑定的草稿附件；所有者键由主进程给出。 */
+  attachments?: {
+    draftId: string;
+    ownerKey: string;
+    attachmentIds: string[];
+    sha256?: Record<string, string>;
+  };
   conversationCommand?: { requestKey: string; attempt: number };
   inputContext?: import('../../shared/contracts/message-input-context.ts').MessageInputContext;
   agentTaskId?: string;

@@ -39,7 +39,8 @@ export type HistoryContext = Pick<
   'observedTokens' | 'additionalTokens'
 > &
   CompactionContext & {
-    inputContent: string;
+    /** 当前用户消息：纯文本或含附件块的内容数组，只用于估算。 */
+    inputContent: unknown;
     /** 仅手动前置阶段使用；达到首次冻结的边界即返回，不触发下一轮自动整理。 */
     manualThroughSequence?: number;
   };

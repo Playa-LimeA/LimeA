@@ -38,6 +38,7 @@ import { createSpeechRepositories } from './speech.ts';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { attachmentIdsSchema } from '../../shared/contracts/attachments.ts';
 import type {
   MessageRecord,
   MessageSummary,
@@ -70,7 +71,14 @@ import { createQuestionRepositories } from './questions.ts';
 import { createTodoRepositories } from './todos.ts';
 import { createConversationBranchRepositories } from './conversation-branches.ts';
 import { createSideChatRepositories } from './side-chats.ts';
-import { createAttachmentRepositories } from './message-attachments.ts';
+import {
+  attachmentView,
+  attachmentsAvailable,
+  bindDraftAttachments,
+  boundAttachmentIds,
+  createAttachmentRepositories,
+  listAttachments,
+} from './message-attachments.ts';
 import {
   admitQueuedInput,
   assertQueueGate,
@@ -149,6 +157,15 @@ const runInput = z
     outputMessageId: id,
     content,
     inputContext: messageInputContextSchema.optional(),
+    attachments: z
+      .object({
+        draftId: z.string().uuid(),
+        ownerKey: z.string().min(1).max(128),
+        attachmentIds: attachmentIdsSchema.refine((ids) => ids.length > 0),
+        sha256: z.record(z.string(), z.string().regex(/^[a-f0-9]{64}$/)).optional(),
+      })
+      .strict()
+      .optional(),
     modelRef: z.string().min(1).max(256).optional(),
     title: z.string().min(1).max(256).optional(),
     workspaceRoot: z.string().min(1).max(4096).optional(),
@@ -307,6 +324,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   const agentsAvailable = Boolean(
     db.prepare("SELECT 1 FROM sqlite_schema WHERE name='subagent_tasks'").get(),
   );
+  const attachmentsReady = attachmentsAvailable(db);
   const inputsAvailable = Boolean(
     db.prepare("SELECT 1 FROM sqlite_schema WHERE name='session_inputs'").get(),
   );
@@ -429,6 +447,10 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       id.parse(messageId),
     );
     const inputContext = message?.role === 'user' ? inputContexts.read(messageId) : undefined;
+    const attachments =
+      message?.role === 'user' && attachmentsReady
+        ? listAttachments(db, 'message_id', messageId).map(attachmentView)
+        : [];
     const modelRequest =
       message?.role === 'assistant' ? attempts.getModelRetryState(message.runId) : null;
     const contextCompaction =
@@ -444,6 +466,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           ...(steers.length ? { steers } : {}),
           ...(command ? { command } : {}),
           ...(inputContext ? { inputContext } : {}),
+          ...(attachments.length ? { attachments } : {}),
           parts: readMessageParts(db, messageId),
           ...(modelRequest ? { modelRequest } : {}),
           ...(contextCompaction ? { contextCompaction } : {}),
@@ -887,6 +910,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
             getMessage(previous.inputMessageId)!.content !== input.content ||
             JSON.stringify(inputContexts.read(previous.inputMessageId)) !==
               JSON.stringify(input.inputContext) ||
+            JSON.stringify(boundAttachmentIds(db, previous.inputMessageId)) !==
+              JSON.stringify(input.attachments?.attachmentIds ?? []) ||
             previous.modelRef !== (input.modelRef ?? null) ||
             previous.workspaceRoot !== (input.workspaceRoot ?? null) ||
             (projectsAvailable &&
@@ -1063,6 +1088,15 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         );
         if (input.inputContext)
           inputContexts.write(input.inputMessageId, input.inputContext, input.sessionId);
+        if (input.attachments)
+          bindDraftAttachments(db, {
+            ...input.attachments,
+            sessionId: input.sessionId,
+            messageId: input.inputMessageId,
+            newSession: !db
+              .prepare('SELECT 1 FROM messages WHERE session_id=? AND message_id<>? LIMIT 1')
+              .get(input.sessionId, input.inputMessageId),
+          });
         if (commandsAvailable)
           db.prepare('UPDATE messages SET source=? WHERE message_id=?').run(
             input.source ?? 'user',

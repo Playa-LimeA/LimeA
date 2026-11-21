@@ -356,6 +356,8 @@ export type BackendOperation =
       input: StartChatRunInput;
       userProfile?: UserProfile;
       connection: BackendModelConnection;
+      /** 主进程按调用页面生成；只有携带附件时才有。 */
+      attachmentOwnerKey?: string;
     }
   | { type: 'cancel-run'; runId: string }
   | { type: 'get-skills' }

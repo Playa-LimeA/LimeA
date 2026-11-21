@@ -94,6 +94,8 @@ export interface ChatPage<T, Cursor> {
 export interface ChatMessage {
   command?: import('./conversation-commands.ts').ConversationCommandMessage;
   inputContext?: import('./message-input-context.ts').MessageInputContext;
+  /** 用户消息携带的附件，只含展示元数据。 */
+  attachments?: import('./attachments.ts').MessageAttachment[];
   contextCompaction?: ContextCompactionProgress;
   source?: 'user' | 'command-notification';
   modelRequest?: ModelRetryState;
@@ -259,6 +261,9 @@ export interface SaveModelSettingsInput {
 
 export interface StartChatRunInput {
   inputContext?: import('./message-input-context.ts').MessageInputContext;
+  /** 附件草稿与有序附件 ID；所有者由主进程按调用页面核对。 */
+  attachmentDraftId?: string;
+  attachmentIds?: string[];
   pluginTool?: string;
   conversationMode?: import('../conversation-modes').ActiveConversationMode;
   characterId?: string;

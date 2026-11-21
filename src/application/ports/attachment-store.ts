@@ -56,5 +56,8 @@ export interface AttachmentStore {
       | { scope: 'queue'; sessionId: string; inputId: string; attachmentId: string }
       | { scope: 'message'; sessionId: string; messageId: string; attachmentId: string },
   ): Promise<AttachmentRecord>;
+  /** 已绑定到用户消息的附件（含正文与快照引用），按顺序返回；只供后台投影使用。 */
+  listMessageAttachments(messageId: string): Promise<AttachmentRecord[]>;
+  getMessageAttachments(attachmentIds: string[]): Promise<AttachmentRecord[]>;
   resetAttachmentDrafts(): Promise<void>;
 }

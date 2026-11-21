@@ -309,6 +309,8 @@ export const STORE_METHODS: StoreMethod[] = [
   'listDraftAttachments',
   'readAttachmentForPreview',
   'resetAttachmentDrafts',
+  'listMessageAttachments',
+  'getMessageAttachments',
   'pruneModelAttemptBodies',
   'createQuestion',
   'getQuestion',

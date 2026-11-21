@@ -444,6 +444,8 @@ export function createDatabaseClient(options: {
     listDraftAttachments: (input) => invoke('listDraftAttachments', input),
     readAttachmentForPreview: (input) => invoke('readAttachmentForPreview', input),
     resetAttachmentDrafts: () => invoke('resetAttachmentDrafts'),
+    listMessageAttachments: (messageId) => invoke('listMessageAttachments', messageId),
+    getMessageAttachments: (ids) => invoke('getMessageAttachments', ids),
     pruneModelAttemptBodies: (input) => invoke('pruneModelAttemptBodies', input),
     queryUsageBuckets: (offsetMs) => invoke('queryUsageBuckets', offsetMs),
     queryProfileUsage: (offsetMs, includePluginCalls) =>

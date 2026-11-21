@@ -105,7 +105,11 @@ export function registerAttachmentIpc(options: {
       },
     };
   for (const [channel, handler] of Object.entries(handlers)) ipcMain.handle(channel, handler);
-  return () => {
-    for (const channel of Object.keys(handlers)) ipcMain.removeHandler(channel);
+  return {
+    /** 发送、入队等入口在任何异步等待之前取得调用页面的所有者键。 */
+    ownerKey: caller,
+    dispose: () => {
+      for (const channel of Object.keys(handlers)) ipcMain.removeHandler(channel);
+    },
   };
 }

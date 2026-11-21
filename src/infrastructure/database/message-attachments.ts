@@ -98,6 +98,58 @@ export function listAttachments(
     .map((row) => readAttachmentRow(row));
 }
 
+/** 已绑定到用户消息的有序附件 ID；同键重试按它核对。 */
+export function boundAttachmentIds(db: DatabaseSync, messageId: string): string[] {
+  if (!attachmentsAvailable(db)) return [];
+  return db
+    .prepare('SELECT attachment_id FROM message_attachments WHERE message_id=? ORDER BY ordinal')
+    .all(messageId)
+    .map((row) => String(row['attachment_id']));
+}
+
+/**
+ * 与写入用户消息同一事务：核对草稿所有者、目标会话与顺序，然后把暂存附件绑定到消息。
+ * 目标为空的草稿只能用于新会话的首条消息。
+ */
+export function bindDraftAttachments(
+  db: DatabaseSync,
+  input: {
+    draftId: string;
+    ownerKey: string;
+    attachmentIds: readonly string[];
+    sessionId: string;
+    messageId: string;
+    /** 第 1 步事务外准备时读取的快照摘要；不一致说明附件已变化。 */
+    sha256?: Readonly<Record<string, string>> | undefined;
+    newSession: boolean;
+  },
+): void {
+  if (!attachmentsAvailable(db)) fail('attachment-unavailable', '附件存储未准备');
+  if (input.attachmentIds.length > ATTACHMENT_MAX_COUNT)
+    fail('attachment-count-exceeded', `每条消息最多 ${ATTACHMENT_MAX_COUNT} 个附件`);
+  const { targetSessionId } = assertDraftOwner(db, input.draftId, input.ownerKey);
+  if (targetSessionId === null ? !input.newSession : targetSessionId !== input.sessionId)
+    fail('attachment-draft-unavailable', '附件属于其他会话，请重新添加');
+  let text = 0;
+  input.attachmentIds.forEach((attachmentId, ordinal) => {
+    const row = db
+      .prepare(`SELECT ${COLUMNS} FROM message_attachments WHERE attachment_id=?`)
+      .get(attachmentId);
+    const record = row ? readAttachmentRow(row) : undefined;
+    if (!record || record.state !== 'staged' || record.draftId !== input.draftId)
+      fail('attachment-not-found', '附件已移除或不属于本草稿');
+    const expected = input.sha256?.[attachmentId];
+    if (expected && record.image?.sha256 !== expected)
+      fail('attachment-changed', '附件已变化，请重新发送');
+    if (record.kind === 'text') text += record.bytes;
+    db.prepare(
+      "UPDATE message_attachments SET state='bound', draft_id=NULL, session_id=?, message_id=?, ordinal=? WHERE attachment_id=?",
+    ).run(input.sessionId, input.messageId, ordinal, attachmentId);
+  });
+  if (text > ATTACHMENT_TEXT_TOTAL_MAX_BYTES)
+    fail('attachment-text-exceeded', '文本附件合计超过上限');
+}
+
 export function createAttachmentRepositories(
   db: DatabaseSync,
   transact: <T>(action: () => T) => T,
@@ -267,6 +319,16 @@ export function createAttachmentRepositories(
       )
         missing();
       return row!;
+    },
+    getMessageAttachments(attachmentIds: string[]): AttachmentRecord[] {
+      if (!available() || !attachmentIds.length) return [];
+      return attachmentIds.flatMap((attachmentId) => {
+        const row = getRow(attachmentId);
+        return row ? [row] : [];
+      });
+    },
+    listMessageAttachments(messageId: string): AttachmentRecord[] {
+      return listAttachments(db, 'message_id', messageId);
     },
     /** 后台启动时草稿均已无主：清空草稿、暂存附件与撤销记录。 */
     resetAttachmentDrafts(): void {

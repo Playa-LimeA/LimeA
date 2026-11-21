@@ -46,7 +46,9 @@ const startInputSchema = z
     characterId: z.string().min(1).max(128).optional(),
     workspaceId: z.string().min(1).max(128).optional(),
     permissionMode: permissionModeSchema.optional(),
-    content: z.string().refine((value) => value.trim().length > 0 && bytes(value) <= 1_048_576),
+    content: z.string().refine((value) => bytes(value) <= 1_048_576),
+    attachmentDraftId: z.string().uuid().optional(),
+    attachmentIds: attachmentIdsSchema.optional(),
     // 隐式不变式：只有 UI 提交路径会携带 reasoningLevel；程序化调用方（命令通知
     // 续跑、定时任务派发）一律不传、回落会话活值。这是「无效档位静默回退」决议
     // 成立的前提——若将来开放显式传参的 API/插件入口，须同步引入档位来源标记
@@ -58,9 +60,17 @@ const startInputSchema = z
       .regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/)
       .optional(),
   })
-  .strict();
+  .strict()
+  // 正文可以为空，但此时必须至少带一个附件；附件必须与草稿一起提交。
+  .refine(
+    (value) =>
+      (value.content.trim().length > 0 || (value.attachmentIds?.length ?? 0) > 0) &&
+      Boolean(value.attachmentDraftId) === Boolean(value.attachmentIds?.length),
+  );
 
 import { ChatServiceError } from './errors.ts';
+import { attachmentIdsSchema } from '../../shared/contracts/attachments.ts';
+import { userModelContent } from './user-model-content.ts';
 import { runVisibleToSession } from './branch-access.ts';
 import { sideChatReferenceMessages } from './side-chat.ts';
 import type { SideChatTurnReference } from '../ports/side-chat-store.ts';
@@ -71,6 +81,11 @@ export type ChatModelConnection = ModelConnection & {
   reasoningOverride?: ModelReasoningOverride;
   contextWindow?: number;
 };
+
+/** 纯附件消息没有正文时，用占位标题；界面随后可按会话改名。 */
+function attachmentTitle(input: StartChatRunInput): string {
+  return input.attachmentIds?.length ? '附件' : '';
+}
 
 function titleFrom(content: string): string {
   const firstLine = pluginPromptDisplayText(content).split(/\r?\n/, 1)[0]?.trim() ?? '';
@@ -158,6 +173,7 @@ export function createChatService(
     notificationExecutions?: string[],
     internal?: InternalRunContext,
     queuedInput?: { inputId: string; version: number; generation: number },
+    attachmentOwnerKey?: string,
   ): Promise<StartChatRunResult> => {
     const command = internal?.conversationCommand;
     const parsed = (
@@ -174,6 +190,11 @@ export function createChatService(
     if (input.inputContext) {
       if (internal || notificationExecutions || input.pluginTool)
         throw new ChatServiceError('knowledge-context-unavailable', '此入口不支持知识库任务');
+    }
+    const attachmentIds = input.attachmentIds ?? [];
+    if (attachmentIds.length) {
+      if (internal || notificationExecutions || !attachmentOwnerKey)
+        throw new ChatServiceError('attachment-unavailable', '此入口不支持附件');
     }
     const modelContent = modelInputContent(input.content, input.inputContext);
     if (new TextEncoder().encode(modelContent).byteLength > 1_048_576)
@@ -309,8 +330,24 @@ export function createChatService(
       requestKey: input.requestKey,
       content: input.content,
       ...(input.inputContext ? { inputContext: input.inputContext, modelContent } : {}),
+      ...(attachmentIds.length
+        ? {
+            attachments: {
+              draftId: input.attachmentDraftId!,
+              ownerKey: attachmentOwnerKey!,
+              attachmentIds,
+            },
+            // 附件只有在提交后才能按消息读取；首个请求与历史投影使用同一函数。
+            loadInputMessage: async (inputMessageId: string) =>
+              userModelContent(
+                input.content,
+                input.inputContext,
+                await options.conversations.listMessageAttachments(inputMessageId),
+              ),
+          }
+        : {}),
       modelRef: connection.offeringId,
-      title: titleFrom(input.content),
+      title: titleFrom(input.content || attachmentTitle(input)),
       loadHistory: async (inputMessageId, context) => {
         // 侧聊：主聊参考按本轮截止序号现读，放在侧聊自身历史之后、本轮问题之前；
         // 其令牌计入侧聊自身历史的压缩判断。
@@ -326,7 +363,7 @@ export function createChatService(
                   reference.tokens,
               }
             : {}),
-          inputContent: modelContent,
+          inputContent: context.inputContent ?? modelContent,
           modelRef: connection.offeringId,
           compactionBudget,
         });
@@ -544,10 +581,19 @@ export function createChatService(
       connection: ChatModelConnection,
       userProfile?: UserProfile,
       internal?: InternalRunContext,
+      attachmentOwnerKey?: string,
     ): Promise<StartChatRunResult> {
       if (disposed)
         return Promise.reject(new ChatServiceError('chat-service-closed', '聊天服务正在关闭'));
-      const request = start(input, connection, userProfile, undefined, internal);
+      const request = start(
+        input,
+        connection,
+        userProfile,
+        undefined,
+        internal,
+        undefined,
+        attachmentOwnerKey,
+      );
       pendingStarts.add(request);
       void request.then(
         () => pendingStarts.delete(request),

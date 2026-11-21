@@ -145,7 +145,7 @@ export function registerDesktopIpc(
     }
   };
   const disposeTerminalIpc = registerTerminalIpc(backend, assertMainFrame);
-  const disposeAttachmentIpc = registerAttachmentIpc({ backend, assertMainFrame });
+  const attachmentIpc = registerAttachmentIpc({ backend, assertMainFrame });
   const disposeBrowserIpc = registerBrowserIpc({ browser, backend, assertMainFrame });
   /**
    * git 通道只允许作用于已登记的工作区。
@@ -1146,6 +1146,9 @@ export function registerDesktopIpc(
   });
   ipcMain.handle(DESKTOP_IPC.chatStartRun, async (event, input: StartChatRunInput) => {
     assertMainFrame(event);
+    const attachmentOwnerKey = input?.attachmentIds?.length
+      ? attachmentIpc.ownerKey(event)
+      : undefined;
     // Electron 丢弃抛出错误上的自定义属性；沿用受限入口的编码回执，保留可翻译的失败原因。
     try {
       const [connection, profile] = await Promise.all([
@@ -1159,6 +1162,7 @@ export function registerDesktopIpc(
           input,
           connection,
           userProfile: profile,
+          ...(attachmentOwnerKey ? { attachmentOwnerKey } : {}),
         }),
       };
     } catch (error) {
@@ -1291,7 +1295,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.chooseUserAvatar);
     ipcMain.removeHandler(DESKTOP_IPC.clearUserAvatar);
     disposeTerminalIpc();
-    disposeAttachmentIpc();
+    attachmentIpc.dispose();
     disposeBrowserIpc();
     ipcMain.removeHandler(DESKTOP_IPC.getAppearanceSettings);
     ipcMain.removeHandler(DESKTOP_IPC.saveAppearanceSettings);

@@ -67,6 +67,7 @@ export interface MessageRecord extends MessageSummary {
   modelRequest?: ModelRetryState;
   contextCompaction?: ContextCompactionProgress;
   steers?: import('../../shared/contracts/session-inputs.ts').DeliveredSteer[];
+  attachments?: import('../../shared/contracts/attachments.ts').MessageAttachment[];
   content: string;
   parts: ChatMessagePart[];
 }

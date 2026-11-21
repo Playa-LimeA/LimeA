@@ -490,7 +490,13 @@ export function startBackend(): void {
       case 'rewind-file-changes':
         return services.fileChanges.apply(operation.input);
       case 'start-run':
-        return services.chat.startRun(operation.input, operation.connection, operation.userProfile);
+        return services.chat.startRun(
+          operation.input,
+          operation.connection,
+          operation.userProfile,
+          undefined,
+          operation.attachmentOwnerKey,
+        );
       case 'cancel-run':
         return services.chat.cancelRun(operation.runId);
       case 'get-skills':
