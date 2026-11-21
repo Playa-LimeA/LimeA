@@ -211,6 +211,8 @@ export function startBackend(modelFetch: typeof fetch): void {
     switch (operation.type) {
       case 'mcp':
         return services.mcp.request(operation.input);
+      case 'moments':
+        return services.moments.request(operation.input);
       case 'memory':
         return (await import('../../application/memory/memory-api.ts')).requestMemory(
           services.memory,

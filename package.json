@@ -116,6 +116,7 @@
     "test:ask": "pnpm build:model-catalog && pnpm build:harness && pnpm build:database && node --test src/application/conversations/question-service.test.ts src/main/settings/ask-settings-store.test.ts",
     "test:ask:electron": "pnpm build && node --test tests/ask-tool-electron.test.ts",
     "test:moments": "pnpm build:database && node --test src/application/moments/*.test.ts src/infrastructure/database/moments*.test.ts",
+    "test:moments:electron": "pnpm build && node --test tests/moments*-electron.test.ts",
     "test:git": "node --test src/main/git/git-parse.test.ts src/main/git/git-workspace.test.ts src/main/git/git-stage-select.test.ts src/main/git/git-actions.test.ts src/ui/default/features/chat/status-panel/git-graph-layout.test.ts src/ui/default/features/chat/status-panel/commit-selection.test.ts src/ui/default/features/chat/status-panel/status-git-info.test.ts src/ui/default/features/chat/status-panel/sensitive-path.test.ts",
     "test:todos": "node --test src/harness/tools/builtin/todo-tool.test.ts src/infrastructure/database/todos.test.ts src/application/conversations/tool-permissions.test.ts",
     "test:plugin-storage": "node --test src/plugins/backend/database-service.test.ts src/plugins/backend/database-plugin.test.ts",

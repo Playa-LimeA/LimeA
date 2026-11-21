@@ -34,6 +34,7 @@ export interface BackendModelContext {
 export type BackendOperation =
   | { type: 'mcp'; input: import('../contracts/mcp').McpRequest }
   | { type: 'memory'; input: import('../contracts/memory-api').MemoryUiRequest }
+  | { type: 'moments'; input: import('../contracts/moments').MomentsRequest }
   | { type: 'connections'; input: import('../contracts/connections').ConnectionRequest }
   | { type: 'knowledge'; input: import('../contracts/knowledge-api').KnowledgeRequest }
   | { type: 'user-terminal'; input: import('../contracts/terminal').TerminalRequest }
