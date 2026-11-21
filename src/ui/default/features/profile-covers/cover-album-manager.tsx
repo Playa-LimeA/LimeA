@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ImagePlus, Images, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui/button';
+import { Switch } from '../../components/ui/switch';
 import {
   Dialog,
   DialogContent,
@@ -42,6 +43,7 @@ export function CoverAlbumManager({
   const [error, setError] = useState('');
   const [conflict, setConflict] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
+  const switchGroupId = useId();
   const session = useRef(0);
   useEffect(
     () => () => {
@@ -184,21 +186,22 @@ export function CoverAlbumManager({
             <ol className="cover-album-list">
               {entries.map((entry, index) => {
                 const name = entry.name ?? t(coverTitles[entry.id] ?? 'legacy');
+                const switchId = `${switchGroupId}-${entry.id}`;
                 return (
                   <li key={entry.id}>
-                    <label className="cover-album-choice">
-                      <input
-                        type="checkbox"
-                        checked={entry.enabled}
-                        disabled={locked}
-                        onChange={() =>
-                          edit(
-                            entries.map((item) =>
-                              item.id === entry.id ? { ...item, enabled: !item.enabled } : item,
-                            ),
-                          )
-                        }
-                      />
+                    <Switch
+                      id={switchId}
+                      checked={entry.enabled}
+                      disabled={locked}
+                      onCheckedChange={(enabled) =>
+                        edit(
+                          entries.map((item) =>
+                            item.id === entry.id ? { ...item, enabled } : item,
+                          ),
+                        )
+                      }
+                    />
+                    <label htmlFor={switchId} className="cover-album-choice">
                       <img src={coverSrc(entry)} alt="" draggable={false} />
                       <span title={name}>{name}</span>
                     </label>

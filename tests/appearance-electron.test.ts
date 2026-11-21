@@ -143,15 +143,18 @@ test('个人资料独占活动热力图，封面与昵称跨模式和重启保�
       .screenshot({ path: join(project, 'artifacts', 'profile-settings.png') });
     await cover.hover();
     await manageCover.click();
-    const included = (name: string) => album.getByRole('checkbox', { name, exact: true });
+    const included = (name: string) => album.getByRole('switch', { name, exact: true });
     const save = album.getByRole('button', { name: '保存', exact: true });
-    await included('青柠汽水铺').click();
+    await included('青柠汽水铺').press('Space');
+    assert.equal(await included('青柠汽水铺').isChecked(), false);
     await album.getByRole('button', { name: '取消', exact: true }).click();
     await album.waitFor({ state: 'hidden' });
     await cover.hover();
     await manageCover.click();
     assert.equal(await included('青柠汽水铺').isChecked(), true);
-    for (const name of ['青柠汽水铺', '黄昏列车', '四叶草来信']) await included(name).click();
+    await album.getByText('青柠汽水铺', { exact: true }).click();
+    assert.equal(await included('青柠汽水铺').isChecked(), false);
+    for (const name of ['黄昏列车', '四叶草来信']) await included(name).click();
     assert.equal(await save.isDisabled(), true);
     const file = album.locator('input[type=file]');
     await file.setInputFiles({
@@ -160,7 +163,7 @@ test('个人资料独占活动热力图，封面与昵称跨模式和重启保�
       buffer: Buffer.from('broken'),
     });
     await album.getByRole('alert').waitFor();
-    assert.equal(await album.getByRole('checkbox').count(), 3);
+    assert.equal(await album.getByRole('switch').count(), 3);
     const picker = page.waitForEvent('filechooser');
     await album.getByRole('button', { name: '添加图片', exact: true }).click();
     const buffer = await readFile(join(project, 'tests', 'fixtures', 'test-image.png'));
@@ -219,10 +222,7 @@ test('个人资料独占活动热力图，封面与昵称跨模式和重启保�
     await restored.getByRole('button', { name: '管理封面' }).click();
     const restoredAlbum = restarted.page.getByRole('dialog', { name: '管理封面' });
     await restoredAlbum.getByRole('button', { name: '恢复默认选择' }).click();
-    assert.equal(
-      await restoredAlbum.getByRole('checkbox', { name: '夜灯.png' }).isChecked(),
-      false,
-    );
+    assert.equal(await restoredAlbum.getByRole('switch', { name: '夜灯.png' }).isChecked(), false);
     await restoredAlbum.getByRole('button', { name: '保存', exact: true }).click();
     await restoredAlbum.waitFor({ state: 'hidden' });
     await restarted.page.locator('.profile-cover[data-cover-count="3"]:visible').waitFor();
@@ -318,9 +318,9 @@ test('旧版用户的单张封面保持固定，内置三张可重新选入相�
     await fixed.hover();
     await fixed.getByRole('button', { name: '管理封面' }).click();
     const album = page.getByRole('dialog', { name: '管理封面' });
-    assert.equal(await album.getByRole('checkbox', { name: '原有封面' }).isChecked(), true);
+    assert.equal(await album.getByRole('switch', { name: '原有封面' }).isChecked(), true);
     for (const name of ['青柠汽水铺', '黄昏列车', '四叶草来信']) {
-      assert.equal(await album.getByRole('checkbox', { name }).isChecked(), false);
+      assert.equal(await album.getByRole('switch', { name }).isChecked(), false);
     }
     await album.getByRole('button', { name: '恢复默认选择' }).click();
     await album.getByRole('button', { name: '保存', exact: true }).click();
@@ -334,14 +334,8 @@ test('旧版用户的单张封面保持固定，内置三张可重新选入相�
     await restored.hover();
     await restored.getByRole('button', { name: '管理封面' }).click();
     const restoredAlbum = restarted.page.getByRole('dialog', { name: '管理封面' });
-    assert.equal(
-      await restoredAlbum.getByRole('checkbox', { name: '原有封面' }).isChecked(),
-      false,
-    );
-    assert.equal(
-      await restoredAlbum.getByRole('checkbox', { name: '青柠汽水铺' }).isChecked(),
-      true,
-    );
+    assert.equal(await restoredAlbum.getByRole('switch', { name: '原有封面' }).isChecked(), false);
+    assert.equal(await restoredAlbum.getByRole('switch', { name: '青柠汽水铺' }).isChecked(), true);
   } finally {
     await application?.close();
     await rm(userData, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });

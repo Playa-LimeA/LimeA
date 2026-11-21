@@ -52,13 +52,6 @@
   cursor: pointer;
 }
 
-.cover-album-choice input {
-  flex: none;
-  width: var(--ui-icon-md);
-  height: var(--ui-icon-md);
-  accent-color: var(--primary);
-}
-
 .cover-album-choice img {
   flex: none;
   width: clamp(56px, 15vw, 112px);
@@ -83,7 +76,7 @@
   font-size: var(--ui-text-sm);
 }
 
-.cover-album-dialog :is(button, input):focus-visible {
+.cover-album-dialog button:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
