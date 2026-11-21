@@ -1713,6 +1713,7 @@ export const zhCN = {
       resume: '继续发送',
       failed: '队列操作失败，请稍后重试',
       notSteerable: '知识任务和插件启动只能排队',
+      deleteWithAttachments: '删除消息及其排队附件',
       steerLabel: '你（运行中调整）',
       adjustments: ' · 收到 {{count}} 条调整',
       state: {
@@ -1734,6 +1735,7 @@ export const zhCN = {
         frozen: '消息已进入请求，不能再修改；可以发送新的引导补充',
         'run-closed': '本轮已结束，消息保留在队列中',
         'not-steerable': '知识任务和插件启动只能排队',
+        'requires-attachments': '此消息含附件。请使用兼容当前资料库的附件版本发送。',
         'limit-exceeded': '排队消息超出上限，草稿已保留',
         missing: '消息已不存在',
       },

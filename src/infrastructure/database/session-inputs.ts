@@ -21,9 +21,18 @@ const id = z.string().min(1).max(192);
 /** 尚未开始投递的条目；冻结后不可修改，但仍未进入请求，失败时可以安全退回。 */
 const PENDING: SessionInputState[] = ['queued', 'editing', 'steering', 'frozen'];
 const PENDING_SQL = `('queued','editing','steering','frozen')`;
-const COLUMNS =
-  'input_id,session_id,sequence,request_key,version,content,input_context,plugin_tool,model_selection,reasoning_level,state,target_run_id,run_id,step_id,before_part_ordinal,created_at,updated_at';
 const selectionSchema = z.object({ profileId: id, offeringId: id }).strict();
+
+// 0088 旧库没有附件表。只读取关联是否存在，避免在队列快照中加载附件正文。
+function inputColumns(db: DatabaseSync): string {
+  const attachments = db
+    .prepare("SELECT 1 FROM sqlite_schema WHERE name='message_attachments'")
+    .get();
+  const hasAttachments = attachments
+    ? 'EXISTS (SELECT 1 FROM message_attachments a WHERE a.input_id=session_inputs.input_id)'
+    : '0';
+  return 'session_inputs.*, ' + hasAttachments + ' AS has_attachments';
+}
 
 /** 普通派发的运行请求键；与输入身份一一对应，重复派发命中同一运行。 */
 export const queuedRunRequestKey = (inputId: string) => `session-input:${inputId}`;
@@ -52,6 +61,9 @@ interface Row {
   before_part_ordinal: number | null;
   created_at: number;
   updated_at: number;
+  has_attachments: number;
+  /** 0089 记录最初入队的附件身份，用于同键重试，即使之后手动移除了某个附件。 */
+  attachment_ids?: string | null;
 }
 
 const bytes = (value: string) => new TextEncoder().encode(value).byteLength;
@@ -71,7 +83,8 @@ function toInput(row: Row): SessionInput {
     targetRunId: row.target_run_id,
     runId: row.run_id,
     beforePartOrdinal: row.before_part_ordinal,
-    steerable: !row.input_context && !row.plugin_tool,
+    steerable: !row.input_context && !row.plugin_tool && !row.has_attachments,
+    ...(row.has_attachments ? { requiresAttachmentSupport: true } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -177,7 +190,7 @@ export function admitQueuedInput(
   now = Date.now(),
 ) {
   const row = db
-    .prepare(`SELECT ${COLUMNS} FROM session_inputs WHERE input_id=?`)
+    .prepare(`SELECT ${inputColumns(db)} FROM session_inputs WHERE input_id=?`)
     .get(admission.inputId) as unknown as Row | undefined;
   const queue = db
     .prepare('SELECT paused,generation FROM session_input_queues WHERE session_id=?')
@@ -188,6 +201,7 @@ export function admitQueuedInput(
     queuedRunRequestKey(row.input_id) !== input.requestKey ||
     row.content !== input.content ||
     row.state !== 'queued' ||
+    row.has_attachments ||
     row.version !== admission.version ||
     !queue ||
     queue['paused'] === 1 ||
@@ -266,7 +280,7 @@ export function createSessionInputRepositories(
     const items = (
       db
         .prepare(
-          `SELECT ${COLUMNS} FROM session_inputs WHERE session_id=? AND state IN ${PENDING_SQL} ORDER BY sequence`,
+          `SELECT ${inputColumns(db)} FROM session_inputs WHERE session_id=? AND state IN ${PENDING_SQL} ORDER BY sequence`,
         )
         .all(sessionId) as unknown as Row[]
     ).map(toInput);
@@ -288,7 +302,7 @@ export function createSessionInputRepositories(
   };
   const load = (sessionId: string, inputId: string) =>
     db
-      .prepare(`SELECT ${COLUMNS} FROM session_inputs WHERE input_id=? AND session_id=?`)
+      .prepare(`SELECT ${inputColumns(db)} FROM session_inputs WHERE input_id=? AND session_id=?`)
       .get(inputId, sessionId) as unknown as Row | undefined;
 
   return {
@@ -322,11 +336,14 @@ export function createSessionInputRepositories(
         }
         if (input.action === 'enqueue') {
           const previous = db
-            .prepare(`SELECT ${COLUMNS} FROM session_inputs WHERE session_id=? AND request_key=?`)
+            .prepare(
+              `SELECT ${inputColumns(db)} FROM session_inputs WHERE session_id=? AND request_key=?`,
+            )
             .get(input.sessionId, input.requestKey) as unknown as Row | undefined;
           if (previous) {
             if (
               previous.content !== input.content ||
+              (previous.attachment_ids && JSON.parse(previous.attachment_ids).length > 0) ||
               previous.input_context !==
                 (input.inputContext ? JSON.stringify(input.inputContext) : null) ||
               previous.plugin_tool !== (input.pluginTool ?? null)
@@ -386,6 +403,11 @@ export function createSessionInputRepositories(
         if (row.version !== input.version) return done('version-conflict', row.input_id);
         if (!PENDING.includes(row.state) || row.state === 'frozen')
           return done('frozen', row.input_id);
+        if (
+          row.has_attachments &&
+          (input.action === 'edit' || input.action === 'save' || input.action === 'steer')
+        )
+          return done('requires-attachments', row.input_id);
         const update = (state: SessionInputState, extra = '', ...args: unknown[]) => {
           db.prepare(
             `UPDATE session_inputs SET state=?,version=version+1,updated_at=?${extra} WHERE input_id=?`,
@@ -405,6 +427,11 @@ export function createSessionInputRepositories(
             update('queued');
             return done('ok', row.input_id);
           case 'delete':
+            // 队列项是软删除；用户明确删除该消息时，一并释放其仍在队列中的附件。
+            if (row.has_attachments)
+              db.prepare("DELETE FROM message_attachments WHERE input_id=? AND state='queued'").run(
+                row.input_id,
+              );
             update('deleted', ',target_run_id=NULL');
             clearIdlePause(db, input.sessionId);
             return done('ok', row.input_id);
@@ -436,11 +463,11 @@ export function createSessionInputRepositories(
         return null;
       const row = db
         .prepare(
-          `SELECT ${COLUMNS} FROM session_inputs WHERE session_id=? AND state IN ('queued','editing') ORDER BY sequence LIMIT 1`,
+          `SELECT ${inputColumns(db)} FROM session_inputs WHERE session_id=? AND state IN ('queued','editing') ORDER BY sequence LIMIT 1`,
         )
         .get(sessionId) as unknown as Row | undefined;
       // 队头在编辑时不跳过它发送后续消息。
-      if (!row || row.state !== 'queued') return null;
+      if (!row || row.state !== 'queued' || row.has_attachments) return null;
       return {
         inputId: row.input_id,
         version: row.version,

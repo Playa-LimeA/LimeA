@@ -1821,6 +1821,7 @@ export const enUS = {
       resume: 'Resume sending',
       failed: 'Queue action failed. Try again.',
       notSteerable: 'Knowledge tasks and plugin starts can only be queued',
+      deleteWithAttachments: 'Delete message and queued attachments',
       steerLabel: 'You (during run)',
       adjustments: ' · {{count}} adjustments',
       state: {
@@ -1843,6 +1844,8 @@ export const enUS = {
         frozen: 'Already sent with a request and can no longer change; send a new steer instead.',
         'run-closed': 'This run has ended; the message stays queued.',
         'not-steerable': 'Knowledge tasks and plugin starts can only be queued',
+        'requires-attachments':
+          'This message has attachments. Send it from a version that supports attachments and this database.',
         'limit-exceeded': 'Queue limit reached; your draft was kept.',
         missing: 'The message no longer exists.',
       },

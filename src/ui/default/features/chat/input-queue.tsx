@@ -83,7 +83,7 @@ function QueueItem({
     }
   };
   const base = { inputId: item.inputId, version: item.version };
-  if (item.state === 'editing')
+  if (item.state === 'editing' && !item.requiresAttachmentSupport)
     return (
       <li className="cy-input-queue__item is-editing">
         <textarea
@@ -127,6 +127,11 @@ function QueueItem({
       </span>
       <span className="cy-input-queue__summary" title={pluginPromptDisplayText(item.content)}>
         {pluginPromptDisplayText(item.content).replace(/\s+/g, ' ')}
+        {item.requiresAttachmentSupport && (
+          <span className="cy-input-queue__hint block whitespace-normal">
+            {t('chat.queue.outcome.requires-attachments')}
+          </span>
+        )}
       </span>
       <div className="cy-input-queue__actions">
         {canSteer && (
@@ -140,7 +145,7 @@ function QueueItem({
             {t('chat.queue.steer')}
           </button>
         )}
-        {item.state === 'queued' && !item.steerable && runId && (
+        {item.state === 'queued' && !item.steerable && !item.requiresAttachmentSupport && runId && (
           <span className="cy-input-queue__hint">{t('chat.queue.notSteerable')}</span>
         )}
         {item.state === 'steering' && (
@@ -153,7 +158,7 @@ function QueueItem({
             {t('chat.queue.unsteer')}
           </button>
         )}
-        {!frozen && (
+        {!frozen && !item.requiresAttachmentSupport && (
           <button
             type="button"
             disabled={busy}
@@ -171,8 +176,16 @@ function QueueItem({
           <button
             type="button"
             disabled={busy}
-            aria-label={t('chat.queue.delete')}
-            title={t('chat.queue.delete')}
+            aria-label={t(
+              item.requiresAttachmentSupport
+                ? 'chat.queue.deleteWithAttachments'
+                : 'chat.queue.delete',
+            )}
+            title={t(
+              item.requiresAttachmentSupport
+                ? 'chat.queue.deleteWithAttachments'
+                : 'chat.queue.delete',
+            )}
             onClick={() => void run({ action: 'delete', ...base })}
           >
             <Trash2 aria-hidden="true" className="size-icon-sm" />

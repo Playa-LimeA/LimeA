@@ -398,5 +398,10 @@
     "id": "0088_session_inputs",
     "file": "0088_session_inputs.sql",
     "sha256": "ff9f36657d0ea412366492f965b6248818581388361d3f16f6d14ad9c10a5b81"
+  },
+  {
+    "id": "0089_message_attachments",
+    "file": "0089_message_attachments.sql",
+    "sha256": "6dde962d78279abd27d5e86840c36a6ac65155214195029a1551c38068711c02"
   }
 ]

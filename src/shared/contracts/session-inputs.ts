@@ -39,6 +39,8 @@ export interface SessionInput {
   beforePartOrdinal: number | null;
   /** 只有普通文本可以引导；知识任务和插件启动只能排队。 */
   steerable: boolean;
+  /** 此项带有 0089 队列附件，本版本无法完整发送。 */
+  requiresAttachmentSupport?: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -124,6 +126,7 @@ export interface SessionInputResult {
     | 'frozen'
     | 'run-closed'
     | 'not-steerable'
+    | 'requires-attachments'
     | 'limit-exceeded'
     | 'missing';
   inputId?: string;
