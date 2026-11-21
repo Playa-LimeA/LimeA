@@ -229,7 +229,16 @@ test('目标为空的草稿只能用于新会话首条消息；其他会话的�
   );
 });
 
-test('图片附件在用户消息里保留带标识的占位，提示词语言只看正文', async (t) => {
+test('提示词语言只看正文：中文提问附上大段英文日志仍判为中文', async (t) => {
+  const { bodies, draft, stage, send } = await setup(t);
+  const draftId = await draft();
+  const log = await stage(draftId, 'en.log', text('error '.repeat(500)));
+  await send('帮我看看这个报错', { attachmentDraftId: draftId, attachmentIds: [log.attachmentId] });
+  const system = bodies[0]!.messages.find((m) => m.role === 'system');
+  assert.match(textOf(system?.content ?? ''), /宿主操作系统/);
+});
+
+test('未经图片服务的附件图片占位不会发给模型，本轮直接失败', async (t) => {
   const { bodies, draft, stage, send } = await setup(t);
   const draftId = await draft();
   const png = new Uint8Array(
@@ -238,14 +247,9 @@ test('图片附件在用户消息里保留带标识的占位，提示词语言�
       .toBuffer(),
   );
   const image = await stage(draftId, 'screen.png', png);
-  const log = await stage(draftId, 'en.log', text('error '.repeat(500)));
-  await send('帮我看看这个报错', {
-    attachmentDraftId: draftId,
-    attachmentIds: [image.attachmentId, log.attachmentId],
-  });
-  const body = JSON.stringify(bodies[0]);
-  assert.match(body, /User attachment 1: \\"screen.png\\" \(image\/(png|webp|jpeg), 12x9\)/);
-  // 中文提问附上大段英文日志，工具提示词仍按正文判为中文。
-  const system = bodies[0]!.messages.find((m) => m.role === 'system');
-  assert.match(textOf(system?.content ?? ''), /宿主操作系统/);
+  await assert.rejects(
+    send('看图', { attachmentDraftId: draftId, attachmentIds: [image.attachmentId] }),
+    /'failed'/,
+  );
+  assert.equal(bodies.length, 0);
 });

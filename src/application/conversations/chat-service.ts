@@ -131,6 +131,14 @@ export function createChatService(
       internal?: InternalRunContext,
     ) => Promise<void>;
     isInternalSession?: (sessionId: string) => Promise<boolean>;
+    /** 发送前核对本条消息的附件图片并返回快照摘要；由图片服务实现。 */
+    checkAttachmentImages?: (input: {
+      draftId: string;
+      attachmentIds: readonly string[];
+      imageInputSupported: boolean;
+      route?: import('../../harness/ports/image-request.ts').ModelImageRoute | undefined;
+      signal: AbortSignal;
+    }) => Promise<Record<string, string> | undefined>;
     commands?: CommandService;
     runs: RunController;
     createModelDriver: (
@@ -280,6 +288,17 @@ export function createChatService(
     const compactionBudget: ContextCompactionBudget = {
       remaining: MAX_CONTEXT_COMPACTION_REQUESTS,
     };
+    // 事务外准备：按首步模型的视觉能力与图片策略核对本条消息的图片，摘要交给事务内复核。
+    const attachmentDigests =
+      attachmentIds.length && options.checkAttachmentImages
+        ? await options.checkAttachmentImages({
+            draftId: input.attachmentDraftId!,
+            attachmentIds,
+            imageInputSupported: model.imageInputSupported === true,
+            route: model.imageRoute,
+            signal: AbortSignal.timeout(120_000),
+          })
+        : undefined;
     const run = await options.runs.start({
       ...(command
         ? {
@@ -336,6 +355,7 @@ export function createChatService(
               draftId: input.attachmentDraftId!,
               ownerKey: attachmentOwnerKey!,
               attachmentIds,
+              ...(attachmentDigests ? { sha256: attachmentDigests } : {}),
             },
             // 附件只有在提交后才能按消息读取；首个请求与历史投影使用同一函数。
             loadInputMessage: async (inputMessageId: string) =>

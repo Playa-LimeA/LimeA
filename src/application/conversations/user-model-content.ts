@@ -10,6 +10,10 @@ type UserPart = Exclude<UserModelContent, string>[number];
 /** 标记由宿主生成的附件块：提示词语言判断跳过它们，图片服务按标记替换占位。 */
 export const ATTACHMENT_OPTION = 'attachment';
 export const ATTACHMENT_IMAGE_OPTION = 'attachmentImage';
+/** 视觉图片的词元估算：按尺寸 ceil(宽 × 高 ÷ 750)，上限 1600；只用于判断是否压缩。 */
+export const ATTACHMENT_IMAGE_TOKENS_OPTION = 'attachmentImageTokens';
+export const imageTokenEstimate = (width: number, height: number) =>
+  Math.min(1600, Math.ceil((width * height) / 750));
 
 const size = (bytes: number) => (bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KiB`);
 
@@ -44,6 +48,10 @@ export function userModelContent(
         limea: {
           [ATTACHMENT_OPTION]: attachment.attachmentId,
           [ATTACHMENT_IMAGE_OPTION]: attachment.attachmentId,
+          // 已省略的图片不再进入请求，不计入估算。
+          ...(attachment.omittedAt === null
+            ? { [ATTACHMENT_IMAGE_TOKENS_OPTION]: imageTokenEstimate(image.width!, image.height!) }
+            : {}),
         },
       },
     });
@@ -66,6 +74,25 @@ export function userSummaryContent(
       : `${label} image ${attachment.image?.width}x${attachment.image?.height}, pixels not included`;
   });
   return [content.trim() ? base : '', ...blocks].filter(Boolean).join('\n\n');
+}
+
+/** 汇总内容里附件图片的估算词元；文本序列化估算会把图片占位算得过小。 */
+export function attachmentImageTokens(value: unknown): number {
+  let total = 0;
+  const visit = (node: unknown): void => {
+    if (Array.isArray(node)) {
+      node.forEach(visit);
+      return;
+    }
+    if (!node || typeof node !== 'object') return;
+    const record = node as Record<string, unknown>;
+    const tokens = (record['providerOptions'] as { limea?: Record<string, unknown> } | undefined)
+      ?.limea?.[ATTACHMENT_IMAGE_TOKENS_OPTION];
+    if (typeof tokens === 'number') total += tokens;
+    for (const key of ['content', 'messages']) if (key in record) visit(record[key]);
+  };
+  visit(value);
+  return total;
 }
 
 /** 宿主附件块的标识；不是附件块时返回 undefined。 */

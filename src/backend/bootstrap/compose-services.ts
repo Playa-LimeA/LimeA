@@ -776,6 +776,7 @@ export function composeServices(options: {
       (await database.store.getSideChatParent(id)),
     );
   const chat = createChatService({
+    checkAttachmentImages: images.checkAttachmentImages,
     measureHistory: database.store.measureContextArchiveHistory,
     contextArchive: {
       ...contextArchive,

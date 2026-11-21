@@ -4,6 +4,7 @@ import {
   type ModelPreferences,
 } from '../../shared/contracts/model-preferences.ts';
 import { compactionThreshold, estimateContextTokens } from '../../harness/core/context-usage.ts';
+import { attachmentImageTokens } from './user-model-content.ts';
 import type { StartRun } from '../../harness/core/run-types.ts';
 import type { ChatMessage } from '../../shared/contracts/chat.ts';
 import type { ContextArchiveHead } from '../../shared/contracts/context-archive.ts';
@@ -85,12 +86,18 @@ async function historyUsage(
         estimateContextTokens([
           groups.slice(groups.indexOf(previous) + 1).map((group) => group.messages),
           context.inputContent,
+        ]) +
+        attachmentImageTokens([
+          groups.slice(groups.indexOf(previous) + 1).map((group) => group.messages),
+          context.inputContent,
         ]);
   }
   return Math.max(
     (usePreviousUsage ? (context.observedTokens ?? lastUsed) : undefined) ?? 0,
     estimateContextTokens([stored?.summary ?? '', groups.map((group) => group.messages)]) +
-      (context.additionalTokens ?? estimateContextTokens(context.inputContent)),
+      attachmentImageTokens(groups.map((group) => group.messages)) +
+      (context.additionalTokens ??
+        estimateContextTokens(context.inputContent) + attachmentImageTokens(context.inputContent)),
   );
 }
 
