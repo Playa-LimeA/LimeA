@@ -109,7 +109,15 @@ export function createModelFailureCapture(secrets: readonly string[]) {
       const message =
         typeof data['message'] === 'string' ? bounded(redact(data['message']), 2048) : null;
       const code = String(
-        records.map((value) => value['code']).find((value) => typeof value === 'string') ?? '',
+        records.map((value) => value['code']).find((value) => typeof value === 'string') ??
+          records
+            .map((value) =>
+              typeof value['message'] === 'string'
+                ? /^net::(ERR_[A-Z0-9_]+)$/.exec(value['message'])?.[1]
+                : undefined,
+            )
+            .find(Boolean) ??
+          '',
       );
       const status =
         typeof sdk?.['statusCode'] === 'number' ? sdk['statusCode'] : this.response.statusCode;
@@ -174,12 +182,26 @@ export function createModelFailureCapture(secrets: readonly string[]) {
           'UND_ERR_CONNECT_TIMEOUT',
           'UND_ERR_HEADERS_TIMEOUT',
           'UND_ERR_BODY_TIMEOUT',
+          'ERR_TIMED_OUT',
+          'ERR_CONNECTION_TIMED_OUT',
         ].includes(code)
       ) {
         category = 'timeout';
         retryable = true;
       } else if (
-        ['ECONNRESET', 'EPIPE', 'ECONNREFUSED', 'UND_ERR_SOCKET', 'EAI_AGAIN'].includes(code)
+        [
+          'ECONNRESET',
+          'EPIPE',
+          'ECONNREFUSED',
+          'UND_ERR_SOCKET',
+          'EAI_AGAIN',
+          'ERR_CONNECTION_RESET',
+          'ERR_CONNECTION_CLOSED',
+          'ERR_CONNECTION_REFUSED',
+          'ERR_CONNECTION_ABORTED',
+          'ERR_NETWORK_CHANGED',
+          'ERR_PROXY_CONNECTION_FAILED',
+        ].includes(code)
       ) {
         category = 'network';
         retryable = true;

@@ -125,6 +125,7 @@ import {
 } from '../../application/conversations/session-input-service';
 
 export function composeServices(options: {
+  modelFetch: typeof fetch;
   mcpHost?: (
     request: import('../../shared/contracts/mcp.ts').McpHostRequest,
   ) => Promise<import('../../shared/contracts/mcp.ts').McpHostReply>;
@@ -532,7 +533,10 @@ export function composeServices(options: {
     store: database.store,
     resolveConnection: async (selection) =>
       (await options.resolveModelConnection?.(selection))?.connection ?? null,
-    createModel: (connection) => createModelDriver({ ...connection, nativeWebSearch: false }),
+    createModel: (connection) =>
+      createModelDriver({ ...connection, nativeWebSearch: false }, undefined, {
+        fetch: options.modelFetch,
+      }),
     onError: (code) => console.warn('[LimeA] 记忆整理状态', code),
   });
   const prepareMemoryContext = createMemoryContext({
@@ -917,6 +921,7 @@ export function composeServices(options: {
         connection,
         reasoningLevel,
         {
+          fetch: options.modelFetch,
           imageFiles,
           systemPrompts,
           readModelPreferences: modelPreferences.get,

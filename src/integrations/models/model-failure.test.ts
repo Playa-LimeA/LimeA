@@ -5,6 +5,25 @@ import { APICallError } from 'ai';
 import { z } from 'zod';
 import { createModelFailureCapture } from './model-failure.ts';
 
+test('Chromium 网络错误记录原因并沿用保守重试分类', () => {
+  const cases = [
+    ['ERR_CONNECTION_TIMED_OUT', 'timeout', true],
+    ['ERR_CONNECTION_RESET', 'network', true],
+    ['ERR_CERT_AUTHORITY_INVALID', 'tls', false],
+    ['ERR_TUNNEL_CONNECTION_FAILED', 'unknown', false],
+  ] as const;
+  for (const [code, category, retryable] of cases) {
+    const capture = createModelFailureCapture([]);
+    const failure = capture.inspect(
+      new Error('fetch failed', { cause: new Error(`net::${code}`) }),
+    );
+    assert.equal(failure.phase, 'connect');
+    assert.equal(failure.causeCode, code);
+    assert.equal(failure.category, category);
+    assert.equal(failure.retryable, retryable);
+  }
+});
+
 test('流连接异常与供应商正文有独立来源，并只保留脱敏原因字段', async () => {
   const capture = createModelFailureCapture(['private-value']);
   let sent = false;

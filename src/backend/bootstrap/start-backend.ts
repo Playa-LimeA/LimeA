@@ -44,7 +44,7 @@ function serializeOperationFailure(error: unknown) {
   return { code: 'backend-request-failed', message: '聊天后台操作失败' };
 }
 
-export function startBackend(): void {
+export function startBackend(modelFetch: typeof fetch): void {
   const epoch = randomUUID();
   const port = process.parentPort;
   const dataDirectory = process.argv[2];
@@ -78,6 +78,7 @@ export function startBackend(): void {
   const modelConnectionRequests = new Map<number, (value: BackendModelContext | null) => void>();
   const browserHost = createBrowserHostPort(send);
   const services = composeServices({
+    modelFetch,
     browserHost,
     mcpHost(request) {
       return new Promise((resolve) => {
