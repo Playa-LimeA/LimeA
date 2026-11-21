@@ -276,6 +276,8 @@ interface WorkspaceSidebarProps {
   onUpdateSession: (input: SessionPatch & { sessionId: string }) => Promise<ChatSession>;
   onOpenSettings: () => void;
   onOpenAutomations: () => void;
+  onOpenMoments: () => void;
+  momentsActive: boolean;
   onOpenProfile: () => void;
   nickname: string;
   avatarUrl: string | null;
@@ -500,6 +502,8 @@ export function WorkspaceSidebar({
   onUpdateSession,
   onOpenSettings,
   onOpenAutomations,
+  onOpenMoments,
+  momentsActive,
   onOpenProfile,
   nickname,
   avatarUrl,
@@ -907,16 +911,14 @@ export function WorkspaceSidebar({
             </Button>
           )}
           <Button
-            aria-disabled="true"
-            className="sidebar-action sidebar-action-placeholder"
-            disabled
-            title={t('chat.comingSoon')}
+            aria-current={momentsActive ? 'page' : undefined}
+            className="sidebar-action"
+            onClick={onOpenMoments}
             variant="ghost"
             size="sm"
           >
             <TreePalm aria-hidden="true" />
             <span>{t('chat.moments')}</span>
-            <span className="sidebar-placeholder-note">{t('chat.notConnected')}</span>
           </Button>
         </nav>
 

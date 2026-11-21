@@ -1,0 +1,206 @@
+import { useRef, useState } from 'react';
+import { Heart, MessageCircle, Send, X } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
+import { useTranslation } from 'react-i18next';
+import { CharacterAvatar, characterAvatarUrl } from '../../components/character-avatar';
+import type { CharacterSummary } from '../../../../shared/contracts/character-library';
+import { userId, type MomentPost, type Actor } from '../../../../shared/contracts/moments';
+import type { MomentsWrite } from './use-moments';
+
+export function MomentCard({
+  post,
+  user,
+  avatarUrl,
+  cards,
+  write,
+  busy,
+}: {
+  post: MomentPost;
+  user: Actor;
+  avatarUrl: string | null;
+  cards: CharacterSummary[];
+  write(request: MomentsWrite): Promise<boolean>;
+  busy: boolean;
+}) {
+  const { t, i18n } = useTranslation('shell');
+  const [expanded, setExpanded] = useState(false);
+  const [replyTo, setReplyTo] = useState<{ actor: Actor; id: string } | null>();
+  const [draft, setDraft] = useState('');
+  const attempt = useRef<{ payload: string; id: string } | null>(null);
+  const reduceMotion = useReducedMotion();
+  const mine = post.likes.some((actor) => actor.id === userId);
+  const name = (actor: Actor) => (actor.id === userId ? user.name : actor.name);
+  function avatar(actor: Actor, small = false) {
+    const url =
+      actor.id === userId
+        ? avatarUrl
+        : characterAvatarUrl({
+            mode: 'custom',
+            avatar: cards.find((card) => card.characterId === actor.id)?.avatar ?? null,
+          });
+    return (
+      <CharacterAvatar
+        className={small ? 'mom-avatar tiny' : 'mom-avatar'}
+        src={url ?? null}
+        fallback={name(actor).slice(0, 1)}
+      />
+    );
+  }
+  const minutes = Math.max(0, Math.round((Date.now() - post.at) / 60000));
+  const relative = new Intl.RelativeTimeFormat(i18n.language, { numeric: 'auto' });
+  const time =
+    minutes < 1
+      ? relative.format(0, 'second')
+      : minutes < 60
+        ? relative.format(-minutes, 'minute')
+        : minutes < 1440
+          ? relative.format(-Math.floor(minutes / 60), 'hour')
+          : new Intl.DateTimeFormat(i18n.language, { month: 'short', day: 'numeric' }).format(
+              post.at,
+            );
+  const latest = expanded ? post.replies : post.replies.slice(-2);
+  const names = new Intl.ListFormat(i18n.language, { style: 'short', type: 'conjunction' }).format(
+    post.likes.slice(0, 2).map(name),
+  );
+  async function reply() {
+    const payload = JSON.stringify([replyTo?.id, draft]);
+    if (attempt.current?.payload !== payload)
+      attempt.current = { payload, id: crypto.randomUUID() };
+    if (
+      !(await write({
+        op: 'comment',
+        id: attempt.current.id,
+        postId: post.id,
+        text: draft,
+        replyTo: replyTo?.id,
+      }))
+    )
+      return;
+    attempt.current = null;
+    setDraft('');
+    setExpanded(true);
+    setReplyTo(undefined);
+  }
+  return (
+    <article className="mom-post" aria-label={name(post.author)}>
+      <header>
+        {avatar(post.author)}
+        <div>
+          <strong>{name(post.author)}</strong>
+          <time dateTime={new Date(post.at).toISOString()}>{time}</time>
+        </div>
+      </header>
+      <p className="mom-post-text">{post.text}</p>
+      <div className="mom-actions">
+        <button
+          className="mom-action"
+          type="button"
+          aria-pressed={mine}
+          aria-label={t(mine ? 'moments.unlike' : 'moments.likeAction')}
+          disabled={busy}
+          onClick={() => void write({ op: 'like', postId: post.id, liked: !mine })}
+        >
+          <motion.span
+            key={String(mine)}
+            initial={mine && !reduceMotion ? { scale: 0.78 } : false}
+            animate={{ scale: 1 }}
+          >
+            <Heart fill={mine ? 'currentColor' : 'none'} />
+          </motion.span>
+          {t('moments.likeAction')}
+        </button>
+        <button
+          type="button"
+          className="mom-action"
+          aria-expanded={replyTo !== undefined}
+          disabled={busy}
+          onClick={() => setReplyTo(replyTo === undefined ? null : undefined)}
+        >
+          <MessageCircle />
+          {t('moments.addComment')}
+        </button>
+      </div>
+      {(post.likes.length > 0 || post.replies.length > 0) && (
+        <div className="mom-thread">
+          {post.likes.length > 0 && (
+            <div className="mom-liked">
+              <div className="mom-avatar-stack" aria-hidden="true">
+                {post.likes.slice(0, 3).map((actor) => (
+                  <span key={actor.id}>{avatar(actor, true)}</span>
+                ))}
+              </div>
+              <span>
+                {t(post.likes.length > 2 ? 'moments.alsoLiked' : 'moments.liked', {
+                  names,
+                  count: post.likes.length,
+                })}
+              </span>
+            </div>
+          )}
+          {post.replies.length > 2 && (
+            <button className="mom-more" onClick={() => setExpanded(!expanded)}>
+              {t(expanded ? 'moments.collapse' : 'moments.showMore', {
+                count: post.replies.length,
+              })}
+            </button>
+          )}
+          {latest.map((comment) => (
+            <div key={comment.id} className="mom-comment">
+              <button
+                type="button"
+                disabled={busy}
+                title={t('moments.respondTo', { name: name(comment.author) })}
+                onClick={() => setReplyTo({ actor: comment.author, id: comment.id })}
+              >
+                {name(comment.author)}
+              </button>
+              {comment.target && (
+                <>
+                  {' '}
+                  <span>{t('moments.reply')}</span> <b>{name(comment.target)}</b>
+                </>
+              )}
+              <span className="mom-comment-separator"> · </span>
+              {comment.text}
+            </div>
+          ))}
+        </div>
+      )}
+      {replyTo !== undefined && (
+        <div className="mom-reply-box">
+          <textarea
+            key={replyTo?.id ?? 'root'}
+            autoFocus
+            rows={1}
+            maxLength={500}
+            aria-label={t('moments.replyPlaceholder')}
+            placeholder={
+              replyTo
+                ? t('moments.respondTo', { name: name(replyTo.actor) })
+                : t('moments.replyPlaceholder')
+            }
+            value={draft}
+            disabled={busy}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+          <button
+            className="mom-icon"
+            disabled={busy || !draft.trim()}
+            aria-label={t('moments.sendReply')}
+            onClick={() => void reply()}
+          >
+            <Send />
+          </button>
+          <button
+            className="mom-icon"
+            aria-label={t('moments.cancel')}
+            disabled={busy}
+            onClick={() => setReplyTo(undefined)}
+          >
+            <X />
+          </button>
+        </div>
+      )}
+    </article>
+  );
+}

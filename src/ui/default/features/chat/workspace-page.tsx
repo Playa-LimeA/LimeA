@@ -12,7 +12,7 @@ import { BrowserSettingsPage } from '../settings/browser-settings-page';
 import { SubagentUiContext, type SubagentNavigation } from './subagent-context';
 import { SubagentSettingsPage } from '../settings/subagent-settings-page';
 import { useSubagents } from './subagents';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Group, Panel, Separator, useDefaultLayout, usePanelRef } from 'react-resizable-panels';
 import { Citrus } from 'lucide-react';
@@ -73,6 +73,7 @@ import { KnowledgeReferenceProvider } from '../knowledge/knowledge-preview';
 import { UsageSettingsPage } from '../settings/usage-settings-page';
 import { ProfileSettingsPage } from '../settings/profile-settings-page';
 import { AutomationsPage } from '../automations/automations-page';
+import { MomentsSettings } from '../moments/moments-settings';
 import '../automations/automations.css';
 import { SpeechProvider } from '../speech/speech-context';
 import { SpeechAutoReader } from '../speech/speech-auto-reader';
@@ -89,7 +90,10 @@ import {
   type RequestDetailsIdentity,
 } from './model-request-feedback';
 
-type ActiveView = 'workspace' | 'settings' | 'automations';
+const MomentsFeed = lazy(() =>
+  import('../moments/moments-feed').then(({ MomentsFeed: component }) => ({ default: component })),
+);
+type ActiveView = 'workspace' | 'settings' | 'automations' | 'moments';
 type KnowledgeChatDraft = KnowledgeChatRequest & {
   id: string;
   mode: ActiveConversationMode;
@@ -656,6 +660,16 @@ function WorkspaceContent({
     setProfileOpen(true);
   }, []);
 
+  function openMomentsSettings() {
+    openSettings();
+    setSettingsPage('moments');
+  }
+  function openMoments() {
+    setRequestDetails(null);
+    setFileNavigation(null);
+    setActiveView('moments');
+  }
+
   const openAutomations = useCallback(() => {
     setFileNavigation(null);
     setRequestDetails(null);
@@ -1113,7 +1127,7 @@ function WorkspaceContent({
             onModeChange={onModeChange}
             onToggleSidebar={sidebarLayout.toggleSidebar}
             services={services}
-            showModes={activeView === 'workspace'}
+            showModes={activeView === 'workspace' || activeView === 'moments'}
             sidebarCollapsed={sidebarCollapsed}
           />
           <div
@@ -1154,6 +1168,8 @@ function WorkspaceContent({
                   onNewSession={startNewSession}
                   onOpenSettings={openSettings}
                   onOpenAutomations={openAutomations}
+                  onOpenMoments={openMoments}
+                  momentsActive={activeView === 'moments'}
                   onOpenProfile={openProfile}
                   onSelectSession={selectSession}
                   sessions={chat.sessions}
@@ -1213,7 +1229,17 @@ function WorkspaceContent({
                         onChange={() => void chat.refreshCharacters()}
                       />
                     </div>
-                    {settingsPage === 'mcp' ? (
+                    {settingsPage === 'moments' ? (
+                      active &&
+                      activeView === 'settings' && (
+                        <MomentsSettings
+                          services={services}
+                          cards={chat.characters}
+                          onOpenFeed={openMoments}
+                          onManageCards={() => setSettingsPage('characters')}
+                        />
+                      )
+                    ) : settingsPage === 'mcp' ? (
                       <McpSettingsPage services={services} />
                     ) : settingsPage === 'browser' ? (
                       <BrowserSettingsPage services={services} />
@@ -1300,6 +1326,18 @@ function WorkspaceContent({
                       />
                     )}
                   </div>
+                )}
+                {active && activeView === 'moments' && (
+                  <Suspense fallback={null}>
+                    <MomentsFeed
+                      services={services}
+                      cards={chat.characters}
+                      nickname={nickname}
+                      avatarUrl={avatarUrl}
+                      onSettings={openMomentsSettings}
+                      onBack={() => setActiveView('workspace')}
+                    />
+                  </Suspense>
                 )}
                 {hasOpenedAutomations && (
                   <div

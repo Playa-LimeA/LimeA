@@ -9,7 +9,7 @@ const COVER_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_DATA_URL_LENGTH = 1024 * 1024;
 
-function readCover(): string | null {
+export function readCover(): string | null {
   try {
     const value = localStorage.getItem(STORAGE_KEY);
     return value?.startsWith('data:image/webp;base64,') && value.length <= MAX_DATA_URL_LENGTH

@@ -1,12 +1,14 @@
 import { mcpEn } from './mcp';
 import { enPluginDetail } from './plugin-detail';
 import { memoryEn } from './memory';
+import { momentsEn } from './moments';
 import { type TranslationShape, zhCN } from './zh-CN';
 import { disclaimerEnUS } from './disclaimer-en-US';
 
 export const enUS = {
   mcp: mcpEn,
   memory: memoryEn,
+  moments: momentsEn,
   pluginDetail: enPluginDetail,
   disclaimer: disclaimerEnUS,
   contextArchive: {
