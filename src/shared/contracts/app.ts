@@ -95,5 +95,6 @@ export interface DesktopApi
   minimizeWindow(): Promise<void>;
   toggleMaximizeWindow(): Promise<WindowState>;
   closeWindow(): Promise<void>;
+  quitApp(): Promise<void>;
   onWindowStateChanged(listener: (state: WindowState) => void): () => void;
 }

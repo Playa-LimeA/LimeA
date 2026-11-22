@@ -2586,6 +2586,10 @@ export const zhCN = {
     resetModelOverrides: '恢复继承与默认值',
     cancelParameters: '取消',
   },
+  appMenu: {
+    open: '打开 LimeA',
+    quit: '退出 LimeA',
+  },
   windowControls: {
     label: '窗口控制',
     minimize: '最小化',

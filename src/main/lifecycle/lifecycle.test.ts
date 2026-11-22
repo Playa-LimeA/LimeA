@@ -50,7 +50,7 @@ test('退出等待异步清理，重复请求共用一次清理，最终退出�
   let cleanups = 0;
   let activations = 0;
   const failures: unknown[] = [];
-  const unregister = registerLifecycle({
+  const { unregister } = registerLifecycle({
     app,
     startup,
     windows: createWindowManager(async () => {
@@ -70,6 +70,10 @@ test('退出等待异步清理，重复请求共用一次清理，最终退出�
   });
 
   try {
+    app.emit('window-all-closed');
+    assert.equal(startup.getSnapshot().phase, 'shell-ready');
+    assert.deepEqual(app.attempts, []);
+
     app.quit();
     app.quit();
     assert.equal(startup.getSnapshot().phase, 'quitting');
@@ -106,7 +110,7 @@ test('同步抛错和异步清理失败均走失败处理，不放行成功退�
     const startup = createStartupState();
     const expected = new Error('cleanup failed');
     const failures: unknown[] = [];
-    const unregister = registerLifecycle({
+    const { unregister } = registerLifecycle({
       app,
       startup,
       windows: createWindowManager(async () => {}),

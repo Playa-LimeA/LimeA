@@ -73,7 +73,7 @@ async function chooseSelectOption(page, trigger, label) {
   await page.getByRole('option', { name: label, exact: true }).click();
 }
 
-test('沙箱查询等待后台就绪，启动失败通知后停止界面轮询', { timeout: 30_000 }, async () => {
+test('后台就绪时保留激活后关闭的窗口，沙箱查询随启动状态启停', { timeout: 30_000 }, async () => {
   const userData = await mkdtemp(join(tmpdir(), 'limea-sandbox-startup-'));
   const environment: NodeJS.ProcessEnv = {
     ...process.env,
@@ -104,8 +104,31 @@ test('沙箱查询等待后台就绪，启动失败通知后停止界面轮询',
     assert.equal((await page.evaluate(() => window.limea.getStartupState())).phase, 'starting');
     assert.equal((await page.evaluate(() => window.limea.getSandboxState())).status, 'checking');
     assert.equal(await page.locator('.sandbox-status').count(), 0, '启动期间不发起沙箱轮询');
+    // 数据库锁将宿主停在启动阶段，按顺序投递第二实例激活和关窗。
+    const windowId = await application.evaluate(({ app, BrowserWindow }) => {
+      const window = BrowserWindow.getAllWindows()[0];
+      app.emit('second-instance', {} as Electron.Event, process.argv, process.cwd(), {});
+      window.close();
+      return window.id;
+    });
     lock.exec('ROLLBACK');
     await waitForShellReady(page);
+    assert.equal(
+      await application.evaluate(
+        ({ BrowserWindow }, id) => BrowserWindow.fromId(id)?.isVisible(),
+        windowId,
+      ),
+      false,
+      '后台就绪时，较早的激活请求不能重新显示已关闭的窗口',
+    );
+    assert.equal(
+      await application.evaluate(({ app, BrowserWindow }, id) => {
+        app.emit('activate');
+        return BrowserWindow.fromId(id)?.isVisible();
+      }, windowId),
+      true,
+      '新的激活请求应重新显示原窗口',
+    );
     await page.locator('.sandbox-status').waitFor();
     await application.evaluate(({ ipcMain }) => {
       // 返回进行中状态以保持定时轮询，再验证失败事件能及时停止它。
@@ -327,7 +350,10 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         assert.equal(await page.getByRole('button', { name: /^选择目录:/ }).isEnabled(), true);
         if (run === 0)
           assert.equal(await page.getByRole('button', { name: /^推理强度:/ }).count(), 0);
-        assert.equal(await page.locator('.cy-composer__icon-button:disabled').count(), 1);
+        await page.getByRole('button', { name: '添加到输入框', exact: true }).click();
+        const uploadAttachment = page.getByRole('menuitem', { name: '上传附件', exact: true });
+        assert.equal(await uploadAttachment.isEnabled(), true);
+        await uploadAttachment.press('Escape');
         assert.equal(await page.getByRole('combobox', { name: /^权限:/ }).isEnabled(), true);
         if (run === 0) {
           await mkdir(join(project, 'artifacts'), { recursive: true });
@@ -1927,6 +1953,14 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           'listModelAttempts',
           'getModelAttempt',
           'getSessionCacheUsage',
+          'sessionInput',
+          'attachmentCreateDraft',
+          'attachmentPick',
+          'attachmentStageBytes',
+          'attachmentCancel',
+          'attachmentDiscardDraft',
+          'attachmentListDraft',
+          'attachmentPreview',
           'getUsageStats',
           'getFileChanges',
           'getLatestFileChanges',
@@ -1958,6 +1992,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           'minimizeWindow',
           'toggleMaximizeWindow',
           'closeWindow',
+          'quitApp',
           'onWindowStateChanged',
           'chooseWorkspace',
           'getWorkspaces',
@@ -2107,9 +2142,10 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
             );
           });
         }, exitReport);
-        if (run === 1 && process.platform !== 'darwin') {
+        if (run === 1) {
           const closed = app.waitForEvent('close');
-          await page.getByRole('button', { name: 'Close window' }).click();
+          await page.locator('button.sidebar-profile').click();
+          await page.getByRole('menuitem', { name: 'Quit LimeA' }).click();
           await closed;
         }
       } finally {

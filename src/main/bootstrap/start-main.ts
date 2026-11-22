@@ -14,16 +14,12 @@ export async function startMain(): Promise<void> {
   try {
     await app.whenReady();
     host = composeHost(early.dispose);
-    const desktop = host;
+    early.setActivationHandler(host.activate);
     await host.windows.openOrFocus();
     if (host.startup.getSnapshot().phase === 'quitting') return;
     await host.backend.start();
     if (host.startup.getSnapshot().phase === 'quitting') return;
     host.startup.setPhase('shell-ready');
-    early.setActivationHandler(() => {
-      if (desktop.startup.getSnapshot().phase === 'quitting') return;
-      void desktop.windows.openOrFocus().catch(desktop.fail);
-    });
     log.info('桌面宿主已启动', { version: app.getVersion() });
   } catch (error) {
     if (host) await host.fail(error);

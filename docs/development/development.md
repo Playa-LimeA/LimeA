@@ -193,12 +193,13 @@ Markdown 文件默认显示渲染预览，工具栏提供“代码 / 预览”�
 | ---------------------------------------- | ---------------------------------------------------------------- |
 | `src/main/index.ts`                      | 调用启动流程和失败处理，保持薄入口                               |
 | `src/main/bootstrap/early-startup.ts`    | 应用名称、开发数据目录、单实例资格与早期激活请求                 |
-| `src/main/bootstrap/start-main.ts`       | 等待应用就绪，装配宿主，打开窗口，等待后台存储就绪后放行激活     |
+| `src/main/bootstrap/start-main.ts`       | 装配宿主后接管窗口激活并打开主窗口，后台存储就绪后发布启动状态   |
 | `src/main/bootstrap/compose-host.ts`     | 创建窗口、登记 IPC（进程间通信）与生命周期，提供统一清理入口     |
 | `src/main/windows/window-manager.ts`     | 创建、装载、显示、聚焦和销毁主窗口，保存窗口偏好并响应显示器变化 |
 | `src/main/windows/window-placement.ts`   | 首次默认尺寸、目标显示器选择与可见边界修正                       |
 | `src/main/windows/window-state-store.ts` | 校验、合并和原子保存正常窗口边界与最大化状态                     |
-| `src/main/lifecycle/app-lifecycle.ts`    | 应用激活、关闭策略与两段式异步退出                               |
+| `src/main/lifecycle/app-lifecycle.ts`    | 应用激活、无窗口时保留宿主与两段式异步退出                       |
+| `src/main/lifecycle/app-tray.ts`         | 原生托盘的打开、退出入口和资源清理                               |
 | `src/main/lifecycle/startup-state.ts`    | 宿主启动状态、状态修订号及订阅；退出保持为终态                   |
 | `src/main/ipc/desktop-ipc.ts`            | 接收主界面请求，返回真实应用及运行时版本                         |
 | `src/main/backend`                       | 启动、监控和等待后台，转发数据库启动阶段，退出时等待关闭确认     |
@@ -237,7 +238,7 @@ Markdown 文件默认显示渲染预览，工具栏提供“代码 / 预览”�
 2. 等待宿主 `dispose()`。清理期间保留退出拦截器，重复退出请求不会跳过等待；激活请求也不会重新打开窗口。
 3. 清理成功后放行最终 `app.quit()`，在 `will-quit`（最终退出前事件）撤销生命周期监听。
 
-Windows 与 Linux 的窗口关闭会先进入上述流程，窗口保留到资源清理结束。macOS 的普通窗口关闭仍保留应用宿主；主动退出应用使用同一异步流程。
+Windows、macOS 和 Linux 共用关闭策略。关闭按钮收起主窗口并保存窗口边界，后台继续调度定时任务，已有浏览器视图保留窗口宿主。托盘菜单和应用图标都可重新显示窗口，托盘不可见时可从应用图标回到个人菜单。托盘和个人菜单里的「退出 LimeA」使用同一异步退出流程。
 
 组合根先撤销早期激活入口，然后等待后台排空已接受仓储操作、保存活跃运行的中断状态、关库并等待线程和进程退出，最后撤销 IPC 并销毁窗口。清理期间通信与窗口保留，不为退出提示额外延迟。
 
@@ -279,8 +280,6 @@ Windows 与 Linux 的窗口关闭会先进入上述流程，窗口保留到资�
 覆盖率用 c8 采集，配置见 `.c8rc.json`。tsc 构建打开 source map（源映射），报告行号直接对应 `src` 下的 TypeScript 源码，输出到已忽略的 `coverage/` 目录，含终端表格、lcov 与 HTML。统计范围是后台可执行模块：`.tsx` 界面组件、`src/renderer` 和语言包不计入。需要知道三点：`pnpm test:coverage` 只跑离线用例，因此 `src/main`、`src/preload` 与界面代码在报告中记为 0，这表示它们由真实 Electron 用例覆盖而不是没有验证；真实 Electron 用例在独立进程运行，Electron 不写 `NODE_V8_COVERAGE`，`pnpm test:coverage:full` 同样拿不到窗口、IPC 与预加载的执行数据，这部分目前只有行为断言，没有行级数据；`src/application/ports`、`src/harness/ports` 等只有类型没有运行时代码的文件同样记为 0。
 
 启动测试覆盖真实版本桥接、主界面隔离、页面重载、重复激活、单实例、正常退出与重启，以及语言切换、重载和重启后的偏好恢复；真实窗口同时核对两次退出事件的拦截与放行、退出状态发布和窗口关闭路径。生命周期测试覆盖异步等待、重复请求、退出期间激活、迟到就绪回调与清理失败。插件测试覆盖替换顺序、卸载、失败后恢复与重复清理。截图保存在被忽略的 `artifacts/startup.png`。
-
-当前关闭策略：Windows 与 Linux 关闭最后一个窗口后退出；macOS 保持宿主，激活时重新打开窗口。当前只完成 Windows 验证。
 
 开发与测试可以用绝对路径 `LIMEA_USER_DATA_DIR` 隔离数据目录。发布模式忽略此变量，使用 Electron 的标准数据目录。自动测试只清理自己创建的临时目录。
 

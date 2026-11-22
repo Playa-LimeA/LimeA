@@ -140,6 +140,7 @@ export const DESKTOP_IPC = {
   windowMinimize: 'limea:window:minimize',
   windowToggleMaximize: 'limea:window:toggle-maximize',
   windowClose: 'limea:window:close',
+  appQuit: 'limea:app:quit',
   windowStateChanged: 'limea:window:state-changed',
   chatListSessions: 'limea:chat:list-sessions',
   chatUpdateSessionSidebar: 'limea:chat:update-sidebar',

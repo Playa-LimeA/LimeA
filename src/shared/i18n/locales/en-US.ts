@@ -2772,6 +2772,10 @@ export const enUS = {
     resetModelOverrides: 'Restore inheritance and defaults',
     cancelParameters: 'Cancel',
   },
+  appMenu: {
+    open: 'Open LimeA',
+    quit: 'Quit LimeA',
+  },
   windowControls: {
     label: 'Window controls',
     minimize: 'Minimize',

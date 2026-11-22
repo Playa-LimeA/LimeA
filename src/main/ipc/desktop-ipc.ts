@@ -867,6 +867,10 @@ export function registerDesktopIpc(
     assertMainFrame(event);
     windows.close();
   });
+  ipcMain.handle(DESKTOP_IPC.appQuit, (event) => {
+    assertMainFrame(event);
+    app.quit();
+  });
   ipcMain.handle(
     DESKTOP_IPC.chatOpenConversation,
     async (
@@ -1297,6 +1301,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.windowMinimize);
     ipcMain.removeHandler(DESKTOP_IPC.windowToggleMaximize);
     ipcMain.removeHandler(DESKTOP_IPC.windowClose);
+    ipcMain.removeHandler(DESKTOP_IPC.appQuit);
     ipcMain.removeHandler(DESKTOP_IPC.chatListSessions);
     ipcMain.removeHandler(DESKTOP_IPC.chatUpdateSessionSidebar);
     ipcMain.removeHandler(DESKTOP_IPC.chatBranchConversation);

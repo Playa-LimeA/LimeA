@@ -11,18 +11,17 @@ interface LifecycleOptions {
   onShutdownFailure: (error: unknown) => void;
 }
 
-export function registerLifecycle(options: LifecycleOptions): () => void {
+export function registerLifecycle(options: LifecycleOptions) {
   const { app, windows, startup, disposeHost, onActivationFailure, onShutdownFailure } = options;
   let finalQuitAllowed = false;
   let cleanup: Promise<void> | undefined;
 
-  const onActivate = (): void => {
+  const activate = (): void => {
     if (startup.getSnapshot().phase === 'quitting') return;
     void windows.openOrFocus().catch(onActivationFailure).catch(onShutdownFailure);
   };
   const onWindowAllClosed = (): void => {
-    // 启动失败销毁窗口由失败路径处理，退出清理销毁窗口不再发起退出。
-    if (process.platform !== 'darwin' && startup.getSnapshot().phase === 'shell-ready') app.quit();
+    // 订阅该事件可阻止 Electron 在最后一个窗口销毁后自动退出。
   };
   const onBeforeQuit = (event: Event): void => {
     if (finalQuitAllowed) return;
@@ -40,17 +39,17 @@ export function registerLifecycle(options: LifecycleOptions): () => void {
       .catch(onShutdownFailure);
   };
 
-  app.on('activate', onActivate);
+  app.on('activate', activate);
   app.on('window-all-closed', onWindowAllClosed);
   app.on('before-quit', onBeforeQuit);
 
   const unregister = (): void => {
-    app.removeListener('activate', onActivate);
+    app.removeListener('activate', activate);
     app.removeListener('window-all-closed', onWindowAllClosed);
     app.removeListener('before-quit', onBeforeQuit);
     app.removeListener('will-quit', unregister);
   };
   // before-quit 的守卫一直保留到最终退出，不能混入宿主的异步清理步骤。
   app.on('will-quit', unregister);
-  return unregister;
+  return { activate, unregister };
 }

@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { app, BrowserWindow, nativeImage, screen, shell } from 'electron';
+import { BrowserWindow, nativeImage, screen, shell } from 'electron';
 import { resolveWindowPlacement } from './window-placement.ts';
 import type { SavedWindowState } from './window-placement.ts';
 import { createWindowStateStore } from './window-state-store.ts';
@@ -37,6 +37,7 @@ export function createWindowManager(options: {
   let disposal: Promise<void> | undefined;
   let geometryReady = false;
   let lastMaximized = false;
+  let hiddenByClose = false;
   const stateListeners = new Set<(state: WindowState) => void>();
   const getWindowState = (): WindowState => ({
     isMaximized: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isMaximized()),
@@ -68,6 +69,14 @@ export function createWindowManager(options: {
       isMaximized: lastMaximized,
     });
     stateStore.save({ version: 1, bounds: placement.bounds, isMaximized: lastMaximized });
+  };
+  const showWindow = (window: BrowserWindow): void => {
+    if (!geometryReady && lastMaximized) window.maximize();
+    window.show();
+    if (!geometryReady) {
+      geometryReady = true;
+      rememberWindow();
+    }
   };
   const fitWindowToDisplays = (): void => {
     if (!geometryReady || !mainWindow || mainWindow.isDestroyed()) return;
@@ -152,19 +161,17 @@ export function createWindowManager(options: {
     });
 
     window.once('ready-to-show', () => {
-      if (disposed || isQuitting() || window.isDestroyed()) return;
-      if (placement.isMaximized) window.maximize();
-      window.show();
-      geometryReady = true;
-      rememberWindow();
+      if (disposed || isQuitting() || window.isDestroyed() || hiddenByClose) return;
+      showWindow(window);
     });
     window.on('close', (event) => {
+      event.preventDefault();
+      if (disposed || isQuitting()) return;
+      // 保留浏览器视图的宿主，让定时任务仍可使用浏览器工具。
+      hiddenByClose = true;
       rememberWindow();
-      if (!disposed && (process.platform !== 'darwin' || isQuitting())) {
-        // 先进入退出协调，窗口由组合根在资源清理序列末尾销毁。
-        event.preventDefault();
-        app.quit();
-      }
+      window.hide();
+      void stateStore.flush();
     });
     window.once('closed', () => {
       if (mainWindow === window) {
@@ -221,11 +228,15 @@ export function createWindowManager(options: {
     },
     async openOrFocus() {
       if (disposed || isQuitting()) return;
-      if (opening) await opening;
-      if (disposed || isQuitting()) return;
+      hiddenByClose = false;
+      if (opening) {
+        await opening;
+        // 等待窗口加载期间，用户可能又关了窗。
+        if (disposed || isQuitting() || hiddenByClose) return;
+      }
       if (mainWindow && !mainWindow.isDestroyed()) {
         if (mainWindow.isMinimized()) mainWindow.restore();
-        mainWindow.show();
+        showWindow(mainWindow);
         mainWindow.focus();
         return;
       }

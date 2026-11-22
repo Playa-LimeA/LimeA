@@ -1190,6 +1190,7 @@ function WorkspaceContent({
                     onOpenMoments={openMoments}
                     momentsActive={activeView === 'moments'}
                     onOpenProfile={openProfile}
+                    onQuit={() => void services.quitApp().catch(() => undefined)}
                     onSelectSession={selectSession}
                     sessions={chat.sessions}
                     workspaces={chat.workspaceChoice.selection?.recent ?? []}

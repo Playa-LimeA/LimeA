@@ -40,6 +40,7 @@ import {
   Languages,
   LoaderCircle,
   List,
+  LogOut,
   MessageCircle,
   MessageCirclePlus,
   Megaphone,
@@ -279,6 +280,7 @@ interface WorkspaceSidebarProps {
   onOpenMoments: () => void;
   momentsActive: boolean;
   onOpenProfile: () => void;
+  onQuit: () => void;
   nickname: string;
   avatarUrl: string | null;
 }
@@ -505,6 +507,7 @@ export function WorkspaceSidebar({
   onOpenMoments,
   momentsActive,
   onOpenProfile,
+  onQuit,
   nickname,
   avatarUrl,
   workspaces,
@@ -1326,6 +1329,11 @@ export function WorkspaceSidebar({
                 <DropdownMenuPrimitive.Item className="sidebar-profile-menu-item" disabled>
                   <Megaphone aria-hidden="true" className="size-icon-md" />
                   <span>{t('settings.profileMenu.news')}</span>
+                </DropdownMenuPrimitive.Item>
+                <DropdownMenuPrimitive.Separator className="sidebar-profile-menu-separator" />
+                <DropdownMenuPrimitive.Item className="sidebar-profile-menu-item" onSelect={onQuit}>
+                  <LogOut aria-hidden="true" className="size-icon-md" />
+                  <span>{t('appMenu.quit')}</span>
                 </DropdownMenuPrimitive.Item>
               </DropdownMenuPrimitive.Content>
             </DropdownMenuPrimitive.Portal>

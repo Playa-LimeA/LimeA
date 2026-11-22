@@ -59,11 +59,17 @@ test(
     const quit = async (closeWindow = true) => {
       const current = application;
       assert.ok(current);
+      if (closeWindow) {
+        const visible = await current.evaluate(({ BrowserWindow }) => {
+          const window = BrowserWindow.getAllWindows()[0];
+          window.close();
+          return window.isVisible();
+        });
+        assert.equal(visible, false);
+        assert.equal(current.process().exitCode, null);
+      }
       const exited = once(current.process(), 'exit');
-      await current.evaluate(({ app, BrowserWindow }, closeWindow) => {
-        if (closeWindow && process.platform !== 'darwin') BrowserWindow.getAllWindows()[0].close();
-        else app.quit();
-      }, closeWindow);
+      await current.evaluate(({ app }) => app.quit());
       const [code] = await exited;
       assert.equal(code, 0);
       await current.close();

@@ -1,14 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { once } from 'node:events';
 import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { _electron as electron, type ElectronApplication } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
+import type { AutomationRun } from '../src/shared/contracts/automations.ts';
 import type { AutomationStore } from '../src/application/ports/automation-store.ts';
 import { openDatabase } from '../src/infrastructure/database/open-database.ts';
 import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
+import { protocolStream } from './fixtures/model-protocol-stream.ts';
 
 declare const window: Window & { limea: DesktopApi };
 const executablePath: string = createRequire(import.meta.url)('electron');
@@ -252,6 +259,148 @@ test('定时任务真实窗口：总览、管理、编辑、重启历史与失�
     await area.getByRole('heading', { name: '让第一件事自动发生' }).waitFor();
   } finally {
     await app?.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});
+
+test('关窗后继续执行定时任务，重开原窗口后可主动退出', { timeout: 100_000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'limea-automation-background-'));
+  const finishReply = Promise.withResolvers<void>();
+  const server = createServer(async (request, response) => {
+    request.resume();
+    await finishReply.promise;
+    response.writeHead(200, { 'content-type': 'text/event-stream' });
+    response.end(protocolStream('chat-completions', { chunks: ['后台定时任务完成'] }));
+  });
+  let app: ElectronApplication | undefined;
+  try {
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      LIMEA_USER_DATA_DIR: profile,
+      LIMEA_DISABLE_SANDBOX_SETUP: '1',
+    };
+    delete env.ELECTRON_RUN_AS_NODE;
+    delete env.ELECTRON_RENDERER_URL;
+    const project = resolve('.');
+    app = await electron.launch({ executablePath, args: [project], env });
+    const page = await app.firstWindow();
+    await page.locator('.workspace-root:visible .chat-composer-model-trigger').waitFor();
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await page.evaluate(() => window.limea.listModelServices());
+        break;
+      } catch (error) {
+        if (attempt >= 100) throw error;
+        await delay(100);
+      }
+    }
+    await page.evaluate(
+      async (baseURL) => {
+        const channel = (await window.limea.listModelServices())
+          .flatMap((service) => service.channels)
+          .find((candidate) => candidate.providerId === 'minimax-cn')!;
+        const model = channel.models.find((candidate) => candidate.apiModelId === 'MiniMax-M3')!;
+        await window.limea.saveModelSettings({
+          name: '后台定时任务模拟模型',
+          providerId: channel.providerId,
+          protocol: 'chat-completions',
+          baseURL,
+          apiKey: 'fixture-only',
+          makeActive: true,
+          defaultOfferingId: model.offeringId,
+          models: [{ offeringId: model.offeringId, settings: { maxOutputTokens: 128 } }],
+        });
+      },
+      `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`,
+    );
+
+    const task = await page.evaluate(() => {
+      // 从真实分钟周期中间开始，提前关窗后等待正常调度器领取到期记录。
+      const anchor = new Date(Date.now() - 45_000);
+      return window.limea.createAutomation({
+        title: '关闭主窗口后执行',
+        prompt: '请回复后台定时任务完成',
+        cronExpr: '* * * * *',
+        scheduleRule: {
+          unit: 'minute',
+          interval: 1,
+          hour: anchor.getHours(),
+          minute: anchor.getMinutes(),
+          anchorAt: anchor.getTime(),
+        },
+        recurring: false,
+        maxRuns: 1,
+      });
+    });
+    const windowId = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].id);
+    await page.getByRole('button', { name: /^(关闭窗口|Close window)$/ }).click();
+    await app.evaluate(({ BrowserWindow }) => {
+      const window = BrowserWindow.getAllWindows()[0];
+      if (window.isVisible()) return new Promise<void>((resolve) => window.once('hide', resolve));
+    });
+    assert.deepEqual(
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().map((window) => window.isVisible()),
+      ),
+      [false],
+    );
+    assert.ok(task.nextRunAt && Date.now() < task.nextRunAt);
+
+    let run: AutomationRun | undefined;
+    const deadline = Date.now() + 60_000;
+    do {
+      run = await page.evaluate(async (automationId) => {
+        const { items } = await window.limea.listAutomationRuns({ automationId });
+        return items[0];
+      }, task.automationId);
+      // 先观察到后台运行，再让模拟模型完成响应。
+      if (run?.outcome === 'running') finishReply.resolve();
+      else if (
+        run?.outcome ||
+        run?.dispatchStatus === 'failed_to_dispatch' ||
+        run?.dispatchStatus === 'skipped'
+      )
+        break;
+      await delay(250);
+    } while (Date.now() < deadline);
+    assert.equal(run?.outcome, 'succeeded', run?.error);
+    assert.ok(run.sessionId);
+    assert.equal(run.trigger, 'schedule');
+    assert.equal(run.scheduledAt, task.nextRunAt);
+    assert.equal(
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible()),
+      false,
+    );
+    assert.equal(app.process().exitCode, null);
+
+    const duplicate = spawn(executablePath, [project], { env, stdio: 'ignore' });
+    try {
+      const [code] = await once(duplicate, 'exit', { signal: AbortSignal.timeout(15_000) });
+      assert.equal(code, 0);
+    } finally {
+      if (duplicate.exitCode === null) duplicate.kill();
+    }
+    assert.equal(
+      await app.evaluate(async ({ BrowserWindow }) => {
+        const [window] = BrowserWindow.getAllWindows();
+        if (!window.isVisible()) await new Promise<void>((resolve) => window.once('show', resolve));
+        return window.id;
+      }),
+      windowId,
+    );
+
+    const exited = once(app.process(), 'exit');
+    await page.locator('button.sidebar-profile').click();
+    await page.getByRole('menuitem', { name: /^(退出 LimeA|Quit LimeA)$/ }).click();
+    const [code] = await exited;
+    assert.equal(code, 0);
+  } finally {
+    finishReply.resolve();
+    await app?.close();
+    server.closeAllConnections();
+    server.close();
     await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 });
