@@ -660,9 +660,9 @@ function WorkspaceContent({
     setProfileOpen(true);
   }, []);
 
-  function openMomentsSettings() {
+  function openMomentsSettings(page: 'moments' | 'moments-members') {
     openSettings();
-    setSettingsPage('moments');
+    setSettingsPage(page);
   }
   function openMoments() {
     setRequestDetails(null);
@@ -1229,12 +1229,16 @@ function WorkspaceContent({
                         onChange={() => void chat.refreshCharacters()}
                       />
                     </div>
-                    {settingsPage === 'moments' ? (
+                    {settingsPage === 'moments' || settingsPage === 'moments-members' ? (
                       active &&
                       activeView === 'settings' && (
                         <MomentsSettings
                           services={services}
                           cards={chat.characters}
+                          managingMembers={settingsPage === 'moments-members'}
+                          onManageMembersChange={(open) =>
+                            setSettingsPage(open ? 'moments-members' : 'moments')
+                          }
                           onOpenFeed={openMoments}
                           onManageCards={() => setSettingsPage('characters')}
                         />
@@ -1334,7 +1338,8 @@ function WorkspaceContent({
                       cards={chat.characters}
                       nickname={nickname}
                       avatarUrl={avatarUrl}
-                      onSettings={openMomentsSettings}
+                      onSettings={() => openMomentsSettings('moments')}
+                      onManageMembers={() => openMomentsSettings('moments-members')}
                       onBack={() => setActiveView('workspace')}
                     />
                   </Suspense>

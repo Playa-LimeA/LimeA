@@ -16,6 +16,7 @@ export function MomentsFeed({
   nickname,
   avatarUrl,
   onSettings,
+  onManageMembers,
   onBack,
   services,
 }: {
@@ -23,6 +24,7 @@ export function MomentsFeed({
   nickname: string;
   avatarUrl: string | null;
   onSettings(): void;
+  onManageMembers(): void;
   onBack(): void;
   services: MomentsClient;
 }) {
@@ -98,7 +100,7 @@ export function MomentsFeed({
                 />
                 <div>
                   <h2>{user.name}</h2>
-                  <button type="button" onClick={onSettings}>
+                  <button type="button" onClick={onManageMembers}>
                     <UsersRound />
                     {t('moments.circleCount', { count: members.length })}
                   </button>
@@ -149,7 +151,7 @@ export function MomentsFeed({
                 <TreePalm />
                 <h2>{t('moments.empty')}</h2>
                 <p>{t('moments.emptyHint')}</p>
-                <Button variant="outline" onClick={onSettings}>
+                <Button variant="outline" onClick={onManageMembers}>
                   {t('moments.manage')}
                 </Button>
               </div>
