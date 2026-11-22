@@ -59,11 +59,9 @@
   width: 16px;
   height: 16px;
 }
-.mom-feed button:focus-visible,
-.moments-settings button:focus-visible,
-.mom-reply-box textarea:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
+.mom-feed .cover-album-navigation button:focus-visible,
+.moments-settings.settings-page [data-slot='switch']:focus-visible {
+  outline: none;
 }
 .mom-feed button:disabled {
   opacity: 0.45;
@@ -153,9 +151,6 @@
   border-radius: 14px;
   background: var(--surface);
   padding: 15px 18px 10px;
-}
-.mom-composer:focus-within {
-  border-color: color-mix(in oklab, var(--primary) 50%, var(--border));
 }
 .mom-composer textarea,
 .mom-reply-box textarea {

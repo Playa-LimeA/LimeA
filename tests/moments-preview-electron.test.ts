@@ -158,9 +158,17 @@ test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久�
     await post.getByRole('button', { name: '写评论' }).click();
     await post.getByRole('textbox').fill('先说一声');
     await post.getByRole('button', { name: '发送评论' }).click();
-    await post.locator('.mom-comment button').first().click();
-    await post.getByRole('textbox').fill('晚点再聊');
-    await post.getByRole('button', { name: '发送评论' }).click();
+    await post.locator('.mom-comment button').first().press('Enter');
+    assert.deepEqual(
+      await post.getByRole('textbox').evaluate((field) => ({
+        focused: field.matches(':focus-visible'),
+        outline: getComputedStyle(field).outlineStyle,
+      })),
+      { focused: true, outline: 'none' },
+    );
+    await page.keyboard.insertText('晚点再聊');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
     await post.getByText('晚点再聊', { exact: false }).waitFor();
     const persisted = await page.evaluate(
       async () =>
