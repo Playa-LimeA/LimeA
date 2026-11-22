@@ -61,12 +61,12 @@ const startInputSchema = z
       .optional(),
   })
   .strict()
-  // 正文可以为空，但此时必须至少带一个附件；附件必须与草稿一起提交。
-  .refine(
-    (value) =>
-      (value.content.trim().length > 0 || (value.attachmentIds?.length ?? 0) > 0) &&
-      (!value.attachmentDraftId || Boolean(value.attachmentIds?.length)),
-  );
+  .refine((value) => !value.attachmentDraftId || Boolean(value.attachmentIds?.length));
+
+// 普通消息需要正文或附件。已受理的纯压缩命令允许空正文。
+const startMessageInputSchema = startInputSchema.refine(
+  (value) => value.content.trim().length > 0 || (value.attachmentIds?.length ?? 0) > 0,
+);
 
 import { ChatServiceError } from './errors.ts';
 import { attachmentIdsSchema } from '../../shared/contracts/attachments.ts';
@@ -185,13 +185,7 @@ export function createChatService(
     attachmentOwnerKey?: string,
   ): Promise<StartChatRunResult> => {
     const command = internal?.conversationCommand;
-    const parsed = (
-      command
-        ? startInputSchema.extend({
-            content: z.string().refine((value) => bytes(value) <= 1_048_576),
-          })
-        : startInputSchema
-    ).safeParse(input);
+    const parsed = (command ? startInputSchema : startMessageInputSchema).safeParse(input);
     if (!parsed.success)
       throw new ChatServiceError('invalid-chat-input', '消息不能为空或超过 1 MiB');
     // 宽松空值检查下 zod 推断会把可空输入字段标成可选，断言回契约类型，运行时不变。
