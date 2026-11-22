@@ -9,7 +9,10 @@ import type { CharacterRuntime } from '../../shared/contracts/character-library.
 import type { CircleAction, Level, Pace } from '../../shared/contracts/moments.ts';
 import { readMemoryBucket, readMemorySettings } from './memory-common.ts';
 import { selectMomentPosts } from './moments-feed.ts';
+import { expireReactionsBefore, isUserReaction, takeReaction } from './moments-reactions.ts';
 import type { Transact } from './moments.ts';
+
+const idleLimit = 30 * 60_000;
 
 function memoryScope(db: DatabaseSync, characterId: string) {
   const settings = readMemorySettings(db);
@@ -76,7 +79,7 @@ function chooseTarget(
 function validClaim(db: DatabaseSync, id: string) {
   const job = db
     .prepare(
-      `SELECT j.*,json_extract(r.summary,'$.name') AS name FROM moments_jobs j
+      `SELECT j.*,s.respond_only,json_extract(r.summary,'$.name') AS name FROM moments_jobs j
     JOIN moments_settings s ON s.id=1 AND s.enabled=1
     JOIN moments_members m ON m.character_id=j.character_id AND m.joined=1
     JOIN moments_cadences a ON a.character_id=m.character_id AND a.action=j.action AND a.level<>'off'
@@ -87,7 +90,21 @@ function validClaim(db: DatabaseSync, id: string) {
       AND (j.reply_to IS NULL OR EXISTS(SELECT 1 FROM moments_comments WHERE id=j.reply_to AND post_id=j.post_id))`,
     )
     .get(id);
-  return job && job.memory_stamp === memoryScope(db, String(job.character_id)).stamp ? job : null;
+  if (!job) return null;
+  const actor = String(job.character_id);
+  if (
+    job.respond_only &&
+    (job.post_id === null ||
+      !isUserReaction(
+        db,
+        actor,
+        String(job.action),
+        String(job.post_id),
+        job.reply_to === null ? null : String(job.reply_to),
+      ))
+  )
+    return null;
+  return job.memory_stamp === memoryScope(db, actor).stamp ? job : null;
 }
 
 function rebaseOverdue(db: DatabaseSync, now: number, pace: Pace) {
@@ -112,6 +129,59 @@ function rebaseOverdue(db: DatabaseSync, now: number, pace: Pace) {
   }
 }
 
+function recordClaim(
+  db: DatabaseSync,
+  now: number,
+  actor: string,
+  action: CircleAction,
+  target: { postId: string; replyTo?: string } | null,
+): MomentJob {
+  const card = db
+    .prepare(
+      `SELECT r.runtime,r.revision,json_extract(r.summary,'$.name') AS name,
+       json_extract(r.summary,'$.description') AS description FROM character_library c
+       JOIN character_revisions r ON r.character_id=c.character_id AND r.revision=c.latest_revision
+       WHERE c.character_id=?`,
+    )
+    .get(actor)!;
+  const memory = memoryScope(db, actor);
+  const id = randomUUID();
+  db.prepare('INSERT INTO moments_jobs VALUES(?,?,?,?,?,?,?,?,?)').run(
+    id,
+    actor,
+    action,
+    target?.postId ?? null,
+    target?.replyTo ?? null,
+    card.revision!,
+    memory.stamp,
+    'claimed',
+    now,
+  );
+  const contextPosts = db
+    .prepare(
+      'SELECT author_id,author_name,text FROM moments_posts ORDER BY created_at DESC,id DESC LIMIT 5',
+    )
+    .all()
+    .map((p) => ({
+      author: { id: String(p.author_id), name: String(p.author_name) },
+      text: String(p.text),
+    }));
+  return {
+    id,
+    actor: { id: actor, name: String(card.name) },
+    description: String(card.description ?? ''),
+    action,
+    cardRevision: Number(card.revision),
+    runtime: JSON.parse(String(card.runtime)) as CharacterRuntime,
+    memories: memory.bucketId
+      ? readMemoryBucket(db, memory.bucketId).entries.map((entry) => entry.text)
+      : [],
+    target: target ? selectMomentPosts(db, { id: target.postId, limit: 1 })[0]! : null,
+    ...(target?.replyTo ? { replyTo: target.replyTo } : {}),
+    contextPosts,
+  };
+}
+
 export function createMomentJobs(
   db: DatabaseSync,
   transact: Transact,
@@ -127,8 +197,12 @@ export function createMomentJobs(
           db.prepare(
             "UPDATE moments_settings SET status='failed',revision=revision+1 WHERE id=1",
           ).run();
-        const settings = db.prepare('SELECT enabled,pace FROM moments_settings WHERE id=1').get()!;
-        if (settings.enabled) rebaseOverdue(db, now, settings.pace as Pace);
+        db.prepare('DELETE FROM moments_reactions').run();
+        const settings = db
+          .prepare('SELECT enabled,respond_only,pace FROM moments_settings WHERE id=1')
+          .get()!;
+        if (settings.enabled && !settings.respond_only)
+          rebaseOverdue(db, now, settings.pace as Pace);
         db.prepare("DELETE FROM moments_jobs WHERE state<>'claimed' AND created_at<?").run(
           now - 30 * 86400_000,
         );
@@ -137,21 +211,36 @@ export function createMomentJobs(
     },
     claimMomentAction({ now, random = Math.random() }) {
       const settings = db
-        .prepare('SELECT enabled,pace,next_at FROM moments_settings WHERE id=1')
+        .prepare('SELECT enabled,respond_only,pace,next_at FROM moments_settings WHERE id=1')
         .get()!;
       const previous = lastPoll;
       lastPoll = now;
-      if (!settings.enabled || Number(settings.next_at) > now) return null;
-      if (!db.prepare('SELECT 1 FROM moments_cadences WHERE due_at<=? LIMIT 1').get(now))
+      if (!settings.enabled) return null;
+      if (settings.respond_only) {
+        if (!db.prepare('SELECT 1 FROM moments_reactions LIMIT 1').get()) return null;
+      } else if (
+        Number(settings.next_at) > now ||
+        !db.prepare('SELECT 1 FROM moments_cadences WHERE due_at<=? LIMIT 1').get(now)
+      )
         return null;
       const pace = settings.pace as Pace;
       return transact(() => {
-        if (previous !== undefined && now - previous > 30 * 60_000) rebaseOverdue(db, now, pace);
+        const resumed = previous !== undefined && now - previous > idleLimit;
+        if (resumed) {
+          if (settings.respond_only) expireReactionsBefore(db, now - idleLimit);
+          else rebaseOverdue(db, now, pace);
+        }
         if (db.prepare("SELECT 1 FROM moments_jobs WHERE state='claimed'").get()) return null;
+        if (settings.respond_only) {
+          const reaction = takeReaction(db);
+          return reaction
+            ? recordClaim(db, now, reaction.actor, reaction.action, reaction.target)
+            : null;
+        }
         const due = db
           .prepare(
-            `SELECT a.character_id,a.action,a.level,c.latest_revision FROM moments_cadences a
-          JOIN moments_members m USING(character_id) JOIN character_library c USING(character_id)
+            `SELECT a.character_id,a.action,a.level FROM moments_cadences a
+          JOIN moments_members m USING(character_id)
           WHERE m.joined=1 AND a.due_at<=? AND a.level<>'off'
           ORDER BY a.due_at,a.character_id,a.action`,
           )
@@ -167,26 +256,6 @@ export function createMomentJobs(
             update.run(now + 60_000, actor, action);
             continue;
           }
-          const card = db
-            .prepare(
-              `SELECT runtime,json_extract(summary,'$.name') AS name,
-            json_extract(summary,'$.description') AS description FROM character_revisions
-            WHERE character_id=? AND revision=?`,
-            )
-            .get(actor, row.latest_revision!)!;
-          const memory = memoryScope(db, actor);
-          const id = randomUUID();
-          db.prepare('INSERT INTO moments_jobs VALUES(?,?,?,?,?,?,?,?,?)').run(
-            id,
-            actor,
-            action,
-            target?.postId ?? null,
-            target?.replyTo ?? null,
-            row.latest_revision!,
-            memory.stamp,
-            'claimed',
-            now,
-          );
           update.run(
             nextMomentDueAt({ now, action, level: row.level as Level, pace, random }),
             actor,
@@ -195,30 +264,7 @@ export function createMomentJobs(
           db.prepare('UPDATE moments_settings SET next_at=? WHERE id=1').run(
             nextMomentWindowAt(now, pace),
           );
-          const contextPosts = db
-            .prepare(
-              'SELECT author_id,author_name,text FROM moments_posts ORDER BY created_at DESC,id DESC LIMIT 5',
-            )
-            .all()
-            .map((p) => ({
-              author: { id: String(p.author_id), name: String(p.author_name) },
-              text: String(p.text),
-            }));
-          const job: MomentJob = {
-            id,
-            actor: { id: actor, name: String(card.name) },
-            description: String(card.description ?? ''),
-            action,
-            cardRevision: Number(row.latest_revision),
-            runtime: JSON.parse(String(card.runtime)) as CharacterRuntime,
-            memories: memory.bucketId
-              ? readMemoryBucket(db, memory.bucketId).entries.map((entry) => entry.text)
-              : [],
-            target: target ? selectMomentPosts(db, { id: target.postId, limit: 1 })[0]! : null,
-            ...(target?.replyTo ? { replyTo: target.replyTo } : {}),
-            contextPosts,
-          };
-          return job;
+          return recordClaim(db, now, actor, action, target);
         }
         return null;
       });

@@ -39,6 +39,7 @@ type SettingsNavItem = {
 
 export type SettingsPageId =
   | 'moments'
+  | 'moments-members'
   | 'mcp'
   | 'memory'
   | 'browser'
@@ -94,7 +95,12 @@ export function SettingsSidebar({
           page: 'characters',
           active: page === 'characters',
         },
-        { label: t('chat.moments'), icon: TreePalm, page: 'moments', active: page === 'moments' },
+        {
+          label: t('chat.moments'),
+          icon: TreePalm,
+          page: 'moments',
+          active: page === 'moments' || page === 'moments-members',
+        },
         {
           label: t('settings.characterMarket'),
           icon: Store,

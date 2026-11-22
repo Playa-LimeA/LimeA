@@ -1,0 +1,66 @@
+.cover-album {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--muted);
+}
+.cover-album
+  :is(.ant-carousel, .slick-slider, .slick-list, .slick-track, .slick-slide, .slick-slide > div),
+.cover-album .slick-slide > div > div,
+.profile-cover-image {
+  height: 100%;
+}
+.profile-cover-image {
+  display: block;
+  width: 100%;
+  object-fit: cover;
+}
+.profile-cover-actions,
+.cover-album-navigation {
+  position: absolute;
+  z-index: 1;
+  inset-inline-end: var(--ui-space-3);
+  transition: opacity var(--ui-tool-transition) ease-out;
+}
+.profile-cover-actions {
+  inset-block-start: var(--ui-space-3);
+}
+.cover-album-navigation {
+  display: flex;
+  inset-block-end: var(--ui-space-3);
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 35%);
+  border-radius: var(--ui-radius-md);
+  background: rgb(15 23 29 / 78%);
+}
+.cover-album-navigation button {
+  border-radius: 0;
+  color: white;
+}
+.profile-cover-actions button {
+  border-color: rgb(255 255 255 / 35%);
+  background: rgb(15 23 29 / 78%);
+  color: white;
+}
+.cover-album-navigation button:hover,
+.profile-cover-actions button:hover {
+  background: rgb(15 23 29 / 94%);
+  color: white;
+}
+.cover-album-navigation button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -3px;
+}
+@media (hover: hover) {
+  .cover-album:not(:hover) :is(.profile-cover-actions, .cover-album-navigation):not(:focus-within) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .profile-cover-actions,
+  .cover-album-navigation {
+    transition-duration: 0s;
+  }
+}

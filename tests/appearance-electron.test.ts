@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import {
@@ -60,13 +61,14 @@ async function openAppearance(page: Page) {
   await page.getByRole('button', { name: '恢复全部外观默认值', exact: true }).waitFor();
 }
 
+async function openProfile(page: Page) {
+  await page.getByRole('button', { name: '打开设置', exact: true }).first().click();
+  await page.getByRole('button', { name: '个人资料', exact: true }).click();
+  await page.getByTestId('usage-heatmap').waitFor();
+}
+
 test('个人资料独占活动热力图，封面与昵称跨模式和重启保留', { timeout: 90_000 }, async () => {
   const userData = await mkdtemp(join(tmpdir(), 'limea-profile-page-'));
-  const openProfile = async (page: Page) => {
-    await page.getByRole('button', { name: '打开设置', exact: true }).first().click();
-    await page.getByRole('button', { name: '个人资料', exact: true }).click();
-    await page.getByTestId('usage-heatmap').waitFor();
-  };
   let application: ElectronApplication | undefined;
   try {
     const first = await launch(userData);
@@ -81,9 +83,8 @@ test('个人资料独占活动热力图，封面与昵称跨模式和重启保�
     assert.deepEqual(await profile.locator('.profile-metrics > div').nth(1).allTextContents(), [
       '偏爱模型—',
     ]);
-    const cover = profile.locator('.profile-cover-image');
-    const original = await cover.getAttribute('src');
-    assert.ok(original);
+    const cover = profile.locator('.profile-cover');
+    await profile.locator('.profile-cover[data-cover-count="3"][data-cover-id="soda"]').waitFor();
     const actions = profile.locator('.profile-cover-actions');
     const fadeSeconds = () =>
       actions.evaluate((element) => parseFloat(getComputedStyle(element).transitionDuration));
@@ -107,12 +108,16 @@ test('个人资料独占活动热力图，封面与昵称跨模式和重启保�
     assert.equal(await actionsOpacity(), '0');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     assert.ok((await fadeSeconds()) < 0.001);
-    await editProfile.focus();
-    await page.keyboard.press('Shift+Tab');
-    const changeCover = profile.getByRole('button', { name: '更换封面' });
-    assert.ok(await changeCover.evaluate((button) => button === document.activeElement));
+    const manageCover = profile.getByRole('button', { name: '管理封面', exact: true });
+    await manageCover.focus();
     assert.equal(await actionsOpacity(), '1');
-    await page.keyboard.press('Tab');
+    await manageCover.press('Enter');
+    const album = page.getByRole('dialog', { name: '管理封面', exact: true });
+    await album.waitFor();
+    await page.keyboard.press('Escape');
+    await album.waitFor({ state: 'hidden' });
+    assert.ok(await manageCover.evaluate((button) => button === document.activeElement));
+    await editProfile.focus();
     assert.equal(await actionsOpacity(), '0');
     assert.deepEqual(
       await page.locator('.settings-footer-navigation:visible button').allTextContents(),
@@ -137,39 +142,90 @@ test('个人资料独占活动热力图，封面与昵称跨模式和重启保�
       .locator('.profile-card')
       .screenshot({ path: join(project, 'artifacts', 'profile-settings.png') });
     await cover.hover();
-    const picker = page.waitForEvent('filechooser');
-    await changeCover.click();
-    await (await picker).setFiles(join(project, 'tests', 'fixtures', 'test-image.png'));
-    await profile.getByRole('button', { name: '恢复默认封面' }).waitFor();
-    await editProfile.hover();
-    assert.equal(await actionsOpacity(), '0');
-    const custom = await cover.getAttribute('src');
-    assert.ok(custom?.startsWith('data:image/webp;base64,'));
-    const file = profile.locator('input[type=file]');
-    await file.setInputFiles([]);
-    assert.equal(await cover.getAttribute('src'), custom);
+    await manageCover.click();
+    const included = (name: string) => album.getByRole('switch', { name, exact: true });
+    const save = album.getByRole('button', { name: '保存', exact: true });
+    await included('青柠汽水铺').press('Space');
+    assert.equal(await included('青柠汽水铺').isChecked(), false);
+    await album.getByRole('button', { name: '取消', exact: true }).click();
+    await album.waitFor({ state: 'hidden' });
+    await cover.hover();
+    await manageCover.click();
+    assert.equal(await included('青柠汽水铺').isChecked(), true);
+    await album.getByText('青柠汽水铺', { exact: true }).click();
+    assert.equal(await included('青柠汽水铺').isChecked(), false);
+    for (const name of ['黄昏列车', '四叶草来信']) await included(name).click();
+    assert.equal(await save.isDisabled(), true);
+    const file = album.locator('input[type=file]');
     await file.setInputFiles({
       name: 'broken.png',
       mimeType: 'image/png',
       buffer: Buffer.from('broken'),
     });
-    await profile.getByRole('alert').waitFor();
-    assert.equal(await cover.getAttribute('src'), custom);
+    await album.getByRole('alert').waitFor();
+    assert.equal(await album.getByRole('switch').count(), 3);
+    const picker = page.waitForEvent('filechooser');
+    await album.getByRole('button', { name: '添加图片', exact: true }).click();
+    const buffer = await readFile(join(project, 'tests', 'fixtures', 'test-image.png'));
+    await (
+      await picker
+    ).setFiles([
+      { name: '松风.png', mimeType: 'image/png', buffer },
+      { name: '夜灯.png', mimeType: 'image/png', buffer },
+    ]);
+    await included('夜灯.png').waitFor();
+    assert.equal(await included('松风.png').isChecked(), true);
+    await album.getByRole('button', { name: '上移夜灯.png', exact: true }).click();
+    await save.click();
+    await album.waitFor({ state: 'hidden' });
+    const pair = profile.locator('.profile-cover[data-cover-count="2"]');
+    await pair.hover();
+    const firstId = await pair.getAttribute('data-cover-id');
+    await pair.getByRole('button', { name: '下一张封面' }).click();
+    await page.waitForFunction((id) => {
+      const showing = document.querySelector('.profile-cover[data-cover-count="2"]');
+      return showing && showing.getAttribute('data-cover-id') !== id;
+    }, firstId);
+    await pair.hover();
+    await manageCover.click();
+    await included('松风.png').click();
+    await save.click();
+    await album.waitFor({ state: 'hidden' });
+    const single = profile.locator('.profile-cover[data-cover-count="1"]');
+    await single.waitFor();
+    assert.equal(await single.getAttribute('data-cover-id'), firstId);
+    const custom = await single.locator('img').getAttribute('src');
+    assert.ok(custom?.startsWith('data:image/webp;base64,'));
     await page.getByRole('button', { name: '返回工作区', exact: true }).click();
+    await page
+      .locator('main.workspace-root:visible')
+      .getByRole('button', { name: '朋友圈', exact: true })
+      .click();
+    const momentsSettings = page.locator('.moments-settings:visible');
+    await momentsSettings.getByRole('switch').click();
+    await momentsSettings.getByRole('button', { name: '查看朋友圈' }).click();
+    const momentsCover = page.locator('.mom-cover[data-cover-count="1"]:visible');
+    assert.equal(await momentsCover.locator('img').getAttribute('src'), custom);
     await page.locator('.cy-mode-switch__label:visible').getByText('Chat', { exact: true }).click();
     await openProfile(page);
     await profile.getByRole('heading', { name: '云游客' }).waitFor();
-    assert.equal(await cover.getAttribute('src'), custom);
+    assert.equal(await single.locator('img').getAttribute('src'), custom);
     await application.close();
     application = undefined;
     const restarted = await launch(userData);
     application = restarted.application;
     await openProfile(restarted.page);
-    const restored = restarted.page.locator('.profile-cover-image:visible');
-    assert.equal(await restored.getAttribute('src'), custom);
+    const restored = restarted.page.locator('.profile-cover:visible');
+    const fixedImage = restarted.page.locator('.profile-cover[data-cover-count="1"]:visible img');
+    assert.equal(await fixedImage.getAttribute('src'), custom);
     await restored.hover();
-    await restarted.page.getByRole('button', { name: '恢复默认封面' }).click();
-    assert.equal(await restored.getAttribute('src'), original);
+    await restored.getByRole('button', { name: '管理封面' }).click();
+    const restoredAlbum = restarted.page.getByRole('dialog', { name: '管理封面' });
+    await restoredAlbum.getByRole('button', { name: '恢复默认选择' }).click();
+    assert.equal(await restoredAlbum.getByRole('switch', { name: '夜灯.png' }).isChecked(), false);
+    await restoredAlbum.getByRole('button', { name: '保存', exact: true }).click();
+    await restoredAlbum.waitFor({ state: 'hidden' });
+    await restarted.page.locator('.profile-cover[data-cover-count="3"]:visible').waitFor();
     await application.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].setSize(840, 620),
     );
@@ -177,10 +233,111 @@ test('个人资料独占活动热力图，封面与昵称跨模式和重启保�
     assert.ok(await card.evaluate((element) => element.scrollWidth <= element.clientWidth));
     await restarted.page.getByRole('button', { name: '使用统计', exact: true }).click();
     await restarted.page.getByRole('button', { name: '个人资料', exact: true }).click();
-    assert.equal(await restored.getAttribute('src'), original);
+    await restarted.page.locator('.profile-cover[data-cover-count="3"]:visible').waitFor();
   } finally {
     await application?.close();
     assert.equal(dirname(userData), tmpdir());
+    await rm(userData, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
+  }
+});
+
+test(
+  '内置封面轮播在悬停时暂停，离开后继续，减少动态效果时可手动切换',
+  { timeout: 50_000 },
+  async () => {
+    const userData = await mkdtemp(join(tmpdir(), 'limea-cover-playback-'));
+    let application: ElectronApplication | undefined;
+    try {
+      const desktop = await launch(userData);
+      application = desktop.application;
+      const { page } = desktop;
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await openProfile(page);
+      const cover = page.locator('.profile-cover[data-cover-count="3"]:visible');
+      await cover.hover();
+      const first = await cover.getAttribute('data-cover-id');
+      assert.equal(first, 'soda');
+      const originals = await cover
+        .locator('img')
+        .evaluateAll(async (images: HTMLImageElement[]) => {
+          await Promise.all(images.map((image) => image.decode()));
+          return images.map(({ currentSrc, naturalWidth, naturalHeight }) => ({
+            currentSrc,
+            naturalWidth,
+            naturalHeight,
+          }));
+        });
+      assert.equal(new Set(originals.map((image) => image.currentSrc)).size, 3);
+      assert.ok(
+        originals.every((image) => image.naturalWidth === 1600 && image.naturalHeight === 450),
+      );
+      await delay(8_800);
+      assert.equal(await cover.getAttribute('data-cover-id'), first);
+      await page.mouse.move(2, 2);
+      await page
+        .locator('.profile-cover[data-cover-id="train"]:visible')
+        .waitFor({ timeout: 13_000 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await delay(8_800);
+      assert.equal(await cover.getAttribute('data-cover-id'), 'train');
+      await cover.hover();
+      await cover.getByRole('button', { name: '下一张封面' }).click();
+      await page.locator('.profile-cover[data-cover-id="letter"]:visible').waitFor();
+    } finally {
+      await application?.close();
+      await rm(userData, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
+    }
+  },
+);
+
+test('旧版用户的单张封面保持固定，内置三张可重新选入相册', { timeout: 45_000 }, async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'limea-cover-legacy-'));
+  let application: ElectronApplication | undefined;
+  try {
+    const desktop = await launch(userData);
+    application = desktop.application;
+    const { page } = desktop;
+    const legacy = await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 160;
+      canvas.height = 45;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = 'seagreen';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      const image = canvas.toDataURL('image/webp');
+      localStorage.setItem('limea.profile.cover', image);
+      return image;
+    });
+    await page.reload();
+    await waitForReady(page);
+    await openProfile(page);
+    const fixed = page.locator(
+      '.profile-cover[data-cover-id="legacy"][data-cover-count="1"]:visible',
+    );
+    assert.equal(await fixed.locator('img').getAttribute('src'), legacy);
+    await fixed.hover();
+    await fixed.getByRole('button', { name: '管理封面' }).click();
+    const album = page.getByRole('dialog', { name: '管理封面' });
+    assert.equal(await album.getByRole('switch', { name: '原有封面' }).isChecked(), true);
+    for (const name of ['青柠汽水铺', '黄昏列车', '四叶草来信']) {
+      assert.equal(await album.getByRole('switch', { name }).isChecked(), false);
+    }
+    await album.getByRole('button', { name: '恢复默认选择' }).click();
+    await album.getByRole('button', { name: '保存', exact: true }).click();
+    await album.waitFor({ state: 'hidden' });
+    await application.close();
+    application = undefined;
+    const restarted = await launch(userData);
+    application = restarted.application;
+    await openProfile(restarted.page);
+    const restored = restarted.page.locator('.profile-cover[data-cover-count="3"]:visible');
+    await restored.hover();
+    await restored.getByRole('button', { name: '管理封面' }).click();
+    const restoredAlbum = restarted.page.getByRole('dialog', { name: '管理封面' });
+    assert.equal(await restoredAlbum.getByRole('switch', { name: '原有封面' }).isChecked(), false);
+    assert.equal(await restoredAlbum.getByRole('switch', { name: '青柠汽水铺' }).isChecked(), true);
+  } finally {
+    await application?.close();
     await rm(userData, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
   }
 });

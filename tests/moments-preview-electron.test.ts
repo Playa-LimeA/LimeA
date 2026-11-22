@@ -4,8 +4,18 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import electronPath from 'electron';
-import { _electron as electron } from 'playwright';
+import { _electron as electron, type Locator } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
+
+async function openMembers(settings: Locator) {
+  await settings.getByRole('button', { name: '添加角色', exact: true }).click();
+  await settings.getByRole('heading', { name: '管理入圈角色' }).waitFor();
+}
+
+async function backToOverview(settings: Locator) {
+  await settings.getByRole('button', { name: '返回朋友圈设置' }).click();
+  await settings.getByRole('button', { name: '添加角色', exact: true }).waitFor();
+}
 
 test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久化与分页', { timeout: 90_000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-moments-test-'));
@@ -52,10 +62,14 @@ test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久�
     const enabled = settings.getByRole('switch');
     await enabled.waitFor();
     assert.equal(await enabled.isChecked(), false);
+    await settings.getByText('已入圈 0 位', { exact: true }).waitFor();
+    assert.equal(await settings.getByText('春芽', { exact: true }).count(), 0);
+    assert.equal(await settings.getByRole('combobox').count(), 0);
     await enabled.click();
     await settings.getByRole('switch', { checked: true }).waitFor();
+    await openMembers(settings);
     const springLikes = settings.getByRole('combobox', { name: '春芽的点赞活跃度' });
-    assert.equal(await springLikes.isDisabled(), true);
+    assert.equal(await springLikes.count(), 0);
     await settings.getByRole('button', { name: '将春芽加入朋友圈' }).click();
     await settings.getByRole('button', { name: '将海盐加入朋友圈' }).click();
     const options = page.getByRole('listbox');
@@ -65,8 +79,34 @@ test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久�
     await options.getByRole('option', { name: '关', exact: true }).click();
     await settings.getByRole('combobox', { name: '海盐的发圈活跃度' }).click();
     await options.getByRole('option', { name: '关', exact: true }).click();
+    const springPosts = settings.getByRole('combobox', { name: '春芽的发圈活跃度' });
+    await springPosts.click();
+    await options.getByRole('option', { name: '高', exact: true }).click();
+    await backToOverview(settings);
+    await settings.getByText('已入圈 2 位', { exact: true }).waitFor();
+    const roster = settings.getByRole('list', { name: '入圈角色' });
+    await roster.getByText('春芽', { exact: true }).waitFor();
+    await roster.getByText('海盐', { exact: true }).waitFor();
+    assert.equal(await roster.getByRole('listitem').count(), 2);
+    assert.equal(await settings.getByRole('combobox').count(), 0);
+    const modes = settings.getByRole('group', { name: '互动方式' });
+    assert.deepEqual(await modes.getByRole('button').allTextContents(), [
+      '只回应我',
+      '安静',
+      '适中',
+      '热闹',
+    ]);
+    await modes.getByRole('button', { name: '只回应我' }).click();
+    await modes.getByRole('button', { name: '只回应我', pressed: true }).waitFor();
+    await settings.getByRole('button', { name: '查看朋友圈' }).click();
+    await feed.getByRole('button', { name: '管理成员' }).click();
+    await settings.getByRole('heading', { name: '管理入圈角色' }).waitFor();
+    assert.equal(await springPosts.isDisabled(), true);
+    assert.equal(await springPosts.innerText(), '关');
+    await settings.getByRole('combobox', { name: '春芽的点赞活跃度', disabled: false }).waitFor();
     await settings.getByRole('combobox', { name: '海盐的评论活跃度' }).click();
     await options.getByRole('option', { name: '高', exact: true }).click();
+    await backToOverview(settings);
     await settings.getByRole('button', { name: '查看朋友圈' }).click();
     await feed.getByRole('heading', { name: '这里还没有动态' }).waitFor();
     assert.equal(await feed.locator('article').count(), 0);
@@ -118,9 +158,17 @@ test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久�
     await post.getByRole('button', { name: '写评论' }).click();
     await post.getByRole('textbox').fill('先说一声');
     await post.getByRole('button', { name: '发送评论' }).click();
-    await post.locator('.mom-comment button').first().click();
-    await post.getByRole('textbox').fill('晚点再聊');
-    await post.getByRole('button', { name: '发送评论' }).click();
+    await post.locator('.mom-comment button').first().press('Enter');
+    assert.deepEqual(
+      await post.getByRole('textbox').evaluate((field) => ({
+        focused: field.matches(':focus-visible'),
+        outline: getComputedStyle(field).outlineStyle,
+      })),
+      { focused: true, outline: 'none' },
+    );
+    await page.keyboard.insertText('晚点再聊');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
     await post.getByText('晚点再聊', { exact: false }).waitFor();
     const persisted = await page.evaluate(
       async () =>
@@ -169,6 +217,24 @@ test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久�
     await oldPost.getByRole('button', { name: '赞', exact: true }).waitFor();
     await restoredFeed.getByRole('button', { name: '朋友圈设置' }).click();
     const restoredSettings = restoredRoot.locator('.moments-settings:visible');
+    await restoredSettings.getByRole('button', { name: '只回应我', pressed: true }).waitFor();
+    await restoredSettings.getByText('已入圈 2 位', { exact: true }).waitFor();
+    await restoredSettings.getByRole('button', { name: '查看朋友圈' }).click();
+    await restoredFeed.getByRole('button', { name: '2 位圈内角色' }).click();
+    await restoredSettings.getByRole('heading', { name: '管理入圈角色' }).waitFor();
+    const restoredSpringPosts = restoredSettings.getByRole('combobox', {
+      name: '春芽的发圈活跃度',
+    });
+    assert.equal(await restoredSpringPosts.isDisabled(), true);
+    assert.equal(await restoredSpringPosts.innerText(), '关');
+    await backToOverview(restoredSettings);
+    await restoredSettings.getByRole('button', { name: '安静' }).click();
+    await restoredSettings.getByRole('button', { name: '安静', pressed: true }).waitFor();
+    await openMembers(restoredSettings);
+    await restoredSettings
+      .getByRole('combobox', { name: '春芽的发圈活跃度', disabled: false })
+      .waitFor();
+    assert.equal(await restoredSpringPosts.innerText(), '高');
     const saltPosts = restoredSettings.getByRole('combobox', { name: '海盐的发圈活跃度' });
     assert.equal(await saltPosts.innerText(), '关');
     assert.equal(
@@ -179,11 +245,16 @@ test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久�
       await restoredSettings.getByRole('combobox', { name: '春芽的点赞活跃度' }).innerText(),
       '关',
     );
-    await restoredSettings.getByRole('button', { name: '将海盐加入朋友圈' }).click();
+    await restoredSettings.getByRole('button', { name: '将海盐移出朋友圈' }).click();
     await restoredSettings
       .getByRole('button', { name: '将海盐加入朋友圈', pressed: false })
       .waitFor();
-    assert.equal(await saltPosts.isDisabled(), true);
+    assert.equal(await saltPosts.count(), 0);
+    await backToOverview(restoredSettings);
+    await restoredSettings.getByText('已入圈 1 位', { exact: true }).waitFor();
+    const restoredRoster = restoredSettings.getByRole('list', { name: '入圈角色' });
+    await restoredRoster.getByText('春芽', { exact: true }).waitFor();
+    assert.equal(await restoredSettings.getByText('海盐', { exact: true }).count(), 0);
     await restoredSettings.getByRole('switch', { checked: true }).click();
     await restoredSettings.getByRole('switch', { checked: false }).waitFor();
     await restoredRoot.locator('.settings-sidebar button').first().click();

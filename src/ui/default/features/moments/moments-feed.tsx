@@ -4,8 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { CharacterSummary } from '../../../../shared/contracts/character-library';
 import { Button } from '../../components/ui/button';
 import { CharacterAvatar } from '../../components/character-avatar';
-import defaultCover from '../../assets/profile-cover.webp';
-import { readCover } from '../settings/profile-cover';
+import { ProfileCover } from '../profile-covers/profile-cover';
 import { MomentComposer } from './moment-composer';
 import { MomentCard } from './moment-card';
 import { userId } from '../../../../shared/contracts/moments';
@@ -17,6 +16,7 @@ export function MomentsFeed({
   nickname,
   avatarUrl,
   onSettings,
+  onManageMembers,
   onBack,
   services,
 }: {
@@ -24,6 +24,7 @@ export function MomentsFeed({
   nickname: string;
   avatarUrl: string | null;
   onSettings(): void;
+  onManageMembers(): void;
   onBack(): void;
   services: MomentsClient;
 }) {
@@ -31,7 +32,6 @@ export function MomentsFeed({
   const { state, error, busy, write, loadMore, refresh } = useMoments(services);
   const scroll = useRef<HTMLDivElement>(null);
   const [holdAt, setHoldAt] = useState<string | null>(null);
-  const [cover, setCover] = useState(() => readCover() ?? defaultCover);
   useEffect(() => {
     if (state?.enabled === false) onSettings();
   }, [state?.enabled, onSettings]);
@@ -91,12 +91,7 @@ export function MomentsFeed({
         >
           <div className="mom-column">
             <div className="mom-profile">
-              <img
-                className="mom-cover"
-                alt=""
-                src={cover}
-                onError={() => setCover(defaultCover)}
-              />
+              <ProfileCover placement="moments" />
               <div className="mom-profile-identity">
                 <CharacterAvatar
                   className="mom-avatar mom-profile-avatar"
@@ -105,7 +100,7 @@ export function MomentsFeed({
                 />
                 <div>
                   <h2>{user.name}</h2>
-                  <button type="button" onClick={onSettings}>
+                  <button type="button" onClick={onManageMembers}>
                     <UsersRound />
                     {t('moments.circleCount', { count: members.length })}
                   </button>
@@ -156,7 +151,7 @@ export function MomentsFeed({
                 <TreePalm />
                 <h2>{t('moments.empty')}</h2>
                 <p>{t('moments.emptyHint')}</p>
-                <Button variant="outline" onClick={onSettings}>
+                <Button variant="outline" onClick={onManageMembers}>
                   {t('moments.manage')}
                 </Button>
               </div>
