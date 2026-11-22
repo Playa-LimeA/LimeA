@@ -179,7 +179,10 @@ export function ComposerAddMenu({
   onOpenChange,
   onChoose,
   onRestoreFocus,
+  onPickAttachment,
 }: {
+  /** 打开系统选择框添加附件；未提供时入口保持禁用。 */
+  onPickAttachment?: (() => void) | undefined;
   open: boolean;
   disabled: boolean;
   options: readonly ComposerMenuOption[];
@@ -231,7 +234,12 @@ export function ComposerAddMenu({
               }
             }}
           >
-            <DropdownMenu.Item className="composer-add-item" disabled title={t('chat.comingSoon')}>
+            <DropdownMenu.Item
+              className="composer-add-item"
+              disabled={!onPickAttachment}
+              title={onPickAttachment ? undefined : t('chat.comingSoon')}
+              onSelect={() => onPickAttachment?.()}
+            >
               <Paperclip aria-hidden="true" className="size-icon-md" />
               <span>{t('chat.uploadAttachmentPlaceholder')}</span>
             </DropdownMenu.Item>

@@ -40,6 +40,7 @@ import { createSpeechRepositories } from './speech.ts';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { attachmentIdsSchema } from '../../shared/contracts/attachments.ts';
 import type {
   MessageRecord,
   MessageSummary,
@@ -72,6 +73,15 @@ import { createQuestionRepositories } from './questions.ts';
 import { createTodoRepositories } from './todos.ts';
 import { createConversationBranchRepositories } from './conversation-branches.ts';
 import { createSideChatRepositories } from './side-chats.ts';
+import {
+  attachmentView,
+  attachmentsAvailable,
+  bindDraftAttachments,
+  bindQueuedAttachments,
+  boundAttachmentIds,
+  createAttachmentRepositories,
+  listAttachments,
+} from './message-attachments.ts';
 import {
   admitQueuedInput,
   assertQueueGate,
@@ -150,6 +160,25 @@ const runInput = z
     outputMessageId: id,
     content,
     inputContext: messageInputContextSchema.optional(),
+    attachments: z
+      .union([
+        z
+          .object({
+            draftId: z.string().uuid(),
+            ownerKey: z.string().min(1).max(128),
+            attachmentIds: attachmentIdsSchema.refine((ids) => ids.length > 0),
+            sha256: z.record(z.string(), z.string().regex(/^[a-f0-9]{64}$/)).optional(),
+          })
+          .strict(),
+        z
+          .object({
+            queued: z.literal(true),
+            attachmentIds: attachmentIdsSchema.refine((ids) => ids.length > 0),
+            sha256: z.record(z.string(), z.string().regex(/^[a-f0-9]{64}$/)).optional(),
+          })
+          .strict(),
+      ])
+      .optional(),
     modelRef: z.string().min(1).max(256).optional(),
     title: z.string().min(1).max(256).optional(),
     workspaceRoot: z.string().min(1).max(4096).optional(),
@@ -311,6 +340,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   const agentsAvailable = Boolean(
     db.prepare("SELECT 1 FROM sqlite_schema WHERE name='subagent_tasks'").get(),
   );
+  const attachmentsReady = attachmentsAvailable(db);
   const inputsAvailable = Boolean(
     db.prepare("SELECT 1 FROM sqlite_schema WHERE name='session_inputs'").get(),
   );
@@ -433,6 +463,10 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       id.parse(messageId),
     );
     const inputContext = message?.role === 'user' ? inputContexts.read(messageId) : undefined;
+    const attachments =
+      message?.role === 'user' && attachmentsReady
+        ? listAttachments(db, 'message_id', messageId).map(attachmentView)
+        : [];
     const modelRequest =
       message?.role === 'assistant' ? attempts.getModelRetryState(message.runId) : null;
     const contextCompaction =
@@ -448,6 +482,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           ...(steers.length ? { steers } : {}),
           ...(command ? { command } : {}),
           ...(inputContext ? { inputContext } : {}),
+          ...(attachments.length ? { attachments } : {}),
           parts: readMessageParts(db, messageId),
           ...(modelRequest ? { modelRequest } : {}),
           ...(contextCompaction ? { contextCompaction } : {}),
@@ -668,6 +703,9 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...createConversationBranchRepositories(db, (action) => transaction(db, action), getSession),
     ...createSideChatRepositories(db, (action) => transaction(db, action), getSession),
     ...createSessionInputRepositories(db, (action) => transaction(db, action)),
+    ...createAttachmentRepositories(db, (action) =>
+      db.isTransaction ? action() : transaction(db, action),
+    ),
     ...createAutomationRepositories(db, (action) =>
       db.isTransaction ? action() : transaction(db, action),
     ),
@@ -889,6 +927,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
             getMessage(previous.inputMessageId)!.content !== input.content ||
             JSON.stringify(inputContexts.read(previous.inputMessageId)) !==
               JSON.stringify(input.inputContext) ||
+            JSON.stringify(boundAttachmentIds(db, previous.inputMessageId)) !==
+              JSON.stringify(input.attachments?.attachmentIds ?? []) ||
             previous.modelRef !== (input.modelRef ?? null) ||
             previous.workspaceRoot !== (input.workspaceRoot ?? null) ||
             (projectsAvailable &&
@@ -1065,6 +1105,15 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         );
         if (input.inputContext)
           inputContexts.write(input.inputMessageId, input.inputContext, input.sessionId);
+        if (input.attachments && 'draftId' in input.attachments)
+          bindDraftAttachments(db, {
+            ...input.attachments,
+            sessionId: input.sessionId,
+            messageId: input.inputMessageId,
+            newSession: !db
+              .prepare('SELECT 1 FROM messages WHERE session_id=? AND message_id<>? LIMIT 1')
+              .get(input.sessionId, input.inputMessageId),
+          });
         if (commandsAvailable)
           db.prepare('UPDATE messages SET source=? WHERE message_id=?').run(
             input.source ?? 'user',
@@ -1107,7 +1156,16 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         if (input.queuedInput) {
           if (!inputsAvailable) fail('session-input-unavailable', '消息队列未准备');
           admitQueuedInput(db, input, input.queuedInput, now);
-        }
+          // 派发：待发项的附件与领取队首、写入用户消息同一事务转为绑定；空列表时核对仍无附件。
+          bindQueuedAttachments(db, {
+            inputId: input.queuedInput.inputId,
+            sessionId: input.sessionId,
+            messageId: input.inputMessageId,
+            attachmentIds: input.attachments?.attachmentIds ?? [],
+            sha256: input.attachments?.sha256,
+          });
+        } else if (input.attachments && !('draftId' in input.attachments))
+          fail('attachment-unavailable', '待发项附件只能随队列派发');
         if (readConversationCommandMessage(db, input.inputMessageId)?.modelVisible !== false)
           touchSession(input.sessionId, input.content, now);
         captureMemoryRunScopes(db, input.runId);

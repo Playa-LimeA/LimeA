@@ -166,7 +166,7 @@ async function migrationFixture(
   return destination;
 }
 
-test('旧附件队首保留到显式删除，纯文字不能领取、引导或错误确认它', async () => {
+test('0088 升级后的附件队首照常显示与派发，不能引导，纯文字领取被拒，删除时清理附件', async () => {
   await temporary(async (directory, databasePath) => {
     const oldResources = await migrationFixture(directory);
     const manifestFile = join(oldResources, 'manifest.json');
@@ -201,27 +201,24 @@ test('旧附件队首保留到显式删除，纯文字不能领取、引导或�
       const { store } = db;
       const { queue } = store.sessionInputAction({ action: 'resume', sessionId });
       const item = queue.items[0]!;
-      assert.equal(item.requiresAttachmentSupport, true);
+      // 附件版本已接入：队列快照带出附件，带附件的消息不能引导。
+      assert.deepEqual(
+        item.attachments?.map((attachment) => attachment.name),
+        ['note.txt'],
+      );
       assert.equal(item.steerable, false);
       const target = { sessionId, inputId, version: item.version };
       assert.equal(
         store.sessionInputAction({ action: 'steer', ...target, runId: 'run' }).outcome,
-        'requires-attachments',
-      );
-      assert.equal(
-        store.sessionInputAction({ action: 'edit', ...target }).outcome,
-        'requires-attachments',
-      );
-      assert.equal(
-        store.sessionInputAction({ action: 'save', ...target, content: '覆盖' }).outcome,
-        'requires-attachments',
+        'not-steerable',
       );
       const second = store.sessionInputAction({
         ...first,
         requestKey: 'plain',
         content: '下一条',
       }).inputId;
-      assert.equal(store.nextSessionInput({ sessionId }), null);
+      // 队首照常可派发，候选带出有序附件；不带附件列表的纯文字领取被拒。
+      assert.deepEqual(store.nextSessionInput({ sessionId })?.attachmentIds, ['file']);
       assert.throws(
         () =>
           store.beginRun({

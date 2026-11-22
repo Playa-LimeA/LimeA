@@ -123,8 +123,27 @@ export function createRunController(options: RunControllerOptions) {
         }
         // 先取得同会话运行权，再读历史，避免读完历史后才抢占运行导致上下文陈旧。
         let history: readonly ModelMessage[];
+        let inputContent: import('ai').UserModelMessage['content'] =
+          input.modelContent ?? input.content;
+        if (input.loadInputMessage) {
+          try {
+            inputContent = await input.loadInputMessage(record.inputMessageId, {
+              runId: record.runId,
+              signal: controller.signal,
+            });
+          } catch (error) {
+            if (controller.signal.aborted) {
+              outcome = { status: 'cancelled' };
+              return;
+            }
+            trace('run.load-input-error', { error });
+            outcome = failedOutcome('input-message-unavailable');
+            return;
+          }
+        }
         try {
           history = await input.loadHistory(record.inputMessageId, {
+            inputContent,
             runId: record.runId,
             model: input.model,
             signal: controller.signal,
@@ -142,10 +161,7 @@ export function createRunController(options: RunControllerOptions) {
           return;
         }
         if (controller.signal.aborted) return;
-        const messages: ModelMessage[] = [
-          ...history,
-          { role: 'user', content: input.modelContent ?? input.content },
-        ];
+        const messages: ModelMessage[] = [...history, { role: 'user', content: inputContent }];
         let historyLength = history.length;
         let observedTokens: number | undefined;
         // 特性过滤跟随当前 Driver：轮中换模型后，工具与图片输入能力在下一个 step 重判。
@@ -415,6 +431,7 @@ export function createRunController(options: RunControllerOptions) {
       requestKey: input.requestKey,
       content: input.content,
       ...(input.inputContext ? { inputContext: input.inputContext } : {}),
+      ...(input.attachments ? { attachments: input.attachments } : {}),
       modelRef: input.modelRef,
       ...(input.title ? { title: input.title } : {}),
       ...(input.workspaceRoot ? { workspaceRoot: input.workspaceRoot } : {}),

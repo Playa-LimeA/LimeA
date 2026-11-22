@@ -1,0 +1,206 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
+import sharp from 'sharp';
+import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
+import type { DesktopApi } from '../src/shared/contracts/app.ts';
+import { protocolStream } from './fixtures/model-protocol-stream.ts';
+declare const window: Window & { limea: DesktopApi };
+
+test(
+  '输入框附件：选择、拖放、粘贴，发送后展示与预览，运行中入队不可引导，重启后仍在',
+  { timeout: 180000 },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'limea-attachments-'));
+    const files = join(directory, 'files');
+    await mkdir(files);
+    const poster = join(files, 'poster.png');
+    await writeFile(
+      poster,
+      await sharp({ create: { width: 64, height: 32, channels: 3, background: '#1d6b3a' } })
+        .png()
+        .toBuffer(),
+    );
+    const received: string[] = [];
+    const gates: PromiseWithResolvers<void>[] = [];
+    const server = createServer(async (request, response) => {
+      let body = '';
+      for await (const chunk of request) body += chunk;
+      received.push(body);
+      if (body.includes('长任务')) {
+        const gate = Promise.withResolvers<void>();
+        gates.push(gate);
+        await gate.promise;
+      }
+      response.writeHead(200, { 'content-type': 'text/event-stream' });
+      response.end(protocolStream('chat-completions', { chunks: ['收到'] }));
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      LIMEA_USER_DATA_DIR: join(directory, 'profile'),
+      LIMEA_DISABLE_SANDBOX_SETUP: '1',
+    };
+    delete env.ELECTRON_RUN_AS_NODE;
+    delete env.ELECTRON_RENDERER_URL;
+    const launch = () =>
+      electron.launch({
+        executablePath: createRequire(import.meta.url)('electron') as string,
+        args: [resolve('.')],
+        env,
+      });
+    const waitFor = async (page: Page, predicate: (arg: string) => unknown, arg = '') => {
+      for (let i = 0; i < 300; i++) {
+        if (await page.evaluate(predicate, arg).catch(() => false)) return;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      throw new Error('Timed out: ' + predicate.toString());
+    };
+    const until = async (check: () => boolean) => {
+      for (let i = 0; i < 300 && !check(); i++) await new Promise((r) => setTimeout(r, 100));
+      assert.ok(check());
+    };
+    let app: ElectronApplication | undefined;
+    try {
+      app = await launch();
+      let page = await app.firstWindow();
+      page.setDefaultTimeout(20000);
+      await page.locator('.cy-composer textarea').waitFor();
+      await waitFor(page, async () => (await window.limea.listModelServices()).length > 0);
+      await page.evaluate(
+        async (baseURL) => {
+          const channel = (await window.limea.listModelServices())
+            .flatMap((v) => v.channels)
+            .find((c) => c.providerId === 'minimax-cn')!;
+          const model = channel.models.find((m) => m.apiModelId === 'MiniMax-M3')!;
+          await window.limea.saveModelSettings({
+            name: 'Attachment fixture',
+            providerId: channel.providerId,
+            protocol: 'chat-completions',
+            baseURL,
+            apiKey: 'fixture-only',
+            makeActive: true,
+            defaultOfferingId: model.offeringId,
+            models: [{ offeringId: model.offeringId, settings: { maxOutputTokens: 128 } }],
+          });
+        },
+        `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`,
+      );
+      await page.reload();
+      let composer = page.locator('.cy-composer textarea');
+      await composer.waitFor();
+
+      // 选择框：路径只在主进程内读取。
+      await app.evaluate(({ dialog }, path) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+      }, poster);
+      await page.locator('.composer-add-trigger').click();
+      await page.getByRole('menuitem', { name: '上传附件' }).click();
+      await page
+        .locator('.composer-attachment[data-status="ready"]', { hasText: 'poster.png' })
+        .waitFor();
+      // 拖放：页面只能读取真实给出的文件字节。
+      await page.evaluate(() => {
+        const dt = new DataTransfer();
+        dt.items.add(new File(['预算：三万八千元'], 'notes.md', { type: 'text/markdown' }));
+        const target = document.querySelector('.cy-composer-shell')!;
+        target.dispatchEvent(
+          new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }),
+        );
+      });
+      await page
+        .locator('.composer-attachment[data-status="ready"]', { hasText: 'notes.md' })
+        .waitFor();
+      // 粘贴二进制：显示具体原因，可移除。
+      await page.evaluate(() => {
+        const dt = new DataTransfer();
+        dt.items.add(new File([new Uint8Array([0, 1, 2])], 'blob.bin'));
+        document
+          .querySelector('.cy-composer textarea')!
+          .dispatchEvent(
+            new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }),
+          );
+      });
+      const failed = page.locator('.composer-attachment[data-status="error"]');
+      await failed.waitFor();
+      assert.match(await failed.innerText(), /仅支持图片和 UTF-8 文本/);
+      await failed.locator('.composer-attachment__remove').click();
+
+      // 只带附件、不写正文也能发送。
+      await page.locator('.cy-composer button[aria-label="发送"]').click();
+      await until(() => received.length === 1);
+      assert.match(received[0]!, /data:image\//, '视觉模型收到图片像素');
+      assert.match(received[0]!, /预算：三万八千元/);
+      assert.doesNotMatch(received[0]!, /attachmentImage/);
+      await page
+        .locator('.message-attachments .composer-attachment', { hasText: 'notes.md' })
+        .waitFor();
+      assert.equal(await page.locator('.composer-attachments .composer-attachment').count(), 0);
+
+      // 预览已发送消息里的图片快照。
+      await page
+        .locator('.message-attachments .composer-attachment__main', { hasText: 'poster.png' })
+        .click();
+      const image = page.locator('.attachment-preview-dialog__image');
+      await image.waitFor();
+      await waitFor(page, () => {
+        const img = document.querySelector<HTMLImageElement>('.attachment-preview-dialog__image');
+        return Boolean(img?.complete && img.naturalWidth === 64);
+      });
+      await page.keyboard.press('Escape');
+
+      // 运行中带附件发送：进入队列，没有引导按钮；放行后派发并带上附件。
+      await composer.fill('长任务');
+      await composer.press('Enter');
+      await until(() => received.length === 2 && gates.length === 1);
+      await page.evaluate(() => {
+        const dt = new DataTransfer();
+        dt.items.add(new File(['排队附件内容'], 'queued.txt', { type: 'text/plain' }));
+        document
+          .querySelector('.cy-composer-shell')!
+          .dispatchEvent(
+            new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }),
+          );
+      });
+      await page
+        .locator('.composer-attachment[data-status="ready"]', { hasText: 'queued.txt' })
+        .waitFor();
+      await composer.fill('之后再看');
+      await composer.press('Enter');
+      const item = page.locator('.cy-input-queue__item', { hasText: '之后再看' });
+      await item.waitFor();
+      await item.locator('.composer-attachment', { hasText: 'queued.txt' }).waitFor();
+      assert.equal(await item.getByRole('button', { name: '引导' }).count(), 0);
+      gates.shift()!.resolve();
+      await until(() => received.length === 3);
+      assert.match(received[2]!, /排队附件内容/);
+
+      // 重启后，已发送消息的附件仍在。
+      await app.close();
+      app = await launch();
+      page = await app.firstWindow();
+      page.setDefaultTimeout(20000);
+      composer = page.locator('.cy-composer textarea');
+      await composer.waitFor();
+      await page.locator('.sidebar-session-item [data-session-id]').first().click();
+      await page
+        .locator('.message-attachments .composer-attachment', { hasText: 'poster.png' })
+        .waitFor();
+      await page
+        .locator('.message-attachments .composer-attachment', { hasText: 'queued.txt' })
+        .waitFor();
+    } finally {
+      for (const gate of gates) gate.resolve();
+      await app?.close().catch(() => {});
+      server.close();
+      await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+  },
+);

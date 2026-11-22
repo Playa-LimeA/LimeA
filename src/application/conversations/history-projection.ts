@@ -1,4 +1,5 @@
 import { modelInputContent } from './message-input-context.ts';
+import { userModelContent } from './user-model-content.ts';
 import type { ModelMessage } from 'ai';
 import type { HistoricalRunObservation } from '../../harness/ports/run-coordination.ts';
 import type { ChatMessage } from '../../shared/contracts/chat.ts';
@@ -21,7 +22,8 @@ export interface HistoryGroup extends Pick<ChatMessage, 'sequence' | 'role' | 's
   messages: ModelMessage[];
   bytes: number;
 }
-type ProjectionStore = Pick<ConversationStore, 'getToolExecution' | 'getQuestion'>;
+type ProjectionStore = Pick<ConversationStore, 'getToolExecution' | 'getQuestion'> &
+  Partial<Pick<ConversationStore, 'listMessageAttachments'>>;
 
 type ToolRecord = NonNullable<Awaited<ReturnType<ProjectionStore['getToolExecution']>>>;
 interface LoadedTool {
@@ -128,7 +130,18 @@ async function restoreMessage(
   const group: ModelMessage[] = [];
   if (message.role === 'user' || !message.parts.length) {
     group.push(...observations.filter((o) => o.beforePartOrdinal === 0).map((o) => o.message));
-    if (message.content) {
+    if (message.role === 'user' && message.attachments?.length) {
+      if (!store.listMessageAttachments)
+        throw new ChatServiceError('attachment-unavailable', '附件存储未准备');
+      group.push({
+        role: 'user',
+        content: userModelContent(
+          message.content,
+          message.inputContext,
+          await store.listMessageAttachments(message.messageId),
+        ),
+      });
+    } else if (message.content) {
       group.push({
         role: message.role,
         content:

@@ -15,6 +15,26 @@ export interface StartRun {
   inputContext?: import('../../shared/contracts/message-input-context.ts').MessageInputContext;
   /** 应用层从可见正文和持久任务上下文生成的模型输入。 */
   modelContent?: string;
+  /**
+   * 与用户消息同事务绑定的附件：普通发送来自草稿（所有者键由主进程给出），
+   * 队列派发来自待发项（与领取队首同事务）。
+   */
+  attachments?:
+    | {
+        draftId: string;
+        ownerKey: string;
+        attachmentIds: string[];
+        sha256?: Record<string, string>;
+      }
+    | { queued: true; attachmentIds: string[]; sha256?: Record<string, string> };
+  /**
+   * 运行提交后按已提交的输入消息装载当前用户消息（含附件）；结果同时用于上下文估算与追加。
+   * 未提供时沿用 modelContent ?? content。
+   */
+  loadInputMessage?: (
+    inputMessageId: string,
+    scope: { runId: string; signal: AbortSignal },
+  ) => Promise<import('ai').UserModelMessage['content']>;
   agentTaskId?: string;
   origin?: 'automation';
   /** 普通排队派发的领取条件，随运行创建同事务核对。 */
@@ -56,6 +76,8 @@ export interface StartRun {
       observedTokens?: number;
       additionalTokens?: number;
       preferences?: import('../../shared/contracts/model-preferences.ts').ModelPreferences;
+      /** 已装载的当前用户消息，供上下文估算使用。 */
+      inputContent?: import('ai').UserModelMessage['content'];
     },
   ) => Promise<readonly ModelMessage[]>;
   model: ModelDriver;

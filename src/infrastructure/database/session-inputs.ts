@@ -3,6 +3,12 @@ import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { fail } from './errors.ts';
 import {
+  attachmentView,
+  attachmentsAvailable,
+  listAttachments,
+  queueDraftAttachments,
+} from './message-attachments.ts';
+import {
   SESSION_INPUT_LIMITS,
   sessionInputRequestSchema,
   type DeliveredSteer,
@@ -68,7 +74,8 @@ interface Row {
 
 const bytes = (value: string) => new TextEncoder().encode(value).byteLength;
 
-function toInput(row: Row): SessionInput {
+function toInput(row: Row, db?: DatabaseSync): SessionInput {
+  const attachments = db ? listAttachments(db, 'input_id', row.input_id).map(attachmentView) : [];
   return {
     inputId: row.input_id,
     sessionId: row.session_id,
@@ -83,8 +90,8 @@ function toInput(row: Row): SessionInput {
     targetRunId: row.target_run_id,
     runId: row.run_id,
     beforePartOrdinal: row.before_part_ordinal,
-    steerable: !row.input_context && !row.plugin_tool && !row.has_attachments,
-    ...(row.has_attachments ? { requiresAttachmentSupport: true } : {}),
+    steerable: !row.input_context && !row.plugin_tool && !attachments.length,
+    ...(attachments.length ? { attachments } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -201,7 +208,6 @@ export function admitQueuedInput(
     queuedRunRequestKey(row.input_id) !== input.requestKey ||
     row.content !== input.content ||
     row.state !== 'queued' ||
-    row.has_attachments ||
     row.version !== admission.version ||
     !queue ||
     queue['paused'] === 1 ||
@@ -283,7 +289,7 @@ export function createSessionInputRepositories(
           `SELECT ${inputColumns(db)} FROM session_inputs WHERE session_id=? AND state IN ${PENDING_SQL} ORDER BY sequence`,
         )
         .all(sessionId) as unknown as Row[]
-    ).map(toInput);
+    ).map((row) => toInput(row, db));
     const latest = db
       .prepare(
         "SELECT run_id,status FROM runs WHERE session_id=? ORDER BY CASE status WHEN 'running' THEN 0 ELSE 1 END, started_at DESC LIMIT 1",
@@ -300,6 +306,15 @@ export function createSessionInputRepositories(
       items,
     };
   };
+  const inputAttachmentCount = (inputId: string) =>
+    attachmentsAvailable(db) ? listAttachments(db, 'input_id', inputId).length : 0;
+  const queuedAttachmentIds = (inputId: string): string[] => {
+    if (!attachmentsAvailable(db)) return [];
+    const raw = db
+      .prepare('SELECT attachment_ids FROM session_inputs WHERE input_id=?')
+      .get(inputId)?.['attachment_ids'];
+    return raw ? (JSON.parse(String(raw)) as string[]) : [];
+  };
   const load = (sessionId: string, inputId: string) =>
     db
       .prepare(`SELECT ${inputColumns(db)} FROM session_inputs WHERE input_id=? AND session_id=?`)
@@ -307,9 +322,12 @@ export function createSessionInputRepositories(
 
   return {
     sessionInputAction(
-      value: SessionInputRequest & { modelSelection?: SessionInputModelSelection },
+      value: SessionInputRequest & {
+        modelSelection?: SessionInputModelSelection;
+        attachmentOwnerKey?: string;
+      },
     ): SessionInputResult {
-      const { modelSelection: rawSelection, ...rest } = value;
+      const { modelSelection: rawSelection, attachmentOwnerKey, ...rest } = value;
       const input = sessionInputRequestSchema.parse(rest);
       const modelSelection = rawSelection ? selectionSchema.parse(rawSelection) : undefined;
       if (!available()) fail('session-input-unavailable', '消息队列未准备');
@@ -340,17 +358,23 @@ export function createSessionInputRepositories(
               `SELECT ${inputColumns(db)} FROM session_inputs WHERE session_id=? AND request_key=?`,
             )
             .get(input.sessionId, input.requestKey) as unknown as Row | undefined;
+          const attachmentIds = input.attachmentIds ?? [];
           if (previous) {
+            // 同键重试按入队时的有序附件 ID 判断，即使之后移除过附件。
             if (
               previous.content !== input.content ||
-              (previous.attachment_ids && JSON.parse(previous.attachment_ids).length > 0) ||
               previous.input_context !==
                 (input.inputContext ? JSON.stringify(input.inputContext) : null) ||
-              previous.plugin_tool !== (input.pluginTool ?? null)
+              previous.plugin_tool !== (input.pluginTool ?? null) ||
+              JSON.stringify(queuedAttachmentIds(previous.input_id)) !==
+                JSON.stringify(attachmentIds)
             )
               fail('request-key-conflict', '重复请求的内容不一致');
             return done('ok', previous.input_id);
           }
+          if (!input.content.trim() && !attachmentIds.length) return done('empty');
+          if (attachmentIds.length && (!input.attachmentDraftId || !attachmentOwnerKey))
+            fail('attachment-unavailable', '附件需要随草稿提交');
           const pending = db
             .prepare(
               `SELECT count(*) n, COALESCE(sum(length(CAST(content AS BLOB))),0) b FROM session_inputs WHERE session_id=? AND state IN ${PENDING_SQL}`,
@@ -361,7 +385,7 @@ export function createSessionInputRepositories(
             Number(pending['b']) + bytes(input.content) > SESSION_INPUT_LIMITS.pendingBytes
           )
             return done('limit-exceeded');
-          const steerable = !input.inputContext && !input.pluginTool;
+          const steerable = !input.inputContext && !input.pluginTool && !attachmentIds.length;
           const steer =
             input.steerRunId &&
             steerable &&
@@ -393,9 +417,24 @@ export function createSessionInputRepositories(
             now,
             now,
           );
+          if (attachmentIds.length) {
+            queueDraftAttachments(db, {
+              draftId: input.attachmentDraftId!,
+              ownerKey: attachmentOwnerKey!,
+              attachmentIds,
+              sessionId: input.sessionId,
+              inputId,
+            });
+            db.prepare('UPDATE session_inputs SET attachment_ids=? WHERE input_id=?').run(
+              JSON.stringify(attachmentIds),
+              inputId,
+            );
+          }
           db.prepare(
             'UPDATE session_input_queues SET next_sequence=next_sequence+1,revision=revision+1 WHERE session_id=?',
           ).run(input.sessionId);
+          // 带附件的待发项不能引导，保留为普通排队。
+          if (input.steerRunId && attachmentIds.length) return done('not-steerable', inputId);
           return done(input.steerRunId && !steer ? 'run-closed' : 'ok', inputId);
         }
         const row = load(input.sessionId, input.inputId);
@@ -403,11 +442,6 @@ export function createSessionInputRepositories(
         if (row.version !== input.version) return done('version-conflict', row.input_id);
         if (!PENDING.includes(row.state) || row.state === 'frozen')
           return done('frozen', row.input_id);
-        if (
-          row.has_attachments &&
-          (input.action === 'edit' || input.action === 'save' || input.action === 'steer')
-        )
-          return done('requires-attachments', row.input_id);
         const update = (state: SessionInputState, extra = '', ...args: unknown[]) => {
           db.prepare(
             `UPDATE session_inputs SET state=?,version=version+1,updated_at=?${extra} WHERE input_id=?`,
@@ -420,6 +454,8 @@ export function createSessionInputRepositories(
             return done('ok', row.input_id);
           case 'save':
             if (row.state !== 'editing') return done('version-conflict', row.input_id);
+            if (!input.content.trim() && !inputAttachmentCount(row.input_id))
+              return done('empty', row.input_id);
             update('queued', ',content=?', input.content);
             return done('ok', row.input_id);
           case 'cancel-edit':
@@ -427,11 +463,9 @@ export function createSessionInputRepositories(
             update('queued');
             return done('ok', row.input_id);
           case 'delete':
-            // 队列项是软删除；用户明确删除该消息时，一并释放其仍在队列中的附件。
-            if (row.has_attachments)
-              db.prepare("DELETE FROM message_attachments WHERE input_id=? AND state='queued'").run(
-                row.input_id,
-              );
+            // 待发项是软删除，外键级联不会触发；同一事务删除它的附件。
+            if (attachmentsAvailable(db))
+              db.prepare('DELETE FROM message_attachments WHERE input_id=?').run(row.input_id);
             update('deleted', ',target_run_id=NULL');
             clearIdlePause(db, input.sessionId);
             return done('ok', row.input_id);
@@ -439,8 +473,31 @@ export function createSessionInputRepositories(
             if (row.state !== 'steering') return done('version-conflict', row.input_id);
             update('queued', ',target_run_id=NULL');
             return done('ok', row.input_id);
+          case 'remove-attachment': {
+            if (row.state !== 'queued' && row.state !== 'editing')
+              return done('version-conflict', row.input_id);
+            const count = inputAttachmentCount(row.input_id);
+            if (count <= 1 && !row.content.trim()) return done('empty', row.input_id);
+            const removed = db
+              .prepare(
+                "DELETE FROM message_attachments WHERE attachment_id=? AND input_id=? AND state='queued'",
+              )
+              .run(input.attachmentId, row.input_id);
+            if (!removed.changes) return done('missing', row.input_id);
+            // 余下附件按升序逐个前移，保持顺序连续；前一个位置总是已空出。
+            listAttachments(db, 'input_id', row.input_id).forEach((attachment, ordinal) => {
+              if (attachment.ordinal !== ordinal)
+                db.prepare('UPDATE message_attachments SET ordinal=? WHERE attachment_id=?').run(
+                  ordinal,
+                  attachment.attachmentId,
+                );
+            });
+            update(row.state);
+            return done('ok', row.input_id);
+          }
           case 'steer':
-            if (row.input_context || row.plugin_tool) return done('not-steerable', row.input_id);
+            if (row.input_context || row.plugin_tool || inputAttachmentCount(row.input_id))
+              return done('not-steerable', row.input_id);
             if (row.content.length > SESSION_INPUT_LIMITS.steerChars)
               return done('limit-exceeded', row.input_id);
             if (row.state !== 'queued') return done('version-conflict', row.input_id);
@@ -467,7 +524,7 @@ export function createSessionInputRepositories(
         )
         .get(sessionId) as unknown as Row | undefined;
       // 队头在编辑时不跳过它发送后续消息。
-      if (!row || row.state !== 'queued' || row.has_attachments) return null;
+      if (!row || row.state !== 'queued') return null;
       return {
         inputId: row.input_id,
         version: row.version,
@@ -480,6 +537,13 @@ export function createSessionInputRepositories(
           : {}),
         ...(row.plugin_tool ? { pluginTool: row.plugin_tool } : {}),
         ...(row.reasoning_level ? { reasoningLevel: row.reasoning_level } : {}),
+        ...(inputAttachmentCount(row.input_id)
+          ? {
+              attachmentIds: listAttachments(db, 'input_id', row.input_id).map(
+                (attachment) => attachment.attachmentId,
+              ),
+            }
+          : {}),
         modelSelection: row.model_selection
           ? (JSON.parse(row.model_selection) as SessionInputModelSelection)
           : null,

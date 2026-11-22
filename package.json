@@ -104,6 +104,8 @@
     "test:web-fetch": "node --test src/application/conversations/tool-permissions.test.ts src/infrastructure/web/web-fetcher.test.ts src/infrastructure/web/site-icon.test.ts",
     "probe:search-engines": "node scripts/probe-search-engines.mjs",
     "test:web-search": "pnpm build:search-providers && node --test src/application/search/search-service.test.ts src/application/search/search-run.test.ts src/infrastructure/web/search-http.test.ts src/integrations/models/web-search.test.ts packages/search-providers/src/deepseek.test.ts packages/search-providers/src/registry.test.ts src/ui/default/features/chat/web-search.test.ts",
+    "test:attachments": "pnpm build:model-catalog && pnpm build:harness && pnpm build:database && node --test src/application/attachments/attachment-service.test.ts src/application/attachments/attachment-send.test.ts src/application/attachments/attachment-images.test.ts src/application/attachments/attachment-flows.test.ts",
+    "test:attachments:electron": "pnpm build && node --test --test-concurrency=1 tests/attachments-electron.test.ts",
     "test:images": "node --test src/application/images/image-service.test.ts src/infrastructure/images/image-processing.test.ts src/integrations/models/deepseek-image-files.test.ts",
     "test:web-search:electron": "pnpm build && node --test tests/web-search-electron.test.ts",
     "test:speech": "node --test src/plugins/backend/plugin-host.test.ts src/plugins/backend/background-plugin.test.ts src/application/speech/speech-channels.test.ts src/integrations/speech/minimax.test.ts src/application/speech/speech-service.test.ts src/ui/default/features/speech/speech-playback.test.ts",

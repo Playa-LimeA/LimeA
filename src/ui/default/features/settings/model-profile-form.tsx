@@ -353,6 +353,10 @@ export function ModelProfileForm({
                 <span className="settings-field-label">{t('settings.apiProtocol')}</span>
                 <ModelProtocolSelector onChange={selectProtocol} value={draft.protocol} />
                 <span className="model-form-hint">{t('settings.protocolHint')}</span>
+                {/* DeepSeek 的 Anthropic 接口按文件上传图片，附件图片会传到服务商的文件存储。 */}
+                {channel.providerId === 'deepseek' && draft.protocol === 'anthropic' && (
+                  <span className="model-form-hint">{t('settings.deepseekImageUpload')}</span>
+                )}
               </div>
             </div>
           </section>

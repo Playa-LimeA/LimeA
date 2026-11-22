@@ -225,6 +225,22 @@ export type BackendOperation =
       type: 'session-input';
       input: import('../contracts/session-inputs').SessionInputRequest;
       modelSelection?: import('../contracts/session-inputs').SessionInputModelSelection;
+      /** 主进程按调用页面生成；只有带附件入队时才有。 */
+      attachmentOwnerKey?: string;
+    }
+  | {
+      type: 'attachment';
+      action:
+        | 'create-draft'
+        | 'stage-bytes'
+        | 'cancel'
+        | 'discard-draft'
+        | 'list-draft'
+        | 'preview'
+        | 'revoke-owner';
+      /** 主进程按调用页面的文档代次生成，渲染进程不能指定。 */
+      ownerKey: string;
+      input?: unknown;
     }
   | { type: 'list-questions'; sessionId: string }
   | { type: 'answer-question'; input: import('../contracts/tools/ask').AnswerQuestionInput }
@@ -343,6 +359,8 @@ export type BackendOperation =
       input: StartChatRunInput;
       userProfile?: UserProfile;
       connection: BackendModelConnection;
+      /** 主进程按调用页面生成；只有携带附件时才有。 */
+      attachmentOwnerKey?: string;
     }
   | { type: 'cancel-run'; runId: string }
   | { type: 'get-skills' }

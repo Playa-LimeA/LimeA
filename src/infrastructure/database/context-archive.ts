@@ -209,6 +209,12 @@ export function createContextArchiveRepositories(
           sql: "SELECT content value FROM session_inputs WHERE input_id=? AND run_id=? AND step_id IS NOT NULL AND state IN ('requested','delivered')",
           args: [sourceId, origin.runId],
         };
+      case 'attachment':
+        // 文本附件按不可信资料保存正文；图片只保留名称、格式和尺寸，不含像素。
+        return {
+          sql: "SELECT CASE kind WHEN 'text' THEN json_object('attachment',name,'mediaType',media_type,'bytes',bytes,'untrustedData',json('true'),'text',text_content) ELSE json_object('attachment',name,'mediaType',media_type,'width',json_extract(image_json,'$.width'),'height',json_extract(image_json,'$.height'),'pixels','not included') END value FROM message_attachments WHERE attachment_id=? AND message_id=? AND state='bound'",
+          args: [sourceId, origin.messageId],
+        };
       case 'image':
         return {
           sql: "SELECT json_object('source',source,'metadata',json(metadata_json)) value FROM message_images WHERE rowid=? AND message_id=?",
@@ -307,6 +313,19 @@ export function createContextArchiveRepositories(
           state: String(p.tool_status),
         });
     }
+    // 用户消息的附件作为该消息的一部分冻结，排在正文之后，保留顺序。
+    if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name='message_attachments'").get())
+      for (const attachment of db
+        .prepare(
+          "SELECT attachment_id,ordinal FROM message_attachments WHERE message_id=? AND state='bound' ORDER BY ordinal",
+        )
+        .all(basic.messageId))
+        insert(
+          `${prefix}.0000000002.att${String(attachment.ordinal).padStart(4, '0')}`,
+          'attachment',
+          String(attachment.attachment_id),
+          { kind: 'user-attachment', ordinal: Number(attachment.ordinal) },
+        );
     for (const image of db
       .prepare('SELECT rowid FROM message_images WHERE message_id=? ORDER BY rowid')
       .all(basic.messageId))
@@ -438,6 +457,11 @@ export function createContextArchiveRepositories(
       const steerBytes = db.prepare("SELECT 1 FROM sqlite_schema WHERE name='session_inputs'").get()
         ? "+coalesce((SELECT sum(length(CAST(s.content AS BLOB))+256) FROM session_inputs s WHERE s.run_id=m.run_id AND s.step_id IS NOT NULL AND s.state IN ('requested','delivered')),0)"
         : '';
+      const attachmentBytes = db
+        .prepare("SELECT 1 FROM sqlite_schema WHERE name='message_attachments'")
+        .get()
+        ? "+coalesce((SELECT sum(coalesce(length(CAST(a.text_content AS BLOB)),0)+256) FROM message_attachments a WHERE a.message_id=m.message_id AND a.state='bound'),0)"
+        : '';
       const after = integer(input.afterSequence);
       const before = integer(
         input.beforeSequence ?? Number(r.input_sequence),
@@ -448,7 +472,7 @@ export function createContextArchiveRepositories(
         .prepare(
           `SELECT count(*) n,coalesce(sum(length(CAST(m.content AS BLOB)) + 512 +
         coalesce((SELECT sum(length(CAST(p.content AS BLOB))+256) FROM message_parts p WHERE p.message_id=m.message_id),0)+
-        coalesce((SELECT sum(length(CAST(coalesce(t.input_json,'') AS BLOB))+length(CAST(coalesce(t.result_json,'') AS BLOB))+1024) FROM tool_executions t WHERE t.message_id=m.message_id),0)+
+        coalesce((SELECT sum(length(CAST(coalesce(t.input_json,'') AS BLOB))+length(CAST(coalesce(t.result_json,'') AS BLOB))+1024) FROM tool_executions t WHERE t.message_id=m.message_id),0)${attachmentBytes}+
         CASE WHEN m.role='assistant' THEN coalesce((SELECT sum(length(CAST(e.text AS BLOB))+256) FROM subagent_events e WHERE e.delivery_run_id=m.run_id AND e.delivered_step IS NOT NULL),0)+coalesce((SELECT sum(length(CAST(d.payload AS BLOB))+256) FROM command_result_deliveries d WHERE d.run_id=m.run_id AND d.source='observation'),0)${steerBytes} ELSE 0 END),0) bytes
         FROM messages m WHERE m.session_id=? AND m.sequence>? AND m.sequence<? AND ${modelMessagePredicate(db, 'm')}`,
         )

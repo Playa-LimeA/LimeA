@@ -35,9 +35,11 @@ export function createImageContextRepositories(
       const input = z
         .object({
           runId: id,
-          executionIds: z.array(imageReferenceIdSchema).min(1).max(1024),
+          executionIds: z.array(imageReferenceIdSchema).max(1024),
+          attachmentIds: z.array(z.string().uuid()).max(1024).optional(),
         })
         .strict()
+        .refine((v) => v.executionIds.length + (v.attachmentIds?.length ?? 0) > 0)
         .parse(value);
       transact(() => {
         const run = db
@@ -62,7 +64,7 @@ export function createImageContextRepositories(
                 .get(run['session_id']!, tool?.['run_id'] ?? null),
             );
           if (
-            tool?.['name'] !== 'ReadImage' ||
+            (tool?.['name'] !== 'ReadImage' && tool?.['name'] !== 'BrowserScreenshot') ||
             tool['status'] !== 'succeeded' ||
             (tool['session_id'] !== run['session_id'] && !inherited)
           )
@@ -76,6 +78,19 @@ export function createImageContextRepositories(
           db.prepare(
             "INSERT OR IGNORE INTO image_context_omissions(execution_id,session_id,omitted_by_run_id,reason,created_at) VALUES (?,?,?,'request-budget',?)",
           ).run(executionId, run['session_id']!, input.runId, Date.now());
+        }
+        // 用户附件的省略写在附件行上，与工具图片在同一事务提交。
+        for (const attachmentId of new Set(input.attachmentIds ?? [])) {
+          const row = db
+            .prepare(
+              "SELECT omitted_at FROM message_attachments WHERE attachment_id=? AND session_id=? AND state='bound' AND kind='image'",
+            )
+            .get(attachmentId, run['session_id']!);
+          if (!row) fail('image-reference-missing', '附件图片不属于本会话');
+          if (row['omitted_at'] !== null) continue;
+          db.prepare(
+            'UPDATE message_attachments SET omitted_at=?, omitted_by_run_id=? WHERE attachment_id=?',
+          ).run(Date.now(), input.runId, attachmentId);
         }
       });
     },

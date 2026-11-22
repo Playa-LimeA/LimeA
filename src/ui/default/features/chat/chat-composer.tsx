@@ -1,13 +1,15 @@
 import type { ConversationCommandId } from '../../../../shared/contracts/conversation-commands';
 import { COMPOSER_COMMANDS } from './composer-command';
 import './conversation-commands.css';
+import { ComposerAttachmentStrip } from './composer-attachments';
+import type { ComposerAttachments } from './use-composer-attachments';
 import { KnowledgeMessageSender } from '../knowledge/knowledge-message-sender';
 import type { MessageInputContext } from '../../../../shared/contracts/message-input-context';
 import type { KnowledgeApi } from '../../../../shared/contracts/knowledge-api';
 import type { ComposerHistoryValue } from './composer-history';
 import type { SkillsApi } from '../../../../shared/contracts/skills';
 import { composerDraftBlocks } from './composer-annotation';
-import { useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PluginCatalogContext } from '../../../../plugins/renderer/tool-presentation';
 import type { ConversationMode } from '../../../../shared/contracts/conversation-mode';
 import { composerPluginOptions } from './composer-plugins';
@@ -86,6 +88,8 @@ interface ChatComposerProps {
   /** 会话固化的思考档位活值；轮中切换模型后档位失效时由 levels 判定自然回退默认档位。 */
   sessionReasoningLevel?: string | null;
   centered?: boolean;
+  /** 输入框附件草稿；未提供时不显示附件入口。 */
+  attachments?: ComposerAttachments | undefined;
   onSend: (content: string, reasoningLevel?: string) => Promise<boolean>;
   onStop: () => Promise<void>;
   onOpenSettings: () => void;
@@ -190,6 +194,7 @@ export function ChatComposer({
   onReasoningSelectionChange,
   sessionReasoningLevel = null,
   centered = false,
+  attachments,
   onSend,
   onStop,
   onOpenSettings,
@@ -321,11 +326,17 @@ export function ChatComposer({
     ],
   );
   const checkingRevision = useRef<number | null>(null);
+  // 命令不携带附件；附件上传中时等待完成再发送。
+  const attachable = Boolean(attachments) && !command;
+  const hasAttachments = attachable && Boolean(attachments?.submission);
+  const attachmentsBusy = attachable && Boolean(attachments?.uploading);
+  const [dropping, setDropping] = useState(false);
   const submit = async (content: string) => {
     if (
       sendBlocked ||
+      attachmentsBusy ||
       checkingRevision.current === draftRevision.current ||
-      (!command && !content.trim())
+      (!command && !content.trim() && !hasAttachments)
     )
       return;
     if (content.includes('](plugin://')) {
@@ -355,9 +366,39 @@ export function ChatComposer({
       <ConfigProvider theme={composerTheme}>
         <div className={`cy-composer-stack${centered ? ' is-centered' : ' is-docked'}`}>
           {characterControl}
-          <div className="cy-composer-shell">
+          <div
+            className={`cy-composer-shell${dropping ? ' composer-drop-active' : ''}`}
+            onDragOver={(event) => {
+              if (!attachable || !event.dataTransfer.types.includes('Files')) return;
+              event.preventDefault();
+              setDropping(true);
+            }}
+            onDragLeave={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropping(false);
+            }}
+            onDrop={(event) => {
+              setDropping(false);
+              if (!attachable || !event.dataTransfer.files.length) return;
+              event.preventDefault();
+              void attachments!.addFiles([...event.dataTransfer.files]);
+            }}
+            onPasteCapture={(event) => {
+              // 只接管粘贴的文件（截图等）；普通文本粘贴交给输入框。
+              const files = [...event.clipboardData.files];
+              if (!attachable || !files.length) return;
+              event.preventDefault();
+              void attachments!.addFiles(files);
+            }}
+          >
             {queuePanel}
+            {attachable && attachments && (
+              <ComposerAttachmentStrip
+                attachments={attachments}
+                imageUnsupported={!selectedModel?.supportsVision}
+              />
+            )}
             <KnowledgeMessageSender
+              onPickAttachment={attachable ? () => void attachments!.pick() : undefined}
               key={draftId}
               focusRequest={focusRequest}
               onRestoreDraft={onRestoreDraft}
@@ -423,14 +464,16 @@ export function ChatComposer({
                     </button>
                   ) : (
                     (!isRunning ||
-                      (enqueueing && value.trim()) ||
+                      (enqueueing && (value.trim() || hasAttachments)) ||
                       (acceptingSteer && !inputContext && value.trim())) && (
                       <components.SendButton
                         disabled={
                           !modelSettings.configured ||
                           commandUnconfirmed ||
                           isSending ||
-                          Boolean(missingPlugin)
+                          attachmentsBusy ||
+                          Boolean(missingPlugin) ||
+                          (!value.trim() && !hasAttachments)
                         }
                         className={isRunning ? 'cy-composer__steer-button' : ''}
                         aria-label={t(

@@ -27,6 +27,7 @@ import type { ChatMessage, ChatApi } from '../../../../shared/contracts/chat';
 import type { FileReference } from '../../../../shared/file-reference';
 import { AssistantMessage } from './assistant-message';
 import { UserMessageContent } from './user-message-content';
+import { AttachmentList } from './composer-attachments';
 import { preloadAssistantMarkdown } from './assistant-markdown';
 import { completedMessageActions } from './message-events';
 import { SpeechButton } from '../speech/speech-button';
@@ -541,6 +542,17 @@ export function MessageList({
                               ? { inputContext: message.inputContext }
                               : {})}
                           />
+                          {message.attachments?.length ? (
+                            <AttachmentList
+                              attachments={message.attachments}
+                              scopeFor={(attachment) => ({
+                                scope: 'message',
+                                sessionId: message.sessionId,
+                                messageId: message.messageId,
+                                attachmentId: attachment.attachmentId,
+                              })}
+                            />
+                          ) : null}
                         </div>
                         <span aria-hidden="true" className="chat-message-avatar">
                           {userAvatarUrl ? (

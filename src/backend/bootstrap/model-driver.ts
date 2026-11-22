@@ -62,7 +62,11 @@ function selectToolPromptLanguage(
     typeof content === 'string'
       ? content
       : content
-          .filter((part) => part.type === 'text')
+          // 只看用户正文；宿主生成的附件块（标记 limea.attachment）不参与判断。
+          .filter(
+            (part): part is import('ai').TextPart =>
+              part.type === 'text' && part.providerOptions?.['limea']?.['attachment'] === undefined,
+          )
           .map((part) => part.text)
           .join('\n');
   const hanCount = [...text].filter((character) => /[\u3400-\u9fff]/u.test(character)).length;

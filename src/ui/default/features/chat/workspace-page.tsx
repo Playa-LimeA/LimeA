@@ -1,3 +1,5 @@
+import { useComposerAttachments } from './use-composer-attachments';
+import { AttachmentServicesContext } from './composer-attachments';
 import type { ConversationCommandReceipt } from '../../../../shared/contracts/conversation-commands';
 import { useConversationCommands } from './use-conversation-commands';
 import { ConversationCommandFeedback } from './conversation-command-feedback';
@@ -493,13 +495,17 @@ function WorkspaceContent({
   }, [chat.activeSessionId]);
   const commandRuntime = useCommandRuntime(services, chat.activeSessionId, active, chat.isRunning);
   // 后台派发开启的新一轮不由本窗口发起；看到新的运行时重开展示订阅取得运行与消息。
+  const composerAttachments = useComposerAttachments(services, chat.activeSessionId);
   const sessionInputs = useSessionInputs(services, chat.activeSessionId, active, (queue) => {
     if (queue.activeRunId && queue.activeRunId !== chat.activeRunId)
       void chat.refreshConversation();
   });
-  const queueRequest = useRef<{ draftId: string; content: string; requestKey: string } | null>(
-    null,
-  );
+  const queueRequest = useRef<{
+    draftId: string;
+    content: string;
+    attachments?: string;
+    requestKey: string;
+  } | null>(null);
   const displayMessages = useMemo(
     () => withSteers(chat.messages, sessionInputs.queue?.steers),
     [chat.messages, sessionInputs.queue?.steers],
@@ -1069,7 +1075,10 @@ function WorkspaceContent({
         }
         selectedModel={selectedModel}
         onOpenSettings={openSettings}
+        attachments={composerAttachments}
         onSend={async (content, reasoning) => {
+          const attached = composerAttachments.submission;
+          const attachmentSession = composerAttachments.sessionKey;
           // 运行中或已有排队消息时进入会话队列；空闲且队列为空时照常开始。
           if (
             chat.activeSessionId &&
@@ -1078,11 +1087,13 @@ function WorkspaceContent({
             const draft = chat.workspaceChoice.current.current;
             if (
               queueRequest.current?.draftId !== draft.id ||
-              queueRequest.current.content !== content
+              queueRequest.current.content !== content ||
+              queueRequest.current.attachments !== JSON.stringify(attached ?? null)
             )
               queueRequest.current = {
                 draftId: draft.id,
                 content,
+                attachments: JSON.stringify(attached ?? null),
                 requestKey: crypto.randomUUID(),
               };
             const result = await sessionInputs.act({
@@ -1093,14 +1104,21 @@ function WorkspaceContent({
                 ? { inputContext: trimInputContext(content, draft.inputContext) }
                 : {}),
               ...(reasoning ? { reasoningLevel: reasoning } : {}),
+              ...(attached ?? {}),
             });
-            if (result?.outcome !== 'ok') return false;
+            // 带附件的待发项不能引导，入队本身已成功。
+            if (result?.outcome !== 'ok' && result?.outcome !== 'not-steerable') return false;
+            if (attached) composerAttachments.clear(attachmentSession);
             // 持久入队成功才清空对应草稿，不覆盖用户之后输入的新草稿。
             queueRequest.current = null;
             chat.workspaceChoice.clearSubmittedDraft(draft);
             return true;
           }
-          return chat.sendMessage(content, reasoning);
+          const sent = await chat.sendMessage(content, reasoning, undefined, undefined, {
+            ...(attached ? { attachments: attached } : {}),
+          });
+          if (sent && attached) composerAttachments.clear(attachmentSession);
+          return sent;
         }}
         onStop={async () => {
           // 会话级停止：先暂停队列再取消运行，避免下一条刚好开始。
@@ -1113,497 +1131,503 @@ function WorkspaceContent({
 
   return (
     <CommandUiContext.Provider value={services}>
-      {active && <SpeechAutoReader sessionId={chat.activeSessionId} messages={chat.messages} />}
-      <TooltipProvider>
-        <main
-          className="workspace-root"
-          data-conversation-mode={conversationMode}
-          hidden={!active}
-          inert={!active}
-          style={active ? undefined : { display: 'none' }}
-        >
-          <WorkspaceTitlebar
-            mode={conversationMode}
-            onModeChange={onModeChange}
-            onToggleSidebar={sidebarLayout.toggleSidebar}
-            services={services}
-            showModes={activeView === 'workspace' || activeView === 'moments'}
-            sidebarCollapsed={sidebarCollapsed}
-          />
-          <div
-            className="workspace-layout"
-            data-sidebar-collapsed={sidebarCollapsed}
-            ref={sidebarLayout.containerRef}
+      <AttachmentServicesContext.Provider value={services}>
+        {active && <SpeechAutoReader sessionId={chat.activeSessionId} messages={chat.messages} />}
+        <TooltipProvider>
+          <main
+            className="workspace-root"
+            data-conversation-mode={conversationMode}
+            hidden={!active}
+            inert={!active}
+            style={active ? undefined : { display: 'none' }}
           >
-            <div
-              aria-hidden={sidebarCollapsed}
-              className="workspace-panel workspace-sidebar-panel"
-              data-panel="sidebar"
-              inert={sidebarCollapsed}
-              ref={sidebarLayout.panelRef}
-              style={sidebarLayout.panelStyle}
-            >
-              {activeView === 'settings' ? (
-                <SettingsSidebar
-                  page={settingsPage}
-                  onPageChange={setSettingsPage}
-                  isSaving={isSavingModelSettings || isSavingCharacterSettings}
-                  onBack={() => setActiveView('workspace')}
-                />
-              ) : (
-                <WorkspaceSidebar
-                  active={active}
-                  showProjects={modeConfig.projects}
-                  showAutomations={modeConfig.automations}
-                  showCharacterFilter={conversationMode === 'chat'}
-                  characters={chat.characters}
-                  activeSessionId={chat.activeSessionId}
-                  archivedSessions={chat.archivedSessions}
-                  sessionCharacterAvatars={chat.sessionCharacterAvatars}
-                  archivedWorkspaces={chat.workspaceChoice.selection?.archived ?? []}
-                  avatarUrl={avatarUrl}
-                  isLoading={chat.isLoading}
-                  nickname={nickname}
-                  runningBySession={chat.runningBySession}
-                  onNewSession={startNewSession}
-                  onOpenSettings={openSettings}
-                  onOpenAutomations={openAutomations}
-                  onOpenMoments={openMoments}
-                  momentsActive={activeView === 'moments'}
-                  onOpenProfile={openProfile}
-                  onSelectSession={selectSession}
-                  sessions={chat.sessions}
-                  workspaces={chat.workspaceChoice.selection?.recent ?? []}
-                  onUpdateSession={chat.updateSessionSidebar}
-                  onSelectWorkspace={(id) => {
-                    startNewSession();
-                    void chat.workspaceChoice.select(id).catch(() => chat.setWorkspaceError());
-                  }}
-                  onAddWorkspace={() => {
-                    startNewSession();
-                    void chat.chooseWorkspace();
-                  }}
-                  onRemoveWorkspace={(id) =>
-                    void services
-                      .removeWorkspace(id, conversationMode)
-                      .then(() => chat.workspaceChoice.refresh())
-                      .catch(() => chat.setSidebarError())
-                  }
-                  onSetWorkspaceArchived={(id, archived) =>
-                    void services
-                      .setWorkspaceArchived({ workspaceId: id, archived }, conversationMode)
-                      .then(() => chat.workspaceChoice.refresh())
-                      .catch(() => chat.setSidebarError())
-                  }
-                  onSetWorkspaceOrder={(ids) =>
-                    void services
-                      .setWorkspaceOrder(ids, conversationMode)
-                      .then(() => chat.workspaceChoice.refresh())
-                      .catch(() => chat.setSidebarError())
-                  }
-                />
-              )}
-            </div>
-            <div
-              {...sidebarLayout.separatorProps}
-              aria-label={t(sidebarCollapsed ? 'chat.expandSidebar' : 'chat.collapseSidebar')}
-              className="workspace-separator"
+            <WorkspaceTitlebar
+              mode={conversationMode}
+              onModeChange={onModeChange}
+              onToggleSidebar={sidebarLayout.toggleSidebar}
+              services={services}
+              showModes={activeView === 'workspace' || activeView === 'moments'}
+              sidebarCollapsed={sidebarCollapsed}
             />
-            <div className="workspace-panel workspace-main-panel" data-panel="main">
-              <div className="workspace-panes">
-                {hasOpenedSettings && (
-                  <div
-                    className="workspace-single-surface"
-                    ref={setSettingsContainer}
-                    data-inactive={activeView !== 'settings'}
-                    inert={activeView !== 'settings'}
-                  >
+            <div
+              className="workspace-layout"
+              data-sidebar-collapsed={sidebarCollapsed}
+              ref={sidebarLayout.containerRef}
+            >
+              <div
+                aria-hidden={sidebarCollapsed}
+                className="workspace-panel workspace-sidebar-panel"
+                data-panel="sidebar"
+                inert={sidebarCollapsed}
+                ref={sidebarLayout.panelRef}
+                style={sidebarLayout.panelStyle}
+              >
+                {activeView === 'settings' ? (
+                  <SettingsSidebar
+                    page={settingsPage}
+                    onPageChange={setSettingsPage}
+                    isSaving={isSavingModelSettings || isSavingCharacterSettings}
+                    onBack={() => setActiveView('workspace')}
+                  />
+                ) : (
+                  <WorkspaceSidebar
+                    active={active}
+                    showProjects={modeConfig.projects}
+                    showAutomations={modeConfig.automations}
+                    showCharacterFilter={conversationMode === 'chat'}
+                    characters={chat.characters}
+                    activeSessionId={chat.activeSessionId}
+                    archivedSessions={chat.archivedSessions}
+                    sessionCharacterAvatars={chat.sessionCharacterAvatars}
+                    archivedWorkspaces={chat.workspaceChoice.selection?.archived ?? []}
+                    avatarUrl={avatarUrl}
+                    isLoading={chat.isLoading}
+                    nickname={nickname}
+                    runningBySession={chat.runningBySession}
+                    onNewSession={startNewSession}
+                    onOpenSettings={openSettings}
+                    onOpenAutomations={openAutomations}
+                    onOpenMoments={openMoments}
+                    momentsActive={activeView === 'moments'}
+                    onOpenProfile={openProfile}
+                    onSelectSession={selectSession}
+                    sessions={chat.sessions}
+                    workspaces={chat.workspaceChoice.selection?.recent ?? []}
+                    onUpdateSession={chat.updateSessionSidebar}
+                    onSelectWorkspace={(id) => {
+                      startNewSession();
+                      void chat.workspaceChoice.select(id).catch(() => chat.setWorkspaceError());
+                    }}
+                    onAddWorkspace={() => {
+                      startNewSession();
+                      void chat.chooseWorkspace();
+                    }}
+                    onRemoveWorkspace={(id) =>
+                      void services
+                        .removeWorkspace(id, conversationMode)
+                        .then(() => chat.workspaceChoice.refresh())
+                        .catch(() => chat.setSidebarError())
+                    }
+                    onSetWorkspaceArchived={(id, archived) =>
+                      void services
+                        .setWorkspaceArchived({ workspaceId: id, archived }, conversationMode)
+                        .then(() => chat.workspaceChoice.refresh())
+                        .catch(() => chat.setSidebarError())
+                    }
+                    onSetWorkspaceOrder={(ids) =>
+                      void services
+                        .setWorkspaceOrder(ids, conversationMode)
+                        .then(() => chat.workspaceChoice.refresh())
+                        .catch(() => chat.setSidebarError())
+                    }
+                  />
+                )}
+              </div>
+              <div
+                {...sidebarLayout.separatorProps}
+                aria-label={t(sidebarCollapsed ? 'chat.expandSidebar' : 'chat.collapseSidebar')}
+                className="workspace-separator"
+              />
+              <div className="workspace-panel workspace-main-panel" data-panel="main">
+                <div className="workspace-panes">
+                  {hasOpenedSettings && (
                     <div
-                      hidden={settingsPage !== 'characters'}
-                      className="character-settings-surface"
+                      className="workspace-single-surface"
+                      ref={setSettingsContainer}
+                      data-inactive={activeView !== 'settings'}
+                      inert={activeView !== 'settings'}
                     >
-                      <CharacterLibraryPage
+                      <div
+                        hidden={settingsPage !== 'characters'}
+                        className="character-settings-surface"
+                      >
+                        <CharacterLibraryPage
+                          services={services}
+                          refreshRevision={characterLibraryRevision}
+                          onSavingChange={onCharacterSavingChange}
+                          onChange={() => void chat.refreshCharacters()}
+                        />
+                      </div>
+                      {settingsPage === 'moments' || settingsPage === 'moments-members' ? (
+                        active &&
+                        activeView === 'settings' && (
+                          <MomentsSettings
+                            services={services}
+                            cards={chat.characters}
+                            managingMembers={settingsPage === 'moments-members'}
+                            onManageMembersChange={(open) =>
+                              setSettingsPage(open ? 'moments-members' : 'moments')
+                            }
+                            onOpenFeed={openMoments}
+                            onManageCards={() => setSettingsPage('characters')}
+                          />
+                        )
+                      ) : settingsPage === 'mcp' ? (
+                        <McpSettingsPage services={services} />
+                      ) : settingsPage === 'browser' ? (
+                        <BrowserSettingsPage services={services} />
+                      ) : settingsPage === 'subagents' ? (
+                        <SubagentSettingsPage
+                          services={services}
+                          models={chat.modelSettings}
+                          vendors={chat.modelServices}
+                        />
+                      ) : settingsPage === 'characters' ? null : settingsPage === 'services' ||
+                        settingsPage === 'plugins' ? (
+                        <ServiceSettingsPage
+                          active={activeView === 'settings'}
+                          services={services}
+                          page={settingsPage}
+                          onOpenPluginMarket={() => setSettingsPage('plugin-market')}
+                        />
+                      ) : settingsPage === 'plugin-market' ? (
+                        <PluginMarketPage
+                          services={services}
+                          onManage={() => setSettingsPage('plugins')}
+                        />
+                      ) : settingsPage === 'character-market' ? (
+                        <CharacterMarketPage
+                          services={services}
+                          onChange={() => {
+                            setCharacterLibraryRevision((revision) => revision + 1);
+                            void chat.refreshCharacters();
+                          }}
+                        />
+                      ) : settingsPage === 'speech' ? (
+                        <SpeechSettingsPage />
+                      ) : settingsPage === 'skills' ? (
+                        <SkillsSettingsPage services={services} />
+                      ) : settingsPage === 'knowledge' ? (
+                        <KnowledgeSettingsPage
+                          services={services}
+                          active={active && activeView === 'settings'}
+                          onChat={onKnowledgeChat}
+                        />
+                      ) : settingsPage === 'usage' ? (
+                        <UsageSettingsPage services={services} />
+                      ) : settingsPage === 'profile' ? (
+                        active &&
+                        activeView === 'settings' && (
+                          <ProfileSettingsPage
+                            services={services}
+                            nickname={nickname}
+                            avatarUrl={avatarUrl}
+                            onEdit={() => setProfileOpen(true)}
+                          />
+                        )
+                      ) : settingsPage === 'disclaimer' ? (
+                        <DisclaimerSettingsPage />
+                      ) : settingsPage === 'general' ? (
+                        <GeneralSettingsPage
+                          services={services}
+                          onDefaultPermissionChange={chat.updateDefaultPermission}
+                        />
+                      ) : settingsPage === 'memory' ? (
+                        <MemorySettingsPage services={services} onOpenSession={selectSession} />
+                      ) : settingsPage === 'preferences' ? (
+                        <PreferencesSettingsPage services={services} />
+                      ) : settingsPage === 'appearance' ? (
+                        <AppearanceSettingsPage />
+                      ) : (
+                        <ModelSettingsPage
+                          isLoading={chat.isLoading}
+                          isSaving={isSavingModelSettings}
+                          onSave={(input) =>
+                            mutateModelSettings(() => services.saveModelSettings(input))
+                          }
+                          onSelect={(profileId, offeringId) =>
+                            mutateModelSettings(() =>
+                              services.selectModelProfile(profileId, offeringId),
+                            )
+                          }
+                          onRemove={(profileId) =>
+                            mutateModelSettings(() => services.removeModelProfile(profileId))
+                          }
+                          vendors={chat.modelServices}
+                          openRevision={settingsOpenRevision}
+                          settings={chat.modelSettings}
+                        />
+                      )}
+                    </div>
+                  )}
+                  {active && activeView === 'moments' && (
+                    <Suspense fallback={null}>
+                      <MomentsFeed
                         services={services}
-                        refreshRevision={characterLibraryRevision}
-                        onSavingChange={onCharacterSavingChange}
-                        onChange={() => void chat.refreshCharacters()}
+                        cards={chat.characters}
+                        nickname={nickname}
+                        avatarUrl={avatarUrl}
+                        onSettings={() => openMomentsSettings('moments')}
+                        onManageMembers={() => openMomentsSettings('moments-members')}
+                        onBack={() => setActiveView('workspace')}
+                      />
+                    </Suspense>
+                  )}
+                  {hasOpenedAutomations && (
+                    <div
+                      className="workspace-single-surface"
+                      data-inactive={activeView !== 'automations'}
+                      inert={activeView !== 'automations'}
+                    >
+                      <AutomationsPage
+                        active={active && activeView === 'automations'}
+                        onOpenSession={selectSession}
+                        services={services}
                       />
                     </div>
-                    {settingsPage === 'moments' || settingsPage === 'moments-members' ? (
-                      active &&
-                      activeView === 'settings' && (
-                        <MomentsSettings
-                          services={services}
-                          cards={chat.characters}
-                          managingMembers={settingsPage === 'moments-members'}
-                          onManageMembersChange={(open) =>
-                            setSettingsPage(open ? 'moments-members' : 'moments')
-                          }
-                          onOpenFeed={openMoments}
-                          onManageCards={() => setSettingsPage('characters')}
-                        />
-                      )
-                    ) : settingsPage === 'mcp' ? (
-                      <McpSettingsPage services={services} />
-                    ) : settingsPage === 'browser' ? (
-                      <BrowserSettingsPage services={services} />
-                    ) : settingsPage === 'subagents' ? (
-                      <SubagentSettingsPage
-                        services={services}
-                        models={chat.modelSettings}
-                        vendors={chat.modelServices}
-                      />
-                    ) : settingsPage === 'characters' ? null : settingsPage === 'services' ||
-                      settingsPage === 'plugins' ? (
-                      <ServiceSettingsPage
-                        active={activeView === 'settings'}
-                        services={services}
-                        page={settingsPage}
-                        onOpenPluginMarket={() => setSettingsPage('plugin-market')}
-                      />
-                    ) : settingsPage === 'plugin-market' ? (
-                      <PluginMarketPage
-                        services={services}
-                        onManage={() => setSettingsPage('plugins')}
-                      />
-                    ) : settingsPage === 'character-market' ? (
-                      <CharacterMarketPage
-                        services={services}
-                        onChange={() => {
-                          setCharacterLibraryRevision((revision) => revision + 1);
-                          void chat.refreshCharacters();
-                        }}
-                      />
-                    ) : settingsPage === 'speech' ? (
-                      <SpeechSettingsPage />
-                    ) : settingsPage === 'skills' ? (
-                      <SkillsSettingsPage services={services} />
-                    ) : settingsPage === 'knowledge' ? (
-                      <KnowledgeSettingsPage
-                        services={services}
-                        active={active && activeView === 'settings'}
-                        onChat={onKnowledgeChat}
-                      />
-                    ) : settingsPage === 'usage' ? (
-                      <UsageSettingsPage services={services} />
-                    ) : settingsPage === 'profile' ? (
-                      active &&
-                      activeView === 'settings' && (
-                        <ProfileSettingsPage
-                          services={services}
-                          nickname={nickname}
-                          avatarUrl={avatarUrl}
-                          onEdit={() => setProfileOpen(true)}
-                        />
-                      )
-                    ) : settingsPage === 'disclaimer' ? (
-                      <DisclaimerSettingsPage />
-                    ) : settingsPage === 'general' ? (
-                      <GeneralSettingsPage
-                        services={services}
-                        onDefaultPermissionChange={chat.updateDefaultPermission}
-                      />
-                    ) : settingsPage === 'memory' ? (
-                      <MemorySettingsPage services={services} onOpenSession={selectSession} />
-                    ) : settingsPage === 'preferences' ? (
-                      <PreferencesSettingsPage services={services} />
-                    ) : settingsPage === 'appearance' ? (
-                      <AppearanceSettingsPage />
-                    ) : (
-                      <ModelSettingsPage
-                        isLoading={chat.isLoading}
-                        isSaving={isSavingModelSettings}
-                        onSave={(input) =>
-                          mutateModelSettings(() => services.saveModelSettings(input))
-                        }
-                        onSelect={(profileId, offeringId) =>
-                          mutateModelSettings(() =>
-                            services.selectModelProfile(profileId, offeringId),
-                          )
-                        }
-                        onRemove={(profileId) =>
-                          mutateModelSettings(() => services.removeModelProfile(profileId))
-                        }
-                        vendors={chat.modelServices}
-                        openRevision={settingsOpenRevision}
-                        settings={chat.modelSettings}
-                      />
-                    )}
-                  </div>
-                )}
-                {active && activeView === 'moments' && (
-                  <Suspense fallback={null}>
-                    <MomentsFeed
-                      services={services}
-                      cards={chat.characters}
-                      nickname={nickname}
-                      avatarUrl={avatarUrl}
-                      onSettings={() => openMomentsSettings('moments')}
-                      onManageMembers={() => openMomentsSettings('moments-members')}
-                      onBack={() => setActiveView('workspace')}
-                    />
-                  </Suspense>
-                )}
-                {hasOpenedAutomations && (
+                  )}
                   <div
-                    className="workspace-single-surface"
-                    data-inactive={activeView !== 'automations'}
-                    inert={activeView !== 'automations'}
+                    className="workspace-workbench"
+                    data-inactive={activeView !== 'workspace'}
+                    inert={activeView !== 'workspace'}
                   >
-                    <AutomationsPage
-                      active={active && activeView === 'automations'}
-                      onOpenSession={selectSession}
-                      services={services}
-                    />
-                  </div>
-                )}
-                <div
-                  className="workspace-workbench"
-                  data-inactive={activeView !== 'workspace'}
-                  inert={activeView !== 'workspace'}
-                >
-                  <Group
-                    className="workspace-content-layout"
-                    data-details-collapsed={detailsCollapsed}
-                    defaultLayout={
-                      workspaceLayout.defaultLayout ??
-                      (modeConfig.detailsInitiallyOpen
-                        ? { chat: 50, details: 50 }
-                        : { chat: 100, details: 0 })
-                    }
-                    id={`limea-workspace-v2${conversationMode === 'work' ? '' : `-${conversationMode}`}`}
-                    onLayoutChanged={(layout, meta) => {
-                      workspaceLayout.onLayoutChanged(layout, meta);
-                      const detailsSize = layout.details;
-                      if (detailsSize !== undefined && detailsSize > 0) {
-                        lastDetailsSize.current = detailsSize;
-                        expandedWorkspaceLayout.onLayoutChanged(layout, meta);
+                    <Group
+                      className="workspace-content-layout"
+                      data-details-collapsed={detailsCollapsed}
+                      defaultLayout={
+                        workspaceLayout.defaultLayout ??
+                        (modeConfig.detailsInitiallyOpen
+                          ? { chat: 50, details: 50 }
+                          : { chat: 100, details: 0 })
                       }
-                    }}
-                    orientation="horizontal"
-                  >
-                    <Panel
-                      className="workspace-panel workspace-chat-slot"
-                      defaultSize="50%"
-                      id="chat"
-                      minSize="360px"
+                      id={`limea-workspace-v2${conversationMode === 'work' ? '' : `-${conversationMode}`}`}
+                      onLayoutChanged={(layout, meta) => {
+                        workspaceLayout.onLayoutChanged(layout, meta);
+                        const detailsSize = layout.details;
+                        if (detailsSize !== undefined && detailsSize > 0) {
+                          lastDetailsSize.current = detailsSize;
+                          expandedWorkspaceLayout.onLayoutChanged(layout, meta);
+                        }
+                      }}
+                      orientation="horizontal"
                     >
-                      <section
-                        aria-label={t('chat.workspace')}
-                        className="workspace-chat"
-                        data-ask-active={askActive ? 'true' : undefined}
-                        ref={setRequestContainer}
-                        tabIndex={-1}
+                      <Panel
+                        className="workspace-panel workspace-chat-slot"
+                        defaultSize="50%"
+                        id="chat"
+                        minSize="360px"
                       >
-                        <header className="chat-header" data-welcome={isWelcome}>
-                          <div className="chat-header-title">
-                            <Citrus aria-hidden="true" className="chat-title-icon size-icon-md" />
-                            <span title={chat.activeSession?.workspaceRoot ?? undefined}>
-                              {chat.activeSession?.title ?? t('chat.newSession')}
-                            </span>
-                          </div>
-                          <div className="chat-header-status">
-                            {modeConfig.sessionStatus && (
-                              <SandboxStatus
-                                services={services}
-                                active={active && activeView === 'workspace'}
-                              />
-                            )}
-                          </div>
-                          <div className="chat-header-actions">
-                            {modeConfig.sessionStatus && (
-                              <SessionStatusToggle
-                                active={hasSessionStatusActivity}
-                                onToggle={() => setStatusPanelOpen((value) => !value)}
-                                open={statusPanelOpen}
-                              />
-                            )}
-                          </div>
-                        </header>
-                        {isWelcome ? (
-                          <div className="chat-welcome">
-                            {messageList}
-                            {composer}
-                          </div>
-                        ) : (
-                          <>
-                            {messageList}
-                            {composer}
-                          </>
-                        )}
-                        <div className="chat-question-layer">
-                          <ToolQuestionPrompt
-                            services={services}
-                            sessionId={chat.activeSessionId}
-                            running={chat.isRunning}
-                            runId={chat.activeRunId}
-                            onStop={() => {
-                              void chat.stopRun();
-                            }}
-                            onActiveChange={setAskActive}
-                          />
-                        </div>
-                        {requestDetails &&
-                          requestContainer &&
-                          requestDetails.sessionId === chat.activeSessionId &&
-                          active &&
-                          activeView === 'workspace' && (
-                            <ModelRequestDetails
-                              key={`${requestDetails.sessionId}/${requestDetails.runId}`}
+                        <section
+                          aria-label={t('chat.workspace')}
+                          className="workspace-chat"
+                          data-ask-active={askActive ? 'true' : undefined}
+                          ref={setRequestContainer}
+                          tabIndex={-1}
+                        >
+                          <header className="chat-header" data-welcome={isWelcome}>
+                            <div className="chat-header-title">
+                              <Citrus aria-hidden="true" className="chat-title-icon size-icon-md" />
+                              <span title={chat.activeSession?.workspaceRoot ?? undefined}>
+                                {chat.activeSession?.title ?? t('chat.newSession')}
+                              </span>
+                            </div>
+                            <div className="chat-header-status">
+                              {modeConfig.sessionStatus && (
+                                <SandboxStatus
+                                  services={services}
+                                  active={active && activeView === 'workspace'}
+                                />
+                              )}
+                            </div>
+                            <div className="chat-header-actions">
+                              {modeConfig.sessionStatus && (
+                                <SessionStatusToggle
+                                  active={hasSessionStatusActivity}
+                                  onToggle={() => setStatusPanelOpen((value) => !value)}
+                                  open={statusPanelOpen}
+                                />
+                              )}
+                            </div>
+                          </header>
+                          {isWelcome ? (
+                            <div className="chat-welcome">
+                              {messageList}
+                              {composer}
+                            </div>
+                          ) : (
+                            <>
+                              {messageList}
+                              {composer}
+                            </>
+                          )}
+                          <div className="chat-question-layer">
+                            <ToolQuestionPrompt
                               services={services}
-                              identity={requestDetails}
+                              sessionId={chat.activeSessionId}
+                              running={chat.isRunning}
+                              runId={chat.activeRunId}
+                              onStop={() => {
+                                void chat.stopRun();
+                              }}
+                              onActiveChange={setAskActive}
+                            />
+                          </div>
+                          {requestDetails &&
+                            requestContainer &&
+                            requestDetails.sessionId === chat.activeSessionId &&
+                            active &&
+                            activeView === 'workspace' && (
+                              <ModelRequestDetails
+                                key={`${requestDetails.sessionId}/${requestDetails.runId}`}
+                                services={services}
+                                identity={requestDetails}
+                                container={requestContainer}
+                                revision={
+                                  latestRequest?.runId === requestDetails.runId
+                                    ? latestRequest.revision
+                                    : 0
+                                }
+                                trigger={requestTrigger.current}
+                                onClose={() => setRequestDetails(null)}
+                              />
+                            )}
+                          {active && statusPanelOpen && !isWelcome && (
+                            <SessionStatusPanel
+                              branchActions={branchActions}
+                              commitActions={commitActions}
+                              graphActions={graphActions}
                               container={requestContainer}
-                              revision={
-                                latestRequest?.runId === requestDetails.runId
-                                  ? latestRequest.revision
-                                  : 0
-                              }
-                              trigger={requestTrigger.current}
-                              onClose={() => setRequestDetails(null)}
+                              data={sessionStatus}
+                              onOpenBrowser={openBrowser}
+                              onOpenTerminal={openTerminal}
+                              onOpenJob={(executionId) => {
+                                if (!chat.activeSessionId) return;
+                                setCommandNavigationError(false);
+                                setCommandNavigation({
+                                  sessionId: chat.activeSessionId,
+                                  executionId,
+                                  requestId: crypto.randomUUID(),
+                                });
+                                setStatusPanelOpen(false);
+                              }}
+                              onOpenAgent={openAgent}
+                              onOpenAgents={() => openAgent(null)}
+                              onClose={() => setStatusPanelOpen(false)}
+                              workspaceRoot={statusWorkspaceRoot}
                             />
                           )}
-                        {active && statusPanelOpen && !isWelcome && (
-                          <SessionStatusPanel
-                            branchActions={branchActions}
-                            commitActions={commitActions}
-                            graphActions={graphActions}
-                            container={requestContainer}
-                            data={sessionStatus}
-                            onOpenBrowser={openBrowser}
-                            onOpenTerminal={openTerminal}
-                            onOpenJob={(executionId) => {
-                              if (!chat.activeSessionId) return;
-                              setCommandNavigationError(false);
-                              setCommandNavigation({
-                                sessionId: chat.activeSessionId,
-                                executionId,
-                                requestId: crypto.randomUUID(),
-                              });
-                              setStatusPanelOpen(false);
-                            }}
-                            onOpenAgent={openAgent}
-                            onOpenAgents={() => openAgent(null)}
-                            onClose={() => setStatusPanelOpen(false)}
-                            workspaceRoot={statusWorkspaceRoot}
-                          />
-                        )}
-                      </section>
-                    </Panel>
-                    <Separator className="workspace-separator" disabled={detailsCollapsed} />
-                    <Panel
-                      aria-hidden={detailsCollapsed}
-                      className="workspace-panel workspace-details-slot"
-                      collapsible
-                      collapsedSize="0px"
-                      defaultSize="50%"
-                      id="details"
-                      inert={detailsCollapsed}
-                      maxSize="60%"
-                      minSize="220px"
-                      onResize={(size, _id, previous) => {
-                        if (previous && previous.inPixels > 0 && size.inPixels === 0) {
-                          setFileNavigation(null);
-                        }
-                        if (!previous || (size.inPixels === 0) !== (previous.inPixels === 0))
-                          setDetailsCollapsed(size.inPixels === 0);
-                      }}
-                      panelRef={detailsPanelRef}
-                    >
-                      <RightWorkspacePanel
-                        terminalNavigation={terminalNavigation}
-                        onTerminalNavigationComplete={finishTerminalNavigation}
-                        terminalWorkspaceRoot={chat.activeSession?.workspaceRoot ?? null}
-                        browserNavigation={browserNavigation}
-                        onBrowserNavigationComplete={finishBrowserNavigation}
-                        agents={agents}
-                        agentNavigation={agentNavigation}
-                        onAgentNavigationComplete={finishAgentNavigation}
-                        sideChatNavigation={sideChatNavigation}
-                        onSideChatNavigationComplete={finishSideChatNavigation}
-                        onNavigationIntent={() => {
-                          commandNavigationEpoch.current++;
+                        </section>
+                      </Panel>
+                      <Separator className="workspace-separator" disabled={detailsCollapsed} />
+                      <Panel
+                        aria-hidden={detailsCollapsed}
+                        className="workspace-panel workspace-details-slot"
+                        collapsible
+                        collapsedSize="0px"
+                        defaultSize="50%"
+                        id="details"
+                        inert={detailsCollapsed}
+                        maxSize="60%"
+                        minSize="220px"
+                        onResize={(size, _id, previous) => {
+                          if (previous && previous.inPixels > 0 && size.inPixels === 0) {
+                            setFileNavigation(null);
+                          }
+                          if (!previous || (size.inPixels === 0) !== (previous.inPixels === 0))
+                            setDetailsCollapsed(size.inPixels === 0);
                         }}
-                        busy={chat.isRunning || chat.isSending}
-                        characterName={chat.activeCharacterName}
-                        onStartPluginRun={(toolName, message) =>
-                          chat.sendMessage(message, undefined, toolName)
-                        }
-                        onReveal={() => detailsPanelRef.current?.expand()}
-                        conversationMode={conversationMode}
-                        onManagePlugins={() => {
-                          setSettingsPage('plugins');
-                          openSettings();
-                        }}
-                        onInsertDraftText={insertDraftText}
-                        draftId={chat.workspaceChoice.draft.id}
-                        onInsertPrompt={insertPrompt}
-                        availableEntries={modeConfig.panels}
-                        key={JSON.stringify([
-                          chat.activeSessionId,
-                          chat.activeSession?.workspaceId ??
-                            chat.workspaceChoice.draft.workspace?.workspaceId ??
-                            chat.workspaceChoice.selection?.defaultWorkspace.workspaceId,
-                        ])}
-                        sessionId={chat.activeSessionId}
-                        messages={chat.messages}
-                        changes={
-                          changesDetails?.sessionId === chat.activeSessionId ? changesDetails : null
-                        }
-                        changesRefresh={
-                          changesDetails?.sessionId === fileChanges.card?.sessionId &&
-                          changesDetails?.runId === fileChanges.card?.runId
-                            ? fileChanges.card
-                            : null
-                        }
-                        onCloseChanges={() => setChangesDetails(null)}
-                        pendingNavigation={
-                          fileNavigation?.sessionId === chat.activeSessionId ? fileNavigation : null
-                        }
-                        onNavigationComplete={finishFileNavigation}
-                        imageNavigation={
-                          imageNavigation?.input.sessionId === chat.activeSessionId
-                            ? imageNavigation
-                            : null
-                        }
-                        onImageNavigationComplete={() => setImageNavigation(null)}
-                        services={services}
-                        workspace={
-                          chat.activeSession?.workspaceId && chat.activeSession.workspaceRoot
-                            ? {
-                                workspaceId: chat.activeSession.workspaceId,
-                                root: chat.activeSession.workspaceRoot,
-                                kind: 'project',
-                                visible: true,
-                                lastSelectedAt: 0,
-                              }
-                            : (chat.workspaceChoice.draft.workspace ??
-                              chat.workspaceChoice.selection?.defaultWorkspace ??
-                              null)
-                        }
-                        active={active && activeView === 'workspace' && !detailsCollapsed}
-                      />
-                    </Panel>
-                  </Group>
-                  <SidebarToggle
-                    collapsed={detailsCollapsed}
-                    onToggle={toggleDetails}
-                    side="right"
-                  />
+                        panelRef={detailsPanelRef}
+                      >
+                        <RightWorkspacePanel
+                          terminalNavigation={terminalNavigation}
+                          onTerminalNavigationComplete={finishTerminalNavigation}
+                          terminalWorkspaceRoot={chat.activeSession?.workspaceRoot ?? null}
+                          browserNavigation={browserNavigation}
+                          onBrowserNavigationComplete={finishBrowserNavigation}
+                          agents={agents}
+                          agentNavigation={agentNavigation}
+                          onAgentNavigationComplete={finishAgentNavigation}
+                          sideChatNavigation={sideChatNavigation}
+                          onSideChatNavigationComplete={finishSideChatNavigation}
+                          onNavigationIntent={() => {
+                            commandNavigationEpoch.current++;
+                          }}
+                          busy={chat.isRunning || chat.isSending}
+                          characterName={chat.activeCharacterName}
+                          onStartPluginRun={(toolName, message) =>
+                            chat.sendMessage(message, undefined, toolName)
+                          }
+                          onReveal={() => detailsPanelRef.current?.expand()}
+                          conversationMode={conversationMode}
+                          onManagePlugins={() => {
+                            setSettingsPage('plugins');
+                            openSettings();
+                          }}
+                          onInsertDraftText={insertDraftText}
+                          draftId={chat.workspaceChoice.draft.id}
+                          onInsertPrompt={insertPrompt}
+                          availableEntries={modeConfig.panels}
+                          key={JSON.stringify([
+                            chat.activeSessionId,
+                            chat.activeSession?.workspaceId ??
+                              chat.workspaceChoice.draft.workspace?.workspaceId ??
+                              chat.workspaceChoice.selection?.defaultWorkspace.workspaceId,
+                          ])}
+                          sessionId={chat.activeSessionId}
+                          messages={chat.messages}
+                          changes={
+                            changesDetails?.sessionId === chat.activeSessionId
+                              ? changesDetails
+                              : null
+                          }
+                          changesRefresh={
+                            changesDetails?.sessionId === fileChanges.card?.sessionId &&
+                            changesDetails?.runId === fileChanges.card?.runId
+                              ? fileChanges.card
+                              : null
+                          }
+                          onCloseChanges={() => setChangesDetails(null)}
+                          pendingNavigation={
+                            fileNavigation?.sessionId === chat.activeSessionId
+                              ? fileNavigation
+                              : null
+                          }
+                          onNavigationComplete={finishFileNavigation}
+                          imageNavigation={
+                            imageNavigation?.input.sessionId === chat.activeSessionId
+                              ? imageNavigation
+                              : null
+                          }
+                          onImageNavigationComplete={() => setImageNavigation(null)}
+                          services={services}
+                          workspace={
+                            chat.activeSession?.workspaceId && chat.activeSession.workspaceRoot
+                              ? {
+                                  workspaceId: chat.activeSession.workspaceId,
+                                  root: chat.activeSession.workspaceRoot,
+                                  kind: 'project',
+                                  visible: true,
+                                  lastSelectedAt: 0,
+                                }
+                              : (chat.workspaceChoice.draft.workspace ??
+                                chat.workspaceChoice.selection?.defaultWorkspace ??
+                                null)
+                          }
+                          active={active && activeView === 'workspace' && !detailsCollapsed}
+                        />
+                      </Panel>
+                    </Group>
+                    <SidebarToggle
+                      collapsed={detailsCollapsed}
+                      onToggle={toggleDetails}
+                      side="right"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-          <UserProfileDialog
-            container={activeView === 'settings' ? settingsContainer : requestContainer}
-            open={active && profileOpen}
-            services={services}
-            avatarUrl={avatarUrl}
-            onAvatarChange={onAvatarChange}
-            onOpenChange={setProfileOpen}
-            onSaved={(profile) => onNicknameChange(profile.nickname)}
-          />
-        </main>
-      </TooltipProvider>
+            <UserProfileDialog
+              container={activeView === 'settings' ? settingsContainer : requestContainer}
+              open={active && profileOpen}
+              services={services}
+              avatarUrl={avatarUrl}
+              onAvatarChange={onAvatarChange}
+              onOpenChange={setProfileOpen}
+              onSaved={(profile) => onNicknameChange(profile.nickname)}
+            />
+          </main>
+        </TooltipProvider>
+      </AttachmentServicesContext.Provider>
     </CommandUiContext.Provider>
   );
 }

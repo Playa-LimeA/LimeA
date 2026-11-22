@@ -34,7 +34,8 @@ export interface ContextArchiveOrigin {
     | 'interaction'
     | 'subagent-observation'
     | 'command-observation'
-    | 'user-steer';
+    | 'user-steer'
+    | 'user-attachment';
   partId?: string;
   ordinal?: number;
   state?: string;

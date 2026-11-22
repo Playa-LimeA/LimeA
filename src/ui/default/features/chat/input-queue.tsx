@@ -8,6 +8,7 @@ import type {
 } from '../../../../shared/contracts/session-inputs';
 import type { useSessionInputs } from './use-session-inputs';
 import { pluginPromptDisplayText } from '../../../../shared/plugin-prompt';
+import { AttachmentList } from './composer-attachments';
 import './input-queue.css';
 
 type Act = ReturnType<typeof useSessionInputs>['act'];
@@ -83,7 +84,7 @@ function QueueItem({
     }
   };
   const base = { inputId: item.inputId, version: item.version };
-  if (item.state === 'editing' && !item.requiresAttachmentSupport)
+  if (item.state === 'editing')
     return (
       <li className="cy-input-queue__item is-editing">
         <textarea
@@ -127,11 +128,27 @@ function QueueItem({
       </span>
       <span className="cy-input-queue__summary" title={pluginPromptDisplayText(item.content)}>
         {pluginPromptDisplayText(item.content).replace(/\s+/g, ' ')}
-        {item.requiresAttachmentSupport && (
-          <span className="cy-input-queue__hint block whitespace-normal">
-            {t('chat.queue.outcome.requires-attachments')}
-          </span>
-        )}
+        {item.attachments?.length ? (
+          <AttachmentList
+            attachments={item.attachments}
+            scopeFor={(attachment) => ({
+              scope: 'queue',
+              sessionId: item.sessionId,
+              inputId: item.inputId,
+              attachmentId: attachment.attachmentId,
+            })}
+            {...(frozen
+              ? {}
+              : {
+                  onRemove: (attachment: { attachmentId: string }) =>
+                    void run({
+                      action: 'remove-attachment',
+                      ...base,
+                      attachmentId: attachment.attachmentId,
+                    }),
+                })}
+          />
+        ) : null}
       </span>
       <div className="cy-input-queue__actions">
         {canSteer && (
@@ -145,7 +162,7 @@ function QueueItem({
             {t('chat.queue.steer')}
           </button>
         )}
-        {item.state === 'queued' && !item.steerable && !item.requiresAttachmentSupport && runId && (
+        {item.state === 'queued' && !item.steerable && runId && (
           <span className="cy-input-queue__hint">{t('chat.queue.notSteerable')}</span>
         )}
         {item.state === 'steering' && (
@@ -158,7 +175,7 @@ function QueueItem({
             {t('chat.queue.unsteer')}
           </button>
         )}
-        {!frozen && !item.requiresAttachmentSupport && (
+        {!frozen && (
           <button
             type="button"
             disabled={busy}
@@ -177,14 +194,10 @@ function QueueItem({
             type="button"
             disabled={busy}
             aria-label={t(
-              item.requiresAttachmentSupport
-                ? 'chat.queue.deleteWithAttachments'
-                : 'chat.queue.delete',
+              item.attachments?.length ? 'chat.queue.deleteWithAttachments' : 'chat.queue.delete',
             )}
             title={t(
-              item.requiresAttachmentSupport
-                ? 'chat.queue.deleteWithAttachments'
-                : 'chat.queue.delete',
+              item.attachments?.length ? 'chat.queue.deleteWithAttachments' : 'chat.queue.delete',
             )}
             onClick={() => void run({ action: 'delete', ...base })}
           >

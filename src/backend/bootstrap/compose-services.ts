@@ -96,6 +96,7 @@ import { finishToolServices } from './finish-tool-services.ts';
 import { createModelDiagnosticLogger } from './model-diagnostics';
 import { createModelAttemptCleanup } from '../../application/conversations/model-attempt-cleanup';
 import { createImageService } from '../../application/images/image-service';
+import { createAttachmentService } from '../../application/attachments/attachment-service';
 import { createMessageImageService } from '../../application/images/message-image-service.ts';
 import { createImageAnnotationService } from '../../application/images/image-annotation-service.ts';
 import { createImageFiles } from '../../infrastructure/filesystem/image-files';
@@ -217,10 +218,13 @@ export function composeServices(options: {
     source: marketSource,
   });
   const imageFiles = createDeepSeekImageFiles(database.store);
-  const images = createImageService(
-    database.store,
-    createImageFiles(join(options.dataDirectory, 'image-snapshots')),
-  );
+  const snapshotFiles = createImageFiles(join(options.dataDirectory, 'image-snapshots'));
+  const images = createImageService(database.store, snapshotFiles);
+  const attachments = createAttachmentService({
+    store: database.store,
+    images: snapshotFiles,
+    createId: randomUUID,
+  });
   const browsers = createBrowserService({
     store: database.store,
     host: options.browserHost ?? {
@@ -490,6 +494,7 @@ export function composeServices(options: {
     .then(() => fileChanges.reconcile())
     .then(() => workspaces.initialize())
     .then(() => images.initialize())
+    .then(() => attachments.initialize())
     .then(() => database.store.recoverImageUploads())
     .then(() => cleanup.start())
     .then(() => commands.initialize())
@@ -797,6 +802,8 @@ export function composeServices(options: {
       (await database.store.getSideChatParent(id)),
     );
   const chat = createChatService({
+    checkAttachmentImages: images.checkAttachmentImages,
+    previewRetainedAttachmentImages: images.previewRetainedAttachmentImages,
     measureHistory: database.store.measureContextArchiveHistory,
     contextArchive: {
       ...contextArchive,
@@ -1022,6 +1029,7 @@ export function composeServices(options: {
     chat,
     sideChat,
     sessionInputs,
+    attachments,
     conversationCommands,
     fileChanges: {
       preview: fileChangeRewinds.preview,

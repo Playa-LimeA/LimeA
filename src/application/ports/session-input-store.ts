@@ -17,13 +17,19 @@ export interface SessionInputCandidate {
   inputContext?: MessageInputContext;
   pluginTool?: string;
   reasoningLevel?: string;
+  /** 待发项当前的有序附件 ID；派发时与新用户消息同一事务转为绑定。 */
+  attachmentIds?: string[];
   modelSelection: SessionInputModelSelection | null;
 }
 
 /** 会话输入队列的持久事实；状态转换都以版本条件在单个事务内完成。 */
 export interface SessionInputStore {
   sessionInputAction(
-    input: SessionInputRequest & { modelSelection?: SessionInputModelSelection },
+    input: SessionInputRequest & {
+      modelSelection?: SessionInputModelSelection;
+      /** 主进程按调用页面给出；只有入队带附件时才有。 */
+      attachmentOwnerKey?: string;
+    },
   ): Promise<SessionInputResult>;
   nextSessionInput(input: { sessionId: string }): Promise<SessionInputCandidate | null>;
   pauseSessionInputQueue(input: {

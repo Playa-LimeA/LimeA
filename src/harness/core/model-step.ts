@@ -1,3 +1,4 @@
+import { FileReadError } from '../ports/file-reader.ts';
 import { randomUUID } from 'node:crypto';
 import { asSchema } from '@ai-sdk/provider-utils';
 import type { ModelMessage } from 'ai';
@@ -198,6 +199,20 @@ export async function executeModelStep(args: {
       )
     : messages;
   if (controller.signal.aborted) return result();
+  // 用户附件图片的占位只能由应用层的图片准备替换；残留到编码阶段说明路径未经图片服务，直接失败。
+  if (
+    preparedMessages.some(
+      (message) =>
+        message.role === 'user' &&
+        Array.isArray(message.content) &&
+        message.content.some(
+          (part) =>
+            (part as { providerOptions?: { limea?: Record<string, unknown> } }).providerOptions
+              ?.limea?.['attachmentImage'] !== undefined,
+        ),
+    )
+  )
+    throw new FileReadError('attachment-image-unprepared');
   modelMessages = modelContext.length ? [...preparedMessages, ...modelContext] : preparedMessages;
   // Knowledge is admitted only after image preparation and all runtime context have been added.
   const hasKnowledge = knowledgeMessageBytes(modelMessages) > 0;

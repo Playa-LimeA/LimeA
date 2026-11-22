@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { SessionInputRequest } from '../../shared/contracts/session-inputs';
 import { pluginId as pluginIdSchema } from '../../shared/contracts/plugin-common';
 import { registerTerminalIpc } from './terminal-ipc';
+import { registerAttachmentIpc } from './attachment-ipc';
 import { registerBrowserIpc } from './browser-ipc';
 import type { createBrowserHost } from '../browser/browser-host';
 import { agentRequestSchema } from '../../shared/contracts/subagents';
@@ -145,6 +146,7 @@ export function registerDesktopIpc(
     }
   };
   const disposeTerminalIpc = registerTerminalIpc(backend, assertMainFrame);
+  const attachmentIpc = registerAttachmentIpc({ backend, assertMainFrame });
   const disposeBrowserIpc = registerBrowserIpc({ browser, backend, assertMainFrame });
   /**
    * git 通道只允许作用于已登记的工作区。
@@ -619,6 +621,14 @@ export function registerDesktopIpc(
   );
   ipcMain.handle(DESKTOP_IPC.sessionInput, async (event, input: SessionInputRequest) => {
     assertMainFrame(event);
+    // 带附件入队时在任何异步等待之前取得调用页面的所有者键。
+    const attachmentOwnerKey =
+      input &&
+      typeof input === 'object' &&
+      input.action === 'enqueue' &&
+      input.attachmentIds?.length
+        ? attachmentIpc.ownerKey(event)
+        : undefined;
     // 入队时记下当前模型档案引用（不含密钥），派发时由主进程按引用现解析。
     let modelSelection: { profileId: string; offeringId: string } | undefined;
     if (input && typeof input === 'object' && input.action === 'enqueue') {
@@ -630,6 +640,7 @@ export function registerDesktopIpc(
       type: 'session-input',
       input,
       ...(modelSelection ? { modelSelection } : {}),
+      ...(attachmentOwnerKey ? { attachmentOwnerKey } : {}),
     });
   });
   ipcMain.handle(DESKTOP_IPC.getSessionCacheUsage, (event, input: { sessionId: string }) => {
@@ -1157,6 +1168,9 @@ export function registerDesktopIpc(
   });
   ipcMain.handle(DESKTOP_IPC.chatStartRun, async (event, input: StartChatRunInput) => {
     assertMainFrame(event);
+    const attachmentOwnerKey = input?.attachmentIds?.length
+      ? attachmentIpc.ownerKey(event)
+      : undefined;
     // Electron 丢弃抛出错误上的自定义属性；沿用受限入口的编码回执，保留可翻译的失败原因。
     try {
       const [connection, profile] = await Promise.all([
@@ -1170,6 +1184,7 @@ export function registerDesktopIpc(
           input,
           connection,
           userProfile: profile,
+          ...(attachmentOwnerKey ? { attachmentOwnerKey } : {}),
         }),
       };
     } catch (error) {
@@ -1303,6 +1318,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.chooseUserAvatar);
     ipcMain.removeHandler(DESKTOP_IPC.clearUserAvatar);
     disposeTerminalIpc();
+    attachmentIpc.dispose();
     disposeBrowserIpc();
     ipcMain.removeHandler(DESKTOP_IPC.getAppearanceSettings);
     ipcMain.removeHandler(DESKTOP_IPC.saveAppearanceSettings);

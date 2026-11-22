@@ -378,7 +378,32 @@ export function startBackend(modelFetch: typeof fetch): void {
       case 'get-session-cache-usage':
         return services.conversations.getSessionCacheUsage(operation.input);
       case 'session-input':
-        return services.sessionInputs.action(operation.input, operation.modelSelection);
+        return services.sessionInputs.action(
+          operation.input,
+          operation.modelSelection,
+          operation.attachmentOwnerKey,
+        );
+      case 'attachment': {
+        const caller = { ownerKey: operation.ownerKey };
+        const service = services.attachments;
+        switch (operation.action) {
+          case 'create-draft':
+            return service.createDraft(caller, operation.input);
+          case 'stage-bytes':
+            return service.stageBytes(caller, operation.input);
+          case 'cancel':
+            return service.cancel(caller, operation.input);
+          case 'discard-draft':
+            return service.discardDraft(caller, operation.input);
+          case 'list-draft':
+            return service.listDraft(caller, operation.input);
+          case 'preview':
+            return service.preview(caller, operation.input);
+          case 'revoke-owner':
+            return service.revokeOwner(operation.ownerKey);
+        }
+        return undefined;
+      }
       case 'list-questions':
         return services.questions.listQuestions(operation.sessionId);
       case 'answer-question':
@@ -472,7 +497,13 @@ export function startBackend(modelFetch: typeof fetch): void {
       case 'rewind-file-changes':
         return services.fileChanges.apply(operation.input);
       case 'start-run':
-        return services.chat.startRun(operation.input, operation.connection, operation.userProfile);
+        return services.chat.startRun(
+          operation.input,
+          operation.connection,
+          operation.userProfile,
+          undefined,
+          operation.attachmentOwnerKey,
+        );
       case 'cancel-run':
         return services.chat.cancelRun(operation.runId);
       case 'get-skills':

@@ -217,7 +217,25 @@ export function createConversationBranchRepositories(
                 'message_id=?',
                 [messageId],
                 [sourceMessageId],
-              );
+              ); // 附件按消息复制成分支自己的行：新附件 ID、新消息与会话，快照共享且不可变；
+            // 省略时间按分叉时刻原样继承，诊断用的省略运行置空，不引用来源会话的运行。
+            if (exists('message_attachments'))
+              for (const row of db
+                .prepare(
+                  "SELECT attachment_id FROM message_attachments WHERE message_id=? AND state='bound' ORDER BY ordinal",
+                )
+                .all(sourceMessageId))
+                db.prepare(
+                  `INSERT INTO message_attachments(attachment_id,state,session_id,message_id,ordinal,kind,name,media_type,bytes,image_json,text_content,omitted_at,omitted_by_run_id,created_at)
+                   SELECT ?,'bound',?,?,ordinal,kind,name,media_type,bytes,image_json,text_content,omitted_at,NULL,?
+                     FROM message_attachments WHERE attachment_id=?`,
+                ).run(
+                  randomUUID(),
+                  input.branchSessionId,
+                  messageId,
+                  now,
+                  String(row['attachment_id']),
+                );
           }
           for (const table of ['run_characters', 'run_origins'])
             if (exists(table)) copyRows(table, ['run_id'], 'run_id=?', [runId], [sourceRunId]);

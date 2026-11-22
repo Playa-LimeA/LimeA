@@ -13,6 +13,7 @@ import type { ConversationBranchStore } from './conversation-branch-store.ts';
 import type { SideChatStore } from './side-chat-store.ts';
 import type { ConversationCommandStore } from './conversation-command-store.ts';
 import type { SessionInputStore } from './session-input-store.ts';
+import type { AttachmentStore } from './attachment-store.ts';
 import type { ModelRetryState } from '../../shared/contracts/model-attempts.ts';
 import type { ContextCompactionProgress } from '../../shared/contracts/context-compaction.ts';
 import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
@@ -66,6 +67,7 @@ export interface MessageRecord extends MessageSummary {
   modelRequest?: ModelRetryState;
   contextCompaction?: ContextCompactionProgress;
   steers?: import('../../shared/contracts/session-inputs.ts').DeliveredSteer[];
+  attachments?: import('../../shared/contracts/attachments.ts').MessageAttachment[];
   content: string;
   parts: ChatMessagePart[];
 }
@@ -103,7 +105,8 @@ export interface ConversationStore
     ConversationBranchStore,
     SideChatStore,
     ConversationCommandStore,
-    SessionInputStore {
+    SessionInputStore,
+    AttachmentStore {
   getContextCompaction(sessionId: string): Promise<{
     throughSequence: number;
     summary: string;
