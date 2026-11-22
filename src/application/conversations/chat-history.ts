@@ -8,7 +8,10 @@ import { attachmentImageIds, attachmentImageTokens } from './user-model-content.
 import type { StartRun } from '../../harness/core/run-types.ts';
 import type { ChatMessage } from '../../shared/contracts/chat.ts';
 import type { ContextArchiveHead } from '../../shared/contracts/context-archive.ts';
-import type { ContextArchiveStore } from '../ports/context-archive-store.ts';
+import type {
+  ContextArchiveStore,
+  ContextCompactionProgressStore,
+} from '../ports/context-archive-store.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 import {
   ContextHistoryTooLargeError,
@@ -43,6 +46,7 @@ export interface HistoryReaderOptions extends HistoryProjectionOptions {
   }) => Promise<Set<string>>;
   measureHistory?: ContextArchiveStore['measureContextArchiveHistory'];
   contextArchive?: HistoryArchive;
+  contextCompactionProgress?: ContextCompactionProgressStore;
 }
 export type HistoryContext = Pick<
   Parameters<StartRun['loadHistory']>[1],
@@ -315,6 +319,7 @@ export function createHistoryReader(
             through,
             stored,
             groups.slice(0, index + 1).flatMap((group) => group.messages),
+            options.contextCompactionProgress,
           );
       }
       // 从已提交边界重新计算；压缩前的实测用量不能再次触发整理。

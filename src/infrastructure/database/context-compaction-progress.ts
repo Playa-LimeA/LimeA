@@ -149,6 +149,19 @@ export function createContextCompactionProgressRepositories(
         });
       });
     },
+    // 由摘要的写入事务调用，摘要和进度一并提交。
+    completeSummary(runId: string, operationId: string, now: number) {
+      const previous = get(runId);
+      if (previous?.operationId !== operationId || previous.status !== 'running' || previous.jobId)
+        return fail('context-compaction-progress-conflict', '常规压缩进度与摘要不匹配');
+      return save({
+        ...previous,
+        status: 'completed',
+        phase: 'publishing',
+        revision: previous.revision + 1,
+        updatedAt: Math.max(previous.updatedAt, now),
+      });
+    },
     settle(runId: string, status: 'failed' | 'cancelled' | 'interrupted', now: number) {
       if (!available) return;
       db.prepare(

@@ -809,6 +809,7 @@ export function composeServices(options: {
       ...contextArchive,
       getHead: database.store.getContextArchiveHead,
     },
+    contextCompactionProgress: database.store,
     projectToolHistory: knowledgeContext.project,
     conversations: database.store,
     isInternalSession,

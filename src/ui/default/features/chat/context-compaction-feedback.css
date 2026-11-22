@@ -1,62 +1,60 @@
 .context-compaction-notice {
-  gap: var(--ui-space-2);
+  --compaction-rule-color: var(--border-subtle);
+  position: relative;
   margin-block: var(--ui-space-2) var(--ui-space-3);
-  padding: var(--ui-space-2) var(--ui-space-3);
-  border-color: var(--border-subtle);
-  background: var(--surface);
-  color: var(--foreground);
-}
-
-.context-compaction-notice [data-slot='item-content'] {
-  min-width: 0;
-  gap: var(--ui-space-1);
-  overflow-wrap: anywhere;
-}
-
-.context-compaction-notice [data-slot='item-title'] {
-  font-size: var(--ui-text-sm);
-  line-height: var(--ui-leading-control);
-  font-weight: var(--ui-weight-medium);
-}
-
-.context-compaction-icon {
-  align-self: flex-start;
-  margin-block-start: var(--ui-space-1);
-  color: var(--muted-foreground);
-}
-
-.context-compaction-notice[data-status='running'] .context-compaction-icon,
-.context-compaction-notice[data-status='completed'] .context-compaction-icon {
-  color: var(--primary-ink);
-}
-
-.context-compaction-notice[data-status='failed'] .context-compaction-icon {
-  color: var(--destructive);
-}
-
-.context-compaction-phase,
-.context-compaction-counts,
-.context-compaction-preserved {
   color: var(--muted-foreground);
   font-size: var(--ui-text-caption);
   line-height: var(--ui-leading-control);
 }
 
-.context-compaction-counts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ui-space-1) var(--ui-space-3);
-  font-variant-numeric: tabular-nums;
+.context-compaction-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ui-space-2-5);
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .context-compaction-notice[data-status='running'] .context-compaction-icon svg {
-    animation: context-compaction-spin 1.2s linear infinite;
+.context-compaction-line::before,
+.context-compaction-line::after {
+  content: '';
+  border-block-start: 1px solid var(--compaction-rule-color);
+}
+
+.context-compaction-notice[data-status='failed'] {
+  color: var(--destructive);
+}
+
+.context-compaction-sweep {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  /* One mask passes over both rules and the label without dimming the base text. */
+  .context-compaction-sweep {
+    --compaction-rule-color: color-mix(in oklab, var(--foreground) 36%, var(--background));
+    position: absolute;
+    inset: 0;
+    display: grid;
+    color: var(--foreground);
+    opacity: 0.7;
+    pointer-events: none;
+    user-select: none;
+    mask-image: linear-gradient(90deg, transparent 38%, black 50%, transparent 62%);
+    mask-repeat: no-repeat;
+    mask-size: 300% 100%;
+    animation: context-compaction-sweep 3.4s linear infinite;
   }
 }
 
-@keyframes context-compaction-spin {
+@keyframes context-compaction-sweep {
+  from {
+    mask-position: 100% 0;
+  }
+
+  62%,
   to {
-    transform: rotate(360deg);
+    mask-position: 0 0;
   }
 }

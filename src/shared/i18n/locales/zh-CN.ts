@@ -1135,26 +1135,12 @@ export const zhCN = {
     },
     contextCompaction: {
       states: {
-        running: '正在整理历史上下文',
-        completed: '历史上下文已整理完成',
-        failed: '历史上下文整理失败',
-        cancelled: '已停止整理历史上下文',
-        interrupted: '历史上下文整理已中断',
+        running: '上下文正在压缩',
+        completed: '上下文压缩已完成',
+        failed: '上下文压缩失败',
+        cancelled: '上下文压缩已停止',
+        interrupted: '上下文压缩已中断',
       },
-      phases: {
-        preparing: '准备整理',
-        freezing: '保存历史原文',
-        material: '分批整理原文',
-        index: '汇总整理结果',
-        publishing: '保存整理结果',
-      },
-      completedBatches: '已完成 {{count}} 批',
-      completedBatches_one: '已完成 {{count}} 批',
-      completedBatches_other: '已完成 {{count}} 批',
-      reusedBatches: '其中复用 {{count}} 批',
-      reusedBatches_one: '其中复用 {{count}} 批',
-      reusedBatches_other: '其中复用 {{count}} 批',
-      preserved: '原始记录和已完成批次仍然保留。',
     },
     modelRequest: {
       phases: {

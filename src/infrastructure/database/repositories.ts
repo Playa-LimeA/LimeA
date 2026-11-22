@@ -618,10 +618,11 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           expectedThroughSequence: z.number().int().nonnegative(),
           summary: z.string().min(1).max(262144),
           usage: modelTokenUsageSchema.optional(),
+          progressOperationId: id.optional(),
         })
         .strict()
         .parse(value);
-      transaction(db, () => {
+      return transaction(db, () => {
         const run = requireRun(input.runId);
         if (run.sessionId !== input.sessionId || run.status !== 'running')
           fail('run-finished', '运行已结束，无法保存上下文摘要');
@@ -674,6 +675,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           input.usage?.totalTokens ?? null,
           input.attemptId,
         );
+        if (input.progressOperationId)
+          return compactionProgress.completeSummary(input.runId, input.progressOperationId, now);
       });
     },
     ...createSearchRepositories(db),

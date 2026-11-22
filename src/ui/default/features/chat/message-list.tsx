@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -134,7 +135,7 @@ export function MessageList({
   fileChangeServices,
   onOpenChanges,
   onOpenFileReference,
-  messages,
+  messages: allMessages,
   onOpenRequestDetails,
   getToolResult,
   reasoningPreferences,
@@ -153,6 +154,17 @@ export function MessageList({
   onClearError,
 }: MessageListProps) {
   const { t } = useTranslation('shell');
+  const messages = useMemo(
+    () =>
+      allMessages.filter(
+        (message) =>
+          message.command?.command !== 'compact' ||
+          message.command.modelVisible ||
+          message.content.trim() ||
+          message.contextCompaction,
+      ),
+    [allMessages],
+  );
   const commandNavigation = useContext(CommandNavigationContext);
   const navigatedCommand = useRef<string | null>(null);
   useEffect(() => {
@@ -410,6 +422,16 @@ export function MessageList({
             if (!message) return null;
             const isAssistant = message.role === 'assistant';
             const isStreaming = isAssistant && isRunning && message.status === 'partial';
+            const isLocalCompaction =
+              message.command?.command === 'compact' && !message.command.modelVisible;
+            const compactionNotice =
+              isAssistant && (message.contextCompaction || isLocalCompaction) ? (
+                <ContextCompactionNotice
+                  state={message.contextCompaction}
+                  messageStatus={message.status}
+                  result={message.content}
+                />
+              ) : null;
             const actions =
               message.source === 'command-notification' || message.command?.modelVisible === false
                 ? null
@@ -441,24 +463,15 @@ export function MessageList({
                       后台任务已结束，模型正在处理结果
                     </div>
                   ) : isAssistant && message.command?.modelVisible === false ? (
-                    <div className="conversation-command-result" role="status">
-                      <ConversationCommandChip command={message.command.command} />
-                      {message.contextCompaction && (
-                        <ContextCompactionNotice
-                          state={message.contextCompaction}
-                          messageStatus={message.status}
-                        />
-                      )}
-                      <span>{message.content}</span>
-                    </div>
+                    (compactionNotice ?? (
+                      <div className="conversation-command-result" role="status">
+                        <ConversationCommandChip command={message.command.command} />
+                        <span>{message.content}</span>
+                      </div>
+                    ))
                   ) : isAssistant ? (
                     <>
-                      {message.contextCompaction && (
-                        <ContextCompactionNotice
-                          state={message.contextCompaction}
-                          messageStatus={message.status}
-                        />
-                      )}
+                      {compactionNotice}
                       <CommandNavigationContext.Provider
                         value={
                           commandTarget?.message.messageId === message.messageId &&

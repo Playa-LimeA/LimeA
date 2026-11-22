@@ -293,6 +293,52 @@ test('归档发布与完成进度原子提交，后续取消和重启不能把�
   }
 });
 
+test('常规摘要与完成进度原子提交，旧操作不能覆盖当前进度', async () => {
+  const f = await fixture();
+  try {
+    const previous = f.begin();
+    f.finish(previous);
+    const boundary = f.store.getMessage(previous.outputMessageId)!;
+    const run = f.begin();
+    const running = f.store.beginContextCompactionProgress({
+      runId: run.runId,
+      operationId: 'summary-operation',
+    });
+    const attempt = {
+      runId: run.runId,
+      sessionId: run.sessionId,
+      attemptId: 'summary-attempt',
+    };
+    f.store.beginContextCompactionAttempt({ ...attempt, modelId: 'test' });
+    const summary = {
+      ...attempt,
+      throughSequence: boundary.sequence,
+      expectedThroughSequence: 0,
+      summary: '已保存的对话摘要',
+    };
+    assert.throws(
+      () => f.store.saveContextCompaction({ ...summary, progressOperationId: 'old-operation' }),
+      code('context-compaction-progress-conflict'),
+    );
+    assert.equal(f.store.getContextCompaction(run.sessionId), null);
+    assert.deepEqual(f.store.getMessage(run.outputMessageId)?.contextCompaction, running);
+
+    const completed = f.store.saveContextCompaction({
+      ...summary,
+      progressOperationId: running.operationId,
+    });
+    assert.ok(completed);
+    assert.equal(completed.status, 'completed');
+    assert.equal(completed.revision, running.revision + 1);
+    f.finish(run, 'cancelled');
+    await f.reopen();
+    assert.equal(f.store.getContextCompaction(run.sessionId)?.summary, summary.summary);
+    assert.deepEqual(f.store.getMessage(run.outputMessageId)?.contextCompaction, completed);
+  } finally {
+    await f.close();
+  }
+});
+
 for (const [runStatus, expected] of [
   ['cancelled', 'cancelled'],
   ['failed', 'failed'],

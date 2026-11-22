@@ -1,9 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { ModelMessage } from 'ai';
 import type { StartRun } from '../../harness/core/run-types.ts';
+import type { ContextCompactionProgress } from '../../shared/contracts/context-compaction.ts';
 import type { ModelTokenUsage } from '../../shared/contracts/model-attempts.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
-import type { ContextArchiveStore } from '../ports/context-archive-store.ts';
+import type {
+  ContextArchiveStore,
+  ContextCompactionProgressStore,
+} from '../ports/context-archive-store.ts';
 import type { createContextArchiveService } from './context-archive-service.ts';
 import {
   ContextCompactionError,
@@ -58,7 +62,21 @@ export async function compactHistorySummary(
   throughSequence: number,
   stored: StoredCompaction,
   history: ModelMessage[],
+  progressStore?: ContextCompactionProgressStore,
 ) {
+  const progress = await progressStore?.beginContextCompactionProgress({
+    runId: context.runId,
+    operationId: randomUUID(),
+  });
+  const notify = (state: ContextCompactionProgress) => {
+    try {
+      context.reportContextCompaction?.(state);
+    } catch {
+      /* 持久快照可恢复展示 */
+    }
+  };
+  if (progress) notify(progress);
+
   let attemptId: string | null = null;
   let completedUsage: ModelTokenUsage | undefined;
   try {
@@ -102,7 +120,7 @@ export async function compactHistorySummary(
     });
     completedUsage = result.usage;
     if (context.signal.aborted || !attemptId) throw new ContextCompactionError();
-    await store.saveContextCompaction({
+    const completed = await store.saveContextCompaction({
       attemptId,
       sessionId,
       runId: context.runId,
@@ -110,7 +128,9 @@ export async function compactHistorySummary(
       expectedThroughSequence: stored?.throughSequence ?? 0,
       summary: result.text,
       ...(result.usage ? { usage: result.usage } : {}),
+      ...(progress ? { progressOperationId: progress.operationId } : {}),
     });
+    if (completed) notify(completed);
   } catch (error) {
     const reportedUsage =
       error instanceof ContextCompactionError ? (error.usage ?? completedUsage) : completedUsage;
@@ -122,6 +142,18 @@ export async function compactHistorySummary(
           status: context.signal.aborted ? 'cancelled' : 'failed',
           ...(reportedUsage ? { usage: reportedUsage } : {}),
         })
+        .catch(() => {});
+    if (progress && progressStore)
+      await progressStore
+        .updateContextCompactionProgress({
+          runId: progress.runId,
+          operationId: progress.operationId,
+          status: context.signal.aborted ? 'cancelled' : 'failed',
+          phase: progress.phase,
+          completedBatches: 0,
+          reusedBatches: 0,
+        })
+        .then(notify)
         .catch(() => {});
     throw error;
   }

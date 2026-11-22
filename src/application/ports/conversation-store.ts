@@ -137,7 +137,8 @@ export interface ConversationStore
     expectedThroughSequence: number;
     summary: string;
     usage?: import('../../shared/contracts/model-attempts.ts').ModelTokenUsage;
-  }): Promise<void>;
+    progressOperationId?: string;
+  }): Promise<ContextCompactionProgress | void>;
   registerWorkspace(
     input: {
       workspaceId: string;

@@ -1211,26 +1211,12 @@ export const enUS = {
     },
     contextCompaction: {
       states: {
-        running: 'Organizing conversation history',
-        completed: 'Conversation history organized',
-        failed: 'Unable to organize conversation history',
-        cancelled: 'Stopped organizing conversation history',
-        interrupted: 'Conversation history organization interrupted',
+        running: 'Compressing context',
+        completed: 'Context compressed',
+        failed: 'Context compression failed',
+        cancelled: 'Context compression stopped',
+        interrupted: 'Context compression interrupted',
       },
-      phases: {
-        preparing: 'Preparing',
-        freezing: 'Saving original history',
-        material: 'Organizing history in batches',
-        index: 'Combining the results',
-        publishing: 'Saving the organized context',
-      },
-      completedBatches: '{{count}} batches completed',
-      completedBatches_one: '{{count}} batch completed',
-      completedBatches_other: '{{count}} batches completed',
-      reusedBatches: 'Including {{count}} reused batches',
-      reusedBatches_one: 'Including {{count}} reused batch',
-      reusedBatches_other: 'Including {{count}} reused batches',
-      preserved: 'Original records and completed batches are preserved.',
     },
     modelRequest: {
       phases: {

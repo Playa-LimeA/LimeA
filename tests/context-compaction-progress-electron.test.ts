@@ -18,16 +18,21 @@ const sessions = [
   { key: 'SUCCESS', title: '整理成功验证' },
   { key: 'FAILURE', title: '整理失败验证' },
   { key: 'CANCEL', title: '整理取消验证' },
+  { key: 'MANUAL', title: '手动索引压缩验证' },
+  { key: 'STANDARD', title: '手动常规压缩验证' },
+  { key: 'BADSUMMARY', title: '常规压缩失败验证' },
   { key: 'OTHER', title: '未整理会话' },
 ] as const;
 
-test('真实桌面展示归档阶段与批次、终态回放，并隔离切换中的会话', { timeout: 180000 }, async (t) => {
+test('真实桌面展示压缩分隔线、扫光和终态，并隔离切换中的会话', { timeout: 180000 }, async (t) => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-compaction-progress-ui-'));
   const gates = {
     first: Promise.withResolvers<void>(),
     second: Promise.withResolvers<void>(),
     index: Promise.withResolvers<void>(),
     cancel: Promise.withResolvers<void>(),
+    manual: Promise.withResolvers<void>(),
+    standard: Promise.withResolvers<void>(),
   };
   const requests: Array<{ key: string; summary: boolean }> = [];
   const counts = new Map<string, number>();
@@ -42,18 +47,22 @@ test('真实桌面展示归档阶段与批次、终态回放，并隔离切换�
     // 原文可以在标记后切成后续材料批次；本测试逐个启动会话，无并发模型任务。
     const key =
       sessions.find((session) => text.includes(`PROGRESS_${session.key}`))?.key ?? activeKey;
-    const summary = text.includes('请将以下历史整理为本会话的私有归档');
+    const summary =
+      text.includes('请将以下历史整理为本会话的私有归档') ||
+      text.includes('请将以下历史压缩成供后续对话继续使用的准确摘要');
     requests.push({ key, summary });
     if (summary) {
       assert.equal(body.tools, undefined, '整理模型请求不应携带可执行工具');
       const count = (counts.get(key) ?? 0) + 1;
       counts.set(key, count);
-      if (key === 'FAILURE') {
+      if (key === 'FAILURE' || key === 'BADSUMMARY') {
         response.writeHead(503, { 'content-type': 'application/json' });
         response.end(JSON.stringify({ error: { message: 'fixture summary unavailable' } }));
         return;
       }
       if (key === 'CANCEL') await gates.cancel.promise;
+      if (key === 'MANUAL') await gates.manual.promise;
+      if (key === 'STANDARD') await gates.standard.promise;
       if (key === 'SUCCESS') {
         if (count === 1) await gates.first.promise;
         else if (count === 2) await gates.second.promise;
@@ -101,7 +110,8 @@ test('真实桌面展示归档阶段与批次、终态回放，并隔离切换�
       for (const { key, title } of sessions) {
         const sessionId = `progress_${key}`;
         database.store.createSession({ sessionId, title, conversationMode: 'work' });
-        for (let ordinal = 0; ordinal < 2; ordinal++) {
+        const turns = key === 'STANDARD' || key === 'BADSUMMARY' ? 4 : 2;
+        for (let ordinal = 0; ordinal < turns; ordinal++) {
           const runId = `${sessionId}_${ordinal}`;
           database.store.beginRun({
             sessionId,
@@ -173,54 +183,63 @@ test('真实桌面展示归档阶段与批次、终态回放，并隔离切换�
       await composer.press('Enter');
     };
     await send('SUCCESS');
-    let notice = page.locator('.context-compaction-notice').last();
+    const notice = page.locator('.context-compaction-notice').last();
+    const label = notice.getByRole('status');
+    const sweep = notice.locator('.context-compaction-sweep');
     await page
       .locator('.context-compaction-notice[data-status="running"][data-phase="material"]')
       .waitFor();
-    assert.match(await notice.innerText(), /正在整理历史上下文/);
-    assert.match(await notice.locator('.context-compaction-counts').innerText(), /已完成\s*0\s*批/);
+    assert.equal(await label.innerText(), '上下文正在压缩');
+    assert.doesNotMatch(await notice.innerText(), /批|分批整理/);
     assert.equal(await page.getByText('正在生成…', { exact: true }).count(), 0);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    assert.equal(
+      await sweep.evaluate((element) => getComputedStyle(element).animationName),
+      'context-compaction-sweep',
+    );
+    assert.deepEqual(
+      await label.evaluate((element) =>
+        ['::before', '::after'].map(
+          (side) => getComputedStyle(element, side).borderBlockStartWidth,
+        ),
+      ),
+      ['1px', '1px'],
+    );
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(await sweep.isVisible(), false);
+    assert.equal(await label.isVisible(), true);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
 
     await open('OTHER');
     gates.first.resolve();
     await page.waitForTimeout(100);
     assert.equal(await page.locator('.context-compaction-notice').count(), 0);
     await open('SUCCESS');
-    notice = page.locator('.context-compaction-notice').last();
-    await notice
-      .locator('.context-compaction-counts')
-      .filter({ hasText: /已完成\s*1\s*批/ })
-      .waitFor();
+    await label.waitFor();
     await mkdir(resolve('artifacts'), { recursive: true });
-    await page.screenshot({ path: resolve('artifacts/context-compaction-progress-material.png') });
+    await page.screenshot({ path: resolve('artifacts/context-compaction-progress-running.png') });
     gates.second.resolve();
     await page
       .locator('.context-compaction-notice[data-status="running"][data-phase="index"]')
       .waitFor();
-    assert.match(await notice.innerText(), /汇总|索引/);
-    await page.screenshot({ path: resolve('artifacts/context-compaction-progress-index.png') });
+    assert.equal(await label.innerText(), '上下文正在压缩');
+    assert.doesNotMatch(await notice.innerText(), /批|汇总|索引/);
     gates.index.resolve();
     await page.locator('.context-compaction-notice[data-status="completed"]').waitFor();
     await page.getByTestId('chat').getByText('PROGRESS_DONE_SUCCESS', { exact: true }).waitFor();
-    const completedText = await notice.innerText();
-    assert.match(completedText, /整理完成/);
+    assert.equal(await notice.innerText(), '上下文压缩已完成');
+    assert.equal(await sweep.count(), 0);
     assert.ok((counts.get('SUCCESS') ?? 0) > 2);
-    assert.match(
-      await notice.locator('.context-compaction-counts').innerText(),
-      new RegExp(`已完成\\s*${counts.get('SUCCESS')}\\s*批`),
-    );
     await page.screenshot({ path: resolve('artifacts/context-compaction-progress-completed.png') });
     await page.reload();
     await open('SUCCESS');
     await page.locator('.context-compaction-notice[data-status="completed"]').waitFor();
-    assert.equal(
-      await page.locator('.context-compaction-notice').last().innerText(),
-      completedText,
-    );
+    assert.equal(await notice.innerText(), '上下文压缩已完成');
 
     await send('FAILURE');
     await page.locator('.context-compaction-notice[data-status="failed"]').waitFor();
-    assert.match(await page.locator('.context-compaction-notice').last().innerText(), /整理失败/);
+    assert.equal(await notice.innerText(), '上下文压缩失败');
+    assert.equal(await sweep.count(), 0);
     assert.equal(counts.get('FAILURE'), 1, 'retryCount=0 不应重复摘要请求');
     assert.equal(
       requests.filter((request) => request.key === 'FAILURE' && !request.summary).length,
@@ -239,9 +258,86 @@ test('真实桌面展示归档阶段与批次、终态回放，并隔离切换�
       await window.limea.cancelRun(runId);
     });
     await page.locator('.context-compaction-notice[data-status="cancelled"]').waitFor();
-    assert.match(await page.locator('.context-compaction-notice').last().innerText(), /停止|取消/);
+    assert.equal(await notice.innerText(), '上下文压缩已停止');
+    assert.equal(await sweep.count(), 0);
     gates.cancel.resolve();
     await page.screenshot({ path: resolve('artifacts/context-compaction-progress-cancelled.png') });
+
+    const composer = page.locator('.cy-composer');
+    const submitManualCompaction = async () => {
+      await composer.locator('textarea').pressSequentially('/');
+      await page.locator('.conversation-command-option').filter({ hasText: '压缩上下文' }).click();
+      await composer.getByRole('button', { name: '执行压缩并发送', exact: true }).click();
+    };
+    for (const [key, mode, gate] of [
+      ['MANUAL', 'index', gates.manual],
+      ['STANDARD', 'standard', gates.standard],
+    ] as const) {
+      await page.evaluate(async (contextCompactionMode) => {
+        await window.limea.saveModelPreferences({
+          ...(await window.limea.getModelPreferences()),
+          contextCompactionMode,
+        });
+      }, mode);
+      activeKey = key;
+      await open(key);
+      const beforeManual = requests.length;
+      await submitManualCompaction();
+      await notice.and(page.locator('[data-status="running"]')).waitFor();
+      const manualLabel = await label.elementHandle();
+      assert.equal(await manualLabel.innerText(), '上下文正在压缩');
+      assert.deepEqual(
+        await sweep.evaluate((element) =>
+          element.getAnimations().map((animation) => animation.playState),
+        ),
+        ['running'],
+      );
+      assert.equal(await page.locator('.context-compaction-notice').count(), 1);
+      assert.equal(await page.locator('.chat-message-row .conversation-command-chip').count(), 0);
+      await notice.screenshot({
+        path: resolve(`artifacts/context-compaction-manual-${mode}-running.png`),
+      });
+
+      gate.resolve();
+      await notice.and(page.locator('[data-status="completed"]')).waitFor();
+      assert.equal(await manualLabel.innerText(), '上下文压缩已完成');
+      await manualLabel.dispose();
+      assert.equal(await sweep.count(), 0);
+      await composer.getByRole('button', { name: '发送', exact: true }).waitFor();
+      assert.equal(await page.locator('.chat-message-row .conversation-command-chip').count(), 0);
+      assert.equal(await page.locator('.conversation-command-result').count(), 0);
+      const [receipt] = await page.evaluate(
+        (sourceSessionId) => window.limea.listConversationCommands({ sourceSessionId }),
+        `progress_${key}`,
+      );
+      assert.equal(receipt?.stage, 'completed');
+      assert.equal(receipt.result, '上下文已压缩');
+      assert.equal(receipt.bodyDispatched, false);
+      assert.equal(
+        await page.locator(`.chat-message-row[data-run-id="${receipt.targetRunId}"]`).count(),
+        1,
+      );
+      const manualRequests = requests.slice(beforeManual);
+      assert.ok(manualRequests.length > 0);
+      assert.ok(manualRequests.every((request) => request.key === key && request.summary));
+      await notice.screenshot({
+        path: resolve(`artifacts/context-compaction-manual-${mode}-completed.png`),
+      });
+    }
+
+    const beforeNoop = requests.length;
+    await submitManualCompaction();
+    await label.getByText('无需压缩', { exact: true }).waitFor();
+    assert.equal(await sweep.count(), 0);
+    assert.equal(await page.locator('.chat-message-row .conversation-command-chip').count(), 0);
+    assert.equal(requests.length, beforeNoop);
+
+    activeKey = 'BADSUMMARY';
+    await open('BADSUMMARY');
+    await submitManualCompaction();
+    await notice.and(page.locator('[data-status="failed"]')).waitFor();
+    assert.equal(await label.innerText(), '上下文压缩失败');
+    assert.equal(await sweep.count(), 0);
 
     const beforeRestart = requests.length;
     await app!.close();
@@ -251,6 +347,9 @@ test('真实桌面展示归档阶段与批次、终态回放，并隔离切换�
       ['SUCCESS', 'completed'],
       ['FAILURE', 'failed'],
       ['CANCEL', 'cancelled'],
+      ['MANUAL', 'completed'],
+      ['STANDARD', 'completed'],
+      ['BADSUMMARY', 'failed'],
     ] as const) {
       await open(key);
       await page.locator(`.context-compaction-notice[data-status="${status}"]`).waitFor();
