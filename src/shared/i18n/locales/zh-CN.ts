@@ -2454,6 +2454,8 @@ export const zhCN = {
     connectionDescription: '按服务商提供的信息填写，选择对应的接口协议。',
     apiProtocol: '接口协议',
     protocolHint: '协议由你指定，请确认服务商和接口地址支持该协议。',
+    deepseekImageUpload:
+      '此协议下，读取的图片和输入框附件图片会先上传到 DeepSeek 的文件存储再引用；文件额度不足时会清理本应用此前上传的旧文件。',
     endpointRequired: '需要填写接口地址',
     protocolCallingPending: '当前协议缺少接口地址，可先保存档案，填写地址后即可选用。',
     protocolChangeDeactivates: '所选协议缺少接口地址，保存后将暂时停用当前档案。',

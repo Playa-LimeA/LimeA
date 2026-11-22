@@ -15,7 +15,9 @@ import type { ConversationStore } from '../ports/conversation-store.ts';
 import type { ImageRequestPolicy } from '../../shared/contracts/image-policy.ts';
 import { DEFAULT_IMAGE_REQUEST_POLICY } from '../../shared/contracts/image-policy.ts';
 import { createChatService } from '../conversations/chat-service.ts';
-import { createImageService } from '../images/image-service.ts';
+import { createImageService, planImageOmissions } from '../images/image-service.ts';
+import { DEEPSEEK_IMAGE_REQUEST_POLICY } from '../../shared/contracts/image-policy.ts';
+import { attachmentImageTokens, userModelContent } from '../conversations/user-model-content.ts';
 import { createAttachmentService } from './attachment-service.ts';
 import { protocolStream } from '../../../tests/fixtures/model-protocol-stream.ts';
 
@@ -155,7 +157,7 @@ async function setup(t: import('node:test').TestContext, policy?: Partial<ImageR
       db.close();
     }
   };
-  return { bodies, sendImages, omitted };
+  return { bodies, sendImages, omitted, images, store, sessionId };
 }
 
 const imageParts = (body: string) => (body.match(/data:image\//g) ?? []).length;
@@ -196,4 +198,67 @@ test('本条消息图片超出张数额度时在发送前拒绝，附件保持�
   const { bodies, sendImages } = await setup(t, { maxImages: 2 });
   await assert.rejects(sendImages('太多了', [1, 2, 3]), code('attachment-image-budget-exceeded'));
   assert.equal(bodies.length, 0, '没有发出模型请求');
+});
+
+test('省略算法：DeepSeek 内联回退按 10 MiB 步长省略时，本条附件一张不少', () => {
+  const MiB = 1024 * 1024;
+  // 评审反例：历史内联合计约 5 MiB，本条 8 张合计约 16 MiB。
+  const items = [
+    ...Array.from({ length: 5 }, () => ({ bytes: 0.75 * MiB, guarded: false })),
+    ...Array.from({ length: 8 }, () => ({ bytes: 1.5 * MiB, guarded: true })),
+  ];
+  const plan = planImageOmissions(items, DEEPSEEK_IMAGE_REQUEST_POLICY, true);
+  assert.equal(plan.exceeded, false);
+  assert.ok(plan.omitCount <= 5, '只能省略非保护的历史图片');
+  // 张数额度：600 张非保护小图加 1 张受保护附件，合计不超过上限。
+  const many = [
+    ...Array.from({ length: 600 }, () => ({ bytes: 100, guarded: false })),
+    { bytes: 100, guarded: true },
+  ];
+  const counted = planImageOmissions(many, DEEPSEEK_IMAGE_REQUEST_POLICY, false);
+  assert.ok(601 - counted.omitCount <= 600);
+  // 保护集合自身超额时明确报超额。
+  assert.equal(
+    planImageOmissions([{ bytes: 30 * MiB, guarded: true }], DEEPSEEK_IMAGE_REQUEST_POLICY, true)
+      .exceeded,
+    true,
+  );
+});
+
+test('估算预演：只保留预计发送的附件图片，估算只计这些图片', async (t) => {
+  const { sendImages, images, store, sessionId } = await setup(t);
+  const first = await sendImages('第一组', [1, 2]);
+  const second = await sendImages('第二组', [3, 4]);
+  const project = async (messageId: string) =>
+    userModelContent('', undefined, await store.listMessageAttachments(messageId));
+  const history = [
+    { role: 'user' as const, content: await project(first.result.inputMessage.messageId) },
+  ];
+  const input = await project(second.result.inputMessage.messageId);
+  const route = { policy: { ...DEFAULT_IMAGE_REQUEST_POLICY, maxImages: 3 } };
+  const retained = await images.previewRetainedAttachmentImages({
+    sessionId,
+    messages: [...history, { role: 'user', content: input }],
+    protectedIds: new Set(second.ids),
+    imageInputSupported: true,
+    route,
+  });
+  // 额度 3：本条 2 张受保护，更早的 2 张只保留较新的 1 张。
+  assert.deepEqual([...retained].sort(), [first.ids[1]!, ...second.ids].sort());
+  const all = attachmentImageTokens([history, input]);
+  const kept = attachmentImageTokens([history, input], retained);
+  assert.ok(kept < all && kept > 0);
+  assert.equal(
+    (
+      await images.previewRetainedAttachmentImages({
+        sessionId,
+        messages: [...history, { role: 'user', content: input }],
+        protectedIds: new Set(second.ids),
+        imageInputSupported: false,
+        route,
+      })
+    ).size,
+    0,
+    '非视觉模型不计像素',
+  );
 });

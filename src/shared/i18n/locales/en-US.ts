@@ -2626,6 +2626,8 @@ export const enUS = {
     connectionDescription: 'Use the details supplied by your provider and select its API protocol.',
     apiProtocol: 'API protocol',
     protocolHint: 'Choose a protocol supported by your provider and endpoint.',
+    deepseekImageUpload:
+      'With this protocol, images read by tools and image attachments are uploaded to DeepSeek file storage before use; when the quota is full, files this app uploaded earlier are removed.',
     endpointRequired: 'Endpoint required',
     protocolCallingPending:
       'This protocol needs an endpoint. You can save the profile and add an endpoint before selecting it.',

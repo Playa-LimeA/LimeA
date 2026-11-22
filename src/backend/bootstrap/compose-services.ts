@@ -803,6 +803,7 @@ export function composeServices(options: {
     );
   const chat = createChatService({
     checkAttachmentImages: images.checkAttachmentImages,
+    previewRetainedAttachmentImages: images.previewRetainedAttachmentImages,
     measureHistory: database.store.measureContextArchiveHistory,
     contextArchive: {
       ...contextArchive,

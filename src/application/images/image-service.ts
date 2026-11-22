@@ -5,6 +5,7 @@ import type { ImageReader } from '../../harness/ports/image-reader.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
 import type { ImageFiles } from '../ports/image-files.ts';
 import type { ModelImageRoute, RequestImage } from '../../harness/ports/image-request.ts';
+import type { ImageRequestPolicy } from '../../shared/contracts/image-policy.ts';
 import { DEFAULT_IMAGE_REQUEST_POLICY } from '../../shared/contracts/image-policy.ts';
 import { offloadedImagePrefixCount } from './image-budget.ts';
 import { runVisibleToSession } from '../conversations/branch-access.ts';
@@ -17,6 +18,39 @@ import {
   imageReferenceIdSchema,
   type ImageReadResult,
 } from '../../shared/contracts/tools/image-read.ts';
+
+/**
+ * 按请求图片策略决定省略哪些非保护图片：保护集合同时预留张数与字节，省略只落在其余图片的最早前缀。
+ * 正式提交与估算预演共用，结果一致。保护集合自身超额时返回 exceeded。
+ */
+export function planImageOmissions(
+  items: readonly { bytes: number; guarded: boolean }[],
+  policy: ImageRequestPolicy,
+  inline: boolean,
+): { exceeded: boolean; omitCount: number } {
+  const length = (bytes: number) => (inline ? 4 * Math.ceil(bytes / 3) : bytes);
+  const guarded = items.filter((item) => item.guarded);
+  const others = items.filter((item) => !item.guarded);
+  const guardedBytes = guarded.reduce((sum, item) => sum + length(item.bytes), 0);
+  const maxBytes = inline ? policy.maxInlineBytes : policy.maxFileBytes;
+  if (
+    (policy.maxImages !== undefined && guarded.length > policy.maxImages) ||
+    (maxBytes !== undefined && guardedBytes > maxBytes)
+  )
+    return { exceeded: true, omitCount: others.length };
+  return {
+    exceeded: false,
+    omitCount: offloadedImagePrefixCount(
+      others.map((item) => length(item.bytes)),
+      {
+        maxImages: policy.maxImages === undefined ? undefined : policy.maxImages - guarded.length,
+        maxBytes: maxBytes === undefined ? undefined : maxBytes - guardedBytes,
+        countQuantum: policy.countQuantum,
+        byteQuantum: inline ? policy.inlineByteQuantum : policy.fileByteQuantum,
+      },
+    ),
+  };
+}
 
 export function createImageService(
   store: Pick<
@@ -82,6 +116,95 @@ export function createImageService(
     },
     async resolvePath(id: string, sessionId: string) {
       return (await reference(id, sessionId)).filePath;
+    },
+    /**
+     * 上下文估算的图片预演：按本步策略与首选模式算出预计保留的附件图片，不写库、不上传。
+     * 当前用户消息的附件作为保护集合；非视觉模型返回空集合（只发送说明，不计像素）。
+     */
+    async previewRetainedAttachmentImages(input: {
+      sessionId: string;
+      messages: readonly ModelMessage[];
+      protectedIds: ReadonlySet<string>;
+      imageInputSupported: boolean;
+      route?: ModelImageRoute | undefined;
+      signal?: AbortSignal | undefined;
+    }): Promise<Set<string>> {
+      const retained = new Set<string>();
+      if (!input.imageInputSupported || !store.getMessageAttachments) return retained;
+      const signal = input.signal ?? AbortSignal.timeout(60_000);
+      const wire = imageReadResultSchema.extend({ imageExecutionId: imageReferenceIdSchema });
+      // 一遍按消息顺序收集：工具图片与附件交错时，省略仍从最早的出现开始。
+      const entries: ({ key: string; image: ImageReadResult } | { attachmentId: string })[] = [];
+      for (const message of input.messages) {
+        if (message.role === 'user' && Array.isArray(message.content)) {
+          for (const part of message.content) {
+            const attachmentId = attachmentImagePartId(part);
+            if (attachmentId) entries.push({ attachmentId });
+          }
+          continue;
+        }
+        if (message.role !== 'tool') continue;
+        for (const part of message.content) {
+          if (
+            part.type !== 'tool-result' ||
+            (part.toolName !== 'ReadImage' && part.toolName !== 'BrowserScreenshot') ||
+            part.output.type !== 'text'
+          )
+            continue;
+          try {
+            const { imageExecutionId, ...image } = wire.parse(JSON.parse(part.output.value));
+            entries.push({ key: imageExecutionId, image });
+          } catch {
+            /* 估算忽略无法解析的旧结果；正式请求仍会校验并报错。 */
+          }
+        }
+      }
+      const attachmentIds = entries.flatMap((entry) =>
+        'attachmentId' in entry ? [entry.attachmentId] : [],
+      );
+      if (!attachmentIds.length) return retained;
+      const records = new Map(
+        (await store.getMessageAttachments(attachmentIds)).map((record) => [
+          record.attachmentId,
+          record,
+        ]),
+      );
+      const ordered = entries.flatMap((entry) => {
+        if (!('attachmentId' in entry)) return [{ ...entry, attachment: false }];
+        const record = records.get(entry.attachmentId);
+        return record?.image && record.kind === 'image' && record.omittedAt === null
+          ? [{ key: record.attachmentId, image: record.image, attachment: true }]
+          : [];
+      });
+      const omittedTools = new Set(await store.listImageOmissions(input.sessionId));
+      const candidates = ordered.filter((item) => item.attachment || !omittedTools.has(item.key));
+      const policy = input.route?.policy ?? DEFAULT_IMAGE_REQUEST_POLICY;
+      const inline = !(
+        input.route?.resolveFiles !== undefined && policy.maxFileBytes !== undefined
+      );
+      const sizes: number[] = [];
+      for (const item of candidates) {
+        signal.throwIfAborted();
+        sizes.push((await files.prepare(item.image, policy, signal)).bytes);
+      }
+      const plan = planImageOmissions(
+        candidates.map((item, index) => ({
+          bytes: sizes[index]!,
+          guarded: item.attachment && input.protectedIds.has(item.key),
+        })),
+        policy,
+        inline,
+      );
+      let skip = plan.exceeded ? Infinity : plan.omitCount;
+      for (const item of candidates) {
+        const guarded = item.attachment && input.protectedIds.has(item.key);
+        if (!guarded && skip > 0) {
+          skip--;
+          continue;
+        }
+        if (item.attachment) retained.add(item.key);
+      }
+      return retained;
     },
     /**
      * 发送前的事务外准备：按首步冻结的模型能力与图片策略，核对本条消息图片的张数与内联字节，
@@ -247,27 +370,18 @@ export function createImageService(
         }
         const applyBudget = async (inline: boolean) => {
           const retained = occurrences.filter((item) => !isOmitted(item));
-          const length = (item: Occurrence) => {
-            const bytes = versions.get(item.image.imageRefId)!.bytes;
-            return inline ? 4 * Math.ceil(bytes / 3) : bytes;
-          };
           // 本轮用户消息自己的附件是保护集合：同时预留张数与字节，省略只落在其余图片上。
-          const guarded = retained.filter(isProtected);
           const others = retained.filter((item) => !isProtected(item));
-          const guardedBytes = guarded.reduce((sum, item) => sum + length(item), 0);
-          const maxBytes = inline ? policy.maxInlineBytes : policy.maxFileBytes;
-          if (
-            (policy.maxImages !== undefined && guarded.length > policy.maxImages) ||
-            (maxBytes !== undefined && guardedBytes > maxBytes)
-          )
-            throw new FileReadError('attachment-image-budget-exceeded');
-          const count = offloadedImagePrefixCount(others.map(length), {
-            maxImages:
-              policy.maxImages === undefined ? undefined : policy.maxImages - guarded.length,
-            maxBytes: maxBytes === undefined ? undefined : maxBytes - guardedBytes,
-            countQuantum: policy.countQuantum,
-            byteQuantum: inline ? policy.inlineByteQuantum : policy.fileByteQuantum,
-          });
+          const plan = planImageOmissions(
+            retained.map((item) => ({
+              bytes: versions.get(item.image.imageRefId)!.bytes,
+              guarded: isProtected(item),
+            })),
+            policy,
+            inline,
+          );
+          if (plan.exceeded) throw new FileReadError('attachment-image-budget-exceeded');
+          const count = plan.omitCount;
           if (!count) return;
           signal.throwIfAborted();
           const chosen = others.slice(0, count);

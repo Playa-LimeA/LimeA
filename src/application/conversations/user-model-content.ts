@@ -59,8 +59,8 @@ export function userModelContent(
   return parts;
 }
 
-/** 汇总内容里附件图片的估算词元；文本序列化估算会把图片占位算得过小。 */
-export function attachmentImageTokens(value: unknown): number {
+/** 汇总内容里附件图片的估算词元；文本序列化估算会把图片占位算得过小。给出 retained 时只计其中的附件。 */
+export function attachmentImageTokens(value: unknown, retained?: ReadonlySet<string>): number {
   let total = 0;
   const visit = (node: unknown): void => {
     if (Array.isArray(node)) {
@@ -71,11 +71,29 @@ export function attachmentImageTokens(value: unknown): number {
     const record = node as Record<string, unknown>;
     const tokens = (record['providerOptions'] as { limea?: Record<string, unknown> } | undefined)
       ?.limea?.[ATTACHMENT_IMAGE_TOKENS_OPTION];
-    if (typeof tokens === 'number') total += tokens;
+    const id = (record['providerOptions'] as { limea?: Record<string, unknown> } | undefined)
+      ?.limea?.[ATTACHMENT_IMAGE_OPTION];
+    if (typeof tokens === 'number' && (!retained || (typeof id === 'string' && retained.has(id))))
+      total += tokens;
     for (const key of ['content', 'messages']) if (key in record) visit(record[key]);
   };
   visit(value);
   return total;
+}
+
+/** 内容里所有附件图片的标识。 */
+export function attachmentImageIds(value: unknown): Set<string> {
+  const ids = new Set<string>();
+  const visit = (node: unknown): void => {
+    if (Array.isArray(node)) return node.forEach(visit);
+    if (!node || typeof node !== 'object') return;
+    const id = attachmentImagePartId(node);
+    if (id) ids.add(id);
+    const record = node as Record<string, unknown>;
+    for (const key of ['content', 'messages']) if (key in record) visit(record[key]);
+  };
+  visit(value);
+  return ids;
 }
 
 /** 宿主附件块的标识；不是附件块时返回 undefined。 */

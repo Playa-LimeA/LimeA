@@ -4,7 +4,7 @@ import {
   type ModelPreferences,
 } from '../../shared/contracts/model-preferences.ts';
 import { compactionThreshold, estimateContextTokens } from '../../harness/core/context-usage.ts';
-import { attachmentImageTokens } from './user-model-content.ts';
+import { attachmentImageIds, attachmentImageTokens } from './user-model-content.ts';
 import type { StartRun } from '../../harness/core/run-types.ts';
 import type { ChatMessage } from '../../shared/contracts/chat.ts';
 import type { ContextArchiveHead } from '../../shared/contracts/context-archive.ts';
@@ -32,6 +32,15 @@ import { olderThanRecentTurns, readTailBoundary, selectHistory } from './history
 
 export interface HistoryReaderOptions extends HistoryProjectionOptions {
   conversations: ConversationStore;
+  /** 估算预演：按本步图片策略算出预计保留的附件图片，不写库、不上传。 */
+  previewRetainedAttachmentImages?: (input: {
+    sessionId: string;
+    messages: readonly ModelMessage[];
+    protectedIds: ReadonlySet<string>;
+    imageInputSupported: boolean;
+    route?: import('../../harness/ports/image-request.ts').ModelImageRoute | undefined;
+    signal?: AbortSignal | undefined;
+  }) => Promise<Set<string>>;
   measureHistory?: ContextArchiveStore['measureContextArchiveHistory'];
   contextArchive?: HistoryArchive;
 }
@@ -64,7 +73,29 @@ async function historyUsage(
   stored: StoredCompaction,
   groups: HistoryGroup[],
   usePreviousUsage: boolean,
+  preview?: HistoryReaderOptions['previewRetainedAttachmentImages'],
 ) {
+  // 先预演图片省略，只给预计保留的附件图片计词元；非视觉模型不计像素。
+  const historyMessages = groups.flatMap((group) => group.messages);
+  const protectedIds = attachmentImageIds(context.inputContent);
+  const hasImages = protectedIds.size > 0 || attachmentImageIds(historyMessages).size > 0;
+  const retained = !hasImages
+    ? undefined
+    : context.model.imageInputSupported !== true
+      ? new Set<string>()
+      : preview
+        ? await preview({
+            sessionId,
+            messages: [
+              ...historyMessages,
+              { role: 'user', content: context.inputContent as never },
+            ],
+            protectedIds,
+            imageInputSupported: true,
+            route: context.model.imageRoute,
+            signal: context.signal,
+          })
+        : undefined;
   const previous = groups.findLast((message) => message.role === 'assistant');
   let lastUsed: number | undefined;
   if (usePreviousUsage && previous && context.model.contextWindow && store.listModelAttempts) {
@@ -87,17 +118,24 @@ async function historyUsage(
           groups.slice(groups.indexOf(previous) + 1).map((group) => group.messages),
           context.inputContent,
         ]) +
-        attachmentImageTokens([
-          groups.slice(groups.indexOf(previous) + 1).map((group) => group.messages),
-          context.inputContent,
-        ]);
+        attachmentImageTokens(
+          [
+            groups.slice(groups.indexOf(previous) + 1).map((group) => group.messages),
+            context.inputContent,
+          ],
+          retained,
+        );
   }
   return Math.max(
     (usePreviousUsage ? (context.observedTokens ?? lastUsed) : undefined) ?? 0,
     estimateContextTokens([stored?.summary ?? '', groups.map((group) => group.messages)]) +
-      attachmentImageTokens(groups.map((group) => group.messages)) +
+      attachmentImageTokens(
+        groups.map((group) => group.messages),
+        retained,
+      ) +
       (context.additionalTokens ??
-        estimateContextTokens(context.inputContent) + attachmentImageTokens(context.inputContent)),
+        estimateContextTokens(context.inputContent) +
+          attachmentImageTokens(context.inputContent, retained)),
   );
 }
 
@@ -243,6 +281,7 @@ export function createHistoryReader(
           stored,
           groups,
           usePreviousUsage,
+          options.previewRetainedAttachmentImages,
         );
         const index =
           context.manualThroughSequence !== undefined
@@ -326,6 +365,7 @@ export function createManualHistoryCompactor(
           stored,
           selection.groups,
           true,
+          options.previewRetainedAttachmentImages,
         );
         const index = boundaryIndexFor(selection.groups, context, usage, policy, 'manual');
         return index === null ? afterSequence : selection.groups[index]!.sequence;
