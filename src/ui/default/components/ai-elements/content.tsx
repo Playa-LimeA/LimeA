@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
+import { cn } from 'cn';
 import { WrapText } from 'lucide-react';
 import { cjk } from '@streamdown/cjk';
 import { marked } from 'marked';
@@ -116,7 +117,7 @@ function MarkdownCodeBlock({ code, language }: { code: string; language: string 
   const iconExtension = codeIconExtensions[language] ?? language;
 
   return (
-    <div className="chat-code-block" data-wrapped={wrapLongLines}>
+    <div className="chat-code-block" data-wrapped={wrapLongLines} data-not-typeset>
       <div className="chat-code-block-header">
         <div className="chat-code-block-language">
           <FileIcon path={`code.${iconExtension}`} size="var(--ui-icon-sm)" />
@@ -352,7 +353,7 @@ function AssistantContentBlock(props: BlockProps) {
     );
   if (view) return <OutputViewContent view={view} code={block.code} />;
   return (
-    <div className="chat-output-fallback">
+    <div className="chat-output-fallback" data-not-typeset>
       <p className="chat-output-status">
         {t(block.closed ? 'chat.outputView.invalid' : 'chat.outputView.incomplete')}
       </p>
@@ -376,12 +377,14 @@ function loadHighlighter(): Promise<CodeHighlighterPlugin> {
 export function AssistantMarkdown({
   content,
   streaming,
+  className,
   fileReferences,
   outputViews = false,
   externalMedia = true,
 }: {
   content: string;
   streaming: boolean;
+  className?: string;
   fileReferences?: FileReferenceActions | undefined;
   /** 仅助手正文启用，文件预览、角色说明和工具问题保持普通 Markdown。 */
   outputViews?: boolean;
@@ -430,7 +433,7 @@ export function AssistantMarkdown({
           <Streamdown
             // Streamdown 的 memo 不比较 rehypePlugins；上下文启停必须重建清理配置。
             key={referencesAvailable ? 'file-references' : 'markdown'}
-            className="chat-markdown"
+            className={cn('chat-markdown', className)}
             codeBlockMaxHeight="min(80vh, 720px)"
             components={markdownComponents}
             controls={markdownControls}

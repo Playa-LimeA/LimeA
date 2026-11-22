@@ -12,7 +12,7 @@
 | -------------------------------------- | --------------------------------------------------------------------------------------- |
 | 窗口、正文、面板、控件、卡片与弹层     | `--shell-canvas`、`--background`、`--panel`、`--surface*`、`--card`、`--popover`        |
 | 正文、说明和次要文字                   | `--foreground`、`--muted-foreground`、`--subtle-foreground`                             |
-| 重点色按钮、按钮文字、链接和图标、焦点 | `--primary`、`--primary-foreground`、`--primary-ink`、`--ring`                          |
+| 重点色按钮、用户气泡、链接、图标、焦点 | `--primary`、`--primary-foreground`、`--primary-ink`、`--ring`                          |
 | 成功、警告、失败、模型不可用与性别标记 | `--success`、`--warning`、`--destructive`、`--ui-model-unavailable`、`--ui-gender-*`    |
 | 图表、滚动条、阴影、遮罩和滑块         | `--chart-*`、`--ui-scrollbar-*`、`--ui-shadow-*`、`--ui-overlay-scrim`、`--ui-slider-*` |
 
@@ -33,6 +33,8 @@
 `src/shared/contracts/appearance.ts` 的契约统一校验并保存外观。`colorScheme` 为 `dark` / `light`，旧文件缺省为深色；不需要数据库迁移。预置重点色表供设置页和运行时共用，自定义色继续推导按钮文字与焦点色。
 
 原有 `shellCanvasColor`、`backgroundColor`、`panelColor` 保留为深色的自定义底色；浅色使用 `lightThemeColors` 下的同名三项。切换主题不会丢弃任一套自定义值。取色器显示当前主题的颜色，“恢复默认”只恢复当前项；“恢复全部外观默认值”恢复深色主题、两套底色、重点色和消息排版。
+
+助手回复正文与“消息排版”预览共用 shadcn Typeset（文章排版样式）。现有的字号、行高、段间距和标题设置继续生效，正文与标题沿用应用当前字体。聊天中的 Markdown（轻量标记语言）仍由 Streamdown（流式 Markdown 渲染库）渲染。[Typeset 官方文档](https://ui.shadcn.com/docs/typeset)
 
 底色仍只写入 `--ui-theme-*` 覆盖变量，值等于当前主题默认值时清除覆盖。壁纸继续复用宿主材质层和语义颜色，外框加深仍遵循插件的加深设置。自定义底色与任意壁纸不保证固定对比度，需由用户结合内容调整。
 

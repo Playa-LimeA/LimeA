@@ -644,7 +644,15 @@ test('浅色主题切换、独立底色、对比度和重启恢复', { timeout: 
     await waitForSettings(page, customized);
     await page.getByRole('button', { name: '返回工作区', exact: true }).click();
     await page.locator('.ant-sender-input:visible').waitFor();
-    const inputColor = await page.locator('.ant-sender-input:visible').evaluate((node) => {
+    const inputColor = await page.locator('.ant-sender-input:visible').evaluate(async (node) => {
+      // 输入框的主题色有过渡，等最终颜色渲染后再测对比度。
+      const transitions = node
+        .getAnimations()
+        .filter(
+          (animation) =>
+            animation instanceof CSSTransition && animation.transitionProperty === 'color',
+        );
+      await Promise.all(transitions.map((transition) => transition.finished));
       const context = document.createElement('canvas').getContext('2d')!;
       context.fillStyle = getComputedStyle(node).color;
       context.fillRect(0, 0, 1, 1);

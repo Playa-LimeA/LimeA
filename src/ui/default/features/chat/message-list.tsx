@@ -23,6 +23,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Bubble, BubbleContent } from '../../components/ui/bubble';
 import { Button } from '../../components/ui/button';
 import type { ChatMessage, ChatApi } from '../../../../shared/contracts/chat';
 import type { FileReference } from '../../../../shared/file-reference';
@@ -548,25 +549,27 @@ export function MessageList({
                         <ConversationCommandChip command={message.command.command} />
                       )}
                       <div className="chat-message-user">
-                        <div className="chat-message-bubble">
-                          <UserMessageContent
-                            content={message.content}
-                            {...(message.inputContext
-                              ? { inputContext: message.inputContext }
-                              : {})}
-                          />
-                          {message.attachments?.length ? (
-                            <AttachmentList
-                              attachments={message.attachments}
-                              scopeFor={(attachment) => ({
-                                scope: 'message',
-                                sessionId: message.sessionId,
-                                messageId: message.messageId,
-                                attachmentId: attachment.attachmentId,
-                              })}
+                        <Bubble align="end" variant="default">
+                          <BubbleContent className="chat-message-bubble overflow-visible rounded-2xl">
+                            <UserMessageContent
+                              content={message.content}
+                              {...(message.inputContext
+                                ? { inputContext: message.inputContext }
+                                : {})}
                             />
-                          ) : null}
-                        </div>
+                            {message.attachments?.length ? (
+                              <AttachmentList
+                                attachments={message.attachments}
+                                scopeFor={(attachment) => ({
+                                  scope: 'message',
+                                  sessionId: message.sessionId,
+                                  messageId: message.messageId,
+                                  attachmentId: attachment.attachmentId,
+                                })}
+                              />
+                            ) : null}
+                          </BubbleContent>
+                        </Bubble>
                         <span aria-hidden="true" className="chat-message-avatar">
                           {userAvatarUrl ? (
                             <img alt="" draggable={false} src={userAvatarUrl} />

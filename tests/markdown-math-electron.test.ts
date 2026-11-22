@@ -180,6 +180,99 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
       append('\n\n');
     });
 
+    await t.test('助手正文的段落、标题和列表沿用消息排版设置', async () => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      append(
+        '## 周末出行计划\n\n' +
+          '建议把主要行程放在上午，下午留给散步和休息。市区景点之间步行即可，带一把轻便的伞就够了。\n\n' +
+          '如果天气不好，可以把公园换成博物馆。两条路线都能从车站出发，返程也方便。\n\n' +
+          '### 上午安排\n\n' +
+          '- **09:30** 从车站出发，沿河步行到公园。\n' +
+          '- **11:00** 找一家附近的咖啡店休息。\n' +
+          '  - 下雨时可以直接去博物馆。\n\n' +
+          '出发前把 `trip/weekend.md` 下载到手机，再加上 `offline` 标记。\n\n',
+      );
+      const reply = markdown();
+      const title = reply.getByRole('heading', { name: '周末出行计划' });
+      await title.waitFor();
+      await reply.getByText('offline', { exact: true }).waitFor();
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      assert.equal(await reply.evaluate((element) => element.classList.contains('typeset')), true);
+
+      const layout = await reply.evaluate((element) => {
+        const typography = {
+          '--ui-message-font-size': '20px',
+          '--ui-message-line-height': '1.9',
+          '--ui-message-block-space': '14px',
+          '--ui-message-heading-space-before': '22px',
+          '--ui-message-heading-space-after': '9px',
+          '--primary-ink': 'rgb(90, 120, 200)',
+        };
+        const style = (selector: string) => getComputedStyle(element.querySelector(selector)!);
+        const { style: overrides } = document.documentElement;
+        for (const [name, value] of Object.entries(typography)) overrides.setProperty(name, value);
+        try {
+          const firstItem = element.querySelector('h3 + ul > li')!.getBoundingClientRect();
+          const heading = element.querySelector('h3')!.getBoundingClientRect();
+          return {
+            fontSize: style('h2 + p').fontSize,
+            lineHeight: style('h2 + p').lineHeight,
+            fontFamily: getComputedStyle(element).fontFamily,
+            parentFontFamily: getComputedStyle(element.parentElement!).fontFamily,
+            paragraphSpace: style('h2 + p + p').marginBlockStart,
+            headingBefore: style('h2').marginBlockStart,
+            headingAfter: style('h2 + p').marginBlockStart,
+            listAfterHeading: style('h3 + ul').marginBlockStart,
+            firstItemGap: firstItem.top - heading.bottom,
+            paragraphAfterList: style('ul + p').marginBlockStart,
+            itemPadding: style('li').paddingBlockStart,
+            listPosition: style('ul').listStylePosition,
+            nestedMarker: style('ul ul').listStyleType,
+            inlineCode: Array.from(element.querySelectorAll('code.chat-inline-code'), (code) => {
+              const { backgroundColor, color, padding } = getComputedStyle(code);
+              return { backgroundColor, color, padding };
+            }),
+          };
+        } finally {
+          for (const name of Object.keys(typography)) overrides.removeProperty(name);
+        }
+      });
+      const { fontFamily, parentFontFamily, ...spacing } = layout;
+      assert.equal(fontFamily, parentFontFamily);
+      assert.deepEqual(spacing, {
+        fontSize: '20px',
+        lineHeight: '38px',
+        paragraphSpace: '14px',
+        headingBefore: '22px',
+        headingAfter: '9px',
+        listAfterHeading: '9px',
+        firstItemGap: 9,
+        paragraphAfterList: '14px',
+        itemPadding: '0px',
+        listPosition: 'outside',
+        nestedMarker: 'circle',
+        inlineCode: Array.from({ length: 2 }, () => ({
+          backgroundColor: 'rgba(0, 0, 0, 0)',
+          color: 'rgb(90, 120, 200)',
+          padding: '0px',
+        })),
+      });
+      await mkdir(resolve('artifacts'), { recursive: true });
+      await reply.scrollIntoViewIfNeeded();
+      const bounds = (await reply.boundingBox())!;
+      const { y } = (await title.boundingBox())!;
+      await page.screenshot({
+        animations: 'disabled',
+        clip: {
+          x: bounds.x - 12,
+          y: y - 8,
+          width: bounds.width + 24,
+          height: bounds.y + bounds.height - y + 20,
+        },
+        path: resolve('artifacts/markdown-typeset-reply.png'),
+      });
+    });
+
     await t.test('未闭合块公式提前排版，半个命令恢复后不残留错误节点', async () => {
       append('行内公式 $e^{i\\pi}+1=0$。\n\n$$\n\\frac{1}{');
       await markdown().locator('.katex-error').waitFor();

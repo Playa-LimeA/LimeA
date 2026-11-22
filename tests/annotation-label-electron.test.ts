@@ -349,7 +349,30 @@ test(
         '图片标注：区域1',
         '图片标注：区域3',
       ]);
-      const bubble = message.locator('.chat-message-bubble');
+      const bubble = message.locator(
+        '[data-slot="bubble"][data-align="end"][data-variant="default"] > [data-slot="bubble-content"]',
+      );
+      const assertAccentBubble = async () => {
+        const palette = await bubble.evaluate((element) => {
+          const theme = getComputedStyle(document.documentElement);
+          const expected = document.createElement('span').style;
+          expected.backgroundColor = theme.getPropertyValue('--primary').trim();
+          expected.color = theme.getPropertyValue('--primary-foreground').trim();
+          const style = getComputedStyle(element);
+          const label = element.querySelector('.annotation-message-label')!;
+          return {
+            background: style.backgroundColor,
+            foreground: style.color,
+            label: getComputedStyle(label).color,
+            primary: expected.backgroundColor,
+            primaryForeground: expected.color,
+          };
+        });
+        assert.equal(palette.background, palette.primary);
+        assert.equal(palette.foreground, palette.primaryForeground);
+        assert.equal(palette.label, palette.primaryForeground);
+      };
+      await assertAccentBubble();
       assert.equal(
         await bubble.textContent(),
         [
@@ -423,6 +446,10 @@ test(
       await page.getByRole('combobox', { name: '明暗主题' }).click();
       await page.getByRole('option', { name: '浅色', exact: true }).click();
       await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+      await page.getByRole('radio', { name: '冷紫蓝', exact: true }).click();
+      await page.waitForFunction(
+        () => document.documentElement.style.getPropertyValue('--primary') === '#4c65ca',
+      );
       await page.locator('.settings-back:visible').click();
       await page.locator('button.sidebar-profile:visible').click();
       const language = page.getByRole('menuitem', { name: /^界面语言/ });
@@ -436,6 +463,7 @@ test(
         'Image annotation: Region 1',
         'Image annotation: Region 3',
       ]);
+      await assertAccentBubble();
       await app.evaluate(({ BrowserWindow }) =>
         BrowserWindow.getAllWindows()[0]!.setSize(900, 820),
       );

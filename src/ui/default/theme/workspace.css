@@ -1627,19 +1627,31 @@ body[data-sidebar-resizing='true'] * {
     -1 * (var(--ui-space-10) + var(--ui-space-2) + var(--ui-space-1) + var(--ui-space-0-5))
   );
 }
-.chat-message-bubble {
-  width: fit-content;
+.chat-message-user > [data-slot='bubble'] {
+  align-self: flex-start;
   max-width: min(78%, var(--ui-user-message-width));
-  margin-left: auto;
-  padding: var(--ui-space-2-5) var(--ui-space-3);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--ui-radius-input);
-  background: var(--surface);
-  color: var(--foreground);
+}
+.chat-message-bubble {
   font-size: var(--ui-text-base);
   line-height: var(--ui-leading-prose);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.chat-message-user
+  .chat-message-bubble
+  :is(
+    .annotation-message-label,
+    .knowledge-input-label,
+    .skill-mention-chip,
+    .plugin-mention-chip
+  ) {
+  --ring: var(--primary-foreground);
+  color: inherit;
+}
+.chat-message-user
+  .chat-message-bubble
+  :is(.annotation-message-label, .knowledge-input-label):is(:hover, [data-state='open']) {
+  background: color-mix(in oklab, currentColor 8%, transparent);
 }
 .chat-message-actions {
   display: flex;
@@ -1684,6 +1696,50 @@ body[data-sidebar-resizing='true'] * {
   line-height: var(--ui-message-line-height);
   letter-spacing: var(--ui-tracking-prose);
   overflow-wrap: anywhere;
+}
+:is(.chat-markdown, .settings-type-preview).typeset {
+  --typeset-size: var(--ui-message-font-size);
+  --typeset-leading: var(--ui-message-line-height);
+  --typeset-flow: var(--ui-message-block-space);
+  --typeset-font-body: var(--font-ui);
+  --typeset-font-heading: var(--font-ui);
+
+  font-size: var(--typeset-size);
+  overflow-wrap: anywhere;
+
+  & > :where(h1, h2, h3, h4, h5, h6):not(:first-child) {
+    margin-block-start: var(--ui-message-heading-space-before);
+  }
+  & > :where(h1, h2, h3, h4, h5, h6) + :where(p, ul, ol, blockquote) {
+    margin-block-start: var(--ui-message-heading-space-after);
+  }
+  & :where(ul, ol) > li:first-child:not(:where([data-not-typeset] *)) {
+    margin-block-start: 0;
+  }
+  & code.chat-inline-code {
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+}
+/* 让 Typeset 管理正文块、标题和列表间距，保留 Streamdown 的其他实用类。 */
+@layer utilities {
+  .chat-assistant-content .chat-markdown.typeset {
+    & > :where(*),
+    & :where([data-streamdown^='heading-']) {
+      margin-block: revert-layer;
+    }
+    & :where([data-streamdown='ordered-list'], [data-streamdown='unordered-list']) {
+      list-style: revert-layer;
+      padding-inline-start: revert-layer;
+    }
+    & [data-streamdown='list-item'] {
+      padding-block: 0;
+    }
+    & [data-streamdown='list-item'] > p {
+      display: revert-layer;
+    }
+  }
 }
 /* 后续分片会把旧字的时长归零。入场过渡保留开始时的节奏，让仍在淡入的字自然显现。 */
 .chat-assistant-content [data-sd-animate] {
@@ -1737,11 +1793,13 @@ body[data-sidebar-resizing='true'] * {
 .chat-assistant-content > :last-child {
   margin-bottom: 0;
 }
-.chat-assistant-content :where(p, ul, ol, blockquote, pre, table) {
+.chat-assistant-content :where(p, ul, ol, blockquote, pre, table):not(:where(.typeset *)) {
   margin-block: var(--ui-message-block-space);
 }
-.chat-assistant-content :where(h1, h2, h3, h4, h5, h6) {
+.chat-assistant-content :where(h1, h2, h3, h4, h5, h6):not(:where(.typeset *)) {
   margin: var(--ui-message-heading-space-before) 0 var(--ui-message-heading-space-after);
+}
+.chat-assistant-content :where(h1, h2, h3, h4, h5, h6) {
   font-weight: var(--ui-weight-semibold);
   line-height: var(--ui-leading-label);
   text-wrap: pretty;
@@ -1772,10 +1830,10 @@ body[data-sidebar-resizing='true'] * {
 .chat-assistant-content :where(strong) {
   font-weight: var(--ui-message-strong-weight);
 }
-.chat-assistant-content :where(ul, ol) {
+.chat-assistant-content :where(ul, ol):not(:where(.typeset *)) {
   padding-left: 1.5em;
 }
-.chat-assistant-content li + li {
+.chat-assistant-content li + li:not(:where(.typeset *)) {
   margin-top: var(--ui-space-1-5);
 }
 .chat-assistant-content blockquote {

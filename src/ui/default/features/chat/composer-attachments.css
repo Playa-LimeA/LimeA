@@ -27,6 +27,9 @@
   background: var(--surface);
   font-size: var(--ui-text-caption);
 }
+.message-attachments .composer-attachment {
+  color: var(--foreground);
+}
 .composer-attachment[data-status='error'] {
   border-color: var(--destructive);
   color: var(--destructive);

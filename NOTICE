@@ -101,8 +101,10 @@ Microsoft MXC
 Streamdown、Lucide、TanStack Virtual、react-resizable-panels、Vercel AI SDK 等 npm 生态组件，各依其自身许可分发。
 完整清单在打包流程中生成，输出到 THIRD-PARTY-NOTICES.md。
 
-Item 和 Separator 源码通过 shadcn CLI 4.21.4 从官方注册表生成，使用上游 MIT 许可；
-本地文件位于 src/ui/default/components/ui/item.tsx 和 separator.tsx。
+Item、Separator 和 Bubble 源码来自 shadcn 官方注册表，使用上游 MIT 许可；
+本地文件位于 src/ui/default/components/ui/item.tsx、separator.tsx 和 bubble.tsx。
+Typeset 排版样式来自 https://ui.shadcn.com/typeset.css，保存在 src/ui/default/theme/typeset.css，
+完整许可声明见 LICENSES/shadcn-UI-LICENSE.txt。
 模型请求退避复用 @ai-sdk/provider-utils 的公开函数，没有复制 ZCode 的重试运行器。
 ================================================================================
 8. Vercel AI Elements

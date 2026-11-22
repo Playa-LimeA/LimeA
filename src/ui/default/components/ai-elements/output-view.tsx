@@ -47,7 +47,12 @@ export function OutputViewContent({ view, code }: { view: OutputView; code: stri
   const total =
     view.type === 'distribution' ? view.items.reduce((sum, item) => sum + item.value, 0) : 0;
   return (
-    <section className="chat-output-view" data-output-view={view.type} aria-labelledby={titleId}>
+    <section
+      className="chat-output-view"
+      data-output-view={view.type}
+      data-not-typeset
+      aria-labelledby={titleId}
+    >
       <h3 id={titleId}>{view.title}</h3>
       {view.type === 'image-list' && (
         <ul className="chat-output-images">

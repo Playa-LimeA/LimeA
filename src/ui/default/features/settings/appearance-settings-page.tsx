@@ -415,7 +415,7 @@ export function AppearanceSettingsPage() {
               ))}
               <section className="settings-type-group">
                 <h3 className="settings-type-group-title">{t('settings.markdownPreview')}</h3>
-                <div className="settings-type-preview chat-assistant-content">
+                <div className="settings-type-preview chat-assistant-content typeset">
                   <h1>{t('settings.markdownPreviewHeading1')}</h1>
                   <h2>{t('settings.markdownPreviewHeading2')}</h2>
                   <h3>{t('settings.markdownPreviewHeading3')}</h3>

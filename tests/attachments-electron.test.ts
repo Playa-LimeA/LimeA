@@ -139,9 +139,14 @@ test(
       assert.match(received[0]!, /data:image\//, '视觉模型收到图片像素');
       assert.match(received[0]!, /预算：三万八千元/);
       assert.doesNotMatch(received[0]!, /attachmentImage/);
-      await page
-        .locator('.message-attachments .composer-attachment', { hasText: 'notes.md' })
-        .waitFor();
+      const sentAttachment = page.locator('.message-attachments .composer-attachment', {
+        hasText: 'notes.md',
+      });
+      await sentAttachment.waitFor();
+      assert.equal(
+        await sentAttachment.evaluate((element) => getComputedStyle(element).color),
+        await page.locator('html').evaluate((element) => getComputedStyle(element).color),
+      );
       assert.equal(await page.locator('.composer-attachments .composer-attachment').count(), 0);
 
       // 预览已发送消息里的图片快照。
