@@ -71,6 +71,9 @@ export interface DesktopApi
     AutomationsApi {
   mcp: import('./mcp').McpApi;
   memory: import('./memory').MemoryApi;
+  momentsRequest(
+    input: import('./moments').MomentsRequest,
+  ): Promise<import('./moments').MomentsState>;
   exportMemory(): Promise<{ status: 'cancelled' } | { status: 'saved'; path: string }>;
   getUserProfile(): Promise<UserProfile>;
   saveUserProfile(profile: UserProfile): Promise<UserProfile>;

@@ -15,6 +15,7 @@ import {
   Palette,
   Settings2,
   SlidersHorizontal,
+  TreePalm,
   Smartphone,
   Sparkles,
   Store,
@@ -37,6 +38,7 @@ type SettingsNavItem = {
 };
 
 export type SettingsPageId =
+  | 'moments'
   | 'mcp'
   | 'memory'
   | 'browser'
@@ -92,6 +94,7 @@ export function SettingsSidebar({
           page: 'characters',
           active: page === 'characters',
         },
+        { label: t('chat.moments'), icon: TreePalm, page: 'moments', active: page === 'moments' },
         {
           label: t('settings.characterMarket'),
           icon: Store,

@@ -6,6 +6,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
   if (!bridge) throw new Error(i18n.t('errors.bridgeMissing'));
 
   return {
+    momentsRequest: (input) => bridge.momentsRequest(input),
     mcp: bridge.mcp,
     memory: bridge.memory,
     exportMemory: () => bridge.exportMemory(),

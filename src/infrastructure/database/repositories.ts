@@ -1,3 +1,5 @@
+import { createMomentsRepositories } from './moments.ts';
+import type { MomentsStore } from '../../application/ports/moments-store.ts';
 import { pluginPromptDisplayText } from '../../shared/plugin-prompt.ts';
 import { createMessageInputContexts } from './message-input-contexts.ts';
 import { messageInputContextSchema } from '../../shared/contracts/message-input-context.ts';
@@ -284,6 +286,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       KnowledgeStore &
       ContextArchiveStore &
       ContextCompactionProgressStore &
+      MomentsStore &
       MemoryStore &
       McpStore)
   ]: (
@@ -304,6 +307,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         KnowledgeStore &
         ContextArchiveStore &
         ContextCompactionProgressStore &
+        MomentsStore &
         MemoryStore &
         McpStore)[K]
     >
@@ -325,6 +329,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         KnowledgeStore &
         ContextArchiveStore &
         ContextCompactionProgressStore &
+        MomentsStore &
         MemoryStore &
         McpStore)[K]
     >
@@ -717,6 +722,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...createFileChangeRepositories(db, (action) => transaction(db, action)),
     ...createImageContextRepositories(db, (action) => transaction(db, action)),
     ...createMessageImageRepositories(db, (action) => transaction(db, action)),
+    ...createMomentsRepositories(db, (action) => transaction(db, action)),
     ...memory,
     ...createMcpRepositories(db, (action) => transaction(db, action)),
     ...createImageAnnotationRepositories(db, (action) => transaction(db, action)),

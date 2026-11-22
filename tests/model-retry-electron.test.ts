@@ -10,7 +10,7 @@ import electronPath from 'electron';
 import { _electron as electron } from 'playwright';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 
-test('真实桌面重试、工作区内错误详情、复制脱敏与重启记录恢复', { timeout: 90000 }, async () => {
+test('真实桌面模型经代理重试、流式恢复并拒绝重定向', { timeout: 90000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-retry-ui-'));
   let application;
   const diagnostics = [];
@@ -18,14 +18,32 @@ test('真实桌面重试、工作区内错误详情、复制脱敏与重启记�
   let reasoningRequests = 0;
   let reasoningMode = false;
   let interruptedMode = false;
+  let redirectMode = false;
+  const baseURL = 'http://limea-model.invalid/v1';
+  const redirectTarget = 'http://limea-redirect.invalid/v1/responses';
+  const proxyRequests: { url: string; authenticated: boolean }[] = [];
   const releaseReasoning = Promise.withResolvers<void>();
   const releaseAnswer = Promise.withResolvers<void>();
   const server = createServer(async (request, response) => {
+    const url = request.url ?? '';
+    if (!url.startsWith(baseURL + '/') && url !== redirectTarget) {
+      response.writeHead(502).end();
+      return;
+    }
     for await (const chunk of request) {
       void chunk;
       /* 消费测试请求；不记录认证头或用户请求副本。 */
     }
+    proxyRequests.push({
+      url,
+      authenticated: request.headers.authorization === 'Bearer retry-ui-private-key',
+    });
     requests++;
+    if (redirectMode) {
+      if (url === redirectTarget) response.writeHead(400).end();
+      else response.writeHead(307, { location: redirectTarget }).end();
+      return;
+    }
     if (interruptedMode) {
       response.writeHead(200, { 'content-type': 'text/event-stream' });
       response.end(protocolStream('responses', { chunks: ['中断前的部分回答'], finish: false }));
@@ -77,11 +95,12 @@ test('真实桌面重试、工作区内错误详情、复制脱敏与重启记�
   };
   delete env.ELECTRON_RUN_AS_NODE;
   delete env.ELECTRON_RENDERER_URL;
+  let proxyPort: number;
   const launch = async () => {
     application = await electron.launch({
       // electron 的默认导出类型是跨进程导出对象，运行时在普通 Node 下解析为二进制路径字符串。
       executablePath: electronPath as unknown as string,
-      args: [resolve('.')],
+      args: [resolve('.'), `--proxy-server=http://127.0.0.1:${proxyPort}`],
       env,
     });
     application.process().stderr.on('data', (chunk) => diagnostics.push(chunk.toString()));
@@ -102,7 +121,7 @@ test('真实桌面重试、工作区内错误详情、复制脱敏与重启记�
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     // 已在 listening 后取址，实际类型是 AddressInfo。
-    const port = (server.address() as AddressInfo).port;
+    proxyPort = (server.address() as AddressInfo).port;
     let page = await launch();
     await application.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].setSize(1440, 1000),
@@ -122,7 +141,7 @@ test('真实桌面重试、工作区内错误详情、复制脱敏与重启记�
         defaultOfferingId: model.offeringId,
         models: [{ offeringId: model.offeringId, settings: { maxOutputTokens: 128 } }],
       });
-    }, `http://127.0.0.1:${port}/v1`);
+    }, baseURL);
     await page.reload();
     const input = page.locator('.cy-composer textarea');
     await input.fill('重试界面验证');
@@ -249,7 +268,7 @@ test('真实桌面重试、工作区内错误详情、复制脱敏与重启记�
         defaultOfferingId: channel.models[0].offeringId,
         models: [{ offeringId: channel.models[0].offeringId, settings: { maxOutputTokens: 128 } }],
       });
-    }, `http://127.0.0.1:${port}/v1`);
+    }, baseURL);
     await page.reload();
     await page.locator('.cy-composer textarea').fill('断流恢复验证');
     await page.locator('.cy-composer textarea').press('Enter');
@@ -281,6 +300,21 @@ test('真实桌面重试、工作区内错误详情、复制脱敏与重启记�
       interruptedAttempts,
     );
     assert.equal(requests, 6, '重启保留 interrupted 失败事实，不自动重发');
+    redirectMode = true;
+    await page.reload();
+    await page.locator('.cy-composer textarea').fill('重定向阻断验证');
+    await page.locator('.cy-composer textarea').press('Enter');
+    await page.locator('.model-request-notice[data-state="failed"]').waitFor();
+    assert.deepEqual(
+      proxyRequests.map((request) => request.url),
+      [
+        ...Array<string>(5).fill(`${baseURL}/chat/completions`),
+        `${baseURL}/responses`,
+        `${baseURL}/responses`,
+      ],
+      '模型请求必须经过代理，且不请求重定向目标',
+    );
+    assert.ok(proxyRequests.every((request) => request.authenticated));
   } catch (error) {
     throw new Error('桌面重试验收失败\n' + diagnostics.join('').slice(-6000), { cause: error });
   } finally {

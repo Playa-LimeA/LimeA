@@ -403,5 +403,10 @@
     "id": "0089_message_attachments",
     "file": "0089_message_attachments.sql",
     "sha256": "6dde962d78279abd27d5e86840c36a6ac65155214195029a1551c38068711c02"
+  },
+  {
+    "id": "0090_moments",
+    "file": "0090_moments.sql",
+    "sha256": "6b3e4ce11e4c3f7c37eeadc02cd3830c8e2397bac43aeccce2b269d7b051ed5f"
   }
 ]

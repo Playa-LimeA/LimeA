@@ -1685,6 +1685,21 @@ body[data-sidebar-resizing='true'] * {
   letter-spacing: var(--ui-tracking-prose);
   overflow-wrap: anywhere;
 }
+/* 后续分片会把旧字的时长归零。入场过渡保留开始时的节奏，让仍在淡入的字自然显现。 */
+.chat-assistant-content [data-sd-animate] {
+  animation: none;
+  transition: opacity var(--sd-duration) var(--sd-easing) var(--sd-delay, 0ms);
+  @starting-style {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-assistant-content [data-sd-animate],
+  .chat-assistant-content [data-sd-animate-marker]::marker {
+    animation: none;
+    transition: none;
+  }
+}
 .chat-markdown-loading {
   color: var(--subtle-foreground);
 }

@@ -5,6 +5,7 @@ import { isMcpToolName } from '../../shared/contracts/mcp.ts';
 import { createGithubDeviceProvider } from '../../application/connections/github-device.ts';
 import { createWorkspacePaths } from '../../infrastructure/filesystem/workspace-paths.ts';
 import { createMemoryService } from '../../application/memory/memory-service.ts';
+import { createMomentsService } from '../../application/moments/moments-service.ts';
 import { createMemoryContext } from '../../application/memory/memory-context.ts';
 import { isConnectionWriteTool } from '../../application/connections/providers/connection-operations.ts';
 import { applyConnectionToolPolicy } from './connection-tool-policy.ts';
@@ -126,6 +127,7 @@ import {
 } from '../../application/conversations/session-input-service';
 
 export function composeServices(options: {
+  modelFetch: typeof fetch;
   mcpHost?: (
     request: import('../../shared/contracts/mcp.ts').McpHostRequest,
   ) => Promise<import('../../shared/contracts/mcp.ts').McpHostReply>;
@@ -503,7 +505,8 @@ export function composeServices(options: {
     .then(() => skills.initialize())
     .then(() => automations.initialize())
     .then(() => database.store.recoverKnowledge({ now: Date.now() }))
-    .then(() => memory.start());
+    .then(() => memory.start())
+    .then(() => moments.start());
   void ready.then(() => sandbox.prepare()).catch(() => {});
   // 定时任务服务要在 runs 之前创建：内置工具表需要立即拿到它的依赖面。
   // 派发用的 startRun 闭包引用后面才定义的 chat，调用发生在初始化之后。
@@ -537,8 +540,31 @@ export function composeServices(options: {
     store: database.store,
     resolveConnection: async (selection) =>
       (await options.resolveModelConnection?.(selection))?.connection ?? null,
-    createModel: (connection) => createModelDriver({ ...connection, nativeWebSearch: false }),
+    createModel: (connection) =>
+      createModelDriver({ ...connection, nativeWebSearch: false }, undefined, {
+        fetch: options.modelFetch,
+      }),
     onError: (code) => console.warn('[LimeA] 记忆整理状态', code),
+  });
+  const moments = createMomentsService({
+    store: database.store,
+    currentModel: async () => {
+      const current = await options.resolveModelConnection?.();
+      if (!current) return null;
+      const model = await createModelDriver(
+        { ...current.connection, nativeWebSearch: false },
+        undefined,
+        {
+          fetch: options.modelFetch,
+        },
+      );
+      return {
+        model,
+        replyLanguage: current.userProfile.replyLanguage,
+        nickname: current.userProfile.nickname,
+      };
+    },
+    onError: () => console.warn('[LimeA] 朋友圈调度暂不可用'),
   });
   const prepareMemoryContext = createMemoryContext({
     store: database.store,
@@ -923,6 +949,7 @@ export function composeServices(options: {
         connection,
         reasoningLevel,
         {
+          fetch: options.modelFetch,
           imageFiles,
           systemPrompts,
           readModelPreferences: modelPreferences.get,
@@ -970,6 +997,7 @@ export function composeServices(options: {
   return {
     connections,
     memory: memory.api,
+    moments: moments.api,
     mcp: mcp.api,
     knowledge: knowledgeManagement,
     agents,
@@ -1019,6 +1047,11 @@ export function composeServices(options: {
       memory.stop();
       let failure: unknown;
       try {
+        await moments.dispose();
+      } catch (error) {
+        failure = error;
+      }
+      try {
         await files.dispose();
         await automations.dispose();
         await sessionInputs.dispose();
@@ -1027,7 +1060,7 @@ export function composeServices(options: {
         await modelPreferences.dispose();
         await characterMarketPreferences.dispose();
       } catch (error) {
-        failure = error;
+        failure ??= error;
       }
       try {
         await memory.dispose();

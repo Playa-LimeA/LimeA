@@ -27,9 +27,18 @@ const id = z.string().min(1).max(192);
 /** 尚未开始投递的条目；冻结后不可修改，但仍未进入请求，失败时可以安全退回。 */
 const PENDING: SessionInputState[] = ['queued', 'editing', 'steering', 'frozen'];
 const PENDING_SQL = `('queued','editing','steering','frozen')`;
-const COLUMNS =
-  'input_id,session_id,sequence,request_key,version,content,input_context,plugin_tool,model_selection,reasoning_level,state,target_run_id,run_id,step_id,before_part_ordinal,created_at,updated_at';
 const selectionSchema = z.object({ profileId: id, offeringId: id }).strict();
+
+// 0088 旧库没有附件表。只读取关联是否存在，避免在队列快照中加载附件正文。
+function inputColumns(db: DatabaseSync): string {
+  const attachments = db
+    .prepare("SELECT 1 FROM sqlite_schema WHERE name='message_attachments'")
+    .get();
+  const hasAttachments = attachments
+    ? 'EXISTS (SELECT 1 FROM message_attachments a WHERE a.input_id=session_inputs.input_id)'
+    : '0';
+  return 'session_inputs.*, ' + hasAttachments + ' AS has_attachments';
+}
 
 /** 普通派发的运行请求键；与输入身份一一对应，重复派发命中同一运行。 */
 export const queuedRunRequestKey = (inputId: string) => `session-input:${inputId}`;
@@ -58,6 +67,9 @@ interface Row {
   before_part_ordinal: number | null;
   created_at: number;
   updated_at: number;
+  has_attachments: number;
+  /** 0089 记录最初入队的附件身份，用于同键重试，即使之后手动移除了某个附件。 */
+  attachment_ids?: string | null;
 }
 
 const bytes = (value: string) => new TextEncoder().encode(value).byteLength;
@@ -185,7 +197,7 @@ export function admitQueuedInput(
   now = Date.now(),
 ) {
   const row = db
-    .prepare(`SELECT ${COLUMNS} FROM session_inputs WHERE input_id=?`)
+    .prepare(`SELECT ${inputColumns(db)} FROM session_inputs WHERE input_id=?`)
     .get(admission.inputId) as unknown as Row | undefined;
   const queue = db
     .prepare('SELECT paused,generation FROM session_input_queues WHERE session_id=?')
@@ -274,7 +286,7 @@ export function createSessionInputRepositories(
     const items = (
       db
         .prepare(
-          `SELECT ${COLUMNS} FROM session_inputs WHERE session_id=? AND state IN ${PENDING_SQL} ORDER BY sequence`,
+          `SELECT ${inputColumns(db)} FROM session_inputs WHERE session_id=? AND state IN ${PENDING_SQL} ORDER BY sequence`,
         )
         .all(sessionId) as unknown as Row[]
     ).map((row) => toInput(row, db));
@@ -305,7 +317,7 @@ export function createSessionInputRepositories(
   };
   const load = (sessionId: string, inputId: string) =>
     db
-      .prepare(`SELECT ${COLUMNS} FROM session_inputs WHERE input_id=? AND session_id=?`)
+      .prepare(`SELECT ${inputColumns(db)} FROM session_inputs WHERE input_id=? AND session_id=?`)
       .get(inputId, sessionId) as unknown as Row | undefined;
 
   return {
@@ -342,7 +354,9 @@ export function createSessionInputRepositories(
         }
         if (input.action === 'enqueue') {
           const previous = db
-            .prepare(`SELECT ${COLUMNS} FROM session_inputs WHERE session_id=? AND request_key=?`)
+            .prepare(
+              `SELECT ${inputColumns(db)} FROM session_inputs WHERE session_id=? AND request_key=?`,
+            )
             .get(input.sessionId, input.requestKey) as unknown as Row | undefined;
           const attachmentIds = input.attachmentIds ?? [];
           if (previous) {
@@ -506,7 +520,7 @@ export function createSessionInputRepositories(
         return null;
       const row = db
         .prepare(
-          `SELECT ${COLUMNS} FROM session_inputs WHERE session_id=? AND state IN ('queued','editing') ORDER BY sequence LIMIT 1`,
+          `SELECT ${inputColumns(db)} FROM session_inputs WHERE session_id=? AND state IN ('queued','editing') ORDER BY sequence LIMIT 1`,
         )
         .get(sessionId) as unknown as Row | undefined;
       // 队头在编辑时不跳过它发送后续消息。

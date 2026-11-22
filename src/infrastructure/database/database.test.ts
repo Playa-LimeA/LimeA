@@ -166,6 +166,108 @@ async function migrationFixture(
   return destination;
 }
 
+test('0088 升级后的附件队首照常显示与派发，不能引导，纯文字领取被拒，删除时清理附件', async () => {
+  await temporary(async (directory, databasePath) => {
+    const oldResources = await migrationFixture(directory);
+    const manifestFile = join(oldResources, 'manifest.json');
+    const manifest = JSON.parse(await readFile(manifestFile, 'utf8')) as { id: string }[];
+    await writeFile(manifestFile, JSON.stringify(manifest.filter((row) => row.id < '0089')));
+    const sessionId = 'session';
+    const first = {
+      action: 'enqueue',
+      sessionId,
+      requestKey: 'with-file',
+      content: '读一下附件',
+    } as const;
+    let db = await openDatabase({ databasePath, migrationsDirectory: oldResources });
+    try {
+      db.store.createSession({ sessionId, title: '队列' });
+      const inputId = db.store.sessionInputAction(first).inputId!;
+      assert.equal(db.store.nextSessionInput({ sessionId })?.inputId, inputId);
+      assert.equal(db.store.sessionInputAction(first).outcome, 'ok');
+      db.close();
+      db = await openDatabase({ databasePath, migrationsDirectory: resources });
+      inspect(databasePath, (raw) => {
+        raw
+          .prepare('UPDATE session_inputs SET attachment_ids=? WHERE input_id=?')
+          .run('["file"]', inputId);
+        raw
+          .prepare(
+            `INSERT INTO message_attachments(attachment_id,state,input_id,session_id,ordinal,kind,name,media_type,bytes,text_content,created_at)
+          VALUES('file','queued',?,?,0,'text','note.txt','text/plain',4,'keep',0)`,
+          )
+          .run(inputId, sessionId);
+      });
+      const { store } = db;
+      const { queue } = store.sessionInputAction({ action: 'resume', sessionId });
+      const item = queue.items[0]!;
+      // 附件版本已接入：队列快照带出附件，带附件的消息不能引导。
+      assert.deepEqual(
+        item.attachments?.map((attachment) => attachment.name),
+        ['note.txt'],
+      );
+      assert.equal(item.steerable, false);
+      const target = { sessionId, inputId, version: item.version };
+      assert.equal(
+        store.sessionInputAction({ action: 'steer', ...target, runId: 'run' }).outcome,
+        'not-steerable',
+      );
+      const second = store.sessionInputAction({
+        ...first,
+        requestKey: 'plain',
+        content: '下一条',
+      }).inputId;
+      // 队首照常可派发，候选带出有序附件；不带附件列表的纯文字领取被拒。
+      assert.deepEqual(store.nextSessionInput({ sessionId })?.attachmentIds, ['file']);
+      assert.throws(
+        () =>
+          store.beginRun({
+            ...runInput(),
+            content: first.content,
+            requestKey: 'session-input:' + inputId,
+            queuedInput: { inputId, version: item.version, generation: queue.generation },
+          }),
+        /排队消息/,
+      );
+      assert.equal(store.getRun('run-1'), null);
+      assert.equal(
+        inspect(
+          databasePath,
+          (raw) =>
+            raw
+              .prepare("SELECT text_content FROM message_attachments WHERE attachment_id='file'")
+              .get()['text_content'],
+        ),
+        'keep',
+      );
+      assert.throws(() => store.sessionInputAction(first), /重复请求/);
+      assert.equal(store.sessionInputAction({ action: 'delete', ...target }).outcome, 'ok');
+      assert.equal(
+        inspect(
+          databasePath,
+          (raw) => raw.prepare('SELECT count(*) AS n FROM message_attachments').get()['n'],
+        ),
+        0,
+      );
+      assert.equal(store.nextSessionInput({ sessionId })?.inputId, second);
+      assert.throws(() => store.sessionInputAction(first), /重复请求/);
+      // 附件版允许用户先移除排队附件再派发；最初的 ID 只参与幂等核对。
+      inspect(databasePath, (raw) =>
+        raw
+          .prepare('UPDATE session_inputs SET attachment_ids=? WHERE input_id=?')
+          .run('["removed"]', second!),
+      );
+      assert.equal(store.nextSessionInput({ sessionId })?.inputId, second);
+      assert.throws(
+        () => store.sessionInputAction({ ...first, requestKey: 'plain', content: '下一条' }),
+        /重复请求/,
+      );
+    } finally {
+      db.close();
+    }
+  });
+});
+
 test('首建、输入去重、输出版本、终态和序号在整个数据库重启后保留', async () => {
   await temporary(async (_directory, databasePath) => {
     let database = await openDatabase({ databasePath, migrationsDirectory: resources });

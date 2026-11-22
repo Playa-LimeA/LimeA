@@ -1,3 +1,4 @@
+import type { MomentsStore } from '../../application/ports/moments-store.ts';
 import type { McpStore } from '../../application/ports/mcp-store.ts';
 import type { MemoryStore } from '../../application/ports/memory-store.ts';
 import type { ConnectionStore } from '../../application/ports/connection-store.ts';
@@ -126,8 +127,14 @@ export function createDatabaseClient(options: {
     KnowledgeStore &
     ContextArchiveStore &
     ContextCompactionProgressStore &
+    MomentsStore &
     MemoryStore &
     McpStore = {
+    momentsRequest: (input) => invoke('momentsRequest', input),
+    claimMomentAction: (input) => invoke('claimMomentAction', input),
+    validateMomentAction: (input) => invoke('validateMomentAction', input),
+    settleMomentAction: (input) => invoke('settleMomentAction', input),
+    recoverMomentActions: (input) => invoke('recoverMomentActions', input),
     listMcpServers: (...args) => invoke('listMcpServers', ...args),
     saveMcpServer: (...args) => invoke('saveMcpServer', ...args),
     publishMcpCatalog: (...args) => invoke('publishMcpCatalog', ...args),

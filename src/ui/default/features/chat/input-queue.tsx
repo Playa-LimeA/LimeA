@@ -193,8 +193,12 @@ function QueueItem({
           <button
             type="button"
             disabled={busy}
-            aria-label={t('chat.queue.delete')}
-            title={t('chat.queue.delete')}
+            aria-label={t(
+              item.attachments?.length ? 'chat.queue.deleteWithAttachments' : 'chat.queue.delete',
+            )}
+            title={t(
+              item.attachments?.length ? 'chat.queue.deleteWithAttachments' : 'chat.queue.delete',
+            )}
             onClick={() => void run({ action: 'delete', ...base })}
           >
             <Trash2 aria-hidden="true" className="size-icon-sm" />

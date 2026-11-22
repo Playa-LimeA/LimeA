@@ -1,11 +1,13 @@
 import { mcpZh } from './mcp';
 import { zhPluginDetail } from './plugin-detail';
 import { memoryZh } from './memory';
+import { momentsZh } from './moments';
 import { disclaimerZhCN } from './disclaimer-zh-CN';
 
 export const zhCN = {
   mcp: mcpZh,
   memory: memoryZh,
+  moments: momentsZh,
   pluginDetail: zhPluginDetail,
   disclaimer: disclaimerZhCN,
   contextArchive: {
@@ -1738,6 +1740,7 @@ export const zhCN = {
       resume: '继续发送',
       failed: '队列操作失败，请稍后重试',
       notSteerable: '知识任务和插件启动只能排队',
+      deleteWithAttachments: '删除消息及其排队附件',
       steerLabel: '你（运行中调整）',
       adjustments: ' · 收到 {{count}} 条调整',
       state: {

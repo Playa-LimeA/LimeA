@@ -1,12 +1,14 @@
 import { mcpEn } from './mcp';
 import { enPluginDetail } from './plugin-detail';
 import { memoryEn } from './memory';
+import { momentsEn } from './moments';
 import { type TranslationShape, zhCN } from './zh-CN';
 import { disclaimerEnUS } from './disclaimer-en-US';
 
 export const enUS = {
   mcp: mcpEn,
   memory: memoryEn,
+  moments: momentsEn,
   pluginDetail: enPluginDetail,
   disclaimer: disclaimerEnUS,
   contextArchive: {
@@ -1846,6 +1848,7 @@ export const enUS = {
       resume: 'Resume sending',
       failed: 'Queue action failed. Try again.',
       notSteerable: 'Knowledge tasks and plugin starts can only be queued',
+      deleteWithAttachments: 'Delete message and queued attachments',
       steerLabel: 'You (during run)',
       adjustments: ' · {{count}} adjustments',
       state: {

@@ -256,7 +256,12 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         await page.locator('.settings-page:visible').waitFor();
         await page.locator('.settings-back').click();
         await page.getByRole('complementary', { name: '最近会话' }).waitFor();
-        assert.equal(await page.locator('.sidebar-action-placeholder:disabled').count(), 1);
+        const momentsEntry = page.locator('.workspace-sidebar').getByRole('button', {
+          name: '朋友圈',
+          exact: true,
+        });
+        assert.equal(await momentsEntry.count(), 1);
+        assert.equal(await momentsEntry.isEnabled(), true);
         assert.equal(
           await page
             .locator('.workspace-sidebar')
@@ -1837,6 +1842,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         assert.equal(info.versions.electron, manifest.devDependencies.electron);
         assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
         assert.deepEqual(await page.evaluate(() => Object.keys(window.limea)), [
+          'momentsRequest',
           'mcp',
           'memory',
           'exportMemory',

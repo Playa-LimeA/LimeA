@@ -1,0 +1,198 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import test from 'node:test';
+import electronPath from 'electron';
+import { _electron as electron } from 'playwright';
+import type { DesktopApi } from '../src/shared/contracts/app.ts';
+
+test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久化与分页', { timeout: 90_000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'limea-moments-test-'));
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    LIMEA_USER_DATA_DIR: profile,
+    LIMEA_DISABLE_SANDBOX_SETUP: '1',
+  };
+  delete env['ELECTRON_RUN_AS_NODE'];
+  delete env['ELECTRON_RENDERER_URL'];
+  const launch = () =>
+    electron.launch({
+      executablePath: electronPath as unknown as string,
+      args: [resolve('.')],
+      env: Object.fromEntries(
+        Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined),
+      ),
+    });
+  let app = await launch();
+  try {
+    const page = await app.firstWindow();
+    page.setDefaultTimeout(6000);
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.locator('.workspace-sidebar').first().waitFor();
+    await page.evaluate(async () => {
+      const api = (window as unknown as { limea: DesktopApi }).limea;
+      await api.characterLibrary({ type: 'create', name: '春芽' });
+      await api.characterLibrary({ type: 'create', name: '海盐' });
+      localStorage.setItem('limea.language', 'zh-CN');
+      localStorage.setItem(
+        'limea:moments-preview:v1',
+        JSON.stringify({ enabled: true, pace: 'lively', seeded: true, members: {}, posts: [] }),
+      );
+    });
+    await page.reload();
+    const root = page.locator('main.workspace-root:visible');
+    const entry = () => root.getByRole('button', { name: '朋友圈', exact: true });
+    const settings = page.locator('.moments-settings:visible');
+    const feed = page.locator('.mom-feed:visible');
+    const chatDraft = root.locator('.cy-composer textarea:visible');
+    await chatDraft.fill('回来继续写');
+    await entry().click();
+    const enabled = settings.getByRole('switch');
+    await enabled.waitFor();
+    assert.equal(await enabled.isChecked(), false);
+    await enabled.click();
+    await settings.getByRole('switch', { checked: true }).waitFor();
+    const springLikes = settings.getByRole('combobox', { name: '春芽的点赞活跃度' });
+    assert.equal(await springLikes.isDisabled(), true);
+    await settings.getByRole('button', { name: '将春芽加入朋友圈' }).click();
+    await settings.getByRole('button', { name: '将海盐加入朋友圈' }).click();
+    const options = page.getByRole('listbox');
+    await springLikes.click();
+    await options.waitFor();
+    assert.deepEqual(await options.getByRole('option').allTextContents(), ['关', '低', '中', '高']);
+    await options.getByRole('option', { name: '关', exact: true }).click();
+    await settings.getByRole('combobox', { name: '海盐的发圈活跃度' }).click();
+    await options.getByRole('option', { name: '关', exact: true }).click();
+    await settings.getByRole('combobox', { name: '海盐的评论活跃度' }).click();
+    await options.getByRole('option', { name: '高', exact: true }).click();
+    await settings.getByRole('button', { name: '查看朋友圈' }).click();
+    await feed.getByRole('heading', { name: '这里还没有动态' }).waitFor();
+    assert.equal(await feed.locator('article').count(), 0);
+    const editor = feed.locator('.mom-composer textarea');
+    const publish = feed.getByRole('button', { name: '发布', exact: true });
+    // Exercise the backend's actual validation rejection and verify that the draft survives.
+    const oversized = '长'.repeat(2001);
+    await editor.evaluate((node: HTMLTextAreaElement) => {
+      node.maxLength = 2001;
+    });
+    await editor.fill(oversized);
+    await publish.click();
+    await feed.getByRole('alert').waitFor();
+    assert.equal(await editor.inputValue(), oversized);
+    assert.equal(await feed.locator('article').count(), 0);
+    await editor.fill('');
+    await editor.evaluate((node: HTMLTextAreaElement) => {
+      node.maxLength = 2000;
+    });
+    await feed.getByRole('button', { name: '点名角色' }).click();
+    await feed.locator('.mom-composer textarea').press('End');
+    await page.keyboard.insertText('春');
+    await page.getByRole('option', { name: '春芽' }).click();
+    assert.match(await editor.inputValue(), /@春芽/);
+    await editor.press('End');
+    await editor.pressSequentially(' hello');
+    await page.keyboard.insertText('长'.repeat(2000 - (await editor.inputValue()).length));
+    const fullPost = await editor.inputValue();
+    assert.equal(fullPost.length, 2000);
+    await publish.click();
+    const post = feed
+      .locator('article')
+      .filter({ has: page.locator('.mom-post-text').filter({ hasText: 'hello' }) });
+    await post.waitFor();
+    const submitted = await page.evaluate(async () => {
+      const { posts } = await (window as unknown as { limea: DesktopApi }).limea.momentsRequest({
+        op: 'read',
+      });
+      return posts[0]!;
+    });
+    assert.equal(submitted.mentions[0]?.name, '春芽');
+    assert.equal(submitted.text, fullPost.trim());
+    assert.equal(submitted.replies.length, 0);
+    assert.equal(submitted.likes.length, 0);
+    assert.equal(await editor.inputValue(), '');
+    const like = post.getByRole('button', { name: '赞', exact: true });
+    await like.click();
+    await post.getByRole('button', { name: '取消赞' }).waitFor();
+    await post.getByRole('button', { name: '写评论' }).click();
+    await post.getByRole('textbox').fill('先说一声');
+    await post.getByRole('button', { name: '发送评论' }).click();
+    await post.locator('.mom-comment button').first().click();
+    await post.getByRole('textbox').fill('晚点再聊');
+    await post.getByRole('button', { name: '发送评论' }).click();
+    await post.getByText('晚点再聊', { exact: false }).waitFor();
+    const persisted = await page.evaluate(
+      async () =>
+        (await (window as unknown as { limea: DesktopApi }).limea.momentsRequest({ op: 'read' }))
+          .posts[0]!,
+    );
+    assert.equal(persisted.replies[1]?.replyTo, persisted.replies[0]?.id);
+    assert.deepEqual(
+      persisted.likes.map((like) => like.id),
+      ['$user'],
+    );
+    await feed.getByRole('button', { name: '返回聊天' }).click();
+    assert.equal(await chatDraft.inputValue(), '回来继续写');
+    await entry().click();
+    await root.locator('label[for="conversation-mode-work-chat"]').click();
+    await entry().click();
+    await post.waitFor();
+    await page.reload();
+    await entry().click();
+    await post.waitFor();
+    await page.evaluate(async () => {
+      const api = (window as unknown as { limea: DesktopApi }).limea;
+      for (let n = 0; n < 21; n++) {
+        await api.momentsRequest({
+          op: 'post',
+          id: crypto.randomUUID(),
+          text: '分页动态 ' + n,
+          mentions: [],
+        });
+      }
+    });
+    await app.close();
+    app = await launch();
+    const restored = await app.firstWindow();
+    restored.setDefaultTimeout(6000);
+    restored.on('pageerror', (error) => errors.push(error.message));
+    const restoredRoot = restored.locator('main.workspace-root:visible');
+    const restoredEntry = restoredRoot.getByRole('button', { name: '朋友圈', exact: true });
+    await restoredEntry.click();
+    const restoredFeed = restoredRoot.locator('.mom-feed:visible');
+    await restoredFeed.getByRole('button', { name: '查看更早的动态' }).click();
+    const oldPost = restoredFeed.locator('article').filter({ hasText: 'hello' });
+    await oldPost.getByText('晚点再聊', { exact: false }).waitFor();
+    assert.equal(await restoredFeed.locator('article').count(), 22);
+    await oldPost.getByRole('button', { name: '取消赞' }).click();
+    await oldPost.getByRole('button', { name: '赞', exact: true }).waitFor();
+    await restoredFeed.getByRole('button', { name: '朋友圈设置' }).click();
+    const restoredSettings = restoredRoot.locator('.moments-settings:visible');
+    const saltPosts = restoredSettings.getByRole('combobox', { name: '海盐的发圈活跃度' });
+    assert.equal(await saltPosts.innerText(), '关');
+    assert.equal(
+      await restoredSettings.getByRole('combobox', { name: '海盐的评论活跃度' }).innerText(),
+      '高',
+    );
+    assert.equal(
+      await restoredSettings.getByRole('combobox', { name: '春芽的点赞活跃度' }).innerText(),
+      '关',
+    );
+    await restoredSettings.getByRole('button', { name: '将海盐加入朋友圈' }).click();
+    await restoredSettings
+      .getByRole('button', { name: '将海盐加入朋友圈', pressed: false })
+      .waitFor();
+    assert.equal(await saltPosts.isDisabled(), true);
+    await restoredSettings.getByRole('switch', { checked: true }).click();
+    await restoredSettings.getByRole('switch', { checked: false }).waitFor();
+    await restoredRoot.locator('.settings-sidebar button').first().click();
+    await restoredEntry.click();
+    await restoredSettings.getByRole('switch').waitFor();
+    assert.equal(await restoredSettings.getByRole('switch').isChecked(), false);
+    assert.deepEqual(errors, []);
+  } finally {
+    await app.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});

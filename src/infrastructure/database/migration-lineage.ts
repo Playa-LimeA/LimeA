@@ -60,5 +60,20 @@ export function migrationHistoryCandidates<T extends { id: string; checksum: str
     if (lastApplied === '0082_side_chats')
       candidates.push(migrations.filter((entry) => entry.id !== '0081_memory'));
   }
+  // 首版朋友圈直接从 0088 升至 0090。附件分支本身是完整清单的前缀。
+  if (
+    lastApplied === '0090_moments' &&
+    migrations.some(
+      (entry) =>
+        entry.id === '0089_message_attachments' &&
+        entry.checksum === '6dde962d78279abd27d5e86840c36a6ac65155214195029a1551c38068711c02',
+    ) &&
+    migrations.some(
+      (entry) =>
+        entry.id === '0090_moments' &&
+        entry.checksum === '6b3e4ce11e4c3f7c37eeadc02cd3830c8e2397bac43aeccce2b269d7b051ed5f',
+    )
+  )
+    candidates.push(migrations.filter((entry) => entry.id !== '0089_message_attachments'));
   return candidates;
 }

@@ -20,6 +20,7 @@ import { registerPluginMarketIpc } from './plugin-market-ipc';
 import { registerFilesIpc } from './files-ipc';
 import { registerKnowledgeIpc } from './knowledge-ipc';
 import { registerMemoryIpc } from './memory-ipc';
+import { momentsRequestSchema } from '../../shared/contracts/moments';
 import { registerConversationCommandIpc } from './conversation-command-ipc';
 import { messageImageInputSchema } from '../../shared/contracts/local-images';
 import {
@@ -179,6 +180,18 @@ export function registerDesktopIpc(
   const disposeKnowledge = registerKnowledgeIpc({ backend, assertMainFrame });
   const disposeMcp = registerMcpIpc({ backend, assertMainFrame });
   const disposeMemory = registerMemoryIpc({ backend, assertMainFrame });
+  ipcMain.handle(DESKTOP_IPC.momentsRequest, async (event, raw: unknown) => {
+    assertMainFrame(event);
+    const parsed = momentsRequestSchema.safeParse(raw);
+    if (!parsed.success) return { ok: false, code: 'moments-invalid-request' };
+    try {
+      await backend.start();
+      assertMainFrame(event);
+      return { ok: true, value: await backend.request({ type: 'moments', input: parsed.data }) };
+    } catch {
+      return { ok: false, code: 'moments-operation-failed' };
+    }
+  });
   const disposeConversationCommands = registerConversationCommandIpc({
     backend,
     assertMainFrame,
@@ -1205,6 +1218,7 @@ export function registerDesktopIpc(
     disposeKnowledge();
     disposeMcp();
     disposeMemory();
+    ipcMain.removeHandler(DESKTOP_IPC.momentsRequest);
     disposeConversationCommands();
     disposeSpeech();
     disposeCharacters();

@@ -130,6 +130,56 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
     };
     const markdown = () => page.locator('.chat-assistant-content .chat-markdown');
 
+    await t.test('新字按 32 毫秒间隔淡入，后续分片保留已开始的过渡', async () => {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      append('123');
+      const paragraph = markdown().locator('p').first();
+      await paragraph.getByText('3', { exact: true }).waitFor();
+      await paragraph.evaluate(async (element) => {
+        await Promise.all(element.getAnimations({ subtree: true }).map((fade) => fade.finished));
+        // 在浏览器开始绘制新字时固定观察时刻，断言不依赖测试机的帧率。
+        element.addEventListener('transitionrun', function freeze(event) {
+          const letter = event.target;
+          if (!(letter instanceof HTMLElement) || letter.textContent !== '4') return;
+          element.removeEventListener('transitionrun', freeze);
+          const fade = letter.getAnimations()[0]!;
+          fade.pause();
+          fade.currentTime = fade.effect!.getTiming().delay + 64;
+        });
+      });
+      append('456789');
+      const fourth = paragraph.getByText('4', { exact: true });
+      await page.waitForFunction(() => {
+        const letter = document.querySelector(
+          '.chat-assistant-content p [data-sd-animate]:nth-child(4)',
+        );
+        return letter?.getAnimations()[0]?.playState === 'paused';
+      });
+      const timings = await paragraph.locator('[data-sd-animate]').evaluateAll((letters) =>
+        letters.slice(3).map((letter) => {
+          const style = getComputedStyle(letter);
+          return [
+            style.transitionDuration,
+            style.transitionTimingFunction,
+            parseFloat(style.transitionDelay),
+          ];
+        }),
+      );
+      assert.deepEqual(
+        timings,
+        [0, 32, 64, 96, 128, 160].map((ms) => ['0.16s', 'linear', ms / 1000]),
+      );
+      const opacity = () => fourth.evaluate((letter) => Number(getComputedStyle(letter).opacity));
+      assert.ok(Math.abs((await opacity()) - 0.4) < 0.01);
+      append('。');
+      await paragraph.getByText('。', { exact: true }).waitFor();
+      assert.ok(Math.abs((await opacity()) - 0.4) < 0.01, '新分片不截断正在淡入的字');
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      assert.equal(await opacity(), 1);
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      append('\n\n');
+    });
+
     await t.test('未闭合块公式提前排版，半个命令恢复后不残留错误节点', async () => {
       append('行内公式 $e^{i\\pi}+1=0$。\n\n$$\n\\frac{1}{');
       await markdown().locator('.katex-error').waitFor();
@@ -155,7 +205,9 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
         `长公式：\n\n$$\n${Array.from({ length: 60 }, (_, index) => `x_{${index}}`).join(' + ')}\\tag{1}\n$$\n\n`,
       );
       append('金额 \\$5 到 \\$10；单个金额 $20。\n\n');
-      append('行内代码 `$x^2$`。\n\n```text\n$$x^2$$\n```\n\n[源码](src/example.ts#L2)\n\n');
+      append(
+        '行内代码 `$x^2$` 与路径 `src/example.ts`。\n\n```text\n$$x^2$$\n```\n\n[源码](src/example.ts#L2)\n\n',
+      );
       append('错误公式：\n\n$$\n\\frac{1}{\n$$\n\n后续正文仍然可读。');
       await markdown().getByText('后续正文仍然可读。', { exact: true }).waitFor();
       await markdown()
@@ -166,6 +218,13 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
       assert.equal(await markdown().locator('.chat-code-block .katex').count(), 0);
       assert.match(await markdown().locator('.chat-code-block').textContent(), /\$\$x\^2\$\$/);
       assert.equal(await markdown().locator('p > code').filter({ hasText: '$x^2$' }).count(), 1);
+      assert.equal(
+        await markdown()
+          .locator('code.chat-file-token')
+          .filter({ hasText: 'src/example.ts' })
+          .count(),
+        1,
+      );
       const money = markdown().locator('p').filter({ hasText: '金额 $5 到 $10；单个金额 $20。' });
       assert.equal(await money.count(), 1);
       assert.equal(await money.locator('.katex').count(), 0);
@@ -236,6 +295,7 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
         response.end(protocolStream('chat-completions', { chunks: [] }));
         await page.getByRole('button', { name: '停止', exact: true }).waitFor({ state: 'hidden' });
       }
+      await markdown().locator('[data-sd-animate]').first().waitFor({ state: 'detached' });
       assert.equal(await markdown().locator('.katex').count(), 6);
       await markdown()
         .getByRole('img', { name: 'LimeA 示例图片', exact: true })
@@ -379,6 +439,7 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
       page = await launch();
       await page.locator('.sidebar-session').filter({ hasText: '验证数学公式' }).click();
       await markdown().getByText('后续正文仍然可读。', { exact: true }).waitFor();
+      assert.equal(await markdown().locator('[data-sd-animate]').count(), 0);
       assert.deepEqual(
         await markdown().locator('.katex annotation').allTextContents(),
         annotations,
