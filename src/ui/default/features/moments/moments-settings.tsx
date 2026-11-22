@@ -8,7 +8,12 @@ import { CharacterAvatar, characterAvatarUrl } from '../../components/character-
 import { Button } from '../../components/ui/button';
 import { Select } from '../../components/ui/select';
 import { Switch } from '../../components/ui/switch';
-import { actions, defaultMember, levels, paces } from '../../../../shared/contracts/moments';
+import {
+  actions,
+  defaultMember,
+  interactionModes,
+  levels,
+} from '../../../../shared/contracts/moments';
 import { useMoments, type MomentsClient } from './use-moments';
 import './moments.css';
 
@@ -28,6 +33,7 @@ export function MomentsSettings({
   const eligible = cards.filter((card) => card.characterId !== BLANK_CHARACTER_ID);
   const joined = eligible.filter((card) => state?.members[card.characterId]?.joined);
   const levelOptions = levels.map((value) => ({ value, label: t(`moments.${value}`) }));
+  const respondOnly = state?.pace === 'respond-only';
   return (
     <section className="settings-page moments-settings">
       <header className="mom-settings-header">
@@ -67,23 +73,23 @@ export function MomentsSettings({
               />
             </div>
             <div className="mom-config-row">
-              <div>
+              <div className="mom-mode-description">
                 <strong>
                   <SlidersHorizontal />
                   {t('moments.pace')}
                 </strong>
-                <p>{t('moments.paceHint')}</p>
+                <p>{t(respondOnly ? 'moments.respondOnlyHint' : 'moments.paceHint')}</p>
               </div>
               <div className="mom-segments" role="group" aria-label={t('moments.pace')}>
-                {paces.map((p) => (
+                {interactionModes.map((mode) => (
                   <button
-                    key={p}
+                    key={mode}
                     type="button"
-                    aria-pressed={state.pace === p}
+                    aria-pressed={state.pace === mode}
                     disabled={busy}
-                    onClick={() => void write({ op: 'pace', pace: p })}
+                    onClick={() => void write({ op: 'pace', pace: mode })}
                   >
-                    {t(`moments.${p}`)}
+                    {t(`moments.${mode}`)}
                   </button>
                 ))}
               </div>
@@ -95,7 +101,7 @@ export function MomentsSettings({
                 <UsersRound />
                 {t('moments.members')}
               </h2>
-              <p>{t('moments.membersHint')}</p>
+              <p>{t(respondOnly ? 'moments.respondOnlyMembersHint' : 'moments.membersHint')}</p>
             </div>
             <span>{t('moments.memberCount', { count: joined.length })}</span>
           </div>
@@ -127,28 +133,31 @@ export function MomentsSettings({
                     <strong>{card.name}</strong>
                   </button>
                   <div className="mom-member-controls">
-                    {actions.map((action) => (
-                      <label key={action}>
-                        <span>{t(`moments.${action}`)}</span>
-                        <Select
-                          contentClassName="mom-level-options"
-                          disabled={!pref.joined || busy}
-                          aria-label={t('moments.memberAction', {
-                            name: card.name,
-                            action: t(`moments.${action}`),
-                          })}
-                          value={pref[action]}
-                          options={levelOptions}
-                          onValueChange={(level) =>
-                            void write({
-                              op: 'member',
-                              characterId: card.characterId,
-                              change: { [action]: level },
-                            })
-                          }
-                        />
-                      </label>
-                    ))}
+                    {actions.map((action) => {
+                      const postingPaused = respondOnly && action === 'post';
+                      return (
+                        <label key={action}>
+                          <span>{t(`moments.${action}`)}</span>
+                          <Select
+                            contentClassName="mom-level-options"
+                            disabled={postingPaused || !pref.joined || busy}
+                            aria-label={t('moments.memberAction', {
+                              name: card.name,
+                              action: t(`moments.${action}`),
+                            })}
+                            value={postingPaused ? 'off' : pref[action]}
+                            options={levelOptions}
+                            onValueChange={(level) =>
+                              void write({
+                                op: 'member',
+                                characterId: card.characterId,
+                                change: { [action]: level },
+                              })
+                            }
+                          />
+                        </label>
+                      );
+                    })}
                   </div>
                 </div>
               );

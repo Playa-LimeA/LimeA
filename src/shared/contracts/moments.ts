@@ -2,9 +2,11 @@ import { z } from 'zod';
 
 export const levels = ['off', 'low', 'medium', 'high'] as const;
 export const paces = ['quiet', 'regular', 'lively'] as const;
+export const interactionModes = ['respond-only', ...paces] as const;
 export const actions = ['post', 'comment', 'like'] as const;
 export type Level = (typeof levels)[number];
 export type Pace = (typeof paces)[number];
+export type InteractionMode = (typeof interactionModes)[number];
 export type CircleAction = (typeof actions)[number];
 
 const id = z.string().min(1).max(128);
@@ -49,7 +51,7 @@ const cursor = z.object({ at: z.number().int().nonnegative(), id }).strict();
 export type MomentsCursor = z.infer<typeof cursor>;
 export interface MomentsState {
   enabled: boolean;
-  pace: Pace;
+  pace: InteractionMode;
   members: Record<string, MemberPrefs>;
   posts: MomentPost[];
   revision: number;
@@ -61,7 +63,7 @@ export interface MomentsState {
 export const momentsRequestSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('read'), before: cursor.optional() }).strict(),
   z.object({ op: z.literal('enable'), enabled: z.boolean() }).strict(),
-  z.object({ op: z.literal('pace'), pace: z.enum(paces) }).strict(),
+  z.object({ op: z.literal('pace'), pace: z.enum(interactionModes) }).strict(),
   z
     .object({
       op: z.literal('member'),

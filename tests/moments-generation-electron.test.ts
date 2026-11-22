@@ -9,17 +9,19 @@ import { setTimeout as delay } from 'node:timers/promises';
 import electronPath from 'electron';
 import { _electron as electron, type ElectronApplication } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
+import type { MomentPost } from '../src/shared/contracts/moments.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 
 declare const window: Window & { limea: DesktopApi };
 
 test(
-  '实际后台在聊天页按角色卡和本人记忆发圈，模型请求排除其他记忆',
-  { timeout: 125_000 },
+  '聊天页后台按角色卡和本人记忆发圈，切换只回应我后仅评论用户的点名帖',
+  { timeout: 160_000 },
   async () => {
     const directory = await mkdtemp(join(tmpdir(), 'limea-moments-model-'));
     const requests: string[] = [];
     const generated = '试了那副旧望远镜，今晚的月牙清楚多了。';
+    const comment = '今夜风小，拿上望远镜，我们可以一起去屋顶。';
     const server = createServer(async (request, response) => {
       const parts: Buffer[] = [];
       for await (const chunk of request) parts.push(Buffer.from(chunk));
@@ -27,7 +29,9 @@ test(
       response.writeHead(200, { 'content-type': 'text/event-stream' });
       response.end(
         protocolStream('chat-completions', {
-          chunks: [JSON.stringify({ publish: true, text: generated })],
+          chunks: [
+            JSON.stringify({ publish: true, text: requests.length === 1 ? generated : comment }),
+          ],
         }),
       );
     });
@@ -128,21 +132,58 @@ test(
         `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
       );
       // Keep the feed closed for the entire paid-action path.
-      const deadline = Date.now() + 90_000;
-      while (Date.now() < deadline) {
-        const result = await page.evaluate(() => window.limea.momentsRequest({ op: 'read' }));
-        if (result.posts.some((post) => post.author.id === actorId)) break;
-        assert.equal(result.status, 'ready');
-        await delay(500);
+      async function waitForPost(matches: (post: MomentPost) => boolean, timeout: number) {
+        const deadline = Date.now() + timeout;
+        while (Date.now() < deadline) {
+          const result = await page.evaluate(() => window.limea.momentsRequest({ op: 'read' }));
+          assert.equal(result.status, 'ready');
+          if (result.posts.some(matches)) return;
+          await delay(500);
+        }
+        assert.fail(`未等到角色互动，模型请求数 ${requests.length}`);
       }
+      await waitForPost((post) => post.author.id === actorId, 90_000);
       const state = await page.evaluate(() =>
-        window.limea.momentsRequest({ op: 'enable', enabled: false }),
+        window.limea.momentsRequest({ op: 'pace', pace: 'respond-only' }),
       );
       assert.equal(state.posts[0]?.text, generated);
       assert.equal(requests.length, 1);
       assert.match(requests[0]!, /屋顶天文台的值班员/);
       assert.match(requests[0]!, /熟悉铜制望远镜/);
       assert.doesNotMatch(requests[0]!, /私下练习海潮曲|全局偏好折纸|约定文档编码/);
+
+      const postText = '@小望 今晚适合去屋顶看月亮吗？';
+      const postId = await page.evaluate(
+        async ({ actorId, postText }) => {
+          const api = window.limea;
+          await api.momentsRequest({
+            op: 'member',
+            characterId: actorId,
+            change: { comment: 'high' },
+          });
+          const id = crypto.randomUUID();
+          await api.momentsRequest({ op: 'post', id, text: postText, mentions: [actorId] });
+          return id;
+        },
+        { actorId, postText },
+      );
+      await waitForPost((post) => post.id === postId && post.replies.length > 0, 40_000);
+      const circle = await page.evaluate(() =>
+        window.limea.momentsRequest({ op: 'enable', enabled: false }),
+      );
+      assert.deepEqual(
+        circle.posts.map((post) => post.author.id),
+        ['$user', actorId],
+      );
+      assert.deepEqual(
+        circle.posts[0]!.replies.map((reply) => [reply.author.id, reply.text]),
+        [[actorId, comment]],
+      );
+      assert.equal(requests.length, 2);
+      assert.match(requests[1]!, /屋顶天文台的值班员/);
+      assert.match(requests[1]!, /熟悉铜制望远镜/);
+      assert.ok(requests[1]!.includes(postText));
+      assert.doesNotMatch(requests[1]!, /私下练习海潮曲|全局偏好折纸|约定文档编码/);
     } finally {
       try {
         await app?.close();

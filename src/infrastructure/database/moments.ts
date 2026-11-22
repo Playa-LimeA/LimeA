@@ -21,6 +21,7 @@ import {
 } from '../../application/moments/activity-schedule.ts';
 import { createMomentJobs } from './moments-jobs.ts';
 import { selectMomentPosts } from './moments-feed.ts';
+import { enqueuePostReactions, enqueueReplyReaction } from './moments-reactions.ts';
 import { createHash } from 'node:crypto';
 
 const pageSize = 20;
@@ -49,7 +50,7 @@ function readState(db: DatabaseSync, before?: MomentsCursor): MomentsState {
   return {
     revision: Number(row.revision),
     enabled: Boolean(row.enabled),
-    pace: row.pace as Pace,
+    pace: row.respond_only ? 'respond-only' : (row.pace as Pace),
     members: memberPrefs(db),
     status: row.status as MomentsState['status'],
     posts: posts.slice(0, pageSize),
@@ -63,10 +64,11 @@ function updateSettings(
   now: number,
 ): boolean {
   const settings = db
-    .prepare('SELECT enabled,pace,next_at FROM moments_settings WHERE id=1')
+    .prepare('SELECT enabled,pace,respond_only,next_at FROM moments_settings WHERE id=1')
     .get()!;
   const enabled = Boolean(settings.enabled),
     pace = settings.pace as Pace;
+  const respondOnly = Boolean(settings.respond_only);
   const members = memberPrefs(db);
   function schedule(
     id: string,
@@ -115,16 +117,28 @@ function updateSettings(
       db.prepare(
         "UPDATE moments_jobs SET state='skip' WHERE state='claimed' AND character_id=? AND action=?",
       ).run(id, action);
-      schedule(id, action, member, pace, enabled, !old.joined || old[action] === 'off');
+      db.prepare('DELETE FROM moments_reactions WHERE character_id=? AND action=?').run(id, action);
+      schedule(
+        id,
+        action,
+        member,
+        pace,
+        enabled && !respondOnly,
+        !old.joined || old[action] === 'off',
+      );
     }
     return true;
   }
-  if (request.op === 'enable' ? enabled === request.enabled : pace === request.pace) return false;
-  const nextPace = request.op === 'pace' ? request.pace : pace;
+  const currentMode = respondOnly ? 'respond-only' : pace;
+  if (request.op === 'enable' ? enabled === request.enabled : currentMode === request.pace)
+    return false;
+  const nextMode = request.op === 'pace' ? request.pace : currentMode;
+  const nextRespondOnly = nextMode === 'respond-only';
+  const nextPace = nextMode === 'respond-only' ? pace : nextMode;
   const on = request.op === 'enable' ? request.enabled : enabled;
   // A pace adjustment also adjusts the global spacing of an existing cooldown.
   const nextAt =
-    request.op === 'enable'
+    request.op === 'enable' || respondOnly !== nextRespondOnly
       ? now
       : Math.max(
           now,
@@ -132,12 +146,20 @@ function updateSettings(
             (nextMomentWindowAt(0, pace) - nextMomentWindowAt(0, nextPace)),
         );
   db.prepare(
-    "UPDATE moments_settings SET enabled=?,pace=?,next_at=?,status='ready' WHERE id=1",
-  ).run(Number(on), nextPace, nextAt);
+    "UPDATE moments_settings SET enabled=?,pace=?,respond_only=?,next_at=?,status='ready' WHERE id=1",
+  ).run(Number(on), nextPace, Number(nextRespondOnly), nextAt);
   db.prepare("UPDATE moments_jobs SET state='skip' WHERE state='claimed'").run();
+  db.prepare('DELETE FROM moments_reactions').run();
   for (const [id, member] of Object.entries(members)) {
     for (const action of actions)
-      schedule(id, action, member, nextPace, on, request.op === 'enable');
+      schedule(
+        id,
+        action,
+        member,
+        nextPace,
+        on && !nextRespondOnly,
+        request.op === 'enable' || respondOnly,
+      );
   }
   return true;
 }
@@ -147,7 +169,10 @@ function userInteraction(
   request: Extract<MomentsRequest, { op: 'post' | 'comment' | 'like' }>,
   now: number,
 ): boolean {
-  const enabled = !!db.prepare('SELECT enabled FROM moments_settings WHERE id=1').get()?.enabled;
+  const settings = db
+    .prepare('SELECT enabled,respond_only FROM moments_settings WHERE id=1')
+    .get()!;
+  const enabled = Boolean(settings.enabled);
   if (request.op === 'like') {
     if (!enabled) throw new Error('朋友圈已关闭');
     if (!db.prepare('SELECT 1 FROM moments_posts WHERE id=?').get(request.postId))
@@ -195,16 +220,16 @@ function userInteraction(
       JSON.stringify(mentions),
       hash,
     );
+    if (settings.respond_only) enqueuePostReactions(db, request.id, mentions);
   } else {
-    if (!db.prepare('SELECT 1 FROM moments_posts WHERE id=?').get(request.postId))
-      throw new Error('动态已不存在');
-    if (
-      request.replyTo &&
-      !db
-        .prepare('SELECT 1 FROM moments_comments WHERE post_id=? AND id=?')
-        .get(request.postId, request.replyTo)
-    )
-      throw new Error('回复目标不属于当前动态');
+    const post = db.prepare('SELECT author_id FROM moments_posts WHERE id=?').get(request.postId);
+    if (!post) throw new Error('动态已不存在');
+    const parent = request.replyTo
+      ? db
+          .prepare('SELECT author_id FROM moments_comments WHERE post_id=? AND id=?')
+          .get(request.postId, request.replyTo)
+      : post;
+    if (!parent) throw new Error('回复目标不属于当前动态');
     db.prepare('INSERT INTO moments_comments VALUES(?,?,?,?,?,?,?,?)').run(
       request.id,
       request.postId,
@@ -215,6 +240,8 @@ function userInteraction(
       now,
       hash,
     );
+    if (settings.respond_only && parent.author_id !== userId)
+      enqueueReplyReaction(db, request.postId, request.id, String(parent.author_id));
   }
   return true;
 }

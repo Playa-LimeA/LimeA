@@ -63,7 +63,18 @@ function branchData(db: DatabaseSync, tip: Branch) {
     tip === attachments
       ? ['attachment_drafts', 'message_attachments', 'session_inputs', 'messages']
       : ['moments_settings', 'moments_posts', 'moments_comments', 'moments_likes'];
-  return Object.fromEntries(tables.map((table) => [table, rows(db, table)]));
+  return Object.fromEntries(
+    tables.map((table) => [
+      table,
+      table === 'moments_settings'
+        ? db
+            .prepare(
+              'SELECT id,enabled,pace,revision,status,next_at FROM moments_settings ORDER BY id',
+            )
+            .all()
+        : rows(db, table),
+    ]),
+  );
 }
 
 function inspect<T>(path: string, read: (db: DatabaseSync) => T): T {
@@ -117,6 +128,8 @@ for (const tip of [attachments, moments] as const) {
         before.ledger,
       );
       assert.equal(db.prepare('PRAGMA foreign_key_check').get(), undefined);
+      assert.equal(db.prepare('SELECT respond_only FROM moments_settings').get()?.respond_only, 0);
+      assert.deepEqual(rows(db, 'moments_reactions'), []);
       if (tip === attachments) {
         assert.equal(db.prepare('SELECT enabled FROM moments_settings').get()?.enabled, 0);
       } else {

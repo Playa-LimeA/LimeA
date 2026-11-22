@@ -65,6 +65,21 @@ test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久�
     await options.getByRole('option', { name: '关', exact: true }).click();
     await settings.getByRole('combobox', { name: '海盐的发圈活跃度' }).click();
     await options.getByRole('option', { name: '关', exact: true }).click();
+    const springPosts = settings.getByRole('combobox', { name: '春芽的发圈活跃度' });
+    await springPosts.click();
+    await options.getByRole('option', { name: '高', exact: true }).click();
+    const modes = settings.getByRole('group', { name: '互动方式' });
+    assert.deepEqual(await modes.getByRole('button').allTextContents(), [
+      '只回应我',
+      '安静',
+      '适中',
+      '热闹',
+    ]);
+    await modes.getByRole('button', { name: '只回应我' }).click();
+    await modes.getByRole('button', { name: '只回应我', pressed: true }).waitFor();
+    assert.equal(await springPosts.isDisabled(), true);
+    assert.equal(await springPosts.innerText(), '关');
+    await settings.getByRole('combobox', { name: '春芽的点赞活跃度', disabled: false }).waitFor();
     await settings.getByRole('combobox', { name: '海盐的评论活跃度' }).click();
     await options.getByRole('option', { name: '高', exact: true }).click();
     await settings.getByRole('button', { name: '查看朋友圈' }).click();
@@ -169,6 +184,18 @@ test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久�
     await oldPost.getByRole('button', { name: '赞', exact: true }).waitFor();
     await restoredFeed.getByRole('button', { name: '朋友圈设置' }).click();
     const restoredSettings = restoredRoot.locator('.moments-settings:visible');
+    await restoredSettings.getByRole('button', { name: '只回应我', pressed: true }).waitFor();
+    const restoredSpringPosts = restoredSettings.getByRole('combobox', {
+      name: '春芽的发圈活跃度',
+    });
+    assert.equal(await restoredSpringPosts.isDisabled(), true);
+    assert.equal(await restoredSpringPosts.innerText(), '关');
+    await restoredSettings.getByRole('button', { name: '安静' }).click();
+    await restoredSettings.getByRole('button', { name: '安静', pressed: true }).waitFor();
+    await restoredSettings
+      .getByRole('combobox', { name: '春芽的发圈活跃度', disabled: false })
+      .waitFor();
+    assert.equal(await restoredSpringPosts.innerText(), '高');
     const saltPosts = restoredSettings.getByRole('combobox', { name: '海盐的发圈活跃度' });
     assert.equal(await saltPosts.innerText(), '关');
     assert.equal(
