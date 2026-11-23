@@ -12,7 +12,12 @@ export function useTeamDirectChats(services: DesktopApi, active: boolean) {
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
   useEffect(() => {
-    if (!active) return;
+    if (!active) {
+      // 另一入口可能为同一个角色建立了首条会话；重新进入后以新摘要为准。
+      setLoaded(false);
+      setLoadError(false);
+      return;
+    }
     let current = true;
     void services
       .listTeamDirectChats()

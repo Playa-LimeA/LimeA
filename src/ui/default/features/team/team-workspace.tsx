@@ -13,7 +13,8 @@ import { TeamDepartmentPanel } from './team-department-panel';
 import { TeamCompanyForm, TeamCompanyLoading } from './team-company-form';
 import { useTeamMembers } from './use-team-members';
 import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-library';
-import { TeamDirectChat } from './team-direct-chat';
+import { useTeamModelPicker } from './use-team-model-picker';
+import { TeamDirectChat, TeamModelLoading } from './team-direct-chat';
 import { useTeamDirectChats } from './use-team-direct-chats';
 import {
   createCompanyDepartment,
@@ -44,7 +45,7 @@ interface TeamWorkspaceProps {
   avatarUrl: string | null;
   onNicknameChange: (nickname: string) => void;
   onAvatarChange: (avatarUrl: string | null) => void;
-  onOpenSettings: (page?: 'company') => void;
+  onOpenSettings: (page?: 'company' | 'models') => void;
   onModeChange: (mode: ConversationMode) => void;
 }
 
@@ -62,6 +63,7 @@ export function TeamWorkspace({
 }: TeamWorkspaceProps) {
   const { t } = useTranslation('shell');
   const { company, failed } = useTeamCompany();
+  const models = useTeamModelPicker(services, active && !!company, () => onOpenSettings('models'));
   const direct = useTeamDirectChats(services, active && !!company);
   const {
     members: people,
@@ -463,8 +465,11 @@ export function TeamWorkspace({
                         hasMembers={people.length > 0}
                         onPick={() => setPicking(people.length ? 'chat' : 'invite')}
                       />
+                    ) : models.failed || !models.picker ? (
+                      <TeamModelLoading failed={models.failed} retry={models.retry} />
                     ) : (
                       <TeamDirectChat
+                        picker={models.picker}
                         summary={direct.summaries[characterId]}
                         key={characterId}
                         characterId={characterId}

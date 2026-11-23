@@ -3466,7 +3466,7 @@ body[data-sidebar-resizing='true'] * {
     gap: var(--ui-space-1);
     padding-inline: var(--ui-space-2);
   }
-  .cy-composer__thinking {
+  .cy-composer__footer .cy-composer__thinking {
     display: none;
   }
 }

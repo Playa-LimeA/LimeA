@@ -20,6 +20,7 @@ export function ReasoningSlider({
   value,
   disabled,
   labelFor,
+  triggerLabel,
   hint,
   onChange,
 }: {
@@ -27,6 +28,7 @@ export function ReasoningSlider({
   value: string;
   disabled: boolean;
   labelFor: (level: string) => string;
+  triggerLabel?: string;
   hint: string;
   onChange: (value: string) => void;
 }) {
@@ -58,7 +60,10 @@ export function ReasoningSlider({
             <span aria-hidden="true" className="ui-select-leading-icon">
               <Brain className="size-icon-md" />
             </span>
-            <span className="ui-select-value">{labelFor(value)}</span>
+            <span className="ui-select-value">
+              {triggerLabel && triggerLabel + ' '}
+              {labelFor(value)}
+            </span>
             <ChevronDown aria-hidden="true" className="ui-select-chevron" />
           </button>
         </PopoverTrigger>

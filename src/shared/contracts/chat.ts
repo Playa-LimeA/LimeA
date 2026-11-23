@@ -347,7 +347,9 @@ export type ChatEvent =
 
 export interface ChatApi {
   listTeamDirectChats(): Promise<import('./team-direct').TeamDirectSummary[]>;
-  startTeamDirectRun(input: import('./team-direct').TeamDirectInput): Promise<StartChatRunResult>;
+  startTeamDirectRun(
+    input: import('./team-direct').TeamDirectSubmission,
+  ): Promise<StartChatRunResult>;
   getCommandSettings(refresh?: boolean): Promise<import('./commands').CommandSettings>;
   saveCommandSettings(selected: string): Promise<import('./commands').CommandSettings>;
   saveDefaultPermission(mode: PermissionMode): Promise<PermissionMode>;

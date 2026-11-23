@@ -608,6 +608,13 @@ button.team-title-pill[aria-expanded='true'] {
   padding: 6px 7px 6px 14px;
   border-radius: 24px;
 }
+.team-compose-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ui-space-1);
+  margin-top: var(--ui-space-1);
+}
 .team-compose textarea {
   flex: 1;
   min-width: 0;

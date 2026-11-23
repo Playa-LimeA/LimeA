@@ -815,7 +815,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       return db
         .prepare(
           `SELECT c.character_id AS characterId, c.revision AS characterRevision, l.latest_revision AS latestCharacterRevision,
-        s.session_id AS sessionId, s.updated_at AS updatedAt,
+        s.session_id AS sessionId, s.updated_at AS updatedAt, s.reasoning_level AS reasoningLevel,
         coalesce((SELECT substr(m.content,1,180) FROM messages m WHERE m.session_id=s.session_id
           AND m.role='assistant' AND m.content<>'' ORDER BY m.sequence DESC LIMIT 1),'') AS lastReply
         FROM sessions s JOIN conversation_characters c ON c.session_id=s.session_id

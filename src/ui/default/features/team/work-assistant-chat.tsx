@@ -5,7 +5,9 @@ import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-libra
 import { TeamCompanyLoading } from './team-company-form';
 import { useTeamCompany } from './team-company-store';
 import { TeamAvatar } from './team-conversations';
-import { TeamDirectChat } from './team-direct-chat';
+import { useTeamModelPicker } from './use-team-model-picker';
+import type { ModelSettingsView } from '../../../../shared/contracts/chat';
+import { TeamDirectChat, TeamModelLoading } from './team-direct-chat';
 import { useTeamDirectChats } from './use-team-direct-chats';
 import { useTeamMembers } from './use-team-members';
 
@@ -13,13 +15,18 @@ export function WorkAssistantChat({
   services,
   active,
   nickname,
+  onModelSettings,
+  onModelSelected,
 }: {
   services: DesktopApi;
   active: boolean;
   nickname: string;
+  onModelSettings: () => void;
+  onModelSelected: (settings: ModelSettingsView) => void;
 }) {
   const { t } = useTranslation('shell');
   const { company, failed } = useTeamCompany();
+  const models = useTeamModelPicker(services, active, onModelSettings, onModelSelected);
   const direct = useTeamDirectChats(services, active);
   const { members, loadState, reload } = useTeamMembers(
     services,
@@ -42,6 +49,8 @@ export function WorkAssistantChat({
       </div>
     );
   }
+  if (models.failed || !models.picker)
+    return <TeamModelLoading failed={models.failed} retry={models.retry} />;
   const member = members.find((person) => person.id === company?.assistantMemberId);
   const id = member?.id ?? BLANK_CHARACTER_ID;
   const name = member?.name ?? t('chat.assistantPage.title');
@@ -67,6 +76,7 @@ export function WorkAssistantChat({
         </h1>
       </header>
       <TeamDirectChat
+        picker={models.picker}
         summary={direct.summaries[id]}
         key={id}
         services={services}

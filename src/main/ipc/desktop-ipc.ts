@@ -20,7 +20,7 @@ import { registerPluginMarketIpc } from './plugin-market-ipc';
 import { registerFilesIpc } from './files-ipc';
 import { registerKnowledgeIpc } from './knowledge-ipc';
 import { registerMemoryIpc } from './memory-ipc';
-import { teamDirectInputSchema } from '../../shared/contracts/team-direct';
+import { teamDirectSubmissionSchema } from '../../shared/contracts/team-direct';
 import { momentsRequestSchema } from '../../shared/contracts/moments';
 import { registerConversationCommandIpc } from './conversation-command-ipc';
 import { messageImageInputSchema } from '../../shared/contracts/local-images';
@@ -994,10 +994,10 @@ export function registerDesktopIpc(
   ipcMain.handle(DESKTOP_IPC.teamDirectStart, async (event, submission: unknown) => {
     assertMainFrame(event);
     try {
-      const input = teamDirectInputSchema.parse(submission);
+      const { modelSelection, ...input } = teamDirectSubmissionSchema.parse(submission);
       await backend.start();
       const [connection, profile] = await Promise.all([
-        modelSettings.getConnection(),
+        modelSettings.getConnection(modelSelection),
         userProfile.get(),
       ]);
       const value = await backend.request<StartChatRunResult>({
@@ -1071,8 +1071,9 @@ export function registerDesktopIpc(
   });
   const listModelServices = () =>
     backend.request<ModelServiceVendor[]>({ type: 'list-model-services' });
-  ipcMain.handle(DESKTOP_IPC.modelListServices, (event) => {
+  ipcMain.handle(DESKTOP_IPC.modelListServices, async (event) => {
     assertMainFrame(event);
+    await backend.start();
     return listModelServices();
   });
   ipcMain.handle(

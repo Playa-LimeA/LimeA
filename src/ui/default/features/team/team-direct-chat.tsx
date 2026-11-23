@@ -1,14 +1,19 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConversationCharacterUpgrade } from '../chat/conversation-character-upgrade';
 import type { TeamDirectSummary } from '../../../../shared/contracts/team-direct';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import { useSessionConversation } from '../chat/use-session-conversation';
 import { TeamChat, type TeamMessage } from './team-conversations';
+import { ModelProfileSelector } from '../chat/model-profile-selector';
+import { useComposerReasoning } from '../chat/use-composer-reasoning';
+import { useTeamReasoning } from './team-reasoning';
+import type { TeamModelPicker } from './use-team-model-picker';
 
 interface DirectChatProps {
   services: DesktopApi;
   active: boolean;
+  picker: TeamModelPicker;
   summary: TeamDirectSummary | undefined;
   characterId: string;
   name: string;
@@ -24,9 +29,25 @@ interface DirectChatProps {
   refresh: () => void;
 }
 
+export function TeamModelLoading({ failed, retry }: { failed: boolean; retry: () => void }) {
+  const { t } = useTranslation('shell');
+  return (
+    <div className="team-company-status" role="status">
+      {failed ? (
+        <button type="button" onClick={retry}>
+          {t('chat.team.retryModels')}
+        </button>
+      ) : (
+        t('chat.team.loading')
+      )}
+    </div>
+  );
+}
+
 export function TeamDirectChat({
   services,
   active,
+  picker,
   summary,
   characterId,
   name,
@@ -57,9 +78,34 @@ export function TeamDirectChat({
   const loading = directoryLoading || (!!target && thread.loading);
   const historyFailed = directoryFailed || thread.error === 'messages-load-failed';
   const busy = sending || loading || (!!target && thread.running);
+  const preferences = useTeamReasoning();
+  const choice = preferences.choices[characterId];
+  const { activeProfileId, offeringId, profiles } = picker.settings;
+  const providerId = profiles.find((entry) => entry.profileId === activeProfileId)?.providerId;
+  const model = useMemo(
+    () =>
+      picker.vendors
+        .flatMap((vendor) => vendor.channels)
+        .find((channel) => channel.providerId === providerId)
+        ?.models.find((option) => option.offeringId === offeringId),
+    [picker.vendors, providerId, offeringId],
+  );
+  const { control, reasoningLevel, showReasoning } = useComposerReasoning({
+    modelSettings: picker.settings,
+    selectedModel: model,
+    sessionReasoningLevel: choice?.level ?? summary?.reasoningLevel ?? null,
+    disabled: busy || picker.pending || historyFailed,
+    onReasoningSelectionChange: ({ level }) => preferences.change(characterId, target, level),
+    triggerLabel: t('chat.team.thinkingLabel'),
+  });
+  const controlsBusy = picker.pending || choice?.saving;
   async function send() {
     const text = draft.trim();
-    if (!text || pending.current || busy || historyFailed) return;
+    if (!text || pending.current || busy || controlsBusy || historyFailed) return;
+    if (!picker.settings.configured || !activeProfileId || !offeringId) {
+      setSendError('chat.team.modelRequired');
+      return;
+    }
     pending.current = true;
     setSending(true);
     setSendError('');
@@ -70,9 +116,12 @@ export function TeamDirectChat({
         characterId,
         requestKey: attempt.current.key,
         content: text,
+        modelSelection: { profileId: activeProfileId, offeringId },
+        ...(showReasoning && reasoningLevel ? { reasoningLevel } : {}),
       });
       attempt.current = null;
       setAccepted({ sessionId: result.session.sessionId, runId: result.run.runId });
+      preferences.admitted(characterId, result.session.reasoningLevel ?? null, choice);
       onAccepted(draft);
       refresh();
     } catch (error) {
@@ -107,7 +156,9 @@ export function TeamDirectChat({
   const interrupted = lastReply?.role === 'assistant' && lastReply.status === 'interrupted';
   const error = historyFailed
     ? 'chat.team.historyFailed'
-    : sendError || ((thread.error || interrupted) && !sending ? 'chat.team.replyFailed' : '');
+    : sendError ||
+      (choice?.failed ? 'chat.errors.reasoningSaveFailed' : '') ||
+      ((thread.error || interrupted) && !sending ? 'chat.team.replyFailed' : '');
   return (
     <TeamChat
       name={name}
@@ -119,7 +170,7 @@ export function TeamDirectChat({
       onSend={() => void send()}
       hasMembers={hasMembers}
       {...(onPick ? { onPick } : {})}
-      busy={busy || historyFailed}
+      busy={busy || controlsBusy || historyFailed}
       characterUpgrade={
         summary && (
           <ConversationCharacterUpgrade
@@ -131,6 +182,18 @@ export function TeamDirectChat({
             onRefresh={refresh}
           />
         )
+      }
+      controls={
+        <>
+          <ModelProfileSelector
+            vendors={picker.vendors}
+            settings={picker.settings}
+            disabled={busy || picker.pending}
+            onSelect={picker.select}
+            onOpenSettings={picker.openSettings}
+          />
+          {control}
+        </>
       }
       feedback={
         error ? (

@@ -1517,6 +1517,8 @@ export const zhCN = {
       },
     },
     team: {
+      retryModels: '重新加载模型',
+      thinkingLabel: '思考',
       badgePanelLabel: '工牌',
       closeBadge: '关闭工牌',
       badgeLabel: '{{name}}的工牌',
@@ -2381,6 +2383,7 @@ export const zhCN = {
     },
     backToWorkspace: '返回工作区',
     backToTeam: '返回 Team',
+    backToAssistant: '返回助理',
     description: '管理模型连接与界面偏好。',
     modelSection: '模型服务',
     modelDescription: '配置本地使用的模型接口与凭据。',

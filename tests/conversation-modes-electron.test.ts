@@ -8,6 +8,8 @@ import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
+import type { IpcMainInvokeEvent } from 'electron';
+import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
@@ -47,6 +49,71 @@ async function configureLocalModel(page: Page, server: ReturnType<typeof createS
     },
     `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
   );
+}
+
+async function configureDirectModels(page: Page, server: ReturnType<typeof createServer>) {
+  return page.evaluate(
+    async (baseURL) => {
+      const channels = (await window.limea.listModelServices()).flatMap(
+        (vendor) => vendor.channels,
+      );
+      async function add(providerId: string, apiModelId: string) {
+        const model = channels
+          .find((item) => item.providerId === providerId)!
+          .models.find((item) => item.apiModelId === apiModelId)!;
+        const saved = await window.limea.saveModelSettings({
+          name: providerId,
+          providerId,
+          apiKey: 'local-modes-only',
+          protocol: 'chat-completions',
+          baseURL,
+          defaultOfferingId: model.offeringId,
+          models: [{ offeringId: model.offeringId, settings: { maxOutputTokens: 8192 } }],
+          makeActive: providerId === 'deepseek',
+        });
+        return {
+          profileId: saved.profiles.find((item) => item.name === providerId)!.profileId,
+          offeringId: model.offeringId,
+        };
+      }
+      const plain = await add('openai', 'gpt-4.1');
+      const reasoning = await add('deepseek', 'deepseek-flash');
+      return { plain, reasoning };
+    },
+    'http://127.0.0.1:' + (server.address() as AddressInfo).port,
+  );
+}
+
+async function selectDirectModel(page: Page, selection: { profileId: string; offeringId: string }) {
+  await page.locator('.team-compose:visible .chat-composer-model-trigger').click();
+  await page
+    .locator(
+      '.chat-model-menu-provider[data-profile-id="' +
+        selection.profileId +
+        '"]:not([data-disabled])',
+    )
+    .hover();
+  await page
+    .locator('.chat-model-menu-item[data-offering-id="' + selection.offeringId + '"]')
+    .click();
+}
+
+async function failNextRead(app: ElectronApplication, channel: string) {
+  await app.evaluate(({ ipcMain }, key) => {
+    const handlers = (
+      ipcMain as unknown as {
+        _invokeHandlers: Map<string, (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown>;
+      }
+    )._invokeHandlers;
+    const read = handlers.get(key);
+    if (!read) throw new Error('Missing test handler: ' + key);
+    ipcMain.removeHandler(key);
+    ipcMain.handle(key, () => {
+      ipcMain.removeHandler(key);
+      ipcMain.handle(key, read);
+      throw new Error('Temporary read failure');
+    });
+  }, channel);
 }
 
 async function failNextCompanyWrite(page: Page) {
@@ -118,6 +185,7 @@ test('从公司设置打开部门群聊，右栏改名后保留会话并同步�
     await profileButton.getByText('Firefly Studio II').waitFor();
     await root.getByRole('heading', { name: 'Design', exact: true }).waitFor();
     const message = root.locator('.team-compose textarea');
+    assert.equal(await root.locator('.team-compose-controls:visible').count(), 0);
     await message.fill('Department message');
     await message.press('Enter');
     await message.fill('Department draft');
@@ -321,6 +389,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
   const profile = await mkdtemp(join(tmpdir(), 'limea-team-assistant-'));
   const calls: {
     model: string;
+    reasoning_effort?: string;
     messages: { role: string; content: string }[];
     tools?: unknown;
   }[] = [];
@@ -362,10 +431,26 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await composer.press('Enter');
     await root.getByRole('alert').filter({ hasText: '请先在模型设置中选用一个模型。' }).waitFor();
     assert.equal(await composer.inputValue(), '私聊消息');
-    await configureLocalModel(page, server);
+    const toolbar = root.locator('.team-compose-controls:visible');
+    const effort = toolbar.getByRole('button', { name: /^推理强度:/ });
+    await toolbar.locator('.chat-composer-model-trigger').click();
+    await page.getByRole('menuitem', { name: '添加模型' }).click();
+    const models = await configureDirectModels(page, server);
+    await root.getByRole('button', { name: '返回 Team' }).click();
+    await effort.filter({ hasText: '思考 high' }).click();
+    const slider = page.getByRole('slider', { name: '推理强度' });
+    await slider.press('End');
+    await slider.press('Escape');
+    await sidebar.getByRole('button', { name: '知更鸟', exact: true }).click();
+    await effort.filter({ hasText: 'high' }).waitFor();
+    await fireflyRow.click();
+    await effort.filter({ hasText: 'max' }).waitFor();
+    assert.equal(await composer.inputValue(), '私聊消息');
     await composer.press('Enter');
     await root.getByRole('log').getByText('角色回信1', { exact: true }).waitFor();
     assert.equal(calls[0]?.tools, undefined);
+    assert.equal(calls[0]?.model, 'deepseek-flash');
+    assert.equal(calls[0]?.reasoning_effort, 'max');
     const system = calls[0]!.messages
       .filter((message) => message.role === 'system')
       .map((message) => message.content)
@@ -430,13 +515,22 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     const upgrade = root.getByRole('button', { name: '升级至修订 2' });
     await upgrade.click();
     await upgrade.waitFor({ state: 'hidden' });
+    await effort.filter({ hasText: 'max' }).click();
+    await slider.press('Home');
+    await slider.press('Escape');
     await composer.fill('刚才说了什么？');
+    await toolbar.locator('.chat-composer-model-trigger').click();
+    await page.getByRole('menuitem', { name: '添加模型' }).click();
+    await root.getByRole('heading', { name: '模型设置', exact: true }).waitFor();
+    await root.getByRole('button', { name: '返回助理' }).click();
+    assert.equal(await composer.inputValue(), '刚才说了什么？');
     await composer.press('Enter');
     await root.getByRole('log').getByText('角色回信2', { exact: true }).waitFor();
     assert.match(
       JSON.stringify(calls[1]!.messages.filter((message) => message.role === 'system')),
       /回信时记住星海工作室/,
     );
+    assert.equal(calls[1]?.reasoning_effort, 'low');
     assert.deepEqual(
       calls[1]!.messages
         .filter((message) => ['user', 'assistant'].includes(message.role))
@@ -464,6 +558,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await root.getByRole('log').getByText('角色回信3', { exact: true }).waitFor();
     assert.doesNotMatch(JSON.stringify(calls[2]!.messages), /角色回信1|刚才说了什么/);
     assert.match(JSON.stringify(calls[2]!.messages), /知更鸟/);
+    assert.equal(calls[2]?.reasoning_effort, 'high');
     assert.equal(
       await page.evaluate(
         async () => (await window.limea.listSessions({ conversationMode: 'chat' })).items.length,
@@ -490,10 +585,15 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await root.getByRole('textbox', { name: '给助理发消息' }).waitFor();
     await sidebar.getByRole('button', { name: '知更鸟', exact: true }).waitFor();
     const assistantInput = root.getByRole('textbox', { name: '给助理发消息' });
+    await selectDirectModel(page, models.plain);
+    await toolbar.locator('button[title="gpt-4.1"]').waitFor();
+    await effort.waitFor({ state: 'hidden' });
     await assistantInput.fill('你好助理');
     await assistantInput.press('Enter');
     await root.getByRole('log').getByText('角色回信4', { exact: true }).waitFor();
     assert.doesNotMatch(JSON.stringify(calls[3]!.messages), /角色回信1|首次提问/);
+    assert.equal(calls[3]?.model, 'gpt-4.1');
+    assert.equal(calls[3]?.reasoning_effort, undefined);
     const sessions = await page.evaluate(() => window.limea.listTeamDirectChats());
     assert.equal(sessions.length, 3);
     await assert.rejects(
@@ -518,6 +618,67 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await restarted.getByRole('log').getByText('角色回信4', { exact: true }).waitFor();
     await restarted.getByRole('button', { name: '流萤', exact: true }).click();
     await restarted.getByRole('log').getByText('角色回信2', { exact: true }).waitFor();
+    await restarted.locator('.team-compose-controls button[title="gpt-4.1"]').waitFor();
+    await selectDirectModel(reopened, models.reasoning);
+    await restarted.getByRole('button', { name: /^推理强度: low$/ }).waitFor();
+    // Work 项目列表暂时不可用时，助理仍按自己的模型目录显示当前选择。
+    await failNextRead(app, DESKTOP_IPC.getWorkspaces);
+    await reopened.reload();
+    const workAssistant = restarted.getByRole('button', { name: '助理', exact: true });
+    await workAssistant.waitFor();
+    await failNextRead(app, DESKTOP_IPC.teamDirectList);
+    await workAssistant.click();
+    await restarted.locator('.team-compose-controls button[title="deepseek-flash"]').waitFor();
+    const retryHistory = restarted.getByRole('alert').getByRole('button');
+    await retryHistory.waitFor();
+    const assistantEffort = restarted.getByRole('button', { name: /^推理强度:/ });
+    assert.ok(await assistantEffort.isDisabled());
+    await retryHistory.click();
+    await restarted.getByRole('log').getByText('角色回信4', { exact: true }).waitFor();
+    await restarted.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+    await restarted.getByRole('log').getByText('角色回信4', { exact: true }).waitFor();
+    const directory = await app.evaluateHandle(({ ipcMain }, channel) => {
+      const handlers = (
+        ipcMain as unknown as {
+          _invokeHandlers: Map<string, (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown>;
+        }
+      )._invokeHandlers;
+      const read = handlers.get(channel)!;
+      let release!: () => void;
+      const pending = new Promise<void>((done) => {
+        release = done;
+      });
+      let started!: () => void;
+      const requested = new Promise<void>((done) => {
+        started = done;
+      });
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, async (event, ...args) => {
+        started();
+        await pending;
+        return read(event, ...args);
+      });
+      return {
+        requested,
+        resume() {
+          ipcMain.removeHandler(channel);
+          ipcMain.handle(channel, read);
+          release();
+        },
+      };
+    }, DESKTOP_IPC.teamDirectList);
+    try {
+      await restarted.locator('.cy-mode-switch').getByText('Work', { exact: true }).click();
+      await directory.evaluate((read) => read.requested);
+      // 目录尚未返回时，即使模型菜单已可见，也不能修改会话的档位。
+      await assistantEffort.waitFor();
+      assert.ok(await assistantEffort.isDisabled());
+    } finally {
+      await directory.evaluate((read) => read.resume());
+      await directory.dispose();
+    }
+    await assistantEffort.click();
+    await reopened.keyboard.press('Escape');
     assert.equal(calls.length, 4);
   } finally {
     server.closeAllConnections();

@@ -42,6 +42,7 @@ import type { FileChangeDetailsIdentity } from './file-change-details';
 import { WorkspaceSidebar } from './workspace-sidebar';
 import { useWorkspaceSidebarLayout } from './use-workspace-sidebar-layout';
 import { WorkspaceTitlebar } from './workspace-titlebar';
+import { TeamReasoningProvider } from '../team/team-reasoning';
 import { WorkAssistantChat } from '../team/work-assistant-chat';
 import { TeamWorkspace } from '../team/team-workspace';
 import { assistantId } from '../team/team-conversations';
@@ -54,7 +55,8 @@ import {
   type ConversationMode,
 } from '../../../../shared/conversation-modes';
 import { MessageList } from './message-list';
-import { ChatComposer, type ComposerReasoningSelection } from './chat-composer';
+import { ChatComposer } from './chat-composer';
+import type { ComposerReasoningSelection } from './use-composer-reasoning';
 import { ContextUsage } from './context-usage';
 import { RightWorkspacePanel } from './right-workspace-panel';
 import { ConversationBranchNotice } from './conversation-branch-notice';
@@ -139,7 +141,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
   const [mode, setMode] = useState<ActiveConversationMode>('work');
   const [teamView, setTeamView] = useState<'unvisited' | 'active' | 'hidden'>('unvisited');
   const [teamConversation, setTeamConversation] = useState(assistantId);
-  const teamSettingsEntry = useRef<((page?: 'company') => void) | null>(null);
+  const teamSettingsEntry = useRef<((page?: 'company' | 'models') => void) | null>(null);
   const [visited, setVisited] = useState<readonly ActiveConversationMode[]>(['work']);
   const [knowledgeChat, setKnowledgeChat] = useState<KnowledgeChatDraft | null>(null);
   const changeMode = useCallback((next: ConversationMode) => {
@@ -170,47 +172,49 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
   );
   return (
     <SpeechProvider api={services}>
-      <KnowledgeReferenceProvider api={services}>
-        {ACTIVE_CONVERSATION_MODES.filter((item) => visited.includes(item)).map((item) => (
-          <WorkspaceContent
-            key={item}
-            services={services}
-            nickname={nickname}
-            avatarUrl={avatarUrl}
-            onNicknameChange={setNickname}
-            onAvatarChange={setAvatarUrl}
-            conversationMode={item}
-            teamSettingsRef={mode === item ? teamSettingsEntry : null}
-            active={mode === item && teamView !== 'active'}
-            onModeChange={changeMode}
-            onOpenDepartment={(id) => {
-              setTeamConversation(id);
-              changeMode('group');
-            }}
-            knowledgeChat={knowledgeChat?.mode === item ? knowledgeChat : null}
-            onKnowledgeChat={openKnowledgeChat}
-            onKnowledgeChatHandled={finishKnowledgeChat}
-          />
-        ))}
-        {teamView !== 'unvisited' && (
-          <TeamWorkspace
-            active={teamView === 'active'}
-            selected={teamConversation}
-            onSelectConversation={setTeamConversation}
-            services={services}
-            nickname={nickname}
-            avatarUrl={avatarUrl}
-            onNicknameChange={setNickname}
-            onAvatarChange={setAvatarUrl}
-            onOpenSettings={(page) => {
-              if (!teamSettingsEntry.current) return;
-              teamSettingsEntry.current(page);
-              changeMode(mode);
-            }}
-            onModeChange={changeMode}
-          />
-        )}
-      </KnowledgeReferenceProvider>
+      <TeamReasoningProvider services={services}>
+        <KnowledgeReferenceProvider api={services}>
+          {ACTIVE_CONVERSATION_MODES.filter((item) => visited.includes(item)).map((item) => (
+            <WorkspaceContent
+              key={item}
+              services={services}
+              nickname={nickname}
+              avatarUrl={avatarUrl}
+              onNicknameChange={setNickname}
+              onAvatarChange={setAvatarUrl}
+              conversationMode={item}
+              teamSettingsRef={mode === item ? teamSettingsEntry : null}
+              active={mode === item && teamView !== 'active'}
+              onModeChange={changeMode}
+              onOpenDepartment={(id) => {
+                setTeamConversation(id);
+                changeMode('group');
+              }}
+              knowledgeChat={knowledgeChat?.mode === item ? knowledgeChat : null}
+              onKnowledgeChat={openKnowledgeChat}
+              onKnowledgeChatHandled={finishKnowledgeChat}
+            />
+          ))}
+          {teamView !== 'unvisited' && (
+            <TeamWorkspace
+              active={teamView === 'active'}
+              selected={teamConversation}
+              onSelectConversation={setTeamConversation}
+              services={services}
+              nickname={nickname}
+              avatarUrl={avatarUrl}
+              onNicknameChange={setNickname}
+              onAvatarChange={setAvatarUrl}
+              onOpenSettings={(page) => {
+                if (!teamSettingsEntry.current) return;
+                teamSettingsEntry.current(page);
+                changeMode(mode);
+              }}
+              onModeChange={changeMode}
+            />
+          )}
+        </KnowledgeReferenceProvider>
+      </TeamReasoningProvider>
     </SpeechProvider>
   );
 }
@@ -236,7 +240,7 @@ function WorkspaceContent({
   onNicknameChange: (nickname: string) => void;
   onAvatarChange: (avatar: string | null) => void;
   conversationMode: ActiveConversationMode;
-  teamSettingsRef: Ref<(page?: 'company') => void>;
+  teamSettingsRef: Ref<(page?: 'company' | 'models') => void>;
   active: boolean;
   onModeChange: (mode: ConversationMode) => void;
   onOpenDepartment: (id: string) => void;
@@ -331,7 +335,9 @@ function WorkspaceContent({
     (option) => option.offeringId === chat.modelSettings.offeringId,
   );
   const [settingsPage, setSettingsPage] = useState<SettingsPageId>('models');
-  const [view, setActiveView] = useState<ActiveView | { teamReturnView: ActiveView }>('workspace');
+  const [view, setActiveView] = useState<
+    ActiveView | { teamReturnView: ActiveView; fromTeam: boolean }
+  >('workspace');
   const activeView = typeof view === 'string' ? view : 'settings';
   const [hasOpenedSettings, setHasOpenedSettings] = useState(false);
   const [hasOpenedAssistant, setHasOpenedAssistant] = useState(false);
@@ -709,14 +715,16 @@ function WorkspaceContent({
     setHasOpenedSettings(true);
     setSettingsOpenRevision((revision) => revision + 1);
     setActiveView((previous) =>
-      fromTeam && typeof previous === 'string' ? { teamReturnView: previous } : 'settings',
+      (fromTeam || previous === 'assistant') && typeof previous === 'string'
+        ? { teamReturnView: previous, fromTeam }
+        : 'settings',
     );
   }, []);
   const openSettings = useCallback(() => showSettings(false), [showSettings]);
   const { toggleSidebar } = sidebarLayout;
   useImperativeHandle(
     teamSettingsRef,
-    () => (page?: 'company') => {
+    () => (page?: 'company' | 'models') => {
       if (sidebarCollapsed) toggleSidebar();
       if (page) setSettingsPage(page);
       showSettings(true);
@@ -1242,14 +1250,18 @@ function WorkspaceContent({
                     onPageChange={setSettingsPage}
                     isSaving={isSavingModelSettings || isSavingCharacterSettings}
                     backLabel={t(
-                      typeof view === 'string' ? 'settings.backToWorkspace' : 'settings.backToTeam',
+                      typeof view === 'string'
+                        ? 'settings.backToWorkspace'
+                        : view.fromTeam
+                          ? 'settings.backToTeam'
+                          : 'settings.backToAssistant',
                     )}
                     onBack={() => {
                       if (typeof view === 'string') {
                         setActiveView('workspace');
                       } else {
                         setActiveView(view.teamReturnView);
-                        onModeChange('group');
+                        if (view.fromTeam) onModeChange('group');
                       }
                     }}
                   />
@@ -1489,6 +1501,11 @@ function WorkspaceContent({
                         services={services}
                         active={active && activeView === 'assistant'}
                         nickname={nickname}
+                        onModelSelected={updateModelSettings}
+                        onModelSettings={() => {
+                          setSettingsPage('models');
+                          openSettings();
+                        }}
                       />
                     </div>
                   )}
