@@ -41,6 +41,10 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
     const lookupStarted = Promise.withResolvers<void>();
     const errors: string[] = [];
     let step = 0;
+    let negativeStep: number | null = null;
+    let uncertain = false;
+    let uncertainSteps = 0;
+    const inFlight = Promise.withResolvers<void>();
     const server = createServer(async (req, res) => {
       try {
         const chunks: Buffer[] = [];
@@ -82,6 +86,16 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
             assert.equal(request.n, 1);
             assert.equal(request.model, imageModel);
           }
+          if (uncertain) {
+            res.setHeader('content-type', 'application/json');
+            res.setHeader('x-request-id', 'req-unconfirmed');
+            if (count === 4) {
+              res.writeHead(503);
+              res.end(JSON.stringify({ error: { message: 'fixture', type: 'test' } }));
+            } else res.flushHeaders();
+            inFlight.resolve();
+            return;
+          }
           res.setHeader('content-type', 'application/json');
           res.setHeader('x-request-id', 'req-fixture-image-end');
           res.end(
@@ -93,6 +107,45 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
         }
         const payload = body.toString();
         const parsed = JSON.parse(payload);
+        if (uncertain) {
+          uncertainSteps++;
+          assert.equal(uncertainSteps, 1, '结果不明后应停止模型续传');
+          res.setHeader('content-type', 'text/event-stream');
+          res.end(
+            readProtocolStream(
+              protocol,
+              { prompt: 'Interrupted image' },
+              { name: 'GenerateImage', callId: 'uncertain-image' },
+            ),
+          );
+          return;
+        }
+        if (negativeStep !== null) {
+          negativeStep++;
+          const tool = parsed.tools?.find(
+            (item: { name?: string; function?: { name: string } }) =>
+              (item.name ?? item.function?.name) === 'GenerateImage',
+          );
+          res.setHeader('content-type', 'text/event-stream');
+          if (negativeStep === 1) {
+            assert.ok(tool);
+            assert.doesNotMatch(
+              JSON.stringify(tool.input_schema ?? tool.function?.parameters),
+              /referenceImages/,
+            );
+            res.end(
+              readProtocolStream(
+                protocol,
+                { prompt: 'This request must never reach the image service' },
+                { name: 'GenerateImage', callId: 'blocked-image' },
+              ),
+            );
+          } else {
+            if (count === 2) assert.equal(tool, undefined);
+            res.end(protocolStream(protocol, { chunks: ['这次没有出图'] }));
+          }
+          return;
+        }
         assert.ok(
           parsed.tools.some(
             (tool: { name?: string; function?: { name: string } }) =>
@@ -459,6 +512,59 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
       );
       await restored.getByTestId('chat').getByText('商品主图', { exact: true }).waitFor();
       assert.equal(calls.length, count);
+      async function configure(enabled: boolean) {
+        await restored.evaluate(async (enabled) => {
+          const api = (window as unknown as { limea: DesktopApi }).limea;
+          const c = await api.getImageGenerationSettings();
+          await api.saveImageGenerationSettings({
+            enabled,
+            endpoint: c.endpoint,
+            model: c.model,
+            references: 'text',
+            expectedRevision: c.revision,
+          });
+        }, enabled);
+      }
+      await configure(true);
+      negativeStep = 0;
+      const next = restored.locator('.cy-composer textarea');
+      await next.fill('生成一张海报');
+      await next.press('Enter');
+      const approve = restored.getByRole('button', { name: '允许本次运行', exact: true });
+      await approve.waitFor();
+      if (count === 2) {
+        await configure(false);
+        await approve.click();
+      } else await restored.getByRole('button', { name: '拒绝', exact: true }).click();
+      await restored.getByTestId('chat').getByText('这次没有出图', { exact: true }).waitFor();
+      assert.equal(negativeStep, 2);
+      assert.equal(calls.length, count);
+      await configure(true);
+      uncertain = true;
+      await next.fill('生成一张封面');
+      await next.press('Enter');
+      await approve.click();
+      await inFlight.promise;
+      if (count === 2) {
+        await restored.evaluate(async () => {
+          const api = (window as unknown as { limea: DesktopApi }).limea;
+          const sessionId = document
+            .querySelector('.sidebar-session[data-session-id]')!
+            .getAttribute('data-session-id')!;
+          const { items } = await api.listMessages({ sessionId, limit: 2 });
+          await api.cancelRun(items.find((m) => m.role === 'assistant')!.runId);
+        });
+      }
+      await restored.getByRole('status').filter({ hasText: '结果待核对' }).waitFor();
+      if (count === 4)
+        await restored.getByRole('status').filter({ hasText: 'req-unconfirmed' }).waitFor();
+      await restored.reload();
+      await restored.locator('.sidebar-session').filter({ hasText: question }).first().click();
+      await restored.getByRole('status').filter({ hasText: '结果待核对' }).waitFor();
+      assert.equal(calls.length, count + 1);
+      assert.equal(uncertainSteps, 1);
+      if (count === 2) assert.match(imageLogLines(), /已取消 · 最后阶段=(发起请求|收到响应头)/);
+      else assert.equal(imageLogLines(), '');
       assert.deepEqual(errors, []);
     } catch (e) {
       throw new Error(
