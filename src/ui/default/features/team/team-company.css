@@ -108,6 +108,20 @@
 .team-company-details > .team-company-field-caption {
   margin-top: 12px;
 }
+.team-assistant-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.team-assistant-option .team-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+.team-assistant-hint {
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+}
 .team-company-icon-row {
   display: flex;
   align-items: center;

@@ -7,6 +7,7 @@ const profileSchema = z.object({
   name: z.string().trim().min(1).max(80),
   icon: image,
   cover: image,
+  assistantMemberId: z.string().min(1).nullable().default(null),
 });
 const companySchema = profileSchema.extend({ memberIds: z.array(z.string()) });
 export type CompanyProfile = z.infer<typeof profileSchema>;
@@ -66,6 +67,8 @@ export function saveCompanyProfile(profile: CompanyProfile, creating: boolean) {
     if (creating && previous) return previous;
     const details = profileSchema.parse(profile);
     const memberIds = previous?.memberIds ?? [];
+    if (details.assistantMemberId && !memberIds.includes(details.assistantMemberId))
+      throw new Error('Assistant must be a company member');
     return { ...details, memberIds };
   });
 }

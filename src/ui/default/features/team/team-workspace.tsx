@@ -115,6 +115,11 @@ export function TeamWorkspace({
   }, [active, searching, collapsed]);
 
   const assistantName = t('chat.assistantPage.title');
+  const assistant = people.find((person) => person.id === company?.assistantMemberId);
+  const pinnedId = assistant ? privateId(assistant.id) : assistantId;
+  const pinnedLabel = assistant
+    ? t('chat.team.namedAssistant', { name: assistant.name })
+    : assistantName;
   const groupNames = new Intl.ListFormat(i18n.language, { style: 'short', type: 'conjunction' });
   const conversations = [
     ...rooms.map((room) => ({
@@ -137,11 +142,17 @@ export function TeamWorkspace({
       };
     }),
   ];
-  const current = conversations.find((item) => item.id === selected);
+  const selectedId = selected === assistantId ? pinnedId : selected;
+  const current = conversations.find((item) => item.id === selectedId);
+  const awaitingAssistant =
+    !assistant &&
+    !!company?.assistantMemberId &&
+    loadState !== 'ready' &&
+    (selected === assistantId || selected === privateId(company.assistantMemberId));
   const id = current?.id ?? assistantId;
   const name = current?.name ?? assistantName;
   const group = current?.group ?? false;
-  const showBadge = active && !group && badgeConversation === id;
+  const showBadge = active && !awaitingAssistant && !group && badgeConversation === id;
   const title = (
     <>
       <TeamAvatar assistant={!current} people={current?.people ?? []} />
@@ -152,8 +163,9 @@ export function TeamWorkspace({
   const rows = conversations
     .filter(
       (item) =>
-        item.name.toLocaleLowerCase().includes(normalized) ||
-        item.preview.toLocaleLowerCase().includes(normalized),
+        item.id !== pinnedId &&
+        (item.name.toLocaleLowerCase().includes(normalized) ||
+          item.preview.toLocaleLowerCase().includes(normalized)),
     )
     .sort((a, b) => b.lastActivity - a.lastActivity);
   const draft = drafts[id] ?? '';
@@ -309,16 +321,16 @@ export function TeamWorkspace({
             <button
               type="button"
               className="team-pinned"
-              title={assistantName}
-              aria-label={assistantName}
-              aria-pressed={id === assistantId}
-              onClick={() => selectConversation(assistantId)}
+              title={pinnedLabel}
+              aria-label={pinnedLabel}
+              aria-pressed={id === pinnedId}
+              onClick={() => selectConversation(pinnedId)}
             >
               <span className="team-pin-picture">
-                <TeamAvatar people={[]} assistant />
+                <TeamAvatar people={assistant ? [assistant] : []} assistant={!assistant} />
                 <Star className="team-star" aria-hidden="true" />
               </span>
-              <span className="team-label">{assistantName}</span>
+              <span className="team-label">{assistant?.name ?? assistantName}</span>
             </button>
             <nav className="team-list" aria-label={t('chat.team.chats')}>
               {rows.map((item) => (
@@ -350,7 +362,13 @@ export function TeamWorkspace({
               )}
               {loadState === 'ready' && !rows.length && !collapsed && (
                 <p className="team-list-note">
-                  {t(normalized ? 'chat.team.noMatches' : 'chat.team.noMembers')}
+                  {t(
+                    normalized
+                      ? 'chat.team.noMatches'
+                      : assistant
+                        ? 'chat.team.noOtherMembers'
+                        : 'chat.team.noMembers',
+                  )}
                 </p>
               )}
             </nav>
@@ -395,6 +413,7 @@ export function TeamWorkspace({
                         <button
                           type="button"
                           ref={badgeTrigger}
+                          disabled={awaitingAssistant}
                           className="team-title-pill"
                           title={t('chat.team.badgePanelLabel')}
                           aria-expanded={showBadge}
@@ -407,18 +426,30 @@ export function TeamWorkspace({
                     </h1>
                   </header>
                   <section className="team-main" aria-label={name}>
-                    <TeamChat
-                      key={id}
-                      name={name}
-                      assistant={!current}
-                      group={group}
-                      messages={messages}
-                      draft={draft}
-                      onDraft={(text) => setDrafts((previous) => ({ ...previous, [id]: text }))}
-                      onSend={send}
-                      hasMembers={people.length > 0}
-                      onPick={() => setPicking(people.length ? 'chat' : 'invite')}
-                    />
+                    {awaitingAssistant ? (
+                      <div className="team-company-status" role="status">
+                        {loadState === 'failed' ? (
+                          <button type="button" className="team-note-button" onClick={reload}>
+                            {t('chat.team.retry')}
+                          </button>
+                        ) : (
+                          t('chat.team.loading')
+                        )}
+                      </div>
+                    ) : (
+                      <TeamChat
+                        key={id}
+                        name={name}
+                        assistant={!current}
+                        group={group}
+                        messages={messages}
+                        draft={draft}
+                        onDraft={(text) => setDrafts((previous) => ({ ...previous, [id]: text }))}
+                        onSend={send}
+                        hasMembers={people.length > 0}
+                        onPick={() => setPicking(people.length ? 'chat' : 'invite')}
+                      />
+                    )}
                   </section>
                 </div>
               </Panel>

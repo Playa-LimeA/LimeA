@@ -57,6 +57,91 @@ test('英文公司设置可在进入团队前创建公司', { timeout: 45000 }, 
   }
 });
 
+test('公司助理从已入职角色中选择，更换后私聊和草稿跟随本人', { timeout: 60000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'limea-team-assistant-'));
+  let app: ElectronApplication | undefined;
+  try {
+    app = await launchWithProfile(profile);
+    const page = await app.firstWindow();
+    const root = page.locator('.workspace-root:visible');
+    const enterTeam = () =>
+      root.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+    await root.getByRole('button', { name: '用户菜单' }).waitFor();
+    await page.evaluate(async () => {
+      for (const name of ['流萤', '知更鸟', '未入职角色'])
+        await window.limea.characterLibrary({ type: 'create', name });
+    });
+    await enterTeam();
+    await root.getByRole('textbox', { name: '公司名称' }).fill('星海工作室');
+    await root.getByRole('button', { name: '创建公司' }).click();
+    const invites = page.getByRole('dialog', { name: '邀请成员' });
+    for (const name of ['流萤', '知更鸟'])
+      await invites.getByRole('checkbox', { name, exact: true }).check();
+    await invites.getByRole('button', { name: '确认邀请' }).click();
+    const sidebar = root.getByRole('navigation', { name: '团队会话' });
+    const fireflyRow = sidebar.getByRole('button', { name: '流萤', exact: true });
+    await fireflyRow.click();
+    const composer = root.getByRole('textbox', { name: '给流萤发消息' });
+    await composer.fill('私聊消息');
+    await composer.press('Enter');
+    await composer.fill('流萤的草稿');
+
+    const settings = root.getByRole('button', { name: '编辑公司资料' });
+    const back = root.getByRole('button', { name: '返回 Team' });
+    const roster = root.getByRole('region', { name: '公司成员' });
+    const select = root.getByRole('combobox', { name: '选择助理' });
+    const save = root.getByRole('button', { name: '保存更改' });
+    const choose = async (name: string) => {
+      await select.click();
+      assert.equal(await page.getByRole('option', { name: '未入职角色' }).count(), 0);
+      await page.getByRole('option', { name, exact: true }).click();
+    };
+    await settings.click();
+    await choose('知更鸟');
+    await root.getByRole('button', { name: '取消', exact: true }).click();
+    await select.getByText('默认助理').waitFor();
+    assert.ok(await save.isDisabled());
+    await choose('流萤');
+    await save.click();
+    await roster.getByText('流萤').waitFor({ state: 'hidden' });
+    await roster.getByText('知更鸟').waitFor();
+    await back.click();
+    await root.getByRole('button', { name: '助理 · 流萤', exact: true }).click();
+    assert.equal(await fireflyRow.count(), 0);
+    assert.equal(await composer.inputValue(), '流萤的草稿');
+    await root.getByRole('log').getByText('私聊消息', { exact: true }).waitFor();
+
+    await settings.click();
+    await choose('知更鸟');
+    await save.click();
+    await roster.getByText('流萤').waitFor();
+    await back.click();
+    await root.getByRole('button', { name: '助理 · 知更鸟' }).click();
+    assert.equal(await root.getByRole('textbox', { name: '给知更鸟发消息' }).inputValue(), '');
+    assert.equal(await root.getByRole('log').getByText('私聊消息').count(), 0);
+    await fireflyRow.click();
+    assert.equal(await composer.inputValue(), '流萤的草稿');
+
+    await page.reload();
+    await enterTeam();
+    await root.getByRole('button', { name: '助理 · 知更鸟' }).waitFor();
+    await settings.click();
+    await choose('默认助理');
+    await save.click();
+    await roster.getByText('知更鸟').waitFor();
+    await back.click();
+    await root
+      .getByRole('complementary')
+      .getByRole('button', { name: '助理', exact: true })
+      .click();
+    await root.getByRole('textbox', { name: '给助理发消息' }).waitFor();
+    await sidebar.getByRole('button', { name: '知更鸟', exact: true }).waitFor();
+  } finally {
+    await app?.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+});
+
 test('模式侧栏、草稿、后台流式回复、共享面板与重启回放', { timeout: 90000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-modes-ui-'));
   const requests: {

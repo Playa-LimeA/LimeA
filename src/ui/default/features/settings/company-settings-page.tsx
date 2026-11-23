@@ -17,6 +17,7 @@ export function CompanySettingsPage({ services }: { services: DesktopApi }) {
     company?.memberIds,
   );
   const [inviting, setInviting] = useState(false);
+  const otherMembers = members.filter((person) => person.id !== company?.assistantMemberId);
   return (
     <div className="settings-page">
       <div className="settings-page-content">
@@ -27,6 +28,7 @@ export function CompanySettingsPage({ services }: { services: DesktopApi }) {
             key={company ? 'edit' : 'create'}
             inSettings
             profile={company}
+            assistantChoices={{ members, loadState }}
             onSave={(draft) => saveCompanyProfile(draft, !company)}
           />
         )}
@@ -45,9 +47,9 @@ export function CompanySettingsPage({ services }: { services: DesktopApi }) {
               </Button>
             ) : loadState === 'loading' ? (
               <p role="status">{t('chat.team.loading')}</p>
-            ) : members.length ? (
+            ) : otherMembers.length ? (
               <ul>
-                {members.map((person) => (
+                {otherMembers.map((person) => (
                   <li key={person.id}>
                     <TeamAvatar people={[person]} />
                     <span>{person.name}</span>
@@ -55,7 +57,7 @@ export function CompanySettingsPage({ services }: { services: DesktopApi }) {
                 ))}
               </ul>
             ) : (
-              <p>{t('chat.team.noMembers')}</p>
+              <p>{t(members.length ? 'chat.team.noOtherMembers' : 'chat.team.noMembers')}</p>
             )}
           </section>
         )}

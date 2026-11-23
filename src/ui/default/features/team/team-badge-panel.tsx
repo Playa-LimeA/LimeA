@@ -53,7 +53,15 @@ export function TeamBadgePanel({
       </button>
       <EmployeeBadge
         name={name}
-        jobTitle={person ? t('chat.team.badgeMember') : undefined}
+        jobTitle={
+          person
+            ? t(
+                person.id === company.assistantMemberId
+                  ? 'chat.assistantPage.title'
+                  : 'chat.team.badgeMember',
+              )
+            : undefined
+        }
         team={t('chat.modeGroup')}
         companyName={company.name}
         companyImageSrc={company.cover ?? undefined}
