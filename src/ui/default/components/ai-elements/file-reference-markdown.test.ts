@@ -134,6 +134,26 @@ test('默认插件顺序失配显式禁用文件引用，不删除已有安全�
   assert.equal(createFileReferenceMarkdownAdapter(reordered).available, false);
 });
 
+test('图库中已成功的图片引用显示标题，其他消息、普通图片和代码沿用原规则', () => {
+  const reference = 'generated:7a2b6833-dfb4-4313-bcda-6cb25006f9b0';
+  const source = '![窗边的夜与泡泡](' + reference + ')';
+  const ordinary = createFileReferenceMarkdownAdapter().rehypePlugins;
+  const gallery = createFileReferenceMarkdownAdapter(undefined, [reference]).rehypePlugins;
+  assert.match(render(source, ordinary).html, /Image blocked/i);
+  const caption = render(source, gallery).html;
+  assert.match(caption, /窗边的夜与泡泡/);
+  assert.doesNotMatch(caption, /Image blocked|<img|generated:/i);
+  assert.match(
+    render(source.replace(reference, reference + '-other'), gallery).html,
+    /Image blocked/i,
+  );
+  assert.match(render('`' + source + '`', gallery).html, /generated:/);
+  assert.match(
+    render('![封面](https://example.com/cover.png)', gallery).html,
+    /src="https:\/\/example.com\/cover.png"/,
+  );
+});
+
 test('知识引用经过真实清理链保留身份，伪造路径不能成为文件引用', () => {
   const { rehypePlugins } = createFileReferenceMarkdownAdapter();
   const result = render('[原文](knowledge:citation_123-Ab)', rehypePlugins);
