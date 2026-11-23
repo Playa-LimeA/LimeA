@@ -29,36 +29,24 @@ import {
   ArchiveRestore,
   ArrowDown,
   ArrowUp,
-  Bug,
-  Check,
   ChevronDown,
-  ChevronRight,
   ClockPlus,
   Folder,
   FolderOpen,
-  Globe,
-  Languages,
   LoaderCircle,
   List,
-  LogOut,
   MessageCircle,
   MessageCirclePlus,
-  Megaphone,
   MoreHorizontal,
-  Package,
-  Palette,
   Pin,
   PinOff,
   Pencil,
   Plus,
   Search,
-  Settings,
   SquareUserRound,
   TreePalm,
-  UserRound,
   X,
 } from 'lucide-react';
-import packageJson from '../../../../../package.json';
 import type { ChatSession } from '../../../../shared/contracts/chat';
 import type { CharacterAvatar as CharacterAvatarData } from '../../../../shared/contracts/characters';
 import {
@@ -77,8 +65,7 @@ import {
   DialogTitle,
 } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
-import { useColorScheme } from '../../theme/use-theme';
-import { useAppearanceSettings } from '../../theme/appearance-settings-context';
+import { SidebarActionToast, SidebarUserFooter } from './sidebar-user-footer';
 import {
   ALL_SESSION_CHARACTERS,
   SessionCharacterFilter,
@@ -523,12 +510,7 @@ export function WorkspaceSidebar({
   onSetWorkspaceArchived,
   onSetWorkspaceOrder,
 }: WorkspaceSidebarProps) {
-  const { t, i18n } = useTranslation('shell');
-  const colorScheme = useColorScheme();
-  const appearance = useAppearanceSettings();
-  const profileMenuLanguage = i18n.resolvedLanguage?.startsWith('en')
-    ? t('settings.profileMenu.english')
-    : t('settings.profileMenu.simplifiedChinese');
+  const { t } = useTranslation('shell');
   const [query, setQuery] = useState('');
   const [characterFilter, setCharacterFilter] = useState(ALL_SESSION_CHARACTERS);
   const [archiveMode, setArchiveMode] = useState(false);
@@ -1182,190 +1164,13 @@ export function WorkspaceSidebar({
           </>
         )}
 
-        <div className="sidebar-footer">
-          <DropdownMenuPrimitive.Root>
-            <DropdownMenuPrimitive.Trigger asChild>
-              <Button
-                aria-label={t('settings.profileMenu.trigger')}
-                className="sidebar-profile"
-                title={t('settings.profileMenu.trigger')}
-                variant="ghost"
-              >
-                <span aria-hidden="true" className="sidebar-avatar">
-                  {avatarUrl ? (
-                    <img alt="" className="user-avatar-image" src={avatarUrl} />
-                  ) : (
-                    <UserRound className="size-icon-md" strokeWidth={1.7} />
-                  )}
-                </span>
-                <span className="sidebar-profile-name">
-                  {nickname || t('settings.profileName')}
-                </span>
-              </Button>
-            </DropdownMenuPrimitive.Trigger>
-            <DropdownMenuPrimitive.Portal>
-              <DropdownMenuPrimitive.Content
-                align="start"
-                className="sidebar-profile-menu"
-                collisionPadding={8}
-                side="top"
-                sideOffset={8}
-              >
-                <DropdownMenuPrimitive.Label className="sidebar-profile-menu-identity">
-                  <span aria-hidden="true" className="sidebar-profile-menu-avatar">
-                    {avatarUrl ? (
-                      <img alt="" className="user-avatar-image" src={avatarUrl} />
-                    ) : (
-                      <UserRound className="size-icon-md" strokeWidth={1.7} />
-                    )}
-                  </span>
-                  <span className="sidebar-profile-menu-name">
-                    {nickname || t('settings.profileName')}
-                  </span>
-                </DropdownMenuPrimitive.Label>
-                <DropdownMenuPrimitive.Separator className="sidebar-profile-menu-separator" />
-                <DropdownMenuPrimitive.Item
-                  className="sidebar-profile-menu-item"
-                  onSelect={onOpenProfile}
-                >
-                  <UserRound aria-hidden="true" className="size-icon-md" />
-                  <span>{t('settings.profileMenu.profile')}</span>
-                </DropdownMenuPrimitive.Item>
-                <DropdownMenuPrimitive.Sub>
-                  <DropdownMenuPrimitive.SubTrigger className="sidebar-profile-menu-item">
-                    <Palette aria-hidden="true" className="size-icon-md" />
-                    <span>{t('settings.profileMenu.theme')}</span>
-                    <span className="sidebar-profile-menu-value">
-                      {t(
-                        colorScheme === 'light'
-                          ? 'settings.colorSchemeLight'
-                          : 'settings.colorSchemeDark',
-                      )}
-                    </span>
-                    <ChevronRight
-                      aria-hidden="true"
-                      className="sidebar-profile-menu-chevron size-icon-sm"
-                    />
-                  </DropdownMenuPrimitive.SubTrigger>
-                  <DropdownMenuPrimitive.Portal>
-                    <DropdownMenuPrimitive.SubContent
-                      className="sidebar-profile-menu sidebar-profile-menu-subcontent"
-                      collisionPadding={8}
-                      sideOffset={6}
-                    >
-                      <DropdownMenuPrimitive.RadioGroup
-                        value={colorScheme}
-                        onValueChange={(value) => {
-                          if (value !== 'dark' && value !== 'light') return;
-                          appearance.update((current) =>
-                            current.colorScheme === value
-                              ? current
-                              : { ...current, colorScheme: value },
-                          );
-                        }}
-                      >
-                        {(['dark', 'light'] as const).map((scheme) => (
-                          <DropdownMenuPrimitive.RadioItem
-                            className="sidebar-profile-menu-item sidebar-profile-menu-subitem"
-                            disabled={!appearance.settings}
-                            key={scheme}
-                            value={scheme}
-                          >
-                            <DropdownMenuPrimitive.ItemIndicator className="sidebar-profile-menu-check">
-                              <Check aria-hidden="true" className="size-icon-sm" />
-                            </DropdownMenuPrimitive.ItemIndicator>
-                            <span>
-                              {t(
-                                scheme === 'light'
-                                  ? 'settings.colorSchemeLight'
-                                  : 'settings.colorSchemeDark',
-                              )}
-                            </span>
-                          </DropdownMenuPrimitive.RadioItem>
-                        ))}
-                      </DropdownMenuPrimitive.RadioGroup>
-                    </DropdownMenuPrimitive.SubContent>
-                  </DropdownMenuPrimitive.Portal>
-                </DropdownMenuPrimitive.Sub>
-                <DropdownMenuPrimitive.Sub>
-                  <DropdownMenuPrimitive.SubTrigger className="sidebar-profile-menu-item">
-                    <Languages aria-hidden="true" className="size-icon-md" />
-                    <span>{t('settings.profileMenu.language')}</span>
-                    <span className="sidebar-profile-menu-value">{profileMenuLanguage}</span>
-                    <ChevronRight
-                      aria-hidden="true"
-                      className="sidebar-profile-menu-chevron size-icon-sm"
-                    />
-                  </DropdownMenuPrimitive.SubTrigger>
-                  <DropdownMenuPrimitive.Portal>
-                    <DropdownMenuPrimitive.SubContent
-                      className="sidebar-profile-menu sidebar-profile-menu-subcontent"
-                      collisionPadding={8}
-                      sideOffset={6}
-                    >
-                      <DropdownMenuPrimitive.RadioGroup
-                        value={i18n.resolvedLanguage?.startsWith('en') ? 'en-US' : 'zh-CN'}
-                        onValueChange={(value) => void i18n.changeLanguage(value)}
-                      >
-                        <DropdownMenuPrimitive.RadioItem
-                          className="sidebar-profile-menu-item sidebar-profile-menu-subitem"
-                          value="zh-CN"
-                        >
-                          <DropdownMenuPrimitive.ItemIndicator className="sidebar-profile-menu-check">
-                            <Check aria-hidden="true" className="size-icon-sm" />
-                          </DropdownMenuPrimitive.ItemIndicator>
-                          <span>{t('settings.profileMenu.simplifiedChinese')}</span>
-                        </DropdownMenuPrimitive.RadioItem>
-                        <DropdownMenuPrimitive.RadioItem
-                          className="sidebar-profile-menu-item sidebar-profile-menu-subitem"
-                          value="en-US"
-                        >
-                          <DropdownMenuPrimitive.ItemIndicator className="sidebar-profile-menu-check">
-                            <Check aria-hidden="true" className="size-icon-sm" />
-                          </DropdownMenuPrimitive.ItemIndicator>
-                          <span>{t('settings.profileMenu.english')}</span>
-                        </DropdownMenuPrimitive.RadioItem>
-                      </DropdownMenuPrimitive.RadioGroup>
-                    </DropdownMenuPrimitive.SubContent>
-                  </DropdownMenuPrimitive.Portal>
-                </DropdownMenuPrimitive.Sub>
-                <DropdownMenuPrimitive.Separator className="sidebar-profile-menu-separator" />
-                <DropdownMenuPrimitive.Item className="sidebar-profile-menu-item" disabled>
-                  <Bug aria-hidden="true" className="size-icon-md" />
-                  <span>{t('settings.profileMenu.issue')}</span>
-                </DropdownMenuPrimitive.Item>
-                <DropdownMenuPrimitive.Item className="sidebar-profile-menu-item" disabled>
-                  <Package aria-hidden="true" className="size-icon-md" />
-                  <span>{t('settings.profileMenu.version')}</span>
-                  <span className="sidebar-profile-menu-value">v{packageJson.version}</span>
-                </DropdownMenuPrimitive.Item>
-                <DropdownMenuPrimitive.Item className="sidebar-profile-menu-item" disabled>
-                  <Globe aria-hidden="true" className="size-icon-md" />
-                  <span>{t('settings.profileMenu.website')}</span>
-                </DropdownMenuPrimitive.Item>
-                <DropdownMenuPrimitive.Item className="sidebar-profile-menu-item" disabled>
-                  <Megaphone aria-hidden="true" className="size-icon-md" />
-                  <span>{t('settings.profileMenu.news')}</span>
-                </DropdownMenuPrimitive.Item>
-                <DropdownMenuPrimitive.Separator className="sidebar-profile-menu-separator" />
-                <DropdownMenuPrimitive.Item className="sidebar-profile-menu-item" onSelect={onQuit}>
-                  <LogOut aria-hidden="true" className="size-icon-md" />
-                  <span>{t('appMenu.quit')}</span>
-                </DropdownMenuPrimitive.Item>
-              </DropdownMenuPrimitive.Content>
-            </DropdownMenuPrimitive.Portal>
-          </DropdownMenuPrimitive.Root>
-          <Button
-            aria-label={t('settings.open')}
-            className="sidebar-settings"
-            onClick={onOpenSettings}
-            size="icon-sm"
-            title={t('settings.open')}
-            variant="ghost"
-          >
-            <Settings aria-hidden="true" className="size-icon-md" strokeWidth={1.8} />
-          </Button>
-        </div>
+        <SidebarUserFooter
+          nickname={nickname}
+          avatarUrl={avatarUrl}
+          onOpenProfile={onOpenProfile}
+          onOpenSettings={onOpenSettings}
+          onQuit={onQuit}
+        />
       </aside>
 
       <Dialog
@@ -1414,24 +1219,7 @@ export function WorkspaceSidebar({
         </DialogContent>
       </Dialog>
 
-      {((actionError && editingSession === null) || appearance.error) && (
-        <div
-          className="sidebar-action-toast"
-          data-appearance-error={Boolean(appearance.error)}
-          role="alert"
-        >
-          {appearance.error === 'read'
-            ? t('settings.appearanceReadFailed')
-            : appearance.error === 'save'
-              ? t('settings.appearanceSaveFailed')
-              : t('chat.sidebarSaveFailed')}
-          {appearance.error === 'read' && (
-            <Button onClick={appearance.reload} size="sm" type="button" variant="ghost">
-              {t('settings.appearanceRetry')}
-            </Button>
-          )}
-        </div>
-      )}
+      <SidebarActionToast saveFailed={actionError && editingSession === null} />
     </>
   );
 }

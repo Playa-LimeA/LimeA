@@ -5,8 +5,10 @@ import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-library';
 import type { ConversationMode } from '../../../../shared/conversation-modes';
-import { CharacterAvatar, characterAvatarUrl } from '../../components/character-avatar';
+import { characterAvatarUrl } from '../../components/character-avatar';
 import { Button } from '../../components/ui/button';
+import { SidebarActionToast, SidebarUserFooter } from '../chat/sidebar-user-footer';
+import { UserProfileDialog } from '../chat/user-profile-dialog';
 import { WorkspaceTitlebar } from '../chat/workspace-titlebar';
 import { TeamBadgePanel, teamBadgePanelId, type TeamPreviewPlanId } from './team-badge-panel';
 import { TeamCompanyForm } from './team-company-form';
@@ -36,6 +38,9 @@ interface TeamWorkspaceProps {
   services: DesktopApi;
   nickname: string;
   avatarUrl: string | null;
+  onNicknameChange: (nickname: string) => void;
+  onAvatarChange: (avatarUrl: string | null) => void;
+  onOpenSettings: () => void;
   onModeChange: (mode: ConversationMode) => void;
 }
 
@@ -44,6 +49,9 @@ export function TeamWorkspace({
   services,
   nickname,
   avatarUrl,
+  onNicknameChange,
+  onAvatarChange,
+  onOpenSettings,
   onModeChange,
 }: TeamWorkspaceProps) {
   const { t, i18n } = useTranslation('shell');
@@ -52,6 +60,8 @@ export function TeamWorkspace({
   const [companyLoadError, setCompanyLoadError] = useState(false);
   const [companyRetry, setCompanyRetry] = useState(0);
   const [editingCompany, setEditingCompany] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileContainer, setProfileContainer] = useState<HTMLDivElement | null>(null);
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [retry, setRetry] = useState(0);
   const [rooms, setRooms] = useState<TeamRoom[]>([]);
@@ -221,7 +231,6 @@ export function TeamWorkspace({
     setSearching(false);
     setPicking(null);
   }
-  const userName = nickname || t('settings.profileName');
   return (
     <main
       className="workspace-root team-root"
@@ -269,6 +278,7 @@ export function TeamWorkspace({
       ) : (
         <Group
           className="team-layout"
+          elementRef={setProfileContainer}
           data-collapsed={collapsed}
           orientation="horizontal"
           style={{ width: 'auto', height: 'auto' }}
@@ -419,14 +429,13 @@ export function TeamWorkspace({
               <UserRoundPlus aria-hidden="true" />
               <span className="team-label">{t('chat.team.inviteEmployees')}</span>
             </button>
-            <div className="team-profile" title={userName}>
-              <CharacterAvatar
-                className="team-user-avatar"
-                src={avatarUrl}
-                fallback={Array.from(userName)[0]}
-              />
-              <strong className="team-label">{userName}</strong>
-            </div>
+            <SidebarUserFooter
+              nickname={nickname}
+              avatarUrl={avatarUrl}
+              onOpenProfile={() => setProfileOpen(true)}
+              onOpenSettings={onOpenSettings}
+              onQuit={() => void services.quitApp().catch(() => undefined)}
+            />
           </Panel>
           <Separator className="workspace-separator" aria-label={t('chat.team.resizeSidebar')} />
           <Panel
@@ -515,6 +524,16 @@ export function TeamWorkspace({
           </Panel>
         </Group>
       )}
+      {active && company && !editingCompany && <SidebarActionToast />}
+      <UserProfileDialog
+        container={profileContainer}
+        open={active && profileOpen}
+        services={services}
+        avatarUrl={avatarUrl}
+        onAvatarChange={onAvatarChange}
+        onOpenChange={setProfileOpen}
+        onSaved={(profile) => onNicknameChange(profile.nickname)}
+      />
       {active && company && picking && (
         <TeamPicker
           key={picking}

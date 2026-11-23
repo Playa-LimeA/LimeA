@@ -62,11 +62,13 @@ export type SettingsPageId =
 
 export function SettingsSidebar({
   onBack,
+  backLabel,
   isSaving,
   page = 'models',
   onPageChange,
 }: {
   onBack: () => void;
+  backLabel: string;
   page?: SettingsPageId;
   onPageChange?: (page: SettingsPageId) => void;
   isSaving: boolean;
@@ -236,7 +238,7 @@ export function SettingsSidebar({
         variant="ghost"
       >
         <ArrowLeft aria-hidden="true" className="size-icon-md" />
-        {t('settings.backToWorkspace')}
+        {backLabel}
       </Button>
       <nav aria-label={t('settings.title')} className="settings-navigation">
         {groups.map((group) => (

@@ -2434,6 +2434,7 @@ export const enUS = {
       saveFailed: 'Could not save your profile. Try again shortly.',
     },
     backToWorkspace: 'Back to workspace',
+    backToTeam: 'Back to Team',
     description: 'Manage model connections and interface preferences.',
     modelSection: 'Model service',
     modelDescription: 'Configure the model endpoint and credentials used on this device.',

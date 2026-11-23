@@ -14,7 +14,17 @@ import { BrowserSettingsPage } from '../settings/browser-settings-page';
 import { SubagentUiContext, type SubagentNavigation } from './subagent-context';
 import { SubagentSettingsPage } from '../settings/subagent-settings-page';
 import { useSubagents } from './subagents';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Group, Panel, Separator, useDefaultLayout, usePanelRef } from 'react-resizable-panels';
 import { Citrus } from 'lucide-react';
@@ -125,6 +135,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
   }, [services]);
   const [mode, setMode] = useState<ActiveConversationMode>('work');
   const [teamView, setTeamView] = useState<'unvisited' | 'active' | 'hidden'>('unvisited');
+  const teamSettingsEntry = useRef<(() => void) | null>(null);
   const [visited, setVisited] = useState<readonly ActiveConversationMode[]>(['work']);
   const [knowledgeChat, setKnowledgeChat] = useState<KnowledgeChatDraft | null>(null);
   const changeMode = useCallback((next: ConversationMode) => {
@@ -165,6 +176,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
             onNicknameChange={setNickname}
             onAvatarChange={setAvatarUrl}
             conversationMode={item}
+            teamSettingsRef={mode === item ? teamSettingsEntry : null}
             active={mode === item && teamView !== 'active'}
             onModeChange={changeMode}
             knowledgeChat={knowledgeChat?.mode === item ? knowledgeChat : null}
@@ -178,6 +190,13 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
             services={services}
             nickname={nickname}
             avatarUrl={avatarUrl}
+            onNicknameChange={setNickname}
+            onAvatarChange={setAvatarUrl}
+            onOpenSettings={() => {
+              if (!teamSettingsEntry.current) return;
+              teamSettingsEntry.current();
+              changeMode(mode);
+            }}
             onModeChange={changeMode}
           />
         )}
@@ -193,6 +212,7 @@ function WorkspaceContent({
   onNicknameChange,
   onAvatarChange,
   conversationMode,
+  teamSettingsRef,
   active,
   onModeChange,
   knowledgeChat,
@@ -205,6 +225,7 @@ function WorkspaceContent({
   onNicknameChange: (nickname: string) => void;
   onAvatarChange: (avatar: string | null) => void;
   conversationMode: ActiveConversationMode;
+  teamSettingsRef: Ref<() => void>;
   active: boolean;
   onModeChange: (mode: ConversationMode) => void;
   knowledgeChat: KnowledgeChatDraft | null;
@@ -298,7 +319,8 @@ function WorkspaceContent({
     (option) => option.offeringId === chat.modelSettings.offeringId,
   );
   const [settingsPage, setSettingsPage] = useState<SettingsPageId>('models');
-  const [activeView, setActiveView] = useState<ActiveView>('workspace');
+  const [view, setActiveView] = useState<ActiveView | { teamReturnView: ActiveView }>('workspace');
+  const activeView = typeof view === 'string' ? view : 'settings';
   const [hasOpenedSettings, setHasOpenedSettings] = useState(false);
   const [hasOpenedAutomations, setHasOpenedAutomations] = useState(false);
   const [settingsOpenRevision, setSettingsOpenRevision] = useState(0);
@@ -667,14 +689,26 @@ function WorkspaceContent({
     );
   const isWelcome = chat.messages.length === 0 && !chat.isLoadingMessages;
 
-  const openSettings = useCallback(() => {
+  const showSettings = useCallback((fromTeam: boolean) => {
     setFileNavigation(null);
     setRequestDetails(null);
     setProfileOpen(false);
     setHasOpenedSettings(true);
     setSettingsOpenRevision((revision) => revision + 1);
-    setActiveView('settings');
+    setActiveView((previous) =>
+      fromTeam && typeof previous === 'string' ? { teamReturnView: previous } : 'settings',
+    );
   }, []);
+  const openSettings = useCallback(() => showSettings(false), [showSettings]);
+  const { toggleSidebar } = sidebarLayout;
+  useImperativeHandle(
+    teamSettingsRef,
+    () => () => {
+      if (sidebarCollapsed) toggleSidebar();
+      showSettings(true);
+    },
+    [showSettings, sidebarCollapsed, toggleSidebar],
+  );
 
   const openProfile = useCallback(() => {
     setRequestDetails(null);
@@ -1189,7 +1223,17 @@ function WorkspaceContent({
                     page={settingsPage}
                     onPageChange={setSettingsPage}
                     isSaving={isSavingModelSettings || isSavingCharacterSettings}
-                    onBack={() => setActiveView('workspace')}
+                    backLabel={t(
+                      typeof view === 'string' ? 'settings.backToWorkspace' : 'settings.backToTeam',
+                    )}
+                    onBack={() => {
+                      if (typeof view === 'string') {
+                        setActiveView('workspace');
+                      } else {
+                        setActiveView(view.teamReturnView);
+                        onModeChange('group');
+                      }
+                    }}
                   />
                 ) : (
                   <WorkspaceSidebar
@@ -1326,7 +1370,10 @@ function WorkspaceContent({
                         <KnowledgeSettingsPage
                           services={services}
                           active={active && activeView === 'settings'}
-                          onChat={onKnowledgeChat}
+                          onChat={(request) => {
+                            if (typeof view !== 'string') setActiveView(view.teamReturnView);
+                            onKnowledgeChat(request);
+                          }}
                         />
                       ) : settingsPage === 'usage' ? (
                         <UsageSettingsPage services={services} />

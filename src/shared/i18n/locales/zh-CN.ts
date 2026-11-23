@@ -2282,6 +2282,7 @@ export const zhCN = {
       saveFailed: '保存失败，请稍后重试。',
     },
     backToWorkspace: '返回工作区',
+    backToTeam: '返回 Team',
     description: '管理模型连接与界面偏好。',
     modelSection: '模型服务',
     modelDescription: '配置本地使用的模型接口与凭据。',

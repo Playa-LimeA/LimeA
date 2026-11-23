@@ -1,4 +1,5 @@
 .team-layout {
+  position: relative;
   flex: 1;
   min-height: 0;
   margin-inline: var(--ui-workspace-inset-end);
@@ -92,8 +93,7 @@
 .team-pin-picture {
   position: relative;
 }
-.team-avatar,
-.team-user-avatar {
+.team-avatar {
   display: inline-grid;
   place-items: center;
   width: 38px;
@@ -138,8 +138,7 @@
   height: 100%;
   font-weight: 600;
 }
-.team-avatar img,
-.team-user-avatar img {
+.team-avatar img {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -179,14 +178,12 @@
 }
 .team-row-text strong,
 .team-row-text small,
-.team-profile strong,
 .team-title-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .team-row-text strong,
-.team-profile strong,
 .team-title-text {
   font-weight: 600;
   font-size: var(--ui-text-base);
@@ -201,18 +198,8 @@
   margin: 8px;
   line-height: 1.6;
 }
-.team-profile {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-  padding: 6px;
-}
-.team-user-avatar {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  font-size: var(--ui-text-sm);
+.team-sidebar .sidebar-footer {
+  padding: 0;
 }
 .team-layout[data-collapsed='true'] .team-sidebar {
   padding-inline: 6px;
@@ -226,10 +213,17 @@
   width: 27px;
   height: 27px;
 }
-.team-layout[data-collapsed='true'] .team-label {
+.team-layout[data-collapsed='true'] :is(.team-label, .sidebar-profile-name) {
   display: none;
 }
-.team-layout[data-collapsed='true'] :is(.team-row, .team-profile) {
+.team-layout[data-collapsed='true'] .team-row {
+  justify-content: center;
+}
+.team-layout[data-collapsed='true'] .sidebar-footer {
+  flex-direction: column;
+}
+.team-layout[data-collapsed='true'] .sidebar-profile {
+  flex: none;
   justify-content: center;
 }
 .team-layout[data-collapsed='true'] .team-pinned {

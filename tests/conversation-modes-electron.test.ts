@@ -331,7 +331,31 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await visible().getByRole('button', { name: '收起左侧栏' }).click();
     await visible().getByRole('button', { name: '流萤', exact: true }).click();
     await visible().getByRole('log').getByText('私聊预览', { exact: true }).waitFor();
+    await teamInput.fill('从设置回来继续写');
+    const profileMenu = visible().getByRole('button', { name: '用户菜单', exact: true });
+    await profileMenu.click();
+    await page.getByRole('menuitem', { name: /界面主题/ }).waitFor();
+    await page.getByRole('menuitem', { name: /界面语言/ }).waitFor();
+    await page.getByRole('menuitem', { name: '我的信息', exact: true }).click();
+    const profileDialog = page.getByRole('dialog', { name: '我的信息', exact: true });
+    await profileDialog.getByRole('textbox', { name: '昵称', exact: true }).fill('星海');
+    await profileDialog.getByRole('button', { name: '保存', exact: true }).click();
+    await profileDialog.waitFor({ state: 'hidden' });
+    const settingsButton = visible().getByRole('button', { name: '打开设置', exact: true });
+    await settingsButton.click();
+    await visible()
+      .locator('.settings-sidebar')
+      .getByRole('button', { name: '个人资料', exact: true })
+      .click();
+    await visible()
+      .getByRole('region', { name: '个人资料', exact: true })
+      .getByText('星海', { exact: true })
+      .waitFor();
+    await visible().getByRole('button', { name: '返回 Team', exact: true }).click();
+    assert.equal(await teamInput.inputValue(), '从设置回来继续写');
+    assert.equal(Math.round(await sidebarWidth()), 72);
     await visible().getByRole('button', { name: '展开左侧栏' }).click();
+    await profileMenu.getByText('星海', { exact: true }).waitFor();
     await page.waitForFunction((width) => {
       const sidebar = document.querySelector('#team-sidebar');
       return sidebar && Math.abs(sidebar.getBoundingClientRect().width - width) < 1;
@@ -344,6 +368,9 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
       0,
     );
     await switchTo('Chat');
+    await profileMenu.getByText('星海', { exact: true }).waitFor();
+    await settingsButton.click();
+    await visible().getByRole('button', { name: '返回工作区', exact: true }).click();
     assert.equal(await textarea().inputValue(), '');
     assert.equal(await visible().getByText('定时任务', { exact: true }).count(), 0);
     assert.equal(await visible().locator('.sidebar-project-heading').count(), 0);
