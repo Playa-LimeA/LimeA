@@ -1,0 +1,37 @@
+body {
+  margin: 0;
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  background: var(--background);
+  color: var(--foreground);
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
+}
+
+#gallery {
+  width: min(calc(100% - 2rem), 38rem);
+}
+
+.preview-controls {
+  margin-top: 18px;
+  display: flex;
+  gap: 16px;
+}
+
+.preview-controls button {
+  padding: 4px 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.preview-controls button:hover {
+  color: var(--foreground);
+}
+
+.preview-controls button:focus-visible {
+  outline: 2px solid Highlight;
+  outline-offset: -2px;
+}
