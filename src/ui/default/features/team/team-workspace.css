@@ -245,7 +245,7 @@
 .team-conversation-layout {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
   background: var(--background);
@@ -296,13 +296,14 @@ button.team-title-pill:focus-visible,
 }
 .team-badge-panel {
   position: relative;
-  grid-area: 1 / 2 / -1 / -1;
-  width: clamp(288px, 40cqw, 420px);
+  height: 100%;
   min-height: 0;
   overflow: auto;
   padding: 0 16px 16px;
-  border-left: 1px solid var(--border-subtle);
   background: var(--panel);
+}
+.team-badge-separator:is(:focus-visible, [data-separator='hover']) {
+  background: var(--primary);
 }
 .team-badge-close {
   position: absolute;
@@ -326,15 +327,113 @@ button.team-title-pill:focus-visible,
   width: 16px;
   height: 16px;
 }
-@container (max-width: 660px) {
-  .team-badge-panel {
-    position: absolute;
-    grid-area: 2 / 1;
-    inset: 0 0 0 auto;
-    z-index: 1;
-    width: min(380px, 100%);
-    box-shadow: -12px 0 32px rgb(0 0 0 / 15%);
-  }
+.team-badge-tabs {
+  margin-top: var(--ui-space-5);
+  padding-top: var(--ui-space-3);
+  border-top: 1px solid var(--border-subtle);
+  gap: var(--ui-space-4);
+}
+.team-badge-tabs [role='tablist'] {
+  align-self: center;
+  height: auto;
+  border-radius: 999px;
+  background: transparent;
+}
+.team-badge-tabs [role='tab'] {
+  border-radius: 999px;
+  padding: var(--ui-space-1) var(--ui-space-3);
+  font-size: var(--ui-text-caption);
+}
+.team-badge-tabs [role='tab'][aria-selected='true'] {
+  border-color: transparent;
+  background: var(--surface-raised);
+  box-shadow: none;
+}
+.team-badge-tabs [role='tab']:focus-visible,
+.team-badge-tabs [role='tabpanel']:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.team-library-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--ui-space-2);
+  margin: 0;
+  padding: var(--ui-space-8) var(--ui-space-3);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+}
+.team-library-empty svg {
+  width: var(--ui-icon-lg);
+  height: var(--ui-icon-lg);
+}
+.team-follow-ups-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+  margin-bottom: var(--ui-space-3);
+}
+.team-follow-ups h2 {
+  margin: 0;
+  color: var(--foreground);
+  font-size: var(--ui-text-base);
+  font-weight: 600;
+}
+.team-follow-ups small {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+}
+.team-follow-up-list {
+  list-style: none;
+  margin: 0;
+  padding: var(--ui-space-1) var(--ui-space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.team-follow-up-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding-block: var(--ui-space-2);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.team-follow-up-list svg {
+  width: var(--ui-icon-sm);
+  height: var(--ui-icon-sm);
+  color: var(--muted-foreground);
+}
+.team-follow-up-list label {
+  font-size: var(--ui-text-caption);
+  font-weight: 600;
+  cursor: pointer;
+}
+.team-follow-up-list [role='switch']:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.team-chat-split[data-overlay='true'] {
+  --team-header-height: max(51px, calc(var(--ui-text-base) * 1.5 + 26px));
+}
+.team-chat-split[data-overlay='true'] .team-conversation-layout {
+  width: 100cqw;
+  grid-template-rows: var(--team-header-height) minmax(0, 1fr);
+}
+.team-chat-split[data-overlay='true'] #team-badge-slot {
+  pointer-events: none;
+}
+.team-chat-split[data-overlay='true'] .team-badge-separator,
+.team-chat-split[data-overlay='true'] .team-badge-panel {
+  margin-top: var(--team-header-height);
+}
+.team-chat-split[data-overlay='true'] .team-badge-panel {
+  height: calc(100% - var(--team-header-height));
+  pointer-events: auto;
+  box-shadow: -12px 0 32px rgb(0 0 0 / 15%);
 }
 .team-timeline {
   flex: 1;

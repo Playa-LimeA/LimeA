@@ -125,7 +125,13 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     const assistantBadge = badgePanel.getByRole('group', { name: '助理的工牌', exact: true });
     await assistantBadge.waitFor();
     assert.equal(await assistantTitle.getAttribute('aria-expanded'), 'true');
-    await assistantBadge.getByRole('button', { name: '翻到工牌背面' }).press('Enter');
+    const cardFace = assistantBadge.getByRole('button');
+    assert.equal(await cardFace.count(), 1);
+    await cardFace.click();
+    assert.equal(await assistantBadge.getAttribute('data-side'), 'back');
+    await cardFace.press('Space');
+    assert.equal(await assistantBadge.getAttribute('data-side'), 'front');
+    await cardFace.press('Enter');
     assert.equal(await assistantBadge.getAttribute('data-side'), 'back');
     // 桌面支持三维绘制时，同时检查真实指针能将工牌带出展示框。
     const supportsWebGL = await page.evaluate(() => {
@@ -163,6 +169,13 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
       assert.equal(await assistantBadge.getAttribute('data-side'), 'back');
       await page.emulateMedia({ reducedMotion: 'reduce' });
     }
+    const badgeDivider = visible().getByRole('separator', { name: '调整工牌侧栏宽度' });
+    const originalBadgeWidth = await badgePanel.evaluate((panel) => panel.clientWidth);
+    await badgeDivider.press('ArrowRight');
+    await page.waitForFunction(
+      (before) => (document.querySelector('.team-badge-panel')?.clientWidth ?? Infinity) < before,
+      originalBadgeWidth,
+    );
     await badgePanel.getByRole('button', { name: '关闭工牌' }).press('Escape');
     await badgePanel.waitFor({ state: 'detached' });
     assert.equal(

@@ -79,18 +79,21 @@ export function makeHardware(badge: Group, own: Own) {
   weave.width = 16;
   weave.height = 16;
   const ctx = weave.getContext('2d')!;
-  ctx.fillStyle = '#537e6e';
-  ctx.fillRect(0, 0, 16, 16);
-  for (let i = 0; i < 16; i += 4) {
-    ctx.fillStyle = '#628e7e';
-    ctx.fillRect(i, 0, 1, 16);
-    ctx.fillStyle = '#486f62';
-    ctx.fillRect(0, i, 16, 1);
-  }
   const texture = own(new CanvasTexture(weave));
   texture.colorSpace = SRGBColorSpace;
   texture.wrapS = texture.wrapT = RepeatWrapping;
   texture.repeat.set(7, 27);
+  function setAccent(color: string) {
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, 16, 16);
+    for (let i = 0; i < 16; i += 4) {
+      ctx.fillStyle = 'rgb(255 255 255 / 16%)';
+      ctx.fillRect(i, 0, 1, 16);
+      ctx.fillStyle = 'rgb(0 0 0 / 14%)';
+      ctx.fillRect(0, i, 16, 1);
+    }
+    texture.needsUpdate = true;
+  }
   const segments = 30;
   const positions = new Float32Array(6 * (segments + 1));
   const uv: number[] = [],
@@ -107,7 +110,7 @@ export function makeHardware(badge: Group, own: Own) {
   ribbon.setAttribute('position', position);
   ribbon.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
   ribbon.setIndex(indices);
-  const fabric = own(new MeshStandardMaterial({ map: texture, side: DoubleSide, roughness: 0.95 }));
+  const fabric = own(new MeshBasicMaterial({ map: texture, side: DoubleSide, toneMapped: false }));
   const strap = new Mesh(ribbon, fabric);
   strap.frustumCulled = false;
   const end = new Vector3(),
@@ -130,7 +133,6 @@ export function makeHardware(badge: Group, own: Own) {
       position.setXYZ(row * 2 + 1, x + dx, y + dy, z + dz);
     }
     position.needsUpdate = true;
-    ribbon.computeVertexNormals();
   }
-  return { strap, pose };
+  return { strap, pose, setAccent };
 }

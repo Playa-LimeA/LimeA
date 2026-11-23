@@ -1,5 +1,13 @@
 // Adapted from LimeAui's EmployeeBadge at fa05659.
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { BadgeScene } from './badgeScene';
@@ -52,7 +60,11 @@ export function EmployeeBadge({
   const scene = useRef<BadgeScene | null>(null);
   const [paper, setPaper] = useState<HTMLDivElement | null>(null);
   const [back, setBack] = useState(false);
+  const nameRef = useRef<HTMLElement>(null);
+  const [overflowName, setOverflowName] = useState<string | null>(null);
   const side = useRef(false);
+  const faceId = useId();
+  const skipPointerClick = useRef(false);
   const gesture = useRef<{ id: number; x: number; y: number; dragged: boolean } | null>(null);
 
   useEffect(() => {
@@ -94,19 +106,40 @@ export function EmployeeBadge({
     };
   }, []);
 
+  useLayoutEffect(() => {
+    const label = nameRef.current;
+    const member = label?.parentElement;
+    if (!label || !member || back) return;
+    function fitName() {
+      if (!label?.clientWidth) return;
+      delete label.dataset.compact;
+      if (label.scrollHeight > label.clientHeight + 1) label.dataset.compact = 'true';
+      setOverflowName(label.scrollHeight > label.clientHeight + 1 ? name : null);
+    }
+    fitName();
+    const observer = new ResizeObserver(fitName);
+    observer.observe(member);
+    document.fonts.addEventListener('loadingdone', fitName);
+    return () => {
+      observer.disconnect();
+      document.fonts.removeEventListener('loadingdone', fitName);
+    };
+  }, [name, jobTitle, team, back, paper]);
+
   function flip() {
     side.current = !side.current;
     setBack(side.current);
     scene.current?.turn(side.current);
   }
 
-  function press(event: PointerEvent<HTMLDivElement>) {
+  function press(event: PointerEvent<HTMLButtonElement>) {
     if (event.button !== 0 || !event.isPrimary || gesture.current) return;
+    skipPointerClick.current = false;
     gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, dragged: false };
     event.currentTarget.setPointerCapture(event.pointerId);
   }
 
-  function move(event: PointerEvent<HTMLDivElement>) {
+  function move(event: PointerEvent<HTMLButtonElement>) {
     const start = gesture.current;
     if (!start || start.id !== event.pointerId) return;
     const dx = event.clientX - start.x,
@@ -118,16 +151,22 @@ export function EmployeeBadge({
     if (start.dragged) scene.current?.drag(dx, dy);
   }
 
-  function finish(event: PointerEvent<HTMLDivElement>, cancelled = false) {
+  function finish(event: PointerEvent<HTMLButtonElement>, cancelled = false) {
     const start = gesture.current;
     if (!start || start.id !== event.pointerId) return;
     gesture.current = null;
+    skipPointerClick.current = start.dragged || cancelled;
     if (start.dragged) scene.current?.release();
-    else if (!cancelled) flip();
   }
 
   const print = (
-    <div
+    <button
+      type="button"
+      aria-label={t(back ? 'chat.team.badgeFlipFront' : 'chat.team.badgeFlipBack')}
+      aria-describedby={`${faceId}-${back ? 'back' : 'front'}`}
+      onClick={(event) => {
+        if (event.detail === 0 || !skipPointerClick.current) flip();
+      }}
       className="lui-badge-print"
       data-side={back ? 'back' : 'front'}
       onPointerDown={press}
@@ -136,29 +175,31 @@ export function EmployeeBadge({
       onPointerCancel={(event) => finish(event, true)}
       onLostPointerCapture={(event) => finish(event, true)}
     >
-      <div className="lui-badge-face lui-badge-front" aria-hidden={back}>
-        <div className="lui-badge-portrait">
+      <span id={`${faceId}-front`} className="lui-badge-face lui-badge-front" aria-hidden={back}>
+        <span className="lui-badge-portrait">
           <span aria-hidden="true">{portraitFallback ?? Array.from(name.trim())[0]}</span>
           <BadgeImage key={portraitSrc} src={portraitSrc} fallbackSrc={avatarSrc} />
-        </div>
-        <div className="lui-badge-brand">{companyName}</div>
-        <div className="lui-badge-member">
-          <strong>{name}</strong>
+        </span>
+        <span className="lui-badge-brand">{companyName}</span>
+        <span className="lui-badge-member">
+          <strong ref={nameRef} title={name}>
+            {name}
+          </strong>
           {jobTitle && <span>{jobTitle}</span>}
-        </div>
-        <div className="lui-badge-team">
+        </span>
+        <span className="lui-badge-team">
           <span>{t('chat.team.badgeTeam')}</span>
           <strong>{team}</strong>
-        </div>
-      </div>
-      <div className="lui-badge-face lui-badge-back" aria-hidden={!back}>
-        <div className="lui-badge-company-image">
+        </span>
+      </span>
+      <span id={`${faceId}-back`} className="lui-badge-face lui-badge-back" aria-hidden={!back}>
+        <span className="lui-badge-company-image">
           <span aria-hidden="true">{Array.from(companyName.trim())[0]}</span>
           <BadgeImage key={companyImageSrc} src={companyImageSrc} />
-        </div>
+        </span>
         <strong>{companyName}</strong>
-      </div>
-    </div>
+      </span>
+    </button>
   );
 
   return (
@@ -178,14 +219,7 @@ export function EmployeeBadge({
           </div>
         )}
       </div>
-      <button
-        className="lui-badge-flip"
-        type="button"
-        onClick={flip}
-        aria-label={t(back ? 'chat.team.badgeFlipFront' : 'chat.team.badgeFlipBack')}
-      >
-        {t('chat.team.badgeFlip')}
-      </button>
+      {overflowName === name && <p className="lui-badge-full-name">{name}</p>}
     </div>
   );
 }

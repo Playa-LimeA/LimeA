@@ -40,9 +40,11 @@ export function createBadgeScene(
   const events = new AbortController();
   let frame = 0;
   let observer: ResizeObserver | undefined;
+  let themeObserver: MutationObserver | undefined;
   function dispose() {
     cancelAnimationFrame(frame);
     observer?.disconnect();
+    themeObserver?.disconnect();
     events.abort();
     layer.remove();
     resources.forEach((resource) => resource.dispose());
@@ -65,12 +67,20 @@ export function createBadgeScene(
     let dragging = false;
     let scale = 1;
     let worldHeight = 0;
+    let sizeDirty = true;
     function requestDraw() {
       if (!frame) frame = requestAnimationFrame(draw);
     }
+    function invalidateSize() {
+      sizeDirty = true;
+      requestDraw();
+    }
     function resize() {
       const stage = container.getBoundingClientRect();
-      if (!stage.width || !stage.height) return;
+      if (!stage.width || !stage.height) {
+        worldHeight = 0;
+        return;
+      }
       const viewport = layer.getBoundingClientRect();
       const left = stage.left - viewport.left;
       const top = stage.top - viewport.top;
@@ -83,18 +93,23 @@ export function createBadgeScene(
       camera.position.z = focalLength * scale;
       // Both the print and hardware keep the original stage's optical center in the window.
       camera.setViewOffset(stage.width, stage.height, -left, -top, viewport.width, viewport.height);
-      gl.setPixelRatio(Math.min(dpr, 2));
-      gl.setSize(viewport.width, viewport.height);
+      const ratio = Math.min(dpr, 2);
+      if (
+        gl.domElement.width !== Math.floor(viewport.width * ratio) ||
+        gl.domElement.height !== Math.floor(viewport.height * ratio) ||
+        gl.getPixelRatio() !== ratio
+      ) {
+        gl.setDrawingBufferSize(viewport.width, viewport.height, ratio);
+      }
       projection.style.setProperty('--badge-perspective', `${focalLength}px`);
       projection.style.perspectiveOrigin = `${left + stage.width / 2}px ${top + stage.height / 2}px`;
       paper.style.width = `${cardWidth}px`;
       paper.style.left = `${snap(stage.left + (stage.width - cardWidth) / 2) - viewport.left}px`;
       paper.style.top = `${snap(stage.top + stage.height * 0.562 - 364 / scale) - viewport.top}px`;
       paper.style.setProperty('--badge-print-depth', `${2 / scale}px`);
-      requestDraw();
     }
     function onScroll() {
-      if (expanded) resize();
+      if (expanded) invalidateSize();
     }
     function setExpanded(next: boolean) {
       if (expanded === next) return;
@@ -106,7 +121,7 @@ export function createBadgeScene(
         layer.hidePopover();
         layer.removeAttribute('popover');
       }
-      resize();
+      sizeDirty = true;
     }
     const room = new RoomEnvironment(),
       lighting = new PMREMGenerator(gl);
@@ -135,7 +150,6 @@ export function createBadgeScene(
     let flip: { start: number; from: number; curve: ReturnType<typeof spring> } | null = null;
     function draw(time: number) {
       frame = 0;
-      if (!worldHeight) return;
       if (swing) {
         const state = swing.curve.next(time - swing.start);
         x = swing.x * (1 - state.value);
@@ -155,7 +169,13 @@ export function createBadgeScene(
         }
       }
       const resting = !dragging && !swing && !flip;
-      if (resting) setExpanded(false);
+      setExpanded(dragging || swing !== null);
+      // Changing the drawing buffer clears it. Resize and paint in the same frame.
+      if (sizeDirty) {
+        resize();
+        sizeDirty = false;
+      }
+      if (!worldHeight) return;
       const roll = MathUtils.clamp(x / 1000, -0.26, 0.26);
       const pitch = MathUtils.clamp(y / 730, -0.22, 0.22);
       badge.position.set(x, -worldHeight * 0.062 + y, 0);
@@ -168,11 +188,29 @@ export function createBadgeScene(
       gl.render(scene, camera);
       if (swing || flip) requestDraw();
     }
-    observer = new ResizeObserver(resize);
+    let accent = '';
+    function syncAccent() {
+      const color = getComputedStyle(container).color;
+      if (color === accent) return;
+      accent = color;
+      hardware.setAccent(color);
+      requestDraw();
+    }
+    themeObserver = new MutationObserver(syncAccent);
+    for (let node: HTMLElement | null = container; node; node = node.parentElement) {
+      themeObserver.observe(node, {
+        attributes: true,
+        attributeFilter: ['data-theme', 'style', 'class'],
+      });
+    }
+    window
+      .matchMedia('(prefers-color-scheme: dark)')
+      .addEventListener('change', syncAccent, { signal: events.signal });
+    syncAccent();
+    observer = new ResizeObserver(invalidateSize);
     observer.observe(container);
-    window.addEventListener('resize', resize, { signal: events.signal });
+    window.addEventListener('resize', invalidateSize, { signal: events.signal });
     document.addEventListener('scroll', onScroll, { capture: true, signal: events.signal });
-    resize();
     gl.domElement.addEventListener('webglcontextlost', onLost, { signal: events.signal });
     return {
       paper,
@@ -187,7 +225,6 @@ export function createBadgeScene(
       },
       beginDrag() {
         dragging = true;
-        setExpanded(true);
         swing = null;
         dragX = x;
         dragY = y;

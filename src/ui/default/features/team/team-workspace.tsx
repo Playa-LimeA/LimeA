@@ -7,7 +7,7 @@ import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-libra
 import type { ConversationMode } from '../../../../shared/conversation-modes';
 import { CharacterAvatar, characterAvatarUrl } from '../../components/character-avatar';
 import { WorkspaceTitlebar } from '../chat/workspace-titlebar';
-import { TeamBadgePanel, teamBadgePanelId } from './team-badge-panel';
+import { TeamBadgePanel, teamBadgePanelId, type TeamPreviewPlanId } from './team-badge-panel';
 import {
   assistantId,
   privateId,
@@ -44,6 +44,10 @@ export function TeamWorkspace({
   const [rooms, setRooms] = useState<TeamRoom[]>([]);
   const [selected, setSelected] = useState(assistantId);
   const [badgeConversation, setBadgeConversation] = useState<string | null>(null);
+  const [badgeOverlay, setBadgeOverlay] = useState(false);
+  const [previewPlansByChat, setPreviewPlansByChat] = useState<
+    Record<string, Partial<Record<TeamPreviewPlanId, boolean>>>
+  >({});
   const sidebarRef = usePanelRef();
   const [initialSidebarWidth] = useState(() =>
     window.innerWidth <= 850 ? 190 : Math.min(300, Math.max(220, window.innerWidth * 0.18)),
@@ -336,51 +340,87 @@ export function TeamWorkspace({
           </div>
         </Panel>
         <Separator className="workspace-separator" aria-label={t('chat.team.resizeSidebar')} />
-        <Panel className="team-content" minSize="55%">
-          <div className="team-conversation-layout">
-            <header className="team-header">
-              <h1 className="team-title">
-                {group ? (
-                  <span className="team-title-pill">{title}</span>
-                ) : (
-                  <button
-                    type="button"
-                    ref={badgeTrigger}
-                    className="team-title-pill"
-                    title={t('chat.team.badgePanelLabel')}
-                    aria-expanded={showBadge}
-                    aria-controls={showBadge ? teamBadgePanelId : undefined}
-                    onClick={() => setBadgeConversation(showBadge ? null : id)}
-                  >
-                    {title}
-                  </button>
-                )}
-              </h1>
-            </header>
-            <section className="team-main" aria-label={name}>
-              <TeamChat
-                key={id}
-                name={name}
-                assistant={!current}
-                group={group}
-                messages={messages}
-                draft={draft}
-                onDraft={(text) => setDrafts((previous) => ({ ...previous, [id]: text }))}
-                onSend={send}
-                onPick={() => setPicking(true)}
-              />
-            </section>
+        <Panel
+          className="team-content"
+          minSize="55%"
+          onResize={({ inPixels }) => {
+            if (inPixels > 0) setBadgeOverlay(inPixels <= 660);
+          }}
+        >
+          <Group orientation="horizontal" className="team-chat-split" data-overlay={badgeOverlay}>
+            <Panel
+              id="team-chat-slot"
+              minSize={badgeOverlay ? '8%' : 300}
+              style={{ overflow: 'visible' }}
+            >
+              <div className="team-conversation-layout">
+                <header className="team-header">
+                  <h1 className="team-title">
+                    {group ? (
+                      <span className="team-title-pill">{title}</span>
+                    ) : (
+                      <button
+                        type="button"
+                        ref={badgeTrigger}
+                        className="team-title-pill"
+                        title={t('chat.team.badgePanelLabel')}
+                        aria-expanded={showBadge}
+                        aria-controls={showBadge ? teamBadgePanelId : undefined}
+                        onClick={() => setBadgeConversation(showBadge ? null : id)}
+                      >
+                        {title}
+                      </button>
+                    )}
+                  </h1>
+                </header>
+                <section className="team-main" aria-label={name}>
+                  <TeamChat
+                    key={id}
+                    name={name}
+                    assistant={!current}
+                    group={group}
+                    messages={messages}
+                    draft={draft}
+                    onDraft={(text) => setDrafts((previous) => ({ ...previous, [id]: text }))}
+                    onSend={send}
+                    onPick={() => setPicking(true)}
+                  />
+                </section>
+              </div>
+            </Panel>
             {showBadge && (
-              <TeamBadgePanel
-                name={name}
-                person={current?.people[0]}
-                onClose={() => {
-                  setBadgeConversation(null);
-                  badgeTrigger.current?.focus();
-                }}
-              />
+              <>
+                <Separator
+                  className="workspace-separator team-badge-separator"
+                  aria-label={t('chat.team.resizeBadgePanel')}
+                />
+                <Panel
+                  id="team-badge-slot"
+                  minSize={240}
+                  maxSize={680}
+                  defaultSize={badgeOverlay ? 380 : 420}
+                  groupResizeBehavior="preserve-pixel-size"
+                  style={{ overflow: 'visible' }}
+                >
+                  <TeamBadgePanel
+                    name={name}
+                    person={current?.people[0]}
+                    planSettings={previewPlansByChat[id] ?? {}}
+                    onPlanChange={(plan, checked) =>
+                      setPreviewPlansByChat((previous) => ({
+                        ...previous,
+                        [id]: { ...previous[id], [plan]: checked },
+                      }))
+                    }
+                    onClose={() => {
+                      setBadgeConversation(null);
+                      badgeTrigger.current?.focus();
+                    }}
+                  />
+                </Panel>
+              </>
             )}
-          </div>
+          </Group>
         </Panel>
       </Group>
       {active && picking && (
