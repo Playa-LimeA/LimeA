@@ -1,4 +1,5 @@
 import type { MomentsStore } from '../../application/ports/moments-store.ts';
+import type { ImageGenerationStore } from '../../application/ports/image-generation-store.ts';
 import type { McpStore } from '../../application/ports/mcp-store.ts';
 import type { MemoryStore } from '../../application/ports/memory-store.ts';
 import type { ConnectionStore } from '../../application/ports/connection-store.ts';
@@ -28,6 +29,7 @@ export type StoreMethod = keyof (ConversationStore &
   ConnectionStore &
   SkillStore &
   SpeechStore &
+  ImageGenerationStore &
   UsageStore &
   CharacterStore &
   CharacterLibraryStore &
@@ -233,6 +235,12 @@ export const STORE_METHODS: StoreMethod[] = [
   'saveSpeechLibrary',
   'getSpeechVoiceCatalog',
   'replaceSpeechVoices',
+  'getImageService',
+  'saveImageService',
+  'beginImageDispatch',
+  'recordImageResponse',
+  'getImageDispatchStatus',
+  'resolveGenerationReference',
   'getSpeechState',
   'saveSpeechState',
   'prepareSpeechTask',
@@ -421,6 +429,7 @@ export interface DatabaseMethods
     ConnectionStore,
     SkillStore,
     SpeechStore,
+    ImageGenerationStore,
     UsageStore,
     CharacterStore,
     CharacterLibraryStore,

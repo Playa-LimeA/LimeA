@@ -1,3 +1,4 @@
+import { settleGeneratedImages } from './image-generation.ts';
 import { settleMcpCalls } from './mcp.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ToolExecution } from '../../harness/ports/tool-store.ts';
@@ -96,6 +97,7 @@ export function toolView(record: ToolExecution, inputText = ''): ChatToolView {
   return { ...view, inputText, ...(summary ? { result: summary } : {}) };
 }
 export function settleToolRecords(db: DatabaseSync, runId: string): void {
+  settleGeneratedImages(db, runId);
   settleMcpCalls(db, runId);
   if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name='tool_questions'").get()) {
     db.prepare(

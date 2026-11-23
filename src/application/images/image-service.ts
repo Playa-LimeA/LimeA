@@ -107,8 +107,9 @@ export function createImageService(
             record.status !== 'running' &&
             !(
               record.status === 'succeeded' &&
-              record.result?.type === 'image-reference' &&
-              record.result.imageRefId === id
+              ((record.result?.type === 'image-reference' && record.result.imageRefId === id) ||
+                (record.result?.type === 'generated-image' &&
+                  record.result.image.imageRefId === id))
             ))
         )
           await files.remove(id);
