@@ -95,7 +95,7 @@ import {
 const MomentsFeed = lazy(() =>
   import('../moments/moments-feed').then(({ MomentsFeed: component }) => ({ default: component })),
 );
-type ActiveView = 'workspace' | 'settings' | 'automations' | 'moments';
+type ActiveView = 'workspace' | 'settings' | 'automations' | 'assistant' | 'moments';
 type KnowledgeChatDraft = KnowledgeChatRequest & {
   id: string;
   mode: ActiveConversationMode;
@@ -683,6 +683,12 @@ function WorkspaceContent({
     setActiveView('automations');
   }, []);
 
+  const openAssistant = useCallback(() => {
+    setFileNavigation(null);
+    setRequestDetails(null);
+    setActiveView('assistant');
+  }, []);
+
   const startNewSession = useCallback(() => {
     setFileNavigation(null);
     setRequestDetails(null);
@@ -1187,6 +1193,8 @@ function WorkspaceContent({
                     onNewSession={startNewSession}
                     onOpenSettings={openSettings}
                     onOpenAutomations={openAutomations}
+                    onOpenAssistant={conversationMode === 'work' ? openAssistant : undefined}
+                    assistantActive={activeView === 'assistant'}
                     onOpenMoments={openMoments}
                     momentsActive={activeView === 'moments'}
                     onOpenProfile={openProfile}
@@ -1376,6 +1384,18 @@ function WorkspaceContent({
                         services={services}
                       />
                     </div>
+                  )}
+                  {activeView === 'assistant' && (
+                    <section className="workspace-single-surface grid place-items-center text-center">
+                      <div className="p-4">
+                        <h1 className="text-ui-xl font-semibold">
+                          {t('chat.assistantPage.title')}
+                        </h1>
+                        <p className="mt-1 text-ui-base text-muted-foreground">
+                          {t('chat.assistantPage.placeholder')}
+                        </p>
+                      </div>
+                    </section>
                   )}
                   <div
                     className="workspace-workbench"

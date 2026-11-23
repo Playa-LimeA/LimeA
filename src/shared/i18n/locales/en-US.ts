@@ -1554,6 +1554,10 @@ export const enUS = {
         nextPage: 'Next',
       },
     },
+    assistantPage: {
+      title: 'Assistant',
+      placeholder: 'Coming soon',
+    },
     moments: 'Moments',
     pluginMarket: 'Plugin market',
     modeSwitchLabel: 'Conversation mode',

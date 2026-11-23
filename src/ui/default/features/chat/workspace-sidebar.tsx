@@ -53,6 +53,7 @@ import {
   Plus,
   Search,
   Settings,
+  SquareUserRound,
   TreePalm,
   UserRound,
   X,
@@ -277,6 +278,8 @@ interface WorkspaceSidebarProps {
   onUpdateSession: (input: SessionPatch & { sessionId: string }) => Promise<ChatSession>;
   onOpenSettings: () => void;
   onOpenAutomations: () => void;
+  onOpenAssistant?: (() => void) | undefined;
+  assistantActive: boolean;
   onOpenMoments: () => void;
   momentsActive: boolean;
   onOpenProfile: () => void;
@@ -504,6 +507,8 @@ export function WorkspaceSidebar({
   onUpdateSession,
   onOpenSettings,
   onOpenAutomations,
+  onOpenAssistant,
+  assistantActive,
   onOpenMoments,
   momentsActive,
   onOpenProfile,
@@ -911,6 +916,18 @@ export function WorkspaceSidebar({
             >
               <ClockPlus aria-hidden="true" />
               <span>{t('chat.automation')}</span>
+            </Button>
+          )}
+          {onOpenAssistant && (
+            <Button
+              aria-current={assistantActive ? 'page' : undefined}
+              className="sidebar-action"
+              onClick={onOpenAssistant}
+              variant="ghost"
+              size="sm"
+            >
+              <SquareUserRound aria-hidden="true" />
+              <span>{t('chat.assistantPage.title')}</span>
             </Button>
           )}
           <Button

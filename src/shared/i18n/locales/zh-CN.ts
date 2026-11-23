@@ -1456,6 +1456,10 @@ export const zhCN = {
         nextPage: '下一页',
       },
     },
+    assistantPage: {
+      title: '助理',
+      placeholder: '功能筹备中',
+    },
     moments: '朋友圈',
     pluginMarket: '插件市场',
     modeSwitchLabel: '会话模式',
