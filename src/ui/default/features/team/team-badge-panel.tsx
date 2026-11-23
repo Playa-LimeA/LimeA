@@ -4,6 +4,7 @@ import { Switch } from '../../components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { EmployeeBadge } from './employee-badge/EmployeeBadge';
 import type { TeamPerson } from './team-conversations';
+import type { CompanyProfile } from './team-company-store';
 
 export const teamBadgePanelId = 'team-employee-details';
 const previewPlans = [
@@ -15,12 +16,14 @@ export type TeamPreviewPlanId = (typeof previewPlans)[number]['id'];
 export function TeamBadgePanel({
   name,
   person,
+  company,
   planSettings,
   onPlanChange,
   onClose,
 }: {
   name: string;
   person: TeamPerson | undefined;
+  company: CompanyProfile;
   planSettings: Partial<Record<TeamPreviewPlanId, boolean>>;
   onPlanChange: (plan: TeamPreviewPlanId, checked: boolean) => void;
   onClose: () => void;
@@ -52,7 +55,8 @@ export function TeamBadgePanel({
         name={name}
         jobTitle={person ? t('chat.team.badgeMember') : undefined}
         team={t('chat.modeGroup')}
-        companyName="LimeA"
+        companyName={company.name}
+        companyImageSrc={company.cover ?? undefined}
         portraitSrc={person?.cover ?? undefined}
         avatarSrc={person?.avatar ?? undefined}
         portraitFallback={person ? undefined : <SquareUserRound />}

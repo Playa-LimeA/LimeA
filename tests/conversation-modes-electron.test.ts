@@ -115,6 +115,41 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await textarea().fill('Work 的草稿');
     await switchTo('Team');
     await page.emulateMedia({ reducedMotion: 'reduce' });
+    const createCompany = visible().getByRole('button', { name: '创建公司', exact: true });
+    const companyName = visible().getByRole('textbox', { name: '公司名称' });
+    await companyName.click();
+    assert.equal(
+      await companyName.evaluate((input) => getComputedStyle(input).outlineStyle),
+      'none',
+    );
+    await companyName.press('Tab');
+    const companyIcon = visible().getByRole('button', { name: '公司图标', exact: true });
+    assert.deepEqual(
+      await companyIcon.evaluate((button) => [
+        button.matches(':focus-visible'),
+        getComputedStyle(button).outlineStyle,
+      ]),
+      [true, 'none'],
+    );
+    await companyName.fill('   ');
+    assert.ok(await createCompany.isDisabled());
+    await companyName.fill('星海工作室');
+    await createCompany.click();
+    const inviteDialog = () => page.getByRole('dialog', { name: '邀请成员' });
+    await inviteDialog().getByRole('button', { name: '稍后邀请' }).click();
+    const companySettings = visible().getByRole('button', { name: '编辑公司资料' });
+    await companySettings.click();
+    const picture = resolve('src/ui/default/assets/profile-covers/02-twilight-train.webp');
+    await visible().locator('input[type=file][aria-label="公司图标"]').setInputFiles(picture);
+    await visible().getByRole('button', { name: '移除图标' }).waitFor();
+    await visible().locator('input[type=file][aria-label="公司封面"]').setInputFiles(picture);
+    await visible().getByRole('button', { name: '移除封面' }).waitFor();
+    await visible().getByRole('button', { name: '保存更改' }).click();
+    await companySettings.locator('img').waitFor();
+    await companySettings.click();
+    await companyName.fill('未保存的改名');
+    await visible().getByRole('button', { name: '移除封面' }).click();
+    await visible().getByRole('button', { name: '取消', exact: true }).click();
     const assistantTitle = visible()
       .getByRole('heading', { name: '助理', exact: true })
       .getByRole('button');
@@ -124,11 +159,13 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await assistantTitle.press('Enter');
     const assistantBadge = badgePanel.getByRole('group', { name: '助理的工牌', exact: true });
     await assistantBadge.waitFor();
+    assert.equal(await assistantBadge.locator('.lui-badge-brand').textContent(), '星海工作室');
     assert.equal(await assistantTitle.getAttribute('aria-expanded'), 'true');
     const cardFace = assistantBadge.getByRole('button');
     assert.equal(await cardFace.count(), 1);
     await cardFace.click();
     assert.equal(await assistantBadge.getAttribute('data-side'), 'back');
+    await assistantBadge.locator('.lui-badge-back img').waitFor();
     await cardFace.press('Space');
     assert.equal(await assistantBadge.getAttribute('data-side'), 'front');
     await cardFace.press('Enter');
@@ -238,6 +275,24 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
       '给助理的草稿',
     );
     const fireflyRow = visible().getByRole('button', { name: '流萤', exact: true });
+    assert.equal(await fireflyRow.count(), 0);
+    const inviteFromSidebar = visible()
+      .getByRole('button', { name: '邀请成员', exact: true })
+      .and(visible().locator('.team-company-invite'));
+    await inviteFromSidebar.click();
+    assert.ok(await inviteDialog().getByRole('button', { name: '确认邀请' }).isDisabled());
+    await inviteDialog().getByRole('checkbox', { name: '流萤', exact: true }).check();
+    await inviteDialog().getByRole('button', { name: '确认邀请' }).click();
+    await fireflyRow.waitFor();
+    await visible().getByRole('button', { name: '发起会话', exact: true }).click();
+    const chatPicker = page.getByRole('dialog', { name: '发起会话' });
+    await chatPicker.getByRole('checkbox', { name: '流萤' }).waitFor();
+    assert.equal(await chatPicker.getByRole('checkbox', { name: '知更鸟' }).count(), 0);
+    await chatPicker.press('Escape');
+    await inviteFromSidebar.click();
+    assert.equal(await inviteDialog().getByRole('checkbox', { name: '流萤' }).count(), 0);
+    await inviteDialog().getByRole('checkbox', { name: '知更鸟' }).check();
+    await inviteDialog().getByRole('button', { name: '确认邀请' }).click();
     const welcome = '你好，我是流萤。今天想聊些什么？';
     await fireflyRow.getByText(welcome, { exact: true }).waitFor();
     await visible().getByRole('button', { name: '搜索会话' }).click();
@@ -632,6 +687,14 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     app = undefined;
     page = await launch();
     assert.equal(await visible().locator('.sidebar-session').count(), 1);
+    await switchTo('Team');
+    const restoredCompany = visible().getByRole('button', { name: '编辑公司资料' });
+    await restoredCompany.getByText('星海工作室').waitFor();
+    await visible().getByRole('button', { name: '流萤', exact: true }).waitFor();
+    await visible().getByRole('button', { name: '知更鸟', exact: true }).waitFor();
+    await restoredCompany.click();
+    await visible().getByRole('button', { name: '移除封面' }).waitFor();
+    await visible().getByRole('button', { name: '取消', exact: true }).click();
     await switchTo('Chat');
     await visible().locator('.sidebar-session').first().click();
     await visible()

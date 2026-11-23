@@ -1,0 +1,253 @@
+.team-company-page {
+  flex: 1;
+  min-height: 0;
+  margin: 0 var(--ui-workspace-inset-end) var(--ui-workspace-inset-bottom);
+  border-radius: var(--ui-pane-radius);
+  display: flex;
+  overflow: auto;
+  color: var(--foreground);
+  background: var(--background);
+}
+.team-company-form {
+  width: min(100%, 680px);
+  margin: auto;
+  padding: clamp(24px, 4vw, 48px);
+}
+.team-company-form h1 {
+  margin: 0;
+  font-size: clamp(24px, 2.4vw, 32px);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+.team-company-form header p,
+.team-company-cover-field > small {
+  color: var(--muted-foreground);
+  margin-top: 6px;
+  font-size: var(--ui-text-caption);
+}
+.team-company-fields {
+  border: 0;
+  padding: 0;
+  margin: 28px 0 24px;
+  min-inline-size: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(20px, 4vw, 40px);
+}
+.team-company-details,
+.team-company-cover-field {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+.team-company-details > label,
+.team-company-field-caption {
+  font-size: var(--ui-text-caption);
+  font-weight: 600;
+}
+.team-company-field-caption small {
+  margin-inline-start: 4px;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-xs);
+  font-weight: 400;
+}
+.team-company-details > .team-company-field-caption {
+  margin-top: 12px;
+}
+.team-company-icon-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.team-company-icon-upload {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 1px dashed var(--border);
+  border-radius: 13px;
+  color: var(--muted-foreground);
+  background: var(--surface);
+}
+.team-company-icon-upload img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.team-company-icon-upload > span {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+}
+.team-company-icon-upload > span svg {
+  width: 11px;
+  height: 11px;
+}
+.team-company-cover-wrap {
+  position: relative;
+}
+.team-company-cover {
+  display: block;
+  text-align: start;
+  width: 100%;
+  overflow: hidden;
+  background: color-mix(in oklab, var(--primary) 12%, var(--panel));
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.team-company-cover-art {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1024/588;
+  background: repeating-linear-gradient(
+    135deg,
+    transparent 0 12px,
+    color-mix(in srgb, var(--foreground) 3%, transparent) 12px 13px
+  );
+}
+.team-company-cover-art > span {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  font-size: var(--ui-text-sm);
+  color: var(--foreground);
+}
+.team-company-cover-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.team-company-cover strong {
+  display: block;
+  padding: 7px 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: var(--surface);
+  font-size: var(--ui-text-caption);
+}
+.team-company-cover-remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+}
+.team-company-cover-remove svg {
+  width: 14px;
+  height: 14px;
+}
+.team-company-cover-field > small {
+  margin-top: 0;
+  font-size: var(--ui-text-sm);
+}
+.team-company-form footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 18px;
+}
+.team-company-error {
+  color: var(--destructive);
+  font-size: var(--ui-text-caption);
+}
+.team-company-status {
+  margin: auto;
+  text-align: center;
+}
+.team-sidebar-heading {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.team-layout[data-collapsed='true'] .team-sidebar-heading {
+  flex-direction: column;
+}
+.team-company-brand {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-inline-end: auto;
+  min-width: 0;
+  padding: 2px;
+  border-radius: 7px;
+  text-align: start;
+}
+.team-company-brand .team-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--ui-text-caption);
+  font-weight: 600;
+}
+.team-company-mark {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  color: var(--primary-ink);
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+}
+.team-company-mark img {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+}
+.team-company-mark svg {
+  width: 16px;
+  height: 16px;
+}
+.team-company-invite {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 8px;
+  padding: 7px;
+  font-size: var(--ui-text-caption);
+  color: var(--muted-foreground);
+}
+.team-company-invite:hover,
+.team-company-brand:hover {
+  background: var(--surface-hover);
+  color: var(--foreground);
+}
+.team-company-invite svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.team-layout[data-collapsed='true'] .team-company-invite,
+.team-layout[data-collapsed='true'] .team-company-brand {
+  justify-content: center;
+  margin-inline: auto;
+}
+@media (max-width: 540px) {
+  .team-company-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .team-company-cover-wrap {
+    max-width: 230px;
+  }
+}

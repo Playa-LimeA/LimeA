@@ -1,13 +1,22 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Plus, Search, Star, X } from 'lucide-react';
+import { Building2, Plus, Search, Star, UserRoundPlus, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-library';
 import type { ConversationMode } from '../../../../shared/conversation-modes';
 import { CharacterAvatar, characterAvatarUrl } from '../../components/character-avatar';
+import { Button } from '../../components/ui/button';
 import { WorkspaceTitlebar } from '../chat/workspace-titlebar';
 import { TeamBadgePanel, teamBadgePanelId, type TeamPreviewPlanId } from './team-badge-panel';
+import { TeamCompanyForm } from './team-company-form';
+import {
+  inviteToCompany,
+  readCompany,
+  saveCompanyProfile,
+  type CompanyProfile,
+  type TeamCompany,
+} from './team-company-store';
 import {
   assistantId,
   privateId,
@@ -38,7 +47,11 @@ export function TeamWorkspace({
   onModeChange,
 }: TeamWorkspaceProps) {
   const { t, i18n } = useTranslation('shell');
-  const [people, setPeople] = useState<TeamPerson[]>([]);
+  const [installed, setInstalled] = useState<TeamPerson[]>([]);
+  const [company, setCompany] = useState<TeamCompany | null>();
+  const [companyLoadError, setCompanyLoadError] = useState(false);
+  const [companyRetry, setCompanyRetry] = useState(0);
+  const [editingCompany, setEditingCompany] = useState(false);
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [retry, setRetry] = useState(0);
   const [rooms, setRooms] = useState<TeamRoom[]>([]);
@@ -55,11 +68,36 @@ export function TeamWorkspace({
   const [collapsed, setCollapsed] = useState(false);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState<'chat' | 'invite' | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [history, setHistory] = useState<Record<string, TeamMessage[]>>({});
   const search = useRef<HTMLInputElement>(null);
   const badgeTrigger = useRef<HTMLButtonElement>(null);
+  const joined = new Set(company?.memberIds);
+  const people = installed.filter((person) => joined.has(person.id));
+
+  useEffect(() => {
+    let current = true;
+    setCompanyLoadError(false);
+    void readCompany()
+      .then((value) => {
+        if (current) setCompany(value);
+      })
+      .catch(() => {
+        if (current) setCompanyLoadError(true);
+      });
+    return () => {
+      current = false;
+    };
+  }, [companyRetry]);
+
+  async function saveProfile(profile: CompanyProfile) {
+    const creating = !company;
+    const saved = await saveCompanyProfile(profile, creating);
+    setCompany(saved);
+    setEditingCompany(false);
+    if (creating) setPicking('invite');
+  }
 
   const greetNewMembers = useEffectEvent((members: TeamPerson[]) => {
     const at = Date.now();
@@ -81,6 +119,11 @@ export function TeamWorkspace({
   });
 
   useEffect(() => {
+    if (company)
+      greetNewMembers(installed.filter((person) => company.memberIds.includes(person.id)));
+  }, [company, installed]);
+
+  useEffect(() => {
     if (!active) return;
     let current = true;
     setLoadState('loading');
@@ -96,8 +139,7 @@ export function TeamWorkspace({
             avatar: characterAvatarUrl({ mode: 'custom', avatar: card.avatar }),
             cover: card.cover,
           }));
-        greetNewMembers(members);
-        setPeople(members);
+        setInstalled(members);
         setLoadState('ready');
       })
       .catch(() => {
@@ -177,7 +219,7 @@ export function TeamWorkspace({
     }
     setQuery('');
     setSearching(false);
-    setPicking(false);
+    setPicking(null);
   }
   const userName = nickname || t('settings.profileName');
   return (
@@ -194,6 +236,7 @@ export function TeamWorkspace({
         showModes
         onModeChange={onModeChange}
         sidebarId="team-sidebar"
+        showSidebarToggle={!!company && !editingCompany}
         sidebarCollapsed={collapsed}
         onToggleSidebar={() => {
           if (collapsed) sidebarRef.current?.expand();
@@ -202,234 +245,296 @@ export function TeamWorkspace({
           setQuery('');
         }}
       />
-      <Group
-        className="team-layout"
-        data-collapsed={collapsed}
-        orientation="horizontal"
-        style={{ width: 'auto', height: 'auto' }}
-      >
-        <Panel
-          id="team-sidebar"
-          className="team-sidebar"
-          role="complementary"
-          aria-label={t('chat.team.chats')}
-          panelRef={sidebarRef}
-          defaultSize={initialSidebarWidth}
-          minSize={180}
-          maxSize={440}
-          groupResizeBehavior="preserve-pixel-size"
-          collapsible
-          collapsedSize={avatarRailWidth}
-          onResize={({ inPixels }) => {
-            if (!inPixels) return;
-            const nextCollapsed = Math.round(inPixels) === avatarRailWidth;
-            if (nextCollapsed === collapsed) return;
-            setCollapsed(nextCollapsed);
-            if (nextCollapsed) {
-              setSearching(false);
-              setQuery('');
-            }
-          }}
-        >
-          <div className="team-tools">
-            <button
-              type="button"
-              aria-label={t('chat.team.search')}
-              title={t('chat.team.search')}
-              aria-expanded={searching && !collapsed}
-              onClick={() => {
-                if (collapsed) sidebarRef.current?.expand();
-                setSearching(collapsed || !searching);
-                setQuery('');
-              }}
-            >
-              <Search />
-            </button>
-            <button
-              type="button"
-              aria-label={t('chat.team.newChat')}
-              title={t('chat.team.newChat')}
-              onClick={() => setPicking(true)}
-            >
-              <Plus />
-            </button>
-          </div>
-          {searching && !collapsed && (
-            <div className="team-search">
-              <Search aria-hidden="true" />
-              <input
-                ref={search}
-                value={query}
-                aria-label={t('chat.team.search')}
-                placeholder={t('chat.team.search')}
-                onChange={(event) => setQuery(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
-                    setSearching(false);
-                    setQuery('');
-                  }
-                }}
-              />
-              <button
-                type="button"
-                aria-label={t('chat.team.clear')}
-                onClick={() => {
-                  setQuery('');
-                  setSearching(false);
-                }}
-              >
-                <X />
-              </button>
-            </div>
-          )}
-          <button
-            type="button"
-            className="team-pinned"
-            title={assistantName}
-            aria-label={assistantName}
-            aria-pressed={id === assistantId}
-            onClick={() => selectConversation(assistantId)}
-          >
-            <span className="team-pin-picture">
-              <TeamAvatar people={[]} assistant />
-              <Star className="team-star" aria-hidden="true" />
-            </span>
-            <span className="team-label">{assistantName}</span>
-          </button>
-          <nav className="team-list" aria-label={t('chat.team.chats')}>
-            {rows.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className="team-row"
-                aria-label={item.name}
-                aria-pressed={id === item.id}
-                title={item.name}
-                onClick={() => selectConversation(item.id, item.group)}
-              >
-                <TeamAvatar people={item.people} />
-                <span className="team-label team-row-text">
-                  <strong>{item.name}</strong>
-                  <small>{item.preview}</small>
-                </span>
-              </button>
-            ))}
-            {loadState === 'failed' && (
-              <button
-                className="team-note-button"
-                type="button"
-                title={t('chat.team.retry')}
-                onClick={() => setRetry((value) => value + 1)}
-              >
-                {t('chat.team.retry')}
-              </button>
-            )}
-            {loadState === 'ready' && !rows.length && !collapsed && (
-              <p className="team-list-note">
-                {t(normalized ? 'chat.team.noMatches' : 'chat.team.noMembers')}
-              </p>
-            )}
-          </nav>
-          <div className="team-profile" title={userName}>
-            <CharacterAvatar
-              className="team-user-avatar"
-              src={avatarUrl}
-              fallback={Array.from(userName)[0]}
-            />
-            <strong className="team-label">{userName}</strong>
-          </div>
-        </Panel>
-        <Separator className="workspace-separator" aria-label={t('chat.team.resizeSidebar')} />
-        <Panel
-          className="team-content"
-          minSize="55%"
-          onResize={({ inPixels }) => {
-            if (inPixels > 0) setBadgeOverlay(inPixels <= 660);
-          }}
-        >
-          <Group orientation="horizontal" className="team-chat-split" data-overlay={badgeOverlay}>
-            <Panel
-              id="team-chat-slot"
-              minSize={badgeOverlay ? '8%' : 300}
-              style={{ overflow: 'visible' }}
-            >
-              <div className="team-conversation-layout">
-                <header className="team-header">
-                  <h1 className="team-title">
-                    {group ? (
-                      <span className="team-title-pill">{title}</span>
-                    ) : (
-                      <button
-                        type="button"
-                        ref={badgeTrigger}
-                        className="team-title-pill"
-                        title={t('chat.team.badgePanelLabel')}
-                        aria-expanded={showBadge}
-                        aria-controls={showBadge ? teamBadgePanelId : undefined}
-                        onClick={() => setBadgeConversation(showBadge ? null : id)}
-                      >
-                        {title}
-                      </button>
-                    )}
-                  </h1>
-                </header>
-                <section className="team-main" aria-label={name}>
-                  <TeamChat
-                    key={id}
-                    name={name}
-                    assistant={!current}
-                    group={group}
-                    messages={messages}
-                    draft={draft}
-                    onDraft={(text) => setDrafts((previous) => ({ ...previous, [id]: text }))}
-                    onSend={send}
-                    onPick={() => setPicking(true)}
-                  />
-                </section>
-              </div>
-            </Panel>
-            {showBadge && (
+      {company === undefined ? (
+        <section className="team-company-page">
+          <div className="team-company-status" role="status">
+            {companyLoadError ? (
               <>
-                <Separator
-                  className="workspace-separator team-badge-separator"
-                  aria-label={t('chat.team.resizeBadgePanel')}
-                />
-                <Panel
-                  id="team-badge-slot"
-                  minSize={240}
-                  maxSize={680}
-                  defaultSize={badgeOverlay ? 380 : 420}
-                  groupResizeBehavior="preserve-pixel-size"
-                  style={{ overflow: 'visible' }}
-                >
-                  <TeamBadgePanel
-                    name={name}
-                    person={current?.people[0]}
-                    planSettings={previewPlansByChat[id] ?? {}}
-                    onPlanChange={(plan, checked) =>
-                      setPreviewPlansByChat((previous) => ({
-                        ...previous,
-                        [id]: { ...previous[id], [plan]: checked },
-                      }))
-                    }
-                    onClose={() => {
-                      setBadgeConversation(null);
-                      badgeTrigger.current?.focus();
-                    }}
-                  />
-                </Panel>
+                <p>{t('chat.team.companyLoadError')}</p>
+                <Button variant="outline" onClick={() => setCompanyRetry((value) => value + 1)}>
+                  {t('chat.team.retryCompany')}
+                </Button>
               </>
+            ) : (
+              t('chat.team.loadingCompany')
             )}
-          </Group>
-        </Panel>
-      </Group>
-      {active && picking && (
+          </div>
+        </section>
+      ) : !company || editingCompany ? (
+        <TeamCompanyForm
+          profile={company}
+          onSave={saveProfile}
+          onCancel={() => setEditingCompany(false)}
+        />
+      ) : (
+        <Group
+          className="team-layout"
+          data-collapsed={collapsed}
+          orientation="horizontal"
+          style={{ width: 'auto', height: 'auto' }}
+        >
+          <Panel
+            id="team-sidebar"
+            className="team-sidebar"
+            role="complementary"
+            aria-label={t('chat.team.chats')}
+            panelRef={sidebarRef}
+            defaultSize={initialSidebarWidth}
+            minSize={180}
+            maxSize={440}
+            groupResizeBehavior="preserve-pixel-size"
+            collapsible
+            collapsedSize={avatarRailWidth}
+            onResize={({ inPixels }) => {
+              if (!inPixels) return;
+              const nextCollapsed = Math.round(inPixels) === avatarRailWidth;
+              if (nextCollapsed === collapsed) return;
+              setCollapsed(nextCollapsed);
+              if (nextCollapsed) {
+                setSearching(false);
+                setQuery('');
+              }
+            }}
+          >
+            <div className="team-sidebar-heading">
+              <button
+                className="team-company-brand"
+                type="button"
+                title={t('chat.team.editCompany')}
+                aria-label={t('chat.team.editCompany')}
+                onClick={() => setEditingCompany(true)}
+              >
+                <span className="team-company-mark">
+                  {company.icon ? <img src={company.icon} alt="" /> : <Building2 />}
+                </span>
+                <span className="team-label">{company.name}</span>
+              </button>
+              <div className="team-tools">
+                <button
+                  type="button"
+                  aria-label={t('chat.team.search')}
+                  title={t('chat.team.search')}
+                  aria-expanded={searching && !collapsed}
+                  onClick={() => {
+                    if (collapsed) sidebarRef.current?.expand();
+                    setSearching(collapsed || !searching);
+                    setQuery('');
+                  }}
+                >
+                  <Search />
+                </button>
+                <button
+                  type="button"
+                  aria-label={t('chat.team.newChat')}
+                  title={t('chat.team.newChat')}
+                  onClick={() => setPicking('chat')}
+                >
+                  <Plus />
+                </button>
+              </div>
+            </div>
+            {searching && !collapsed && (
+              <div className="team-search">
+                <Search aria-hidden="true" />
+                <input
+                  ref={search}
+                  value={query}
+                  aria-label={t('chat.team.search')}
+                  placeholder={t('chat.team.search')}
+                  onChange={(event) => setQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+                      setSearching(false);
+                      setQuery('');
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  aria-label={t('chat.team.clear')}
+                  onClick={() => {
+                    setQuery('');
+                    setSearching(false);
+                  }}
+                >
+                  <X />
+                </button>
+              </div>
+            )}
+            <button
+              type="button"
+              className="team-pinned"
+              title={assistantName}
+              aria-label={assistantName}
+              aria-pressed={id === assistantId}
+              onClick={() => selectConversation(assistantId)}
+            >
+              <span className="team-pin-picture">
+                <TeamAvatar people={[]} assistant />
+                <Star className="team-star" aria-hidden="true" />
+              </span>
+              <span className="team-label">{assistantName}</span>
+            </button>
+            <nav className="team-list" aria-label={t('chat.team.chats')}>
+              {rows.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="team-row"
+                  aria-label={item.name}
+                  aria-pressed={id === item.id}
+                  title={item.name}
+                  onClick={() => selectConversation(item.id, item.group)}
+                >
+                  <TeamAvatar people={item.people} />
+                  <span className="team-label team-row-text">
+                    <strong>{item.name}</strong>
+                    <small>{item.preview}</small>
+                  </span>
+                </button>
+              ))}
+              {loadState === 'failed' && (
+                <button
+                  className="team-note-button"
+                  type="button"
+                  title={t('chat.team.retry')}
+                  onClick={() => setRetry((value) => value + 1)}
+                >
+                  {t('chat.team.retry')}
+                </button>
+              )}
+              {loadState === 'ready' && !rows.length && !collapsed && (
+                <p className="team-list-note">
+                  {t(normalized ? 'chat.team.noMatches' : 'chat.team.noMembers')}
+                </p>
+              )}
+            </nav>
+            <button
+              className="team-company-invite"
+              type="button"
+              title={t('chat.team.inviteEmployees')}
+              aria-label={t('chat.team.inviteEmployees')}
+              onClick={() => setPicking('invite')}
+            >
+              <UserRoundPlus aria-hidden="true" />
+              <span className="team-label">{t('chat.team.inviteEmployees')}</span>
+            </button>
+            <div className="team-profile" title={userName}>
+              <CharacterAvatar
+                className="team-user-avatar"
+                src={avatarUrl}
+                fallback={Array.from(userName)[0]}
+              />
+              <strong className="team-label">{userName}</strong>
+            </div>
+          </Panel>
+          <Separator className="workspace-separator" aria-label={t('chat.team.resizeSidebar')} />
+          <Panel
+            className="team-content"
+            minSize="55%"
+            onResize={({ inPixels }) => {
+              if (inPixels > 0) setBadgeOverlay(inPixels <= 660);
+            }}
+          >
+            <Group orientation="horizontal" className="team-chat-split" data-overlay={badgeOverlay}>
+              <Panel
+                id="team-chat-slot"
+                minSize={badgeOverlay ? '8%' : 300}
+                style={{ overflow: 'visible' }}
+              >
+                <div className="team-conversation-layout">
+                  <header className="team-header">
+                    <h1 className="team-title">
+                      {group ? (
+                        <span className="team-title-pill">{title}</span>
+                      ) : (
+                        <button
+                          type="button"
+                          ref={badgeTrigger}
+                          className="team-title-pill"
+                          title={t('chat.team.badgePanelLabel')}
+                          aria-expanded={showBadge}
+                          aria-controls={showBadge ? teamBadgePanelId : undefined}
+                          onClick={() => setBadgeConversation(showBadge ? null : id)}
+                        >
+                          {title}
+                        </button>
+                      )}
+                    </h1>
+                  </header>
+                  <section className="team-main" aria-label={name}>
+                    <TeamChat
+                      key={id}
+                      name={name}
+                      assistant={!current}
+                      group={group}
+                      messages={messages}
+                      draft={draft}
+                      onDraft={(text) => setDrafts((previous) => ({ ...previous, [id]: text }))}
+                      onSend={send}
+                      hasMembers={people.length > 0}
+                      onPick={() => setPicking(people.length ? 'chat' : 'invite')}
+                    />
+                  </section>
+                </div>
+              </Panel>
+              {showBadge && (
+                <>
+                  <Separator
+                    className="workspace-separator team-badge-separator"
+                    aria-label={t('chat.team.resizeBadgePanel')}
+                  />
+                  <Panel
+                    id="team-badge-slot"
+                    minSize={240}
+                    maxSize={680}
+                    defaultSize={badgeOverlay ? 380 : 420}
+                    groupResizeBehavior="preserve-pixel-size"
+                    style={{ overflow: 'visible' }}
+                  >
+                    <TeamBadgePanel
+                      company={company}
+                      name={name}
+                      person={current?.people[0]}
+                      planSettings={previewPlansByChat[id] ?? {}}
+                      onPlanChange={(plan, checked) =>
+                        setPreviewPlansByChat((previous) => ({
+                          ...previous,
+                          [id]: { ...previous[id], [plan]: checked },
+                        }))
+                      }
+                      onClose={() => {
+                        setBadgeConversation(null);
+                        badgeTrigger.current?.focus();
+                      }}
+                    />
+                  </Panel>
+                </>
+              )}
+            </Group>
+          </Panel>
+        </Group>
+      )}
+      {active && company && picking && (
         <TeamPicker
-          people={people}
+          key={picking}
+          purpose={picking}
+          people={
+            picking === 'invite' ? installed.filter((person) => !joined.has(person.id)) : people
+          }
+          emptyLibrary={!installed.length}
           loadState={loadState}
           onRetry={() => setRetry((value) => value + 1)}
-          onClose={() => setPicking(false)}
-          onStart={start}
+          onClose={() => setPicking(null)}
+          onInvite={() => setPicking('invite')}
+          onStart={
+            picking === 'chat'
+              ? start
+              : async (selection) => {
+                  setCompany(await inviteToCompany(selection.map((person) => person.id)));
+                  setPicking(null);
+                }
+          }
         />
       )}
     </main>

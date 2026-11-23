@@ -1,6 +1,7 @@
 import { createStore, get, update } from 'idb-keyval';
 import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
+import { prepareImagePreview } from '../../components/prepare-image-preview';
 import soda from '../../assets/profile-covers/01-lime-soda.webp';
 import train from '../../assets/profile-covers/02-twilight-train.webp';
 import letter from '../../assets/profile-covers/03-clover-letter.webp';
@@ -140,36 +141,6 @@ export async function saveCoverAlbum(
 }
 
 export async function prepareCoverFile(file: File): Promise<CoverEntry> {
-  if (
-    file.size > 8 * 1024 * 1024 ||
-    !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)
-  ) {
-    throw new Error('invalid');
-  }
-  const bitmap = await createImageBitmap(file);
-  try {
-    const aspect = 1600 / 450;
-    const width = Math.min(bitmap.width, bitmap.height * aspect);
-    const height = width / aspect;
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.min(1600, Math.max(1, Math.round(width)));
-    canvas.height = Math.max(1, Math.round(canvas.width / aspect));
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('Canvas unavailable');
-    context.drawImage(
-      bitmap,
-      (bitmap.width - width) / 2,
-      (bitmap.height - height) / 2,
-      width,
-      height,
-      0,
-      0,
-      canvas.width,
-      canvas.height,
-    );
-    const image = imageSchema.parse(canvas.toDataURL('image/webp', 0.85));
-    return { id: crypto.randomUUID(), enabled: true, name: file.name, image };
-  } finally {
-    bitmap.close();
-  }
+  const image = imageSchema.parse(await prepareImagePreview(file, 1600, 450));
+  return { id: crypto.randomUUID(), enabled: true, name: file.name, image };
 }

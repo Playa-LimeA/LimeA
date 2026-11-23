@@ -62,31 +62,55 @@ export function TeamAvatar({
 
 export function TeamPicker({
   people,
+  purpose,
+  emptyLibrary,
   loadState,
   onRetry,
   onStart,
   onClose,
+  onInvite,
 }: {
   people: TeamPerson[];
+  purpose: 'invite' | 'chat';
+  emptyLibrary: boolean;
   loadState: 'loading' | 'ready' | 'failed';
   onRetry: () => void;
-  onStart: (selection: TeamPerson[]) => void;
+  onStart: (selection: TeamPerson[]) => Promise<void> | void;
   onClose: () => void;
+  onInvite: () => void;
 }) {
   const { t } = useTranslation('shell');
   const [ids, setIds] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
   const selected = people.filter((person) => ids.includes(person.id));
+  const inviting = purpose === 'invite';
+  async function confirm() {
+    setSaving(true);
+    setFailed(false);
+    try {
+      await onStart(selected);
+    } catch {
+      setFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  }
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open && !saving) onClose();
       }}
     >
       <DialogContent className="team-picker">
         <DialogHeader>
-          <DialogTitle>{t('chat.team.newChat')}</DialogTitle>
-          <DialogDescription>{t('chat.team.pickHelp')}</DialogDescription>
+          <DialogTitle>
+            {t(inviting ? 'chat.team.inviteEmployees' : 'chat.team.newChat')}
+          </DialogTitle>
+          <DialogDescription>
+            {t(inviting ? 'chat.team.inviteHelp' : 'chat.team.pickHelp')}
+          </DialogDescription>
         </DialogHeader>
         {people.length ? (
           <div className="team-picker-list">
@@ -94,6 +118,7 @@ export function TeamPicker({
               <label className="team-picker-person" key={person.id}>
                 <input
                   type="checkbox"
+                  disabled={saving}
                   checked={ids.includes(person.id)}
                   onChange={(event) =>
                     setIds(
@@ -112,7 +137,15 @@ export function TeamPicker({
         ) : (
           loadState !== 'failed' && (
             <p role="status">
-              {t(loadState === 'loading' ? 'chat.team.loading' : 'chat.team.noMembers')}
+              {t(
+                loadState === 'loading'
+                  ? 'chat.team.loading'
+                  : !inviting
+                    ? 'chat.team.noMembers'
+                    : emptyLibrary
+                      ? 'chat.team.noInstalledCards'
+                      : 'chat.team.allJoined',
+              )}
             </p>
           )
         )}
@@ -121,10 +154,33 @@ export function TeamPicker({
             {t('chat.team.retry')}
           </Button>
         )}
+        {failed && (
+          <p role="alert" className="team-company-error">
+            {t('chat.team.inviteError')}
+          </p>
+        )}
         <DialogFooter>
-          <Button disabled={!selected.length} onClick={() => onStart(selected)}>
-            {t(selected.length > 1 ? 'chat.team.startGroup' : 'chat.team.start')}
-          </Button>
+          {inviting && (
+            <Button variant="ghost" disabled={saving} onClick={onClose}>
+              {t('chat.team.inviteLater')}
+            </Button>
+          )}
+          {!inviting && !people.length && loadState === 'ready' ? (
+            <Button onClick={onInvite}>{t('chat.team.inviteEmployees')}</Button>
+          ) : (
+            <Button
+              disabled={loadState !== 'ready' || !selected.length || saving}
+              onClick={() => void confirm()}
+            >
+              {t(
+                inviting
+                  ? 'chat.team.confirmInvite'
+                  : selected.length > 1
+                    ? 'chat.team.startGroup'
+                    : 'chat.team.start',
+              )}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -140,6 +196,7 @@ export function TeamChat({
   onDraft,
   onSend,
   onPick,
+  hasMembers,
 }: {
   name: string;
   assistant: boolean;
@@ -149,6 +206,7 @@ export function TeamChat({
   onDraft: (value: string) => void;
   onSend: () => void;
   onPick: () => void;
+  hasMembers: boolean;
 }) {
   const { t, i18n } = useTranslation('shell');
   const composing = useRef(false);
@@ -174,10 +232,10 @@ export function TeamChat({
             <>
               <p className="team-bubble">{t('chat.team.hello')}</p>
               <div className="team-bubble team-invitation">
-                <p>{t('chat.team.invite')}</p>
+                <p>{t(hasMembers ? 'chat.team.invite' : 'chat.team.inviteFirst')}</p>
                 <button type="button" onClick={onPick}>
                   <UsersRound aria-hidden="true" />
-                  {t('chat.team.choose')}
+                  {t(hasMembers ? 'chat.team.choose' : 'chat.team.inviteEmployees')}
                 </button>
               </div>
             </>
