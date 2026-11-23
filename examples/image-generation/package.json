@@ -1,0 +1,22 @@
+{
+  "name": "limea-image-generation-preview",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./image-gallery.jsx",
+    "./styles.css": "./gallery.css"
+  },
+  "scripts": {
+    "build": "esbuild gallery.jsx --bundle --minify --jsx=automatic --loader:.webp=dataurl --loader:.png=dataurl --outfile=../../artifacts/image-generation/gallery.js"
+  },
+  "dependencies": {
+    "devignerui": "1.9.0",
+    "embla-carousel-react": "8.6.0",
+    "motion": "14.14.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

@@ -183,6 +183,7 @@
     "class-variance-authority": "0.7.1",
     "cn": "0.5.2",
     "croner": "^10.0.1",
+    "devignerui": "1.9.0",
     "diff": "8.0.4",
     "electron-log": "5.4.4",
     "embla-carousel-react": "8.6.0",
