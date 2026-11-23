@@ -65,6 +65,50 @@
   color: var(--muted-foreground);
   font-size: var(--ui-text-caption);
 }
+.team-department-link {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  width: 100%;
+  min-width: 0;
+  padding: var(--ui-space-2);
+  border-radius: var(--ui-radius-md);
+  text-align: start;
+}
+.team-department-link:hover {
+  background: var(--surface-hover);
+}
+.team-department-link > span:nth-child(2) {
+  display: grid;
+  min-width: 0;
+}
+.team-department-link strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-department-link small,
+.team-department-link > svg {
+  color: var(--muted-foreground);
+}
+.team-department-link > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-inline-start: auto;
+}
+.team-department-name {
+  font-size: var(--ui-text-caption);
+  font-weight: 600;
+}
+.team-department-name small {
+  margin-inline-start: 4px;
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+.team-department-name input {
+  margin-top: var(--ui-space-2);
+}
 @container (max-width: 540px) {
   .team-company-settings-form .team-company-fields {
     grid-template-columns: minmax(0, 1fr);

@@ -43,6 +43,7 @@ import { WorkspaceSidebar } from './workspace-sidebar';
 import { useWorkspaceSidebarLayout } from './use-workspace-sidebar-layout';
 import { WorkspaceTitlebar } from './workspace-titlebar';
 import { TeamWorkspace } from '../team/team-workspace';
+import { assistantId } from '../team/team-conversations';
 import { SidebarToggle } from './sidebar-toggle';
 import {
   ACTIVE_CONVERSATION_MODES,
@@ -136,6 +137,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
   }, [services]);
   const [mode, setMode] = useState<ActiveConversationMode>('work');
   const [teamView, setTeamView] = useState<'unvisited' | 'active' | 'hidden'>('unvisited');
+  const [teamConversation, setTeamConversation] = useState(assistantId);
   const teamSettingsEntry = useRef<((page?: 'company') => void) | null>(null);
   const [visited, setVisited] = useState<readonly ActiveConversationMode[]>(['work']);
   const [knowledgeChat, setKnowledgeChat] = useState<KnowledgeChatDraft | null>(null);
@@ -180,6 +182,10 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
             teamSettingsRef={mode === item ? teamSettingsEntry : null}
             active={mode === item && teamView !== 'active'}
             onModeChange={changeMode}
+            onOpenDepartment={(id) => {
+              setTeamConversation(id);
+              changeMode('group');
+            }}
             knowledgeChat={knowledgeChat?.mode === item ? knowledgeChat : null}
             onKnowledgeChat={openKnowledgeChat}
             onKnowledgeChatHandled={finishKnowledgeChat}
@@ -188,6 +194,8 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
         {teamView !== 'unvisited' && (
           <TeamWorkspace
             active={teamView === 'active'}
+            selected={teamConversation}
+            onSelectConversation={setTeamConversation}
             services={services}
             nickname={nickname}
             avatarUrl={avatarUrl}
@@ -216,6 +224,7 @@ function WorkspaceContent({
   teamSettingsRef,
   active,
   onModeChange,
+  onOpenDepartment,
   knowledgeChat,
   onKnowledgeChat,
   onKnowledgeChatHandled,
@@ -229,6 +238,7 @@ function WorkspaceContent({
   teamSettingsRef: Ref<(page?: 'company') => void>;
   active: boolean;
   onModeChange: (mode: ConversationMode) => void;
+  onOpenDepartment: (id: string) => void;
   knowledgeChat: KnowledgeChatDraft | null;
   onKnowledgeChat(request: KnowledgeChatRequest): void;
   onKnowledgeChatHandled(id: string): void;
@@ -1336,7 +1346,17 @@ function WorkspaceContent({
                         )
                       ) : settingsPage === 'company' ? (
                         active &&
-                        activeView === 'settings' && <CompanySettingsPage services={services} />
+                        activeView === 'settings' && (
+                          <CompanySettingsPage
+                            services={services}
+                            onOpenDepartment={(id) => {
+                              setActiveView(
+                                typeof view === 'string' ? 'workspace' : view.teamReturnView,
+                              );
+                              onOpenDepartment(id);
+                            }}
+                          />
+                        )
                       ) : settingsPage === 'mcp' ? (
                         <McpSettingsPage services={services} />
                       ) : settingsPage === 'browser' ? (

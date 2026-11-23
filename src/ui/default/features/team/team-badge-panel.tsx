@@ -1,12 +1,12 @@
-import { Clock3, FolderOpen, SquareUserRound, X } from 'lucide-react';
+import { Clock3, SquareUserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Switch } from '../../components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { EmployeeBadge } from './employee-badge/EmployeeBadge';
 import type { TeamPerson } from './team-conversations';
 import type { CompanyProfile } from './team-company-store';
+import { TeamLibraryEmpty } from './team-details-panel';
 
-export const teamBadgePanelId = 'team-employee-details';
 const previewPlans = [
   { id: 'bilibiliMorningReport', time: '8:00' },
   { id: 'bilibiliAfternoonCheck', time: '13:00' },
@@ -19,38 +19,17 @@ export function TeamBadgePanel({
   company,
   planSettings,
   onPlanChange,
-  onClose,
 }: {
   name: string;
   person: TeamPerson | undefined;
   company: CompanyProfile;
   planSettings: Partial<Record<TeamPreviewPlanId, boolean>>;
   onPlanChange: (plan: TeamPreviewPlanId, checked: boolean) => void;
-  onClose: () => void;
 }) {
   const { t } = useTranslation('shell');
-  const closeLabel = t('chat.team.closeBadge');
 
   return (
-    <aside
-      id={teamBadgePanelId}
-      aria-label={t('chat.team.badgePanelLabel')}
-      className="team-badge-panel"
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape') return;
-        event.stopPropagation();
-        onClose();
-      }}
-    >
-      <button
-        className="team-badge-close"
-        type="button"
-        aria-label={closeLabel}
-        title={closeLabel}
-        onClick={onClose}
-      >
-        <X aria-hidden="true" />
-      </button>
+    <>
       <EmployeeBadge
         name={name}
         jobTitle={
@@ -100,12 +79,9 @@ export function TeamBadgePanel({
           </section>
         </TabsContent>
         <TabsContent value="library">
-          <p className="team-library-empty">
-            <FolderOpen aria-hidden="true" />
-            {t('chat.team.emptyLibrary')}
-          </p>
+          <TeamLibraryEmpty />
         </TabsContent>
       </Tabs>
-    </aside>
+    </>
   );
 }

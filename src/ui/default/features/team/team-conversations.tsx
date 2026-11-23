@@ -3,6 +3,8 @@ import { ArrowUp, Check, SquareUserRound, UsersRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { CharacterAvatar } from '../../components/character-avatar';
 import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
+import { maxDepartmentNameLength } from './team-company-store';
 import {
   Dialog,
   DialogContent,
@@ -18,11 +20,6 @@ export interface TeamPerson {
   avatar: string | null;
   cover: string | null;
 }
-export interface TeamRoom {
-  id: string;
-  createdAt: number;
-  people: TeamPerson[];
-}
 export interface TeamMessage {
   id: string;
   role: 'member' | 'user';
@@ -35,9 +32,11 @@ export const privateId = (id: string) => `member:${id}`;
 export function TeamAvatar({
   people,
   assistant = false,
+  group = people.length > 1,
 }: {
   people: TeamPerson[];
   assistant?: boolean;
+  group?: boolean;
 }) {
   if (assistant)
     return (
@@ -45,7 +44,12 @@ export function TeamAvatar({
         <SquareUserRound />
       </span>
     );
-  const group = people.length > 1;
+  if (group && !people.length)
+    return (
+      <span className="team-avatar" aria-hidden="true">
+        <UsersRound size={20} />
+      </span>
+    );
   return (
     <span className={group ? 'team-avatar team-avatar-group' : 'team-avatar'} aria-hidden="true">
       {people.slice(0, 4).map((person) => (
@@ -60,36 +64,90 @@ export function TeamAvatar({
   );
 }
 
+const pickerLabels = {
+  invite: {
+    title: 'chat.team.inviteEmployees',
+    help: 'chat.team.inviteHelp',
+    confirm: 'chat.team.confirmInvite',
+    error: 'chat.team.inviteError',
+  },
+  chat: {
+    title: 'chat.team.newChat',
+    help: 'chat.team.pickHelp',
+    confirm: 'chat.team.start',
+    error: 'chat.team.departmentError',
+  },
+  department: {
+    title: 'chat.team.createDepartment',
+    help: 'chat.team.departmentHelp',
+    confirm: 'chat.team.createDepartment',
+    error: 'chat.team.departmentError',
+  },
+  addMembers: {
+    title: 'chat.team.addDepartmentMembers',
+    help: 'chat.team.addDepartmentMembersHelp',
+    confirm: 'chat.team.addDepartmentMembers',
+    error: 'chat.team.departmentAddError',
+  },
+} as const;
+
 export function TeamPicker({
   people,
   purpose,
-  emptyLibrary,
+  emptyLibrary = false,
   loadState,
   onRetry,
   onStart,
   onClose,
   onInvite,
+  onRestoreFocus,
 }: {
   people: TeamPerson[];
-  purpose: 'invite' | 'chat';
-  emptyLibrary: boolean;
+  purpose: keyof typeof pickerLabels;
+  emptyLibrary?: boolean;
   loadState: 'loading' | 'ready' | 'failed';
   onRetry: () => void;
-  onStart: (selection: TeamPerson[]) => Promise<void> | void;
+  onStart: (selection: TeamPerson[], departmentName: string) => Promise<void> | void;
   onClose: () => void;
   onInvite?: () => void;
+  onRestoreFocus?: () => void;
 }) {
-  const { t } = useTranslation('shell');
+  const { t, i18n } = useTranslation('shell');
   const [ids, setIds] = useState<string[]>([]);
+  const [name, setName] = useState('');
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const selected = people.filter((person) => ids.includes(person.id));
   const inviting = purpose === 'invite';
+  const department = purpose === 'department';
+  const groupChat = purpose === 'chat' && selected.length > 1;
+  const creatingGroup = department || groupChat;
+  const minimum = department ? 2 : 1;
+  const needsInvite =
+    !!onInvite &&
+    (department || purpose === 'chat') &&
+    people.length < minimum &&
+    loadState === 'ready';
+  const labels = pickerLabels[purpose];
+  const emptyText = inviting
+    ? emptyLibrary
+      ? 'chat.team.noInstalledCards'
+      : 'chat.team.allJoined'
+    : purpose === 'addMembers'
+      ? 'chat.team.noDepartmentCandidates'
+      : 'chat.team.noMembers';
   async function confirm() {
+    if (saving || selected.length < minimum || loadState !== 'ready') return;
     setSaving(true);
     setFailed(false);
     try {
-      await onStart(selected);
+      const departmentName = creatingGroup
+        ? name.trim() ||
+          new Intl.ListFormat(i18n.language, { style: 'short', type: 'conjunction' }).format(
+            selected.map((person) => person.name),
+          )
+        : '';
+      await onStart(selected, departmentName);
     } catch {
       setFailed(true);
     } finally {
@@ -103,15 +161,30 @@ export function TeamPicker({
         if (!open && !saving) onClose();
       }}
     >
-      <DialogContent className="team-picker">
+      <DialogContent
+        className="team-picker"
+        onCloseAutoFocus={(event) => {
+          if (onRestoreFocus) {
+            event.preventDefault();
+            onRestoreFocus();
+          }
+        }}
+      >
         <DialogHeader>
-          <DialogTitle>
-            {t(inviting ? 'chat.team.inviteEmployees' : 'chat.team.newChat')}
-          </DialogTitle>
-          <DialogDescription>
-            {t(inviting ? 'chat.team.inviteHelp' : 'chat.team.pickHelp')}
-          </DialogDescription>
+          <DialogTitle>{t(labels.title)}</DialogTitle>
+          <DialogDescription>{t(labels.help)}</DialogDescription>
         </DialogHeader>
+        {creatingGroup && !needsInvite && (
+          <label className="team-department-name">
+            {t('chat.team.departmentName')} <small>{t('chat.team.optional')}</small>
+            <Input
+              value={name}
+              maxLength={maxDepartmentNameLength}
+              disabled={saving}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </label>
+        )}
         {people.length ? (
           <div className="team-picker-list">
             {people.map((person) => (
@@ -136,17 +209,7 @@ export function TeamPicker({
           </div>
         ) : (
           loadState !== 'failed' && (
-            <p role="status">
-              {t(
-                loadState === 'loading'
-                  ? 'chat.team.loading'
-                  : !inviting
-                    ? 'chat.team.noMembers'
-                    : emptyLibrary
-                      ? 'chat.team.noInstalledCards'
-                      : 'chat.team.allJoined',
-              )}
-            </p>
+            <p role="status">{t(loadState === 'loading' ? 'chat.team.loading' : emptyText)}</p>
           )
         )}
         {loadState === 'failed' && (
@@ -156,29 +219,23 @@ export function TeamPicker({
         )}
         {failed && (
           <p role="alert" className="team-company-error">
-            {t('chat.team.inviteError')}
+            {t(labels.error)}
           </p>
         )}
         <DialogFooter>
-          {inviting && (
+          {(inviting || purpose === 'addMembers') && (
             <Button variant="ghost" disabled={saving} onClick={onClose}>
-              {t('chat.team.inviteLater')}
+              {t(inviting ? 'chat.team.inviteLater' : 'chat.team.cancelCompany')}
             </Button>
           )}
-          {!inviting && !people.length && loadState === 'ready' ? (
+          {needsInvite ? (
             <Button onClick={onInvite}>{t('chat.team.inviteEmployees')}</Button>
           ) : (
             <Button
-              disabled={loadState !== 'ready' || !selected.length || saving}
+              disabled={loadState !== 'ready' || selected.length < minimum || saving}
               onClick={() => void confirm()}
             >
-              {t(
-                inviting
-                  ? 'chat.team.confirmInvite'
-                  : selected.length > 1
-                    ? 'chat.team.startGroup'
-                    : 'chat.team.start',
-              )}
+              {t(groupChat ? 'chat.team.startGroup' : labels.confirm)}
             </Button>
           )}
         </DialogFooter>

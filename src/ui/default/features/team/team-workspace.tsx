@@ -7,10 +7,13 @@ import type { ConversationMode } from '../../../../shared/conversation-modes';
 import { SidebarActionToast, SidebarUserFooter } from '../chat/sidebar-user-footer';
 import { UserProfileDialog } from '../chat/user-profile-dialog';
 import { WorkspaceTitlebar } from '../chat/workspace-titlebar';
-import { TeamBadgePanel, teamBadgePanelId, type TeamPreviewPlanId } from './team-badge-panel';
+import { TeamBadgePanel, type TeamPreviewPlanId } from './team-badge-panel';
+import { TeamDetailsPanel, teamDetailsPanelId } from './team-details-panel';
+import { TeamDepartmentPanel } from './team-department-panel';
 import { TeamCompanyForm, TeamCompanyLoading } from './team-company-form';
 import { useTeamMembers } from './use-team-members';
 import {
+  createCompanyDepartment,
   inviteToCompany,
   useTeamCompany,
   saveCompanyProfile,
@@ -24,7 +27,6 @@ import {
   TeamPicker,
   type TeamMessage,
   type TeamPerson,
-  type TeamRoom,
 } from './team-conversations';
 import './team-workspace.css';
 
@@ -32,6 +34,8 @@ const avatarRailWidth = 72;
 
 interface TeamWorkspaceProps {
   active: boolean;
+  selected: string;
+  onSelectConversation: (id: string) => void;
   services: DesktopApi;
   nickname: string;
   avatarUrl: string | null;
@@ -43,6 +47,8 @@ interface TeamWorkspaceProps {
 
 export function TeamWorkspace({
   active,
+  selected,
+  onSelectConversation,
   services,
   nickname,
   avatarUrl,
@@ -51,7 +57,7 @@ export function TeamWorkspace({
   onOpenSettings,
   onModeChange,
 }: TeamWorkspaceProps) {
-  const { t, i18n } = useTranslation('shell');
+  const { t } = useTranslation('shell');
   const { company, failed } = useTeamCompany();
   const {
     members: people,
@@ -62,10 +68,8 @@ export function TeamWorkspace({
   } = useTeamMembers(services, active, company?.memberIds);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileContainer, setProfileContainer] = useState<HTMLDivElement | null>(null);
-  const [rooms, setRooms] = useState<TeamRoom[]>([]);
-  const [selected, setSelected] = useState(assistantId);
-  const [badgeConversation, setBadgeConversation] = useState<string | null>(null);
-  const [badgeOverlay, setBadgeOverlay] = useState(false);
+  const [detailsConversation, setDetailsConversation] = useState<string | null>(null);
+  const [detailsOverlay, setDetailsOverlay] = useState(false);
   const [previewPlansByChat, setPreviewPlansByChat] = useState<
     Record<string, Partial<Record<TeamPreviewPlanId, boolean>>>
   >({});
@@ -80,7 +84,7 @@ export function TeamWorkspace({
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [history, setHistory] = useState<Record<string, TeamMessage[]>>({});
   const search = useRef<HTMLInputElement>(null);
-  const badgeTrigger = useRef<HTMLButtonElement>(null);
+  const detailsTrigger = useRef<HTMLButtonElement>(null);
 
   async function createCompany(profile: CompanyProfile) {
     await saveCompanyProfile(profile, true);
@@ -120,12 +124,13 @@ export function TeamWorkspace({
   const pinnedLabel = assistant
     ? t('chat.team.namedAssistant', { name: assistant.name })
     : assistantName;
-  const groupNames = new Intl.ListFormat(i18n.language, { style: 'short', type: 'conjunction' });
   const conversations = [
-    ...rooms.map((room) => ({
-      ...room,
+    ...(company?.departments ?? []).map((room) => ({
+      id: room.id,
+      department: room,
       group: true,
-      name: groupNames.format(room.people.map((person) => person.name)),
+      name: room.name,
+      people: people.filter((person) => room.memberIds.includes(person.id)),
       preview: history[room.id]?.at(-1)?.text ?? t('chat.team.group'),
       lastActivity: history[room.id]?.at(-1)?.at ?? room.createdAt,
     })),
@@ -134,6 +139,7 @@ export function TeamWorkspace({
       const messages = history[id];
       return {
         id,
+        department: null,
         name: person.name,
         people: [person],
         group: false,
@@ -152,10 +158,11 @@ export function TeamWorkspace({
   const id = current?.id ?? assistantId;
   const name = current?.name ?? assistantName;
   const group = current?.group ?? false;
-  const showBadge = active && !awaitingAssistant && !group && badgeConversation === id;
+  const showDetails = active && !awaitingAssistant && detailsConversation === id;
+  const detailsLabel = t(group ? 'chat.team.departmentDetails' : 'chat.team.badgePanelLabel');
   const title = (
     <>
-      <TeamAvatar assistant={!current} people={current?.people ?? []} />
+      <TeamAvatar assistant={!current} group={group} people={current?.people ?? []} />
       <span className="team-title-text">{name}</span>
     </>
   );
@@ -171,8 +178,8 @@ export function TeamWorkspace({
   const draft = drafts[id] ?? '';
   const messages = history[id] ?? [];
   function selectConversation(next: string, isGroup = false) {
-    setSelected(next);
-    setBadgeConversation((open) => (open && !isGroup ? next : null));
+    onSelectConversation(next);
+    setDetailsConversation(showDetails && group === isGroup ? next : null);
   }
   function send() {
     const text = draft.trim();
@@ -181,13 +188,15 @@ export function TeamWorkspace({
     setHistory((previous) => ({ ...previous, [id]: [...(previous[id] ?? []), message] }));
     setDrafts((previous) => ({ ...previous, [id]: '' }));
   }
-  function start(selection: TeamPerson[]) {
+  async function start(selection: TeamPerson[], departmentName: string) {
     if (!selection.length) return;
     if (selection.length === 1) selectConversation(privateId(selection[0]!.id));
     else {
-      const room = { id: 'room:' + crypto.randomUUID(), people: selection, createdAt: Date.now() };
-      setRooms((previous) => [room, ...previous]);
-      selectConversation(room.id, true);
+      const id = await createCompanyDepartment(
+        departmentName,
+        selection.map((person) => person.id),
+      );
+      selectConversation(id, true);
     }
     setQuery('');
     setSearching(false);
@@ -343,7 +352,7 @@ export function TeamWorkspace({
                   title={item.name}
                   onClick={() => selectConversation(item.id, item.group)}
                 >
-                  <TeamAvatar people={item.people} />
+                  <TeamAvatar people={item.people} group={item.group} />
                   <span className="team-label team-row-text">
                     <strong>{item.name}</strong>
                     <small>{item.preview}</small>
@@ -395,34 +404,34 @@ export function TeamWorkspace({
             className="team-content"
             minSize="55%"
             onResize={({ inPixels }) => {
-              if (inPixels > 0) setBadgeOverlay(inPixels <= 660);
+              if (inPixels > 0) setDetailsOverlay(inPixels <= 660);
             }}
           >
-            <Group orientation="horizontal" className="team-chat-split" data-overlay={badgeOverlay}>
+            <Group
+              orientation="horizontal"
+              className="team-chat-split"
+              data-overlay={detailsOverlay}
+            >
               <Panel
                 id="team-chat-slot"
-                minSize={badgeOverlay ? '8%' : 300}
+                minSize={detailsOverlay ? '8%' : 300}
                 style={{ overflow: 'visible' }}
               >
                 <div className="team-conversation-layout">
                   <header className="team-header">
                     <h1 className="team-title">
-                      {group ? (
-                        <span className="team-title-pill">{title}</span>
-                      ) : (
-                        <button
-                          type="button"
-                          ref={badgeTrigger}
-                          disabled={awaitingAssistant}
-                          className="team-title-pill"
-                          title={t('chat.team.badgePanelLabel')}
-                          aria-expanded={showBadge}
-                          aria-controls={showBadge ? teamBadgePanelId : undefined}
-                          onClick={() => setBadgeConversation(showBadge ? null : id)}
-                        >
-                          {title}
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        ref={detailsTrigger}
+                        className="team-title-pill"
+                        disabled={awaitingAssistant}
+                        title={detailsLabel}
+                        aria-expanded={showDetails}
+                        aria-controls={showDetails ? teamDetailsPanelId : undefined}
+                        onClick={() => setDetailsConversation(showDetails ? null : id)}
+                      >
+                        {title}
+                      </button>
                     </h1>
                   </header>
                   <section className="team-main" aria-label={name}>
@@ -453,36 +462,53 @@ export function TeamWorkspace({
                   </section>
                 </div>
               </Panel>
-              {showBadge && (
+              {showDetails && (
                 <>
                   <Separator
                     className="workspace-separator team-badge-separator"
-                    aria-label={t('chat.team.resizeBadgePanel')}
+                    aria-label={t(
+                      group ? 'chat.team.resizeDepartmentPanel' : 'chat.team.resizeBadgePanel',
+                    )}
                   />
                   <Panel
                     id="team-badge-slot"
                     minSize={240}
                     maxSize={680}
-                    defaultSize={badgeOverlay ? 380 : 420}
+                    defaultSize={detailsOverlay ? 380 : 420}
                     groupResizeBehavior="preserve-pixel-size"
                     style={{ overflow: 'visible' }}
                   >
-                    <TeamBadgePanel
-                      company={company}
-                      name={name}
-                      person={current?.people[0]}
-                      planSettings={previewPlansByChat[id] ?? {}}
-                      onPlanChange={(plan, checked) =>
-                        setPreviewPlansByChat((previous) => ({
-                          ...previous,
-                          [id]: { ...previous[id], [plan]: checked },
-                        }))
-                      }
+                    <TeamDetailsPanel
+                      label={detailsLabel}
+                      closeLabel={t(group ? 'chat.team.closeDepartment' : 'chat.team.closeBadge')}
                       onClose={() => {
-                        setBadgeConversation(null);
-                        badgeTrigger.current?.focus();
+                        setDetailsConversation(null);
+                        detailsTrigger.current?.focus();
                       }}
-                    />
+                    >
+                      {current?.department ? (
+                        <TeamDepartmentPanel
+                          key={id}
+                          department={current.department}
+                          companyMembers={people}
+                          loadState={loadState}
+                          onRetry={reload}
+                        />
+                      ) : (
+                        <TeamBadgePanel
+                          company={company}
+                          name={name}
+                          person={current?.people[0]}
+                          planSettings={previewPlansByChat[id] ?? {}}
+                          onPlanChange={(plan, checked) =>
+                            setPreviewPlansByChat((previous) => ({
+                              ...previous,
+                              [id]: { ...previous[id], [plan]: checked },
+                            }))
+                          }
+                        />
+                      )}
+                    </TeamDetailsPanel>
                   </Panel>
                 </>
               )}

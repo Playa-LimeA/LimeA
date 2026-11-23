@@ -344,6 +344,99 @@ button.team-title-pill[aria-expanded='true'] {
   background: var(--surface-raised);
   box-shadow: none;
 }
+.team-department-heading {
+  display: grid;
+  justify-items: center;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-8) var(--ui-space-6) 0;
+  text-align: center;
+}
+.team-department-heading .team-avatar {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--ui-radius-lg);
+}
+.team-department-heading h2 {
+  max-width: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--ui-text-lg);
+  font-weight: 600;
+}
+.team-department-tabs {
+  margin-top: var(--ui-space-2);
+  border-top: 0;
+}
+.team-department-form {
+  display: grid;
+  gap: var(--ui-space-3);
+}
+.team-department-save {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ui-space-2);
+}
+.team-department-save small {
+  margin-inline-end: auto;
+  color: var(--muted-foreground);
+}
+.team-department-save [role='alert'] {
+  color: var(--destructive);
+}
+.team-department-roster {
+  display: grid;
+  gap: 2px;
+}
+.team-department-roster li,
+.team-roster-add {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 4px 6px;
+}
+.team-department-roster .team-avatar,
+.team-roster-add > span {
+  width: 28px;
+  height: 28px;
+}
+.team-roster-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.team-roster-remove {
+  margin-inline-start: auto;
+  color: var(--muted-foreground);
+}
+.team-roster-remove:hover {
+  color: var(--destructive);
+}
+@media (hover: hover) and (pointer: fine) {
+  .team-department-roster li:not(:hover, :focus-within) .team-roster-remove {
+    opacity: 0;
+  }
+}
+.team-roster-add {
+  margin-top: 2px;
+  border-radius: var(--ui-radius-md);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+}
+.team-roster-add > span {
+  display: grid;
+  place-items: center;
+}
+.team-roster-add:hover,
+.team-roster-add:focus-visible {
+  color: var(--foreground);
+  background: var(--surface-hover);
+}
+.team-roster-empty {
+  margin: var(--ui-space-2) 6px;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+}
 .team-library-empty {
   display: grid;
   justify-items: center;

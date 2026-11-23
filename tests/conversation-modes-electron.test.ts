@@ -29,7 +29,20 @@ function launchWithProfile(profile: string) {
   });
 }
 
-test('英文公司设置可在进入团队前创建公司', { timeout: 45000 }, async () => {
+async function failNextCompanyWrite(page: Page) {
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      if (this.name === 'companies') {
+        IDBObjectStore.prototype.put = put;
+        throw new DOMException('Test write failure', 'QuotaExceededError');
+      }
+      return put.apply(this, args);
+    };
+  });
+}
+
+test('从公司设置打开部门群聊，右栏改名后保留会话并同步名册', { timeout: 45000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-company-settings-'));
   let app: ElectronApplication | undefined;
   try {
@@ -39,18 +52,224 @@ test('英文公司设置可在进入团队前创建公司', { timeout: 45000 }, 
     await root.getByRole('button', { name: '用户菜单', exact: true }).click();
     await page.getByRole('menuitem', { name: /^界面语言/ }).press('ArrowRight');
     await page.getByRole('menuitemradio', { name: 'English', exact: true }).press('Enter');
+    await page.evaluate(async () => {
+      for (const name of ['Firefly', 'Robin', 'Jade', 'Outside'])
+        await window.limea.characterLibrary({ type: 'create', name });
+    });
     await root.getByRole('button', { name: 'Open settings', exact: true }).click();
     await root.getByRole('button', { name: 'Team', exact: true }).click();
     await root.getByRole('heading', { name: 'Team', exact: true }).waitFor();
     await root.getByRole('textbox', { name: 'Company name' }).fill('Firefly Studio');
     await root.getByRole('button', { name: 'Create company' }).click();
     await root.getByRole('heading', { name: 'Team members' }).waitFor();
-    await root.getByRole('button', { name: 'Back to workspace' }).click();
-    await root.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+    const departments = root.getByRole('region', { name: 'Departments' });
+    const create = departments.getByRole('button', { name: 'Create department' });
+    const dialog = page.getByRole('dialog', { name: 'Create department' });
+    await departments.getByText('No departments yet.').waitFor();
+    await create.click();
+    await dialog.getByRole('button', { name: 'Invite members' }).click();
+    const invites = page.getByRole('dialog', { name: 'Invite members' });
+    for (const name of ['Firefly', 'Robin', 'Jade'])
+      await invites.getByRole('checkbox', { name, exact: true }).check();
+    await invites.getByRole('button', { name: 'Confirm invitation' }).click();
+    await root.getByRole('combobox', { name: 'Select assistant' }).click();
+    await page.getByRole('option', { name: 'Jade', exact: true }).click();
+    await root.getByRole('button', { name: 'Save changes' }).click();
+
+    await create.click();
+    await dialog.getByRole('checkbox', { name: 'Firefly', exact: true }).check();
+    assert.ok(await dialog.getByRole('button', { name: 'Create department' }).isDisabled());
+    assert.equal(await dialog.getByRole('checkbox', { name: 'Outside' }).count(), 0);
+    assert.equal(await dialog.getByRole('checkbox', { name: 'Jade' }).isChecked(), false);
+    await dialog.press('Escape');
+    await departments.getByText('No departments yet.').waitFor();
+    await create.click();
+    await dialog.getByRole('textbox', { name: /Department name/ }).fill('Design');
+    for (const name of ['Firefly', 'Robin'])
+      await dialog.getByRole('checkbox', { name, exact: true }).check();
+    await dialog.getByRole('button', { name: 'Create department' }).click();
+    const design = departments.getByRole('button', { name: 'Design 2 members' });
+    await design.waitFor();
+    await root.getByRole('textbox', { name: 'Company name' }).fill('Firefly Studio II');
+    await root.getByRole('button', { name: 'Save changes' }).click();
+    await root.getByText('Team details saved').waitFor();
+    await design.click();
+    const profileButton = root.getByRole('button', { name: 'Edit company profile' });
+    await profileButton.getByText('Firefly Studio II').waitFor();
+    await root.getByRole('heading', { name: 'Design', exact: true }).waitFor();
+    const message = root.locator('.team-compose textarea');
+    await message.fill('Department message');
+    await message.press('Enter');
+    await message.fill('Department draft');
+    const titleButton = root.getByRole('heading', { name: 'Design', level: 1 }).getByRole('button');
+    await titleButton.press('Enter');
+    const details = root.getByRole('complementary', { name: 'Department details' });
+    const nameField = details.getByRole('textbox', { name: 'Department name' });
+    const saveName = details.getByRole('button', { name: 'Save changes' });
+    assert.equal(await nameField.inputValue(), 'Design');
+    await nameField.fill('   ');
+    assert.ok(await saveName.isDisabled());
+    await nameField.fill('Discard this edit');
+    await nameField.dispatchEvent('keydown', { key: 'Escape', isComposing: true });
+    assert.ok(await details.isVisible());
+    await nameField.press('Escape');
+    await details.waitFor({ state: 'hidden' });
+    assert.ok(await titleButton.evaluate((button) => button === document.activeElement));
+    await titleButton.click();
+    assert.equal(await nameField.inputValue(), 'Design');
+    await details.getByRole('tab', { name: 'Members' }).click();
+    const roster = details.getByRole('tabpanel', { name: 'Members' });
+    await roster.getByText('Firefly', { exact: true }).waitFor();
+    await roster.getByText('Robin', { exact: true }).waitFor();
+    assert.equal(await roster.getByRole('listitem').count(), 2);
+    await details.getByRole('tab', { name: 'Library' }).click();
+    await details.getByText('No materials yet').waitFor();
+    await details.getByRole('tab', { name: 'Details', exact: true }).click();
+    await nameField.fill('  设计部  ');
+    await failNextCompanyWrite(page);
+    await saveName.click();
+    await details.getByRole('alert').waitFor();
+    assert.equal(await nameField.inputValue(), '  设计部  ');
+    await titleButton.waitFor();
+    await saveName.click();
+    await details.getByText('Department name saved').waitFor();
+    await root.getByRole('heading', { name: '设计部', level: 1 }).waitFor();
     await root
-      .getByRole('button', { name: 'Edit company profile' })
-      .getByText('Firefly Studio')
+      .getByRole('navigation')
+      .getByRole('button', { name: '设计部', exact: true })
       .waitFor();
+    assert.equal(await message.inputValue(), 'Department draft');
+    await details.getByRole('button', { name: 'Close department details' }).click();
+    await root.getByRole('button', { name: 'Start a conversation' }).click();
+    const chatPicker = page.getByRole('dialog', { name: 'Start a conversation' });
+    await chatPicker.getByRole('checkbox', { name: 'Firefly', exact: true }).check();
+    await chatPicker.getByRole('button', { name: 'Start direct chat' }).click();
+    await root.getByRole('heading', { name: 'Firefly', exact: true }).waitFor();
+    await profileButton.click();
+    const renamed = departments.getByRole('button', { name: '设计部 2 members' });
+    await renamed.waitFor();
+    assert.equal(await design.count(), 0);
+    assert.equal(await departments.getByRole('listitem').count(), 1);
+    await renamed.click();
+    await root.getByRole('log').getByText('Department message').waitFor();
+    assert.equal(await message.inputValue(), 'Department draft');
+    await root.locator('.cy-mode-switch').getByText('Work', { exact: true }).click();
+    await root.getByRole('button', { name: 'Open settings', exact: true }).waitFor();
+    await page.reload();
+    await root.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+    await root.getByRole('navigation').getByRole('button', { name: '设计部', exact: true }).click();
+    assert.equal(await root.getByRole('log').innerText(), '');
+    assert.equal(await message.inputValue(), '');
+  } finally {
+    await app?.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+});
+
+test('部门按公司名册加减成员，清空后仍可重新加入', { timeout: 60000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'limea-department-members-'));
+  let app: ElectronApplication | undefined;
+  try {
+    app = await launchWithProfile(profile);
+    const page = await app.firstWindow();
+    const root = page.locator('.workspace-root:visible');
+    await root.getByRole('button', { name: '用户菜单' }).waitFor();
+    const employees = ['流萤', '知更鸟', '希儿', '昔涟'];
+    await page.evaluate(
+      async (names) => {
+        for (const name of names) await window.limea.characterLibrary({ type: 'create', name });
+      },
+      [...employees, '未入职角色'],
+    );
+    const enterTeam = () =>
+      root.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+    await enterTeam();
+    await root.getByRole('textbox', { name: '公司名称' }).fill('星海工作室');
+    await root.getByRole('button', { name: '创建公司' }).click();
+    const invite = page.getByRole('dialog', { name: '邀请成员' });
+    for (const name of employees) await invite.getByRole('checkbox', { name, exact: true }).check();
+    await invite.getByRole('button', { name: '确认邀请' }).click();
+    const settings = root.getByRole('button', { name: '编辑公司资料' });
+    await settings.click();
+    await root.getByRole('combobox', { name: '选择助理' }).click();
+    await page.getByRole('option', { name: '昔涟', exact: true }).click();
+    await root.getByRole('button', { name: '保存更改' }).click();
+    await root.getByText('公司资料已保存').waitFor();
+    await root.getByRole('button', { name: '返回 Team' }).click();
+    const createGroup = async (name: string, members: string[]) => {
+      await root.getByRole('button', { name: '发起会话' }).click();
+      const picker = page.getByRole('dialog', { name: '发起会话' });
+      for (const member of members)
+        await picker.getByRole('checkbox', { name: member, exact: true }).check();
+      await picker.getByRole('textbox', { name: /部门名称/ }).fill(name);
+      await picker.getByRole('button', { name: '创建群聊' }).click();
+      await root.getByRole('heading', { name, level: 1, exact: true }).waitFor();
+    };
+    await createGroup('评审部', ['流萤', '希儿']);
+    await createGroup('设计部', ['流萤', '知更鸟']);
+    const title = root.getByRole('heading', { name: '设计部', level: 1 }).getByRole('button');
+    const details = root.getByRole('complementary', { name: '部门详情' });
+    const membersTab = details.getByRole('tab', { name: '成员', exact: true });
+    const roster = details.getByRole('tabpanel', { name: '成员' });
+    const add = roster.getByRole('button', { name: '添加成员' });
+    const picker = page.getByRole('dialog', { name: '添加成员' });
+    const confirm = picker.getByRole('button', { name: '添加成员' });
+    const composer = root.locator('.team-compose textarea');
+    await composer.fill('群聊草稿');
+    await title.click();
+    await membersTab.click();
+    await add.click();
+    assert.equal(await picker.getByRole('checkbox').count(), 2);
+    assert.equal(await picker.getByRole('checkbox', { name: '未入职角色' }).count(), 0);
+    await picker.getByRole('checkbox', { name: '昔涟' }).check();
+    await picker.press('Escape');
+    await picker.waitFor({ state: 'hidden' });
+    assert.equal(await roster.getByRole('listitem').count(), 2);
+    await add.click();
+    for (const name of ['希儿', '昔涟']) await picker.getByRole('checkbox', { name }).check();
+    await failNextCompanyWrite(page);
+    await confirm.click();
+    await picker.getByRole('alert').waitFor();
+    assert.ok(await picker.getByRole('checkbox', { name: '昔涟' }).isChecked());
+    await confirm.click();
+    await roster.getByText('昔涟', { exact: true }).waitFor();
+    assert.equal(await roster.getByRole('listitem').count(), 4);
+    await add.click();
+    await picker.getByText('暂无可添加的公司成员。').waitFor();
+    assert.ok(await confirm.isDisabled());
+    await picker.getByRole('button', { name: '取消' }).click();
+    await failNextCompanyWrite(page);
+    for (const name of employees) {
+      const remove = roster.getByRole('button', { name: `将${name}移出部门` });
+      await remove.focus();
+      if (name === employees[0]) {
+        await remove.press('Enter');
+        await roster.getByRole('alert').waitFor();
+      }
+      await remove.click();
+      await remove.waitFor({ state: 'detached' });
+    }
+    await roster.getByText('部门暂无成员。').waitFor();
+    assert.equal(await composer.inputValue(), '群聊草稿');
+    await settings.click();
+    const companyRoster = root.getByRole('region', { name: '公司成员' });
+    for (const name of employees.slice(0, 3))
+      await companyRoster.getByText(name, { exact: true }).waitFor();
+    assert.match(await root.getByRole('combobox', { name: '选择助理' }).innerText(), /昔涟/);
+    const departments = root.getByRole('region', { name: '公司部门' });
+    await departments.getByRole('button', { name: '评审部 2 位成员' }).waitFor();
+    await departments.getByRole('button', { name: '设计部 0 位成员' }).waitFor();
+    await page.reload();
+    await enterTeam();
+    await root.getByRole('navigation').getByRole('button', { name: '设计部', exact: true }).click();
+    await title.click();
+    await membersTab.click();
+    await roster.getByText('部门暂无成员。').waitFor();
+    await add.click();
+    await picker.getByRole('checkbox', { name: '流萤' }).check();
+    await confirm.click();
+    await roster.getByText('流萤', { exact: true }).waitFor();
+    assert.equal(await roster.getByRole('listitem').count(), 1);
   } finally {
     await app?.close();
     await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
@@ -857,6 +1076,8 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await visible().getByRole('button', { name: '流萤', exact: true }).waitFor();
     await visible().getByRole('button', { name: '知更鸟', exact: true }).waitFor();
     await restoredCompany.click();
+    const departments = visible().getByRole('region', { name: '公司部门' });
+    await departments.getByRole('button', { name: /流萤.*知更鸟|知更鸟.*流萤/ }).waitFor();
     await visible().getByRole('button', { name: '移除封面' }).waitFor();
     await visible().getByRole('button', { name: '返回 Team', exact: true }).click();
     await switchTo('Chat');
