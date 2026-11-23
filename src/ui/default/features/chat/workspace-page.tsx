@@ -42,6 +42,7 @@ import type { FileChangeDetailsIdentity } from './file-change-details';
 import { WorkspaceSidebar } from './workspace-sidebar';
 import { useWorkspaceSidebarLayout } from './use-workspace-sidebar-layout';
 import { WorkspaceTitlebar } from './workspace-titlebar';
+import { WorkAssistantChat } from '../team/work-assistant-chat';
 import { TeamWorkspace } from '../team/team-workspace';
 import { assistantId } from '../team/team-conversations';
 import { SidebarToggle } from './sidebar-toggle';
@@ -333,6 +334,7 @@ function WorkspaceContent({
   const [view, setActiveView] = useState<ActiveView | { teamReturnView: ActiveView }>('workspace');
   const activeView = typeof view === 'string' ? view : 'settings';
   const [hasOpenedSettings, setHasOpenedSettings] = useState(false);
+  const [hasOpenedAssistant, setHasOpenedAssistant] = useState(false);
   const [hasOpenedAutomations, setHasOpenedAutomations] = useState(false);
   const [settingsOpenRevision, setSettingsOpenRevision] = useState(0);
   const [characterLibraryRevision, setCharacterLibraryRevision] = useState(0);
@@ -746,6 +748,7 @@ function WorkspaceContent({
   }, []);
 
   const openAssistant = useCallback(() => {
+    setHasOpenedAssistant(true);
     setFileNavigation(null);
     setRequestDetails(null);
     setActiveView('assistant');
@@ -1215,7 +1218,9 @@ function WorkspaceContent({
               onModeChange={onModeChange}
               onToggleSidebar={sidebarLayout.toggleSidebar}
               services={services}
-              showModes={activeView === 'workspace' || activeView === 'moments'}
+              showModes={
+                activeView === 'workspace' || activeView === 'moments' || activeView === 'assistant'
+              }
               sidebarCollapsed={sidebarCollapsed}
             />
             <div
@@ -1474,17 +1479,18 @@ function WorkspaceContent({
                       />
                     </div>
                   )}
-                  {activeView === 'assistant' && (
-                    <section className="workspace-single-surface grid place-items-center text-center">
-                      <div className="p-4">
-                        <h1 className="text-ui-xl font-semibold">
-                          {t('chat.assistantPage.title')}
-                        </h1>
-                        <p className="mt-1 text-ui-base text-muted-foreground">
-                          {t('chat.assistantPage.placeholder')}
-                        </p>
-                      </div>
-                    </section>
+                  {hasOpenedAssistant && (
+                    <div
+                      className="workspace-single-surface team-assistant-surface"
+                      data-inactive={activeView !== 'assistant'}
+                      inert={activeView !== 'assistant'}
+                    >
+                      <WorkAssistantChat
+                        services={services}
+                        active={active && activeView === 'assistant'}
+                        nickname={nickname}
+                      />
+                    </div>
                   )}
                   <div
                     className="workspace-workbench"

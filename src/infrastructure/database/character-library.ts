@@ -1,4 +1,6 @@
+import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
 import type { DatabaseSync } from 'node:sqlite';
+import { teamDirectSessionId } from '../../application/conversations/team-direct-session.ts';
 import type {
   CharacterLibraryStore,
   StoredCharacterRevision,
@@ -147,6 +149,13 @@ export function createCharacterLibraryRepositories(db: DatabaseSync): {
           fail('character-conflict', '角色版本已变化，请重新加载');
         if (current?.summary.builtin) fail('character-readonly', '内置角色内容不可覆盖');
         insert(input);
+        if (!current) {
+          // 重装同一身份时恢复它原有的私聊。普通会话保留删除时的空白角色绑定。
+          const { characterId, revision } = input.summary;
+          db.prepare(
+            "UPDATE conversation_characters SET character_id=?,revision=?,activated='[]' WHERE session_id=? AND character_id=?",
+          ).run(characterId, revision, teamDirectSessionId(characterId), BLANK_CHARACTER_ID);
+        }
       });
     },
     deleteCharacter(characterId) {
@@ -227,6 +236,7 @@ export function createCharacterLibraryRepositories(db: DatabaseSync): {
       );
       const snapshot: CharacterSnapshot = {
         ...selected.runtime,
+        ...(isTeamDirectSession(input.sessionId) ? { name: selected.summary.name } : {}),
         characterId: selected.summary.characterId,
         revision: selected.summary.revision,
         worldbook: selected.runtime.worldbook.filter((e) => e.permanent || ids.includes(e.id)),

@@ -515,6 +515,7 @@ export function createDatabaseClient(options: {
     createSession: (input) => invoke('createSession', input),
     getSession: (id) => invoke('getSession', id),
     listSessions: (input) => invoke('listSessions', input),
+    listTeamDirectChats: () => invoke('listTeamDirectChats'),
     updateSessionSidebar: (input) => invoke('updateSessionSidebar', input),
     beginRun: (input) => invoke('beginRun', input),
     acceptConversationCommand: (input) => invoke('acceptConversationCommand', input),

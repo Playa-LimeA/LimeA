@@ -1,3 +1,4 @@
+import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
@@ -167,7 +168,8 @@ export function createConversationCommandRepositories(
     const session = getSession(sourceSessionId) ?? fail('session-missing', '会话不存在');
     if (
       db.prepare('SELECT 1 FROM subagent_tasks WHERE child_session_id=?').get(sourceSessionId) ||
-      sides.getSideChatParent(sourceSessionId)
+      sides.getSideChatParent(sourceSessionId) ||
+      isTeamDirectSession(sourceSessionId)
     )
       fail('conversation-command-source-invalid', '只能从主会话执行命令');
     if (command === 'side-chat' && session.conversationMode === 'chat')

@@ -1,0 +1,88 @@
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { DesktopApi } from '../../../../shared/contracts/app';
+import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-library';
+import { TeamCompanyLoading } from './team-company-form';
+import { useTeamCompany } from './team-company-store';
+import { TeamAvatar } from './team-conversations';
+import { TeamDirectChat } from './team-direct-chat';
+import { useTeamDirectChats } from './use-team-direct-chats';
+import { useTeamMembers } from './use-team-members';
+
+export function WorkAssistantChat({
+  services,
+  active,
+  nickname,
+}: {
+  services: DesktopApi;
+  active: boolean;
+  nickname: string;
+}) {
+  const { t } = useTranslation('shell');
+  const { company, failed } = useTeamCompany();
+  const direct = useTeamDirectChats(services, active);
+  const { members, loadState, reload } = useTeamMembers(
+    services,
+    active && !!company?.assistantMemberId,
+    company?.memberIds,
+  );
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [openedAt] = useState(Date.now);
+  if (company === undefined) return <TeamCompanyLoading failed={failed} />;
+  if (company?.assistantMemberId && loadState !== 'ready') {
+    return (
+      <div className="team-company-status" role="status">
+        {loadState === 'failed' ? (
+          <button type="button" onClick={reload}>
+            {t('chat.team.retry')}
+          </button>
+        ) : (
+          t('chat.team.loading')
+        )}
+      </div>
+    );
+  }
+  const member = members.find((person) => person.id === company?.assistantMemberId);
+  const id = member?.id ?? BLANK_CHARACTER_ID;
+  const name = member?.name ?? t('chat.assistantPage.title');
+  const welcome = member
+    ? [
+        {
+          id: 'welcome',
+          role: 'member' as const,
+          at: openedAt,
+          text: t(nickname.trim() ? 'chat.team.welcomeNamed' : 'chat.team.welcome', {
+            name,
+            nickname: nickname.trim(),
+          }),
+        },
+      ]
+    : [];
+  return (
+    <section className="team-main h-full" aria-label={t('chat.assistantPage.title')}>
+      <header className="team-header">
+        <h1 className="team-title team-title-pill">
+          <TeamAvatar assistant={!member} people={member ? [member] : []} />
+          {name}
+        </h1>
+      </header>
+      <TeamDirectChat
+        summary={direct.summaries[id]}
+        key={id}
+        services={services}
+        active={active}
+        characterId={id}
+        name={name}
+        assistant={!member}
+        welcome={welcome}
+        draft={drafts[id] ?? ''}
+        onDraft={(text) => setDrafts((old) => ({ ...old, [id]: text }))}
+        onAccepted={(text) => setDrafts((old) => (old[id] === text ? { ...old, [id]: '' } : old))}
+        directoryLoading={direct.loading}
+        directoryFailed={direct.loadError}
+        refresh={direct.refresh}
+        hasMembers={members.length > 0}
+      />
+    </section>
+  );
+}

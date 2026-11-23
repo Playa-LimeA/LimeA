@@ -1,0 +1,170 @@
+import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ConversationCharacterUpgrade } from '../chat/conversation-character-upgrade';
+import type { TeamDirectSummary } from '../../../../shared/contracts/team-direct';
+import type { DesktopApi } from '../../../../shared/contracts/app';
+import { useSessionConversation } from '../chat/use-session-conversation';
+import { TeamChat, type TeamMessage } from './team-conversations';
+
+interface DirectChatProps {
+  services: DesktopApi;
+  active: boolean;
+  summary: TeamDirectSummary | undefined;
+  characterId: string;
+  name: string;
+  assistant: boolean;
+  welcome: TeamMessage[];
+  draft: string;
+  onDraft: (text: string) => void;
+  onAccepted: (text: string) => void;
+  hasMembers: boolean;
+  onPick?: () => void;
+  directoryLoading: boolean;
+  directoryFailed: boolean;
+  refresh: () => void;
+}
+
+export function TeamDirectChat({
+  services,
+  active,
+  summary,
+  characterId,
+  name,
+  assistant,
+  welcome,
+  draft,
+  onDraft,
+  onAccepted,
+  hasMembers,
+  onPick,
+  directoryLoading,
+  directoryFailed,
+  refresh,
+}: DirectChatProps) {
+  const { t } = useTranslation('shell');
+  const [accepted, setAccepted] = useState<{ sessionId: string; runId: string } | null>(null);
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<
+    '' | 'chat.team.modelRequired' | 'chat.team.replying' | 'chat.team.sendFailed'
+  >('');
+  const pending = useRef(false);
+  const attempt = useRef<{ text: string; key: string } | null>(null);
+  const target = accepted?.sessionId ?? summary?.sessionId ?? null;
+  const thread = useSessionConversation(services, target, active, {
+    conversationMode: 'chat',
+    reloadKey: accepted?.runId ?? null,
+  });
+  const loading = directoryLoading || (!!target && thread.loading);
+  const historyFailed = directoryFailed || thread.error === 'messages-load-failed';
+  const busy = sending || loading || (!!target && thread.running);
+  async function send() {
+    const text = draft.trim();
+    if (!text || pending.current || busy || historyFailed) return;
+    pending.current = true;
+    setSending(true);
+    setSendError('');
+    thread.clearError();
+    if (attempt.current?.text !== text) attempt.current = { text, key: crypto.randomUUID() };
+    try {
+      const result = await services.startTeamDirectRun({
+        characterId,
+        requestKey: attempt.current.key,
+        content: text,
+      });
+      attempt.current = null;
+      setAccepted({ sessionId: result.session.sessionId, runId: result.run.runId });
+      onAccepted(draft);
+      refresh();
+    } catch (error) {
+      const code = error instanceof Error ? ('code' in error ? error.code : error.message) : '';
+      setSendError(
+        code === 'model-not-configured'
+          ? 'chat.team.modelRequired'
+          : code === 'session-busy'
+            ? 'chat.team.replying'
+            : 'chat.team.sendFailed',
+      );
+      refresh();
+    } finally {
+      pending.current = false;
+      setSending(false);
+    }
+  }
+  const messages: TeamMessage[] = [...welcome];
+  for (const item of thread.messages) {
+    const parts = item.role === 'assistant' ? item.content.split(/\n\s*\n/) : [item.content];
+    parts.forEach((text, index) => {
+      if (text.trim())
+        messages.push({
+          id: item.messageId + ':' + index,
+          text,
+          at: item.createdAt,
+          role: item.role === 'user' ? 'user' : 'member',
+        });
+    });
+  }
+  const lastReply = thread.messages.at(-1);
+  const interrupted = lastReply?.role === 'assistant' && lastReply.status === 'interrupted';
+  const error = historyFailed
+    ? 'chat.team.historyFailed'
+    : sendError || ((thread.error || interrupted) && !sending ? 'chat.team.replyFailed' : '');
+  return (
+    <TeamChat
+      name={name}
+      assistant={assistant}
+      group={false}
+      messages={messages}
+      draft={draft}
+      onDraft={onDraft}
+      onSend={() => void send()}
+      hasMembers={hasMembers}
+      {...(onPick ? { onPick } : {})}
+      busy={busy || historyFailed}
+      characterUpgrade={
+        summary && (
+          <ConversationCharacterUpgrade
+            services={services}
+            sessionId={summary.sessionId}
+            revision={summary.characterRevision}
+            latestRevision={summary.latestCharacterRevision}
+            busy={busy}
+            onRefresh={refresh}
+          />
+        )
+      }
+      feedback={
+        error ? (
+          <span role="alert">
+            {t(error)}
+            {historyFailed && (
+              <button
+                type="button"
+                className="team-note-button"
+                onClick={() => {
+                  refresh();
+                  thread.retry();
+                }}
+              >
+                {t('chat.team.retry')}
+              </button>
+            )}
+          </span>
+        ) : busy ? (
+          <span role="status">{t(loading ? 'chat.team.loading' : 'chat.team.replying')}</span>
+        ) : null
+      }
+      older={
+        thread.hasOlder && (
+          <button
+            type="button"
+            className="team-note-button"
+            disabled={thread.loadingOlder}
+            onClick={() => void thread.loadOlder()}
+          >
+            {t('chat.loadOlder')}
+          </button>
+        )
+      }
+    />
+  );
+}

@@ -162,6 +162,7 @@ export interface ConversationCharacter {
   activatedEntryIds: string[];
 }
 export interface CharacterSnapshot extends CharacterRuntime {
+  name?: string;
   characterId: string;
   revision: number;
 }

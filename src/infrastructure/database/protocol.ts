@@ -385,6 +385,7 @@ export const STORE_METHODS: StoreMethod[] = [
   'getBranchSourceRun',
   'canSessionReadRun',
   'ensureSideChat',
+  'listTeamDirectChats',
   'getSideChat',
   'getSideChatParent',
   'resolveSideChatReference',

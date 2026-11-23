@@ -20,6 +20,7 @@ import { registerPluginMarketIpc } from './plugin-market-ipc';
 import { registerFilesIpc } from './files-ipc';
 import { registerKnowledgeIpc } from './knowledge-ipc';
 import { registerMemoryIpc } from './memory-ipc';
+import { teamDirectInputSchema } from '../../shared/contracts/team-direct';
 import { momentsRequestSchema } from '../../shared/contracts/moments';
 import { registerConversationCommandIpc } from './conversation-command-ipc';
 import { messageImageInputSchema } from '../../shared/contracts/local-images';
@@ -985,6 +986,35 @@ export function registerDesktopIpc(
     assertMainFrame(event);
     return backend.request<ChatSideChat | null>({ type: 'get-side-chat', parentSessionId });
   });
+  ipcMain.handle(DESKTOP_IPC.teamDirectList, async (event) => {
+    assertMainFrame(event);
+    await backend.start();
+    return backend.request({ type: 'list-team-direct-chats' });
+  });
+  ipcMain.handle(DESKTOP_IPC.teamDirectStart, async (event, submission: unknown) => {
+    assertMainFrame(event);
+    try {
+      const input = teamDirectInputSchema.parse(submission);
+      await backend.start();
+      const [connection, profile] = await Promise.all([
+        modelSettings.getConnection(),
+        userProfile.get(),
+      ]);
+      const value = await backend.request<StartChatRunResult>({
+        type: 'start-team-direct-run',
+        input,
+        connection,
+        userProfile: profile,
+      });
+      return { ok: true, value };
+    } catch (error) {
+      const code =
+        error instanceof Error && 'code' in error && typeof error.code === 'string'
+          ? error.code
+          : 'chat-request-failed';
+      return { ok: false, code };
+    }
+  });
   ipcMain.handle(DESKTOP_IPC.chatStartSideChatRun, async (event, input: StartSideChatRunInput) => {
     assertMainFrame(event);
     const [connection, profile] = await Promise.all([
@@ -1343,6 +1373,8 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.chatBranchConversation);
     ipcMain.removeHandler(DESKTOP_IPC.chatGetConversationBranch);
     ipcMain.removeHandler(DESKTOP_IPC.chatGetSideChat);
+    ipcMain.removeHandler(DESKTOP_IPC.teamDirectList);
+    ipcMain.removeHandler(DESKTOP_IPC.teamDirectStart);
     ipcMain.removeHandler(DESKTOP_IPC.chatStartSideChatRun);
     ipcMain.removeHandler(DESKTOP_IPC.chatListMessages);
     ipcMain.removeHandler(DESKTOP_IPC.chatOpenConversation);

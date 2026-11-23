@@ -4,7 +4,7 @@
 
 2026-11-05：设置支持本地全局自定义子代理的新建、复制、编辑与删除；主代理通过精简预设目录选择内置或自定义子代理。运行与权限边界沿用下文约定。
 
-范围：LimeA 本体的 Subagent（子代理）能力，首版只在 Work（办公模式）开放。Chat（聊天模式）、Learn（学习模式）保持当前能力边界。Team（团队模式）目前提供本地界面预览，后续可复用本方案的运行与协调能力。
+范围：LimeA 本体的 Subagent（子代理）能力，首版只在 Work（办公模式）开放。Chat（聊天模式）、Learn（学习模式）保持当前能力边界。Team（团队模式）已开放角色私聊，部门群聊处于本地预览阶段。团队成员的任务交办可在后续复用本方案的协调能力。
 
 相关约束：[运行内核](./harness.md)、[会话模式](../conversation/conversation-modes.md)、[数据库](../development/database.md)、[文件工具](../workspace/read-tool.md)、[命令工具](../commands/command-tool-design.md)、[运行限制](../development/runtime-limits.md)、[工作区插件](../plugins/workspace-plugins.md)。
 

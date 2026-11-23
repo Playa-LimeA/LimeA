@@ -242,6 +242,8 @@ export function createDesktopApi(): DesktopApi {
     getSideChat: (parentSessionId) =>
       ipcRenderer.invoke(DESKTOP_IPC.chatGetSideChat, parentSessionId),
     startSideChatRun: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatStartSideChatRun, input),
+    listTeamDirectChats: () => ipcRenderer.invoke(DESKTOP_IPC.teamDirectList),
+    startTeamDirectRun: (input) => invokeCoded(DESKTOP_IPC.teamDirectStart, input),
     openConversation: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatOpenConversation, input),
     closeConversation: (subscriptionId) =>
       ipcRenderer.invoke(DESKTOP_IPC.chatCloseConversation, subscriptionId),

@@ -1,4 +1,6 @@
 import { pluginPromptDisplayText } from '../../shared/plugin-prompt.ts';
+import { teamDirectInputSchema, type TeamDirectInput } from '../../shared/contracts/team-direct.ts';
+import { teamDirectSessionId } from './team-direct-session.ts';
 import { messageInputContextSchema } from '../../shared/contracts/message-input-context.ts';
 import { modelInputContent } from './message-input-context.ts';
 import { pluginToolNameSchema } from '../../shared/contracts/tools/plugin.ts';
@@ -114,14 +116,15 @@ function sameConnection(left: ChatModelConnection, right: ChatModelConnection): 
 }
 
 export interface InternalRunContext {
+  teamDirect?: true;
   conversationCommand?: import('../ports/conversation-command-store.ts').ConversationCommandAttempt;
   agentTask?: import('../../shared/contracts/subagents.ts').AgentTask;
   origin?: 'automation';
   /** 侧聊运行：本轮引用的主聊范围。侧聊不开放任何工具，由 Driver 变体与装配层授权共同保证。 */
   sideChat?: SideChatTurnReference;
 }
-/** side-chat：不下发任何工具与托管搜索，使用侧聊专用的系统提示。 */
-export type ModelDriverVariant = 'side-chat';
+/** 侧聊和团队私聊都使用专用系统提示，仅开放文本对话。 */
+export type ModelDriverVariant = 'side-chat' | 'team-direct';
 export function createChatService(
   options: HistoryReaderOptions & {
     onRunAdmitted?: (
@@ -216,6 +219,7 @@ export function createChatService(
       input.sessionId &&
       !internal?.agentTask &&
       !internal?.sideChat &&
+      !internal?.teamDirect &&
       (await options.isInternalSession?.(input.sessionId))
     )
       throw new ChatServiceError('session-missing', '内部会话不接受直接运行');
@@ -238,7 +242,11 @@ export function createChatService(
     const sideChat = internal?.sideChat;
     if (sideChat && input.pluginTool)
       throw new ChatServiceError('side-chat-tools-unavailable', '侧边对话不开放工具');
-    const variant: ModelDriverVariant | undefined = sideChat ? 'side-chat' : undefined;
+    const variant: ModelDriverVariant | undefined = internal?.teamDirect
+      ? 'team-direct'
+      : sideChat
+        ? 'side-chat'
+        : undefined;
     const shellSnapshot =
       !sideChat && modeAllowsTool(conversationMode, 'shell')
         ? await options.commands?.snapshot(snapshotMode).catch(() => undefined)
@@ -266,21 +274,22 @@ export function createChatService(
         conversationMode,
       });
     const session = existingSession ?? (await options.conversations.getSession(sessionId));
-    if (input.sessionId && !session)
+    if (input.sessionId && !session && !internal?.teamDirect)
       throw new ChatServiceError('session-missing', '目标会话不存在');
     const bound = session?.workspaceBoundAt != null;
     if (bound && input.workspaceId && input.workspaceId !== session?.workspaceId)
       throw new ChatServiceError('workspace-bound', '会话工作区已永久绑定');
     if (bound && input.permissionMode && input.permissionMode !== session?.permissionMode)
       throw new ChatServiceError('permission-conflict', '会话权限已变化，请重新提交');
-    const workspace = options.workspaces
-      ? await options.workspaces.resolve(
-          bound
-            ? (session?.workspaceId ?? undefined)
-            : (input.workspaceId ?? session?.workspaceId ?? undefined),
-          !bound,
-        )
-      : null;
+    const workspace =
+      options.workspaces && !internal?.teamDirect
+        ? await options.workspaces.resolve(
+            bound
+              ? (session?.workspaceId ?? undefined)
+              : (input.workspaceId ?? session?.workspaceId ?? undefined),
+            !bound,
+          )
+        : null;
     const mode = bound ? (session?.permissionMode ?? 'request') : snapshotMode;
     // step 边界重解析跟踪的首步基线：提交时的连接与档位。
     let stepConnection = connection;
@@ -350,6 +359,7 @@ export function createChatService(
       sessionId,
       conversationMode,
       requestKey: input.requestKey,
+      ...(internal?.teamDirect ? { createSession: true } : {}),
       content: input.content,
       ...(input.inputContext ? { inputContext: input.inputContext, modelContent } : {}),
       ...(attachmentIds.length
@@ -459,7 +469,7 @@ export function createChatService(
             permissionMode: mode,
             createSession: !input.sessionId,
           }
-        : session?.workspaceRoot
+        : session?.workspaceRoot && !internal?.teamDirect
           ? { workspaceRoot: session.workspaceRoot, permissionMode: mode }
           : {}),
     });
@@ -475,6 +485,32 @@ export function createChatService(
   // Completion is delivered to the originating run by command coordination.
   // Kept as a no-op for callers compiled against the previous application port.
   const notifyCommands = (_sessionId: string): void => {};
+
+  function startRun(
+    input: StartChatRunInput,
+    connection: ChatModelConnection,
+    userProfile?: UserProfile,
+    internal?: InternalRunContext,
+    attachmentOwnerKey?: string,
+  ): Promise<StartChatRunResult> {
+    if (disposed)
+      return Promise.reject(new ChatServiceError('chat-service-closed', '聊天服务正在关闭'));
+    const request = start(
+      input,
+      connection,
+      userProfile,
+      undefined,
+      internal,
+      undefined,
+      attachmentOwnerKey,
+    );
+    pendingStarts.add(request);
+    void request.then(
+      () => pendingStarts.delete(request),
+      () => pendingStarts.delete(request),
+    );
+    return request;
+  }
 
   return {
     notifyCommands,
@@ -605,31 +641,23 @@ export function createChatService(
         .flatMap((channel) => channel.models);
     },
     listModelServices,
-    startRun(
-      input: StartChatRunInput,
-      connection: ChatModelConnection,
-      userProfile?: UserProfile,
-      internal?: InternalRunContext,
-      attachmentOwnerKey?: string,
-    ): Promise<StartChatRunResult> {
-      if (disposed)
-        return Promise.reject(new ChatServiceError('chat-service-closed', '聊天服务正在关闭'));
-      const request = start(
-        input,
-        connection,
-        userProfile,
-        undefined,
-        internal,
-        undefined,
-        attachmentOwnerKey,
-      );
-      pendingStarts.add(request);
-      void request.then(
-        () => pendingStarts.delete(request),
-        () => pendingStarts.delete(request),
-      );
-      return request;
+    async listTeamDirectChats() {
+      const chats = await options.conversations.listTeamDirectChats();
+      // 删除角色卡会使既有会话解绑。它的历史不能变成默认助理的历史。
+      return chats.filter((chat) => chat.sessionId === teamDirectSessionId(chat.characterId));
     },
+    startTeamDirectRun(
+      value: TeamDirectInput,
+      connection: ChatModelConnection,
+      profile: UserProfile,
+    ) {
+      const input = teamDirectInputSchema.parse(value);
+      const sessionId = teamDirectSessionId(input.characterId);
+      return startRun({ ...input, sessionId, conversationMode: 'chat' }, connection, profile, {
+        teamDirect: true,
+      });
+    },
+    startRun,
     /** 后台队列派发：与普通发送同一准入，领取队首与创建运行同事务。 */
     startQueuedRun(
       input: StartChatRunInput,

@@ -29,6 +29,26 @@ function launchWithProfile(profile: string) {
   });
 }
 
+async function configureLocalModel(page: Page, server: ReturnType<typeof createServer>) {
+  await page.evaluate(
+    async (baseURL) => {
+      const channel = (await window.limea.listModelServices())
+        .flatMap((vendor) => vendor.channels)
+        .find((entry) => entry.providerId === 'deepseek')!;
+      await window.limea.saveModelSettings({
+        name: '模式回归',
+        providerId: 'deepseek',
+        protocol: 'chat-completions',
+        defaultOfferingId: channel.defaultOfferingId,
+        models: [{ offeringId: channel.defaultOfferingId, settings: { maxOutputTokens: 8192 } }],
+        apiKey: 'local-modes-only',
+        baseURL,
+      });
+    },
+    `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+  );
+}
+
 async function failNextCompanyWrite(page: Page) {
   await page.evaluate(() => {
     const put = IDBObjectStore.prototype.put;
@@ -299,6 +319,22 @@ test('部门按公司名册加减成员，清空后仍可重新加入', { timeou
 
 test('公司助理从已入职角色中选择，更换后私聊和草稿跟随本人', { timeout: 60000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-team-assistant-'));
+  const calls: {
+    model: string;
+    messages: { role: string; content: string }[];
+    tools?: unknown;
+  }[] = [];
+  const server = createServer(async (request, response) => {
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    calls.push(JSON.parse(body));
+    response.writeHead(200, { 'content-type': 'text/event-stream' });
+    response.end(
+      protocolStream('chat-completions', { chunks: ['角色回信', String(calls.length)] }),
+    );
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
   let app: ElectronApplication | undefined;
   try {
     app = await launchWithProfile(profile);
@@ -324,6 +360,20 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     const composer = root.getByRole('textbox', { name: '给流萤发消息' });
     await composer.fill('私聊消息');
     await composer.press('Enter');
+    await root.getByRole('alert').filter({ hasText: '请先在模型设置中选用一个模型。' }).waitFor();
+    assert.equal(await composer.inputValue(), '私聊消息');
+    await configureLocalModel(page, server);
+    await composer.press('Enter');
+    await root.getByRole('log').getByText('角色回信1', { exact: true }).waitFor();
+    assert.equal(calls[0]?.tools, undefined);
+    const system = calls[0]!.messages
+      .filter((message) => message.role === 'system')
+      .map((message) => message.content)
+      .join('\n');
+    assert.match(system, /流萤/);
+    assert.match(system, /纯文本|plain text/i);
+    assert.match(system, /Markdown/);
+    assert.doesNotMatch(system, /Current command environment|用户需要整理或保存文档时/);
     await composer.fill('流萤的草稿');
 
     const settings = root.getByRole('button', { name: '编辑公司资料' });
@@ -351,6 +401,55 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     assert.equal(await composer.inputValue(), '流萤的草稿');
     await root.getByRole('log').getByText('私聊消息', { exact: true }).waitFor();
 
+    await page.evaluate(async () => {
+      const members = await window.limea.characterLibrary({ type: 'list' });
+      const member = members.find((card) => card.name === '流萤')!;
+      const card = await window.limea.characterLibrary({
+        type: 'get',
+        characterId: member.characterId,
+      });
+      await window.limea.characterLibrary({
+        type: 'save',
+        characterId: card.characterId,
+        expectedRevision: card.revision,
+        name: card.name,
+        description: card.description,
+        texts: { ...card.texts, 'prompts/team.md': '回信时记住星海工作室' },
+        newFiles: [{ path: 'prompts/team.md', kind: 'fixed' }],
+      });
+    });
+    // Work 里的助理使用同一个角色私聊。
+    await root.locator('.cy-mode-switch').getByText('Work', { exact: true }).click();
+    await root.getByRole('button', { name: '助理', exact: true }).click();
+    await root.getByRole('log').getByText('角色回信1', { exact: true }).waitFor();
+    await composer.fill('工作侧栏草稿');
+    await page.keyboard.press('Control+n');
+    await composer.waitFor({ state: 'hidden' });
+    await root.getByRole('button', { name: '助理', exact: true }).click();
+    assert.equal(await composer.inputValue(), '工作侧栏草稿');
+    const upgrade = root.getByRole('button', { name: '升级至修订 2' });
+    await upgrade.click();
+    await upgrade.waitFor({ state: 'hidden' });
+    await composer.fill('刚才说了什么？');
+    await composer.press('Enter');
+    await root.getByRole('log').getByText('角色回信2', { exact: true }).waitFor();
+    assert.match(
+      JSON.stringify(calls[1]!.messages.filter((message) => message.role === 'system')),
+      /回信时记住星海工作室/,
+    );
+    assert.deepEqual(
+      calls[1]!.messages
+        .filter((message) => ['user', 'assistant'].includes(message.role))
+        .map((message) => [message.role, message.content]),
+      [
+        ['user', '私聊消息'],
+        ['assistant', '角色回信1'],
+        ['user', '刚才说了什么？'],
+      ],
+    );
+    await enterTeam();
+    await root.getByRole('log').getByText('角色回信2', { exact: true }).waitFor();
+
     await settings.click();
     await choose('知更鸟');
     await save.click();
@@ -359,12 +458,26 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await root.getByRole('button', { name: '助理 · 知更鸟' }).click();
     assert.equal(await root.getByRole('textbox', { name: '给知更鸟发消息' }).inputValue(), '');
     assert.equal(await root.getByRole('log').getByText('私聊消息').count(), 0);
+    const robin = root.getByRole('textbox', { name: '给知更鸟发消息' });
+    await robin.fill('首次提问');
+    await robin.press('Enter');
+    await root.getByRole('log').getByText('角色回信3', { exact: true }).waitFor();
+    assert.doesNotMatch(JSON.stringify(calls[2]!.messages), /角色回信1|刚才说了什么/);
+    assert.match(JSON.stringify(calls[2]!.messages), /知更鸟/);
+    assert.equal(
+      await page.evaluate(
+        async () => (await window.limea.listSessions({ conversationMode: 'chat' })).items.length,
+      ),
+      0,
+    );
     await fireflyRow.click();
     assert.equal(await composer.inputValue(), '流萤的草稿');
 
     await page.reload();
     await enterTeam();
     await root.getByRole('button', { name: '助理 · 知更鸟' }).waitFor();
+    await root.getByRole('button', { name: '助理 · 知更鸟' }).click();
+    await root.getByRole('log').getByText('角色回信3', { exact: true }).waitFor();
     await settings.click();
     await choose('默认助理');
     await save.click();
@@ -376,7 +489,39 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
       .click();
     await root.getByRole('textbox', { name: '给助理发消息' }).waitFor();
     await sidebar.getByRole('button', { name: '知更鸟', exact: true }).waitFor();
+    const assistantInput = root.getByRole('textbox', { name: '给助理发消息' });
+    await assistantInput.fill('你好助理');
+    await assistantInput.press('Enter');
+    await root.getByRole('log').getByText('角色回信4', { exact: true }).waitFor();
+    assert.doesNotMatch(JSON.stringify(calls[3]!.messages), /角色回信1|首次提问/);
+    const sessions = await page.evaluate(() => window.limea.listTeamDirectChats());
+    assert.equal(sessions.length, 3);
+    await assert.rejects(
+      page.evaluate(
+        (sessionId) =>
+          window.limea.startRun({
+            sessionId,
+            content: '普通聊天入口',
+            requestKey: crypto.randomUUID(),
+            conversationMode: 'chat',
+          }),
+        sessions[0]!.sessionId,
+      ),
+      /session-missing/,
+    );
+
+    await app.close();
+    app = await launchWithProfile(profile);
+    const reopened = await app.firstWindow();
+    const restarted = reopened.locator('.workspace-root:visible');
+    await restarted.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+    await restarted.getByRole('log').getByText('角色回信4', { exact: true }).waitFor();
+    await restarted.getByRole('button', { name: '流萤', exact: true }).click();
+    await restarted.getByRole('log').getByText('角色回信2', { exact: true }).waitFor();
+    assert.equal(calls.length, 4);
   } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
     await app?.close();
     await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
@@ -392,8 +537,15 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
   const server = createServer(async (request, response) => {
     let body = '';
     for await (const chunk of request) body += chunk;
-    requests.push(JSON.parse(body));
+    const data = JSON.parse(body) as (typeof requests)[number];
     response.writeHead(200, { 'content-type': 'text/event-stream' });
+    if (
+      data.messages.some((message) => message.role === 'user' && message.content === '私聊预览')
+    ) {
+      response.end(protocolStream('chat-completions', { chunks: ['私聊回复'] }));
+      return;
+    }
+    requests.push(data);
     response.flushHeaders();
     pending.push(response);
   });
@@ -429,23 +581,7 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
   };
   try {
     let page = await launch();
-    await page.evaluate(
-      async (baseURL) => {
-        const channel = (await window.limea.listModelServices())
-          .flatMap((vendor) => vendor.channels)
-          .find((entry) => entry.providerId === 'deepseek')!;
-        await window.limea.saveModelSettings({
-          name: '模式回归',
-          providerId: 'deepseek',
-          protocol: 'chat-completions',
-          defaultOfferingId: channel.defaultOfferingId,
-          models: [{ offeringId: channel.defaultOfferingId, settings: { maxOutputTokens: 8192 } }],
-          apiKey: 'local-modes-only',
-          baseURL,
-        });
-      },
-      `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-    );
+    await configureLocalModel(page, server);
     await page.reload();
     await ready(page);
     const visible = () => page.locator('.workspace-root:visible');
@@ -689,11 +825,12 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     assert.equal(await teamInput.inputValue(), '私聊预览');
     await teamInput.press('Enter');
     await visible().getByRole('log').getByText('私聊预览', { exact: true }).waitFor();
-    assert.equal(await fireflyRow.locator('small').innerText(), welcome);
+    await fireflyRow.getByText('私聊回复', { exact: true }).waitFor();
     await switchTo('Work');
     await switchTo('Team');
     await memberWelcome.waitFor();
-    assert.equal(await visible().getByRole('log').locator('.team-bubble').count(), 2);
+    await visible().getByRole('log').getByText('私聊回复', { exact: true }).waitFor();
+    assert.equal(await visible().getByRole('log').locator('.team-bubble').count(), 3);
     await visible().getByRole('heading', { name: '流萤', exact: true }).getByRole('button').click();
     await visible().getByRole('button', { name: '发起会话', exact: true }).click();
     const picker = page.getByRole('dialog');

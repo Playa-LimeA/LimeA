@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
 import { modelMessagePredicate } from './conversation-command-messages.ts';
 import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
 import type { DatabaseSync } from 'node:sqlite';
@@ -27,7 +28,13 @@ export function memoryRunKinds(
       'SELECT r.*,o.origin,c.snapshot FROM runs r LEFT JOIN run_origins o ON o.run_id=r.run_id LEFT JOIN run_characters c ON c.run_id=r.run_id WHERE r.run_id=?',
     )
     .get(runId);
-  if (!run || run['origin'] || run['source'] !== 'user') return [];
+  if (
+    !run ||
+    run['origin'] ||
+    run['source'] !== 'user' ||
+    isTeamDirectSession(String(run['session_id']))
+  )
+    return [];
   if (
     !db
       .prepare(`SELECT 1 FROM messages WHERE message_id=? AND ${modelMessagePredicate(db)}`)

@@ -1,3 +1,4 @@
+import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
 import { createMcpService } from '../../application/mcp/mcp-service.ts';
 import { createFileBrowserSystem } from '../../infrastructure/filesystem/file-browser-system.ts';
 import { createMcpClient } from '../../integrations/mcp/client.ts';
@@ -654,6 +655,16 @@ export function composeServices(options: {
     emit: (event) => {
       stream.apply(event);
       if (event.type === 'run-finished') {
+        // 即使成员私聊没有打开，侧栏也需要从数据库更新最后一条回复。
+        if (isTeamDirectSession(event.sessionId)) {
+          options.onChatEvent({
+            type: 'run-finished',
+            sessionId: event.sessionId,
+            runId: event.runId,
+            messageId: event.messageId,
+            status: event.status,
+          });
+        }
         automations.onRunFinished(event);
         sessionInputsRef.current?.onRunFinished(event);
       }
@@ -771,6 +782,7 @@ export function composeServices(options: {
         }
       },
       authorize: async (run, record, signal, pending, definition) => {
+        if (isTeamDirectSession(run.sessionId)) throw new FileReadError('team-tools-unavailable');
         await rejectSideChatTools(database.store, run.sessionId);
         await agents.checkPermission(run);
         if (isMcpToolName(record.name))
@@ -796,6 +808,7 @@ export function composeServices(options: {
         return permissions.authorize(run, record, signal, pending);
       },
       modelContext: async (run) =>
+        isTeamDirectSession(run.sessionId) ||
         (await database.store.getSideChatParent(run.sessionId))
           ? []
           : [
@@ -821,6 +834,7 @@ export function composeServices(options: {
     (systemPromptsPromise ??= loadSystemPrompts(options.entryDirectory));
   // 子代理会话由主代理调度，侧聊会话只经侧聊服务运行；两者都不接受直接运行或分支。
   const isInternalSession = async (id: string) =>
+    isTeamDirectSession(id) ||
     Boolean(
       (await database.store.getAgentTask({ childSessionId: id })) ??
       (await database.store.getSideChatParent(id)),

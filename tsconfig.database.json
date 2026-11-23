@@ -12,6 +12,7 @@
   },
   "include": [
     "src/infrastructure/database/**/*.ts",
+    "src/application/conversations/team-direct-session.ts",
     "src/application/moments/activity-schedule.ts",
     "src/application/connections/providers/**/*.ts",
     "src/application/ports/**/*.ts",

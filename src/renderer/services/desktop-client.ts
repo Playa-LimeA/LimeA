@@ -182,6 +182,8 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     saveModelSettings: (input) => bridge.saveModelSettings(input),
     selectModelProfile: (profileId, offeringId) => bridge.selectModelProfile(profileId, offeringId),
     removeModelProfile: (profileId) => bridge.removeModelProfile(profileId),
+    listTeamDirectChats: () => bridge.listTeamDirectChats(),
+    startTeamDirectRun: (input) => bridge.startTeamDirectRun(input),
     startRun: (input) => bridge.startRun(input),
     cancelRun: (runId) => bridge.cancelRun(runId),
     onChatEvent: (listener) => bridge.onChatEvent(listener),

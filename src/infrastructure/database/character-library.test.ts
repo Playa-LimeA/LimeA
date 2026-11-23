@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { openDatabase } from './open-database.ts';
 import { createRepositories } from './repositories.ts';
 import { loadMigrations, migrateDatabase } from './migrations.ts';
+import { teamDirectSessionId } from '../../application/conversations/team-direct-session.ts';
 import {
   BLANK_CHARACTER_ID,
   type WorldbookEntry,
@@ -166,6 +167,74 @@ test('character admission, durable deduplication, version pinning, deletion and 
     database.close();
   }
 });
+test('reinstalling a character restores only its team direct conversation and history', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'limea-team-character-'));
+  const database = await openDatabase({
+    databasePath: join(dir, 'limea.sqlite'),
+    migrationsDirectory,
+  });
+  t.after(async () => {
+    database.close();
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  });
+  const { store } = database;
+  const characterId = 'card:member';
+  const otherId = 'card:other';
+  const memberChat = teamDirectSessionId(characterId);
+  const otherChat = teamDirectSessionId(otherId);
+  const assistantChat = teamDirectSessionId(BLANK_CHARACTER_ID);
+  store.initializeCharacterLibrary([
+    revision(BLANK_CHARACTER_ID, 1, []),
+    revision(characterId),
+    revision(otherId),
+  ]);
+  for (const [sessionId, roleId] of [
+    [memberChat, characterId],
+    [otherChat, otherId],
+    [assistantChat, BLANK_CHARACTER_ID],
+    ['ordinary', characterId],
+  ] as const) {
+    store.createSession({ sessionId, title: '会话', conversationMode: 'chat' });
+    const first = run(sessionId, 1, '昔涟', roleId);
+    store.beginRun(first);
+    store.finishRun({ runId: first.runId, revision: 1, status: 'completed', content: roleId });
+  }
+  store.deleteCharacter(characterId);
+  assert.equal(
+    store.getConversationCharacter(memberChat).character.characterId,
+    BLANK_CHARACTER_ID,
+  );
+  store.saveCharacterRevision({ ...revision(characterId), expectedRevision: 0 });
+  assert.deepEqual(store.getConversationCharacter(memberChat).activatedEntryIds, []);
+  const next = run(memberChat, 2, '继续', characterId);
+  store.beginRun(next);
+  assert.equal(store.getRunCharacter(next.runId).characterId, characterId);
+  store.finishRun({ runId: next.runId, revision: 1, status: 'completed', content: '记得' });
+  assert.deepEqual(
+    store
+      .listMessages({ sessionId: memberChat, limit: 10 })
+      .items.map((message) => store.getMessage(message.messageId)?.content),
+    ['昔涟', characterId, '继续', '记得'],
+  );
+  const summaries = store.listTeamDirectChats();
+  assert.deepEqual(
+    Object.fromEntries(summaries.map((chat) => [chat.characterId, chat.lastReply])),
+    { [characterId]: '记得', [otherId]: otherId, [BLANK_CHARACTER_ID]: BLANK_CHARACTER_ID },
+  );
+  assert.equal(
+    store.getConversationCharacter('ordinary').character.characterId,
+    BLANK_CHARACTER_ID,
+  );
+  store.saveCharacterRevision({ ...revision(characterId, 2), expectedRevision: 1 });
+  const pinned = store.listTeamDirectChats().find((chat) => chat.sessionId === memberChat)!;
+  assert.equal(pinned.characterRevision, 1);
+  assert.equal(pinned.latestCharacterRevision, 2);
+  store.upgradeConversationCharacter({ sessionId: memberChat, expectedRevision: 1 });
+  const upgraded = store.listTeamDirectChats().find((chat) => chat.sessionId === memberChat)!;
+  assert.equal(upgraded.characterRevision, 2);
+  assert.equal(upgraded.latestCharacterRevision, 2);
+});
+
 test('older development sessions migrate to the blank character before library initialization', async () => {
   const db = new DatabaseSync(':memory:');
   try {

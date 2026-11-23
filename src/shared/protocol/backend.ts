@@ -309,6 +309,13 @@ export type BackendOperation =
       userProfile?: UserProfile;
     }
   | { type: 'get-side-chat'; parentSessionId: string }
+  | { type: 'list-team-direct-chats' }
+  | {
+      type: 'start-team-direct-run';
+      input: import('../contracts/team-direct').TeamDirectInput;
+      userProfile: UserProfile;
+      connection: BackendModelConnection;
+    }
   | {
       type: 'start-side-chat-run';
       input: import('../contracts/chat').StartSideChatRunInput;

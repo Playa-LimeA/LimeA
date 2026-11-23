@@ -1,10 +1,10 @@
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import type {
   CharacterLibraryApi,
   CharacterSummary,
   ConversationCharacter,
 } from '../../../../shared/contracts/character-library';
-import { Button } from '../../components/ui/button';
+import { ConversationCharacterUpgrade } from './conversation-character-upgrade';
 import { CharacterCarousel } from './character-carousel';
 import { ConversationGreeting } from './conversation-greeting';
 
@@ -30,40 +30,21 @@ export function ConversationCharacterPicker({
   onRefresh: () => Promise<void>;
 }) {
   const pickerId = useId();
-  const [upgrading, setUpgrading] = useState(false);
-  const [error, setError] = useState('');
-  if (sessionId && !error && (!binding || binding.latestRevision <= binding.character.revision))
-    return null;
+  if (sessionId) {
+    return binding ? (
+      <ConversationCharacterUpgrade
+        services={services}
+        sessionId={sessionId}
+        revision={binding.character.revision}
+        latestRevision={binding.latestRevision}
+        busy={busy}
+        onRefresh={onRefresh}
+      />
+    ) : null;
+  }
   return (
-    <div className="conversation-character" data-draft={!sessionId}>
-      {sessionId && (
-        <>
-          {binding && binding.latestRevision > binding.character.revision && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={busy || upgrading}
-              onClick={() => {
-                setUpgrading(true);
-                setError('');
-                void services
-                  .characterLibrary({
-                    type: 'upgrade',
-                    sessionId,
-                    expectedRevision: binding.character.revision,
-                  })
-                  .then(onRefresh)
-                  .catch((cause) => setError(String(cause)))
-                  .finally(() => setUpgrading(false));
-              }}
-            >
-              升级至修订 {binding.latestRevision}
-            </Button>
-          )}
-        </>
-      )}
-      {error && <span role="alert">{error}</span>}
-      {!sessionId && characters.length > 0 && (
+    <div className="conversation-character" data-draft>
+      {characters.length > 0 && (
         <div className="conversation-character-picker">
           <CharacterCarousel
             id={pickerId}
@@ -77,7 +58,7 @@ export function ConversationCharacterPicker({
           />
         </div>
       )}
-      {!sessionId && <ConversationGreeting nickname={nickname} />}
+      <ConversationGreeting nickname={nickname} />
     </div>
   );
 }

@@ -12,6 +12,9 @@ import { TeamDetailsPanel, teamDetailsPanelId } from './team-details-panel';
 import { TeamDepartmentPanel } from './team-department-panel';
 import { TeamCompanyForm, TeamCompanyLoading } from './team-company-form';
 import { useTeamMembers } from './use-team-members';
+import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-library';
+import { TeamDirectChat } from './team-direct-chat';
+import { useTeamDirectChats } from './use-team-direct-chats';
 import {
   createCompanyDepartment,
   inviteToCompany,
@@ -59,6 +62,7 @@ export function TeamWorkspace({
 }: TeamWorkspaceProps) {
   const { t } = useTranslation('shell');
   const { company, failed } = useTeamCompany();
+  const direct = useTeamDirectChats(services, active && !!company);
   const {
     members: people,
     candidates,
@@ -143,8 +147,8 @@ export function TeamWorkspace({
         name: person.name,
         people: [person],
         group: false,
-        preview: messages?.findLast((message) => message.role === 'member')?.text ?? '',
-        lastActivity: messages?.at(-1)?.at ?? 0,
+        preview: direct.summaries[person.id]?.lastReply || messages?.at(-1)?.text || '',
+        lastActivity: direct.summaries[person.id]?.updatedAt ?? 0,
       };
     }),
   ];
@@ -158,6 +162,7 @@ export function TeamWorkspace({
   const id = current?.id ?? assistantId;
   const name = current?.name ?? assistantName;
   const group = current?.group ?? false;
+  const characterId = current?.people[0]?.id ?? BLANK_CHARACTER_ID;
   const showDetails = active && !awaitingAssistant && detailsConversation === id;
   const detailsLabel = t(group ? 'chat.team.departmentDetails' : 'chat.team.badgePanelLabel');
   const title = (
@@ -445,7 +450,7 @@ export function TeamWorkspace({
                           t('chat.team.loading')
                         )}
                       </div>
-                    ) : (
+                    ) : group ? (
                       <TeamChat
                         key={id}
                         name={name}
@@ -455,6 +460,29 @@ export function TeamWorkspace({
                         draft={draft}
                         onDraft={(text) => setDrafts((previous) => ({ ...previous, [id]: text }))}
                         onSend={send}
+                        hasMembers={people.length > 0}
+                        onPick={() => setPicking(people.length ? 'chat' : 'invite')}
+                      />
+                    ) : (
+                      <TeamDirectChat
+                        summary={direct.summaries[characterId]}
+                        key={characterId}
+                        characterId={characterId}
+                        services={services}
+                        active={active}
+                        name={name}
+                        assistant={!current}
+                        welcome={messages}
+                        draft={draft}
+                        onDraft={(text) => setDrafts((previous) => ({ ...previous, [id]: text }))}
+                        onAccepted={(text) =>
+                          setDrafts((previous) =>
+                            previous[id] === text ? { ...previous, [id]: '' } : previous,
+                          )
+                        }
+                        directoryLoading={direct.loading}
+                        directoryFailed={direct.loadError}
+                        refresh={direct.refresh}
                         hasMembers={people.length > 0}
                         onPick={() => setPicking(people.length ? 'chat' : 'invite')}
                       />

@@ -1,3 +1,4 @@
+import { teamDirectPrefix, type TeamDirectSummary } from '../../shared/contracts/team-direct.ts';
 import { createMomentsRepositories } from './moments.ts';
 import type { MomentsStore } from '../../application/ports/moments-store.ts';
 import { pluginPromptDisplayText } from '../../shared/plugin-prompt.ts';
@@ -810,6 +811,19 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         return getSession(input.sessionId)!;
       });
     },
+    listTeamDirectChats() {
+      return db
+        .prepare(
+          `SELECT c.character_id AS characterId, c.revision AS characterRevision, l.latest_revision AS latestCharacterRevision,
+        s.session_id AS sessionId, s.updated_at AS updatedAt,
+        coalesce((SELECT substr(m.content,1,180) FROM messages m WHERE m.session_id=s.session_id
+          AND m.role='assistant' AND m.content<>'' ORDER BY m.sequence DESC LIMIT 1),'') AS lastReply
+        FROM sessions s JOIN conversation_characters c ON c.session_id=s.session_id
+        JOIN character_library l ON l.character_id=c.character_id
+        WHERE s.session_id GLOB ?`,
+        )
+        .all(teamDirectPrefix + '*') as unknown as TeamDirectSummary[];
+    },
     listSessions(value) {
       const input = sessionPage.parse(value);
       const cursor = input.before;
@@ -822,6 +836,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           : '1';
       const filters = [
         archiveFilter,
+        `session_id NOT GLOB '${teamDirectPrefix}*'`,
         ...(agentsAvailable
           ? [
               'NOT EXISTS(SELECT 1 FROM subagent_sessions a WHERE a.child_session_id=sessions.session_id)',

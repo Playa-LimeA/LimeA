@@ -245,6 +245,10 @@ export function TeamPicker({
 }
 
 export function TeamChat({
+  busy = false,
+  feedback,
+  characterUpgrade,
+  older,
   name,
   assistant,
   group,
@@ -258,25 +262,36 @@ export function TeamChat({
   name: string;
   assistant: boolean;
   group: boolean;
+  busy?: boolean;
+  feedback?: React.ReactNode;
+  characterUpgrade?: React.ReactNode;
+  older?: React.ReactNode;
   messages: TeamMessage[];
   draft: string;
   onDraft: (value: string) => void;
   onSend: () => void;
-  onPick: () => void;
+  onPick?: () => void;
   hasMembers: boolean;
 }) {
   const { t, i18n } = useTranslation('shell');
   const composing = useRef(false);
-  const end = useRef<HTMLDivElement>(null);
-  // A newly selected conversation opens at its latest message. Only this local user's sends append.
-  const lastId = messages.at(-1)?.id;
+  const timeline = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  const last = messages.at(-1);
   useLayoutEffect(() => {
-    const timeline = end.current?.closest('.team-timeline');
-    if (timeline) timeline.scrollTop = timeline.scrollHeight;
-  }, [lastId]);
+    if (timeline.current && follow.current)
+      timeline.current.scrollTop = timeline.current.scrollHeight;
+  }, [last?.id, last?.text]);
   return (
     <>
-      <div className="team-timeline">
+      <div
+        className="team-timeline"
+        ref={timeline}
+        onScroll={(event) => {
+          const element = event.currentTarget;
+          follow.current = element.scrollHeight - element.clientHeight - element.scrollTop < 48;
+        }}
+      >
         <div className="team-transcript">
           <div className="team-date">
             {messages.length
@@ -288,13 +303,15 @@ export function TeamChat({
           {assistant ? (
             <>
               <p className="team-bubble">{t('chat.team.hello')}</p>
-              <div className="team-bubble team-invitation">
-                <p>{t(hasMembers ? 'chat.team.invite' : 'chat.team.inviteFirst')}</p>
-                <button type="button" onClick={onPick}>
-                  <UsersRound aria-hidden="true" />
-                  {t(hasMembers ? 'chat.team.choose' : 'chat.team.inviteEmployees')}
-                </button>
-              </div>
+              {onPick && (
+                <div className="team-bubble team-invitation">
+                  <p>{t(hasMembers ? 'chat.team.invite' : 'chat.team.inviteFirst')}</p>
+                  <button type="button" onClick={onPick}>
+                    <UsersRound aria-hidden="true" />
+                    {t(hasMembers ? 'chat.team.choose' : 'chat.team.inviteEmployees')}
+                  </button>
+                </div>
+              )}
             </>
           ) : (
             group && (
@@ -302,6 +319,7 @@ export function TeamChat({
             )
           )}
           <div role="log" aria-label={t('chat.team.messages')} className="team-message-log">
+            {older}
             {messages.map((message) => (
               <p
                 className={message.role === 'user' ? 'team-bubble team-bubble-self' : 'team-bubble'}
@@ -311,7 +329,6 @@ export function TeamChat({
               </p>
             ))}
           </div>
-          <div ref={end} />
         </div>
       </div>
       <form
@@ -321,6 +338,7 @@ export function TeamChat({
           if (!composing.current) onSend();
         }}
       >
+        {characterUpgrade}
         <div className="team-compose-box">
           <textarea
             rows={1}
@@ -352,12 +370,12 @@ export function TeamChat({
             type="submit"
             aria-label={t('chat.team.send')}
             title={t('chat.team.send')}
-            disabled={!draft.trim()}
+            disabled={!draft.trim() || busy}
           >
             <ArrowUp aria-hidden="true" />
           </button>
         </div>
-        <small>{t('chat.team.local')}</small>
+        {(feedback || group) && <small>{group ? t('chat.team.local') : feedback}</small>}
       </form>
     </>
   );

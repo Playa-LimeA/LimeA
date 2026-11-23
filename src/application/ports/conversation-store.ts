@@ -172,6 +172,9 @@ export interface ConversationStore
   setSessionWorkspace(input: { sessionId: string; workspaceRoot: string }): Promise<SessionSummary>;
   createSession(input: CreateSession): Promise<SessionSummary>;
   getSession(sessionId: string): Promise<SessionSummary | null>;
+  listTeamDirectChats(): Promise<
+    import('../../shared/contracts/team-direct.ts').TeamDirectSummary[]
+  >;
   listSessions(input: {
     conversationMode?: import('../../shared/conversation-modes.ts').ActiveConversationMode;
     limit?: number;
