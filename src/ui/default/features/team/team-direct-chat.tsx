@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConversationCharacterUpgrade } from '../chat/conversation-character-upgrade';
-import { isTeamNoticeInput } from '../../../../shared/contracts/team-notice';
 import type { TeamDirectSummary } from '../../../../shared/contracts/team-direct';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import { useSessionConversation } from '../chat/use-session-conversation';
-import { TeamChat, type TeamMessage } from './team-conversations';
+import { TeamChat, type TeamMessage, type TeamPerson } from './team-conversations';
+import { useTeamLetters, teamTranscript, TeamLetterRow } from './team-letters';
+import { teamMemberMentions } from './team-member-mentions';
 import { TeamReplyIndicator } from './team-reply-indicator';
 import { ModelProfileSelector } from '../chat/model-profile-selector';
 import { useComposerReasoning } from '../chat/use-composer-reasoning';
@@ -25,6 +26,8 @@ interface DirectChatProps {
   onDraft: (text: string) => void;
   onAccepted: (text: string) => void;
   hasMembers: boolean;
+  members: TeamPerson[];
+  onOpenMember: (id: string) => void;
   onPick?: () => void;
   directoryLoading: boolean;
   directoryFailed: boolean;
@@ -59,6 +62,8 @@ export function TeamDirectChat({
   onDraft,
   onAccepted,
   hasMembers,
+  members,
+  onOpenMember,
   onPick,
   directoryLoading,
   directoryFailed,
@@ -66,6 +71,10 @@ export function TeamDirectChat({
 }: DirectChatProps) {
   const { t } = useTranslation('shell');
   const [accepted, setAccepted] = useState<{ sessionId: string; runId: string } | null>(null);
+  const renderText = useMemo(
+    () => teamMemberMentions(members, onOpenMember),
+    [members, onOpenMember],
+  );
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<
     '' | 'chat.team.modelRequired' | 'chat.team.sessionBusy' | 'chat.team.sendFailed'
@@ -85,7 +94,8 @@ export function TeamDirectChat({
     reloadKey: accepted?.runId ?? null,
   });
   const loading = directoryLoading || (!!target && thread.loading);
-  const historyFailed = directoryFailed || thread.error === 'messages-load-failed';
+  const inbox = useTeamLetters(services, characterId, active);
+  const historyFailed = inbox.failed || directoryFailed || thread.error === 'messages-load-failed';
   const busy = sending || loading || (!!target && thread.running);
   const preferences = useTeamReasoning();
   const choice = preferences.choices[characterId];
@@ -148,20 +158,7 @@ export function TeamDirectChat({
       setSending(false);
     }
   }
-  const messages: TeamMessage[] = [...welcome];
-  for (const item of thread.messages) {
-    if (item.role === 'user' && isTeamNoticeInput(item.messageId)) continue;
-    const parts = item.role === 'assistant' ? item.content.split(/\n\s*\n/) : [item.content];
-    parts.forEach((text, index) => {
-      if (text.trim())
-        messages.push({
-          id: item.messageId + ':' + index,
-          text,
-          at: item.createdAt,
-          role: item.role === 'user' ? 'user' : 'member',
-        });
-    });
-  }
+  const messages = [...welcome, ...teamTranscript(thread.messages, inbox.letters)];
   const lastReply = thread.messages.at(-1);
   const interrupted = lastReply?.role === 'assistant' && lastReply.status === 'interrupted';
   const waitingForText =
@@ -181,6 +178,16 @@ export function TeamDirectChat({
       assistant={assistant}
       group={false}
       messages={messages}
+      renderText={renderText}
+      renderLetter={(letter) => (
+        <TeamLetterRow
+          key={letter.executionId}
+          letter={letter}
+          characterId={characterId}
+          members={members}
+          onOpenMember={onOpenMember}
+        />
+      )}
       replyIndicator={
         waitingForText && <TeamReplyIndicator key={lastReply.runId} runId={lastReply.runId} />
       }
@@ -225,6 +232,7 @@ export function TeamDirectChat({
                 onClick={() => {
                   refresh();
                   thread.retry();
+                  inbox.retry();
                 }}
               >
                 {t('chat.team.retry')}

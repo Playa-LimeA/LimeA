@@ -605,6 +605,37 @@ button.team-title-pill[aria-expanded='true'] {
   color: var(--muted-foreground);
   font-size: var(--ui-text-sm);
 }
+.team-letter-receipt {
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-xs);
+}
+.team-member-mention {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  vertical-align: text-bottom;
+  border-radius: 4px;
+  color: var(--primary-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.team-bubble-self .team-member-mention {
+  color: inherit;
+}
+.team-member-mention:hover {
+  text-decoration: underline;
+}
+.team-member-mention .team-avatar {
+  width: 1.2em;
+  height: 1.2em;
+  font-size: inherit;
+}
 .team-reply-dots {
   display: inline-flex;
   align-items: center;

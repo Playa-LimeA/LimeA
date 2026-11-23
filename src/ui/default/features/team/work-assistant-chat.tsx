@@ -17,12 +17,14 @@ export function WorkAssistantChat({
   nickname,
   onModelSettings,
   onModelSelected,
+  onOpenMember,
 }: {
   services: DesktopApi;
   active: boolean;
   nickname: string;
   onModelSettings: () => void;
   onModelSelected: (settings: ModelSettingsView) => void;
+  onOpenMember: (id: string) => void;
 }) {
   const { t } = useTranslation('shell');
   const { company, failed } = useTeamCompany();
@@ -30,7 +32,7 @@ export function WorkAssistantChat({
   const direct = useTeamDirectChats(services, active);
   const { members, loadState, reload } = useTeamMembers(
     services,
-    active && !!company?.assistantMemberId,
+    active && !!company,
     company?.memberIds,
   );
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -78,6 +80,12 @@ export function WorkAssistantChat({
       <TeamDirectChat
         picker={models.picker}
         summary={direct.summaries[id]}
+        members={
+          member || !company
+            ? members
+            : [...members, { id: BLANK_CHARACTER_ID, name, avatar: null, cover: null }]
+        }
+        onOpenMember={onOpenMember}
         key={id}
         services={services}
         active={active}

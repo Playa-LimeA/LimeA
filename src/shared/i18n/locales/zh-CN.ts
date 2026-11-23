@@ -1614,6 +1614,8 @@ export const zhCN = {
       hello: '你好，我是你的助理。',
       invite: '今天想和谁聊聊？',
       choose: '选择成员',
+      letterSent: '已发消息给',
+      letterFrom: '收到留言，来自',
       groupStart: '已创建群聊「{{name}}」',
       welcome: '你好，我是{{name}}。今天想聊些什么？',
       welcomeNamed: '{{nickname}}，你好！我是{{name}}。今天想聊些什么？',

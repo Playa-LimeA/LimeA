@@ -409,8 +409,10 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
       return;
     }
     if (calls.length === 2) await secondText.promise;
+    const mention =
+      calls.length === 4 ? '\n\n可以找 @知更鸟。@未入职角色 和 mail@知更鸟 是普通文字。' : '';
     response.end(
-      protocolStream('chat-completions', { chunks: ['角色回信', String(calls.length)] }),
+      protocolStream('chat-completions', { chunks: ['角色回信', String(calls.length) + mention] }),
     );
   });
   server.listen(0, '127.0.0.1');
@@ -658,6 +660,13 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     assert.doesNotMatch(JSON.stringify(calls[3]!.messages), /角色回信1|首次提问/);
     assert.equal(calls[3]?.model, 'gpt-4.1');
     assert.equal(calls[3]?.reasoning_effort, undefined);
+    const mentionButton = root
+      .getByRole('log')
+      .getByRole('button', { name: '@知更鸟', exact: true });
+    await mentionButton.locator('.team-avatar').waitFor();
+    assert.equal(await root.getByRole('log').locator('.team-member-mention').count(), 1);
+    await mentionButton.press('Enter');
+    await root.getByRole('log').getByText('角色回信3', { exact: true }).waitFor();
     const sessions = await page.evaluate(() => window.limea.listTeamDirectChats());
     assert.equal(sessions.length, 3);
     await assert.rejects(
@@ -743,6 +752,9 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     }
     await assistantEffort.click();
     await reopened.keyboard.press('Escape');
+    await restarted.getByRole('log').getByRole('button', { name: '@知更鸟', exact: true }).click();
+    await restarted.getByRole('textbox', { name: '给知更鸟发消息' }).waitFor();
+    await restarted.getByRole('log').getByText('角色回信3', { exact: true }).waitFor();
     assert.equal(calls.length, 4);
   } finally {
     firstText.resolve();
@@ -751,6 +763,268 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await app?.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+});
+
+test('成员留言唤醒私聊，忙碌时排队，重启和恢复模型后只处理一次', { timeout: 90000 }, async (t) => {
+  const profile = await mkdtemp(join(tmpdir(), 'limea-team-letters-'));
+  const requests: {
+    messages: { role: string; content: unknown }[];
+    tools?: { function: { name: string } }[];
+  }[] = [];
+  const releaseWake = Promise.withResolvers<void>();
+  const wakeStarted = Promise.withResolvers<void>();
+  const note = '请把周四的评审改到下午三点。';
+  const secondNote = '评审在二号会议室。';
+  const busyStarted = Promise.withResolvers<void>();
+  const releaseBusy = Promise.withResolvers<void>();
+  let recipientId = '';
+  let wakeCount = 0;
+  const server = createServer(async (req, res) => {
+    let body = '';
+    for await (const part of req) body += part;
+    const request: (typeof requests)[number] = JSON.parse(body);
+    requests.push(request);
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    const lastNote = request.messages.findLast(
+      (message) =>
+        message.role === 'user' &&
+        typeof message.content === 'string' &&
+        message.content.startsWith('{"type":"team-member-note"'),
+    );
+    if (!request.tools?.length && lastNote) {
+      wakeCount++;
+      const incoming = JSON.parse(String(lastNote.content));
+      if (incoming.content === note) {
+        wakeStarted.resolve();
+        await releaseWake.promise;
+      }
+      const reply =
+        incoming.content === note
+          ? '白露的留言收到了，评审改到周四下午三点。'
+          : '收到白露的补充，地点在二号会议室。';
+      res.end(protocolStream('chat-completions', { chunks: [reply] }));
+      return;
+    }
+    const questions = [
+      '帮我给小雨转告一声。',
+      '转给公司外的角色。',
+      '白露让我注意什么？',
+      '先处理手头工作。',
+      '再转告一声。',
+    ];
+    const index = request.messages.findLastIndex(
+      (m) => m.role === 'user' && questions.includes(String(m.content)),
+    );
+    const question = request.messages[index]?.content;
+    if (question === '先处理手头工作。') {
+      busyStarted.resolve();
+      await releaseBusy.promise;
+      res.end(protocolStream('chat-completions', { chunks: ['手头工作结束。'] }));
+      return;
+    }
+    const outside = question === '转给公司外的角色。';
+    const followup = question === '再转告一声。';
+    const send = question === '帮我给小雨转告一声。' || outside || followup;
+    if (send && !request.messages.slice(index + 1).some((m) => m.role === 'tool')) {
+      res.end(
+        readProtocolStream(
+          'chat-completions',
+          { recipientId: outside ? 'outside' : recipientId, content: followup ? secondNote : note },
+          { name: 'TeamMessage', callId: 'letter-' + requests.length },
+        ),
+      );
+    } else {
+      const reply = outside
+        ? '这条没有送达。'
+        : followup
+          ? '补充信息已转达。'
+          : send
+            ? '转告了 @小雨。'
+            : '收到，我会记得。';
+      res.end(protocolStream('chat-completions', { chunks: [reply] }));
+    }
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  let app: ElectronApplication | undefined;
+  try {
+    app = await launchWithProfile(profile);
+    const page = await app.firstWindow();
+    const root = page.locator('.workspace-root:visible');
+    await root.getByRole('button', { name: '用户菜单' }).waitFor();
+    const ids = await page.evaluate(async () => {
+      const ids: string[] = [];
+      for (const name of ['小雨', '白露', '未入职角色']) {
+        const card = await window.limea.characterLibrary({ type: 'create', name });
+        ids.push(card.characterId);
+      }
+      // 模拟升级前仅存在于界面的公司，首次打开 Team 时由正常入口导入。
+      await new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('limea-team-preview', 1);
+        open.onupgradeneeded = () => open.result.createObjectStore('companies');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction('companies', 'readwrite');
+          tx.objectStore('companies').put(
+            {
+              name: '测试公司',
+              icon: null,
+              cover: null,
+              memberIds: ids.slice(0, 2),
+              assistantMemberId: null,
+            },
+            'company',
+          );
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onabort = () => {
+            db.close();
+            reject(tx.error);
+          };
+        };
+      });
+      return ids;
+    });
+    recipientId = ids[0]!;
+    await page.reload();
+    await configureDirectModels(page, server);
+    await root.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+    await root
+      .getByRole('navigation', { name: '团队会话' })
+      .getByRole('button', { name: '白露', exact: true })
+      .click();
+    const compose = root.locator('.team-compose textarea');
+    await compose.fill('帮我给小雨转告一声。');
+    await compose.press('Enter');
+    const log = root.getByRole('log');
+    await log.getByText('已发消息给', { exact: false }).waitFor();
+    const mention = log.getByRole('button', { name: '@小雨', exact: true });
+    await mention.waitFor();
+    assert.deepEqual(
+      requests[0]!.tools?.map((t) => t.function.name),
+      ['TeamMessage'],
+    );
+    assert.ok(JSON.stringify(requests[0]!.messages).includes(recipientId));
+    assert.ok(!JSON.stringify(requests[0]!.messages).includes(ids[2]!));
+    await wakeStarted.promise;
+    assert.equal((await page.evaluate(() => window.limea.listTeamDirectChats())).length, 2);
+    await log.getByRole('button', { name: '小雨', exact: true }).click();
+    const received = log.locator('.team-letter-receipt').filter({ hasText: '收到留言，来自' });
+    await received.getByRole('button', { name: '白露', exact: true }).waitFor();
+    assert.ok(
+      await received.evaluate((row) => {
+        const { x, width } = row.getBoundingClientRect();
+        const log = row.parentElement!.getBoundingClientRect();
+        return Math.abs(x + width / 2 - log.x - log.width / 2) < 1;
+      }),
+    );
+    await log.locator('.team-reply-indicator').waitFor();
+    releaseWake.resolve();
+    await log.getByText('白露的留言收到了，评审改到周四下午三点。', { exact: true }).waitFor();
+    assert.equal(await log.getByText(note, { exact: false }).count(), 0);
+    assert.equal(await log.getByText('team-member-note', { exact: false }).count(), 0);
+    assert.equal(requests.length, 3);
+    await received.getByRole('button', { name: '白露', exact: true }).click();
+    await mention.click();
+    await compose.fill('白露让我注意什么？');
+    await compose.press('Enter');
+    await log.getByText('收到，我会记得。').waitFor();
+    assert.ok(JSON.stringify(requests.at(-1)!.messages).includes(note));
+    await compose.fill('转给公司外的角色。');
+    await compose.press('Enter');
+    await log.getByText('这条没有送达。').waitFor();
+    assert.equal(await log.getByText('已发消息给').count(), 0);
+    const stored = await page.evaluate((id) => window.limea.listTeamLetters(id), recipientId);
+    assert.equal(stored.length, 1);
+    assert.equal(stored[0]?.senderId, ids[1]);
+    await app.close();
+    app = await launchWithProfile(profile);
+    const reopened = await app.firstWindow();
+    const workspace = reopened.locator('.workspace-root:visible');
+    await workspace.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+    await workspace
+      .getByRole('navigation', { name: '团队会话' })
+      .getByRole('button', { name: '小雨', exact: true })
+      .click();
+    const restoredLog = workspace.getByRole('log');
+    await restoredLog
+      .locator('.team-letter-receipt')
+      .getByRole('button', { name: '白露', exact: true })
+      .waitFor();
+    assert.equal(await restoredLog.getByText(note, { exact: false }).count(), 0);
+    const roster = await reopened.evaluate(() =>
+      window.limea.teamRoster({ op: 'initialize', memberIds: [], assistantMemberId: null }),
+    );
+    assert.deepEqual(new Set(roster.memberIds), new Set(ids.slice(0, 2)));
+    await workspace
+      .getByRole('log')
+      .getByText('白露的留言收到了，评审改到周四下午三点。', { exact: true })
+      .waitFor();
+    assert.equal(wakeCount, 1);
+    assert.equal(requests.length, 6);
+    // 收件人还有一轮正在运行，再寄一封信；发件人应当先完成。
+    const receiverCompose = workspace.locator('.team-compose textarea');
+    await receiverCompose.fill('先处理手头工作。');
+    await receiverCompose.press('Enter');
+    await busyStarted.promise;
+    await workspace
+      .getByRole('navigation', { name: '团队会话' })
+      .getByRole('button', { name: '白露', exact: true })
+      .click();
+    await receiverCompose.fill('再转告一声。');
+    await receiverCompose.press('Enter');
+    await workspace.getByRole('log').getByText('补充信息已转达。', { exact: true }).waitFor();
+    assert.equal(wakeCount, 1);
+    assert.equal(
+      (await reopened.evaluate((id) => window.limea.listTeamLetters(id), recipientId)).length,
+      2,
+    );
+    // 在收件人腾出前移除模型。重启后通过正常设置入口重新配置，私聊保持关闭。
+    await reopened.evaluate(async () => {
+      for (const entry of (await window.limea.getModelSettings()).profiles)
+        await window.limea.removeModelProfile(entry.profileId);
+    });
+    await app.close();
+    releaseBusy.resolve();
+    app = await launchWithProfile(profile);
+    const restored = await app.firstWindow();
+    await restored
+      .locator('.workspace-root:visible')
+      .getByRole('button', { name: '用户菜单' })
+      .waitFor();
+    await configureDirectModels(restored, server);
+    await t.waitFor(
+      async () =>
+        assert.ok(
+          await restored.evaluate(
+            async (id) =>
+              (await window.limea.listTeamDirectChats()).some(
+                (room) =>
+                  room.characterId === id &&
+                  room.lastReply === '收到白露的补充，地点在二号会议室。',
+              ),
+            recipientId,
+          ),
+        ),
+      { timeout: 15000 },
+    );
+    assert.equal(wakeCount, 2);
+    assert.equal(
+      (await restored.evaluate((id) => window.limea.listTeamLetters(id), recipientId)).length,
+      2,
+    );
+    assert.equal(requests.length, 10);
+  } finally {
+    releaseWake.resolve();
+    releaseBusy.resolve();
+    await app?.close();
+    server.close();
+    server.closeAllConnections();
     await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });

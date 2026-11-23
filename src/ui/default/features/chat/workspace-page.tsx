@@ -45,7 +45,8 @@ import { WorkspaceTitlebar } from './workspace-titlebar';
 import { TeamReasoningProvider } from '../team/team-reasoning';
 import { WorkAssistantChat } from '../team/work-assistant-chat';
 import { TeamWorkspace } from '../team/team-workspace';
-import { assistantId } from '../team/team-conversations';
+import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-library';
+import { assistantId, privateId } from '../team/team-conversations';
 import { SidebarToggle } from './sidebar-toggle';
 import {
   ACTIVE_CONVERSATION_MODES,
@@ -186,7 +187,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
               teamSettingsRef={mode === item ? teamSettingsEntry : null}
               active={mode === item && teamView !== 'active'}
               onModeChange={changeMode}
-              onOpenDepartment={(id) => {
+              onOpenTeamConversation={(id) => {
                 setTeamConversation(id);
                 changeMode('group');
               }}
@@ -229,7 +230,7 @@ function WorkspaceContent({
   teamSettingsRef,
   active,
   onModeChange,
-  onOpenDepartment,
+  onOpenTeamConversation,
   knowledgeChat,
   onKnowledgeChat,
   onKnowledgeChatHandled,
@@ -243,7 +244,7 @@ function WorkspaceContent({
   teamSettingsRef: Ref<(page?: 'company' | 'models') => void>;
   active: boolean;
   onModeChange: (mode: ConversationMode) => void;
-  onOpenDepartment: (id: string) => void;
+  onOpenTeamConversation: (id: string) => void;
   knowledgeChat: KnowledgeChatDraft | null;
   onKnowledgeChat(request: KnowledgeChatRequest): void;
   onKnowledgeChatHandled(id: string): void;
@@ -1370,7 +1371,7 @@ function WorkspaceContent({
                               setActiveView(
                                 typeof view === 'string' ? 'workspace' : view.teamReturnView,
                               );
-                              onOpenDepartment(id);
+                              onOpenTeamConversation(id);
                             }}
                           />
                         )
@@ -1498,6 +1499,11 @@ function WorkspaceContent({
                       inert={activeView !== 'assistant'}
                     >
                       <WorkAssistantChat
+                        onOpenMember={(id) =>
+                          onOpenTeamConversation(
+                            id === BLANK_CHARACTER_ID ? assistantId : privateId(id),
+                          )
+                        }
                         services={services}
                         active={active && activeView === 'assistant'}
                         nickname={nickname}

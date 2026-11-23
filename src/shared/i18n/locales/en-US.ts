@@ -1715,6 +1715,8 @@ export const enUS = {
       hello: 'Hi, I’m your assistant.',
       invite: 'Who would you like to talk to today?',
       choose: 'Choose members',
+      letterSent: 'Message sent to',
+      letterFrom: 'Message received from',
       groupStart: 'Group chat “{{name}}” created',
       welcome: 'Hi, I’m {{name}}. What would you like to talk about?',
       welcomeNamed: 'Hi {{nickname}}, I’m {{name}}. What would you like to talk about?',

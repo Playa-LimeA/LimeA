@@ -471,6 +471,24 @@ export function TeamWorkspace({
                       <TeamDirectChat
                         picker={models.picker}
                         summary={direct.summaries[characterId]}
+                        members={
+                          assistant
+                            ? people
+                            : [
+                                ...people,
+                                {
+                                  id: BLANK_CHARACTER_ID,
+                                  name: assistantName,
+                                  avatar: null,
+                                  cover: null,
+                                },
+                              ]
+                        }
+                        onOpenMember={(memberId) =>
+                          selectConversation(
+                            memberId === BLANK_CHARACTER_ID ? assistantId : privateId(memberId),
+                          )
+                        }
                         key={characterId}
                         characterId={characterId}
                         services={services}

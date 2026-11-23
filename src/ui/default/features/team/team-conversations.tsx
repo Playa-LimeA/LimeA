@@ -21,6 +21,7 @@ export interface TeamPerson {
   cover: string | null;
 }
 export interface TeamMessage {
+  letter?: import('../../../../shared/contracts/team-messaging').TeamLetter;
   id: string;
   role: 'member' | 'user';
   text: string;
@@ -248,6 +249,8 @@ export function TeamChat({
   busy = false,
   feedback,
   replyIndicator,
+  renderText,
+  renderLetter,
   characterUpgrade,
   controls,
   older,
@@ -267,6 +270,8 @@ export function TeamChat({
   busy?: boolean;
   feedback?: React.ReactNode;
   replyIndicator?: React.ReactNode;
+  renderLetter?: (letter: NonNullable<TeamMessage['letter']>) => React.ReactNode;
+  renderText?: (text: string) => React.ReactNode;
   characterUpgrade?: React.ReactNode;
   controls?: React.ReactNode;
   older?: React.ReactNode;
@@ -325,14 +330,20 @@ export function TeamChat({
           )}
           <div role="log" aria-label={t('chat.team.messages')} className="team-message-log">
             {older}
-            {messages.map((message) => (
-              <p
-                className={message.role === 'user' ? 'team-bubble team-bubble-self' : 'team-bubble'}
-                key={message.id}
-              >
-                {message.text}
-              </p>
-            ))}
+            {messages.map((message) =>
+              message.letter && renderLetter ? (
+                renderLetter(message.letter)
+              ) : (
+                <p
+                  className={
+                    message.role === 'user' ? 'team-bubble team-bubble-self' : 'team-bubble'
+                  }
+                  key={message.id}
+                >
+                  {renderText ? renderText(message.text) : message.text}
+                </p>
+              ),
+            )}
             {replyIndicator}
           </div>
         </div>
