@@ -104,34 +104,55 @@ test('从公司设置打开部门群聊，右栏改名后保留会话并同步�
     const titleButton = root.getByRole('heading', { name: 'Design', level: 1 }).getByRole('button');
     await titleButton.press('Enter');
     const details = root.getByRole('complementary', { name: 'Department details' });
+    const editName = details.getByRole('button', { name: 'Design', exact: true });
     const nameField = details.getByRole('textbox', { name: 'Department name' });
-    const saveName = details.getByRole('button', { name: 'Save changes' });
+    assert.equal(await nameField.count(), 0);
+    await editName.press('Enter');
     assert.equal(await nameField.inputValue(), 'Design');
+    assert.ok(
+      await nameField.evaluate(
+        (field: HTMLInputElement) =>
+          document.activeElement === field &&
+          field.selectionStart === 0 &&
+          field.selectionEnd === field.value.length,
+      ),
+    );
     await nameField.fill('   ');
-    assert.ok(await saveName.isDisabled());
+    await nameField.press('Enter');
+    await editName.waitFor();
+    await editName.click();
     await nameField.fill('Discard this edit');
+    await nameField.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
     await nameField.dispatchEvent('keydown', { key: 'Escape', isComposing: true });
-    assert.ok(await details.isVisible());
+    assert.equal(await nameField.inputValue(), 'Discard this edit');
     await nameField.press('Escape');
+    await editName.waitFor();
+    assert.ok(await editName.evaluate((button) => button === document.activeElement));
+    await editName.press('Escape');
     await details.waitFor({ state: 'hidden' });
     assert.ok(await titleButton.evaluate((button) => button === document.activeElement));
     await titleButton.click();
-    assert.equal(await nameField.inputValue(), 'Design');
-    await details.getByRole('tab', { name: 'Members' }).click();
+    await editName.click();
+    await nameField.fill('Design team');
+    const membersTab = details.getByRole('tab', { name: 'Members' });
+    await membersTab.click();
+    const updatedTitle = root.getByRole('heading', { name: 'Design team', level: 1 });
+    await updatedTitle.waitFor();
+    assert.ok(await membersTab.evaluate((tab) => tab === document.activeElement));
     const roster = details.getByRole('tabpanel', { name: 'Members' });
     await roster.getByText('Firefly', { exact: true }).waitFor();
     await roster.getByText('Robin', { exact: true }).waitFor();
     assert.equal(await roster.getByRole('listitem').count(), 2);
     await details.getByRole('tab', { name: 'Library' }).click();
     await details.getByText('No materials yet').waitFor();
-    await details.getByRole('tab', { name: 'Details', exact: true }).click();
+    await details.getByRole('button', { name: 'Design team', exact: true }).click();
     await nameField.fill('  设计部  ');
     await failNextCompanyWrite(page);
-    await saveName.click();
+    await nameField.press('Enter');
     await details.getByRole('alert').waitFor();
     assert.equal(await nameField.inputValue(), '  设计部  ');
-    await titleButton.waitFor();
-    await saveName.click();
+    await updatedTitle.waitFor();
+    await nameField.press('Enter');
     await details.getByText('Department name saved').waitFor();
     await root.getByRole('heading', { name: '设计部', level: 1 }).waitFor();
     await root

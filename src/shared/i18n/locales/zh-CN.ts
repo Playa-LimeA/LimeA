@@ -1560,6 +1560,7 @@ export const zhCN = {
       departments: '公司部门',
       createDepartment: '创建部门',
       departmentName: '部门名称',
+      renameDepartment: '修改部门名称',
       departmentDetails: '部门详情',
       closeDepartment: '关闭部门详情',
       resizeDepartmentPanel: '调整部门侧栏宽度',

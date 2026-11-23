@@ -1659,6 +1659,7 @@ export const enUS = {
       departments: 'Departments',
       createDepartment: 'Create department',
       departmentName: 'Department name',
+      renameDepartment: 'Rename department',
       departmentDetails: 'Department details',
       closeDepartment: 'Close department details',
       resizeDepartmentPanel: 'Resize department sidebar',

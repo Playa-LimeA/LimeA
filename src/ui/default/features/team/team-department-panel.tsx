@@ -1,6 +1,5 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import {
@@ -27,22 +26,43 @@ export function TeamDepartmentPanel({
   const [draft, setDraft] = useState<string | null>(null);
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
   const composing = useRef(false);
-  const value = draft ?? department.name;
-  const name = value.trim();
-  const canSave =
-    !!name &&
-    name !== department.name &&
-    name.length <= maxDepartmentNameLength &&
-    status !== 'saving';
+  const titleButton = useRef<HTMLButtonElement>(null);
+  const nameField = useRef<HTMLInputElement>(null);
+  const restoreFocus = useRef(false);
+  const settled = useRef(false);
+  const editing = draft !== null;
 
-  async function save() {
-    if (!canSave || composing.current) return;
+  useLayoutEffect(() => {
+    if (editing) {
+      nameField.current?.focus();
+      nameField.current?.select();
+    } else if (restoreFocus.current) {
+      restoreFocus.current = false;
+      titleButton.current?.focus();
+    }
+  }, [editing]);
+
+  function finish(keyboard: boolean) {
+    settled.current = true;
+    restoreFocus.current = keyboard && document.activeElement === nameField.current;
+    setDraft(null);
+  }
+
+  async function save(keyboard: boolean) {
+    if (draft === null || settled.current || composing.current) return;
+    const name = draft.trim();
+    if (!name || name === department.name) {
+      finish(keyboard);
+      return;
+    }
+    settled.current = true;
     setStatus('saving');
     try {
       await renameCompanyDepartment(department.id, name);
-      setDraft(null);
+      finish(keyboard);
       setStatus('saved');
     } catch {
+      settled.current = false;
       setStatus('failed');
     }
   }
@@ -54,7 +74,64 @@ export function TeamDepartmentPanel({
           group
           people={companyMembers.filter((person) => department.memberIds.includes(person.id))}
         />
-        <h2>{department.name}</h2>
+        {editing ? (
+          <Input
+            ref={nameField}
+            className="team-department-title-input"
+            aria-label={t('chat.team.departmentName')}
+            aria-invalid={status === 'failed' || undefined}
+            maxLength={maxDepartmentNameLength}
+            value={draft}
+            readOnly={status === 'saving'}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              setStatus('idle');
+            }}
+            onCompositionStart={() => {
+              composing.current = true;
+            }}
+            onCompositionEnd={() => {
+              composing.current = false;
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' && event.key !== 'Escape') return;
+              event.stopPropagation();
+              if (
+                composing.current ||
+                event.nativeEvent.isComposing ||
+                event.nativeEvent.keyCode === 229
+              )
+                return;
+              event.preventDefault();
+              if (settled.current) return;
+              if (event.key === 'Escape') finish(true);
+              else void save(true);
+            }}
+            onBlur={() => void save(false)}
+          />
+        ) : (
+          <h2>
+            <button
+              type="button"
+              ref={titleButton}
+              title={t('chat.team.renameDepartment')}
+              onClick={() => {
+                settled.current = false;
+                composing.current = false;
+                setStatus('idle');
+                setDraft(department.name);
+              }}
+            >
+              {department.name}
+            </button>
+          </h2>
+        )}
+        {status === 'failed' && <small role="alert">{t('chat.team.departmentRenameError')}</small>}
+        {status === 'saved' && (
+          <span className="sr-only" role="status">
+            {t('chat.team.departmentRenamed')}
+          </span>
+        )}
       </header>
       <Tabs defaultValue="details" className="team-badge-tabs team-department-tabs">
         <TabsList aria-label={t('chat.team.departmentDetails')}>
@@ -63,54 +140,9 @@ export function TeamDepartmentPanel({
           <TabsTrigger value="members">{t('chat.team.membersTab')}</TabsTrigger>
         </TabsList>
         <TabsContent value="details">
-          <form
-            className="team-department-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void save();
-            }}
-          >
-            <label className="team-department-name">
-              {t('chat.team.departmentName')}
-              <Input
-                value={value}
-                required
-                maxLength={maxDepartmentNameLength}
-                disabled={status === 'saving'}
-                onChange={(event) => {
-                  setDraft(event.target.value);
-                  setStatus('idle');
-                }}
-                onCompositionStart={() => {
-                  composing.current = true;
-                }}
-                onCompositionEnd={() => {
-                  composing.current = false;
-                }}
-                onKeyDown={(event) => {
-                  if (
-                    composing.current ||
-                    event.nativeEvent.isComposing ||
-                    event.nativeEvent.keyCode === 229
-                  ) {
-                    if (event.key === 'Enter') event.preventDefault();
-                    if (event.key === 'Escape') event.stopPropagation();
-                  }
-                }}
-              />
-            </label>
-            <div className="team-department-save">
-              {status === 'saved' && (
-                <small role="status">{t('chat.team.departmentRenamed')}</small>
-              )}
-              {status === 'failed' && (
-                <small role="alert">{t('chat.team.departmentRenameError')}</small>
-              )}
-              <Button size="sm" type="submit" disabled={!canSave}>
-                {t('chat.team.saveCompany')}
-              </Button>
-            </div>
-          </form>
+          <p className="team-department-summary">
+            {t('chat.team.departmentSize', { count: department.memberIds.length })}
+          </p>
         </TabsContent>
         <TabsContent value="library">
           <TeamLibraryEmpty />
