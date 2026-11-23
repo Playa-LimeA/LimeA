@@ -115,6 +115,33 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await textarea().fill('Work 的草稿');
     await switchTo('Team');
     await visible().getByRole('heading', { name: '助理', exact: true }).waitFor();
+    const teamSidebar = visible().locator('#team-sidebar');
+    const sidebarWidth = () =>
+      teamSidebar.evaluate((element) => element.getBoundingClientRect().width);
+    const divider = visible().getByRole('separator', { name: '调整会话列表宽度' });
+    const dragDivider = async (delta: number) => {
+      const box = await divider.boundingBox();
+      assert.ok(box);
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + delta, y, { steps: 6 });
+      await page.mouse.up();
+    };
+    const initialWidth = await sidebarWidth();
+    await dragDivider(48);
+    const widerWidth = await sidebarWidth();
+    assert.ok(Math.abs(widerWidth - initialWidth - 48) < 2);
+    await divider.press('ArrowLeft');
+    assert.ok((await sidebarWidth()) < widerWidth);
+    await dragDivider(-widerWidth);
+    await visible().getByRole('button', { name: '展开左侧栏' }).waitFor();
+    assert.equal(Math.round(await sidebarWidth()), 72);
+    await dragDivider(150);
+    await visible().getByRole('button', { name: '收起左侧栏' }).waitFor();
+    const expandedWidth = await sidebarWidth();
+    assert.ok(expandedWidth >= 179);
     assert.equal(await visible().getByRole('navigation', { name: '工作区入口' }).count(), 0);
     await visible().getByRole('textbox', { name: '给助理发消息' }).fill('给助理的草稿');
     await page.keyboard.press('Control+n');
@@ -125,6 +152,7 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
         await window.limea.characterLibrary({ type: 'create', name });
     });
     await switchTo('Team');
+    assert.ok(Math.abs((await sidebarWidth()) - expandedWidth) < 1);
     assert.equal(
       await visible().getByRole('textbox', { name: '给助理发消息' }).inputValue(),
       '给助理的草稿',
@@ -163,6 +191,8 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await visible().getByRole('button', { name: '收起左侧栏' }).click();
     await visible().getByRole('button', { name: '流萤', exact: true }).click();
     await visible().getByRole('log').getByText('私聊预览', { exact: true }).waitFor();
+    await visible().getByRole('button', { name: '展开左侧栏' }).click();
+    assert.ok(Math.abs((await sidebarWidth()) - expandedWidth) < 1);
     assert.equal(requests.length, 0);
     assert.equal(
       await page.evaluate(

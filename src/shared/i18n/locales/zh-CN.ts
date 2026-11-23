@@ -1457,6 +1457,7 @@ export const zhCN = {
       },
     },
     team: {
+      resizeSidebar: '调整会话列表宽度',
       newChat: '发起会话',
       pickHelp: '选一位成员私聊，或选多位成员创建群聊。',
       noMembers: '在设置的「角色管理」里添加角色，就能在这里找到他们。',

@@ -1,7 +1,4 @@
 .team-layout {
-  --team-rail: clamp(220px, 18vw, 300px);
-  display: grid;
-  grid-template-columns: var(--team-rail) minmax(0, 1fr);
   flex: 1;
   min-height: 0;
   margin-inline: var(--ui-workspace-inset-end);
@@ -10,8 +7,8 @@
   overflow: clip;
   color: var(--foreground);
 }
-.team-layout[data-collapsed='true'] {
-  --team-rail: 72px;
+.team-layout > .workspace-separator:is(:focus-visible, [data-separator='hover']) {
+  background: var(--primary);
 }
 .team-sidebar {
   min-height: 0;
@@ -20,7 +17,6 @@
   align-items: stretch;
   gap: 6px;
   padding: 10px 10px 12px;
-  border-right: 1px solid var(--border-subtle);
   background: var(--panel);
 }
 .team-tools {
@@ -435,9 +431,6 @@
   height: 30px;
 }
 @media (max-width: 850px) {
-  .team-layout:not([data-collapsed='true']) {
-    --team-rail: 190px;
-  }
   .team-transcript,
   .team-compose {
     width: calc(100% - 24px);

@@ -1555,6 +1555,7 @@ export const enUS = {
       },
     },
     team: {
+      resizeSidebar: 'Resize conversation list',
       newChat: 'Start a conversation',
       pickHelp: 'Choose one member for a direct message or several for a group chat.',
       noMembers: 'Add characters in Settings → Characters to see them here.',

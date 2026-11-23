@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Plus, Search, Star, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-library';
 import type { ConversationMode } from '../../../../shared/conversation-modes';
@@ -17,6 +18,8 @@ import {
   type TeamRoom,
 } from './team-conversations';
 import './team-workspace.css';
+
+const avatarRailWidth = 72;
 
 interface TeamWorkspaceProps {
   active: boolean;
@@ -39,6 +42,10 @@ export function TeamWorkspace({
   const [retry, setRetry] = useState(0);
   const [rooms, setRooms] = useState<TeamRoom[]>([]);
   const [selected, setSelected] = useState(assistantId);
+  const sidebarRef = usePanelRef();
+  const [initialSidebarWidth] = useState(() =>
+    window.innerWidth <= 850 ? 190 : Math.min(300, Math.max(220, window.innerWidth * 0.18)),
+  );
   const [collapsed, setCollapsed] = useState(false);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
@@ -169,13 +176,41 @@ export function TeamWorkspace({
         sidebarId="team-sidebar"
         sidebarCollapsed={collapsed}
         onToggleSidebar={() => {
-          setCollapsed((value) => !value);
+          if (collapsed) sidebarRef.current?.expand();
+          else sidebarRef.current?.collapse();
           setSearching(false);
           setQuery('');
         }}
       />
-      <div className="team-layout" data-collapsed={collapsed}>
-        <aside id="team-sidebar" className="team-sidebar" aria-label={t('chat.team.chats')}>
+      <Group
+        className="team-layout"
+        data-collapsed={collapsed}
+        orientation="horizontal"
+        style={{ width: 'auto', height: 'auto' }}
+      >
+        <Panel
+          id="team-sidebar"
+          className="team-sidebar"
+          role="complementary"
+          aria-label={t('chat.team.chats')}
+          panelRef={sidebarRef}
+          defaultSize={initialSidebarWidth}
+          minSize={180}
+          maxSize={440}
+          groupResizeBehavior="preserve-pixel-size"
+          collapsible
+          collapsedSize={avatarRailWidth}
+          onResize={({ inPixels }) => {
+            if (!inPixels) return;
+            const nextCollapsed = Math.round(inPixels) === avatarRailWidth;
+            if (nextCollapsed === collapsed) return;
+            setCollapsed(nextCollapsed);
+            if (nextCollapsed) {
+              setSearching(false);
+              setQuery('');
+            }
+          }}
+        >
           <div className="team-tools">
             <button
               type="button"
@@ -183,7 +218,7 @@ export function TeamWorkspace({
               title={t('chat.team.search')}
               aria-expanded={searching && !collapsed}
               onClick={() => {
-                setCollapsed(false);
+                if (collapsed) sidebarRef.current?.expand();
                 setSearching(collapsed || !searching);
                 setQuery('');
               }}
@@ -283,8 +318,9 @@ export function TeamWorkspace({
             />
             <strong className="team-label">{userName}</strong>
           </div>
-        </aside>
-        <section className="team-main" aria-label={name}>
+        </Panel>
+        <Separator className="workspace-separator" aria-label={t('chat.team.resizeSidebar')} />
+        <Panel className="team-main" role="region" aria-label={name} minSize="55%">
           <header className="team-header">
             <div className="team-title-pill">
               <TeamAvatar assistant={!current} people={current?.people ?? []} />
@@ -302,8 +338,8 @@ export function TeamWorkspace({
             onSend={send}
             onPick={() => setPicking(true)}
           />
-        </section>
-      </div>
+        </Panel>
+      </Group>
       {active && picking && (
         <TeamPicker
           people={people}
