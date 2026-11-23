@@ -1,3 +1,9 @@
+import {
+  teamMessageTool,
+  teamMessageContext,
+} from '../../application/conversations/team-messaging.ts';
+import { teamDirectSessionId } from '../../application/conversations/team-direct-session.ts';
+import { isTeamNoticeRun } from '../../shared/contracts/team-notice.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
 import { createMcpService } from '../../application/mcp/mcp-service.ts';
 import { createFileBrowserSystem } from '../../infrastructure/filesystem/file-browser-system.ts';
@@ -676,6 +682,15 @@ export function composeServices(options: {
     },
     tools: {
       definitions: [
+        teamMessageTool(database.store, (letter) => {
+          void sessionInputsRef.current?.wake(teamDirectSessionId(letter.recipientId));
+          options.onChatEvent({
+            type: 'team-letter-delivered',
+            sessionId: teamDirectSessionId(letter.senderId),
+            senderId: letter.senderId,
+            recipientId: letter.recipientId,
+          });
+        }),
         ...createBuiltinTools({
           commands: {
             ...commands,
@@ -715,9 +730,11 @@ export function composeServices(options: {
         database.store.getConnectionWriteStatus(executionId),
       imageGenerationDefinition: generation.definition,
       readToolEffectStatus: (executionId, source) =>
-        source === 'image-generation'
-          ? database.store.getImageDispatchStatus(executionId)
-          : database.store.getMcpCallStatus(executionId),
+        source === 'team-message'
+          ? database.store.teamLetterStatus(executionId)
+          : source === 'image-generation'
+            ? database.store.getImageDispatchStatus(executionId)
+            : database.store.getMcpCallStatus(executionId),
       dynamicDefinitions: (run) => [
         ...mcp.definitions(run),
         ...applyConnectionToolPolicy(
@@ -728,12 +745,14 @@ export function composeServices(options: {
           }),
         ),
       ],
-      interactionPolicy: (run) =>
-        plugins.tools.policy({
-          runId: run.runId,
-          sessionId: run.sessionId,
-          mode: run.conversationMode ?? 'work',
-        }),
+      interactionPolicy: async (run) =>
+        isTeamDirectSession(run.sessionId)
+          ? null
+          : plugins.tools.policy({
+              runId: run.runId,
+              sessionId: run.sessionId,
+              mode: run.conversationMode ?? 'work',
+            }),
       finished: (run) =>
         finishToolServices([
           () => skills.release(run.runId),
@@ -782,7 +801,12 @@ export function composeServices(options: {
         }
       },
       authorize: async (run, record, signal, pending, definition) => {
-        if (isTeamDirectSession(run.sessionId)) throw new FileReadError('team-tools-unavailable');
+        if (isTeamDirectSession(run.sessionId)) {
+          if (record.name === 'TeamMessage' && !isTeamNoticeRun(run.requestKey))
+            return { workspaceRoot: '', signal };
+          throw new FileReadError('team-tools-unavailable');
+        }
+        if (record.name === 'TeamMessage') throw new FileReadError('team-tools-unavailable');
         await rejectSideChatTools(database.store, run.sessionId);
         await agents.checkPermission(run);
         if (isMcpToolName(record.name))
@@ -808,20 +832,23 @@ export function composeServices(options: {
         return permissions.authorize(run, record, signal, pending);
       },
       modelContext: async (run) =>
-        isTeamDirectSession(run.sessionId) ||
-        (await database.store.getSideChatParent(run.sessionId))
-          ? []
-          : [
-              ...(await permissions.modelContext(run)),
-              ...(modeAllowsTool(run.conversationMode ?? 'work', 'KnowledgeBase')
-                ? await knowledge.modelContext(run)
-                : []),
-              ...(run.workspaceRoot &&
-              modeAllowsTool(run.conversationMode ?? 'work', 'BrowserControl') &&
-              agents.coordination.permits(run, 'BrowserControl')
-                ? await browsers.modelContext({ sessionId: run.sessionId, runId: run.runId })
-                : []),
-            ],
+        isTeamDirectSession(run.sessionId)
+          ? isTeamNoticeRun(run.requestKey)
+            ? []
+            : teamMessageContext(database.store, run.sessionId)
+          : (await database.store.getSideChatParent(run.sessionId))
+            ? []
+            : [
+                ...(await permissions.modelContext(run)),
+                ...(modeAllowsTool(run.conversationMode ?? 'work', 'KnowledgeBase')
+                  ? await knowledge.modelContext(run)
+                  : []),
+                ...(run.workspaceRoot &&
+                modeAllowsTool(run.conversationMode ?? 'work', 'BrowserControl') &&
+                agents.coordination.permits(run, 'BrowserControl')
+                  ? await browsers.modelContext({ sessionId: run.sessionId, runId: run.runId })
+                  : []),
+              ],
       prepareModelMessages: images.prepareModelMessages,
       projectMessages: (run, messages) => knowledgeContext.project(run.runId, messages),
       modelAttempt: (run, attemptId, messages) =>
@@ -869,6 +896,12 @@ export function composeServices(options: {
     },
     onRunAdmitted: async (run, connection, profile, internal) => {
       await connections.bindRun(run.runId, run.sessionId);
+      if (internal?.teamDirect && isTeamNoticeRun(run.requestKey))
+        options.onChatEvent({
+          type: 'team-notice-started',
+          sessionId: run.sessionId,
+          runId: run.runId,
+        });
       if (internal?.agentTask) {
         await agents.bind(internal.agentTask, run);
         return;
@@ -1030,6 +1063,14 @@ export function composeServices(options: {
       (await options.resolveModelConnection?.(selection)) ?? null,
     changed: inputsChanged,
   }));
+  async function resumeTeamNotices(reason: 'startup' | 'model-available') {
+    if (reason === 'model-available') sessionInputs.onModelChange();
+    const sessions = await database.store.resumeTeamNoticeQueues(reason);
+    await Promise.all(sessions.map(sessionInputs.wake));
+  }
+  void ready
+    .then(() => resumeTeamNotices('startup'))
+    .catch(() => console.warn('[LimeA] 成员留言待恢复'));
   const conversationCommands = createConversationCommandService({
     conversations: database.store,
     chat,
@@ -1038,6 +1079,11 @@ export function composeServices(options: {
     connections,
     memory: memory.api,
     moments: moments.api,
+    teamMessaging: {
+      modelAvailable: () => resumeTeamNotices('model-available'),
+      teamRoster: database.store.teamRoster,
+      listTeamLetters: database.store.listTeamLetters,
+    },
     mcp: mcp.api,
     knowledge: knowledgeManagement,
     agents,

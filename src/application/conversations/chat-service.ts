@@ -1,5 +1,10 @@
 import { pluginPromptDisplayText } from '../../shared/plugin-prompt.ts';
-import { teamDirectInputSchema, type TeamDirectInput } from '../../shared/contracts/team-direct.ts';
+import { isTeamNoticeInput } from '../../shared/contracts/team-notice.ts';
+import {
+  isTeamDirectSession,
+  teamDirectInputSchema,
+  type TeamDirectInput,
+} from '../../shared/contracts/team-direct.ts';
 import { teamDirectSessionId } from './team-direct-session.ts';
 import { messageInputContextSchema } from '../../shared/contracts/message-input-context.ts';
 import { modelInputContent } from './message-input-context.ts';
@@ -123,8 +128,8 @@ export interface InternalRunContext {
   /** 侧聊运行：本轮引用的主聊范围。侧聊不开放任何工具，由 Driver 变体与装配层授权共同保证。 */
   sideChat?: SideChatTurnReference;
 }
-/** 侧聊和团队私聊都使用专用系统提示，仅开放文本对话。 */
-export type ModelDriverVariant = 'side-chat' | 'team-direct';
+/** 独立对话入口使用各自的系统提示与工具范围。 */
+export type ModelDriverVariant = 'side-chat' | 'team-direct' | 'team-notice';
 export function createChatService(
   options: HistoryReaderOptions & {
     onRunAdmitted?: (
@@ -243,7 +248,9 @@ export function createChatService(
     if (sideChat && input.pluginTool)
       throw new ChatServiceError('side-chat-tools-unavailable', '侧边对话不开放工具');
     const variant: ModelDriverVariant | undefined = internal?.teamDirect
-      ? 'team-direct'
+      ? queuedInput
+        ? 'team-notice'
+        : 'team-direct'
       : sideChat
         ? 'side-chat'
         : undefined;
@@ -667,7 +674,17 @@ export function createChatService(
     ): Promise<StartChatRunResult> {
       if (disposed)
         return Promise.reject(new ChatServiceError('chat-service-closed', '聊天服务正在关闭'));
-      const request = start(input, connection, userProfile, undefined, undefined, queuedInput);
+      const team = input.sessionId && isTeamDirectSession(input.sessionId);
+      if (team && (!input.characterId || !isTeamNoticeInput(queuedInput.inputId)))
+        return Promise.reject(new ChatServiceError('team-notice-obsolete', '无效的成员留言'));
+      const request = start(
+        input,
+        connection,
+        userProfile,
+        undefined,
+        team ? { teamDirect: true } : undefined,
+        queuedInput,
+      );
       pendingStarts.add(request);
       void request.then(
         () => pendingStarts.delete(request),

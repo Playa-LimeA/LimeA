@@ -1,3 +1,4 @@
+import type { TeamMessagingStore } from '../../application/ports/team-messaging-store.ts';
 import type { MomentsStore } from '../../application/ports/moments-store.ts';
 import type { ImageGenerationStore } from '../../application/ports/image-generation-store.ts';
 import type { McpStore } from '../../application/ports/mcp-store.ts';
@@ -129,9 +130,16 @@ export function createDatabaseClient(options: {
     KnowledgeStore &
     ContextArchiveStore &
     ContextCompactionProgressStore &
+    TeamMessagingStore &
     MomentsStore &
     MemoryStore &
     McpStore = {
+    resumeTeamNoticeQueues: (reason) => invoke('resumeTeamNoticeQueues', reason),
+    teamRoster: (input) => invoke('teamRoster', input),
+    listTeamLetters: (id) => invoke('listTeamLetters', id),
+    teamLetterStatus: (id) => invoke('teamLetterStatus', id),
+    teamAddressBook: (id) => invoke('teamAddressBook', id),
+    deliverTeamLetter: (id, input) => invoke('deliverTeamLetter', id, input),
     momentsRequest: (input) => invoke('momentsRequest', input),
     claimMomentAction: (input) => invoke('claimMomentAction', input),
     validateMomentAction: (input) => invoke('validateMomentAction', input),

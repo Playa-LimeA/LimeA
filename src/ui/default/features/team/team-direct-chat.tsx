@@ -1,6 +1,7 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConversationCharacterUpgrade } from '../chat/conversation-character-upgrade';
+import { isTeamNoticeInput } from '../../../../shared/contracts/team-notice';
 import type { TeamDirectSummary } from '../../../../shared/contracts/team-direct';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import { useSessionConversation } from '../chat/use-session-conversation';
@@ -71,6 +72,13 @@ export function TeamDirectChat({
   const pending = useRef(false);
   const attempt = useRef<{ text: string; key: string } | null>(null);
   const target = accepted?.sessionId ?? summary?.sessionId ?? null;
+  useEffect(() => {
+    if (!active || !target) return;
+    return services.onChatEvent((event) => {
+      if (event.type === 'team-notice-started' && event.sessionId === target)
+        setAccepted({ sessionId: event.sessionId, runId: event.runId });
+    });
+  }, [services, active, target]);
   const thread = useSessionConversation(services, target, active, {
     conversationMode: 'chat',
     reloadKey: accepted?.runId ?? null,
@@ -141,6 +149,7 @@ export function TeamDirectChat({
   }
   const messages: TeamMessage[] = [...welcome];
   for (const item of thread.messages) {
+    if (item.role === 'user' && isTeamNoticeInput(item.messageId)) continue;
     const parts = item.role === 'assistant' ? item.content.split(/\n\s*\n/) : [item.content];
     parts.forEach((text, index) => {
       if (text.trim())

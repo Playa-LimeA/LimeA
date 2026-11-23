@@ -1,3 +1,4 @@
+import type { TeamMessagingStore } from '../../application/ports/team-messaging-store.ts';
 import type { MomentsStore } from '../../application/ports/moments-store.ts';
 import type { ImageGenerationStore } from '../../application/ports/image-generation-store.ts';
 import type { McpStore } from '../../application/ports/mcp-store.ts';
@@ -41,6 +42,7 @@ export type StoreMethod = keyof (ConversationStore &
   KnowledgeStore &
   ContextArchiveStore &
   ContextCompactionProgressStore &
+  TeamMessagingStore &
   MomentsStore &
   MemoryStore &
   McpStore);
@@ -68,6 +70,12 @@ export const STORE_METHODS: StoreMethod[] = [
   'listMcpUnresolved',
   'resolveMcpCall',
   'settleMcpCalls',
+  'resumeTeamNoticeQueues',
+  'teamRoster',
+  'teamLetterStatus',
+  'teamAddressBook',
+  'listTeamLetters',
+  'deliverTeamLetter',
   'momentsRequest',
   'claimMomentAction',
   'validateMomentAction',
@@ -442,6 +450,7 @@ export interface DatabaseMethods
     KnowledgeStore,
     ContextArchiveStore,
     ContextCompactionProgressStore,
+    TeamMessagingStore,
     MomentsStore,
     MemoryStore,
     McpStore {

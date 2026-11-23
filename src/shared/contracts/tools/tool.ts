@@ -60,6 +60,12 @@ import {
   type WebSearchResult,
   type WebSearchResultSummary,
 } from './web-search.ts';
+import {
+  teamLetterInput,
+  teamReceipt,
+  type TeamLetterInput,
+  type TeamReceipt,
+} from '../team-messaging.ts';
 import { z } from 'zod';
 import {
   imageReadInputSchema,
@@ -160,6 +166,7 @@ const builtinToolNameSchema = z.enum([
   'Write',
   'WebFetch',
   'WebSearch',
+  'TeamMessage',
   'GenerateImage',
   'Skill',
   'shell',
@@ -186,6 +193,7 @@ export type BuiltinToolInput =
   | GrepInput
   | EditInput
   | WriteInput
+  | TeamLetterInput
   | GenerateImageInput
   | WebSearchInput
   | WebFetchInput
@@ -206,6 +214,7 @@ export type ToolResult =
   | ImageReadResult
   | SearchResult
   | FileMutationResult
+  | TeamReceipt
   | GeneratedImageResult
   | WebSearchResult
   | WebFetchResult
@@ -227,6 +236,7 @@ export type ToolResultSummary =
   | ImageReadResult
   | SearchResultSummary
   | FileMutationResult
+  | TeamReceipt
   | GeneratedImageResult
   | WebSearchResultSummary
   | WebFetchResultSummary
@@ -254,6 +264,7 @@ export function parseToolInput(name: ToolName, value: unknown): ToolInput {
   if (name === 'Ask') return parseAskInput(value);
   if (name === 'PopQuiz') return parsePopQuizInput(value);
   if (name === 'ReadImage') return imageReadInputSchema.parse(value);
+  if (name === 'TeamMessage') return teamLetterInput.parse(value);
   if (name === 'GenerateImage') return generateImageInput.parse(value);
   if (name === 'WebSearch') return webSearchInputSchema.parse(value);
   if (name === 'Glob') return globInputSchema.parse(value);
@@ -289,6 +300,7 @@ export function parseToolResult(name: ToolName, value: unknown): ToolResult {
   if (name === 'PopQuiz') return parsePopQuizResult(value);
   if (name === 'ReadImage') return imageReadResultSchema.parse(value);
   if (name === 'Todo') return todoResultSchema.parse(value);
+  if (name === 'TeamMessage') return teamReceipt.parse(value);
   if (name === 'GenerateImage') return generatedImageResult.parse(value);
   if (name === 'Automation') return automationToolResultSchema.parse(value);
   const result =
@@ -332,6 +344,7 @@ export function summarizeToolResult(result: ToolResult): ToolResultSummary {
     result.type === 'pop-quiz-graded'
   )
     return result;
+  if (result.type === 'team-letter') return result;
   if (result.type === 'generated-image' || result.type === 'image-reference') return result;
   if (result.type === 'web-search') {
     const { sources, ...summary } = result;

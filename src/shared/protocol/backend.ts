@@ -309,6 +309,9 @@ export type BackendOperation =
       userProfile?: UserProfile;
     }
   | { type: 'get-side-chat'; parentSessionId: string }
+  | { type: 'team-model-available' }
+  | { type: 'team-roster'; input: import('../contracts/team-messaging').TeamRosterRequest }
+  | { type: 'list-team-letters'; characterId: string }
   | { type: 'list-team-direct-chats' }
   | {
       type: 'start-team-direct-run';

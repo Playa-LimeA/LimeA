@@ -391,7 +391,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     model: string;
     reasoning_effort?: string;
     messages: { role: string; content: string }[];
-    tools?: unknown;
+    tools?: { function: { name: string } }[];
   }[] = [];
   const server = createServer(async (request, response) => {
     let body = '';
@@ -448,7 +448,10 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     assert.equal(await composer.inputValue(), '私聊消息');
     await composer.press('Enter');
     await root.getByRole('log').getByText('角色回信1', { exact: true }).waitFor();
-    assert.equal(calls[0]?.tools, undefined);
+    assert.deepEqual(
+      calls[0]?.tools?.map((tool) => tool.function.name),
+      ['TeamMessage'],
+    );
     assert.equal(calls[0]?.model, 'deepseek-flash');
     assert.equal(calls[0]?.reasoning_effort, 'max');
     const system = calls[0]!.messages
@@ -477,6 +480,17 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await select.getByText('默认助理').waitFor();
     assert.ok(await save.isDisabled());
     await choose('流萤');
+    await failNextCompanyWrite(page);
+    await save.click();
+    await root.getByText('公司资料保存失败，请重试。').waitFor();
+    assert.equal(
+      (
+        await page.evaluate(() =>
+          window.limea.teamRoster({ op: 'initialize', memberIds: [], assistantMemberId: null }),
+        )
+      ).assistantMemberId,
+      null,
+    );
     await save.click();
     await roster.getByText('流萤').waitFor({ state: 'hidden' });
     await roster.getByText('知更鸟').waitFor();
@@ -533,7 +547,11 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     assert.equal(calls[1]?.reasoning_effort, 'low');
     assert.deepEqual(
       calls[1]!.messages
-        .filter((message) => ['user', 'assistant'].includes(message.role))
+        .filter(
+          (message) =>
+            ['user', 'assistant'].includes(message.role) &&
+            !message.content.startsWith('Company roster and recent incoming member notes'),
+        )
         .map((message) => [message.role, message.content]),
       [
         ['user', '私聊消息'],

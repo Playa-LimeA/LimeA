@@ -1,5 +1,12 @@
-import { teamDirectPrefix, type TeamDirectSummary } from '../../shared/contracts/team-direct.ts';
+import { noticeRecipient } from './team-notices.ts';
+import {
+  isTeamDirectSession,
+  teamDirectPrefix,
+  type TeamDirectSummary,
+} from '../../shared/contracts/team-direct.ts';
+import { createTeamMessagingRepositories } from './team-messaging.ts';
 import { createMomentsRepositories } from './moments.ts';
+import type { TeamMessagingStore } from '../../application/ports/team-messaging-store.ts';
 import type { MomentsStore } from '../../application/ports/moments-store.ts';
 import { pluginPromptDisplayText } from '../../shared/plugin-prompt.ts';
 import { createMessageInputContexts } from './message-input-contexts.ts';
@@ -290,6 +297,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       KnowledgeStore &
       ContextArchiveStore &
       ContextCompactionProgressStore &
+      TeamMessagingStore &
       MomentsStore &
       MemoryStore &
       McpStore)
@@ -312,6 +320,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         KnowledgeStore &
         ContextArchiveStore &
         ContextCompactionProgressStore &
+        TeamMessagingStore &
         MomentsStore &
         MemoryStore &
         McpStore)[K]
@@ -335,6 +344,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         KnowledgeStore &
         ContextArchiveStore &
         ContextCompactionProgressStore &
+        TeamMessagingStore &
         MomentsStore &
         MemoryStore &
         McpStore)[K]
@@ -732,6 +742,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...createFileChangeRepositories(db, (action) => transaction(db, action)),
     ...createImageContextRepositories(db, (action) => transaction(db, action)),
     ...createMessageImageRepositories(db, (action) => transaction(db, action)),
+    ...createTeamMessagingRepositories(db, (action) => transaction(db, action)),
     ...createMomentsRepositories(db, (action) => transaction(db, action)),
     ...memory,
     ...createMcpRepositories(db, (action) => transaction(db, action)),
@@ -964,6 +975,14 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         }
         if (input.onlyExisting)
           fail('conversation-storage-failed', '运行终态尚未确认，请重启后核对');
+        if (
+          input.queuedInput &&
+          isTeamDirectSession(input.sessionId) &&
+          (!input.characterId ||
+            input.characterId !==
+              noticeRecipient(db, input.sessionId, input.queuedInput.inputId, input.content))
+        )
+          fail('team-notice-obsolete', '收件人或来信已变化');
         if (inputsAvailable && input.queueGate && !input.queuedInput)
           assertQueueGate(db, input.sessionId);
         assertConversationCommandAdmission(db, input);

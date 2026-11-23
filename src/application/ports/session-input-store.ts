@@ -8,6 +8,7 @@ import type {
 import type { MessageInputContext } from '../../shared/contracts/message-input-context.ts';
 
 export interface SessionInputCandidate {
+  teamRecipientId?: string;
   inputId: string;
   version: number;
   generation: number;

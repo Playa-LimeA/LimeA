@@ -1,3 +1,4 @@
+import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
 import { FileReadError } from '../ports/file-reader.ts';
 import { randomUUID } from 'node:crypto';
 import { asSchema } from '@ai-sdk/provider-utils';
@@ -218,7 +219,11 @@ export async function executeModelStep(args: {
     )
   )
     throw new FileReadError('attachment-image-unprepared');
-  modelMessages = modelContext.length ? [...preparedMessages, ...modelContext] : preparedMessages;
+  modelMessages = modelContext.length
+    ? isTeamDirectSession(record.sessionId)
+      ? [...modelContext, ...preparedMessages]
+      : [...preparedMessages, ...modelContext]
+    : preparedMessages;
   // Knowledge is admitted only after image preparation and all runtime context have been added.
   const hasKnowledge = knowledgeMessageBytes(modelMessages) > 0;
   let knowledgeToolTokens = 0;

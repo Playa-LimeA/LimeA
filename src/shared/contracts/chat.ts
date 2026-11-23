@@ -314,6 +314,8 @@ export interface ChatStreamFrame {
 }
 
 export type ChatEvent =
+  | { type: 'team-notice-started'; sessionId: string; runId: string }
+  | { type: 'team-letter-delivered'; sessionId: string; senderId: string; recipientId: string }
   | ChatStreamFrame
   | {
       type: 'output-delta';
@@ -346,6 +348,10 @@ export type ChatEvent =
     };
 
 export interface ChatApi {
+  teamRoster(
+    input: import('./team-messaging').TeamRosterRequest,
+  ): Promise<import('./team-messaging').TeamRoster>;
+  listTeamLetters(characterId: string): Promise<import('./team-messaging').TeamLetter[]>;
   listTeamDirectChats(): Promise<import('./team-direct').TeamDirectSummary[]>;
   startTeamDirectRun(
     input: import('./team-direct').TeamDirectSubmission,

@@ -156,6 +156,8 @@ export const DESKTOP_IPC = {
   chatRetryConversationCommand: 'limea:chat:retry-conversation-command',
   chatGetConversationBranch: 'limea:chat:get-conversation-branch',
   chatGetSideChat: 'limea:chat:get-side-chat',
+  teamRoster: 'limea:team:roster',
+  teamLetters: 'limea:team:letters',
   teamDirectList: 'limea:team:list-direct-chats',
   teamDirectStart: 'limea:team:start-direct-run',
   chatStartSideChatRun: 'limea:chat:start-side-chat-run',

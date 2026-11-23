@@ -1,3 +1,5 @@
+import { isTeamNoticeInput } from '../../shared/contracts/team-notice.ts';
+import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
 import { randomUUID } from 'node:crypto';
 import type { ModelMessage } from 'ai';
 import { isAgentTool } from '../../shared/contracts/subagents.ts';
@@ -168,30 +170,34 @@ export function createRunController(options: RunControllerOptions) {
         // 特性过滤跟随当前 Driver：轮中换模型后，工具与图片输入能力在下一个 step 重判。
         // WebSearch 的开关与本步 Driver 的搜索计划同源（运行记录的 searchPlan 取自首步
         // Driver），换模型后搜索方式跟随新连接，工具列表与系统提示词不会各说各话。
+        const teamDirect = isTeamDirectSession(record.sessionId);
         const enabledToolsFor = (driver: ModelDriver, imageTool?: ToolDefinition) =>
           driver.toolsSupported && options.tools
             ? {
                 ...options.tools,
-                definitions: [
-                  ...[...options.tools.definitions, ...(imageTool ? [imageTool] : [])].filter(
-                    (tool) =>
-                      (Boolean(input.workspaceRoot) ||
-                        tool.name === 'GenerateImage' ||
-                        isBudgetedContextTool(tool.name)) &&
-                      (options.coordination?.permits(record, tool.name) ??
-                        !isAgentTool(tool.name)) &&
-                      modeAllowsTool(
-                        record.conversationMode ?? input.conversationMode ?? 'work',
-                        tool.name,
-                      ) &&
-                      (tool.name !== 'WebSearch' || driver.searchPlan?.mode === 'external') &&
-                      (tool.name !== 'ReadImage' || driver.imageInputSupported === true),
-                  ),
-                  ...(input.workspaceRoot
-                    ? (options.tools.dynamicDefinitions?.(record) ?? [])
-                    : []
-                  ).filter((tool) => options.coordination?.permits(record, tool.name) ?? true),
-                ],
+                definitions: teamDirect
+                  ? options.tools.definitions.filter((tool) => tool.name === 'TeamMessage')
+                  : [
+                      ...[...options.tools.definitions, ...(imageTool ? [imageTool] : [])].filter(
+                        (tool) =>
+                          tool.name !== 'TeamMessage' &&
+                          (Boolean(input.workspaceRoot) ||
+                            tool.name === 'GenerateImage' ||
+                            isBudgetedContextTool(tool.name)) &&
+                          (options.coordination?.permits(record, tool.name) ??
+                            !isAgentTool(tool.name)) &&
+                          modeAllowsTool(
+                            record.conversationMode ?? input.conversationMode ?? 'work',
+                            tool.name,
+                          ) &&
+                          (tool.name !== 'WebSearch' || driver.searchPlan?.mode === 'external') &&
+                          (tool.name !== 'ReadImage' || driver.imageInputSupported === true),
+                      ),
+                      ...(input.workspaceRoot
+                        ? (options.tools.dynamicDefinitions?.(record) ?? [])
+                        : []
+                      ).filter((tool) => options.coordination?.permits(record, tool.name) ?? true),
+                    ],
               }
             : undefined;
 
@@ -265,7 +271,7 @@ export function createRunController(options: RunControllerOptions) {
           }
           let enabledTools = enabledToolsFor(
             input.model,
-            input.model.toolsSupported
+            input.model.toolsSupported && !teamDirect
               ? await options.tools?.imageGenerationDefinition?.()
               : undefined,
           );
@@ -316,7 +322,7 @@ export function createRunController(options: RunControllerOptions) {
             },
             messages,
             modelContext: async () => [
-              ...((await stepTools?.modelContext?.(record)) ?? []),
+              ...((await (teamDirect ? options.tools : stepTools)?.modelContext?.(record)) ?? []),
               ...((await options.coordination?.context?.(record)) ?? []),
             ],
             ...(options.coordination?.requestStarting
@@ -454,7 +460,12 @@ export function createRunController(options: RunControllerOptions) {
         ? { notificationExecutions: input.notificationExecutions }
         : {}),
       runId: requestedRunId,
-      inputMessageId: randomUUID(),
+      inputMessageId:
+        input.queuedInput &&
+        isTeamDirectSession(input.sessionId) &&
+        isTeamNoticeInput(input.queuedInput.inputId)
+          ? input.queuedInput.inputId
+          : randomUUID(),
       outputMessageId: randomUUID(),
       ...(unconfirmed ? { onlyExisting: true } : {}),
     });

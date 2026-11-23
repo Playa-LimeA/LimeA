@@ -418,5 +418,10 @@
     "id": "0092_image_generation",
     "file": "0092_image_generation.sql",
     "sha256": "8b9213775d71c2e5f1a115d4fe2f6bf6f69ac3eaf38df3a573bf011f413ae5e6"
+  },
+  {
+    "id": "0093_team_member_messages",
+    "file": "0093_team_member_messages.sql",
+    "sha256": "09f9850c9749b040fd9b62a79c027306043b7ef6dbb81cd862e6e4dd390546d0"
   }
 ]

@@ -480,6 +480,12 @@ export function startBackend(modelFetch: typeof fetch): void {
         );
       case 'get-side-chat':
         return services.sideChat.getSideChat(operation.parentSessionId);
+      case 'team-model-available':
+        return services.teamMessaging.modelAvailable();
+      case 'team-roster':
+        return services.teamMessaging.teamRoster(operation.input);
+      case 'list-team-letters':
+        return services.teamMessaging.listTeamLetters(operation.characterId);
       case 'list-team-direct-chats':
         return services.chat.listTeamDirectChats();
       case 'start-team-direct-run':

@@ -1,3 +1,5 @@
+import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
+import { noticeRecipient } from './team-notices.ts';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
@@ -166,7 +168,7 @@ export function pauseSessionInputs(
 
 /**
  * 运行终态同事务收尾：未进入请求的引导退回普通排队；已请求的保留原运行归属，不重播。
- * 非正常完成时暂停后续派发，等待用户显式继续。
+ * 普通会话异常结束时等待用户显式继续。团队收件箱内的其他留言仍可独立处理。
  */
 export function settleRunInputs(
   db: DatabaseSync,
@@ -180,7 +182,7 @@ export function settleRunInputs(
        WHERE target_run_id=? AND state IN ('steering','frozen')`,
     )
     .run(now, run.runId).changes;
-  if (status !== 'completed')
+  if (status !== 'completed' && !isTeamDirectSession(run.sessionId))
     pauseSessionInputs(
       db,
       run.sessionId,
@@ -269,6 +271,62 @@ export function listRunSteers(db: DatabaseSync, runIds: string[]): DeliveredStee
       state: r['state'] as DeliveredSteer['state'],
       createdAt: Number(r['created_at']),
     }));
+}
+
+/** Insert an input within its caller's transaction, sharing queue order and capacity. */
+export function enqueueSessionInput(
+  db: DatabaseSync,
+  input: {
+    inputId: string;
+    sessionId: string;
+    requestKey: string;
+    content: string;
+    inputContext?: MessageInputContext | undefined;
+    pluginTool?: string | undefined;
+    modelSelection?: SessionInputModelSelection | undefined;
+    reasoningLevel?: string | undefined;
+    steer?: string | null | undefined;
+  },
+  now: number,
+) {
+  ensureQueue(db, input.sessionId);
+  const pending = db
+    .prepare(
+      `SELECT count(*) n, COALESCE(sum(length(CAST(content AS BLOB))),0) b FROM session_inputs WHERE session_id=? AND state IN ${PENDING_SQL}`,
+    )
+    .get(input.sessionId)!;
+  if (
+    Number(pending['n']) >= SESSION_INPUT_LIMITS.pendingItems ||
+    Number(pending['b']) + bytes(input.content) > SESSION_INPUT_LIMITS.pendingBytes
+  )
+    return false;
+  const sequence = Number(
+    db
+      .prepare('SELECT next_sequence FROM session_input_queues WHERE session_id=?')
+      .get(input.sessionId)!['next_sequence'],
+  );
+  db.prepare(
+    `INSERT INTO session_inputs(input_id,session_id,sequence,request_key,content,input_context,plugin_tool,model_selection,reasoning_level,state,target_run_id,created_at,updated_at)
+             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  ).run(
+    input.inputId,
+    input.sessionId,
+    sequence,
+    input.requestKey,
+    input.content,
+    input.inputContext ? JSON.stringify(input.inputContext) : null,
+    input.pluginTool ?? null,
+    input.modelSelection ? JSON.stringify(input.modelSelection) : null,
+    input.reasoningLevel ?? null,
+    input.steer ? 'steering' : 'queued',
+    input.steer ?? null,
+    now,
+    now,
+  );
+  db.prepare(
+    'UPDATE session_input_queues SET next_sequence=next_sequence+1,revision=revision+1 WHERE session_id=?',
+  ).run(input.sessionId);
+  return true;
 }
 
 export function createSessionInputRepositories(
@@ -375,16 +433,6 @@ export function createSessionInputRepositories(
           if (!input.content.trim() && !attachmentIds.length) return done('empty');
           if (attachmentIds.length && (!input.attachmentDraftId || !attachmentOwnerKey))
             fail('attachment-unavailable', '附件需要随草稿提交');
-          const pending = db
-            .prepare(
-              `SELECT count(*) n, COALESCE(sum(length(CAST(content AS BLOB))),0) b FROM session_inputs WHERE session_id=? AND state IN ${PENDING_SQL}`,
-            )
-            .get(input.sessionId)!;
-          if (
-            Number(pending['n']) >= SESSION_INPUT_LIMITS.pendingItems ||
-            Number(pending['b']) + bytes(input.content) > SESSION_INPUT_LIMITS.pendingBytes
-          )
-            return done('limit-exceeded');
           const steerable = !input.inputContext && !input.pluginTool && !attachmentIds.length;
           const steer =
             input.steerRunId &&
@@ -393,30 +441,9 @@ export function createSessionInputRepositories(
             runAcceptsInput(db, input.steerRunId, input.sessionId)
               ? input.steerRunId
               : null;
-          const sequence = Number(
-            db
-              .prepare('SELECT next_sequence FROM session_input_queues WHERE session_id=?')
-              .get(input.sessionId)!['next_sequence'],
-          );
           const inputId = randomUUID();
-          db.prepare(
-            `INSERT INTO session_inputs(input_id,session_id,sequence,request_key,content,input_context,plugin_tool,model_selection,reasoning_level,state,target_run_id,created_at,updated_at)
-             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-          ).run(
-            inputId,
-            input.sessionId,
-            sequence,
-            input.requestKey,
-            input.content,
-            input.inputContext ? JSON.stringify(input.inputContext) : null,
-            input.pluginTool ?? null,
-            modelSelection ? JSON.stringify(modelSelection) : null,
-            input.reasoningLevel ?? null,
-            steer ? 'steering' : 'queued',
-            steer,
-            now,
-            now,
-          );
+          if (!enqueueSessionInput(db, { ...input, inputId, modelSelection, steer }, now))
+            return done('limit-exceeded');
           if (attachmentIds.length) {
             queueDraftAttachments(db, {
               draftId: input.attachmentDraftId!,
@@ -430,9 +457,6 @@ export function createSessionInputRepositories(
               inputId,
             );
           }
-          db.prepare(
-            'UPDATE session_input_queues SET next_sequence=next_sequence+1,revision=revision+1 WHERE session_id=?',
-          ).run(input.sessionId);
           // 带附件的待发项不能引导，保留为普通排队。
           if (input.steerRunId && attachmentIds.length) return done('not-steerable', inputId);
           return done(input.steerRunId && !steer ? 'run-closed' : 'ok', inputId);
@@ -508,7 +532,7 @@ export function createSessionInputRepositories(
         }
       });
     },
-    /** 只读取队首候选；真正领取在创建运行的同一事务中完成。 */
+    /** 跳过已经失去收件资格的留言，返回可派发的队首。正式领取与创建运行同事务。 */
     nextSessionInput(value: { sessionId: string }): SessionInputCandidate | null {
       const sessionId = id.parse(value.sessionId);
       if (!available()) return null;
@@ -518,14 +542,29 @@ export function createSessionInputRepositories(
       if (!queue || queue['paused'] === 1) return null;
       if (db.prepare("SELECT 1 FROM runs WHERE session_id=? AND status='running'").get(sessionId))
         return null;
-      const row = db
-        .prepare(
-          `SELECT ${inputColumns(db)} FROM session_inputs WHERE session_id=? AND state IN ('queued','editing') ORDER BY sequence LIMIT 1`,
-        )
-        .get(sessionId) as unknown as Row | undefined;
+      const head = db.prepare(
+        `SELECT ${inputColumns(db)} FROM session_inputs WHERE session_id=? AND state IN ('queued','editing') ORDER BY sequence LIMIT 1`,
+      );
+      let row = head.get(sessionId) as unknown as Row | undefined;
+      let teamRecipientId: string | null = null;
+      if (isTeamDirectSession(sessionId)) {
+        while (row?.state === 'queued') {
+          teamRecipientId = noticeRecipient(db, sessionId, row.input_id, row.content);
+          if (teamRecipientId) break;
+          const obsoleteId = row.input_id;
+          transact(() => {
+            db.prepare(
+              "UPDATE session_inputs SET state='deleted',version=version+1,updated_at=? WHERE input_id=? AND state='queued'",
+            ).run(Date.now(), obsoleteId);
+            bump(db, sessionId);
+          });
+          row = head.get(sessionId) as unknown as Row | undefined;
+        }
+      }
       // 队头在编辑时不跳过它发送后续消息。
       if (!row || row.state !== 'queued') return null;
       return {
+        ...(teamRecipientId ? { teamRecipientId } : {}),
         inputId: row.input_id,
         version: row.version,
         generation: Number(queue['generation']),

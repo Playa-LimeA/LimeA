@@ -167,7 +167,8 @@ export async function createModelDriver(
   variant?: ModelDriverVariant,
 ): Promise<ModelDriver> {
   const sideChat = variant === 'side-chat';
-  const teamDirect = variant === 'team-direct';
+  const teamNotice = variant === 'team-notice';
+  const teamDirect = teamNotice || variant === 'team-direct';
   const conversationOnly = sideChat || teamDirect;
   const connection = structuredClone(savedConnection);
   userProfile = structuredClone(userProfile);
@@ -332,7 +333,9 @@ export async function createModelDriver(
     searchPlan,
     // 侧聊不开放任何工具：内核据此不下发工具定义（含插件动态工具）。
     toolsSupported:
-      !conversationOnly && binding.resolved.capabilities['tools.calling'].status === 'supported',
+      !sideChat &&
+      !teamNotice &&
+      binding.resolved.capabilities['tools.calling'].status === 'supported',
     imageInputSupported:
       offering?.capabilities.input.includes('image') === true &&
       connection.imageInputEnabled !== false,
@@ -403,6 +406,7 @@ export async function createModelDriver(
                     characterPrompts?.characterId === BLANK_CHARACTER_ID
                       ? undefined
                       : characterPrompts?.name,
+                    teamNotice,
                   ),
                   userProfileInstruction,
                 ]
@@ -545,7 +549,7 @@ export async function createModelDriver(
             ...(dependencies.onDiagnostic && !privateTask
               ? { onDiagnostic: dependencies.onDiagnostic }
               : {}),
-            ...(tools && !conversationOnly
+            ...(tools && !sideChat && !teamNotice
               ? { tools: createModelTools(tools, promptLanguage) }
               : {}),
             ...(instructions ? { instructions } : {}),

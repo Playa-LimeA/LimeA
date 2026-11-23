@@ -50,6 +50,7 @@ export function createSessionInputService(options: {
 }) {
   const dispatching = new Map<string, { again: boolean; done: Promise<void> }>();
   let closed = false;
+  let modelRevision = 0;
   const changed = (sessionId: string) => {
     try {
       options.changed?.(sessionId);
@@ -81,6 +82,7 @@ export function createSessionInputService(options: {
   const dispatchOnce = async (sessionId: string): Promise<boolean> => {
     const candidate = await options.store.nextSessionInput({ sessionId });
     if (!candidate || closed) return false;
+    const resolvingRevision = modelRevision;
     const context = await options
       .resolveModelConnection(candidate.modelSelection ?? undefined)
       .catch(() => null);
@@ -91,6 +93,7 @@ export function createSessionInputService(options: {
     ) {
       // 排队时选择的模型已不可用：暂停并提示，不静默换模型；候选已变化则重新取队首。
       if (!(await stillHead(candidate))) return true;
+      if (candidate.teamRecipientId && resolvingRevision !== modelRevision) return true;
       await options.store.pauseSessionInputQueue({ sessionId, reason: 'model-unavailable' });
       changed(sessionId);
       return false;
@@ -102,6 +105,7 @@ export function createSessionInputService(options: {
           sessionId,
           requestKey: candidate.requestKey,
           content: candidate.content,
+          ...(candidate.teamRecipientId ? { characterId: candidate.teamRecipientId } : {}),
           ...(candidate.inputContext ? { inputContext: candidate.inputContext } : {}),
           ...(candidate.pluginTool ? { pluginTool: candidate.pluginTool as never } : {}),
           ...(candidate.reasoningLevel ? { reasoningLevel: candidate.reasoningLevel } : {}),
@@ -117,6 +121,7 @@ export function createSessionInputService(options: {
       );
     } catch (error) {
       const code = errorCode(error);
+      if (code === 'team-notice-obsolete') return true;
       // 领取冲突或会话忙碌：另一条路径已处理，等待下一次唤醒。
       if (
         code === 'session-input-conflict' ||
@@ -195,6 +200,9 @@ export function createSessionInputService(options: {
       void wake(event.sessionId);
     },
     wake,
+    onModelChange() {
+      modelRevision++;
+    },
     async dispose(): Promise<void> {
       closed = true;
       await Promise.allSettled([...dispatching.values()].map((entry) => entry.done));

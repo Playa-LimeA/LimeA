@@ -61,6 +61,8 @@
     "src/shared/contracts/tools/ask.ts",
     "src/shared/contracts/chat.ts",
     "src/shared/contracts/team-direct.ts",
+    "src/shared/contracts/team-notice.ts",
+    "src/shared/contracts/team-messaging.ts",
     "src/shared/contracts/conversation-commands.ts",
     "src/shared/contracts/message-input-context.ts",
     "src/shared/contracts/session-inputs.ts",

@@ -38,7 +38,13 @@ export function useTeamDirectChats(services: DesktopApi, active: boolean) {
   useEffect(() => {
     if (!active) return;
     return services.onChatEvent((event) => {
-      if (event.type === 'run-finished' && isTeamDirectSession(event.sessionId)) refresh();
+      if (
+        (event.type === 'team-notice-started' ||
+          event.type === 'team-letter-delivered' ||
+          event.type === 'run-finished') &&
+        isTeamDirectSession(event.sessionId)
+      )
+        refresh();
     });
   }, [active, services, refresh]);
   return { summaries, refresh, loadError, loading: !loaded && !loadError };

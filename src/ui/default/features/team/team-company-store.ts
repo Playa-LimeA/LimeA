@@ -1,4 +1,4 @@
-import { createStore, get, update } from 'idb-keyval';
+import { createStore, get, set } from 'idb-keyval';
 import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 
@@ -36,16 +36,48 @@ function publish(next: CompanySnapshot) {
   for (const listener of listeners) listener();
 }
 
+// 同一台设备的窗口共享公司资料。先保存助理变更意图，后台确认后再清除，
+// 避免两次存储之间退出导致资料与名册永久分歧。
+const storedCompany = companySchema.extend({
+  pendingAssistantMemberId: z.string().nullable().optional(),
+});
+const companyLock = 'limea-team-company-settings';
+function teamRoster(
+  input: import('../../../../shared/contracts/team-messaging').TeamRosterRequest,
+) {
+  if (!window.limea) throw new Error('Desktop bridge unavailable');
+  return window.limea.teamRoster(input);
+}
+
+async function readCompany() {
+  const value = await get<unknown>(key, store);
+  if (value === undefined) return null;
+  const { pendingAssistantMemberId, ...local } = storedCompany.parse(value);
+  let roster = await teamRoster({
+    op: 'initialize',
+    memberIds: local.memberIds,
+    assistantMemberId: local.assistantMemberId,
+  });
+  if (pendingAssistantMemberId !== undefined) {
+    if (roster.assistantMemberId !== pendingAssistantMemberId)
+      roster = await teamRoster({
+        op: 'assistant',
+        assistantMemberId: pendingAssistantMemberId,
+      });
+    await set(key, { ...local, ...roster }, store);
+  }
+  return { ...local, ...roster };
+}
+
 export async function loadCompany() {
   if (snapshot.failed) publish({ company: undefined, failed: false });
-  const before = snapshot;
-  try {
-    const stored = await get<unknown>(key, store);
-    const company = stored === undefined ? null : companySchema.parse(stored);
-    if (snapshot === before) publish({ company, failed: false });
-  } catch {
-    if (snapshot === before) publish({ company: undefined, failed: true });
-  }
+  await navigator.locks.request(companyLock, async () => {
+    try {
+      publish({ company: await readCompany(), failed: false });
+    } catch {
+      publish({ company: undefined, failed: true });
+    }
+  });
 }
 
 function subscribe(listener: () => void) {
@@ -61,33 +93,40 @@ export function useTeamCompany() {
 }
 
 async function changeCompany(change: (previous: TeamCompany | null) => TeamCompany) {
-  let saved!: TeamCompany;
-  await update<unknown>(
-    key,
-    (stored) => {
-      saved = change(stored === undefined ? null : companySchema.parse(stored));
-      return saved;
-    },
-    store,
-  );
-  publish({ company: saved, failed: false });
-}
-
-export function saveCompanyProfile(profile: CompanyProfile, creating: boolean) {
-  return changeCompany((previous) => {
-    if (creating && previous) return previous;
-    const details = profileSchema.parse(profile);
-    const memberIds = previous?.memberIds ?? [];
-    if (details.assistantMemberId && !memberIds.includes(details.assistantMemberId))
+  await navigator.locks.request(companyLock, async () => {
+    const previous = await readCompany();
+    const next = change(previous);
+    if (next.assistantMemberId && !next.memberIds.includes(next.assistantMemberId))
       throw new Error('Assistant must be a company member');
-    return { ...details, memberIds, departments: previous?.departments ?? [] };
+    if (previous && next.assistantMemberId !== previous.assistantMemberId) {
+      await set(key, { ...next, pendingAssistantMemberId: next.assistantMemberId }, store);
+      publish({ company: await readCompany(), failed: false });
+    } else {
+      await set(key, next, store);
+      publish({ company: previous ? next : await readCompany(), failed: false });
+    }
   });
 }
 
-export function inviteToCompany(ids: string[]) {
+export function saveCompanyProfile(profile: CompanyProfile, creating: boolean) {
+  const details = profileSchema.parse(profile);
   return changeCompany((previous) => {
+    if (creating && previous) return previous;
+    if (!creating && !previous) throw new Error('Company unavailable');
+    return {
+      ...details,
+      memberIds: previous?.memberIds ?? [],
+      departments: previous?.departments ?? [],
+    };
+  });
+}
+
+export async function inviteToCompany(ids: string[]) {
+  await navigator.locks.request(companyLock, async () => {
+    const previous = await readCompany();
     if (!previous) throw new Error('Company unavailable');
-    return { ...previous, memberIds: [...new Set([...previous.memberIds, ...ids])] };
+    const roster = await teamRoster({ op: 'invite', memberIds: ids });
+    publish({ company: { ...previous, ...roster }, failed: false });
   });
 }
 

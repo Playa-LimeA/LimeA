@@ -21,6 +21,7 @@ import { registerFilesIpc } from './files-ipc';
 import { registerKnowledgeIpc } from './knowledge-ipc';
 import { registerMemoryIpc } from './memory-ipc';
 import { teamDirectSubmissionSchema } from '../../shared/contracts/team-direct';
+import { teamRosterRequest, teamMemberId } from '../../shared/contracts/team-messaging';
 import { momentsRequestSchema } from '../../shared/contracts/moments';
 import { registerConversationCommandIpc } from './conversation-command-ipc';
 import { messageImageInputSchema } from '../../shared/contracts/local-images';
@@ -986,6 +987,18 @@ export function registerDesktopIpc(
     assertMainFrame(event);
     return backend.request<ChatSideChat | null>({ type: 'get-side-chat', parentSessionId });
   });
+  ipcMain.handle(DESKTOP_IPC.teamRoster, async (event, raw: unknown) => {
+    assertMainFrame(event);
+    const input = teamRosterRequest.parse(raw);
+    await backend.start();
+    return backend.request({ type: 'team-roster', input });
+  });
+  ipcMain.handle(DESKTOP_IPC.teamLetters, async (event, raw: unknown) => {
+    assertMainFrame(event);
+    const characterId = teamMemberId.parse(raw);
+    await backend.start();
+    return backend.request({ type: 'list-team-letters', characterId });
+  });
   ipcMain.handle(DESKTOP_IPC.teamDirectList, async (event) => {
     assertMainFrame(event);
     await backend.start();
@@ -1076,6 +1089,10 @@ export function registerDesktopIpc(
     await backend.start();
     return listModelServices();
   });
+  function notifyTeamModelChange<T>(result: T): T {
+    void backend.request({ type: 'team-model-available' }).catch(() => {});
+    return result;
+  }
   ipcMain.handle(
     DESKTOP_IPC.chatSaveModelSettings,
     async (event, input: SaveModelSettingsInput) => {
@@ -1091,9 +1108,8 @@ export function registerDesktopIpc(
         Boolean(getModelEndpoint({ ...input, protocol }, channel));
       const current = await modelSettings.getView();
       const makeActive = input.makeActive ?? (runnable && !current.activeProfileId);
-      return modelSettings.save(
-        { ...input, protocol, name: input.name ?? channel.name, makeActive },
-        (latest) => {
+      return modelSettings
+        .save({ ...input, protocol, name: input.name ?? channel.name, makeActive }, (latest) => {
           const previous = latest.profiles.find(
             (profile) => profile.profileId === input.profileId?.trim(),
           );
@@ -1134,8 +1150,8 @@ export function registerDesktopIpc(
           if (previous && !input.apiKey?.trim() && previous.providerId !== channel.providerId) {
             throw new Error('切换模型渠道需要填写对应的密钥');
           }
-        },
-      );
+        })
+        .then(notifyTeamModelChange);
     },
   );
   ipcMain.handle(
@@ -1143,23 +1159,25 @@ export function registerDesktopIpc(
     async (event, profileId: string, offeringId?: string) => {
       assertMainFrame(event);
       const catalog = await listModelServices();
-      return modelSettings.selectProfile(profileId, offeringId, (latest) => {
-        const profile = latest.profiles.find(
-          (candidate) => candidate.profileId === profileId.trim(),
-        );
-        if (!profile) throw new Error('模型配置不存在');
-        const selectedOfferingId = offeringId?.trim() ?? profile.defaultOfferingId;
-        const channel = catalog
-          .flatMap((vendor) => vendor.channels)
-          .find((candidate) => candidate.providerId === profile.providerId);
-        if (!canCallModelProfile(profile, channel, selectedOfferingId))
-          throw new Error('模型已不可用或所选协议缺少接口地址');
-      });
+      return modelSettings
+        .selectProfile(profileId, offeringId, (latest) => {
+          const profile = latest.profiles.find(
+            (candidate) => candidate.profileId === profileId.trim(),
+          );
+          if (!profile) throw new Error('模型配置不存在');
+          const selectedOfferingId = offeringId?.trim() ?? profile.defaultOfferingId;
+          const channel = catalog
+            .flatMap((vendor) => vendor.channels)
+            .find((candidate) => candidate.providerId === profile.providerId);
+          if (!canCallModelProfile(profile, channel, selectedOfferingId))
+            throw new Error('模型已不可用或所选协议缺少接口地址');
+        })
+        .then(notifyTeamModelChange);
     },
   );
   ipcMain.handle(DESKTOP_IPC.modelRemoveProfile, (event, profileId: string) => {
     assertMainFrame(event);
-    return modelSettings.removeProfile(profileId);
+    return modelSettings.removeProfile(profileId).then(notifyTeamModelChange);
   });
   ipcMain.handle(DESKTOP_IPC.getUserProfile, (event) => {
     assertMainFrame(event);
@@ -1374,6 +1392,8 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.chatBranchConversation);
     ipcMain.removeHandler(DESKTOP_IPC.chatGetConversationBranch);
     ipcMain.removeHandler(DESKTOP_IPC.chatGetSideChat);
+    ipcMain.removeHandler(DESKTOP_IPC.teamRoster);
+    ipcMain.removeHandler(DESKTOP_IPC.teamLetters);
     ipcMain.removeHandler(DESKTOP_IPC.teamDirectList);
     ipcMain.removeHandler(DESKTOP_IPC.teamDirectStart);
     ipcMain.removeHandler(DESKTOP_IPC.chatStartSideChatRun);
