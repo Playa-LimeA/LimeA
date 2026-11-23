@@ -387,6 +387,9 @@ test('部门按公司名册加减成员，清空后仍可重新加入', { timeou
 
 test('公司助理从已入职角色中选择，更换后私聊和草稿跟随本人', { timeout: 60000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-team-assistant-'));
+  const firstText = Promise.withResolvers<void>();
+  const finishFirst = Promise.withResolvers<void>();
+  const secondText = Promise.withResolvers<void>();
   const calls: {
     model: string;
     reasoning_effort?: string;
@@ -398,6 +401,14 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     for await (const chunk of request) body += chunk;
     calls.push(JSON.parse(body));
     response.writeHead(200, { 'content-type': 'text/event-stream' });
+    if (calls.length === 1) {
+      await firstText.promise;
+      response.write(protocolStream('chat-completions', { chunks: ['角色回信'], finish: false }));
+      await finishFirst.promise;
+      response.end(protocolStream('chat-completions', { chunks: ['1'] }));
+      return;
+    }
+    if (calls.length === 2) await secondText.promise;
     response.end(
       protocolStream('chat-completions', { chunks: ['角色回信', String(calls.length)] }),
     );
@@ -446,7 +457,34 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await fireflyRow.click();
     await effort.filter({ hasText: 'max' }).waitFor();
     assert.equal(await composer.inputValue(), '私聊消息');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.clock.install();
     await composer.press('Enter');
+    const indicator = root.getByRole('log').locator('.team-reply-indicator');
+    const initialPhrase = indicator.getByText('正在仔细思考', { exact: true });
+    await initialPhrase.waitFor();
+    assert.equal(await indicator.locator('.team-avatar').count(), 0);
+    assert.equal(await root.locator('.team-compose').getByText('正在回复…').count(), 0);
+    await page.waitForFunction(() => {
+      const dots = document.querySelector('.team-reply-dots');
+      if (dots?.childElementCount !== 3 || Number(getComputedStyle(dots).opacity) < 0.95)
+        return false;
+      const heights = Array.from(dots.children, (dot) => dot.getBoundingClientRect().top);
+      return Math.max(...heights) - Math.min(...heights) > 1;
+    });
+    const remaining = new Set(['正在琢磨', '正在处理', '正在一点点推进']);
+    while (remaining.size) {
+      await page.clock.fastForward(6001);
+      const next = indicator.getByText(new RegExp(`^(${[...remaining].join('|')})$`));
+      await next.waitFor({ timeout: 2000 });
+      assert.ok(remaining.delete(await next.innerText()));
+    }
+    await page.clock.fastForward(6001);
+    await initialPhrase.waitFor({ timeout: 2000 });
+    firstText.resolve();
+    await root.getByRole('log').getByText('角色回信', { exact: true }).waitFor();
+    await indicator.waitFor({ state: 'detached' });
+    finishFirst.resolve();
     await root.getByRole('log').getByText('角色回信1', { exact: true }).waitFor();
     assert.deepEqual(
       calls[0]?.tools?.map((tool) => tool.function.name),
@@ -538,7 +576,15 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await root.getByRole('heading', { name: '模型设置', exact: true }).waitFor();
     await root.getByRole('button', { name: '返回助理' }).click();
     assert.equal(await composer.inputValue(), '刚才说了什么？');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await composer.press('Enter');
+    await initialPhrase.waitFor();
+    const dotHeights = await indicator
+      .locator('.team-reply-dots > span')
+      .evaluateAll((dots) => dots.map((dot) => dot.getBoundingClientRect().top));
+    assert.equal(dotHeights.length, 3);
+    assert.equal(new Set(dotHeights).size, 1);
+    secondText.resolve();
     await root.getByRole('log').getByText('角色回信2', { exact: true }).waitFor();
     assert.match(
       JSON.stringify(calls[1]!.messages.filter((message) => message.role === 'system')),
@@ -699,6 +745,9 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await reopened.keyboard.press('Escape');
     assert.equal(calls.length, 4);
   } finally {
+    firstText.resolve();
+    finishFirst.resolve();
+    secondText.resolve();
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await app?.close();

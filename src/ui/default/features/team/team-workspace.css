@@ -596,6 +596,26 @@ button.team-title-pill[aria-expanded='true'] {
   background: var(--primary);
   color: var(--primary-foreground);
 }
+.team-reply-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 38px;
+  padding-inline: 10px;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+}
+.team-reply-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.team-reply-dots > span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
 .team-compose {
   padding: 5px 0 9px;
 }

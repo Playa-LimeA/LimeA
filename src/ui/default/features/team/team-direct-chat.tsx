@@ -6,6 +6,7 @@ import type { TeamDirectSummary } from '../../../../shared/contracts/team-direct
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import { useSessionConversation } from '../chat/use-session-conversation';
 import { TeamChat, type TeamMessage } from './team-conversations';
+import { TeamReplyIndicator } from './team-reply-indicator';
 import { ModelProfileSelector } from '../chat/model-profile-selector';
 import { useComposerReasoning } from '../chat/use-composer-reasoning';
 import { useTeamReasoning } from './team-reasoning';
@@ -67,7 +68,7 @@ export function TeamDirectChat({
   const [accepted, setAccepted] = useState<{ sessionId: string; runId: string } | null>(null);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<
-    '' | 'chat.team.modelRequired' | 'chat.team.replying' | 'chat.team.sendFailed'
+    '' | 'chat.team.modelRequired' | 'chat.team.sessionBusy' | 'chat.team.sendFailed'
   >('');
   const pending = useRef(false);
   const attempt = useRef<{ text: string; key: string } | null>(null);
@@ -138,7 +139,7 @@ export function TeamDirectChat({
         code === 'model-not-configured'
           ? 'chat.team.modelRequired'
           : code === 'session-busy'
-            ? 'chat.team.replying'
+            ? 'chat.team.sessionBusy'
             : 'chat.team.sendFailed',
       );
       refresh();
@@ -163,6 +164,12 @@ export function TeamDirectChat({
   }
   const lastReply = thread.messages.at(-1);
   const interrupted = lastReply?.role === 'assistant' && lastReply.status === 'interrupted';
+  const waitingForText =
+    active &&
+    thread.running &&
+    !historyFailed &&
+    !thread.error &&
+    (lastReply?.role === 'user' || (lastReply?.status === 'partial' && !lastReply.content.trim()));
   const error = historyFailed
     ? 'chat.team.historyFailed'
     : sendError ||
@@ -174,6 +181,9 @@ export function TeamDirectChat({
       assistant={assistant}
       group={false}
       messages={messages}
+      replyIndicator={
+        waitingForText && <TeamReplyIndicator key={lastReply.runId} runId={lastReply.runId} />
+      }
       draft={draft}
       onDraft={onDraft}
       onSend={() => void send()}
@@ -221,8 +231,8 @@ export function TeamDirectChat({
               </button>
             )}
           </span>
-        ) : busy ? (
-          <span role="status">{t(loading ? 'chat.team.loading' : 'chat.team.replying')}</span>
+        ) : loading ? (
+          <span role="status">{t('chat.team.loading')}</span>
         ) : null
       }
       older={

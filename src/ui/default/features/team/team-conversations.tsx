@@ -247,6 +247,7 @@ export function TeamPicker({
 export function TeamChat({
   busy = false,
   feedback,
+  replyIndicator,
   characterUpgrade,
   controls,
   older,
@@ -265,6 +266,7 @@ export function TeamChat({
   group: boolean;
   busy?: boolean;
   feedback?: React.ReactNode;
+  replyIndicator?: React.ReactNode;
   characterUpgrade?: React.ReactNode;
   controls?: React.ReactNode;
   older?: React.ReactNode;
@@ -280,10 +282,11 @@ export function TeamChat({
   const timeline = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const last = messages.at(-1);
+  const waiting = Boolean(replyIndicator);
   useLayoutEffect(() => {
     if (timeline.current && follow.current)
       timeline.current.scrollTop = timeline.current.scrollHeight;
-  }, [last?.id, last?.text]);
+  }, [last?.id, last?.text, waiting]);
   return (
     <>
       <div
@@ -330,6 +333,7 @@ export function TeamChat({
                 {message.text}
               </p>
             ))}
+            {replyIndicator}
           </div>
         </div>
       </div>
