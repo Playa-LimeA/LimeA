@@ -103,6 +103,7 @@ export interface RunControllerOptions {
   onDiagnostic?: (event: string, detail: unknown) => void;
   tools?: {
     definitions: readonly ToolDefinition[];
+    imageGenerationDefinition?: () => Promise<ToolDefinition | undefined>;
     dynamicDefinitions?: (run: RunRecord) => readonly ToolDefinition[];
     interactionPolicy?: (run: RunRecord) => Promise<{
       revision: string;

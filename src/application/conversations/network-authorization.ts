@@ -12,7 +12,7 @@ type NetworkRun = Pick<RunRecord, 'runId' | 'sessionId' | 'searchPlan'> & {
   permissionMode: PermissionMode;
 };
 
-async function approveWebOrigin(
+export async function approveWebOrigin(
   store: NetworkStore,
   run: NetworkRun,
   origin: string,

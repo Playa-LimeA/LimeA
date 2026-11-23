@@ -189,15 +189,20 @@ export async function executeModelStep(args: {
     return entry;
   };
   const modelContext = await args.modelContext();
+  const requestMessages =
+    stepTools?.definitions.reduce<readonly ModelMessage[]>(
+      (current, tool) => tool.projectModelMessages?.(current) ?? current,
+      messages,
+    ) ?? messages;
   const preparedMessages = options.tools?.prepareModelMessages
     ? await options.tools.prepareModelMessages(
         record,
-        messages,
+        requestMessages,
         controller.signal,
         input.model.imageInputSupported === true,
         input.model.imageRoute,
       )
-    : messages;
+    : requestMessages;
   if (controller.signal.aborted) return result();
   // 用户附件图片的占位只能由应用层的图片准备替换；残留到编码阶段说明路径未经图片服务，直接失败。
   if (

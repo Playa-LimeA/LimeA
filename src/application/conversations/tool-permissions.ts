@@ -21,6 +21,7 @@ import { FileReadError } from '../../harness/ports/file-reader.ts';
 import { createFileAuthorization, authorizeFileSearch } from './file-authorization.ts';
 import {
   authorizeWebSearch,
+  approveWebOrigin,
   authorizeWebFetch,
   authorizeBrowser,
 } from './network-authorization.ts';
@@ -161,6 +162,7 @@ export function createToolPermissions(
       execution: ToolExecution,
       signal: AbortSignal,
       onPending: () => Promise<void>,
+      definition?: import('../../harness/ports/tool.ts').ToolDefinition,
     ): Promise<ToolScope> {
       const base = { workspaceRoot: run.workspaceRoot!, signal, sessionId: run.sessionId };
       const input = builtinAuthorizationInput(execution, signal);
@@ -190,6 +192,15 @@ export function createToolPermissions(
           shellSnapshot: requireShellSnapshot(policy.shellSnapshot),
         };
         return commands.authorize(run, input, base, commandPolicy, approveTarget);
+      }
+      if (name === 'GenerateImage') {
+        const generationOrigin = definition?.generationAuthorization?.origin;
+        if (!generationOrigin) throw new FileReadError('image-config-changed');
+        return {
+          ...base,
+          workspaceRoot: run.workspaceRoot ?? '',
+          ...(await approveWebOrigin(store, admitted, generationOrigin, approveTarget)),
+        };
       }
       if (name === 'WebSearch') return authorizeWebSearch(store, admitted, base, approveTarget);
       if (isBrowserTool(name))

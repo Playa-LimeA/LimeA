@@ -3,6 +3,7 @@ import type { ModelMessage } from 'ai';
 import { isAgentTool } from '../../shared/contracts/subagents.ts';
 import { isBudgetedContextTool } from '../../shared/knowledge-context-budget.ts';
 import { modeAllowsTool } from '../../shared/conversation-modes.ts';
+import type { ToolDefinition } from '../ports/tool.ts';
 import type { ModelDriver } from '../ports/model-driver.ts';
 import type { RunRecord } from '../ports/run-store.ts';
 import type { RunEvent } from '../ports/run-events.ts';
@@ -167,14 +168,16 @@ export function createRunController(options: RunControllerOptions) {
         // 特性过滤跟随当前 Driver：轮中换模型后，工具与图片输入能力在下一个 step 重判。
         // WebSearch 的开关与本步 Driver 的搜索计划同源（运行记录的 searchPlan 取自首步
         // Driver），换模型后搜索方式跟随新连接，工具列表与系统提示词不会各说各话。
-        const enabledToolsFor = (driver: ModelDriver) =>
+        const enabledToolsFor = (driver: ModelDriver, imageTool?: ToolDefinition) =>
           driver.toolsSupported && options.tools
             ? {
                 ...options.tools,
                 definitions: [
-                  ...options.tools.definitions.filter(
+                  ...[...options.tools.definitions, ...(imageTool ? [imageTool] : [])].filter(
                     (tool) =>
-                      (Boolean(input.workspaceRoot) || isBudgetedContextTool(tool.name)) &&
+                      (Boolean(input.workspaceRoot) ||
+                        tool.name === 'GenerateImage' ||
+                        isBudgetedContextTool(tool.name)) &&
                       (options.coordination?.permits(record, tool.name) ??
                         !isAgentTool(tool.name)) &&
                       modeAllowsTool(
@@ -191,7 +194,7 @@ export function createRunController(options: RunControllerOptions) {
                 ],
               }
             : undefined;
-        let enabledTools = enabledToolsFor(input.model);
+
         let callCount = 0;
         let initialTool = input.requiredTool;
         let policyRevision: string | undefined;
@@ -208,7 +211,7 @@ export function createRunController(options: RunControllerOptions) {
                 stepOrdinal,
               ),
             };
-            enabledTools = enabledToolsFor(input.model);
+
             trace('run.step-model', {
               stepOrdinal,
               tools: input.model.toolsSupported,
@@ -260,7 +263,12 @@ export function createRunController(options: RunControllerOptions) {
                 observedTokens - Math.max(0, previousEstimate - estimateContextTokens(messages)),
               );
           }
-          enabledTools = enabledToolsFor(input.model);
+          let enabledTools = enabledToolsFor(
+            input.model,
+            input.model.toolsSupported
+              ? await options.tools?.imageGenerationDefinition?.()
+              : undefined,
+          );
           const interaction =
             (await options.tools?.interactionPolicy?.(record)) ??
             (initialTool
