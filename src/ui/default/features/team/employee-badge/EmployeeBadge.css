@@ -1,0 +1,239 @@
+/* Adapted from LimeAui's EmployeeBadge at fa05659. */
+.lui-employee-badge {
+  --badge-paper: #eaf0e6;
+  --badge-ink: #142b29;
+  --badge-green: #193831;
+  min-width: 0;
+  text-align: center;
+}
+.lui-badge-stage {
+  --badge-stage-height: clamp(230px, 33vh, 360px);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  container-type: inline-size;
+  width: 100%;
+  height: var(--badge-stage-height);
+}
+.lui-badge-layers,
+.lui-badge-layers > * {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.lui-badge-layers:popover-open {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: transparent;
+}
+.lui-badge-layers::backdrop {
+  pointer-events: none;
+  background: transparent;
+}
+.lui-badge-layers canvas {
+  z-index: 1;
+}
+.lui-badge-layers[data-resting='false'] .lui-badge-projection {
+  perspective: var(--badge-perspective);
+}
+.lui-badge-paper {
+  position: absolute;
+  aspect-ratio: 1024 / 728;
+  pointer-events: auto;
+}
+.lui-badge-print {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  text-align: left;
+  color-scheme: light;
+  font-family: 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
+}
+.lui-badge-layers[data-resting='false'] :is(.lui-badge-paper, .lui-badge-print) {
+  transform-style: preserve-3d;
+}
+.lui-badge-print:active {
+  cursor: grabbing;
+}
+.lui-badge-face {
+  position: absolute;
+  inset: 0;
+  container-type: inline-size;
+  overflow: hidden;
+  backface-visibility: hidden;
+  border-radius: 3.6% / 5.1%;
+  background: var(--badge-paper);
+  color: var(--badge-ink);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 728'%3E%3Cpath fill-rule='evenodd' d='M0 0h1024v728H0z M451 42a14 14 0 0 0 0 28h122a14 14 0 0 0 0-28z'/%3E%3C/svg%3E")
+    center / 100% 100% no-repeat;
+}
+.lui-badge-front {
+  transform: translateZ(var(--badge-print-depth, 0px));
+}
+.lui-badge-back {
+  transform: rotateY(180deg) translateZ(var(--badge-print-depth, 0px));
+  background: var(--badge-green);
+}
+.lui-badge-portrait,
+.lui-badge-company-image {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: #57786d;
+  background: #d7e5db;
+  font-size: 14cqw;
+}
+.lui-badge-portrait {
+  position: absolute;
+  inset: 3% auto 3% 2.15%;
+  width: 43.55%;
+  border-radius: 5% 1% 1% 5%;
+}
+.lui-badge-portrait svg {
+  width: 15cqw;
+  height: 15cqw;
+  display: block;
+}
+.lui-badge-face img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lui-badge-portrait img {
+  object-position: 50% 28%;
+}
+.lui-badge-brand,
+.lui-badge-member,
+.lui-badge-team {
+  position: absolute;
+  left: 50.4%;
+  right: 4.7%;
+}
+.lui-badge-brand,
+.lui-badge-back > strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-style: italic;
+  font-weight: 700;
+}
+.lui-badge-brand {
+  left: 59%;
+  top: 7.4%;
+  color: #315f55;
+  font-size: 4.7cqw;
+  text-align: right;
+}
+.lui-badge-member {
+  top: 28%;
+  display: grid;
+  gap: 2.9cqw;
+}
+.lui-badge-member strong,
+.lui-badge-member span,
+.lui-badge-team strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.lui-badge-member strong {
+  font-size: 10.9cqw;
+  line-height: 1.1;
+  letter-spacing: 0.04em;
+  -webkit-line-clamp: 1;
+}
+.lui-badge-member span {
+  font-size: max(10px, 4.5cqw);
+  line-height: 1.2;
+  color: #35534b;
+}
+.lui-badge-team {
+  bottom: 6.8%;
+  border-top: 0.2cqw solid #b6c6b9;
+  padding-top: 2cqw;
+}
+.lui-badge-team span {
+  display: block;
+  color: #5f7169;
+  font-size: max(9px, 2.8cqw);
+}
+.lui-badge-team strong {
+  margin-top: 0.5cqw;
+  font-size: max(10px, 4.1cqw);
+  line-height: 1.23;
+}
+.lui-badge-company-image {
+  position: absolute;
+  inset: 0 0 19.23%;
+}
+.lui-badge-company-image img {
+  object-position: center;
+}
+.lui-badge-back > strong {
+  position: absolute;
+  left: 5.2%;
+  right: 5.2%;
+  top: 84.5%;
+  color: #f3f7ea;
+  font-size: 5.3cqw;
+}
+.lui-badge-static {
+  position: absolute;
+  width: min(82%, calc(var(--badge-stage-height) * 0.85));
+  aspect-ratio: 1024 / 728;
+  top: 56%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+.lui-badge-static .lui-badge-print {
+  touch-action: pan-y;
+  cursor: pointer;
+}
+:is(.lui-badge-static, .lui-badge-layers[data-resting='true']) .lui-badge-face {
+  transform: none;
+}
+:is(.lui-badge-static, .lui-badge-layers[data-resting='true']) .lui-badge-face[aria-hidden='true'] {
+  display: none;
+}
+.lui-badge-static-clip {
+  position: absolute;
+  bottom: 96%;
+  left: 46%;
+  width: 8%;
+  height: var(--badge-stage-height);
+  background: linear-gradient(90deg, #476d60, #629783 53%, #3b6558);
+  border-bottom: 1.9cqw solid #7e8989;
+  box-sizing: border-box;
+}
+.lui-badge-flip {
+  margin-top: var(--ui-space-2);
+  padding: 0 var(--ui-space-3);
+  min-height: var(--ui-control-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--ui-text-sm);
+  cursor: pointer;
+}
+.lui-badge-flip:hover {
+  background: var(--surface-hover);
+}
+.lui-badge-flip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
