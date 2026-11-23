@@ -13,6 +13,8 @@ import type {
 import { Button } from '../../components/ui/button';
 import { Select } from '../../components/ui/select';
 import { Switch } from '../../components/ui/switch';
+import { ImageGenerationSettings } from './image-generation-settings';
+import type { ImageGenerationApi } from '../../../../shared/contracts/image-generation';
 import { SearchSourceDialog } from './search-source-dialog';
 import { PluginManagementPage } from './plugin-management-page';
 import { notifyBackgroundChanged } from '../../../../plugins/renderer/background-layer';
@@ -23,7 +25,7 @@ export function ServiceSettingsPage({
   onOpenPluginMarket,
   active = true,
 }: {
-  services: SearchSettingsApi & PluginManagementApi & ConnectionApi;
+  services: ImageGenerationApi & SearchSettingsApi & PluginManagementApi & ConnectionApi;
   page: 'services' | 'plugins';
   onOpenPluginMarket?: () => void;
   active?: boolean;
@@ -204,6 +206,7 @@ export function ServiceSettingsPage({
             {message}
           </p>
         )}
+        <ImageGenerationSettings services={services} />
         {page === 'services' && provider && (
           <SearchSourceDialog
             key={provider.id}

@@ -4,6 +4,7 @@ import { pluginPromptDisplayText } from '../../shared/plugin-prompt.ts';
 import { createMessageInputContexts } from './message-input-contexts.ts';
 import { messageInputContextSchema } from '../../shared/contracts/message-input-context.ts';
 import { createMcpRepositories } from './mcp.ts';
+import type { ImageGenerationStore } from '../../application/ports/image-generation-store.ts';
 import type { McpStore } from '../../application/ports/mcp-store.ts';
 import { createMemoryRepositories } from './memory.ts';
 import { captureMemoryRunScopes, registerCompletedMemorySources } from './memory-sources.ts';
@@ -36,6 +37,7 @@ import type { SkillStore } from '../../application/ports/skill-store.ts';
 import type { SpeechStore } from '../../application/ports/speech-store.ts';
 import type { CharacterStore } from '../../application/ports/character-store.ts';
 import { createCharacterRepositories } from './characters.ts';
+import { createImageGenerationRepositories } from './image-generation.ts';
 import { createSpeechRepositories } from './speech.ts';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
@@ -275,6 +277,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       ConnectionStore &
       SkillStore &
       SpeechStore &
+      ImageGenerationStore &
       UsageStore &
       CharacterStore &
       CharacterLibraryStore &
@@ -296,6 +299,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         ConnectionStore &
         SkillStore &
         SpeechStore &
+        ImageGenerationStore &
         UsageStore &
         CharacterStore &
         CharacterLibraryStore &
@@ -318,6 +322,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         ConnectionStore &
         SkillStore &
         SpeechStore &
+        ImageGenerationStore &
         UsageStore &
         CharacterStore &
         CharacterLibraryStore &
@@ -684,6 +689,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...createConnectionRepositories(db),
     ...createSkillRepositories(db),
     ...createSpeechRepositories(db),
+    ...createImageGenerationRepositories(db, (action) => transaction(db, action)),
     ...createCharacterRepositories(db),
     ...characterLibrary,
     ...attempts,

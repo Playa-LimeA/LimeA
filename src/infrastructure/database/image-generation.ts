@@ -1,0 +1,132 @@
+import type { DatabaseSync } from 'node:sqlite';
+import type {
+  ImageGenerationStore,
+  ImageServiceRecord,
+} from '../../application/ports/image-generation-store.ts';
+import { imageReadResultSchema } from '../../shared/contracts/tools/image-read.ts';
+import { modelMessagePredicate } from './conversation-command-messages.ts';
+import { generatedImageResult } from '../../shared/contracts/image-generation.ts';
+
+export function createImageGenerationRepositories(
+  db: DatabaseSync,
+  transact: <T>(action: () => T) => T,
+): {
+  [K in keyof ImageGenerationStore]: (
+    ...args: Parameters<ImageGenerationStore[K]>
+  ) => Awaited<ReturnType<ImageGenerationStore[K]>>;
+} {
+  function getImageService(): ImageServiceRecord {
+    const row = db
+      .prepare(
+        'SELECT revision,enabled,endpoint,model,reference_mode AS refs,credential FROM image_generation_service WHERE singleton=1',
+      )
+      .get()!;
+    return {
+      revision: Number(row.revision),
+      enabled: !!row.enabled,
+      endpoint: String(row.endpoint),
+      model: String(row.model),
+      references: row.refs as ImageServiceRecord['references'],
+      credential: row.credential as string | null,
+    };
+  }
+  return {
+    getImageService,
+    saveImageService(input) {
+      const old = getImageService();
+      const key = input.credential ?? (old.endpoint === input.endpoint ? old.credential : null);
+      if (input.enabled && !key) throw new Error('image-key-required');
+      if (
+        !db
+          .prepare(
+            'UPDATE image_generation_service SET revision=revision+1, enabled=?,endpoint=?,model=?,reference_mode=?,credential=? WHERE singleton=1 AND revision=?',
+          )
+          .run(
+            Number(input.enabled),
+            input.endpoint,
+            input.model,
+            input.references,
+            key,
+            input.expectedRevision,
+          ).changes
+      )
+        throw new Error('image-config-changed');
+      return getImageService();
+    },
+    beginImageDispatch({ executionId, revision }) {
+      const result = db
+        .prepare(
+          `INSERT INTO image_generation_dispatch SELECT t.execution_id,s.revision,s.endpoint,s.model,'pending',?
+        FROM image_generation_service s, tool_executions t JOIN runs r ON r.run_id=t.run_id
+        WHERE s.revision=? AND s.enabled=1 AND s.credential IS NOT NULL AND t.execution_id=? AND t.name='GenerateImage' AND t.status='running' AND r.status='running'
+        ON CONFLICT(execution_id) DO NOTHING`,
+        )
+        .run(Date.now(), revision, executionId);
+      return result.changes > 0;
+    },
+    recordImageResponse({ executionId, rejected, detail }) {
+      transact(() => {
+        if (rejected)
+          db.prepare(
+            "UPDATE image_generation_dispatch SET status='failed' WHERE execution_id=? AND status='pending'",
+          ).run(executionId);
+        if (detail)
+          db.prepare(
+            "UPDATE tool_executions SET error_message=? WHERE execution_id=? AND name='GenerateImage' AND status='running'",
+          ).run(detail, executionId);
+      });
+    },
+    getImageDispatchStatus(id) {
+      return (
+        (db.prepare('SELECT status FROM image_generation_dispatch WHERE execution_id=?').get(id)
+          ?.status as 'pending' | 'completed' | 'failed' | undefined) ?? null
+      );
+    },
+    resolveGenerationReference({ sessionId, messageId, reference, preview }) {
+      const [kind, id] = reference.split(':');
+      if (!id) return null;
+      if (kind === 'attachment' && !preview) {
+        const row = db
+          .prepare(
+            `SELECT a.image_json AS image FROM message_attachments a JOIN messages m ON m.message_id=a.message_id
+          JOIN messages anchor ON anchor.message_id=? AND anchor.session_id=m.session_id
+          WHERE a.attachment_id=? AND a.state='bound' AND a.kind='image' AND a.session_id=? AND m.session_id=? AND m.sequence<=anchor.sequence AND ${modelMessagePredicate(db, 'm')}`,
+          )
+          .get(messageId, id, sessionId, sessionId);
+        return row?.image ? imageReadResultSchema.parse(JSON.parse(String(row.image))) : null;
+      }
+      if (kind !== 'generated') return null;
+      const row = db
+        .prepare(
+          `SELECT t.result_json AS result FROM tool_executions t JOIN message_parts p ON p.tool_execution_id=t.execution_id
+        JOIN messages m ON m.message_id=p.message_id JOIN messages anchor ON anchor.message_id=? AND anchor.session_id=m.session_id
+        WHERE t.execution_id=? AND t.name='GenerateImage' AND t.status='succeeded' AND m.session_id=? AND m.sequence<=anchor.sequence AND ${modelMessagePredicate(db, 'm')} AND (?=0 OR m.message_id=anchor.message_id)`,
+        )
+        .get(messageId, id, sessionId, Number(!!preview));
+      return row?.result ? generatedImageResult.parse(JSON.parse(String(row.result))).image : null;
+    },
+  };
+}
+export function confirmGeneratedImage(db: DatabaseSync, id: string, imageId: string) {
+  if (
+    id !== imageId ||
+    !db
+      .prepare(
+        "UPDATE image_generation_dispatch SET status='completed' WHERE execution_id=? AND status='pending'",
+      )
+      .run(id).changes
+  )
+    throw new Error('image-result-conflict');
+}
+export function settleGeneratedImages(db: DatabaseSync, runId: string) {
+  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='image_generation_dispatch'").get())
+    return;
+  db.prepare(
+    `UPDATE tool_executions SET status='unknown',error_code='image-result-unknown',finished_at=? WHERE run_id=? AND name='GenerateImage' AND status='running' AND EXISTS(SELECT 1 FROM image_generation_dispatch d WHERE d.execution_id=tool_executions.execution_id AND d.status='pending')`,
+  ).run(Date.now(), runId);
+  db.prepare(
+    `UPDATE tool_executions SET status=CASE WHEN EXISTS(SELECT 1 FROM image_generation_dispatch d WHERE d.execution_id=tool_executions.execution_id) THEN 'failed' ELSE 'cancelled' END,
+      error_code=CASE WHEN EXISTS(SELECT 1 FROM image_generation_dispatch d WHERE d.execution_id=tool_executions.execution_id) THEN 'image-provider-rejected' ELSE 'image-cancelled' END,finished_at=?
+      WHERE run_id=? AND name='GenerateImage' AND status IN ('input-streaming','queued','running') AND NOT EXISTS(SELECT 1 FROM image_generation_dispatch d WHERE d.execution_id=tool_executions.execution_id AND d.status!='failed')`,
+  ).run(Date.now(), runId);
+}

@@ -316,6 +316,14 @@ export function startBackend(modelFetch: typeof fetch): void {
         return services.speech.clone(operation.input);
       case 'get-plugin-settings':
         return services.plugins.settings();
+      case 'get-image-generation-settings':
+        return services.generation.settings();
+      case 'test-image-generation-model':
+        return services.generation.testModel(operation.expectedRevision);
+      case 'save-image-generation-settings':
+        return services.generation.save(operation.input, operation.credential);
+      case 'get-generated-image':
+        return services.generation.preview(operation.input);
       case 'get-search-settings':
         return services.search.settings();
       case 'select-search-provider':

@@ -167,6 +167,17 @@ export type BackendOperation =
     }
   | { type: 'clone-speech-voice'; input: import('../contracts/speech').SpeechCloneInput }
   | { type: 'get-plugin-settings' }
+  | { type: 'get-image-generation-settings' }
+  | { type: 'test-image-generation-model'; expectedRevision: number }
+  | {
+      type: 'save-image-generation-settings';
+      input: import('../contracts/image-generation').ImageConfigWrite;
+      credential?: string;
+    }
+  | {
+      type: 'get-generated-image';
+      input: import('../contracts/image-generation').ImagePreviewRequest;
+    }
   | { type: 'get-search-settings' }
   | { type: 'select-search-provider'; providerId: string | null }
   | {

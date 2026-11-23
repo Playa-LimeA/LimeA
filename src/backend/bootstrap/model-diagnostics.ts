@@ -4,6 +4,13 @@ import { redactImageData } from '../../shared/models/redact-image-data.ts';
 export type ModelDiagnosticLogger = (event: string, detail: unknown) => void;
 type ModelFetch = NonNullable<ModelFactoryDependencies['fetch']>;
 const MAX_BODY_LOG_BYTES = 64 * 1024;
+const imageStages: Record<string, string> = {
+  prepare: '准备请求',
+  send: '发起请求',
+  headers: '收到响应头',
+  bytes: '已取得图片数据',
+  saved: '已保存图片快照',
+};
 
 /** 只摘取思考控制字段，不记录消息、工具、密钥或自定义映射中的其他值。 */
 function requestReasoning(body: BodyInit | null | undefined) {
@@ -68,6 +75,33 @@ function createCompactFormatter(context: Record<string, unknown>) {
     const label = `[${group}${detail.requestId === undefined ? '' : ` / 请求 ${String(detail.requestId)}`}]`;
     let text: string;
     switch (event) {
+      case 'image.lookup':
+      case 'image.generation': {
+        const lookup = event === 'image.lookup';
+        const label = lookup ? '模型查询' : '生成';
+        const parts = [`[生图/${label} ${String(detail.id ?? '?').slice(0, 8)}]`];
+        if (detail.phase === 'failed') {
+          const reason =
+            detail.outcome === 'timeout'
+              ? '等待超时'
+              : detail.outcome === 'cancelled'
+                ? '已取消'
+                : '调用失败';
+          parts.push(reason, '最后阶段=' + imageStages[String(detail.lastPhase)]);
+        } else if (detail.phase === 'result') {
+          parts.push('查询结束', String(detail.outcome));
+        } else parts.push(imageStages[String(detail.phase)] ?? '未知阶段');
+        if (detail.route) parts.push(String(detail.route));
+        if (detail.code) parts.push(String(detail.code));
+        if (detail.status !== undefined) parts.push('HTTP ' + String(detail.status));
+        if (detail.hasRequestId !== undefined)
+          parts.push(detail.hasRequestId ? '有服务端请求号' : '无服务端请求号');
+        if (detail.bytes !== undefined) parts.push(String(detail.bytes) + ' 字节');
+        if (detail.width !== undefined && detail.height !== undefined)
+          parts.push(String(detail.width) + '×' + String(detail.height));
+        parts.push(String(detail.elapsedMs) + ' ms');
+        return parts.join(' · ');
+      }
       case 'backend.ready-for-diagnostics':
         text = '模型诊断已开启（摘要模式）';
         break;

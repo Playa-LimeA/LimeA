@@ -40,7 +40,10 @@ import {
 import { FileReferenceContext, type FileReferenceActions } from './file-reference-context';
 import { KnowledgeReferenceContext } from './knowledge-reference-context';
 import { parseRenderedKnowledgeReference } from '../../../../shared/knowledge-reference';
-import { fileReferenceMarkdownAdapter } from './file-reference-markdown';
+import {
+  createFileReferenceMarkdownAdapter,
+  fileReferenceMarkdownAdapter,
+} from './file-reference-markdown';
 import { LocalImage, LocalImageMessageContext } from './local-image';
 import { LOCAL_IMAGE_PREFIX } from '../../../../shared/local-image-reference';
 import { math } from './markdown-math';
@@ -379,6 +382,7 @@ export function AssistantMarkdown({
   streaming,
   className,
   fileReferences,
+  gallerySources = '',
   outputViews = false,
   externalMedia = true,
 }: {
@@ -386,6 +390,7 @@ export function AssistantMarkdown({
   streaming: boolean;
   className?: string;
   fileReferences?: FileReferenceActions | undefined;
+  gallerySources?: string;
   /** 仅助手正文启用，文件预览、角色说明和工具问题保持普通 Markdown。 */
   outputViews?: boolean;
   /** 受管知识页预览关闭远程图片与站点图标的自动获取。 */
@@ -411,6 +416,13 @@ export function AssistantMarkdown({
     [highlighter],
   );
   const localImages = useContext(LocalImageMessageContext);
+  const adapter = useMemo(
+    () =>
+      gallerySources
+        ? createFileReferenceMarkdownAdapter(undefined, gallerySources.split(' '))
+        : fileReferenceMarkdownAdapter,
+    [gallerySources],
+  );
   const knowledgeReferences = useContext(KnowledgeReferenceContext);
   const referencesAvailable =
     Boolean(fileReferences || localImages || knowledgeReferences) &&
@@ -432,7 +444,7 @@ export function AssistantMarkdown({
         <OutputStreamingContext.Provider value={streaming}>
           <Streamdown
             // Streamdown 的 memo 不比较 rehypePlugins；上下文启停必须重建清理配置。
-            key={referencesAvailable ? 'file-references' : 'markdown'}
+            key={referencesAvailable ? 'file-references:' + gallerySources : 'markdown'}
             className={cn('chat-markdown', className)}
             codeBlockMaxHeight="min(80vh, 720px)"
             components={markdownComponents}
@@ -450,9 +462,7 @@ export function AssistantMarkdown({
                 }
               : {})}
             plugins={plugins}
-            {...(referencesAvailable
-              ? { rehypePlugins: fileReferenceMarkdownAdapter.rehypePlugins }
-              : {})}
+            {...(referencesAvailable ? { rehypePlugins: adapter.rehypePlugins } : {})}
             tableMaxHeight="65vh"
           >
             {content}
