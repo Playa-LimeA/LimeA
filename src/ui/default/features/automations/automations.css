@@ -524,13 +524,6 @@
   align-items: flex-start;
   gap: var(--ui-space-5);
 }
-.automations-task:focus-visible,
-.automations-template-card:focus-visible,
-.automations-filter-item:focus-visible,
-.automations-weekday:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
 @container (max-width: 700px) {
   .automations-content {
     padding: var(--ui-space-6) var(--ui-space-5);

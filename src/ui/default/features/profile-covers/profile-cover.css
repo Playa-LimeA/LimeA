@@ -48,10 +48,6 @@
   background: rgb(15 23 29 / 94%);
   color: white;
 }
-.cover-album-navigation button:focus-visible {
-  outline: 2px solid white;
-  outline-offset: -3px;
-}
 @media (hover: hover) {
   .cover-album:not(:hover) :is(.profile-cover-actions, .cover-album-navigation):not(:focus-within) {
     opacity: 0;

@@ -84,13 +84,6 @@
   border-color: color-mix(in oklch, var(--primary) 32%, var(--border));
   background: color-mix(in oklch, var(--primary) 8%, var(--background));
 }
-.character-market-work:focus-visible,
-.character-market-card-preview:focus-visible,
-.character-market-page [data-slot='button']:focus-visible,
-.character-market-search input:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
 .character-market-work > svg {
   width: 18px;
   height: 18px;
@@ -156,8 +149,7 @@
   background: var(--background);
   transition: border-color 180ms ease-out;
 }
-.character-market-character:hover,
-.character-market-character:focus-within {
+.character-market-character:hover {
   border-color: var(--muted-foreground);
 }
 .character-market-card-preview {

@@ -29,10 +29,6 @@
 [data-plugin-settings-control] > [data-variant='outline'] {
   border-color: var(--border);
 }
-[data-plugin-settings-control] > :focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
 .plugin-manager-card-heading {
   display: flex;
   align-items: center;
@@ -322,10 +318,6 @@
 }
 .plugin-manager-group-toggle:hover {
   background: color-mix(in srgb, var(--muted) 55%, transparent);
-}
-.plugin-manager-group-toggle:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 .plugin-manager-group-icon {
   width: var(--ui-icon-sm);

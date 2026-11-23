@@ -17,10 +17,6 @@
   height: 100%;
   object-fit: cover;
 }
-.profile-page button:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
 .profile-card-body {
   padding: 0 clamp(16px, 3cqi, 30px) var(--ui-space-6);
 }

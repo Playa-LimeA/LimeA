@@ -68,17 +68,6 @@
   text-decoration-color: currentColor;
 }
 
-.disclaimer-page .disclaimer-content a.chat-inline-link:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-  border-radius: var(--ui-radius-xs);
-}
-
-.disclaimer-page:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
-
 @container (max-width: 540px) {
   .disclaimer-section {
     padding: var(--ui-space-4);

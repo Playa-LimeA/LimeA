@@ -154,12 +154,6 @@ html[data-background-active='wallpaper']
   background: color-mix(in oklab, var(--surface-hover) 36%, transparent);
 }
 
-html[data-background-active='wallpaper']
-  :is(.settings-nav-item, .plugin-market-filters [aria-pressed]):focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 /* 右侧工作区的文件与功能标签共用外壳，选中底色与导航保持同一层次。 */
 html[data-background-active='wallpaper']
   .workspace-tab:has(> .workspace-tab-trigger[data-state='active']) {

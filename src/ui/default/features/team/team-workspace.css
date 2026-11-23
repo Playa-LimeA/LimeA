@@ -284,11 +284,6 @@ button.team-title-pill:hover,
 button.team-title-pill[aria-expanded='true'] {
   background: var(--surface-hover);
 }
-button.team-title-pill:focus-visible,
-.team-badge-close:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
 .team-title-pill .team-avatar {
   width: 25px;
   height: 25px;
@@ -349,11 +344,6 @@ button.team-title-pill:focus-visible,
   background: var(--surface-raised);
   box-shadow: none;
 }
-.team-badge-tabs [role='tab']:focus-visible,
-.team-badge-tabs [role='tabpanel']:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
 .team-library-empty {
   display: grid;
   justify-items: center;
@@ -411,10 +401,6 @@ button.team-title-pill:focus-visible,
   font-size: var(--ui-text-caption);
   font-weight: 600;
   cursor: pointer;
-}
-.team-follow-up-list [role='switch']:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 .team-chat-split[data-overlay='true'] {
   --team-header-height: max(51px, calc(var(--ui-text-base) * 1.5 + 26px));
@@ -518,9 +504,6 @@ button.team-title-pill:focus-visible,
   padding: 6px 7px 6px 14px;
   border-radius: 24px;
 }
-.team-compose-box:focus-within {
-  border-color: var(--muted-foreground);
-}
 .team-compose textarea {
   flex: 1;
   min-width: 0;
@@ -573,11 +556,6 @@ button.team-title-pill:focus-visible,
 .team-picker-person input {
   position: absolute;
   opacity: 0;
-}
-.team-picker-person:focus-within,
-.team-root button:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
 }
 .team-picker-check {
   margin-inline-start: auto;

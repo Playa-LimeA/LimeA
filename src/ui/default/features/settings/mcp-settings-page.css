@@ -49,9 +49,11 @@
     border-color 140ms ease,
     background-color 140ms ease;
 }
-.mcp-service-card:hover,
-.mcp-service-card:focus-within {
+.mcp-service-card:hover {
   border-color: color-mix(in oklch, var(--primary) 35%, var(--border));
+  background: color-mix(in oklch, var(--settings-card-background) 92%, var(--surface-hover));
+}
+.mcp-service-card:focus-within {
   background: color-mix(in oklch, var(--settings-card-background) 92%, var(--surface-hover));
 }
 .mcp-service-icon {
@@ -285,12 +287,6 @@
 }
 .mcp-review-call > button {
   justify-self: start;
-}
-.mcp-settings summary:focus-visible,
-.mcp-choice input:focus-visible,
-.mcp-detail-heading h2:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 4px;
 }
 .mcp-form,
 .mcp-fields {

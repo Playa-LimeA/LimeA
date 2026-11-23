@@ -1416,10 +1416,6 @@ body[data-sidebar-resizing='true'] * {
   overscroll-behavior: contain;
   overflow-anchor: none;
 }
-.chat-scroll:focus-visible {
-  outline: 1px solid var(--ring);
-  outline-offset: -1px;
-}
 .chat-scroll-latest {
   position: absolute;
   z-index: 11;
@@ -1431,10 +1427,6 @@ body[data-sidebar-resizing='true'] * {
   border-radius: var(--ui-radius-pill);
   background: var(--popover);
   box-shadow: var(--ui-shadow-popover);
-}
-.chat-scroll-latest:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 .chat-turn-nav {
   position: absolute;
@@ -1973,10 +1965,6 @@ body[data-sidebar-resizing='true'] * {
   text-decoration: none;
   overflow-wrap: anywhere;
   transition: background-color 120ms ease-out;
-}
-.chat-assistant-content a.chat-inline-link:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
 }
 .chat-assistant-content a.chat-file-token {
   padding: 0.12em 0.32em;
@@ -2854,10 +2842,6 @@ body[data-sidebar-resizing='true'] * {
 .cy-composer__context-usage:focus-visible {
   color: var(--primary-ink);
 }
-.cy-composer__context-usage:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 1px;
-}
 .cy-composer__context-usage .ant-progress {
   display: flex;
   line-height: 1;
@@ -3269,11 +3253,6 @@ body[data-sidebar-resizing='true'] * {
 }
 .details-launcher-entry:active {
   background: var(--surface-raised);
-}
-.details-launcher-entry:focus-visible,
-.details-launcher-popover-close:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 .details-launcher-entry-label {
   min-width: 0;
@@ -3725,10 +3704,6 @@ body[data-sidebar-resizing='true'] * {
 .tool-approval-details summary:hover {
   color: var(--foreground);
 }
-.tool-approval-details summary:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
 .tool-approval-details[open] summary svg {
   transform: rotate(90deg);
 }
@@ -3863,10 +3838,12 @@ body[data-sidebar-resizing='true'] * {
 .ask-option:hover {
   background: var(--surface-hover);
 }
-.ask-option[data-selected='true'],
-.ask-other-option:focus-within {
+.ask-option[data-selected='true'] {
   background: var(--surface-hover);
   border-color: var(--primary-ink);
+}
+.ask-other-option:focus-within {
+  background: var(--surface-hover);
 }
 .ask-option input {
   margin-top: var(--ui-space-1);

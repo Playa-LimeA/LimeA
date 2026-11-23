@@ -54,10 +54,6 @@
 .plugin-launcher-tile:hover {
   background: var(--muted);
 }
-.plugin-launcher-tile:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 3px;
-}
 .plugin-launcher-icon {
   display: grid;
   width: 72px;

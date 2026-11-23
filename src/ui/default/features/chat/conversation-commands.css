@@ -49,10 +49,6 @@
   height: var(--ui-icon-md);
   color: var(--primary-ink);
 }
-.conversation-command-option:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
 .conversation-command-option:not([aria-disabled='true'])[aria-selected='true'] {
   background: color-mix(in oklab, var(--foreground) 6%, transparent);
 }
@@ -85,10 +81,6 @@
 .composer-add-trigger:not(:disabled):is(:hover, [data-state='open']) {
   background: var(--surface-hover);
   color: var(--foreground);
-}
-.composer-add-trigger:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
 }
 .ui-popover-content.composer-add-menu {
   width: min(12rem, var(--radix-dropdown-menu-content-available-width, 100vw));
@@ -155,9 +147,6 @@
   padding: 0 var(--ui-space-2) var(--ui-space-1);
   border-bottom: 1px solid var(--border-subtle);
   color: var(--muted-foreground);
-}
-.composer-skill-search:focus-within {
-  border-color: var(--ring);
 }
 .composer-skill-search > svg {
   flex: 0 0 auto;
@@ -256,10 +245,6 @@
 .conversation-command-chip:hover .conversation-command-chip-close,
 .conversation-command-chip-remove:focus-visible .conversation-command-chip-close {
   opacity: 1;
-}
-.conversation-command-chip-remove:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 .conversation-command-send {
   display: inline-flex;

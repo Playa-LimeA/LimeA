@@ -13,10 +13,6 @@
 .plugin-market-page .character-market-header {
   flex-wrap: wrap;
 }
-.plugin-market-actions a:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
 .plugin-market-search {
   position: relative;
   margin-top: 24px;
@@ -65,10 +61,6 @@
   background: none;
   cursor: pointer;
   border-radius: var(--radius);
-}
-.plugin-market-summary:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 4px;
 }
 .plugin-market-title {
   display: flex;

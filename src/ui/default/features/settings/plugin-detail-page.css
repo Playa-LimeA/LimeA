@@ -40,10 +40,6 @@
   font-weight: 650;
   overflow-wrap: anywhere;
 }
-.plugin-detail-identity h1:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 4px;
-}
 .plugin-detail-identity p {
   margin: var(--ui-space-1) 0 0;
   color: var(--muted-foreground);
@@ -232,10 +228,6 @@
 .plugin-manager-open-title:hover {
   text-decoration: underline;
   text-underline-offset: 4px;
-}
-.plugin-manager-open-title:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 4px;
 }
 @container (max-width:520px) {
   .plugin-detail-content {

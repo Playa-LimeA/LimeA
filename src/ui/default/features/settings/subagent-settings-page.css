@@ -186,10 +186,6 @@
 .subagent-settings-tool-group summary:hover {
   background: var(--surface-hover);
 }
-.subagent-settings-tool-group summary:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
 .subagent-settings-tool-group summary .subagent-settings-count {
   margin-left: auto;
 }

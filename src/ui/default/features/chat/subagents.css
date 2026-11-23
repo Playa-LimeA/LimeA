@@ -52,10 +52,6 @@
 .subagent-task-row:hover {
   background: var(--surface);
 }
-.subagent-task-row:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
 .subagent-task-icon {
   width: 18px;
   height: 18px;
@@ -237,9 +233,6 @@
   border: 1px solid var(--border);
   border-radius: var(--ui-radius-input);
   background: var(--surface);
-}
-.subagent-composer:focus-within {
-  border-color: var(--ring);
 }
 .subagent-composer textarea {
   min-width: 0;

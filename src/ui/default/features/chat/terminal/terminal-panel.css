@@ -54,10 +54,6 @@
   color: var(--foreground);
   background: var(--surface-hover);
 }
-.user-terminal-tab button:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
 .user-terminal-empty {
   margin: auto;
   padding: var(--ui-space-4);

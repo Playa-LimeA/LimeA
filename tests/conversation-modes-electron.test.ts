@@ -215,7 +215,15 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     const expandedWidth = await sidebarWidth();
     assert.ok(expandedWidth >= 179);
     assert.equal(await visible().getByRole('navigation', { name: '工作区入口' }).count(), 0);
+    const teamComposer = visible().locator('.team-compose-box');
+    const initialBorder = await teamComposer.evaluate(
+      (box) => getComputedStyle(box).borderTopColor,
+    );
     await visible().getByRole('textbox', { name: '给助理发消息' }).fill('给助理的草稿');
+    assert.equal(
+      await teamComposer.evaluate((box) => getComputedStyle(box).borderTopColor),
+      initialBorder,
+    );
     await page.keyboard.press('Control+n');
     await switchTo('Work');
     assert.equal(await textarea().inputValue(), 'Work 的草稿');

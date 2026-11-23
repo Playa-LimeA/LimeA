@@ -46,10 +46,6 @@
   border-color: var(--muted-foreground);
   background: var(--surface-raised);
 }
-.knowledge-library-card:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 3px;
-}
 .knowledge-library-icon {
   display: grid;
   flex-shrink: 0;
@@ -485,10 +481,6 @@
   border-radius: var(--ui-radius-sm);
   background: color-mix(in oklch, var(--destructive) 8%, var(--background));
   color: var(--destructive);
-}
-.knowledge-settings-page :is(button, input, textarea):focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 .knowledge-preview-dialog {
   width: min(900px, calc(100vw - var(--ui-space-8)));

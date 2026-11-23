@@ -74,20 +74,12 @@
   background: var(--surface-raised);
   color: var(--foreground);
 }
-.file-view-toggle > .file-view-toggle-button:focus-visible {
-  outline: 1px solid var(--ring);
-  outline-offset: -1px;
-}
 .file-markdown-scroll {
   flex: 1;
   min-height: 0;
   min-width: 0;
   overflow: auto;
   padding: var(--ui-space-4) var(--ui-space-6) var(--ui-space-8);
-}
-.file-markdown-scroll:focus-visible {
-  outline: 1px solid var(--ring);
-  outline-offset: -1px;
 }
 .file-markdown-content {
   width: 100%;
@@ -190,9 +182,6 @@
   border-radius: var(--ui-radius-sm);
   color: var(--subtle-foreground);
 }
-.file-search:focus-within {
-  border-color: var(--ring);
-}
 .file-search input {
   height: 26px;
   min-width: 0;
@@ -224,10 +213,6 @@
   overflow-y: auto;
   padding-block: var(--ui-space-3);
   outline: none;
-}
-.file-code-scroll:focus-visible {
-  outline: 1px solid var(--ring);
-  outline-offset: -1px;
 }
 .file-code-lines {
   position: relative;
@@ -375,11 +360,6 @@
   background: color-mix(in oklch, var(--foreground) 8%, transparent);
   color: var(--foreground);
 }
-.file-tree-row[data-focus-visible],
-.file-tree-row:focus-visible {
-  outline: 1px solid var(--ring);
-  outline-offset: -1px;
-}
 .file-tree-row > svg,
 .file-tree-row > img {
   flex-shrink: 0;
@@ -404,10 +384,6 @@
 }
 .file-tree-chevron svg[data-expanded='true'] {
   transform: rotate(90deg);
-}
-.file-tree-chevron:focus-visible {
-  outline: 1px solid var(--ring);
-  border-radius: 2px;
 }
 .file-tree-guides {
   position: absolute;

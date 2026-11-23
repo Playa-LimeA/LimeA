@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { MantineProvider } from '@mantine/core';
+import { createTheme, MantineProvider } from '@mantine/core';
 import { I18nextProvider } from 'react-i18next';
 import type { UiPlugin } from '../../plugins/renderer/ui-plugin';
 import { PluginToolPresentationProvider } from '../../plugins/renderer/tool-presentation';
@@ -10,9 +10,15 @@ import { useColorScheme } from './theme/use-theme';
 import type { ReactNode } from 'react';
 import './theme/base.css';
 
+const theme = createTheme({ focusRing: 'never' });
+
 function ThemeProvider({ children }: { children: ReactNode }) {
   const colorScheme = useColorScheme();
-  return <MantineProvider forceColorScheme={colorScheme}>{children}</MantineProvider>;
+  return (
+    <MantineProvider theme={theme} forceColorScheme={colorScheme}>
+      {children}
+    </MantineProvider>
+  );
 }
 
 export const defaultUi: UiPlugin = {

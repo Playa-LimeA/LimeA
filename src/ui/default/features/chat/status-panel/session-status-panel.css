@@ -690,9 +690,6 @@
 .session-status-dialog-input::placeholder {
   color: var(--subtle-foreground);
 }
-.session-status-dialog-input:focus-visible {
-  border-color: var(--primary-ink);
-}
 .session-status-dialog-hint {
   margin: 0;
   color: var(--subtle-foreground);

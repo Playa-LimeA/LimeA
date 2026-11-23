@@ -99,10 +99,6 @@
   color: var(--foreground);
   padding: var(--ui-space-4) var(--ui-space-5);
 }
-.memory-settings-details > summary:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -4px;
-}
 .memory-policy-details {
   margin-top: var(--ui-space-3);
 }

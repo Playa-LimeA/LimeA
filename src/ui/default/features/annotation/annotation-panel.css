@@ -85,10 +85,6 @@
 .annotation-item-select:hover {
   background: var(--surface-hover);
 }
-.annotation-item-select:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
 .annotation-item-select:disabled {
   pointer-events: none;
   opacity: 0.5;
@@ -139,10 +135,6 @@
 }
 .annotation-item-note::placeholder {
   color: var(--muted-foreground);
-}
-.annotation-item-note:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
 }
 .annotation-panel-error {
   display: flex;

@@ -1305,10 +1305,6 @@
 .command-setting-row p {
   margin: 0;
 }
-.settings-page [data-slot='switch']:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 4px;
-}
 .command-setting-row [data-slot='switch-thumb'],
 .skill-setting-row [data-slot='switch-thumb'] {
   background: var(--foreground);
@@ -1358,10 +1354,6 @@
 .settings-accent-swatch:hover {
   filter: brightness(1.12);
 }
-.settings-accent-swatch:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
 .settings-accent-swatch[data-selected='true'] {
   border-color: var(--foreground);
   box-shadow: inset 0 0 0 2px var(--surface-raised);
@@ -1385,10 +1377,6 @@
 }
 .settings-color-trigger:hover {
   background: var(--surface-hover);
-}
-.settings-color-trigger:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 .settings-color-trigger[data-selected='true'] {
   border-color: var(--primary-ink);
@@ -1627,10 +1615,6 @@
 .speech-engine-card[aria-pressed='true']:hover {
   background: color-mix(in oklab, var(--primary) 12%, var(--settings-card-background));
 }
-.speech-engine-card:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
-}
 .speech-engine-copy {
   display: flex;
   flex: 1;
@@ -1717,10 +1701,6 @@
 .speech-voice-option:hover,
 .speech-voice-option[aria-pressed='true'] {
   background: var(--accent);
-}
-.speech-voice-option:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
 }
 .speech-voice-info {
   display: grid;

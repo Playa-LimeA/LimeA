@@ -200,12 +200,6 @@
 .chat-output-data summary:hover {
   color: var(--foreground);
 }
-.chat-output-data summary:focus-visible,
-.chat-output-source:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
-  border-radius: var(--ui-radius-xs);
-}
 .chat-output-data-body {
   position: relative;
   margin-top: var(--ui-space-2);

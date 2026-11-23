@@ -34,7 +34,7 @@ function Slider({
         aria-describedby={ariaDescribedBy}
         aria-valuetext={ariaValueText}
         data-slot="slider-thumb"
-        className="block size-3.5 shrink-0 rounded-full border-2 border-primary-ink bg-background shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        className="block size-3.5 shrink-0 rounded-full border-2 border-primary-ink bg-background shadow-sm outline-none"
       />
     </SliderPrimitive.Root>
   );

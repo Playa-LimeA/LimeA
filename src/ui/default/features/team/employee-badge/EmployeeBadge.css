@@ -246,7 +246,3 @@
   overflow-wrap: anywhere;
   font-weight: 600;
 }
-.lui-badge-print:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
-}

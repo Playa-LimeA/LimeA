@@ -171,13 +171,6 @@
   background: var(--surface-hover);
 }
 
-.file-change-summary-toggle:focus-visible,
-.file-change-file:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-  border-radius: var(--ui-radius-sm);
-}
-
 .file-change-error {
   display: flex;
   align-items: center;
@@ -276,16 +269,6 @@
   background: var(--surface-hover);
 }
 
-.file-change-settings-option:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
-
-.file-change-settings-option [data-slot='switch']:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 .file-change-settings-option > svg:last-child {
   margin-left: auto;
 }
@@ -354,11 +337,6 @@
   outline: none;
 }
 
-.file-change-review-scroll:focus-visible {
-  outline: 1px solid var(--ring);
-  outline-offset: -1px;
-}
-
 .file-change-review-list {
   position: relative;
   width: 100%;
@@ -416,11 +394,6 @@
 
 .file-change-review-file[data-selected='true'] > .file-change-review-file-heading {
   border-color: color-mix(in oklch, var(--foreground) 20%, var(--border));
-}
-
-.file-change-review-file-heading:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
 }
 
 .file-change-review-file-heading .file-change-location {
@@ -519,10 +492,6 @@
   background: transparent;
   box-shadow: none;
   font-size: var(--ui-text-sm);
-}
-
-.file-change-tree-filter:focus-within {
-  border-color: var(--ring);
 }
 
 .file-change-tree .file-tree-name {

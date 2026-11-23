@@ -33,10 +33,6 @@
 .image-viewer-viewport:active {
   cursor: grabbing;
 }
-.image-viewer-viewport:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
 .image-viewer-stage {
   position: relative;
   min-width: 100%;
@@ -212,10 +208,6 @@
   color: var(--muted-foreground);
   font-size: var(--ui-text-caption);
   overflow-wrap: anywhere;
-}
-.chat-local-image:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 .image-snapshot-header {
   display: flex;
