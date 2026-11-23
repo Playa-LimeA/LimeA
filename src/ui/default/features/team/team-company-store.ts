@@ -1,4 +1,5 @@
 import { createStore, get, update } from 'idb-keyval';
+import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 
 const image = z.string().startsWith('data:image/webp;base64,').nullable();
@@ -14,9 +15,37 @@ export type TeamCompany = z.infer<typeof companySchema>;
 const store = createStore('limea-team-preview', 'companies');
 const key = 'company';
 
-export async function readCompany(): Promise<TeamCompany | null> {
-  const stored = await get<unknown>(key, store);
-  return stored === undefined ? null : companySchema.parse(stored);
+type CompanySnapshot = { company: TeamCompany | null | undefined; failed: boolean };
+let snapshot: CompanySnapshot = { company: undefined, failed: false };
+const listeners = new Set<() => void>();
+
+function publish(next: CompanySnapshot) {
+  snapshot = next;
+  for (const listener of listeners) listener();
+}
+
+export async function loadCompany() {
+  if (snapshot.failed) publish({ company: undefined, failed: false });
+  const before = snapshot;
+  try {
+    const stored = await get<unknown>(key, store);
+    const company = stored === undefined ? null : companySchema.parse(stored);
+    if (snapshot === before) publish({ company, failed: false });
+  } catch {
+    if (snapshot === before) publish({ company: undefined, failed: true });
+  }
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  if (listeners.size === 1) void loadCompany();
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function useTeamCompany() {
+  return useSyncExternalStore(subscribe, () => snapshot);
 }
 
 async function changeCompany(change: (previous: TeamCompany | null) => TeamCompany) {
@@ -29,13 +58,15 @@ async function changeCompany(change: (previous: TeamCompany | null) => TeamCompa
     },
     store,
   );
-  return saved;
+  publish({ company: saved, failed: false });
 }
 
 export function saveCompanyProfile(profile: CompanyProfile, creating: boolean) {
   return changeCompany((previous) => {
     if (creating && previous) return previous;
-    return { ...profileSchema.parse(profile), memberIds: previous?.memberIds ?? [] };
+    const details = profileSchema.parse(profile);
+    const memberIds = previous?.memberIds ?? [];
+    return { ...details, memberIds };
   });
 }
 

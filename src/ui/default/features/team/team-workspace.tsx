@@ -3,21 +3,18 @@ import { Building2, Plus, Search, Star, UserRoundPlus, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels';
 import type { DesktopApi } from '../../../../shared/contracts/app';
-import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-library';
 import type { ConversationMode } from '../../../../shared/conversation-modes';
-import { characterAvatarUrl } from '../../components/character-avatar';
-import { Button } from '../../components/ui/button';
 import { SidebarActionToast, SidebarUserFooter } from '../chat/sidebar-user-footer';
 import { UserProfileDialog } from '../chat/user-profile-dialog';
 import { WorkspaceTitlebar } from '../chat/workspace-titlebar';
 import { TeamBadgePanel, teamBadgePanelId, type TeamPreviewPlanId } from './team-badge-panel';
-import { TeamCompanyForm } from './team-company-form';
+import { TeamCompanyForm, TeamCompanyLoading } from './team-company-form';
+import { useTeamMembers } from './use-team-members';
 import {
   inviteToCompany,
-  readCompany,
+  useTeamCompany,
   saveCompanyProfile,
   type CompanyProfile,
-  type TeamCompany,
 } from './team-company-store';
 import {
   assistantId,
@@ -40,7 +37,7 @@ interface TeamWorkspaceProps {
   avatarUrl: string | null;
   onNicknameChange: (nickname: string) => void;
   onAvatarChange: (avatarUrl: string | null) => void;
-  onOpenSettings: () => void;
+  onOpenSettings: (page?: 'company') => void;
   onModeChange: (mode: ConversationMode) => void;
 }
 
@@ -55,15 +52,16 @@ export function TeamWorkspace({
   onModeChange,
 }: TeamWorkspaceProps) {
   const { t, i18n } = useTranslation('shell');
-  const [installed, setInstalled] = useState<TeamPerson[]>([]);
-  const [company, setCompany] = useState<TeamCompany | null>();
-  const [companyLoadError, setCompanyLoadError] = useState(false);
-  const [companyRetry, setCompanyRetry] = useState(0);
-  const [editingCompany, setEditingCompany] = useState(false);
+  const { company, failed } = useTeamCompany();
+  const {
+    members: people,
+    candidates,
+    emptyLibrary,
+    loadState,
+    reload,
+  } = useTeamMembers(services, active, company?.memberIds);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileContainer, setProfileContainer] = useState<HTMLDivElement | null>(null);
-  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'failed'>('loading');
-  const [retry, setRetry] = useState(0);
   const [rooms, setRooms] = useState<TeamRoom[]>([]);
   const [selected, setSelected] = useState(assistantId);
   const [badgeConversation, setBadgeConversation] = useState<string | null>(null);
@@ -83,30 +81,10 @@ export function TeamWorkspace({
   const [history, setHistory] = useState<Record<string, TeamMessage[]>>({});
   const search = useRef<HTMLInputElement>(null);
   const badgeTrigger = useRef<HTMLButtonElement>(null);
-  const joined = new Set(company?.memberIds);
-  const people = installed.filter((person) => joined.has(person.id));
 
-  useEffect(() => {
-    let current = true;
-    setCompanyLoadError(false);
-    void readCompany()
-      .then((value) => {
-        if (current) setCompany(value);
-      })
-      .catch(() => {
-        if (current) setCompanyLoadError(true);
-      });
-    return () => {
-      current = false;
-    };
-  }, [companyRetry]);
-
-  async function saveProfile(profile: CompanyProfile) {
-    const creating = !company;
-    const saved = await saveCompanyProfile(profile, creating);
-    setCompany(saved);
-    setEditingCompany(false);
-    if (creating) setPicking('invite');
+  async function createCompany(profile: CompanyProfile) {
+    await saveCompanyProfile(profile, true);
+    setPicking('invite');
   }
 
   const greetNewMembers = useEffectEvent((members: TeamPerson[]) => {
@@ -129,36 +107,8 @@ export function TeamWorkspace({
   });
 
   useEffect(() => {
-    if (company)
-      greetNewMembers(installed.filter((person) => company.memberIds.includes(person.id)));
-  }, [company, installed]);
-
-  useEffect(() => {
-    if (!active) return;
-    let current = true;
-    setLoadState('loading');
-    void services
-      .characterLibrary({ type: 'list' })
-      .then((cards) => {
-        if (!current) return;
-        const members = cards
-          .filter((card) => card.characterId !== BLANK_CHARACTER_ID)
-          .map((card) => ({
-            id: card.characterId,
-            name: card.name,
-            avatar: characterAvatarUrl({ mode: 'custom', avatar: card.avatar }),
-            cover: card.cover,
-          }));
-        setInstalled(members);
-        setLoadState('ready');
-      })
-      .catch(() => {
-        if (current) setLoadState('failed');
-      });
-    return () => {
-      current = false;
-    };
-  }, [active, services, retry]);
+    if (people.length) greetNewMembers(people);
+  }, [people]);
 
   useEffect(() => {
     if (searching && active && !collapsed) search.current?.focus();
@@ -245,7 +195,7 @@ export function TeamWorkspace({
         showModes
         onModeChange={onModeChange}
         sidebarId="team-sidebar"
-        showSidebarToggle={!!company && !editingCompany}
+        showSidebarToggle={!!company}
         sidebarCollapsed={collapsed}
         onToggleSidebar={() => {
           if (collapsed) sidebarRef.current?.expand();
@@ -256,25 +206,10 @@ export function TeamWorkspace({
       />
       {company === undefined ? (
         <section className="team-company-page">
-          <div className="team-company-status" role="status">
-            {companyLoadError ? (
-              <>
-                <p>{t('chat.team.companyLoadError')}</p>
-                <Button variant="outline" onClick={() => setCompanyRetry((value) => value + 1)}>
-                  {t('chat.team.retryCompany')}
-                </Button>
-              </>
-            ) : (
-              t('chat.team.loadingCompany')
-            )}
-          </div>
+          <TeamCompanyLoading failed={failed} />
         </section>
-      ) : !company || editingCompany ? (
-        <TeamCompanyForm
-          profile={company}
-          onSave={saveProfile}
-          onCancel={() => setEditingCompany(false)}
-        />
+      ) : !company ? (
+        <TeamCompanyForm profile={null} onSave={createCompany} />
       ) : (
         <Group
           className="team-layout"
@@ -312,7 +247,7 @@ export function TeamWorkspace({
                 type="button"
                 title={t('chat.team.editCompany')}
                 aria-label={t('chat.team.editCompany')}
-                onClick={() => setEditingCompany(true)}
+                onClick={() => onOpenSettings('company')}
               >
                 <span className="team-company-mark">
                   {company.icon ? <img src={company.icon} alt="" /> : <Building2 />}
@@ -408,7 +343,7 @@ export function TeamWorkspace({
                   className="team-note-button"
                   type="button"
                   title={t('chat.team.retry')}
-                  onClick={() => setRetry((value) => value + 1)}
+                  onClick={reload}
                 >
                   {t('chat.team.retry')}
                 </button>
@@ -433,7 +368,7 @@ export function TeamWorkspace({
               nickname={nickname}
               avatarUrl={avatarUrl}
               onOpenProfile={() => setProfileOpen(true)}
-              onOpenSettings={onOpenSettings}
+              onOpenSettings={() => onOpenSettings()}
               onQuit={() => void services.quitApp().catch(() => undefined)}
             />
           </Panel>
@@ -524,7 +459,7 @@ export function TeamWorkspace({
           </Panel>
         </Group>
       )}
-      {active && company && !editingCompany && <SidebarActionToast />}
+      {active && company && <SidebarActionToast />}
       <UserProfileDialog
         container={profileContainer}
         open={active && profileOpen}
@@ -538,19 +473,17 @@ export function TeamWorkspace({
         <TeamPicker
           key={picking}
           purpose={picking}
-          people={
-            picking === 'invite' ? installed.filter((person) => !joined.has(person.id)) : people
-          }
-          emptyLibrary={!installed.length}
+          people={picking === 'invite' ? candidates : people}
+          emptyLibrary={emptyLibrary}
           loadState={loadState}
-          onRetry={() => setRetry((value) => value + 1)}
+          onRetry={reload}
           onClose={() => setPicking(null)}
           onInvite={() => setPicking('invite')}
           onStart={
             picking === 'chat'
               ? start
               : async (selection) => {
-                  setCompany(await inviteToCompany(selection.map((person) => person.id)));
+                  await inviteToCompany(selection.map((person) => person.id));
                   setPicking(null);
                 }
           }

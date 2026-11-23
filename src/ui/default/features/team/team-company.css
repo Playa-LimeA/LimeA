@@ -19,8 +19,61 @@
   font-weight: 650;
   letter-spacing: -0.025em;
 }
-.team-company-form header p,
-.team-company-cover-field > small {
+.team-company-settings-form .team-company-form {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+.team-company-settings-form h1 {
+  font-size: var(--ui-text-title);
+}
+.team-company-settings-form .team-company-cover-wrap {
+  max-width: 320px;
+}
+.team-company-settings-form footer [role='status'] {
+  margin-inline-end: auto;
+  align-self: center;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+}
+.team-company-members {
+  margin-top: var(--ui-space-8);
+}
+.team-company-members header,
+.team-company-members li {
+  display: flex;
+  gap: var(--ui-space-3);
+  align-items: center;
+}
+.team-company-members header {
+  justify-content: space-between;
+  margin-bottom: var(--ui-space-4);
+}
+.team-company-members h2 {
+  margin: 0;
+}
+.team-company-members ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: var(--ui-space-3);
+}
+.team-company-members li {
+  overflow-wrap: anywhere;
+  font-size: var(--ui-text-base);
+}
+.team-company-members p {
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+}
+@container (max-width: 540px) {
+  .team-company-settings-form .team-company-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .team-company-settings-form .team-company-cover-wrap {
+    max-width: 230px;
+  }
+}
+.team-company-form header p {
   color: var(--muted-foreground);
   margin-top: 6px;
   font-size: var(--ui-text-caption);
@@ -153,10 +206,6 @@
 .team-company-cover-remove svg {
   width: 14px;
   height: 14px;
-}
-.team-company-cover-field > small {
-  margin-top: 0;
-  font-size: var(--ui-text-sm);
 }
 .team-company-form footer {
   display: flex;

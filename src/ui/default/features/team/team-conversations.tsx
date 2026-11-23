@@ -77,7 +77,7 @@ export function TeamPicker({
   onRetry: () => void;
   onStart: (selection: TeamPerson[]) => Promise<void> | void;
   onClose: () => void;
-  onInvite: () => void;
+  onInvite?: () => void;
 }) {
   const { t } = useTranslation('shell');
   const [ids, setIds] = useState<string[]>([]);

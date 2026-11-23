@@ -1,35 +1,59 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { ArrowRight, Building2, ImagePlus, Pencil, Plus, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { prepareImagePreview } from '../../components/prepare-image-preview';
-import type { CompanyProfile } from './team-company-store';
+import { loadCompany, type CompanyProfile } from './team-company-store';
 import './team-company.css';
+
+export function TeamCompanyLoading({ failed }: { failed: boolean }) {
+  const { t } = useTranslation('shell');
+  return (
+    <div className="team-company-status" role="status">
+      {failed ? (
+        <>
+          <p>{t('chat.team.companyLoadError')}</p>
+          <Button variant="outline" onClick={() => void loadCompany()}>
+            {t('chat.team.retryCompany')}
+          </Button>
+        </>
+      ) : (
+        t('chat.team.loadingCompany')
+      )}
+    </div>
+  );
+}
 
 export function TeamCompanyForm({
   profile,
   onSave,
-  onCancel,
+  inSettings = false,
 }: {
   profile: CompanyProfile | null;
   onSave: (draft: CompanyProfile) => Promise<void>;
-  onCancel: () => void;
+  inSettings?: boolean;
 }) {
   const { t } = useTranslation('shell');
+  const headingId = useId();
+  const nameId = useId();
   const [name, setName] = useState(profile?.name ?? '');
   const [icon, setIcon] = useState(profile?.icon ?? null);
   const [cover, setCover] = useState(profile?.cover ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
   const iconInput = useRef<HTMLInputElement>(null);
   const coverInput = useRef<HTMLInputElement>(null);
   const composing = useRef(false);
+  const dirty =
+    !profile || name.trim() !== profile.name || icon !== profile.icon || cover !== profile.cover;
 
   async function pickImage(file: File | undefined, kind: 'icon' | 'cover') {
     if (!file) return;
     setBusy(true);
     setError('');
+    setSaved(false);
     try {
       const value =
         kind === 'icon'
@@ -45,11 +69,13 @@ export function TeamCompanyForm({
   }
 
   async function submit() {
-    if (!name.trim() || busy) return;
+    if (!name.trim() || busy || !dirty) return;
     setBusy(true);
     setError('');
     try {
       await onSave({ name: name.trim(), icon, cover });
+      setName(name.trim());
+      setSaved(true);
     } catch {
       setError(t('chat.team.companySaveError'));
     } finally {
@@ -58,7 +84,10 @@ export function TeamCompanyForm({
   }
 
   return (
-    <section className="team-company-page" aria-labelledby="team-company-heading">
+    <section
+      className={inSettings ? 'team-company-settings-form' : 'team-company-page'}
+      aria-labelledby={headingId}
+    >
       <form
         className="team-company-form"
         onSubmit={(event) => {
@@ -66,21 +95,22 @@ export function TeamCompanyForm({
           if (!composing.current) void submit();
         }}
       >
-        <header>
-          <h1 id="team-company-heading">
-            {t(profile ? 'chat.team.editCompany' : 'chat.team.createCompany')}
-          </h1>
+        <header className={inSettings ? 'settings-page-header' : undefined}>
+          <h1 id={headingId}>{t(inSettings ? 'settings.company' : 'chat.team.createCompany')}</h1>
           <p>{t(profile ? 'chat.team.editCompanyHelp' : 'chat.team.createCompanyHelp')}</p>
         </header>
         <fieldset className="team-company-fields" disabled={busy}>
           <div className="team-company-details">
-            <label htmlFor="team-company-name">{t('chat.team.companyName')}</label>
+            <label htmlFor={nameId}>{t('chat.team.companyName')}</label>
             <Input
-              id="team-company-name"
+              id={nameId}
               required
               maxLength={80}
               value={name}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => {
+                setName(event.target.value);
+                setSaved(false);
+              }}
               onCompositionStart={() => {
                 composing.current = true;
               }}
@@ -161,7 +191,6 @@ export function TeamCompanyForm({
                 </button>
               )}
             </div>
-            <small>{t('chat.team.coverPurpose')}</small>
             <input
               ref={coverInput}
               type="file"
@@ -182,12 +211,24 @@ export function TeamCompanyForm({
           </p>
         )}
         <footer>
+          {saved && !dirty && <span role="status">{t('chat.team.companySaved')}</span>}
           {profile && (
-            <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy || !dirty}
+              onClick={() => {
+                setName(profile.name);
+                setIcon(profile.icon);
+                setCover(profile.cover);
+                setError('');
+                setSaved(false);
+              }}
+            >
               {t('chat.team.cancelCompany')}
             </Button>
           )}
-          <Button type="submit" disabled={!name.trim() || busy}>
+          <Button type="submit" disabled={!name.trim() || busy || !dirty}>
             {t(profile ? 'chat.team.saveCompany' : 'chat.team.createCompany')}
             {!profile && <ArrowRight />}
           </Button>

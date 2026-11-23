@@ -78,6 +78,7 @@ import { CommandRunActions } from './command-run-actions';
 import { CommandMessageProvider } from './tools/command-message-provider';
 import { ModelSettingsPage } from '../settings/model-settings-page';
 import { SettingsSidebar, type SettingsPageId } from '../settings/settings-sidebar';
+import { CompanySettingsPage } from '../settings/company-settings-page';
 import { DisclaimerSettingsPage } from '../settings/disclaimer-settings-page';
 import { SpeechSettingsPage } from '../settings/speech-settings-page';
 import { SkillsSettingsPage } from '../settings/skills-settings-page';
@@ -135,7 +136,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
   }, [services]);
   const [mode, setMode] = useState<ActiveConversationMode>('work');
   const [teamView, setTeamView] = useState<'unvisited' | 'active' | 'hidden'>('unvisited');
-  const teamSettingsEntry = useRef<(() => void) | null>(null);
+  const teamSettingsEntry = useRef<((page?: 'company') => void) | null>(null);
   const [visited, setVisited] = useState<readonly ActiveConversationMode[]>(['work']);
   const [knowledgeChat, setKnowledgeChat] = useState<KnowledgeChatDraft | null>(null);
   const changeMode = useCallback((next: ConversationMode) => {
@@ -192,9 +193,9 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
             avatarUrl={avatarUrl}
             onNicknameChange={setNickname}
             onAvatarChange={setAvatarUrl}
-            onOpenSettings={() => {
+            onOpenSettings={(page) => {
               if (!teamSettingsEntry.current) return;
-              teamSettingsEntry.current();
+              teamSettingsEntry.current(page);
               changeMode(mode);
             }}
             onModeChange={changeMode}
@@ -225,7 +226,7 @@ function WorkspaceContent({
   onNicknameChange: (nickname: string) => void;
   onAvatarChange: (avatar: string | null) => void;
   conversationMode: ActiveConversationMode;
-  teamSettingsRef: Ref<() => void>;
+  teamSettingsRef: Ref<(page?: 'company') => void>;
   active: boolean;
   onModeChange: (mode: ConversationMode) => void;
   knowledgeChat: KnowledgeChatDraft | null;
@@ -703,8 +704,9 @@ function WorkspaceContent({
   const { toggleSidebar } = sidebarLayout;
   useImperativeHandle(
     teamSettingsRef,
-    () => () => {
+    () => (page?: 'company') => {
       if (sidebarCollapsed) toggleSidebar();
+      if (page) setSettingsPage(page);
       showSettings(true);
     },
     [showSettings, sidebarCollapsed, toggleSidebar],
@@ -1332,6 +1334,9 @@ function WorkspaceContent({
                             onManageCards={() => setSettingsPage('characters')}
                           />
                         )
+                      ) : settingsPage === 'company' ? (
+                        active &&
+                        activeView === 'settings' && <CompanySettingsPage services={services} />
                       ) : settingsPage === 'mcp' ? (
                         <McpSettingsPage services={services} />
                       ) : settingsPage === 'browser' ? (

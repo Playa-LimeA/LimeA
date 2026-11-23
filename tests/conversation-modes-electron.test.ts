@@ -14,6 +14,49 @@ import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
 
 declare const window: Window & { limea: DesktopApi };
 
+function launchWithProfile(profile: string) {
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    LIMEA_USER_DATA_DIR: profile,
+    LIMEA_DISABLE_SANDBOX_SETUP: '1',
+  };
+  delete env.ELECTRON_RUN_AS_NODE;
+  delete env.ELECTRON_RENDERER_URL;
+  return electron.launch({
+    executablePath: createRequire(import.meta.url)('electron') as string,
+    args: [resolve('.')],
+    env,
+  });
+}
+
+test('英文公司设置可在进入团队前创建公司', { timeout: 45000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'limea-company-settings-'));
+  let app: ElectronApplication | undefined;
+  try {
+    app = await launchWithProfile(profile);
+    const page = await app.firstWindow();
+    const root = page.locator('.workspace-root:visible');
+    await root.getByRole('button', { name: '用户菜单', exact: true }).click();
+    await page.getByRole('menuitem', { name: /^界面语言/ }).press('ArrowRight');
+    await page.getByRole('menuitemradio', { name: 'English', exact: true }).press('Enter');
+    await root.getByRole('button', { name: 'Open settings', exact: true }).click();
+    await root.getByRole('button', { name: 'Team', exact: true }).click();
+    await root.getByRole('heading', { name: 'Team', exact: true }).waitFor();
+    await root.getByRole('textbox', { name: 'Company name' }).fill('Firefly Studio');
+    await root.getByRole('button', { name: 'Create company' }).click();
+    await root.getByRole('heading', { name: 'Team members' }).waitFor();
+    await root.getByRole('button', { name: 'Back to workspace' }).click();
+    await root.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+    await root
+      .getByRole('button', { name: 'Edit company profile' })
+      .getByText('Firefly Studio')
+      .waitFor();
+  } finally {
+    await app?.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+});
+
 test('模式侧栏、草稿、后台流式回复、共享面板与重启回放', { timeout: 90000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-modes-ui-'));
   const requests: {
@@ -31,13 +74,6 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  const env: NodeJS.ProcessEnv = {
-    ...process.env,
-    LIMEA_USER_DATA_DIR: profile,
-    LIMEA_DISABLE_SANDBOX_SETUP: '1',
-  };
-  delete env.ELECTRON_RUN_AS_NODE;
-  delete env.ELECTRON_RENDERER_URL;
   let app: ElectronApplication | undefined;
   const errors: string[] = [];
   const logs: string[] = [];
@@ -57,11 +93,7 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     }
   };
   const launch = async () => {
-    app = await electron.launch({
-      executablePath: createRequire(import.meta.url)('electron') as string,
-      args: [resolve('.')],
-      env,
-    });
+    app = await launchWithProfile(profile);
     app.process().stdout?.on('data', (chunk: Buffer) => logs.push(chunk.toString()));
     app.process().stderr?.on('data', (chunk: Buffer) => logs.push(chunk.toString()));
     const page = await app.firstWindow();
@@ -138,18 +170,31 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     const inviteDialog = () => page.getByRole('dialog', { name: '邀请成员' });
     await inviteDialog().getByRole('button', { name: '稍后邀请' }).click();
     const companySettings = visible().getByRole('button', { name: '编辑公司资料' });
+    const backToTeam = visible().getByRole('button', { name: '返回 Team', exact: true });
     await companySettings.click();
+    await visible().getByRole('heading', { name: '公司设置', exact: true }).waitFor();
+    assert.equal(
+      await visible()
+        .getByRole('button', { name: '公司设置', exact: true })
+        .getAttribute('aria-current'),
+      'page',
+    );
     const picture = resolve('src/ui/default/assets/profile-covers/02-twilight-train.webp');
     await visible().locator('input[type=file][aria-label="公司图标"]').setInputFiles(picture);
     await visible().getByRole('button', { name: '移除图标' }).waitFor();
     await visible().locator('input[type=file][aria-label="公司封面"]').setInputFiles(picture);
     await visible().getByRole('button', { name: '移除封面' }).waitFor();
     await visible().getByRole('button', { name: '保存更改' }).click();
+    await visible().getByRole('status').filter({ hasText: '公司资料已保存' }).waitFor();
+    await backToTeam.click();
     await companySettings.locator('img').waitFor();
     await companySettings.click();
     await companyName.fill('未保存的改名');
     await visible().getByRole('button', { name: '移除封面' }).click();
     await visible().getByRole('button', { name: '取消', exact: true }).click();
+    assert.equal(await companyName.inputValue(), '星海工作室');
+    await visible().getByRole('button', { name: '移除封面' }).waitFor();
+    await backToTeam.click();
     const assistantTitle = visible()
       .getByRole('heading', { name: '助理', exact: true })
       .getByRole('button');
@@ -289,10 +334,17 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await chatPicker.getByRole('checkbox', { name: '流萤' }).waitFor();
     assert.equal(await chatPicker.getByRole('checkbox', { name: '知更鸟' }).count(), 0);
     await chatPicker.press('Escape');
-    await inviteFromSidebar.click();
+    await companySettings.click();
+    const companyMembers = visible().getByRole('region', { name: '公司成员' });
+    await companyMembers.getByText('流萤', { exact: true }).waitFor();
+    await companyName.fill('正在编辑的公司名称');
+    await companyMembers.getByRole('button', { name: '邀请成员' }).click();
     assert.equal(await inviteDialog().getByRole('checkbox', { name: '流萤' }).count(), 0);
     await inviteDialog().getByRole('checkbox', { name: '知更鸟' }).check();
     await inviteDialog().getByRole('button', { name: '确认邀请' }).click();
+    await companyMembers.getByText('知更鸟', { exact: true }).waitFor();
+    assert.equal(await companyName.inputValue(), '正在编辑的公司名称');
+    await backToTeam.click();
     const welcome = '你好，我是流萤。今天想聊些什么？';
     await fireflyRow.getByText(welcome, { exact: true }).waitFor();
     await visible().getByRole('button', { name: '搜索会话' }).click();
@@ -721,7 +773,7 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await visible().getByRole('button', { name: '知更鸟', exact: true }).waitFor();
     await restoredCompany.click();
     await visible().getByRole('button', { name: '移除封面' }).waitFor();
-    await visible().getByRole('button', { name: '取消', exact: true }).click();
+    await visible().getByRole('button', { name: '返回 Team', exact: true }).click();
     await switchTo('Chat');
     await visible().locator('.sidebar-session').first().click();
     await visible()

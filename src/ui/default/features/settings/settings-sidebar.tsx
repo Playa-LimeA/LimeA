@@ -7,11 +7,11 @@ import {
   Bot,
   Box,
   Brain,
+  BuildingComplex,
   Cable,
   Earth,
   FileText,
   Globe,
-  Monitor,
   Palette,
   Settings2,
   SlidersHorizontal,
@@ -43,6 +43,7 @@ export type SettingsPageId =
   | 'mcp'
   | 'memory'
   | 'browser'
+  | 'company'
   | 'subagents'
   | 'general'
   | 'preferences'
@@ -153,7 +154,12 @@ export function SettingsSidebar({
           page: 'browser',
           active: page === 'browser',
         },
-        { label: t('settings.computerControl'), icon: Monitor },
+        {
+          label: t('settings.company'),
+          icon: BuildingComplex,
+          page: 'company',
+          active: page === 'company',
+        },
         {
           label: t('settings.knowledgeBase'),
           icon: BookOpenText,
