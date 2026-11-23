@@ -524,7 +524,10 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           await page.getByRole('radio', { name: 'Learn', exact: true }).isDisabled(),
           false,
         );
-        assert.equal(await page.getByRole('radio', { name: /^Group/ }).isDisabled(), true);
+        assert.equal(
+          await page.getByRole('radio', { name: 'Team', exact: true }).isEnabled(),
+          true,
+        );
         assert.equal(await page.getByRole('radio', { name: 'Craft' }).count(), 0);
         await page.locator('.cy-mode-switch__label').filter({ hasText: 'Work' }).click();
         await page.getByRole('button', { name: '最大化' }).click();

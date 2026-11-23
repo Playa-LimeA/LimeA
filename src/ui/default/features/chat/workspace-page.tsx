@@ -32,6 +32,7 @@ import type { FileChangeDetailsIdentity } from './file-change-details';
 import { WorkspaceSidebar } from './workspace-sidebar';
 import { useWorkspaceSidebarLayout } from './use-workspace-sidebar-layout';
 import { WorkspaceTitlebar } from './workspace-titlebar';
+import { TeamWorkspace } from '../team/team-workspace';
 import { SidebarToggle } from './sidebar-toggle';
 import {
   ACTIVE_CONVERSATION_MODES,
@@ -123,10 +124,16 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
     };
   }, [services]);
   const [mode, setMode] = useState<ActiveConversationMode>('work');
+  const [teamView, setTeamView] = useState<'unvisited' | 'active' | 'hidden'>('unvisited');
   const [visited, setVisited] = useState<readonly ActiveConversationMode[]>(['work']);
   const [knowledgeChat, setKnowledgeChat] = useState<KnowledgeChatDraft | null>(null);
   const changeMode = useCallback((next: ConversationMode) => {
+    if (next === 'group') {
+      setTeamView('active');
+      return;
+    }
     if (!isActiveConversationMode(next)) return;
+    setTeamView((previous) => (previous === 'unvisited' ? previous : 'hidden'));
     setVisited((previous) => (previous.includes(next) ? previous : [...previous, next]));
     setMode(next);
   }, []);
@@ -158,13 +165,22 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
             onNicknameChange={setNickname}
             onAvatarChange={setAvatarUrl}
             conversationMode={item}
-            active={mode === item}
+            active={mode === item && teamView !== 'active'}
             onModeChange={changeMode}
             knowledgeChat={knowledgeChat?.mode === item ? knowledgeChat : null}
             onKnowledgeChat={openKnowledgeChat}
             onKnowledgeChatHandled={finishKnowledgeChat}
           />
         ))}
+        {teamView !== 'unvisited' && (
+          <TeamWorkspace
+            active={teamView === 'active'}
+            services={services}
+            nickname={nickname}
+            avatarUrl={avatarUrl}
+            onModeChange={changeMode}
+          />
+        )}
       </KnowledgeReferenceProvider>
     </SpeechProvider>
   );

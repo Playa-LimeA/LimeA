@@ -1,8 +1,12 @@
 import { SegmentedControl } from '@mantine/core';
-import { BookOpen, MessageCircle, Monitor, UsersRound } from 'lucide-react';
+import { BookOpen, BuildingComplex, MessageCircle, Monitor } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-import { MODE_CONFIG, type ConversationMode } from '../../../../shared/conversation-modes';
+import {
+  MODE_CONFIG,
+  isActiveConversationMode,
+  type ConversationMode,
+} from '../../../../shared/conversation-modes';
 export type { ConversationMode } from '../../../../shared/conversation-modes';
 
 interface ModeSwitchProps {
@@ -69,20 +73,17 @@ export function ModeSwitch({ value, onChange }: ModeSwitchProps) {
         },
         {
           value: 'group',
-          disabled: !MODE_CONFIG.group.available,
           label: (
             <>
-              <UsersRound {...iconProps} />
-              <span className="cy-mode-switch__text" title={t('chat.modeUnavailable')}>
-                {t('chat.modeGroup')} · {t('chat.modeUnavailable')}
-              </span>
+              <BuildingComplex {...iconProps} />
+              <span className="cy-mode-switch__text">{t('chat.modeGroup')}</span>
             </>
           ),
         },
       ]}
       name={`conversation-mode-${value}`}
       onChange={(mode) => {
-        if (MODE_CONFIG[mode as ConversationMode]?.available) onChange(mode as ConversationMode);
+        if (mode === 'group' || isActiveConversationMode(mode)) onChange(mode);
       }}
       value={value}
       vars={() => ({

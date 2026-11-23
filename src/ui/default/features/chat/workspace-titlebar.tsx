@@ -15,6 +15,7 @@ interface WorkspaceTitlebarProps {
   onModeChange: (mode: ConversationMode) => void;
   showModes: boolean;
   sidebarCollapsed: boolean;
+  sidebarId?: string;
   onToggleSidebar: () => void;
 }
 
@@ -24,6 +25,7 @@ export function WorkspaceTitlebar({
   onModeChange,
   showModes,
   sidebarCollapsed,
+  sidebarId = 'sidebar',
   onToggleSidebar,
 }: WorkspaceTitlebarProps) {
   const { t } = useTranslation('shell');
@@ -55,7 +57,11 @@ export function WorkspaceTitlebar({
   return (
     <header className="app-titlebar">
       <div className="app-titlebar-brand">
-        <SidebarToggle collapsed={sidebarCollapsed} onToggle={onToggleSidebar} />
+        <SidebarToggle
+          collapsed={sidebarCollapsed}
+          controls={sidebarId}
+          onToggle={onToggleSidebar}
+        />
         <img
           alt="LimeA"
           className="app-titlebar-logo"

@@ -6,9 +6,15 @@ interface SidebarToggleProps {
   collapsed: boolean;
   onToggle: () => void;
   side?: 'left' | 'right';
+  controls?: string;
 }
 
-export function SidebarToggle({ collapsed, onToggle, side = 'left' }: SidebarToggleProps) {
+export function SidebarToggle({
+  collapsed,
+  onToggle,
+  side = 'left',
+  controls,
+}: SidebarToggleProps) {
   const { t } = useTranslation('shell');
   const label =
     side === 'left'
@@ -17,7 +23,7 @@ export function SidebarToggle({ collapsed, onToggle, side = 'left' }: SidebarTog
 
   return (
     <button
-      aria-controls={side === 'left' ? 'sidebar' : 'details'}
+      aria-controls={controls ?? (side === 'left' ? 'sidebar' : 'details')}
       aria-expanded={!collapsed}
       aria-label={label}
       className="cy-sidebar-toggle"

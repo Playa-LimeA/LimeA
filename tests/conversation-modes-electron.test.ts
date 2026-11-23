@@ -112,8 +112,64 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
       await visible().getByRole('radio', { name: 'Learn', exact: true }).isDisabled(),
       false,
     );
-    assert.equal(await visible().getByRole('radio', { name: /Group/ }).isDisabled(), true);
     await textarea().fill('Work 的草稿');
+    await switchTo('Team');
+    await visible().getByRole('heading', { name: '助理', exact: true }).waitFor();
+    assert.equal(await visible().getByRole('navigation', { name: '工作区入口' }).count(), 0);
+    await visible().getByRole('textbox', { name: '给助理发消息' }).fill('给助理的草稿');
+    await page.keyboard.press('Control+n');
+    await switchTo('Work');
+    assert.equal(await textarea().inputValue(), 'Work 的草稿');
+    await page.evaluate(async () => {
+      for (const name of ['流萤', '知更鸟'])
+        await window.limea.characterLibrary({ type: 'create', name });
+    });
+    await switchTo('Team');
+    assert.equal(
+      await visible().getByRole('textbox', { name: '给助理发消息' }).inputValue(),
+      '给助理的草稿',
+    );
+    const fireflyRow = visible().getByRole('button', { name: '流萤', exact: true });
+    const welcome = '你好，我是流萤。今天想聊些什么？';
+    await fireflyRow.getByText(welcome, { exact: true }).waitFor();
+    await visible().getByRole('button', { name: '搜索会话' }).click();
+    const teamSearch = visible().getByRole('textbox', { name: '搜索会话' });
+    await teamSearch.fill('我是流萤');
+    assert.equal(await visible().locator('.team-row').count(), 1);
+    await teamSearch.press('Escape');
+    await fireflyRow.click();
+    const memberWelcome = visible().getByRole('log').getByText(welcome, { exact: true });
+    await memberWelcome.waitFor();
+    const teamInput = visible().getByRole('textbox', { name: '给流萤发消息' });
+    await teamInput.fill('私聊预览');
+    await teamInput.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+    assert.equal(await teamInput.inputValue(), '私聊预览');
+    await teamInput.press('Enter');
+    await visible().getByRole('log').getByText('私聊预览', { exact: true }).waitFor();
+    assert.equal(await fireflyRow.locator('small').innerText(), welcome);
+    await switchTo('Work');
+    await switchTo('Team');
+    await memberWelcome.waitFor();
+    assert.equal(await visible().getByRole('log').locator('.team-bubble').count(), 2);
+    await visible().getByRole('button', { name: '发起会话', exact: true }).click();
+    const picker = page.getByRole('dialog');
+    await picker.getByRole('checkbox', { name: '流萤', exact: true }).check();
+    await picker.getByRole('checkbox', { name: '知更鸟', exact: true }).check();
+    await picker.getByRole('button', { name: '创建群聊' }).click();
+    await visible()
+      .getByRole('heading', { name: /流萤.*知更鸟|知更鸟.*流萤/ })
+      .waitFor();
+    assert.equal(await visible().getByRole('log').innerText(), '');
+    await visible().getByRole('button', { name: '收起左侧栏' }).click();
+    await visible().getByRole('button', { name: '流萤', exact: true }).click();
+    await visible().getByRole('log').getByText('私聊预览', { exact: true }).waitFor();
+    assert.equal(requests.length, 0);
+    assert.equal(
+      await page.evaluate(
+        async () => (await window.limea.listSessions({ conversationMode: 'work' })).items.length,
+      ),
+      0,
+    );
     await switchTo('Chat');
     assert.equal(await textarea().inputValue(), '');
     assert.equal(await visible().getByText('定时任务', { exact: true }).count(), 0);

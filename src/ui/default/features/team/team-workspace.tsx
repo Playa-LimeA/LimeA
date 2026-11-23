@@ -1,0 +1,318 @@
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Plus, Search, Star, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import type { DesktopApi } from '../../../../shared/contracts/app';
+import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-library';
+import type { ConversationMode } from '../../../../shared/conversation-modes';
+import { CharacterAvatar, characterAvatarUrl } from '../../components/character-avatar';
+import { WorkspaceTitlebar } from '../chat/workspace-titlebar';
+import {
+  assistantId,
+  privateId,
+  TeamAvatar,
+  TeamChat,
+  TeamPicker,
+  type TeamMessage,
+  type TeamPerson,
+  type TeamRoom,
+} from './team-conversations';
+import './team-workspace.css';
+
+interface TeamWorkspaceProps {
+  active: boolean;
+  services: DesktopApi;
+  nickname: string;
+  avatarUrl: string | null;
+  onModeChange: (mode: ConversationMode) => void;
+}
+
+export function TeamWorkspace({
+  active,
+  services,
+  nickname,
+  avatarUrl,
+  onModeChange,
+}: TeamWorkspaceProps) {
+  const { t, i18n } = useTranslation('shell');
+  const [people, setPeople] = useState<TeamPerson[]>([]);
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [retry, setRetry] = useState(0);
+  const [rooms, setRooms] = useState<TeamRoom[]>([]);
+  const [selected, setSelected] = useState(assistantId);
+  const [collapsed, setCollapsed] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState('');
+  const [picking, setPicking] = useState(false);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [history, setHistory] = useState<Record<string, TeamMessage[]>>({});
+  const search = useRef<HTMLInputElement>(null);
+
+  const greetNewMembers = useEffectEvent((members: TeamPerson[]) => {
+    const at = Date.now();
+    const person = nickname.trim();
+    setHistory((previous) => {
+      const missing = members.filter((member) => !previous[privateId(member.id)]);
+      if (!missing.length) return previous;
+      const next = { ...previous };
+      for (const member of missing) {
+        const id = privateId(member.id);
+        const text = t(person ? 'chat.team.welcomeNamed' : 'chat.team.welcome', {
+          name: member.name,
+          nickname: person,
+        });
+        next[id] = [{ id: `${id}:welcome`, role: 'member', text, at }];
+      }
+      return next;
+    });
+  });
+
+  useEffect(() => {
+    if (!active) return;
+    let current = true;
+    setLoadState('loading');
+    void services
+      .characterLibrary({ type: 'list' })
+      .then((cards) => {
+        if (!current) return;
+        const members = cards
+          .filter((card) => card.characterId !== BLANK_CHARACTER_ID)
+          .map((card) => ({
+            id: card.characterId,
+            name: card.name,
+            avatar: characterAvatarUrl({ mode: 'custom', avatar: card.avatar }),
+          }));
+        greetNewMembers(members);
+        setPeople(members);
+        setLoadState('ready');
+      })
+      .catch(() => {
+        if (current) setLoadState('failed');
+      });
+    return () => {
+      current = false;
+    };
+  }, [active, services, retry]);
+
+  useEffect(() => {
+    if (searching && active && !collapsed) search.current?.focus();
+  }, [active, searching, collapsed]);
+
+  const assistantName = t('chat.assistantPage.title');
+  const groupNames = new Intl.ListFormat(i18n.language, { style: 'short', type: 'conjunction' });
+  const conversations = [
+    ...rooms.map((room) => ({
+      ...room,
+      group: true,
+      name: groupNames.format(room.people.map((person) => person.name)),
+      preview: history[room.id]?.at(-1)?.text ?? t('chat.team.group'),
+      lastActivity: history[room.id]?.at(-1)?.at ?? room.createdAt,
+    })),
+    ...people.map((person) => {
+      const id = privateId(person.id);
+      const messages = history[id];
+      return {
+        id,
+        name: person.name,
+        people: [person],
+        group: false,
+        preview: messages?.findLast((message) => message.role === 'member')?.text ?? '',
+        lastActivity: messages?.at(-1)?.at ?? 0,
+      };
+    }),
+  ];
+  const current = conversations.find((item) => item.id === selected);
+  const id = current?.id ?? assistantId;
+  const name = current?.name ?? assistantName;
+  const normalized = query.trim().toLocaleLowerCase();
+  const rows = conversations
+    .filter(
+      (item) =>
+        item.name.toLocaleLowerCase().includes(normalized) ||
+        item.preview.toLocaleLowerCase().includes(normalized),
+    )
+    .sort((a, b) => b.lastActivity - a.lastActivity);
+  const draft = drafts[id] ?? '';
+  const messages = history[id] ?? [];
+  function send() {
+    const text = draft.trim();
+    if (!text) return;
+    const message: TeamMessage = { id: crypto.randomUUID(), role: 'user', text, at: Date.now() };
+    setHistory((previous) => ({ ...previous, [id]: [...(previous[id] ?? []), message] }));
+    setDrafts((previous) => ({ ...previous, [id]: '' }));
+  }
+  function start(selection: TeamPerson[]) {
+    if (!selection.length) return;
+    if (selection.length === 1) setSelected(privateId(selection[0]!.id));
+    else {
+      const room = { id: 'room:' + crypto.randomUUID(), people: selection, createdAt: Date.now() };
+      setRooms((previous) => [room, ...previous]);
+      setSelected(room.id);
+    }
+    setQuery('');
+    setSearching(false);
+    setPicking(false);
+  }
+  const userName = nickname || t('settings.profileName');
+  return (
+    <main
+      className="workspace-root team-root"
+      data-conversation-mode="team"
+      hidden={!active}
+      inert={!active}
+      style={active ? undefined : { display: 'none' }}
+    >
+      <WorkspaceTitlebar
+        services={services}
+        mode="group"
+        showModes
+        onModeChange={onModeChange}
+        sidebarId="team-sidebar"
+        sidebarCollapsed={collapsed}
+        onToggleSidebar={() => {
+          setCollapsed((value) => !value);
+          setSearching(false);
+          setQuery('');
+        }}
+      />
+      <div className="team-layout" data-collapsed={collapsed}>
+        <aside id="team-sidebar" className="team-sidebar" aria-label={t('chat.team.chats')}>
+          <div className="team-tools">
+            <button
+              type="button"
+              aria-label={t('chat.team.search')}
+              title={t('chat.team.search')}
+              aria-expanded={searching && !collapsed}
+              onClick={() => {
+                setCollapsed(false);
+                setSearching(collapsed || !searching);
+                setQuery('');
+              }}
+            >
+              <Search />
+            </button>
+            <button
+              type="button"
+              aria-label={t('chat.team.newChat')}
+              title={t('chat.team.newChat')}
+              onClick={() => setPicking(true)}
+            >
+              <Plus />
+            </button>
+          </div>
+          {searching && !collapsed && (
+            <div className="team-search">
+              <Search aria-hidden="true" />
+              <input
+                ref={search}
+                value={query}
+                aria-label={t('chat.team.search')}
+                placeholder={t('chat.team.search')}
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+                    setSearching(false);
+                    setQuery('');
+                  }
+                }}
+              />
+              <button
+                type="button"
+                aria-label={t('chat.team.clear')}
+                onClick={() => {
+                  setQuery('');
+                  setSearching(false);
+                }}
+              >
+                <X />
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            className="team-pinned"
+            title={assistantName}
+            aria-label={assistantName}
+            aria-pressed={id === assistantId}
+            onClick={() => setSelected(assistantId)}
+          >
+            <span className="team-pin-picture">
+              <TeamAvatar people={[]} assistant />
+              <Star className="team-star" aria-hidden="true" />
+            </span>
+            <span className="team-label">{assistantName}</span>
+          </button>
+          <nav className="team-list" aria-label={t('chat.team.chats')}>
+            {rows.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="team-row"
+                aria-label={item.name}
+                aria-pressed={id === item.id}
+                title={item.name}
+                onClick={() => setSelected(item.id)}
+              >
+                <TeamAvatar people={item.people} />
+                <span className="team-label team-row-text">
+                  <strong>{item.name}</strong>
+                  <small>{item.preview}</small>
+                </span>
+              </button>
+            ))}
+            {loadState === 'failed' && (
+              <button
+                className="team-note-button"
+                type="button"
+                title={t('chat.team.retry')}
+                onClick={() => setRetry((value) => value + 1)}
+              >
+                {t('chat.team.retry')}
+              </button>
+            )}
+            {loadState === 'ready' && !rows.length && !collapsed && (
+              <p className="team-list-note">
+                {t(normalized ? 'chat.team.noMatches' : 'chat.team.noMembers')}
+              </p>
+            )}
+          </nav>
+          <div className="team-profile" title={userName}>
+            <CharacterAvatar
+              className="team-user-avatar"
+              src={avatarUrl}
+              fallback={Array.from(userName)[0]}
+            />
+            <strong className="team-label">{userName}</strong>
+          </div>
+        </aside>
+        <section className="team-main" aria-label={name}>
+          <header className="team-header">
+            <div className="team-title-pill">
+              <TeamAvatar assistant={!current} people={current?.people ?? []} />
+              <h1>{name}</h1>
+            </div>
+          </header>
+          <TeamChat
+            key={id}
+            name={name}
+            assistant={!current}
+            group={current?.group ?? false}
+            messages={messages}
+            draft={draft}
+            onDraft={(text) => setDrafts((previous) => ({ ...previous, [id]: text }))}
+            onSend={send}
+            onPick={() => setPicking(true)}
+          />
+        </section>
+      </div>
+      {active && picking && (
+        <TeamPicker
+          people={people}
+          loadState={loadState}
+          onRetry={() => setRetry((value) => value + 1)}
+          onClose={() => setPicking(false)}
+          onStart={start}
+        />
+      )}
+    </main>
+  );
+}
