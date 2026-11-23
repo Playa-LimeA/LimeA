@@ -36,6 +36,9 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
     let firstRef = '';
     const finish = Promise.withResolvers<void>();
     const calls: string[] = [];
+    let lookups = 0;
+    const releaseLookup = Promise.withResolvers<void>();
+    const lookupStarted = Promise.withResolvers<void>();
     const errors: string[] = [];
     let step = 0;
     const server = createServer(async (req, res) => {
@@ -43,6 +46,20 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
         const chunks: Buffer[] = [];
         for await (const chunk of req) chunks.push(Buffer.from(chunk));
         const body = Buffer.concat(chunks);
+        if (req.url === '/v1/models/' + imageModel) {
+          lookups++;
+          assert.equal(req.method, 'GET');
+          assert.equal(req.headers.authorization, 'Bearer fixture-image');
+          assert.equal(body.length, 0);
+          res.setHeader('content-type', 'application/json');
+          if (lookups === 2) {
+            res.flushHeaders();
+            lookupStarted.resolve();
+            await releaseLookup.promise;
+          }
+          res.end(JSON.stringify({ id: imageModel, object: 'model' }));
+          return;
+        }
         if (req.url?.includes('/images/')) {
           calls.push(req.url);
           assert.equal(req.headers.authorization, 'Bearer fixture-image');
@@ -134,6 +151,15 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
     assert.ok(addr && typeof addr !== 'string');
     const base = 'http://127.0.0.1:' + addr.port + '/v1';
     let app: ElectronApplication | undefined;
+    const terminal: Buffer[] = [];
+    const imageLogLines = () =>
+      Buffer.concat(terminal)
+        .toString('utf8')
+        .split(/\r?\n/)
+        .filter(
+          (line) => line.includes('[生图/') || /"event":"image\.(generation|lookup)"/.test(line),
+        )
+        .join('\n');
     async function launch(debug: '1' | 'verbose' | '0') {
       const env = {
         ...process.env,
@@ -148,6 +174,7 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
         args: [resolve('.')],
         env,
       });
+      app.process().stderr?.on('data', (chunk: Buffer) => terminal.push(Buffer.from(chunk)));
       const page = await app.firstWindow();
       page.setDefaultTimeout(14000);
       page.on('pageerror', (e) => errors.push(String(e)));
@@ -171,6 +198,8 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
       await page.getByRole('button', { name: '选择生图模型' }).click();
       await page.getByRole('menuitemradio', { name: 'gpt-image-1', exact: true }).click();
       assert.equal(await modelField.inputValue(), 'gpt-image-1');
+      const testModel = page.getByRole('button', { name: '测试模型', exact: true });
+      assert.equal(await testModel.isDisabled(), true);
       await page.getByRole('button', { name: '保存并启用' }).click();
       const save = page.getByRole('button', { name: '保存设置', exact: true });
       await save.waitFor();
@@ -179,6 +208,7 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
         await modelField.press('ControlOrMeta+a');
         await modelField.pressSequentially(imageModel);
         assert.equal(await modelField.inputValue(), imageModel);
+        assert.equal(await testModel.isDisabled(), true);
         await save.click();
         await page.waitForFunction(
           async (expected) =>
@@ -187,6 +217,52 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
           imageModel,
         );
       }
+      await testModel.click();
+      await page
+        .getByRole('status')
+        .filter({ hasText: '当前密钥可以访问这个模型' })
+        .filter({ hasText: 'HTTP 200' })
+        .waitFor();
+      assert.equal(lookups, 1);
+      assert.equal(calls.length, 0);
+      assert.equal(step, 0);
+      assert.equal(
+        await page.evaluate(async () => {
+          const api = (window as unknown as { limea: DesktopApi }).limea;
+          const config = await api.getImageGenerationSettings();
+          return (await api.testImageGenerationModel(config.revision - 1)).outcome;
+        }),
+        'settingsChanged',
+      );
+      assert.equal(lookups, 1);
+      await testModel.click();
+      await page.getByRole('status').filter({ hasText: '正在查询模型' }).waitFor();
+      assert.equal(await testModel.isDisabled(), true);
+      if (count === 4) {
+        await lookupStarted.promise;
+        await page.evaluate(async () => {
+          const api = (window as unknown as { limea: DesktopApi }).limea;
+          const { enabled, model, endpoint, references, revision } =
+            await api.getImageGenerationSettings();
+          await api.saveImageGenerationSettings({
+            enabled,
+            model,
+            endpoint,
+            references,
+            expectedRevision: revision,
+          });
+        });
+        releaseLookup.resolve();
+        await page.getByRole('status').filter({ hasText: '配置已更改' }).waitFor();
+      } else {
+        await page
+          .getByRole('status')
+          .filter({ hasText: '查询在 15 秒内未完成' })
+          .waitFor({ timeout: 22000 });
+        releaseLookup.resolve();
+      }
+      assert.equal(lookups, 2);
+      assert.equal(calls.length, 0);
       await page.evaluate(
         async ({ base, protocol }) => {
           const api = (window as unknown as { limea: DesktopApi }).limea;
@@ -331,6 +407,58 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
               '/v1/images/generations',
             ],
       );
+      await page.evaluate(async () => {
+        const api = (window as unknown as { limea: DesktopApi }).limea,
+          c = await api.getImageGenerationSettings();
+        await api.saveImageGenerationSettings({
+          enabled: false,
+          endpoint: c.endpoint,
+          model: c.model,
+          references: c.references,
+          expectedRevision: c.revision,
+        });
+      });
+      await app!.close();
+      app = undefined;
+      const lines = imageLogLines();
+      for (const expected of [
+        'POST /images/generations',
+        'POST /images/edits',
+        'GET /models/{id}',
+        'visible',
+      ])
+        assert.ok(lines.includes(expected), expected);
+      if (count === 2) {
+        assert.match(lines, /收到响应头 · HTTP 200 · 无服务端请求号/);
+        assert.match(lines, /已保存图片快照/);
+        assert.match(lines, /查询结束 · timeout/);
+      } else {
+        assert.match(lines, /"phase":"saved"/);
+        assert.match(lines, /"hasRequestId":false/);
+      }
+      assert.doesNotMatch(
+        lines,
+        /fixture-image|fixture-chat|A product cover|Bearer |b64_json|data:image|127\.0\.0\.1/,
+      );
+      terminal.length = 0;
+      const restored = await launch(count === 2 ? '1' : '0');
+      const restoredSettings = await restored.evaluate(() =>
+        (window as unknown as { limea: DesktopApi }).limea.getImageGenerationSettings(),
+      );
+      assert.equal(restoredSettings.enabled, false);
+      assert.equal(restoredSettings.model, imageModel);
+      await restored.locator('.sidebar-session').filter({ hasText: question }).first().click();
+      await restored.getByRole('tablist', { name: '切换图片' }).getByRole('tab').last().click();
+      assert.deepEqual(
+        await restored.locator('.original-image img').evaluate(decodedSize),
+        [1200, 90],
+      );
+      assert.deepEqual(
+        await restored.locator('.thumbnail img').last().evaluate(decodedSize),
+        [1200, 90],
+      );
+      await restored.getByTestId('chat').getByText('商品主图', { exact: true }).waitFor();
+      assert.equal(calls.length, count);
       assert.deepEqual(errors, []);
     } catch (e) {
       throw new Error(
@@ -344,6 +472,7 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
         { cause: e },
       );
     } finally {
+      releaseLookup.resolve();
       finish.resolve();
       await app?.close();
       server.closeAllConnections();
