@@ -7,6 +7,7 @@ import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-libra
 import type { ConversationMode } from '../../../../shared/conversation-modes';
 import { CharacterAvatar, characterAvatarUrl } from '../../components/character-avatar';
 import { WorkspaceTitlebar } from '../chat/workspace-titlebar';
+import { TeamBadgePanel, teamBadgePanelId } from './team-badge-panel';
 import {
   assistantId,
   privateId,
@@ -42,6 +43,7 @@ export function TeamWorkspace({
   const [retry, setRetry] = useState(0);
   const [rooms, setRooms] = useState<TeamRoom[]>([]);
   const [selected, setSelected] = useState(assistantId);
+  const [badgeConversation, setBadgeConversation] = useState<string | null>(null);
   const sidebarRef = usePanelRef();
   const [initialSidebarWidth] = useState(() =>
     window.innerWidth <= 850 ? 190 : Math.min(300, Math.max(220, window.innerWidth * 0.18)),
@@ -53,6 +55,7 @@ export function TeamWorkspace({
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [history, setHistory] = useState<Record<string, TeamMessage[]>>({});
   const search = useRef<HTMLInputElement>(null);
+  const badgeTrigger = useRef<HTMLButtonElement>(null);
 
   const greetNewMembers = useEffectEvent((members: TeamPerson[]) => {
     const at = Date.now();
@@ -87,6 +90,7 @@ export function TeamWorkspace({
             id: card.characterId,
             name: card.name,
             avatar: characterAvatarUrl({ mode: 'custom', avatar: card.avatar }),
+            cover: card.cover,
           }));
         greetNewMembers(members);
         setPeople(members);
@@ -130,6 +134,14 @@ export function TeamWorkspace({
   const current = conversations.find((item) => item.id === selected);
   const id = current?.id ?? assistantId;
   const name = current?.name ?? assistantName;
+  const group = current?.group ?? false;
+  const showBadge = active && !group && badgeConversation === id;
+  const title = (
+    <>
+      <TeamAvatar assistant={!current} people={current?.people ?? []} />
+      <span className="team-title-text">{name}</span>
+    </>
+  );
   const normalized = query.trim().toLocaleLowerCase();
   const rows = conversations
     .filter(
@@ -140,6 +152,10 @@ export function TeamWorkspace({
     .sort((a, b) => b.lastActivity - a.lastActivity);
   const draft = drafts[id] ?? '';
   const messages = history[id] ?? [];
+  function selectConversation(next: string, isGroup = false) {
+    setSelected(next);
+    setBadgeConversation((open) => (open && !isGroup ? next : null));
+  }
   function send() {
     const text = draft.trim();
     if (!text) return;
@@ -149,11 +165,11 @@ export function TeamWorkspace({
   }
   function start(selection: TeamPerson[]) {
     if (!selection.length) return;
-    if (selection.length === 1) setSelected(privateId(selection[0]!.id));
+    if (selection.length === 1) selectConversation(privateId(selection[0]!.id));
     else {
       const room = { id: 'room:' + crypto.randomUUID(), people: selection, createdAt: Date.now() };
       setRooms((previous) => [room, ...previous]);
-      setSelected(room.id);
+      selectConversation(room.id, true);
     }
     setQuery('');
     setSearching(false);
@@ -268,7 +284,7 @@ export function TeamWorkspace({
             title={assistantName}
             aria-label={assistantName}
             aria-pressed={id === assistantId}
-            onClick={() => setSelected(assistantId)}
+            onClick={() => selectConversation(assistantId)}
           >
             <span className="team-pin-picture">
               <TeamAvatar people={[]} assistant />
@@ -285,7 +301,7 @@ export function TeamWorkspace({
                 aria-label={item.name}
                 aria-pressed={id === item.id}
                 title={item.name}
-                onClick={() => setSelected(item.id)}
+                onClick={() => selectConversation(item.id, item.group)}
               >
                 <TeamAvatar people={item.people} />
                 <span className="team-label team-row-text">
@@ -320,24 +336,51 @@ export function TeamWorkspace({
           </div>
         </Panel>
         <Separator className="workspace-separator" aria-label={t('chat.team.resizeSidebar')} />
-        <Panel className="team-main" role="region" aria-label={name} minSize="55%">
-          <header className="team-header">
-            <div className="team-title-pill">
-              <TeamAvatar assistant={!current} people={current?.people ?? []} />
-              <h1>{name}</h1>
-            </div>
-          </header>
-          <TeamChat
-            key={id}
-            name={name}
-            assistant={!current}
-            group={current?.group ?? false}
-            messages={messages}
-            draft={draft}
-            onDraft={(text) => setDrafts((previous) => ({ ...previous, [id]: text }))}
-            onSend={send}
-            onPick={() => setPicking(true)}
-          />
+        <Panel className="team-content" minSize="55%">
+          <div className="team-conversation-layout">
+            <header className="team-header">
+              <h1 className="team-title">
+                {group ? (
+                  <span className="team-title-pill">{title}</span>
+                ) : (
+                  <button
+                    type="button"
+                    ref={badgeTrigger}
+                    className="team-title-pill"
+                    title={t('chat.team.badgePanelLabel')}
+                    aria-expanded={showBadge}
+                    aria-controls={showBadge ? teamBadgePanelId : undefined}
+                    onClick={() => setBadgeConversation(showBadge ? null : id)}
+                  >
+                    {title}
+                  </button>
+                )}
+              </h1>
+            </header>
+            <section className="team-main" aria-label={name}>
+              <TeamChat
+                key={id}
+                name={name}
+                assistant={!current}
+                group={group}
+                messages={messages}
+                draft={draft}
+                onDraft={(text) => setDrafts((previous) => ({ ...previous, [id]: text }))}
+                onSend={send}
+                onPick={() => setPicking(true)}
+              />
+            </section>
+            {showBadge && (
+              <TeamBadgePanel
+                name={name}
+                person={current?.people[0]}
+                onClose={() => {
+                  setBadgeConversation(null);
+                  badgeTrigger.current?.focus();
+                }}
+              />
+            )}
+          </div>
         </Panel>
       </Group>
       {active && picking && (

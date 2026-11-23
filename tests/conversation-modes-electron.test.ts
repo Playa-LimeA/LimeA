@@ -114,7 +114,61 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     );
     await textarea().fill('Work 的草稿');
     await switchTo('Team');
-    await visible().getByRole('heading', { name: '助理', exact: true }).waitFor();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const assistantTitle = visible()
+      .getByRole('heading', { name: '助理', exact: true })
+      .getByRole('button');
+    const badgePanel = visible().getByRole('complementary', { name: '工牌', exact: true });
+    await assistantTitle.waitFor();
+    assert.equal(await badgePanel.count(), 0);
+    await assistantTitle.press('Enter');
+    const assistantBadge = badgePanel.getByRole('group', { name: '助理的工牌', exact: true });
+    await assistantBadge.waitFor();
+    assert.equal(await assistantTitle.getAttribute('aria-expanded'), 'true');
+    await assistantBadge.getByRole('button', { name: '翻到工牌背面' }).press('Enter');
+    assert.equal(await assistantBadge.getAttribute('data-side'), 'back');
+    // 桌面支持三维绘制时，同时检查真实指针能将工牌带出展示框。
+    const supportsWebGL = await page.evaluate(() => {
+      const gl = document.createElement('canvas').getContext('webgl2');
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
+      return Boolean(gl);
+    });
+    if (supportsWebGL) {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      const resting = assistantBadge.locator(
+        '.lui-badge-layers[data-resting="true"] .lui-badge-paper',
+      );
+      await resting.waitFor();
+      const card = await resting.boundingBox();
+      const stage = await assistantBadge.locator('.lui-badge-stage').boundingBox();
+      assert.ok(card && stage);
+      const startY = card.y + card.height / 2;
+      const target = { x: stage.x - 100, y: startY + 48 };
+      await page.mouse.move(card.x + card.width / 2, startY);
+      await page.mouse.down();
+      await page.mouse.move(target.x, target.y, { steps: 5 });
+      await page.waitForFunction(
+        ({ x, y }) => Boolean(document.elementFromPoint(x, y)?.closest('.lui-badge-paper')),
+        target,
+      );
+      await page.mouse.up();
+      await resting.waitFor();
+      assert.ok(
+        await resting.evaluate(
+          (paper) =>
+            paper instanceof HTMLElement &&
+            Math.abs(paper.offsetWidth - paper.getBoundingClientRect().width) < 1,
+        ),
+      );
+      assert.equal(await assistantBadge.getAttribute('data-side'), 'back');
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+    }
+    await badgePanel.getByRole('button', { name: '关闭工牌' }).press('Escape');
+    await badgePanel.waitFor({ state: 'detached' });
+    assert.equal(
+      await assistantTitle.evaluate((button) => button === document.activeElement),
+      true,
+    );
     const teamSidebar = visible().locator('#team-sidebar');
     const sidebarWidth = () =>
       teamSidebar.evaluate((element) => element.getBoundingClientRect().width);
@@ -134,7 +188,12 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     const widerWidth = await sidebarWidth();
     assert.ok(Math.abs(widerWidth - initialWidth - 48) < 2);
     await divider.press('ArrowLeft');
-    assert.ok((await sidebarWidth()) < widerWidth);
+    await page.waitForFunction(
+      (before) =>
+        (document.querySelector('#team-sidebar')?.getBoundingClientRect().width ?? Infinity) <
+        before,
+      widerWidth,
+    );
     await dragDivider(-widerWidth);
     await visible().getByRole('button', { name: '展开左侧栏' }).waitFor();
     assert.equal(Math.round(await sidebarWidth()), 72);
@@ -165,7 +224,10 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await teamSearch.fill('我是流萤');
     assert.equal(await visible().locator('.team-row').count(), 1);
     await teamSearch.press('Escape');
+    await assistantTitle.click();
     await fireflyRow.click();
+    await badgePanel.getByRole('group', { name: '流萤的工牌', exact: true }).waitFor();
+    await badgePanel.getByRole('button', { name: '关闭工牌' }).click();
     const memberWelcome = visible().getByRole('log').getByText(welcome, { exact: true });
     await memberWelcome.waitFor();
     const teamInput = visible().getByRole('textbox', { name: '给流萤发消息' });
@@ -179,6 +241,7 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await switchTo('Team');
     await memberWelcome.waitFor();
     assert.equal(await visible().getByRole('log').locator('.team-bubble').count(), 2);
+    await visible().getByRole('heading', { name: '流萤', exact: true }).getByRole('button').click();
     await visible().getByRole('button', { name: '发起会话', exact: true }).click();
     const picker = page.getByRole('dialog');
     await picker.getByRole('checkbox', { name: '流萤', exact: true }).check();
@@ -187,12 +250,16 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await visible()
       .getByRole('heading', { name: /流萤.*知更鸟|知更鸟.*流萤/ })
       .waitFor();
+    assert.equal(await badgePanel.count(), 0);
     assert.equal(await visible().getByRole('log').innerText(), '');
     await visible().getByRole('button', { name: '收起左侧栏' }).click();
     await visible().getByRole('button', { name: '流萤', exact: true }).click();
     await visible().getByRole('log').getByText('私聊预览', { exact: true }).waitFor();
     await visible().getByRole('button', { name: '展开左侧栏' }).click();
-    assert.ok(Math.abs((await sidebarWidth()) - expandedWidth) < 1);
+    await page.waitForFunction((width) => {
+      const sidebar = document.querySelector('#team-sidebar');
+      return sidebar && Math.abs(sidebar.getBoundingClientRect().width - width) < 1;
+    }, expandedWidth);
     assert.equal(requests.length, 0);
     assert.equal(
       await page.evaluate(
@@ -365,9 +432,13 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     assert.equal(requests.length, 4);
     await page.evaluate(() => window.limea.characterLibrary({ type: 'create', name: '学习搭档' }));
     await switchTo('Learn');
-    await visible()
-      .getByRole('button', { name: /学习搭档/ })
-      .click();
+    const partner = visible().locator('.character-tile').filter({ hasText: '学习搭档' });
+    await partner.waitFor({ state: 'attached' });
+    // Team 预览添加的两张角色卡可能把学习搭档排到轮播首屏之外。
+    if (!(await partner.isVisible())) {
+      await visible().getByRole('button', { name: '下一个角色', exact: true }).click();
+    }
+    await partner.click();
     await visible()
       .locator('.character-tile[aria-pressed=true]')
       .filter({ hasText: '学习搭档' })

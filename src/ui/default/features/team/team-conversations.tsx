@@ -16,6 +16,7 @@ export interface TeamPerson {
   id: string;
   name: string;
   avatar: string | null;
+  cover: string | null;
 }
 export interface TeamRoom {
   id: string;
