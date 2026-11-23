@@ -107,6 +107,12 @@ export function createDesktopApi(): DesktopApi {
     rescanSkills: () => ipcRenderer.invoke(DESKTOP_IPC.rescanSkills),
     openSkillsFolder: () => ipcRenderer.invoke(DESKTOP_IPC.openSkillsFolder),
     getPluginSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getPluginSettings),
+    getImageGenerationSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getImageGenerationSettings),
+    testImageGenerationModel: (revision) =>
+      ipcRenderer.invoke(DESKTOP_IPC.testImageGenerationModel, revision),
+    saveImageGenerationSettings: (input) =>
+      ipcRenderer.invoke(DESKTOP_IPC.saveImageGenerationSettings, input),
+    getGeneratedImage: (input) => ipcRenderer.invoke(DESKTOP_IPC.getGeneratedImage, input),
     getSearchSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getSearchSettings),
     selectSearchProvider: (input) => ipcRenderer.invoke(DESKTOP_IPC.selectSearchProvider, input),
     saveSearchSource: (input) => ipcRenderer.invoke(DESKTOP_IPC.saveSearchSource, input),

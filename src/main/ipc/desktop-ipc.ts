@@ -28,6 +28,11 @@ import {
   imageAnnotationSaveSchema,
 } from '../../shared/contracts/image-annotation';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
+import {
+  saveImageConfigSchema,
+  IMAGE_SERVICE_ID,
+  imagePreviewRequest,
+} from '../../shared/contracts/image-generation';
 import { saveSearchSourceSchema, searchProviderId } from '../../shared/contracts/web-search';
 import { pluginCommandInputSchema, pluginViewMode } from '../../shared/contracts/plugin-management';
 import { removeSkillInputSchema, setSkillEnabledInputSchema } from '../../shared/contracts/skills';
@@ -85,6 +90,17 @@ import type {
   StartChatRunInput,
   StartChatRunResult,
 } from '../../shared/contracts/chat';
+
+function encryptServiceKey(providerId: string, endpoint: string, apiKey: string) {
+  if (
+    !safeStorage.isEncryptionAvailable() ||
+    (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')
+  )
+    throw new Error('系统密钥保护不可用');
+  return safeStorage
+    .encryptString(JSON.stringify({ providerId, endpoint, apiKey }))
+    .toString('base64');
+}
 
 export function registerDesktopIpc(
   windows: WindowManager,
@@ -204,6 +220,35 @@ export function registerDesktopIpc(
     assertMainFrame(event);
     return backend.request({ type: 'get-plugin-settings' });
   });
+  ipcMain.handle(DESKTOP_IPC.getImageGenerationSettings, async (event) => {
+    assertMainFrame(event);
+    await backend.start();
+    assertMainFrame(event);
+    return backend.request({ type: 'get-image-generation-settings' });
+  });
+  ipcMain.handle(DESKTOP_IPC.testImageGenerationModel, (event, raw: unknown) => {
+    assertMainFrame(event);
+    return backend.request({
+      type: 'test-image-generation-model',
+      expectedRevision: z.number().int().nonnegative().parse(raw),
+    });
+  });
+  ipcMain.handle(DESKTOP_IPC.saveImageGenerationSettings, (event, raw: unknown) => {
+    assertMainFrame(event);
+    const { apiKey, ...input } = saveImageConfigSchema.parse(raw);
+    const credential = apiKey
+      ? encryptServiceKey(IMAGE_SERVICE_ID, input.endpoint, apiKey)
+      : undefined;
+    return backend.request({
+      type: 'save-image-generation-settings',
+      input,
+      ...(credential ? { credential } : {}),
+    });
+  });
+  ipcMain.handle(DESKTOP_IPC.getGeneratedImage, (event, raw: unknown) => {
+    assertMainFrame(event);
+    return backend.request({ type: 'get-generated-image', input: imagePreviewRequest.parse(raw) });
+  });
   ipcMain.handle(DESKTOP_IPC.getSearchSettings, async (event) => {
     assertMainFrame(event);
     await backend.start();
@@ -219,22 +264,9 @@ export function registerDesktopIpc(
     assertMainFrame(event);
     const parsed = saveSearchSourceSchema.parse(raw);
     let credential: string | null | undefined;
-    if (parsed.apiKey) {
-      if (
-        !safeStorage.isEncryptionAvailable() ||
-        (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')
-      )
-        throw new Error('系统密钥保护不可用');
-      credential = safeStorage
-        .encryptString(
-          JSON.stringify({
-            providerId: parsed.providerId,
-            endpoint: parsed.endpoint,
-            apiKey: parsed.apiKey,
-          }),
-        )
-        .toString('base64');
-    } else if (parsed.clearKey) credential = null;
+    if (parsed.apiKey)
+      credential = encryptServiceKey(parsed.providerId, parsed.endpoint, parsed.apiKey);
+    else if (parsed.clearKey) credential = null;
     return backend.request({
       type: 'save-search-source',
       input: {
@@ -1239,6 +1271,10 @@ export function registerDesktopIpc(
       DESKTOP_IPC.removeSkill,
       DESKTOP_IPC.rescanSkills,
       DESKTOP_IPC.openSkillsFolder,
+      DESKTOP_IPC.getImageGenerationSettings,
+      DESKTOP_IPC.testImageGenerationModel,
+      DESKTOP_IPC.saveImageGenerationSettings,
+      DESKTOP_IPC.getGeneratedImage,
       DESKTOP_IPC.getSearchSettings,
       DESKTOP_IPC.getPluginSettings,
       DESKTOP_IPC.selectSearchProvider,
