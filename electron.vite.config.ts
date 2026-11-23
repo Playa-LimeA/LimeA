@@ -236,7 +236,10 @@ export default defineConfig({
     base: './',
     // 高亮语言按需载入，避免全部语法被内联进单个 Worker。
     worker: { format: 'es' },
-    resolve: { alias: { '@': resolve('src') } },
+    resolve: {
+      alias: { '@': resolve('src') },
+      dedupe: ['react', 'react-dom', 'embla-carousel-react', 'devignerui', 'motion'],
+    },
     plugins: [
       knowledgePdfResources(false),
       react(),

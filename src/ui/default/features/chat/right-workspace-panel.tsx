@@ -718,6 +718,7 @@ export function RightWorkspacePanel({
             >
               <LocalImageHostContext.Provider
                 value={{
+                  generated: services.getGeneratedImage,
                   get: services.getMessageImage,
                   open: (input, snapshot) => {
                     const tab = imagePanelTab(input, snapshot);

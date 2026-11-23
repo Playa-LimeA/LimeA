@@ -83,7 +83,7 @@ export async function dispatchTool(options: {
                 ? 'ask'
                 : options.record.name === 'PopQuiz'
                   ? 'pop-quiz'
-                  : options.record.name === 'ReadImage'
+                  : options.record.name === 'ReadImage' || options.record.name === 'GenerateImage'
                     ? 'image'
                     : options.record.name === 'Glob'
                       ? 'glob'
@@ -208,7 +208,9 @@ export async function dispatchTool(options: {
         code =
           options.definition.effectSource === 'mcp'
             ? 'mcp-result-unknown'
-            : 'connection-write-unknown';
+            : options.definition.effectSource === 'image-generation'
+              ? 'image-result-unknown'
+              : 'connection-write-unknown';
     }
     result = await confirmToolWrite(() =>
       options.store.finishTool({

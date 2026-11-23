@@ -95,6 +95,12 @@ import { randomUUID } from 'node:crypto';
 import { finishToolServices } from './finish-tool-services.ts';
 import { createModelDiagnosticLogger } from './model-diagnostics';
 import { createModelAttemptCleanup } from '../../application/conversations/model-attempt-cleanup';
+import { createGenerationService } from '../../application/images/generation-service.ts';
+import {
+  generateServiceImage,
+  imageReferenceLimit,
+  lookupImageModel,
+} from '../../integrations/models/image-generation.ts';
 import { createImageService } from '../../application/images/image-service';
 import { createAttachmentService } from '../../application/attachments/attachment-service';
 import { createMessageImageService } from '../../application/images/message-image-service.ts';
@@ -219,6 +225,14 @@ export function composeServices(options: {
   });
   const imageFiles = createDeepSeekImageFiles(database.store);
   const snapshotFiles = createImageFiles(join(options.dataDirectory, 'image-snapshots'));
+  const generation = createGenerationService(database.store, snapshotFiles, {
+    generate: generateServiceImage,
+    lookupModel: lookupImageModel,
+    ...(diagnose ? { diagnose } : {}),
+    referenceLimit: imageReferenceLimit,
+    fetch: options.modelFetch,
+    resolveCredential: options.resolveSearchCredential ?? (async () => null),
+  });
   const images = createImageService(database.store, snapshotFiles);
   const attachments = createAttachmentService({
     store: database.store,
@@ -688,7 +702,11 @@ export function composeServices(options: {
       store: database.store,
       readConnectionWriteStatus: (executionId) =>
         database.store.getConnectionWriteStatus(executionId),
-      readToolEffectStatus: (executionId) => database.store.getMcpCallStatus(executionId),
+      imageGenerationDefinition: generation.definition,
+      readToolEffectStatus: (executionId, source) =>
+        source === 'image-generation'
+          ? database.store.getImageDispatchStatus(executionId)
+          : database.store.getMcpCallStatus(executionId),
       dynamicDefinitions: (run) => [
         ...mcp.definitions(run),
         ...applyConnectionToolPolicy(
@@ -769,6 +787,12 @@ export function composeServices(options: {
           return { workspaceRoot: run.workspaceRoot ?? '', signal };
         }
         if (isAgentTool(record.name)) return { workspaceRoot: run.workspaceRoot ?? '', signal };
+        if (record.name === 'GenerateImage') {
+          const config = await generation.settings();
+          if (!config.enabled || config.revision !== definition.generationAuthorization?.revision)
+            throw new FileReadError('image-config-changed');
+          return permissions.authorize(run, record, signal, pending, definition);
+        }
         return permissions.authorize(run, record, signal, pending);
       },
       modelContext: async (run) =>
@@ -1004,6 +1028,7 @@ export function composeServices(options: {
     knowledge: knowledgeManagement,
     agents,
     modelPreferences,
+    generation,
     messageImages,
     imageAnnotations,
     files,

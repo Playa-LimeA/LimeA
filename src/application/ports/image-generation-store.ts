@@ -1,0 +1,23 @@
+import type { ImageConfigWrite } from '../../shared/contracts/image-generation.ts';
+import type { ImageReadResult } from '../../shared/contracts/tools/image-read.ts';
+export type ImageServiceRecord = Omit<ImageConfigWrite, 'expectedRevision'> & {
+  revision: number;
+  credential: string | null;
+};
+export interface ImageGenerationStore {
+  getImageService(): Promise<ImageServiceRecord>;
+  saveImageService(input: ImageConfigWrite & { credential?: string }): Promise<ImageServiceRecord>;
+  beginImageDispatch(input: { executionId: string; revision: number }): Promise<boolean>;
+  recordImageResponse(input: {
+    executionId: string;
+    rejected: boolean;
+    detail?: string;
+  }): Promise<void>;
+  getImageDispatchStatus(executionId: string): Promise<'pending' | 'failed' | 'completed' | null>;
+  resolveGenerationReference(input: {
+    sessionId: string;
+    messageId: string;
+    reference: string;
+    preview?: boolean;
+  }): Promise<ImageReadResult | null>;
+}

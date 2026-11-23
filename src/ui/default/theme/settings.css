@@ -83,6 +83,13 @@
   line-height: var(--ui-leading-prose);
   overflow-wrap: anywhere;
 }
+.image-service-form {
+  padding: 0 1rem 1rem;
+}
+.image-service-form details > summary {
+  cursor: pointer;
+  margin-block: 0.5rem;
+}
 .search-settings-actions {
   display: flex;
   align-items: center;

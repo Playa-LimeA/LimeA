@@ -133,6 +133,14 @@ import {
   type SkillResultSummary,
 } from './skill.ts';
 
+import {
+  generateImageInput,
+  generatedImageResult,
+  generatedImageReceipt,
+  type GenerateImageInput,
+  type GeneratedImageResult,
+} from '../image-generation.ts';
+
 const builtinToolNameSchema = z.enum([
   'ContextArchive',
   ...knowledgeTools,
@@ -152,6 +160,7 @@ const builtinToolNameSchema = z.enum([
   'Write',
   'WebFetch',
   'WebSearch',
+  'GenerateImage',
   'Skill',
   'shell',
   'job',
@@ -177,6 +186,7 @@ export type BuiltinToolInput =
   | GrepInput
   | EditInput
   | WriteInput
+  | GenerateImageInput
   | WebSearchInput
   | WebFetchInput
   | SkillInput
@@ -196,6 +206,7 @@ export type ToolResult =
   | ImageReadResult
   | SearchResult
   | FileMutationResult
+  | GeneratedImageResult
   | WebSearchResult
   | WebFetchResult
   | SkillResult
@@ -216,6 +227,7 @@ export type ToolResultSummary =
   | ImageReadResult
   | SearchResultSummary
   | FileMutationResult
+  | GeneratedImageResult
   | WebSearchResultSummary
   | WebFetchResultSummary
   | SkillResultSummary
@@ -242,6 +254,7 @@ export function parseToolInput(name: ToolName, value: unknown): ToolInput {
   if (name === 'Ask') return parseAskInput(value);
   if (name === 'PopQuiz') return parsePopQuizInput(value);
   if (name === 'ReadImage') return imageReadInputSchema.parse(value);
+  if (name === 'GenerateImage') return generateImageInput.parse(value);
   if (name === 'WebSearch') return webSearchInputSchema.parse(value);
   if (name === 'Glob') return globInputSchema.parse(value);
   if (name === 'Grep') return grepInputSchema.parse(value);
@@ -276,6 +289,7 @@ export function parseToolResult(name: ToolName, value: unknown): ToolResult {
   if (name === 'PopQuiz') return parsePopQuizResult(value);
   if (name === 'ReadImage') return imageReadResultSchema.parse(value);
   if (name === 'Todo') return todoResultSchema.parse(value);
+  if (name === 'GenerateImage') return generatedImageResult.parse(value);
   if (name === 'Automation') return automationToolResultSchema.parse(value);
   const result =
     name === 'WebSearch'
@@ -318,7 +332,7 @@ export function summarizeToolResult(result: ToolResult): ToolResultSummary {
     result.type === 'pop-quiz-graded'
   )
     return result;
-  if (result.type === 'image-reference') return result;
+  if (result.type === 'generated-image' || result.type === 'image-reference') return result;
   if (result.type === 'web-search') {
     const { sources, ...summary } = result;
     return { ...summary, sourceCount: sources.length };
@@ -359,7 +373,11 @@ export function summarizeToolResult(result: ToolResult): ToolResultSummary {
 export function modelVisibleToolResult(
   result: ToolResult,
   executionId?: string,
-): ToolResult | (ImageReadResult & { imageExecutionId: string }) {
+):
+  | ToolResult
+  | ReturnType<typeof generatedImageReceipt>
+  | (ImageReadResult & { imageExecutionId: string }) {
+  if (result.type === 'generated-image') return generatedImageReceipt(result);
   if (result.type === 'image-reference' && executionId)
     return { ...result, imageExecutionId: executionId };
   if (result.type !== 'file-mutation' || !result.diffPreview) return result;

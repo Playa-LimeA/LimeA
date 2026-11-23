@@ -9,6 +9,7 @@ import type {
 } from '../../../../shared/contracts/attachments';
 import { Dialog, DialogContent, DialogTitle } from '../../components/ui/dialog';
 import type { ComposerAttachments } from './use-composer-attachments';
+import { imagePreviewUrl } from './image-preview-url';
 import './composer-attachments.css';
 
 /** 附件预览只经主进程读取应用快照；不接受任何路径。 */
@@ -33,19 +34,13 @@ function usePreview(input: AttachmentPreviewInput | null) {
   useEffect(() => {
     if (!key || !services) return;
     let alive = true;
-    // 页面的内容安全策略只允许 data: 图片，不放宽到 blob:。
-    const dataUrl = (data: Uint8Array, mediaType: string) =>
-      new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(reader.error ?? new Error('attachment-preview-failed'));
-        reader.readAsDataURL(new Blob([data as Uint8Array<ArrayBuffer>], { type: mediaType }));
-      });
     services
       .attachmentPreview(JSON.parse(key) as AttachmentPreviewInput)
       .then(async (preview) => {
         const url =
-          preview.kind === 'image' ? await dataUrl(preview.data, preview.mediaType) : undefined;
+          preview.kind === 'image'
+            ? await imagePreviewUrl(preview.data, preview.mediaType)
+            : undefined;
         if (alive) setState({ preview, ...(url ? { url } : {}) });
       })
       .catch(() => alive && setState({ failed: true }));

@@ -1,5 +1,6 @@
 import {
   memo,
+  lazy,
   Suspense,
   useCallback,
   useContext,
@@ -29,6 +30,9 @@ import { CommandNavigationContext } from './tools/command-view-context';
 import type { DeliveredSteer } from '../../../../shared/contracts/session-inputs';
 import './input-queue.css';
 
+const GeneratedImageGallery = lazy(() =>
+  import('./generated-image-gallery').then((module) => ({ default: module.GeneratedImageGallery })),
+);
 const PROCESS_PREFERENCE_LIMIT = 256;
 
 interface AssistantMessageProps {
@@ -76,7 +80,7 @@ export const AssistantMessage = memo(function AssistantMessage({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const focusWithinProcess = useRef(false);
   const sources = collectNativeSearchSources(message.parts);
-  // 工具、搜索与思考都属于过程内容，一起收进折叠区；纯文本答复留在折叠区外。
+  // 过程详情收进折叠区，最终答复和生图图库在折叠区外展示。
   const steers = message.steers ?? [];
   const hasProcessParts =
     steers.length > 0 ||
@@ -134,7 +138,15 @@ export const AssistantMessage = memo(function AssistantMessage({
     }
   }, [open]);
 
+  const generated = message.parts.flatMap((part) =>
+    part.kind === 'tool' && part.tool?.name === 'GenerateImage' ? [part.tool] : [],
+  );
+  const gallerySources = generated
+    .filter((tool) => tool.status === 'succeeded' && tool.result?.type === 'generated-image')
+    .map((tool) => 'generated:' + tool.executionId)
+    .join(' ');
   const renderPart = (part: ChatMessagePart) => {
+    if (part.tool?.name === 'GenerateImage') return null;
     if (readNativeSearchObservation(part)?.type === 'source') return null;
     return part.kind === 'search' ? (
       <NativeSearchPart key={part.partId} part={part} parts={message.parts} running={isStreaming} />
@@ -172,6 +184,7 @@ export const AssistantMessage = memo(function AssistantMessage({
             >
               <AssistantMarkdown
                 outputViews
+                gallerySources={gallerySources}
                 className="typeset"
                 content={part.text}
                 streaming={isStreaming && part.state === 'streaming'}
@@ -196,17 +209,18 @@ export const AssistantMessage = memo(function AssistantMessage({
       </div>
     </div>
   );
-  const processNodes = () => {
-    const nodes: ReturnType<typeof renderPart>[] = [];
-    let next = 0;
-    for (const part of processParts) {
-      while (next < steers.length && (steers[next]!.beforePartOrdinal ?? Infinity) <= part.ordinal)
-        nodes.push(renderSteer(steers[next++]!));
-      nodes.push(renderPart(part));
-    }
-    while (next < steers.length) nodes.push(renderSteer(steers[next++]!));
-    return nodes;
-  };
+  const processNodes: ReturnType<typeof renderPart>[] = [];
+  let nextSteer = 0;
+  for (const part of processParts) {
+    while (
+      nextSteer < steers.length &&
+      (steers[nextSteer]!.beforePartOrdinal ?? Infinity) <= part.ordinal
+    )
+      processNodes.push(renderSteer(steers[nextSteer++]!));
+    const node = renderPart(part);
+    if (node) processNodes.push(node);
+  }
+  while (nextSteer < steers.length) processNodes.push(renderSteer(steers[nextSteer++]!));
 
   // 头像挂在「已工作 x 秒」行左侧。
   const avatarSlot = <CharacterAvatar src={avatarUrl} className="chat-message-avatar" />;
@@ -222,7 +236,7 @@ export const AssistantMessage = memo(function AssistantMessage({
 
   return (
     <>
-      {processParts.length > 0 || steers.length > 0 ? (
+      {processNodes.length > 0 ? (
         <Collapsible.Root
           className="chat-process"
           data-message-id={message.messageId}
@@ -249,11 +263,10 @@ export const AssistantMessage = memo(function AssistantMessage({
               focusWithinProcess.current = event.currentTarget.contains(event.relatedTarget);
             }}
           >
-            <div className="chat-process-content">{processNodes()}</div>
+            <div className="chat-process-content">{processNodes}</div>
           </Collapsible.Content>
         </Collapsible.Root>
       ) : (
-        // 无工具调用时保留同一行摘要与分割线，仅去掉展开能力。
         <div className="chat-process">
           <div className="chat-process-summary">
             {avatarSlot}
@@ -264,6 +277,15 @@ export const AssistantMessage = memo(function AssistantMessage({
       )}
       {answerParts.map(renderPart)}
       {sources.length > 0 && <NativeSearchSources sources={sources} />}
+      {generated.length > 0 && (
+        <Suspense fallback={null}>
+          <GeneratedImageGallery
+            views={generated}
+            sessionId={message.sessionId}
+            messageId={message.messageId}
+          />
+        </Suspense>
+      )}
     </>
   );
 });

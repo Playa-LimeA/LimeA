@@ -863,6 +863,7 @@ function WorkspaceContent({
   const [imageNavigation, setImageNavigation] = useState<MessageImageNavigation | null>(null);
   const imageHost = useMemo(
     () => ({
+      generated: services.getGeneratedImage,
       get: services.getMessageImage,
       open: (
         input: MessageImageNavigation['input'],

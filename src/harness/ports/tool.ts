@@ -1,4 +1,4 @@
-import type { FlexibleSchema } from 'ai';
+import type { FlexibleSchema, ModelMessage } from 'ai';
 import type { ToolName, ToolResult } from '../../shared/contracts/tools/tool.ts';
 import type { FileSearchScope } from './file-search.ts';
 import type { CommandScope } from '../../shared/contracts/commands.ts';
@@ -29,7 +29,10 @@ export interface ToolDefinition {
   name: ToolName;
   /** Immutable host-owned context; never exposed to models or plugins. */
   authorizationContext?: unknown;
+  generationAuthorization?: { origin: string; revision: number };
   effectSource?: string;
+  projectModelMessages?:
+    ((messages: readonly ModelMessage[]) => readonly ModelMessage[]) | undefined;
   description: string;
   /** Trusted host policy: confirm persisted write facts when execution fails. */
   requiresWriteOutcomeConfirmation?: boolean;

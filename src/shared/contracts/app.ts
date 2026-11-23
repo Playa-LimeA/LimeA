@@ -1,4 +1,5 @@
 import type { ConnectionApi } from './connections';
+import type { ImageGenerationApi } from './image-generation';
 import type { SearchSettingsApi } from './web-search';
 import type { PluginManagementApi } from './plugin-management';
 import type { CommandRuntimeApi } from './command-runtime';
@@ -56,6 +57,7 @@ export interface DesktopApi
     BrowserApi,
     ChatApi,
     SearchSettingsApi,
+    ImageGenerationApi,
     PluginManagementApi,
     SubagentApi,
     SpeechApi,
