@@ -520,6 +520,7 @@ export const enUS = {
     missing: 'Unavailable profile',
   },
   ask: {
+    otherLabel: 'Other',
     title: 'Question for you',
     pending: 'Waiting for your answer',
     toolName: 'Ask',

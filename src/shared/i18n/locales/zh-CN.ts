@@ -473,6 +473,7 @@ export const zhCN = {
     missing: '档案不可用',
   },
   ask: {
+    otherLabel: '其他',
     title: '正在询问',
     pending: '等待回答',
     toolName: '询问',

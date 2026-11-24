@@ -7,6 +7,7 @@ import { useSessionConversation } from '../chat/use-session-conversation';
 import { TeamChat, type TeamMessage, type TeamPerson } from './team-conversations';
 import { useTeamLetters, teamTranscript, TeamLetterRow } from './team-letters';
 import { teamMemberMentions } from './team-member-mentions';
+import { TeamQuestion } from './team-question';
 import { TeamReplyIndicator } from './team-reply-indicator';
 import { ModelProfileSelector } from '../chat/model-profile-selector';
 import { useComposerReasoning } from '../chat/use-composer-reasoning';
@@ -171,6 +172,7 @@ export function TeamDirectChat({
     !historyFailed &&
     !thread.error &&
     !lastReply?.teamReceiptOnly &&
+    !lastReply?.parts.some((part) => part.tool?.questionPending) &&
     (lastReply?.role === 'user' || (lastReply?.status === 'partial' && !lastReply.content.trim()));
   const error = historyFailed
     ? 'chat.team.historyFailed'
@@ -186,6 +188,14 @@ export function TeamDirectChat({
       group={false}
       messages={messages}
       renderText={renderText}
+      renderAsk={(tool) => (
+        <TeamQuestion
+          key={tool.executionId}
+          tool={tool}
+          interactive={active && thread.running && !loading && !historyFailed}
+          services={services}
+        />
+      )}
       renderLetter={(letter) => (
         <TeamLetterRow
           key={letter.executionId}

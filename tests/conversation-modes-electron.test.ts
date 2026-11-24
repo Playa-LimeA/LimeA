@@ -489,6 +489,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     finishFirst.resolve();
     await root.getByRole('log').getByText('角色回信1', { exact: true }).waitFor();
     assert.deepEqual(calls[0]?.tools?.map((tool) => tool.function.name).sort(), [
+      'Ask',
       'Automation',
       'TeamMessage',
     ]);
@@ -916,6 +917,7 @@ test(
       assert.equal(await log.locator('.team-bubble-self').count(), 1);
       assert.equal(requests.length, 3);
       assert.deepEqual(requests[0]?.tools?.map((x) => x.function.name).sort(), [
+        'Ask',
         'Automation',
         'TeamMessage',
       ]);
@@ -932,6 +934,129 @@ test(
     }
   },
 );
+
+test('团队私聊在问题气泡中作答，工作区助理与团队共享等待和答案', { timeout: 60000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'limea-team-ask-'));
+  const requests: { messages: { role: string; content: string }[] }[] = [];
+  const pick = {
+    id: 'topic',
+    type: 'single',
+    question: '你最希望我先帮你做点什么？',
+    options: [
+      { label: '学数学', description: '从一道练习题开始' },
+      { label: '练英语' },
+      { label: '学编程' },
+      { label: '日常事务和提醒' },
+    ],
+  };
+  const server = createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    requests.push(JSON.parse(body));
+    const n = requests.length;
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    const questions =
+      n === 5
+        ? [
+            { ...pick, id: 'topics', type: 'multi' },
+            { id: 'time', question: '几点开始？', type: 'text', options: [] },
+            { id: 'note', question: '还有什么要求？', type: 'text', options: [] },
+          ]
+        : [pick];
+    res.end(
+      n % 2
+        ? readProtocolStream('chat-completions', { questions }, { name: 'Ask', callId: 'ask-' + n })
+        : protocolStream('chat-completions', { chunks: ['收到了' + n] }),
+    );
+  });
+  let app: ElectronApplication | undefined;
+  try {
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    app = await launchWithProfile(profile);
+    const page = await app.firstWindow();
+    const root = page.locator('.workspace-root:visible');
+    const mode = (name: string) =>
+      root.locator('.cy-mode-switch').getByText(name, { exact: true }).click();
+    const log = root.getByRole('log');
+    const card = log.getByRole('form', { name: '正在询问' });
+    const composer = root.getByRole('textbox', { name: '给助理发消息' });
+    async function ask() {
+      await composer.fill('问我想学什么');
+      await composer.press('Enter');
+      await card.waitFor();
+    }
+    await root.getByRole('button', { name: '用户菜单' }).waitFor();
+    await configureDirectModels(page, server);
+    await mode('Team');
+    await root.getByRole('textbox', { name: '公司名称' }).fill('问答工作室');
+    await root.getByRole('button', { name: '创建公司' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: '稍后邀请' }).click();
+    await ask();
+    assert.equal(await card.getByText('从一道练习题开始').count(), 0);
+    assert.equal(await log.locator('.team-reply-indicator').count(), 0);
+    await mode('Work');
+    await root.getByRole('button', { name: '助理', exact: true }).click();
+    await card.getByRole('button', { name: '日常事务和提醒', exact: true }).click();
+    await log.getByText('收到了2', { exact: true }).waitFor();
+    await mode('Team');
+    const settled = log.locator('.team-ask-settled');
+    await settled.getByText('日常事务和提醒', { exact: true }).waitFor();
+    assert.deepEqual(await settled.locator('.team-ask-letter').allTextContents(), ['D']);
+    await ask();
+    await card.getByRole('button', { name: '其他', exact: true }).click();
+    await card.getByRole('textbox').fill('先读诗');
+    await card.getByRole('button', { name: '提交', exact: true }).click();
+    await log.getByText('收到了4', { exact: true }).waitFor();
+    await ask();
+    await card.getByRole('button', { name: '学数学', exact: true }).click();
+    await card.getByRole('button', { name: '练英语', exact: true }).click();
+    await card.getByRole('textbox', { name: '几点开始？' }).fill('明早八点');
+    assert.ok(await card.getByRole('button', { name: '提交', exact: true }).isDisabled());
+    await card.getByRole('button', { name: '暂不回答' }).last().click();
+    await card.getByRole('button', { name: '提交', exact: true }).click();
+    await log.getByText('收到了6', { exact: true }).waitFor();
+    const answers = requests
+      .filter((_, i) => i % 2)
+      .map(
+        (req) =>
+          JSON.parse(req.messages.filter((msg) => msg.role === 'tool').at(-1)!.content).answers,
+      );
+    assert.deepEqual(answers, [
+      [{ id: 'topic', selected: ['日常事务和提醒'] }],
+      [{ id: 'topic', selected: [], custom: '先读诗' }],
+      [
+        { id: 'topics', selected: ['学数学', '练英语'] },
+        { id: 'time', selected: [], custom: '明早八点' },
+        { id: 'note', selected: [] },
+      ],
+    ]);
+    await page.evaluate(async () =>
+      window.limea.saveAppearanceSettings({
+        ...(await window.limea.getAppearanceSettings()),
+        accentColorId: 'custom',
+        customAccentColor: '#932ad8',
+      }),
+    );
+    await page.reload();
+    await mode('Team');
+    await log.getByText('明早八点', { exact: true }).waitFor();
+    assert.equal(await card.count(), 0);
+    assert.equal(await settled.count(), 3);
+    const letters = settled.locator('.team-ask-letter');
+    assert.deepEqual(await letters.allTextContents(), ['D', 'E', 'A', 'B']);
+    assert.equal(
+      await letters.first().evaluate((el) => getComputedStyle(el).backgroundColor),
+      'rgb(147, 42, 216)',
+    );
+    assert.equal(requests.length, 6);
+  } finally {
+    await app?.close();
+    server.closeAllConnections();
+    server.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});
 
 test('成员留言唤醒私聊，忙碌时排队，重启和恢复模型后只处理一次', { timeout: 90000 }, async (t) => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-team-letters-'));
@@ -1126,6 +1251,7 @@ test('成员留言唤醒私聊，忙碌时排队，重启和恢复模型后只�
     const mention = log.getByRole('button', { name: '@小雨', exact: true });
     await mention.waitFor();
     assert.deepEqual(requests[0]!.tools?.map((t) => t.function.name).sort(), [
+      'Ask',
       'Automation',
       'TeamMessage',
     ]);

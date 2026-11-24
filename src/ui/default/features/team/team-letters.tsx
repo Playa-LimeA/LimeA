@@ -83,6 +83,16 @@ export function teamTranscript(history: ChatMessage[], letters: TeamLetter[]): T
           ];
     for (const part of parts) {
       const tool = part.tool;
+      if (tool?.name === 'Ask') {
+        rows.push({
+          id: tool.executionId,
+          at: part.startedAt,
+          role: 'member',
+          text: '',
+          ask: tool,
+        });
+        continue;
+      }
       if (
         tool?.name === 'Automation' &&
         tool.status === 'succeeded' &&

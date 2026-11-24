@@ -4,7 +4,7 @@ import {
 } from '../../application/conversations/team-messaging.ts';
 import { deviceTimeNotice } from '../../application/conversations/command-authorization.ts';
 import { teamDirectSessionId } from '../../application/conversations/team-direct-session.ts';
-import { isTeamUserRun } from '../../shared/contracts/team-notice.ts';
+import { isTeamUserRun, teamUserCanCall } from '../../shared/contracts/team-notice.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
 import { createMcpService } from '../../application/mcp/mcp-service.ts';
 import { createFileBrowserSystem } from '../../infrastructure/filesystem/file-browser-system.ts';
@@ -810,11 +810,7 @@ export function composeServices(options: {
       },
       authorize: async (run, record, signal, pending, definition) => {
         if (isTeamDirectSession(run.sessionId)) {
-          if (
-            (record.name === 'TeamMessage' || record.name === 'Automation') &&
-            isTeamUserRun(run.requestKey)
-          )
-            return { workspaceRoot: '', signal };
+          if (teamUserCanCall(run.requestKey, record.name)) return { workspaceRoot: '', signal };
           throw new FileReadError('team-tools-unavailable');
         }
         if (record.name === 'TeamMessage') throw new FileReadError('team-tools-unavailable');

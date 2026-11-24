@@ -17,3 +17,6 @@ export const isTeamHostInput = (id: string) => isTeamScheduleInput(id) || isTeam
 // The public direct-chat API admits only UUID request keys. Host wakeups always use a queue key.
 export const isTeamUserRun = (key: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key);
+
+export const teamUserCanCall = (key: string, tool: string) =>
+  isTeamUserRun(key) && (tool === 'TeamMessage' || tool === 'Automation' || tool === 'Ask');

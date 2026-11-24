@@ -1,4 +1,4 @@
-import { isTeamHostInput, isTeamUserRun } from '../../shared/contracts/team-notice.ts';
+import { isTeamHostInput, teamUserCanCall } from '../../shared/contracts/team-notice.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
 import { randomUUID } from 'node:crypto';
 import type { ModelMessage } from 'ai';
@@ -176,10 +176,8 @@ export function createRunController(options: RunControllerOptions) {
             ? {
                 ...options.tools,
                 definitions: teamDirect
-                  ? options.tools.definitions.filter(
-                      (tool) =>
-                        isTeamUserRun(record.requestKey) &&
-                        (tool.name === 'TeamMessage' || tool.name === 'Automation'),
+                  ? options.tools.definitions.filter((tool) =>
+                      teamUserCanCall(record.requestKey, tool.name),
                     )
                   : [
                       ...[...options.tools.definitions, ...(imageTool ? [imageTool] : [])].filter(

@@ -21,6 +21,7 @@ export interface TeamPerson {
   cover: string | null;
 }
 export interface TeamMessage {
+  ask?: import('../../../../shared/contracts/tools/tool').ChatToolView;
   automationId?: string;
   letter?: import('../../../../shared/contracts/team-messaging').TeamLetter;
   id: string;
@@ -253,6 +254,7 @@ export function TeamChat({
   replyIndicator,
   renderText,
   renderLetter,
+  renderAsk,
   onOpenAutomation,
   characterUpgrade,
   controls,
@@ -275,6 +277,7 @@ export function TeamChat({
   feedback?: React.ReactNode;
   replyIndicator?: React.ReactNode;
   onOpenAutomation?: (id: string) => void;
+  renderAsk?: (ask: NonNullable<TeamMessage['ask']>) => React.ReactNode;
   renderLetter?: (letter: NonNullable<TeamMessage['letter']>) => React.ReactNode;
   renderText?: (text: string) => React.ReactNode;
   characterUpgrade?: React.ReactNode;
@@ -296,7 +299,7 @@ export function TeamChat({
   useLayoutEffect(() => {
     if (timeline.current && follow.current)
       timeline.current.scrollTop = timeline.current.scrollHeight;
-  }, [last?.id, last?.text, waiting]);
+  }, [last?.id, last?.text, last?.ask?.questionPending, waiting]);
   return (
     <>
       <div
@@ -336,7 +339,9 @@ export function TeamChat({
           <div role="log" aria-label={t('chat.team.messages')} className="team-message-log">
             {older}
             {messages.map((message) =>
-              message.letter && renderLetter ? (
+              message.ask && renderAsk ? (
+                renderAsk(message.ask)
+              ) : message.letter && renderLetter ? (
                 renderLetter(message.letter)
               ) : message.automationId && onOpenAutomation ? (
                 <div className="team-letter-receipt" key={message.id}>
