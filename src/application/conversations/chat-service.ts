@@ -1,5 +1,5 @@
 import { pluginPromptDisplayText } from '../../shared/plugin-prompt.ts';
-import { isTeamNoticeInput } from '../../shared/contracts/team-notice.ts';
+import { isTeamNoticeInput, teamNoticeKind } from '../../shared/contracts/team-notice.ts';
 import {
   isTeamDirectSession,
   teamDirectInputSchema,
@@ -129,7 +129,13 @@ export interface InternalRunContext {
   sideChat?: SideChatTurnReference;
 }
 /** 独立对话入口使用各自的系统提示与工具范围。 */
-export type ModelDriverVariant = 'side-chat' | 'team-direct' | 'team-notice';
+export type ModelDriverVariant =
+  'side-chat' | 'team-direct' | 'team-notice' | 'team-consult' | 'team-reply';
+const teamNoticeVariants = {
+  note: 'team-notice',
+  ask: 'team-consult',
+  reply: 'team-reply',
+} as const;
 export function createChatService(
   options: HistoryReaderOptions & {
     onRunAdmitted?: (
@@ -249,7 +255,7 @@ export function createChatService(
       throw new ChatServiceError('side-chat-tools-unavailable', '侧边对话不开放工具');
     const variant: ModelDriverVariant | undefined = internal?.teamDirect
       ? queuedInput
-        ? 'team-notice'
+        ? teamNoticeVariants[teamNoticeKind(queuedInput.inputId)]
         : 'team-direct'
       : sideChat
         ? 'side-chat'

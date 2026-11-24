@@ -17,7 +17,13 @@ export interface TeamRoster {
 export const teamLetterInput = z
   .object({
     recipientId: teamMemberId.describe('Exact member ID from the current company roster'),
-    content: z.string().trim().min(1).max(2000).describe('The one-way message for the recipient'),
+    content: z.string().trim().min(1).max(2000).describe('The note or question for the recipient'),
+    reply: z
+      .enum(['none', 'resume'])
+      .optional()
+      .describe(
+        'Use resume to bring an answer back to this chat. Omit or use none for a one-way note.',
+      ),
   })
   .strict();
 export type TeamLetterInput = z.infer<typeof teamLetterInput>;
@@ -26,6 +32,7 @@ export const teamReceipt = z
     type: z.literal('team-letter'),
     recipientId: teamMemberId,
     recipientName: z.string(),
+    reply: z.literal('resume').optional(),
   })
   .strict();
 export type TeamReceipt = z.infer<typeof teamReceipt>;
@@ -38,4 +45,5 @@ export interface TeamLetter {
   recipientName: string;
   content: string;
   createdAt: number;
+  kind?: 'note' | 'consultation' | 'reply' | 'unanswered';
 }

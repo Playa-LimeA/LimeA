@@ -634,6 +634,19 @@ export function composeServices(options: {
     options.onChatEvent({ type: 'session-inputs-changed', sessionId });
   // 运行内核先于队列服务创建；完成事件经引用转交，避免循环依赖。
   const sessionInputsRef: { current?: SessionInputService } = {};
+  function notifyTeamDelivery(letter: { senderId: string; recipientId: string }) {
+    void sessionInputsRef.current?.wake(teamDirectSessionId(letter.recipientId));
+    options.onChatEvent({
+      type: 'team-letter-delivered',
+      sessionId: teamDirectSessionId(letter.senderId),
+      senderId: letter.senderId,
+      recipientId: letter.recipientId,
+    });
+  }
+  async function deliverTeamReplies(sessionId?: string) {
+    const receipts = await database.store.queueTeamReplies(sessionId);
+    for (const receipt of receipts) notifyTeamDelivery(receipt);
+  }
   const runs = createRunController({
     prepareModelContext: prepareMemoryContext,
     coordination: coordinateSessionInputs(
@@ -682,15 +695,7 @@ export function composeServices(options: {
     },
     tools: {
       definitions: [
-        teamMessageTool(database.store, (letter) => {
-          void sessionInputsRef.current?.wake(teamDirectSessionId(letter.recipientId));
-          options.onChatEvent({
-            type: 'team-letter-delivered',
-            sessionId: teamDirectSessionId(letter.senderId),
-            senderId: letter.senderId,
-            recipientId: letter.recipientId,
-          });
-        }),
+        teamMessageTool(database.store, notifyTeamDelivery),
         ...createBuiltinTools({
           commands: {
             ...commands,
@@ -1055,7 +1060,15 @@ export function composeServices(options: {
     startRun: chat.startRun,
   });
   const sessionInputs = (sessionInputsRef.current = createSessionInputService({
-    store: database.store,
+    store: {
+      ...database.store,
+      async nextSessionInput(input) {
+        const candidate = await database.store.nextSessionInput(input);
+        // 包括刚清理失效来信、收件轮已结束、以及原发件人队列腾出空间。
+        if (isTeamDirectSession(input.sessionId)) await deliverTeamReplies(input.sessionId);
+        return candidate;
+      },
+    },
     isInternalSession,
     startQueuedRun: chat.startQueuedRun,
     cancelRun: chat.cancelRun,
@@ -1065,6 +1078,7 @@ export function composeServices(options: {
   }));
   async function resumeTeamNotices(reason: 'startup' | 'model-available') {
     if (reason === 'model-available') sessionInputs.onModelChange();
+    await deliverTeamReplies();
     const sessions = await database.store.resumeTeamNoticeQueues(reason);
     await Promise.all(sessions.map(sessionInputs.wake));
   }

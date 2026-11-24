@@ -6,6 +6,7 @@ import type {
 } from '../../shared/contracts/team-messaging.ts';
 
 export interface TeamMessagingStore {
+  queueTeamReplies(sessionId?: string): Promise<{ senderId: string; recipientId: string }[]>;
   teamLetterStatus(executionId: string): Promise<'completed' | null>;
   resumeTeamNoticeQueues(reason: 'startup' | 'model-available'): Promise<string[]>;
   teamRoster(input: TeamRosterRequest): Promise<TeamRoster>;

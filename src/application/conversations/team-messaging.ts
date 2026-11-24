@@ -10,7 +10,7 @@ export function teamMessageTool(
   return {
     name: 'TeamMessage',
     description:
-      'Deliver one private note to another current company member, using their exact roster ID. The recipient processes the note in their own private chat. Delivery does not wait for a reply.',
+      'Message another current company member using their roster ID. For a question whose answer the user wants, choose reply="resume". End your turn after delivery; the answer will resume this chat automatically. Choose "none" for a simple notice or greeting.',
     inputSchema: teamLetterInput,
     effectSource: 'team-message',
     requiresWriteOutcomeConfirmation: true,
@@ -23,6 +23,7 @@ export function teamMessageTool(
         type: 'team-letter',
         recipientId: letter.recipientId,
         recipientName: letter.recipientName,
+        ...(letter.kind === 'consultation' ? { reply: 'resume' } : {}),
       };
     },
   };

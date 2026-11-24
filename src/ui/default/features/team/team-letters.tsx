@@ -59,7 +59,14 @@ export function teamTranscript(history: ChatMessage[], letters: TeamLetter[]): T
     });
   }
   for (const message of history) {
-    if (message.role === 'user' && isTeamNoticeInput(message.messageId)) continue;
+    if (message.role === 'user' && isTeamNoticeInput(message.messageId)) {
+      const receipt = pending.get(message.messageId);
+      if (receipt) {
+        appendLetter(receipt);
+        pending.delete(message.messageId);
+      }
+      continue;
+    }
     // 同毫秒内的前言、回执和后续回复按运行中实际分块的顺序出现。
     const parts =
       message.role === 'assistant' && message.parts.length
@@ -115,9 +122,15 @@ export function TeamLetterRow({
   const peerId = sent ? letter.recipientId : letter.senderId;
   const member = members.find((person) => person.id === peerId);
   const peerName = member?.name ?? (sent ? letter.recipientName : letter.senderName);
+  const labels = {
+    note: sent ? 'chat.team.letterSent' : 'chat.team.letterFrom',
+    consultation: sent ? 'chat.team.questionSent' : 'chat.team.questionFrom',
+    reply: sent ? 'chat.team.answerSent' : 'chat.team.answerFrom',
+    unanswered: sent ? 'chat.team.noAnswerTo' : 'chat.team.noAnswerFrom',
+  } as const;
   return (
     <div className="team-letter-receipt">
-      {t(sent ? 'chat.team.letterSent' : 'chat.team.letterFrom')}
+      {t(labels[letter.kind ?? 'note'])}
       {member ? (
         <button type="button" className="team-member-mention" onClick={() => onOpenMember(peerId)}>
           <TeamAvatar people={[member]} assistant={member.id === BLANK_CHARACTER_ID} />

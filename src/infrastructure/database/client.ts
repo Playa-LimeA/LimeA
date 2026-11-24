@@ -135,6 +135,7 @@ export function createDatabaseClient(options: {
     MemoryStore &
     McpStore = {
     resumeTeamNoticeQueues: (reason) => invoke('resumeTeamNoticeQueues', reason),
+    queueTeamReplies: (sessionId) => invoke('queueTeamReplies', sessionId),
     teamRoster: (input) => invoke('teamRoster', input),
     listTeamLetters: (id) => invoke('listTeamLetters', id),
     teamLetterStatus: (id) => invoke('teamLetterStatus', id),

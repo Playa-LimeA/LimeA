@@ -777,6 +777,10 @@ test('成员留言唤醒私聊，忙碌时排队，重启和恢复模型后只�
   const wakeStarted = Promise.withResolvers<void>();
   const note = '请把周四的评审改到下午三点。';
   const secondNote = '评审在二号会议室。';
+  const consult = '帮我问小雨周五几点方便，告诉我她的答复。';
+  const questionText = '周五几点方便？';
+  const answerText = '周五下午四点我有空。';
+  const reportedText = '小雨回复了，她周五下午四点有空。';
   const busyStarted = Promise.withResolvers<void>();
   const releaseBusy = Promise.withResolvers<void>();
   let recipientId = '';
@@ -787,6 +791,17 @@ test('成员留言唤醒私聊，忙碌时排队，重启和恢复模型后只�
     const request: (typeof requests)[number] = JSON.parse(body);
     requests.push(request);
     res.writeHead(200, { 'content-type': 'text/event-stream' });
+    const latestUser = request.messages.findLast((m) => m.role === 'user')?.content;
+    if (!request.tools?.length && typeof latestUser === 'string') {
+      if (latestUser.startsWith('{"type":"team-member-question"')) {
+        res.end(protocolStream('chat-completions', { chunks: [answerText] }));
+        return;
+      }
+      if (latestUser.startsWith('{"type":"team-member-reply"')) {
+        res.end(protocolStream('chat-completions', { chunks: [reportedText] }));
+        return;
+      }
+    }
     const lastNote = request.messages.findLast(
       (message) =>
         message.role === 'user' &&
@@ -813,6 +828,7 @@ test('成员留言唤醒私聊，忙碌时排队，重启和恢复模型后只�
       '白露让我注意什么？',
       '先处理手头工作。',
       '再转告一声。',
+      consult,
     ];
     const index = request.messages.findLastIndex(
       (m) => m.role === 'user' && questions.includes(String(m.content)),
@@ -826,12 +842,17 @@ test('成员留言唤醒私聊，忙碌时排队，重启和恢复模型后只�
     }
     const outside = question === '转给公司外的角色。';
     const followup = question === '再转告一声。';
-    const send = question === '帮我给小雨转告一声。' || outside || followup;
+    const send = question === '帮我给小雨转告一声。' || outside || followup || question === consult;
     if (send && !request.messages.slice(index + 1).some((m) => m.role === 'tool')) {
       res.end(
         readProtocolStream(
           'chat-completions',
-          { recipientId: outside ? 'outside' : recipientId, content: followup ? secondNote : note },
+          question === consult
+            ? { recipientId, content: questionText, reply: 'resume' }
+            : {
+                recipientId: outside ? 'outside' : recipientId,
+                content: followup ? secondNote : note,
+              },
           { name: 'TeamMessage', callId: 'letter-' + requests.length },
         ),
       );
@@ -1019,6 +1040,44 @@ test('成员留言唤醒私聊，忙碌时排队，重启和恢复模型后只�
       2,
     );
     assert.equal(requests.length, 10);
+    const team = restored.locator('.workspace-root:visible');
+    await team.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+    await team
+      .getByRole('navigation', { name: '团队会话' })
+      .getByRole('button', { name: '白露', exact: true })
+      .click();
+    await team.locator('.team-compose textarea').fill(consult);
+    await team.locator('.team-compose textarea').press('Enter');
+    const finalLog = team.getByRole('log');
+    await finalLog.getByText(reportedText, { exact: true }).waitFor();
+    const notices = requests.slice(10).filter((r) => !r.tools?.length);
+    assert.equal(notices.length, 2);
+    assert.match(
+      JSON.stringify(notices[0]!.messages.filter((m) => m.role === 'system')),
+      /同事发来的问题/,
+    );
+    assert.match(
+      JSON.stringify(notices[1]!.messages.filter((m) => m.role === 'system')),
+      /替用户问了一位同事/,
+    );
+    const envelopes = notices.map((r) =>
+      JSON.parse(String(r.messages.findLast((m) => m.role === 'user')!.content)),
+    );
+    assert.equal(envelopes[0].senderId, ids[1]);
+    assert.equal(envelopes[1].senderId, recipientId);
+    assert.equal(envelopes[1].question, questionText);
+    assert.equal(envelopes[1].answer, answerText);
+    const replyRow = finalLog.locator('.team-letter-receipt').filter({ hasText: '收到回信，来自' });
+    assert.equal(await finalLog.getByText(answerText, { exact: true }).count(), 0);
+    await replyRow.getByRole('button', { name: '小雨', exact: true }).click();
+    await finalLog.getByText(answerText, { exact: true }).waitFor();
+    await finalLog
+      .locator('.team-letter-receipt')
+      .filter({ hasText: '已回信给' })
+      .getByRole('button', { name: '白露', exact: true })
+      .click();
+    await finalLog.getByText(reportedText, { exact: true }).waitFor();
+    assert.equal(requests.length, 14);
   } finally {
     releaseWake.resolve();
     releaseBusy.resolve();

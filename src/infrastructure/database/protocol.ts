@@ -71,6 +71,7 @@ export const STORE_METHODS: StoreMethod[] = [
   'resolveMcpCall',
   'settleMcpCalls',
   'resumeTeamNoticeQueues',
+  'queueTeamReplies',
   'teamRoster',
   'teamLetterStatus',
   'teamAddressBook',

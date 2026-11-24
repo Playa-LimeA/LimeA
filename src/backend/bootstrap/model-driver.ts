@@ -1,4 +1,4 @@
-import { teamReplyPrompt } from '../models/team-reply-prompt.ts';
+import { teamNoticeLanguageSample, teamReplyPrompt } from '../models/team-reply-prompt.ts';
 import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
 import { selectOutputViewPrompt } from '../models/output-view-prompt.ts';
 import { finalizeModelContext } from '../models/prepare-model-context.ts';
@@ -49,6 +49,7 @@ const hostOperatingSystem =
 function selectToolPromptLanguage(
   replyLanguage: UserProfile['replyLanguage'],
   messages: readonly ModelMessage[],
+  teamNotice = false,
 ): ToolPromptLanguage {
   if (replyLanguage === 'zh-CN' || replyLanguage === 'en-US') return replyLanguage;
   const latestUserMessage = [...messages]
@@ -71,8 +72,9 @@ function selectToolPromptLanguage(
           )
           .map((part) => part.text)
           .join('\n');
-  const hanCount = [...text].filter((character) => /[\u3400-\u9fff]/u.test(character)).length;
-  const latinCount = [...text].filter((character) => /[A-Za-z]/u.test(character)).length;
+  const sample = teamNotice ? teamNoticeLanguageSample(text) : text;
+  const hanCount = [...sample].filter((character) => /[\u3400-\u9fff]/u.test(character)).length;
+  const latinCount = [...sample].filter((character) => /[A-Za-z]/u.test(character)).length;
   return hanCount > 0 && hanCount / Math.max(1, hanCount + latinCount) >= 0.12 ? 'zh-CN' : 'en-US';
 }
 
@@ -167,7 +169,8 @@ export async function createModelDriver(
   variant?: ModelDriverVariant,
 ): Promise<ModelDriver> {
   const sideChat = variant === 'side-chat';
-  const teamNotice = variant === 'team-notice';
+  const teamNotice =
+    variant === 'team-notice' || variant === 'team-consult' || variant === 'team-reply';
   const teamDirect = teamNotice || variant === 'team-direct';
   const conversationOnly = sideChat || teamDirect;
   const connection = structuredClone(savedConnection);
@@ -368,7 +371,11 @@ export async function createModelDriver(
         runtimeSuffixStart,
         ...request
       } = input;
-      const promptLanguage = selectToolPromptLanguage(userProfile.replyLanguage, input.messages);
+      const promptLanguage = selectToolPromptLanguage(
+        userProfile.replyLanguage,
+        input.messages,
+        teamNotice,
+      );
       const userProfileInstruction = createUserProfilePrompt(userProfile, promptLanguage);
       const shellInstruction =
         !sideChat && modeAllowsTool(conversationMode, 'shell')
@@ -406,7 +413,7 @@ export async function createModelDriver(
                     characterPrompts?.characterId === BLANK_CHARACTER_ID
                       ? undefined
                       : characterPrompts?.name,
-                    teamNotice,
+                    teamNotice ? variant : 'team-direct',
                   ),
                   userProfileInstruction,
                 ]

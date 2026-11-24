@@ -1,4 +1,5 @@
 import { teamDirectory, noticeEnvelope } from './team-notices.ts';
+import { queueTeamReplies, listTeamReplyReceipts } from './team-replies.ts';
 import { enqueueSessionInput } from './session-inputs.ts';
 import { teamNoticeInputId, isTeamNoticeRun } from '../../shared/contracts/team-notice.ts';
 import type { DatabaseSync } from 'node:sqlite';
@@ -13,7 +14,9 @@ import {
 
 const projection = `SELECT execution_id AS executionId, run_id AS runId, sender_id AS senderId,
   sender_name AS senderName, recipient_id AS recipientId, recipient_name AS recipientName,
-  content, created_at AS createdAt FROM team_letters`;
+  content, created_at AS createdAt, CASE WHEN EXISTS (
+    SELECT 1 FROM session_inputs i WHERE i.input_id='team-letter:ask:'||team_letters.execution_id
+  ) THEN 'consultation' ELSE 'note' END AS kind FROM team_letters`;
 
 export function createTeamMessagingRepositories(
   db: DatabaseSync,
@@ -63,9 +66,17 @@ export function createTeamMessagingRepositories(
       });
     },
     listTeamLetters(id) {
-      return db
+      const letters = db
         .prepare(projection + ' WHERE sender_id=? OR recipient_id=? ORDER BY created_at, rowid')
         .all(id, id) as unknown as TeamLetter[];
+      return letters
+        .concat(listTeamReplyReceipts(db, id))
+        .sort((a, b) => a.createdAt - b.createdAt);
+    },
+    queueTeamReplies(sessionId) {
+      return transact(() =>
+        queueTeamReplies(db, new Set(teamDirectory(db).map((member) => member.id)), sessionId),
+      );
     },
     resumeTeamNoticeQueues(reason) {
       return transact(() => {
@@ -73,8 +84,7 @@ export function createTeamMessagingRepositories(
           .prepare(
             `SELECT DISTINCT q.session_id FROM session_input_queues q
           JOIN session_inputs i ON q.session_id=i.session_id
-          JOIN team_letters l ON l.execution_id=i.request_key
-          WHERE i.state='queued' AND i.input_id='team-letter:'||l.execution_id AND q.session_id GLOB 'team-dm-*'
+          WHERE i.state='queued' AND i.input_id GLOB 'team-letter:*' AND q.session_id GLOB 'team-dm-*'
           AND (q.paused=0 OR q.pause_reason IN ('model-unavailable','dispatch-failed') OR (?='startup' AND q.pause_reason='restart'))`,
           )
           .all(reason);
@@ -123,7 +133,11 @@ export function createTeamMessagingRepositories(
         )
           throw new Error('Invalid sending session');
         const intended = teamLetterInput.parse(JSON.parse(String(execution.input_json)));
-        if (intended.recipientId !== input.recipientId || intended.content !== input.content)
+        if (
+          intended.recipientId !== input.recipientId ||
+          intended.content !== input.content ||
+          (intended.reply ?? 'none') !== (input.reply ?? 'none')
+        )
           throw new Error('Delivery intent mismatch');
         const previous = db.prepare(projection + ' WHERE execution_id=?').get(executionId);
         if (previous) return previous as unknown as TeamLetter;
@@ -140,6 +154,7 @@ export function createTeamMessagingRepositories(
           recipientId: recipient.id,
           recipientName: recipient.name,
           content: input.content,
+          kind: input.reply === 'resume' ? 'consultation' : 'note',
           createdAt: Date.now(),
         };
         db.prepare('INSERT INTO team_letters VALUES(?,?,?,?,?,?,?,?)').run(
@@ -169,10 +184,15 @@ export function createTeamMessagingRepositories(
           !enqueueSessionInput(
             db,
             {
-              inputId: teamNoticeInputId(executionId),
+              inputId: teamNoticeInputId(executionId, input.reply === 'resume' ? 'ask' : 'note'),
               sessionId,
               requestKey: executionId,
-              content: noticeEnvelope(sender.id, sender.name, input.content),
+              content: noticeEnvelope(
+                sender.id,
+                sender.name,
+                input.content,
+                input.reply === 'resume',
+              ),
             },
             letter.createdAt,
           )

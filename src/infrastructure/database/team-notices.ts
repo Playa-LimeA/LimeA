@@ -1,7 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
 import { teamDirectSessionId } from '../../application/conversations/team-direct-session.ts';
-import { teamNoticeInputId } from '../../shared/contracts/team-notice.ts';
+import { teamNoticeInputId, teamNoticeKind } from '../../shared/contracts/team-notice.ts';
+import { replyRecipient } from './team-replies.ts';
 
 export function teamDirectory(db: DatabaseSync) {
   const profile = db
@@ -20,8 +21,18 @@ export function teamDirectory(db: DatabaseSync) {
   return members;
 }
 
-export function noticeEnvelope(senderId: string, senderName: string, content: string) {
-  return JSON.stringify({ type: 'team-member-note', senderId, senderName, content });
+export function noticeEnvelope(
+  senderId: string,
+  senderName: string,
+  content: string,
+  consult = false,
+) {
+  return JSON.stringify({
+    type: consult ? 'team-member-question' : 'team-member-note',
+    senderId,
+    senderName,
+    content,
+  });
 }
 
 /** Only the inbox entry created with the original delivery may start a recipient turn. */
@@ -31,10 +42,17 @@ export function noticeRecipient(
   inputId: string,
   content: string,
 ) {
+  const kind = teamNoticeKind(inputId);
+  if (kind === 'reply') {
+    const id = replyRecipient(db, sessionId, inputId, content);
+    return id && teamDirectory(db).some((member) => member.id === id) ? id : null;
+  }
   const letter = db
     .prepare(
-      `SELECT l.execution_id,l.sender_id,l.sender_name,l.recipient_id,l.content,c.character_id
+      `SELECT l.execution_id,l.sender_id,l.sender_name,l.recipient_id,l.content,c.character_id,
+      json_extract(e.input_json,'$.reply') AS reply
     FROM session_inputs i JOIN team_letters l ON l.execution_id=i.request_key
+    LEFT JOIN tool_executions e ON e.execution_id=l.execution_id AND e.run_id=l.run_id
     JOIN conversation_characters c ON c.session_id=i.session_id
     WHERE i.input_id=? AND i.session_id=? AND i.input_context IS NULL AND i.plugin_tool IS NULL`,
     )
@@ -47,13 +65,15 @@ export function noticeRecipient(
     return null;
   const recipientId = letter.recipient_id;
   if (
-    inputId !== teamNoticeInputId(String(letter.execution_id)) ||
+    inputId !== teamNoticeInputId(String(letter.execution_id), kind) ||
+    (letter.reply === 'resume') !== (kind === 'ask') ||
     sessionId !== teamDirectSessionId(recipientId) ||
     content !==
       noticeEnvelope(
         String(letter.sender_id),
         String(letter.sender_name),
         String(letter.content),
+        kind === 'ask',
       ) ||
     !teamDirectory(db).some((member) => member.id === recipientId)
   )
