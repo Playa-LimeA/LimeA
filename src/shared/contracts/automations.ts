@@ -9,6 +9,8 @@ import { permissionModeSchema, type PermissionMode } from './workspaces.ts';
 
 /** 单个任务索引允许保留的定时任务总数；所有生命周期状态都计入。 */
 export const AUTOMATION_CREATE_LIMIT = 20;
+export const AUTOMATION_RETRY_BACKOFF_MS = [60_000, 5 * 60_000, 15 * 60_000] as const;
+export const AUTOMATION_NO_MODEL_ERROR = '当前没有可用的模型连接，已按退避重试';
 export const AUTOMATION_TITLE_MAX_CHARS = 120;
 export const AUTOMATION_PROMPT_MAX_CHARS = 8000;
 export const AUTOMATION_MAX_RUNS_LIMIT = 1000;
@@ -106,6 +108,8 @@ export interface AutomationRun {
   sessionId?: string | undefined;
   error?: string | undefined;
   attempts: number;
+  /** 正在等待下次重试的台账行，列表读取时由仓储判定。 */
+  pendingRetry?: boolean;
   createdAt: number;
   updatedAt: number;
 }

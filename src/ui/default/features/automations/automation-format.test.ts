@@ -48,6 +48,33 @@ test('调度格式化：# 与 L 语法及未知表达式不可可视化', () => 
   assert.equal(canVisualizeCronInAutomationEditor('0 9 * * 1-5'), true);
 });
 
+test('隔周周一和周日按当地日历先后触发，以锚点所在周为首周', () => {
+  const at = (day: number, hour: number) => new Date(2026, 2, day, hour).getTime();
+  const anchor = at(2, 8); // 2026 年 3 月 2 日是周一。
+  for (const weekdays of [
+    [0, 1],
+    [1, 0],
+  ]) {
+    const rule = builderScheduleRule(
+      {
+        ...parseCronToBuilder('0 9 * * *'),
+        frequency: 'custom',
+        customUnit: 'weekly',
+        customInterval: 2,
+        customWeekdays: weekdays,
+      },
+      anchor,
+    );
+    assert.equal(computeScheduleRuleNextRunAt(rule, anchor), at(2, 9));
+    assert.equal(computeScheduleRuleNextRunAt(rule, at(2, 9)), at(8, 9));
+    assert.equal(computeScheduleRuleNextRunAt(rule, at(8, 9)), at(16, 9));
+    assert.equal(computeScheduleRuleNextRunAt(rule, at(10, 12)), at(16, 9));
+    const midweek = { ...rule, anchorAt: at(4, 10) };
+    assert.equal(computeScheduleRuleNextRunAt(midweek, midweek.anchorAt), at(8, 9));
+    assert.equal(computeScheduleRuleNextRunAt(midweek, at(8, 9)), at(16, 9));
+  }
+});
+
 test('调度格式化：指纹只看调度定义，值变化才不同', () => {
   const builder = monthlyWeekdayBuilder();
   assert.equal(builderScheduleFingerprint(builder), builderScheduleFingerprint({ ...builder }));

@@ -239,15 +239,10 @@ export function AutomationEdit({
     try {
       // 自定义重复直传结构化规则（月度 weekday 等 cron 表达不了的语义不丢失）；
       // 预设频率用 cron 即可无损表达。锚点用当前时钟，与后台同机。
-      const isCustomSchedule = builder.frequency === 'custom' && builder.customUnit !== undefined;
-      const scheduleInput = scheduleLocked
-        ? {}
-        : isCustomSchedule
-          ? {
-              cronExpr: preview.cronExpr,
-              scheduleRule: builderScheduleRule(builder, Date.now()),
-            }
-          : { cronExpr: preview.cronExpr };
+      const scheduleRule =
+        !scheduleLocked && builder.frequency === 'custom'
+          ? builderScheduleRule(builder, Date.now())
+          : undefined;
       // 调度未变就不重发：nextRunAt 不重算，间隔规则的锚点不漂移。
       const scheduleChanged =
         !scheduleLocked &&
@@ -262,7 +257,8 @@ export function AutomationEdit({
         const created = await services.createAutomation({
           title: title.trim(),
           prompt: prompt.trim(),
-          ...(scheduleLocked ? { cronExpr: '0 9 * * *' } : scheduleInput),
+          cronExpr: preview.cronExpr,
+          ...(scheduleRule ? { scheduleRule } : {}),
           recurring: endsInput.recurring,
           ...(endsInput.maxRuns != null ? { maxRuns: endsInput.maxRuns } : {}),
           ...(endsInput.endAt != null ? { endAt: endsInput.endAt } : {}),
@@ -278,7 +274,9 @@ export function AutomationEdit({
       const updated = await services.updateAutomation(target.automationId, {
         ...(title.trim() !== target.title ? { title: title.trim() } : {}),
         ...(prompt.trim() !== target.prompt ? { prompt: prompt.trim() } : {}),
-        ...(scheduleChanged ? scheduleInput : {}),
+        ...(scheduleChanged
+          ? { cronExpr: preview.cronExpr, scheduleRule: scheduleRule ?? null }
+          : {}),
         ...(JSON.stringify({ endKind, maxRuns, endDate }) !== initialEnds.current ? endsInput : {}),
         ...(permissionMode !== target.permissionMode ? { permissionMode } : {}),
         ...(workspaceId !== (target.workspaceId ?? '') ? { workspaceId: workspaceId || null } : {}),

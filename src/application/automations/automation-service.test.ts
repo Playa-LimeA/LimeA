@@ -8,7 +8,7 @@ import { openDatabase } from '../../infrastructure/database/open-database.ts';
 import type { AutomationStore } from '../ports/automation-store.ts';
 import type { StartChatRunInput, StartChatRunResult } from '../../shared/contracts/chat.ts';
 import type { UserProfile } from '../../shared/contracts/user-profile.ts';
-import { createAutomationService } from './automation-service.ts';
+import { AutomationServiceError, createAutomationService } from './automation-service.ts';
 import { computeScheduleRuleNextRunAt } from '../../shared/automations/automation-schedule.ts';
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -31,6 +31,7 @@ interface Harness {
   setClock(value: number): void;
   /** 放行最早一个挂起的 startRun。 */
   release(): Promise<void>;
+  loseDispatchReceipt(): void;
   close(): void;
 }
 
@@ -43,8 +44,18 @@ async function withService(action: (harness: Harness) => Promise<void>): Promise
   const state = { clock: Date.now(), connection: true };
   const started: StartChatRunInput[] = [];
   const gates: Array<(result: StartChatRunResult) => void> = [];
+  let loseReceipt = false;
   const service = createAutomationService({
-    store: database.store as unknown as SyncStore as unknown as AutomationStore,
+    store: {
+      ...database.store,
+      markAutomationDispatched(input: Parameters<AutomationStore['markAutomationDispatched']>[0]) {
+        database.store.markAutomationDispatched(input);
+        if (loseReceipt) {
+          loseReceipt = false;
+          throw new Error('已提交回执，响应丢失');
+        }
+      },
+    } as unknown as SyncStore as unknown as AutomationStore,
     now: () => state.clock,
     resolveModelConnection: async () =>
       state.connection
@@ -80,6 +91,9 @@ async function withService(action: (harness: Harness) => Promise<void>): Promise
       resolve({ session: { sessionId: `session-${started.length}` } } as StartChatRunResult);
       await wait(10);
     },
+    loseDispatchReceipt: () => {
+      loseReceipt = true;
+    },
     close: () => database.close(),
   };
   try {
@@ -92,7 +106,7 @@ async function withService(action: (harness: Harness) => Promise<void>): Promise
 }
 
 test('定时任务服务：carrier 归一化、立即运行与结算', async () => {
-  await withService(async ({ service, release }) => {
+  await withService(async ({ service, release, loseDispatchReceipt, started }) => {
     const created = await service.create({
       title: '喝水提醒',
       prompt: '提醒我喝水',
@@ -104,10 +118,13 @@ test('定时任务服务：carrier 归一化、立即运行与结算', async () 
     assert.equal(created.scheduleRule?.interval, 10);
     assert.equal(created.origin, 'page');
 
+    loseDispatchReceipt();
     const pending = service.runNow(created.automationId);
     await wait(10);
     await release();
     assert.equal(await pending, 'queued');
+    assert.equal(started.length, 1);
+    assert.equal((await service.get(created.automationId)).runCount, 1);
     const runs = await service.listRuns({ automationId: created.automationId });
     assert.equal(runs.items.length, 1);
     assert.equal(runs.items[0]!.trigger, 'manual');
@@ -135,6 +152,17 @@ test('定时任务服务：无连接退避，恢复后到点重试', async () =>
     let automation = await service.get(created.automationId);
     assert.equal(automation.dispatchStatus, 'failed_to_dispatch');
     assert.ok(automation.retryAt! > automation.updatedAt, '退避时间应指向未来');
+
+    const [run] = (await service.listRuns({ automationId: created.automationId })).items;
+    assert.equal(run!.pendingRetry, true);
+    await service.update(created.automationId, { pause: true });
+    const resumed = await service.update(created.automationId, { resume: true });
+    assert.equal(resumed.retryAt, automation.retryAt);
+    assert.equal(resumed.dispatchAttempts, automation.dispatchAttempts);
+    assert.equal(await service.runNow(created.automationId), 'duplicate');
+    await assert.rejects(async () => service.deleteRun(run!.runId), /不能删除/);
+    await service.initialize();
+    assert.equal((await service.get(created.automationId)).retryAt, automation.retryAt);
 
     // 连接恢复且退避到期：wake 立即补一轮，重新认领同一条台账并派发。
     setConnection(true);
@@ -168,13 +196,20 @@ test('定时任务服务：创建上限、非法 cron 与过期一次性目标',
       /已过去/,
     );
     setClock(Date.now());
-    for (let index = 0; index < 20; index += 1) {
+    for (let index = 0; index < 19; index += 1) {
       await service.create({ title: `任务 ${index}`, prompt: '占位', cronExpr: '0 9 * * *' });
     }
-    await assert.rejects(
-      service.create({ title: '超限', prompt: '占位', cronExpr: '0 9 * * *' }),
-      /上限/,
+    const attempts = await Promise.allSettled(
+      ['最后一个', '超过上限'].map((title) =>
+        service.create({ title, prompt: '占位', cronExpr: '0 9 * * *' }),
+      ),
     );
+    assert.equal(attempts.filter((item) => item.status === 'fulfilled').length, 1);
+    const failure = attempts.find((item) => item.status === 'rejected');
+    assert.ok(failure?.reason instanceof AutomationServiceError);
+    assert.equal(failure.reason.code, 'automation-limit');
+    assert.match(failure.reason.message, /上限/);
+    assert.equal((await service.list()).length, 20);
   });
 });
 
@@ -195,8 +230,27 @@ test('定时任务服务：暂停恢复与派发中的调度编辑被拒绝', as
     const pending = service.runNow(created.automationId);
     await wait(10);
     await assert.rejects(service.update(created.automationId, { cronExpr: '0 10 * * 1' }), /派发/);
+    await service.update(created.automationId, { pause: true });
+    assert.equal(
+      (await service.update(created.automationId, { resume: true })).dispatchStatus,
+      'claimed',
+    );
+    const run = (await service.listRuns({ automationId: created.automationId })).items[0]!;
+    await assert.rejects(async () => service.deleteRun(run.runId), /不能删除/);
+    assert.equal(await service.runNow(created.automationId), 'duplicate');
     await release();
     assert.equal(await pending, 'queued');
+    await service.update(created.automationId, { pause: true });
+    assert.equal(
+      (await service.update(created.automationId, { resume: true })).dispatchStatus,
+      'dispatched',
+    );
+    assert.equal(await service.runNow(created.automationId), 'duplicate');
+    await assert.rejects(async () => service.deleteRun(run.runId), /不能删除/);
+    service.onRunFinished({ sessionId: 'session-1', status: 'completed' });
+    await wait(10);
+    await service.deleteRun(run.runId);
+    assert.equal((await service.get(created.automationId)).dispatchStatus, 'idle');
   });
 });
 

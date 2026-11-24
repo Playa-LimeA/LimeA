@@ -39,8 +39,8 @@ export interface AutomationUpdate {
   endAt?: number | null;
   lifecycleStatus?: Extract<AutomationLifecycleStatus, 'active' | 'paused'>;
   nextRunAt?: number | null;
-  /** 调度被修改/恢复时复位派发位与退避计数；有派发在途时由服务层先行拦截。 */
-  resetDispatch?: boolean;
+  /** 修改调度需要事务内复核占用；恢复只调整未来槽位。 */
+  scheduleChanged?: boolean;
   now: number;
 }
 
@@ -89,11 +89,10 @@ export interface AutomationStore {
     error: string;
     retryAt: number | null;
     now: number;
-  }): Promise<void>;
+  }): Promise<'failed' | 'dispatched'>;
 
   /**
-   * 重启核对：claimed 台账（派发结果未知）与 outcome=running 台账（运行被中断）
-   * 标为失败/停止；任务派发位复位，nextRunAt 按当前时钟重算，不自动重放。
+   * 按已持久化的会话运行核对派发。保留确认未启动的退避，结果未知时不自动重放。
    */
   recoverAutomations(input: { now: number }): Promise<void>;
 

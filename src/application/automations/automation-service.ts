@@ -9,7 +9,8 @@ import type {
   AutomationUpdateInput,
 } from '../../shared/contracts/automations.ts';
 import {
-  AUTOMATION_CREATE_LIMIT,
+  AUTOMATION_NO_MODEL_ERROR,
+  AUTOMATION_RETRY_BACKOFF_MS,
   automationCreateInputSchema,
   automationUpdateInputSchema,
 } from '../../shared/contracts/automations.ts';
@@ -32,8 +33,8 @@ import {
 
 export class AutomationServiceError extends Error {
   readonly code: string;
-  constructor(code: string, message: string) {
-    super(message);
+  constructor(code: string, message: string, cause?: unknown) {
+    super(message, { cause });
     this.name = 'AutomationServiceError';
     this.code = code;
   }
@@ -49,8 +50,6 @@ export interface AutomationModelContext {
 const TICK_MS = 30_000;
 /** 错过触发窗口的宽限；超窗记 skipped 不补跑。 */
 const MISFIRE_GRACE_MS = 60_000;
-/** 派发失败退避序列；耗尽后任务转 failed，等用户重启。 */
-const RETRY_BACKOFF_MS = [60_000, 5 * 60_000, 15 * 60_000] as const;
 /** 每个任务保留的台账行数。 */
 const RUNS_RETENTION = 100;
 const PRUNE_INTERVAL_MS = 3_600_000;
@@ -79,23 +78,26 @@ export function createAutomationService(options: {
   let disposal: Promise<void> | undefined;
   let lastPruneAt = 0;
 
-  const backoffFor = (attempts: number): number | null =>
-    attempts < RETRY_BACKOFF_MS.length ? clock() + RETRY_BACKOFF_MS[attempts]! : null;
+  const retryDeadline = (attempts: number) => {
+    const now = clock();
+    const delay = AUTOMATION_RETRY_BACKOFF_MS[attempts];
+    return { now, retryAt: delay === undefined ? null : now + delay };
+  };
 
   const dispatchClaim = async (claim: DueAutomationClaim): Promise<boolean> => {
     const context = await options.resolveModelConnection().catch(() => null);
     if (!context) {
-      await options.store.markAutomationDispatchFailed({
+      const status = await options.store.markAutomationDispatchFailed({
         runId: claim.run.runId,
-        error: '当前没有可用的模型连接，已按退避重试',
-        retryAt: backoffFor(claim.automation.dispatchAttempts),
-        now: clock(),
+        error: AUTOMATION_NO_MODEL_ERROR,
+        ...retryDeadline(claim.automation.dispatchAttempts),
       });
-      return false;
+      return status === 'dispatched';
     }
+    let result: StartChatRunResult;
     try {
       // requestKey 与 runId 一一对应：派发重试命中同一确定性 sessionId，仓储按 request_key 幂等。
-      const result = await options.startRun(
+      result = await options.startRun(
         {
           sessionId: null,
           requestKey: `automation-${claim.run.runId}`,
@@ -106,21 +108,27 @@ export function createAutomationService(options: {
         context.connection,
         context.userProfile,
       );
-      await options.store.markAutomationDispatched({
-        runId: claim.run.runId,
-        sessionId: result.session.sessionId,
-        now: clock(),
-      });
-      return true;
     } catch (error) {
-      await options.store.markAutomationDispatchFailed({
+      const status = await options.store.markAutomationDispatchFailed({
         runId: claim.run.runId,
         error: errorMessage(error),
-        retryAt: backoffFor(claim.automation.dispatchAttempts),
-        now: clock(),
+        ...retryDeadline(claim.automation.dispatchAttempts),
       });
-      return false;
+      return status === 'dispatched';
     }
+    // 会话已受理。写回失败只重试这笔幂等写入，不重新启动会话。
+    const receipt = { runId: claim.run.runId, sessionId: result.session.sessionId, now: clock() };
+    try {
+      await options.store.markAutomationDispatched(receipt);
+    } catch (error) {
+      reportError(error);
+      try {
+        await options.store.markAutomationDispatched(receipt);
+      } catch (writeError) {
+        reportError(writeError);
+      }
+    }
+    return true;
   };
 
   const reportError = (error: unknown): void => {
@@ -283,30 +291,32 @@ export function createAutomationService(options: {
       } catch (error) {
         throw new AutomationServiceError('automation-input', errorMessage(error));
       }
-      const existing = await options.store.listAutomations();
-      if (existing.length >= AUTOMATION_CREATE_LIMIT)
-        throw new AutomationServiceError(
-          'automation-limit',
-          `定时任务数量已达上限（${AUTOMATION_CREATE_LIMIT}）`,
-        );
       const stamp = clock();
       const schedule = normalizeCreateSchedule(parsed, stamp);
       const nextRunAt = initialNextRunAt(schedule);
-      const created = await options.store.insertAutomation({
-        automationId: `automation-${randomUUID()}`,
-        title: parsed.title,
-        prompt: parsed.prompt,
-        cronExpr: schedule.cronExpr,
-        ...(schedule.scheduleRule ? { scheduleRule: schedule.scheduleRule } : {}),
-        workspaceId: parsed.workspaceId ?? null,
-        permissionMode: parsed.permissionMode ?? 'auto',
-        origin: parsed.origin ?? 'page',
-        recurring: schedule.recurring,
-        ...(schedule.maxRuns != null ? { maxRuns: schedule.maxRuns } : {}),
-        ...(parsed.endAt != null ? { endAt: parsed.endAt } : {}),
-        nextRunAt,
-        now: stamp,
-      });
+      let created: Automation;
+      try {
+        created = await options.store.insertAutomation({
+          automationId: `automation-${randomUUID()}`,
+          title: parsed.title,
+          prompt: parsed.prompt,
+          cronExpr: schedule.cronExpr,
+          ...(schedule.scheduleRule ? { scheduleRule: schedule.scheduleRule } : {}),
+          workspaceId: parsed.workspaceId ?? null,
+          permissionMode: parsed.permissionMode ?? 'auto',
+          origin: parsed.origin ?? 'page',
+          recurring: schedule.recurring,
+          ...(schedule.maxRuns != null ? { maxRuns: schedule.maxRuns } : {}),
+          ...(parsed.endAt != null ? { endAt: parsed.endAt } : {}),
+          nextRunAt,
+          now: stamp,
+        });
+      } catch (error) {
+        const detail = (error as { detail?: { code: string; message: string } } | null)?.detail;
+        if (detail?.code === 'automation-limit')
+          throw new AutomationServiceError(detail.code, detail.message, error);
+        throw error;
+      }
       wake();
       return created;
     },
@@ -382,31 +392,28 @@ export function createAutomationService(options: {
       }
 
       let nextRunAt: number | null | undefined = previous.nextRunAt;
-      let resetDispatch = false;
       if (scheduleTouched) {
         nextRunAt = initialNextRunAt({ cronExpr, recurring, maxRuns, scheduleRule });
-        resetDispatch = true;
       }
-      if (parsed.resume) {
+      if (parsed.resume && previous.nextRunAt != null) {
         // 恢复时按当前时钟重排，避免落回暂停前的过期槽位被记错过。
         nextRunAt = computeAutomationNextRunAt({ cronExpr, scheduleRule }, stamp);
-        resetDispatch = true;
       }
 
       const updated = await options.store.updateAutomation({
         automationId,
         ...(parsed.title !== undefined ? { title: parsed.title } : {}),
         ...(parsed.prompt !== undefined ? { prompt: parsed.prompt } : {}),
-        cronExpr,
-        scheduleRule: scheduleRule ?? null,
+        ...(scheduleTouched ? { cronExpr, scheduleRule: scheduleRule ?? null } : {}),
         ...(parsed.workspaceId !== undefined ? { workspaceId: parsed.workspaceId } : {}),
         ...(parsed.permissionMode !== undefined ? { permissionMode: parsed.permissionMode } : {}),
-        recurring,
-        maxRuns: maxRuns ?? null,
-        endAt: parsed.endAt !== undefined ? parsed.endAt : (previous.endAt ?? null),
+        ...(parsed.recurring !== undefined || parsed.maxRuns !== undefined
+          ? { recurring, maxRuns: maxRuns ?? null }
+          : {}),
+        ...(parsed.endAt !== undefined ? { endAt: parsed.endAt } : {}),
         ...(lifecycleStatus ? { lifecycleStatus } : {}),
         ...(nextRunAt !== previous.nextRunAt ? { nextRunAt: nextRunAt ?? null } : {}),
-        resetDispatch,
+        scheduleChanged: scheduleTouched,
         now: stamp,
       });
       wake();

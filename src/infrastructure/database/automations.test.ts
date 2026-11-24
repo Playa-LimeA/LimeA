@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { sessionIdForRequest } from '../../application/conversations/request-session-id.ts';
+import { AUTOMATION_NO_MODEL_ERROR } from '../../shared/contracts/automations.ts';
 import { fileURLToPath } from 'node:url';
 import { openDatabase } from './open-database.ts';
 import type { AutomationInsert } from '../../application/ports/automation-store.ts';
@@ -67,7 +70,7 @@ test('定时任务：建查改删与 scheduleRule 往返', async () => {
         scheduleRule: null,
         cronExpr: '*/20 * * * *',
         nextRunAt: now + 60_000,
-        resetDispatch: true,
+        scheduleChanged: true,
         now,
       });
       assert.equal(updated.title, '改标题');
@@ -319,6 +322,553 @@ test('定时任务：重启核对不自动重放，一次性任务槽位消耗�
       assert.equal(claims.filter((claim) => claim.automation.automationId === 'oneshot').length, 0);
     } finally {
       database.close();
+    }
+  });
+});
+
+test('一次性触发槽：60 秒边界可派发，超窗一次跳过并完成', async () => {
+  await temporary(async (databasePath) => {
+    const db = await openDatabase({ databasePath, migrationsDirectory: migrations });
+    try {
+      const { store } = db;
+      const now = Date.now();
+      for (const [id, age] of [
+        ['boundary', GRACE_MS],
+        ['late', GRACE_MS + 1],
+      ] as const) {
+        store.insertAutomation(
+          insertInput({
+            automationId: id,
+            recurring: false,
+            maxRuns: 1,
+            nextRunAt: now - age,
+            now,
+          }),
+        );
+      }
+      store.recoverAutomations({ now });
+      assert.deepEqual(
+        store
+          .claimDueAutomations({ now, misfireGraceMs: GRACE_MS })
+          .map(({ automation }) => automation.automationId),
+        ['boundary'],
+      );
+      assert.equal(store.getAutomation('late')?.lifecycleStatus, 'completed');
+      assert.equal(store.getAutomation('late')?.nextRunAt, undefined);
+      assert.equal(store.getAutomation('late')?.runCount, 0);
+      assert.deepEqual(store.claimDueAutomations({ now: now + 1, misfireGraceMs: GRACE_MS }), []);
+      assert.deepEqual(
+        store
+          .listAutomationRuns({ automationId: 'late', limit: 10 })
+          .items.map((run) => run.dispatchStatus),
+        ['skipped'],
+      );
+    } finally {
+      db.close();
+    }
+  });
+});
+
+test('重启保留新版和旧版已知未派发退避，其他会话使用同名请求键不足以认领', async () => {
+  await temporary(async (databasePath) => {
+    let db = await openDatabase({ databasePath, migrationsDirectory: migrations });
+    try {
+      const now = Date.now();
+      const retryAt = now + GRACE_MS;
+      for (const [id, error] of [
+        ['old', AUTOMATION_NO_MODEL_ERROR],
+        ['new', '未创建会话'],
+        ['unknown', '回执失败'],
+      ] as const) {
+        db.store.insertAutomation(
+          insertInput({ automationId: id, recurring: false, maxRuns: 1, nextRunAt: now, now }),
+        );
+        const [claim] = db.store.claimDueAutomations({ now, misfireGraceMs: GRACE_MS });
+        db.store.markAutomationDispatchFailed({ runId: claim!.run.runId, retryAt, error, now });
+      }
+      // 真实旧库的失败行并未累计 attempts。
+      const sql = new DatabaseSync(databasePath);
+      try {
+        sql.exec("UPDATE automation_runs SET attempts=0 WHERE automation_id IN ('old','unknown')");
+      } finally {
+        sql.close();
+      }
+      db.store.createSession({ sessionId: 'unrelated', title: '另一会话' });
+      db.store.beginRun({
+        sessionId: 'unrelated',
+        requestKey: `automation-unknown:${now}`,
+        runId: 'different',
+        inputMessageId: 'user',
+        outputMessageId: 'reply',
+        content: '其他任务',
+        modelRef: 'test',
+      });
+      db.close();
+      db = await openDatabase({ databasePath, migrationsDirectory: migrations });
+      const { store } = db;
+      store.recoverAutomations({ now: now + 1 });
+      for (const id of ['old', 'new']) {
+        assert.equal(store.getAutomation(id)?.retryAt, retryAt);
+        assert.equal(store.getAutomation(id)?.dispatchAttempts, 1);
+        assert.equal(store.getAutomation(id)?.nextRunAt, undefined);
+        assert.equal(
+          store.listAutomationRuns({ automationId: id, limit: 1 }).items[0]?.pendingRetry,
+          true,
+        );
+      }
+      assert.equal(store.getAutomation('unknown')?.lifecycleStatus, 'completed');
+      assert.equal(store.getAutomation('unknown')?.runCount, 0);
+      assert.match(
+        store.listAutomationRuns({ automationId: 'unknown', limit: 1 }).items[0]?.error ?? '',
+        /结果未知/,
+      );
+      assert.deepEqual(
+        store.claimDueAutomations({ now: retryAt - 1, misfireGraceMs: GRACE_MS }),
+        [],
+      );
+      const reclaims = store.claimDueAutomations({ now: retryAt, misfireGraceMs: GRACE_MS });
+      assert.deepEqual(reclaims.map(({ run }) => run.runId).sort(), [`new:${now}`, `old:${now}`]);
+      const oldId = `old:${now}`;
+      store.markAutomationDispatchFailed({
+        runId: oldId,
+        error: '再次未启动',
+        retryAt: retryAt + 300000,
+        now: retryAt,
+      });
+      assert.equal(
+        store.listAutomationRuns({ automationId: 'old', limit: 1 }).items[0]?.attempts,
+        2,
+      );
+      assert.throws(() => store.deleteAutomationRun(oldId), /不能删除/);
+      assert.equal(
+        store.claimDueAutomations({ now: retryAt + 300000, misfireGraceMs: GRACE_MS })[0]?.run
+          .runId,
+        oldId,
+      );
+      assert.equal(store.listAutomationRuns({ automationId: 'new', limit: 10 }).items.length, 1);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+test('真实会话已启动、回执丢失或误记失败：启动核对恢复真实结果，重复核对只计数一次', async () => {
+  await temporary(async (databasePath) => {
+    let db = await openDatabase({ databasePath, migrationsDirectory: migrations });
+    try {
+      const now = Date.parse('2026-11-24T10:00:00');
+      for (const id of [
+        'interrupted',
+        'completed',
+        'failedReceipt',
+        'exhausted',
+        'unknownSpent',
+        'laterChat',
+        'lostAck',
+        'lostAckRecurring',
+        'laterFailure',
+      ]) {
+        db.store.insertAutomation(
+          insertInput({
+            automationId: id,
+            nextRunAt: now + 3600000,
+            now,
+            ...(id === 'lostAck' ? { recurring: false, maxRuns: 1 } : {}),
+          }),
+        );
+        const runId = id + ':manual:1';
+        db.store.insertManualRun({ automationId: id, runId, now });
+        if (id === 'completed')
+          db.store.markAutomationDispatchFailed({
+            runId,
+            error: '旧版写回失败',
+            retryAt: now + GRACE_MS,
+            now,
+          });
+        if (id === 'exhausted' || id === 'unknownSpent' || id === 'laterFailure') {
+          db.store.markAutomationDispatchFailed({ runId, error: '旧回执失败', retryAt: null, now });
+          if (id === 'unknownSpent' || id === 'laterFailure')
+            db.store.restartAutomation({ automationId: id, nextRunAt: now + 3600000, now });
+        }
+        const requestKey = 'automation-' + runId;
+        const sessionId = sessionIdForRequest(requestKey);
+        db.store.createSession({ sessionId, title: id });
+        db.store.beginRun({
+          sessionId,
+          requestKey,
+          runId: id,
+          inputMessageId: id + '-u',
+          outputMessageId: id + '-a',
+          content: '执行',
+          modelRef: 'test',
+        });
+        if (id !== 'interrupted')
+          db.store.finishRun({ runId: id, revision: 1, status: 'completed', content: '完成' });
+        if (id === 'lostAck' || id === 'lostAckRecurring') {
+          db.store.markAutomationDispatched({ runId, sessionId, now });
+          // 旧版收到回执错误后又写失败，但已提交的成功事务曾经计数。
+          const sql = new DatabaseSync(databasePath);
+          try {
+            sql
+              .prepare(
+                "UPDATE automation_runs SET dispatch_status='failed_to_dispatch',error='回执丢失' WHERE run_id=?",
+              )
+              .run(runId);
+            sql
+              .prepare(
+                `UPDATE automations SET lifecycle_status='failed',dispatch_status='failed_to_dispatch',
+              next_run_at=NULL,retry_at=NULL,dispatch_attempts=4,last_error='回执丢失' WHERE automation_id=?`,
+              )
+              .run(id);
+          } finally {
+            sql.close();
+          }
+        }
+        if (id === 'laterChat') {
+          // 复现已回填 running 后，首轮结束事件丢失，后续聊天失败事件才到达。
+          const sql = new DatabaseSync(databasePath);
+          try {
+            sql
+              .prepare(
+                "UPDATE automation_runs SET dispatch_status='dispatched', session_id=?,outcome='running' WHERE run_id=?",
+              )
+              .run(sessionId, runId);
+            sql
+              .prepare(
+                "UPDATE automations SET dispatch_status='dispatched', run_count=1 WHERE automation_id=?",
+              )
+              .run(id);
+          } finally {
+            sql.close();
+          }
+          db.store.beginRun({
+            sessionId,
+            requestKey: 'user-next',
+            runId: 'next',
+            inputMessageId: 'next-u',
+            outputMessageId: 'next-a',
+            content: '后续对话',
+            modelRef: 'test',
+          });
+          db.store.finishRun({
+            runId: 'next',
+            revision: 1,
+            status: 'failed',
+            content: '',
+            errorCode: 'later-error',
+          });
+          assert.equal(
+            db.store.settleAutomationRun({
+              sessionId,
+              outcome: 'failed',
+              error: 'later-error',
+              now,
+            }),
+            true,
+          );
+          assert.equal(
+            db.store.listAutomationRuns({ automationId: id, limit: 1 }).items[0]?.outcome,
+            'succeeded',
+          );
+          assert.equal(
+            db.store.listAutomationRuns({ automationId: id, limit: 1 }).items[0]?.error,
+            undefined,
+          );
+        }
+        if (id === 'laterFailure') {
+          db.store.insertManualRun({ automationId: id, runId: 'later-failed', now: now + 1 });
+          db.store.markAutomationDispatchFailed({
+            runId: 'later-failed',
+            error: '后一次真实失败',
+            retryAt: null,
+            now: now + 1,
+          });
+        }
+        if (id === 'failedReceipt') {
+          assert.equal(
+            db.store.markAutomationDispatchFailed({
+              runId,
+              error: '启动响应失败',
+              retryAt: now + GRACE_MS,
+              now,
+            }),
+            'dispatched',
+          );
+          assert.equal(db.store.getAutomation(id)?.runCount, 1);
+        }
+      }
+      db.close();
+      db = await openDatabase({ databasePath, migrationsDirectory: migrations });
+      for (let i = 0; i < 2; i++) {
+        db.store.recoverAutomations({ now: now + i });
+        for (const id of [
+          'interrupted',
+          'completed',
+          'failedReceipt',
+          'exhausted',
+          'unknownSpent',
+          'laterChat',
+          'lostAck',
+          'lostAckRecurring',
+          'laterFailure',
+        ]) {
+          const row = db.store
+            .listAutomationRuns({ automationId: id, limit: 10 })
+            .items.find((r) => r.runId === id + ':manual:1')!;
+          assert.equal(row.sessionId, sessionIdForRequest('automation-' + row.runId));
+          assert.equal(row.outcome, id === 'interrupted' ? 'stopped' : 'succeeded');
+          assert.equal(db.store.getAutomation(id)?.runCount, 1);
+          const plan = db.store.getAutomation(id)!;
+          assert.equal(plan.dispatchStatus, id === 'laterFailure' ? 'failed_to_dispatch' : 'idle');
+          if (id === 'laterFailure') {
+            assert.equal(plan.lifecycleStatus, 'failed');
+            assert.equal(plan.lastError, '后一次真实失败');
+            assert.equal(plan.nextRunAt, undefined);
+            assert.equal(plan.dispatchAttempts, 1);
+          } else if (id === 'lostAck') {
+            assert.equal(plan.lifecycleStatus, 'completed');
+            assert.equal(plan.nextRunAt, undefined);
+            assert.equal(plan.lastError, undefined);
+          } else if (id === 'exhausted' || id === 'lostAckRecurring') {
+            assert.equal(plan.lifecycleStatus, 'active');
+            assert.ok(plan.nextRunAt! > now);
+            assert.equal(plan.lastError, undefined);
+            assert.equal(plan.dispatchAttempts, 0);
+          }
+          assert.equal(db.store.getAutomation(id)?.retryAt, undefined);
+        }
+      }
+      assert.deepEqual(
+        db.store.claimDueAutomations({ now: now + GRACE_MS, misfireGraceMs: GRACE_MS }),
+        [],
+      );
+    } finally {
+      db.close();
+    }
+  });
+});
+
+test('删除和裁剪只保护当前占用，历史失败记录可删除', async () => {
+  await temporary(async (databasePath) => {
+    const db = await openDatabase({ databasePath, migrationsDirectory: migrations });
+    try {
+      const { store } = db;
+      const now = Date.now();
+      store.insertAutomation(insertInput({ now }));
+      const old = store.insertManualRun({ automationId: 'a1', runId: 'old', now })!;
+      store.markAutomationDispatchFailed({
+        runId: old.runId,
+        error: '模型准备失败',
+        retryAt: null,
+        now,
+      });
+      store.restartAutomation({ automationId: 'a1', nextRunAt: now + 3600000, now });
+      const current = store.insertManualRun({ automationId: 'a1', runId: 'current', now })!;
+      store.markAutomationDispatchFailed({
+        runId: current.runId,
+        error: '模型准备失败',
+        retryAt: now + GRACE_MS,
+        now,
+      });
+      assert.equal(
+        store
+          .listAutomationRuns({ automationId: 'a1', limit: 10 })
+          .items.find((r) => r.runId === old.runId)?.pendingRetry,
+        undefined,
+      );
+      store.deleteAutomationRun(old.runId);
+      store.pruneAutomationRuns({ keepPerAutomation: 0 });
+      assert.throws(() => store.deleteAutomationRun(current.runId), /不能删除/);
+      assert.equal(
+        store.claimDueAutomations({ now: now + GRACE_MS, misfireGraceMs: GRACE_MS })[0]?.run.runId,
+        current.runId,
+      );
+      store.markAutomationDispatched({ runId: current.runId, sessionId: 's', now });
+      store.pruneAutomationRuns({ keepPerAutomation: 0 });
+      assert.equal(store.settleAutomationRun({ sessionId: 's', outcome: 'succeeded', now }), true);
+      store.deleteAutomationRun(current.runId);
+      assert.equal(store.listAutomationRuns({ automationId: 'a1', limit: 10 }).items.length, 0);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+test('已结束和已暂停任务可继续手动退避，暂停中的定时槽等待恢复', async () => {
+  await temporary(async (databasePath) => {
+    const db = await openDatabase({ databasePath, migrationsDirectory: migrations });
+    try {
+      const { store } = db;
+      const now = Date.now();
+      const retryAt = now + GRACE_MS;
+      for (const id of ['completed', 'paused', 'scheduled']) {
+        store.insertAutomation(
+          insertInput({
+            automationId: id,
+            now,
+            nextRunAt:
+              id === 'completed' ? now - GRACE_MS - 1 : id === 'scheduled' ? now : now + 3600000,
+            recurring: id !== 'completed',
+            ...(id === 'completed' ? { maxRuns: 1 } : {}),
+          }),
+        );
+        const schedule = store.claimDueAutomations({ now, misfireGraceMs: GRACE_MS });
+        if (id !== 'completed')
+          store.updateAutomation({ automationId: id, lifecycleStatus: 'paused', now });
+        const run =
+          schedule[0]?.run ??
+          store.insertManualRun({ automationId: id, runId: id + ':manual', now })!;
+        store.markAutomationDispatchFailed({
+          runId: run.runId,
+          error: AUTOMATION_NO_MODEL_ERROR,
+          now,
+          retryAt,
+        });
+      }
+      store.recoverAutomations({ now });
+      const claims = store.claimDueAutomations({ now: retryAt, misfireGraceMs: GRACE_MS });
+      assert.deepEqual(claims.map(({ run }) => run.runId).sort(), [
+        'completed:manual',
+        'paused:manual',
+      ]);
+      for (const { run } of claims) {
+        store.markAutomationDispatched({
+          runId: run.runId,
+          sessionId: run.automationId,
+          now: retryAt,
+        });
+        store.settleAutomationRun({
+          sessionId: run.automationId,
+          outcome: 'succeeded',
+          now: retryAt,
+        });
+        assert.equal(store.getAutomation(run.automationId)?.lifecycleStatus, run.automationId);
+        store.deleteAutomationRun(run.runId);
+      }
+      assert.equal(
+        store.listAutomationRuns({ automationId: 'scheduled', limit: 1 }).items[0]?.pendingRetry,
+        true,
+      );
+      store.updateAutomation({
+        automationId: 'scheduled',
+        lifecycleStatus: 'active',
+        now: retryAt,
+      });
+      assert.equal(
+        store.claimDueAutomations({ now: retryAt, misfireGraceMs: GRACE_MS })[0]?.run.runId,
+        `scheduled:${now}`,
+      );
+    } finally {
+      db.close();
+    }
+  });
+});
+
+test('旧版已删除待重试行，相同错误文本的历史失败不会被冒认重放', async () => {
+  await temporary(async (databasePath) => {
+    const db = await openDatabase({ databasePath, migrationsDirectory: migrations });
+    try {
+      const { store } = db;
+      const now = Date.now();
+      store.insertAutomation(insertInput({ now, nextRunAt: now + 3600000 }));
+      store.insertManualRun({ automationId: 'a1', runId: 'historical', now });
+      store.markAutomationDispatchFailed({
+        runId: 'historical',
+        error: AUTOMATION_NO_MODEL_ERROR,
+        now,
+        retryAt: null,
+      });
+      store.restartAutomation({ automationId: 'a1', nextRunAt: now + 3600000, now });
+      store.insertManualRun({ automationId: 'a1', runId: 'deleted', now: now + 10000 });
+      store.markAutomationDispatchFailed({
+        runId: 'deleted',
+        error: AUTOMATION_NO_MODEL_ERROR,
+        now: now + 10000,
+        retryAt: now + 10000 + GRACE_MS,
+      });
+      const sql = new DatabaseSync(databasePath);
+      try {
+        sql.exec(
+          "UPDATE automation_runs SET attempts=0; DELETE FROM automation_runs WHERE run_id='deleted'",
+        );
+      } finally {
+        sql.close();
+      }
+      store.recoverAutomations({ now: now + 11000 });
+      assert.equal(store.getAutomation('a1')?.retryAt, undefined);
+      assert.match(store.getAutomation('a1')?.lastError ?? '', /未知/);
+      assert.deepEqual(
+        store.claimDueAutomations({ now: now + 10000 + GRACE_MS, misfireGraceMs: GRACE_MS }),
+        [],
+      );
+      store.deleteAutomationRun('historical');
+    } finally {
+      db.close();
+    }
+  });
+});
+
+test('旧版同计划遗留多个在途记录，结算原运行不会释放其他在途或待重试槽', async () => {
+  await temporary(async (databasePath) => {
+    const db = await openDatabase({ databasePath, migrationsDirectory: migrations });
+    try {
+      const { store } = db;
+      const now = Date.now();
+      store.insertAutomation(insertInput({ now, nextRunAt: now + 3600000 }));
+      store.insertManualRun({ automationId: 'a1', runId: 'started', now });
+      const requestKey = 'automation-started';
+      const sessionId = sessionIdForRequest(requestKey);
+      store.createSession({ sessionId, title: '原有运行' });
+      store.beginRun({
+        sessionId,
+        requestKey,
+        runId: 'chat',
+        inputMessageId: 'u',
+        outputMessageId: 'a',
+        content: '原执行',
+        modelRef: 'test',
+      });
+      const sql = new DatabaseSync(databasePath);
+      try {
+        // 模拟旧版本恢复操作放开占用后又派发了第二轮。
+        sql
+          .prepare(
+            "INSERT INTO automation_runs(run_id,automation_id,trigger_kind,dispatch_status,attempts,created_at,updated_at) VALUES ('retry','a1','manual','claimed',0,?,?)",
+          )
+          .run(now, now);
+      } finally {
+        sql.close();
+      }
+      store.markAutomationDispatchFailed({
+        runId: 'retry',
+        error: AUTOMATION_NO_MODEL_ERROR,
+        retryAt: now + GRACE_MS,
+        now,
+      });
+      store.recoverAutomations({ now: now + 1 });
+      store.recoverAutomations({ now: now + 2 });
+      assert.equal(store.getAutomation('a1')?.runCount, 1);
+      assert.equal(store.getAutomation('a1')?.retryAt, now + GRACE_MS);
+      assert.equal(
+        store
+          .listAutomationRuns({ automationId: 'a1', limit: 5 })
+          .items.find((r) => r.runId === 'started')?.outcome,
+        'running',
+      );
+      assert.deepEqual(
+        store.claimDueAutomations({ now: now + GRACE_MS, misfireGraceMs: GRACE_MS }),
+        [],
+      );
+      assert.equal(store.insertManualRun({ automationId: 'a1', runId: 'manual', now }), null);
+      store.finishRun({ runId: 'chat', status: 'completed', content: '完成', revision: 1 });
+      assert.equal(store.settleAutomationRun({ sessionId, outcome: 'succeeded', now }), true);
+      assert.equal(store.getAutomation('a1')?.retryAt, now + GRACE_MS);
+      assert.equal(
+        store.claimDueAutomations({ now: now + GRACE_MS, misfireGraceMs: GRACE_MS })[0]?.run.runId,
+        'retry',
+      );
+    } finally {
+      db.close();
     }
   });
 });

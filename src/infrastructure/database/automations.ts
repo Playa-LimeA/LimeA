@@ -6,6 +6,9 @@ import type {
   DueAutomationClaim,
 } from '../../application/ports/automation-store.ts';
 import {
+  AUTOMATION_CREATE_LIMIT,
+  AUTOMATION_NO_MODEL_ERROR,
+  AUTOMATION_RETRY_BACKOFF_MS,
   automationScheduleRuleSchema,
   type Automation,
   type AutomationRun,
@@ -13,7 +16,7 @@ import {
   type AutomationRunPage,
   type AutomationScheduleRule,
 } from '../../shared/contracts/automations.ts';
-import { isOneShotAutomation } from '../../shared/automations/automation-schedule.ts';
+import { sessionIdForRequest } from '../../application/conversations/request-session-id.ts';
 import { computeFollowupAutomationNextRunAt } from '../../shared/automations/automation-cron.ts';
 import { fail } from './errors.ts';
 
@@ -39,6 +42,18 @@ const AUTOMATION_COLUMNS = `automation_id AS automationId, title, prompt, cron_e
 const RUN_COLUMNS = `run_id AS runId, automation_id AS automationId, trigger_kind AS trigger, scheduled_at AS scheduledAt,
   dispatch_status AS dispatchStatus, outcome, session_id AS sessionId, error, attempts, created_at AS createdAt,
   updated_at AS updatedAt`;
+
+const ACTIVE_RUN = "(dispatch_status='claimed' OR outcome='running')";
+const NO_ACTIVE_RUN = `NOT EXISTS (
+  SELECT 1 FROM automation_runs WHERE automation_runs.automation_id=automations.automation_id AND ${ACTIVE_RUN}
+)`;
+
+interface PersistedDispatch {
+  sessionId: string;
+  outcome: AutomationRunOutcome;
+  startedAt: number;
+  error: string | null;
+}
 
 interface AutomationRow extends Omit<Automation, 'scheduleRule'> {
   scheduleRuleJson: string | null;
@@ -106,6 +121,109 @@ export function createAutomationRepositories(
     return row ? decodeRun(row) : null;
   };
 
+  // 旧版未记录失败次数。它先计算 retry_at，随后读取时钟写台账，两次取时可能相差数毫秒。
+  // 删除旧版待重试行后，不能把同名错误的更早历史行当成当前槽位。
+  const pendingRetryId = (automationId: string): string | null => {
+    const plan = getAutomation(automationId);
+    if (plan?.dispatchStatus !== 'failed_to_dispatch' || plan.retryAt == null) return null;
+    const delay = AUTOMATION_RETRY_BACKOFF_MS[plan.dispatchAttempts - 1];
+    if (delay === undefined) return null;
+    const failureAt = plan.retryAt - delay;
+    const consumedOneShot =
+      !plan.recurring &&
+      plan.maxRuns === 1 &&
+      plan.runCount === 0 &&
+      plan.nextRunAt == null &&
+      (plan.lifecycleStatus === 'active' || plan.lifecycleStatus === 'paused');
+    const rows = db
+      .prepare(
+        `SELECT run_id AS id, attempts FROM automation_runs
+      WHERE automation_id=? AND dispatch_status='failed_to_dispatch' AND outcome IS NULL AND error=?
+        AND (attempts=? OR (attempts=0 AND updated_at BETWEEN ? AND ? AND (NOT ? OR trigger_kind='schedule')))
+      ORDER BY rowid DESC LIMIT 2`,
+      )
+      .all(
+        automationId,
+        plan.lastError ?? null,
+        plan.dispatchAttempts,
+        failureAt,
+        Math.min(plan.updatedAt, plan.retryAt - 1),
+        Number(consumedOneShot),
+      ) as { id: string; attempts: number }[];
+    // 新版只允许删除非活跃行，最后插入的确认失败行就是当前槽。旧版需要唯一时间证据。
+    return rows.length === 1 || (rows[0]?.attempts ?? 0) > 0 ? rows[0]!.id : null;
+  };
+
+  const persistedDispatch = (run: AutomationRun): PersistedDispatch | undefined => {
+    const requestKey = `automation-${run.runId}`;
+    return db
+      .prepare(
+        `SELECT session_id AS sessionId, started_at AS startedAt, error_code AS error,
+      CASE status WHEN 'completed' THEN 'succeeded' WHEN 'running' THEN 'running'
+        WHEN 'failed' THEN 'failed' ELSE 'stopped' END AS outcome
+      FROM runs WHERE session_id=? AND request_key=?`,
+      )
+      .get(run.sessionId ?? sessionIdForRequest(requestKey), requestKey) as unknown as
+      PersistedDispatch | undefined;
+  };
+
+  // 一个旧版本计划可能留下多条同时在途的台账。释放某一条不能开放另一条占用的计划。
+  const refreshOccupancy = (automationId: string, now: number) => {
+    if (pendingRetryId(automationId)) return;
+    const active = db
+      .prepare(
+        `SELECT dispatch_status AS status FROM automation_runs
+      WHERE automation_id=? AND ${ACTIVE_RUN} ORDER BY rowid DESC LIMIT 1`,
+      )
+      .get(automationId);
+    const status = active?.status ?? 'idle';
+    db.prepare(
+      `UPDATE automations SET dispatch_status=?, retry_at=NULL, updated_at=?
+      WHERE automation_id=? AND lifecycle_status<>'failed' AND (dispatch_status<>? OR retry_at IS NOT NULL)`,
+    ).run(status, now, automationId, status);
+  };
+
+  const recordDispatch = (
+    run: AutomationRun,
+    sessionId: string,
+    now: number,
+    durable?: PersistedDispatch,
+  ) => {
+    const pending = pendingRetryId(run.automationId);
+    db.prepare(
+      `UPDATE automation_runs SET dispatch_status='dispatched', outcome=?, session_id=?, error=?, updated_at=?
+      WHERE run_id=?`,
+    ).run(durable?.outcome ?? 'running', sessionId, durable?.error ?? null, now, run.runId);
+    // 旧版可能在回执事务提交后又记为派发失败。session_id 与计数在同一事务写入。
+    if (run.sessionId == null) {
+      db.prepare(
+        `UPDATE automations SET last_run_at=max(coalesce(last_run_at,0),?), run_count=run_count+1,
+        lifecycle_status=CASE WHEN lifecycle_status='failed' THEN lifecycle_status
+          WHEN next_run_at IS NULL AND recurring=0 THEN 'completed'
+          WHEN max_runs IS NOT NULL AND run_count+1 >= max_runs THEN 'completed' ELSE lifecycle_status END,
+        updated_at=? WHERE automation_id=?`,
+      ).run(durable?.startedAt ?? now, now, run.automationId);
+    }
+    if (pending === run.runId || pending == null) {
+      db.prepare(
+        `UPDATE automations SET dispatch_attempts=0, retry_at=NULL, last_error=NULL
+        WHERE automation_id=? AND lifecycle_status<>'failed'`,
+      ).run(run.automationId);
+    }
+    refreshOccupancy(run.automationId, now);
+  };
+
+  const restorePlanAfterDispatch = (automationId: string, now: number) => {
+    const plan = getAutomation(automationId)!;
+    const exhausted = plan.maxRuns != null && plan.runCount >= plan.maxRuns;
+    const next = exhausted ? null : followupNextRunAt(plan, now);
+    const complete = next == null || (plan.endAt != null && next > plan.endAt);
+    db.prepare(
+      `UPDATE automations SET lifecycle_status=?, next_run_at=?, dispatch_attempts=0,
+      retry_at=NULL, last_error=NULL, updated_at=? WHERE automation_id=?`,
+    ).run(complete ? 'completed' : 'active', complete ? null : next, now, automationId);
+  };
+
   const insertRunRow = (input: {
     runId: string;
     automationId: string;
@@ -138,6 +256,11 @@ export function createAutomationRepositories(
     },
     insertAutomation(input: AutomationInsert) {
       return transact(() => {
+        if (
+          Number(db.prepare('SELECT count(*) AS count FROM automations').get()!.count) >=
+          AUTOMATION_CREATE_LIMIT
+        )
+          fail('automation-limit', `定时任务数量已达上限（${AUTOMATION_CREATE_LIMIT}）`);
         const ruleJson = input.scheduleRule ? JSON.stringify(input.scheduleRule) : null;
         try {
           db.prepare(
@@ -172,6 +295,23 @@ export function createAutomationRepositories(
       return transact(() => {
         const previous = getAutomation(input.automationId);
         if (!previous) fail('automation-missing', '任务不存在');
+        const endsChanged =
+          input.recurring !== undefined || input.maxRuns !== undefined || input.endAt !== undefined;
+        if (
+          (input.lifecycleStatus || input.scheduleChanged || endsChanged) &&
+          (previous.lifecycleStatus === 'completed' || previous.lifecycleStatus === 'failed')
+        )
+          fail('automation-lifecycle', '任务已结束');
+        if (
+          input.scheduleChanged &&
+          (previous.dispatchStatus !== 'idle' ||
+            db
+              .prepare(
+                `SELECT 1 FROM automation_runs WHERE automation_id=? AND ${ACTIVE_RUN} LIMIT 1`,
+              )
+              .get(input.automationId))
+        )
+          fail('automation-busy', '任务正在派发，稍后再修改调度');
         const assignments: string[] = ['updated_at = ?'];
         const values: SQLInputValue[] = [input.now];
         const set = (column: string, value: SQLInputValue): void => {
@@ -189,10 +329,12 @@ export function createAutomationRepositories(
         if (input.maxRuns !== undefined) set('max_runs', input.maxRuns);
         if (input.endAt !== undefined) set('end_at', input.endAt);
         if (input.lifecycleStatus !== undefined) set('lifecycle_status', input.lifecycleStatus);
-        if (input.nextRunAt !== undefined) set('next_run_at', input.nextRunAt);
-        if (input.resetDispatch) {
-          assignments.push("dispatch_status = 'idle'", 'dispatch_attempts = 0', 'retry_at = NULL');
-        }
+        // 一次性槽可能在服务读取计划后已被认领；恢复不能把已消耗的槽写回来。
+        if (
+          input.nextRunAt !== undefined &&
+          !(input.lifecycleStatus === 'active' && previous.nextRunAt == null)
+        )
+          set('next_run_at', input.nextRunAt);
         db.prepare(`UPDATE automations SET ${assignments.join(', ')} WHERE automation_id = ?`).run(
           ...values,
           input.automationId,
@@ -230,19 +372,13 @@ export function createAutomationRepositories(
         const retries = db
           .prepare(
             `SELECT ${AUTOMATION_COLUMNS} FROM automations
-             WHERE lifecycle_status='active' AND dispatch_status='failed_to_dispatch'
-               AND retry_at IS NOT NULL AND retry_at <= ?`,
+             WHERE dispatch_status='failed_to_dispatch'
+               AND retry_at IS NOT NULL AND retry_at <= ? AND ${NO_ACTIVE_RUN}`,
           )
           .all(now) as unknown as AutomationRow[];
         for (const row of retries) {
           const automation = decodeScheduleRule(row);
-          const openRun = db
-            .prepare(
-              `SELECT ${RUN_COLUMNS} FROM automation_runs
-               WHERE automation_id = ? AND dispatch_status IN ('claimed','failed_to_dispatch') AND outcome IS NULL
-               ORDER BY created_at DESC, run_id DESC LIMIT 1`,
-            )
-            .get(automation.automationId) as unknown as AutomationRun | undefined;
+          const openRun = pendingRetryId(automation.automationId);
           if (!openRun) {
             // 台账行缺失属于数据不一致：复位派发位，让到期分支按 next_run_at 自愈。
             db.prepare(
@@ -250,14 +386,16 @@ export function createAutomationRepositories(
             ).run(now, automation.automationId);
             continue;
           }
+          const run = getRun(openRun)!;
+          if (automation.lifecycleStatus !== 'active' && run.trigger !== 'manual') continue;
           db.prepare(
             `UPDATE automation_runs SET dispatch_status='claimed', updated_at=? WHERE run_id=?`,
-          ).run(now, openRun.runId);
+          ).run(now, openRun);
           db.prepare(
             `UPDATE automations SET dispatch_status='claimed', retry_at=NULL, updated_at=? WHERE automation_id=?`,
           ).run(now, automation.automationId);
           claims.push({
-            run: getRun(openRun.runId)!,
+            run: getRun(openRun)!,
             automation: getAutomation(automation.automationId)!,
           });
         }
@@ -267,7 +405,7 @@ export function createAutomationRepositories(
           .prepare(
             `SELECT ${AUTOMATION_COLUMNS} FROM automations
              WHERE lifecycle_status='active' AND dispatch_status='idle'
-               AND next_run_at IS NOT NULL AND next_run_at <= ?`,
+               AND next_run_at IS NOT NULL AND next_run_at <= ? AND ${NO_ACTIVE_RUN}`,
           )
           .all(now) as unknown as AutomationRow[];
         for (const row of due) {
@@ -284,27 +422,6 @@ export function createAutomationRepositories(
             continue;
           }
 
-          // 一次性任务：认领本槽后调度终结；生命周期在派发成功后收尾为 completed，
-          // 派发失败仍走退避，不能在认领时提前终结。
-          if (isOneShotAutomation(automation)) {
-            const created = insertRunRow({
-              runId: `${automation.automationId}:${scheduledAt}`,
-              automationId: automation.automationId,
-              trigger: 'schedule',
-              scheduledAt,
-              now,
-            });
-            db.prepare(
-              `UPDATE automations SET dispatch_status='claimed', next_run_at=NULL, updated_at=? WHERE automation_id=?`,
-            ).run(now, automation.automationId);
-            if (created)
-              claims.push({
-                run: getRun(`${automation.automationId}:${scheduledAt}`)!,
-                automation: getAutomation(automation.automationId)!,
-              });
-            continue;
-          }
-
           // 错过窗口：记 skipped 台账并推进，不补跑。
           if (scheduledAt < now - misfireGraceMs) {
             db.prepare(
@@ -317,9 +434,10 @@ export function createAutomationRepositories(
               now,
               now,
             );
+            const next = followupNextRunAt(automation, now);
             db.prepare(
-              `UPDATE automations SET next_run_at=?, updated_at=? WHERE automation_id=?`,
-            ).run(followupNextRunAt(automation, now), now, automation.automationId);
+              `UPDATE automations SET next_run_at=?, lifecycle_status=?, updated_at=? WHERE automation_id=?`,
+            ).run(next, next == null ? 'completed' : 'active', now, automation.automationId);
             continue;
           }
 
@@ -331,8 +449,13 @@ export function createAutomationRepositories(
             now,
           });
           db.prepare(
-            `UPDATE automations SET dispatch_status='claimed', next_run_at=?, updated_at=? WHERE automation_id=?`,
-          ).run(followupNextRunAt(automation, now), now, automation.automationId);
+            `UPDATE automations SET dispatch_status=?, next_run_at=?, updated_at=? WHERE automation_id=?`,
+          ).run(
+            created ? 'claimed' : 'idle',
+            followupNextRunAt(automation, now),
+            now,
+            automation.automationId,
+          );
           if (created)
             claims.push({
               run: getRun(`${automation.automationId}:${scheduledAt}`)!,
@@ -346,7 +469,15 @@ export function createAutomationRepositories(
       return transact(() => {
         const automation = getAutomation(input.automationId);
         if (!automation) fail('automation-missing', '任务不存在');
-        if (automation.dispatchStatus !== 'idle') return null;
+        if (
+          automation.dispatchStatus !== 'idle' ||
+          db
+            .prepare(
+              `SELECT 1 FROM automation_runs WHERE automation_id=? AND ${ACTIVE_RUN} LIMIT 1`,
+            )
+            .get(input.automationId)
+        )
+          return null;
         if (
           !insertRunRow({
             runId: input.runId,
@@ -367,26 +498,22 @@ export function createAutomationRepositories(
       return transact(() => {
         const run = getRun(input.runId);
         if (!run) fail('automation-run-missing', '台账行不存在');
-        db.prepare(
-          `UPDATE automation_runs SET dispatch_status='dispatched', outcome='running', session_id=?, updated_at=? WHERE run_id=?`,
-        ).run(input.sessionId, input.now, input.runId);
-        db.prepare(
-          `UPDATE automations SET dispatch_status='dispatched', last_run_at=?, run_count=run_count+1,
-             dispatch_attempts=0, retry_at=NULL, last_error=NULL, updated_at=?,
-             lifecycle_status=CASE
-               WHEN next_run_at IS NULL AND recurring=0 THEN 'completed'
-               WHEN max_runs IS NOT NULL AND run_count + 1 >= max_runs THEN 'completed'
-               ELSE lifecycle_status END
-           WHERE automation_id=?`,
-        ).run(input.now, input.now, run.automationId);
+        if (run.dispatchStatus === 'dispatched') return;
+        recordDispatch(run, input.sessionId, input.now, persistedDispatch(run));
       });
     },
     markAutomationDispatchFailed(input) {
       return transact(() => {
         const run = getRun(input.runId);
         if (!run) fail('automation-run-missing', '台账行不存在');
+        if (run.dispatchStatus === 'dispatched') return 'dispatched';
+        const durable = persistedDispatch(run);
+        if (durable) {
+          recordDispatch(run, durable.sessionId, input.now, durable);
+          return 'dispatched';
+        }
         db.prepare(
-          `UPDATE automation_runs SET dispatch_status='failed_to_dispatch', error=?, updated_at=? WHERE run_id=?`,
+          `UPDATE automation_runs SET dispatch_status='failed_to_dispatch', attempts=(SELECT dispatch_attempts+1 FROM automations WHERE automation_id=automation_runs.automation_id), error=?, updated_at=? WHERE run_id=?`,
         ).run(input.error.slice(0, 2048), input.now, input.runId);
         if (input.retryAt == null) {
           db.prepare(
@@ -399,30 +526,81 @@ export function createAutomationRepositories(
                retry_at=?, last_error=?, updated_at=? WHERE automation_id=?`,
           ).run(input.retryAt, input.error.slice(0, 2048), input.now, run.automationId);
         }
+        return 'failed';
       });
     },
     recoverAutomations(input) {
       const { now } = input;
       return transact(() => {
-        // 认领后未派发：结果未知，不自动重放；下次到期由错过窗口策略处理。
-        db.prepare(
-          `UPDATE automation_runs SET dispatch_status='failed_to_dispatch', error='应用重启，派发结果未知', updated_at=?
-           WHERE dispatch_status='claimed'`,
-        ).run(now);
-        // 已派发但运行被中断：会话运行本身由 interruptRuns 收口，这里补台账终态。
-        db.prepare(
-          `UPDATE automation_runs SET outcome='stopped', error='应用重启，运行已中断', updated_at=?
-           WHERE dispatch_status='dispatched' AND outcome='running'`,
-        ).run(now);
-        db.prepare(
-          `UPDATE automations SET dispatch_status='idle', retry_at=NULL,
-             last_error=coalesce(last_error, '应用重启，上次派发结果未知'), updated_at=?
-           WHERE dispatch_status IN ('claimed','dispatched','failed_to_dispatch')`,
-        ).run(now);
+        const plans = db.prepare('SELECT automation_id AS id FROM automations').all() as {
+          id: string;
+        }[];
+        for (const { id } of plans) {
+          const plan = getAutomation(id)!;
+          const pending = pendingRetryId(id);
+          if (!pending && plan.retryAt != null) {
+            db.prepare(
+              `UPDATE automations SET retry_at=NULL, dispatch_attempts=0, last_error='应用重启，派发结果未知',
+              updated_at=? WHERE automation_id=?`,
+            ).run(now, id);
+          }
+          const open = db
+            .prepare(
+              `SELECT ${RUN_COLUMNS} FROM automation_runs
+            WHERE automation_id=? AND (${ACTIVE_RUN} OR dispatch_status='failed_to_dispatch') ORDER BY rowid`,
+            )
+            .all(id) as unknown as AutomationRun[];
+          // 只撤回能归属到末次失败写入的计划终态。时间和错误均来自同一事务；
+          // 旧的成功运行仍可补计数，但不能改变后一次独立失败的原因或计划。
+          const failedRun =
+            plan.lifecycleStatus === 'failed'
+              ? db
+                  .prepare(
+                    'SELECT run_id AS id FROM automation_runs WHERE automation_id=? ORDER BY rowid DESC LIMIT 1',
+                  )
+                  .get(id)?.id
+              : null;
+          for (const run of open) {
+            const durable = persistedDispatch(run);
+            if (durable) {
+              recordDispatch(run, durable.sessionId, now, durable);
+              if (
+                run.runId === failedRun &&
+                run.dispatchStatus === 'failed_to_dispatch' &&
+                run.error === plan.lastError &&
+                run.updatedAt === plan.updatedAt
+              ) {
+                restorePlanAfterDispatch(id, now);
+              }
+            } else if (run.outcome === 'running') {
+              db.prepare(
+                `UPDATE automation_runs SET dispatch_status='dispatched', outcome='stopped', error='应用重启，运行已中断', updated_at=?
+                WHERE run_id=?`,
+              ).run(now, run.runId);
+            } else if (
+              run.dispatchStatus === 'claimed' ||
+              (run.runId === pending &&
+                !(run.attempts > 0 || run.error === AUTOMATION_NO_MODEL_ERROR))
+            ) {
+              // 新数据在确认无会话运行后才递增 attempts。旧版只有无模型这一个明确的前置失败。
+              db.prepare(
+                `UPDATE automation_runs SET dispatch_status='failed_to_dispatch', error='应用重启，派发结果未知',
+                updated_at=? WHERE run_id=?`,
+              ).run(now, run.runId);
+              if (plan.lifecycleStatus !== 'failed' && (!pending || run.runId === pending)) {
+                db.prepare(
+                  `UPDATE automations SET retry_at=NULL, dispatch_attempts=0,
+                  last_error='应用重启，派发结果未知', updated_at=? WHERE automation_id=?`,
+                ).run(now, id);
+              }
+            }
+          }
+          refreshOccupancy(id, now);
+        }
         // 一次性任务的槽位在重启核对中已被消耗（派发结果未知），不再有下次运行：收尾。
         db.prepare(
           `UPDATE automations SET lifecycle_status='completed', updated_at=?
-           WHERE lifecycle_status='active' AND recurring=0 AND next_run_at IS NULL AND dispatch_status='idle'`,
+           WHERE lifecycle_status IN ('active','paused') AND recurring=0 AND next_run_at IS NULL AND dispatch_status='idle'`,
         ).run(now);
       });
     },
@@ -434,7 +612,31 @@ export function createAutomationRepositories(
              ORDER BY created_at DESC, run_id DESC LIMIT 1`,
           )
           .get(input.sessionId) as unknown as AutomationRun | undefined;
-        if (!run) return false;
+        if (!run) {
+          // 运行可能先于派发回执完成，包括数据库未能提交回执的情况。
+          const receipt = db
+            .prepare(
+              `SELECT request_key AS requestKey FROM runs
+            WHERE session_id=? AND request_key LIKE 'automation-%' ORDER BY started_at LIMIT 1`,
+            )
+            .get(input.sessionId) as { requestKey: string } | undefined;
+          if (!receipt || sessionIdForRequest(receipt.requestKey) !== input.sessionId) return false;
+          const claim = getRun(receipt.requestKey.slice('automation-'.length));
+          if (claim?.dispatchStatus !== 'claimed') return false;
+          const durable = persistedDispatch(claim);
+          if (!durable || durable.outcome === 'running') return false;
+          recordDispatch(claim, durable.sessionId, input.now, durable);
+          return true;
+        }
+        const durable = persistedDispatch(run);
+        if (durable) {
+          if (durable.outcome === 'running') return false;
+          recordDispatch(run, durable.sessionId, input.now, durable);
+          return true;
+        }
+        // 兼容没有持久会话运行的调用方；同一会话的其他聊天轮次不能代为结算。
+        if (db.prepare('SELECT 1 FROM runs WHERE session_id=? LIMIT 1').get(input.sessionId))
+          return false;
         db.prepare(
           `UPDATE automation_runs SET outcome=?, error=?, updated_at=? WHERE run_id=?`,
         ).run(
@@ -443,9 +645,7 @@ export function createAutomationRepositories(
           input.now,
           run.runId,
         );
-        db.prepare(
-          `UPDATE automations SET dispatch_status='idle', updated_at=? WHERE automation_id=? AND dispatch_status='dispatched'`,
-        ).run(input.now, run.automationId);
+        refreshOccupancy(run.automationId, input.now);
         return true;
       });
     },
@@ -463,7 +663,11 @@ export function createAutomationRepositories(
           input.limit + 1,
         ) as unknown as AutomationRun[];
       const more = rows.length > input.limit;
-      const items = rows.slice(0, input.limit).map(decodeRun);
+      const pending = pendingRetryId(input.automationId);
+      const items = rows.slice(0, input.limit).map((row) => ({
+        ...decodeRun(row),
+        ...(row.runId === pending ? { pendingRetry: true } : {}),
+      }));
       const last = items.at(-1);
       const page: AutomationRunPage = {
         items,
@@ -473,22 +677,26 @@ export function createAutomationRepositories(
     },
     deleteAutomationRun(runId: string) {
       return transact(() => {
-        const changes = db
-          .prepare('DELETE FROM automation_runs WHERE run_id = ?')
-          .run(runId).changes;
-        if (changes === 0) fail('automation-run-missing', '台账行不存在');
+        const run = getRun(runId);
+        if (!run) fail('automation-run-missing', '台账行不存在');
+        if (
+          run.dispatchStatus === 'claimed' ||
+          run.outcome === 'running' ||
+          pendingRetryId(run.automationId) === runId
+        )
+          fail('automation-busy', '派发、运行和等待重试中的记录不能删除');
+        db.prepare('DELETE FROM automation_runs WHERE run_id=?').run(runId);
       });
     },
     pruneAutomationRuns(input) {
       return transact(() => {
-        db.prepare(
-          `DELETE FROM automation_runs WHERE run_id IN (
-             SELECT run_id FROM (
-               SELECT run_id, ROW_NUMBER() OVER (PARTITION BY automation_id ORDER BY created_at DESC, run_id DESC) AS position
-               FROM automation_runs
-             ) WHERE position > ?
-           )`,
-        ).run(input.keepPerAutomation);
+        const plans = db.prepare('SELECT automation_id AS id FROM automations').all() as {
+          id: string;
+        }[];
+        const prune = db.prepare(`DELETE FROM automation_runs WHERE run_id IN (
+          SELECT run_id FROM automation_runs WHERE automation_id=? ORDER BY created_at DESC, run_id DESC LIMIT -1 OFFSET ?
+        ) AND dispatch_status<>'claimed' AND coalesce(outcome,'')<>'running' AND run_id IS NOT ?`);
+        for (const { id } of plans) prune.run(id, input.keepPerAutomation, pendingRetryId(id));
       });
     },
   };

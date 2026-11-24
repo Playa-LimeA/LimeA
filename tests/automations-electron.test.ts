@@ -70,16 +70,18 @@ test('定时任务真实窗口：总览、管理、编辑、重启历史与失�
     let area = page.locator('.automations-page:visible');
     await area.getByRole('heading', { name: '让第一件事自动发生' }).waitFor();
     await area.screenshot({ path: join(artifacts, 'empty-dark.png') });
-    await area.locator('.automations-template-card').first().click();
+    await area.locator('.automations-template-card').filter({ hasText: '喝水提醒' }).click();
     assert.equal(
       await area.getByRole('textbox', { name: '标题', exact: true }).inputValue(),
-      '工作日站会摘要',
+      '喝水提醒',
     );
     await area.getByRole('textbox', { name: '标题', exact: true }).fill('每日工作整理');
     await area.getByRole('button', { name: '保存', exact: true }).click();
     await area.getByRole('heading', { name: '每日工作整理', exact: true }).waitFor();
     const created = await page.evaluate(async () => (await window.limea.listAutomations())[0]!);
     assert.equal(created.title, '每日工作整理');
+    assert.equal(created.scheduleRule?.unit, 'minute');
+    assert.equal(created.scheduleRule.interval, 20);
     await area.getByRole('button', { name: '编辑任务', exact: true }).click();
     await area.getByRole('textbox', { name: '标题', exact: true }).fill('未保存的标题');
     await area.getByRole('button', { name: '返回任务', exact: true }).click();
@@ -98,7 +100,26 @@ test('定时任务真实窗口：总览、管理、编辑、重启历史与失�
     await area.getByRole('button', { name: '保存', exact: true }).click();
     await area.getByRole('heading', { name: '工作日进展摘要', exact: true }).waitFor();
     const saved = await page.evaluate(async () => (await window.limea.listAutomations())[0]!);
+    assert.deepEqual(saved.scheduleRule, created.scheduleRule);
     assert.equal(saved.nextRunAt, created.nextRunAt, '仅改标题不应重排执行计划');
+
+    await area.getByRole('button', { name: '编辑任务', exact: true }).click();
+    await area.getByRole('combobox', { name: '频率', exact: true }).click();
+    await page.getByRole('option', { name: '每天', exact: true }).click();
+    const dailyHour = (new Date().getHours() + 4) % 24;
+    await area.getByRole('combobox', { name: '小时', exact: true }).click();
+    await page.getByRole('option', { name: String(dailyHour), exact: true }).click();
+    await area.getByRole('combobox', { name: '分钟', exact: true }).click();
+    await page.getByRole('option', { name: '10', exact: true }).click();
+    await area.getByRole('button', { name: '保存', exact: true }).click();
+    await area.getByRole('heading', { name: '工作日进展摘要', exact: true }).waitFor();
+    const daily = await page.evaluate(async () => (await window.limea.listAutomations())[0]!);
+    assert.equal(daily.cronExpr, `10 ${dailyHour} * * *`);
+    assert.equal(daily.scheduleRule, undefined);
+    const nextDaily = new Date(daily.updatedAt);
+    nextDaily.setHours(dailyHour, 10, 0, 0);
+    if (nextDaily.getTime() <= daily.updatedAt) nextDaily.setDate(nextDaily.getDate() + 1);
+    assert.equal(daily.nextRunAt, nextDaily.getTime(), '下一次触发必须使用保存的每日时刻');
     await area.getByRole('button', { name: '暂停计划', exact: true }).click();
     await area.getByRole('button', { name: '恢复计划', exact: true }).waitFor();
     assert.equal(

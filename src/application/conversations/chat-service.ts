@@ -16,7 +16,8 @@ import {
 } from '../../shared/conversation-modes.ts';
 import type { CommandService } from '../commands/command-service.ts';
 import type { ShellSnapshot } from '../../shared/contracts/commands.ts';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
+import { sessionIdForRequest } from './request-session-id.ts';
 import { z } from 'zod';
 import type { ModelDriver, RunController } from '../../harness/index.ts';
 import type {
@@ -277,9 +278,7 @@ export function createChatService(
     if (disposed) throw new ChatServiceError('chat-service-closed', '聊天服务正在关闭');
     const sessionId =
       input.sessionId ??
-      (options.workspaces
-        ? `session-${createHash('sha256').update(input.requestKey).digest('hex').slice(0, 40)}`
-        : randomUUID());
+      (options.workspaces ? sessionIdForRequest(input.requestKey) : randomUUID());
     if (!input.sessionId && !options.workspaces)
       await options.conversations.createSession({
         sessionId,

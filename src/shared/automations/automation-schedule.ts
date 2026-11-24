@@ -238,10 +238,11 @@ export function computeScheduleRuleNextRunAt(
   if (rule.unit === 'weekly') {
     const anchorWeek = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
     anchorWeek.setDate(anchorWeek.getDate() - ((anchorWeek.getDay() + 6) % 7));
-    const weekdays = [...(rule.weekdays?.length ? rule.weekdays : [1])].sort();
+    const dayOffsets = (rule.weekdays?.length ? rule.weekdays : [1])
+      .map((weekday) => (weekday + 6) % 7)
+      .sort((left, right) => left - right);
     for (let week = 0; week < 5_220; week += interval) {
-      for (const weekday of weekdays) {
-        const dayOffset = (weekday + 6) % 7;
+      for (const dayOffset of dayOffsets) {
         const date = new Date(
           anchorWeek.getFullYear(),
           anchorWeek.getMonth(),

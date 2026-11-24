@@ -130,7 +130,9 @@ export function AutomationRuns({
                 <ArrowUpRight />
               </Button>
             )}
-            {confirmDelete === run.runId ? (
+            {run.dispatchStatus === 'claimed' ||
+            run.outcome === 'running' ||
+            run.pendingRetry ? null : confirmDelete === run.runId ? (
               <>
                 <Button
                   variant="destructive"
