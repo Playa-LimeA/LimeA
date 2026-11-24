@@ -4,15 +4,12 @@ import type {
   ConnectionHttpRequest,
   ConnectionHttpResponse,
 } from '@limea/plugin-api';
-import { canonicalGmailWrite, checkGmailRead, gmailOrigin } from './providers/gmail-operations.ts';
-import {
-  canonicalGithubWrite,
-  checkGithubRead,
-  githubOrigin,
-} from './providers/github-operations.ts';
 import type { GithubDeviceProvider, GithubDeviceCode } from './github-device.ts';
-import { checkCredentialRequest } from './credential-request.ts';
-import { canonicalNotionWrite } from './credential-write.ts';
+import {
+  createConnectionCapability,
+  type ConnectionScope,
+  type ConnectionWriter,
+} from './connection-capability.ts';
 import {
   ConnectionError,
   NOTION_GATEWAY,
@@ -47,12 +44,7 @@ export interface ConnectorPlugin {
   name: string;
   permissionSet?: 'notion-read' | 'notion-read-write' | 'gmail-modify' | 'github-repository';
 }
-export interface ConnectionScope {
-  runId: string;
-  sessionId: string;
-  executionId: string;
-  signal: AbortSignal;
-}
+export type { ConnectionScope } from './connection-capability.ts';
 export type { NotionRead } from '../../shared/contracts/connections.ts';
 type Secret = {
   verifier: string;
@@ -84,11 +76,7 @@ export function createConnectionService(options: {
     token: string,
     signal: AbortSignal,
   ): Promise<ConnectionHttpResponse>;
-  write?(
-    input: ReturnType<typeof canonicalNotionWrite> | ReturnType<typeof canonicalGithubWrite>,
-    token: string,
-    signal: AbortSignal,
-  ): Promise<ConnectionHttpResponse>;
+  write?: ConnectionWriter;
   now?: () => number;
   pollMs?: number;
 }) {
@@ -1167,255 +1155,45 @@ export function createConnectionService(options: {
     },
     finishRun: (runId: string) => options.store.finishConnectionRun(runId, registration),
     capability(plugin: ConnectorPlugin, scope: ConnectionScope): PluginConnections {
-      let calls = 0;
-      const read = async (input: ConnectionHttpRequest): Promise<ConnectionHttpResponse> => {
-        const url = new URL(input.url);
-        if (input.provider !== registration) throw new ConnectionError('connection-access-denied');
-        const isRead =
-          input.method === 'GET' ||
-          (input.method === 'POST' &&
-            (url.pathname === '/v1/search' ||
-              /^\/v1\/data_sources\/[a-f0-9-]+\/query$/i.test(url.pathname)));
-        if (!isRead) {
-          if (
-            !options.write ||
-            plugin.permissionSet !==
-              (github ? 'github-repository' : google ? 'gmail-modify' : 'notion-read-write') ||
-            url.origin !==
-              (github ? githubOrigin : google ? gmailOrigin : 'https://api.notion.com') ||
-            url.username ||
-            url.password ||
-            url.hash ||
-            url.search ||
-            Object.keys(input.headers ?? {}).some(
-              (key) =>
-                !(
-                  google || github ? ['content-type'] : ['content-type', 'notion-version']
-                ).includes(key.toLowerCase()),
-            )
-          )
-            throw new ConnectionError('connection-write-denied');
-          let body: unknown;
-          try {
-            body = input.body === undefined ? undefined : JSON.parse(input.body);
-          } catch {
-            throw new ConnectionError('connection-invalid-write');
-          }
-          const operation = (
-            github ? canonicalGithubWrite : google ? canonicalGmailWrite : canonicalNotionWrite
-          )({
-            method: input.method,
-            path: url.pathname,
-            ...(body === undefined ? {} : { body }),
-          });
-          if (++calls > 16) throw new ConnectionError('connection-read-budget');
-          let c = await assertScope(plugin, scope);
-          if (
-            (google || github) &&
-            c.expiryKnowledge === 'known' &&
-            c.expiresAt !== null &&
-            c.expiresAt <= now() + 60_000
-          ) {
-            await refresh();
-            c = await assertScope(plugin, scope);
-          }
-          if (
-            (c.expiryKnowledge === 'known' &&
-              c.expiresAt !== null &&
-              c.expiresAt <= now() + 60_000) ||
-            state.operations.some(
-              (o) =>
-                o.connectionId === c.id &&
-                o.kind === 'refresh' &&
-                (activeOp(o.status) || o.status === 'unknown'),
-            )
-          )
-            throw new ConnectionError('connection-refresh-pending');
-          const token = await tokenFor(c);
-          const signal = AbortSignal.any([scope.signal, reads.signal]);
-          signal.throwIfAborted();
-          try {
-            await options.store.beginConnectionWrite({
-              registration,
-              runId: scope.runId,
-              sessionId: scope.sessionId,
-              executionId: scope.executionId,
-              connectionId: c.id,
-              generation: c.generation,
-              method: operation.method,
-              path: operation.path,
-              hash: operation.hash,
-              createdAt: now(),
-              ...(c.identity.workspaceId ? { workspaceId: c.identity.workspaceId } : {}),
-              ...((c.identity.emailAddress ?? c.identity.workspaceName)
-                ? { workspaceName: c.identity.emailAddress ?? c.identity.workspaceName }
-                : {}),
-            });
-          } catch (error) {
-            if (
-              error &&
-              typeof error === 'object' &&
-              'detail' in error &&
-              error.detail &&
-              typeof error.detail === 'object' &&
-              'code' in error.detail &&
-              error.detail.code === 'connection-write-unknown'
-            )
-              throw new ConnectionError('connection-write-unknown');
-            if (
-              error &&
-              typeof error === 'object' &&
-              'detail' in error &&
-              error.detail &&
-              typeof error.detail === 'object' &&
-              'code' in error.detail &&
-              error.detail.code === 'connection-write-in-progress'
-            )
-              throw new ConnectionError('connection-write-in-progress');
-            throw error;
-          }
-          let dispatched = false;
-          try {
-            signal.throwIfAborted();
-            const beforeDispatch = await assertScope(plugin, scope);
-            if (
-              beforeDispatch.credentialVersion !== c.credentialVersion ||
-              (beforeDispatch.expiryKnowledge === 'known' &&
-                beforeDispatch.expiresAt !== null &&
-                beforeDispatch.expiresAt <= now() + 60_000) ||
-              state.operations.some(
-                (o) =>
-                  o.connectionId === c.id &&
-                  o.kind === 'refresh' &&
-                  (activeOp(o.status) || o.status === 'unknown'),
-              )
-            )
-              throw new ConnectionError('connection-refresh-pending');
-            dispatched = true;
-            const result = await options.write(operation, token.accessToken, signal);
-            signal.throwIfAborted();
-            await options.store.finishConnectionWrite({
-              executionId: scope.executionId,
-              status: 'completed',
-              code: null,
-            });
-            return result;
-          } catch (error) {
-            const rejected =
-              error instanceof ConnectionError &&
-              ((!dispatched && error.code === 'connection-refresh-pending') ||
-                (dispatched &&
-                  [
-                    'connection-invalid-write',
-                    ...(google || github ? ['connection-write-rejected'] : []),
-                    'connection-reauthorization-required',
-                    'connection-capability-denied',
-                    'connection-object-unavailable',
-                    'connection-rate-limited',
-                  ].includes(error.code)));
-            try {
-              await options.store.finishConnectionWrite({
-                executionId: scope.executionId,
-                status: rejected ? 'failed' : 'unknown',
-                code: rejected ? error.code : 'connection-write-unknown',
-              });
-            } catch {
-              if (dispatched) throw new ConnectionError('connection-write-unknown');
-              throw error;
-            }
-            if (rejected && error.code === 'connection-reauthorization-required')
-              await serial(async () => {
-                if (
-                  state.current?.id === c.id &&
-                  state.current.generation === c.generation &&
-                  state.current.credentialVersion === c.credentialVersion
-                ) {
-                  await save({
-                    ...state,
-                    current: {
-                      ...state.current,
-                      status: 'reauthorization_required',
-                      error: error.code,
-                    },
-                  });
-                  invalidateReads();
-                }
-              });
-            if (rejected) throw error;
-            if (dispatched) throw new ConnectionError('connection-write-unknown');
-            throw error;
-          }
-        }
-        const kind = github
-          ? checkGithubRead(input)
-          : google
-            ? checkGmailRead(input)
-            : checkCredentialRequest(input);
-        if (++calls > 16) throw new ConnectionError('connection-read-budget');
-        const accessSignal = reads.signal;
-        let c = await assertScope(plugin, scope);
-        if (
-          c.expiryKnowledge === 'known' &&
-          c.expiresAt !== null &&
-          c.expiresAt <= now() + 60_000
-        ) {
-          await refresh();
-          c = await assertScope(plugin, scope);
-        }
-        if (
+      return createConnectionCapability({
+        registration,
+        scope,
+        permissionSet: plugin.permissionSet,
+        store: options.store,
+        read: options.read.bind(options),
+        ...(options.write ? { write: options.write.bind(options) } : {}),
+        now,
+        assertScope: () => assertScope(plugin, scope),
+        refresh,
+        accessToken: async (connection) => (await tokenFor(connection)).accessToken,
+        accessSignal: () => reads.signal,
+        hasActiveRefresh: (id) =>
           state.operations.some(
-            (o) => o.connectionId === c.id && o.kind === 'refresh' && activeOp(o.status),
-          )
-        )
-          throw new ConnectionError('connection-refresh-pending');
-        const token = await tokenFor(c),
-          version = c.credentialVersion;
-        const signal = AbortSignal.any([scope.signal, accessSignal]);
-        const readId = randomUUID();
-        await options.store.beginConnectionRead({
-          registration,
-          id: readId,
-          runId: scope.runId,
-          sessionId: scope.sessionId,
-          executionId: scope.executionId,
-          connectionId: c.id,
-          generation: c.generation,
-          operation: kind,
-          createdAt: now(),
-        });
-        try {
-          signal.throwIfAborted();
-          const result = await options.read(input, token.accessToken, signal);
-          signal.throwIfAborted();
-          const after = await assertScope(plugin, scope);
-          if (after.credentialVersion !== version)
-            throw new ConnectionError('connection-access-denied');
-          await options.store.finishConnectionRead({ id: readId, status: 'completed', code: null });
-          signal.throwIfAborted();
-          if ((await assertScope(plugin, scope)).credentialVersion !== version)
-            throw new ConnectionError('connection-access-denied');
-          signal.throwIfAborted();
-          return result;
-        } catch (e) {
-          await options.store.finishConnectionRead({ id: readId, status: 'failed', code: code(e) });
-          if (e instanceof ConnectionError && e.code === 'connection-reauthorization-required')
-            await serial(async () => {
-              if (
-                state.current?.id === c.id &&
-                state.current.generation === c.generation &&
-                state.current.credentialVersion === version
-              ) {
-                await save({
-                  ...state,
-                  current: { ...state.current, status: 'reauthorization_required', error: e.code },
-                });
-                invalidateReads();
-              }
-            });
-          throw e;
-        }
-      };
-      return { request: read };
+            (o) => o.connectionId === id && o.kind === 'refresh' && activeOp(o.status),
+          ),
+        hasUnsettledRefresh: (id) =>
+          state.operations.some(
+            (o) =>
+              o.connectionId === id &&
+              o.kind === 'refresh' &&
+              (activeOp(o.status) || o.status === 'unknown'),
+          ),
+        markReauthorizationRequired: (connection, error) =>
+          serial(async () => {
+            const current = state.current;
+            if (
+              current?.id === connection.id &&
+              current.generation === connection.generation &&
+              current.credentialVersion === connection.credentialVersion
+            ) {
+              await save({
+                ...state,
+                current: { ...current, status: 'reauthorization_required', error },
+              });
+              invalidateReads();
+            }
+          }),
+      });
     },
     async dispose() {
       closed = true;
