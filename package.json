@@ -164,6 +164,8 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@headless-tree/core": "1.8.0",
     "@headless-tree/react": "1.8.0",
+    "@heroui/react": "3.2.8",
+    "@heroui/styles": "3.2.8",
     "@mantine/core": "^9.7.1",
     "@modelcontextprotocol/client": "2.4.0",
     "@mozilla/readability": "0.6.0",

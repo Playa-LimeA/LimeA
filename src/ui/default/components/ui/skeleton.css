@@ -1,0 +1,9 @@
+@import '@heroui/styles/components/skeleton.css' layer(components);
+@reference 'tailwindcss';
+@reference '@heroui/styles/themes/shared/theme.css';
+
+@layer components {
+  [data-slot='skeleton'] {
+    --surface-tertiary: var(--accent);
+  }
+}

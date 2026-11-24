@@ -1,10 +1,16 @@
+import { Skeleton as HeroSkeleton, type SkeletonProps } from '@heroui/react/skeleton';
 import { cn } from 'cn';
+import './skeleton.css';
 
-function Skeleton({ className, ...props }: React.ComponentProps<'div'>) {
+function Skeleton({
+  className,
+  ...props
+}: React.ComponentProps<'div'> & Pick<SkeletonProps, 'render'>) {
   return (
-    <div
+    <HeroSkeleton
+      animationType="pulse"
       data-slot="skeleton"
-      className={cn('animate-pulse rounded-md bg-accent', className)}
+      className={cn('rounded-md motion-reduce:animate-none', className)}
       {...props}
     />
   );
