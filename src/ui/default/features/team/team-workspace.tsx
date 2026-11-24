@@ -7,7 +7,7 @@ import type { ConversationMode } from '../../../../shared/conversation-modes';
 import { SidebarActionToast, SidebarUserFooter } from '../chat/sidebar-user-footer';
 import { UserProfileDialog } from '../chat/user-profile-dialog';
 import { WorkspaceTitlebar } from '../chat/workspace-titlebar';
-import { TeamBadgePanel, type TeamPreviewPlanId } from './team-badge-panel';
+import { TeamBadgePanel } from './team-badge-panel';
 import { TeamDetailsPanel, teamDetailsPanelId } from './team-details-panel';
 import { TeamDepartmentPanel } from './team-department-panel';
 import { TeamCompanyForm, TeamCompanyLoading } from './team-company-form';
@@ -37,6 +37,7 @@ import './team-workspace.css';
 const avatarRailWidth = 72;
 
 interface TeamWorkspaceProps {
+  onOpenAutomation: (id: string) => void;
   active: boolean;
   selected: string;
   onSelectConversation: (id: string) => void;
@@ -50,6 +51,7 @@ interface TeamWorkspaceProps {
 }
 
 export function TeamWorkspace({
+  onOpenAutomation,
   active,
   selected,
   onSelectConversation,
@@ -76,9 +78,6 @@ export function TeamWorkspace({
   const [profileContainer, setProfileContainer] = useState<HTMLDivElement | null>(null);
   const [detailsConversation, setDetailsConversation] = useState<string | null>(null);
   const [detailsOverlay, setDetailsOverlay] = useState(false);
-  const [previewPlansByChat, setPreviewPlansByChat] = useState<
-    Record<string, Partial<Record<TeamPreviewPlanId, boolean>>>
-  >({});
   const sidebarRef = usePanelRef();
   const [initialSidebarWidth] = useState(() =>
     window.innerWidth <= 850 ? 190 : Math.min(300, Math.max(220, window.innerWidth * 0.18)),
@@ -91,6 +90,7 @@ export function TeamWorkspace({
   const [history, setHistory] = useState<Record<string, TeamMessage[]>>({});
   const search = useRef<HTMLInputElement>(null);
   const detailsTrigger = useRef<HTMLButtonElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
 
   async function createCompany(profile: CompanyProfile) {
     await saveCompanyProfile(profile, true);
@@ -184,6 +184,21 @@ export function TeamWorkspace({
     .sort((a, b) => b.lastActivity - a.lastActivity);
   const draft = drafts[id] ?? '';
   const messages = history[id] ?? [];
+  function suggestReminder() {
+    const prompt = t('chat.team.reminderDraft');
+    setDrafts((previous) => {
+      const text = previous[id] ?? '';
+      if (text === prompt || text.endsWith('\n' + prompt)) return previous;
+      const separator = text && !text.endsWith('\n') ? '\n' : '';
+      return { ...previous, [id]: text + separator + prompt };
+    });
+    if (detailsOverlay) setDetailsConversation(null);
+    const input = composerRef.current;
+    if (input) {
+      input.focus({ preventScroll: true });
+      input.setSelectionRange(input.value.length, input.value.length);
+    }
+  }
   function selectConversation(next: string, isGroup = false) {
     onSelectConversation(next);
     setDetailsConversation(showDetails && group === isGroup ? next : null);
@@ -469,6 +484,8 @@ export function TeamWorkspace({
                       <TeamModelLoading failed={models.failed} retry={models.retry} />
                     ) : (
                       <TeamDirectChat
+                        composerRef={composerRef}
+                        onOpenAutomation={onOpenAutomation}
                         picker={models.picker}
                         summary={direct.summaries[characterId]}
                         members={
@@ -547,16 +564,14 @@ export function TeamWorkspace({
                         />
                       ) : (
                         <TeamBadgePanel
+                          onSuggestReminder={suggestReminder}
                           company={company}
                           name={name}
                           person={current?.people[0]}
-                          planSettings={previewPlansByChat[id] ?? {}}
-                          onPlanChange={(plan, checked) =>
-                            setPreviewPlansByChat((previous) => ({
-                              ...previous,
-                              [id]: { ...previous[id], [plan]: checked },
-                            }))
-                          }
+                          key={characterId}
+                          characterId={characterId}
+                          services={services}
+                          onOpenAutomation={onOpenAutomation}
                         />
                       )}
                     </TeamDetailsPanel>

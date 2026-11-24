@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, CalendarClock, ClockPlus, Plus, RefreshCw } from 'lucide-react';
 import type { Automation } from '../../../../shared/contracts/automations.ts';
+import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-library';
 import { AUTOMATION_CREATE_LIMIT } from '../../../../shared/contracts/automations.ts';
 import { Button } from '../../components/ui/button';
 import {
@@ -202,6 +203,14 @@ export function AutomationList({
                       <span className="automations-task-prompt">{automation.prompt}</span>
                       <span className="automations-task-meta">
                         <CalendarClock aria-hidden="true" />
+                        {automation.ownerCharacterId && (
+                          <span>
+                            {automation.ownerCharacterId === BLANK_CHARACTER_ID
+                              ? t('chat.assistantPage.title')
+                              : (automation.ownerName ?? automation.ownerCharacterId)}{' '}
+                            ·{' '}
+                          </span>
+                        )}
                         {describeAutomationCardSchedule(automation, t)}
                       </span>
                     </span>

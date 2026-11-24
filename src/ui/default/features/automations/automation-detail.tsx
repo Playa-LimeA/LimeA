@@ -1,3 +1,5 @@
+import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-library';
+import { useTeamCompany } from '../team/team-company-store';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, CalendarClock, Pause, Pencil, Play, RotateCcw, Trash2 } from 'lucide-react';
@@ -21,6 +23,7 @@ export function AutomationDetail({
   onBack,
   onEdit,
   onDeleted,
+  onOpenOwner,
   onOpenSession,
 }: {
   automation: Automation;
@@ -32,6 +35,7 @@ export function AutomationDetail({
   onBack(): void;
   onEdit(): void;
   onDeleted(): void;
+  onOpenOwner: (id: string) => void;
   onOpenSession(sessionId: string): void;
 }) {
   const { t } = useTranslation('shell');
@@ -40,6 +44,7 @@ export function AutomationDetail({
   const [feedback, setFeedback] = useState<{ text: string; failed: boolean } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [historyVersion, setHistoryVersion] = useState(0);
+  const { company } = useTeamCompany();
   const [workspace, setWorkspace] = useState<string | null>(null);
   useEffect(() => {
     if (!active || !automation.workspaceId) return;
@@ -59,6 +64,28 @@ export function AutomationDetail({
       current = false;
     };
   }, [services, active, automation.workspaceId]);
+  async function openRun(sessionId: string) {
+    const owner = automation.ownerCharacterId;
+    if (!owner) return onOpenSession(sessionId);
+    try {
+      const [chats, cards] = await Promise.all([
+        services.listTeamDirectChats(),
+        services.characterLibrary({ type: 'list' }),
+      ]);
+      const joined = cards.filter((card) => company?.memberIds.includes(card.characterId));
+      if (
+        !chats.some((chat) => chat.characterId === owner && chat.sessionId === sessionId) ||
+        (owner === BLANK_CHARACTER_ID
+          ? company === undefined ||
+            joined.some((card) => card.characterId === company?.assistantMemberId)
+          : !joined.some((card) => card.characterId === owner))
+      )
+        throw new Error('owner unavailable');
+      onOpenOwner(owner);
+    } catch {
+      setFeedback({ failed: true, text: t('chat.team.ownerUnavailable') });
+    }
+  }
   const act = async (action: () => Promise<void>) => {
     if (acting.current) return;
     acting.current = true;
@@ -206,18 +233,31 @@ export function AutomationDetail({
             <dt>{t('chat.automations.nextExecution')}</dt>
             <dd>{nextRun}</dd>
           </div>
-          <div>
-            <dt>{t('chat.automations.form.workspace')}</dt>
-            <dd>
-              {automation.workspaceId
-                ? (workspace ?? t('chat.automations.workspaceUnavailable'))
-                : t('chat.automations.workspace.default')}
-            </dd>
-          </div>
-          <div>
-            <dt>{t('chat.automations.form.permission')}</dt>
-            <dd>{t(`chat.permission_${automation.permissionMode}`)}</dd>
-          </div>
+          {automation.ownerCharacterId ? (
+            <div>
+              <dt>{t('chat.team.reminderOwner')}</dt>
+              <dd>
+                {automation.ownerCharacterId === BLANK_CHARACTER_ID
+                  ? t('chat.assistantPage.title')
+                  : (automation.ownerName ?? automation.ownerCharacterId)}
+              </dd>
+            </div>
+          ) : (
+            <>
+              <div>
+                <dt>{t('chat.automations.form.workspace')}</dt>
+                <dd>
+                  {automation.workspaceId
+                    ? (workspace ?? t('chat.automations.workspaceUnavailable'))
+                    : t('chat.automations.workspace.default')}
+                </dd>
+              </div>
+              <div>
+                <dt>{t('chat.automations.form.permission')}</dt>
+                <dd>{t(`chat.permission_${automation.permissionMode}`)}</dd>
+              </div>
+            </>
+          )}
           <div>
             <dt>{t('chat.automations.executions')}</dt>
             <dd>{t('chat.automations.runCount', { count: automation.runCount })}</dd>
@@ -227,10 +267,11 @@ export function AutomationDetail({
           <h2>{t('chat.automations.historyTitle')}</h2>
           <AutomationRuns
             services={services}
+            team={!!automation.ownerCharacterId}
             automationId={automation.automationId}
             active={active}
             refreshVersion={historyVersion}
-            onOpenSession={onOpenSession}
+            onOpenSession={(sessionId) => void openRun(sessionId)}
           />
         </section>
         <section className="automations-section">

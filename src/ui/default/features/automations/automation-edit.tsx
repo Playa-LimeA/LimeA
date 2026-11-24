@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useImperativeHandle, type Ref, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, CalendarClock } from 'lucide-react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
@@ -91,6 +91,7 @@ export function AutomationEdit({
   now,
   active,
   onBack,
+  leaveRef,
   onSaved,
 }: {
   services: DesktopApi;
@@ -100,6 +101,7 @@ export function AutomationEdit({
   now: number;
   active: boolean;
   onBack(): void;
+  leaveRef: Ref<(next: () => void) => void>;
   onSaved(automation: Automation): void;
 }) {
   const { t } = useTranslation('shell');
@@ -137,14 +139,14 @@ export function AutomationEdit({
   const [workspaceId, setWorkspaceId] = useState<string>(() => automation?.workspaceId ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState<(() => void) | null>(null);
   const dirty = useRef(false);
   const [workspaces, setWorkspaces] = useState<
     { workspaceId: string; root: string; kind: string }[] | null
   >(null);
 
   useEffect(() => {
-    if (!active) return;
+    if (!active || automation?.ownerCharacterId) return;
     let current = true;
     void services
       .getWorkspaces('work')
@@ -163,19 +165,19 @@ export function AutomationEdit({
     return () => {
       current = false;
     };
-  }, [services, active]);
+  }, [services, active, automation?.ownerCharacterId]);
 
   const touch =
     <T,>(setter: (value: T) => void) =>
     (value: T) => {
       dirty.current = true;
-      setConfirmLeave(false);
+      setConfirmLeave(null);
       setter(value);
     };
 
   const builderTouch = (patch: Partial<CronBuilderState>) => {
     dirty.current = true;
-    setConfirmLeave(false);
+    setConfirmLeave(null);
     setBuilder((current) => ({ ...current, ...patch }));
   };
 
@@ -291,11 +293,13 @@ export function AutomationEdit({
     }
   };
 
-  const requestBack = () => {
+  function requestLeave(next: () => void) {
     if (savingRef.current) return;
-    if (dirty.current) setConfirmLeave(true);
-    else onBack();
-  };
+    if (dirty.current) setConfirmLeave(() => next);
+    else next();
+  }
+  useImperativeHandle(leaveRef, () => requestLeave, []);
+  const requestBack = () => requestLeave(onBack);
 
   return (
     <div className="automations-page">
@@ -321,10 +325,10 @@ export function AutomationEdit({
         {confirmLeave && (
           <div className="automations-leave-banner" role="alert">
             <span>{t('chat.automations.unsaved')}</span>
-            <Button disabled={saving} onClick={onBack} size="sm" variant="ghost">
+            <Button disabled={saving} onClick={confirmLeave} size="sm" variant="ghost">
               {t('chat.automations.discard')}
             </Button>
-            <Button onClick={() => setConfirmLeave(false)} size="sm">
+            <Button onClick={() => setConfirmLeave(null)} size="sm">
               {t('chat.automations.keepEditing')}
             </Button>
           </div>
@@ -733,44 +737,46 @@ function AutomationEditForm(props: {
           </div>
         </fieldset>
       </fieldset>
-      <fieldset className="automations-form-section" disabled={saving}>
-        <legend>{t('chat.automations.environmentSection')}</legend>
-        <div className="automations-form-row">
-          <label className="automations-field">
-            <span>{t('chat.automations.form.permission')}</span>
-            <Select<PermissionMode>
-              aria-label={t('chat.automations.form.permission')}
-              onValueChange={setPermissionMode}
-              options={[
-                { value: 'request', label: t('chat.permission_request') },
-                { value: 'auto', label: t('chat.permission_auto') },
-                { value: 'full', label: t('chat.permission_full') },
-              ]}
-              value={permissionMode}
-            />
-          </label>
-          {props.active && workspaces != null && (
+      {!automation?.ownerCharacterId && (
+        <fieldset className="automations-form-section" disabled={saving}>
+          <legend>{t('chat.automations.environmentSection')}</legend>
+          <div className="automations-form-row">
             <label className="automations-field">
-              <span>{t('chat.automations.form.workspace')}</span>
-              <Select
-                aria-label={t('chat.automations.form.workspace')}
-                onValueChange={setWorkspaceId}
+              <span>{t('chat.automations.form.permission')}</span>
+              <Select<PermissionMode>
+                aria-label={t('chat.automations.form.permission')}
+                onValueChange={setPermissionMode}
                 options={[
-                  { value: '', label: t('chat.automations.workspace.default') },
-                  ...workspaces.map((workspace) => ({
-                    value: workspace.workspaceId,
-                    label:
-                      workspace.kind === 'project'
-                        ? workspaceWorkspaceLabel(workspace.root)
-                        : t('chat.automations.workspace.default'),
-                  })),
+                  { value: 'request', label: t('chat.permission_request') },
+                  { value: 'auto', label: t('chat.permission_auto') },
+                  { value: 'full', label: t('chat.permission_full') },
                 ]}
-                value={workspaceId}
+                value={permissionMode}
               />
             </label>
-          )}
-        </div>
-      </fieldset>
+            {props.active && workspaces != null && (
+              <label className="automations-field">
+                <span>{t('chat.automations.form.workspace')}</span>
+                <Select
+                  aria-label={t('chat.automations.form.workspace')}
+                  onValueChange={setWorkspaceId}
+                  options={[
+                    { value: '', label: t('chat.automations.workspace.default') },
+                    ...workspaces.map((workspace) => ({
+                      value: workspace.workspaceId,
+                      label:
+                        workspace.kind === 'project'
+                          ? workspaceWorkspaceLabel(workspace.root)
+                          : t('chat.automations.workspace.default'),
+                    })),
+                  ]}
+                  value={workspaceId}
+                />
+              </label>
+            )}
+          </div>
+        </fieldset>
+      )}
       {error != null && (
         <p className="automations-action-error" role="alert">
           {error}

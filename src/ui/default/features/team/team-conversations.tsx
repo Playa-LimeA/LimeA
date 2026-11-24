@@ -21,6 +21,7 @@ export interface TeamPerson {
   cover: string | null;
 }
 export interface TeamMessage {
+  automationId?: string;
   letter?: import('../../../../shared/contracts/team-messaging').TeamLetter;
   id: string;
   role: 'member' | 'user';
@@ -246,11 +247,13 @@ export function TeamPicker({
 }
 
 export function TeamChat({
+  composerRef,
   busy = false,
   feedback,
   replyIndicator,
   renderText,
   renderLetter,
+  onOpenAutomation,
   characterUpgrade,
   controls,
   older,
@@ -264,12 +267,14 @@ export function TeamChat({
   onPick,
   hasMembers,
 }: {
+  composerRef?: React.Ref<HTMLTextAreaElement> | undefined;
   name: string;
   assistant: boolean;
   group: boolean;
   busy?: boolean;
   feedback?: React.ReactNode;
   replyIndicator?: React.ReactNode;
+  onOpenAutomation?: (id: string) => void;
   renderLetter?: (letter: NonNullable<TeamMessage['letter']>) => React.ReactNode;
   renderText?: (text: string) => React.ReactNode;
   characterUpgrade?: React.ReactNode;
@@ -333,6 +338,16 @@ export function TeamChat({
             {messages.map((message) =>
               message.letter && renderLetter ? (
                 renderLetter(message.letter)
+              ) : message.automationId && onOpenAutomation ? (
+                <div className="team-letter-receipt" key={message.id}>
+                  <button
+                    type="button"
+                    className="team-member-mention"
+                    onClick={() => onOpenAutomation(message.automationId!)}
+                  >
+                    {t('chat.tools.automationCreated', { title: message.text })}
+                  </button>
+                </div>
               ) : (
                 <p
                   className={
@@ -358,6 +373,7 @@ export function TeamChat({
         {characterUpgrade}
         <div className="team-compose-box">
           <textarea
+            ref={composerRef}
             rows={1}
             value={draft}
             aria-label={t('chat.team.messageTo', { name })}

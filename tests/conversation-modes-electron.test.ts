@@ -775,6 +775,164 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
   }
 });
 
+test(
+  '成员私聊创建定时提醒，工牌开关、到点回复和记录跳转共用原私聊',
+  { timeout: 150000 },
+  async (t) => {
+    const profile = await mkdtemp(join(tmpdir(), 'limea-team-reminder-'));
+    const requests: {
+      tools?: { function: { name: string } }[];
+      messages: { role: string; content: unknown }[];
+    }[] = [];
+    const server = createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(Buffer.from(chunk));
+      const body = JSON.parse(Buffer.concat(chunks).toString()) as (typeof requests)[number];
+      requests.push(body);
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      if (requests.length === 1)
+        res.end(
+          readProtocolStream(
+            'chat-completions',
+            {
+              action: 'create',
+              title: '喝水时间',
+              prompt: '提醒用户喝水',
+              relativeDelayMinutes: 1,
+            },
+            { name: 'Automation', callId: 'create-reminder' },
+          ),
+        );
+      else
+        res.end(
+          protocolStream('chat-completions', {
+            chunks: [requests.length === 2 ? '我记下了。' : '该喝水啦。'],
+          }),
+        );
+    });
+    let app: ElectronApplication | undefined;
+    try {
+      server.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      app = await launchWithProfile(profile);
+      const page = await app.firstWindow(),
+        root = page.locator('.workspace-root:visible');
+      await root.getByRole('button', { name: '用户菜单' }).waitFor();
+      await configureDirectModels(page, server);
+      const owner = await page.evaluate(
+        async () =>
+          (await window.limea.characterLibrary({ type: 'create', name: '流萤' })).characterId,
+      );
+      await root.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+      await root.getByRole('textbox', { name: '公司名称' }).fill('提醒测试公司');
+      await root.getByRole('button', { name: '创建公司' }).click();
+      const invite = page.getByRole('dialog', { name: '邀请成员' });
+      await invite.getByRole('checkbox', { name: '流萤', exact: true }).check();
+      await invite.getByRole('button', { name: '确认邀请' }).click();
+      await root
+        .getByRole('navigation', { name: '团队会话' })
+        .getByRole('button', { name: '流萤', exact: true })
+        .click();
+      const composer = root.getByRole('textbox', { name: '给流萤发消息' });
+      const badgeTrigger = root
+        .getByRole('heading', { name: '流萤', exact: true })
+        .getByRole('button');
+      const panel = root.getByRole('complementary', { name: '工牌' });
+      await badgeTrigger.click();
+      await panel.getByRole('heading', { name: '建议' }).waitFor();
+      const suggestion = panel.getByRole('button', { name: '创建定时任务', exact: true });
+      await panel.getByRole('button', { name: '隐藏', exact: true }).click();
+      assert.equal(await suggestion.isVisible(), false);
+      await panel.getByRole('button', { name: '显示', exact: true }).click();
+      await suggestion.click();
+      assert.equal(await composer.inputValue(), '帮我设定一个定时任务');
+      assert.equal(await composer.evaluate((el) => el === document.activeElement), true);
+      await composer.fill('一分钟后提醒我喝水');
+      if (!(await panel.isVisible())) await badgeTrigger.click();
+      await suggestion.click();
+      assert.equal(await composer.inputValue(), '一分钟后提醒我喝水\n帮我设定一个定时任务');
+      assert.equal(requests.length, 0);
+      await composer.press('Enter');
+      const log = root.getByRole('log');
+      await log.getByText('我记下了。', { exact: true }).waitFor();
+      const receipt = log.getByRole('button', { name: '已创建定时任务「喝水时间」' });
+      await receipt.waitFor();
+      assert.equal(await receipt.count(), 1);
+      const plan = await page.evaluate(async () => (await window.limea.listAutomations())[0]!);
+      assert.equal(plan.ownerCharacterId, owner);
+      if (!(await panel.isVisible())) await badgeTrigger.click();
+      await panel.getByRole('heading', { name: '正在跟进' }).waitFor();
+      assert.equal(await suggestion.isVisible(), false);
+      const toggle = panel.getByRole('switch', { name: '喝水时间' });
+      await toggle.click();
+      await t.waitFor(async () =>
+        assert.equal(
+          await page.evaluate(
+            async () => (await window.limea.listAutomations())[0]?.lifecycleStatus,
+          ),
+          'paused',
+        ),
+      );
+      await toggle.click();
+      await t.waitFor(async () =>
+        assert.equal(
+          await page.evaluate(
+            async () => (await window.limea.listAutomations())[0]?.lifecycleStatus,
+          ),
+          'active',
+        ),
+      );
+      await receipt.click();
+      const detail = root.locator('.automations-page');
+      await detail.getByRole('heading', { name: '喝水时间', exact: true }).waitFor();
+      await detail.getByRole('button', { name: '编辑任务', exact: true }).click();
+      await detail.getByRole('textbox', { name: '标题', exact: true }).fill('未保存的标题');
+      await root.getByRole('button', { name: '助理', exact: true }).click();
+      await root.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+      await receipt.click();
+      await detail.getByRole('button', { name: '继续编辑', exact: true }).click();
+      assert.equal(
+        await detail.getByRole('textbox', { name: '标题', exact: true }).inputValue(),
+        '未保存的标题',
+      );
+      await root.getByRole('button', { name: '助理', exact: true }).click();
+      await root.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+      await receipt.click();
+      await detail.getByRole('button', { name: '放弃修改', exact: true }).click();
+      await detail.getByRole('heading', { name: '喝水时间', exact: true }).waitFor();
+      await t.waitFor(
+        async () => {
+          const run = await page.evaluate(
+            async (id) => (await window.limea.listAutomationRuns({ automationId: id })).items[0],
+            plan.automationId,
+          );
+          assert.equal(run?.outcome, 'succeeded', JSON.stringify(run));
+        },
+        { timeout: 100000, interval: 250 },
+      );
+      await detail.getByRole('button', { name: '刷新', exact: true }).last().click();
+      await detail.getByRole('button', { name: '打开会话', exact: true }).click();
+      await log.getByText('该喝水啦。', { exact: true }).waitFor();
+      assert.equal(await log.locator('.team-bubble-self').count(), 1);
+      assert.equal(requests.length, 3);
+      assert.deepEqual(requests[0]?.tools?.map((x) => x.function.name).sort(), [
+        'Automation',
+        'TeamMessage',
+      ]);
+      assert.equal(requests[2]?.tools?.length ?? 0, 0);
+      assert.equal(
+        (await page.evaluate(async () => (await window.limea.listTeamDirectChats())[0]))?.lastReply,
+        '该喝水啦。',
+      );
+    } finally {
+      await app?.close();
+      server.closeAllConnections();
+      server.close();
+      await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+  },
+);
+
 test('成员留言唤醒私聊，忙碌时排队，重启和恢复模型后只处理一次', { timeout: 90000 }, async (t) => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-team-letters-'));
   const requests: {

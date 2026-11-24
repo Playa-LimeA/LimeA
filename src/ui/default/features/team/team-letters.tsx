@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-library';
 import type { ChatMessage } from '../../../../shared/contracts/chat';
-import { isTeamNoticeInput } from '../../../../shared/contracts/team-notice';
+import { isTeamHostInput } from '../../../../shared/contracts/team-notice';
 import type { TeamLetter } from '../../../../shared/contracts/team-messaging';
 import { TeamAvatar, type TeamMessage, type TeamPerson } from './team-conversations';
 
@@ -59,7 +59,7 @@ export function teamTranscript(history: ChatMessage[], letters: TeamLetter[]): T
     });
   }
   for (const message of history) {
-    if (message.role === 'user' && isTeamNoticeInput(message.messageId)) {
+    if (message.role === 'user' && isTeamHostInput(message.messageId)) {
       const receipt = pending.get(message.messageId);
       if (receipt) {
         appendLetter(receipt);
@@ -82,6 +82,23 @@ export function teamTranscript(history: ChatMessage[], letters: TeamLetter[]): T
             },
           ];
     for (const part of parts) {
+      const tool = part.tool;
+      if (
+        tool?.name === 'Automation' &&
+        tool.status === 'succeeded' &&
+        tool.result?.type === 'automation' &&
+        tool.result.action === 'create' &&
+        tool.result.automation
+      ) {
+        const { automationId, title } = tool.result.automation;
+        rows.push({
+          id: tool.executionId,
+          at: part.startedAt,
+          role: 'member',
+          text: title,
+          automationId,
+        });
+      }
       const executionId = part.tool?.executionId;
       if (executionId) {
         const letter = pending.get(executionId);

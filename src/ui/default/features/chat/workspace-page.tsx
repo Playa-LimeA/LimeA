@@ -142,6 +142,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
   const [mode, setMode] = useState<ActiveConversationMode>('work');
   const [teamView, setTeamView] = useState<'unvisited' | 'active' | 'hidden'>('unvisited');
   const [teamConversation, setTeamConversation] = useState(assistantId);
+  const workAutomationEntry = useRef<((id: string) => void) | null>(null);
   const teamSettingsEntry = useRef<((page?: 'company' | 'models') => void) | null>(null);
   const [visited, setVisited] = useState<readonly ActiveConversationMode[]>(['work']);
   const [knowledgeChat, setKnowledgeChat] = useState<KnowledgeChatDraft | null>(null);
@@ -184,6 +185,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
               onNicknameChange={setNickname}
               onAvatarChange={setAvatarUrl}
               conversationMode={item}
+              automationEntryRef={item === 'work' ? workAutomationEntry : null}
               teamSettingsRef={mode === item ? teamSettingsEntry : null}
               active={mode === item && teamView !== 'active'}
               onModeChange={changeMode}
@@ -198,6 +200,10 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
           ))}
           {teamView !== 'unvisited' && (
             <TeamWorkspace
+              onOpenAutomation={(id) => {
+                workAutomationEntry.current?.(id);
+                changeMode('work');
+              }}
               active={teamView === 'active'}
               selected={teamConversation}
               onSelectConversation={setTeamConversation}
@@ -227,6 +233,7 @@ function WorkspaceContent({
   onNicknameChange,
   onAvatarChange,
   conversationMode,
+  automationEntryRef,
   teamSettingsRef,
   active,
   onModeChange,
@@ -241,6 +248,7 @@ function WorkspaceContent({
   onNicknameChange: (nickname: string) => void;
   onAvatarChange: (avatar: string | null) => void;
   conversationMode: ActiveConversationMode;
+  automationEntryRef: Ref<(id: string) => void>;
   teamSettingsRef: Ref<(page?: 'company' | 'models') => void>;
   active: boolean;
   onModeChange: (mode: ConversationMode) => void;
@@ -755,6 +763,16 @@ function WorkspaceContent({
     setHasOpenedAutomations(true);
     setActiveView('automations');
   }, []);
+
+  const [automationTarget, setAutomationTarget] = useState<{ id: string } | null>(null);
+  const openAutomationDetail = useCallback(
+    (id: string) => {
+      setAutomationTarget({ id });
+      openAutomations();
+    },
+    [openAutomations],
+  );
+  useImperativeHandle(automationEntryRef, () => openAutomationDetail, [openAutomationDetail]);
 
   const openAssistant = useCallback(() => {
     setHasOpenedAssistant(true);
@@ -1486,6 +1504,12 @@ function WorkspaceContent({
                       inert={activeView !== 'automations'}
                     >
                       <AutomationsPage
+                        requested={automationTarget}
+                        onOpenOwner={(id) =>
+                          id === BLANK_CHARACTER_ID
+                            ? openAssistant()
+                            : onOpenTeamConversation(privateId(id))
+                        }
                         active={active && activeView === 'automations'}
                         onOpenSession={selectSession}
                         services={services}
@@ -1499,6 +1523,7 @@ function WorkspaceContent({
                       inert={activeView !== 'assistant'}
                     >
                       <WorkAssistantChat
+                        onOpenAutomation={openAutomationDetail}
                         onOpenMember={(id) =>
                           onOpenTeamConversation(
                             id === BLANK_CHARACTER_ID ? assistantId : privateId(id),

@@ -487,6 +487,22 @@ button.team-title-pill[aria-expanded='true'] {
   border-radius: 12px;
   background: var(--surface);
 }
+.team-suggest-reminder {
+  width: 100%;
+  min-height: 46px;
+  justify-content: flex-start;
+  gap: var(--ui-space-2);
+  padding-inline: var(--ui-space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.team-suggest-reminder:hover {
+  background: var(--surface-hover);
+}
+.team-suggest-reminder svg {
+  color: var(--muted-foreground);
+}
 .team-follow-up-list li {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

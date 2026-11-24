@@ -10,12 +10,14 @@ type Cursor = NonNullable<AutomationRunPage['nextCursor']>;
 export function AutomationRuns({
   services,
   automationId,
+  team,
   active,
   refreshVersion,
   onOpenSession,
 }: {
   services: DesktopApi;
   automationId: string;
+  team: boolean;
   active: boolean;
   refreshVersion: number;
   onOpenSession(sessionId: string): void;
@@ -117,7 +119,9 @@ export function AutomationRuns({
               >
                 {run.outcome != null
                   ? t(`chat.automations.runs.outcome.${run.outcome}`)
-                  : t(`chat.automations.runs.dispatch.${run.dispatchStatus}`)}
+                  : team && run.dispatchStatus === 'claimed'
+                    ? t('chat.team.reminderQueued')
+                    : t(`chat.automations.runs.dispatch.${run.dispatchStatus}`)}
               </span>
             </div>
             <p className="automations-muted">{t(`chat.automations.runs.trigger.${run.trigger}`)}</p>

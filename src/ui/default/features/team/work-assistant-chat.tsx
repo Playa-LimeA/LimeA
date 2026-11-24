@@ -17,8 +17,10 @@ export function WorkAssistantChat({
   nickname,
   onModelSettings,
   onModelSelected,
+  onOpenAutomation,
   onOpenMember,
 }: {
+  onOpenAutomation: (id: string) => void;
   services: DesktopApi;
   active: boolean;
   nickname: string;
@@ -78,6 +80,7 @@ export function WorkAssistantChat({
         </h1>
       </header>
       <TeamDirectChat
+        onOpenAutomation={onOpenAutomation}
         picker={models.picker}
         summary={direct.summaries[id]}
         members={

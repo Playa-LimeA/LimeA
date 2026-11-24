@@ -14,6 +14,8 @@ import { useTeamReasoning } from './team-reasoning';
 import type { TeamModelPicker } from './use-team-model-picker';
 
 interface DirectChatProps {
+  composerRef?: React.Ref<HTMLTextAreaElement>;
+  onOpenAutomation: (id: string) => void;
   services: DesktopApi;
   active: boolean;
   picker: TeamModelPicker;
@@ -50,6 +52,7 @@ export function TeamModelLoading({ failed, retry }: { failed: boolean; retry: ()
 }
 
 export function TeamDirectChat({
+  composerRef,
   services,
   active,
   picker,
@@ -63,6 +66,7 @@ export function TeamDirectChat({
   onAccepted,
   hasMembers,
   members,
+  onOpenAutomation,
   onOpenMember,
   onPick,
   directoryLoading,
@@ -175,6 +179,8 @@ export function TeamDirectChat({
       ((thread.error || interrupted) && !sending ? 'chat.team.replyFailed' : '');
   return (
     <TeamChat
+      composerRef={composerRef}
+      onOpenAutomation={onOpenAutomation}
       name={name}
       assistant={assistant}
       group={false}

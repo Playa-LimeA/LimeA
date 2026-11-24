@@ -344,7 +344,10 @@ export function describeAutomationCardSchedule(
   t: Translate,
 ): string {
   // 一次性任务跑一次即结束、没有频率语义，统一显示「自定义」，真实时机由「下次运行」承载。
-  if (automation.recurring === false && (automation.maxRuns ?? 1) <= 1) {
+  if (
+    automation.recurring === false &&
+    ((automation.maxRuns ?? 1) <= 1 || automation.scheduleRule?.once)
+  ) {
     return t('chat.automations.frequency.custom');
   }
   if (automation.scheduleRule) {

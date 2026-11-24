@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { Automation } from '../../../../shared/contracts/automations.ts';
@@ -17,15 +17,26 @@ export type AutomationsView =
 export function AutomationsPage({
   services,
   active,
+  requested,
+  onOpenOwner,
   onOpenSession,
 }: {
   services: DesktopApi;
   active: boolean;
+  requested: { id: string } | null;
+  onOpenOwner: (id: string) => void;
   onOpenSession(sessionId: string): void;
 }) {
   const { t } = useTranslation('shell');
   const { items, error, refresh, accept, remove } = useAutomations(services, active);
   const [view, setView] = useState<AutomationsView>({ mode: 'list' });
+  const editorLeave = useRef<((next: () => void) => void) | null>(null);
+  useEffect(() => {
+    if (!requested) return;
+    const open = () => setView({ mode: 'detail', automationId: requested.id });
+    if (editorLeave.current) editorLeave.current(open);
+    else open();
+  }, [requested]);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!active) return;
@@ -39,6 +50,7 @@ export function AutomationsPage({
         ? view.automation?.automationId
         : null;
   const target = targetId ? items?.find((item) => item.automationId === targetId) : null;
+  if (targetId && !items && !error) return <p role="status">{t('chat.automations.loading')}</p>;
   if (targetId && !target)
     return (
       <div className="automations-page">
@@ -54,6 +66,7 @@ export function AutomationsPage({
   if (view.mode === 'edit')
     return (
       <AutomationEdit
+        leaveRef={editorLeave}
         key={view.automation?.automationId ?? 'new'}
         active={active}
         automation={view.automation}
@@ -90,6 +103,7 @@ export function AutomationsPage({
           remove(target.automationId);
           setView({ mode: 'list' });
         }}
+        onOpenOwner={onOpenOwner}
         onOpenSession={onOpenSession}
       />
     );
