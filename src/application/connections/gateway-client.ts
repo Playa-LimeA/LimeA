@@ -96,3 +96,19 @@ export function createGatewayClient(
     },
   };
 }
+
+export function createGatewayTransactions(client: GatewayClient, registration: Registration) {
+  const creationPath = '/v1/registrations/' + registration;
+  return {
+    creationPath,
+    resultPath: registration === 'notion' ? '/v1' : creationPath,
+    async post(path: string, body: unknown, id: string, kind: GatewayReply['kind']) {
+      const reply = await client.post(path, body);
+      if (reply.id !== id || reply.kind !== kind || reply.registrationId !== registration)
+        throw new ConnectionError('connection-gateway-invalid');
+      return reply;
+    },
+  };
+}
+
+export type GatewayTransactions = ReturnType<typeof createGatewayTransactions>;

@@ -4,7 +4,7 @@ import type {
   ConnectionHttpRequest,
   ConnectionHttpResponse,
 } from '@limea/plugin-api';
-import type { GithubDeviceProvider, GithubDeviceCode } from './github-device.ts';
+import type { GithubDeviceProvider } from './github-device.ts';
 import {
   createConnectionCapability,
   type ConnectionScope,
@@ -35,7 +35,17 @@ import {
   type ConnectionRecord,
   type CredentialOperation,
 } from '../ports/connection-store.ts';
-import type { GatewayClient, GatewayReply } from './gateway-client.ts';
+import {
+  activeAuthorizationStatuses,
+  createConnectionAuthorization,
+  type AuthorizationFlow,
+  type AuthorizationSecret,
+} from './connection-authorization.ts';
+import {
+  createGatewayTransactions,
+  type GatewayClient,
+  type GatewayReply,
+} from './gateway-client.ts';
 
 export interface ConnectorPlugin {
   installationId: string;
@@ -46,16 +56,10 @@ export interface ConnectorPlugin {
 }
 export type { ConnectionScope } from './connection-capability.ts';
 export type { NotionRead } from '../../shared/contracts/connections.ts';
-type Secret = {
+type OperationSecret = {
   verifier: string;
   request: Record<string, unknown>;
-  url?: string;
-  device?: GithubDeviceCode;
-  nextPollAt?: number;
-  polling?: boolean;
-  token?: ReturnType<typeof connectionTokenSchema.parse>;
 };
-const activeAuth = (s: string) => ['preparing', 'authorizing', 'persisted'].includes(s);
 const activeOp = (s: string) => ['planned', 'in_flight', 'committed'].includes(s);
 const code = (e: unknown) =>
   e instanceof ConnectionError ? e.code : 'connection-operation-failed';
@@ -84,8 +88,7 @@ export function createConnectionService(options: {
   const google = registration === 'google';
   const github = registration === 'github';
   const permissionSet = github ? 'github-repository' : google ? 'gmail-modify' : 'notion-read';
-  const creationPath = '/v1/registrations/' + registration;
-  const resultPath = google || github ? creationPath : '/v1';
+  const gateway = createGatewayTransactions(options.gateway, registration);
   const parseToken = (raw: unknown) => {
     const token = connectionTokenSchema.parse(raw);
     if (token.requestedPermissionSet !== permissionSet)
@@ -136,10 +139,12 @@ export function createConnectionService(options: {
     host({ action: 'seal', binding: b, value: JSON.stringify(value) });
   const open = async <T>(b: ConnectionSecretBinding, ciphertext: string): Promise<T> =>
     JSON.parse(await host({ action: 'open', binding: b, ciphertext })) as T;
-  const flowSecret = (f: NonNullable<ConnectionState['authorization']>) =>
-    open<Secret>(binding(f.id, 0, 0, 'authorization'), f.secret!);
+  const flowSecret = (f: AuthorizationFlow) =>
+    open<AuthorizationSecret>(binding(f.id, 0, 0, 'authorization'), f.secret!);
+  const sealFlowSecret = (id: string, value: AuthorizationSecret) =>
+    seal(binding(id, 0, 0, 'authorization'), value);
   const opSecret = (o: CredentialOperation) =>
-    open<Secret>(binding(o.id, o.generation, o.credentialVersion, 'operation'), o.secret!);
+    open<OperationSecret>(binding(o.id, o.generation, o.credentialVersion, 'operation'), o.secret!);
   const tokenFor = async (c: ConnectionRecord) =>
     parseToken(
       await open(binding(c.id, c.generation, c.credentialVersion, 'credentials'), c.credentials!),
@@ -244,21 +249,19 @@ export function createConnectionService(options: {
       error: null,
     };
   };
-  const checked = (reply: GatewayReply, id: string, kind: GatewayReply['kind']) => {
-    if (reply.id !== id || reply.kind !== kind || reply.registrationId !== registration)
-      throw new ConnectionError('connection-gateway-invalid');
-    return reply;
-  };
-  const postResult = async (o: CredentialOperation, secret: Secret) => {
-    // Missing records may be created only with the original persisted request, inside its freshness window.
-    try {
-      return checked(
-        await options.gateway.post(`${resultPath}/token-operations/${o.remoteId}/result`, {
+  const postResult = async (o: CredentialOperation, secret: OperationSecret) => {
+    const result = () =>
+      gateway.post(
+        `${gateway.resultPath}/token-operations/${o.remoteId}/result`,
+        {
           deliveryVerifier: secret.verifier,
-        }),
+        },
         o.remoteId,
         o.kind,
       );
+    // Missing records may be created only with the original persisted request, inside its freshness window.
+    try {
+      return await result();
     } catch (e) {
       if (
         !(e instanceof ConnectionError) ||
@@ -266,24 +269,17 @@ export function createConnectionService(options: {
         now() - o.createdAt > 10 * 60_000
       )
         throw e;
-      const created = checked(
-        await options.gateway.post(creationPath + '/token-operations', secret.request),
+      const created = await gateway.post(
+        gateway.creationPath + '/token-operations',
+        secret.request,
         o.remoteId,
         o.kind,
       );
-      return created.status === 'ready'
-        ? checked(
-            await options.gateway.post(`${resultPath}/token-operations/${o.remoteId}/result`, {
-              deliveryVerifier: secret.verifier,
-            }),
-            o.remoteId,
-            o.kind,
-          )
-        : created;
+      return created.status === 'ready' ? result() : created;
     }
   };
   async function commitAuthorization(
-    f: NonNullable<ConnectionState['authorization']>,
+    f: AuthorizationFlow,
     token: ReturnType<typeof parseToken>,
     resultVersion: string,
   ) {
@@ -338,219 +334,23 @@ export function createConnectionService(options: {
       });
     });
   }
-  async function driveGithubAuthorization() {
-    const f = state.authorization;
-    if (!f?.secret || !options.github) return;
-    const secret = await flowSecret(f);
-    const update = async (
-      next: Partial<NonNullable<ConnectionState['authorization']>>,
-      value?: Secret,
-    ) => {
-      const ciphertext = value
-        ? await seal(binding(f.id, 0, 0, 'authorization'), value)
-        : undefined;
-      return serial(async () => {
-        if (state.authorization?.id !== f.id || state.authorization.status !== f.status)
-          return false;
-        await save({
-          ...state,
-          authorization: {
-            ...state.authorization,
-            ...next,
-            ...(ciphertext ? { secret: ciphertext } : {}),
-          },
-        });
+  const authorization = createConnectionAuthorization({
+    registration,
+    gateway,
+    ...(options.github ? { github: options.github } : {}),
+    now,
+    parseToken,
+    openSecret: flowSecret,
+    sealSecret: sealFlowSecret,
+    commit: commitAuthorization,
+    update: (id, statuses, changes) =>
+      serial(async () => {
+        const flow = state.authorization;
+        if (flow?.id !== id || !statuses.includes(flow.status)) return false;
+        await save({ ...state, authorization: { ...flow, ...changes } });
         return true;
-      });
-    };
-    if (f.status === 'cancelled') {
-      await update({ secret: null, userCode: undefined, cancelConfirmed: true });
-      return;
-    }
-    if (!['preparing', 'authorizing'].includes(f.status)) return;
-    if (now() >= f.expiresAt) {
-      await update({
-        status: 'expired',
-        secret: null,
-        userCode: undefined,
-        error: 'connection-authorization-expired',
-      });
-      return;
-    }
-    if (f.status === 'preparing') {
-      const device = await options.github.start();
-      await update(
-        {
-          status: 'authorizing',
-          expiresAt: now() + device.expires_in * 1000,
-          userCode: device.user_code,
-          error: null,
-        },
-        {
-          ...secret,
-          device,
-          url: device.verification_uri,
-          nextPollAt: now() + device.interval * 1000,
-        },
-      );
-      return;
-    }
-    if (secret.token) {
-      const identified = await options.github.identify(parseToken(secret.token));
-      await commitAuthorization(f, identified, randomUUID());
-      return;
-    }
-    // A process interruption after a poll may have consumed the one-use device code.
-    if (secret.polling) {
-      await update({
-        status: 'unknown',
-        secret: null,
-        userCode: undefined,
-        error: 'connection-device-outcome-unknown',
-      });
-      return;
-    }
-    if (!secret.device || now() < (secret.nextPollAt ?? 0)) return;
-    if (!(await update({}, { ...secret, polling: true }))) return;
-    const result = await options.github.poll(secret.device.device_code);
-    if (typeof result !== 'string') {
-      // Persist the received credentials before the retryable profile request.
-      if (await update({}, { ...secret, token: result, polling: false }))
-        await commitAuthorization(f, await options.github.identify(result), randomUUID());
-    } else if (result === 'expired' || result === 'denied') {
-      await update({
-        status: result === 'expired' ? 'expired' : 'failed',
-        secret: null,
-        userCode: undefined,
-        error: 'connection-authorization-' + result,
-      });
-    } else {
-      const interval = Math.min(300, secret.device.interval + (result === 'slow_down' ? 5 : 0));
-      await update(
-        { error: null },
-        {
-          ...secret,
-          polling: false,
-          device: { ...secret.device, interval },
-          nextPollAt: now() + interval * 1000,
-        },
-      );
-    }
-  }
-  async function driveAuthorization() {
-    if (github) return driveGithubAuthorization();
-    const f = state.authorization;
-    if (!f?.secret || (!activeAuth(f.status) && !(f.status === 'cancelled' && !f.cancelConfirmed)))
-      return;
-    const secret = await flowSecret(f),
-      base = `${resultPath}/authorizations/a.${f.id}`;
-    if (f.status === 'cancelled') {
-      const reply = checked(
-        await options.gateway.post(`${base}/cancel`, { deliveryVerifier: secret.verifier }),
-        `a.${f.id}`,
-        'authorization',
-      );
-      await serial(async () => {
-        if (state.authorization?.id === f.id && state.authorization.status === 'cancelled')
-          await save({
-            ...state,
-            authorization: {
-              ...state.authorization,
-              cancelConfirmed: true,
-              secret: null,
-              error: reply.cleanup === 'unconfirmed' ? 'connection-cleanup-unknown' : null,
-            },
-          });
-      });
-      return;
-    }
-    if (f.status === 'persisted') {
-      const ack = checked(
-        await options.gateway.post(`${base}/ack`, {
-          deliveryVerifier: secret.verifier,
-          resultVersion: f.resultVersion,
-        }),
-        `a.${f.id}`,
-        'authorization',
-      );
-      if (ack.status !== 'acked') throw new ConnectionError('connection-ack-unconfirmed');
-      await serial(async () => {
-        if (state.authorization?.id === f.id && state.authorization.status === 'persisted')
-          await save({
-            ...state,
-            authorization: {
-              ...state.authorization,
-              status: 'completed',
-              secret: null,
-              error: null,
-            },
-          });
-      });
-      return;
-    }
-    let reply: GatewayReply;
-    if (f.status === 'preparing')
-      reply = checked(
-        await options.gateway.post(creationPath + '/authorizations', secret.request),
-        `a.${f.id}`,
-        'authorization',
-      );
-    else
-      reply = checked(
-        await options.gateway.post(`${base}/result`, { deliveryVerifier: secret.verifier }),
-        `a.${f.id}`,
-        'authorization',
-      );
-    if (reply.status === 'ready' && reply.result === undefined)
-      reply = checked(
-        await options.gateway.post(`${base}/result`, { deliveryVerifier: secret.verifier }),
-        `a.${f.id}`,
-        'authorization',
-      );
-    if (reply.status === 'ready') {
-      const token = parseToken(reply.result);
-      if (!reply.resultVersion || (google && !token.identity.emailAddress))
-        throw new ConnectionError('connection-gateway-invalid');
-      await commitAuthorization(f, token, reply.resultVersion!);
-      // Cancellation may have won the local CAS; the cancelled flow will clean up remotely next tick.
-    } else if (['failed', 'unknown', 'expired', 'cancelled', 'acked'].includes(reply.status)) {
-      await serial(async () => {
-        if (state.authorization?.id === f.id && activeAuth(state.authorization.status))
-          await save({
-            ...state,
-            authorization: {
-              ...state.authorization,
-              status:
-                reply.status === 'expired'
-                  ? 'expired'
-                  : reply.status === 'unknown' || reply.status === 'acked'
-                    ? 'unknown'
-                    : 'failed',
-              secret: null,
-              error: `connection-authorization-${reply.status}`,
-            },
-          });
-      });
-    } else if (reply.authorizationUrl) {
-      const secretCipher = await seal(binding(f.id, 0, 0, 'authorization'), {
-        ...secret,
-        url: reply.authorizationUrl,
-      });
-      await serial(async () => {
-        if (state.authorization?.id === f.id && state.authorization.status === 'preparing')
-          await save({
-            ...state,
-            authorization: {
-              ...state.authorization,
-              status: 'authorizing',
-              secret: secretCipher,
-              expiresAt: reply.expiresAt,
-              error: null,
-            },
-          });
-      });
-    }
-  }
+      }),
+  });
   async function driveOperation(o: CredentialOperation) {
     if (!o.secret) return;
     if (github && o.status === 'in_flight') {
@@ -561,11 +361,9 @@ export function createConnectionService(options: {
     if (o.status === 'committed') {
       const ack = github
         ? { status: 'acked' }
-        : checked(
-            await options.gateway.post(`${resultPath}/token-operations/${o.remoteId}/ack`, {
-              deliveryVerifier: secret.verifier,
-              resultVersion: o.resultVersion,
-            }),
+        : await gateway.post(
+            `${gateway.resultPath}/token-operations/${o.remoteId}/ack`,
+            { deliveryVerifier: secret.verifier, resultVersion: o.resultVersion },
             o.remoteId,
             o.kind,
           );
@@ -782,7 +580,7 @@ export function createConnectionService(options: {
     if (driving) return driving;
     driving = (async () => {
       try {
-        await driveAuthorization();
+        await authorization.advance(state.authorization);
       } catch (e) {
         await serial(async () => {
           const f = state.authorization;
@@ -996,14 +794,15 @@ export function createConnectionService(options: {
         if (input.action === 'authorize') {
           if (
             (state.current && state.current.status !== 'disconnected') ||
-            (state.authorization && activeAuth(state.authorization.status))
+            (state.authorization &&
+              activeAuthorizationStatuses.includes(state.authorization.status))
           )
             throw new ConnectionError('connection-already-active');
           await host({ action: 'check' });
           const id = randomUUID(),
             createdAt = now(),
             p = proof();
-          const secret = await seal(binding(id, 0, 0, 'authorization'), {
+          const secret = await sealFlowSecret(id, {
             verifier: p.verifier,
             request: {
               protocolVersion: 1,
