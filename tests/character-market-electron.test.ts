@@ -24,7 +24,7 @@ test('角色商店展示封面、组合筛选并保留详情返回与安装状�
         Object.entries(env).filter((item): item is [string, string] => item[1] !== undefined),
       ),
     });
-    await app.evaluate(({ ipcMain, BrowserWindow, shell }) => {
+    const catalogRead = await app.evaluateHandle(({ ipcMain, BrowserWindow, shell }) => {
       shell.openExternal = async (url) => {
         Reflect.set(globalThis, '__marketOpenedUrl', url);
       };
@@ -36,7 +36,7 @@ test('角色商店展示封面、组合筛选并保留详情返回与安装状�
       });
       ipcMain.removeHandler('limea:characters:market:list');
       ipcMain.removeHandler('limea:characters:market:install');
-      ipcMain.handle('limea:characters:market:list', () => [
+      const catalog = [
         { id: 'empty-work', name: '空作品', characters: [] },
         {
           id: 'new-community-work',
@@ -65,15 +65,22 @@ test('角色商店展示封面、组合筛选并保留详情返回与安装状�
             },
           ],
         },
-      ]);
+      ];
+      const pending = Promise.withResolvers<void>();
+      const coverPending = Promise.withResolvers<void>();
+      ipcMain.handle('limea:characters:market:list', async () => {
+        await pending.promise;
+        return catalog;
+      });
       ipcMain.removeHandler('limea:characters:market:cover');
-      ipcMain.handle('limea:characters:market:cover', (_event, input) => {
+      ipcMain.handle('limea:characters:market:cover', async (_event, input) => {
         if (
           input.workId !== 'new-community-work' ||
           input.characterId !== 'test.cyrene' ||
           input.sha256 !== 'b'.repeat(64)
         )
           throw new Error('wrong cover');
+        await coverPending.promise;
         return 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
       });
       ipcMain.removeHandler('limea:characters:market:detail');
@@ -150,6 +157,7 @@ test('角色商店展示封面、组合筛选并保留详情返回与安装状�
           throw new Error('wrong character');
         return {};
       });
+      return { release: pending.resolve, releaseCover: coverPending.resolve };
     });
     const page = await app.firstWindow();
     page.on('pageerror', (error) => errors.push(error.message));
@@ -159,11 +167,62 @@ test('角色商店展示封面、组合筛选并保留详情返回与安装状�
     assert(labels.indexOf('角色管理') < labels.indexOf('角色商店'));
     assert(labels.indexOf('角色商店') < labels.indexOf('偏好设置'));
     await page.getByRole('button', { name: '角色商店', exact: true }).click();
+    const search = page.getByRole('searchbox', { name: '搜索角色、作品或简介' });
+    const placeholders = page.locator('.character-market-skeletons .character-market-character');
+    const placeholderCover = placeholders.first().locator('.character-market-avatar');
+    let placeholderBounds: Awaited<ReturnType<typeof placeholderCover.boundingBox>>;
+    try {
+      await placeholders.first().waitFor();
+      assert.equal(await placeholders.count(), 5);
+      assert.equal(await search.isVisible(), true);
+      assert.equal(
+        await page.getByRole('button', { name: '只看已安装', exact: true }).isVisible(),
+        true,
+      );
+      assert.equal(
+        await page.getByRole('button', { name: '全部作品', exact: true }).isVisible(),
+        true,
+      );
+      assert.equal(
+        await page.getByRole('heading', { name: '全部角色', exact: true }).isVisible(),
+        true,
+      );
+      placeholderBounds = await placeholderCover.boundingBox();
+      await page.screenshot({ path: resolve('artifacts', 'character-market-loading.png') });
+    } finally {
+      await catalogRead.evaluate((gate) => gate.release());
+    }
     await page.getByRole('button', { name: /崩坏：星穹铁道/ }).waitFor();
+    assert.equal(await placeholders.count(), 0);
+    const covers = page.locator('.character-market-avatar');
+    const cover = covers.first();
+    const coverSkeleton = cover.locator('span[data-slot="skeleton"]');
+    let waitingHeight: number;
+    try {
+      await coverSkeleton.waitFor();
+      assert.deepEqual(await cover.boundingBox(), placeholderBounds);
+      waitingHeight = await cover.evaluate((element) => element.getBoundingClientRect().height);
+      assert.equal(await cover.locator('svg').count(), 0);
+      await covers.nth(1).locator('svg').waitFor();
+      assert.equal(await covers.nth(1).locator('[data-slot="skeleton"]').count(), 0);
+      await page.screenshot({ path: resolve('artifacts', 'character-market-cover-loading.png') });
+    } finally {
+      await catalogRead.evaluate((gate) => gate.releaseCover());
+      await catalogRead.dispose();
+    }
+    const coverImage = cover.locator('img:not(.opacity-0)');
+    await coverImage.waitFor();
+    await coverSkeleton.waitFor({ state: 'hidden' });
+    assert.equal(
+      await cover.evaluate((element) => element.getBoundingClientRect().height),
+      waitingHeight,
+    );
+    await coverImage.evaluate((image) => image.setAttribute('src', 'data:image/png;base64,broken'));
+    await cover.locator('svg').waitFor();
+    assert.equal(await coverSkeleton.count(), 0);
     await page.locator('.character-market-work-icon img').waitFor();
     assert.equal(await page.getByText('空作品').count(), 0);
     assert.equal(await page.locator('.character-market-character').count(), 2);
-    const search = page.getByRole('searchbox', { name: '搜索角色、作品或简介' });
     await page.getByRole('button', { name: '只看已安装', exact: true }).click();
     assert.deepEqual(
       await page.locator('.character-market-card-heading strong').allTextContents(),

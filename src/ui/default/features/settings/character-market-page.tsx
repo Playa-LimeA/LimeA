@@ -18,11 +18,49 @@ import {
 } from '../../../../shared/contracts/character-market';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
+import { Skeleton } from '../../components/ui/skeleton';
 import { CharacterWorkIcon } from '../../components/character-work-icon';
 import { GitHubIcon } from '../../components/github-icon';
 import gitcodeLogo from '../../assets/gitcode.png?url';
 import { CharacterMarketDetailPage } from './character-market-detail';
 import './character-market.css';
+
+type CoverPreview =
+  { status: 'waiting' | 'unavailable' } | { status: 'decoding' | 'ready'; src: string };
+
+function MarketCoverSkeleton() {
+  return (
+    <Skeleton
+      aria-hidden="true"
+      className="absolute inset-0 rounded-none"
+      render={(props) => <span {...props} />}
+    />
+  );
+}
+
+function MarketCharacterSkeleton() {
+  return (
+    <div className="character-market-character">
+      <div className="character-market-avatar">
+        <MarketCoverSkeleton />
+      </div>
+      <div className="character-market-card-heading character-market-skeleton-heading">
+        <Skeleton className="h-3 w-2/3" />
+        <Skeleton className="h-4 w-2/5" />
+      </div>
+      <div className="character-market-card-description">
+        <div className="grid gap-2 pt-1.5">
+          <Skeleton className="h-3 w-full" />
+          <Skeleton className="h-3 w-4/5" />
+        </div>
+      </div>
+      <footer>
+        <Skeleton className="h-3 w-14" />
+        <Skeleton className="h-8 w-20" />
+      </footer>
+    </div>
+  );
+}
 
 function MarketCover({
   services,
@@ -36,7 +74,7 @@ function MarketCover({
   sha256: string | undefined;
 }) {
   const element = useRef<HTMLSpanElement>(null);
-  const [preview, setPreview] = useState<{ sha256: string; src: string | null } | null>(null);
+  const [preview, setPreview] = useState<CoverPreview>({ status: 'waiting' });
   useEffect(() => {
     const target = element.current;
     if (!target || !sha256) return;
@@ -48,9 +86,12 @@ function MarketCover({
         void services
           .getCharacterMarketCover({ workId, characterId, sha256 })
           .then((image) => {
-            if (active) setPreview({ sha256, src: image });
+            if (active)
+              setPreview(image ? { status: 'decoding', src: image } : { status: 'unavailable' });
           })
-          .catch(() => {});
+          .catch(() => {
+            if (active) setPreview({ status: 'unavailable' });
+          });
       },
       { rootMargin: '160px' },
     );
@@ -60,14 +101,23 @@ function MarketCover({
       observer.disconnect();
     };
   }, [services, workId, characterId, sha256]);
-  const src = preview && preview.sha256 === sha256 ? preview.src : null;
+  const src = 'src' in preview ? preview.src : null;
+  const loading =
+    Boolean(sha256) && (preview.status === 'waiting' || preview.status === 'decoding');
   return (
     <span ref={element} className="character-market-avatar">
-      {src ? (
-        <img src={src} alt="" loading="lazy" onError={() => setPreview(null)} />
-      ) : (
-        <UserRound aria-hidden="true" />
+      {src && (
+        <img
+          src={src}
+          alt=""
+          className={loading ? 'opacity-0' : undefined}
+          loading="lazy"
+          onLoad={() => setPreview({ status: 'ready', src })}
+          onError={() => setPreview({ status: 'unavailable' })}
+        />
       )}
+      {loading && <MarketCoverSkeleton />}
+      {!src && !loading && <UserRound aria-hidden="true" />}
     </span>
   );
 }
@@ -133,6 +183,7 @@ export function CharacterMarketPage({
   const work = works.find((item) => item.characters.some((item) => item.id === selectedCharacter));
   const character = work?.characters.find((item) => item.id === selectedCharacter);
   const selectedWork = works.find((item) => item.id === selected);
+  const loadingCatalog = loading && works.length === 0;
   const search = query.trim().toLocaleLowerCase();
   const visible = works.flatMap((work) =>
     work.characters
@@ -236,16 +287,7 @@ export function CharacterMarketPage({
             {notice}
           </p>
         )}
-        {loading && !works.length ? (
-          <div role="status" aria-busy="true" className="character-market-loading">
-            <span className="sr-only">{t('settings.marketLoading')}</span>
-            <div className="character-market-skeletons" aria-hidden="true">
-              {[0, 1, 2].map((item) => (
-                <div key={item} />
-              ))}
-            </div>
-          </div>
-        ) : !works.length && !error ? (
+        {!loadingCatalog && !works.length && !error ? (
           <div className="character-market-empty">
             <BookOpen aria-hidden="true" />
             <h2>{t('settings.marketEmpty')}</h2>
@@ -265,7 +307,7 @@ export function CharacterMarketPage({
             }}
             onInstall={() => void install(work, character)}
           />
-        ) : works.length > 0 ? (
+        ) : loadingCatalog || works.length > 0 ? (
           <>
             <div className="character-market-toolbar">
               <div className="character-market-search">
@@ -290,6 +332,7 @@ export function CharacterMarketPage({
             </div>
             <div
               className="character-market-works"
+              data-loading={loadingCatalog}
               role="group"
               aria-label={t('settings.marketWorks')}
             >
@@ -302,6 +345,17 @@ export function CharacterMarketPage({
                 <BookOpen aria-hidden="true" />
                 {t('settings.marketAllWorks')}
               </button>
+              {loadingCatalog &&
+                ['w-12', 'w-10', 'w-11', 'w-8', 'w-9', 'w-14'].map((width) => (
+                  <div
+                    aria-hidden="true"
+                    className="character-market-work pointer-events-none"
+                    key={width}
+                  >
+                    <Skeleton className="size-6.5 shrink-0" />
+                    <Skeleton className={`h-3 ${width}`} />
+                  </div>
+                ))}
               {works.map((item) => (
                 <button
                   type="button"
@@ -325,7 +379,21 @@ export function CharacterMarketPage({
             <div className="character-market-results-heading">
               <h2>{selectedWork?.name ?? t('settings.marketAllCharacters')}</h2>
             </div>
-            {visible.length ? (
+            {loadingCatalog ? (
+              <>
+                <span className="sr-only" role="status">
+                  {t('settings.marketLoading')}
+                </span>
+                <div
+                  aria-hidden="true"
+                  className="character-market-characters character-market-skeletons pointer-events-none"
+                >
+                  {[0, 1, 2, 3, 4].map((key) => (
+                    <MarketCharacterSkeleton key={key} />
+                  ))}
+                </div>
+              </>
+            ) : visible.length ? (
               <div className="character-market-characters" aria-busy={loading}>
                 {visible.map(({ work, character }) => (
                   <article className="character-market-character" key={character.id}>
@@ -339,6 +407,7 @@ export function CharacterMarketPage({
                       }}
                     >
                       <MarketCover
+                        key={`${work.id}:${character.coverSha256 ?? ''}`}
                         services={services}
                         workId={work.id}
                         characterId={character.id}
