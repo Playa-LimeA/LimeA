@@ -933,6 +933,12 @@ for (const toolName of ['Ask', 'PopQuiz'] as const)
             assert.equal(tool.status, 'cancelled');
             assert.equal(tool.result, null);
             assert.equal(tool.errorCode, 'ask-expired');
+            assert.deepEqual(
+              tool.savedAskResult,
+              toolName === 'Ask' && answered
+                ? { type: 'ask-answer', source: 'user', answers: valid }
+                : undefined,
+            );
           } finally {
             reopened.close();
           }

@@ -216,6 +216,10 @@ function validateParts(parts: Omit<ChatMessagePart, 'text'>[]): void {
         throw new ConversationViewError('invalid-stream');
       try {
         if (tool.input) parseToolInput(tool.name, tool.input);
+        if (tool.savedAskResult) {
+          if (tool.name !== 'Ask') throw new Error('invalid-saved-answer');
+          parseToolResult('Ask', tool.savedAskResult);
+        }
         if (tool.savedQuizGrades) {
           if (tool.name !== 'PopQuiz') throw new Error('invalid-quiz-review');
           popQuizGradesSchema.parse(tool.savedQuizGrades);

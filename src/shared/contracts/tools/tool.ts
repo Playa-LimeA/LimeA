@@ -406,6 +406,8 @@ export interface ChatToolView {
   approvalPending?: boolean;
   pluginDecision?: 'approved' | 'denied';
   questionPending?: boolean;
+  /** A durable answer may outlive an interrupted tool before its final result is written. */
+  savedAskResult?: AskResult;
   /** 仅用于展示数据库已确认的批改；中断等待不抹掉已保存结果。 */
   savedQuizGrades?: import('./pop-quiz.ts').PopQuizGrade[];
   inputText: string;

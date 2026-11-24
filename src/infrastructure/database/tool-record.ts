@@ -1,3 +1,4 @@
+import { parseAskResult } from '../../shared/contracts/tools/ask.ts';
 import { settleGeneratedImages } from './image-generation.ts';
 import { settleMcpCalls } from './mcp.ts';
 import type { DatabaseSync } from 'node:sqlite';
@@ -66,15 +67,29 @@ export function readToolExecution(db: DatabaseSync, executionId: string): ToolEx
         )
         .get(executionId)
     : undefined;
+  const question = db.prepare("SELECT 1 FROM sqlite_schema WHERE name='tool_questions'").get()
+    ? db
+        .prepare(
+          'SELECT q.status,q.answers_json,r.status AS run_status FROM tool_questions q JOIN runs r ON r.run_id=q.run_id WHERE q.execution_id=? AND q.run_id=?',
+        )
+        .get(executionId, String(record.runId))
+    : undefined;
+  const savedAskResult =
+    record.name === 'Ask' &&
+    !resultJson &&
+    question &&
+    (question['status'] === 'answered' || question['status'] === 'timeout')
+      ? parseAskResult({
+          type: 'ask-answer',
+          source: question['status'] === 'answered' ? 'user' : 'timeout',
+          answers: JSON.parse(String(question['answers_json'])),
+        })
+      : undefined;
   return {
     ...record,
+    ...(savedAskResult ? { savedAskResult } : {}),
     ...(savedQuizGrades ? { savedQuizGrades } : {}),
-    ...(db.prepare("SELECT 1 FROM sqlite_schema WHERE name='tool_questions'").get() &&
-    db
-      .prepare(
-        "SELECT 1 FROM tool_questions q JOIN runs r ON r.run_id=q.run_id WHERE q.execution_id=? AND q.status='pending' AND r.status='running'",
-      )
-      .get(executionId)
+    ...(question?.['status'] === 'pending' && question['run_status'] === 'running'
       ? { questionPending: true }
       : {}),
     ...(approval?.['status'] === 'pending' ? { approvalPending: true } : {}),
