@@ -39,7 +39,7 @@ export function ImageGenerationSettings({ services }: { services: ImageGeneratio
   }, [services, revision]);
   return (
     <>
-      <div className="settings-service-heading">
+      <div className="settings-service-heading mt-(--ui-gap-section)">
         <h2 className="settings-preference-heading">
           <ImageIcon aria-hidden="true" />
           {t('imageGeneration.title')}
