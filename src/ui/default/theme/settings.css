@@ -1498,11 +1498,6 @@
   font-family: var(--font-mono);
   font-size: var(--ui-text-sm);
 }
-.command-output-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ui-space-1);
-}
 .command-run-actions {
   padding: var(--ui-space-2);
   font-size: var(--ui-text-sm);

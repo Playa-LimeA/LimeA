@@ -56,7 +56,14 @@ test(
           readProtocolStream(
             'chat-completions',
             {
-              command: 'Start-Sleep -Seconds 1; Write-Output historical-success; exit 0',
+              command: [
+                'Start-Sleep -Seconds 1',
+                '[Console]::WriteLine("historical-start")',
+                '[Console]::WriteLine("x" * 8500)',
+                '[Console]::WriteLine("historical-success")',
+                '[Console]::Error.WriteLine("historical-diagnostic")',
+                'exit 0',
+              ].join('; '),
               completion_policy: 'detached',
               wait_for_output_ms: 0,
             },
@@ -466,8 +473,18 @@ test(
             ?.textContent?.includes('已退出'),
         successful.executionId,
       );
-      await page.getByRole('button', { name: '刷新尾部', exact: true }).last().click();
-      await page.locator('.command-output').filter({ hasText: 'historical-success' }).waitFor();
+      const reopenedCard = page.locator('.chat-tool').filter({ has: reopened });
+      await reopenedCard.getByRole('button', { name: '从头读取', exact: true }).click();
+      const output = reopenedCard.locator('.command-output');
+      await output.filter({ hasText: 'historical-diagnostic' }).waitFor();
+      assert.match(await output.textContent(), /^historical-start/);
+      assert.doesNotMatch(await output.textContent(), /historical-success/);
+      assert.ok(await output.evaluate((element) => element.scrollWidth > element.clientWidth));
+      const next = reopenedCard.getByRole('button', { name: '下一页', exact: true });
+      await next.click();
+      await output.filter({ hasText: 'historical-success' }).waitFor();
+      assert.doesNotMatch(await output.textContent(), /historical-diagnostic/);
+      assert.equal(await next.count(), 0);
       await mkdir(resolve('artifacts'), { recursive: true });
       await page.screenshot({ path: resolve('artifacts/command-lifecycle.png') });
     } catch (error) {

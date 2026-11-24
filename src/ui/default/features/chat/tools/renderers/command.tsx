@@ -5,11 +5,13 @@ import { SquareTerminal, Activity } from 'lucide-react';
 import type { CommandRecord, JobResult } from '../../../../../../shared/contracts/commands';
 import { CommandUiContext, usesProcessGroupCleanup } from '../command-context';
 import { commandTitle } from '../command-title';
-import { ToolInput } from '../../../../components/ai-elements/tool';
+import { ToolInput, ToolOutput } from '../../../../components/ai-elements/tool';
 import { Button } from '../../../../components/ui/button';
 import { ToolLayout } from '../tool-layout';
 import type { ToolRendererProps } from '../types';
 import { CommandRuntimeUiContext, commandExecutionId } from '../command-view-context';
+
+type LogPageMode = 'head' | 'tail' | 'next';
 
 function CommandDetails({
   view,
@@ -27,8 +29,11 @@ function CommandDetails({
   const hasLiveRecord = Boolean(liveRecord);
   const [savedRecord, setRecord] = useState<CommandRecord | null>(null);
   const record = liveRecord ?? savedRecord;
-  const [page, setPage] = useState<JobResult | null>(null);
-  const [stream, setStream] = useState<'stdout' | 'stderr'>('stdout');
+  const [page, setPage] = useState<{
+    stdout: JobResult | null;
+    stderr: JobResult | null;
+    mode: LogPageMode;
+  } | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const result =
@@ -86,22 +91,32 @@ function CommandDetails({
       setPending(false);
     }
   }
-  async function output(cursor?: 0 | string) {
+  const status = record?.status ?? result?.status;
+  const outputMayGrow = Boolean(
+    status && ['prepared', 'running', 'stopping', 'backgrounded', 'unknown'].includes(status),
+  );
+  async function output(mode: LogPageMode) {
     if (!services) return;
     setPending(true);
     setError('');
     try {
-      setPage(
-        await services.controlCommand({
+      const read = (stream: 'stdout' | 'stderr') => {
+        const previous = page?.[stream];
+        if (mode === 'next' && (!previous?.more || !previous.nextCursor)) return null;
+        if (!outputMayGrow && record?.[`${stream}Saved`] === 0) return null;
+        const cursor = mode === 'head' ? 0 : mode === 'next' ? previous?.nextCursor : undefined;
+        return services.controlCommand({
           sessionId,
           input: {
             action: 'output',
             execution_id: executionId,
             stream,
-            ...(cursor === undefined ? {} : { cursor }),
+            ...(cursor == null ? {} : { cursor }),
           },
-        }),
-      );
+        });
+      };
+      const [stdout, stderr] = await Promise.all([read('stdout'), read('stderr')]);
+      setPage({ stdout, stderr, mode });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('command.readFailed'));
     } finally {
@@ -121,80 +136,119 @@ function CommandDetails({
     }
   }
   const [saved, setSaved] = useState<{ stdout: string; stderr: string } | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const hasResult = Boolean(result);
   useEffect(() => {
+    if (!hasResult) return;
     let current = true;
     void getToolResult({ sessionId, executionId: view.executionId })
       .then((value) => {
-        if (current && value && (value.type === 'command' || value.type === 'job'))
+        if (!current) return;
+        if (value && (value.type === 'command' || value.type === 'job')) {
           setSaved({ stdout: value.stdout, stderr: value.stderr });
+          setPreviewFailed(false);
+        } else setPreviewFailed(true);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (current) setPreviewFailed(true);
+      });
     return () => {
       current = false;
     };
-  }, [getToolResult, sessionId, view.executionId]);
+  }, [getToolResult, sessionId, view.executionId, hasResult, view.status]);
+
+  const expectedBytes = record
+    ? record.stdoutSaved + record.stderrSaved
+    : (result?.persistedBytes ?? 0);
+  const previewBytes = saved ? new TextEncoder().encode(saved.stdout + saved.stderr).length : 0;
+  const incomplete = Boolean(
+    result?.viewTruncated ||
+    ((saved || previewFailed || !hasResult) && previewBytes < expectedBytes),
+  );
+  // Keep paging where the reader left off. A tail refresh can yield to the complete final result.
+  const shownPage = page?.mode === 'tail' && saved && !outputMayGrow && !incomplete ? null : page;
+  const stdout = (shownPage ? shownPage.stdout?.stdout : saved?.stdout) ?? '';
+  const stderr = (shownPage ? shownPage.stderr?.stderr : saved?.stderr) ?? '';
+  const separator =
+    stdout && stderr && !stdout.endsWith('\n') && !stderr.startsWith('\n') ? '\n' : '';
+  const text = stdout + separator + stderr;
+  const canRead = Boolean(services && (record || result) && !record?.logsClearedAt);
+  const canReadHead = canRead && incomplete && shownPage?.mode !== 'head';
+  const canReadNext = canRead && Boolean(shownPage?.stdout?.more || shownPage?.stderr?.more);
+  const pageBytes = Math.max(
+    shownPage?.stdout?.persistedBytes ?? 0,
+    shownPage?.stderr?.persistedBytes ?? 0,
+  );
+  const canRefresh =
+    canRead && (outputMayGrow || Boolean(shownPage && (incomplete || pageBytes < expectedBytes)));
+  const outcome = record ?? result;
+  const notes = [
+    outcome?.exitCode ? t('command.exitCode', { code: outcome.exitCode }) : '',
+    outcome?.terminationReason,
+    outcome?.cleanupState === 'unknown' ? t('command.cleanupUnknown') : '',
+    outcome?.captureTruncated ? t('command.truncated') : '',
+    record?.logsClearedAt && incomplete ? t('command.logsExpired') : '',
+  ].filter(Boolean);
+  const emptyMessage =
+    hasResult && !saved && !previewFailed && !page
+      ? t('command.loadingOutput')
+      : !page && expectedBytes > 0
+        ? t('command.outputNotLoaded')
+        : t('command.lifecycle.noOutput');
+  const message =
+    error ||
+    view.errorMessage ||
+    view.errorCode ||
+    (previewFailed && !page ? t('command.readFailed') : '');
   return (
     <>
       <ToolInput label={t('command.input')} input={view.input} rawText={view.inputText} />
-      {record && (
-        <p className="chat-tool-note">
-          {record.shell.name} · {t(`command.status.${record.status}`)} ·{' '}
-          {t('command.bytes', { count: record.stdoutSaved + record.stderrSaved })}
-          {record.exitCode !== null ? ` · ${t('command.exitCode', { code: record.exitCode })}` : ''}
-          {record.terminationReason ? ` · ${record.terminationReason}` : ''}
-          {record.cleanupState === 'unknown' ? ` · ${t('command.cleanupUnknown')}` : ''}
+      <ToolOutput
+        label={t('command.output')}
+        output={
+          text ? (
+            <pre
+              key={
+                shownPage
+                  ? `${shownPage.stdout?.startByte}:${shownPage.stderr?.startByte}`
+                  : 'preview'
+              }
+              className="command-output"
+              tabIndex={0}
+              aria-label={t('command.output')}
+            >
+              {text}
+            </pre>
+          ) : (
+            <p className="command-result-empty" role="status">
+              {emptyMessage}
+            </p>
+          )
+        }
+      />
+      {message && (
+        <p role="alert" className="chat-tool-note">
+          {message}
         </p>
       )}
+      {notes.length > 0 && <p className="chat-tool-note">{notes.join(' · ')}</p>}
       {usesProcessGroupCleanup(record) && (
         <p className="chat-tool-note">{t('command.processGroupCleanup')}</p>
       )}
       <div className="command-output-actions">
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={pending}
-          onClick={() => {
-            setStream('stdout');
-            setPage(null);
-          }}
-        >
-          {t('command.stdout')}
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={pending}
-          onClick={() => {
-            setStream('stderr');
-            setPage(null);
-          }}
-        >
-          {t('command.stderr')}
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={pending || !services}
-          onClick={() => void output()}
-        >
-          {t('command.tail')}
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={pending || !services}
-          onClick={() => void output(0)}
-        >
-          {t('command.head')}
-        </Button>
-        {page?.more && (
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={pending}
-            onClick={() => void output(page.nextCursor ?? 0)}
-          >
+        {canReadHead && (
+          <Button size="sm" variant="ghost" disabled={pending} onClick={() => void output('head')}>
+            {t('command.head')}
+          </Button>
+        )}
+        {canReadNext && (
+          <Button size="sm" variant="ghost" disabled={pending} onClick={() => void output('next')}>
             {t('command.next')}
+          </Button>
+        )}
+        {canRefresh && (
+          <Button size="sm" variant="ghost" disabled={pending} onClick={() => void output('tail')}>
+            {t('command.tail')}
           </Button>
         )}
         {record?.jobId && ['running', 'stopping'].includes(record.status) && (
@@ -234,23 +288,6 @@ function CommandDetails({
             </Button>
           )}
       </div>
-      {(page || saved) && (
-        <pre className="command-output" tabIndex={0} aria-label={t('command.output')}>
-          {page ? (stream === 'stdout' ? page.stdout : page.stderr) : saved?.[stream]}
-        </pre>
-      )}
-      {page && (
-        <p className="chat-tool-note">
-          {t('command.byteRange', { start: page.startByte, end: page.endByte })}
-          {page.more ? ` · ${t('command.more')}` : ''}
-          {page.captureTruncated ? ` · ${t('command.truncated')}` : ''}
-        </p>
-      )}
-      {(view.errorCode || error) && (
-        <p role="alert" className="chat-tool-note">
-          {error || view.errorMessage || view.errorCode}
-        </p>
-      )}
     </>
   );
 }
@@ -306,7 +343,13 @@ export function CommandRenderer(props: ToolRendererProps) {
             : undefined
       }
       title={title}
-      renderContent={() => <CommandDetails {...props} onRecord={onRecord} />}
+      renderContent={() => (
+        <CommandDetails
+          key={`${props.sessionId}:${props.view.executionId}:${executionId}`}
+          {...props}
+          onRecord={onRecord}
+        />
+      )}
     />
   );
 }

@@ -558,17 +558,26 @@ test(
         BrowserWindow.getAllWindows()[0].setSize(1440, 1000),
       );
       await card.locator('.chat-tool-trigger').click();
-      await card.locator('.chat-tool-section pre').waitFor();
-      const parameters = JSON.parse(await card.locator('.chat-tool-section pre').textContent());
+      const inputSection = card.locator('.chat-tool-section').filter({
+        has: page.getByRole('heading', { name: '参数', exact: true }),
+      });
+      const parameters = JSON.parse(await inputSection.locator('pre').textContent());
       assert.equal(parameters.command, command, '展开后保留完整多行命令');
-      await card.getByRole('button', { name: '从头读取' }).click();
-      await card.locator('.command-output').filter({ hasText: '命令界面😀' }).waitFor();
+      assert.deepEqual(await card.locator('.chat-tool-detail-label').allTextContents(), [
+        '参数',
+        '结果',
+      ]);
+      const output = card.locator('.command-output');
+      await output.waitFor();
+      assert.match(await output.textContent(), /命令界面😀\r?\n诊断输出/);
       assert.match(await card.innerText(), /退出码 7/);
-      await card.getByRole('button', { name: '错误输出', exact: true }).click();
-      assert.ok(!(await card.locator('.command-output').innerText()).includes('命令界面'));
-      await card.getByRole('button', { name: '从头读取' }).click();
-      await card.locator('.command-output').filter({ hasText: '诊断输出' }).waitFor();
-      await page.screenshot({ path: resolve('artifacts/command-result.png') });
+      assert.equal(
+        await card
+          .getByRole('button', { name: /^(标准输出|错误输出|从头读取|查看最新输出)$/ })
+          .count(),
+        0,
+      );
+      await card.screenshot({ path: resolve('artifacts/command-result.png') });
       const sessionId = await page.evaluate(
         async () => (await window.limea.listSessions()).items[0].sessionId,
       );

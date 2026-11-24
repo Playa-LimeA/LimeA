@@ -2584,6 +2584,34 @@ body[data-sidebar-resizing='true'] * {
 .chat-tool-code pre code {
   font-size: inherit;
 }
+.chat-tool[data-renderer='command'] .chat-tool-details {
+  margin-inline-start: calc(var(--ui-tool-icon-size) + var(--ui-tool-gap));
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}
+.chat-tool[data-renderer='command'] .chat-tool-details pre,
+.command-result-empty {
+  padding: var(--ui-space-2-5) var(--ui-space-3);
+  border-radius: var(--ui-radius-md);
+  background: var(--surface);
+}
+.chat-tool[data-renderer='command'] .chat-tool-details pre {
+  max-height: min(var(--ui-tool-detail-max-height), 15rem);
+  font-weight: var(--ui-weight-normal);
+}
+.chat-tool[data-renderer='command'] .chat-tool-code {
+  background: transparent;
+}
+.command-result-empty {
+  margin: 0;
+  color: var(--muted-foreground);
+}
+.command-output-actions:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-1);
+  margin-top: var(--ui-space-1);
+}
 @container (max-width: 540px) {
   .chat-tool-range {
     display: none;
