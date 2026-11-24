@@ -143,6 +143,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
   const [teamView, setTeamView] = useState<'unvisited' | 'active' | 'hidden'>('unvisited');
   const [teamConversation, setTeamConversation] = useState(assistantId);
   const workAutomationEntry = useRef<((id: string) => void) | null>(null);
+  const workSessionEntry = useRef<((id: string) => void) | null>(null);
   const teamSettingsEntry = useRef<((page?: 'company' | 'models') => void) | null>(null);
   const [visited, setVisited] = useState<readonly ActiveConversationMode[]>(['work']);
   const [knowledgeChat, setKnowledgeChat] = useState<KnowledgeChatDraft | null>(null);
@@ -186,6 +187,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
               onAvatarChange={setAvatarUrl}
               conversationMode={item}
               automationEntryRef={item === 'work' ? workAutomationEntry : null}
+              workSessionEntryRef={item === 'work' ? workSessionEntry : null}
               teamSettingsRef={mode === item ? teamSettingsEntry : null}
               active={mode === item && teamView !== 'active'}
               onModeChange={changeMode}
@@ -202,6 +204,10 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
             <TeamWorkspace
               onOpenAutomation={(id) => {
                 workAutomationEntry.current?.(id);
+                changeMode('work');
+              }}
+              onOpenWork={(id) => {
+                workSessionEntry.current?.(id);
                 changeMode('work');
               }}
               active={teamView === 'active'}
@@ -234,6 +240,7 @@ function WorkspaceContent({
   onAvatarChange,
   conversationMode,
   automationEntryRef,
+  workSessionEntryRef,
   teamSettingsRef,
   active,
   onModeChange,
@@ -249,6 +256,7 @@ function WorkspaceContent({
   onAvatarChange: (avatar: string | null) => void;
   conversationMode: ActiveConversationMode;
   automationEntryRef: Ref<(id: string) => void>;
+  workSessionEntryRef: Ref<(id: string) => void>;
   teamSettingsRef: Ref<(page?: 'company' | 'models') => void>;
   active: boolean;
   onModeChange: (mode: ConversationMode) => void;
@@ -798,6 +806,7 @@ function WorkspaceContent({
     },
     [selectChatSession],
   );
+  useImperativeHandle(workSessionEntryRef, () => selectSession, [selectSession]);
 
   useEffect(() => {
     if (!active) return;
@@ -1032,6 +1041,11 @@ function WorkspaceContent({
       queuedCommandSend.current = { sessionId, requestId, content };
     chat.workspaceChoice.clearSubmittedDraft(submittedDraft);
   };
+  const stopWorkSession = async () => {
+    // 会话级停止：先暂停队列再取消运行，避免下一条刚好开始。
+    if (!chat.activeSessionId || !(await sessionInputs.act({ action: 'stop' })))
+      await chat.stopRun();
+  };
   const composer = (
     <>
       <ModelRequestNotice
@@ -1219,11 +1233,7 @@ function WorkspaceContent({
           if (sent && attached) composerAttachments.clear(attachmentSession);
           return sent;
         }}
-        onStop={async () => {
-          // 会话级停止：先暂停队列再取消运行，避免下一条刚好开始。
-          if (!chat.activeSessionId || !(await sessionInputs.act({ action: 'stop' })))
-            await chat.stopRun();
-        }}
+        onStop={stopWorkSession}
       />
     </>
   );
@@ -1524,6 +1534,7 @@ function WorkspaceContent({
                     >
                       <WorkAssistantChat
                         onOpenAutomation={openAutomationDetail}
+                        onOpenWork={selectSession}
                         onOpenMember={(id) =>
                           onOpenTeamConversation(
                             id === BLANK_CHARACTER_ID ? assistantId : privateId(id),
@@ -1623,7 +1634,13 @@ function WorkspaceContent({
                               onStop={() => {
                                 void chat.stopRun();
                               }}
+                              onStopDelegated={() => void stopWorkSession()}
                               onActiveChange={setAskActive}
+                              onOpenDelegatedRole={(id) =>
+                                onOpenTeamConversation(
+                                  id === BLANK_CHARACTER_ID ? assistantId : privateId(id),
+                                )
+                              }
                             />
                           </div>
                           {requestDetails &&

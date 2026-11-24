@@ -93,11 +93,18 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
     },
     // 定时任务派发前实时解析当前模型连接与用户档案（与 chatStartRun 同源）。
     resolveModelConnection: async (selection) => {
+      const model = selection ?? (await modelSettings.getView());
+      const effective =
+        'profileId' in model
+          ? model
+          : model.activeProfileId && model.offeringId
+            ? { profileId: model.activeProfileId, offeringId: model.offeringId }
+            : undefined;
       const [connection, profile] = await Promise.all([
-        modelSettings.getConnection(selection),
+        modelSettings.getConnection(effective),
         userProfile.get(),
       ]);
-      return { connection, userProfile: profile };
+      return { connection, userProfile: profile, ...(effective ? { selection: effective } : {}) };
     },
     onFailure: (error) => {
       void fail(error);

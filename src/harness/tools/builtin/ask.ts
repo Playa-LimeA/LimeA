@@ -1,6 +1,16 @@
 import type { ToolDefinition } from '../../ports/tool.ts';
 import type { QuestionServicePort } from '../../ports/question-service.ts';
-import { askInputSchema, parseAskInput } from '../../../shared/contracts/tools/ask.ts';
+import {
+  askInputSchema,
+  parseAskInput,
+  parseTeamWorkAskInput,
+  teamWorkAnswerInputSchema,
+  teamWorkAskInputSchema,
+  type AskAnswer,
+  type AskResult,
+  type TeamWorkAskInput,
+} from '../../../shared/contracts/tools/ask.ts';
+import type { ToolScope } from '../../ports/tool.ts';
 export function createAskTool(questions: QuestionServicePort): ToolDefinition {
   return {
     name: 'Ask',
@@ -12,5 +22,44 @@ export function createAskTool(questions: QuestionServicePort): ToolDefinition {
     },
     inputSchema: askInputSchema,
     execute: (input, scope) => questions.ask(parseAskInput(input), scope),
+  };
+}
+
+export function createTeamWorkAskTool(questions: {
+  askTeamWork(input: TeamWorkAskInput, scope: ToolScope): Promise<AskResult>;
+}): ToolDefinition {
+  return {
+    name: 'Ask',
+    description:
+      'Ask the user only the Work questions that you cannot answer in scope. Copy their original question IDs, text, types and options exactly. Put your answers for all omitted questions in roleAnswers. The host forwards the combined answers to the same Work step when the user submits.',
+    descriptionByLanguage: {
+      'zh-CN':
+        '只向用户转问你无法在已交办范围内确定的 Work 原题，逐字保留题号、题目类型、原题及选项。将其余各题的准确答案放入 roleAnswers。用户提交后由宿主合并并唤醒原 Work 步骤。',
+    },
+    inputSchema: teamWorkAskInputSchema,
+    execute: (input, scope) => questions.askTeamWork(parseTeamWorkAskInput(input), scope),
+  };
+}
+
+export function createTeamWorkAnswerTool(questions: {
+  answerTeamWork(
+    answers: AskAnswer[],
+    scope: ToolScope,
+  ): Promise<{
+    type: 'team-work-answer';
+    status: 'answered' | 'timeout' | 'cancelled' | 'expired';
+  }>;
+}): ToolDefinition {
+  return {
+    name: 'TeamWorkAnswer',
+    description:
+      'Answer every original Work question on this wakeup from explicit user context or reversible decisions within the assignment. For selected answers use original option labels without the recommendation marker. Use Ask when any question needs the user.',
+    descriptionByLanguage: {
+      'zh-CN':
+        '依据用户已明确的信息或已交办范围内可逆的执行决策，回答本次唤醒里的全部 Work 原题。选项标签使用不带推荐后缀的原选项。任一题需要用户决定时用 Ask。',
+    },
+    inputSchema: teamWorkAnswerInputSchema,
+    execute: (input, scope) =>
+      questions.answerTeamWork(teamWorkAnswerInputSchema.parse(input).answers, scope),
   };
 }

@@ -355,6 +355,7 @@ export interface ChatApi {
   ): Promise<import('./team-messaging').TeamRoster>;
   listTeamLetters(characterId: string): Promise<import('./team-messaging').TeamLetter[]>;
   listTeamDirectChats(): Promise<import('./team-direct').TeamDirectSummary[]>;
+  listTeamWorkTasks(characterId: string): Promise<import('./team-work').TeamWorkTask[]>;
   startTeamDirectRun(
     input: import('./team-direct').TeamDirectSubmission,
   ): Promise<StartChatRunResult>;

@@ -1,3 +1,4 @@
+import { closeUnavailableTeamWork } from './team-work-notices.ts';
 import { suspendUnavailableSchedules } from './team-automations.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
 import type { DatabaseSync } from 'node:sqlite';
@@ -181,6 +182,7 @@ export function createCharacterLibraryRepositories(db: DatabaseSync): {
         db.prepare('DELETE FROM character_library WHERE character_id=?').run(characterId);
         if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name='automation_team_inputs'").get())
           suspendUnavailableSchedules(db, Date.now());
+        closeUnavailableTeamWork(db);
       });
     },
     getConversationCharacter,

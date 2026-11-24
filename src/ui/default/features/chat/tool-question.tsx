@@ -451,6 +451,8 @@ export function ToolQuestionPrompt({
   runId,
   onStop,
   onActiveChange,
+  onOpenDelegatedRole,
+  onStopDelegated,
 }: {
   services: DesktopApi;
   sessionId: string | null;
@@ -458,6 +460,8 @@ export function ToolQuestionPrompt({
   runId: string | null;
   onStop(): void;
   onActiveChange?: (active: boolean) => void;
+  onOpenDelegatedRole: (characterId: string) => void;
+  onStopDelegated: () => void;
 }) {
   const { t } = useTranslation('shell');
   const [items, setItems] = useState<ToolQuestion[]>([]);
@@ -530,25 +534,49 @@ export function ToolQuestionPrompt({
       )}
     >
       <div className="ask-cards" data-collapsed={collapsed}>
-        {visible.map((item) => (
-          <QuestionCard
-            key={item.questionId}
-            item={item}
-            services={services}
-            onStop={onStop}
-            onCollapse={() => setCollapsed(true)}
-            onDismiss={() => dismiss(item.questionId)}
-            onAnswered={(record) =>
-              setItems((previous) =>
-                record.purpose === 'pop-quiz'
-                  ? previous.map((value) =>
-                      value.questionId === record.questionId ? record : value,
-                    )
-                  : previous.filter((value) => value.questionId !== record.questionId),
-              )
-            }
-          />
-        ))}
+        {visible.map((item) => {
+          const role = item.delegatedTo;
+          return role ? (
+            <Item key={item.questionId} className="ask-card">
+              <div className="ask-heading">
+                <h3 role="status">
+                  <MessageCircleQuestion aria-hidden="true" className="size-icon-md" />
+                  {t('chat.team.workStatus.waiting-role')}
+                </h3>
+              </div>
+              <div className="ask-actions">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => onOpenDelegatedRole(role.characterId)}
+                >
+                  {t('chat.team.openDelegatedRole')}
+                </Button>
+                <Button type="button" variant="ghost" onClick={onStopDelegated}>
+                  {t('chat.stop')}
+                </Button>
+              </div>
+            </Item>
+          ) : (
+            <QuestionCard
+              key={item.questionId}
+              item={item}
+              services={services}
+              onStop={onStop}
+              onCollapse={() => setCollapsed(true)}
+              onDismiss={() => dismiss(item.questionId)}
+              onAnswered={(record) =>
+                setItems((previous) =>
+                  record.purpose === 'pop-quiz'
+                    ? previous.map((value) =>
+                        value.questionId === record.questionId ? record : value,
+                      )
+                    : previous.filter((value) => value.questionId !== record.questionId),
+                )
+              }
+            />
+          );
+        })}
       </div>
       {collapsed && (
         <button

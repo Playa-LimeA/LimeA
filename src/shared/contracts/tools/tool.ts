@@ -46,7 +46,15 @@ import {
   isPluginToolName,
   type PluginToolResult,
 } from './plugin.ts';
-import { parseAskInput, parseAskResult, type AskInput, type AskResult } from './ask.ts';
+import {
+  parseAskInput,
+  parseAskResult,
+  parseTeamWorkAskInput,
+  teamWorkAnswerInputSchema,
+  teamWorkAnswerResultSchema,
+  type AskInput,
+  type AskResult,
+} from './ask.ts';
 import {
   parsePopQuizInput,
   parsePopQuizResult,
@@ -66,6 +74,13 @@ import {
   type TeamLetterInput,
   type TeamReceipt,
 } from '../team-messaging.ts';
+import {
+  teamWorkDispatchInputSchema,
+  teamWorkReceiptSchema,
+  teamWorkStatusInputSchema,
+  teamWorkStatusResultSchema,
+  type TeamWorkDispatchInput,
+} from '../team-work.ts';
 import { z } from 'zod';
 import {
   imageReadInputSchema,
@@ -167,6 +182,9 @@ const builtinToolNameSchema = z.enum([
   'WebFetch',
   'WebSearch',
   'TeamMessage',
+  'TeamWorkDispatch',
+  'TeamWorkStatus',
+  'TeamWorkAnswer',
   'GenerateImage',
   'Skill',
   'shell',
@@ -194,6 +212,9 @@ export type BuiltinToolInput =
   | EditInput
   | WriteInput
   | TeamLetterInput
+  | TeamWorkDispatchInput
+  | z.infer<typeof teamWorkAnswerInputSchema>
+  | z.infer<typeof teamWorkStatusInputSchema>
   | GenerateImageInput
   | WebSearchInput
   | WebFetchInput
@@ -215,6 +236,9 @@ export type ToolResult =
   | SearchResult
   | FileMutationResult
   | TeamReceipt
+  | z.infer<typeof teamWorkReceiptSchema>
+  | z.infer<typeof teamWorkStatusResultSchema>
+  | z.infer<typeof teamWorkAnswerResultSchema>
   | GeneratedImageResult
   | WebSearchResult
   | WebFetchResult
@@ -237,6 +261,9 @@ export type ToolResultSummary =
   | SearchResultSummary
   | FileMutationResult
   | TeamReceipt
+  | z.infer<typeof teamWorkReceiptSchema>
+  | z.infer<typeof teamWorkStatusResultSchema>
+  | z.infer<typeof teamWorkAnswerResultSchema>
   | GeneratedImageResult
   | WebSearchResultSummary
   | WebFetchResultSummary
@@ -261,10 +288,17 @@ export function parseToolInput(name: ToolName, value: unknown): ToolInput {
       StopAgent: stopAgentSchema,
     }[name].parse(value);
   if (isPluginToolName(name)) return pluginToolInputSchema.parse(value);
-  if (name === 'Ask') return parseAskInput(value);
+  if (name === 'Ask') {
+    if (typeof value === 'object' && value !== null && 'roleAnswers' in value)
+      return parseTeamWorkAskInput(value);
+    return parseAskInput(value);
+  }
   if (name === 'PopQuiz') return parsePopQuizInput(value);
   if (name === 'ReadImage') return imageReadInputSchema.parse(value);
   if (name === 'TeamMessage') return teamLetterInput.parse(value);
+  if (name === 'TeamWorkDispatch') return teamWorkDispatchInputSchema.parse(value);
+  if (name === 'TeamWorkStatus') return teamWorkStatusInputSchema.parse(value);
+  if (name === 'TeamWorkAnswer') return teamWorkAnswerInputSchema.parse(value);
   if (name === 'GenerateImage') return generateImageInput.parse(value);
   if (name === 'WebSearch') return webSearchInputSchema.parse(value);
   if (name === 'Glob') return globInputSchema.parse(value);
@@ -301,6 +335,9 @@ export function parseToolResult(name: ToolName, value: unknown): ToolResult {
   if (name === 'ReadImage') return imageReadResultSchema.parse(value);
   if (name === 'Todo') return todoResultSchema.parse(value);
   if (name === 'TeamMessage') return teamReceipt.parse(value);
+  if (name === 'TeamWorkDispatch') return teamWorkReceiptSchema.parse(value);
+  if (name === 'TeamWorkStatus') return teamWorkStatusResultSchema.parse(value);
+  if (name === 'TeamWorkAnswer') return teamWorkAnswerResultSchema.parse(value);
   if (name === 'GenerateImage') return generatedImageResult.parse(value);
   if (name === 'Automation') return automationToolResultSchema.parse(value);
   const result =
@@ -345,6 +382,12 @@ export function summarizeToolResult(result: ToolResult): ToolResultSummary {
   )
     return result;
   if (result.type === 'team-letter') return result;
+  if (
+    result.type === 'team-work-task' ||
+    result.type === 'team-work-status' ||
+    result.type === 'team-work-answer'
+  )
+    return result;
   if (result.type === 'generated-image' || result.type === 'image-reference') return result;
   if (result.type === 'web-search') {
     const { sources, ...summary } = result;

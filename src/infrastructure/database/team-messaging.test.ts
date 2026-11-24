@@ -6,7 +6,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { createRepositories } from './repositories.ts';
 import { loadMigrations, migrateDatabase } from './migrations.ts';
 import { teamDirectSessionId } from '../../application/conversations/team-direct-session.ts';
+import { sessionIdForRequest } from '../../application/conversations/request-session-id.ts';
 import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
+import { SESSION_INPUT_LIMITS } from '../../shared/contracts/session-inputs.ts';
+import type { TeamWorkDispatchInput } from '../../shared/contracts/team-work.ts';
 import { enqueueSessionInput } from './session-inputs.ts';
 
 async function fixture(t: TestContext) {
@@ -507,4 +510,352 @@ test('默认助理替换后撤回待发提醒，重新启用须由用户明确�
   assert.equal(store.getAutomation('next')?.runCount, 1001);
   assert.equal(store.getAutomation('next')?.lifecycleStatus, 'completed');
   assert.equal(store.getAutomation('next')?.nextRunAt, undefined);
+});
+
+function seedTeamExecution(
+  db: DatabaseSync,
+  source: { runId: string; outputMessageId: string },
+  stepId: string,
+  input: object,
+  name: 'TeamWorkDispatch' | 'Todo' | 'Ask' = 'TeamWorkDispatch',
+) {
+  const id = randomUUID();
+  db.prepare(
+    `INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,input_json,created_at,started_at)
+    VALUES(?,?,?,?,?,?,0,?,'running',?,1,1)`,
+  ).run(id, source.runId, stepId, id, source.outputMessageId, id, name, JSON.stringify(input));
+  return id;
+}
+
+test('交办登记冻结用户项目与档位，首次 Work 准入原子绑定且仅投递一次终态', async (t) => {
+  const { store, db } = await fixture(t);
+  const sessionId = teamDirectSessionId('a'),
+    root = 'E:/test-team-work',
+    workspaceId = 'work-project';
+  const input = { title: '核对提交', instructions: '核对最新提交并报告结论' };
+  const model = { profileId: 'profile-1', offeringId: 'model-1' };
+  store.teamRoster({ op: 'initialize', memberIds: ['a', 'b'], assistantMemberId: null });
+  store.registerWorkspace({ workspaceId, root, kind: 'project', selected: true }, 'chat');
+  const source = {
+    sessionId,
+    runId: randomUUID(),
+    requestKey: randomUUID(),
+    createSession: true,
+    characterId: 'a',
+    conversationMode: 'chat' as const,
+    inputMessageId: randomUUID(),
+    outputMessageId: randomUUID(),
+    content: '检查这个工作项目',
+    teamWorkSelection: { workspaceId },
+  };
+  assert.throws(() => store.beginRun(source), /项目/);
+  store.registerWorkspace({ workspaceId, root, kind: 'project', selected: true }, 'work');
+  store.beginRun(source);
+  assert.throws(
+    () => store.beginRun({ ...source, teamWorkSelection: { workspaceId, permissionMode: 'full' } }),
+    /重复/,
+  );
+  const stepId = randomUUID();
+  store.beginModelStep({ runId: source.runId, stepId, ordinal: 0 });
+  const execution = (payload: TeamWorkDispatchInput) =>
+    seedTeamExecution(db, source, stepId, payload);
+  const elevated = { ...input, permissionMode: 'full' as const };
+  assert.throws(() => store.registerTeamWork(execution(elevated), elevated, model), /用户本次确认/);
+  const first = execution(input);
+  store.saveDefaultPermission('request');
+  const task = store.registerTeamWork(first, input, model);
+  assert.equal(task.permissionMode, 'request');
+  store.saveDefaultPermission('full');
+  assert.deepEqual(
+    store.registerTeamWork(first, input, { profileId: null, offeringId: null }),
+    task,
+  );
+  assert.throws(() => store.registerTeamWork(execution(input), input, model), /已登记/);
+  assert.equal(store.teamWorkEffectStatus(first), 'completed');
+  assert.equal(store.pendingTeamWork().length, 1);
+  assert.deepEqual(store.listTeamWorkTasks(teamDirectSessionId('b')), []);
+  const work = {
+    teamWorkTaskId: task.taskId,
+    sessionId: sessionIdForRequest(task.requestKey),
+    requestKey: task.requestKey,
+    createSession: true,
+    runId: randomUUID(),
+    inputMessageId: randomUUID(),
+    outputMessageId: randomUUID(),
+    conversationMode: 'work' as const,
+    workspaceId,
+    workspaceRoot: root,
+    permissionMode: 'request' as const,
+    modelRef: 'model-1',
+    content: task.instructions,
+  };
+  store.setWorkspaceArchived({ workspaceId, archived: true }, 'work');
+  assert.throws(() => store.beginRun(work), /项目/);
+  assert.equal(store.getSession(work.sessionId), null);
+  store.setWorkspaceArchived({ workspaceId, archived: false }, 'work');
+  assert.throws(() => store.beginRun({ ...work, permissionMode: 'full' }), /快照/);
+  assert.throws(() => store.beginRun({ ...work, characterId: 'b' }), /快照/);
+  assert.throws(() => store.beginRun({ ...work, modelRef: 'other' }), /快照/);
+  assert.equal(store.getSession(work.sessionId), null);
+  assert.equal(store.beginRun(work).runId, work.runId);
+  assert.equal(store.teamWorkForRun(work.runId)?.sourceExecutionId, first);
+  assert.equal(store.beginRun({ ...work, runId: randomUUID() }).runId, work.runId);
+  store.failTeamWork(task.taskId, '丢失启动回执');
+  assert.equal(store.teamWorkForRun(work.runId)?.status, 'running');
+  assert.deepEqual(store.pendingTeamWork(), []);
+  const workStep = randomUUID();
+  store.beginModelStep({ runId: work.runId, stepId: workStep, ordinal: 0 });
+  const progress = { total: 2, done: 1, active: 1, pending: 0 };
+  const todoId = seedTeamExecution(db, work, workStep, {}, 'Todo');
+  db.prepare(
+    "UPDATE tool_executions SET status='succeeded',result_json=?,finished_at=1 WHERE execution_id=?",
+  ).run(
+    JSON.stringify({
+      type: 'todo',
+      items: [
+        { id: 't1', content: '私有文件细目', state: 'done' },
+        { id: 't2', content: '未完成的私有说明', state: 'active' },
+      ],
+      summary: progress,
+    }),
+    todoId,
+  );
+  const [working] = store.listTeamWorkTasks(sessionId);
+  assert.deepEqual(working?.progress, progress);
+  assert.equal(working?.status, 'running');
+  assert.ok(!JSON.stringify(working).includes('私有'));
+  const finalText = '已核对，可以合并。'.repeat(4001);
+  store.finishRun({
+    runId: work.runId,
+    revision: 1,
+    content: finalText,
+    status: 'completed',
+  });
+  const [receipt] = store.listTeamWorkTasks(sessionId);
+  assert.equal(receipt?.result, finalText);
+  assert.equal(receipt?.status, 'completed');
+  assert.equal(receipt?.deliveryIssue, 'role-busy');
+  // Byte capacity can be exhausted even while well below the maximum item count.
+  for (let n = 0; n < SESSION_INPUT_LIMITS.pendingBytes / SESSION_INPUT_LIMITS.contentBytes; n++) {
+    const id = 'capacity-' + n;
+    assert.equal(
+      enqueueSessionInput(
+        db,
+        {
+          sessionId,
+          inputId: id,
+          requestKey: id,
+          content: 'x'.repeat(SESSION_INPUT_LIMITS.contentBytes),
+        },
+        Date.now(),
+      ),
+      true,
+    );
+  }
+  assert.deepEqual(store.enqueueTeamWorkNotices(), []);
+  assert.equal(store.listTeamWorkTasks(sessionId)[0]?.deliveryIssue, 'queue-full');
+  db.prepare("DELETE FROM session_inputs WHERE request_key GLOB 'capacity-*'").run();
+  assert.deepEqual(store.enqueueTeamWorkNotices(), [sessionId]);
+  assert.deepEqual(store.enqueueTeamWorkNotices(), []);
+  store.pauseSessionInputQueue({ sessionId, reason: 'model-unavailable' });
+  assert.equal(store.listTeamWorkTasks(sessionId)[0]?.deliveryIssue, 'model-unavailable');
+  assert.deepEqual(store.resumeTeamNoticeQueues('model-available'), [sessionId]);
+  assert.equal(store.listTeamWorkTasks(sessionId)[0]?.deliveryIssue, 'role-busy');
+  const resultId = 'team-work:result:' + task.taskId;
+  assert.equal(store.getTeamWorkNotice(resultId, sessionId)?.type, 'team-work-result');
+  assert.equal(store.getTeamWorkNotice(resultId, teamDirectSessionId('b')), null);
+  const manualRunId = randomUUID();
+  store.beginRun({
+    sessionId: work.sessionId,
+    runId: manualRunId,
+    requestKey: randomUUID(),
+    inputMessageId: randomUUID(),
+    outputMessageId: randomUUID(),
+    conversationMode: 'work',
+    modelRef: 'model-1',
+    workspaceId,
+    workspaceRoot: root,
+    permissionMode: 'request',
+    content: '由用户继续这个工作会话',
+  });
+  store.finishRun({
+    runId: manualRunId,
+    revision: 1,
+    status: 'completed',
+    content: '后续工作结果',
+  });
+  assert.equal(store.teamWorkForRun(manualRunId), null);
+  assert.equal(store.teamWorkForRun(work.runId)?.result, finalText);
+  assert.deepEqual(store.teamWorkForRun(work.runId)?.progress, progress);
+  assert.deepEqual(store.enqueueTeamWorkNotices(), []);
+  store.finishRun({ runId: source.runId, revision: 1, status: 'completed', content: '已派发' });
+  assert.equal(store.nextSessionInput({ sessionId })?.inputId, resultId);
+  db.prepare('UPDATE session_inputs SET content=? WHERE input_id=?').run('篡改交办通知', resultId);
+  assert.equal(store.nextSessionInput({ sessionId }), null);
+});
+
+test('助理交办采用默认或本次确认的档位，失去身份后不会向替任或恢复后的助理补发', async (t) => {
+  const { store, db } = await fixture(t);
+  const workspaceId = 'project',
+    owner = BLANK_CHARACTER_ID,
+    sessionId = teamDirectSessionId(owner);
+  const model = { profileId: null, offeringId: null };
+  const input = { title: '核查', instructions: '检查项目配置' };
+  store.teamRoster({ op: 'initialize', memberIds: ['a'], assistantMemberId: null });
+  store.registerWorkspace(
+    { workspaceId, root: 'E:/project', kind: 'project', selected: true },
+    'work',
+  );
+  function source(override?: 'request' | 'auto' | 'full', select = true) {
+    const run = {
+      runId: randomUUID(),
+      requestKey: randomUUID(),
+      inputMessageId: randomUUID(),
+      outputMessageId: randomUUID(),
+      sessionId,
+      characterId: owner,
+      conversationMode: 'chat' as const,
+      createSession: true,
+      content: '检查项目',
+      ...(select
+        ? { teamWorkSelection: { workspaceId, ...(override ? { permissionMode: override } : {}) } }
+        : {}),
+    };
+    store.beginRun(run);
+    const stepId = randomUUID();
+    store.beginModelStep({ runId: run.runId, stepId, ordinal: 0 });
+    return {
+      execute: (payload: TeamWorkDispatchInput) =>
+        store.registerTeamWork(seedTeamExecution(db, run, stepId, payload), payload, model),
+      finish: () =>
+        store.finishRun({ runId: run.runId, revision: 1, status: 'completed', content: '收到' }),
+    };
+  }
+  const unselected = source(undefined, false);
+  assert.throws(() => unselected.execute(input), /选择工作项目/);
+  unselected.finish();
+  const first = source();
+  const automatic = first.execute(input);
+  assert.equal(automatic.permissionMode, 'auto');
+  first.finish();
+  for (const permissionMode of ['request', 'auto', 'full'] as const) {
+    store.saveDefaultPermission(permissionMode === 'full' ? 'request' : 'full');
+    const current = source(permissionMode);
+    assert.throws(
+      () =>
+        current.execute({ ...input, permissionMode: permissionMode === 'full' ? 'auto' : 'full' }),
+      /用户本次确认/,
+    );
+    assert.equal(current.execute({ ...input, permissionMode }).permissionMode, permissionMode);
+    current.finish();
+  }
+  const original = source();
+  assert.equal(original.execute(input).permissionMode, 'request');
+  original.finish();
+  store.failTeamWork(automatic.taskId, '工作模型不可用');
+  assert.equal(
+    store.listTeamWorkTasks(sessionId).find((t) => t.taskId === automatic.taskId)?.result,
+    '工作模型不可用',
+  );
+  assert.deepEqual(store.enqueueTeamWorkNotices(), [sessionId]);
+  store.pauseSessionInputQueue({ sessionId, reason: 'model-unavailable' });
+  store.teamRoster({ op: 'assistant', assistantMemberId: 'a' });
+  assert.deepEqual(store.listTeamWorkTasks(teamDirectSessionId('a')), []);
+  assert.deepEqual(store.pendingTeamWork(), []);
+  assert.deepEqual(store.resumeTeamNoticeQueues('model-available'), []);
+  store.teamRoster({ op: 'assistant', assistantMemberId: null });
+  assert.equal(store.getTeamWorkNotice('team-work:result:' + automatic.taskId, sessionId), null);
+  assert.deepEqual(store.enqueueTeamWorkNotices(), []);
+  assert.ok(
+    store.listTeamWorkTasks(sessionId).every((t) => t.deliveryIssue === 'role-unavailable'),
+  );
+});
+
+test('交办转问的角色停止时回执说明处理中断，原题继续等待且不会重复投递', async (t) => {
+  const { store, db } = await fixture(t);
+  const characterId = 'a',
+    sessionId = teamDirectSessionId(characterId),
+    workspaceId = 'project',
+    root = 'E:/project';
+  store.teamRoster({ op: 'initialize', memberIds: [characterId], assistantMemberId: null });
+  store.registerWorkspace({ workspaceId, root, kind: 'project', selected: true }, 'work');
+  function runIds() {
+    return {
+      runId: randomUUID(),
+      requestKey: randomUUID(),
+      inputMessageId: randomUUID(),
+      outputMessageId: randomUUID(),
+      createSession: true,
+    };
+  }
+  function step(runId: string) {
+    const stepId = randomUUID();
+    store.beginModelStep({ runId, stepId, ordinal: 0 });
+    return stepId;
+  }
+  const source = store.beginRun({
+    ...runIds(),
+    sessionId,
+    characterId,
+    conversationMode: 'chat',
+    content: '核对',
+    teamWorkSelection: { workspaceId },
+  });
+  const dispatch = { title: '核对', instructions: '核对工作项目' };
+  const task = store.registerTeamWork(
+    seedTeamExecution(db, source, step(source.runId), dispatch),
+    dispatch,
+    { profileId: 'profile', offeringId: 'model' },
+  );
+  store.finishRun({ runId: source.runId, status: 'completed', revision: 1, content: '已交办' });
+  const work = store.beginRun({
+    ...runIds(),
+    teamWorkTaskId: task.taskId,
+    requestKey: task.requestKey,
+    sessionId: sessionIdForRequest(task.requestKey),
+    conversationMode: 'work',
+    content: task.instructions,
+    workspaceId,
+    workspaceRoot: root,
+    permissionMode: task.permissionMode,
+    modelRef: 'model',
+  });
+  const questions = {
+    questions: [
+      { id: 'scope', type: 'text' as const, question: '此次需要核对什么？', options: [] },
+    ],
+  };
+  const originalId = seedTeamExecution(db, work, step(work.runId), questions, 'Ask');
+  store.createQuestion({
+    questionId: originalId,
+    executionId: originalId,
+    questions,
+    timeoutMs: null,
+  });
+  assert.equal(store.teamWorkForRun(work.runId)?.status, 'waiting-role');
+  assert.deepEqual(store.enqueueTeamWorkNotices(), [sessionId]);
+  const role = store.getRun(startNext(store, characterId).runId)!;
+  assert.equal(store.teamWorkForRun(work.runId)?.deliveryIssue, undefined);
+  const childId = seedTeamExecution(
+    db,
+    role,
+    step(role.runId),
+    { ...questions, roleAnswers: [] },
+    'Ask',
+  );
+  store.createQuestion({
+    questionId: childId,
+    executionId: childId,
+    questions,
+    roleAnswers: [],
+    timeoutMs: null,
+  });
+  assert.equal(store.teamWorkForRun(work.runId)?.status, 'waiting-user');
+  store.settleQuestion({ questionId: childId, reason: 'cancelled' });
+  store.finishRun({ runId: role.runId, status: 'cancelled', revision: 1, content: '' });
+  assert.equal(store.getQuestion(originalId)?.status, 'pending');
+  assert.equal(store.teamWorkForRun(work.runId)?.deliveryIssue, 'role-interrupted');
+  assert.deepEqual(store.enqueueTeamWorkNotices(), []);
+  store.deleteCharacter(characterId);
+  assert.deepEqual(store.invalidTeamWorkWaits(), [work.runId]);
 });

@@ -1004,6 +1004,12 @@ export function registerDesktopIpc(
     await backend.start();
     return backend.request({ type: 'list-team-direct-chats' });
   });
+  ipcMain.handle(DESKTOP_IPC.teamWorkTasks, async (event, raw: unknown) => {
+    assertMainFrame(event);
+    const characterId = teamMemberId.parse(raw);
+    await backend.start();
+    return backend.request({ type: 'list-team-work-tasks', characterId });
+  });
   ipcMain.handle(DESKTOP_IPC.teamDirectStart, async (event, submission: unknown) => {
     assertMainFrame(event);
     try {
@@ -1393,6 +1399,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.chatGetConversationBranch);
     ipcMain.removeHandler(DESKTOP_IPC.chatGetSideChat);
     ipcMain.removeHandler(DESKTOP_IPC.teamRoster);
+    ipcMain.removeHandler(DESKTOP_IPC.teamWorkTasks);
     ipcMain.removeHandler(DESKTOP_IPC.teamLetters);
     ipcMain.removeHandler(DESKTOP_IPC.teamDirectList);
     ipcMain.removeHandler(DESKTOP_IPC.teamDirectStart);

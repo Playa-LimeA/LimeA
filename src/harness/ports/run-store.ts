@@ -5,6 +5,8 @@ export type RunRecord = ChatRun;
 export type RunStatus = RunRecord['status'];
 
 export interface BeginRun {
+  teamWorkSelection?: import('../../shared/contracts/team-work.ts').TeamWorkSelection;
+  teamWorkTaskId?: string;
   /**
    * 与用户消息同事务绑定的附件：普通发送来自草稿（所有者键由主进程给出），
    * 队列派发来自待发项（与领取队首同事务）。

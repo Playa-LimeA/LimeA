@@ -169,11 +169,14 @@ export async function createModelDriver(
   variant?: ModelDriverVariant,
 ): Promise<ModelDriver> {
   const sideChat = variant === 'side-chat';
+  const teamWorkQuestion = variant === 'team-work-question';
   const teamNotice =
     variant === 'team-notice' ||
     variant === 'team-consult' ||
     variant === 'team-reply' ||
-    variant === 'team-schedule';
+    variant === 'team-schedule' ||
+    teamWorkQuestion ||
+    variant === 'team-work-result';
   const teamDirect = teamNotice || variant === 'team-direct';
   const conversationOnly = sideChat || teamDirect;
   const connection = structuredClone(savedConnection);
@@ -340,7 +343,7 @@ export async function createModelDriver(
     // 侧聊不开放任何工具：内核据此不下发工具定义（含插件动态工具）。
     toolsSupported:
       !sideChat &&
-      !teamNotice &&
+      (!teamNotice || teamWorkQuestion) &&
       binding.resolved.capabilities['tools.calling'].status === 'supported',
     imageInputSupported:
       offering?.capabilities.input.includes('image') === true &&
@@ -417,7 +420,7 @@ export async function createModelDriver(
                       ? undefined
                       : characterPrompts?.name,
                     teamNotice ? variant : 'team-direct',
-                    !teamNotice && tools?.some((tool) => tool.name === 'Ask'),
+                    variant === 'team-direct' && tools?.some((tool) => tool.name === 'Ask'),
                   ),
                   userProfileInstruction,
                 ]
@@ -425,6 +428,11 @@ export async function createModelDriver(
                   characterPromptInstructions,
                   `${hostEnvironmentInstruction(promptLanguage)} ${shellInstruction}`,
                   systemInstruction,
+                  variant === 'team-dispatched-work'
+                    ? promptLanguage === 'zh-CN'
+                      ? '本轮由团队角色派发。需要澄清任务内容时调用 Ask，由派发角色处理。按返回的答案来源理解答复；命令和文件权限仍由应用正常审批。完成后在最终回复中写明事实结果、已做的验证和未完成事项。'
+                      : 'This run was dispatched by a Team role. Use Ask for task clarifications; the role handles the questions. Respect each answer’s source. Keep using normal approvals for command and file access. In the final reply state the actual outcome, verification and remaining work.'
+                    : undefined,
                   // 固定规则：不随本轮是否出现引导增删，避免系统提示中途变化导致缓存失效。
                   sideChat ? undefined : steeringInstruction(promptLanguage),
                   promptLanguage === 'zh-CN' ? systemPrompts?.output.zh : systemPrompts?.output.en,
@@ -560,7 +568,7 @@ export async function createModelDriver(
             ...(dependencies.onDiagnostic && !privateTask
               ? { onDiagnostic: dependencies.onDiagnostic }
               : {}),
-            ...(tools && !sideChat && !teamNotice
+            ...(tools && !sideChat && (!teamNotice || teamWorkQuestion)
               ? { tools: createModelTools(tools, promptLanguage) }
               : {}),
             ...(instructions ? { instructions } : {}),

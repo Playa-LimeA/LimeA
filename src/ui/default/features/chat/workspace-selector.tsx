@@ -1,4 +1,4 @@
-import { Check, ChevronDown, FolderOpen, MessageCircle, Plus } from 'lucide-react';
+import { Check, ChevronDown, FolderOpen, MessageCircle, Plus, X } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import type { Workspace, WorkspaceSelection } from '../../../../shared/contracts/workspaces';
@@ -10,27 +10,36 @@ export function WorkspaceSelector({
   onSelect,
   onChoose,
   onRefresh,
+  projectsOnly = false,
+  onClear,
 }: {
   selection: WorkspaceSelection | null;
   selected: Workspace | null;
   disabled: boolean;
   onSelect: (id: string) => Promise<void>;
-  onChoose: () => Promise<void>;
+  onChoose?: () => Promise<void>;
   onRefresh: () => Promise<unknown>;
+  projectsOnly?: boolean;
+  onClear?: () => void;
 }) {
   const { t } = useTranslation('shell');
+  const defaultWorkspace = projectsOnly ? null : selection?.defaultWorkspace;
   const workspace =
-    selected?.workspaceId === selection?.defaultWorkspace.workspaceId
-      ? selection?.defaultWorkspace
-      : (selected ?? selection?.defaultWorkspace);
+    selected?.workspaceId === defaultWorkspace?.workspaceId
+      ? defaultWorkspace
+      : (selected ?? defaultWorkspace);
+  const controlLabel = t(projectsOnly ? 'chat.team.selectWorkProject' : 'chat.selectWorkspace');
   const label =
     workspace?.kind === 'project'
       ? (workspace.root.split(/[\\/]/).filter(Boolean).at(-1) ?? workspace.root)
-      : t('chat.ordinaryConversation');
+      : projectsOnly
+        ? controlLabel
+        : t('chat.ordinaryConversation');
   const choice = (item: Workspace) => (
     <DropdownMenu.Item
       className="chat-model-menu-item"
       key={item.workspaceId}
+      disabled={projectsOnly && item.available === false}
       onSelect={() => void onSelect(item.workspaceId)}
       title={item.kind === 'project' ? item.root : undefined}
     >
@@ -66,7 +75,7 @@ export function WorkspaceSelector({
           type="button"
           className="cy-composer__footer-button chat-workspace-button"
           disabled={disabled || !selection}
-          aria-label={`${t('chat.selectWorkspace')}: ${label}`}
+          aria-label={label === controlLabel ? controlLabel : `${controlLabel}: ${label}`}
           title={workspace?.kind === 'project' ? workspace.root : label}
         >
           <FolderOpen aria-hidden="true" />
@@ -82,18 +91,39 @@ export function WorkspaceSelector({
           sideOffset={8}
           collisionPadding={8}
         >
-          {selection && choice(selection.defaultWorkspace)}
+          {selection && !projectsOnly && choice(selection.defaultWorkspace)}
           {Boolean(selection?.recent.length) && (
             <>
-              <DropdownMenu.Separator className="chat-model-menu-separator" />
+              {!projectsOnly && <DropdownMenu.Separator className="chat-model-menu-separator" />}
               {selection?.recent.map(choice)}
             </>
           )}
-          <DropdownMenu.Separator className="chat-model-menu-separator" />
-          <DropdownMenu.Item className="chat-model-menu-action" onSelect={() => void onChoose()}>
-            <Plus aria-hidden="true" />
-            {t('chat.selectOtherWorkspace')}
-          </DropdownMenu.Item>
+          {projectsOnly && !selection?.recent.length && (
+            <DropdownMenu.Item className="chat-model-menu-item" disabled>
+              {t('chat.team.noWorkProjects')}
+            </DropdownMenu.Item>
+          )}
+          {onClear && selected && (
+            <>
+              <DropdownMenu.Separator className="chat-model-menu-separator" />
+              <DropdownMenu.Item className="chat-model-menu-action" onSelect={onClear}>
+                <X aria-hidden="true" />
+                {t('chat.team.clearWorkProject')}
+              </DropdownMenu.Item>
+            </>
+          )}
+          {onChoose && (
+            <>
+              <DropdownMenu.Separator className="chat-model-menu-separator" />
+              <DropdownMenu.Item
+                className="chat-model-menu-action"
+                onSelect={() => void onChoose()}
+              >
+                <Plus aria-hidden="true" />
+                {t('chat.selectOtherWorkspace')}
+              </DropdownMenu.Item>
+            </>
+          )}
           <DropdownMenu.Arrow className="chat-model-menu-arrow" />
         </DropdownMenu.Content>
       </DropdownMenu.Portal>

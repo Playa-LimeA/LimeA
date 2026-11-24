@@ -24,6 +24,7 @@ export interface TeamMessage {
   ask?: import('../../../../shared/contracts/tools/tool').ChatToolView;
   automationId?: string;
   letter?: import('../../../../shared/contracts/team-messaging').TeamLetter;
+  workTask?: import('../../../../shared/contracts/team-work').TeamWorkTask;
   id: string;
   role: 'member' | 'user';
   text: string;
@@ -261,6 +262,7 @@ export function TeamChat({
   renderText,
   renderLetter,
   renderAsk,
+  renderWorkTask,
   onOpenAutomation,
   characterUpgrade,
   controls,
@@ -285,6 +287,7 @@ export function TeamChat({
   onOpenAutomation?: (id: string) => void;
   renderAsk?: (ask: NonNullable<TeamMessage['ask']>) => React.ReactNode;
   renderLetter?: (letter: NonNullable<TeamMessage['letter']>) => React.ReactNode;
+  renderWorkTask?: (task: NonNullable<TeamMessage['workTask']>) => React.ReactNode;
   renderText?: (text: string) => React.ReactNode;
   characterUpgrade?: React.ReactNode;
   controls?: React.ReactNode;
@@ -305,7 +308,7 @@ export function TeamChat({
   useLayoutEffect(() => {
     if (timeline.current && follow.current)
       timeline.current.scrollTop = timeline.current.scrollHeight;
-  }, [last?.id, last?.text, last?.ask?.questionPending, waiting]);
+  }, [last?.id, last?.text, last?.ask?.questionPending, last?.workTask?.updatedAt, waiting]);
   return (
     <>
       <div
@@ -347,6 +350,8 @@ export function TeamChat({
             {messages.map((message) =>
               message.ask && renderAsk ? (
                 renderAsk(message.ask)
+              ) : message.workTask && renderWorkTask ? (
+                renderWorkTask(message.workTask)
               ) : message.letter && renderLetter ? (
                 renderLetter(message.letter)
               ) : message.automationId && onOpenAutomation ? (

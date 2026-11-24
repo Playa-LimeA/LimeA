@@ -25,6 +25,7 @@ import { useTeamMembers } from './use-team-members';
 import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-library';
 import { useTeamModelPicker } from './use-team-model-picker';
 import { TeamDirectChat, TeamModelLoading } from './team-direct-chat';
+import type { TeamWorkDraft } from './team-work-dispatch';
 import { useTeamDirectChats } from './use-team-direct-chats';
 import {
   createCompanyDepartment,
@@ -48,6 +49,7 @@ const avatarRailWidth = 72;
 
 interface TeamWorkspaceProps {
   onOpenAutomation: (id: string) => void;
+  onOpenWork: (id: string) => void;
   active: boolean;
   selected: string;
   onSelectConversation: (id: string) => void;
@@ -62,6 +64,7 @@ interface TeamWorkspaceProps {
 
 export function TeamWorkspace({
   onOpenAutomation,
+  onOpenWork,
   active,
   selected,
   onSelectConversation,
@@ -98,6 +101,7 @@ export function TeamWorkspace({
   const [picking, setPicking] = useState<'chat' | 'group' | 'invite' | null>(null);
   const addTrigger = useRef<HTMLButtonElement>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [workDrafts, setWorkDrafts] = useState<Record<string, TeamWorkDraft | undefined>>({});
   const [history, setHistory] = useState<Record<string, TeamMessage[]>>({});
   const search = useRef<HTMLInputElement>(null);
   const detailsTrigger = useRef<HTMLButtonElement>(null);
@@ -521,6 +525,7 @@ export function TeamWorkspace({
                       <TeamDirectChat
                         composerRef={composerRef}
                         onOpenAutomation={onOpenAutomation}
+                        onOpenWork={onOpenWork}
                         picker={models.picker}
                         summary={direct.summaries[characterId]}
                         members={
@@ -549,12 +554,21 @@ export function TeamWorkspace({
                         assistant={!current}
                         welcome={messages}
                         draft={draft}
+                        workDraft={workDrafts[characterId]}
+                        onWorkDraft={(work) =>
+                          setWorkDrafts((previous) => ({ ...previous, [characterId]: work }))
+                        }
                         onDraft={(text) => setDrafts((previous) => ({ ...previous, [id]: text }))}
-                        onAccepted={(text) =>
+                        onAccepted={(text) => {
                           setDrafts((previous) =>
                             previous[id] === text ? { ...previous, [id]: '' } : previous,
-                          )
-                        }
+                          );
+                          setWorkDrafts((previous) =>
+                            previous[characterId] === workDrafts[characterId]
+                              ? { ...previous, [characterId]: undefined }
+                              : previous,
+                          );
+                        }}
                         directoryLoading={direct.loading}
                         directoryFailed={direct.loadError}
                         refresh={direct.refresh}

@@ -1,3 +1,6 @@
+import { bindTeamWorkRun, checkTeamWorkRetry, createTeamWorkRepositories } from './team-work.ts';
+import { teamWorkSelectionSchema } from '../../shared/contracts/team-work.ts';
+import type { TeamWorkStore } from '../../application/ports/team-work-store.ts';
 import { noticeRecipient } from './team-notices.ts';
 import { teamNoticeInputId } from '../../shared/contracts/team-notice.ts';
 import {
@@ -160,6 +163,8 @@ const runInput = z
       .object({ requestKey: id, attempt: z.number().int().positive() })
       .strict()
       .optional(),
+    teamWorkSelection: teamWorkSelectionSchema.optional(),
+    teamWorkTaskId: id.optional(),
     origin: z.literal('automation').optional(),
     agentTaskId: id.optional(),
     sessionId: id,
@@ -298,6 +303,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       KnowledgeStore &
       ContextArchiveStore &
       ContextCompactionProgressStore &
+      TeamWorkStore &
       TeamMessagingStore &
       MomentsStore &
       MemoryStore &
@@ -321,6 +327,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         KnowledgeStore &
         ContextArchiveStore &
         ContextCompactionProgressStore &
+        TeamWorkStore &
         TeamMessagingStore &
         MomentsStore &
         MemoryStore &
@@ -345,6 +352,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         KnowledgeStore &
         ContextArchiveStore &
         ContextCompactionProgressStore &
+        TeamWorkStore &
         TeamMessagingStore &
         MomentsStore &
         MemoryStore &
@@ -352,6 +360,9 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     >
   >;
 } & { interruptRuns(reason: string): number } {
+  const commands = createCommandRepositories(db, (action) =>
+    db.isTransaction ? action() : transaction(db, action),
+  );
   const memory = createMemoryRepositories(db, (action) => transaction(db, action));
   const characterLibrary = createCharacterLibraryRepositories(db);
   const agentsAvailable = Boolean(
@@ -718,8 +729,11 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...characterLibrary,
     ...attempts,
     ...createUsageStatsRepositories(db),
-    ...createCommandRepositories(db, (action) =>
-      db.isTransaction ? action() : transaction(db, action),
+    ...commands,
+    ...createTeamWorkRepositories(
+      db,
+      (action) => transaction(db, action),
+      commands.getDefaultPermission,
     ),
     ...createApprovalRepositories(db, (action) => transaction(db, action)),
     ...createQuestionRepositories(db, (action) => transaction(db, action)),
@@ -969,6 +983,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           ),
         );
         if (previous) {
+          checkTeamWorkRetry(db, input, previous.runId);
           if (input.conversationMode && input.conversationMode !== previous.conversationMode)
             fail('conversation-mode-conflict', '会话模式不能更改');
           characterLibrary.checkCharacterRetry(previous.runId, input.characterId);
@@ -989,6 +1004,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         }
         if (input.onlyExisting)
           fail('conversation-storage-failed', '运行终态尚未确认，请重启后核对');
+        if (input.teamWorkTaskId && getSession(input.sessionId))
+          fail('team-work-admission', '交办需要新的独立工作会话');
         if (
           input.queuedInput &&
           isTeamDirectSession(input.sessionId) &&
@@ -1225,6 +1242,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           fail('attachment-unavailable', '待发项附件只能随队列派发');
         if (readConversationCommandMessage(db, input.inputMessageId)?.modelVisible !== false)
           touchSession(input.sessionId, input.content, now);
+        bindTeamWorkRun(db, input);
         captureMemoryRunScopes(db, input.runId);
         return requireRun(input.runId);
       });

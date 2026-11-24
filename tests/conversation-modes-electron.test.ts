@@ -493,6 +493,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
       'Ask',
       'Automation',
       'TeamMessage',
+      'TeamWorkStatus',
     ]);
     assert.equal(calls[0]?.model, 'deepseek-flash');
     assert.equal(calls[0]?.reasoning_effort, 'max');
@@ -921,6 +922,7 @@ test(
         'Ask',
         'Automation',
         'TeamMessage',
+        'TeamWorkStatus',
       ]);
       assert.equal(requests[2]?.tools?.length ?? 0, 0);
       assert.equal(
@@ -1255,6 +1257,7 @@ test('成员留言唤醒私聊，忙碌时排队，重启和恢复模型后只�
       'Ask',
       'Automation',
       'TeamMessage',
+      'TeamWorkStatus',
     ]);
     assert.ok(JSON.stringify(requests[0]!.messages).includes(recipientId));
     assert.ok(!JSON.stringify(requests[0]!.messages).includes(ids[2]!));
@@ -1401,6 +1404,214 @@ test('成员留言唤醒私聊，忙碌时排队，重启和恢复模型后只�
     await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
+
+test(
+  '团队交办使用 Work 默认权限，查进度并经角色问答后继续原任务',
+  { timeout: 60000 },
+  async (t) => {
+    const profile = await mkdtemp(join(tmpdir(), 'limea-team-work-'));
+    const project = join(profile, '项目甲');
+    await mkdir(project);
+    const taskTitle = '核对项目记录';
+    const taskBody = '向工作代理交办的唯一内容';
+    const dispatchRequest = '帮我核对这个项目，用 dev 对比。';
+    const progressRequest = '现在做到哪了？';
+    const result = '工作已完成，记录核对通过。';
+    const progressReply = '工作会话正在运行。';
+    const parentQuestions = [
+      { id: 'branch', type: 'text', question: '对比哪个分支？', options: [] },
+      {
+        id: 'report',
+        type: 'single',
+        question: '选哪种报告？',
+        options: [{ label: '短报告' }, { label: '完整报告' }],
+      },
+    ];
+    let allowWorkQuestion: (() => void) | undefined;
+    const received = {
+      parentAnswer: undefined as unknown,
+      wakeTools: [] as string[],
+      progressStatus: '',
+      resultCount: 0,
+    };
+    const requests: { input: string; tools: string[] }[] = [];
+    const server = createServer(async (req, res) => {
+      let text = '';
+      for await (const chunk of req) text += chunk;
+      const body = JSON.parse(text) as {
+        messages: { role: string; content: string }[];
+        tools?: { function: { name: string } }[];
+      };
+      const user = body.messages.findLastIndex(
+        ({ role, content }) =>
+          role === 'user' &&
+          ([taskBody, dispatchRequest, progressRequest].includes(content) ||
+            content.startsWith('{"type":"team-work-')),
+      );
+      const input = body.messages[user]?.content ?? '';
+      const tool = body.messages.slice(user + 1).findLast((message) => message.role === 'tool');
+      const tools = body.tools?.map(({ function: fn }) => fn.name).sort() ?? [];
+      requests.push({ input, tools });
+      const say = (chunk: string) =>
+        res.end(protocolStream('chat-completions', { chunks: [chunk] }));
+      const call = (name: string, value: Record<string, unknown>) =>
+        res.end(
+          readProtocolStream('chat-completions', value, { name, callId: 'dispatch-' + name }),
+        );
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      if (input.includes('team-work-question')) {
+        received.wakeTools = tools;
+        if (tool) say('已经把答案交给工作代理。');
+        else
+          call('Ask', {
+            questions: [parentQuestions[1]],
+            roleAnswers: [{ id: 'branch', selected: [], custom: 'dev' }],
+          });
+      } else if (input.includes('team-work-result')) {
+        received.resultCount++;
+        say('我拿到核对结果了。');
+      } else if (input === taskBody) {
+        if (tool) {
+          received.parentAnswer = JSON.parse(tool.content);
+          say(result);
+        } else {
+          allowWorkQuestion = () => {
+            allowWorkQuestion = undefined;
+            if (!res.destroyed && !res.writableEnded) call('Ask', { questions: parentQuestions });
+          };
+        }
+      } else if (input === progressRequest) {
+        if (tool) {
+          received.progressStatus = JSON.parse(tool.content).tasks[0]?.status;
+          say(progressReply);
+        } else call('TeamWorkStatus', {});
+      } else if (tool) {
+        say('任务已经交办。');
+      } else {
+        call('TeamWorkDispatch', { title: taskTitle, instructions: taskBody });
+      }
+    });
+    let app: ElectronApplication | undefined;
+    try {
+      server.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      app = await launchWithProfile(profile);
+      await app.evaluate(({ dialog }, folder) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+      }, project);
+      const page = await app.firstWindow();
+      const root = page.locator('.workspace-root:visible');
+      await root.getByRole('button', { name: '用户菜单' }).waitFor();
+      await configureLocalModel(page, server);
+      const selected = await page.evaluate(async () => {
+        await window.limea.saveDefaultPermission('request');
+        return window.limea.chooseWorkspace(crypto.randomUUID(), 'work');
+      });
+      assert.ok(selected);
+      await root.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+      await root.getByRole('textbox', { name: '公司名称' }).fill('工作室');
+      await root.getByRole('button', { name: '创建公司' }).click();
+      await page.getByRole('dialog').getByRole('button', { name: '稍后邀请' }).click();
+      const composer = root.getByRole('textbox', { name: '给助理发消息' });
+      await root.getByRole('button', { name: '选择工作项目' }).click();
+      await page.getByText('项目甲', { exact: true }).click();
+      await root.getByRole('button', { name: '选择工作项目: 项目甲', exact: true }).waitFor();
+      await composer.fill(dispatchRequest);
+      await composer.press('Enter');
+      await root.getByText('任务已经交办。', { exact: true }).waitFor();
+      const receipt = root.getByRole('article', { name: taskTitle });
+      await receipt.getByText('请求审批', { exact: true }).waitFor();
+      await t
+        .waitFor(() => assert.ok(allowWorkQuestion))
+        .catch(async () => {
+          assert.fail(
+            JSON.stringify({ receipt: await receipt.innerText({ timeout: 1000 }), requests }),
+          );
+        });
+      await composer.fill(progressRequest);
+      await composer.press('Enter');
+      await root.getByText(progressReply, { exact: true }).waitFor();
+      assert.equal(received.progressStatus, 'running');
+      const originalModel = await page.evaluate(
+        async (baseURL) => {
+          const current = await window.limea.getModelSettings();
+          const channel = (await window.limea.listModelServices())
+            .flatMap((vendor) => vendor.channels)
+            .find((entry) => entry.providerId === 'alibaba-cn')!;
+          const unsupported = channel.models.find((model) => model.apiModelId === 'qwen-long')!;
+          await window.limea.saveModelSettings({
+            name: '不支持工具的模型',
+            providerId: channel.providerId,
+            protocol: 'chat-completions',
+            defaultOfferingId: unsupported.offeringId,
+            models: [{ offeringId: unsupported.offeringId, settings: {} }],
+            apiKey: 'local-modes-only',
+            baseURL,
+            makeActive: true,
+          });
+          return { profileId: current.activeProfileId!, offeringId: current.offeringId! };
+        },
+        `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      );
+      allowWorkQuestion!();
+      await receipt.getByText('角色模型暂不可用', { exact: true }).waitFor({ timeout: 8000 });
+      await page.evaluate(
+        ({ profileId, offeringId }) => window.limea.selectModelProfile(profileId, offeringId),
+        originalModel,
+      );
+      const card = root.getByRole('form', { name: '正在询问' });
+      await card.waitFor({ timeout: 8000 }).catch(async () => {
+        assert.fail(
+          JSON.stringify({ receipt: await receipt.innerText({ timeout: 1000 }), requests }),
+        );
+      });
+      assert.match(await card.innerText(), /选哪种报告/);
+      assert.deepEqual(received.wakeTools, ['Ask', 'TeamWorkAnswer']);
+      const bypassed = await page.evaluate(async () => {
+        const summary = (await window.limea.listTeamDirectChats())[0]!;
+        const [task] = await window.limea.listTeamWorkTasks(summary.characterId);
+        const [parent] = await window.limea.listQuestions(task!.workSessionId!);
+        try {
+          await window.limea.answerQuestion({
+            questionId: parent!.questionId,
+            answers: [
+              { id: 'branch', selected: [], custom: 'unrelated' },
+              { id: 'report', selected: ['短报告'] },
+            ],
+          });
+          return true;
+        } catch {
+          return false;
+        }
+      });
+      assert.equal(bypassed, false);
+      await card.getByRole('button', { name: '完整报告', exact: true }).click();
+      await receipt.getByText(result, { exact: true }).waitFor();
+      await root.getByText('我拿到核对结果了。', { exact: true }).waitFor();
+      assert.deepEqual(received.parentAnswer, {
+        type: 'ask-answer',
+        source: 'team',
+        answers: [
+          { id: 'branch', selected: [], custom: 'dev' },
+          { id: 'report', selected: ['完整报告'] },
+        ],
+        answerSources: [
+          { id: 'branch', source: 'role' },
+          { id: 'report', source: 'user' },
+        ],
+      });
+      assert.equal(received.resultCount, 1);
+      await receipt.getByRole('button', { name: '查看工作会话' }).click();
+      await root.getByTestId('chat').getByText(result, { exact: true }).waitFor();
+    } finally {
+      allowWorkQuestion?.();
+      await app?.close();
+      server.closeAllConnections();
+      server.close();
+      await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+  },
+);
 
 test('模式侧栏、草稿、后台流式回复、共享面板与重启回放', { timeout: 90000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-modes-ui-'));

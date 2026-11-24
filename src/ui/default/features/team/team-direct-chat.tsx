@@ -13,10 +13,13 @@ import { ModelProfileSelector } from '../chat/model-profile-selector';
 import { useComposerReasoning } from '../chat/use-composer-reasoning';
 import { useTeamReasoning } from './team-reasoning';
 import type { TeamModelPicker } from './use-team-model-picker';
+import { TeamWorkControls, TeamWorkReceipt, useTeamWorkTasks } from './team-work-dispatch';
+import type { TeamWorkDraft } from './team-work-dispatch';
 
 interface DirectChatProps {
   composerRef?: React.Ref<HTMLTextAreaElement>;
   onOpenAutomation: (id: string) => void;
+  onOpenWork: (sessionId: string) => void;
   services: DesktopApi;
   active: boolean;
   picker: TeamModelPicker;
@@ -26,6 +29,8 @@ interface DirectChatProps {
   assistant: boolean;
   welcome: TeamMessage[];
   draft: string;
+  workDraft: TeamWorkDraft | undefined;
+  onWorkDraft: (draft: TeamWorkDraft | undefined) => void;
   onDraft: (text: string) => void;
   onAccepted: (text: string) => void;
   hasMembers: boolean;
@@ -63,11 +68,14 @@ export function TeamDirectChat({
   assistant,
   welcome,
   draft,
+  workDraft,
+  onWorkDraft,
   onDraft,
   onAccepted,
   hasMembers,
   members,
   onOpenAutomation,
+  onOpenWork,
   onOpenMember,
   onPick,
   directoryLoading,
@@ -85,7 +93,12 @@ export function TeamDirectChat({
     '' | 'chat.team.modelRequired' | 'chat.team.sessionBusy' | 'chat.team.sendFailed'
   >('');
   const pending = useRef(false);
-  const attempt = useRef<{ text: string; key: string } | null>(null);
+  const attempt = useRef<{
+    text: string;
+    workspaceId: string | undefined;
+    permissionMode: TeamWorkDraft['permissionMode'];
+    key: string;
+  } | null>(null);
   const target = accepted?.sessionId ?? summary?.sessionId ?? null;
   useEffect(() => {
     if (!active || !target) return;
@@ -100,6 +113,7 @@ export function TeamDirectChat({
   });
   const loading = directoryLoading || (!!target && thread.loading);
   const inbox = useTeamLetters(services, characterId, active);
+  const workTasks = useTeamWorkTasks(services, characterId, target, active, thread.running);
   const historyFailed = inbox.failed || directoryFailed || thread.error === 'messages-load-failed';
   const busy = sending || loading || (!!target && thread.running);
   const preferences = useTeamReasoning();
@@ -134,7 +148,14 @@ export function TeamDirectChat({
     setSending(true);
     setSendError('');
     thread.clearError();
-    if (attempt.current?.text !== text) attempt.current = { text, key: crypto.randomUUID() };
+    const workspaceId = workDraft?.workspace.workspaceId;
+    const permissionMode = workDraft?.permissionMode;
+    if (
+      attempt.current?.text !== text ||
+      attempt.current.workspaceId !== workspaceId ||
+      attempt.current.permissionMode !== permissionMode
+    )
+      attempt.current = { text, workspaceId, permissionMode, key: crypto.randomUUID() };
     try {
       const result = await services.startTeamDirectRun({
         characterId,
@@ -142,6 +163,12 @@ export function TeamDirectChat({
         content: text,
         modelSelection: { profileId: activeProfileId, offeringId },
         ...(showReasoning && reasoningLevel ? { reasoningLevel } : {}),
+        ...(workspaceId && {
+          workDispatch: {
+            workspaceId,
+            ...(permissionMode && { permissionMode }),
+          },
+        }),
       });
       attempt.current = null;
       setAccepted({ sessionId: result.session.sessionId, runId: result.run.runId });
@@ -163,7 +190,7 @@ export function TeamDirectChat({
       setSending(false);
     }
   }
-  const messages = [...welcome, ...teamTranscript(thread.messages, inbox.letters)];
+  const messages = [...welcome, ...teamTranscript(thread.messages, inbox.letters, workTasks)];
   const lastReply = thread.messages.at(-1);
   const interrupted = lastReply?.role === 'assistant' && lastReply.status === 'interrupted';
   const waitingForText =
@@ -205,6 +232,9 @@ export function TeamDirectChat({
           onOpenMember={onOpenMember}
         />
       )}
+      renderWorkTask={(task) => (
+        <TeamWorkReceipt key={task.taskId} task={task} onOpenWork={onOpenWork} />
+      )}
       replyIndicator={
         waitingForText && <TeamReplyIndicator key={lastReply.runId} runId={lastReply.runId} />
       }
@@ -236,6 +266,13 @@ export function TeamDirectChat({
             onOpenSettings={picker.openSettings}
           />
           {control}
+          <TeamWorkControls
+            services={services}
+            active={active}
+            disabled={busy || controlsBusy || historyFailed}
+            draft={workDraft}
+            onChange={onWorkDraft}
+          />
         </>
       }
       feedback={

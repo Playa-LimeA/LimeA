@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { teamWorkSelectionSchema } from './team-work.ts';
 
 export const teamDirectPrefix = 'team-dm-';
 export const isTeamDirectSession = (sessionId: string) => sessionId.startsWith(teamDirectPrefix);
@@ -14,6 +15,7 @@ export const teamDirectInputSchema = z
       .optional(),
     requestKey: z.string().uuid(),
     content: z.string().trim().min(1).max(1_048_576),
+    workDispatch: teamWorkSelectionSchema.optional(),
   })
   .strict();
 

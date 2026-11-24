@@ -1,4 +1,5 @@
 import type {
+  AskAnswer,
   AskInput,
   AnswerQuestionInput,
   ToolQuestion,
@@ -9,6 +10,7 @@ export interface QuestionStore {
     executionId: string;
     toolName?: 'Ask' | 'PopQuiz' | 'BrowserControl';
     questions: AskInput;
+    roleAnswers?: AskAnswer[];
     timeoutMs: number | null;
   }): Promise<ToolQuestion>;
   getQuestion(questionId: string): Promise<ToolQuestion | null>;
@@ -23,6 +25,10 @@ export interface QuestionStore {
   }): Promise<ToolQuestion>;
   listQuestions(sessionId: string): Promise<ToolQuestion[]>;
   answerQuestion(input: AnswerQuestionInput): Promise<ToolQuestion>;
+  answerTeamWorkQuestion(input: {
+    executionId: string;
+    answers: AskAnswer[];
+  }): Promise<ToolQuestion>;
   settleQuestion(input: {
     questionId: string;
     reason: 'timeout' | 'cancelled';

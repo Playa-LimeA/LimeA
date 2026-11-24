@@ -1,3 +1,4 @@
+import type { TeamWorkStore } from '../../application/ports/team-work-store.ts';
 import type { TeamMessagingStore } from '../../application/ports/team-messaging-store.ts';
 import type { MomentsStore } from '../../application/ports/moments-store.ts';
 import type { ImageGenerationStore } from '../../application/ports/image-generation-store.ts';
@@ -130,12 +131,23 @@ export function createDatabaseClient(options: {
     KnowledgeStore &
     ContextArchiveStore &
     ContextCompactionProgressStore &
+    TeamWorkStore &
     TeamMessagingStore &
     MomentsStore &
     MemoryStore &
     McpStore = {
     resumeTeamNoticeQueues: (reason) => invoke('resumeTeamNoticeQueues', reason),
     queueTeamReplies: (sessionId) => invoke('queueTeamReplies', sessionId),
+    teamWorkEffectStatus: (id) => invoke('teamWorkEffectStatus', id),
+    invalidTeamWorkWaits: () => invoke('invalidTeamWorkWaits'),
+    registerTeamWork: (...args) => invoke('registerTeamWork', ...args),
+    listTeamWorkTasks: (...args) => invoke('listTeamWorkTasks', ...args),
+    pendingTeamWork: (...args) => invoke('pendingTeamWork', ...args),
+    failTeamWork: (...args) => invoke('failTeamWork', ...args),
+    teamWorkForRun: (...args) => invoke('teamWorkForRun', ...args),
+    enqueueTeamWorkNotices: (...args) => invoke('enqueueTeamWorkNotices', ...args),
+    getTeamWorkNotice: (...args) => invoke('getTeamWorkNotice', ...args),
+    answerTeamWorkQuestion: (...args) => invoke('answerTeamWorkQuestion', ...args),
     teamRoster: (input) => invoke('teamRoster', input),
     listTeamLetters: (id) => invoke('listTeamLetters', id),
     teamLetterStatus: (id) => invoke('teamLetterStatus', id),

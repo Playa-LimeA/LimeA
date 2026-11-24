@@ -37,6 +37,7 @@ export async function historicalToolObservation(
           questions: ownedQuestion.questions,
           status: ownedQuestion.status,
           answers: ownedQuestion.status === 'answered' ? ownedQuestion.answers : [],
+          ...(ownedQuestion.answerSources && { answerSources: ownedQuestion.answerSources }),
         }
       : undefined;
   if (record.status === 'failed' && !savedInteraction) return null;

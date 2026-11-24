@@ -16,6 +16,10 @@ import { historicalToolObservation } from './history-observations.ts';
 import { createChatService } from './chat-service.ts';
 import { createRunController } from '../../harness/core/run-controller.ts';
 import { createAskTool } from '../../harness/tools/builtin/ask.ts';
+import type { BeginRun } from '../../harness/ports/run-store.ts';
+import { teamDirectSessionId } from './team-direct-session.ts';
+import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
+import { teamWorkQuestionPrefix } from '../../shared/contracts/team-work.ts';
 import { createPopQuizTool } from '../../harness/tools/builtin/pop-quiz.ts';
 import type { PopQuizGrade } from '../../shared/contracts/tools/pop-quiz.ts';
 import type { ActiveConversationMode } from '../../shared/conversation-modes.ts';
@@ -163,9 +167,12 @@ async function prepare(
   store: ConversationStore,
   root: string,
   input: ToolInput = questions,
-  name: 'Ask' | 'PopQuiz' | 'Read' | 'BrowserControl' = 'Ask',
+  name: 'Ask' | 'PopQuiz' | 'Read' | 'BrowserControl' | 'TeamWorkAnswer' = 'Ask',
   sessionId = 'session',
   workspaceId?: string,
+  identity?: Partial<
+    Pick<BeginRun, 'requestKey' | 'characterId' | 'inputMessageId' | 'content' | 'queuedInput'>
+  >,
 ) {
   const run = await store.beginRun({
     sessionId,
@@ -177,6 +184,7 @@ async function prepare(
     workspaceRoot: root,
     ...(workspaceId ? { workspaceId } : {}),
     permissionMode: 'auto',
+    ...identity,
   });
   const stepId = randomUUID(),
     executionId = randomUUID(),
@@ -219,6 +227,281 @@ async function prepare(
   await store.claimTool(executionId);
   return { run, executionId };
 }
+
+async function bindDelegatedAsk(
+  store: ConversationStore,
+  db: Awaited<ReturnType<typeof openDatabase>>,
+  databasePath: string,
+  workRunId: string,
+) {
+  db.store.initializeCharacterLibrary([
+    {
+      summary: {
+        characterId: BLANK_CHARACTER_ID,
+        revision: 1,
+        name: '助理',
+        description: '',
+        version: '1',
+        avatar: null,
+        cover: null,
+        builtin: true,
+      },
+      runtime: { soul: '', worldbook: [] },
+      archive: new Uint8Array(),
+    },
+  ]);
+  const sessionId = teamDirectSessionId(BLANK_CHARACTER_ID);
+  const role = await store.beginRun({
+    sessionId,
+    conversationMode: 'chat',
+    characterId: BLANK_CHARACTER_ID,
+    runId: randomUUID(),
+    requestKey: randomUUID(),
+    inputMessageId: randomUUID(),
+    outputMessageId: randomUUID(),
+    content: '请交办一个任务',
+    createSession: true,
+  });
+  await store.finishRun({ runId: role.runId, revision: 1, status: 'completed', content: '已交办' });
+  using sql = new DatabaseSync(databasePath);
+  sql
+    .prepare('INSERT INTO team_work_selections(source_run_id,workspace_id) VALUES(?,?)')
+    .run(role.runId, 'project');
+  sql
+    .prepare(
+      `INSERT INTO team_work_tasks(task_id,source_run_id,source_session_id,source_execution_id,
+      character_id,workspace_id,permission_mode,title,instructions,request_key,work_session_id,
+      work_run_id,created_at,updated_at) VALUES('task',?,?,?,?,?,'request','标题','任务说明',?,
+      'session',?,1,1)`,
+    )
+    .run(role.runId, sessionId, 'dispatch-tool', BLANK_CHARACTER_ID, 'project', 'work', workRunId);
+  return sessionId;
+}
+
+async function prepareDelegatedRole(
+  db: Awaited<ReturnType<typeof openDatabase>>,
+  store: ConversationStore,
+  root: string,
+  sessionId: string,
+  questionId: string,
+  name: 'Ask' | 'TeamWorkAnswer',
+  input: ToolInput,
+) {
+  assert.deepEqual(db.store.enqueueTeamWorkNotices(), [sessionId]);
+  const queued = db.store.nextSessionInput({ sessionId });
+  assert.ok(queued);
+  assert.equal(queued.inputId, teamWorkQuestionPrefix + questionId);
+  return prepare(store, root, input, name, sessionId, undefined, {
+    requestKey: queued.requestKey,
+    inputMessageId: queued.inputId,
+    characterId: BLANK_CHARACTER_ID,
+    content: queued.content,
+    queuedInput: {
+      inputId: queued.inputId,
+      version: queued.version,
+      generation: queued.generation,
+    },
+  });
+}
+
+test('Team 转问整批以原题匹配，用户跳过与角色答案共同唤醒原 Work', async () => {
+  await fixture(async ({ store, root, databasePath, db }) => {
+    const confirmation = {
+      id: 'change',
+      question: '是否修改代码',
+      type: 'single' as const,
+      options: [{ label: '只汇报' }, { label: '修改' }],
+    };
+    const originalInput = { questions: [...questions.questions, confirmation] };
+    const work = await prepare(store, root, originalInput);
+    const sessionId = await bindDelegatedAsk(store, db, databasePath, work.run.runId);
+    const notified: string[] = [];
+    const service = createQuestionService({
+      store,
+      readAskSettings: async () => ({ askAnswerTimeoutMs: 30000 }),
+      onTeamQuestionPending: (id) => notified.push(id),
+    });
+    try {
+      const pending = service.ask(originalInput, {
+        runId: work.run.runId,
+        executionId: work.executionId,
+        workspaceRoot: root,
+        signal: new AbortController().signal,
+      });
+      void pending.catch(() => {});
+      const original = await until(() => store.getQuestion(work.executionId));
+      assert.deepEqual(original.delegatedTo, { characterId: BLANK_CHARACTER_ID, sessionId });
+      assert.deepEqual(notified, [sessionId]);
+      await assert.rejects(
+        service.answerQuestion({
+          questionId: work.executionId,
+          answers: [...valid, { id: 'change', selected: ['修改'] }],
+        }),
+        /ask-expired/,
+      );
+      const input = { questions: [confirmation], roleAnswers: valid };
+      const team = await prepareDelegatedRole(
+        db,
+        store,
+        root,
+        sessionId,
+        work.executionId,
+        'Ask',
+        input,
+      );
+      const scope = {
+        runId: team.run.runId,
+        executionId: team.executionId,
+        workspaceRoot: root,
+        signal: new AbortController().signal,
+      };
+      await assert.rejects(
+        service.askTeamWork(
+          { ...input, questions: [{ ...confirmation, question: '请直接上线' }] },
+          scope,
+        ),
+        /ask-invalid-input/,
+      );
+      const teamPending = service.askTeamWork(input, scope);
+      void teamPending.catch(() => {});
+      const child = await until(() => store.getQuestion(team.executionId));
+      assert.equal(child.deadlineAt, original.deadlineAt);
+      assert.equal(child.relatedQuestionId, work.executionId);
+      const skipped = { questionId: team.executionId, answers: [{ id: 'change', selected: [] }] };
+      await service.answerQuestion(skipped);
+      const result = {
+        type: 'ask-answer',
+        source: 'team',
+        answers: [...valid, { id: 'change', selected: [] }],
+        answerSources: [
+          { id: 'env', source: 'role' },
+          { id: 'change', source: 'user' },
+        ],
+      };
+      assert.deepEqual(await pending, result);
+      assert.deepEqual(await teamPending, {
+        type: 'ask-answer',
+        source: 'user',
+        answers: skipped.answers,
+      });
+      assert.equal((await service.answerQuestion(skipped)).status, 'answered');
+      await assert.rejects(
+        service.answerQuestion({
+          questionId: team.executionId,
+          answers: [{ id: 'change', selected: ['修改'] }],
+        }),
+        /ask-answer-conflict/,
+      );
+      assert.deepEqual((await store.getToolExecution(work.executionId))?.savedAskResult, result);
+    } finally {
+      await service.dispose();
+    }
+  });
+});
+
+test('Team 角色直答保留逐题来源并唤醒原 Work 问题', async () => {
+  await fixture(async ({ store, root, databasePath, db }) => {
+    const work = await prepare(store, root);
+    const sessionId = await bindDelegatedAsk(store, db, databasePath, work.run.runId);
+    const service = createQuestionService({
+      store,
+      readAskSettings: async () => ({ askAnswerTimeoutMs: null }),
+    });
+    try {
+      const pending = service.ask(questions, {
+        runId: work.run.runId,
+        executionId: work.executionId,
+        workspaceRoot: root,
+        signal: new AbortController().signal,
+      });
+      void pending.catch(() => {});
+      await until(() => store.getQuestion(work.executionId));
+      const team = await prepareDelegatedRole(
+        db,
+        store,
+        root,
+        sessionId,
+        work.executionId,
+        'TeamWorkAnswer',
+        { answers: valid },
+      );
+      const scope = {
+        runId: team.run.runId,
+        executionId: team.executionId,
+        workspaceRoot: root,
+        signal: new AbortController().signal,
+      };
+      await assert.rejects(
+        service.answerTeamWork([{ id: 'env', selected: [] }], scope),
+        /ask-invalid-input/,
+      );
+      const receipt = { type: 'team-work-answer', status: 'answered' };
+      assert.deepEqual(await service.answerTeamWork(valid, scope), receipt);
+      assert.deepEqual(await service.answerTeamWork(valid, scope), receipt);
+      assert.deepEqual(await pending, {
+        type: 'ask-answer',
+        source: 'team',
+        answers: valid,
+        answerSources: [{ id: 'env', source: 'role' }],
+      });
+    } finally {
+      await service.dispose();
+    }
+  });
+});
+
+test('停止仍在等待的 Work 同时关闭关联 Team 卡并拒绝迟到的用户答案', async () => {
+  await fixture(async ({ store, root, databasePath, db }) => {
+    const work = await prepare(store, root);
+    const sessionId = await bindDelegatedAsk(store, db, databasePath, work.run.runId);
+    const service = createQuestionService({
+      store,
+      readAskSettings: async () => ({ askAnswerTimeoutMs: null }),
+    });
+    try {
+      const controller = new AbortController();
+      const workCancelled = assert.rejects(
+        service.ask(questions, {
+          runId: work.run.runId,
+          executionId: work.executionId,
+          workspaceRoot: root,
+          signal: controller.signal,
+        }),
+        /ask-cancelled/,
+      );
+      await until(() => store.getQuestion(work.executionId));
+      const team = await prepareDelegatedRole(
+        db,
+        store,
+        root,
+        sessionId,
+        work.executionId,
+        'Ask',
+        questions,
+      );
+      const teamCancelled = assert.rejects(
+        service.askTeamWork(questions, {
+          runId: team.run.runId,
+          executionId: team.executionId,
+          workspaceRoot: root,
+          signal: new AbortController().signal,
+        }),
+        /ask-expired/,
+      );
+      await until(() => store.getQuestion(team.executionId));
+      controller.abort();
+      await Promise.all([workCancelled, teamCancelled]);
+      assert.equal((await store.getQuestion(work.executionId))?.status, 'cancelled');
+      assert.equal((await store.getQuestion(team.executionId))?.status, 'cancelled');
+      await assert.rejects(
+        service.answerQuestion({ questionId: team.executionId, answers: valid }),
+        /ask-expired/,
+      );
+    } finally {
+      await service.dispose();
+    }
+  });
+});
 
 test('Ask 输入标识与规范标签必须唯一，单选与开放题的答案约束在后端执行', () => {
   assert.equal(

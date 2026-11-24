@@ -4,6 +4,7 @@ import {
   isTeamScheduleInput,
   teamNoticeKind,
 } from '../../shared/contracts/team-notice.ts';
+import { isTeamWorkInput, isTeamWorkQuestion } from '../../shared/contracts/team-work.ts';
 import {
   isTeamDirectSession,
   teamDirectInputSchema,
@@ -127,6 +128,8 @@ function sameConnection(left: ChatModelConnection, right: ChatModelConnection): 
 
 export interface InternalRunContext {
   teamDirect?: true;
+  teamWorkSelection?: import('../../shared/contracts/team-work.ts').TeamWorkSelection;
+  teamWorkTaskId?: string;
   conversationCommand?: import('../ports/conversation-command-store.ts').ConversationCommandAttempt;
   agentTask?: import('../../shared/contracts/subagents.ts').AgentTask;
   origin?: 'automation';
@@ -135,7 +138,15 @@ export interface InternalRunContext {
 }
 /** 独立对话入口使用各自的系统提示与工具范围。 */
 export type ModelDriverVariant =
-  'side-chat' | 'team-direct' | 'team-notice' | 'team-consult' | 'team-reply' | 'team-schedule';
+  | 'side-chat'
+  | 'team-direct'
+  | 'team-notice'
+  | 'team-consult'
+  | 'team-reply'
+  | 'team-schedule'
+  | 'team-work-question'
+  | 'team-work-result'
+  | 'team-dispatched-work';
 const teamNoticeVariants = {
   note: 'team-notice',
   ask: 'team-consult',
@@ -260,13 +271,19 @@ export function createChatService(
       throw new ChatServiceError('side-chat-tools-unavailable', '侧边对话不开放工具');
     const variant: ModelDriverVariant | undefined = internal?.teamDirect
       ? queuedInput
-        ? isTeamScheduleInput(queuedInput.inputId)
-          ? 'team-schedule'
-          : teamNoticeVariants[teamNoticeKind(queuedInput.inputId)]
+        ? isTeamWorkInput(queuedInput.inputId)
+          ? isTeamWorkQuestion(queuedInput.inputId)
+            ? 'team-work-question'
+            : 'team-work-result'
+          : isTeamScheduleInput(queuedInput.inputId)
+            ? 'team-schedule'
+            : teamNoticeVariants[teamNoticeKind(queuedInput.inputId)]
         : 'team-direct'
-      : sideChat
-        ? 'side-chat'
-        : undefined;
+      : internal?.teamWorkTaskId
+        ? 'team-dispatched-work'
+        : sideChat
+          ? 'side-chat'
+          : undefined;
     const shellSnapshot =
       !sideChat && modeAllowsTool(conversationMode, 'shell')
         ? await options.commands?.snapshot(snapshotMode).catch(() => undefined)
@@ -281,6 +298,8 @@ export function createChatService(
       conversationMode,
       variant,
     );
+    if (variant === 'team-work-question' && !model.toolsSupported)
+      throw new ChatServiceError('team-work-model-unavailable', '当前角色模型不支持回答交办提问');
     if (disposed) throw new ChatServiceError('chat-service-closed', '聊天服务正在关闭');
     const sessionId =
       input.sessionId ??
@@ -367,6 +386,8 @@ export function createChatService(
         );
       },
       ...(internal?.origin ? { origin: internal.origin } : {}),
+      ...(internal?.teamWorkSelection ? { teamWorkSelection: internal.teamWorkSelection } : {}),
+      ...(internal?.teamWorkTaskId ? { teamWorkTaskId: internal.teamWorkTaskId } : {}),
       ...(internal?.agentTask ? { agentTaskId: internal.agentTask.taskId } : {}),
       // 普通用户发送不越过已有排队消息；排队派发自身携带领取条件。
       ...(queuedInput
@@ -669,10 +690,11 @@ export function createChatService(
       connection: ChatModelConnection,
       profile: UserProfile,
     ) {
-      const input = teamDirectInputSchema.parse(value);
+      const { workDispatch, ...input } = teamDirectInputSchema.parse(value);
       const sessionId = teamDirectSessionId(input.characterId);
       return startRun({ ...input, sessionId, conversationMode: 'chat' }, connection, profile, {
         teamDirect: true,
+        ...(workDispatch ? { teamWorkSelection: workDispatch } : {}),
       });
     },
     startRun,

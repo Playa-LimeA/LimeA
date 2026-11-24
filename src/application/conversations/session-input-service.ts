@@ -129,12 +129,17 @@ export function createSessionInputService(options: {
         code === 'chat-service-closed'
       )
         return false;
-      report(error);
+      const modelUnavailable = code === 'team-work-model-unavailable';
+      if (!modelUnavailable) report(error);
       // 准备期间队首可能已变化（移除了附件、删除了旧队首或继续了队列）：只有失败的候选
       // 仍是当前可派发队首时才暂停；否则重新取队首。
       if (!(await stillHead(candidate))) return true;
+      if (modelUnavailable && resolvingRevision !== modelRevision) return true;
       await options.store
-        .pauseSessionInputQueue({ sessionId, reason: 'dispatch-failed' })
+        .pauseSessionInputQueue({
+          sessionId,
+          reason: modelUnavailable ? 'model-unavailable' : 'dispatch-failed',
+        })
         .catch(report);
       changed(sessionId);
       return false;

@@ -1,4 +1,9 @@
-import { isTeamHostInput, teamUserCanCall } from '../../shared/contracts/team-notice.ts';
+import {
+  isTeamHostInput,
+  isTeamWorkTool,
+  teamCanCall,
+} from '../../shared/contracts/team-notice.ts';
+import { isTeamWorkQuestion } from '../../shared/contracts/team-work.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
 import { randomUUID } from 'node:crypto';
 import type { ModelMessage } from 'ai';
@@ -176,13 +181,22 @@ export function createRunController(options: RunControllerOptions) {
             ? {
                 ...options.tools,
                 definitions: teamDirect
-                  ? options.tools.definitions.filter((tool) =>
-                      teamUserCanCall(record.requestKey, tool.name),
-                    )
+                  ? options.tools.definitions
+                      .filter(
+                        (tool) =>
+                          teamCanCall(record.requestKey, record.inputMessageId, tool.name) &&
+                          (tool.name !== 'TeamWorkDispatch' || input.teamWorkSelection),
+                      )
+                      .map((tool) =>
+                        tool.name === 'Ask' && isTeamWorkQuestion(record.inputMessageId)
+                          ? (options.tools?.teamWorkAskDefinition ?? tool)
+                          : tool,
+                      )
                   : [
                       ...[...options.tools.definitions, ...(imageTool ? [imageTool] : [])].filter(
                         (tool) =>
                           tool.name !== 'TeamMessage' &&
+                          !isTeamWorkTool(tool.name) &&
                           (Boolean(input.workspaceRoot) ||
                             tool.name === 'GenerateImage' ||
                             isBudgetedContextTool(tool.name)) &&
@@ -437,6 +451,8 @@ export function createRunController(options: RunControllerOptions) {
     const requestedRunId = randomUUID();
     const record = await options.store.beginRun({
       ...(input.conversationCommand ? { conversationCommand: input.conversationCommand } : {}),
+      ...(input.teamWorkSelection ? { teamWorkSelection: input.teamWorkSelection } : {}),
+      ...(input.teamWorkTaskId ? { teamWorkTaskId: input.teamWorkTaskId } : {}),
       ...(input.agentTaskId ? { agentTaskId: input.agentTaskId } : {}),
       ...(input.origin ? { origin: input.origin } : {}),
       ...(input.queuedInput ? { queuedInput: input.queuedInput } : {}),

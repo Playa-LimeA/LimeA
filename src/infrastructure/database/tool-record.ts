@@ -1,4 +1,8 @@
-import { parseAskResult } from '../../shared/contracts/tools/ask.ts';
+import {
+  askAnswerSourcesSchema,
+  readSavedAskAnswers,
+  savedAskResult,
+} from '../../shared/contracts/tools/ask.ts';
 import { settleGeneratedImages } from './image-generation.ts';
 import { settleMcpCalls } from './mcp.ts';
 import type { DatabaseSync } from 'node:sqlite';
@@ -74,20 +78,20 @@ export function readToolExecution(db: DatabaseSync, executionId: string): ToolEx
         )
         .get(executionId, String(record.runId))
     : undefined;
-  const savedAskResult =
+  const retainedAskResult =
     record.name === 'Ask' &&
     !resultJson &&
     question &&
     (question['status'] === 'answered' || question['status'] === 'timeout')
-      ? parseAskResult({
-          type: 'ask-answer',
-          source: question['status'] === 'answered' ? 'user' : 'timeout',
-          answers: JSON.parse(String(question['answers_json'])),
-        })
+      ? savedAskResult(
+          question['status'],
+          readSavedAskAnswers(String(question['answers_json'])),
+          question['status'] === 'answered' ? readDelegatedAskSources(db, executionId) : undefined,
+        )
       : undefined;
   return {
     ...record,
-    ...(savedAskResult ? { savedAskResult } : {}),
+    ...(retainedAskResult ? { savedAskResult: retainedAskResult } : {}),
     ...(savedQuizGrades ? { savedQuizGrades } : {}),
     ...(question?.['status'] === 'pending' && question['run_status'] === 'running'
       ? { questionPending: true }
@@ -105,6 +109,21 @@ export function readToolExecution(db: DatabaseSync, executionId: string): ToolEx
     ...(errorCode ? { errorCode: String(errorCode) } : {}),
     ...(errorMessage ? { errorMessage: String(errorMessage) } : {}),
   } as unknown as ToolExecution;
+}
+
+function readDelegatedAskSources(db: DatabaseSync, executionId: string) {
+  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='team_work_questions'").get())
+    return undefined;
+  const row = db
+    .prepare(
+      `SELECT tw.answer_sources_json
+       FROM team_work_questions tw JOIN tool_questions q ON q.question_id=tw.parent_question_id
+       WHERE q.execution_id=?`,
+    )
+    .get(executionId);
+  return typeof row?.answer_sources_json === 'string'
+    ? askAnswerSourcesSchema.parse(JSON.parse(row.answer_sources_json))
+    : undefined;
 }
 export function toolView(record: ToolExecution, inputText = ''): ChatToolView {
   const { runId: _run, messageId: _message, result, ...view } = record;

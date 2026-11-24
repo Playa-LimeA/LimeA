@@ -19,9 +19,19 @@ export function AskRenderer(props: ToolRendererProps) {
           {result?.source === 'timeout' && <p className="chat-tool-note">{t('ask.timedOut')}</p>}
           {input?.questions.map((question) => {
             const answer = result?.answers.find((value) => value.id === question.id);
+            const source = result?.answerSources?.find((value) => value.id === question.id)?.source;
             return (
               <div key={question.id}>
                 <h4>{question.question}</h4>
+                {source && (
+                  <small>
+                    {t(
+                      source === 'role'
+                        ? 'chat.team.workAnswerFromRole'
+                        : 'chat.team.workAnswerFromUser',
+                    )}
+                  </small>
+                )}
                 <p>
                   {answer
                     ? [

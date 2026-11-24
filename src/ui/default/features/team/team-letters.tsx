@@ -5,6 +5,7 @@ import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-libra
 import type { ChatMessage } from '../../../../shared/contracts/chat';
 import { isTeamHostInput } from '../../../../shared/contracts/team-notice';
 import type { TeamLetter } from '../../../../shared/contracts/team-messaging';
+import type { TeamWorkTask } from '../../../../shared/contracts/team-work';
 import { TeamAvatar, type TeamMessage, type TeamPerson } from './team-conversations';
 
 export function useTeamLetters(services: DesktopApi, id: string, active: boolean) {
@@ -46,9 +47,14 @@ export function useTeamLetters(services: DesktopApi, id: string, active: boolean
   return { letters, failed, retry };
 }
 
-export function teamTranscript(history: ChatMessage[], letters: TeamLetter[]): TeamMessage[] {
+export function teamTranscript(
+  history: ChatMessage[],
+  letters: TeamLetter[],
+  tasks: TeamWorkTask[],
+): TeamMessage[] {
   const rows: TeamMessage[] = [];
   const pending = new Map(letters.map((letter) => [letter.executionId, letter]));
+  const pendingTasks = new Map(tasks.map((task) => [task.sourceExecutionId, task]));
   function appendLetter(letter: TeamLetter) {
     rows.push({
       id: letter.executionId,
@@ -57,6 +63,9 @@ export function teamTranscript(history: ChatMessage[], letters: TeamLetter[]): T
       role: 'member',
       letter,
     });
+  }
+  function appendTask(workTask: TeamWorkTask, at = workTask.createdAt) {
+    rows.push({ id: workTask.taskId, at, text: '', role: 'member', workTask });
   }
   for (const message of history) {
     if (message.role === 'user' && isTeamHostInput(message.messageId)) {
@@ -116,6 +125,11 @@ export function teamTranscript(history: ChatMessage[], letters: TeamLetter[]): T
           appendLetter(letter);
           pending.delete(executionId);
         }
+        const task = pendingTasks.get(executionId);
+        if (task) {
+          appendTask(task, part.startedAt);
+          pendingTasks.delete(executionId);
+        }
       }
       if (part.kind !== 'text') continue;
       const paragraphs = message.role === 'assistant' ? part.text.split(/\n\s*\n/) : [part.text];
@@ -131,6 +145,7 @@ export function teamTranscript(history: ChatMessage[], letters: TeamLetter[]): T
     }
   }
   for (const letter of pending.values()) appendLetter(letter);
+  for (const task of pendingTasks.values()) appendTask(task);
   return rows.sort((a, b) => a.at - b.at);
 }
 

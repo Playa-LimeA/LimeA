@@ -4,7 +4,13 @@ import {
 } from '../../application/conversations/team-messaging.ts';
 import { deviceTimeNotice } from '../../application/conversations/command-authorization.ts';
 import { teamDirectSessionId } from '../../application/conversations/team-direct-session.ts';
-import { isTeamUserRun, teamUserCanCall } from '../../shared/contracts/team-notice.ts';
+import { createTeamWorkService } from '../../application/conversations/team-work-service.ts';
+import {
+  createTeamWorkAnswerTool,
+  createTeamWorkAskTool,
+} from '../../harness/tools/builtin/ask.ts';
+import { isTeamUserRun, isTeamWorkTool, teamCanCall } from '../../shared/contracts/team-notice.ts';
+import { isTeamWorkQuestion } from '../../shared/contracts/team-work.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
 import { createMcpService } from '../../application/mcp/mcp-service.ts';
 import { createFileBrowserSystem } from '../../infrastructure/filesystem/file-browser-system.ts';
@@ -207,6 +213,10 @@ export function composeServices(options: {
   const questions = createQuestionService({
     store: database.store,
     readAskSettings: options.readAskSettings,
+    onTeamQuestionPending(sessionId) {
+      inputsChanged(sessionId);
+      void reconcileTeamWork().catch(reportTeamWorkError);
+    },
   });
   const stream = createConversationStream({ store: database.store, emit: options.onChatEvent });
   const characters = createCharacterService({
@@ -216,6 +226,7 @@ export function composeServices(options: {
   const characterLibrary = createCharacterLibraryService({
     store: database.store,
     legacy: () => characters.settings(),
+    onDeleted: () => void reconcileTeamWork().catch(reportTeamWorkError),
   });
   const characterMarketPreferences = createCharacterMarketPreferencesStore(
     join(options.dataDirectory, 'character-market-preferences.json'),
@@ -637,6 +648,22 @@ export function composeServices(options: {
     options.onChatEvent({ type: 'session-inputs-changed', sessionId });
   // 运行内核先于队列服务创建；完成事件经引用转交，避免循环依赖。
   const sessionInputsRef: { current?: SessionInputService } = {};
+  const teamWork = createTeamWorkService({
+    store: database.store,
+    resolveModel: options.resolveModelConnection ?? (async () => null),
+    startWork: (taskId, input, model) =>
+      chat.startRun(input, model.connection, model.userProfile, { teamWorkTaskId: taskId }),
+    changed: inputsChanged,
+    wake: (sessionId) => void sessionInputsRef.current?.wake(sessionId),
+  });
+  function reportTeamWorkError(error: unknown) {
+    console.warn('[LimeA] 团队交办待核对', error);
+  }
+  async function reconcileTeamWork() {
+    const runIds = await database.store.invalidTeamWorkWaits();
+    for (const runId of runIds) runs.cancel(runId);
+    await teamWork.deliverNotices();
+  }
   function notifyTeamDelivery(letter: { senderId: string; recipientId: string }) {
     void sessionInputsRef.current?.wake(teamDirectSessionId(letter.recipientId));
     options.onChatEvent({
@@ -689,6 +716,7 @@ export function composeServices(options: {
         }
         automations.onRunFinished(event);
         sessionInputsRef.current?.onRunFinished(event);
+        void reconcileTeamWork().catch(reportTeamWorkError);
       }
       if (
         event.type === 'run-finished' ||
@@ -699,6 +727,8 @@ export function composeServices(options: {
     tools: {
       definitions: [
         teamMessageTool(database.store, notifyTeamDelivery),
+        ...teamWork.tools,
+        createTeamWorkAnswerTool(questions),
         ...createBuiltinTools({
           commands: {
             ...commands,
@@ -733,6 +763,7 @@ export function composeServices(options: {
         createContextArchiveTool(database.store),
         ...browsers.tools,
       ],
+      teamWorkAskDefinition: createTeamWorkAskTool(questions),
       store: database.store,
       readConnectionWriteStatus: (executionId) =>
         database.store.getConnectionWriteStatus(executionId),
@@ -740,9 +771,11 @@ export function composeServices(options: {
       readToolEffectStatus: (executionId, source) =>
         source === 'team-message'
           ? database.store.teamLetterStatus(executionId)
-          : source === 'image-generation'
-            ? database.store.getImageDispatchStatus(executionId)
-            : database.store.getMcpCallStatus(executionId),
+          : source === 'team-work-dispatch'
+            ? database.store.teamWorkEffectStatus(executionId)
+            : source === 'image-generation'
+              ? database.store.getImageDispatchStatus(executionId)
+              : database.store.getMcpCallStatus(executionId),
       dynamicDefinitions: (run) => [
         ...mcp.definitions(run),
         ...applyConnectionToolPolicy(
@@ -810,10 +843,16 @@ export function composeServices(options: {
       },
       authorize: async (run, record, signal, pending, definition) => {
         if (isTeamDirectSession(run.sessionId)) {
-          if (teamUserCanCall(run.requestKey, record.name)) return { workspaceRoot: '', signal };
+          if (
+            teamCanCall(run.requestKey, run.inputMessageId, record.name) &&
+            (!isTeamWorkQuestion(run.inputMessageId) ||
+              (await database.store.getTeamWorkNotice(run.inputMessageId, run.sessionId)))
+          )
+            return { workspaceRoot: '', signal };
           throw new FileReadError('team-tools-unavailable');
         }
-        if (record.name === 'TeamMessage') throw new FileReadError('team-tools-unavailable');
+        if (record.name === 'TeamMessage' || isTeamWorkTool(record.name))
+          throw new FileReadError('team-tools-unavailable');
         await rejectSideChatTools(database.store, run.sessionId);
         await agents.checkPermission(run);
         if (isMcpToolName(record.name))
@@ -1067,7 +1106,10 @@ export function composeServices(options: {
       async nextSessionInput(input) {
         const candidate = await database.store.nextSessionInput(input);
         // 包括刚清理失效来信、收件轮已结束、以及原发件人队列腾出空间。
-        if (isTeamDirectSession(input.sessionId)) await deliverTeamReplies(input.sessionId);
+        if (isTeamDirectSession(input.sessionId)) {
+          await deliverTeamReplies(input.sessionId);
+          await teamWork.deliverNotices();
+        }
         return candidate;
       },
     },
@@ -1081,6 +1123,8 @@ export function composeServices(options: {
   async function resumeTeamNotices(reason: 'startup' | 'model-available') {
     if (reason === 'model-available') sessionInputs.onModelChange();
     await deliverTeamReplies();
+    await reconcileTeamWork();
+    await teamWork.recover();
     const sessions = await database.store.resumeTeamNoticeQueues(reason);
     await Promise.all(sessions.map(sessionInputs.wake));
   }
@@ -1097,8 +1141,14 @@ export function composeServices(options: {
     moments: moments.api,
     teamMessaging: {
       modelAvailable: () => resumeTeamNotices('model-available'),
-      teamRoster: database.store.teamRoster,
+      async teamRoster(input: Parameters<typeof database.store.teamRoster>[0]) {
+        const roster = await database.store.teamRoster(input);
+        await reconcileTeamWork();
+        return roster;
+      },
       listTeamLetters: database.store.listTeamLetters,
+      listTeamWorkTasks: (characterId: string) =>
+        database.store.listTeamWorkTasks(teamDirectSessionId(characterId)),
     },
     mcp: mcp.api,
     knowledge: knowledgeManagement,
@@ -1157,6 +1207,7 @@ export function composeServices(options: {
       try {
         await files.dispose();
         await automations.dispose();
+        await teamWork.dispose();
         await sessionInputs.dispose();
         await chat.dispose();
         await agents.dispose();

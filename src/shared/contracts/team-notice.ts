@@ -1,3 +1,5 @@
+import { isTeamWorkInput, isTeamWorkQuestion } from './team-work.ts';
+
 // Model-triggered Team inputs have a host-owned identity separate from user messages.
 const noticePrefix = 'team-letter:';
 export type TeamNoticeKind = 'note' | 'ask' | 'reply';
@@ -13,10 +15,25 @@ export const isTeamNoticeInput = (inputId: string) => inputId.startsWith(noticeP
 const schedulePrefix = 'team-schedule:';
 export const teamScheduleInputId = (slot: string) => schedulePrefix + slot;
 export const isTeamScheduleInput = (id: string) => id.startsWith(schedulePrefix);
-export const isTeamHostInput = (id: string) => isTeamScheduleInput(id) || isTeamNoticeInput(id);
+export const isTeamHostInput = (id: string) =>
+  isTeamScheduleInput(id) || isTeamNoticeInput(id) || isTeamWorkInput(id);
 // The public direct-chat API admits only UUID request keys. Host wakeups always use a queue key.
 export const isTeamUserRun = (key: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key);
 
+export const isTeamWorkTool = (tool: string) =>
+  tool === 'TeamWorkDispatch' || tool === 'TeamWorkStatus' || tool === 'TeamWorkAnswer';
+
 export const teamUserCanCall = (key: string, tool: string) =>
-  isTeamUserRun(key) && (tool === 'TeamMessage' || tool === 'Automation' || tool === 'Ask');
+  isTeamUserRun(key) &&
+  (tool === 'TeamMessage' ||
+    tool === 'Automation' ||
+    tool === 'Ask' ||
+    tool === 'TeamWorkDispatch' ||
+    tool === 'TeamWorkStatus');
+
+export const teamCanCall = (key: string, inputId: string, tool: string) =>
+  teamUserCanCall(key, tool) ||
+  (!isTeamUserRun(key) &&
+    isTeamWorkQuestion(inputId) &&
+    (tool === 'Ask' || tool === 'TeamWorkAnswer'));

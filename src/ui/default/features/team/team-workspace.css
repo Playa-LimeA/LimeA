@@ -761,6 +761,36 @@ button.team-title-pill[aria-expanded='true'] {
 .team-bubble-self .team-member-mention {
   color: inherit;
 }
+.team-work-receipt {
+  display: grid;
+  gap: var(--ui-space-2);
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+.team-work-receipt header,
+.team-work-receipt-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
+.team-work-receipt svg {
+  flex: none;
+  width: var(--ui-icon-sm);
+  height: var(--ui-icon-sm);
+}
+.team-work-receipt-status {
+  margin: 0;
+  font-size: var(--ui-text-xs);
+  color: var(--muted-foreground);
+}
+.team-work-receipt-result {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.team-work-receipt button {
+  justify-self: start;
+}
 .team-member-mention:hover {
   text-decoration: underline;
 }

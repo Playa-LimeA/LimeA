@@ -1,3 +1,4 @@
+import { closeUnavailableTeamWork } from './team-work-notices.ts';
 import { suspendUnavailableSchedules } from './team-automations.ts';
 import { teamDirectory, noticeEnvelope } from './team-notices.ts';
 import { queueTeamReplies, listTeamReplyReceipts } from './team-replies.ts';
@@ -58,6 +59,7 @@ export function createTeamMessagingRepositories(
           }
         }
         suspendUnavailableSchedules(db, Date.now());
+        closeUnavailableTeamWork(db);
         return {
           memberIds: db
             .prepare('SELECT character_id FROM team_company_members ORDER BY rowid')
@@ -86,7 +88,7 @@ export function createTeamMessagingRepositories(
           .prepare(
             `SELECT DISTINCT q.session_id FROM session_input_queues q
           JOIN session_inputs i ON q.session_id=i.session_id
-          WHERE i.state='queued' AND (i.input_id GLOB 'team-letter:*' OR i.input_id GLOB 'team-schedule:*') AND q.session_id GLOB 'team-dm-*'
+          WHERE i.state='queued' AND (i.input_id GLOB 'team-letter:*' OR i.input_id GLOB 'team-schedule:*' OR i.input_id GLOB 'team-work:*') AND q.session_id GLOB 'team-dm-*'
           AND (q.paused=0 OR q.pause_reason IN ('model-unavailable','dispatch-failed') OR (?='startup' AND q.pause_reason='restart'))`,
           )
           .all(reason);

@@ -27,6 +27,7 @@ import {
 export function createCharacterLibraryService(options: {
   store: CharacterLibraryStore;
   legacy: () => Promise<CharacterSettingsView>;
+  onDeleted?: () => void;
 }) {
   const readBounded = async (path: string, limit: number) => {
     const file = await open(path, 'r');
@@ -192,6 +193,7 @@ export function createCharacterLibraryService(options: {
           break;
         case 'delete':
           await options.store.deleteCharacter(input.characterId);
+          options.onDeleted?.();
           result = null;
           break;
         case 'save': {

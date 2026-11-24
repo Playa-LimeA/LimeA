@@ -1,0 +1,90 @@
+import { z } from 'zod';
+import type { AskInput } from './tools/ask.ts';
+import { todoSummarySchema } from './tools/todo.ts';
+import { permissionModeSchema } from './workspaces.ts';
+
+const id = z.string().min(1).max(128);
+
+export const teamWorkSelectionSchema = z
+  .object({ workspaceId: id, permissionMode: permissionModeSchema.optional() })
+  .strict();
+export type TeamWorkSelection = z.infer<typeof teamWorkSelectionSchema>;
+
+export const teamWorkDispatchInputSchema = z
+  .object({
+    title: z.string().trim().min(1).max(120),
+    instructions: z.string().trim().min(1).max(16000),
+    permissionMode: permissionModeSchema.optional(),
+  })
+  .strict();
+export type TeamWorkDispatchInput = z.infer<typeof teamWorkDispatchInputSchema>;
+
+export const teamWorkStatusInputSchema = z.object({ taskId: id.optional() }).strict();
+export const teamWorkReceiptSchema = z.object({ type: z.literal('team-work-task'), taskId: id });
+export const teamWorkTaskSchema = z.object({
+  taskId: id,
+  sourceSessionId: id,
+  sourceRunId: id,
+  sourceExecutionId: id,
+  characterId: id,
+  title: z.string(),
+  workspaceId: id,
+  permissionMode: permissionModeSchema,
+  status: z.enum([
+    'queued',
+    'running',
+    'waiting-role',
+    'waiting-user',
+    'waiting-approval',
+    'completed',
+    'failed',
+    'cancelled',
+    'interrupted',
+  ]),
+  workSessionId: id.nullable(),
+  workRunId: id.nullable(),
+  result: z.string().nullable(),
+  progress: todoSummarySchema.optional(),
+  deliveryIssue: z
+    .enum([
+      'queue-full',
+      'model-unavailable',
+      'dispatch-failed',
+      'role-unavailable',
+      'role-busy',
+      'role-interrupted',
+    ])
+    .optional(),
+  createdAt: z.number(),
+  updatedAt: z.number(),
+});
+export type TeamWorkTask = z.infer<typeof teamWorkTaskSchema>;
+
+export interface TeamWorkPending extends TeamWorkTask {
+  instructions: string;
+  requestKey: string;
+  profileId: string | null;
+  offeringId: string | null;
+}
+
+export type TeamWorkNotice =
+  | { type: 'team-work-result'; task: TeamWorkTask }
+  | {
+      type: 'team-work-question';
+      task: TeamWorkTask;
+      questionId: string;
+      questions: AskInput['questions'];
+      instructions: string;
+    };
+
+export const teamWorkStatusResultSchema = z.object({
+  type: z.literal('team-work-status'),
+  tasks: z.array(teamWorkTaskSchema).max(12),
+});
+
+export const teamWorkInputPrefix = 'team-work:';
+export const teamWorkQuestionPrefix = `${teamWorkInputPrefix}ask:`;
+export const teamWorkResultPrefix = `${teamWorkInputPrefix}result:`;
+export const isTeamWorkInput = (inputId: string) =>
+  inputId.startsWith(teamWorkQuestionPrefix) || inputId.startsWith(teamWorkResultPrefix);
+export const isTeamWorkQuestion = (inputId: string) => inputId.startsWith(teamWorkQuestionPrefix);

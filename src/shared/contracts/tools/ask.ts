@@ -105,6 +105,25 @@ export const askAnswerSchema = z
   })
   .strict();
 
+const askAnswersSchema = z.array(askAnswerSchema).min(1).max(4);
+
+export const teamWorkAskInputSchema = askInputSchema.safeExtend({
+  roleAnswers: z.array(askAnswerSchema).max(4).optional(),
+});
+export const teamWorkAnswerInputSchema = z.object({ answers: askAnswersSchema }).strict();
+export const teamWorkAnswerResultSchema = z
+  .object({
+    type: z.literal('team-work-answer'),
+    status: z.enum(['answered', 'timeout', 'cancelled', 'expired']),
+  })
+  .strict();
+
+export const askAnswerSourcesSchema = z
+  .array(z.object({ id: askIdSchema, source: z.enum(['role', 'user']) }).strict())
+  .min(1)
+  .max(4);
+export type AskAnswerSources = z.infer<typeof askAnswerSourcesSchema>;
+
 export const askResultSchema = z
   .object({
     type: z.literal('ask-answer'),
@@ -112,15 +131,24 @@ export const askResultSchema = z
       .array(askAnswerSchema)
       .max(4)
       .refine((answers) => new Set(answers.map((answer) => answer.id)).size === answers.length),
-    source: z.enum(['user', 'timeout']),
+    source: z.enum(['user', 'timeout', 'team']),
+    answerSources: askAnswerSourcesSchema.optional(),
   })
   .strict()
   .superRefine((result, ctx) => {
     if (result.source === 'timeout' && result.answers.length !== 0) {
       ctx.addIssue({ code: 'custom', path: ['answers'], message: '超时不得携带未提交草稿' });
     }
-    if (result.source === 'user' && result.answers.length === 0) {
+    if (result.source !== 'timeout' && result.answers.length === 0) {
       ctx.addIssue({ code: 'custom', path: ['answers'], message: '用户提交必须包含本批所有题目' });
+    }
+    if (
+      result.source === 'team'
+        ? result.answerSources?.length !== result.answers.length ||
+          result.answers.some((answer, index) => result.answerSources?.[index]?.id !== answer.id)
+        : result.answerSources !== undefined
+    ) {
+      ctx.addIssue({ code: 'custom', path: ['answerSources'], message: '答案来源必须逐题对应' });
     }
   });
 
@@ -144,6 +172,7 @@ export class AskError extends Error {
 }
 
 export type AskInput = z.infer<typeof askInputSchema>;
+export type TeamWorkAskInput = z.infer<typeof teamWorkAskInputSchema>;
 export type AskAnswer = z.infer<typeof askAnswerSchema>;
 export type AskResult = z.infer<typeof askResultSchema>;
 export type AskQuestionView = Omit<AskInput['questions'][number], 'options'> & {
@@ -163,6 +192,9 @@ export interface ToolQuestion {
   remainingMs: number | null;
   status: QuestionStatus;
   answers: AskAnswer[] | null;
+  delegatedTo?: { characterId: string; sessionId: string };
+  relatedQuestionId?: string;
+  answerSources?: AskAnswerSources;
   createdAt: number;
   decidedAt: number | null;
 }
@@ -184,7 +216,7 @@ export const DEFAULT_ASK_SETTINGS: AskSettings = { askAnswerTimeoutMs: null };
 export const answerQuestionInputSchema = z
   .object({
     questionId: z.string().min(1).max(192),
-    answers: z.array(askAnswerSchema).min(1).max(4),
+    answers: askAnswersSchema,
   })
   .strict();
 export type AnswerQuestionInput = z.infer<typeof answerQuestionInputSchema>;
@@ -202,7 +234,7 @@ export function normalizeAskAnswers(
   questions: readonly AskQuestionView[],
   value: unknown,
 ): AskAnswer[] {
-  const parsed = z.array(askAnswerSchema).min(1).max(4).safeParse(value);
+  const parsed = askAnswersSchema.safeParse(value);
   if (!parsed.success || parsed.data.length !== questions.length)
     throw new AskError('ask-answer-invalid');
   const answers = new Map(parsed.data.map((answer) => [answer.id, answer]));
@@ -236,6 +268,35 @@ export function parseAskInput(value: unknown): AskInput {
     throw new AskError('ask-invalid-input');
   return parsed;
 }
+export function parseTeamWorkAskInput(value: unknown): TeamWorkAskInput {
+  const parsed = teamWorkAskInputSchema.parse(value);
+  if (new TextEncoder().encode(JSON.stringify(parsed)).byteLength > ASK_INPUT_MAX_BYTES)
+    throw new AskError('ask-invalid-input');
+  return parsed;
+}
+
+/** Early histories stored free-form answer text as `text`. Keep the saved rows intact. */
+export function readSavedAskAnswers(value: string): AskAnswer[] {
+  return (JSON.parse(value) as (AskAnswer & { text?: string })[]).map(({ text, ...answer }) => {
+    if (!text?.trim()) return answer;
+    if (answer.selected.length) return { ...answer, note: answer.note ?? text };
+    return { ...answer, custom: answer.custom ?? text };
+  });
+}
+
+export function savedAskResult(
+  status: 'answered' | 'timeout',
+  answers: AskAnswer[] | null,
+  answerSources?: AskAnswerSources,
+): AskResult {
+  return parseAskResult({
+    type: 'ask-answer',
+    source: status === 'timeout' ? 'timeout' : answerSources ? 'team' : 'user',
+    answers,
+    ...(answerSources && { answerSources }),
+  });
+}
+
 export function parseAskResult(value: unknown): AskResult {
   const parsed = askResultSchema.parse(value);
   if (new TextEncoder().encode(JSON.stringify(parsed)).byteLength > ASK_RESULT_MAX_BYTES)

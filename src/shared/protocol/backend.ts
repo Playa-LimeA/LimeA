@@ -29,6 +29,7 @@ export interface BackendModelConnection {
 export interface BackendModelContext {
   connection: BackendModelConnection;
   userProfile: UserProfile;
+  selection?: { profileId: string; offeringId: string };
 }
 
 export type BackendOperation =
@@ -313,6 +314,7 @@ export type BackendOperation =
   | { type: 'team-roster'; input: import('../contracts/team-messaging').TeamRosterRequest }
   | { type: 'list-team-letters'; characterId: string }
   | { type: 'list-team-direct-chats' }
+  | { type: 'list-team-work-tasks'; characterId: string }
   | {
       type: 'start-team-direct-run';
       input: import('../contracts/team-direct').TeamDirectInput;

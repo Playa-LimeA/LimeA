@@ -428,5 +428,15 @@
     "id": "0094_team_automations",
     "file": "0094_team_automations.sql",
     "sha256": "d841d4299245bce748a01cde4816d50656a2ce1cba27ed93e7daf55c12b6aa6f"
+  },
+  {
+    "id": "0095_team_work_dispatch",
+    "file": "0095_team_work_dispatch.sql",
+    "sha256": "7659391801199189c836dcfa5cc5b43595c162505f39037371e3841bcb44b735"
+  },
+  {
+    "id": "0096_team_work_questions",
+    "file": "0096_team_work_questions.sql",
+    "sha256": "1b8495b39ecc7d0b4a093dfa2e7ec5c40e8876577e90e35a60e18297955c5856"
   }
 ]

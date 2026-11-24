@@ -8,10 +8,12 @@ import {
   answerQuestionInputSchema,
   askSettingsSchema,
   parseAskInput,
-  parseAskResult,
+  savedAskResult,
+  type AskAnswer,
   type AskInput,
   type AskResult,
   type AskSettings,
+  type TeamWorkAskInput,
   type ToolQuestion,
   type AnswerQuestionInput,
   type AskErrorCode,
@@ -27,6 +29,7 @@ import {
 export function createQuestionService(options: {
   store: QuestionStore;
   readAskSettings(signal: AbortSignal): Promise<AskSettings>;
+  onTeamQuestionPending?(sessionId: string): void;
 }) {
   type Waiter = { wake(): void; refresh(): Promise<void>; failure?: unknown };
   const waiting = new Map<string, Waiter>();
@@ -56,10 +59,24 @@ export function createQuestionService(options: {
       entry.wake();
     }
   }
+  async function questionChanged(record: ToolQuestion): Promise<void> {
+    const relatedId = record.relatedQuestionId;
+    const entry = waiting.get(record.questionId);
+    const related = relatedId ? waiting.get(relatedId) : undefined;
+    await Promise.all([
+      entry && changed(entry),
+      related &&
+        relatedId &&
+        stored(() => options.store.getQuestion(relatedId)).then((saved) => {
+          if (saved && saved.status !== 'pending') return changed(related);
+        }),
+    ]);
+  }
   async function waitForAnswers(
     raw: AskInput,
     scope: ToolScope,
     toolName: 'Ask' | 'PopQuiz' | 'BrowserControl',
+    roleAnswers?: AskAnswer[],
   ): Promise<AskResult> {
     if (closed || scope.signal.aborted) throw new AskError('ask-cancelled');
     if (!scope.executionId || !scope.runId) throw new AskError('ask-invalid-input');
@@ -67,7 +84,7 @@ export function createQuestionService(options: {
     let settings: AskSettings;
     try {
       settings =
-        toolName === 'BrowserControl'
+        toolName === 'BrowserControl' || roleAnswers !== undefined
           ? { askAnswerTimeoutMs: null }
           : askSettingsSchema.parse(await options.readAskSettings(scope.signal));
     } catch (error) {
@@ -107,7 +124,7 @@ export function createQuestionService(options: {
           schedule(record);
           return;
         }
-        await changed(entry);
+        await questionChanged(record);
       } catch (error) {
         entry.failure = error;
         entry.wake();
@@ -120,10 +137,13 @@ export function createQuestionService(options: {
           executionId: scope.executionId!,
           toolName,
           questions: input,
+          ...(roleAnswers !== undefined && { roleAnswers }),
           timeoutMs: settings.askAnswerTimeoutMs,
         }),
       );
       created = true;
+      if (record.status === 'pending' && record.delegatedTo)
+        options.onTeamQuestionPending?.(record.delegatedTo.sessionId);
       await entry.refresh();
       if (record.status === 'pending' && !scope.signal.aborted) {
         schedule(record);
@@ -134,11 +154,7 @@ export function createQuestionService(options: {
       const saved = await stored(() => options.store.getQuestion(questionId));
       if (!saved || (saved.status !== 'answered' && saved.status !== 'timeout'))
         throw new AskError('ask-expired');
-      const result = parseAskResult({
-        type: 'ask-answer',
-        source: saved.status === 'answered' ? 'user' : 'timeout',
-        answers: saved.answers,
-      });
+      const result = savedAskResult(saved.status, saved.answers, saved.answerSources);
       completed = true;
       return result;
     } finally {
@@ -146,7 +162,10 @@ export function createQuestionService(options: {
       scope.signal.removeEventListener('abort', abort);
       waiting.delete(questionId);
       if (created && !completed) {
-        await stored(() => options.store.settleQuestion({ questionId, reason: 'cancelled' }));
+        const record = await stored(() =>
+          options.store.settleQuestion({ questionId, reason: 'cancelled' }),
+        );
+        await questionChanged(record);
         await entry.refresh();
       }
     }
@@ -159,6 +178,23 @@ export function createQuestionService(options: {
     },
     ask(raw: AskInput, scope: ToolScope): Promise<AskResult> {
       return waitForAnswers(raw, scope, 'Ask');
+    },
+    askTeamWork(
+      { questions, roleAnswers }: TeamWorkAskInput,
+      scope: ToolScope,
+    ): Promise<AskResult> {
+      return waitForAnswers({ questions }, scope, 'Ask', roleAnswers ?? []);
+    },
+    async answerTeamWork(answers: AskAnswer[], scope: ToolScope) {
+      if (closed || scope.signal.aborted) throw new AskError('ask-cancelled');
+      const executionId = scope.executionId;
+      if (!executionId) throw new AskError('ask-invalid-input');
+      const record = await stored(() =>
+        options.store.answerTeamWorkQuestion({ executionId, answers }),
+      );
+      await questionChanged(record);
+      if (record.status === 'pending') throw new AskError('ask-expired');
+      return { type: 'team-work-answer' as const, status: record.status };
     },
     async popQuiz(raw: PopQuizInput, scope: ToolScope) {
       const input = parsePopQuizInput(raw);
@@ -227,8 +263,7 @@ export function createQuestionService(options: {
       const input = answerQuestionInputSchema.safeParse(raw);
       if (!input.success) throw new AskError('ask-answer-invalid');
       const record = await stored(() => options.store.answerQuestion(input.data));
-      const entry = waiting.get(record.questionId);
-      if (entry) await changed(entry);
+      await questionChanged(record);
       if (record.status !== 'answered') throw new AskError('ask-expired');
       return record;
     },

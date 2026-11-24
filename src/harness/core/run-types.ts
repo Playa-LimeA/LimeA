@@ -12,6 +12,8 @@ import type { ToolExecution, ToolStore } from '../ports/tool-store.ts';
 
 export interface StartRun {
   conversationCommand?: { requestKey: string; attempt: number };
+  teamWorkSelection?: import('../../shared/contracts/team-work.ts').TeamWorkSelection;
+  teamWorkTaskId?: string;
   inputContext?: import('../../shared/contracts/message-input-context.ts').MessageInputContext;
   /** 应用层从可见正文和持久任务上下文生成的模型输入。 */
   modelContent?: string;
@@ -103,6 +105,7 @@ export interface RunControllerOptions {
   onDiagnostic?: (event: string, detail: unknown) => void;
   tools?: {
     definitions: readonly ToolDefinition[];
+    teamWorkAskDefinition?: ToolDefinition;
     imageGenerationDefinition?: () => Promise<ToolDefinition | undefined>;
     dynamicDefinitions?: (run: RunRecord) => readonly ToolDefinition[];
     interactionPolicy?: (run: RunRecord) => Promise<{

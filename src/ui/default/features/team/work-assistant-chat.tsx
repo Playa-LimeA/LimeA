@@ -8,6 +8,7 @@ import { TeamAvatar } from './team-conversations';
 import { useTeamModelPicker } from './use-team-model-picker';
 import type { ModelSettingsView } from '../../../../shared/contracts/chat';
 import { TeamDirectChat, TeamModelLoading } from './team-direct-chat';
+import type { TeamWorkDraft } from './team-work-dispatch';
 import { useTeamDirectChats } from './use-team-direct-chats';
 import { useTeamMembers } from './use-team-members';
 
@@ -19,8 +20,10 @@ export function WorkAssistantChat({
   onModelSelected,
   onOpenAutomation,
   onOpenMember,
+  onOpenWork,
 }: {
   onOpenAutomation: (id: string) => void;
+  onOpenWork: (id: string) => void;
   services: DesktopApi;
   active: boolean;
   nickname: string;
@@ -38,6 +41,7 @@ export function WorkAssistantChat({
     company?.memberIds,
   );
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [workDrafts, setWorkDrafts] = useState<Record<string, TeamWorkDraft | undefined>>({});
   const [openedAt] = useState(Date.now);
   if (company === undefined) return <TeamCompanyLoading failed={failed} />;
   if (company?.assistantMemberId && loadState !== 'ready') {
@@ -81,6 +85,7 @@ export function WorkAssistantChat({
       </header>
       <TeamDirectChat
         onOpenAutomation={onOpenAutomation}
+        onOpenWork={onOpenWork}
         picker={models.picker}
         summary={direct.summaries[id]}
         members={
@@ -97,8 +102,13 @@ export function WorkAssistantChat({
         assistant={!member}
         welcome={welcome}
         draft={drafts[id] ?? ''}
+        workDraft={workDrafts[id]}
+        onWorkDraft={(work) => setWorkDrafts((old) => ({ ...old, [id]: work }))}
         onDraft={(text) => setDrafts((old) => ({ ...old, [id]: text }))}
-        onAccepted={(text) => setDrafts((old) => (old[id] === text ? { ...old, [id]: '' } : old))}
+        onAccepted={(text) => {
+          setDrafts((old) => (old[id] === text ? { ...old, [id]: '' } : old));
+          setWorkDrafts((old) => (old[id] === workDrafts[id] ? { ...old, [id]: undefined } : old));
+        }}
         directoryLoading={direct.loading}
         directoryFailed={direct.loadError}
         refresh={direct.refresh}

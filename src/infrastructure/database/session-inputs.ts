@@ -278,6 +278,18 @@ export function listRunSteers(db: DatabaseSync, runIds: string[]): DeliveredStee
     }));
 }
 
+export function sessionInputFits(db: DatabaseSync, sessionId: string, content: string) {
+  const pending = db
+    .prepare(
+      `SELECT count(*) n, COALESCE(sum(length(CAST(content AS BLOB))),0) b FROM session_inputs WHERE session_id=? AND state IN ${PENDING_SQL}`,
+    )
+    .get(sessionId)!;
+  return (
+    Number(pending['n']) < SESSION_INPUT_LIMITS.pendingItems &&
+    Number(pending['b']) + bytes(content) <= SESSION_INPUT_LIMITS.pendingBytes
+  );
+}
+
 /** Insert an input within its caller's transaction, sharing queue order and capacity. */
 export function enqueueSessionInput(
   db: DatabaseSync,
@@ -295,16 +307,7 @@ export function enqueueSessionInput(
   now: number,
 ) {
   ensureQueue(db, input.sessionId);
-  const pending = db
-    .prepare(
-      `SELECT count(*) n, COALESCE(sum(length(CAST(content AS BLOB))),0) b FROM session_inputs WHERE session_id=? AND state IN ${PENDING_SQL}`,
-    )
-    .get(input.sessionId)!;
-  if (
-    Number(pending['n']) >= SESSION_INPUT_LIMITS.pendingItems ||
-    Number(pending['b']) + bytes(input.content) > SESSION_INPUT_LIMITS.pendingBytes
-  )
-    return false;
+  if (!sessionInputFits(db, input.sessionId, input.content)) return false;
   const sequence = Number(
     db
       .prepare('SELECT next_sequence FROM session_input_queues WHERE session_id=?')
