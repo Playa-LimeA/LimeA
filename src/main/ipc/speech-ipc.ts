@@ -19,6 +19,7 @@ import {
   speechCloneSchema,
   MINIMAX_ENDPOINT,
   MINIMAX_PROVIDER_ID,
+  type SpeechTextPreferences,
 } from '../../shared/contracts/speech';
 import { speechError, speechErrorCode } from '../../shared/contracts/speech-error';
 
@@ -26,13 +27,16 @@ export function registerSpeechIpc(options: {
   windows: WindowManager;
   backend: ReturnType<typeof createBackendHost>;
   assertMainFrame: (event: IpcMainInvokeEvent) => void;
+  readUserProfile: () => Promise<SpeechTextPreferences>;
 }) {
   const { backend } = options;
   const channels: string[] = [];
   let owner: WebContents | undefined;
   let generation = 0;
+  const pendingStarts = new Map<string, symbol>();
   const cancel = () => {
     generation++;
+    pendingStarts.clear();
     void backend.request({ type: 'cancel-speech' }).catch(() => {});
   };
   const navigation = (
@@ -44,6 +48,7 @@ export function registerSpeechIpc(options: {
     if (mainFrame && !inPlace) cancel();
   };
   const unbind = () => {
+    pendingStarts.clear();
     owner?.off('did-start-navigation', navigation);
     owner?.off('render-process-gone', cancel);
     owner?.off('destroyed', cancel);
@@ -214,12 +219,34 @@ export function registerSpeechIpc(options: {
       },
     });
   });
-  handle(DESKTOP_IPC.startSpeech, (_event, input) =>
-    backend.request({ type: 'start-speech', input: startSpeechSchema.parse(input) }),
-  );
-  handle(DESKTOP_IPC.cancelSpeech, (_event, input) =>
-    backend.request({ type: 'cancel-speech', requestId: z.string().uuid().parse(input) }),
-  );
+  handle(DESKTOP_IPC.startSpeech, async (event, raw) => {
+    const input = startSpeechSchema.parse(raw);
+    if (!input.messageId) return backend.request({ type: 'start-speech', input });
+
+    const { requestId } = input;
+    if (pendingStarts.has(requestId)) throw speechError('speech-request-exists');
+    const pending = Symbol();
+    pendingStarts.set(requestId, pending);
+    try {
+      const { nickname, replyLanguage } = await options
+        .readUserProfile()
+        .catch(() => ({ nickname: '', replyLanguage: 'auto' as const }));
+      if (pendingStarts.get(requestId) !== pending) throw speechError('speech-cancelled');
+      options.assertMainFrame(event);
+      return backend.request({
+        type: 'start-speech',
+        input,
+        textPreferences: { nickname, replyLanguage },
+      });
+    } finally {
+      if (pendingStarts.get(requestId) === pending) pendingStarts.delete(requestId);
+    }
+  });
+  handle(DESKTOP_IPC.cancelSpeech, (_event, input) => {
+    const requestId = z.string().uuid().parse(input);
+    pendingStarts.delete(requestId);
+    return backend.request({ type: 'cancel-speech', requestId });
+  });
   handle(DESKTOP_IPC.getSpeechAudio, (_event, input) =>
     backend.request({
       type: 'get-speech-audio',

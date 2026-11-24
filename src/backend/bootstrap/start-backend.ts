@@ -305,7 +305,7 @@ export function startBackend(modelFetch: typeof fetch): void {
       case 'save-speech-settings':
         return services.speech.save(operation.input);
       case 'start-speech':
-        return services.speech.start(operation.input);
+        return services.speech.start(operation.input, operation.textPreferences);
       case 'cancel-speech':
         return services.speech.cancel(operation.requestId);
       case 'get-speech-audio':

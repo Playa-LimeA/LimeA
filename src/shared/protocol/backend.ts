@@ -157,7 +157,11 @@ export type BackendOperation =
         credential?: string | null;
       };
     }
-  | { type: 'start-speech'; input: import('../contracts/speech').StartSpeechInput }
+  | {
+      type: 'start-speech';
+      input: import('../contracts/speech').StartSpeechInput;
+      textPreferences?: import('../contracts/speech').SpeechTextPreferences;
+    }
   | { type: 'cancel-speech'; requestId?: string }
   | { type: 'get-speech-audio'; cacheKey: string }
   | {

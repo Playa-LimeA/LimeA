@@ -216,3 +216,45 @@ test('朗读清理不读出代码、图片地址和 Markdown 标记，语气增�
   assert.doesNotMatch(text, /https:|SECRET_CODE|\*\*/);
   assert.equal(enhanceMiniMaxText('哈哈，开始了', { enabled: false }), '哈哈，开始了');
 });
+
+test('朗读提示按回复语言使用昵称，空昵称时省略称呼', () => {
+  const table = (count: number) =>
+    ['| Fruit |', '| --- |', ...Array.from({ length: count }, () => '| Apple |')].join('\n');
+  const markdown = [table(5), '~~~js\ncode()\n~~~', '$$\\int x$$', '$$x^2 + 1$$'].join('\n\n');
+  assert.equal(
+    markdownToSpeechText(markdown, { nickname: ' 小林 ', replyLanguage: 'zh-CN' }).text,
+    '小林，请查看下面的表格。 小林，请查看下面的 JavaScript 代码块。 小林，请查看下面的公式。 x 的平方 加 1。',
+  );
+  assert.equal(
+    markdownToSpeechText(markdown, { nickname: 'Alex', replyLanguage: 'en-US' }).text,
+    'Alex, please see the table below. Alex, please see the JavaScript code block below. Alex, please see the formula below. x squared plus 1.',
+  );
+  assert.equal(
+    markdownToSpeechText(markdown, { nickname: ' ', replyLanguage: 'en-US' }).text,
+    'Please see the table below. Please see the JavaScript code block below. Please see the formula below. x squared plus 1.',
+  );
+  assert.equal(
+    markdownToSpeechText(table(4), { replyLanguage: 'en-US' }).text,
+    'Row 1, Fruit is Apple. Row 2, Fruit is Apple. Row 3, Fruit is Apple. Row 4, Fruit is Apple.',
+  );
+});
+
+test('跟随对话时根据正文选择朗读提示语言，忽略代码块和链接地址', () => {
+  const markdown = [
+    'See the **example** at https://example.com/中文地址中文地址。',
+    '~~~js\n// 代码注释代码注释代码注释代码注释\n~~~',
+  ].join('\n\n');
+  assert.equal(
+    markdownToSpeechText(markdown, { replyLanguage: 'auto' }).text,
+    'See the example at a link. Please see the JavaScript code block below.',
+  );
+  assert.equal(
+    markdownToSpeechText('下面是示例\n\n~~~\nlongEnglishIdentifier\n~~~', { replyLanguage: 'auto' })
+      .text,
+    '下面是示例。 请查看下面的代码块。',
+  );
+  assert.equal(
+    markdownToSpeechText('~~~\ncode()\n~~~', { replyLanguage: 'auto' }).text,
+    'Please see the code block below.',
+  );
+});

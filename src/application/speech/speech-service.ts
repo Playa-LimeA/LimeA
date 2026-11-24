@@ -18,6 +18,7 @@ import {
   type SpeechEvent,
   type SpeechCloneInput,
   type StartSpeechInput,
+  type SpeechTextPreferences,
   type SpeechTask,
 } from '../../shared/contracts/speech.ts';
 import { speechError, speechErrorCode } from '../../shared/contracts/speech-error.ts';
@@ -574,7 +575,7 @@ export function createSpeechService(options: {
       );
       return settings();
     },
-    async start(raw: StartSpeechInput) {
+    async start(raw: StartSpeechInput, textPreferences?: SpeechTextPreferences) {
       const input = startSpeechSchema.parse(raw);
       let profileId = input.profileId;
       let text = input.text;
@@ -611,7 +612,7 @@ export function createSpeechService(options: {
       if (!captured.enabled || (input.automatic && !captured.autoRead))
         throw speechError('speech-disabled');
       channels.requireReady(captured.entry, captured.configuration);
-      const converted = markdownToSpeechText(text);
+      const converted = markdownToSpeechText(text, input.messageId ? textPreferences : undefined);
       if (!converted.text || converted.text.length > 8000) throw speechError('speech-text-invalid');
       const sound = Object.fromEntries(
         Object.entries(captured.configuration.options).sort(([a], [b]) => a.localeCompare(b)),

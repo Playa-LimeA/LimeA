@@ -26,6 +26,8 @@
     "src/shared/contracts/speech.ts",
     "src/shared/contracts/speech-voices.ts",
     "src/shared/contracts/speech-error.ts",
+    "src/shared/contracts/user-profile.ts",
+    "src/shared/reply-language.ts",
     "src/application/ports/speech-provider.ts",
     "src/application/ports/image-generation-provider.ts",
     "src/shared/contracts/speech-channels.ts",

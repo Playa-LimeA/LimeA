@@ -23,6 +23,7 @@ import { withModelHttpDiagnostics, type ModelDiagnosticLogger } from './model-di
 import type { ModelFailureCapture } from '../../integrations/models/model-failure.ts';
 import { DEFAULT_USER_PROFILE, type UserProfile } from '../../shared/contracts/user-profile.ts';
 import { createUserProfilePrompt } from '../../shared/user-profile-prompt.ts';
+import { detectReplyLocale } from '../../shared/reply-language.ts';
 import type { ToolPromptLanguage } from '../../shared/contracts/tools/tool-prompt-language.ts';
 import type { createDeepSeekImageFiles } from '../../integrations/models/deepseek-image-files.ts';
 import {
@@ -73,9 +74,7 @@ function selectToolPromptLanguage(
           .map((part) => part.text)
           .join('\n');
   const sample = teamNotice ? teamNoticeLanguageSample(text) : text;
-  const hanCount = [...sample].filter((character) => /[\u3400-\u9fff]/u.test(character)).length;
-  const latinCount = [...sample].filter((character) => /[A-Za-z]/u.test(character)).length;
-  return hanCount > 0 && hanCount / Math.max(1, hanCount + latinCount) >= 0.12 ? 'zh-CN' : 'en-US';
+  return detectReplyLocale(sample);
 }
 
 function hostEnvironmentInstruction(language: ToolPromptLanguage): string {

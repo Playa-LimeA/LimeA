@@ -303,7 +303,7 @@ test('消息朗读从数据库提取最终答复，同一消息不会重复自�
         partId: 'answer',
         kind: 'text',
         ordinal: 1,
-        text: '**最终答复**',
+        text: '**最终答复**\n\n~~~js\ncode()\n~~~',
         state: 'complete',
         startedAt: 3,
         endedAt: 4,
@@ -318,10 +318,11 @@ test('消息朗读从数据库提取最终答复，同一消息不会重复自�
     messageId: 'speech-answer',
     automatic: true,
   };
-  await f.service.start(input);
+  await f.service.start(input, { nickname: 'Alex', replyLanguage: 'en-US' });
   await f.terminal(requestId);
   assert.equal(spoken.length, 1);
   assert.match(spoken[0], /最终答复/);
+  assert.match(spoken[0], /Alex, please see the JavaScript code block below/);
   assert.doesNotMatch(spoken[0], /思考|篡改/);
   await f.restart();
   await assert.rejects(
@@ -336,9 +337,20 @@ test('消息朗读从数据库提取最终答复，同一消息不会重复自�
   );
   assert.equal(spoken.length, 1);
   const manual = crypto.randomUUID();
-  await f.service.start({ ...input, requestId: manual, automatic: false });
+  await f.service.start(
+    { ...input, requestId: manual, automatic: false },
+    { nickname: 'Alex', replyLanguage: 'en-US' },
+  );
   assert.equal((await f.terminal(manual)).type, 'complete');
   assert.equal(spoken.length, 1, '手动读取复用已经生成的缓存');
+
+  const manualId = crypto.randomUUID();
+  await f.service.start(
+    { ...input, requestId: manualId, automatic: false },
+    { nickname: '', replyLanguage: 'auto' },
+  );
+  assert.equal((await f.terminal(manualId)).type, 'complete');
+  assert.deepEqual(spoken.slice(1), ['最终答复。 请查看下面的 JavaScript 代码块。']);
 });
 
 test('角色只使用绑定的音色档案，未绑定、删除和重启均不回退到其他声音', async (t) => {

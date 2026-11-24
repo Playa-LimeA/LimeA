@@ -190,7 +190,12 @@ export function registerDesktopIpc(
     return isAllowedWorkspace(roots, root, mode);
   }
 
-  const disposeSpeech = registerSpeechIpc({ windows, backend, assertMainFrame });
+  const disposeSpeech = registerSpeechIpc({
+    windows,
+    backend,
+    assertMainFrame,
+    readUserProfile: userProfile.get,
+  });
   const disposePluginMarket = registerPluginMarketIpc({ backend, assertMainFrame });
   const disposeCharacters = registerCharacterIpc({ windows, backend, assertMainFrame });
   const disposeFiles = registerFilesIpc({ backend, assertMainFrame });
