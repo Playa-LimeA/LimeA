@@ -14,6 +14,7 @@ import { notifyPluginsChanged } from '../../../../plugins/renderer/plugin-events
 import { PluginTierBadge } from './plugin-tier-badge';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
+import { Skeleton } from '../../components/ui/skeleton';
 import { GitHubIcon } from '../../components/github-icon';
 import gitcodeLogo from '../../assets/gitcode.png?url';
 import './character-market.css';
@@ -100,7 +101,7 @@ export function PluginMarketPage({
     void load();
   }, [load]);
   const install = async (item: PluginMarketItem) => {
-    if (busyRef.current) return;
+    if (loading || busyRef.current) return;
     busyRef.current = true;
     setBusy(item.id);
     setError('');
@@ -165,7 +166,7 @@ export function PluginMarketPage({
     return (
       <Button
         size="sm"
-        disabled={Boolean(busy) || !item.compatible}
+        disabled={loading || Boolean(busy) || !item.compatible}
         onClick={() => void install(item)}
       >
         {busy === item.id ? (
@@ -234,11 +235,7 @@ export function PluginMarketPage({
             {notice}
           </p>
         )}
-        {loading ? (
-          <div role="status" aria-busy="true" className="character-market-loading">
-            {t('settings.marketLoading')}
-          </div>
-        ) : selected ? (
+        {selected ? (
           <>
             <Button
               variant="ghost"
@@ -304,14 +301,38 @@ export function PluginMarketPage({
                 </Button>
               ))}
             </div>
-            {!visible.length && !error ? (
+            {loading && !items.length ? (
+              <div aria-busy="true">
+                <span className="sr-only" role="status">
+                  {t('pluginMarket.loading')}
+                </span>
+                <div aria-hidden="true" className="plugin-market-grid plugin-market-skeletons">
+                  {[0, 1, 2].map((key) => (
+                    <div className="plugin-market-card gap-4" key={key}>
+                      <div className="flex items-center gap-3.5">
+                        <Skeleton className="size-15 shrink-0 rounded-[15px]" />
+                        <div className="flex flex-1 flex-col gap-2">
+                          <Skeleton className="h-4 w-3/5" />
+                          <Skeleton className="h-3 w-2/5" />
+                        </div>
+                      </div>
+                      <Skeleton className="h-3 w-4/5" />
+                      <footer>
+                        <Skeleton className="h-3 w-1/4" />
+                        <Skeleton className="h-8 w-16" />
+                      </footer>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : !visible.length && !error ? (
               <div className="character-market-empty">
                 <Blocks aria-hidden="true" />
                 <h2>{t(items.length ? 'pluginMarket.noMatches' : 'pluginMarket.empty')}</h2>
                 <p>{t(items.length ? 'pluginMarket.searchHint' : 'pluginMarket.emptyHint')}</p>
               </div>
             ) : (
-              <div className="plugin-market-grid">
+              <div className="plugin-market-grid" aria-busy={loading}>
                 {visible.map((item) => (
                   <article key={item.id} className="plugin-market-card">
                     <button

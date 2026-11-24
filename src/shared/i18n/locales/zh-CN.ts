@@ -1038,6 +1038,7 @@ export const zhCN = {
   pluginMarket: {
     description: '发现和安装插件，让 LimeA 多一点可能。',
     manage: '管理插件',
+    loading: '正在加载插件市场…',
     loadFailed: '暂时无法连接插件市场，请检查网络后刷新。',
     installedNotice: '安装完成，到“管理插件”启用后即可使用。',
     updated: '更新已下载，重启 LimeA 后生效。',

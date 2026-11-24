@@ -1111,6 +1111,7 @@ export const enUS = {
   pluginMarket: {
     description: 'Discover plugins and add new possibilities to LimeA.',
     manage: 'Manage plugins',
+    loading: 'Loading the plugin market…',
     loadFailed: 'Could not connect to the marketplace. Check your connection and refresh.',
     installedNotice: 'Installed. Enable it in Manage plugins to start using it.',
     updated: 'Update downloaded. Restart LimeA to apply it.',

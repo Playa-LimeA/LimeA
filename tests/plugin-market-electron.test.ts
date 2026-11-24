@@ -40,9 +40,11 @@ test('设置页插件市场支持失败重试、筛选详情、安装更新及�
       args: [resolve(process.env['LIMEA_TEST_APP_DIR'] ?? '.')],
       env,
     });
-    await app.evaluate(({ ipcMain, BrowserWindow }, base) => {
+    const catalogReads = await app.evaluateHandle(({ ipcMain, BrowserWindow }, base) => {
       BrowserWindow.getAllWindows()[0]!.setBounds({ width: 1280, height: 960 });
       let calls = 0;
+      const initial = Promise.withResolvers<void>();
+      const refresh = Promise.withResolvers<void>();
       const entries = [
         base,
         {
@@ -64,9 +66,13 @@ test('设置页插件市场支持失败重试、筛选详情、安装更新及�
         },
       ];
       ipcMain.removeHandler('limea:plugins:market:list');
-      ipcMain.handle('limea:plugins:market:list', () => {
-        if (++calls === 1) throw new Error('temporary network failure');
+      ipcMain.handle('limea:plugins:market:list', async () => {
+        if (++calls === 1) {
+          await initial.promise;
+          throw new Error('temporary network failure');
+        }
         if (calls === 2) return [];
+        if (calls === 4) await refresh.promise;
         return entries;
       });
       let failed = false;
@@ -98,9 +104,11 @@ test('设置页插件市场支持失败重试、筛选详情、安装更新及�
             })),
         };
       });
+      return { releaseInitial: initial.resolve, releaseRefresh: refresh.resolve };
     }, base);
     const page = await app.firstWindow();
     page.setDefaultTimeout(15000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     page.on('pageerror', (error) => errors.push(error.message));
     await page.locator('.workspace-root:visible .sidebar-settings').click();
     await page
@@ -108,12 +116,41 @@ test('设置页插件市场支持失败重试、筛选详情、安装更新及�
       .getByRole('button', { name: '插件市场', exact: true })
       .click();
     const market = page.locator('.plugin-market-page:visible');
+    const placeholder = market.locator('.plugin-market-skeletons .skeleton').first();
+    try {
+      await placeholder.waitFor();
+      assert.equal(await market.getByRole('status').textContent(), '正在加载插件市场…');
+      const style = await placeholder.evaluate((element) => {
+        const { backgroundColor, animationName } = getComputedStyle(element);
+        return { backgroundColor, animationName };
+      });
+      assert.notEqual(style.backgroundColor, 'rgba(0, 0, 0, 0)');
+      assert.equal(style.animationName, 'none');
+      await page.screenshot({ path: resolve('artifacts', 'plugin-market-loading.png') });
+    } finally {
+      await catalogReads.evaluate((gate) => gate.releaseInitial());
+    }
     await market.getByRole('alert').waitFor();
+    await placeholder.waitFor({ state: 'hidden' });
     await market.getByRole('button', { name: '刷新', exact: true }).click();
     await market.getByText('插件市场还没有上架内容').waitFor();
     await market.getByRole('button', { name: '刷新', exact: true }).click();
     await market.getByRole('button', { name: '查看 测试小游戏 详情' }).waitFor();
     assert.equal(await market.locator('.plugin-market-card').count(), 3);
+    const refresh = market.getByRole('button', { name: '刷新', exact: true });
+    const install = market.getByRole('button', { name: '安装', exact: true });
+    try {
+      await refresh.click();
+      assert.equal(await market.locator('.plugin-market-grid').getAttribute('aria-busy'), 'true');
+      assert.equal(await market.locator('.plugin-market-card').count(), 3);
+      assert.equal(await placeholder.count(), 0);
+      assert.equal(await install.isDisabled(), true);
+    } finally {
+      await catalogReads.evaluate((gate) => gate.releaseRefresh());
+      await catalogReads.dispose();
+    }
+    await market.locator('.plugin-market-grid[aria-busy="false"]').waitFor();
+    assert.equal(await install.isEnabled(), true);
     assert.equal(await market.getByRole('button', { name: '版本不兼容' }).isDisabled(), true);
     await market.getByRole('searchbox').fill('不存在');
     await market.getByText('没有找到匹配的插件').waitFor();
