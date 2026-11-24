@@ -1,5 +1,15 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Building2, Plus, Search, Star, UserRoundPlus, X } from 'lucide-react';
+import {
+  Building2,
+  ContactRound,
+  Plus,
+  Search,
+  Star,
+  UserRoundPlus,
+  UsersRound,
+  X,
+} from 'lucide-react';
+import { DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels';
 import type { DesktopApi } from '../../../../shared/contracts/app';
@@ -85,7 +95,8 @@ export function TeamWorkspace({
   const [collapsed, setCollapsed] = useState(false);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
-  const [picking, setPicking] = useState<'chat' | 'invite' | null>(null);
+  const [picking, setPicking] = useState<'chat' | 'group' | 'invite' | null>(null);
+  const addTrigger = useRef<HTMLButtonElement>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [history, setHistory] = useState<Record<string, TeamMessage[]>>({});
   const search = useRef<HTMLInputElement>(null);
@@ -311,14 +322,48 @@ export function TeamWorkspace({
                 >
                   <Search />
                 </button>
-                <button
-                  type="button"
-                  aria-label={t('chat.team.newChat')}
-                  title={t('chat.team.newChat')}
-                  onClick={() => setPicking('chat')}
-                >
-                  <Plus />
-                </button>
+                <DropdownMenu.Root modal={false}>
+                  <DropdownMenu.Trigger asChild>
+                    <button
+                      ref={addTrigger}
+                      type="button"
+                      aria-label={t('chat.team.addMenu')}
+                      title={t('chat.team.addMenu')}
+                    >
+                      <Plus aria-hidden="true" />
+                    </button>
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Portal container={profileContainer}>
+                    <DropdownMenu.Content
+                      className="sidebar-menu-content"
+                      align="end"
+                      sideOffset={5}
+                      collisionPadding={8}
+                      onCloseAutoFocus={(event) => {
+                        if (picking) event.preventDefault();
+                      }}
+                    >
+                      <DropdownMenu.Item
+                        className="sidebar-menu-item"
+                        onSelect={() => setPicking('invite')}
+                      >
+                        <UserRoundPlus aria-hidden="true" />
+                        {t('chat.team.inviteEmployees')}
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Item className="sidebar-menu-item" disabled>
+                        <ContactRound aria-hidden="true" />
+                        {t('chat.team.createEmployee')}
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Item
+                        className="sidebar-menu-item"
+                        onSelect={() => setPicking('group')}
+                      >
+                        <UsersRound aria-hidden="true" />
+                        {t('chat.team.startGroup')}
+                      </DropdownMenu.Item>
+                    </DropdownMenu.Content>
+                  </DropdownMenu.Portal>
+                </DropdownMenu.Root>
               </div>
             </div>
             {searching && !collapsed && (
@@ -403,16 +448,6 @@ export function TeamWorkspace({
                 </p>
               )}
             </nav>
-            <button
-              className="team-company-invite"
-              type="button"
-              title={t('chat.team.inviteEmployees')}
-              aria-label={t('chat.team.inviteEmployees')}
-              onClick={() => setPicking('invite')}
-            >
-              <UserRoundPlus aria-hidden="true" />
-              <span className="team-label">{t('chat.team.inviteEmployees')}</span>
-            </button>
             <SidebarUserFooter
               nickname={nickname}
               avatarUrl={avatarUrl}
@@ -601,9 +636,10 @@ export function TeamWorkspace({
           loadState={loadState}
           onRetry={reload}
           onClose={() => setPicking(null)}
+          {...(picking !== 'chat' && { onRestoreFocus: () => addTrigger.current?.focus() })}
           onInvite={() => setPicking('invite')}
           onStart={
-            picking === 'chat'
+            picking !== 'invite'
               ? start
               : async (selection) => {
                   await inviteToCompany(selection.map((person) => person.id));

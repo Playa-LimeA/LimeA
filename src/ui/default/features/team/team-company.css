@@ -325,26 +325,10 @@
   width: 16px;
   height: 16px;
 }
-.team-company-invite {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border-radius: 8px;
-  padding: 7px;
-  font-size: var(--ui-text-caption);
-  color: var(--muted-foreground);
-}
-.team-company-invite:hover,
 .team-company-brand:hover {
   background: var(--surface-hover);
   color: var(--foreground);
 }
-.team-company-invite svg {
-  width: 17px;
-  height: 17px;
-  flex: none;
-}
-.team-layout[data-collapsed='true'] .team-company-invite,
 .team-layout[data-collapsed='true'] .team-company-brand {
   justify-content: center;
   margin-inline: auto;

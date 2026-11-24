@@ -1641,6 +1641,8 @@ export const enUS = {
       resizeSidebar: 'Resize conversation list',
       resizeBadgePanel: 'Resize badge sidebar',
       newChat: 'Start a conversation',
+      addMenu: 'Team add menu',
+      createEmployee: 'Create employee',
       pickHelp: 'Choose one member for a direct message or several for a group chat.',
       noMembers: 'Your company has no employees yet.',
       createCompany: 'Create company',

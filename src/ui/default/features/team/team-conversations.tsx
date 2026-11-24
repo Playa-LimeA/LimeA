@@ -86,6 +86,12 @@ const pickerLabels = {
     confirm: 'chat.team.createDepartment',
     error: 'chat.team.departmentError',
   },
+  group: {
+    title: 'chat.team.startGroup',
+    help: 'chat.team.departmentHelp',
+    confirm: 'chat.team.startGroup',
+    error: 'chat.team.departmentError',
+  },
   addMembers: {
     title: 'chat.team.addDepartmentMembers',
     help: 'chat.team.addDepartmentMembersHelp',
@@ -122,7 +128,7 @@ export function TeamPicker({
   const [failed, setFailed] = useState(false);
   const selected = people.filter((person) => ids.includes(person.id));
   const inviting = purpose === 'invite';
-  const department = purpose === 'department';
+  const department = purpose === 'department' || purpose === 'group';
   const groupChat = purpose === 'chat' && selected.length > 1;
   const creatingGroup = department || groupChat;
   const minimum = department ? 2 : 1;

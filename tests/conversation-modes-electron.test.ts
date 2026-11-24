@@ -249,10 +249,10 @@ test('从公司设置打开部门群聊，右栏改名后保留会话并同步�
       .waitFor();
     assert.equal(await message.inputValue(), 'Department draft');
     await details.getByRole('button', { name: 'Close department details' }).click();
-    await root.getByRole('button', { name: 'Start a conversation' }).click();
-    const chatPicker = page.getByRole('dialog', { name: 'Start a conversation' });
-    await chatPicker.getByRole('checkbox', { name: 'Firefly', exact: true }).check();
-    await chatPicker.getByRole('button', { name: 'Start direct chat' }).click();
+    await root
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Firefly', exact: true })
+      .click();
     await root.getByRole('heading', { name: 'Firefly', exact: true }).waitFor();
     await profileButton.click();
     const renamed = departments.getByRole('button', { name: '设计部 2 members' });
@@ -306,8 +306,9 @@ test('部门按公司名册加减成员，清空后仍可重新加入', { timeou
     await root.getByText('公司资料已保存').waitFor();
     await root.getByRole('button', { name: '返回 Team' }).click();
     const createGroup = async (name: string, members: string[]) => {
-      await root.getByRole('button', { name: '发起会话' }).click();
-      const picker = page.getByRole('dialog', { name: '发起会话' });
+      await root.getByRole('button', { name: '团队添加菜单' }).click();
+      await page.getByRole('menuitem', { name: '创建群聊' }).click();
+      const picker = page.getByRole('dialog', { name: '创建群聊' });
       for (const member of members)
         await picker.getByRole('checkbox', { name: member, exact: true }).check();
       await picker.getByRole('textbox', { name: /部门名称/ }).fill(name);
@@ -1627,6 +1628,18 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await dragDivider(-widerWidth);
     await visible().getByRole('button', { name: '展开左侧栏' }).waitFor();
     assert.equal(Math.round(await sidebarWidth()), 72);
+    const addMenu = visible().getByRole('button', { name: '团队添加菜单' });
+    await addMenu.press('Enter');
+    const menu = page.getByRole('menu');
+    await menu.waitFor();
+    assert.deepEqual(await menu.getByRole('menuitem').allTextContents(), [
+      '邀请成员',
+      '创建员工',
+      '创建群聊',
+    ]);
+    assert.ok(await menu.getByRole('menuitem', { name: '创建员工' }).isDisabled());
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'hidden' });
     await dragDivider(150);
     await visible().getByRole('button', { name: '收起左侧栏' }).waitFor();
     const expandedWidth = await sidebarWidth();
@@ -1656,18 +1669,22 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     );
     const fireflyRow = visible().getByRole('button', { name: '流萤', exact: true });
     assert.equal(await fireflyRow.count(), 0);
-    const inviteFromSidebar = visible()
-      .getByRole('button', { name: '邀请成员', exact: true })
-      .and(visible().locator('.team-company-invite'));
-    await inviteFromSidebar.click();
+    assert.equal(
+      await teamSidebar.getByRole('button', { name: '邀请成员', exact: true }).count(),
+      0,
+    );
+    await addMenu.click();
+    await menu.getByRole('menuitem', { name: '邀请成员' }).click();
     assert.ok(await inviteDialog().getByRole('button', { name: '确认邀请' }).isDisabled());
     await inviteDialog().getByRole('checkbox', { name: '流萤', exact: true }).check();
     await inviteDialog().getByRole('button', { name: '确认邀请' }).click();
     await fireflyRow.waitFor();
-    await visible().getByRole('button', { name: '发起会话', exact: true }).click();
-    const chatPicker = page.getByRole('dialog', { name: '发起会话' });
+    await addMenu.click();
+    await menu.getByRole('menuitem', { name: '创建群聊' }).click();
+    const chatPicker = page.getByRole('dialog', { name: '创建群聊' });
     await chatPicker.getByRole('checkbox', { name: '流萤' }).waitFor();
     assert.equal(await chatPicker.getByRole('checkbox', { name: '知更鸟' }).count(), 0);
+    await chatPicker.getByRole('button', { name: '邀请成员' }).waitFor();
     await chatPicker.press('Escape');
     await companySettings.click();
     const companyMembers = visible().getByRole('region', { name: '公司成员' });
@@ -1706,9 +1723,11 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await visible().getByRole('log').getByText('私聊回复', { exact: true }).waitFor();
     assert.equal(await visible().getByRole('log').locator('.team-bubble').count(), 3);
     await visible().getByRole('heading', { name: '流萤', exact: true }).getByRole('button').click();
-    await visible().getByRole('button', { name: '发起会话', exact: true }).click();
+    await addMenu.click();
+    await menu.getByRole('menuitem', { name: '创建群聊' }).click();
     const picker = page.getByRole('dialog');
     await picker.getByRole('checkbox', { name: '流萤', exact: true }).check();
+    assert.ok(await picker.getByRole('button', { name: '创建群聊' }).isDisabled());
     await picker.getByRole('checkbox', { name: '知更鸟', exact: true }).check();
     await picker.getByRole('button', { name: '创建群聊' }).click();
     await visible()

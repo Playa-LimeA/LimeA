@@ -1542,6 +1542,8 @@ export const zhCN = {
       resizeSidebar: '调整会话列表宽度',
       resizeBadgePanel: '调整工牌侧栏宽度',
       newChat: '发起会话',
+      addMenu: '团队添加菜单',
+      createEmployee: '创建员工',
       pickHelp: '选一位成员私聊，或选多位成员创建群聊。',
       noMembers: '公司还没有员工。',
       createCompany: '创建公司',
