@@ -46,9 +46,12 @@ export function useChatWorkspace(
   services: DesktopApi,
   conversationMode: ActiveConversationMode = 'work',
   active = true,
+  conversationVisible = true,
 ) {
-  const visibleRef = useRef(active);
-  visibleRef.current = active;
+  const readingConversation = active && conversationVisible;
+  const readingRef = useRef(readingConversation);
+  readingRef.current = readingConversation;
+  const nativeWindowVisible = useRef(false);
   const [characters, setCharacters] = useState<CharacterSummary[]>([]);
   const [characterId, setCharacterId] = useState(() => readLastUsedCharacter());
   const [characterBinding, setCharacterBinding] = useState<ConversationCharacter | null>(null);
@@ -98,6 +101,9 @@ export function useChatWorkspace(
   const [runningBySession, setRunningBySession] = useState<Record<string, string>>({});
   const activeSessionRef = useRef<string | null>(null);
   const subscriptionRef = useRef<ConversationViewSubscription | null>(null);
+  const readableSession = useRef<string | null>(null);
+  const pendingReads = useRef(new Map<string, symbol>());
+  const listRequests = useRef({ active: 0, archived: 0 });
   const generation = useRef(0);
   const mounted = useRef(true);
   const sending = useRef(false);
@@ -141,14 +147,32 @@ export function useChatWorkspace(
       alive = false;
     };
   }, [services, activeSessionId, characterGeneration, runningBySession]);
-  const refreshSessions = useCallback(async () => {
-    const page = await services.listSessions({ limit: 100, conversationMode });
-    if (mounted.current) setSessions(page.items);
-  }, [services, conversationMode]);
-  const refreshArchivedSessions = useCallback(async () => {
-    const page = await services.listSessions({ limit: 100, archived: true, conversationMode });
-    if (mounted.current) setArchivedSessions(page.items);
-  }, [services, conversationMode]);
+  const applyPendingReads = useCallback(
+    (items: ChatSession[]) =>
+      items.map((item) =>
+        item.isUnread && pendingReads.current.has(item.sessionId)
+          ? { ...item, isUnread: false }
+          : item,
+      ),
+    [],
+  );
+  const refreshSessionList = useCallback(
+    async (archived: boolean) => {
+      const list = archived ? 'archived' : 'active';
+      const request = ++listRequests.current[list];
+      const page = await services.listSessions({
+        limit: 100,
+        conversationMode,
+        ...(archived ? { archived: true } : {}),
+      });
+      if (!mounted.current || listRequests.current[list] !== request) return;
+      const updateList = archived ? setArchivedSessions : setSessions;
+      updateList(applyPendingReads(page.items));
+    },
+    [services, conversationMode, applyPendingReads],
+  );
+  const refreshSessions = useCallback(() => refreshSessionList(false), [refreshSessionList]);
+  const refreshArchivedSessions = useCallback(() => refreshSessionList(true), [refreshSessionList]);
   const refreshCharacters = useCallback(async () => {
     const value = await services.characterLibrary({ type: 'list' });
     if (!mounted.current) return;
@@ -161,21 +185,79 @@ export function useChatWorkspace(
   }, [services, refreshSessions, refreshArchivedSessions]);
   const markSessionRead = useCallback(
     async (sessionId: string) => {
+      if (
+        !mounted.current ||
+        !readingRef.current ||
+        !nativeWindowVisible.current ||
+        readableSession.current !== sessionId ||
+        document.hidden ||
+        !document.hasFocus()
+      )
+        return;
+      const request = Symbol();
+      pendingReads.current.set(sessionId, request);
       try {
         const session = await services.updateSessionSidebar({ sessionId, unread: false });
-        if (!mounted.current) return;
-        setSessions((previous) =>
-          previous.map((item) => (item.sessionId === sessionId ? session : item)),
-        );
-        setArchivedSessions((previous) =>
-          previous.map((item) => (item.sessionId === sessionId ? session : item)),
-        );
+        if (!mounted.current || pendingReads.current.get(sessionId) !== request) return;
+        // 已读回执只更新未读位。更早发出的列表查询可能已经读到了旧未读位。
+        listRequests.current.active += 1;
+        listRequests.current.archived += 1;
+        const updateUnread = (previous: ChatSession[]) =>
+          previous.map((item) =>
+            item.sessionId === sessionId ? { ...item, isUnread: session.isUnread ?? false } : item,
+          );
+        setSessions(updateUnread);
+        setArchivedSessions(updateUnread);
       } catch {
         // 打开对话不因未读标记保存失败而失败；下一次刷新会从数据库恢复状态。
+      } finally {
+        if (pendingReads.current.get(sessionId) === request) pendingReads.current.delete(sessionId);
       }
     },
     [services],
   );
+  const refreshFinishedSession = useCallback(
+    async (sessionId: string, confirmed: boolean) => {
+      if (confirmed) await markSessionRead(sessionId);
+      await refreshSessions();
+    },
+    [markSessionRead, refreshSessions],
+  );
+
+  useEffect(() => {
+    if (!readingConversation) return;
+    let disposed = false;
+    let receivedWindowState = false;
+    const readOnReturn = () => {
+      const sessionId = readableSession.current;
+      if (sessionId) void markSessionRead(sessionId);
+    };
+    // 隐藏原生窗口时，页面有时仍报告可见。以宿主通知为准，并忽略迟到的初次查询。
+    const updateWindowVisibility = (visible: boolean) => {
+      if (nativeWindowVisible.current === visible) return;
+      nativeWindowVisible.current = visible;
+      if (visible) readOnReturn();
+    };
+    const unsubscribe = services.onWindowStateChanged((state) => {
+      receivedWindowState = true;
+      updateWindowVisibility(state.isVisible !== false);
+    });
+    void services
+      .getWindowState()
+      .then((state) => {
+        if (!disposed && !receivedWindowState) updateWindowVisibility(state.isVisible !== false);
+      })
+      .catch(() => {});
+    window.addEventListener('focus', readOnReturn);
+    document.addEventListener('visibilitychange', readOnReturn);
+    return () => {
+      disposed = true;
+      nativeWindowVisible.current = false;
+      unsubscribe();
+      window.removeEventListener('focus', readOnReturn);
+      document.removeEventListener('visibilitychange', readOnReturn);
+    };
+  }, [readingConversation, markSessionRead, services]);
 
   const setRunning = useCallback((sessionId: string, runId: string | null) => {
     setRunningBySession((previous) => {
@@ -189,6 +271,7 @@ export function useChatWorkspace(
 
   const closeSubscription = useCallback(() => {
     generation.current += 1;
+    readableSession.current = null;
     const previous = subscriptionRef.current;
     subscriptionRef.current = null;
     olderRequest.current = null;
@@ -218,10 +301,13 @@ export function useChatWorkspace(
       const subscription = new ConversationViewSubscription(sessionId, subscriptionId, {
         onSnapshot(snapshot, currentMessages) {
           if (!isCurrent()) return;
-          if (visibleRef.current) void markSessionRead(sessionId);
           setMessages(currentMessages);
           setOlderCursor(snapshot.messages.nextCursor);
           setRunning(sessionId, snapshot.activeRun?.runId ?? null);
+          if (snapshot.errorCode !== 'conversation-storage-failed') {
+            readableSession.current = sessionId;
+            void markSessionRead(sessionId);
+          }
           if (snapshot.errorCode)
             setError(
               snapshot.errorCode === 'conversation-storage-failed'
@@ -235,13 +321,15 @@ export function useChatWorkspace(
           setMessages(currentMessages);
           if (frame.status !== 'partial') {
             setRunning(sessionId, null);
+            const confirmed = frame.errorCode !== 'conversation-storage-failed';
+            readableSession.current = confirmed ? sessionId : null;
             if (frame.errorCode)
               setError(
                 frame.errorCode === 'conversation-storage-failed'
                   ? 'run-state-unconfirmed'
                   : frame.errorCode,
               );
-            void refreshSessions().catch(() => {});
+            void refreshFinishedSession(sessionId, confirmed).catch(() => {});
           }
         },
         onInvalidate(code) {
@@ -276,7 +364,14 @@ export function useChatWorkspace(
         void services.closeConversation(subscriptionId).catch(() => {});
       }
     },
-    [closeSubscription, markSessionRead, refreshSessions, services, setRunning, conversationMode],
+    [
+      closeSubscription,
+      markSessionRead,
+      refreshFinishedSession,
+      services,
+      setRunning,
+      conversationMode,
+    ],
   );
   useEffect(() => {
     recoverRef.current = (sessionId) => openSession(sessionId, false);
@@ -284,11 +379,14 @@ export function useChatWorkspace(
 
   useEffect(() => {
     mounted.current = true;
+    const pendingSessionReads = pendingReads.current;
     let disposed = false;
     let loading = false;
     const loadWorkspace = (): void => {
       if (disposed || loading) return;
       loading = true;
+      const sessionRequest = ++listRequests.current.active;
+      const archivedRequest = ++listRequests.current.archived;
       void Promise.all([
         services.listSessions({ limit: 100, conversationMode }),
         services.listChatModels(),
@@ -299,8 +397,12 @@ export function useChatWorkspace(
       ])
         .then(([sessionPage, options, settings, catalog, workspaceChoices, archivedPage]) => {
           if (disposed) return;
-          setSessions(sessionPage.items);
-          setArchivedSessions(archivedPage.items);
+          if (sessionRequest === listRequests.current.active)
+            setSessions(applyPendingReads(sessionPage.items));
+          else void refreshSessions().catch(() => {});
+          if (archivedRequest === listRequests.current.archived)
+            setArchivedSessions(applyPendingReads(archivedPage.items));
+          else void refreshArchivedSessions().catch(() => {});
           setModelOptions(options);
           setModelSettings(settings);
           setModelServices(catalog);
@@ -335,9 +437,7 @@ export function useChatWorkspace(
           delete next[event.sessionId];
           return next;
         });
-        void refreshSessions().catch(() => {});
-        if (visibleRef.current && activeSessionRef.current === event.sessionId)
-          void markSessionRead(event.sessionId);
+        void refreshFinishedSession(event.sessionId, true).catch(() => {});
       }
     });
     const unsubscribeStartup = services.onStartupStateChanged(onStartupState);
@@ -353,11 +453,20 @@ export function useChatWorkspace(
     return () => {
       disposed = true;
       mounted.current = false;
+      pendingSessionReads.clear();
       closeSubscription();
       unsubscribeChat();
       unsubscribeStartup();
     };
-  }, [closeSubscription, markSessionRead, refreshSessions, services, conversationMode]);
+  }, [
+    closeSubscription,
+    applyPendingReads,
+    refreshFinishedSession,
+    refreshSessions,
+    refreshArchivedSessions,
+    services,
+    conversationMode,
+  ]);
 
   // 首次加载由启动流程负责；重新显示时刷新其他模式可能修改的全局配置。
   const wasActive = useRef(active);
@@ -365,8 +474,6 @@ export function useChatWorkspace(
     const reactivated = active && !wasActive.current;
     wasActive.current = active;
     if (!reactivated) return;
-    if (activeSessionRef.current && subscriptionRef.current)
-      void markSessionRead(activeSessionRef.current);
     let current = true;
     void Promise.all([
       services.getModelSettings(),
@@ -385,7 +492,7 @@ export function useChatWorkspace(
     return () => {
       current = false;
     };
-  }, [active, services, markSessionRead, conversationMode]);
+  }, [active, services, conversationMode]);
 
   const selectSession = useCallback(
     async (sessionId: string) => {
@@ -409,10 +516,13 @@ export function useChatWorkspace(
       archived?: boolean;
       unread?: boolean;
     }) => {
+      if (input.unread !== undefined) pendingReads.current.delete(input.sessionId);
       const session = await services.updateSessionSidebar(input);
       if (input.archived !== undefined) {
         await Promise.all([refreshSessions(), refreshArchivedSessions()]);
       } else {
+        listRequests.current.active += 1;
+        listRequests.current.archived += 1;
         setSessions((previous) =>
           previous.map((item) => (item.sessionId === session.sessionId ? session : item)),
         );

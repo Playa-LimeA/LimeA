@@ -270,7 +270,11 @@ function WorkspaceContent({
 }) {
   const modeConfig = MODE_CONFIG[conversationMode];
   const { t } = useTranslation('shell');
-  const chat = useChatWorkspace(services, conversationMode, active);
+  const [view, setActiveView] = useState<
+    ActiveView | { teamReturnView: ActiveView; fromTeam: boolean }
+  >('workspace');
+  const activeView = typeof view === 'string' ? view : 'settings';
+  const chat = useChatWorkspace(services, conversationMode, active, activeView === 'workspace');
   const { invalidate: invalidateTeamWorkProject } = useTeamWorkProject();
   const commandNavigationEpoch = useRef(0);
   useEffect(() => {
@@ -356,10 +360,6 @@ function WorkspaceContent({
     (option) => option.offeringId === chat.modelSettings.offeringId,
   );
   const [settingsPage, setSettingsPage] = useState<SettingsPageId>('models');
-  const [view, setActiveView] = useState<
-    ActiveView | { teamReturnView: ActiveView; fromTeam: boolean }
-  >('workspace');
-  const activeView = typeof view === 'string' ? view : 'settings';
   const [hasOpenedSettings, setHasOpenedSettings] = useState(false);
   const [hasOpenedAssistant, setHasOpenedAssistant] = useState(false);
   const [hasOpenedAutomations, setHasOpenedAutomations] = useState(false);

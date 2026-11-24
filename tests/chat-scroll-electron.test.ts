@@ -75,7 +75,7 @@ async function waitForScrollEnd(page: Page) {
 test('输入框焦点与消息流阅读意图的桌面回归', { timeout: 60_000 }, async (t) => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-chat-scroll-'));
   let response: ServerResponse | undefined;
-  const received = Promise.withResolvers<void>();
+  let received = Promise.withResolvers<void>();
   const server = createServer(async (request, reply) => {
     await Array.fromAsync(request);
     response = reply;
@@ -337,8 +337,112 @@ test('输入框焦点与消息流阅读意图的桌面回归', { timeout: 60_000
       await expectBottom(page);
     });
 
-    response!.end(frame({}, 'stop') + 'data: [DONE]\n\n');
-    await page.getByRole('button', { name: '停止', exact: true }).waitFor({ state: 'hidden' });
+    const currentSession = page.locator('.sidebar-session[aria-current="page"]').first();
+    const sessionId = (await currentSession.getAttribute('data-session-id'))!;
+    const unreadDot = currentSession.locator('.sidebar-unread-dot');
+    const storedUnread = async () => {
+      const sessions = await page.evaluate(() => window.limea.listSessions());
+      return sessions.items.find((session) => session.sessionId === sessionId)?.isUnread;
+    };
+    await t.test('当前对话收到回复后持续显示为已读', async () => {
+      await page.waitForFunction(async () => {
+        const api: DesktopApi = window.limea;
+        return (
+          (await api.getWindowState()).isVisible === true && !document.hidden && document.hasFocus()
+        );
+      });
+      const unreadProbe = await page.evaluateHandle(() => {
+        let appeared = false;
+        const observer = new MutationObserver((records) => {
+          for (const record of records) {
+            for (const node of record.addedNodes) {
+              if (
+                node instanceof Element &&
+                (node.matches('.sidebar-unread-dot') || node.querySelector('.sidebar-unread-dot'))
+              )
+                appeared = true;
+            }
+          }
+        });
+        observer.observe(document.body, { childList: true, subtree: true });
+        return {
+          stop: () => {
+            observer.disconnect();
+            return appeared;
+          },
+        };
+      });
+      response!.end(frame({}, 'stop') + 'data: [DONE]\n\n');
+      await page.getByRole('button', { name: '停止', exact: true }).waitFor({ state: 'hidden' });
+      await currentSession
+        .locator('.sidebar-session-preview')
+        .filter({ hasText: /滚动段落/ })
+        .waitFor();
+      assert.equal(await unreadProbe.evaluate((probe) => probe.stop()), false);
+      await unreadProbe.dispose();
+      assert.equal(await unreadDot.count(), 0);
+      assert.equal(await storedUnread(), false);
+    });
+
+    await t.test('在定时任务页收到回复时保留未读，回到对话后清除', async () => {
+      received = Promise.withResolvers<void>();
+      await input.fill('切出对话后继续回复');
+      await input.press('Enter');
+      await received.promise;
+      await page.getByRole('button', { name: '定时任务', exact: true }).click();
+      await input.waitFor({ state: 'hidden' });
+      response!.end(
+        frame({ role: 'assistant' }) +
+          frame({ content: '在定时任务页完成的回复。' }) +
+          frame({}, 'stop') +
+          'data: [DONE]\n\n',
+      );
+      await unreadDot.waitFor();
+      assert.equal(await storedUnread(), true);
+      await currentSession.click();
+      await page
+        .locator('.chat-assistant-content')
+        .filter({ hasText: '在定时任务页完成的回复。' })
+        .waitFor();
+      await unreadDot.waitFor({ state: 'hidden' });
+      assert.equal(await storedUnread(), false);
+    });
+
+    await t.test('窗口隐藏时收到回复保留未读，重新聚焦后清除', async () => {
+      received = Promise.withResolvers<void>();
+      await input.fill('隐藏窗口后继续回复');
+      await input.press('Enter');
+      await received.promise;
+      const hiddenEvent = await page.evaluateHandle(() => {
+        const api: DesktopApi = window.limea;
+        const hidden = Promise.withResolvers<void>();
+        const unsubscribe = api.onWindowStateChanged((state) => {
+          if (state.isVisible !== false) return;
+          unsubscribe();
+          hidden.resolve();
+        });
+        return { hidden: hidden.promise };
+      });
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.hide());
+      await hiddenEvent.evaluate(({ hidden }) => hidden);
+      await hiddenEvent.dispose();
+      response!.end(
+        frame({ role: 'assistant' }) +
+          frame({ content: '窗口隐藏时完成的回复。' }) +
+          frame({}, 'stop') +
+          'data: [DONE]\n\n',
+      );
+      await unreadDot.waitFor({ state: 'attached' });
+      assert.equal(await storedUnread(), true);
+      await app.evaluate(({ BrowserWindow }) => {
+        const mainWindow = BrowserWindow.getAllWindows()[0]!;
+        mainWindow.show();
+        mainWindow.focus();
+      });
+      await unreadDot.waitFor({ state: 'detached' });
+      assert.equal(await storedUnread(), false);
+    });
+
     assert.deepEqual(errors, []);
   } finally {
     response?.end();
