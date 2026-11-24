@@ -3,7 +3,7 @@
   color-scheme: dark;
 
   --background: var(--ui-theme-background, oklch(0.205 0 0));
-  --shell-canvas: var(--ui-theme-shell-canvas, #2b2b2b);
+  --shell-canvas: var(--ui-theme-shell-canvas, #1d1d1d);
   --foreground: oklch(0.94 0.004 270);
   --sidebar: oklch(0.29 0.002 270);
   --panel: var(--ui-theme-panel, oklch(0.185 0.002 270));

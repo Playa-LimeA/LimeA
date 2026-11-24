@@ -33,7 +33,7 @@ const accentColorIds = ['lime', 'indigo', 'azure', 'amber', 'rose', 'mint', 'cus
 
 export const accentColorIdSchema = z.enum(accentColorIds);
 
-export const DEFAULT_SHELL_CANVAS_COLOR = '#2b2b2b';
+export const DEFAULT_SHELL_CANVAS_COLOR = '#1d1d1d';
 export const DEFAULT_BACKGROUND_COLOR = '#171717';
 export const DEFAULT_PANEL_COLOR = '#121314';
 
