@@ -5,12 +5,57 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { _electron as electron } from 'playwright';
+import { _electron as electron, type Locator } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 
 const electronPath: string = createRequire(import.meta.url)('electron');
 
 const turnCount = 40;
+
+async function assertAssistantAvatarGutter(message: Locator, size: number) {
+  const geometry = await message.evaluate((row) => {
+    const conversation = row.closest('.chat-conversation')!;
+    const rail = conversation.querySelector('.chat-turn-rail')?.getBoundingClientRect();
+    const avatar = row.querySelector('.chat-process .chat-message-avatar')!.getBoundingClientRect();
+    const content = row.querySelector('.chat-assistant-content')!.getBoundingClientRect();
+    const process = row.querySelector('.chat-process')!.getBoundingClientRect();
+    const label = row.querySelector('.chat-process-label')!.getBoundingClientRect();
+    return {
+      avatarLeft: avatar.left,
+      avatarRight: avatar.right,
+      avatarWidth: avatar.width,
+      contentLeft: content.left,
+      processLeft: process.left,
+      labelLeft: label.left,
+      gutterLeft: rail?.width ? rail.right : conversation.getBoundingClientRect().left,
+    };
+  });
+  assert.equal(geometry.avatarWidth, size);
+  assert.ok(geometry.avatarLeft >= geometry.gutterLeft, '头像在滚动边缘和轮次导航右侧');
+  assert.ok(geometry.avatarRight < geometry.contentLeft, '头像留在正文列左侧');
+  assert.ok(Math.abs(geometry.labelLeft - geometry.contentLeft) < 1, '「已工作」与正文左对齐');
+  assert.ok(Math.abs(geometry.processLeft - geometry.contentLeft) < 1, '分隔线与正文左对齐');
+}
+
+async function assertUserAvatarAlignment(message: Locator, size: number) {
+  const geometry = await message.evaluate((row) => {
+    const avatar = row.querySelector('.chat-message-user > .chat-message-avatar')!;
+    const bubble = row.querySelector('.chat-message-user > [data-slot="bubble"]')!;
+    const time = row.querySelector('.chat-message-actions--user time')!;
+    const { left, width, height } = avatar.getBoundingClientRect();
+    return {
+      left,
+      width,
+      height,
+      bubbleRight: bubble.getBoundingClientRect().right,
+      timeRight: time.getBoundingClientRect().right,
+    };
+  });
+  assert.equal(geometry.width, size);
+  assert.equal(geometry.height, size);
+  assert.ok(geometry.left > geometry.bubbleRight, '用户头像在气泡右侧');
+  assert.ok(Math.abs(geometry.timeRight - geometry.bubbleRight) < 1, '操作栏与气泡右对齐');
+}
 
 // page.evaluate / waitForFunction 里的浏览器代码运行在渲染进程。
 declare const window: Window & {
@@ -161,6 +206,27 @@ test('轮次悬停预览、虚拟列表跳转、历史前插、窄视口和键�
     );
     await page.locator('.chat-markdown').first().waitFor();
     assert.equal(await page.evaluate(() => window.markdownFallbacks), 0);
+    const latestReply = page.locator('.chat-message-row[data-message-id="assistant:39"]');
+    const latestPrompt = page.locator('.chat-message-row[data-message-id="user:39"]');
+    await assertAssistantAvatarGutter(latestReply, 40);
+    await assertUserAvatarAlignment(latestPrompt, 40);
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setBounds({ width: 1280, height: 950 }),
+    );
+    await page.waitForFunction(() => {
+      const width =
+        document.querySelector('.chat-conversation')?.getBoundingClientRect().width ?? 0;
+      return width >= 864 && width < 1056;
+    });
+    await assertAssistantAvatarGutter(latestReply, 28);
+    await assertUserAvatarAlignment(latestPrompt, 28);
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setBounds({ width: 1800, height: 950 }),
+    );
+    await page.waitForFunction(
+      () =>
+        (document.querySelector('.chat-conversation')?.getBoundingClientRect().width ?? 0) >= 1056,
+    );
     await lastTick.hover();
     const card = page.locator('.chat-turn-preview');
     await card.waitFor({ state: 'visible' });
@@ -275,6 +341,39 @@ test('轮次悬停预览、虚拟列表跳转、历史前插、窄视口和键�
       false,
     );
     assert.equal(await page.evaluate(() => window.markdownFallbacks), 0);
+
+    const shortReply = page.locator('.chat-message-row[data-message-id="switch-answer"]');
+    const shortPrompt = page.locator('.chat-message-row[data-message-id="switch-user"]');
+    const chatPane = page.locator('.workspace-chat').filter({ has: shortReply });
+    const captureChatPane = async (filename: string) => {
+      const bounds = (await chatPane.boundingBox())!;
+      await page.screenshot({
+        clip: { ...bounds, height: Math.min(bounds.height, 285) },
+        path: resolve('artifacts', filename),
+      });
+    };
+    await assertAssistantAvatarGutter(shortReply, 28);
+    await assertUserAvatarAlignment(shortPrompt, 28);
+    await captureChatPane('chat-avatar-narrow.png');
+
+    await page.getByRole('button', { name: '展开右侧栏', exact: true }).click();
+    const separator = page.locator('.workspace-separator:visible');
+    await separator.waitFor();
+    const handle = (await separator.boundingBox())!;
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(handle.x - 160, handle.y + handle.height / 2, { steps: 6 });
+    await page.mouse.up();
+    await chatPane.locator('.chat-header-avatar').waitFor({ state: 'visible' });
+    await shortReply.locator('.chat-process .chat-message-avatar').waitFor({ state: 'hidden' });
+    await assertUserAvatarAlignment(shortPrompt, 28);
+    const chatScroll = chatPane.locator('.chat-scroll');
+    assert.equal(
+      await chatScroll.evaluate((element) => element.scrollWidth <= element.clientWidth),
+      true,
+      '窄栏中的头像保持在滚动区域内',
+    );
+    await captureChatPane('chat-avatar-compact.png');
     assert.deepEqual(errors, []);
   } finally {
     await app?.close();

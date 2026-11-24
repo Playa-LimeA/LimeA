@@ -33,7 +33,7 @@ import type { MessageImageNavigation } from '../../../../shared/contracts/local-
 import { LocalImageHostContext } from '../../components/ai-elements/local-image';
 import type { ChatMessage, ModelSettingsView } from '../../../../shared/contracts/chat';
 import type { FileNavigationRequest, FileReference } from '../../../../shared/file-reference';
-import { characterAvatarUrl } from '../../components/character-avatar';
+import { CharacterAvatar, characterAvatarUrl } from '../../components/character-avatar';
 import { ConversationCharacterPicker } from './conversation-character-picker';
 import { TooltipProvider } from '../../components/ui/tooltip';
 import { useChatWorkspace } from './use-chat-workspace';
@@ -936,6 +936,12 @@ function WorkspaceContent({
     }),
     [services, detailsPanelRef],
   );
+  const assistantAvatarUrl = characterAvatarUrl({
+    mode: 'custom',
+    avatar: chat.activeSessionId
+      ? (chat.characterBinding?.character.avatar ?? null)
+      : (chat.selectedCharacter?.avatar ?? null),
+  });
   const messageList = (
     <CommandMessageProvider
       sessionId={chat.activeSessionId}
@@ -988,12 +994,7 @@ function WorkspaceContent({
             getToolResult={services.getToolResult}
             reasoningPreferences={chat.reasoningPreferences}
             userAvatarUrl={avatarUrl}
-            assistantAvatarUrl={characterAvatarUrl({
-              mode: 'custom',
-              avatar: chat.activeSessionId
-                ? (chat.characterBinding?.character.avatar ?? null)
-                : (chat.selectedCharacter?.avatar ?? null),
-            })}
+            assistantAvatarUrl={assistantAvatarUrl}
             onClearError={chat.clearError}
             onLoadOlder={() => {
               void chat.loadOlderMessages();
@@ -1603,6 +1604,10 @@ function WorkspaceContent({
                           <header className="chat-header" data-welcome={isWelcome}>
                             <div className="chat-header-title">
                               <Citrus aria-hidden="true" className="chat-title-icon size-icon-md" />
+                              <CharacterAvatar
+                                src={assistantAvatarUrl}
+                                className="chat-message-avatar chat-header-avatar"
+                              />
                               <span title={chat.activeSession?.workspaceRoot ?? undefined}>
                                 {chat.activeSession?.title ?? t('chat.newSession')}
                               </span>
