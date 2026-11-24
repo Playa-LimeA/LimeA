@@ -92,6 +92,8 @@ export interface ChatPage<T, Cursor> {
   nextCursor: Cursor | null;
 }
 export interface ChatMessage {
+  /** 同事间处理来信的轮次，私聊界面仅展示收发回执。 */
+  teamReceiptOnly?: true;
   command?: import('./conversation-commands.ts').ConversationCommandMessage;
   inputContext?: import('./message-input-context.ts').MessageInputContext;
   /** 用户消息携带的附件，只含展示元数据。 */

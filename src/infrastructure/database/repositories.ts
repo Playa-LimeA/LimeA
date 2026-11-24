@@ -1,4 +1,5 @@
 import { noticeRecipient } from './team-notices.ts';
+import { teamNoticeInputId } from '../../shared/contracts/team-notice.ts';
 import {
   isTeamDirectSession,
   teamDirectPrefix,
@@ -473,12 +474,23 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   const compactionProgress = createContextCompactionProgressRepositories(db, (action) =>
     db.isTransaction ? action() : transaction(db, action),
   );
+  // 收到回信后的转述属于用户；只有收件人处理普通留言或代问的轮次仅展示回执。
+  const receiptOnlyRun = 'r.input_message_id GLOB ? AND r.input_message_id NOT GLOB ?';
+  const receiptOnlyPatterns = [teamNoticeInputId('') + '*', teamNoticeInputId('', 'reply') + '*'];
   const getMessage = (messageId: string): MessageRecord | null => {
     const message = one<Omit<MessageRecord, 'parts'>>(
       `SELECT ${MESSAGE}, content FROM messages WHERE message_id = ?`,
       id.parse(messageId),
     );
     const inputContext = message?.role === 'user' ? inputContexts.read(messageId) : undefined;
+    const teamReceiptOnly =
+      message &&
+      isTeamDirectSession(message.sessionId) &&
+      one(
+        `SELECT 1 FROM runs r WHERE r.run_id=? AND ${receiptOnlyRun}`,
+        message.runId,
+        ...receiptOnlyPatterns,
+      );
     const attachments =
       message?.role === 'user' && attachmentsReady
         ? listAttachments(db, 'message_id', messageId).map(attachmentView)
@@ -495,6 +507,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     return message
       ? {
           ...message,
+          ...(teamReceiptOnly ? { teamReceiptOnly: true as const } : {}),
           ...(steers.length ? { steers } : {}),
           ...(command ? { command } : {}),
           ...(inputContext ? { inputContext } : {}),
@@ -827,13 +840,14 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         .prepare(
           `SELECT c.character_id AS characterId, c.revision AS characterRevision, l.latest_revision AS latestCharacterRevision,
         s.session_id AS sessionId, s.updated_at AS updatedAt, s.reasoning_level AS reasoningLevel,
-        coalesce((SELECT substr(m.content,1,180) FROM messages m WHERE m.session_id=s.session_id
-          AND m.role='assistant' AND m.content<>'' ORDER BY m.sequence DESC LIMIT 1),'') AS lastReply
+        coalesce((SELECT substr(m.content,1,180) FROM messages m JOIN runs r ON r.run_id=m.run_id
+          WHERE m.session_id=s.session_id AND m.role='assistant' AND m.content<>'' AND NOT (${receiptOnlyRun})
+          ORDER BY m.sequence DESC LIMIT 1),'') AS lastReply
         FROM sessions s JOIN conversation_characters c ON c.session_id=s.session_id
         JOIN character_library l ON l.character_id=c.character_id
         WHERE s.session_id GLOB ?`,
         )
-        .all(teamDirectPrefix + '*') as unknown as TeamDirectSummary[];
+        .all(...receiptOnlyPatterns, teamDirectPrefix + '*') as unknown as TeamDirectSummary[];
     },
     listSessions(value) {
       const input = sessionPage.parse(value);

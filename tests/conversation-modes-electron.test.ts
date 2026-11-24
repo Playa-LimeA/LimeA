@@ -777,14 +777,46 @@ test('成员留言唤醒私聊，忙碌时排队，重启和恢复模型后只�
   const wakeStarted = Promise.withResolvers<void>();
   const note = '请把周四的评审改到下午三点。';
   const secondNote = '评审在二号会议室。';
-  const consult = '帮我问小雨周五几点方便，告诉我她的答复。';
-  const questionText = '周五几点方便？';
+  const consult = '转告小雨周五约个时间，请她回我一声。';
+  const questionText = '周五约个时间，请回复方便的时间。';
+  const noteOutput = '白露的留言收到了，评审改到周四下午三点。';
+  const secondOutput = '收到白露的补充，地点在二号会议室。';
   const answerText = '周五下午四点我有空。';
   const reportedText = '小雨回复了，她周五下午四点有空。';
   const busyStarted = Promise.withResolvers<void>();
   const releaseBusy = Promise.withResolvers<void>();
   let recipientId = '';
   let wakeCount = 0;
+  async function waitForRecipientOutput(
+    page: Page,
+    content: string,
+    status: 'partial' | 'complete',
+  ) {
+    await t.waitFor(
+      async () => {
+        const result = await page.evaluate(
+          async ({ id }) => {
+            const room = (await window.limea.listTeamDirectChats()).find(
+              (chat) => chat.characterId === id,
+            );
+            if (!room) return null;
+            // 只取输出所在的一页，确保同行的输入在上一页时也能识别收件人轮次。
+            const { items } = await window.limea.listMessages({
+              sessionId: room.sessionId,
+              limit: 1,
+            });
+            return { message: items[0], preview: room.lastReply };
+          },
+          { id: recipientId },
+        );
+        assert.equal(result?.message?.status, status);
+        assert.equal(result?.message?.content, content);
+        assert.equal(result?.message?.teamReceiptOnly, true);
+        assert.ok(!result?.preview.includes(content));
+      },
+      { timeout: 15000 },
+    );
+  }
   const server = createServer(async (req, res) => {
     let body = '';
     for await (const part of req) body += part;
@@ -812,14 +844,15 @@ test('成员留言唤醒私聊，忙碌时排队，重启和恢复模型后只�
       wakeCount++;
       const incoming = JSON.parse(String(lastNote.content));
       if (incoming.content === note) {
+        res.write(protocolStream('chat-completions', { chunks: [noteOutput], finish: false }));
         wakeStarted.resolve();
         await releaseWake.promise;
       }
-      const reply =
-        incoming.content === note
-          ? '白露的留言收到了，评审改到周四下午三点。'
-          : '收到白露的补充，地点在二号会议室。';
-      res.end(protocolStream('chat-completions', { chunks: [reply] }));
+      res.end(
+        protocolStream('chat-completions', {
+          chunks: incoming.content === note ? [] : [secondOutput],
+        }),
+      );
       return;
     }
     const questions = [
@@ -944,9 +977,12 @@ test('成员留言唤醒私聊，忙碌时排队，重启和恢复模型后只�
         return Math.abs(x + width / 2 - log.x - log.width / 2) < 1;
       }),
     );
-    await log.locator('.team-reply-indicator').waitFor();
+    await waitForRecipientOutput(page, noteOutput, 'partial');
+    assert.equal(await log.locator('.team-reply-indicator').count(), 0);
+    assert.equal(await log.getByText(noteOutput, { exact: true }).count(), 0);
     releaseWake.resolve();
-    await log.getByText('白露的留言收到了，评审改到周四下午三点。', { exact: true }).waitFor();
+    await waitForRecipientOutput(page, noteOutput, 'complete');
+    assert.equal(await log.getByText(noteOutput, { exact: true }).count(), 0);
     assert.equal(await log.getByText(note, { exact: false }).count(), 0);
     assert.equal(await log.getByText('team-member-note', { exact: false }).count(), 0);
     assert.equal(requests.length, 3);
@@ -982,10 +1018,7 @@ test('成员留言唤醒私聊，忙碌时排队，重启和恢复模型后只�
       window.limea.teamRoster({ op: 'initialize', memberIds: [], assistantMemberId: null }),
     );
     assert.deepEqual(new Set(roster.memberIds), new Set(ids.slice(0, 2)));
-    await workspace
-      .getByRole('log')
-      .getByText('白露的留言收到了，评审改到周四下午三点。', { exact: true })
-      .waitFor();
+    assert.equal(await restoredLog.getByText(noteOutput, { exact: true }).count(), 0);
     assert.equal(wakeCount, 1);
     assert.equal(requests.length, 6);
     // 收件人还有一轮正在运行，再寄一封信；发件人应当先完成。
@@ -1019,21 +1052,7 @@ test('成员留言唤醒私聊，忙碌时排队，重启和恢复模型后只�
       .getByRole('button', { name: '用户菜单' })
       .waitFor();
     await configureDirectModels(restored, server);
-    await t.waitFor(
-      async () =>
-        assert.ok(
-          await restored.evaluate(
-            async (id) =>
-              (await window.limea.listTeamDirectChats()).some(
-                (room) =>
-                  room.characterId === id &&
-                  room.lastReply === '收到白露的补充，地点在二号会议室。',
-              ),
-            recipientId,
-          ),
-        ),
-      { timeout: 15000 },
-    );
+    await waitForRecipientOutput(restored, secondOutput, 'complete');
     assert.equal(wakeCount, 2);
     assert.equal(
       (await restored.evaluate((id) => window.limea.listTeamLetters(id), recipientId)).length,
@@ -1054,11 +1073,11 @@ test('成员留言唤醒私聊，忙碌时排队，重启和恢复模型后只�
     assert.equal(notices.length, 2);
     assert.match(
       JSON.stringify(notices[0]!.messages.filter((m) => m.role === 'system')),
-      /同事发来的问题/,
+      /同事发来的回信请求/,
     );
     assert.match(
       JSON.stringify(notices[1]!.messages.filter((m) => m.role === 'system')),
-      /替用户问了一位同事/,
+      /概括答复/,
     );
     const envelopes = notices.map((r) =>
       JSON.parse(String(r.messages.findLast((m) => m.role === 'user')!.content)),
@@ -1070,12 +1089,14 @@ test('成员留言唤醒私聊，忙碌时排队，重启和恢复模型后只�
     const replyRow = finalLog.locator('.team-letter-receipt').filter({ hasText: '收到回信，来自' });
     assert.equal(await finalLog.getByText(answerText, { exact: true }).count(), 0);
     await replyRow.getByRole('button', { name: '小雨', exact: true }).click();
-    await finalLog.getByText(answerText, { exact: true }).waitFor();
-    await finalLog
+    const sentReply = finalLog
       .locator('.team-letter-receipt')
       .filter({ hasText: '已回信给' })
-      .getByRole('button', { name: '白露', exact: true })
-      .click();
+      .getByRole('button', { name: '白露', exact: true });
+    await sentReply.waitFor();
+    await waitForRecipientOutput(restored, answerText, 'complete');
+    assert.equal(await finalLog.getByText(answerText, { exact: true }).count(), 0);
+    await sentReply.click();
     await finalLog.getByText(reportedText, { exact: true }).waitFor();
     assert.equal(requests.length, 14);
   } finally {

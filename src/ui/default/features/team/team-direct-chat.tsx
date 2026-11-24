@@ -166,6 +166,7 @@ export function TeamDirectChat({
     thread.running &&
     !historyFailed &&
     !thread.error &&
+    !lastReply?.teamReceiptOnly &&
     (lastReply?.role === 'user' || (lastReply?.status === 'partial' && !lastReply.content.trim()));
   const error = historyFailed
     ? 'chat.team.historyFailed'

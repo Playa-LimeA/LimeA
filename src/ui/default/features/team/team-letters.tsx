@@ -67,6 +67,7 @@ export function teamTranscript(history: ChatMessage[], letters: TeamLetter[]): T
       }
       continue;
     }
+    if (message.teamReceiptOnly) continue;
     // 同毫秒内的前言、回执和后续回复按运行中实际分块的顺序出现。
     const parts =
       message.role === 'assistant' && message.parts.length

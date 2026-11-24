@@ -63,6 +63,7 @@ export interface MessageSummary {
 }
 
 export interface MessageRecord extends MessageSummary {
+  teamReceiptOnly?: true;
   inputContext?: import('../../shared/contracts/message-input-context.ts').MessageInputContext;
   modelRequest?: ModelRetryState;
   contextCompaction?: ContextCompactionProgress;

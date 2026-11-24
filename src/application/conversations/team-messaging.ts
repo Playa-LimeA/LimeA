@@ -10,7 +10,7 @@ export function teamMessageTool(
   return {
     name: 'TeamMessage',
     description:
-      'Message another current company member using their roster ID. For a question whose answer the user wants, choose reply="resume". End your turn after delivery; the answer will resume this chat automatically. Choose "none" for a simple notice or greeting.',
+      'Message another current company member using their roster ID. Choose reply="resume" whenever the user wants an answer or acknowledgment, including requests phrased as statements. Use "none" for a one-way notice or greeting. End your turn after delivery. Any requested answer will resume this chat automatically.',
     inputSchema: teamLetterInput,
     effectSource: 'team-message',
     requiresWriteOutcomeConfirmation: true,
