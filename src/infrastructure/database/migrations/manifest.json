@@ -438,5 +438,10 @@
     "id": "0096_team_work_questions",
     "file": "0096_team_work_questions.sql",
     "sha256": "1b8495b39ecc7d0b4a093dfa2e7ec5c40e8876577e90e35a60e18297955c5856"
+  },
+  {
+    "id": "0097_team_work_projects",
+    "file": "0097_team_work_projects.sql",
+    "sha256": "ea4effdab262fad15cb2d6a3e41dee958f342f5f64dff60fa06508802a8920ee"
   }
 ]

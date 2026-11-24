@@ -15,14 +15,29 @@ const workspaceOrder = z
   .array(id)
   .max(RECENT_WORKSPACE_LIMIT)
   .refine((items) => new Set(items).size === items.length, '项目顺序含重复标识');
+const normalize = (row: Record<string, unknown>): Workspace =>
+  ({
+    ...row,
+    visible: Boolean(row['visible']),
+    sortOrder: Number(row['sortOrder']),
+    archivedAt: row['archivedAt'] == null ? null : Number(row['archivedAt']),
+  }) as unknown as Workspace;
+
+export function getActiveProject(
+  db: DatabaseSync,
+  workspaceId: string,
+  mode: ActiveConversationMode,
+) {
+  const row = db
+    .prepare(
+      `SELECT ${workspaceColumns} FROM workspaces w JOIN workspace_modes m USING(workspace_id)
+      WHERE w.workspace_id=? AND m.conversation_mode=? AND w.kind='project' AND w.visible=1 AND m.archived_at IS NULL`,
+    )
+    .get(workspaceId, mode);
+  return row ? normalize(row) : null;
+}
+
 export function createWorkspaceRepositories(db: DatabaseSync, transact: <T>(action: () => T) => T) {
-  const normalize = (row: Record<string, unknown>): Workspace =>
-    ({
-      ...row,
-      visible: Boolean(row['visible']),
-      sortOrder: Number(row['sortOrder']),
-      archivedAt: row['archivedAt'] == null ? null : Number(row['archivedAt']),
-    }) as unknown as Workspace;
   const getWorkspace = (value: string): Workspace | null => {
     const row = db
       .prepare(`SELECT ${legacyColumns} FROM workspaces WHERE workspace_id = ?`)

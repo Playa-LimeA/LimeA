@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { createRepositories } from './repositories.ts';
@@ -10,11 +13,13 @@ import { sessionIdForRequest } from '../../application/conversations/request-ses
 import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
 import { SESSION_INPUT_LIMITS } from '../../shared/contracts/session-inputs.ts';
 import type { TeamWorkDispatchInput } from '../../shared/contracts/team-work.ts';
+import { RECENT_WORKSPACE_LIMIT } from '../../shared/contracts/workspaces.ts';
 import { enqueueSessionInput } from './session-inputs.ts';
 
-async function fixture(t: TestContext) {
-  const db = new DatabaseSync(':memory:');
-  t.after(() => db.close());
+async function fixture(t: TestContext, db = new DatabaseSync(':memory:')) {
+  t.after(() => {
+    if (db.isOpen) db.close();
+  });
   db.exec('PRAGMA foreign_keys=ON');
   const migrations = loadMigrations(fileURLToPath(new URL('./migrations', import.meta.url)));
   await migrateDatabase(
@@ -706,6 +711,7 @@ test('助理交办采用默认或本次确认的档位，失去身份后不会�
     { workspaceId, root: 'E:/project', kind: 'project', selected: true },
     'work',
   );
+  store.setTeamWorkProject({ characterId: owner, workspaceId });
   function source(override?: 'request' | 'auto' | 'full', select = true) {
     const run = {
       runId: randomUUID(),
@@ -752,6 +758,7 @@ test('助理交办采用默认或本次确认的档位，失去身份后不会�
   const original = source();
   assert.equal(original.execute(input).permissionMode, 'request');
   original.finish();
+  assert.equal(store.getTeamWorkProject(owner)?.workspaceId, workspaceId);
   store.failTeamWork(automatic.taskId, '工作模型不可用');
   assert.equal(
     store.listTeamWorkTasks(sessionId).find((t) => t.taskId === automatic.taskId)?.result,
@@ -760,6 +767,7 @@ test('助理交办采用默认或本次确认的档位，失去身份后不会�
   assert.deepEqual(store.enqueueTeamWorkNotices(), [sessionId]);
   store.pauseSessionInputQueue({ sessionId, reason: 'model-unavailable' });
   store.teamRoster({ op: 'assistant', assistantMemberId: 'a' });
+  assert.equal(store.getTeamWorkProject(owner), null);
   assert.deepEqual(store.listTeamWorkTasks(teamDirectSessionId('a')), []);
   assert.deepEqual(store.pendingTeamWork(), []);
   assert.deepEqual(store.resumeTeamNoticeQueues('model-available'), []);
@@ -769,6 +777,71 @@ test('助理交办采用默认或本次确认的档位，失去身份后不会�
   assert.ok(
     store.listTeamWorkTasks(sessionId).every((t) => t.deliveryIssue === 'role-unavailable'),
   );
+});
+
+test('默认交办项目按角色保存并跨重启恢复，Work 登记失效后不会恢复旧选择', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-team-work-project-'));
+  const databasePath = join(directory, 'preferences.sqlite');
+  const database = new DatabaseSync(databasePath);
+  t.after(async () => {
+    if (database.isOpen) database.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const { store } = await fixture(t, database);
+  store.teamRoster({ op: 'initialize', memberIds: ['a', 'b'], assistantMemberId: null });
+  const shared = {
+    workspaceId: 'shared',
+    root: 'E:/shared',
+    kind: 'project',
+    selected: true,
+  } as const;
+  const another = { ...shared, workspaceId: 'another', root: 'E:/another' };
+  store.registerWorkspace(shared, 'chat');
+  const select = { characterId: 'a', workspaceId: shared.workspaceId };
+  assert.throws(() => store.setTeamWorkProject(select), /项目/);
+  store.registerWorkspace(shared, 'work');
+  store.registerWorkspace(another, 'work');
+  assert.throws(() => store.setTeamWorkProject({ ...select, characterId: 'outside' }), /名册/);
+  assert.equal(store.getTeamWorkProject('outside'), null);
+  assert.equal(store.getTeamWorkProject('a'), null);
+  assert.equal(store.setTeamWorkProject(select)?.root, shared.root);
+  store.setTeamWorkProject({ characterId: 'b', workspaceId: another.workspaceId });
+  for (let index = 0; index < RECENT_WORKSPACE_LIMIT; index++) {
+    store.registerWorkspace(
+      {
+        workspaceId: 'fixture-' + index,
+        root: 'E:/fixture/' + index,
+        kind: 'project',
+        selected: true,
+      },
+      'work',
+    );
+  }
+  assert.ok(
+    !store.listWorkspaces('work').some((project) => project.workspaceId === shared.workspaceId),
+  );
+  database.close();
+
+  using reopenedDatabase = new DatabaseSync(databasePath);
+  const reopened = createRepositories(reopenedDatabase);
+  assert.equal(reopened.getSession(teamDirectSessionId('a')), null);
+  assert.equal(reopened.getSession(teamDirectSessionId('b')), null);
+  assert.equal(reopened.getTeamWorkProject('a')?.root, shared.root);
+  assert.equal(reopened.getTeamWorkProject('b')?.workspaceId, another.workspaceId);
+  reopened.setWorkspaceArchived({ workspaceId: shared.workspaceId, archived: true }, 'chat');
+  assert.equal(reopened.getTeamWorkProject('a')?.workspaceId, shared.workspaceId);
+  reopened.setWorkspaceArchived({ workspaceId: shared.workspaceId, archived: true }, 'work');
+  assert.equal(reopened.getTeamWorkProject('a'), null);
+  assert.throws(() => reopened.setTeamWorkProject(select), /项目/);
+  reopened.setWorkspaceArchived({ workspaceId: shared.workspaceId, archived: false }, 'work');
+  assert.equal(reopened.getTeamWorkProject('a'), null);
+  reopened.setTeamWorkProject(select);
+  reopened.removeWorkspace(shared.workspaceId, 'work');
+  reopened.registerWorkspace(shared, 'work');
+  assert.equal(reopened.getTeamWorkProject('a'), null);
+  assert.equal(reopened.getTeamWorkProject('b')?.workspaceId, another.workspaceId);
+  assert.equal(reopened.setTeamWorkProject({ characterId: 'b', workspaceId: null }), null);
+  assert.equal(reopened.getTeamWorkProject('b'), null);
 });
 
 test('交办转问的角色停止时回执说明处理中断，原题继续等待且不会重复投递', async (t) => {

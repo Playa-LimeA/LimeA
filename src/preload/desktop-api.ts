@@ -246,6 +246,9 @@ export function createDesktopApi(): DesktopApi {
     listTeamLetters: (id) => ipcRenderer.invoke(DESKTOP_IPC.teamLetters, id),
     listTeamDirectChats: () => ipcRenderer.invoke(DESKTOP_IPC.teamDirectList),
     listTeamWorkTasks: (characterId) => ipcRenderer.invoke(DESKTOP_IPC.teamWorkTasks, characterId),
+    getTeamWorkProject: (characterId) =>
+      ipcRenderer.invoke(DESKTOP_IPC.teamWorkProjectGet, characterId),
+    setTeamWorkProject: (input) => ipcRenderer.invoke(DESKTOP_IPC.teamWorkProjectSet, input),
     startTeamDirectRun: (input) => invokeCoded(DESKTOP_IPC.teamDirectStart, input),
     openConversation: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatOpenConversation, input),
     closeConversation: (subscriptionId) =>

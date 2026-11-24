@@ -78,6 +78,8 @@ export const STORE_METHODS: StoreMethod[] = [
   'invalidTeamWorkWaits',
   'registerTeamWork',
   'listTeamWorkTasks',
+  'getTeamWorkProject',
+  'setTeamWorkProject',
   'pendingTeamWork',
   'failTeamWork',
   'teamWorkForRun',

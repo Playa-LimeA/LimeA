@@ -1548,6 +1548,8 @@ export const zhCN = {
       noWorkProjects: '暂无可选的工作项目',
       clearWorkProject: '移除项目',
       retryWorkProjects: '重新加载工作项目',
+      retryWorkProjectPreference: '重试读取已选项目',
+      workProjectSaveFailed: '项目未保存，当前选择保持原样',
       workPermission: '本次工作权限',
       defaultWorkPermission: '默认权限',
       defaultWorkPermissionWithMode: '默认权限 · {{mode}}',

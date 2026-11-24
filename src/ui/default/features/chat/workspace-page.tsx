@@ -43,6 +43,7 @@ import { WorkspaceSidebar } from './workspace-sidebar';
 import { useWorkspaceSidebarLayout } from './use-workspace-sidebar-layout';
 import { WorkspaceTitlebar } from './workspace-titlebar';
 import { TeamReasoningProvider } from '../team/team-reasoning';
+import { TeamWorkProjectProvider, useTeamWorkProject } from '../team/team-work-project';
 import { WorkAssistantChat } from '../team/work-assistant-chat';
 import { TeamWorkspace } from '../team/team-workspace';
 import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-library';
@@ -175,59 +176,61 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
   );
   return (
     <SpeechProvider api={services}>
-      <TeamReasoningProvider services={services}>
-        <KnowledgeReferenceProvider api={services}>
-          {ACTIVE_CONVERSATION_MODES.filter((item) => visited.includes(item)).map((item) => (
-            <WorkspaceContent
-              key={item}
-              services={services}
-              nickname={nickname}
-              avatarUrl={avatarUrl}
-              onNicknameChange={setNickname}
-              onAvatarChange={setAvatarUrl}
-              conversationMode={item}
-              automationEntryRef={item === 'work' ? workAutomationEntry : null}
-              workSessionEntryRef={item === 'work' ? workSessionEntry : null}
-              teamSettingsRef={mode === item ? teamSettingsEntry : null}
-              active={mode === item && teamView !== 'active'}
-              onModeChange={changeMode}
-              onOpenTeamConversation={(id) => {
-                setTeamConversation(id);
-                changeMode('group');
-              }}
-              knowledgeChat={knowledgeChat?.mode === item ? knowledgeChat : null}
-              onKnowledgeChat={openKnowledgeChat}
-              onKnowledgeChatHandled={finishKnowledgeChat}
-            />
-          ))}
-          {teamView !== 'unvisited' && (
-            <TeamWorkspace
-              onOpenAutomation={(id) => {
-                workAutomationEntry.current?.(id);
-                changeMode('work');
-              }}
-              onOpenWork={(id) => {
-                workSessionEntry.current?.(id);
-                changeMode('work');
-              }}
-              active={teamView === 'active'}
-              selected={teamConversation}
-              onSelectConversation={setTeamConversation}
-              services={services}
-              nickname={nickname}
-              avatarUrl={avatarUrl}
-              onNicknameChange={setNickname}
-              onAvatarChange={setAvatarUrl}
-              onOpenSettings={(page) => {
-                if (!teamSettingsEntry.current) return;
-                teamSettingsEntry.current(page);
-                changeMode(mode);
-              }}
-              onModeChange={changeMode}
-            />
-          )}
-        </KnowledgeReferenceProvider>
-      </TeamReasoningProvider>
+      <TeamWorkProjectProvider services={services}>
+        <TeamReasoningProvider services={services}>
+          <KnowledgeReferenceProvider api={services}>
+            {ACTIVE_CONVERSATION_MODES.filter((item) => visited.includes(item)).map((item) => (
+              <WorkspaceContent
+                key={item}
+                services={services}
+                nickname={nickname}
+                avatarUrl={avatarUrl}
+                onNicknameChange={setNickname}
+                onAvatarChange={setAvatarUrl}
+                conversationMode={item}
+                automationEntryRef={item === 'work' ? workAutomationEntry : null}
+                workSessionEntryRef={item === 'work' ? workSessionEntry : null}
+                teamSettingsRef={mode === item ? teamSettingsEntry : null}
+                active={mode === item && teamView !== 'active'}
+                onModeChange={changeMode}
+                onOpenTeamConversation={(id) => {
+                  setTeamConversation(id);
+                  changeMode('group');
+                }}
+                knowledgeChat={knowledgeChat?.mode === item ? knowledgeChat : null}
+                onKnowledgeChat={openKnowledgeChat}
+                onKnowledgeChatHandled={finishKnowledgeChat}
+              />
+            ))}
+            {teamView !== 'unvisited' && (
+              <TeamWorkspace
+                onOpenAutomation={(id) => {
+                  workAutomationEntry.current?.(id);
+                  changeMode('work');
+                }}
+                onOpenWork={(id) => {
+                  workSessionEntry.current?.(id);
+                  changeMode('work');
+                }}
+                active={teamView === 'active'}
+                selected={teamConversation}
+                onSelectConversation={setTeamConversation}
+                services={services}
+                nickname={nickname}
+                avatarUrl={avatarUrl}
+                onNicknameChange={setNickname}
+                onAvatarChange={setAvatarUrl}
+                onOpenSettings={(page) => {
+                  if (!teamSettingsEntry.current) return;
+                  teamSettingsEntry.current(page);
+                  changeMode(mode);
+                }}
+                onModeChange={changeMode}
+              />
+            )}
+          </KnowledgeReferenceProvider>
+        </TeamReasoningProvider>
+      </TeamWorkProjectProvider>
     </SpeechProvider>
   );
 }
@@ -268,6 +271,7 @@ function WorkspaceContent({
   const modeConfig = MODE_CONFIG[conversationMode];
   const { t } = useTranslation('shell');
   const chat = useChatWorkspace(services, conversationMode, active);
+  const { invalidate: invalidateTeamWorkProject } = useTeamWorkProject();
   const commandNavigationEpoch = useRef(0);
   useEffect(() => {
     commandNavigationEpoch.current++;
@@ -1333,13 +1337,20 @@ function WorkspaceContent({
                     onRemoveWorkspace={(id) =>
                       void services
                         .removeWorkspace(id, conversationMode)
-                        .then(() => chat.workspaceChoice.refresh())
+                        .then(() => {
+                          if (conversationMode === 'work') invalidateTeamWorkProject(id);
+                          return chat.workspaceChoice.refresh();
+                        })
                         .catch(() => chat.setSidebarError())
                     }
                     onSetWorkspaceArchived={(id, archived) =>
                       void services
                         .setWorkspaceArchived({ workspaceId: id, archived }, conversationMode)
-                        .then(() => chat.workspaceChoice.refresh())
+                        .then(() => {
+                          if (conversationMode === 'work' && archived)
+                            invalidateTeamWorkProject(id);
+                          return chat.workspaceChoice.refresh();
+                        })
                         .catch(() => chat.setSidebarError())
                     }
                     onSetWorkspaceOrder={(ids) =>

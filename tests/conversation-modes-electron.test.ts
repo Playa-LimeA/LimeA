@@ -116,6 +116,266 @@ async function failNextRead(app: ElectronApplication, channel: string) {
   }, channel);
 }
 
+type InvokeGate = { entered: boolean; release: () => void };
+
+async function holdNextInvoke(app: ElectronApplication, channel: string) {
+  await app.evaluate(({ ipcMain }, key) => {
+    const handlers = (
+      ipcMain as unknown as {
+        _invokeHandlers: Map<string, (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown>;
+      }
+    )._invokeHandlers;
+    const original = handlers.get(key);
+    if (!original) throw new Error('Missing test handler: ' + key);
+    const blocked = Promise.withResolvers<void>();
+    const gate: InvokeGate = { entered: false, release: blocked.resolve };
+    (globalThis as typeof globalThis & { testInvokeGate?: InvokeGate }).testInvokeGate = gate;
+    ipcMain.removeHandler(key);
+    ipcMain.handle(key, async (event, ...args) => {
+      ipcMain.removeHandler(key);
+      ipcMain.handle(key, original);
+      gate.entered = true;
+      await blocked.promise;
+      return original(event, ...args);
+    });
+  }, channel);
+  return {
+    entered: () =>
+      app.evaluate(
+        () =>
+          (globalThis as typeof globalThis & { testInvokeGate?: InvokeGate }).testInvokeGate
+            ?.entered ?? false,
+      ),
+    release: () =>
+      app.evaluate(() => {
+        const host = globalThis as typeof globalThis & { testInvokeGate?: InvokeGate };
+        host.testInvokeGate?.release();
+        delete host.testInvokeGate;
+      }),
+  };
+}
+
+test(
+  '团队默认交办项目跨入口保存，等待改选时拦截发送且临时权限只用一次',
+  { timeout: 60000 },
+  async (t) => {
+    const profile = await mkdtemp(join(tmpdir(), 'limea-team-work-project-'));
+    const projects = ['第一项目', '第二项目'] as const;
+    const assistant = '项目助理';
+    const member = '项目同事';
+    const dispatchText = '请按这次选择的权限检查项目。';
+    const ordinaryText = '项目已清除，继续聊天。';
+    const workText = '执行这一次项目检查';
+    const taskTitle = '项目权限检查';
+    const result = '项目检查完成。';
+    const requests: { text: string; tools: string[] }[] = [];
+    const server = createServer(async (request, response) => {
+      let chunks = '';
+      for await (const chunk of request) chunks += chunk;
+      const body = JSON.parse(chunks) as {
+        messages: { role: string; content: unknown }[];
+        tools?: { function: { name: string } }[];
+      };
+      const userIndex = body.messages.findLastIndex(
+        ({ role, content }) =>
+          role === 'user' &&
+          typeof content === 'string' &&
+          ([dispatchText, ordinaryText, workText].includes(content) ||
+            content.startsWith('{"type":"team-work-')),
+      );
+      const text = String(body.messages[userIndex]?.content ?? '');
+      requests.push({ text, tools: body.tools?.map(({ function: fn }) => fn.name) ?? [] });
+      const returningFromTool = body.messages
+        .slice(userIndex + 1)
+        .some(({ role }) => role === 'tool');
+      response.writeHead(200, { 'content-type': 'text/event-stream' });
+      if (text === dispatchText && !returningFromTool) {
+        response.end(
+          readProtocolStream(
+            'chat-completions',
+            { title: taskTitle, instructions: workText },
+            { name: 'TeamWorkDispatch', callId: 'saved-project-dispatch' },
+          ),
+        );
+      } else {
+        response.end(
+          protocolStream('chat-completions', { chunks: [text === workText ? result : '收到了。'] }),
+        );
+      }
+    });
+    let app: ElectronApplication | undefined;
+    try {
+      server.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      app = await launchWithProfile(profile);
+      let page = await app.firstWindow();
+      const visible = () => page.locator('.workspace-root:visible');
+      const mode = (name: string) =>
+        visible().locator('.cy-mode-switch').getByText(name, { exact: true }).click();
+      const workProject = (project?: string) =>
+        visible().getByRole('button', {
+          name: project ? '选择工作项目: ' + project : '选择工作项目',
+          exact: true,
+        });
+      const chooseProject = async (project: string, current?: string) => {
+        await workProject(current).click();
+        await page.getByRole('menu').getByText(project, { exact: true }).click();
+      };
+      const workPermission = () => visible().getByRole('combobox', { name: '本次工作权限' });
+      const chooseTemporaryPermission = async () => {
+        await workPermission().click();
+        await page.getByRole('option', { name: /^自动审批/ }).click();
+      };
+      const openAssistantInTeam = () =>
+        visible()
+          .getByRole('button', { name: '助理 · ' + assistant, exact: true })
+          .click();
+      const openMember = () => visible().getByRole('button', { name: member, exact: true }).click();
+
+      await visible().getByRole('button', { name: '用户菜单' }).waitFor();
+      await configureLocalModel(page, server);
+      await page.evaluate(
+        async (names) => {
+          await window.limea.saveDefaultPermission('request');
+          for (const name of names) await window.limea.characterLibrary({ type: 'create', name });
+        },
+        [assistant, member],
+      );
+      const projectIds: string[] = [];
+      for (const project of projects) {
+        const folder = join(profile, project);
+        await mkdir(folder);
+        await app.evaluate(({ dialog }, path) => {
+          dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+        }, folder);
+        const saved = await page.evaluate(() =>
+          window.limea.chooseWorkspace(crypto.randomUUID(), 'work'),
+        );
+        assert.ok(saved);
+        projectIds.push(saved.workspaceId);
+      }
+      await mode('Team');
+      await visible().getByRole('textbox', { name: '公司名称' }).fill('工作室');
+      await visible().getByRole('button', { name: '创建公司' }).click();
+      const invite = page.getByRole('dialog', { name: '邀请成员' });
+      for (const name of [assistant, member])
+        await invite.getByRole('checkbox', { name, exact: true }).check();
+      await invite.getByRole('button', { name: '确认邀请' }).click();
+      await visible().getByRole('button', { name: '编辑公司资料' }).click();
+      await visible().getByRole('combobox', { name: '选择助理' }).click();
+      await page.getByRole('option', { name: assistant, exact: true }).click();
+      await visible().getByRole('button', { name: '保存更改' }).click();
+      await visible().getByText('公司资料已保存').waitFor();
+      await visible().getByRole('button', { name: '返回 Team' }).click();
+      await openAssistantInTeam();
+      await chooseProject(projects[0]);
+      await workProject(projects[0]).waitFor();
+      await chooseTemporaryPermission();
+      await mode('Work');
+      await visible().getByRole('button', { name: '助理', exact: true }).click();
+      await visible()
+        .getByRole('textbox', { name: '给' + assistant + '发消息' })
+        .waitFor();
+      await workProject(projects[0]).waitFor();
+      await workPermission().getByText('默认权限 · 请求审批', { exact: true }).waitFor();
+
+      await mode('Team');
+      await workPermission().getByText('自动审批', { exact: true }).waitFor();
+      await openMember();
+      await chooseProject(projects[1]);
+      await workProject(projects[1]).waitFor();
+      await openAssistantInTeam();
+      await workProject(projects[0]).waitFor();
+      assert.equal(requests.length, 0, '只选默认项目不发出模型请求');
+      await app.close();
+      app = await launchWithProfile(profile);
+      page = await app.firstWindow();
+      await mode('Team');
+      await openMember();
+      await workProject(projects[1]).waitFor();
+      await openAssistantInTeam();
+      await workProject(projects[0]).waitFor();
+
+      const composer = visible().getByRole('textbox', { name: '给' + assistant + '发消息' });
+      const sendButton = visible().locator('.team-compose:visible button[type="submit"]');
+      const assertSendBlocked = async (text: string) => {
+        const count = requests.length;
+        await composer.fill(text);
+        await composer.press('Enter');
+        assert.ok(await sendButton.isDisabled());
+        assert.equal(await composer.inputValue(), text);
+        assert.equal(requests.length, count);
+      };
+      const replacing = await holdNextInvoke(app, DESKTOP_IPC.teamWorkProjectSet);
+      try {
+        await chooseProject(projects[1], projects[0]);
+        await t.waitFor(async () => assert.ok(await replacing.entered()));
+        await assertSendBlocked(dispatchText);
+      } finally {
+        await replacing.release();
+      }
+      await workProject(projects[1]).waitFor();
+      const permissions = workPermission();
+      await chooseTemporaryPermission();
+      await t.waitFor(async () => assert.ok(await sendButton.isEnabled()));
+      await composer.press('Enter');
+      const receipt = visible().getByRole('article', { name: taskTitle });
+      await receipt.getByText('自动审批', { exact: true }).waitFor();
+      await receipt
+        .getByText(result, { exact: true })
+        .waitFor({ timeout: 8000 })
+        .catch(async () => {
+          assert.fail(JSON.stringify({ receipt: await receipt.innerText(), requests }));
+        });
+      const task = await page.evaluate(async () => {
+        const [direct] = await window.limea.listTeamDirectChats();
+        return (await window.limea.listTeamWorkTasks(direct!.characterId))[0];
+      });
+      assert.equal(task?.workspaceId, projectIds[1]);
+      assert.equal(task?.permissionMode, 'auto');
+      await workProject(projects[1]).waitFor();
+      await permissions.getByText('默认权限 · 请求审批', { exact: true }).waitFor();
+
+      const clearing = await holdNextInvoke(app, DESKTOP_IPC.teamWorkProjectSet);
+      try {
+        await workProject(projects[1]).click();
+        await page.getByRole('menuitem', { name: '移除项目', exact: true }).click();
+        await t.waitFor(async () => assert.ok(await clearing.entered()));
+        await assertSendBlocked(ordinaryText);
+      } finally {
+        await clearing.release();
+      }
+      await workProject().waitFor();
+      await permissions.waitFor({ state: 'hidden' });
+      await t.waitFor(async () => assert.ok(await sendButton.isEnabled()));
+      await composer.press('Enter');
+      await t.waitFor(() => {
+        const request = requests.find(({ text }) => text === ordinaryText);
+        assert.ok(request);
+        assert.ok(!request.tools.includes('TeamWorkDispatch'));
+      });
+
+      await mode('Work');
+      await visible().getByRole('button', { name: '助理', exact: true }).click();
+      await chooseProject(projects[0]);
+      await workProject(projects[0]).waitFor();
+      await visible()
+        .locator('.sidebar-project-row')
+        .filter({ hasText: projects[0] })
+        .getByRole('button', { name: '项目操作', exact: true })
+        .click();
+      await page.getByRole('menuitem', { name: '归档项目', exact: true }).click();
+      await workProject().waitFor({ timeout: 5000 });
+      await workPermission().waitFor({ state: 'hidden' });
+    } finally {
+      await app?.close();
+      server.closeAllConnections();
+      server.close();
+      await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+  },
+);
+
 async function failNextCompanyWrite(page: Page) {
   await page.evaluate(() => {
     const put = IDBObjectStore.prototype.put;

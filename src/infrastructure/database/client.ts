@@ -142,6 +142,8 @@ export function createDatabaseClient(options: {
     invalidTeamWorkWaits: () => invoke('invalidTeamWorkWaits'),
     registerTeamWork: (...args) => invoke('registerTeamWork', ...args),
     listTeamWorkTasks: (...args) => invoke('listTeamWorkTasks', ...args),
+    getTeamWorkProject: (characterId) => invoke('getTeamWorkProject', characterId),
+    setTeamWorkProject: (input) => invoke('setTeamWorkProject', input),
     pendingTeamWork: (...args) => invoke('pendingTeamWork', ...args),
     failTeamWork: (...args) => invoke('failTeamWork', ...args),
     teamWorkForRun: (...args) => invoke('teamWorkForRun', ...args),

@@ -1647,6 +1647,8 @@ export const enUS = {
       noWorkProjects: 'No Work projects available',
       clearWorkProject: 'Remove project',
       retryWorkProjects: 'Reload Work projects',
+      retryWorkProjectPreference: 'Reload the saved Work project',
+      workProjectSaveFailed: 'Could not save the project. The previous selection still applies.',
       workPermission: 'Permissions for this task',
       defaultWorkPermission: 'Default permissions',
       defaultWorkPermissionWithMode: 'Default · {{mode}}',

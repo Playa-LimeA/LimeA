@@ -315,6 +315,8 @@ export type BackendOperation =
   | { type: 'list-team-letters'; characterId: string }
   | { type: 'list-team-direct-chats' }
   | { type: 'list-team-work-tasks'; characterId: string }
+  | { type: 'get-team-work-project'; characterId: string }
+  | { type: 'set-team-work-project'; input: import('../contracts/team-work').SetTeamWorkProject }
   | {
       type: 'start-team-direct-run';
       input: import('../contracts/team-direct').TeamDirectInput;

@@ -5,8 +5,10 @@ import { sessionIdForRequest } from '../../application/conversations/request-ses
 import type { SyncTeamWorkStore } from '../../application/ports/team-work-store.ts';
 import type { BeginRun } from '../../harness/ports/run-store.ts';
 import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
+import { teamMemberId } from '../../shared/contracts/team-messaging.ts';
 import { isTeamUserRun } from '../../shared/contracts/team-notice.ts';
 import {
+  setTeamWorkProjectSchema,
   teamWorkDispatchInputSchema,
   teamWorkTaskSchema,
   type TeamWorkPending,
@@ -18,6 +20,7 @@ import { todoSummarySchema } from '../../shared/contracts/tools/todo.ts';
 import { sessionInputFits } from './session-inputs.ts';
 import { availableScheduleOwner } from './team-automations.ts';
 import { enqueueWorkNotices, readWorkNotice, workNoticeEnvelope } from './team-work-notices.ts';
+import { getActiveProject } from './workspaces.ts';
 
 type TeamWorkAdmission = Pick<BeginRun, 'sessionId' | 'runId' | 'requestKey' | 'content'> & {
   [
@@ -39,15 +42,10 @@ type TeamWorkAdmission = Pick<BeginRun, 'sessionId' | 'runId' | 'requestKey' | '
 const requestPrefix = 'team-work-dispatch:';
 
 function assertProject(db: DatabaseSync, workspaceId: string) {
-  if (
-    !db
-      .prepare(
-        `SELECT 1 FROM workspaces w JOIN workspace_modes m USING(workspace_id)
-    WHERE w.workspace_id=? AND w.kind='project' AND w.visible=1 AND m.conversation_mode='work' AND m.archived_at IS NULL`,
-      )
-      .get(workspaceId)
-  )
-    fail('team-work-project', '所选项目已移除或归档，请重新选择工作项目');
+  return (
+    getActiveProject(db, workspaceId, 'work') ??
+    fail('team-work-project', '所选项目已移除或归档，请重新选择工作项目')
+  );
 }
 
 export function currentWorkOwner(db: DatabaseSync, sessionId: string, characterId: string) {
@@ -359,6 +357,31 @@ export function createTeamWorkRepositories(
         )
         .all(sessionId, owner.character_id!)
         .map((row) => teamWorkTaskSchema.parse(pendingTask(db, String(row.task_id))));
+    },
+    getTeamWorkProject(raw) {
+      const characterId = teamMemberId.parse(raw);
+      if (!availableScheduleOwner(db, characterId)) return null;
+      const row = db
+        .prepare('SELECT workspace_id FROM team_work_projects WHERE character_id=?')
+        .get(characterId);
+      return row ? getActiveProject(db, String(row.workspace_id), 'work') : null;
+    },
+    setTeamWorkProject(raw) {
+      const { characterId, workspaceId } = setTeamWorkProjectSchema.parse(raw);
+      return transact(() => {
+        if (!availableScheduleOwner(db, characterId))
+          fail('team-work-owner', '角色已不在公司名册中');
+        if (workspaceId === null) {
+          db.prepare('DELETE FROM team_work_projects WHERE character_id=?').run(characterId);
+          return null;
+        }
+        const project = assertProject(db, workspaceId);
+        db.prepare(
+          `INSERT INTO team_work_projects(character_id,workspace_id) VALUES(?,?)
+           ON CONFLICT(character_id) DO UPDATE SET workspace_id=excluded.workspace_id`,
+        ).run(characterId, workspaceId);
+        return project;
+      });
     },
     pendingTeamWork() {
       return db

@@ -14,7 +14,8 @@ import { useComposerReasoning } from '../chat/use-composer-reasoning';
 import { useTeamReasoning } from './team-reasoning';
 import type { TeamModelPicker } from './use-team-model-picker';
 import { TeamWorkControls, TeamWorkReceipt, useTeamWorkTasks } from './team-work-dispatch';
-import type { TeamWorkDraft } from './team-work-dispatch';
+import { useTeamWorkProject } from './team-work-project';
+import type { PermissionMode, Workspace } from '../../../../shared/contracts/workspaces';
 
 interface DirectChatProps {
   composerRef?: React.Ref<HTMLTextAreaElement>;
@@ -29,8 +30,6 @@ interface DirectChatProps {
   assistant: boolean;
   welcome: TeamMessage[];
   draft: string;
-  workDraft: TeamWorkDraft | undefined;
-  onWorkDraft: (draft: TeamWorkDraft | undefined) => void;
   onDraft: (text: string) => void;
   onAccepted: (text: string) => void;
   hasMembers: boolean;
@@ -68,8 +67,6 @@ export function TeamDirectChat({
   assistant,
   welcome,
   draft,
-  workDraft,
-  onWorkDraft,
   onDraft,
   onAccepted,
   hasMembers,
@@ -96,7 +93,7 @@ export function TeamDirectChat({
   const attempt = useRef<{
     text: string;
     workspaceId: string | undefined;
-    permissionMode: TeamWorkDraft['permissionMode'];
+    permissionMode: PermissionMode | undefined;
     key: string;
   } | null>(null);
   const target = accepted?.sessionId ?? summary?.sessionId ?? null;
@@ -116,6 +113,18 @@ export function TeamDirectChat({
   const workTasks = useTeamWorkTasks(services, characterId, target, active, thread.running);
   const historyFailed = inbox.failed || directoryFailed || thread.error === 'messages-load-failed';
   const busy = sending || loading || (!!target && thread.running);
+  const workProject = useTeamWorkProject();
+  const workChoice = workProject.choices.get(characterId);
+  const [permissionOverride, setPermissionOverride] = useState<{
+    workspace: Workspace;
+    mode: PermissionMode;
+  } | null>(null);
+  const permission =
+    permissionOverride?.workspace === workChoice?.workspace ? permissionOverride : null;
+  const refreshWorkProject = workProject.refresh;
+  useEffect(() => {
+    if (active) void refreshWorkProject(characterId);
+  }, [active, characterId, refreshWorkProject]);
   const preferences = useTeamReasoning();
   const choice = preferences.choices[characterId];
   const { activeProfileId, offeringId, profiles } = picker.settings;
@@ -136,10 +145,12 @@ export function TeamDirectChat({
     onReasoningSelectionChange: ({ level }) => preferences.change(characterId, target, level),
     triggerLabel: t('chat.team.thinkingLabel'),
   });
-  const controlsBusy = picker.pending || choice?.saving;
+  const controlsBusy = picker.pending || choice?.saving || !workChoice || workChoice.saving;
   async function send() {
     const text = draft.trim();
     if (!text || pending.current || busy || controlsBusy || historyFailed) return;
+    const workSelection = workProject.current(characterId);
+    if (!workSelection || workSelection !== workChoice || workSelection.saving) return;
     if (!picker.settings.configured || !activeProfileId || !offeringId) {
       setSendError('chat.team.modelRequired');
       return;
@@ -148,8 +159,8 @@ export function TeamDirectChat({
     setSending(true);
     setSendError('');
     thread.clearError();
-    const workspaceId = workDraft?.workspace.workspaceId;
-    const permissionMode = workDraft?.permissionMode;
+    const workspaceId = workSelection.workspace?.workspaceId;
+    const permissionMode = permission?.mode;
     if (
       attempt.current?.text !== text ||
       attempt.current.workspaceId !== workspaceId ||
@@ -173,10 +184,12 @@ export function TeamDirectChat({
       attempt.current = null;
       setAccepted({ sessionId: result.session.sessionId, runId: result.run.runId });
       preferences.admitted(characterId, result.session.reasoningLevel ?? null, choice);
+      setPermissionOverride((current) => (current === permission ? null : current));
       onAccepted(draft);
       refresh();
     } catch (error) {
       const code = error instanceof Error ? ('code' in error ? error.code : error.message) : '';
+      if (code === 'team-work-project') void refreshWorkProject(characterId);
       setSendError(
         code === 'model-not-configured'
           ? 'chat.team.modelRequired'
@@ -270,8 +283,15 @@ export function TeamDirectChat({
             services={services}
             active={active}
             disabled={busy || controlsBusy || historyFailed}
-            draft={workDraft}
-            onChange={onWorkDraft}
+            workspace={workChoice?.workspace ?? null}
+            permissionMode={permission?.mode ?? null}
+            projectError={workChoice?.error ?? null}
+            onSelect={(workspaceId) => workProject.select(characterId, workspaceId)}
+            onPermissionChange={(mode) => {
+              if (workChoice?.workspace)
+                setPermissionOverride(mode ? { workspace: workChoice.workspace, mode } : null);
+            }}
+            onRetry={() => refreshWorkProject(characterId)}
           />
         </>
       }

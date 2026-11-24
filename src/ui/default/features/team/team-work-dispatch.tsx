@@ -12,23 +12,26 @@ import {
 import { Select } from '../../components/ui/select';
 import { WorkspaceSelector } from '../chat/workspace-selector';
 
-export interface TeamWorkDraft {
-  workspace: Workspace;
-  permissionMode?: PermissionMode;
-}
-
 export function TeamWorkControls({
   services,
   active,
   disabled,
-  draft,
-  onChange,
+  workspace,
+  permissionMode,
+  projectError,
+  onSelect,
+  onPermissionChange,
+  onRetry,
 }: {
   services: DesktopApi;
   active: boolean;
   disabled: boolean;
-  draft: TeamWorkDraft | undefined;
-  onChange: (draft: TeamWorkDraft | undefined) => void;
+  workspace: Workspace | null;
+  permissionMode: PermissionMode | null;
+  projectError: 'load' | 'save' | null;
+  onSelect: (workspaceId: string | null) => Promise<void>;
+  onPermissionChange: (mode: PermissionMode | null) => void;
+  onRetry: () => Promise<void>;
 }) {
   const { t } = useTranslation('shell');
   const [selection, setSelection] = useState<WorkspaceSelection | null>(null);
@@ -48,28 +51,34 @@ export function TeamWorkControls({
     <>
       <WorkspaceSelector
         selection={selection}
-        selected={draft?.workspace ?? null}
+        selected={workspace}
         disabled={disabled}
         onSelect={async (workspaceId) => {
-          const workspace = selection?.recent.find((item) => item.workspaceId === workspaceId);
-          if (workspace && draft?.workspace.workspaceId !== workspaceId) onChange({ workspace });
+          if (workspace?.workspaceId !== workspaceId || projectError === 'save')
+            await onSelect(workspaceId);
         }}
         onRefresh={refresh}
         projectsOnly
-        onClear={() => onChange(undefined)}
+        onClear={() => void onSelect(null)}
       />
       {failed && (
         <button className="cy-composer__footer-button" type="button" onClick={() => void refresh()}>
           {t('chat.team.retryWorkProjects')}
         </button>
       )}
-      {draft && (
-        <div className="chat-composer-select" data-permission-mode={draft.permissionMode}>
+      {projectError === 'load' && (
+        <button className="cy-composer__footer-button" type="button" onClick={() => void onRetry()}>
+          {t('chat.team.retryWorkProjectPreference')}
+        </button>
+      )}
+      {projectError === 'save' && <span role="status">{t('chat.team.workProjectSaveFailed')}</span>}
+      {workspace && (
+        <div className="chat-composer-select" data-permission-mode={permissionMode ?? undefined}>
           <Select<PermissionMode | 'default'>
             aria-label={t('chat.team.workPermission')}
             className="chat-composer-select-trigger"
             contentClassName="chat-permission-select-content"
-            value={draft.permissionMode ?? 'default'}
+            value={permissionMode ?? 'default'}
             disabled={disabled}
             icon={<ShieldCheck aria-hidden="true" className="size-icon-md" />}
             options={[
@@ -88,12 +97,7 @@ export function TeamWorkControls({
                 ...(mode === 'full' ? { className: 'ui-select-item-full-access' } : {}),
               })),
             ]}
-            onValueChange={(mode) =>
-              onChange({
-                workspace: draft.workspace,
-                ...(mode === 'default' ? {} : { permissionMode: mode }),
-              })
-            }
+            onValueChange={(mode) => onPermissionChange(mode === 'default' ? null : mode)}
           />
         </div>
       )}

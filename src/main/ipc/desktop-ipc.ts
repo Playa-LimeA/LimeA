@@ -22,6 +22,7 @@ import { registerKnowledgeIpc } from './knowledge-ipc';
 import { registerMemoryIpc } from './memory-ipc';
 import { teamDirectSubmissionSchema } from '../../shared/contracts/team-direct';
 import { teamRosterRequest, teamMemberId } from '../../shared/contracts/team-messaging';
+import { setTeamWorkProjectSchema } from '../../shared/contracts/team-work';
 import { momentsRequestSchema } from '../../shared/contracts/moments';
 import { registerConversationCommandIpc } from './conversation-command-ipc';
 import { messageImageInputSchema } from '../../shared/contracts/local-images';
@@ -1010,6 +1011,18 @@ export function registerDesktopIpc(
     await backend.start();
     return backend.request({ type: 'list-team-work-tasks', characterId });
   });
+  ipcMain.handle(DESKTOP_IPC.teamWorkProjectGet, async (event, raw: unknown) => {
+    assertMainFrame(event);
+    const characterId = teamMemberId.parse(raw);
+    await backend.start();
+    return backend.request({ type: 'get-team-work-project', characterId });
+  });
+  ipcMain.handle(DESKTOP_IPC.teamWorkProjectSet, async (event, raw: unknown) => {
+    assertMainFrame(event);
+    const input = setTeamWorkProjectSchema.parse(raw);
+    await backend.start();
+    return backend.request({ type: 'set-team-work-project', input });
+  });
   ipcMain.handle(DESKTOP_IPC.teamDirectStart, async (event, submission: unknown) => {
     assertMainFrame(event);
     try {
@@ -1400,6 +1413,8 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.chatGetSideChat);
     ipcMain.removeHandler(DESKTOP_IPC.teamRoster);
     ipcMain.removeHandler(DESKTOP_IPC.teamWorkTasks);
+    ipcMain.removeHandler(DESKTOP_IPC.teamWorkProjectGet);
+    ipcMain.removeHandler(DESKTOP_IPC.teamWorkProjectSet);
     ipcMain.removeHandler(DESKTOP_IPC.teamLetters);
     ipcMain.removeHandler(DESKTOP_IPC.teamDirectList);
     ipcMain.removeHandler(DESKTOP_IPC.teamDirectStart);

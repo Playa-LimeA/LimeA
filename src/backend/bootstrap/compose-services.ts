@@ -1149,6 +1149,8 @@ export function composeServices(options: {
       listTeamLetters: database.store.listTeamLetters,
       listTeamWorkTasks: (characterId: string) =>
         database.store.listTeamWorkTasks(teamDirectSessionId(characterId)),
+      getTeamWorkProject: database.store.getTeamWorkProject,
+      setTeamWorkProject: database.store.setTeamWorkProject,
     },
     mcp: mcp.api,
     knowledge: knowledgeManagement,
