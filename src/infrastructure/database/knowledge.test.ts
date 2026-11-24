@@ -424,6 +424,55 @@ test('知识库：幂等发布、版本冲突、人工维护保护与旧引用',
     assert.deepEqual(s.listKnowledgePageVersions({ pageId: 'page' }), before);
   }));
 
+test('知识库：第二页写入失败后整组回滚并可原样重试', async () =>
+  temporary((d, path) => {
+    const s = seed(d);
+    const { citation, range } = extract(s);
+    task(s, [range]);
+    receipt(s, citation);
+    const attemptId = 'rollback-attempt';
+    attempt(d, attemptId);
+    s.recordKnowledgeDelivery({
+      deliveryId: 'rollback-delivery',
+      receiptId: 'receipt',
+      attemptId,
+      projectionVersion: 'v1',
+      ranges: [range],
+      bodyIncluded: true,
+      createdAt: 6,
+    });
+    const draft = changes(citation, 'rollback');
+    const first = { ...draft.candidates[0]!, content: '发布回滚校验' };
+    const second = { ...first, pageId: 'second-page' };
+    const staged = s.stageKnowledgeChangeSet({ ...draft, candidates: [first, second] });
+    const input = { changeSetId: draft.changeSetId, now: 8 };
+    const search = () =>
+      s.searchKnowledge({ baseIds: ['base'], query: first.content, kinds: ['page'] });
+    const before = search();
+
+    const raw = new DatabaseSync(path);
+    try {
+      raw.exec(
+        "CREATE TRIGGER reject_second_revision BEFORE INSERT ON knowledge_page_revisions WHEN new.page_id='second-page' BEGIN SELECT raise(ABORT,'injected-publish-failure'); END",
+      );
+      assert.throws(() => s.publishKnowledgeChangeSet(input), /injected-publish-failure/);
+      for (const { pageId } of [first, second]) {
+        assert.equal(s.getKnowledgePage({ pageId }), null);
+        assert.deepEqual(s.listKnowledgePageVersions({ pageId }).items, []);
+      }
+      assert.deepEqual(search(), before);
+      assert.deepEqual(s.getKnowledgeChangeSet(draft.changeSetId), staged);
+
+      raw.exec('DROP TRIGGER reject_second_revision');
+      const published = s.publishKnowledgeChangeSet(input);
+      assert.equal(published.status, 'published');
+      assert.equal(published.revisionIds.length, 2);
+      assert.equal(search().items.length, 2);
+    } finally {
+      raw.close();
+    }
+  }));
+
 test('重开后显式恢复暂停活动任务，旧代次仅可查回同指纹检查点', async () =>
   temporary(async (d, path) => {
     const s = seed(d);
